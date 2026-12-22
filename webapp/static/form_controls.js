@@ -217,11 +217,10 @@ const formControls = (() => {
   };
 
   // ---- The pause -----------------------------------------------------------
-  // The candidates of a zone Control on `element`: the zone it matched, or a
-  // zone the owner chose from its choices. Empty for any other element.
-  const candidatesOf = (entry, element) => (element === entry.element?.id
-    ? entry.covers
-    : entry.choices.find((choice) => choice.id === element)?.covers ?? []);
+  // The candidates of each zone that the offer names, by zone ID: the service
+  // lists them once for all Controls. Empty for any other element.
+  let zones = {};
+  const candidatesOf = (element) => zones[element] ?? [];
   const defaultTicks = (candidates) => new Set(candidates.filter((cover) => cover.ticked).map((cover) => cover.element));
   // The element of each Control's last accepted save on this page, by
   // Control ID. A zone saved with no ticked part leaves its Control out, and
@@ -278,13 +277,11 @@ const formControls = (() => {
     const offer = data.controls || [];
     box.hidden = !offer.length;
     if (!offer.length) return box.replaceChildren();
+    zones = data.control_zones || {};
     const picks = new Map(offer.map((entry) => [entry.id, chosenOf(entry)]));
     const names = new Map();
     for (const entry of offer) {
-      const candidates = [...entry.covers, ...entry.choices.flatMap((choice) => choice.covers)];
-      for (const one of [entry.element, ...entry.choices, ...candidates]) {
-        if (one) names.set(one.id ?? one.element, one.name);
-      }
+      for (const one of [entry.element, ...entry.choices]) if (one) names.set(one.id, one.name);
     }
     const send = () => actions.save(scopesOf(offer, picks));
     const facts = data.control_facts || [];
@@ -296,7 +293,7 @@ const formControls = (() => {
         on: { change: (event) => {
           pick.on = event.target.checked;
           // A zone ticked on again with no part takes its default ticks.
-          if (pick.on && !pick.ticks.size) pick.ticks = defaultTicks(candidatesOf(entry, pick.element));
+          if (pick.on && !pick.ticks.size) pick.ticks = defaultTicks(candidatesOf(pick.element));
           send();
         } } });
       const chip = resolution.state === "applied"
@@ -311,7 +308,7 @@ const formControls = (() => {
       if (needsChoice) {
         const choose = h("select", { id: `apply-${entry.id}`, on: { change: (event) => {
           pick.element = event.target.value;
-          pick.ticks = defaultTicks(candidatesOf(entry, pick.element));
+          pick.ticks = defaultTicks(candidatesOf(pick.element));
           pick.on = Boolean(pick.element);
           send();
         } } }, h("option", { value: "" }, "Not this time"),
@@ -321,7 +318,7 @@ const formControls = (() => {
         parts.push(h("div", { class: "choice" }, h("label", { for: choose.id }, "Apply it to "), choose, " ", keep,
           h("p", { class: "hint" }, "This choice applies to this analysis only. “Keep this name” adds the name to the Control's aliases, so it matches next time.")));
       }
-      const candidates = candidatesOf(entry, pick.element);
+      const candidates = candidatesOf(pick.element);
       if (candidates.length && !pick.ticks.size) {
         parts.push(h("p", { class: "hint" }, `Tick each element of the ${names.get(pick.element)} that this Control protects.`));
       }
@@ -340,7 +337,7 @@ const formControls = (() => {
             h("span", { class: "hint" }, ` — ${cover.meaning}`));
         })));
       }
-      const own = facts.filter((fact) => fact.control === entry.id);
+      const own = entry.facts.map((at) => facts[at]);
       if (own.length) {
         // Each fact reads as it does on the report page, in the service's words.
         parts.push(h("ul", { class: "hint" }, ...own.map((fact) => h("li", {}, `${fact.label}: ${fact.answer.value} — ${fact.meaning}.${fact.stated ? ` The description states “${fact.stated}”.` : ""}`))));

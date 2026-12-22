@@ -1612,8 +1612,10 @@
       ...(data.carried_kept || []).map(questionKey),
       ...(data.carried_kept_links || []).map(questionKey),
     ]);
-    // Each fact a Control writes, by its key, with its state (ADR 0125).
-    const controlFacts = new Map((data.control_facts || [])
+    // Each fact a Control writes, by its key, with its state (ADR 0125) and
+    // the name of the last Control that writes it.
+    const controlFacts = new Map((data.controls || [])
+      .flatMap((control) => control.facts.map((at) => ({ ...data.control_facts[at], name: control.name })))
       .filter((f) => f.state !== "stated")
       .map((f) => [questionKey(f.answer.key), f]));
     // A question the list holds, compact or open, is not drawn in a box too.

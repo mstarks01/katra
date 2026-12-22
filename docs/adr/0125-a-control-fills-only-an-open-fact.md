@@ -65,6 +65,15 @@ Controls with one value pass, and the job records both as writers. Facets merge
 as `merged_facts` merges them, and only a facet stated twice with two values is
 refused.
 
+**The work grows with the distinct facts, and not with the Controls.** The
+Controls of an account, their facts and the elements of a zone multiply. So
+Controls that state one fact share one `ControlFact` on each element, and the
+answer check reads it once. The pause lists each fact once in `control_facts`
+and the candidates of each zone once in `control_zones`, and the offer of each
+Control names them by index and by ID. Each refusal of the request itself
+comes before the check of the Controls. The answers of one account build one at
+a time, off the event loop, as its reads do (`built_off_loop`).
+
 **The job keeps `control_facts`, and `fact_origin(key)` is the one reader of
 a fact's rung.** `control_facts` holds one entry per applied Control: the
 Control's ID and the fact answers it wrote after scope resolution.
@@ -84,7 +93,9 @@ written and listed.
 One entry per applied Control holds its name, its resolved scope, its documents
 with their class, and each fact with a state from the closed set `written`,
 `changed`, `stated`, stored in the job row's `control_facts` at each pause
-save and on the Resumed Job, because the copy is written once (ADR 0127).
+save and on the Resumed Job, because the copy is written once (ADR 0127). The
+row of a waiting job keeps a fact that several Controls state once, under the
+first of them; the Resumed Job records each writer.
 Nothing recomputes a state from the model. The rows and their outcomes join
 the entry (ADR 0126). A Control the owner left out is listed with its reason
 (ADR 0124). The Markdown and the JSON export carry the section.

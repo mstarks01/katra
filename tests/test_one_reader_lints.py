@@ -1297,9 +1297,6 @@ def _validates_an_answer(node: ast.AST) -> bool:
 #: Each site that validates an answer the service itself wrote, and where that
 #: answer comes from. No request body reaches one.
 STORED_ANSWER_READERS: dict[Site, str] = {
-    ("src/katra/fact_answers.py", "merged_facts"): (
-        "builds one facet answer from two answers admission already read"
-    ),
     ("src/katra/graph.py", "_resolve_assertions"): (
         "reads the answers the driver seeded in the graph state, which admission wrote"
     ),
@@ -3775,7 +3772,7 @@ ONE_READERS: dict[str, _OneReader] = {
     ),
     "the rung of a held answer": _OneReader(
         lambda node: _calls(node, "FactOrigin"),
-        ("src/katra/answer_state.py", "fact_origin"),
+        ("src/katra/answer_state.py", "_origins"),
         {},
         "",
     ),

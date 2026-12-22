@@ -52,6 +52,7 @@ from pathlib import Path
 from typing import Any, TypeVar
 from urllib.parse import parse_qsl
 
+import anyio.to_thread
 from fastapi import HTTPException
 from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel, ValidationError
@@ -63,6 +64,7 @@ from katra.api import body_seconds
 from katra.brand import ICON_RELS, Brand, Logo
 from katra.characters import carries_surrogate
 from katra.errors import refusal_line
+from katra.json_shape import TOO_MANY_PARTS, holds_too_many_parts
 
 #: The place of the display name in a page's markup. :func:`render` fills it
 #: with the escaped name, and :func:`~webapp.login.shown` fills it in the
@@ -541,15 +543,28 @@ async def json_body(request: Request, limit: int) -> object:
     as it refuses every other body that is not an object, so a page gets one
     refusal wording.
 
-    A body with a surrogate code point in a key or a value raises
-    :class:`BodyUnread` with a 400 and :data:`NOT_UNICODE_BODY`, before any
-    route reads it.
+    A body with too many parts raises :class:`BodyUnread` with a 413 and
+    :data:`~katra.json_shape.TOO_MANY_PARTS`, before the parse. A body with a
+    surrogate code point in a key or a value raises it with a 400 and
+    :data:`NOT_UNICODE_BODY`, before any route reads it.
     """
     data = await read_body(
         request, limit, "application/json", "This request takes a JSON body."
     )
+    # In a thread, so that the event loop gets a turn between the steps.
+    return await anyio.to_thread.run_sync(_parsed, data)
+
+
+def _parsed(data: bytes) -> object:
+    """The JSON value of ``data``, or the refusal of :func:`json_body`."""
+    if holds_too_many_parts(data):
+        raise BodyUnread(413, f"This request holds {TOO_MANY_PARTS}.")
     try:
-        parsed = json.loads(data)
+        # A Python call for each number gives the event loop its turns: one
+        # body can hold thousands of long numbers, which are slow to convert.
+        parsed = json.loads(
+            data, parse_int=lambda text: int(text), parse_float=lambda text: float(text)
+        )
     except (ValueError, RecursionError):
         return None
     if _holds_surrogate(parsed):

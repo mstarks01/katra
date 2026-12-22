@@ -219,6 +219,18 @@ def control_answer_issue(value: str) -> str | None:
     )
 
 
+def _facet_words(asked: Sequence[Facet], facets: Mapping[str, str]) -> str:
+    """The value of a facet answer, one facet a clause, in the order of
+    ``asked``, the facets of its kind.
+
+    **The one writer of a facet answer's value**: a new answer and the merge
+    of two answers (:func:`merged_facts`) both take it from here."""
+    given = [facet for facet in asked if facet.id in facets]
+    if all(facets[facet.id] == UNKNOWN for facet in given):
+        return UNKNOWN
+    return "; ".join(f"{facet.question} {facets[facet.id]}" for facet in given)
+
+
 class FactAnswer(BaseModel):
     """One submitter answer to one open fact, named by the fact's key."""
 
@@ -242,8 +254,8 @@ class FactAnswer(BaseModel):
     def _facet_value(cls, data: Any, info: ValidationInfo) -> Any:
         """Write ``value`` from ``facets``, one facet a clause, in the kind's order.
 
-        **The one writer of a facet answer's value**, at admission. An
-        answer read back under :data:`STORED` keeps the value it holds.
+        :func:`_facet_words` writes it, at admission. An answer read back
+        under :data:`STORED` keeps the value it holds.
         """
         if read_back(info) or not isinstance(data, dict) or data.get("facets") is None:
             return data
@@ -269,13 +281,7 @@ class FactAnswer(BaseModel):
                     f"the answer to {facet!r} is not one of"
                     f" {', '.join(FACET_ANSWERS)} or {UNKNOWN}"
                 )
-        given = [facet for facet in kind.facets if facet.id in facets]
-        known = any(facets[facet.id] != UNKNOWN for facet in given)
-        value = (
-            "; ".join(f"{facet.question} {facets[facet.id]}" for facet in given)
-            if known
-            else UNKNOWN
-        )
+        value = _facet_words(kind.facets, facets)
         if data.get("value") not in (None, value):
             raise ValueError("the service writes a facet answer's value")
         return {**data, "value": value}
@@ -312,7 +318,7 @@ class FactAnswer(BaseModel):
                 read = {"capability": ref.capability}
             case _:
                 return ref.key
-        return UnknownRef.model_construct(None, **read).key
+        return tuple(read.get(part, "") for part in UNKNOWN_KEY_FIELDS)
 
     @field_validator("value")
     @classmethod
@@ -602,15 +608,19 @@ def merged_facts(
     merged = {fact.key: fact for fact in earlier}
     for fact in later:
         before = merged.get(fact.key)
+        if fact is before:
+            # Controls that state one fact share it, so it adds nothing.
+            continue
         if fact.facets is not None and before is not None and before.facets:
             # A later facet answer that adds facets keeps the earlier detail
             # unless it gives one of its own.
-            fact = FactAnswer.model_validate(
-                {
-                    "key": fact.key,
-                    "facets": {**before.facets, **fact.facets},
-                    "detail": fact.detail or before.detail,
-                }
+            facets = {**before.facets, **fact.facets}
+            detail = fact.detail or before.detail
+            # Both answers passed the checks, so their facets are not checked
+            # again: a job's Controls can merge thousands of them.
+            value = _facet_words(answer_facets(fact.key), facets)
+            fact = fact.model_copy(
+                update={"facets": facets, "value": value, "detail": detail}
             )
         merged[fact.key] = fact
     return list(merged.values())

@@ -30,7 +30,7 @@ from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from types import MappingProxyType
-from typing import Annotated, Literal, NamedTuple, Self, TypeVar, cast, get_args
+from typing import Annotated, Any, Literal, NamedTuple, Self, TypeVar, cast, get_args
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -484,19 +484,11 @@ def control_offer(
     model: SystemModel,
 ) -> list[dict[str, object]]:
     """What the pause shows of each copied Control: its scope as authored,
-    its match against ``model`` with the choices and the candidates, its
-    resolution, and its rows with their version check and the name a page
-    shows for the framework of each row. A choice of a zone
-    lists the candidates of that zone, so the owner can tick them."""
+    its match against ``model`` with the choices, its resolution, and its
+    rows with their version check and the name a page shows for the framework
+    of each row. :func:`zone_offer` lists the candidates of each zone that an
+    offer names."""
     names = {element.id: element.name for element in model.elements()}
-
-    def covers(found: Sequence[CoveredElement]) -> list[dict[str, object]]:
-        return [
-            cover.model_dump(mode="json")
-            | {"name": names[cover.element], "meaning": COVER_MEANINGS[cover.reason]}
-            for cover in found
-        ]
-
     offer: list[dict[str, object]] = []
     for copy, resolution in zip(
         copies, resolutions(copies, scopes, model), strict=True
@@ -515,18 +507,8 @@ def control_offer(
                     else None
                 ),
                 "choices": [
-                    {
-                        "id": choice,
-                        "name": names[choice],
-                        "covers": (
-                            covers(zone_covers(model, choice))
-                            if is_zone(choice)
-                            else []
-                        ),
-                    }
-                    for choice in found.choices
+                    {"id": choice, "name": names[choice]} for choice in found.choices
                 ],
-                "covers": covers(found.covers),
                 "resolution": resolution.model_dump(mode="json"),
                 "meaning": resolution.meaning,
                 "rows": [row.model_dump(mode="json") for row in copy.rows],
@@ -536,6 +518,30 @@ def control_offer(
             }
         )
     return offer
+
+
+def zone_offer(
+    offer: Sequence[Mapping[str, Any]], model: SystemModel
+) -> dict[str, list[dict[str, object]]]:
+    """The candidates of each zone that ``offer`` (:func:`control_offer`)
+    matched or gives as a choice, by zone ID, so the owner can tick them.
+    Many Controls can name one zone, and its candidates are listed once."""
+    names = {element.id: element.name for element in model.elements()}
+    named = [
+        place["id"]
+        for entry in offer
+        for place in (entry["element"], *entry["choices"])
+        if place is not None
+    ]
+    return {
+        zone: [
+            cover.model_dump(mode="json")
+            | {"name": names[cover.element], "meaning": COVER_MEANINGS[cover.reason]}
+            for cover in zone_covers(model, zone)
+        ]
+        for zone in dict.fromkeys(named)
+        if is_zone(zone)
+    }
 
 
 class AppliedControl(BaseModel):
@@ -749,18 +755,16 @@ class ControlFacts(BaseModel):
         return [fact.answer for fact in self.facts if fact.state != "stated"]
 
 
-def _placed(facts: Sequence[FactAnswer], model: SystemModel, elements: Sequence[str]):
-    """Each fact of a Control on each element its scope covers. A fact takes
+def _placed(fact: FactAnswer, model: SystemModel, element_id: str) -> FactAnswer | None:
+    """The fact of a Control on one element its scope covers. The fact takes
     the element; an attribute the element does not have is no fact of it."""
-    for fact in facts:
-        for element_id in elements:
-            element = model.get(element_id)
-            attribute = key_ref(fact.key).attribute
-            if element is None or (
-                fact.kind == "attribute" and attribute not in attribute_names(element)
-            ):
-                continue
-            yield fact.model_copy(update={"key": with_element(fact.key, element_id)})
+    element = model.get(element_id)
+    attribute = key_ref(fact.key).attribute
+    if element is None or (
+        fact.kind == "attribute" and attribute not in attribute_names(element)
+    ):
+        return None
+    return fact.model_copy(update={"key": with_element(fact.key, element_id)})
 
 
 def _stated_value(
@@ -787,8 +791,15 @@ def control_facts(
     **The one reader of what a job's Controls write.** A Control fills only
     a fact that the model the questions read leaves open. A fact the model
     states is ``stated``, with the stated value, and blocks nothing.
+
+    **Controls that state one fact share one** :class:`ControlFact` **on each
+    element.** The work grows with the distinct facts, and not with the
+    Controls that state them, and each reader below can skip a fact that it
+    met before.
     """
     prepared = prepared_model(model, catalog)
+
+    found: dict[tuple[str, str], ControlFact | None] = {}
     written = []
     for copy, resolution in zip(
         copies, resolutions(copies, scopes, model), strict=True
@@ -796,13 +807,22 @@ def control_facts(
         if not isinstance(resolution, AppliedScope):
             continue
         facts = []
-        for fact in _placed(copy.document.facts, model, resolution.element_ids()):
-            stated = _stated_value(prepared, catalog, fact)
-            facts.append(
-                ControlFact(answer=fact, state="written")
-                if stated is None
-                else ControlFact(answer=fact, state="stated", stated=stated)
-            )
+        for fact in copy.document.facts:
+            said = fact.model_dump_json()
+            for element_id in resolution.element_ids():
+                place = (said, element_id)
+                if place not in found:
+                    found[place] = None
+                    answer = _placed(fact, model, element_id)
+                    if answer is not None:
+                        stated = _stated_value(prepared, catalog, answer)
+                        found[place] = ControlFact(
+                            answer=answer,
+                            state="written" if stated is None else "stated",
+                            stated=stated or "",
+                        )
+                if (one := found[place]) is not None:
+                    facts.append(one)
         written.append(
             ControlFacts(control=copy.id, name=copy.document.name, facts=facts)
         )
@@ -815,7 +835,8 @@ def with_own_answers(
     """``entries`` with each fact an own answer of ``own`` lies over marked
     ``changed``, and each other fact it writes marked ``written``. ``own``
     holds no fact as a Control wrote it
-    (:meth:`~katra.answer_state.AnswerState.own`)."""
+    (:meth:`~katra.answer_state.AnswerState.own`). Entries that share a fact
+    share the marked one."""
     said = {answer.key for answer in own}
 
     def state(fact: ControlFact) -> ControlFact:
@@ -824,10 +845,56 @@ def with_own_answers(
         changed = fact.answer.key in said
         return fact.model_copy(update={"state": "changed" if changed else "written"})
 
+    marked = {id(fact): state(fact) for fact in _distinct(entries)}
     return [
-        entry.model_copy(update={"facts": [state(fact) for fact in entry.facts]})
+        entry.model_copy(update={"facts": [marked[id(fact)] for fact in entry.facts]})
         for entry in entries
     ]
+
+
+def _distinct(entries: Sequence[ControlFacts]) -> list[ControlFact]:
+    """Each :class:`ControlFact` of ``entries`` once, in the entries' order.
+    Entries that :func:`control_facts` wrote share the facts they state in
+    common."""
+    return list({id(fact): fact for entry in entries for fact in entry.facts}.values())
+
+
+def fact_offer(
+    entries: Sequence[ControlFacts], model: SystemModel
+) -> tuple[list[dict[str, object]], dict[str, list[int]]]:
+    """What the pause shows of the facts the Controls write: each distinct
+    fact once, and for each Control ID the index of each fact it states."""
+    facts = _distinct(entries)
+    at = {id(fact): index for index, fact in enumerate(facts)}
+    return (
+        [
+            {
+                "label": fact_label(fact.answer.key, model),
+                "state": fact.state,
+                "meaning": FACT_MEANINGS[fact.state],
+                "stated": fact.stated,
+                "answer": fact.answer.model_dump(mode="json"),
+            }
+            for fact in facts
+        ],
+        {entry.control: [at[id(fact)] for fact in entry.facts] for entry in entries},
+    )
+
+
+def facts_once(entries: Sequence[ControlFacts]) -> list[ControlFacts]:
+    """``entries`` with each shared fact under the first Control that states
+    it: what the row of a waiting job keeps. The pause reads each writer from
+    the job's copy, and :func:`control_answers` gives the same answers."""
+    met: set[int] = set()
+    kept = []
+    for entry in entries:
+        kept.append(
+            entry.model_copy(
+                update={"facts": [f for f in entry.facts if id(f) not in met]}
+            )
+        )
+        met |= {id(fact) for fact in entry.facts}
+    return kept
 
 
 def control_answers(entries: Sequence[ControlFacts]) -> AnswerSet:
@@ -861,8 +928,8 @@ def refuse_disagreement(
     model: SystemModel,
     catalog: AssertionCatalog | None,
 ) -> None:
-    """Raise a :class:`ValueError` where a Control writes a value its fact
-    cannot hold, or two Controls write one fact with two values. Two Controls
+    """Raise a :class:`ValueError` where two Controls write one fact with two
+    values, or a Control writes a value its fact cannot hold. Two Controls
     with one value both stay writers.
 
     Each Control's written facts take the answer check of
@@ -870,18 +937,18 @@ def refuse_disagreement(
     the refusal names the Control. A two-value refusal names both Controls,
     each beside its value. The job keeps its own copy of each Control, so the
     owner unticks one; an edit in Controls changes only a later analysis.
+
+    The two-value read is cheap and comes first, so the answer check meets one
+    value for each fact. It reads a fact that several Controls share once,
+    under the first of them.
     """
-    for entry in entries:
-        written = [fact.answer for fact in entry.facts if fact.state == "written"]
-        try:
-            check_fact_answers(written, model, catalog, reopen=True)
-        except ValueError as exc:
-            raise ValueError(f"The Control “{entry.name}” cannot apply: {exc}") from exc
     first: dict[tuple[str, ...], tuple[ControlFacts, FactAnswer]] = {}
     for entry in entries:
         for fact in entry.writes():
             writer, earlier = first.setdefault(fact.key, (entry, fact))
-            if writer.control == entry.control or not _disagree(earlier, fact):
+            if earlier is fact or writer.control == entry.control:
+                continue
+            if not _disagree(earlier, fact):
                 continue
             ref = key_ref(fact.key)
             element = model.get(ref.element_id)
@@ -892,6 +959,12 @@ def refuse_disagreement(
                 f" on {place} with two values: “{earlier.value}” and"
                 f" “{fact.value}”. Untick one of them, then continue."
             )
+    for entry in facts_once(entries):
+        written = [fact.answer for fact in entry.facts if fact.state == "written"]
+        try:
+            check_fact_answers(written, model, catalog, reopen=True)
+        except ValueError as exc:
+            raise ValueError(f"The Control “{entry.name}” cannot apply: {exc}") from exc
 
 
 #: The heading of the report's section that lists each finding a Control row

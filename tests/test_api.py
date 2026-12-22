@@ -38,6 +38,7 @@ from katra.jobs import (
     PipelineRejected,
     RefusalOutcome,
 )
+from katra.json_shape import MAX_JSON_PARTS
 from katra.parsing import ascii_int
 from katra.pipeline import AdkPipelineRunner
 from katra.principals import Identity
@@ -1497,7 +1498,9 @@ class TestBodyCapOnEveryPost:
     """
 
     @staticmethod
-    def _status_for(method: str, root_path: str, path: str, body: bytes) -> int:
+    def _status_for(
+        method: str, root_path: str, path: str, body: bytes, cap: int = 16
+    ) -> int:
         async def inner(scope, receive, send):
             while True:
                 message = await receive()
@@ -1506,7 +1509,7 @@ class TestBodyCapOnEveryPost:
             await send({"type": "http.response.start", "status": 201, "headers": []})
             await send({"type": "http.response.body", "body": b""})
 
-        middleware = BodyLimitMiddleware(inner, max_bytes=lambda: 16)
+        middleware = BodyLimitMiddleware(inner, max_bytes=lambda: cap)
         scope = {
             "type": "http",
             "method": method,
@@ -1536,6 +1539,14 @@ class TestBodyCapOnEveryPost:
     )
     def test_every_post_body_is_capped(self, root_path, path):
         assert self._status_for("POST", root_path, path, b"x" * 64) == 413
+
+    def test_a_body_of_too_many_small_values_is_not_parsed(self):
+        """A body in the cap whose parse would stop the event loop never
+        reaches FastAPI, which parses it before authentication."""
+        body = b"[" + b",".join([b"{}"] * MAX_JSON_PARTS) + b"]"
+        assert self._status_for("POST", "", "/v1/jobs", body, len(body)) == 413
+        text = b'{"a":"' + b"{,[" * MAX_JSON_PARTS + b'"}'
+        assert self._status_for("POST", "", "/v1/jobs", text, len(text)) == 201
 
     def test_a_get_is_not_capped(self):
         assert self._status_for("GET", "", "/v1/jobs/abc", b"x" * 64) == 201

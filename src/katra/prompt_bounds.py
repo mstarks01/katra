@@ -245,8 +245,10 @@ class PromptBounds:
             reading = readings.get(source.label)
             if isinstance(reading, DiagramRefusal) and reading.cause == "timeout":
                 raise InputTooLarge(
-                    f"Mermaid's parser took longer than {READ_TIMEOUT_SECONDS} s"
-                    f" to read the diagram {source.label!r}. Split the diagram."
+                    f"Mermaid's parser has {READ_TIMEOUT_SECONDS} s to read all"
+                    " diagrams of one analysis, and these diagrams take longer."
+                    f" The diagram {reading.slowest or source.label!r} took the"
+                    " most time. Split that diagram, or submit fewer diagrams."
                 )
             if multiple is None or not isinstance(reading, DiagramStructure):
                 continue

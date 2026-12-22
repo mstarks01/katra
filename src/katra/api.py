@@ -126,6 +126,7 @@ from katra.jobs import (
     event_frames,
     execute_job,
 )
+from katra.json_shape import TOO_MANY_PARTS, holds_too_many_parts
 from katra.links import (
     MAX_LINK_ANSWERS,
     LinkAnswer,
@@ -186,6 +187,8 @@ BODY_MIN_RATE = 32 * 1024
 BODY_GRACE_SECONDS = 10.0
 #: The ``/v1`` detail of a body that does not arrive in its time.
 BODY_LATE_DETAIL = "request body did not arrive in time"
+#: The ``/v1`` detail of a body with too many JSON parts.
+TOO_MANY_PARTS_DETAIL = f"request body holds {TOO_MANY_PARTS}"
 
 
 def body_seconds(limit: int) -> float:
@@ -296,6 +299,9 @@ class BodyLimitMiddleware:
     not arrive in that time gets a 408. So a slow sender cannot hold a
     connection and its buffer for a long time, also before authentication.
 
+    A body in the cap with too many JSON parts is refused too, before FastAPI
+    parses it on the event loop (:func:`~katra.json_shape.holds_too_many_parts`).
+
     The cap is the deployment's byte budget with slack, not the budget itself:
     this exists only to refuse an absurd payload before the JSON is parsed, and
     :class:`~katra.sources.SourceLimits` remains the contract.
@@ -336,7 +342,11 @@ class BodyLimitMiddleware:
             await self._refuse(scope, receive, send)
             return
 
-        await self._app(scope, _replay(bytes(body), disconnected, receive), send)
+        drained = bytes(body)
+        if await anyio.to_thread.run_sync(holds_too_many_parts, drained):
+            await _problem_response(413, TOO_MANY_PARTS_DETAIL)(scope, receive, send)
+            return
+        await self._app(scope, _replay(drained, disconnected, receive), send)
 
     def _declared_over_cap(self, scope) -> bool:
         for name, value in scope.get("headers", ()):

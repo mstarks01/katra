@@ -28,7 +28,6 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-from collections import defaultdict
 from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Sequence
 from contextlib import asynccontextmanager, suppress
 from dataclasses import asdict, dataclass, replace
@@ -67,19 +66,21 @@ from katra.diagrams import DiagramReaderMissing
 from katra.element_hues import element_hues
 from katra.errors import ConfigError, refusal_text
 from katra.execution import measured_input
-from katra.fact_answers import FactAnswer, fact_label
+from katra.fact_answers import FactAnswer
 from katra.fact_writes import LineageConflict
 from katra.graph import ASSERT_NODE, EXTRACT_NODE, Entry
 from katra.job_controls import (
     CONTROL_GONE,
-    FACT_MEANINGS,
     ControlScopeEntry,
     CopiedControl,
     changes_nothing,
     control_lines,
     control_offer,
+    fact_offer,
+    facts_once,
     not_for_this_analysis,
     resolve_scopes,
+    zone_offer,
 )
 from katra.job_deadline import DeadlinePolicy, JobDeadline
 from katra.jobs import (
@@ -105,6 +106,7 @@ from katra.links import (
 )
 from katra.mermaid import reading_mermaid
 from katra.objects import CorruptObject
+from katra.owner_slots import OwnerSlots
 from katra.pipeline import entry_of
 from katra.prompt_bounds import InputRefused
 from katra.questions import question_fallback
@@ -471,28 +473,23 @@ class Answerable:
 
     def _controls(self, state: AnswerState) -> dict[str, Any]:
         """The offer of each copied Control at the pause (ADR 0124), and each
-        fact an applied Control writes with its state (ADR 0125). A job with
+        fact an applied Control writes with its state (ADR 0125). A zone's
+        candidates and a fact that several Controls share are listed once, and
+        the offer of each Control names them by ID and by index. A job with
         no copy, which each ``/v1`` job is, gets no key."""
         record = self.record
         if not record.controls or record.status != "awaiting-answers":
             return {}
+        model = self.checkpoint.system_model
+        offer = control_offer(record.controls, record.control_scopes, model)
+        facts, stated_by = fact_offer(state.control_facts, model)
         return {
-            "controls": control_offer(
-                record.controls, record.control_scopes, self.checkpoint.system_model
-            ),
-            "control_facts": [
-                {
-                    "control": entry.control,
-                    "name": entry.name,
-                    "label": fact_label(fact.answer.key, self.checkpoint.system_model),
-                    "state": fact.state,
-                    "meaning": FACT_MEANINGS[fact.state],
-                    "stated": fact.stated,
-                    "answer": fact.answer.model_dump(mode="json"),
-                }
-                for entry in state.control_facts
-                for fact in entry.facts
+            "controls": [
+                entry | {"facts": stated_by.get(str(entry["id"]), [])}
+                for entry in offer
             ],
+            "control_zones": zone_offer(offer, model),
+            "control_facts": facts,
         }
 
 
@@ -582,20 +579,18 @@ class Corrected:
     revision: int
 
 
-#: The limiter of each owner's reads of a report or its questions: one read
-#: of the owner's jobs builds at a time. A read derives parts that grow
-#: faster than the report, such as the Controls section, the findings that a
-#: correction reaches and the order of the questions, so each read runs in a
-#: thread, and the reads of one owner wait behind each other and not in front
-#: of the reads of another.
-_OWNER_READS: defaultdict[str, anyio.CapacityLimiter] = defaultdict(
-    lambda: anyio.CapacityLimiter(1)
-)
+#: The slot of each owner's reads of a report or its questions, and of its
+#: answers to them: one of these builds for the owner at a time. Each derives
+#: parts that grow faster than the report, such as the Controls section, the
+#: facts that the Controls write, the findings that a correction reaches and
+#: the order of the questions. So each runs in a thread, and the work of one
+#: owner waits behind itself and not in front of the work of another.
+_OWNER_BUILDS = OwnerSlots()
 
-#: How many reads of all owners build at one time. Each is Python work in a
-#: thread, so a small count leaves the event loop its share of the
+#: How many of these build at one time for all owners. Each is Python work in
+#: a thread, so a small count leaves the event loop its share of the
 #: interpreter.
-_ALL_READS = anyio.CapacityLimiter(2)
+_ALL_BUILDS = anyio.CapacityLimiter(2)
 
 _Built = TypeVar("_Built")
 
@@ -603,10 +598,10 @@ _Built = TypeVar("_Built")
 async def built_off_loop(owner_id: str, build: Callable[[], _Built]) -> _Built:
     """What ``build`` returns, built in a thread under the limiter of the
     owner ``owner_id`` and the limiter of all owners."""
-    # A read takes its owner's slot first, so that it holds no slot of all
-    # owners while it waits for its owner's.
-    async with _OWNER_READS[owner_id]:
-        return await anyio.to_thread.run_sync(build, limiter=_ALL_READS)
+    # The owner's slot first, so that a build holds no slot of all owners
+    # while it waits for its owner's.
+    async with _OWNER_BUILDS.of(owner_id):
+        return await anyio.to_thread.run_sync(build, limiter=_ALL_BUILDS)
 
 
 async def owned_job(store: WorkStore, job_id: str, owner_id: str) -> EnvelopeRead:
@@ -1056,16 +1051,21 @@ class JobAnswers:
         if control_scopes is not None:
             if parent.status != "awaiting-answers":
                 raise Refused("A Control's match is confirmed at the pause.")
-            scopes = self._refusing(
-                resolve_scopes,
-                control_scopes,
-                parent.controls,
-                answerable.checkpoint.system_model,
+            stated = await built_off_loop(
+                owner_id,
+                partial(
+                    self._refusing,
+                    resolve_scopes,
+                    control_scopes,
+                    parent.controls,
+                    answerable.checkpoint.system_model,
+                ),
             )
-            state = replace(state, scopes=tuple(scopes))
+            scopes = stated
+            state = replace(state, scopes=tuple(stated))
         sent = replace(answers, resolves_controls=control_scopes is not None)
-        outcome = await anyio.to_thread.run_sync(
-            partial(self._refusing, state.answer, sent, limits=self.limits)
+        outcome = await built_off_loop(
+            owner_id, partial(self._refusing, state.answer, sent, limits=self.limits)
         )
         if isinstance(outcome, SavedDraft):
             if not await self.store.save_draft(
@@ -1087,7 +1087,7 @@ class JobAnswers:
                 outcome.revision,
                 renames=outcome.renames,
                 control_scopes=scopes,
-                control_facts=outcome.control_facts,
+                control_facts=facts_once(outcome.control_facts),
             ):
                 raise JobSaveConflict(
                     "the job no longer waits on answers, or another save landed"
@@ -1171,11 +1171,13 @@ class JobAnswers:
         await self.refuse_unrunnable(parent, caller_role=caller_role)
         text, removed = await anyio.to_thread.run_sync(without_emoji, text)
         state = answerable.state()
-        amended = await anyio.to_thread.run_sync(
+        amended = await built_off_loop(
+            owner_id,
             partial(
                 self._refusing, state.amend, text, revision=revision, limits=self.limits
-            )
+            ),
         )
+        carried = await self._held_by(parent)
         record = JobRecord.create(
             owner_id=owner_id,
             caller_role=caller_role,
@@ -1186,7 +1188,7 @@ class JobAnswers:
             ask_questions=True,
             amends=parent.id,
             parent_revision=parent.revision,
-            carried=parent.held_answers(),
+            carried=carried,
             controls=parent.controls,
             assertion_pass=self.carries_catalog,
         )
@@ -1211,10 +1213,19 @@ class JobAnswers:
                 " questions, so only an analysis that asks questions carries them"
             )
         earlier = await self.parsable(job_id, owner_id)
-        held = earlier.held_answers()
+        held = await self._held_by(earlier)
         if held.empty:
             raise Refused("the earlier analysis holds no answers to carry")
-        return self._refusing(within_held_limits, held)
+        return held
+
+    async def _held_by(self, record: JobRecord) -> AnswerSet:
+        """The answers that a new job carries from ``record``, refused where
+        they are more than one job may hold. The merge reads each fact that
+        the job's Controls write, so it runs off the event loop."""
+        return await built_off_loop(
+            record.owner_id,
+            lambda: self._refusing(within_held_limits, record.held_answers()),
+        )
 
     async def correct(
         self,
@@ -1233,8 +1244,8 @@ class JobAnswers:
         answerable = await self.answerable(job_id, owner_id)
         parent = answerable.record
         state = answerable.state()
-        corrections = await anyio.to_thread.run_sync(
-            partial(self._refusing, state.correct, facts, revision=revision)
+        corrections = await built_off_loop(
+            owner_id, partial(self._refusing, state.correct, facts, revision=revision)
         )
         if not await self.store.save_corrections(
             parent.id, owner_id, corrections, parent.revision
@@ -1377,6 +1388,7 @@ class JobAnswers:
                 record.whole_sources(),
                 runner.prompt_bounds,
                 limits=self.limits,
+                owner_id=record.owner_id,
             )
         except InputRefused as exc:
             logger.warning("job %s not admitted: %s", record.id, exc)
