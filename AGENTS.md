@@ -43,9 +43,15 @@ those modules. See `docs/agents/code-review.md`.
 Before you merge a pull request, do two reads of its pushed head. Write a
 marker for each read, each in its own command, only after the read:
 
-- **Security review.** For a change under `src/` or `webapp/`, run the
-  `security-review` skill on the head. Push a fix for each finding, or show
-  with evidence that the finding is false. Then run
+- **Security review.** Run the `security-review` skill on the head of each
+  pull request, unless every path that it changes is a test, or is prose or
+  recorded data outside the code paths. A prompt, a program under `evals/`, a
+  workflow, a git hook, the `Dockerfile` and the roster of the voters need the
+  review as `src/` does. A pull request from a fork, or from an
+  author who is not the maintainer, needs it for every change.
+  `needs_security_review` in `.github/scripts/five_class_read.py` holds the
+  rule. Push a fix for each finding, or show with evidence that the finding is
+  false. Then run
   `touch ~/.claude/state/security-reviewed/pr-<n>-<full head sha>`.
 - **Standards read.** For a change to a code path, a sub-task that did not
   write the diff reads it, as `docs/agents/code-review.md` says. Fix or answer

@@ -61,6 +61,9 @@ RecurringClass = Literal[
     "A type that says the wrong thing",
     "A name for the wrong thing",
     "Unbounded work",
+    "Data that becomes a command",
+    "A state with no end",
+    "One account that blocks another",
 ]
 
 #: Each class that comes back in fixes, in the order of its table.
@@ -91,6 +94,34 @@ CODE_PATHS = (
     "pyproject.toml",
     "uv.lock",
 )
+
+#: The paths that need no security review from the maintainer: the tests, which
+#: no install runs, and the prose and the recorded data that no program of the
+#: tree runs. A path of :data:`CODE_PATHS` outside the tests needs the review
+#: also where it matches one of these. Each path that matches neither needs it
+#: too, so a new kind of build or tool file needs it with no entry here.
+TEST_PATHS = "tests/*"
+DATA_PATHS = (
+    TEST_PATHS,
+    "*.md",
+    "LICENSE*",
+    "NOTICE",
+    "docs/*.csv",
+    "docs/*.tsv",
+    "evals/*.csv",
+    "evals/*.json",
+    "evals/*.jsonl",
+    "evals/*.log",
+    "evals/*.mmd",
+    "evals/*.patch",
+    "evals/*.png",
+    "evals/*.tsv",
+    "evals/*.txt",
+)
+
+#: The GitHub login whose own pull request needs a security review only for the
+#: paths that :func:`needs_security_review` names.
+MAINTAINER = "mstarks01"
 
 PROMPT_HEADING: Heading = "## Prompt read"
 
@@ -266,6 +297,34 @@ def skeleton(sections: Mapping[Heading, Iterable[str]]) -> str:
 def changes_code(paths: Iterable[str]) -> bool:
     """Whether a path in ``paths`` matches one of :data:`CODE_PATHS`."""
     return any(fnmatchcase(path, pattern) for path in paths for pattern in CODE_PATHS)
+
+
+def needs_security_review(
+    paths: Iterable[str], *, author: str, from_fork: bool
+) -> bool:
+    """Whether a pull request that changes ``paths`` needs a security review
+    before its merge. ``paths`` holds every changed path and both names of a
+    rename, as :func:`changed_paths` gives them. ``author`` is the GitHub login
+    that opened the pull request, and ``from_fork`` says whether its head is in
+    another repository.
+
+    A pull request from a fork or from an author who is not
+    :data:`MAINTAINER` needs one for every change: a program or a model can
+    read a data file or a page of prose, and the maintainer did not write it.
+    The maintainer's own pull request needs one unless each path is a test, or
+    is prose or recorded data (:data:`DATA_PATHS`) outside
+    :data:`CODE_PATHS`.
+    """
+    if from_fork or author != MAINTAINER:
+        return True
+    return any(
+        not fnmatchcase(path, TEST_PATHS)
+        and (
+            changes_code([path])
+            or not any(fnmatchcase(path, pattern) for pattern in DATA_PATHS)
+        )
+        for path in paths
+    )
 
 
 def rendered(body: str) -> list[str]:

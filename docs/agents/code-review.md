@@ -96,8 +96,10 @@ Record each answer in the pull request body, under the heading
 `## Before the code`, with one entry for each class by its name in that table.
 Each entry gives the class, the search you ran, and the result. Give one of
 these results: "existing reader: `path:symbol`", "none found" or "not touched
-by this change". CI requires the section on each pull request that changes a
-code path, and reads it the way it reads `## Five-class read`.
+by this change". The last result needs no search, so an entry that says only
+"not touched by this change" is complete. CI requires the section on each pull
+request that changes a code path, and reads it the way it reads
+`## Five-class read`.
 `python3 .github/scripts/five_class_read.py --skeleton origin/main HEAD` prints
 both sections, and the prompt read that the change needs. Each entry holds a
 placeholder that the check refuses until you replace it.
@@ -179,6 +181,9 @@ the code, and the reader asks it again of the diff:
 | A type that says the wrong thing | each new exception: does its base describe it? |
 | A name for the wrong thing | each new name or rename: does the name say what the value holds? |
 | Unbounded work | each new loop over data that a caller, a model or an administrator controls: is the product of its factor bounds inside the work of one request or one job, and does a test build its inputs at the limits? With no such loop, the answer is "no loop over data that a caller, a model or an administrator controls" |
+| Data that becomes a command | each value that reaches a command line, a file path, a query, a URL or a page: who can write it (a pull request, a model, a member, an administrator, a provider), and which one function checks it at the place that uses it? A value from a file in the repository counts, because a pull request can write it |
+| A state with no end | each new code, token, record, lock or remembered value: what ends it, and which test shows each end? The ends include an expiry, a use, a revoke, a restart and a change of the setting or the role that it came from |
+| One account that blocks another | each limiter, lock, queue, rate-limit row or pool that more than one account uses: when one account, or a page of another site, uses all that it can, who waits or gets a refusal, and which test shows that a second account does not? "Unbounded work" asks how much one request can do; this row asks who else feels it |
 
 ## The five defect classes
 
