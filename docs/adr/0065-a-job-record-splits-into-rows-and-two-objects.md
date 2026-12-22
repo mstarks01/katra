@@ -16,9 +16,7 @@
 A durable `JobStore` keeps job state in a database and large data in an object
 store. A median record is 86 KB, and the report is 95% of it. A job has
 exactly one report, which the service writes once. Corrections sit beside it,
-and a follow-up is a new job (ADR 0054). An attestation signs the canonical
-form of the parsed report (`docs/Report-Attestation.md`), so a report whose
-content changes no longer verifies.
+and a follow-up is a new job (ADR 0054).
 Object stores differ: conditional writes and object lock are not on every
 provider.
 

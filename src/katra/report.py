@@ -516,8 +516,8 @@ class NodeRun(BaseModel):
     # contributor's file, and this reader admitted what both refuse: an ``inf``
     # validated, summed to ``inf`` through
     # :func:`~evals.harness.instruments.charges_by_node`, and
-    # re-serialised as ``null`` — so a report read back and re-dumped moved the
-    # bytes an attestation seals.
+    # re-serialised as ``null`` — so a report read back and re-dumped lost the
+    # stored figure.
     reported_charge_usd: float | None = Field(
         default=None, ge=0, le=MAX_CALL_CHARGE_USD, allow_inf_nan=False
     )
@@ -796,8 +796,7 @@ def _stored_system_name(value: str) -> str:
 
     **It refuses and never repairs.** Returning the cleaned value would make a
     report validate into a model whose ``system_name`` is not the one on disk,
-    and :mod:`katra.attestation` digests the report — so a read,
-    a re-dump and a re-digest would move a sealed value. A record the writer
+    so a read and a re-dump would change a stored value. A record the writer
     could not have produced is malformed, and saying so is the whole job here.
     """
     cleaned = clean_system_name(value)

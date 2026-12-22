@@ -550,8 +550,8 @@ class TestTheStoredFigureIsHeldToTheRuleThatWroteIt:
         """The regression, in the shape that proved it.
 
         ``inf`` validated, summed to ``inf`` through ``charges_by_node``, and
-        re-serialised as ``null`` — so a report read back and re-dumped moved
-        the bytes an attestation seals. Both read-back paths are driven,
+        re-serialised as ``null`` — so a report read back and re-dumped lost
+        the stored figure. Both read-back paths are driven,
         because ``json.loads`` accepts ``Infinity`` and pydantic's own parser
         does too.
         """

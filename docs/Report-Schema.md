@@ -1228,11 +1228,10 @@ let a reader recompute a value and notice when the two disagree — and anyone w
 edits the report recomputes them too. They establish internal consistency, and
 nothing about who produced the report.
 
-A **detached signature** answers that separately. See
-[Report attestations](Report-Attestation.md). A valid signature says this report
-came from that deployment and no covered byte has moved; it says nothing about
-whether the findings are correct, and nothing about whether the run was
-certified.
+The service does not sign a report. So a report file alone cannot show that it
+is genuine. To check a file, compare it with the report that the service holds.
+The owner of the analysis and an administrator can open that report in the web
+app.
 
 ## Provenance
 

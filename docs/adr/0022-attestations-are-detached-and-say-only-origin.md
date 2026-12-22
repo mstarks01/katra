@@ -1,9 +1,13 @@
 # 22. A report attestation is detached, and says only origin
 
-- **Status**: accepted
+- **Status**: superseded by [ADR 0176](0176-the-service-does-not-sign-a-report.md)
 - **Date**: 2026-09-01
 - **Effort**: [#501 — Add signed report attestations for portable artifact
   authenticity](https://github.com/mstarks01/katra/issues/501)
+
+> **Superseded by [ADR 0176](0176-the-service-does-not-sign-a-report.md).** The service does not sign a
+> report. The signature code, the verifier `katra.verify_report` and the guide
+> are gone.
 
 ## Context
 
