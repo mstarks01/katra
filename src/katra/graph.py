@@ -3536,7 +3536,7 @@ async def _section_models(
             raise merge.MergeAnswerFailed(
                 f"the answer of section {index + 1} gives no model, also after its"
                 f" re-ask: {exc.error_count()} faults",
-                "merge_answer_invalid",
+                "section_answer_invalid",
             ) from exc
     return models, responses
 

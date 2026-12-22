@@ -4,7 +4,6 @@ makes (#2804, ADR 0174)."""
 from __future__ import annotations
 
 import asyncio
-import time
 import unicodedata
 from unittest.mock import Mock
 

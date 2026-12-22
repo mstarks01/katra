@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, get_args
 
 import pytest
 from pydantic import ValidationError
@@ -17,6 +17,7 @@ from katra.merge import (
     JoinInputLimit,
     JoinRosterLimit,
     MergeAnswerFailed,
+    MergeFailureKind,
     MergeInput,
     assemble,
 )
@@ -603,11 +604,12 @@ def test_each_join_limit_has_its_own_kind_and_words(error, kind, words):
     assert words in failure_line(failure, "Katra", None)
 
 
-def test_a_merge_answer_that_gives_no_model_fails_the_job_with_a_typed_failure():
+@pytest.mark.parametrize("kind", get_args(MergeFailureKind))
+def test_a_merge_answer_that_gives_no_model_fails_the_job_with_a_typed_failure(kind):
     error = RuntimeError("the node failed")
-    error.__cause__ = MergeAnswerFailed("no model", "merge_answer_invalid")
+    error.__cause__ = MergeAnswerFailed("no model", kind)
 
     failure = failure_of(error)
 
-    assert failure == JobFailure(kind="merge_answer_invalid")
+    assert failure == JobFailure(kind=kind)
     assert "Submit the analysis again" in failure_line(failure, "Katra", None)

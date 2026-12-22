@@ -848,6 +848,11 @@ UNLISTED: dict[str, tuple[str, str]] = {
         "UPDATE jobs SET validation_issues = ? WHERE id = ?",
         json.dumps([{"code": "a-removed-code", "message": "the model is invalid"}]),
     ),
+    # A kind of schema 4.8 that this service does not list.
+    "a failure kind": (
+        "UPDATE jobs SET failure = ? WHERE id = ?",
+        json.dumps({"kind": "merge_answer_invalid"}),
+    ),
     "a status": ("UPDATE jobs SET status = ? WHERE id = ?", "a-removed-status"),
     "an event kind": (
         "UPDATE job_events SET event = ? WHERE job_id = ? AND seq = 1",

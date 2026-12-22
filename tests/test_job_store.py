@@ -2956,6 +2956,14 @@ class TestTheSchemaVersion:
             assert {name: getattr(read, name) for name in left_out} == left_out
         assert ("answers" in left_out) is not same_schema(version)
 
+    def test_a_stored_job_of_schema_4_8_is_not_readable(self, store):
+        """A 4.8 record can hold a failure kind that this service does not
+        list, and each route that parses a record asks ``readable``."""
+        record = new_record()
+        record.schema_version = "4.8"
+        asyncio.run(admit(store, record))
+        assert not readable(asyncio.run(store.owned(record.id, "alice")))
+
     def test_a_save_never_writes_an_envelope(self, store):
         job = completed(store)
         envelope = asyncio.run(store.owned(job, "alice"))

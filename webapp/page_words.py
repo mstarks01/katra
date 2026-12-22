@@ -288,7 +288,7 @@ FAILURE_WORDS: Mapping[JobFailureKind, str] = MappingProxyType(
             " to choose a model with a larger input limit for this tier on the"
             " Settings page, or split the system into smaller parts."
         ),
-        "merge_answer_invalid": (
+        "section_answer_invalid": (
             "{brand} asked the extraction model two times about one section,"
             " and its answer gave no system model. Submit the analysis again."
             " If each run fails in the same way, ask the administrator to"

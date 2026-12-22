@@ -35,7 +35,7 @@ and no traceback. The `/v1` poll response holds the same facts in its
 | `join_roster_limit` | The sections of a long text named more elements than one join call reads. |
 | `join_flow_limit` | The sections of a long text named more data flows than one join call reads. |
 | `join_input_limit` | The input of the join call is above the input limit of the model of `extract`. |
-| `merge_answer_invalid` | The answer of one section of `extract` gave no model, also after its re-ask. |
+| `section_answer_invalid` | The answer of one section of `extract` gave no model, also after its re-ask. |
 | `section_answers_invalid` | More section answers of `extract` failed than the re-asks of one job, the section answers merged into no model, or the merge named another count of units than the calls of `assert`. |
 | `join_answer_invalid` | The answer of the join call of `extract` gave no model. |
 | `service_restarted` | The service stopped while the job ran. Submit the job again. |
