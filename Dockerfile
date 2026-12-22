@@ -49,8 +49,8 @@ RUN cargo build --release --locked --bin katra-image-decoder \
 # store. uv refuses a name that pyproject.toml does not define.
 # The empty directories and files let the build backend record the `katra`
 # distribution, whose version the execution identity reads. They are the
-# `force-include` paths of pyproject.toml. The code comes into the final stage
-# in the last layer.
+# package directory and the `force-include` paths of pyproject.toml. The code
+# comes into the final stage in the last layer.
 # Then src/image_cuts.py deletes each listed path of `[tool.katra.image-cuts]`
 # in pyproject.toml: package files that the app does not load (ADR 0161). It
 # stops the build when a listed path or a kept folder does not exist.
