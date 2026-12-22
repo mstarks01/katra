@@ -139,7 +139,13 @@ dollar amount, which caps the run, or with `unknown`, which runs with no cap. Th
 
 An ARN is refused for every vendor. It hides which model answers, so a blessed
 fingerprint would go on certifying a target somebody can repoint, and it carries
-the account that owns the resource into a fingerprint and a report.
+the account that owns the resource into a fingerprint and a report. For the
+same reason, every vendor refuses a Bedrock agent (`agent/` and `agentcore/`), a
+Vertex AI agent engine (`agent_engine/`), a Vertex AI endpoint by its number,
+such as `openai/1234567890`, and an OpenRouter preset (`@preset/`). The `vertex`
+row also refuses an endpoint name that holds `openai`, `gemma/` or `bge`, such as
+`openai/my-endpoint`. It takes the gpt-oss models that Google serves, such as
+`openai/gpt-oss-120b-maas`.
 
 **A Gemini model has two vendors.** `vertex` reaches it through Vertex AI under
 a platform identity. `gemini` reaches it through the Gemini Developer API under
@@ -179,7 +185,10 @@ like `vertex` + an API key cannot be written down:
 
 Each variable that is not a key must match a pattern, or the tier does not
 build. A region or a location, such as `KATRA_BEDROCK_REGION`, matches
-`[a-z0-9-]{1,32}`. `KATRA_VERTEX_PROJECT` matches
+`[a-z0-9-]{1,32}`. `KATRA_BEDROCK_REGION` must also name a region that the
+installed AWS library (`botocore`) lists for Bedrock, so a region that AWS
+opens later needs a newer image. An install with no AWS library does not check
+the list. `KATRA_VERTEX_PROJECT` matches
 `[a-z][a-z0-9-]{4,28}[a-z0-9]`, so the service refuses a domain-scoped project
 such as `example.com:proj`.
 

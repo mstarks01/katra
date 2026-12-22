@@ -43,6 +43,7 @@ import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from enum import StrEnum
+from functools import cache
 from typing import Literal
 
 from katra.config_files import (
@@ -151,6 +152,44 @@ BEDROCK_REGION_VAR = "KATRA_BEDROCK_REGION"
 #: object store region and the RDS database region all match it in full.
 REGION = re.compile(r"[a-z0-9-]{1,32}")
 
+#: The DNS suffix of each Bedrock host that this service calls.
+AWS_SUFFIX = "amazonaws.com"
+
+
+@cache
+def bedrock_regions() -> frozenset[str] | None:
+    """The regions that ``botocore`` names for Bedrock in a partition whose
+    hosts end in :data:`AWS_SUFFIX`, or ``None`` where it is not installed.
+
+    The region is a label of the host that each Bedrock call goes to, and
+    under ``api_key`` the call carries the key. ``botocore`` reads the list
+    from its own files, so this sends no request. A region that AWS opens
+    later needs a newer ``botocore``. Files that do not load refuse the row
+    with a :class:`ProviderAuthError`.
+    """
+    try:
+        from botocore.exceptions import BotoCoreError
+        from botocore.loaders import create_loader
+        from botocore.regions import EndpointResolver
+    except ImportError:
+        return None
+    try:
+        endpoints = create_loader().load_data("endpoints")
+    except BotoCoreError as exc:
+        raise ProviderAuthError(
+            f"the AWS library cannot load its list of regions: {exc}"
+        ) from exc
+    resolver = EndpointResolver(endpoints)
+    return frozenset(
+        region
+        for partition in endpoints["partitions"]
+        if partition["dnsSuffix"] == AWS_SUFFIX
+        for region in resolver.get_available_endpoints(
+            "bedrock", partition["partition"]
+        )
+    )
+
+
 #: A Google Cloud project ID. The domain-scoped form ``example.com:proj`` does
 #: not match.
 VERTEX_PROJECT = re.compile(r"[a-z][a-z0-9-]{4,28}[a-z0-9]")
@@ -169,6 +208,10 @@ class ProviderAuthError(ConfigError):
     Messages name the environment variable, never its value (OWASP A09): a key
     echoed into a log or a problem+json body has leaked.
     """
+
+
+class UnknownPlaceError(ProviderAuthError):
+    """A region that the vendor's own library does not name for the vendor."""
 
 
 class AmbientCredentialError(ProviderAuthError):
@@ -310,14 +353,20 @@ class _CredentialVar:
     full. A secret entry has no shape, because
     :func:`~katra.config_files.secret_refusal` is its rule.
 
+    ``known`` gives the values that the vendor's own library names, or ``None``
+    where the library is not installed, so no list answers. A value outside the
+    list does not pass. ``known`` is ``None`` where no library of the vendor
+    names the values.
+
     ``suggestions`` holds common values that the Settings page offers in the
-    field of the variable. ``shape`` alone decides which values pass.
+    field of the variable. It decides nothing.
     """
 
     kwarg: str
     var: str
     secret: bool
     shape: re.Pattern[str] | None
+    known: Callable[[], frozenset[str] | None] | None
     suggestions: tuple[str, ...]
 
 
@@ -371,6 +420,7 @@ def _api_key_source(vendor: VendorName) -> _CredentialSource:
                 _api_key_var(vendor),
                 secret=True,
                 shape=None,
+                known=None,
                 suggestions=(),
             ),
         ),
@@ -561,6 +611,28 @@ _RESOURCE_FORMS: tuple[tuple[re.Pattern[str], str], ...] = (
         re.compile(r"(?:^|/)tunedModels/", re.IGNORECASE),
         "a Gemini Developer API tuned model, which names no base build",
     ),
+    # litellm sends each of the next three to a target that an account made:
+    # an agent of Amazon Bedrock, a reasoning engine of Vertex AI, and an
+    # endpoint of Vertex AI by its number, also behind a segment such as
+    # ``openai/`` or ``gemma/``. The account picks the model behind each one.
+    (
+        re.compile(r"(?:^|/)agent(?:core)?/", re.IGNORECASE),
+        "an Amazon Bedrock agent, which names no model",
+    ),
+    (
+        re.compile(r"agent_engine/", re.IGNORECASE),
+        "a Vertex AI agent engine, which names no model",
+    ),
+    (
+        re.compile(r"(?:^|/)[0-9]+$"),
+        "a Vertex AI endpoint by its number, which names no model",
+    ),
+    # OpenRouter reads ``<model>@preset/<name>`` as a configuration that the
+    # account stores and can change.
+    (
+        re.compile(r"@preset/", re.IGNORECASE),
+        "an OpenRouter preset, which the account can change",
+    ),
 )
 
 
@@ -741,6 +813,25 @@ _BEDROCK_CLAUDE_RULE = _FormRule(
         " with an optional date and build tail,"
         " e.g. 'anthropic.claude-opus-5' or"
         " 'us.anthropic.claude-sonnet-4-5-20250929-v1:0'"
+    ),
+)
+
+# On ``vertex_ai/``, litellm sends a name that holds ``openai``, ``gemma/`` or
+# ``bge`` to an endpoint of that name in the project, and the project picks the
+# model behind it. The one family with such a name that Google serves itself is
+# gpt-oss. The rule sits on the ``vertex`` row alone, because ``openai/`` is the
+# segment of a source vendor on ``openrouter``.
+#
+# LIMIT: litellm also reads a plain name that it does not know, such as
+# ``my-endpoint``, as an endpoint. Its shape is the shape of a new model name,
+# so the rule does not refuse it. That path of litellm needs the ``vertexai``
+# package, which the lock file does not hold, so the call sends no request.
+_VERTEX_ENDPOINT_RULE = _FormRule(
+    family=re.compile(r".*(?:openai|gemma/|bge)", re.IGNORECASE),
+    pinned=re.compile(r"openai/gpt-oss-[a-z0-9.-]+"),
+    hint=(
+        "Vertex AI reads this name as an endpoint of the project, which names no"
+        " model; a model of this form is 'openai/gpt-oss-<size>-maas'"
     ),
 )
 
@@ -1495,6 +1586,12 @@ class Vendor:
                 f"vendor {self.name!r} needs {entry.var} to match"
                 f" {entry.shape.pattern}; it does not"
             )
+        known = None if entry.known is None else entry.known()
+        if known is not None and value not in known:
+            raise UnknownPlaceError(
+                f"vendor {self.name!r} needs {entry.var} to name a region that the"
+                " vendor's own library lists for it; it does not"
+            )
         return value
 
 
@@ -1545,6 +1642,7 @@ VENDORS: dict[VendorName, Vendor] = {
                         VERTEX_PROJECT_VAR,
                         secret=False,
                         shape=VERTEX_PROJECT,
+                        known=None,
                         suggestions=(),
                     ),
                     _CredentialVar(
@@ -1552,6 +1650,7 @@ VENDORS: dict[VendorName, Vendor] = {
                         VERTEX_LOCATION_VAR,
                         secret=False,
                         shape=REGION,
+                        known=None,
                         suggestions=VERTEX_LOCATIONS,
                     ),
                 ),
@@ -1563,7 +1662,7 @@ VENDORS: dict[VendorName, Vendor] = {
                 },
             ),
         },
-        form_rules=(_CLAUDE_RULE, _CATCH_ALL),
+        form_rules=(_CLAUDE_RULE, _VERTEX_ENDPOINT_RULE, _CATCH_ALL),
         sdk=None,
     ),
     "anthropic": Vendor(
@@ -1661,6 +1760,7 @@ VENDORS: dict[VendorName, Vendor] = {
                         _api_key_var("bedrock"),
                         secret=True,
                         shape=None,
+                        known=None,
                         suggestions=(),
                     ),
                     _CredentialVar(
@@ -1668,6 +1768,7 @@ VENDORS: dict[VendorName, Vendor] = {
                         BEDROCK_REGION_VAR,
                         secret=False,
                         shape=REGION,
+                        known=bedrock_regions,
                         suggestions=(),
                     ),
                 ),
@@ -1693,6 +1794,7 @@ VENDORS: dict[VendorName, Vendor] = {
                         BEDROCK_REGION_VAR,
                         secret=False,
                         shape=REGION,
+                        known=bedrock_regions,
                         suggestions=(),
                     ),
                 ),

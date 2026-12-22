@@ -1148,7 +1148,7 @@ _LOCATIONS: dict[VendorName, str | None] = {
     "vertex": "global",
     "anthropic": None,
     "openai": None,
-    "bedrock": "placeholder-1",
+    "bedrock": "us-east-1",
     "gemini": None,
     "openrouter": None,
 }
