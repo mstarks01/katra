@@ -53,7 +53,9 @@ class _SessionsSave(BaseModel):
 
     revision: int
     changes: dict[SessionKey, str | None] = Field(min_length=1)
-    confirmed_deletions: list[str] = Field(default_factory=list)
+    confirmed_deletions: list[str] = Field(
+        default_factory=list, max_length=len(SETTINGS)
+    )
 
     def save(self) -> Save:
         return Save(

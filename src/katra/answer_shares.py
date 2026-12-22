@@ -52,7 +52,7 @@ class SharedAnswer(BaseModel):
 
     answer: FactAnswer
     covers: tuple[Annotated[str, Field(max_length=ELEMENT_ID_MAX_CHARS)], ...] = Field(
-        max_length=MAX_FACT_ANSWERS
+        max_length=MAX_FACT_ANSWERS, fail_fast=True
     )
 
     @field_validator("answer")

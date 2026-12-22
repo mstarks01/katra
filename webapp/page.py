@@ -64,7 +64,7 @@ from katra.api import body_seconds
 from katra.brand import ICON_RELS, Brand, Logo
 from katra.characters import carries_surrogate
 from katra.errors import refusal_line
-from katra.json_shape import TOO_MANY_PARTS, holds_too_many_parts
+from katra.json_shape import excess
 
 #: The place of the display name in a page's markup. :func:`render` fills it
 #: with the escaped name, and :func:`~webapp.login.shown` fills it in the
@@ -543,10 +543,9 @@ async def json_body(request: Request, limit: int) -> object:
     as it refuses every other body that is not an object, so a page gets one
     refusal wording.
 
-    A body with too many parts raises :class:`BodyUnread` with a 413 and
-    :data:`~katra.json_shape.TOO_MANY_PARTS`, before the parse. A body with a
-    surrogate code point in a key or a value raises it with a 400 and
-    :data:`NOT_UNICODE_BODY`, before any route reads it.
+    A body over a bound of :mod:`katra.json_shape` raises :class:`BodyUnread`
+    with a 413, before any route reads it. A body with a surrogate code point
+    in a key or a value raises it with a 400 and :data:`NOT_UNICODE_BODY`.
     """
     data = await read_body(
         request, limit, "application/json", "This request takes a JSON body."
@@ -557,8 +556,8 @@ async def json_body(request: Request, limit: int) -> object:
 
 def _parsed(data: bytes) -> object:
     """The JSON value of ``data``, or the refusal of :func:`json_body`."""
-    if holds_too_many_parts(data):
-        raise BodyUnread(413, f"This request holds {TOO_MANY_PARTS}.")
+    if (held := excess(data)) is not None:
+        raise BodyUnread(413, f"This request holds {held}.")
     try:
         # A Python call for each number gives the event loop its turns: one
         # body can hold thousands of long numbers, which are slow to convert.

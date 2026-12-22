@@ -37,15 +37,16 @@ from katra.controls import (
     Control,
     ControlDocument,
     ControlFactKind,
+    ControlFactList,
     ControlLimits,
     ControlRow,
+    ControlRowList,
     ControlScope,
     RowOffer,
     ScopeType,
     scope_phrase,
 )
 from katra.errors import refusal_text
-from katra.fact_answers import FactAnswer
 from katra.frameworks import PACKAGES, FrameworkPackage, framework_names
 from katra.job_controls import MITIGATION_HEADING, current_row
 from katra.jobs import WorkStore
@@ -286,8 +287,8 @@ class ControlBody(BaseModel):
 
     name: str
     scope: ControlScope
-    facts: list[FactAnswer]
-    rows: list[ControlRow]
+    facts: ControlFactList
+    rows: ControlRowList
 
 
 class ControlEdit(ControlBody):
