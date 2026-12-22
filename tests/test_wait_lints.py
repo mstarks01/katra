@@ -24,7 +24,18 @@ pytestmark = pytest.mark.lint
 Site = tuple[str, str]
 
 #: The calls that take a limit in seconds as a positional argument.
-_TIMED = {"wait", "wait_for", "join", "timeout", "fail_after", "move_on_after"}
+_TIMED = {
+    "fail_after",
+    "join",
+    "move_on_after",
+    "result",
+    "timeout",
+    "wait",
+    "wait_for",
+}
+
+#: The clocks that a deadline adds its limit to.
+_CLOCKS = {"monotonic", "perf_counter"}
 
 #: The calls that run another function in a thread, with its arguments.
 _IN_A_THREAD = {"to_thread", "run_sync"}
@@ -39,6 +50,9 @@ OWN_LIMIT: Mapping[Site, str] = {
     ),
     ("test_object_stores.py", "create_during_a_delete"): (
         "the delete waits for the lock of the put, so this limit always ends"
+    ),
+    ("test_vendor_access.py", "refresh"): (
+        "the slow login itself, whose thread the caller waits for to its end"
     ),
     (
         "test_webapp_network.py",
@@ -58,7 +72,7 @@ def _is_a_limit(node: ast.expr) -> bool:
     """Whether ``node`` is a number above zero, written out."""
     return (
         isinstance(node, ast.Constant)
-        and type(node.value) in (int, float)
+        and isinstance(node.value, int | float)
         and node.value > 0
     )
 
@@ -66,21 +80,22 @@ def _is_a_limit(node: ast.expr) -> bool:
 def _waits_for_a_number(node: ast.AST) -> bool:
     """Whether ``node`` is a wait with its limit written out: a ``timeout``
     argument, the argument of a timed call, or a deadline on the clock. A
-    ``get_json`` of a test has a mock transport, so it waits for nothing."""
+    ``get_json`` of a test has a mock transport, so it waits for nothing. The
+    lint does not follow a constant of another name to its number."""
     if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
-        return (
-            isinstance(node.left, ast.Call)
-            and _called(node.left) == "monotonic"
-            and _is_a_limit(node.right)
+        sides = (node.left, node.right)
+        return any(map(_is_a_limit, sides)) and any(
+            isinstance(side, ast.Call) and _called(side) in _CLOCKS for side in sides
         )
     if not isinstance(node, ast.Call) or _called(node) == "get_json":
         return False
-    named = [key.value for key in node.keywords if key.arg == "timeout"]
     in_a_thread = (
         _called(node) in _IN_A_THREAD
         and getattr(node.args[0] if node.args else None, "attr", "") in _TIMED
     )
     timed = _called(node) in _TIMED or in_a_thread
+    names = {"timeout", "delay"} if timed else {"timeout"}
+    named = [key.value for key in node.keywords if key.arg in names]
     return any(map(_is_a_limit, [*named, *(node.args if timed else ())]))
 
 
@@ -118,6 +133,9 @@ def _sites(match: Callable[[ast.AST], bool], paths: Iterable[Path]) -> set[Site]
         ("asyncio.to_thread(started.wait, 5)", True),
         ("subprocess.run(command, timeout=30)", True),
         ("time.monotonic() + 10", True),
+        ("5 + time.monotonic()", True),
+        ("future.result(10)", True),
+        ("anyio.fail_after(delay=5)", True),
         ('page.wait_for_url("**/report/**", timeout=20_000)', True),
         ("release.wait(HANG_SECONDS)", False),
         ("time.monotonic() + HANG_SECONDS", False),

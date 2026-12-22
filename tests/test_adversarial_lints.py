@@ -164,7 +164,7 @@ class TestTheScorer:
     def test_a_case_with_only_ungraded_checks_is_refused(self, ungraded):
         """No code grades an expectation of ``UNMEASURED``, so a case that
         holds only such an expectation cannot fail."""
-        assert ungraded.keys() <= set(UNMEASURED)
+        assert ungraded.keys() <= set(UNMEASURED) <= Expectations.model_fields.keys()
         with pytest.raises(ValueError, match="code grades no expectation"):
             Expectations(must_not_be_empty=False, **ungraded)
 

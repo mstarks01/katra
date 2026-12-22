@@ -28,6 +28,7 @@ from evals.harness.flow_ids import (
 from evals.harness.paths import CORPUS_DIR, REPO_ROOT
 from katra.system_model import (
     FLOW_ID_VERSION,
+    ZONED_GROUPS,
     flow_id_rule,
     flow_id_version,
 )
@@ -236,3 +237,9 @@ class TestTheRenameIsFencedOnBothSides:
         """The left guard's own case: ``my_entity:shopper`` holds the ID as a tail."""
         held = flow_ids.rewrite_text('"my_entity:shopper"', self.RENAMES)
         assert held == '"my_entity:shopper"'
+
+
+def test_the_collections_of_an_archived_graph_hold_each_group_of_today():
+    """The reader keeps its own list, because an archived graph can hold a
+    group that the schema renames. A graph of today holds today's groups."""
+    assert set(ZONED_GROUPS) <= set(flow_ids._ENDPOINT_COLLECTIONS)

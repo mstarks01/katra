@@ -3,6 +3,7 @@ drafts."""
 
 import json
 import time
+from timeit import timeit
 from unittest.mock import Mock
 
 import pytest
@@ -741,11 +742,16 @@ class TestQuoteVerification:
                 for i in range(1, 4)
             ]
         }
-        started = time.thread_time()
+        results = []
 
-        joined = join_drafts(drafts, STRIDE, model, {LABEL: source}, assertions=None)
+        def join() -> None:
+            results.append(
+                join_drafts(drafts, STRIDE, model, {LABEL: source}, assertions=None)
+            )
 
-        assert time.thread_time() - started < 1.5
+        # ``timeit`` stops the garbage collector, so no collection counts.
+        assert timeit(join, timer=time.thread_time, number=1) < 1.5
+        (joined,) = results
         assert len(joined.marks.dropped_claims) == 3
 
     @staticmethod

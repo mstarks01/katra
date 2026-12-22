@@ -26,7 +26,7 @@ from evals.harness.ledger import Ledger
 from evals.harness.modes import EvalRunError
 from evals.harness.node_call import NodeRoute
 from evals.harness.paths import CORPUS_DIR, REPO_ROOT
-from evals.harness.run_record import loaded
+from evals.harness.run_record import loaded, recorded_path
 from evals.harness.scorer import score_case
 from evals.reference_facts import load_facts
 from katra import frameworks
@@ -338,10 +338,10 @@ def test_the_out_file_starts_with_the_record_of_the_lane_material(
     assert digests.keys() == {
         str(out),
         str(case_file(out, case.id, "lanes")),
-        *map(str, files),
+        *map(recorded_path, files),
     }
     assert all(
-        digests[str(path)] == hashlib.sha256(path.read_bytes()).hexdigest()
+        digests[recorded_path(path)] == hashlib.sha256(path.read_bytes()).hexdigest()
         for path in files
     )
 
@@ -371,9 +371,9 @@ def test_a_replay_of_todays_prepare_names_each_file_it_loaded(
     digests = {one["path"]: one["sha256"] for one in held["record"]["inputs"]}
     domains = MarkdownLoader(REPO_ROOT / "domains")
     named = loaded((PACKAGE_LOADER, PROMPT_LOADER, domains))
-    assert digests.keys() == set(map(str, named))
+    assert digests.keys() == set(map(recorded_path, named))
     assert all(
-        digests[str(path)] == hashlib.sha256(path.read_bytes()).hexdigest()
+        digests[recorded_path(path)] == hashlib.sha256(path.read_bytes()).hexdigest()
         for path in named
     )
 

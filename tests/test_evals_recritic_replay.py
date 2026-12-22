@@ -19,7 +19,7 @@ from evals.harness import critic_replay, modes, recritic_replay
 from evals.harness.bundle import write_failures, write_reports
 from evals.harness.modes import EvalRunError
 from evals.harness.paths import REPO_ROOT
-from evals.harness.run_record import loaded
+from evals.harness.run_record import loaded, recorded_path
 from katra.claims import (
     ARCHIVED_UNRECONCILED_KINDS,
     SETTLED_UNRECONCILED_KINDS,
@@ -337,14 +337,14 @@ def test_the_command_writes_the_repair_after_its_record(
     assert held["record"]["command"] == "recritic-replay"
     assert held["call"]["route"] == PRICED_ROUTE.selection.route
     assert held["call"]["sampling"] == PRICED_ROUTE.sampling.model_dump(mode="json")
-    assert [one["path"] for one in held["record"]["inputs"]] == sorted(
-        str(path)
+    assert {one["path"] for one in held["record"]["inputs"]} == {
+        recorded_path(path)
         for path in (
             artifact.path,
             *archived.files,
             *loaded((PACKAGE_LOADER, PROMPT_LOADER)),
         )
-    )
+    }
     assert (held["draft"], held["fault"]) == (draft, "refused-text")
     assert (held["remaining"], held["unbriefed"]) == ([], [])
 

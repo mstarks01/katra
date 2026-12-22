@@ -5542,7 +5542,16 @@ def test_valid_unicode_text_has_one_reader():
 
 
 #: The callables that open a path, or that make one, from a text.
-_PATH_READERS = ("Path", "PurePosixPath", "load_case", "load_corpus", "glob", "rglob")
+_PATH_READERS = (
+    "Path",
+    "PurePosixPath",
+    "glob",
+    "joinpath",
+    "load_case",
+    "load_corpus",
+    "open",
+    "rglob",
+)
 
 #: What each name of a directory of the checkout adds before a path under it.
 _CHECKOUT_NAMES = {"REPO_ROOT": "", "CHECKOUT_ROOT": "", "EVALS_ROOT": "evals/"}
@@ -5562,22 +5571,26 @@ def _leading_text(node: ast.AST) -> str:
 
 
 def _under_the_checkout(node: ast.AST) -> str:
-    """The path that a chain of ``/`` on a name of :data:`_CHECKOUT_NAMES`
-    spells, up to its first part that is no text, else ``""``."""
+    """The path that a chain of ``/`` on a name of :data:`_CHECKOUT_NAMES`,
+    or on a ``Path`` of texts, spells, up to its first part that is
+    no text, else ``""``."""
     parts: list[ast.expr] = []
     while isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div):
         parts.append(node.right)
         node = node.left
+    texts = [_leading_text(part) for part in reversed(parts)]
+    if _calls(node, "Path"):
+        return "/".join([*map(_leading_text, node.args), *texts])
     if not isinstance(node, ast.Name) or node.id not in _CHECKOUT_NAMES:
         return ""
-    texts = [_leading_text(part) for part in reversed(parts)]
     return _CHECKOUT_NAMES[node.id] + "/".join(texts)
 
 
 def _spells_the_corpus(node: ast.AST) -> bool:
     """Whether ``node`` spells the corpus directory of this checkout: a chain
     on a directory of the checkout, or a text path that a call opens, which
-    starts at the working directory."""
+    starts at the working directory. It does not follow a local name for a
+    directory, such as ``root = REPO_ROOT``."""
     if isinstance(node, ast.BinOp):
         return _starts_at_the_corpus(_under_the_checkout(node))
     if any(_calls(node, name) for name in _PATH_READERS):
@@ -5596,6 +5609,9 @@ def _spells_the_corpus(node: ast.AST) -> bool:
         ('load_corpus("evals/corpus")', True),
         ('load_case(f"evals/corpus/{case}")', True),
         ('REPO_ROOT.glob("evals/corpus/*/case.json")', True),
+        ('REPO_ROOT.joinpath("evals", "corpus")', True),
+        ('Path("evals") / "corpus" / case', True),
+        ('open("evals/corpus/01-payments-checkout/source.md")', True),
         ('tree / "evals" / "corpus" / case', False),
         ('REPO_ROOT / "evals" / "corpus_notes.md"', False),
         ('CORPUS_DIR / "01-payments-checkout"', False),

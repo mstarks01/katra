@@ -41,7 +41,7 @@ from typing import Any
 
 from evals.harness.bundle import stored_model
 from evals.harness.early_rounds import paused_state
-from evals.harness.paths import CORPUS_DIR
+from evals.harness.reference import corpus_argument
 from evals.harness.run_record import run_record
 from katra.analysis import control_state
 from katra.claims import FrameworkName
@@ -197,7 +197,7 @@ def summary(found: Sequence[Box]) -> dict[str, dict[str, int]]:
 
 
 def arguments(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--corpus", type=Path, default=CORPUS_DIR, help="the corpus")
+    corpus_argument(parser)
     parser.add_argument(
         "--out", type=Path, help="write the run record, the summary and each box"
     )

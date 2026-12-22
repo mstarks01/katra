@@ -1149,13 +1149,13 @@ DEFAULT_CORPUS = CORPUS_DIR
 
 
 def corpus_argument(parser: argparse.ArgumentParser) -> None:
-    """Add the ``--corpus`` option every corpus-reading command takes.
-
-    One home for the option, because two commands that spell the same default
-    twice are two readers of where the corpus is.
-    """
+    """Add the ``--corpus`` option of a command that gives it no help text of
+    its own."""
     parser.add_argument(
-        "--corpus", default=DEFAULT_CORPUS, help="the corpus directory to read"
+        "--corpus",
+        type=Path,
+        default=DEFAULT_CORPUS,
+        help="the corpus directory to read",
     )
 
 

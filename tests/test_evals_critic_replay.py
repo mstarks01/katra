@@ -20,7 +20,7 @@ from evals.harness import critic_replay, critic_yield
 from evals.harness.bundle import case_file, reports_dir, write_failures
 from evals.harness.modes import EvalRunError
 from evals.harness.paths import REPO_ROOT
-from evals.harness.run_record import loaded
+from evals.harness.run_record import loaded, recorded_path
 from katra.assertions import AssertionCatalog, AssertionRecord
 from katra.claims import ReturnedClaim
 from katra.graph import STATE_ASSERTION_CATALOG
@@ -188,14 +188,14 @@ def test_the_replayed_rulings_are_written_completed(
     assert held["record"]["command"] == "critic-replay"
     assert held["call"]["route"] == PRICED_ROUTE.selection.route
     assert held["call"]["sampling"] == PRICED_ROUTE.sampling.model_dump(mode="json")
-    assert [one["path"] for one in held["record"]["inputs"]] == sorted(
-        str(path)
+    assert {one["path"] for one in held["record"]["inputs"]} == {
+        recorded_path(path)
         for path in (
             artifact.path,
             *archived.files,
             *loaded((PACKAGE_LOADER, PROMPT_LOADER)),
         )
-    )
+    }
     claims = held["claims"]
     assert [claim["id"] for claim in claims] == [d.id for d in archived.drafts]
     conditional = [d.id for d in archived.drafts if d.unknown_grounds()]

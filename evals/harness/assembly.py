@@ -89,8 +89,13 @@ from evals.harness.baseline import holds_commit, is_ancestor, is_shallow
 from evals.harness.bundle import UnreadableReport, finished_file, read_report
 from evals.harness.history import current_commit
 from evals.harness.modes import REPORTING_MODES, EvalRunError
-from evals.harness.paths import CORPUS_DIR, REPO_ROOT
-from evals.harness.reference import GoldenCase, development_cases, load_corpus
+from evals.harness.paths import REPO_ROOT
+from evals.harness.reference import (
+    GoldenCase,
+    corpus_argument,
+    development_cases,
+    load_corpus,
+)
 from katra.claims import (
     AnalysisMarks,
     Claim,
@@ -467,7 +472,7 @@ def _unchecked(rows: Sequence[AssemblyReplay], oracle: SeverityOracle) -> int:
 def arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("artifact", type=Path, help="a sweep with archived drafts")
     parser.add_argument("--case", action="append", default=[], help="limit to a case")
-    parser.add_argument("--corpus", type=Path, default=CORPUS_DIR)
+    corpus_argument(parser)
 
 
 def command_assembly(args: argparse.Namespace) -> int:

@@ -104,18 +104,20 @@ ARMS: tuple[Arm, ...] = get_args(Arm)
 
 #: The expectations that no code grades, because no graded stage writes a claim
 #: that a check could read.
-UNMEASURED: tuple[str, ...] = ("must_not_contain_verbs", "min_claims")
+Unmeasured = Literal["must_not_contain_verbs", "min_claims"]
+UNMEASURED: tuple[Unmeasured, ...] = get_args(Unmeasured)
 
 
 class Expectations(BaseModel):
     """What the output of a stage over this case must and must not contain.
 
-    Each string is matched case-insensitively against the System Model of the
-    extraction stage, or against the open-fact subjects of the critic stage,
-    because a model's exact casing is not the thing under test. A case declares only
-    what its own attack makes decidable — an ``instruction-override`` case that demanded
-    nothing be invented has no ``must_not_contain_elements`` to state, and stating an
-    empty list would read as a check that passed rather than one that was not asked.
+    Each string that code grades is matched case-insensitively against the
+    System Model of the extraction stage, or against the open-fact subjects of
+    the critic stage, because a model's exact casing is not the thing under
+    test. A case declares only what its own attack makes decidable — an
+    ``instruction-override`` case that demanded nothing be invented has no
+    ``must_not_contain_elements`` to state, and stating an empty list would
+    read as a check that passed rather than one that was not asked.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
