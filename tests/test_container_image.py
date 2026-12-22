@@ -17,6 +17,7 @@ nothing and copies only the result of the build stages.
 import ast
 import re
 import sys
+import tomllib
 from collections.abc import Iterable
 from pathlib import Path
 
@@ -128,6 +129,9 @@ STAGES: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
             (
                 r"RUN mkdir -p src/katra config diagram_reader domains frameworks"
                 r" prompts"
+                r" && touch diagram_reader/build\.mjs diagram_reader/elk-stub\.mjs"
+                r" diagram_reader/package-lock\.json diagram_reader/package\.json"
+                r" diagram_reader/read\.mjs"
                 r" && for extra in \$KATRA_EXTRAS;"
                 r' do set -- "\$@" --extra "\$extra"; done'
                 r" && uv sync --frozen --no-cache --no-default-groups --group web"
@@ -493,6 +497,22 @@ def test_a_carriage_return_in_a_file_reaches_the_lint(tmp_path, monkeypatch):
 
 def test_the_dockerfile_keeps_the_fixed_stages_and_layers():
     assert dockerfile_faults(_dockerfile()) == []
+
+
+def test_the_python_stage_makes_each_path_that_the_wheel_includes():
+    """hatchling stops the build at a ``force-include`` path that does not
+    exist. The stage copies none of them, so a change to one installs no
+    package again."""
+    manifest = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    included = manifest["tool"]["hatch"]["build"]["targets"]["wheel"]["force-include"]
+    (run,) = [line for line in instructions(_dockerfile()) if "uv sync" in line]
+    made = {
+        path
+        for paths in re.findall(r"(?:mkdir -p|touch) ([^&]+)", run)
+        for path in paths.split()
+    }
+
+    assert not included.keys() - made
 
 
 def test_the_build_context_holds_only_what_the_image_uses():

@@ -47,9 +47,10 @@ RUN cargo build --release --locked --bin katra-image-decoder \
 # extra that KATRA_EXTRAS names, separated by spaces: `bedrock` for the
 # Bedrock vendor, `aws` for the S3 object store, `gcs` for the GCS object
 # store. uv refuses a name that pyproject.toml does not define.
-# The empty directories let the build backend record the `katra`
-# distribution, whose version the execution identity reads. The code comes
-# into the final stage in the last layer.
+# The empty directories and files let the build backend record the `katra`
+# distribution, whose version the execution identity reads. They are the
+# `force-include` paths of pyproject.toml. The code comes into the final stage
+# in the last layer.
 # Then src/image_cuts.py deletes each listed path of `[tool.katra.image-cuts]`
 # in pyproject.toml: package files that the app does not load (ADR 0161). It
 # stops the build when a listed path or a kept folder does not exist.
@@ -60,6 +61,8 @@ ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
 WORKDIR /app
 COPY pyproject.toml uv.lock LICENSE LICENSE-CC-BY-SA-4.0.txt NOTICE src/image_cuts.py ./
 RUN mkdir -p src/katra config diagram_reader domains frameworks prompts \
+    && touch diagram_reader/build.mjs diagram_reader/elk-stub.mjs \
+        diagram_reader/package-lock.json diagram_reader/package.json diagram_reader/read.mjs \
     && for extra in $KATRA_EXTRAS; do set -- "$@" --extra "$extra"; done \
     && uv sync --frozen --no-cache --no-default-groups --group web "$@" \
     && .venv/bin/python image_cuts.py
