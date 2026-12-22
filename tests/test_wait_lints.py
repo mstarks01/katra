@@ -81,7 +81,8 @@ def _waits_for_a_number(node: ast.AST) -> bool:
     """Whether ``node`` is a wait with its limit written out: a ``timeout``
     argument, the argument of a timed call, or a deadline on the clock. A
     ``get_json`` of a test has a mock transport, so it waits for nothing. The
-    lint does not follow a constant of another name to its number."""
+    lint does not follow a constant of another name to its number, and it does
+    not read a product, a queue or the clock of an event loop."""
     if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
         sides = (node.left, node.right)
         return any(map(_is_a_limit, sides)) and any(

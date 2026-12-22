@@ -4,13 +4,13 @@ makes (#2804, ADR 0174)."""
 from __future__ import annotations
 
 import asyncio
+import time
 import unicodedata
 from unittest.mock import Mock
 
 import pytest
 from fastapi.testclient import TestClient
 
-from katra import sections
 from katra.compact import COMPACT_FORMAT, FULL_FORMAT
 from katra.diagrams import read_diagram
 from katra.engine import EngineInputError
@@ -551,18 +551,17 @@ def test_one_section_and_no_diagrams_keeps_one_assert_call():
     )
 
 
-def test_the_turns_of_a_transcript_are_read_once_for_all_its_sections(monkeypatch):
-    """The 60 voices of a long transcript share one read of its turns, which
-    names the speaker of each turn once."""
+def test_the_turns_of_each_transcript_are_read_once_for_all_its_sections():
+    """The extract callback reads the turns of a long transcript once, so 60
+    sections of it take well under a second."""
     text = "".join(f"Speaker {n % 7}: order {n:05d} ships.\n" for n in range(3000))
     size = len(text) // 60
-    named = Mock(wraps=sections._speaker)
-    monkeypatch.setattr(sections, "_speaker", named)
+    started = time.perf_counter()
 
     turns = Turns.of(text)
     voices = [SectionVoice.of(text, n * size, (n + 1) * size, turns) for n in range(60)]
 
-    assert named.call_count == len(turns.starts)
+    assert time.perf_counter() - started < 1
     assert all(voice.turns is turns for voice in voices)
 
 

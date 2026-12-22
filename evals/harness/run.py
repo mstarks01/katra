@@ -172,7 +172,7 @@ from evals.harness.reference import (
     flows_by_case,
     load_corpus,
 )
-from evals.harness.run_record import run_record, sweep_inputs
+from evals.harness.run_record import recorded_path, run_record, sweep_inputs
 from evals.harness.scorer import CaseScore, review_coverage, score_case
 from evals.harness.stability import (
     CaseStability,
@@ -1606,7 +1606,7 @@ def command_scorecard(args: argparse.Namespace) -> int:
         record = run_record(
             "scorecard",
             {
-                "corpus": str(args.corpus),
+                "corpus": recorded_path(Path(args.corpus)),
                 "ledger": args.ledger,
                 "roster": args.roster,
                 "series": standings.PRIMARY,
@@ -1638,7 +1638,9 @@ def command_delivery(args: argparse.Namespace) -> int:
     delivery.render(result)
     if args.out:
         record = run_record(
-            "delivery", {"corpus": str(args.corpus)}, sweep_inputs([artifact])
+            "delivery",
+            {"corpus": recorded_path(Path(args.corpus))},
+            sweep_inputs([artifact]),
         )
         written = {"record": record, **result.to_json()}
         Path(args.out).write_text(json.dumps(written, indent=2) + "\n", "utf-8")
@@ -1704,7 +1706,9 @@ def command_panels(args: argparse.Namespace) -> int:
     panels.render(found)
     if args.out:
         inputs = sweep_inputs([artifact]) | ({ballot: {}} if ballot else {})
-        record = run_record("panels", {"corpus": str(args.corpus)}, inputs)
+        record = run_record(
+            "panels", {"corpus": recorded_path(Path(args.corpus))}, inputs
+        )
         written = {"record": record, "panels": [panel.to_json() for panel in found]}
         Path(args.out).write_text(json.dumps(written, indent=2) + "\n", "utf-8")
         print(f"panels written to {args.out}")
@@ -2507,7 +2511,7 @@ def _run_arguments(parser: argparse.ArgumentParser) -> None:
         " no option and changes no reference set. Default is every framework a"
         " case declares.",
     )
-    parser.add_argument("--corpus", default=CORPUS_DIR)
+    corpus_argument(parser)
     parser.add_argument(
         "--cases-in-flight",
         type=int,
@@ -2697,7 +2701,7 @@ def _price_verbs_arguments(parser: argparse.ArgumentParser) -> None:
         default=None,
         help="a finished sweep whose reports are re-scored for the gain column",
     )
-    parser.add_argument("--corpus", default=CORPUS_DIR)
+    corpus_argument(parser)
     parser.add_argument("--pairs", default=DEFAULT_PAIRS_PATH)
     parser.add_argument("--out", default=None, help="write the table as JSON here too")
 

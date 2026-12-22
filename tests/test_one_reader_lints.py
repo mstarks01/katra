@@ -5546,7 +5546,6 @@ _PATH_READERS = (
     "Path",
     "PurePosixPath",
     "glob",
-    "joinpath",
     "load_case",
     "load_corpus",
     "open",
@@ -5590,9 +5589,15 @@ def _spells_the_corpus(node: ast.AST) -> bool:
     """Whether ``node`` spells the corpus directory of this checkout: a chain
     on a directory of the checkout, or a text path that a call opens, which
     starts at the working directory. It does not follow a local name for a
-    directory, such as ``root = REPO_ROOT``."""
+    directory, such as ``root = REPO_ROOT``, or a name inside ``Path()``."""
     if isinstance(node, ast.BinOp):
         return _starts_at_the_corpus(_under_the_checkout(node))
+    if _calls(node, "joinpath") and isinstance(node.func, ast.Attribute):
+        root = getattr(node.func.value, "id", "")
+        under = "/".join(map(_leading_text, node.args))
+        return root in _CHECKOUT_NAMES and _starts_at_the_corpus(
+            _CHECKOUT_NAMES[root] + under
+        )
     if any(_calls(node, name) for name in _PATH_READERS):
         assert isinstance(node, ast.Call)
         return _starts_at_the_corpus("/".join(map(_leading_text, node.args)))
@@ -5610,6 +5615,8 @@ def _spells_the_corpus(node: ast.AST) -> bool:
         ('load_case(f"evals/corpus/{case}")', True),
         ('REPO_ROOT.glob("evals/corpus/*/case.json")', True),
         ('REPO_ROOT.joinpath("evals", "corpus")', True),
+        ('EVALS_ROOT.joinpath("corpus")', True),
+        ('tree.joinpath("evals", "corpus")', False),
         ('Path("evals") / "corpus" / case', True),
         ('open("evals/corpus/01-payments-checkout/source.md")', True),
         ('tree / "evals" / "corpus" / case', False),

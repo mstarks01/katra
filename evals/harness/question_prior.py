@@ -27,14 +27,13 @@ from pathlib import Path
 from evals.harness.artifact import EvalArtifact, ProvenanceError, load_artifact
 from evals.harness.bundle import finished_file, read_report
 from evals.harness.modes import EvalRunError
-from evals.harness.paths import CORPUS_DIR, CORPUS_PATH
 from evals.harness.reference import (
     CorpusError,
     corpus_argument,
     development_cases,
     load_corpus,
 )
-from evals.harness.run_record import run_record, sweep_inputs
+from evals.harness.run_record import recorded_path, run_record, sweep_inputs
 from katra.claims import FrameworkName, UnknownRef
 from katra.early_questions import (
     QUESTION_PRIOR_PATH,
@@ -151,11 +150,9 @@ def command_question_prior(args: argparse.Namespace) -> int:
             if case.id in artifact.cases
         ]
         samples = samples_of(artifact, args.replay, args.framework, cases)
-        # The table ships with the service, so it names no path of this host.
-        corpus = CORPUS_PATH if Path(args.corpus) == CORPUS_DIR else args.corpus
         record = run_record(
             "question-prior",
-            {"framework": args.framework, "corpus": str(corpus)},
+            {"framework": args.framework, "corpus": recorded_path(Path(args.corpus))},
             sweep_inputs([args.artifact])
             | {
                 path: {}
