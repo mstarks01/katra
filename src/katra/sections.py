@@ -199,27 +199,28 @@ Span = tuple[int, int]
 
 
 class _PlanCall(TypedDict):
-    """One call of a plan: the ``kind`` of its Source, the offsets ``start``
-    to ``end`` of its section in that Source, and the ``input`` that it
-    reads."""
+    """One call of a plan: the offsets ``start`` to ``end`` of its section in
+    its Source, and the ``input`` that it reads."""
 
-    kind: SourceKind
     start: int
     end: int
     input: str
 
 
 class TextCall(_PlanCall):
-    """The call of one section of a text Source, with its ``label``."""
+    """The call of one section of a text Source, with the ``label`` and the
+    ``kind`` of the Source."""
 
     label: str
+    kind: SourceKind
 
 
 class DiagramsCall(_PlanCall):
     """The one call that reads the diagrams that code models, which names no
-    Source: its ``kind`` is ``diagram``."""
+    Source."""
 
     label: None
+    kind: Literal["diagram"]
 
 
 class PlanState(TypedDict):

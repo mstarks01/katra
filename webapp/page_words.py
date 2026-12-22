@@ -379,10 +379,18 @@ ISSUE_WORDS: Mapping[str, str] = MappingProxyType(
     }
 )
 
-#: One value of a message: a name as ``repr`` quotes it, or words with no
-#: quote mark. The text between the values holds no quote mark, so a name
-#: that holds that text cannot move the end of a value.
-_ISSUE_VALUE = r"""'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|[^'"]*"""
+#: A name in a message, as ``repr`` quotes it. The text of a name cannot move
+#: its end, because ``repr`` escapes its own quote mark.
+_QUOTED_NAME = r"""'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*\""""
+
+#: The pattern of each value of a message that is not a name.
+_ISSUE_PHRASES: Mapping[str, str] = MappingProxyType(
+    {
+        "field": "source|destination",
+        "line": r"(?: on line \d+)?",
+        "either": "(?: in either direction)?",
+    }
+)
 
 
 def _message_pattern(template: str) -> re.Pattern[str]:
@@ -392,8 +400,9 @@ def _message_pattern(template: str) -> re.Pattern[str]:
     pattern = re.escape(text)
     seen: set[str] = set()
     for name, text in zip(rest[::2], rest[1::2], strict=True):
-        value = f"(?P={name})" if name in seen else f"(?P<{name}>{_ISSUE_VALUE})"
-        pattern += value + re.escape(text)
+        value = _ISSUE_PHRASES.get(name, _QUOTED_NAME)
+        pattern += f"(?P={name})" if name in seen else f"(?P<{name}>{value})"
+        pattern += re.escape(text)
         seen.add(name)
     return re.compile(pattern)
 

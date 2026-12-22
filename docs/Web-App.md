@@ -2161,8 +2161,8 @@ quote as the text of its own element, so a quote that holds a quotation mark
 shows as written. The values come first among the `choices`. The question
 comes before each field question with no conflict in its framework's turn, it
 passes the floor, and it needs no prior rate. Where the deployment sets
-`KATRA_ASSERTIONS` off, no rows compare the Sources. A zone question about an
-element that a confirmed reading places then has `compared` false, `lead`
+`KATRA_ASSERTIONS` off, no rows compare the Sources. A trust boundary question about
+an element that a confirmed reading places then has `compared` false, `lead`
 `null`, no `values`, and the `note` "This deployment does not compare sources,
 so their values are not shown." It keeps its place in the list, and the floor
 applies. Show each string as text.
@@ -2173,7 +2173,7 @@ sentence that says why the job asks the question. The list ranks a field
 question by its relevance, and the floor reads its score. The entry sends
 neither value. The job asks an attribute only where the model, with the
 assertion catalog applied, leaves it open: `unknown`, possibly with a
-qualification after it, or a zone that the service inferred. Send the answers
+qualification after it, or a trust boundary that the service inferred. Send the answers
 as `facts`. The analysis then reads your answers, so the findings rest on
 them.
 
@@ -2378,7 +2378,7 @@ on two facts comes before a low finding that waits on one
 
 - `key` names the fact. Send it back with no change in your answer.
 - `kind` is one of these:
-  - `attribute`: a value that the model left unknown, a trust zone that the
+  - `attribute`: a value that the model left unknown, a trust boundary that the
     service inferred, or a value that the catalog's facts contradict or leave
     open;
   - `assertion`: a fact that the sources left open or disagree about, such as
@@ -2476,7 +2476,7 @@ analyses, and the notes of the element say that you gave it. The answer
 removes each unscoped catalog fact about that attribute, and a
 `superseded-by-answer` issue names each removed fact. A fact that the sources
 state only for a scope, such as one environment, stays in the catalog beside
-your answer, and your answer settles the attribute. An inferred trust zone
+your answer, and your answer settles the attribute. An inferred trust boundary
 that you answer loses its inferred mark. An assertion answer replaces the
 open fact at its place with a stated fact. An answer to a question kind writes
 a stated fact for each part that it answers, about that element, unless the

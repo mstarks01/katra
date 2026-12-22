@@ -358,8 +358,8 @@ class ProviderCallFailed(Exception):
     is the difference this type exists to make visible.
 
     The retry loop sets ``place``. It names the node, the binding, the vendor,
-    the model and the host of the call, and the text of the error holds it, so
-    the traceback of a failed job names them.
+    the model, the host and the saved location of the call. The text of the
+    error holds it, so the traceback of a failed job names them.
     """
 
     def __init__(

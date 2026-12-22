@@ -388,8 +388,8 @@ def reader_limits() -> str:
     if found.state != "unknown" and not kernel_accepts_filter():
         return (
             "The diagram reader does not run: the launcher cannot put on its"
-            " limits on this host. The seccomp filter needs x86_64 Linux and a"
-            " kernel that accepts it."
+            " limits on this host. The kernel refuses the seccomp filter, which"
+            " needs x86_64 Linux, or the Landlock rule set."
         )
     match found.state:
         case "on":

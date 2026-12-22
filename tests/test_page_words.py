@@ -439,8 +439,8 @@ def test_a_page_words_a_message_of_the_gate_and_keeps_each_name(template, name):
     values = dict.fromkeys(fields, "") | {
         field: repr(f"{name} {field}") for field in fields - {"field", "line", "either"}
     }
-    if "field" in fields:
-        values["field"] = "source"
+    words = {"field": "source", "line": " on line 3", "either": " in either direction"}
+    values |= {field: words[field] for field in fields & words.keys()}
 
     shown = page_words.issue_line(template.format(**values))
 

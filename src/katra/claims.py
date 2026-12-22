@@ -2233,7 +2233,7 @@ class DroppedClaim(BaseModel):
     in the agent's own words up to :data:`DROPPED_REASON_MAX_CHARS`.
     ``cause`` is ``None`` only on a report written before schema 4.8.
 
-    Each of these drops one entry, and the job goes on. The case against a drop
+    Each cause drops one entry, and the job goes on. The case against a drop
     is that a finding deleted for a reason recorded in a list is a silent
     removal, and that a dead job at least tells somebody. It does not hold
     here: :class:`UnknownClaimIdentity` drops a claim on the same terms, the
