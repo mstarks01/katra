@@ -21,12 +21,13 @@ The security posture is deliberate throughout:
 
 * The Public Origin decides the network posture (ADR 0141).
   :func:`~katra.network.network_settings` reads the origin, the bind, the
-  port, the TLS files and the trusted proxy list from the process
-  environment, and a value that it refuses stops the start. By default the
-  origin is ``http://localhost:8000`` and the bind is ``127.0.0.1``. The
-  ``Host`` check accepts only the host of the origin, and each response of an
-  ``https`` origin carries HSTS. Each route needs a Session that a passkey
-  login starts (ADR 0139), and a program uses ``/v1``.
+  port, the TLS files, the TLS termination and the trusted proxy list from
+  the process environment, and a value that it refuses stops the start. By
+  default the origin is ``http://localhost:8000`` and the bind is
+  ``127.0.0.1``. The ``Host`` check accepts only the host of the origin,
+  and each response of an ``https`` origin carries HSTS. Each route needs a
+  Session that a passkey login starts (ADR 0139), and a program uses
+  ``/v1``.
 * No job input touches model identity. Tier, vendor, model and sampling come
   from the deployment's settings alone. A submission that selected a model
   would be control over what runs and what it costs (A01, LLM10). The Settings
@@ -233,13 +234,8 @@ def create_app(
     recovery_number(process_env)
     keys = load_keys(process_env)
     network = network_settings(process_env)
-    if network.plain_http_off_loopback:
-        logger.warning(
-            "the bind %s is not loopback and the Public Origin %s is http:"
-            " publish this port on 127.0.0.1 only, or set an https origin",
-            network.bind,
-            network.origin,
-        )
+    if network.plain_http_warning is not None:
+        logger.warning("%s", network.plain_http_warning)
     if workspace is None:
         store = build_app_store(process_env)
         logger.info("job store: %s", type(store).__name__)

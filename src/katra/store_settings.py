@@ -1,9 +1,9 @@
-"""The readers of a closed store setting and of a stray one, and the error
-of an unusable one.
+"""The reader of a closed setting, the reader of a stray store setting, and
+the error of an unusable store setting.
 
-The job store, the object store and the database each select a row of a
-table by one setting. This module imports nothing from the stores, so each
-store module can read its settings here.
+The job store, the object store, the database and the TLS termination each
+select a row of a table by one setting. This module imports nothing from the
+stores, so each store module can read its settings here.
 """
 
 from __future__ import annotations
@@ -47,22 +47,29 @@ class StoreConfigError(ValueError):
 Name = TypeVar("Name", bound=str)
 
 
-def closed_setting(value: str, setting: str, table: Mapping[Name, object]) -> Name:
-    """The row of ``table`` that ``value`` names. An empty or unknown value raises.
+def closed_setting(
+    value: str,
+    setting: str,
+    table: Mapping[Name, object],
+    error: type[ValueError] = StoreConfigError,
+) -> Name:
+    """The row of ``table`` that ``value`` names. An empty or unknown value
+    raises ``error``.
 
     **The one reader of a closed setting**: the job store, the object store,
-    the database and their credential modes all read theirs here. ``setting``
-    names where the value comes from, for the message, which never repeats the
-    value. The value is never read from a request.
+    the database, their credential modes and the TLS termination all read
+    theirs here. ``setting`` names where the value comes from, for the
+    message, which never repeats the value. The value is never read from a
+    request.
     """
     value = value.strip().lower()
     if not value:
-        raise StoreConfigError(f"set {setting}")
+        raise error(f"set {setting}")
     for name in table:
         if name == value:
             return name
     known = ", ".join(sorted(table))
-    raise StoreConfigError(f"unknown value for {setting}; known values: {known}")
+    raise error(f"unknown value for {setting}; known values: {known}")
 
 
 def refuse_unread(

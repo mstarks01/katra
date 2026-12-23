@@ -28,6 +28,7 @@ from katra.network import (
     PUBLIC_ORIGIN_VAR,
     TLS_CERT_FILE_VAR,
     TLS_KEY_FILE_VAR,
+    TLS_TERMINATION_VAR,
     TRUSTED_PROXIES_VAR,
     NetworkConfigError,
     network_settings,
@@ -401,6 +402,98 @@ class TestTheAppsOwnTls:
     def test_hsts_is_only_for_an_https_origin_and_never_preloads(self):
         assert not network_settings({}).hsts
         assert HSTS == "max-age=31536000; includeSubDomains"
+
+
+class TestThePlatformTermination:
+    """Check 7: ``KATRA_TLS_TERMINATION`` is ``app`` or ``platform``. With
+    ``platform``, the origin is ``https``, the app has no certificate file and
+    no key file, and the app serves plain ``http`` on each bind (ADR 0177)."""
+
+    @pytest.mark.parametrize("value", ["proxy", "none", "yes", "app,platform"])
+    def test_a_value_out_of_the_set_is_refused(self, value):
+        with pytest.raises(NetworkConfigError, match=TLS_TERMINATION_VAR):
+            network_settings({**HTTPS, TLS_TERMINATION_VAR: value})
+
+    @pytest.mark.parametrize("value", ["", " ", "app"])
+    def test_app_and_unset_keep_the_rule_of_the_app_s_own_tls(self, value):
+        assert network_settings({TLS_TERMINATION_VAR: value}).termination == "app"
+        with pytest.raises(NetworkConfigError, match=TLS_CERT_FILE_VAR):
+            network_settings({**HTTPS, TLS_TERMINATION_VAR: value})
+
+    @pytest.mark.parametrize("value", ["platform", "Platform", " PLATFORM "])
+    def test_the_value_is_read_in_any_case(self, value):
+        """The value reads as each closed setting reads:
+        :func:`~katra.store_settings.closed_setting` strips it and folds its
+        case."""
+        network = network_settings({**HTTPS, TLS_TERMINATION_VAR: value})
+        assert network.termination == "platform"
+
+    @pytest.mark.parametrize("bind", ["0.0.0.0", "::", "127.0.0.1", "::1"])
+    def test_platform_with_an_https_origin_serves_plain_http(self, bind):
+        network = network_settings(
+            {**HTTPS, BIND_VAR: bind, TLS_TERMINATION_VAR: "platform"}
+        )
+        assert network.termination == "platform"
+        assert network.tls is None
+        assert network.hsts
+
+    @pytest.mark.parametrize("bind", ["0.0.0.0", "127.0.0.1"])
+    def test_platform_with_an_http_origin_is_refused(self, bind):
+        with pytest.raises(NetworkConfigError, match=f"{TLS_TERMINATION_VAR}.*https"):
+            network_settings({BIND_VAR: bind, TLS_TERMINATION_VAR: "platform"})
+
+    @pytest.mark.parametrize(
+        "names",
+        [
+            (TLS_CERT_FILE_VAR,),
+            (TLS_KEY_FILE_VAR,),
+            (TLS_CERT_FILE_VAR, TLS_KEY_FILE_VAR),
+        ],
+    )
+    @pytest.mark.parametrize("bind", ["0.0.0.0", "127.0.0.1"])
+    def test_platform_with_a_tls_file_is_refused(self, tmp_path, names, bind):
+        files = tls_files(tmp_path, "katra.example.com")
+        env = {**HTTPS, BIND_VAR: bind, TLS_TERMINATION_VAR: "platform"}
+        env |= {name: files[name] for name in names}
+        with pytest.raises(
+            NetworkConfigError, match=f"{TLS_TERMINATION_VAR}.*{names[0]}"
+        ):
+            network_settings(env)
+
+
+class TestTheStartWarning:
+    """The start warns where the app serves plain ``http`` on a bind that is
+    not loopback (ADRs 0141, 0177)."""
+
+    @pytest.mark.parametrize(
+        ("env", "warned"),
+        [
+            ({BIND_VAR: "0.0.0.0"}, "http"),
+            ({BIND_VAR: "::"}, "http"),
+            ({}, None),
+            ({PUBLIC_ORIGIN_VAR: "https://katra.example.com"}, None),
+            ({**HTTPS, TLS_TERMINATION_VAR: "platform"}, "platform"),
+            ({**HTTPS, BIND_VAR: "::", TLS_TERMINATION_VAR: "platform"}, "platform"),
+            ({**HTTPS, BIND_VAR: "127.0.0.1", TLS_TERMINATION_VAR: "platform"}, None),
+        ],
+    )
+    def test_plain_http_off_loopback_has_a_warning(self, env, warned):
+        """The warning names the bind, and with ``platform`` the setting."""
+        network = network_settings(env)
+        warning = network.plain_http_warning
+        if warned is None:
+            assert warning is None
+            return
+        assert warning is not None
+        assert network.bind in warning
+        assert (TLS_TERMINATION_VAR in warning) is (warned == "platform")
+        assert ("127.0.0.1 only" in warning) is (warned == "http")
+
+    def test_the_warning_is_none_where_the_app_serves_tls(self, tmp_path):
+        network = network_settings(
+            {**HTTPS, **tls_files(tmp_path, "katra.example.com")}
+        )
+        assert network.plain_http_warning is None
 
 
 class TestTheTrustedProxies:

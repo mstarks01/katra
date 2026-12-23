@@ -6,6 +6,7 @@
   multi-user accounts map [#2404](https://github.com/mstarks01/katra/issues/2404)
 - **Amended by**: [ADR 0153](0153-each-instance-reads-the-deployment-settings-from-the-job-store.md),
   [ADR 0154](0154-the-first-release-builds-one-source-one-instance-and-no-live-network-change.md),
+  [ADR 0177](0177-a-platform-that-terminates-tls-is-a-stated-network-setting.md),
   the maintainer's ruling on
   [#2437](https://github.com/mstarks01/katra/issues/2437) (2026-11-30),
   the maintainer's ruling on
@@ -42,6 +43,13 @@ minimum version. An `https` origin with a non-loopback bind requires the app's
 own TLS, so the hop from a proxy to the app is TLS too (ASVS 12.3.3). An
 `https` origin with a loopback bind can run plain `http` behind a proxy on the
 same host. A new certificate takes effect when the listener starts again.
+
+> **Amended by [ADR 0177](0177-a-platform-that-terminates-tls-is-a-stated-network-setting.md).**
+> `KATRA_TLS_TERMINATION=platform` states that a platform in front of the
+> app, such as Cloud Run, terminates TLS. With it, an `https` origin on a bind
+> that is not loopback runs plain `http` with no certificate file and no key
+> file, and the start logs a warning. ADR 0177 records the hop into the
+> container as an exception to ASVS 12.3.3.
 
 **The app trusts one forwarded header, from listed peers only.** The app turns
 off the `uvicorn` `proxy_headers`. One module reads `X-Forwarded-For` only when

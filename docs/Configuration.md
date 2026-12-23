@@ -1369,12 +1369,20 @@ check.
 
 Cloud Run changes three things that Katra needs:
 
-- **The network.** The front end of Cloud Run ends TLS and sends plain HTTP to
-  one container, the ingress container. A passkey needs an `https` Public
-  Origin, and the start refuses an `https` origin on a bind that is not
-  loopback unless the app serves TLS itself (ADR 0141). So a second container
-  in the same service, a proxy, takes the requests and forwards them to Katra
-  on `127.0.0.1`. The containers of one instance share `localhost`.
+- **The network.** The front end of Cloud Run terminates TLS and sends plain
+  HTTP to one container, the ingress container, which listens on `0.0.0.0`.
+  A passkey needs an `https` Public Origin. The start refuses an `https`
+  origin on a bind that is not loopback, unless the app serves TLS itself or
+  `KATRA_TLS_TERMINATION` is `platform` (ADRs 0141, 0177). So use one of two
+  setups:
+  - **Two containers.** A second container in the same service, a proxy,
+    takes the requests and forwards them to Katra on `127.0.0.1`. The
+    containers of one instance share `localhost`. The steps below give this
+    setup.
+  - **One container.** Katra is the ingress container, on `0.0.0.0` with
+    `KATRA_TLS_TERMINATION=platform`.
+    [The one-container setup](#the-one-container-setup) gives the changes to
+    the steps.
 - **The files.** Cloud Run keeps each file that a container writes in the
   memory of the instance, and the file is gone when the instance stops. So a
   SQLite job store, a `filesystem` object root and a generated `secret.key`
@@ -1678,6 +1686,79 @@ Add the origin, for example `KATRA_PUBLIC_ORIGIN: https://<host>`, to
    Google does not document that address or the `X-Forwarded-For` header of
    its front end. When each request shows the same address, the rate limit
    counts all clients as one client.
+
+#### The one-container setup
+
+In this setup, Katra is the one container of the service, so it is the
+ingress container. Cloud Run sends plain HTTP to it on `0.0.0.0`, and
+`KATRA_TLS_TERMINATION=platform` lets the app start with the `https` origin
+([Network settings](#network-settings), ADR 0177). Do the steps above with
+these changes:
+
+- In step 1, build only the image of Katra. Do not build the proxy image.
+- In step 6, put these lines in `katra-env.yaml` in place of the lines
+  `KATRA_BIND`, `KATRA_PORT` and `KATRA_TRUSTED_PROXIES`:
+
+  ```yaml
+  KATRA_BIND: 0.0.0.0
+  KATRA_PORT: "8080"
+  ```
+
+  Do not set `KATRA_TLS_TERMINATION` yet. It needs an `https` origin, and the
+  origin comes in step 7, so the first deploy would not start. The first
+  deploy runs the default `http` `localhost` origin. The `Host` check then
+  refuses each request through Cloud Run except `GET /healthz`. The first
+  start logs the warning for an `http` origin on a bind that is not loopback,
+  and step 7 replaces it.
+
+- In step 6, deploy one container. Cloud Run sends each request to the port
+  of `--port`, and `KATRA_PORT` must have the same value. Katra does not read
+  the `PORT` variable that Cloud Run sets:
+
+  ```sh
+  gcloud run deploy katra --region=<region> \
+    --execution-environment=gen2 --no-cpu-throttling \
+    --min-instances=1 --max-instances=1 \
+    --network=<network> --subnet=<subnet> --vpc-egress=private-ranges-only \
+    --service-account=katra-run@<project>.iam.gserviceaccount.com \
+    --allow-unauthenticated --timeout=3600 \
+    --image=<region>-docker.pkg.dev/<project>/<repository>/katra:<tag> \
+    --port=8080 --memory=2Gi --env-vars-file=katra-env.yaml \
+    --set-secrets=/secrets/key/secret.key=katra-secret-key:latest,/secrets/db/katra-db-password=katra-db-password:latest,/secrets/ca/server-ca.pem=katra-db-ca:latest
+  ```
+
+- In step 7, add these two lines to `katra-env.yaml` together, and run the
+  deploy again:
+
+  ```yaml
+  KATRA_PUBLIC_ORIGIN: https://<host>
+  KATRA_TLS_TERMINATION: platform
+  ```
+
+  An answer at check 1 shows that Cloud Run reaches Katra. Do not do check 4,
+  because there is no proxy and no access log of a proxy.
+
+The start logs a warning that names `KATRA_TLS_TERMINATION`, the bind and the
+port. On Cloud Run, the platform is the only path to the port. On any other
+host, this setting exposes plain HTTP on the network.
+
+Nobody has run Katra on Cloud Run, so two points are not measured. Check each
+one before wider use:
+
+- **The hop into the container.** Google documents that its front end sends
+  the request to Cloud Run on an encrypted channel. It does not document how
+  the last hop into the instance is protected. ADR 0177 records that hop as
+  an exception to ASVS 12.3.3.
+- **The client address of the rate limit.** Without `KATRA_TRUSTED_PROXIES`,
+  the app counts each TCP peer as one client. Google does not document the
+  peer address or the `X-Forwarded-For` header that the container receives.
+  Katra writes no access log. Each audit record holds the client address,
+  which is the TCP peer while `KATRA_TRUSTED_PROXIES` is unset, and
+  [the Audit page](Web-App.md#the-audit-page) shows it. After the setup, log
+  in from two networks and read the two addresses there. When the requests
+  come through a few addresses of Cloud Run, the rate limit counts all
+  clients as one client, so a login limit of one person can stop the others.
+  Keep `KATRA_TRUSTED_PROXIES` unset until you know those addresses.
 
 ### File permissions
 
@@ -2014,7 +2095,7 @@ first, then copy the three files together.
 ### Network settings
 
 The first-run app reads these variables from the process environment only
-(ADRs 0141, 0154). The Settings page shows each one read-only with its
+(ADRs 0141, 0154, 0177). The Settings page shows each one read-only with its
 source, and a save refuses it. A change takes effect at the next start.
 
 | Variable | Values | Rule |
@@ -2024,6 +2105,7 @@ source, and a save refuses it. A change takes effect at the next start.
 | `KATRA_PORT` | a whole number from 1 to 65535 | Optional. The default is `8000`. The app listens on this port. |
 | `KATRA_TLS_CERT_FILE` | the path of a PEM certificate file | Set it with `KATRA_TLS_KEY_FILE`. The certificate must name the host of the origin. The origin must be `https`. |
 | `KATRA_TLS_KEY_FILE` | the path of the PEM key file of the certificate | Set it with `KATRA_TLS_CERT_FILE`. The key must match the certificate and must have no password. The key file is a secret file: see [File permissions](#file-permissions). |
+| `KATRA_TLS_TERMINATION` | `app` or `platform` | Optional. The default is `app`. `platform` states that a platform in front of the app, such as Cloud Run, terminates TLS. It needs an `https` origin, and it refuses `KATRA_TLS_CERT_FILE` and `KATRA_TLS_KEY_FILE`. The check strips white space and ignores the case. Any other value stops the start. |
 | `KATRA_TRUSTED_PROXIES` | addresses and networks, separated by commas, for example `10.0.0.0/8,192.0.2.7` | Optional. The default is an empty list. `0.0.0.0/0` and `::/0` stop the start. |
 
 The Public Origin is the address that people open. The bind and the port are
@@ -2035,14 +2117,44 @@ the scheme or the host.
 A value that the check refuses stops the start, and the log line names the
 setting. The start refuses an `https` origin on a bind that is not a loopback
 address unless the app serves TLS itself, so the hop from a proxy to the app
-is TLS too. An `https` origin on a loopback bind can run plain `http` behind a
-proxy on the same host. The start refuses an `http` origin with
-`KATRA_TLS_CERT_FILE` or `KATRA_TLS_KEY_FILE`, because the browser then opens
-`http` and the app serves only TLS. An `http` `localhost` origin on `0.0.0.0` is allowed,
-because a container needs it. The start then logs a warning: publish the port
-on `127.0.0.1` only, or set an `https` origin. The app cannot see on which
-host addresses Docker publishes the port. The start also writes an info line
-that names the bind, the port and the origin.
+is TLS too. `KATRA_TLS_TERMINATION=platform` is the one exception: see
+**A platform that terminates TLS** below. An `https` origin on a loopback
+bind can run plain `http` behind a proxy on the same host. The start refuses
+an `http` origin with `KATRA_TLS_CERT_FILE` or `KATRA_TLS_KEY_FILE`, because
+the browser then opens `http` and the app serves only TLS. An `http`
+`localhost` origin on `0.0.0.0` is allowed, because a container needs it.
+The start then logs a warning: publish the port on `127.0.0.1` only, or set an
+`https` origin. The app cannot see on which host addresses Docker publishes
+the port. The start also writes an info line that names the bind, the port
+and the origin.
+
+**A platform that terminates TLS.** Some platforms, such as Cloud Run,
+terminate TLS in front of the container, send plain `http` into it, and need
+a bind of `0.0.0.0`. For such a platform, set
+`KATRA_TLS_TERMINATION=platform` with the `https` origin and no certificate
+file or key file. The app then serves plain `http` on its bind, and the start
+logs a warning that names `KATRA_TLS_TERMINATION`, the bind and the port.
+
+On a normal server, `platform` exposes plain `http` on the network. Set it
+only where the platform is the only path to the port. The hop from the
+platform into the container is then plain `http` in the container, and
+ADR 0177 records it as an exception to ASVS 12.3.3. Before you use it, find
+out how the platform protects that hop. On a loopback bind, `platform` changes
+nothing, because an `https` origin on a loopback bind already runs plain
+`http`.
+
+| Public Origin | Bind | `KATRA_TLS_TERMINATION` | Certificate or key file | Start |
+| --- | --- | --- | --- | --- |
+| `http` | loopback | `app` | none | passes |
+| `http` | not loopback | `app` | none | passes, and logs a warning |
+| `http` | any | any | one or both | stops |
+| `http` | any | `platform` | any | stops |
+| `https` | loopback | `app` or `platform` | none | passes, with plain `http` |
+| `https` | not loopback | `app` | none | stops |
+| `https` | any | `app` | both, and they match the host | passes, with the app's own TLS |
+| `https` | any | `app` | one only, or a pair that does not match | stops |
+| `https` | any | `platform` | one or both | stops |
+| `https` | not loopback | `platform` | none | passes, with plain `http`, and logs a warning |
 
 The app serves TLS 1.2 or later. A new certificate takes effect at the next
 start. Each browser that opens the app must trust the certificate, because a
