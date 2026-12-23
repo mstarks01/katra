@@ -124,6 +124,12 @@ UNIONS = (UnionType, Union)
 #: suppression: the constant still has to stay a subset, which
 #: :func:`test_no_declaration_outlives_its_subset` checks.
 PARTIAL: dict[tuple[str, str], str] = {
+    ("katra.frameworks.stride.rules", "_PATH_LANES"): (
+        "the lanes whose threat can land on a path through an element in no"
+        " trust boundary; a path gives reach, and reach alone is not a higher"
+        " privilege, so elevation of privilege is not one, and a path gives"
+        " denial of service no resource that the flows do not already show"
+    ),
     ("katra.host_needs", "DECODER_BUILD_NEEDS"): (
         "the needs of a build of the image decoder; the kernel is a need of"
         " each decoder, and Node and npm are needs of the diagram reader"
