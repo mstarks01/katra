@@ -281,10 +281,20 @@ python_version = "3.11"
 # decision, not a free tightening -- it would demand annotations on every
 # function in the repository, which is a change to the code, not to the gate.
 #
-# One addition, because a suppression that has stopped applying is worse than
-# none: it reads as a known-unfixable spot long after the checker or the
+# Two additions. One, because a suppression that has stopped applying is worse
+# than none: it reads as a known-unfixable spot long after the checker or the
 # dependency it worked around has moved on.
 warn_unused_ignores = true
+# The other: mypy skips the body of a function with no annotation unless this is
+# set.
+check_untyped_defs = true
+
+# A test proves its calls when it runs, and it reads an optional value without a
+# check. An experiment script that does not pass turns the check off in its first
+# line, because the script is a record of what ran.
+[[tool.mypy.overrides]]
+module = ["tests.*"]
+check_untyped_defs = false
 
 
 # The browser tests import Playwright, which only the optional `browser`

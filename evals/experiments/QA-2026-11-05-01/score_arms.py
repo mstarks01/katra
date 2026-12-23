@@ -1,3 +1,4 @@
+# mypy: no-check-untyped-defs
 """Score both arms of QA-2026-11-05-01-E1 with the readers of QA-2026-11-03-01.
 
 Usage, from the repository root: ``score_arms.py``. The treatment arm is

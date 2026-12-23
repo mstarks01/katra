@@ -1,3 +1,4 @@
+# mypy: no-check-untyped-defs
 """Does a level 1 ASVS job rank its early questions better by level 1 findings only?
 
 #1289, item B3: the early-question prior counts the citations of every ASVS

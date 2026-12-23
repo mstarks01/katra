@@ -1,3 +1,4 @@
+# mypy: no-check-untyped-defs
 """E2: the must-finds that neither flag-off run's drafts match, by case and lane.
 
 Run from the repository root: ``PYTHONPATH=. uv run python

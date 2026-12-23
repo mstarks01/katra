@@ -1,3 +1,4 @@
+# mypy: no-check-untyped-defs
 """Which must-find leads an extracted model loses, against the signed model.
 
 For each sweep and each diagnosable case, the shipped STRIDE rules run on the

@@ -1,3 +1,4 @@
+# mypy: no-check-untyped-defs
 """The three early-list orders of QA-2026-11-13-01 that were not shipped.
 
 E2 lets only STRIDE rules rank a question kind. The ASVS prior holds no

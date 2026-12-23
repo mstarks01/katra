@@ -1,3 +1,4 @@
+# mypy: no-check-untyped-defs
 """The two early-list orders of QA-2026-10-31-01 that lost, against 0a2fcb5f.
 
 In both, the floor reads a field question's relevance, as the order does.
