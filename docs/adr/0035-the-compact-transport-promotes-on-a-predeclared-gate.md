@@ -1,8 +1,9 @@
 # 35. The compact transport promotes on a predeclared gate
 
-- **Status**: accepted; applied four times. The per-case veto is a margin of
-  two pooled standard deviations below the full arm's mean — see "A per-case
-  veto" below.
+- **Status**: superseded by
+  [ADR 0175](0175-the-full-system-model-is-the-one-extraction-format.md).
+  Applied four times. The per-case veto is a margin of two pooled standard
+  deviations below the full arm's mean — see "A per-case veto" below.
 - **Date**: 2026-09-15
 - **Outcome so far**: applied four times, and the route has not promoted. The
   primary figure passes every time — 4.5%, 4.8%, 3.3%, 3.7% fewer emitted
@@ -63,6 +64,10 @@
 - **Builds on**: [ADR 0016](0016-token-caps-are-drift-alarms.md), which says a
   cap here alarms rather than rations; `evals/TUNING.md` steps 3 and 5, which
   say price a fix before spending and read a band off runs already paid for
+
+> **Superseded by [ADR 0175](0175-the-full-system-model-is-the-one-extraction-format.md).** The compact transport
+> is not in the tree: its saving is between a loss of $0.0001 and a gain of
+> $0.0003 for each extraction. The measurements in this record stay.
 
 ## Context
 

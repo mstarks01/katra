@@ -159,7 +159,7 @@ UNGUARDED_CLAIMS: dict[Site, str] = dict.fromkeys(
         ("src/katra/claim_identity.py", "distinct_mechanisms"),
         ("src/katra/claims.py", "dismissed_refs"),
         ("src/katra/claims.py", "re_ask_kinds"),
-        ("src/katra/compact.py", "parse_extraction"),
+        ("src/katra/extraction_gate.py", "parse_extraction"),
         ("src/katra/critic_round.py", "rulings_of"),
         ("src/katra/deployment.py", "job_deadline_seconds"),
         ("src/katra/evidence.py", "lead_topics"),

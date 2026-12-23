@@ -6,6 +6,9 @@
   (b2) and (c), under the rulings of 2026-12-19 and 2026-12-20
 - **Amends**: [ADR 0001](0001-sources-replace-description.md) and
   [ADR 0173](0173-code-builds-the-model-of-a-job-whose-sources-are-diagrams.md)
+- **Amended by**: [ADR 0175](0175-the-full-system-model-is-the-one-extraction-format.md),
+  which removes the `compact-v4` transport, so each deployment cuts a large
+  text into sections
 
 ## Context
 

@@ -3,7 +3,7 @@ it (#2271).
 
 The extraction replay compares each scored attribute of a paired element with
 the signed (blessed) model, after
-:func:`~katra.compact.parse_extraction` has turned the raw emission
+:func:`~katra.extraction_gate.parse_extraction` has turned the raw emission
 into a model. That parse is deterministic code. So a wrong fact can come from
 two places: ``extract`` emitted it, or the parse changed a value that arrived
 right. This module reads the raw value of each check from the emission's

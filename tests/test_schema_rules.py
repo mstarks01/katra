@@ -35,7 +35,6 @@ from katra.conformance import REFERENCE_MODELS
 from katra.diagram_model import DiagramRows
 from katra.frameworks import SCHEMAS, schemas_for
 from katra.frameworks.stride.record import ThreatRulings
-from katra.graph import EXTRACTION_SCHEMAS
 from katra.model_gate import (
     MAX_GEMINI_ENUM_VALUES,
     SCHEMA_RULES,
@@ -509,7 +508,7 @@ def _node_schemas() -> list[type[BaseModel]]:
     from katra.frameworks import PACKAGES
 
     schemas: list[type[BaseModel]] = [
-        *EXTRACTION_SCHEMAS.values(),
+        EmittedSystemModel,
         CatalogProposal,
         CapabilityReading,
         DiagramRows,
@@ -819,25 +818,20 @@ def _schema_request(schema: type[BaseModel]) -> GenerationRequest:
     return GenerationRequest.project("m", request)
 
 
-@pytest.mark.parametrize(
-    "schema", EXTRACTION_SCHEMAS.values(), ids=lambda schema: schema.__name__
-)
-def test_the_vertex_extract_body_requires_each_root_list(monkeypatch, schema):
+def test_the_vertex_extract_body_requires_each_root_list(monkeypatch):
     """Vertex Gemini receives the schema with no change to ``required``, so
     the root lists must be required in the schema that the service sends."""
-    assert set(schema.model_json_schema()["properties"]) == ROOT_LISTS
+    assert set(EmittedSystemModel.model_json_schema()["properties"]) == ROOT_LISTS
 
-    sent = _wire_schema(_vertex_wire(monkeypatch, schema, "global"))
+    sent = _wire_schema(_vertex_wire(monkeypatch, EmittedSystemModel, "global"))
 
     assert set(sent["required"]) == ROOT_LISTS
 
 
-@pytest.mark.parametrize(
-    "schema", EXTRACTION_SCHEMAS.values(), ids=lambda schema: schema.__name__
-)
-def test_the_tool_rung_requires_each_root_list(schema):
+def test_the_tool_rung_requires_each_root_list():
     """The tool rung sends the schema as the tool's parameters, on each vendor."""
-    tooled = schema_as_tool(_schema_request(schema).into_llm_request())
+    request = _schema_request(EmittedSystemModel).into_llm_request()
+    tooled = schema_as_tool(request)
 
     assert tooled.config is not None
     (tool,) = tooled.config.tools or ()

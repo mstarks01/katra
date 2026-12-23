@@ -6,7 +6,9 @@
 - **Amends**: [ADR 0012](0012-the-catalog-carries-a-stated-absence.md). The
   catalog still carries a stated absence. What changes is where the absence
   is written.
-- **Amended by**: [ADR 0136](0136-a-node-may-name-its-own-model.md)
+- **Amended by**: [ADR 0136](0136-a-node-may-name-its-own-model.md), and
+  [ADR 0175](0175-the-full-system-model-is-the-one-extraction-format.md),
+  which removes the compact transport
 
 ## Context
 

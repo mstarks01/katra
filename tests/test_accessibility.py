@@ -81,7 +81,7 @@ def _settings_panels_and_unsaved_rows(page) -> None:
     page.get_by_label("critic/stride runs on", exact=True).select_option(
         label="An override"
     )
-    page.get_by_role("switch", name="Compact extraction").click()
+    page.get_by_role("switch", name="Capability reader").click()
     page.locator("#save-bar").wait_for()
 
 
@@ -105,7 +105,7 @@ def _settings_refused_row(page) -> None:
 
 def _settings_confirmation(page) -> None:
     _settings(page)
-    page.get_by_role("switch", name="Compact extraction").click()
+    page.get_by_role("switch", name="Capability reader").click()
     page.click("#save-changes")
     page.locator("dialog.confirm-dialog[open]").wait_for()
 

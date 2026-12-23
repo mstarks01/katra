@@ -913,10 +913,7 @@ def _root_capped_object_arrays(cls: type[BaseModel]) -> list[str]:
 #: until the enumerator reaches it too.
 NODE_OUTPUT_SCHEMAS: dict[str, str] = {
     "output_schema": "the `_llm_node` parameter every node below it passes through",
-    "EmittedSystemModel": "named directly: EmittedSystemModel, by `repair`",
-    "EXTRACTION_SCHEMAS[extraction_format]": (
-        "every extraction transport's schema, read from EXTRACTION_SCHEMAS"
-    ),
+    "EmittedSystemModel": "named directly: EmittedSystemModel, by `extract` and `repair`",
     "CatalogProposal": "named directly: CatalogProposal",
     "CapabilityReading": "named directly: CapabilityReading",
     "schemas.lane_proposals(lane.lane)": (
@@ -959,11 +956,11 @@ def _model_facing_schemas() -> dict[str, type[BaseModel]]:
     from katra.capability_reader import CapabilityReading
     from katra.diagram_model import DiagramRows
     from katra.frameworks import PACKAGES, schemas_for
-    from katra.graph import EXTRACTION_SCHEMAS
     from katra.readings import ImageRead
+    from katra.system_model import EmittedSystemModel
 
     found: dict[str, type[BaseModel]] = {
-        cls.__name__: cls for cls in EXTRACTION_SCHEMAS.values()
+        "EmittedSystemModel": EmittedSystemModel,
     }
     found["CatalogProposal"] = CatalogProposal
     found["CapabilityReading"] = CapabilityReading

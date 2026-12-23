@@ -81,7 +81,6 @@ PAGE_MODULES = (
     "src/katra/answer_sets.py",
     "src/katra/controls.py",
     "src/katra/job_controls.py",
-    "src/katra/compact.py",
     "src/katra/open_facts.py",
     "src/katra/validation.py",
 )

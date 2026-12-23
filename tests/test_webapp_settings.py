@@ -375,7 +375,7 @@ class TestTheSource:
             }.items()
         )
         assert (
-            rows["passes.compact_extraction"].items()
+            rows["certification.require_certified"].items()
             >= {
                 "value": "false",
                 "source": "default",

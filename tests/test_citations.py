@@ -15,7 +15,7 @@ from pydantic import ValidationError
 
 from evals.harness.bundle import UnreadableReport, read_report, stored_model
 from katra import graph
-from katra.compact import FULL_FORMAT, parse_extraction
+from katra.extraction_gate import parse_extraction
 from katra.provider import sent_schema
 from katra.system_model import (
     CITATIONS_FIELD,
@@ -153,9 +153,7 @@ def test_the_repair_node_reads_the_model_in_the_shape_it_writes():
     model["processes"][0]["name"] = "!!!"
     ctx = _Context()
 
-    graph.validate_extraction(
-        ctx, graph.GraphKeys.of([]), emitted_model(model), {}, "full"
-    )
+    graph.validate_extraction(ctx, graph.GraphKeys.of([]), emitted_model(model), {})
 
     shown = ctx.state[graph.STATE_PREVIOUS_MODEL]
     assert '"source_excerpt"' in shown
@@ -224,9 +222,7 @@ def test_the_extraction_gate_refuses_an_answer_that_holds_citations():
     three quote fields and no ``citations``."""
     domain = _without_code_records(valid_model().model_dump(mode="json"))
 
-    model, issues = parse_extraction(
-        domain, FULL_FORMAT, sources={}, diagrams={}, archived=False
-    )
+    model, issues = parse_extraction(domain, sources={}, diagrams={}, archived=False)
 
     assert model is None
     assert [issue.code for issue in issues] == ["schema"]

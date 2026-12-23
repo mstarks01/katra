@@ -1672,8 +1672,10 @@ The Vertex AI location field also suggests `global`, `us` and `eu`, and
 takes any other location.
 
 A stored setting that this version does not read shows with its key. The
-engine does not build with such a row, so the banner also names it. "Remove
-the setting" adds its removal to the unsaved changes.
+engine does not build with such a row, so the banner also names it. The row of
+a [retired experiment flag](Configuration.md#optional-passes) is the one
+exception: the engine ignores it. "Remove the setting" adds the removal of a
+row to the unsaved changes.
 
 When no loaded secret key matches the stored key ID, the banner says so and
 offers the reset of the lost secrets. It lists what the reset

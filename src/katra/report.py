@@ -50,7 +50,6 @@ from katra.assertions import (
 from katra.basis import UnbasedAttribute, UnbasedControl
 from katra.charges import MAX_CALL_CHARGE_USD, UPSTREAM_MAX_CHARS
 from katra.claims import FrameworkAnalysis, FrameworkName, SharedElementName
-from katra.compact import FULL_FORMAT, ExtractionFormat
 from katra.evidence import ground_issues
 from katra.frameworks import block_type_for
 from katra.ladder import MAX_REASKS, SchemaPath, SchemaRefusal
@@ -612,21 +611,16 @@ class ExecutionEnvelope(BaseModel):
     time — the loader has already enforced it — so hashing it would re-baseline
     every blessed identity on a policy edit that moved no model.
 
-    ``extraction_format`` is which transport ``extract`` wrote in: the full
-    System Model, or the compact wire form an adapter expands into one
-    (:mod:`katra.compact`). It is recorded because a comparison
-    between the two routes is the only thing that says whether the compact one
-    is worth running, and a reader who infers the route from the report's own
-    System Model would find the two identical by construction. ``None`` means
-    the run extracted nothing — the analysis and assertion eval entries are
-    seeded a model instead. It is outside the fingerprint because the two routes
-    read different composed instructions, so ``instruction_sha256`` already
-    tells them apart.
+    ``extraction_format`` is the form that ``extract`` wrote the System Model
+    in. This service writes ``full``. ``compact-v4`` is a value that a stored
+    report can hold (ADR 0035): it stays in the set because a removed value
+    needs a new ``schema_version``, which makes each stored job unreadable.
+    ``None`` means the run extracted nothing: a resumed job, and the analysis
+    and assertion eval entries, are seeded a model instead.
 
     ``extraction_strategy`` is the order that node read in. ``graph-first`` is
     the one order: ``extract`` emits a System Model in one pass. It is outside
-    the fingerprint for the reason the transport is. ``None`` means the run
-    extracted nothing.
+    the fingerprint. ``None`` means the run extracted nothing.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -634,7 +628,7 @@ class ExecutionEnvelope(BaseModel):
     identity_version: int = Field(ge=1)
     build: dict[str, str] = Field(default_factory=dict)
     review_independence: ReviewIndependence = "shared"
-    extraction_format: ExtractionFormat | None = FULL_FORMAT
+    extraction_format: Literal["full", "compact-v4"] | None = "full"
     extraction_strategy: Literal["graph-first"] | None = "graph-first"
 
 

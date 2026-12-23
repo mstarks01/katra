@@ -1,4 +1,4 @@
-"""Capabilities a source states, on the System Model: gate, reader and transport."""
+"""Capabilities a source states, on the System Model: gate and reader."""
 
 from __future__ import annotations
 
@@ -6,7 +6,6 @@ import pytest
 from pydantic import ValidationError
 
 from katra.capabilities import CAPABILITIES
-from katra.compact import expand
 from katra.sources import ANSWERS_LABEL
 from katra.system_model import (
     CapabilityStatement,
@@ -140,12 +139,10 @@ def test_normalization_snaps_a_statements_label_to_the_jobs_spelling():
     assert model.capabilities[0].source_label == "Kickoff call"
 
 
-def test_no_extraction_transport_admits_a_capability_statement():
+def test_an_extraction_admits_no_capability_statement():
     """Extraction states no capability, so a model that writes one is refused."""
     statement = _stated("oauth", "absent", "Ana").model_dump()
 
-    _, issues = expand({"capabilities": [statement]})
-    assert [issue.code for issue in issues] == ["schema"]
     with pytest.raises(ValidationError, match="capabilities"):
         EmittedSystemModel.model_validate({"capabilities": [statement]})
 

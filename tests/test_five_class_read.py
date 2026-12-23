@@ -548,8 +548,8 @@ def test_each_prompt_has_a_module_that_decides_its_outcomes(prompt):
 
 def test_a_module_change_names_its_prompts():
     assert check.prompts_to_read(
-        ["docs/guide.md", "src/katra/compact.py"], READERS, REPO_ROOT
-    ) == ["prompts/extract-compact.md"]
+        ["docs/guide.md", "src/katra/diagram_model.py"], READERS, REPO_ROOT
+    ) == ["prompts/extract-diagram.md"]
     assert check.prompts_to_read(["src/katra/report.py"], READERS, REPO_ROOT) == []
 
 
@@ -617,10 +617,10 @@ def test_a_prompt_read_names_each_prompt_with_text_after_it():
 def test_a_module_change_with_no_prompt_read_is_refused(repo):
     """The base holds the tree's table, so the check asks for the prompt that
     the table pairs with the module."""
-    _commit(repo, "prompts/extract-compact.md")
+    _commit(repo, "prompts/extract-diagram.md")
     base = run_command(["git", "rev-parse", "HEAD"], repo).strip()
-    head = _commit(repo, "src/katra/compact.py")
-    read = f"{check.PROMPT_HEADING}\n\n- prompts/extract-compact.md: still true."
+    head = _commit(repo, "src/katra/diagram_model.py")
+    read = f"{check.PROMPT_HEADING}\n\n- prompts/extract-diagram.md: still true."
     assert _run(repo, base, head, FULL_BODY) == 1
     assert _run(repo, base, head, f"{FULL_BODY}\n\n{read}") == 0
 
@@ -638,9 +638,9 @@ def _skeleton(repo: Path, *commits: str) -> str:
 def test_a_skeleton_passes_once_filled_and_fails_with_a_row_left_out(repo):
     """The skeleton names each entry the check asks for, and its placeholders
     fail the check until the author replaces them."""
-    _commit(repo, "prompts/extract-compact.md")
+    _commit(repo, "prompts/extract-diagram.md")
     base = run_command(["git", "rev-parse", "HEAD"], repo).strip()
-    head = _commit(repo, "src/katra/compact.py")
+    head = _commit(repo, "src/katra/diagram_model.py")
     body = _skeleton(repo, base, head)
     filled = body.replace(check.PLACEHOLDER, "none found.")
     lines = filled.splitlines()

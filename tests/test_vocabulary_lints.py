@@ -489,10 +489,6 @@ PARTIAL: dict[tuple[str, str], str] = {
         "the subject types whose ID is an element ID, so a type whose subject is"
         " this layer's own is absent by construction"
     ),
-    ("katra.compact", "_ENDPOINT_GROUPS"): (
-        "the element groups a flow endpoint may name, so a group whose elements"
-        " sit in no zone is absent by construction"
-    ),
     ("evals.harness.attribution", "STAGE_FOR_OBSERVED"): (
         "the observation kinds that charge a wrong routing of an applied"
         " requirement to a stage, so a kind the matrix also counts as missed,"
@@ -757,10 +753,6 @@ OPEN: dict[tuple[str, str], str] = {
         " and not a Literal states them; ALLOWED_EMOJI is the Literal of the"
         " characters that the set leaves out"
     ),
-    ("katra.compact", "OMITTABLE_FIELDS"): (
-        "field names read off a pydantic model at import, so the model and not"
-        " a Literal states them"
-    ),
     ("katra.early_questions", "_ELEMENT_TYPES"): (
         "class names read off the element union at import, so the union of"
         " classes and not a Literal states them"
@@ -824,6 +816,10 @@ OPEN: dict[tuple[str, str], str] = {
         "variable names, which the lint of one spelling keeps out of a"
         " Literal; the table is the registry that"
         " deployment.deployment_own_variables reads"
+    ),
+    ("katra.settings_variables", "RETIRED_EXPERIMENTS"): (
+        "variable names of a stored row, which no code of this service states"
+        " elsewhere, so no closed set exists to compare them with"
     ),
     ("webapp.settings_page", "_NETWORK_LABELS"): (
         "variable names, which the lint of one spelling keeps out of a"

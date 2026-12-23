@@ -707,7 +707,6 @@ _OWN_FILE = (
 #: ``extra_forbidden`` error, so that a place never names an extra field.
 LOC_READERS: dict[Site, str] = {
     ("src/katra/claims.py", "of"): _MODEL_KEY,
-    ("src/katra/compact.py", "expand"): _MODEL_KEY,
     ("src/katra/provider.py", "schema_errors"): _MODEL_KEY,
     ("src/katra/validation.py", "parse_and_validate"): _MODEL_KEY,
     ("src/katra/config_files.py", "validation_problems"): _OWN_FILE,
@@ -1086,17 +1085,6 @@ def _slugs_after_a_prefix(node: ast.AST) -> bool:
     )
 
 
-#: Each function that writes a prefix, a colon and a name's slug for a value
-#: that is no ID the service derives, and why.
-NOT_AN_ID_SLUG: dict[Site, str] = {
-    ("evals/bench/deterministic.py", "as_compact"): (
-        "it writes a compact-transport ref the way a model writes one, a"
-        " ``REF_TAGS`` tag before the name's slug, and the expansion derives"
-        " every ID from the name and never from the ref"
-    ),
-}
-
-
 def test_an_id_slug_is_spelled_only_in_the_system_model():
     """Only ``system_model`` writes a prefix, a colon and a name's slug.
 
@@ -1104,9 +1092,7 @@ def test_an_id_slug_is_spelled_only_in_the_system_model():
     ID. Every other ID of that shape calls one of them, so the two spellings
     cannot part.
     """
-    sites = _sites(_slugs_after_a_prefix)
-    assert NOT_AN_ID_SLUG.keys() <= set(sites)
-    assert [site for site in sites if site not in NOT_AN_ID_SLUG] == [
+    assert _sites(_slugs_after_a_prefix) == [
         ("src/katra/system_model.py", "_build_v1"),
         ("src/katra/system_model.py", "make_element_id"),
     ]
@@ -3227,7 +3213,7 @@ ONE_READERS: dict[str, _OneReader] = {
             ),
             ("src/katra/system_model.py", "quote_field"): (
                 "it reads the table to copy each field's bound from Citation"
-                " for the answer classes and the compact row, and maps no"
+                " for the answer classes, and maps no"
                 " element"
             ),
             ("src/katra/claims.py", "_lifted"): (
@@ -3576,10 +3562,6 @@ ONE_READERS: dict[str, _OneReader] = {
             ("evals/harness/rates.py", "jaccard"): (
                 "two empty sets agree completely, so their Jaccard is 1.0 by"
                 " definition and not a gap"
-            ),
-            ("evals/harness/transport_gate.py", "_primary"): (
-                "it counts standard deviations, and no spread is an infinite"
-                " distance rather than a share"
             ),
         },
         "evals/harness/",

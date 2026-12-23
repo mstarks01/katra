@@ -24,7 +24,7 @@ Both [`Engine.from_config(frameworks, env=...)`](Integration-Guide.md) and the
 | `config/frameworks.toml` | Which framework packages this deployment carries. |
 | `frameworks/` | One directory per framework package: its lanes, critic, disclaimer, rubric and local corpus. |
 | `domains/` | The shared domain packs, selected from the system model rather than by any framework's rules. |
-| `prompts/` | The framework-neutral prompt Markdown (`extract`, `extract-compact`, `repair`, `capabilities`, `assert`, `analyze`, `critic`, `recritic`). |
+| `prompts/` | The framework-neutral prompt Markdown (`extract`, `repair`, `capabilities`, `assert`, `analyze`, `critic`, `recritic`). |
 
 ### Models and vendors
 
@@ -1876,28 +1876,23 @@ misspelled *name* that passes unnoticed.
 
 ### Optional passes
 
-Three variables add a pass to the graph or change how extraction writes. The
-assertion pass and the capability reader are on by default, and the compact
-form is off, so a deployment that sets none of them runs the graph the table
-states. A variable is on only when
-it is `1`, `true`, `yes` or `on`. Any other non-empty value is off, and an
-unset or empty variable keeps the default. A change takes effect at the next
-restart.
+Two variables each add a pass to the graph. Both passes are on by default, so
+a deployment that sets neither runs the graph the table states. A variable is
+on only when it is `1`, `true`, `yes` or `on`. Any other non-empty value is
+off, and an unset or empty variable keeps the default. A change takes effect at
+the next restart.
 
 | Variable | Status | What it does |
 | --- | --- | --- |
 | `KATRA_ASSERTIONS` | supported | Runs the assertion pass on every job. On by default; `false` turns it off (see below). |
 | `KATRA_CAPABILITY_READER` | supported | Runs the capability reader on every job whose selection reads capabilities. On by default; `false` turns it off (see below). |
-| `KATRA_COMPACT_EXTRACTION` | experiment (#938) | Extraction writes a compact form that code expands into the same system model. |
 
-Use the experiments only to measure them. Their results are recorded on the
-issues named in the table.
-
-A retired experiment flag leaves the table and the code together, and a value
-left set is ignored. A retired variable is refused only when a value left set
-would leak a secret or would silently change a deployment's result, as the
-bare `KATRA_<VENDOR>_API_KEY` is (see
-[Provider environment](#provider-environment)).
+A retired experiment flag is not in the table, and a value left set is ignored.
+A stored row of one, such as `KATRA_COMPACT_EXTRACTION`, is ignored too, and
+the Settings page lists it with a button that removes it. Another retired
+variable is refused only when a value left set would leak a secret or would
+silently change a deployment's result, as the bare `KATRA_<VENDOR>_API_KEY` is
+(see [Provider environment](#provider-environment)).
 
 **The assertion pass.** By default, an `assert` node runs after the model
 passes its validity check and before the lanes start. Set

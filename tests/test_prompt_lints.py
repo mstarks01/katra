@@ -56,12 +56,6 @@ from katra.claims import (
     Proposal,
     RejectionStep,
 )
-from katra.compact import (
-    COMPACT_FORMAT,
-    FULL_FORMAT,
-    OMITTABLE_FIELDS,
-    REFERENCE_FIELDS,
-)
 from katra.evidence import (
     _RESOLVED_AWAY,
     ABSENT_PREFIX,
@@ -79,13 +73,11 @@ from katra.markdown_loader import MarkdownLoader, split_sections
 from katra.prompts import (
     ANALYZE_PROMPT_NAME,
     CRITIC_PROMPT_NAME,
-    EXTRACT_COMPACT_PROMPT_NAME,
     EXTRACT_PROMPT_NAME,
     PROMPT_BODY_NAMES,
     PROMPT_DELTA_NAMES,
     PROMPT_SECTION_HEADINGS,
     compose_analyze_prompt,
-    compose_extract_prompt,
     lane_exemplars_doc,
 )
 from katra.skills import estimate_tokens
@@ -101,7 +93,6 @@ from katra.system_model import (
 )
 from katra.token_caps import (
     COMPOSED_ANALYZE_CAP,
-    COMPOSED_EXTRACT_COMPACT_CAP,
     TOKEN_CAPS,
     prompt_key,
 )
@@ -408,50 +399,6 @@ def test_prompt_delta_cap_still_alarms(name):
     assert TOKEN_CAPS[prompt_key(name)] <= 2 * tokens
 
 
-def test_the_compact_delta_names_the_format_it_describes():
-    """The wire format's version is in the text a model reads.
-
-    This is what keeps the transport inside the execution fingerprint. The
-    fingerprint hashes ``instruction_sha256`` and not the output schema, so a
-    version bump that moved the schema alone would leave two incompatible runs
-    hashing alike. Naming the version here makes a bump a prompt edit.
-    """
-    assert COMPACT_FORMAT in loader.load(EXTRACT_COMPACT_PROMPT_NAME)
-
-
-@pytest.mark.parametrize("field", OMITTABLE_FIELDS)
-def test_the_compact_delta_names_every_field_that_may_be_left_out(field):
-    """The allow list a model reads is the allow list the schema enforces.
-
-    A field that gained a default and never reached this text would be a field
-    the route pays for on every emission and nobody asked to drop.
-    """
-    assert f"`{field}`" in loader.load(EXTRACT_COMPACT_PROMPT_NAME)
-
-
-@pytest.mark.parametrize("field", REFERENCE_FIELDS)
-def test_the_compact_delta_names_every_field_that_holds_a_ref(field):
-    """A reference field the delta never mentions is one a model fills with a name."""
-    assert f"`{field}`" in loader.load(EXTRACT_COMPACT_PROMPT_NAME)
-
-
-def test_the_composed_compact_extract_prompt_is_the_body_plus_the_delta():
-    """Composition adds joins, not content, and the full route is untouched.
-
-    The second half matters more than the first. Stage 4 of #938 compares the
-    two routes with everything else held fixed, so a delta that reached
-    ``extract.md`` would move the full route's instruction digest and make
-    every run before it incomparable.
-    """
-    body = compose_extract_prompt(loader, extraction_format=FULL_FORMAT)
-    composed = compose_extract_prompt(loader, COMPACT_FORMAT)
-
-    assert body == loader.load(EXTRACT_PROMPT_NAME).strip() + "\n"
-    assert composed.startswith(body.strip())
-    assert loader.load(EXTRACT_COMPACT_PROMPT_NAME).strip() in composed
-    assert estimate_tokens(composed) <= COMPOSED_EXTRACT_COMPACT_CAP
-
-
 @pytest.mark.parametrize("framework", sorted(PACKAGES))
 def test_exemplar_files_match_the_packages_declared_lanes(framework):
     """The tree and the declaration are one list, for every package."""
@@ -708,9 +655,9 @@ def test_no_stray_prompt_files():
     here is the text that genuinely serves every registered framework, which is
     what makes the shared root shared rather than merely first.
 
-    A delta is a body's own tail rather than a sixth body — ``extract-compact``
-    says how one transport spells its answer and nothing about what to read —
-    so it is declared beside them rather than passing as a stray.
+    A delta is a body's own tail rather than a body of its own —
+    ``extract-section`` says what one section call reads — so it is declared
+    beside them rather than passing as a stray.
     """
     assert set(loader.names()) == set(PROMPT_BODY_NAMES) | set(PROMPT_DELTA_NAMES)
 

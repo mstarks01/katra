@@ -133,7 +133,7 @@ class NodePrompt:
     ``calls`` is the most calls the node sends that instruction in: one, or
     the most batches of a node in batches, which sends it once for each batch
     (:func:`~katra.graph.batched_nodes`): a review node, a lane of a
-    package with target batches, and ``extract`` on the ``full`` transport.
+    package with target batches, ``extract`` and ``assert``.
     ``batch_instruction_bytes`` is the instruction that each batch call of a
     node sends in place of its own, the longest where it has several, or 0
     where the node has none: ``extract``, whose diagram batches (ADR 0173),
@@ -174,9 +174,10 @@ class PromptBounds:
     nodes: Mapping[str, NodePrompt]
 
     def batches_extract(self) -> bool:
-        """Whether ``extract`` makes several calls on this graph's transport:
-        whether a node holds a batch instruction, which only ``extract`` on
-        the ``full`` transport holds (:func:`~katra.graph.batch_instructions`)."""
+        """Whether a node of this graph holds a batch instruction
+        (:func:`~katra.graph.batch_instructions`): ``extract`` or ``assert``,
+        which can each make several calls. The graph of a resumed job holds
+        neither."""
         return any(node.batch_instruction_bytes for node in self.nodes.values())
 
     def with_calls(self, name: str, calls: int) -> PromptBounds:
@@ -189,8 +190,8 @@ class PromptBounds:
 
     def calls_of(self, name: str) -> int:
         """The most calls of the node ``name``: those that
-        :func:`~katra.graph.batched_nodes` gives the graph's transport, or one
-        for a node that the graph holds in no batch, or does not hold."""
+        :func:`~katra.graph.batched_nodes` gives, or one for a node that the
+        graph holds in no batch, or does not hold."""
         node = self.nodes.get(name)
         return 1 if node is None else node.calls
 

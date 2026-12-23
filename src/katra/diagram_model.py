@@ -1,10 +1,10 @@
 """The System Model of a job whose sources are diagrams, built by code from
 the structure that Mermaid's parsers read (ADR 0173).
 
-Each ``diagram`` Source that Mermaid's parser read takes this path on the
-``full`` transport (:func:`~katra.sections.extract_plan`). Where the job also
-holds text, the text goes to its own calls, and code merges the models
-(:mod:`katra.merge`, ADR 0174).
+Each ``diagram`` Source that Mermaid's parser read takes this path
+(:func:`~katra.sections.extract_plan`). Where the job also holds text, the
+text goes to its own calls, and code merges the models (:mod:`katra.merge`,
+ADR 0174).
 
 **Code decides each fact that the structure states.** Each node is an
 element, named by :func:`~katra.diagrams.node_names`. Each edge between two
@@ -38,7 +38,6 @@ from typing import Literal, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from katra.compact import FULL_FORMAT, ExtractionFormat
 from katra.diagrams import DiagramStructure, node_names
 from katra.model_size import ATTRIBUTE_VALUE_MAX_CHARS, MAX_ELEMENTS, NAME_MAX_CHARS
 from katra.readings import KnownElementType
@@ -87,7 +86,6 @@ __all__ = [
     "checked_rows",
     "drawn_parts",
     "end_choices",
-    "extracts_in_batches",
     "fewest_elements",
     "node_slugs",
     "rows_text",
@@ -109,14 +107,6 @@ MAX_DIAGRAM_PARTS = 2 * MAX_ELEMENTS
 
 #: The most batches of one job on this path, so the most calls of ``extract``.
 MAX_DIAGRAM_BATCHES = math.ceil(MAX_DIAGRAM_PARTS / DIAGRAM_BATCH_PARTS)
-
-
-def extracts_in_batches(extraction_format: ExtractionFormat | None) -> bool:
-    """Whether ``extract`` answers a diagram job in batches on the transport
-    ``extraction_format``: only on the ``full`` transport (ADR 0173). A
-    ``compact-v4`` deployment, and a graph that extracts nothing, keep one
-    call."""
-    return extraction_format == FULL_FORMAT
 
 
 #: The placeholder of ``prompts/extract-diagram.md`` that holds the rows of

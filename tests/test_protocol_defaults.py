@@ -9,7 +9,6 @@ import pytest
 
 from evals.harness.paths import REPO_ROOT
 from katra import graph
-from katra.compact import FULL_FORMAT
 from katra.protocol_defaults import PROTOCOL_DEFAULTS, with_protocol_defaults
 from katra.system_model import (
     UNKNOWN,
@@ -133,9 +132,7 @@ def test_the_gate_publishes_the_model_with_its_protocol_defaults():
     flow.encryption_in_transit = ElementControl(state="unknown")
     payload = emitted_model(emitted.model_dump(mode="json"))
     ctx = FakeContext()
-    event = graph.validate_extraction(
-        ctx, KEYS, payload, source_texts={}, extraction_format=FULL_FORMAT
-    )
+    event = graph.validate_extraction(ctx, KEYS, payload, source_texts={})
     assert event.actions.route == graph.ROUTE_VALID
     published = {f["id"]: f for f in ctx.state[graph.STATE_VALID_MODEL]["data_flows"]}
     assert published[FLOW]["encryption_in_transit"] == {

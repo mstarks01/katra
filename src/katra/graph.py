@@ -128,7 +128,7 @@ from google.adk.models.base_llm import BaseLlm
 from google.adk.models.llm_response import LlmResponse
 from google.adk.workflow import START, FunctionNode, JoinNode, Workflow
 from google.genai import types
-from pydantic import BaseModel, TypeAdapter, ValidationError
+from pydantic import TypeAdapter, ValidationError
 
 from katra import diagram_model, job_deadline, merge, sections
 from katra.assertions import (
@@ -180,14 +180,6 @@ from katra.claims import (
     UnreconciledRuling,
     quote_check_ran,
 )
-from katra.compact import (
-    COMPACT_FORMAT,
-    EXTRACTION_FORMATS,
-    FULL_FORMAT,
-    CompactSystemModel,
-    ExtractionFormat,
-    gate_extraction,
-)
 from katra.coverage import lane_scope
 from katra.critic import CriticNotReconciled
 from katra.critic_round import (
@@ -213,6 +205,7 @@ from katra.evidence import (
     render_catalog,
     render_element_roster,
 )
+from katra.extraction_gate import gate_extraction
 from katra.fact_answers import STORED, FactAnswer
 from katra.fan_in import fan_in, returned_to_deferred
 from katra.field_capabilities import with_field_capabilities
@@ -753,11 +746,8 @@ the sources state about it; this one extracts the model too."""
 #: because "would anything read this pass" is the question the guard asks.
 CATALOGUING_ENTRIES: frozenset[Entry] = PREPARING_ENTRIES | {ENTRY_HEAD_ONLY}
 
-#: The entries whose graph builds a reading node, and so the ones a transport
-#: is a property of. **One reader**: the builder asks it to decide what to
-#: build, and :meth:`~katra.deployment.Deployment.pipeline` asks it
-#: to decide what to pass — and a deployment that answered it a second way
-#: would hand a graph a transport the graph then refused to build for.
+#: The entries whose graph builds an ``extract`` node. The builder asks it to
+#: decide what to build.
 EXTRACTING_ENTRIES: frozenset[Entry] = frozenset(
     {ENTRY_EXTRACT, ENTRY_EXTRACT_ONLY, ENTRY_HEAD_ONLY}
 )
@@ -777,20 +767,6 @@ what the sources *state*, not whether two calls named one component alike."""
 
 ROUTE_VALID = "valid"
 ROUTE_INVALID = "invalid"
-ROUTE_UNCONVERTIBLE = "unconvertible"
-"""The compact transport's own refusal route, from ``validate`` to ``reject``.
-
-Only the compact route can take it, and only when the emission is not a
-well-formed compact model at all. It is separate from :data:`ROUTE_INVALID`
-because the two failures have different answers: an invalid model is one
-``repair`` can read, and a payload that did not expand is not a System Model in
-any shape ``prompts/repair.md`` was written for. Sending it there would ask a
-repair pass to perform a format conversion, and #938 rules that out — the
-conversion rate is a number the rollout measures rather than a fault a second
-model call hides.
-
-``revalidate`` never emits it: ``repair`` writes a full System Model whichever
-transport extraction used."""
 SKIP_ROUTE = "skip"
 """The run-time precondition gate's refusal route, shared by every framework.
 
@@ -1417,10 +1393,8 @@ class Analysis:
                 identity_version=IDENTITY_VERSION,
                 build=dict(build_identity()),
                 review_independence=pipeline.review_independence,
-                extraction_format=pipeline.extraction_format,
-                extraction_strategy=(
-                    "graph-first" if pipeline.extraction_format is not None else None
-                ),
+                extraction_format="full" if pipeline.extracts else None,
+                extraction_strategy="graph-first" if pipeline.extracts else None,
             ),
             analyses=list(self.analyses),
         )
@@ -1646,7 +1620,6 @@ def validate_extraction(
     keys: GraphKeys,
     extracted_model: dict | None,
     source_texts: dict | None,
-    extraction_format: ExtractionFormat,
 ) -> Event:
     """Run the mechanical validity gate and route on the result.
 
@@ -1662,15 +1635,9 @@ def validate_extraction(
     Both validate nodes run this same function — what differs is where their
     ``invalid`` edge points.
 
-    ``extraction_format`` is the transport the node ahead of this one wrote in,
-    and it is bound to the node rather than read from state: ``validate`` sits
-    behind ``extract`` and ``revalidate`` behind ``repair``, which writes a full
-    System Model whichever transport extraction used. Reading the shape to
-    decide would be exactly the inference #938 forbids — the route a run took
-    has to be a fact the build recorded, not a guess about whichever payload
-    happened to parse. Both go through :func:`~katra.compact.parse_extraction`,
-    which is also what the eval harness calls, so no run is graded against a
-    gate production never applied.
+    The gate is :func:`~katra.extraction_gate.gate_extraction`, which is also
+    what the eval harness calls, so no run is graded against a gate production
+    never applied.
 
     ``extracted_model`` is ``None`` when the extraction wrote nothing. The
     node function defaults it, so that a silent extraction is named rather
@@ -1702,22 +1669,10 @@ def validate_extraction(
     model, issues = gate_extraction(
         extracted_model,
         merged,
-        extraction_format,
         sources=sources,
         diagrams=diagrams,
         archived=False,
     )
-    if model is None and extraction_format != FULL_FORMAT:
-        # The emission was not a compact model at all, so there is nothing for
-        # ``repair`` to repair: see :data:`ROUTE_UNCONVERTIBLE`. The rejection
-        # carries the conversion issues, and the payload is parked beside them
-        # so a reader can see what arrived.
-        state.prompt(STATE_PREVIOUS_MODEL, render_fenced(extracted_model))
-        state.prompt(
-            STATE_VALIDATION_ISSUES,
-            render_fenced([issue.model_dump(mode="json") for issue in issues]),
-        )
-        return _routed(ROUTE_UNCONVERTIBLE, {"issue_count": len(issues)})
     # The second pass, over what ``repair`` returned: every element the
     # issues did not name is put back as it was, then the whole is validated
     # again, so a "while I'm here" edit never reaches the report and the
@@ -3064,29 +3019,15 @@ class Pipeline:
     #: Each LLM graph node against the binding it runs on: the key of the model
     #: setting it took. The report row of each node records it.
     node_bindings: dict[str, Binding]
+    #: Whether this graph holds an ``extract`` node. The entries that are
+    #: seeded a model hold none (:data:`EXTRACTING_ENTRIES`), and the report of
+    #: such a run names no extraction format and no extraction strategy.
+    extracts: bool
     #: How far this deployment required criticism to sit from the analysis it
     #: checks. Carried on the built graph rather than looked up where the report
     #: is stamped, because the tier config is what enforced it and the driver
     #: holds no config — the same reason ``instruction_sha256`` rides here.
     review_independence: ReviewIndependence = "shared"
-    #: Which transport ``extract`` wrote in, and therefore which schema it was
-    #: given and which prompt described it. Recorded rather than inferred: #938
-    #: requires the selected route to be a fact of the build, because a reader
-    #: who works it out from whichever shape parsed cannot tell a compact run
-    #: from a full run whose output happened to be compatible. It rides on the
-    #: built graph for the reason ``review_independence`` does — the config
-    #: decided it and the driver holds no config.
-    #:
-    #: It is not in the execution fingerprint, and it does not need to be: the
-    #: two routes read different composed instructions, so ``instruction_sha256``
-    #: already separates them, and ``prompts/extract-compact.md`` names the
-    #: format version so a transport change cannot leave that digest standing.
-    #:
-    #: ``None`` on a graph with no ``extract`` node — the analysis and assertion
-    #: eval entries, which are seeded a model rather than extracting one. A
-    #: default of ``"full"`` there would be a fact with no reader: the report
-    #: would name a transport nothing in that run used.
-    extraction_format: ExtractionFormat | None = FULL_FORMAT
 
     def model_agents(self) -> dict[str, LlmAgent]:
         """Each node of the built graph that calls a model, by its name."""
@@ -3212,21 +3153,10 @@ def append_to_user_turn(text: str) -> Callable[..., None]:
     return callback
 
 
-#: The schema each extraction transport asks the model to fill. A table rather
-#: than a branch, so a third transport is a row here and a row in
-#: ``prompts.compose_extract_prompt``, and ``tests/test_compact.py`` holds this
-#: one against :data:`~katra.compact.EXTRACTION_FORMATS`.
-EXTRACTION_SCHEMAS: dict[ExtractionFormat, type[BaseModel]] = {
-    FULL_FORMAT: EmittedSystemModel,
-    COMPACT_FORMAT: CompactSystemModel,
-}
-
-
 def _extract_node(
     prompt_loader: MarkdownLoader,
     resolve_model: ModelResolver,
     resolve_sampling: SamplingResolver,
-    extraction_format: ExtractionFormat,
     join_limit: int | None,
 ) -> LlmAgent:
     """The extraction node, shared by the production graph and eval mode 1.
@@ -3235,32 +3165,23 @@ def _extract_node(
     beside its output, which the join input must fit, or ``None`` where
     litellm's table does not hold the model.
 
-    The transport decides two things together — the schema the model fills and
-    the prompt that describes it — and both are read off ``extraction_format``
-    here, so a run cannot be asked for one shape and told about another.
-
-    On the ``full`` transport the node also answers, in several calls, a job
-    whose sources are diagrams (ADR 0173) and a job whose text does not fit
-    one call (ADR 0174): :func:`extract_callback`.
+    The node also answers, in several calls, a job whose sources are diagrams
+    (ADR 0173) and a job whose text does not fit one call (ADR 0174):
+    :func:`extract_callback`.
     """
-    batched = diagram_model.extracts_in_batches(extraction_format)
     return _llm_node(
         name=EXTRACT_NODE,
         tier_node=_SHARED_TIER_NODES[EXTRACT_NODE],
-        instruction=compose_extract_prompt(prompt_loader, extraction_format),
-        output_schema=EXTRACTION_SCHEMAS[extraction_format],
+        instruction=compose_extract_prompt(prompt_loader),
+        output_schema=EmittedSystemModel,
         output_key=STATE_EXTRACTED_MODEL,
         resolve_model=resolve_model,
         resolve_sampling=resolve_sampling,
-        answer=(
-            extract_callback(
-                compose_extract_diagram_prompt(prompt_loader),
-                compose_extract_section_prompt(prompt_loader),
-                compose_extract_join_prompt(prompt_loader),
-                join_limit,
-            )
-            if batched
-            else None
+        answer=extract_callback(
+            compose_extract_diagram_prompt(prompt_loader),
+            compose_extract_section_prompt(prompt_loader),
+            compose_extract_join_prompt(prompt_loader),
+            join_limit,
         ),
     )
 
@@ -3276,7 +3197,7 @@ def extract_callback(
     join_template: str,
     join_limit: int | None,
 ) -> Callable[..., Any]:
-    """The model callback of ``extract`` on the ``full`` transport.
+    """The model callback of ``extract``.
 
     A job of one call (:func:`~katra.sections.extract_plan` gives ``None``)
     gets no answer here, and ADK sends its one call. Each other job takes
@@ -3623,14 +3544,12 @@ def _assert_node(
     prompt_loader: MarkdownLoader,
     resolve_model: ModelResolver,
     resolve_sampling: SamplingResolver,
-    extraction_format: ExtractionFormat | None,
 ) -> LlmAgent:
     """The assertion node: the sources and the model in, one flat list out.
 
-    On the ``full`` transport the node also answers a job in sections in one
-    section call for each section (:func:`assert_callback`, ADR 0174).
+    The node also answers a job in sections in one section call for each
+    section (:func:`assert_callback`, ADR 0174).
     """
-    batched = diagram_model.extracts_in_batches(extraction_format)
     return _llm_node(
         name=ASSERT_NODE,
         tier_node=_SHARED_TIER_NODES[ASSERT_NODE],
@@ -3639,16 +3558,12 @@ def _assert_node(
         output_key=STATE_ASSERTION_PROPOSAL,
         resolve_model=resolve_model,
         resolve_sampling=resolve_sampling,
-        answer=(
-            assert_callback(compose_assert_section_prompt(prompt_loader))
-            if batched
-            else None
-        ),
+        answer=assert_callback(compose_assert_section_prompt(prompt_loader)),
     )
 
 
 def assert_callback(template: str) -> Callable[..., Any]:
-    """The model callback of ``assert`` on the ``full`` transport.
+    """The model callback of ``assert``.
 
     A job that the merge of ``extract`` did not build
     (:data:`STATE_SECTION_ELEMENTS` is absent), and a job of diagrams alone,
@@ -4183,7 +4098,6 @@ def build_pipeline(
     binding: NodeBinding,
     frameworks: Sequence[FrameworkName],
     entry: Entry,
-    extraction_format: ExtractionFormat,
     assertions: bool,
     capability_reader: bool,
 ) -> Pipeline:
@@ -4221,9 +4135,10 @@ def build_pipeline(
     the validity gate and ``prepare``: the **Valid System Model** is rendered,
     the node proposes what the sources state about it, and ``prepare``
     resolves the proposal into the catalog every lane selects from. It is a
-    property of the deployment (``KATRA_ASSERTIONS``) for the reason the
-    transport is, and it is refused on an entry that never prepares, because
-    a pass nothing reads would spend a submitter's money.
+    property of the deployment (``KATRA_ASSERTIONS``), because a report with
+    the pass and one without are compared with everything else held fixed, and
+    it is refused on an entry that never prepares, because a pass nothing reads
+    would spend a submitter's money.
 
     ``capability_reader`` puts the ``capabilities`` node and the node that
     writes its checked rows right behind the validity gate, ahead of the
@@ -4245,18 +4160,11 @@ def build_pipeline(
             "a resumed job reads the catalog its parent job built, so it runs no"
             " assertion pass"
         )
-    if extraction_format not in EXTRACTION_FORMATS:
-        raise ValueError(f"unknown extraction format: {extraction_format!r}")
     extracts = entry in EXTRACTING_ENTRIES
     # Whether this graph runs the lanes. The head-only entry stops at the
     # catalog, so it builds no ``prepare``, no fan-out and no framework
     # subgraph — and every node below that line is absent rather than unfired.
     analyses = entry != ENTRY_HEAD_ONLY
-    if not extracts and extraction_format != FULL_FORMAT:
-        raise ValueError(
-            f"entry {entry!r} builds no extract node, so it cannot be built for"
-            f" the {extraction_format!r} transport"
-        )
     if assertions and entry not in CATALOGUING_ENTRIES:
         raise ValueError(
             f"entry {entry!r} ends in no catalog, so nothing would read"
@@ -4282,19 +4190,15 @@ def build_pipeline(
     def pipeline(workflow: Workflow, llm_nodes: list[LlmAgent]) -> Pipeline:
         """The metadata every entry shape attests to, composed once."""
         sizes = instruction_sizes(llm_nodes)
-        batch_texts = batch_instructions(prompt_loader, extraction_format, llm_nodes)
+        batch_texts = batch_instructions(prompt_loader, llm_nodes)
         return Pipeline(
             workflow=workflow,
             node_models={node.name: _model_name(node.model) for node in llm_nodes},
             tier_sampling=dict(binding.tier_sampling),
             node_sampling=_node_sampling(llm_nodes, resolve_sampling, tier_nodes),
-            instruction_sha256=instruction_digest(
-                llm_nodes, batch_texts, extraction_format
-            ),
+            instruction_sha256=instruction_digest(llm_nodes, batch_texts),
             node_instructions=sizes,
-            prompt_bounds=_prompt_bounds(
-                sizes, binding, tier_nodes, batch_texts, extraction_format
-            ),
+            prompt_bounds=_prompt_bounds(sizes, binding, tier_nodes, batch_texts),
             frameworks=tuple(frameworks),
             tier_nodes=tier_nodes,
             node_bindings={
@@ -4302,7 +4206,7 @@ def build_pipeline(
                 for node in llm_nodes
             },
             review_independence=binding.review_independence,
-            extraction_format=extraction_format if extracts else None,
+            extracts=extracts,
         )
 
     if entry == ENTRY_EXTRACT_ONLY:
@@ -4310,7 +4214,6 @@ def build_pipeline(
             prompt_loader,
             resolve_model,
             resolve_sampling,
-            extraction_format,
             _input_limit(binding, _SHARED_TIER_NODES[EXTRACT_NODE]),
         )
         return pipeline(
@@ -4320,9 +4223,7 @@ def build_pipeline(
     if entry == ENTRY_ASSERT_ONLY:
         assert_keys = GraphKeys.of(frameworks)
         read = _node(_read_model_node_func(assert_keys), READ_MODEL_NODE)
-        catalog = _assert_node(
-            prompt_loader, resolve_model, resolve_sampling, extraction_format
-        )
+        catalog = _assert_node(prompt_loader, resolve_model, resolve_sampling)
         return pipeline(
             Workflow(name=PIPELINE_NAME, edges=[(START, read, catalog)]), [catalog]
         )
@@ -4384,9 +4285,7 @@ def build_pipeline(
         passes.append((reader, [reader, stated]))
     if assertions:
         read = _node(_read_model_node_func(keys), READ_MODEL_NODE)
-        assert_node = _assert_node(
-            prompt_loader, resolve_model, resolve_sampling, extraction_format
-        )
+        assert_node = _assert_node(prompt_loader, resolve_model, resolve_sampling)
         assertion_nodes.append(assert_node)
         passes.append((read, [read, assert_node]))
     chain = [node for _, nodes in passes for node in nodes]
@@ -4399,7 +4298,6 @@ def build_pipeline(
             prompt_loader,
             resolve_model,
             resolve_sampling,
-            extraction_format,
             _input_limit(binding, _SHARED_TIER_NODES[EXTRACT_NODE]),
         )
         repair = _llm_node(
@@ -4411,10 +4309,8 @@ def build_pipeline(
             resolve_model=resolve_model,
             resolve_sampling=resolve_sampling,
         )
-        validate = _node(_validate_node_func(keys, extraction_format), VALIDATE_NODE)
-        # ``repair`` emits a full System Model whichever transport ``extract``
-        # used, so the second gate is always the full-model one.
-        revalidate = _node(_validate_node_func(keys, FULL_FORMAT), REVALIDATE_NODE)
+        validate = _node(_validate_node_func(keys), VALIDATE_NODE)
+        revalidate = _node(_validate_node_func(keys), REVALIDATE_NODE)
         reject = _node(_reject_node_func(keys), REJECT_NODE)
         extraction_nodes = [extract, repair]
         # ``list[tuple[Any, ...]]`` because ADK does not export the alias for
@@ -4422,14 +4318,7 @@ def build_pipeline(
         # key type under an expected type -- which a bare local has none of.
         head_edges: list[tuple[Any, ...]] = [
             (START, extract, validate),
-            (
-                validate,
-                {
-                    ROUTE_VALID: first,
-                    ROUTE_INVALID: repair,
-                    ROUTE_UNCONVERTIBLE: reject,
-                },
-            ),
+            (validate, {ROUTE_VALID: first, ROUTE_INVALID: repair}),
             (repair, revalidate),
             (revalidate, {ROUTE_VALID: first, ROUTE_INVALID: reject}),
         ]
@@ -4464,24 +4353,19 @@ def build_pipeline(
     return pipeline(workflow, llm_nodes)
 
 
-def _validate_node_func(
-    keys: GraphKeys, extraction_format: ExtractionFormat
-) -> Callable[..., Any]:
+def _validate_node_func(keys: GraphKeys) -> Callable[..., Any]:
     """The validity gate, with this graph's key families bound to it.
 
     ADK binds a FunctionNode's parameters from session state, so ``keys`` — a
     fact about the built graph rather than about the job — is closed over rather
-    than declared, and ``extraction_format`` rides with it for the same reason.
-    Both validate nodes share this function; what differs is where their
-    ``invalid`` edge points and which transport each was built for.
+    than declared. Both validate nodes share this function; what differs is
+    where their ``invalid`` edge points.
     """
 
     def validate(
         ctx, extracted_model: dict | None = None, source_texts: dict | None = None
     ) -> Event:
-        return validate_extraction(
-            ctx, keys, extracted_model, source_texts, extraction_format
-        )
+        return validate_extraction(ctx, keys, extracted_model, source_texts)
 
     return validate
 
@@ -4571,16 +4455,14 @@ class BatchedNode(NamedTuple):
     calls: int
 
 
-def batched_nodes(extraction_format: ExtractionFormat | None) -> dict[str, BatchedNode]:
+def batched_nodes() -> dict[str, BatchedNode]:
     """Each node that makes one call for each batch.
 
     The critic and the re-ask of each package, each lane of a package with
-    target batches, and ``extract`` and ``assert`` where
-    :func:`~katra.diagram_model.extracts_in_batches` holds for
-    ``extraction_format``: on the ``full`` transport, which answers a diagram
-    job in batches of parts (ADR 0173) and a large text in sections (ADR
-    0174). The digest holds each batch size, and the admission counts
-    each node's most calls.
+    target batches, and ``extract`` and ``assert``, which answer a diagram job
+    in batches of parts (ADR 0173) and a large text in sections (ADR 0174).
+    The digest holds each batch size, and the admission counts each node's most
+    calls.
     """
     review = {
         FrameworkNodes(name).node(role): BatchedNode(
@@ -4594,18 +4476,13 @@ def batched_nodes(extraction_format: ExtractionFormat | None) -> dict[str, Batch
         for name, size in target_batch_sizes().items()
         for lane in FrameworkNodes(name).lanes
     }
-    sectioned: dict[str, BatchedNode] = (
-        {
-            EXTRACT_NODE: BatchedNode(
-                diagram_model.DIAGRAM_BATCH_PARTS,
-                sections.extract_calls(FULL_FORMAT),
-            ),
-            # One section call for each section, and one for the diagrams.
-            ASSERT_NODE: BatchedNode(1, sections.assert_calls(FULL_FORMAT)),
-        }
-        if diagram_model.extracts_in_batches(extraction_format)
-        else {}
-    )
+    sectioned: dict[str, BatchedNode] = {
+        EXTRACT_NODE: BatchedNode(
+            diagram_model.DIAGRAM_BATCH_PARTS, sections.extract_calls()
+        ),
+        # One section call for each section, and one for the diagrams.
+        ASSERT_NODE: BatchedNode(1, sections.assert_calls()),
+    }
     return {**review, **lanes, **sectioned}
 
 
@@ -4623,17 +4500,16 @@ def _prompt_bounds(
     binding: NodeBinding,
     tier_nodes: Mapping[str, str],
     batch_instructions: Mapping[str, Mapping[str, str]],
-    extraction_format: ExtractionFormat | None,
 ) -> PromptBounds:
     """Each LLM node's binding, instruction bytes and input limit, by node.
 
     The input limit is the model's, less the output that the node asks for,
     because a vendor can count both against one context window. A node in
     batches sends its instruction once for each batch, so it counts its most
-    calls. ``extract`` on the ``full`` transport carries its batch instruction
-    beside its own (:func:`batch_instructions`).
+    calls. ``extract`` carries its batch instruction beside its own
+    (:func:`batch_instructions`).
     """
-    batched = batched_nodes(extraction_format)
+    batched = batched_nodes()
     nodes = {}
     for name, size in sizes.items():
         tier_node = tier_nodes[name]
@@ -4654,19 +4530,15 @@ def _prompt_bounds(
 
 
 def batch_instructions(
-    prompt_loader: MarkdownLoader,
-    extraction_format: ExtractionFormat | None,
-    llm_nodes: Sequence[LlmAgent],
+    prompt_loader: MarkdownLoader, llm_nodes: Sequence[LlmAgent]
 ) -> dict[str, dict[str, str]]:
     """The batch instructions of each node that has some beside its own, by
-    node name and then by the call: ``extract`` on the ``full`` transport,
-    whose diagram batches (ADR 0173), sections and join (ADR 0174) each send
-    their own, and ``assert``, whose section calls each send theirs. The digest
+    node name and then by the call: ``extract``, whose diagram batches (ADR
+    0173), sections and join (ADR 0174) each send their own, and ``assert``,
+    whose section calls each send theirs. The digest
     hashes each, and the admission counts the longest instruction of the node
     for each of its calls."""
     names = {node.name for node in llm_nodes}
-    if not diagram_model.extracts_in_batches(extraction_format):
-        return {}
     held: dict[str, dict[str, str]] = {}
     if EXTRACT_NODE in names:
         held[EXTRACT_NODE] = {
@@ -4682,7 +4554,6 @@ def batch_instructions(
 def instruction_digest(
     llm_nodes: Sequence[LlmAgent],
     batch_instructions: Mapping[str, Mapping[str, str]],
-    extraction_format: ExtractionFormat | None,
 ) -> str:
     """One hash over what every LLM node was told, before any job reaches it.
 
@@ -4721,7 +4592,7 @@ def instruction_digest(
     digested beside it too.
     """
     full_table = render_capabilities(CAPABILITIES.keys())
-    batched = batched_nodes(extraction_format)
+    batched = batched_nodes()
     digested: dict[str, Any] = {}
     for node in llm_nodes:
         text = str(node.instruction).replace(

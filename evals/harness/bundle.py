@@ -48,9 +48,9 @@ from katra.assertions import (
     subject_id,
 )
 from katra.claims import FrameworkAnalysis, FrameworkName
-from katra.compact import FULL_FORMAT, gate_extraction
 from katra.errors import refusal_text
 from katra.execution import seed_state, source_texts
+from katra.extraction_gate import gate_extraction
 from katra.frameworks import PACKAGES
 from katra.frameworks.stride.record import Threat
 from katra.graph import (
@@ -620,17 +620,15 @@ def extractions_from_reports(
 
     :func:`runs_from_reports`'s counterpart for the extraction mode. It reads
     ``raw`` — what ``extract`` emitted — and derives the model again through
-    the :func:`~katra.compact.parse_extraction` the ``validate``
+    the :func:`~katra.extraction_gate.parse_extraction` the ``validate``
     node calls **today**, with the case's own sources so the citation half
     of the gate runs. The ``normalized`` model and ``issues`` beside it are
     what the sweep scored on the day; a replay wants the emission under the
     current normalizer and gate, which is the whole point of keeping ``raw``
     (#925, #961). A reader that wants the recorded model opens the file.
 
-    Every saved emission is in the full transport: the compact route has
-    never persisted one, and :data:`~katra.compact.COMPACT_FORMAT`
-    says so. A payload in another shape parses to no model with the gate's
-    own issues, which the replay reports rather than skips.
+    A payload in another shape than the System Model's parses to no model with
+    the gate's own issues, which the replay reports rather than skips.
     """
     results = {}
     for case, written in _case_files(artifact, cases, "extraction"):
@@ -641,7 +639,6 @@ def extractions_from_reports(
         model, issues = gate_extraction(
             written["raw"],
             merged,
-            FULL_FORMAT,
             sources=_source_texts(case),
             diagrams=diagram_readings(seed_state(case.sources)[STATE_DIAGRAM_READINGS]),
             archived=True,

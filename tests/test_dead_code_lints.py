@@ -163,13 +163,13 @@ TEST_ONLY: dict[str, str] = {
         " that every kind has a producing check can tell a kind no check writes"
         " on purpose from a hole"
     ),
+    "CRITERIA": (
+        "the falsification criteria of #926, the registry that the test holds"
+        " PROBES and UNPROBED of evals.harness.falsify against"
+    ),
     "COMPOSED_ANALYZE_CAP": (
         "the cap the prompt lint holds one lane's whole composed instruction"
         " to, the sum of its three part caps so it cannot bind before a part"
-    ),
-    "COMPOSED_EXTRACT_COMPACT_CAP": (
-        "the cap the prompt lint holds the compact extraction instruction to,"
-        " the sum of its two part caps"
     ),
     "covered_assets": (
         "the walk the skill lint uses to give every registered package file a"

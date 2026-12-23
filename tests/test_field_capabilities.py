@@ -7,7 +7,6 @@ import pytest
 from katra import graph
 from katra.assertions import Assertion, AssertionCatalog, Subject
 from katra.capabilities import CAPABILITIES
-from katra.compact import FULL_FORMAT
 from katra.evidence import prepared_view
 from katra.field_capabilities import (
     FIELD_CAPABILITIES,
@@ -254,9 +253,7 @@ def test_the_gate_publishes_the_model_with_its_field_capabilities():
     reads, and never into what extraction emitted."""
     payload = emitted_model(valid_model().model_dump(mode="json"))
     ctx = FakeContext()
-    event = graph.validate_extraction(
-        ctx, KEYS, payload, source_texts={}, extraction_format=FULL_FORMAT
-    )
+    event = graph.validate_extraction(ctx, KEYS, payload, source_texts={})
     assert event.actions.route == graph.ROUTE_VALID
     published = ctx.state[graph.STATE_VALID_MODEL]["capabilities"]
     assert "tls-use" in {statement["capability"] for statement in published}

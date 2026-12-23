@@ -42,7 +42,6 @@ from google.adk.models.base_llm import BaseLlm
 
 from evals.harness.paths import REPO_ROOT
 from katra.binding import NodeBinding, build_tier_adapters
-from katra.compact import FULL_FORMAT
 from katra.conformance import (
     PROBED_PARAMS,
     REFERENCE_MODELS,
@@ -189,7 +188,6 @@ def _pipeline_for(vendor: VendorName) -> Pipeline:
         binding=NodeBinding.from_configs(tiers, sampling, resolve),
         frameworks=DEFAULT_FRAMEWORKS,
         entry=ENTRY_EXTRACT,
-        extraction_format=FULL_FORMAT,
         assertions=False,
         capability_reader=False,
     )

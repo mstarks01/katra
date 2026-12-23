@@ -27,7 +27,6 @@ on:
       - tests/passkeys.py
       - tests/sql_stores.py
       - tests/test_api.py
-      - tests/test_compact.py
       - tests/test_contradicted_answers.py
       - tests/test_control_coverage.py
       - tests/test_controls.py
@@ -50,7 +49,6 @@ on:
       - tests/test_resume.py
       - tests/test_route_tables.py
       - tests/test_structural_readers.py
-      - tests/test_validation.py
       - tests/test_webapp.py
       - tests/test_webapp_questions.py
       - pyproject.toml
@@ -68,7 +66,6 @@ on:
       - tests/passkeys.py
       - tests/sql_stores.py
       - tests/test_api.py
-      - tests/test_compact.py
       - tests/test_contradicted_answers.py
       - tests/test_control_coverage.py
       - tests/test_controls.py
@@ -91,7 +88,6 @@ on:
       - tests/test_resume.py
       - tests/test_route_tables.py
       - tests/test_structural_readers.py
-      - tests/test_validation.py
       - tests/test_webapp.py
       - tests/test_webapp_questions.py
       - pyproject.toml

@@ -64,11 +64,6 @@ from google.adk.workflow import FunctionNode
 from evals.harness.paths import CORPUS_DIR
 from katra import evidence, fan_in, graph
 from katra.claims import Ground
-from katra.compact import (
-    OMITTABLE_FIELDS,
-    REF_TAGS,
-    REFERENCE_FIELDS,
-)
 from katra.execution import GraphExecutor
 from katra.fan_in import (
     _bound_element_references,
@@ -83,11 +78,8 @@ from katra.frameworks import (
 from katra.grounding import PreparedSource, prepare_source
 from katra.sources import Source
 from katra.system_model import (
-    ELEMENT_GROUPS,
-    UNKNOWN,
     ModelIndex,
     SystemModel,
-    normalize_name,
 )
 
 # The synthetic source's vocabulary. A small closed set on purpose: windows that
@@ -583,126 +575,6 @@ def repaired_spans() -> list[list]:
     return sorted(rows, key=lambda row: (row[0], row[1]))
 
 
-# --- The extraction transport (#938) ----------------------------------------
-
-
-def as_compact(model: dict) -> dict:
-    """One full model as the compact transport would carry it.
-
-    The measurement's own converter, and the fixture generator
-    ``tests/test_compact.py`` drives the equivalence sweep with. Nothing in the
-    service converts this way round — the adapter only expands — so the
-    measurement and the fixture generator share this inverse.
-
-    **The ref is the element's own name slug behind its tag, because that is what
-    a model writes.** A positional ref would be shorter and would make this
-    figure look better; five live sweeps put the mean ref at 20.8 characters,
-    which is a name. A six-character ref overstates the saving by nearly
-    double — 9.6% against 5.0%.
-
-    **A flow's name is its label, so this prices a label-derived flow ref** —
-    which is what ``compact-v4`` asks for. Under ``compact-v3`` the model
-    chooses, and it chooses the endpoints, at 33.2 characters against a
-    label's 17.4 over this corpus. A label-derived ref under ``compact-v3``
-    would put this figure ahead of the emission by a further 1.04% of the full
-    model (#960).
-
-    The cost is that the expansion is handed refs that *look* like names. It
-    still rebuilds every identifier from the ``name`` field rather than from the
-    ref, and ``tests/test_compact.py`` holds that property with a hand-written
-    fixture whose refs are nothing like its names.
-    """
-    refs: dict[str, str] = {}
-    taken: set[str] = set()
-    for group in ELEMENT_GROUPS:
-        for element in model.get(group, ()):
-            ref = f"{REF_TAGS[group]}:{normalize_name(element['name'])}"
-            # A compliant emission disambiguates, so this does too. Two flows
-            # can share a label and two elements of a type can share a name;
-            # the prompt tells the model its refs must differ, and a bench that
-            # silently collided would price a payload the gate would refuse.
-            suffix = 2
-            while ref in taken:
-                ref = f"{REF_TAGS[group]}:{normalize_name(element['name'])}-{suffix}"
-                suffix += 1
-            taken.add(ref)
-            refs[element["id"]] = ref
-    compact: dict = {}
-    for group in ELEMENT_GROUPS:
-        rows = []
-        for element in model.get(group, ()):
-            row = {
-                key: value
-                for key, value in element.items()
-                if key != "id" and not _is_omitted(key, value)
-            }
-            row["ref"] = refs[element["id"]]
-            for field in REFERENCE_FIELDS:
-                if field in row:
-                    row[field] = refs[row[field]]
-            if group == "data_flows":
-                row.setdefault("operations", UNKNOWN)
-            rows.append(row)
-        compact[group] = rows
-    compact["assumptions"] = [
-        {
-            "assumption": entry["assumption"],
-            "element": refs[entry["element_id"]],
-            "attribute": entry["attribute"],
-            "basis": entry["basis"],
-        }
-        for entry in model.get("assumptions", ())
-    ]
-    return compact
-
-
-def _is_omitted(field: str, value: object) -> bool:
-    """Would a compliant emission leave this field out?
-
-    An omittable field holding its own default, which is what
-    ``prompts/extract-compact.md`` asks for. The allow list is read off the
-    schema, so this measures the transport that ships rather than one somebody
-    described.
-    """
-    if field not in OMITTABLE_FIELDS:
-        return False
-    return value in ("", [])
-
-
-def _serialized(payload: dict) -> int:
-    """Characters of compact JSON — no indentation, no spaces after separators."""
-    return len(json.dumps(payload, separators=(",", ":")))
-
-
-def case_transport() -> None:
-    """How much of an extraction's emission the compact transport removes.
-
-    **Characters, not tokens, and an upper bound on both.** Five live sweeps of
-    ``compact-v3`` measured the token saving at **3.3%** where this prints 5.6%.
-    Part of that gap is this bench pricing a flow ref the model was not writing;
-    ``compact-v4`` asks for the one priced here.
-    Read what this prints as the most the transport could save, and the live
-    number as what it does save. What it is *not* is a latency figure — #938
-    stage 4 is the paired live comparison, and on this deployment's pinned
-    upstream it could not resolve one.
-
-    The blessed corpus models stand in for real emissions because they are the
-    only extraction-shaped data in the repo.
-    """
-    total_full = total_compact = 0
-    print(f"{'case':34}{'full':>9}{'compact':>9}{'saved':>8}")
-    for path in sorted(CORPUS_DIR.glob("*/model.json")):
-        blessed = json.loads(path.read_text(encoding="utf-8"))
-        full = _serialized(blessed)
-        compact = _serialized(as_compact(blessed))
-        total_full += full
-        total_compact += compact
-        saved = 100 * (1 - compact / full)
-        print(f"{path.parent.name:34}{full:9}{compact:9}{saved:7.1f}%")
-    saved = 100 * (1 - total_compact / total_full)
-    print(f"{'TOTAL':34}{total_full:9}{total_compact:9}{saved:7.1f}%")
-
-
 #: The name of each bench case.
 BenchCase = Literal[
     "repair",
@@ -712,7 +584,6 @@ BenchCase = Literal[
     "index",
     "catalog",
     "pipeline",
-    "transport",
 ]
 
 #: Every case, by the name the command line takes. A table rather than a
@@ -725,7 +596,6 @@ CASES: dict[BenchCase, Callable[[], None]] = {
     "index": case_index,
     "catalog": case_catalog,
     "pipeline": case_pipeline,
-    "transport": case_transport,
 }
 
 

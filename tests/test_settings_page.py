@@ -26,7 +26,6 @@ from katra.deployment import (
     ASSERTIONS_VAR,
     BLESSED_FINGERPRINTS_VAR,
     CAPABILITY_READER_VAR,
-    COMPACT_EXTRACTION_VAR,
     CONFIG_PATHS,
     PASS_FLAGS,
     ConfigPathName,
@@ -517,8 +516,7 @@ class TestWarnedKeys:
         assert not _rows_of(warned, "sampling", "strong")
         assert "nodes.critic/stride.model" not in warned
         assert "nodes.extract.model" in warned
-        for var in (ASSERTIONS_VAR, COMPACT_EXTRACTION_VAR):
-            assert pass_setting_key(var) not in warned
+        assert pass_setting_key(ASSERTIONS_VAR) not in warned
 
     def test_an_unexercised_binding_stops_its_warning(self):
         warned = warned_keys(_newest(unexercised=("base",)), _tiers(), _sampling())

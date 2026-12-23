@@ -461,8 +461,7 @@ ELEMENT_ID = "^(?:{})$".format(
 ELEMENT_ID_MAX_CHARS = 300
 
 
-#: The closed sets of the element fields a model fills. Named once, so the
-#: compact transport (:mod:`katra.compact`) states the same sets.
+#: The closed sets of the element fields a model fills.
 EntityKind = Literal["human", "external-system"]
 Exposure = Literal["internet-facing", "internal", "unknown"]
 InterfaceKind = Literal["web", "non-web", "unknown"]
@@ -647,8 +646,8 @@ def id_prefix(handle: str) -> str:
 
 
 def id_slug(handle: str) -> str:
-    """The part of ``handle`` after its first colon: the slug of an element ID
-    or of a ref, or ``""`` where it holds no colon."""
+    """The part of ``handle`` after its first colon: the slug of an element ID,
+    or ``""`` where it holds no colon."""
     return handle.partition(":")[2]
 
 
@@ -1136,7 +1135,7 @@ def assumable_attribute_names() -> tuple[str, ...]:
     this to the union of that one over every element type, so a field added to
     a type reaches both the day it lands.
 
-    The :class:`Assumption` and its compact form state the closed set through
+    An :class:`Assumption` states the closed set through
     :func:`assumption_attribute_names`, which adds the element type. A model
     told only "a string" writes a sentence into the field.
 
@@ -1151,8 +1150,7 @@ def assumption_attribute_names() -> tuple[str, ...]:
     """Every name an :class:`Assumption` may carry:
     :func:`assumable_attribute_names` and :data:`ElementTypeAttribute`.
 
-    The enum of the two fields that hold an Assumption's ``attribute``, the
-    full model's and the compact form's.
+    The enum of the field that holds an Assumption's ``attribute``.
     """
     return (*assumable_attribute_names(), *get_args(ElementTypeAttribute))
 
@@ -1881,24 +1879,20 @@ def follow_by_slug(
     endpoint: str,
     named: Collection[str],
     zoned: Iterable[str],
-    endpoint_prefixes: Collection[str],
 ) -> str:
-    """The handle a flow endpoint follows under ADR 0089, else the endpoint.
+    """The element ID a flow endpoint follows under ADR 0089, else the endpoint.
 
-    The one reader of the rule. Each extraction route calls it over its own
-    handles, where a handle is a type prefix, a colon and a slug: the full
-    route over element IDs, the compact route over refs.
-
-    An endpoint follows the one zoned handle that carries its slug when the
-    endpoint names no element (``named`` holds every handle that names one,
-    or more than one) and its prefix is in ``endpoint_prefixes``. ``zoned``
-    holds one handle per zoned element, so a slug two elements carry gives
-    two candidates and the endpoint stays as written for the gate to report.
+    The one reader of the rule. An endpoint follows the one zoned element ID
+    that carries its slug when the endpoint names no element (``named`` holds
+    every ID that names one, or more than one) and its prefix is in
+    :data:`ENDPOINT_PREFIXES`. ``zoned`` holds one ID per zoned element, so a
+    slug two elements carry gives two candidates and the endpoint stays as
+    written for the gate to report.
     """
     slug = id_slug(endpoint)
-    if endpoint in named or id_prefix(endpoint) not in endpoint_prefixes:
+    if endpoint in named or id_prefix(endpoint) not in ENDPOINT_PREFIXES:
         return endpoint
-    candidates = [handle for handle in zoned if id_slug(handle) == slug]
+    candidates = [element_id for element_id in zoned if id_slug(element_id) == slug]
     return candidates[0] if len(candidates) == 1 else endpoint
 
 
@@ -1993,7 +1987,7 @@ def normalize_element_ids(
             setattr(
                 flow,
                 field,
-                follow_by_slug(followed, named, zoned_ids, ENDPOINT_PREFIXES),
+                follow_by_slug(followed, named, zoned_ids),
             )
         _rewrite_id(flow, rewrites, ambiguous)
 

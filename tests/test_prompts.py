@@ -1,12 +1,10 @@
 """Tests for prompt composition and the shared Markdown loader."""
 
-from functools import partial
 from typing import get_args
 
 import pytest
 
 from katra.assertions import REGISTRY
-from katra.compact import FULL_FORMAT
 from katra.frameworks.stride.record import STRIDE_CATEGORIES
 from katra.markdown_loader import (
     MarkdownLoader,
@@ -141,7 +139,7 @@ class TestComposePeerPrompts:
         ("compose", "name"),
         [
             (compose_critic_prompt, "critic"),
-            (partial(compose_extract_prompt, extraction_format=FULL_FORMAT), "extract"),
+            (compose_extract_prompt, "extract"),
             (compose_repair_prompt, "repair"),
         ],
     )

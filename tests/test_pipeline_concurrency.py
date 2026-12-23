@@ -26,7 +26,6 @@ from google.genai import types
 from evals.harness.paths import REPO_ROOT
 from katra import graph
 from katra.binding import NodeBinding
-from katra.compact import FULL_FORMAT
 from katra.jobs import JobRecord, PipelineCompleted
 from katra.markdown_loader import MarkdownLoader
 from katra.sampling import load_sampling
@@ -114,7 +113,6 @@ def _build_shared_pipeline() -> graph.Pipeline:
         binding=NodeBinding.from_configs(tiers, sampling, resolve),
         frameworks=DEFAULT_FRAMEWORKS,
         entry=graph.ENTRY_EXTRACT,
-        extraction_format=FULL_FORMAT,
         assertions=False,
         capability_reader=False,
     )

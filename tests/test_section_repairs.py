@@ -5,7 +5,6 @@ from __future__ import annotations
 import pytest
 
 from katra import graph
-from katra.compact import FULL_FORMAT
 from katra.merge import assemble
 from katra.system_model import (
     CODE_RECORD_FIELDS,
@@ -61,9 +60,7 @@ def test_a_whole_scope_repair_keeps_the_zone_the_records_and_each_citation():
     ]
     ctx = FakeContext(**{graph.STATE_MERGED_MODEL: merged})
 
-    first = graph.validate_extraction(
-        ctx, KEYS, emitted_model(merged), SOURCES, FULL_FORMAT
-    )
+    first = graph.validate_extraction(ctx, KEYS, emitted_model(merged), SOURCES)
 
     assert first.actions.route == graph.ROUTE_INVALID
     assert ctx.state[graph.STATE_REPAIR_BASELINE]["scope"] == "whole"
@@ -74,7 +71,7 @@ def test_a_whole_scope_repair_keeps_the_zone_the_records_and_each_citation():
         for b in repaired["trust_boundaries"]
     ]
 
-    second = graph.validate_extraction(ctx, KEYS, repaired, SOURCES, FULL_FORMAT)
+    second = graph.validate_extraction(ctx, KEYS, repaired, SOURCES)
 
     assert second.actions.route == graph.ROUTE_VALID
     published = ctx.state[graph.STATE_VALID_MODEL]
@@ -150,13 +147,13 @@ def _first_record(ctx: FakeContext, first: dict, repaired: dict) -> list[str]:
     """The ``written`` of each excerpt repair of the web app after the two
     gates."""
     sources = {"System description": SOURCE}
-    issued = graph.validate_extraction(ctx, KEYS, first, sources, FULL_FORMAT)
+    issued = graph.validate_extraction(ctx, KEYS, first, sources)
     assert issued.actions.route == graph.ROUTE_INVALID
     assert [
         r["written"]
         for r in ctx.state[graph.STATE_REPAIR_BASELINE]["model"]["excerpt_repairs"]
     ] == [FIRST]
-    graph.validate_extraction(ctx, KEYS, repaired, sources, FULL_FORMAT)
+    graph.validate_extraction(ctx, KEYS, repaired, sources)
     published = ctx.state[graph.STATE_VALID_MODEL]
     return [
         r["written"]

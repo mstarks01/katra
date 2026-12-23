@@ -1330,10 +1330,11 @@ class TokenUsage:
   statement and never a warning: a deployment whose selections do not satisfy
   its own policy fails to load, so no report exists to warn on. It is `null`
   only on a report with no LLM provenance at all. And it carries
-  `extraction_format` — which transport `extract` wrote in, `full` or
-  `compact-v4`. The two produce the same `SystemModel` by construction, so a
-  reader cannot tell them apart from the report's own model; this is the field
-  that says. It is `null` when the run extracted nothing. Beside it,
+  `extraction_format` — the form that `extract` wrote the `SystemModel` in.
+  The service writes `full`. A stored report can hold `compact-v4`, a wire form
+  that code expanded into the same `SystemModel`
+  ([ADR 0035](adr/0035-the-compact-transport-promotes-on-a-predeclared-gate.md)).
+  It is `null` when the run extracted nothing. Beside it,
   `extraction_strategy` says which *order* that node read in. `graph-first`
   writes a `SystemModel` in one pass and is the one order, and it is `null`
   under the same condition.

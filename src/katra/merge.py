@@ -671,7 +671,7 @@ def assemble(
     rewrites: dict[str, str] = {}
     for stub_id in list(stubs):
         candidates = targets.get(id_slug(stub_id), [])
-        followed = follow_by_slug(stub_id, cited, candidates, ENDPOINT_PREFIXES)
+        followed = follow_by_slug(stub_id, cited, candidates)
         if followed in cited:
             if followed != stub_id:
                 rewrites[stub_id] = followed

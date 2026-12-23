@@ -394,22 +394,20 @@ async def _extract(step: Step, deployment: Deployment, seen: Seen) -> Called:
     except CaseFailure as failure:
         return Called(tuple(failure.node_runs), digest, {"failed": str(failure.cause)})
     try:
-        return _scored_extraction(step, pipeline, graph_run, digest)
+        return _scored_extraction(step, graph_run, digest)
     except Exception as error:  # noqa: BLE001 - keep the paid call
         failed = f"{type(error).__name__}: {error}"
         return Called(tuple(graph_run.node_runs), digest, {"failed": failed})
 
 
-def _scored_extraction(
-    step: Step, pipeline: Pipeline, graph_run: GraphRun, digest: str
-) -> Called:
+def _scored_extraction(step: Step, graph_run: GraphRun, digest: str) -> Called:
     """One finished extraction, gated as the extraction mode gates it, and scored."""
     raw = graph_run.final_state.get(STATE_EXTRACTED_MODEL)
     model: SystemModel | None = None
     issues: tuple[ValidationIssue, ...] = ()
     if raw is not None:
         extraction = extraction_result(
-            step.case.id, graph_run, pipeline, raw, graph_run.node_runs
+            step.case.id, graph_run, raw, graph_run.node_runs
         )
         model, issues = extraction.extracted, extraction.issues
     outcome = score_model(step.case, model)

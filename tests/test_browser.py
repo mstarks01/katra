@@ -1647,18 +1647,18 @@ def test_the_settings_page_records_and_undoes_a_change_in_its_save_bar(
         sources = page.locator('[data-key="resilience.max_sources"]')
         locked = (sources.locator("input").is_disabled(), sources.inner_text())
 
-        switch = page.get_by_role("switch", name="Compact extraction")
+        switch = page.get_by_role("switch", name="Capability reader")
         switch.focus()
         page.keyboard.press("Space")
         flipped = switch.get_attribute("aria-checked")
-        row = page.locator("#setting-passes-compact_extraction")
+        row = page.locator("#setting-passes-capability_reader")
         state = row.inner_text()
         listed = page.locator("#changes-list a").all_inner_texts()
         counted = page.locator('#admin-menu a[href="/settings#analysis"]').inner_text()
         page.evaluate("window.scrollTo(0, 0)")
         box = bar.bounding_box()
         row.get_by_role("button", name="Undo").click()
-        undone = page.get_by_role("switch", name="Compact extraction").get_attribute(
+        undone = page.get_by_role("switch", name="Capability reader").get_attribute(
             "aria-checked"
         )
         after = bar.is_hidden()
@@ -1676,7 +1676,7 @@ def test_the_settings_page_records_and_undoes_a_change_in_its_save_bar(
     assert "KATRA_MAX_SOURCES" in locked[1]
     assert flipped == "true"
     assert "Unsaved" in state and "Was Off" in state
-    assert listed == ["Compact extraction"]
+    assert listed == ["Capability reader"]
     assert counted.split() == ["Analysis", "1", "unsaved"]
     assert box and 790 <= box["y"] + box["height"] <= 800
     assert undone == "false"
@@ -3364,10 +3364,10 @@ def leave_warnings(page) -> int:
     return page.evaluate("window.leaveWarnings")
 
 
-def _flip_compact_extraction(page) -> None:
+def _flip_capability_reader(page) -> None:
     """Open the Settings page of ``page`` and make one change."""
     page.goto("/settings")
-    page.get_by_role("switch", name="Compact extraction").click()
+    page.get_by_role("switch", name="Capability reader").click()
 
 
 @pytest.mark.settings_page
@@ -3388,7 +3388,7 @@ def test_a_link_off_the_settings_page_asks_while_a_change_waits(browser, tmp_pat
         context.add_init_script(COUNT_LEAVE_WARNINGS)
         page = context.new_page()
         page.on("pageerror", lambda error: errors.append(str(error)))
-        switch = page.get_by_role("switch", name="Compact extraction")
+        switch = page.get_by_role("switch", name="Capability reader")
         accounts = page.locator('#admin-menu a[href="/accounts"]')
         page.goto("/settings")
         page.wait_for_selector("#settings-sections [data-key]")
@@ -3397,7 +3397,7 @@ def test_a_link_off_the_settings_page_asks_while_a_change_waits(browser, tmp_pat
         page.wait_for_url("**/accounts")
         at_once = page.url
 
-        _flip_compact_extraction(page)
+        _flip_capability_reader(page)
         armed = leave_warnings(page)
         page.locator('#admin-menu a[href="/settings#limits"]').click()
         page.locator("#changes-list a").click()
@@ -3434,14 +3434,14 @@ def test_a_link_off_the_settings_page_asks_while_a_change_waits(browser, tmp_pat
         accounts.click()
         page.wait_for_url("**/accounts")
 
-        _flip_compact_extraction(page)
+        _flip_capability_reader(page)
         save_settings(page)
         page.wait_for_selector("#save-status", state="visible")
         saved_warnings = leave_warnings(page)
         accounts.click()
         page.wait_for_url("**/accounts")
 
-        _flip_compact_extraction(page)
+        _flip_capability_reader(page)
         accounts.click()
         confirmation(page).get_by_role("button", name="Leave").click()
         page.wait_for_url("**/accounts")
