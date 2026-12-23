@@ -164,7 +164,7 @@ prevent.
 
 `tests/test_evidence.py` holds the offer the lane prompt points at — every
 unplaced endpoint of an undecidable crossing publishes its own `unknown` row —
-and `tests/test_graph.py` holds that the block both prompts read still carries
+and `tests/test_preparation.py` holds that the block both prompts read still carries
 `decided`. Neither test can read the prose; what they pin is that the prose
 points at something real.
 

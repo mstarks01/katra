@@ -29,13 +29,13 @@ BOTH: tuple[FrameworkName, ...] = ("asvs", "stride")
 ASVS_OPTIONS = {"asvs": {"level": 1}}
 
 #: A row whose value the catalog projects into the ``exposure`` of the web app.
-EXPOSED = CatalogProposal(
+INTERNAL = CatalogProposal(
     assertions=[
         AssertionProposal(
             subject_type="component",
             subject="process:web-app",
             predicate="internet-exposure",
-            value="internet-facing",
+            value="internal",
             basis="inferred",
             explanation="the description says who can reach the web app",
         )
@@ -85,7 +85,7 @@ def test_the_derivation_leaves_its_input_unchanged(projected: bool):
     """The session holds the model and the options, and only ``prepare``
     writes the session. A catalog that moves a field gives a new model."""
     model = valid_model()
-    record = AssertionRecord.of(EXPOSED, model, {}) if projected else None
+    record = AssertionRecord.of(INTERNAL, model, {}) if projected else None
     given = (model.model_dump(mode="json"), record, copy.deepcopy(ASVS_OPTIONS))
     before = copy.deepcopy(given)
 

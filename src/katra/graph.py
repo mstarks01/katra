@@ -1215,16 +1215,6 @@ def reject_model(validation_issues: str, ctx, keys: GraphKeys) -> dict[str, Any]
     return {"rejected": True}
 
 
-# Draft fields stripped from the set rendered to a critic and its re-ask.
-# They survive on the framework's own ``drafts`` key, so the round's assembly
-# still carries them into the report exactly as the agent wrote them.
-#
-# **Named by field rather than by framework**, which is the honest form of a
-# neutral rule here: a field a critic does not rule on is one no framework's
-# critic rules on, because the reason is the field's own — a recommendation is
-# held beside the ruling and copied through untouched. A package adding a field
-# of that kind adds it here, and the alternative (a per-package exclusion list)
-# would let one framework quietly send its critic the block another does not.
 def prepare_analysis(
     valid_model: dict,
     ctx,

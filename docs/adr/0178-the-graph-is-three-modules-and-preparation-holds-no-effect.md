@@ -50,8 +50,11 @@ options, and returns one `Preparation`. It takes no session and no deadline.
 5. It writes the session.
 6. It returns the routes.
 
-The reason is that a change of a prompt, of the schedule and of the state each
-has one place. That a test needs no session is a result, not the reason.
+The reason is that a change of what an agent reads does not touch the schedule
+or the session, and a change of the schedule does not touch the derivation. A
+new parked value still edits three places: its key in `katra.graph_state`, its
+field in `Preparation` and its write in `prepare_analysis`. That a test needs
+no session is a result, not the reason.
 
 **A structured state key carries the type of its value**
 (`katra.graph_state.StateKey`), so `mypy` refuses a write of another type. The
@@ -72,7 +75,9 @@ records a fact about the quote check.
   them: `test_prepare_sets_the_deadline_from_the_lane_waves_of_its_model` fails
   where the call is gone, and no test of `derive_preparation` can see that.
 - The deadline moves after the derivation, which took 0.06 s in the median and
-  less than 0.3 s at most over the corpus. Each lane call starts after both.
+  less than 0.3 s at most over the corpus. For two synthetic models at the size
+  limit, the whole node took at most 0.62 s in single runs. The deadline of the
+  admission applies until the change, and each lane call starts after it.
 - Refused options stop the job before the derivation, so the session does not
   hold a projected model then.
 - The modules do not make an import faster. The package `katra` loads the app,
@@ -82,8 +87,9 @@ records a fact about the quote check.
 
 **What reopens this decision:**
 
-- Most changes of the preparation edit both `derive_preparation` and
-  `prepare_analysis`. Then the division costs more than it gives.
-- A second caller of the preparation needs an effect that only
-  `prepare_analysis` holds.
+- Most of the changes to the preparation since this ADR, over at least five,
+  edit both `derive_preparation` and `prepare_analysis`. Then the division costs
+  more than it gives.
+- A caller other than the graph and `lane-replay --prepare-today`, which runs
+  the whole node, needs an effect that only `prepare_analysis` holds.
 - The trigger above for one typed value for each framework.

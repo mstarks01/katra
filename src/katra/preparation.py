@@ -240,7 +240,7 @@ class Preparation:
     #: The model every reader takes from here on, with the catalog projected in.
     model: SystemModel
     #: :attr:`model` as the session holds it, or ``None`` where the catalog
-    #: moved no field and the session's own model stands.
+    #: projected nothing and the session's own model stands.
     projected_model: dict[str, Any] | None
     #: Rendered state key -> the text the agents read there.
     rendered: Mapping[str, str]
@@ -250,6 +250,8 @@ class Preparation:
     #: Each framework whose precondition holds. A refused one has no entry.
     lanes: Mapping[FrameworkName, PreparedLanes]
     #: The output of the node, which ADK hands each lane agent as its user turn.
+    #: It repeats :attr:`domain_packs` and :attr:`preconditions` from the same
+    #: values, because the event carries them too.
     output: dict[str, Any]
 
 
@@ -263,7 +265,10 @@ def derive_preparation(
 ) -> Preparation:
     """Run each framework's precondition, then derive what its lane agents read.
 
-    ``record`` is the resolved assertion catalog, or ``None`` where no pass ran.
+    The caller checks two things first: that ``options`` satisfies each selected
+    framework (:func:`~katra.graph.prepare_analysis` refuses the rest), and that
+    ``record`` is the assertion catalog resolved over this same ``valid_model``,
+    or ``None`` where no pass ran.
 
     Crossings are computed here rather than extracted, so no agent can be handed
     a crossing that contradicts the zones in the model it is reading. The same

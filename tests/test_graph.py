@@ -2489,6 +2489,35 @@ def test_prepare_counts_the_leads_only_the_catalog_gives(
     assert retrieved["catalog_leads"] == 1
 
 
+def test_prepare_stores_the_model_that_the_catalog_moved(
+    domain_loader, package_loaders
+):
+    """The session holds one model: the one the lanes read, the report embeds
+    and a ground resolves against."""
+    internal = AssertionProposal(
+        subject_type="component",
+        subject="process:web-app",
+        predicate="internet-exposure",
+        value="internal",
+        basis="inferred",
+        explanation="the description says who can reach the web app",
+    )
+    model = valid_model()
+    given = model.model_dump(mode="json")
+    ctx = FakeContext(
+        **{
+            graph_state.STATE_VALID_MODEL: given,
+            graph_state.STATE_ASSERTION_PROPOSAL: proposal(internal),
+            graph_state.STATE_SOURCE_TEXTS: {},
+        }
+    )
+    prepare_with_assertions(ctx, model, domain_loader, package_loaders)
+
+    stored = ctx.state[graph_state.STATE_VALID_MODEL]
+    assert given["processes"][0]["exposure"] != "internal"
+    assert stored["processes"][0]["exposure"] == "internal"
+
+
 # --- The run-time precondition gate -----------------------------------------
 #
 # ``prepare`` is the gate: it runs each selected framework's precondition over

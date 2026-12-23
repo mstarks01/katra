@@ -1106,6 +1106,12 @@ def _claim_order(claim: RuledClaim) -> tuple[int, str]:
 #: irrelevant to the claim it sits under or wrong about what would close it.
 #: Nothing else reviews it, so leaving it out of the view meant nothing
 #: reviewed it at all.
+#:
+#: A field here leaves the critic's view and stays on the framework's own
+#: ``drafts`` key, so the report still carries it as the agent wrote it. The
+#: rule names a field and no framework, because the reason is the field's own. A
+#: list for each package would let one framework quietly send its critic a field
+#: that another does not.
 _DRAFT_UNRULED_FIELDS: frozenset[str] = frozenset()
 
 
