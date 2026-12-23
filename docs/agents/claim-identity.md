@@ -67,22 +67,22 @@ the last colon gives a wrong label for a typed endpoint.
 Elements alone cannot separate a read from a write against one store. The
 frontier in `tests/test_evals_identity.py` prices every rule on all three ways
 of being wrong — false splits over the 169 labelled match pairs, false merges
-over the 92 scored candidate negatives, and 8 false merges over the 520
+over the 92 scored candidate negatives, and 9 false merges over the 533
 within-lane reference pairs:
 
-| Rule | False splits (of 169) | Candidate merges (of 92) | Reference merges (of 520) |
+| Rule | False splits (of 169) | Candidate merges (of 92) | Reference merges (of 533) |
 |---|---|---|---|
-| equality | 72 | 20 | 5 |
-| endpoint subset | 12 | 69 | 58 |
-| **endpoint subset + verb** | **15** | **2** | **8** |
-| overlap | 3 | 66 | 91 |
-| endpoint overlap | 1 | 81 | 242 |
+| equality | 72 | 20 | 6 |
+| endpoint subset | 12 | 69 | 63 |
+| **endpoint subset + verb** | **15** | **2** | **9** |
+| overlap | 3 | 66 | 93 |
+| endpoint overlap | 1 | 81 | 248 |
 
 No element-only row is usable: the tightest loses 72 paraphrases and the loosest
-destroys 242 findings. **The verb row is the first one that is.**
+destroys 248 findings. **The verb row is the first one that is.**
 
 **Read the candidate column, not the reference one.** On reference pairs alone
-`endpoint subset` merges 58 of 520 and looks survivable. On the candidate
+`endpoint subset` merges 63 of 533 and looks survivable. On the candidate
 paraphrases a live run actually emits it merges **69 of 92** — it is barely a
 rule. The verb takes that to 2, and the splits it adds are its cost — 12 becomes 15,
 which is the whole price in the first column. The candidate column rests on
@@ -133,13 +133,15 @@ is the measurement #201's third bullet asks for: that the rule is not obviously
 worse than a model judge. It is not a claim about accuracy, and
 nothing downstream should quote it as one.
 
-**The eight merges the verb does not break** are in `verbs.UNSEPARATED`, as
-five entries, each with the reason. In case 08, one is a repudiation lane where
+**The nine merges the verb does not break** are in `verbs.UNSEPARATED`, as
+six entries, each with the reason. In case 08, one is a repudiation lane where
 no attacker acts so no verb applies, and one is a corpus wording gap. In cases
 17 and 18, five pairs of `flood` findings share elements and exhaust different
 resources; the verb names the exhaustion, and no field names the resource. In
 case 17, two `read` findings reach the plan store, one directly and one through
-a tile-serving check that the source names no component for.
+a tile-serving check that the source names no component for. In case 22, two
+`impersonate` findings cite one path: in one the caller poses as a client
+application, and in the other as a customer.
 Review 02 labels the disputed case-13 "writes"/"alters" pair `unclear` rather
 than forcing it to move either the rule or the score.
 
@@ -153,8 +155,8 @@ answered it: a direction is not available, and it would not pay if it were.
 **A direction is not a field.** `affected_element_ids` is a list whose order no
 rule reads, so a claim naming two processes says nothing about which way the
 attacker moves between them. Only a claim naming a **Data Flow** states a
-direction, through that flow's endpoints. 274 of the 391 corpus claims name
-exactly one flow; 19 name several and 98 name none, and neither of those yields
+direction, through that flow's endpoints. 276 of the 395 corpus claims name
+exactly one flow; 20 name several and 99 name none, and neither of those yields
 the single direction a comparison needs.
 
 #652's ruling rests on the priced reading below, not on one pair.
@@ -413,7 +415,7 @@ no reviewer sees it go. So every package carries a collision rule, and
 
 | Package | Comparable reference pairs | Collisions |
 |---|---|---|
-| `stride` | 520 | 8 |
+| `stride` | 533 | 9 |
 | `asvs` | 117 | 0 |
 
 ASVS's denominator is small because the chapter separates almost everything
@@ -441,7 +443,7 @@ The rule is the only matcher a scored sweep has. A `match` is a recall hit; a
 the vote ledger — `rejected`, `pooled`, `open`, `unvoted` or `stale`, the last
 being a vote cast on an argument this run has moved past. Nothing asks a
 model. The rule's known error costs are the record above: 15 of 169 labelled
-matches split, 2 of 92 candidate negatives merged, 8 of 520 reference pairs
+matches split, 2 of 92 candidate negatives merged, 9 of 533 reference pairs
 merged. A split surfaces as an unvoted finding in the queue rather than
 vanishing. A merge does not surface at all, which is why the candidate merge
 column is the one to watch.

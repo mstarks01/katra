@@ -80,7 +80,7 @@ MEASURED = {
 #: on two thirds of the corpus.** ``affected_element_ids`` is a list whose order
 #: no rule reads, so a claim naming two processes says nothing about which way
 #: the attacker moves between them. A claim naming a **Data Flow** says it
-#: through that flow's endpoints, and 274 of 391 corpus claims name exactly one.
+#: through that flow's endpoints, and 276 of 395 corpus claims name exactly one.
 #:
 #: The two readings of an absent direction are both dead ends, and the numbers
 #: below are why. Read it as a mismatch and the rule splits 71 of the 154
@@ -89,11 +89,11 @@ MEASURED = {
 #: survives the verb runs two ways.
 DIRECTION = {
     # Over the corpus, what a claim yields without a new field.
-    "claims": 391,
-    "one_flow_cited": 274,
-    "several_flows_cited": 19,
-    "no_flow_cited": 98,
-    # Over the 8 reference merges the shipped rule makes.
+    "claims": 395,
+    "one_flow_cited": 276,
+    "several_flows_cited": 20,
+    "no_flow_cited": 99,
+    # Over the 9 reference merges the shipped rule makes.
     "merges_with_a_direction_on_both_sides": 1,
     "merges_that_run_opposite_ways": 0,
     # Over the 261 scored pairs, an absent direction read each way.
@@ -120,26 +120,26 @@ DIRECTION = {
 #: survivable on reference pairs and is barely a rule on the candidates a run
 #: produces, and the verb closes that for one further split.
 FRONTIER = {
-    "equality": {"splits": 72, "candidate_merges": 20, "reference_merges": 5},
+    "equality": {"splits": 72, "candidate_merges": 20, "reference_merges": 6},
     #: The rule #201 argues for, and the only row here that is usable.
     #: It is not an element rule, so it is measured by :func:`_rules`'s
     #: verb-aware entry rather than by a shape function.
     "endpoint subset + verb": {
         "splits": 15,
         "candidate_merges": 2,
-        "reference_merges": 8,
+        "reference_merges": 9,
     },
-    "endpoint equality": {"splits": 49, "candidate_merges": 33, "reference_merges": 18},
-    "subset": {"splits": 33, "candidate_merges": 54, "reference_merges": 26},
-    "endpoint subset": {"splits": 12, "candidate_merges": 69, "reference_merges": 58},
-    "overlap": {"splits": 3, "candidate_merges": 66, "reference_merges": 91},
+    "endpoint equality": {"splits": 49, "candidate_merges": 33, "reference_merges": 20},
+    "subset": {"splits": 33, "candidate_merges": 54, "reference_merges": 28},
+    "endpoint subset": {"splits": 12, "candidate_merges": 69, "reference_merges": 63},
+    "overlap": {"splits": 3, "candidate_merges": 66, "reference_merges": 93},
     # Case 02's calibration pair about disabling the Pub/Sub topic names
     # ``store:pub-sub`` (#925), which is one candidate that does not merge
     # under the loosest rung.
     "endpoint overlap": {
         "splits": 1,
         "candidate_merges": 81,
-        "reference_merges": 242,
+        "reference_merges": 248,
     },
 }
 
@@ -407,9 +407,9 @@ class TestAClaimThatNamesNoPlaceMatchesNothing:
 #: is what survives the verb. The gap between them is what the verb adds.
 VERB_MEASURED = {
     "cases": 22,
-    "within_lane_pairs": 520,
-    "subset": 58,
-    "subset_verb": 8,
+    "within_lane_pairs": 533,
+    "subset": 63,
+    "subset_verb": 9,
 }
 
 #: What :class:`~evals.harness.identity.SubsetVerbIdentity` scores against the
@@ -506,7 +506,7 @@ def test_every_surviving_merge_is_a_recorded_one(corpus, flows_by_case):
 def test_a_direction_is_underivable_on_a_third_of_the_corpus(corpus, flows_by_case):
     """#652's first obstacle: the field a direction would come from is absent.
 
-    A component the corpus cannot state on 98 of 391 claims is not a component
+    A component the corpus cannot state on 99 of 395 claims is not a component
     the identity can read. Moving this number means a blessing pass re-cited
     claims against flows, which is the one thing that would reopen the question.
     """

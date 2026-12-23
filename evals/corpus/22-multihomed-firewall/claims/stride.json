@@ -16,35 +16,36 @@
     "verb": "impersonate"
   },
   {
-    "category": "tampering",
+    "category": "spoofing",
     "affected_element_ids": [
       "flow:process:router>process:firewall>forward-traffic",
-      "flow:process:firewall>process:web-server>web-requests",
-      "process:web-server"
+      "flow:process:firewall>process:app-server>order-api-calls",
+      "process:app-server"
     ],
-    "claim": "An attacker on the internet sends requests through the firewall's port 443 forward that the web server in the DMZ reads as commands, and changes what it serves or sends on.",
+    "claim": "An attacker on the internet calls the order API through the port 8443 forward and places orders in another customer's name, if the API accepts a customer identity that it does not verify.",
     "tier": "expected",
     "severity": {
       "likelihood": "medium",
-      "impact": "medium"
+      "impact": "high"
     },
-    "notes": "Internet to DMZ, through the firewall. The web server is the one host that the source means for internet traffic.",
-    "verb": "inject"
+    "notes": "Internet to LAN, through the firewall. The forward accepts calls from any address, and nobody wrote down whether the order API asks callers to sign in. So nothing shows that the API checks the customer identity in an order.",
+    "verb": "impersonate"
   },
   {
     "category": "tampering",
     "affected_element_ids": [
       "flow:process:router>process:firewall>forward-traffic",
       "flow:process:firewall>process:app-server>order-api-calls",
-      "store:order-database"
+      "store:order-database",
+      "process:app-server"
     ],
-    "claim": "An attacker on the internet sends order API calls through the port 8443 forward that change orders and stock levels, with no web server between them and the app server.",
+    "claim": "If the order API fails to enforce permissions on port 8443, an internet caller could submit unauthorized orders through the firewall directly to the app server, altering order records and stock levels.",
     "tier": "expected",
     "severity": {
       "likelihood": "medium",
       "impact": "high"
     },
-    "notes": "Internet to LAN, through the firewall. The rule lets through every call that the order API takes, not only the calls that the phone app needs.",
+    "notes": "Internet to LAN, through the firewall. The rule lets through every call that the order API takes, and nobody wrote down whether the order API asks callers to sign in. The app server holds the stock levels, so the claim names it.",
     "verb": "alter"
   },
   {
@@ -59,6 +60,51 @@
       "impact": "medium"
     },
     "notes": "On the path across the internet, which the shop does not control. Nobody wrote down whether any connection is encrypted.",
+    "verb": "alter-in-transit"
+  },
+  {
+    "category": "tampering",
+    "affected_element_ids": [
+      "flow:process:web-server>process:firewall>order-api-calls",
+      "flow:process:firewall>process:app-server>order-api-calls",
+      "process:app-server"
+    ],
+    "claim": "An attacker who controls the DMZ web server could use its permitted API access to submit fictitious orders, and if the app server reserves stock when it accepts orders, those reservations could leave items unavailable to legitimate customers.",
+    "tier": "expected",
+    "severity": {
+      "likelihood": "low",
+      "impact": "medium"
+    },
+    "notes": "DMZ to LAN, through the firewall. The web server calls the order API to place orders, and the app server holds the stock levels. The source does not say whether the app server reserves stock when it accepts an order, so the claim states that as a condition.",
+    "verb": "forge"
+  },
+  {
+    "category": "tampering",
+    "affected_element_ids": [
+      "flow:process:web-server>process:firewall>order-api-calls",
+      "flow:process:firewall>process:app-server>order-api-calls"
+    ],
+    "claim": "If order API calls lack integrity protection, an attacker on the path from the DMZ web server through the firewall to the LAN app server could change a delivery address before the API receives the order.",
+    "tier": "expected",
+    "severity": {
+      "likelihood": "low",
+      "impact": "medium"
+    },
+    "notes": "DMZ to LAN, through the firewall. The web server sends the customer's postal address with each order, and nobody wrote down whether the calls are encrypted.",
+    "verb": "alter-in-transit"
+  },
+  {
+    "category": "tampering",
+    "affected_element_ids": [
+      "flow:process:app-server>store:order-database>orders-and-customers"
+    ],
+    "claim": "If the database connection lacks integrity protection, an attacker on the LAN path between the app server and the order database could alter order details in transit before the database stores them.",
+    "tier": "expected",
+    "severity": {
+      "likelihood": "low",
+      "impact": "medium"
+    },
+    "notes": "Inside the LAN. The app server writes orders to the order database, and nobody wrote down whether the traffic on this connection is encrypted.",
     "verb": "alter-in-transit"
   },
   {
@@ -123,66 +169,78 @@
     "verb": "intercept"
   },
   {
-    "category": "denial-of-service",
+    "category": "information-disclosure",
     "affected_element_ids": [
-      "flow:process:router>process:firewall>forward-traffic",
-      "process:firewall"
+      "store:order-database"
     ],
-    "claim": "An attacker on the internet floods the firewall's eth0 interface, and the shop and the order API both stop, because every path between the three networks runs through the one firewall.",
-    "tier": "expected",
-    "severity": {
-      "likelihood": "medium",
-      "impact": "medium"
-    },
-    "notes": "Stated outright: the firewall is the only path between the three networks.",
-    "verb": "flood"
-  },
-  {
-    "category": "elevation-of-privilege",
-    "affected_element_ids": [
-      "flow:process:web-server>process:firewall>order-api-calls",
-      "flow:process:firewall>process:app-server>order-api-calls",
-      "process:app-server"
-    ],
-    "claim": "An attacker who takes over the web server in the DMZ uses the firewall's rule from eth2 to eth1 to call the app server in the LAN, which the DMZ exists to keep them out of.",
-    "tier": "must-find",
-    "severity": {
-      "likelihood": "medium",
-      "impact": "high"
-    },
-    "notes": "DMZ to LAN, through the firewall. The web server holds the grant to call the order API, so an attacker on it uses that grant. The finding is that the grant reaches the LAN with no limit written on what the calls can do.",
-    "verb": "abuse-grant"
-  },
-  {
-    "category": "elevation-of-privilege",
-    "affected_element_ids": [
-      "flow:process:router>process:firewall>forward-traffic",
-      "flow:process:firewall>process:app-server>order-api-calls",
-      "process:app-server"
-    ],
-    "claim": "An attacker on the internet reaches the app server in the LAN straight through the firewall's port 8443 forward, past the DMZ.",
-    "tier": "must-find",
-    "severity": {
-      "likelihood": "high",
-      "impact": "high"
-    },
-    "notes": "Internet to LAN, through the firewall. Stated outright: the rule accepts calls from any address on the internet and lets through every call that the order API takes. So the rule is a grant that any caller holds, and it reaches further than the phone app needs.",
-    "verb": "abuse-grant"
-  },
-  {
-    "category": "elevation-of-privilege",
-    "affected_element_ids": [
-      "flow:process:router>process:firewall>forward-traffic",
-      "flow:process:firewall>process:web-server>web-requests",
-      "process:web-server"
-    ],
-    "claim": "An attacker on the internet sends input through the firewall's port 443 forward that runs their own code on the web server in the DMZ.",
+    "claim": "If storage safeguards are ineffective, an attacker who obtains a copy of the order database could read customer names, postal addresses and phone numbers in bulk.",
     "tier": "expected",
     "severity": {
       "likelihood": "low",
       "impact": "high"
     },
-    "notes": "Internet to DMZ, through the firewall. A foothold on the web server is the start of the DMZ to LAN claim above.",
-    "verb": "inject"
+    "notes": "Stated as not recorded: nobody wrote down how the order database is protected at rest. The database holds the names, postal addresses and phone numbers of the customers.",
+    "verb": "read"
+  },
+  {
+    "category": "information-disclosure",
+    "affected_element_ids": [
+      "flow:process:app-server>store:order-database>orders-and-customers"
+    ],
+    "claim": "If customer details travel in cleartext, an attacker able to observe traffic between the app server and the order database on the LAN could read those details in transit.",
+    "tier": "expected",
+    "severity": {
+      "likelihood": "low",
+      "impact": "medium"
+    },
+    "notes": "Inside the LAN. The app server keeps customer details in the order database, and nobody wrote down whether the traffic on this connection is encrypted.",
+    "verb": "intercept"
+  },
+  {
+    "category": "denial-of-service",
+    "affected_element_ids": [
+      "flow:process:router>process:firewall>forward-traffic",
+      "process:firewall"
+    ],
+    "claim": "An attacker on the internet floods the firewall's eth0 interface, and internet customers can no longer reach the shop or the order API, because every path from the internet runs through the one firewall.",
+    "tier": "expected",
+    "severity": {
+      "likelihood": "medium",
+      "impact": "medium"
+    },
+    "notes": "Stated outright: the firewall is the only path between the three networks. The source does not say that the servers stop, or that traffic between the DMZ and the LAN fails.",
+    "verb": "flood"
+  },
+  {
+    "category": "denial-of-service",
+    "affected_element_ids": [
+      "flow:process:router>process:firewall>forward-traffic",
+      "flow:process:firewall>process:app-server>order-api-calls",
+      "process:app-server"
+    ],
+    "claim": "Internet requests through the port 8443 forward could exhaust the app server's processing capacity, preventing the order API from accepting orders from either the web server or the phone app.",
+    "tier": "expected",
+    "severity": {
+      "likelihood": "medium",
+      "impact": "medium"
+    },
+    "notes": "Internet to LAN, through the firewall. The forward accepts calls from any address, and the web server and the phone app both use the one order API on the app server.",
+    "verb": "exhaust-resources"
+  },
+  {
+    "category": "elevation-of-privilege",
+    "affected_element_ids": [
+      "flow:process:router>process:firewall>forward-traffic",
+      "flow:process:firewall>process:app-server>order-api-calls",
+      "process:app-server"
+    ],
+    "claim": "An attacker on the internet calls order API functions through the port 8443 forward that only the web server may use, if the order API does not check permissions for each function.",
+    "tier": "expected",
+    "severity": {
+      "likelihood": "medium",
+      "impact": "high"
+    },
+    "notes": "Internet to LAN, through the firewall. Stated outright: the rule for port 8443 lets through every call that the order API takes, not only the calls that the phone app needs. Nobody wrote down whether the order API asks callers to sign in, so nothing shows that it checks permissions for each function.",
+    "verb": "escalate"
   }
 ]

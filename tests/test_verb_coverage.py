@@ -44,7 +44,7 @@ CLAIMS_PER_CASE: dict[str, int] = {
     "19-vet-clinic-records": 21,
     "20-school-coursework": 18,
     "21-partner-export-api": 19,
-    "22-multihomed-firewall": 12,
+    "22-multihomed-firewall": 16,
 }
 
 

@@ -7,7 +7,7 @@ measurement's half. It says which verbs count as one action for matching, and
 records what the rule cannot do.
 
 The figures are measured rather than asserted, over the whole corpus, and
-all 391 reference claims carry a verb. ``tests/test_evals_identity.py``'s
+all 395 reference claims carry a verb. ``tests/test_evals_identity.py``'s
 ``FRONTIER`` prices the rule on every error at once, and the frontier table in
 ``docs/agents/claim-identity.md`` carries every row of it. That table also
 holds the reference-merge column, so this module does not state it.
@@ -123,6 +123,15 @@ UNSEPARATED: tuple[tuple[str, str, str], ...] = (
             " storage, the quota race, the upload overload and the transcoding"
             " backlog share the upload API. The verb names the exhaustion, and"
             " the resource is not a field."
+        ),
+    ),
+    (
+        "22-multihomed-firewall",
+        "spoofing",
+        (
+            "Two spoofing claims on one path. In one the caller poses as a client"
+            " application, and in the other as a customer. The verb vocabulary"
+            " names no difference between whose identity is false."
         ),
     ),
 )
