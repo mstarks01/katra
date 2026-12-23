@@ -111,6 +111,42 @@ def _calls(node: ast.AST, name: str) -> TypeGuard[ast.Call]:
     )
 
 
+def _apart_from(
+    match: Callable[[ast.AST], bool], mentions: Callable[[ast.AST], Iterable[ast.AST]]
+) -> Callable[[ast.AST], bool]:
+    """``match`` without each node that ``mentions`` gives for a node of
+    :data:`FILES`: a node that names the input of a rule and cannot apply it."""
+
+    @cache
+    def left_out() -> frozenset[int]:
+        return frozenset(
+            id(mention)
+            for path in FILES
+            for node, _ in _nodes(path)
+            for mention in mentions(node)
+        )
+
+    return lambda node: match(node) and id(node) not in left_out()
+
+
+def _logged(node: ast.AST) -> Iterable[ast.AST]:
+    """The arguments of a ``logger`` call, which fill only a log line."""
+    match node:
+        case ast.Call(func=ast.Attribute(value=ast.Name(id="logger")), args=args):
+            return args
+    return ()
+
+
+def _defined(node: ast.AST, constant: str, module: str) -> Iterable[ast.AST]:
+    """The value of the assignment that defines ``constant`` in ``module``. A
+    definition in another module is a second source, so it stays a match."""
+    match node:
+        case ast.Assign(targets=[ast.Name(id=name)], value=value):
+            if name == constant and node in parse(REPO_ROOT / module).body:
+                return [value]
+    return ()
+
+
 def _is_name(node: ast.AST, *names: str) -> bool:
     return isinstance(node, ast.Name) and node.id in names
 
@@ -2311,8 +2347,15 @@ def _compares_an_admission_bound(node: ast.AST) -> bool:
 
 
 def _finds_a_stated_protocol(node: ast.AST) -> bool:
+    """A pair of an element and ``"protocol"``, or a compare of an
+    ``attribute`` with it. A pair of two constants names two attributes, as in
+    a ``Literal``, and holds no element."""
     if isinstance(node, ast.Tuple):
-        return len(node.elts) == 2 and _is_constant(node.elts[1], "protocol")
+        return (
+            len(node.elts) == 2
+            and _is_constant(node.elts[1], "protocol")
+            and not isinstance(node.elts[0], ast.Constant)
+        )
     if not isinstance(node, ast.Compare):
         return False
     sides = (node.left, *node.comparators)
@@ -2664,8 +2707,17 @@ def _tests_a_nodes_table(node: ast.AST) -> bool:
 
 
 def _divides(node: ast.AST) -> bool:
+    """Whether ``node`` holds a division. A ``/`` whose result reads a file, as
+    in ``(root / name).read_text()``, joins a path."""
+    joins = {
+        id(inner.value)
+        for inner in ast.walk(node)
+        if isinstance(inner, ast.Attribute) and inner.attr == "read_text"
+    }
     return any(
-        isinstance(inner, ast.BinOp) and isinstance(inner.op, ast.Div)
+        isinstance(inner, ast.BinOp)
+        and isinstance(inner.op, ast.Div)
+        and id(inner) not in joins
         for inner in ast.walk(node)
     )
 
@@ -2922,11 +2974,19 @@ def test_secret_key_has_one_reader():
     names, so the start and a save read the file one way."""
     found = [
         site
-        for site in _sites(_names_the_generated_key)
+        for site in _sites(
+            _apart_from(
+                _names_the_generated_key,
+                partial(
+                    _defined,
+                    constant="GENERATED_KEY_NAME",
+                    module="src/katra/secret_key.py",
+                ),
+            )
+        )
         if not site[0].startswith("tests/")
     ]
     assert found == [
-        ("src/katra/secret_key.py", MODULE_OWNER),
         ("src/katra/secret_key.py", "_read_generated"),
         ("src/katra/secret_key.py", "load_keys"),
     ]
@@ -3128,6 +3188,24 @@ def _asks_of_one_param(node: ast.AST) -> bool:
         and len(params.keys) == 1
         and params.keys[0] is not None
     )
+
+
+@pytest.mark.parametrize(
+    ("matcher", "expression", "found"),
+    [
+        (_divides_under_a_guard, "hits / total if total else 0.0", True),
+        (_divides_under_a_guard, "(hits / total).hex() if total else None", True),
+        (_divides_under_a_guard, "(root / name).read_text() if name else None", False),
+        (_finds_a_stated_protocol, '(flow.id, "protocol") in assumed', True),
+        (_finds_a_stated_protocol, 'Literal["technology", "protocol"]', False),
+    ],
+)
+def test_a_match_leaves_out_only_a_form_that_cannot_apply_the_rule(
+    matcher, expression: str, found: bool
+):
+    """A path join is no share, and a pair of two attribute names holds no
+    element. Each form that applies the rule is still found."""
+    assert any(map(matcher, ast.walk(ast.parse(expression)))) is found
 
 
 #: Each rule a docstring calls "the one reader" of, by the rule's name.
@@ -3604,12 +3682,6 @@ ONE_READERS: dict[str, _OneReader] = {
             ("evals/harness/consent.py", "hold"): (
                 "it projects a cost from the cases run so far, not a share"
             ),
-            ("evals/harness/submit.py", "_check_your_file_appends"): (
-                "its `/` joins a directory and a file name into a path"
-            ),
-            ("evals/harness/submit.py", "_vote_rows"): (
-                "its `/` joins a directory and a file name into a path"
-            ),
             ("evals/harness/rates.py", "jaccard"): (
                 "two empty sets agree completely, so their Jaccard is 1.0 by"
                 " definition and not a gap"
@@ -3967,12 +4039,7 @@ ONE_READERS: dict[str, _OneReader] = {
     "whether a flow's protocol is a basis": _OneReader(
         _finds_a_stated_protocol,
         ("src/katra/protocol_defaults.py", "stated_protocol_flows"),
-        {
-            ("src/katra/basis.py", "<module>"): (
-                "the ``StatedAttribute`` literal names the two attributes the"
-                " source check reads, and reads no Assumption"
-            ),
-        },
+        {},
         "",
     ),
     "the bound a pinned upstream takes": _OneReader(
@@ -4088,13 +4155,16 @@ ONE_READERS: dict[str, _OneReader] = {
         "",
     ),
     "the retired prefix of a setting": _OneReader(
-        partial(_names_the_key, constant="RETIRED_PREFIX", text=RETIRED_PREFIX),
-        ("src/katra/config_files.py", "retired_settings"),
-        {
-            ("src/katra/config_files.py", MODULE_OWNER): (
-                "it states the text of the prefix, and compares no setting with it"
+        _apart_from(
+            partial(_names_the_key, constant="RETIRED_PREFIX", text=RETIRED_PREFIX),
+            partial(
+                _defined,
+                constant="RETIRED_PREFIX",
+                module="src/katra/config_files.py",
             ),
-        },
+        ),
+        ("src/katra/config_files.py", "retired_settings"),
+        {},
         "",
     ),
     "a key file of the gcs store": _OneReader(
@@ -4208,18 +4278,15 @@ ONE_READERS: dict[str, _OneReader] = {
         "",
     ),
     "the facts a candidate reads": _OneReader(
-        lambda node: (
-            _loads(node, "ZONE_FACTS") or _loads_attribute(node, "informed_by")
+        _apart_from(
+            lambda node: (
+                _loads(node, "ZONE_FACTS") or _loads_attribute(node, "informed_by")
+            ),
+            # A site that hands the facts to the reader asks it.
+            lambda node: node.args if _calls(node, "reads") else (),
         ),
         ("src/katra/early_questions.py", "reads"),
-        {
-            ("src/katra/early_questions.py", "_add_effects"): (
-                "it passes each rule's informed_by to reads, and tests no part"
-            ),
-            ("src/katra/early_questions.py", "_early_questions"): (
-                "it passes each rule's informed_by to reads, and tests no part"
-            ),
-        },
+        {},
         "",
     ),
     "whether a selection reads capabilities": _OneReader(
@@ -5484,7 +5551,8 @@ def test_the_brand_has_one_reader():
     """Only ``_stated_name``, under ``read_brand`` and ``brand_name``, reads
     the display name from the settings, and only ``read_logo`` decodes the
     logo row (#2723). The other two calls of ``b64decode`` decode an upload.
-    Each other site of ``LOGO_ROW`` compares its key or names it, and each
+    Each other use of ``LOGO_ROW`` compares its key or makes the page row, so
+    the lint leaves out its definition and each log line. Each
     other site that reads the stored row hands it to one of the two readers
     or compares it. Each reader of the name or the logo reads the ``Brand``
     of the cell."""
@@ -5496,10 +5564,14 @@ def test_the_brand_has_one_reader():
         ("webapp/image_files.py", "_image_bytes"),
         ("webapp/settings_save.py", "_logo_change"),
     ]
-    assert _sites(partial(_names_the_key, constant="LOGO_ROW", text=LOGO_ROW)) == [
-        ("src/katra/brand.py", MODULE_OWNER),
-        ("src/katra/brand.py", "_icon"),
-        ("src/katra/brand.py", "read_logo"),
+    names_the_logo_row = _apart_from(
+        partial(_names_the_key, constant="LOGO_ROW", text=LOGO_ROW),
+        lambda node: (
+            *_logged(node),
+            *_defined(node, "LOGO_ROW", "src/katra/brand.py"),
+        ),
+    )
+    assert _sites(names_the_logo_row) == [
         ("src/katra/settings_rows.py", "read"),
         ("webapp/settings_page.py", MODULE_OWNER),
     ]
