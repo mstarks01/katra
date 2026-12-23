@@ -29,13 +29,13 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal, Protocol, cast, get_args
 
+from katra.config_files import closed_setting
 from katra.file_writes import create_file, make_directory
 from katra.jobs import JOB_ID_PATTERN
 from katra.owner_files import OWNER_FILE_ID_PATTERN
 from katra.readings import is_reading_id
 from katra.store_settings import (
     StoreConfigError,
-    closed_setting,
     refuse_unread,
 )
 from katra.vendors import CredentialMode
@@ -514,7 +514,10 @@ def object_store_name(env: Mapping[str, str]) -> ObjectStoreName:
     **The one reader of which object store an env selects.**
     """
     return closed_setting(
-        env.get(OBJECT_STORE_VAR, ""), OBJECT_STORE_VAR, OBJECT_STORES
+        env.get(OBJECT_STORE_VAR, ""),
+        OBJECT_STORE_VAR,
+        OBJECT_STORES,
+        StoreConfigError,
     )
 
 
@@ -542,7 +545,10 @@ def _named_mode(env: Mapping[str, str]) -> CredentialMode:
     """The credential mode that ``KATRA_OBJECT_CREDENTIALS`` names; fail
     closed. **The one reader of the object credential mode.**"""
     return closed_setting(
-        env.get(OBJECT_CREDENTIALS_VAR, ""), OBJECT_CREDENTIALS_VAR, _MODES
+        env.get(OBJECT_CREDENTIALS_VAR, ""),
+        OBJECT_CREDENTIALS_VAR,
+        _MODES,
+        StoreConfigError,
     )
 
 

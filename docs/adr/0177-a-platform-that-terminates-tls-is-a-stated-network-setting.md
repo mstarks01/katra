@@ -51,7 +51,7 @@ values are a closed set:
   TLS. The app serves plain `http` on its bind.
 
 Any other value stops the start. The value reads as each other closed
-setting reads (`katra.store_settings.closed_setting`): the check strips white
+setting reads (`katra.config_files.closed_setting`): the check strips white
 space and ignores the case.
 
 **Code decides each combination.** With `app`, the start check is the check of

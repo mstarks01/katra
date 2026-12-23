@@ -423,7 +423,7 @@ class TestThePlatformTermination:
     @pytest.mark.parametrize("value", ["platform", "Platform", " PLATFORM "])
     def test_the_value_is_read_in_any_case(self, value):
         """The value reads as each closed setting reads:
-        :func:`~katra.store_settings.closed_setting` strips it and folds its
+        :func:`~katra.config_files.closed_setting` strips it and folds its
         case."""
         network = network_settings({**HTTPS, TLS_TERMINATION_VAR: value})
         assert network.termination == "platform"
