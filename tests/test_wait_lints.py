@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.source_tree import TESTS, parse, source_files
+from tests.source_tree import TESTS, in_scope, parse, source_files
 
 pytestmark = pytest.mark.lint
 
@@ -150,10 +150,13 @@ def test_the_wait_lint_reads_each_form(expression: str, refused: bool):
     assert found is refused
 
 
+@pytest.mark.per_file
 def test_each_wait_reads_the_hang_limit():
     """Each wait of a test reads ``HANG_SECONDS``, except the sites of
     :data:`OWN_LIMIT`, and each of those still holds a limit of its own."""
-    assert _sites(_waits_for_a_number, source_files(*TESTS)) == OWN_LIMIT.keys()
+    assert _sites(_waits_for_a_number, source_files(*TESTS)) == {
+        site for site in OWN_LIMIT if in_scope(f"tests/{site[0]}")
+    }
 
 
 def test_each_browser_wait_reads_the_timeout_of_its_context():

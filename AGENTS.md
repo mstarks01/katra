@@ -38,10 +38,18 @@ to the architecture review, not to the fix. Before an architecture review, read
 the section "For the architecture review" of that tag's message, and start from
 those modules. See `docs/agents/code-review.md`.
 
+### Local checks
+
+Before a push, run the touched tests, `ruff`, `mypy` and
+`uv run python -m tests.changed_lints`, which runs the low-cost lints that the
+change can fail. CI runs the full lint set and the full suite, so do not run
+them here. See `docs/agents/code-review.md`.
+
 ### Merge gate
 
-Before you merge a pull request, do two reads of its pushed head. Write a
-marker for each read, each in its own command, only after the read:
+Before you merge a pull request, two sub-tasks that did not write the diff read
+its pushed head. Each one does one read, and names the head SHA in its report.
+Write a marker for each read, each in its own command, only after the read:
 
 - **Security review.** Run the `security-review` skill on the head of each
   pull request, unless every path that it changes is a test, or is prose or
@@ -52,17 +60,20 @@ marker for each read, each in its own command, only after the read:
   `needs_security_review` in `.github/scripts/five_class_read.py` holds the
   rule. Push a fix for each finding, or show with evidence that the finding is
   false. Then run
-  `touch ~/.claude/state/security-reviewed/pr-<n>-<full head sha>`.
-- **Standards read.** For a change to a code path, a sub-task that did not
-  write the diff reads it, as `docs/agents/code-review.md` says. Fix or answer
-  each finding. Then run
-  `touch ~/.claude/state/standards-read/pr-<n>-<full head sha>`.
+  `~/.claude/skills/katra-pr-agent/scripts/mark-read security <n> <reader agent ID>`.
+- **Standards read.** For a change to a code path, read the diff as
+  `docs/agents/code-review.md` says. Fix or answer each finding. Then run
+  `~/.claude/skills/katra-pr-agent/scripts/mark-read standards <n> <reader agent ID>`.
+
+The script reads the log of the reader. It refuses a marker where no report names
+the head, where the security reader did not run the skill, or where one reader
+did both reads. It cannot see an open finding.
 
 A new head needs two new reads. A line comparison or a `git range-diff` after
 a rebase is not a read. After CI passes, merge with
 `gh pr merge <n> --squash --match-head-commit <sha>`, never with `--auto`. The
-local hook `~/.claude/hooks/require-security-review.sh` refuses a merge that
-has no marker for the head.
+local hook `~/.claude/hooks/require-security-review.sh` asks the log again, and
+refuses a merge that has no marker for the head.
 
 ### Triage labels
 

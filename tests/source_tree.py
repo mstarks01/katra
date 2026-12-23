@@ -19,8 +19,9 @@ import ast
 import io
 import os
 import re
+import subprocess
 import tokenize
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from functools import cache
 from pathlib import Path
 
@@ -161,18 +162,95 @@ NOT_GUIDES: dict[str, str] = {
 #: property of the repository's own text, configuration or syntax trees.
 LINT_MARKER = "pytest.mark.lint"
 
+#: The marker of a lint test that gives each file its own verdict, so it can run
+#: over a part of the tree. Such a test compares its finds only with the rows whose
+#: file is :func:`in_scope`. A verdict can also read a definition in another file.
+#: Where only that file changes, the full run in CI finds the failure.
+PER_FILE_MARKER = "pytest.mark.per_file"
+
+#: The Git revision that narrows :func:`source_files` to the files that changed
+#: since it. :mod:`tests.changed_lints` sets it for the ``per_file`` tests.
+CHANGED_SINCE_VAR = "KATRA_LINT_CHANGED_SINCE"
+
 #: A reason shorter than this says nothing a reader can check.
 SHORTEST_REASON = 40
 
 
-def source_files(*roots: str, suffixes: tuple[str, ...] = (".py",)) -> list[Path]:
-    """Every file a lint reads under ``roots`` carrying one of ``suffixes``."""
+def in_scope(name: str) -> bool:
+    """Whether this run judges the file ``name``, relative to :data:`REPO_ROOT`:
+    each file, or each changed one where :data:`CHANGED_SINCE_VAR` is set."""
+    since = os.environ.get(CHANGED_SINCE_VAR)
+    return since is None or name in changed_files(since)
+
+
+def names_a_change(name: str) -> bool:
+    """Whether the file ``name`` is :func:`in_scope`, or its text holds the name
+    of a changed file with no suffix. A deleted file or symbol breaks a reference
+    in a file that did not change, and the reference names the file."""
+    if in_scope(name):
+        return True
+    text = (REPO_ROOT / name).read_text(encoding="utf-8", errors="replace")
+    return _changed_names(os.environ[CHANGED_SINCE_VAR]).search(text) is not None
+
+
+@cache
+def _changed_names(since: str) -> re.Pattern[str]:
+    """A pattern of each changed file's name with no suffix, as a whole word: the
+    folder's name for an ``__init__``."""
+    paths = [Path(name) for name in changed_files(since)]
+    names = {
+        path.parent.name if path.stem == "__init__" else path.stem for path in paths
+    }
+    return re.compile(rf"\b(?:{'|'.join(map(re.escape, sorted(names))) or '(?!)'})\b")
+
+
+def source_files(
+    *roots: str,
+    suffixes: tuple[str, ...] = (".py",),
+    judged: Callable[[str], bool] = in_scope,
+) -> list[Path]:
+    """Every file a lint reads under ``roots`` carrying one of ``suffixes``, less
+    each one that ``judged`` leaves out of this run."""
     return [
         path
         for path in held_files(*roots)
         if path.suffix in suffixes
         and not _FROZEN & set(path.relative_to(REPO_ROOT).parts)
+        and judged(path.relative_to(REPO_ROOT).as_posix())
     ]
+
+
+@cache
+def changed_files(since: str) -> frozenset[str]:
+    """Each file that differs between the merge base with ``since`` and the
+    working tree, relative to :data:`REPO_ROOT`: a deleted file, both names of a
+    renamed one and an untracked one included."""
+    differing = _git("diff", "--name-only", "--no-renames", "-z", merge_base(since))
+    untracked = _git("ls-files", "--others", "--exclude-standard", "-z")
+    return frozenset(name for name in f"{differing}{untracked}".split("\0") if name)
+
+
+@cache
+def merge_base(since: str) -> str:
+    """The commit where the work in the tree left ``since``."""
+    return _git("merge-base", "--end-of-options", since, "HEAD").strip()
+
+
+def text_at(commit: str, name: str) -> str:
+    """The text of the file ``name`` at ``commit``, empty where it holds none."""
+    if not _git("ls-tree", "--name-only", commit, "--", name):
+        return ""
+    return _git("show", f"{commit}:{name}")
+
+
+def _git(*command: str) -> str:
+    return subprocess.run(
+        ["git", *command],
+        cwd=REPO_ROOT,
+        stdout=subprocess.PIPE,
+        encoding="utf-8",
+        check=True,
+    ).stdout
 
 
 def held_files(*roots: str) -> list[Path]:
@@ -441,7 +519,7 @@ def declared_subset(paths: Iterable[Path], left_out: Mapping[str, str]) -> list[
             kept.append(path)
         else:
             used.add(place)
-    stale = sorted(set(left_out) - used)
+    stale = sorted(key for key in set(left_out) - used if in_scope(key))
     if stale:
         raise ValueError(f"{stale} leave out no file of the set, so drop them")
     return kept
@@ -451,11 +529,16 @@ def matching(pattern: str) -> list[Path]:
     """Each file or directory the repository holds that the glob ``pattern``
     names, relative to :data:`REPO_ROOT`. A directory counts when it holds a
     file the repository holds."""
-    held = held_files(*WHOLE_TREE)
-    return sorted(
-        match
-        for match in REPO_ROOT.glob(pattern)
-        if any(path == match or path.is_relative_to(match) for path in held)
+    return sorted(_held_places(REPO_ROOT).intersection(REPO_ROOT.glob(pattern)))
+
+
+@cache
+def _held_places(root: Path) -> frozenset[Path]:
+    """Each file the repository holds, and each folder above one, read once per
+    session. ``root`` is the :data:`REPO_ROOT` of the call, so a test that
+    replaces it gets an answer of its own."""
+    return frozenset(
+        place for path in held_files(*WHOLE_TREE) for place in (path, *path.parents)
     )
 
 
@@ -475,8 +558,15 @@ def guide_files() -> list[Path]:
 
 
 def lint_modules() -> list[Path]:
-    """Every test module that declares itself a lint with :data:`LINT_MARKER`."""
-    return [path for path in source_files(*TESTS) if _declares_a_lint(parse(path))]
+    """Every test module that declares itself a lint with :data:`LINT_MARKER`. It
+    parses only the files that hold the marker, because :func:`parse` keeps each
+    tree in memory."""
+    return [
+        path
+        for path in source_files(*TESTS)
+        if LINT_MARKER in path.read_text(encoding="utf-8")
+        and _declares_a_lint(parse(path))
+    ]
 
 
 def helper_modules() -> list[Path]:

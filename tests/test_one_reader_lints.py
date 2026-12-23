@@ -37,6 +37,7 @@ from tests.source_tree import (
     TESTS,
     declared_subset,
     imports,
+    in_scope,
     module_name,
     parse,
     source_file,
@@ -67,10 +68,17 @@ def _sites(
         {
             (path.relative_to(REPO_ROOT).as_posix(), function)
             for path in files
-            for node, function in _walk(parse(path), MODULE_OWNER)
+            for node, function in _nodes(path)
             if match(node)
         }
     )
+
+
+@cache
+def _nodes(path: Path) -> tuple[tuple[ast.AST, str], ...]:
+    """Each node of the module at ``path`` with the function that holds it,
+    walked once per session."""
+    return tuple(_walk(parse(path), MODULE_OWNER))
 
 
 def _walk(node: ast.AST, function: str) -> Iterator[tuple[ast.AST, str]]:
@@ -1000,7 +1008,7 @@ def test_each_refusal_has_one_status_row():
     """
     rows: dict[str, list[Site]] = {}
     for path in FILES:
-        for node, function in _walk(parse(path), MODULE_OWNER):
+        for node, function in _nodes(path):
             if not isinstance(node, ast.Dict):
                 continue
             pairs = list(zip(node.keys, node.values, strict=True))
@@ -4803,13 +4811,15 @@ ONE_READERS: dict[str, _OneReader] = {
 
 
 @pytest.mark.parametrize("rule", sorted(ONE_READERS))
+@pytest.mark.per_file
 def test_a_rule_with_one_reader_has_no_second(rule):
     """Each rule a docstring calls "the one reader" of is applied at its
     reader, and at each other site only for the reason the row gives."""
     row = ONE_READERS[rule]
     found = [site for site in _sites(row.match) if site[0].startswith(row.within)]
 
-    assert found == sorted([row.reader, *row.others])
+    declared = [site for site in (row.reader, *row.others) if in_scope(site[0])]
+    assert found == sorted(declared)
 
 
 @pytest.mark.parametrize(

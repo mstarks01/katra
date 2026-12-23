@@ -308,6 +308,7 @@ def history() -> list[str]:
     ]
 
 
+@pytest.mark.per_file
 def test_no_docstring_comment_or_guide_narrates_an_earlier_state():
     found = history()
 
@@ -558,6 +559,7 @@ def _wording_hits(
     return found
 
 
+@pytest.mark.per_file
 def test_no_file_uses_a_ruled_out_money_word():
     """A money word for a technical fact is a metaphor that a reader must decode.
 
@@ -612,6 +614,7 @@ SPEND_SEARCHED = declared_subset(
 )
 
 
+@pytest.mark.per_file
 def test_no_file_spends_a_choice_a_read_or_a_vote():
     """A choice, a read or a vote is counted or used, never spent.
 

@@ -113,6 +113,25 @@ Two rules keep a search small:
 - Give a wide search to a read-only sub-task, so that only its conclusion
   enters your context.
 
+### The checks before a push
+
+Run the touched tests, `ruff`, `mypy` and the lints of the change:
+
+```sh
+uv run python -m tests.changed_lints
+```
+
+The command compares the working tree with `origin/main`, or with the revision
+that you give it. The docstring of `tests/changed_lints.py` says which lints it
+runs. The last lines of its output name each lint that did not run in full, so
+a clean run says nothing of those. CI runs the full lint set. Do not run
+`pytest -m lint` before a push.
+
+Mark a new lint test `per_file` when it gives each file its own verdict, so that
+the command runs it on the changed files. `source_files` then gives the test only
+those files. A test that compares its finds with declared rows keeps the rows
+whose file is `in_scope`.
+
 ### The standards read before the merge
 
 The author of a diff reads it against the five classes, but the author also
@@ -134,7 +153,9 @@ Give the reader only these inputs:
 Do not give the reader the author's reasons. Start the read when the head is
 pushed, so it runs while CI runs. The author fixes each finding, or answers it
 with evidence in the pull request body. A fix makes a new head, and a new head
-needs a new read.
+needs a new read. The reader names the head SHA in its report, because the merge
+marker rests on that report ("Merge gate" in `AGENTS.md`). Another sub-task does
+the security review.
 
 The reader sweeps the whole tree for each finding, as
 [Sweep the tree for each finding](#sweep-the-tree-for-each-finding) says.

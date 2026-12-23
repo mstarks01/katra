@@ -111,6 +111,7 @@ def _assigned_keywords(source: Path) -> set[str]:
 
 
 @pytest.mark.parametrize("kwarg", FORBIDDEN_ENDPOINT_KWARGS)
+@pytest.mark.per_file
 def test_no_module_names_a_provider_endpoint_kwarg(kwarg):
     """The service never sets an endpoint; the vendor registry decides the route.
 
@@ -133,6 +134,7 @@ def test_no_module_names_a_provider_endpoint_kwarg(kwarg):
 
 
 @pytest.mark.parametrize("kwarg", FORBIDDEN_TLS_KWARGS)
+@pytest.mark.per_file
 def test_no_module_names_a_tls_kwarg(kwarg):
     """Nothing in the service can weaken the check on a provider's certificate.
 
@@ -290,6 +292,7 @@ def test_every_adapter_kwarg_comes_from_a_closed_set():
 
 
 @pytest.mark.parametrize("kwarg", REGISTRY_ONLY_KWARGS)
+@pytest.mark.per_file
 def test_a_provider_naming_kwarg_takes_its_value_from_the_registry(kwarg):
     """`custom_llm_provider` is set, and only ever off a `Vendor`.
 
