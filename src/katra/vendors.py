@@ -569,12 +569,13 @@ _ENDPOINT_VARIANTS: dict[str, str] = {
     "batch": "the batch API",
 }
 
-#: Every spelling of a **cloud resource** this service refuses, and what each
-#: one names. Refused for every vendor, on two properties rather than on whose
-#: syntax it is. A resource identifier hides which model answers behind it, so a
-#: blessed fingerprint would go on certifying a target somebody can repoint at
-#: other weights. And it carries the account or project that owns the resource,
-#: which would then reach a fingerprint and a report.
+#: Every spelling of a **target that is not one model** this service refuses, and
+#: what each one names: a cloud resource, or a router that picks a model.
+#: Refused for every vendor, on a property rather than on whose syntax it is.
+#: The identifier hides which model answers behind it, so a blessed fingerprint
+#: would go on certifying a target that can move to other weights. A cloud
+#: resource also carries the account or project that owns it, which would then
+#: reach a fingerprint and a report.
 #:
 #: **A table, because the properties are vendor-neutral and the syntax is not.**
 #: Each cloud's form is a row. A pattern for one cloud's spelling alone, such
@@ -633,11 +634,40 @@ _RESOURCE_FORMS: tuple[tuple[re.Pattern[str], str], ...] = (
         re.compile(r"@preset/", re.IGNORECASE),
         "an OpenRouter preset, which the account can change",
     ),
+    # A router of OpenRouter picks a model for each request, so two reports
+    # under one name can come from two models. OpenRouter's list of models marks
+    # each one with the tokenizer ``Router``
+    # (https://openrouter.ai/api/v1/models, read 2026-12-23), and each name of
+    # that list under the author ``openrouter`` is a router. So the author is
+    # the rule, and a later router needs no entry. The last segment alone
+    # follows the author, because ``openrouter/<author>/<model>`` is a route.
+    #
+    # LIMIT: OpenRouter also used this author for a model of a maker that it did
+    # not name, such as ``openrouter/horizon-alpha``. The list holds none now,
+    # and the rule refuses such a name too.
+    (
+        re.compile(r"(?:^|/)openrouter/[^/]+$", re.IGNORECASE),
+        "an OpenRouter router, which picks the model for each request",
+    ),
+    # The routers under other authors, which also have real models. The pages
+    # below https://openrouter.ai/docs/guides/routing/routers/ (read
+    # 2026-12-23) name the first two in the overview, and ``<author>/auto``,
+    # which picks a model of that author, on the page of the Jev Router. The
+    # page https://openrouter.ai/switchpoint/router describes the third.
+    (
+        re.compile(
+            r"(?:^|/)(?:nvidia/switchyard|typesafe/jev-router|switchpoint/router"
+            r"|[^/]+/auto)(?::[^/]*)?$",
+            re.IGNORECASE,
+        ),
+        "a router on OpenRouter, which picks the model for each request",
+    ),
 )
 
 
 def _resource_form(model: str) -> str | None:
-    """What cloud resource this identifier names, or ``None`` if it names a build.
+    """What cloud resource or router this identifier names, or ``None`` if it
+    names a build.
 
     One reader of :data:`_RESOURCE_FORMS`, so the refusal and the message an
     operator reads can never disagree about which form matched.
@@ -1431,9 +1461,9 @@ class Vendor:
         resource = _resource_form(model)
         if resource is not None:
             raise ValueError(
-                f"{source}: names {resource} rather than a model build;"
-                " a resource can be repointed at other weights and its identifier"
-                " reaches the execution fingerprint, so name the model itself"
+                f"{source}: is not a model build. It names {resource}. The model"
+                " behind the name can change, and the name reaches the execution"
+                " fingerprint, so write the full name of one model"
             )
         word = next(
             (w for w in _WORDS.findall(model.lower()) if w in _FLOATING_WORDS), None

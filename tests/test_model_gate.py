@@ -897,3 +897,17 @@ def test_the_settings_lists_print_nothing(capsys):
             models_without(name, param)
 
     assert capsys.readouterr().out == ""
+
+
+def test_the_settings_page_suggests_no_router():
+    """The pinned map lists routers of OpenRouter as chat models that call
+    tools, and the page suggests only a name that the build accepts."""
+    from katra.model_gate import _litellm
+
+    listed = {"openrouter/auto", "openrouter/free"}
+    assert {f"openrouter/{name}" for name in listed} <= _litellm.model_cost.keys()
+
+    suggested = tool_models("openrouter")
+
+    assert "openai/gpt-5" in suggested
+    assert not [name for name in suggested if name.startswith("openrouter/")]

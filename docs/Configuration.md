@@ -147,6 +147,14 @@ row also refuses an endpoint name that holds `openai`, `gemma/` or `bge`, such a
 `openai/my-endpoint`. It takes the gpt-oss models that Google serves, such as
 `openai/gpt-oss-120b-maas`.
 
+A router of OpenRouter is refused too, because it picks a model for each
+request, so two reports under one name can come from two models. That is each
+name with the author `openrouter`, such as `openrouter/auto` and
+`openrouter/free`, each `<author>/auto`, such as `openai/auto`, and
+`nvidia/switchyard`, `typesafe/jev-router` and `switchpoint/router`. Write the
+full name of one model, such as `openai/gpt-5`. A fine-tuned OpenAI model
+(`ft:`) is accepted, because its name stands for one model.
+
 **A Gemini model has two vendors.** `vertex` reaches it through Vertex AI under
 a platform identity. `gemini` reaches it through the Gemini Developer API under
 an API key. They are two vendors and not two credential modes on one, because
@@ -601,12 +609,12 @@ Gemini accepts it at build time and then fails the request.
 the target of the tier, or the output ceiling of the tier's model where that is
 lower. The targets are 49,152 for `base`, 65,536 for `strong` and
 16,384 for `read_image`. They are in `katra.sampling.OUTPUT_TARGETS`. Where the
-model map states no ceiling for the model, such as `openrouter/auto`, the tier
-gets its target. An override with no `max_output_tokens` gets the target of
-its node, or of its node's tier where the node has no target, and the ceiling
-of the override's model. A value that you set stays as you set it. The service
-never sends a request with no cap, because Anthropic derives a 5,120 to 8,192
-cap when the request states none.
+model map states no ceiling for the model, such as a model that is newer than
+the map, the tier gets its target. An override with no `max_output_tokens`
+gets the target of its node, or of its node's tier where the node has no
+target, and the ceiling of the override's model. A value that you set stays as
+you set it. The service never sends a request with no cap, because Anthropic
+derives a 5,120 to 8,192 cap when the request states none.
 
 | Model | `base` cap | `strong` cap |
 | --- | --- | --- |

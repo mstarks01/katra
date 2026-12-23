@@ -1189,6 +1189,23 @@ class TestTheCheck:
         assert "needs KATRA_BEDROCK_REGION" in error["message"]
         assert app.stored().revision == 1
 
+    def test_a_router_that_picks_the_model_refuses_the_save(self, tmp_path):
+        app = App(tmp_path)
+        changes = {
+            "tiers.base.vendor": "openrouter",
+            "tiers.base.model": "openrouter/auto",
+            "credentials.openrouter.api_key": NEW_KEY,
+        }
+
+        for path in ("/settings/check", "/settings"):
+            refused = save(app.client, changes, path=path)
+
+            assert refused.status_code == 422, refused.text
+            [error] = refused.json()["errors"]
+            assert "tiers.base.model: is not a model build" in error["message"]
+            assert "write the full name of one model" in error["message"]
+        assert app.stored().revision == 1
+
     def test_a_new_key_of_a_vendor_that_no_tier_uses_is_refused_on_its_row(
         self, tmp_path
     ):
