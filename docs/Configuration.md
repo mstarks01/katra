@@ -1375,10 +1375,11 @@ Cloud Run changes three things that Katra needs:
 - **The secret files.** Cloud Run mounts a Secret Manager secret as a file.
   In the second-generation environment and in a service with two containers,
   root owns the file, and its default mode is `0444`. The app refuses a secret
-  file that other users can read ([File permissions](#file-permissions)). A
-  mode of `0440` or `0400` does not help, because the app runs as the user
-  `katra` and Google does not document the group of the file. So a start
-  script copies each secret to a file that only `katra` can read.
+  file that other users can read ([File permissions](#file-permissions)). The
+  app runs as the user `katra`. A mode of `0400` lets only root read the file,
+  and a mode of `0440` works only where the group of the file is `katra`,
+  which Google does not document. So a start script copies each secret to a
+  file that only `katra` can read.
 
 #### The settings of the service
 
@@ -1405,8 +1406,8 @@ Set the service so that one instance runs at all times:
   outside a volume mount use that memory too.
 
 Cloud Run can still stop the instance. The next start fails the job that ran
-on it. A deploy starts a new instance, which fails each running job, so deploy
-when no job runs.
+on it. A deploy starts a new instance, which fails each job that runs, so
+deploy when no job runs.
 
 #### 1. Build the two images
 
@@ -1447,14 +1448,18 @@ In a new directory `cloud-run-proxy`, write the nginx configuration
 `127.0.0.1:8000`, the default of `KATRA_PORT`. It keeps the `Host` header,
 because the app refuses a request whose `Host` header does not name the host
 of the Public Origin. It appends its peer to `X-Forwarded-For`
-([A proxy in front of the app](#network-settings)). An image upload has a body
-of up to about 13 MB, so the body limit is 14 MiB:
+([A proxy in front of the app](#network-settings)). The body limit is 21 MiB:
+a job body has up to two times `max_source_bytes`, which is 20 MiB at most, and
+an image upload has a body of up to about 13 MB. The progress stream of a job
+sends nothing while the job waits for a model, so the read timeout is one hour,
+not the default of 60 seconds:
 
 ```nginx
 server {
     listen 8080;
-    client_max_body_size 14m;
+    client_max_body_size 21m;
     location / {
+        proxy_read_timeout 1h;
         proxy_pass http://127.0.0.1:8000;
         proxy_set_header Host $http_host;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -1486,11 +1491,12 @@ The app connects to a private IP address of Cloud SQL with TLS and
 
 1. Set up private services access in the VPC network. Cloud SQL needs it for
    a private IP address.
-2. Make the instance with a private IP address only and the shared CA mode.
+2. Make the Cloud SQL instance with a private IP address only and the shared
+   CA mode.
    `verify-full` checks that the server certificate names the host of the URL.
    In the shared CA mode and in the customer-managed CA mode, the certificate
-   names the DNS name of the instance. In the default per-instance CA mode, it
-   names that DNS name only with Private Service Connect:
+   names the DNS name of the Cloud SQL instance. In the default per-instance
+   CA mode, it names that DNS name only with Private Service Connect:
 
    ```sh
    gcloud sql instances create katra-db --database-version=POSTGRES_17 \
@@ -1498,7 +1504,7 @@ The app connects to a private IP address of Cloud SQL with TLS and
      --server-ca-mode=GOOGLE_MANAGED_CAS_CA --ssl-mode=ENCRYPTED_ONLY
    ```
 
-3. Read the DNS name of the instance and its private IP address:
+3. Read the DNS name of the Cloud SQL instance and its private IP address:
 
    ```sh
    gcloud sql instances describe katra-db --format="value(dnsName)"
@@ -1526,9 +1532,10 @@ The app connects to a private IP address of Cloud SQL with TLS and
 
 Make the secret key, a file of 32 random bytes, and store it. Without
 `KATRA_SECRET_KEY_FILE`, the first stored secret makes `secret.key` in the
-memory of the instance. The next instance does not have the file, so no
-loaded key matches the stored key ID, and the engine does not start until an
-administrator resets the stored secrets ([The secret key](#the-secret-key)). Secret Manager keeps the key, so delete
+memory of the Cloud Run instance. The next instance does not have the file,
+so no loaded key matches the stored key ID, and the engine does not start
+until an administrator resets the stored secrets
+([The secret key](#the-secret-key)). Secret Manager keeps the key, so delete
 the local file:
 
 ```sh
@@ -1537,9 +1544,13 @@ gcloud secrets create katra-secret-key --data-file=secret.key
 rm secret.key
 ```
 
-Store the two database passwords and the CA file the same way, as the secrets
-`katra-db-password`, `katra-migrate-password` and `katra-db-ca`. The
-`--data-file=-` option reads the secret from standard input.
+Store the two database passwords and the CA file of step 2:
+
+```sh
+printf '%s' '<password of katra>' | gcloud secrets create katra-db-password --data-file=-
+printf '%s' '<password of katra_migrate>' | gcloud secrets create katra-migrate-password --data-file=-
+gcloud secrets create katra-db-ca --data-file=server-ca.pem
+```
 
 #### 4. Make the service account
 
@@ -1557,9 +1568,9 @@ it these roles:
 #### 5. Run the migration as a Cloud Run job
 
 The first-run app migrates only a SQLite database. Run the migration step
-before the first start and after each new build. The job reaches the private
-IP address through Direct VPC egress, as the service does. Each secret
-mounts in a directory of its own under `/secrets`:
+before the first start. The job reaches the private IP address through Direct
+VPC egress, as the service does. Each secret mounts in a directory of its own
+under `/secrets`:
 
 ```sh
 gcloud run jobs create katra-migrate --region=<region> \
@@ -1575,6 +1586,15 @@ gcloud run jobs execute katra-migrate --region=<region> --wait
 The job is the first connection to the database, so it checks the network,
 the DNS record and the certificate. When it fails with a certificate error,
 make sure that the URL names the DNS name of step 2, not the IP address.
+
+The job keeps its image. For each new build, give the job the new image and
+run it before the deploy of step 6:
+
+```sh
+gcloud run jobs update katra-migrate --region=<region> \
+  --image=<region>-docker.pkg.dev/<project>/<repository>/katra:<new tag>
+gcloud run jobs execute katra-migrate --region=<region> --wait
+```
 
 #### 6. Deploy the service
 
@@ -1597,7 +1617,8 @@ KATRA_SECRET_KEY_FILE: /home/katra/secrets/secret.key
 ```
 
 Deploy the two containers. The flags of the service come before the first
-`--container`. The proxy is the ingress container, because it is the one
+`--container`. Cloud Run closes a request at its timeout, 5 minutes by
+default, so `--timeout=3600`, the maximum, keeps the progress stream open. The proxy is the ingress container, because it is the one
 container with `--port`. Cloud Run gives no port to the Katra container, which
 listens on `127.0.0.1` only:
 
@@ -1607,7 +1628,7 @@ gcloud run deploy katra --region=<region> \
   --min-instances=1 --max-instances=1 \
   --network=<network> --subnet=<subnet> --vpc-egress=private-ranges-only \
   --service-account=katra-run@<project>.iam.gserviceaccount.com \
-  --allow-unauthenticated \
+  --allow-unauthenticated --timeout=3600 \
   --container=proxy \
   --image=<region>-docker.pkg.dev/<project>/<repository>/katra-proxy:<tag> \
   --port=8080 \
@@ -1660,7 +1681,8 @@ service refuses:
 
 A refusal names the file and its mode. A Kubernetes secret volume has mode
 `0644` by default, and a Docker secret has mode `0444`. Set the mode of each to
-`0440` or `0400`. On Cloud Run, root owns each secret file; see
+`0440` or `0400`. On Cloud Run, in the second-generation environment and in
+a service with two containers, root owns each secret file; see
 [One instance on Cloud Run](#one-instance-on-cloud-run).
 
 A secret file is a file that one of these variables names: the `_FILE`
