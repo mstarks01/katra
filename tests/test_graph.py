@@ -1203,84 +1203,60 @@ class TestSessionState:
         assert graph.STATE_ANALYSIS.of(state) is None
 
 
-def _is_state_key(node: ast.expr) -> bool:
-    """Whether ``node`` spells a structured state key or a ``STATE_*`` name."""
-    match node:
-        case ast.Name(id=name) | ast.Attribute(attr=name):
-            return name.startswith(("STATE_", "PARKED_")) or name in (
-                "drafts_key",
-                "strays_key",
-            )
-        case ast.Call(func=ast.Attribute(attr="parked")):
-            return True
-    return False
-
-
-def _direct_state_writes(source: str) -> list[str]:
-    """Each write of ``source`` to a session state outside ``SessionState``: a
-    subscript that is stored or deleted at a state key or on a ``.state``
-    attribute, and an ``update``, a ``setdefault`` or a ``pop`` on one."""
-    tree = ast.parse(source)
-    tree.body = [
-        statement
-        for statement in tree.body
+def _raw_states(source: str) -> list[str]:
+    """Each place in ``source`` outside ``SessionState`` that takes the
+    ``state`` of a context: a name or an attribute that ends in ``ctx`` or
+    ``context``. A call, such as ``keys.state(ctx)``, takes no raw state."""
+    nodes = [
+        node
+        for statement in ast.parse(source).body
         if not (
             isinstance(statement, ast.ClassDef) and statement.name == "SessionState"
         )
+        for node in ast.walk(statement)
     ]
-    found = []
-    for node in ast.walk(tree):
-        match node:
-            case ast.Subscript(value=held, slice=key, ctx=ast.Store() | ast.Del()):
-                direct = _is_state_key(key) or _is_state(held)
-            case ast.Call(
-                func=ast.Attribute(value=held, attr="update" | "setdefault" | "pop")
-            ):
-                direct = _is_state(held)
-            case _:
-                direct = False
-        if direct:
-            found.append(ast.unparse(node))
-    return found
-
-
-def _is_state(node: ast.expr) -> bool:
-    return isinstance(node, ast.Attribute) and node.attr in ("state", "_state")
+    called = {id(node.func) for node in nodes if isinstance(node, ast.Call)}
+    return [
+        ast.unparse(node)
+        for node in nodes
+        if isinstance(node, ast.Attribute)
+        and node.attr == "state"
+        and ast.unparse(node.value).endswith(("ctx", "context"))
+        and id(node) not in called
+    ]
 
 
 def test_no_node_writes_session_state_directly():
-    """Every node writes through ``SessionState``. ADK hands each node a
-    context whose ``state`` takes any key, so a direct write skips the check of
-    the key and of the type of its value."""
+    """Each function node and each callback of ``katra.graph`` writes the
+    session state through ``SessionState``. ADK hands each one a context whose
+    ``state`` takes any key, so a raw state skips the check of the key and of
+    the type of its value."""
     source = (REPO_ROOT / "src" / "katra" / "graph.py").read_text(encoding="utf-8")
 
-    assert _direct_state_writes(source) == []
+    assert _raw_states(source) == []
 
 
 @pytest.mark.parametrize(
-    ("write", "direct"),
+    ("code", "raw"),
     [
-        ("callback_context.state[key] = value", True),
-        ("ctx.state[STATE_VALID_MODEL] = value", True),
-        ("state[STATE_MERGED_MODEL] = value", True),
-        ("state[nodes.parked(PARKED_MARKS)] = value", True),
-        ("state[lane.strays_key] = value", True),
-        ("del state[graph.STATE_ANALYSIS]", True),
+        ("callback_context.state[STATE_VALID_MODEL] = value", True),
+        ("state = callback_context.state", True),
         ("ctx.state.update(values)", True),
-        ("ctx.state.setdefault(key, value)", True),
-        ("ctx.state.pop(key)", True),
-        ("class SessionState:\n    def put(self):\n        self._state[k] = v", False),
-        ("class Other:\n    def put(self):\n        self._state[k] = v", True),
-        ("state.put(STATE_VALID_MODEL, value)", False),
-        ("value = state[STATE_VALID_MODEL]", False),
-        ("counts[name] = 1", False),
+        ("ctx.state.clear()", True),
+        ("ctx.state |= values", True),
+        ("value = self.context.state.get(key)", True),
+        ("class SessionState:\n    def __init__(self):\n        ctx.state", False),
+        ("state = keys.state(ctx)", False),
+        ("reason = refusal.state", False),
+        ("seed[STATE_VALID_MODEL] = value", False),
+        ("structured[nodes.parked(PARKED_MARKS)] = value", False),
     ],
 )
-def test_the_state_write_lint_finds_each_direct_form(write: str, direct: bool):
-    """The lint finds a write on the ``state`` of any context, a write at a
-    state key through a local name, and each mutating method. It passes a read,
-    a write through ``SessionState`` and a write to another mapping."""
-    assert bool(_direct_state_writes(write)) is direct
+def test_the_raw_state_lint_finds_each_form(code: str, raw: bool):
+    """The lint finds the ``state`` of a context in a store, an alias, a
+    mutating method, an operator and a read. It passes ``SessionState``, the
+    ``state`` of another object and a store in another mapping."""
+    assert bool(_raw_states(code)) is raw
 
 
 class TestReadingAFinishedRun:
