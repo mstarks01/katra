@@ -21,7 +21,7 @@ from evals.harness.bundle import read_report, reports_dir
 from evals.harness.paths import CORPUS_DIR, REPO_ROOT
 from evals.harness.reference import load_case
 from evals.harness.run import main
-from katra import graph
+from katra import graph, graph_state
 from katra.assertions import AssertionCatalog, AssertionRecord
 from katra.claims import CLAIM_BOUND_MARKS, Severity, Verdict
 from katra.report import Report
@@ -421,10 +421,10 @@ def _assembled_with_a_return(loader, *, covered: bool = False):
     neighbour (ADR 0172). The Control covers the claim where ``covered``, so
     the claim is mitigated; else it names another element, and the claim
     goes back to the deferred set."""
-    asvs = graph.FrameworkNodes("asvs")
-    keys = graph.GraphKeys.of(("asvs",))
+    asvs = graph_state.FrameworkNodes("asvs")
+    keys = graph_state.GraphKeys.of(("asvs",))
     model = valid_model()
-    ctx = FakeContext(**{graph.STATE_FRAMEWORK_OPTIONS: {"asvs": {"level": 3}}})
+    ctx = FakeContext(**{graph_state.STATE_FRAMEWORK_OPTIONS: {"asvs": {"level": 3}}})
     graph.prepare_analysis(
         model.model_dump(mode="json"),
         ctx,
@@ -443,7 +443,7 @@ def _assembled_with_a_return(loader, *, covered: bool = False):
             DB_CONTROL, {"type": "process", "name": "Web App"}, [_row("V11.2.1")]
         )
     )
-    ctx.state[graph.STATE_APPLIED_CONTROLS] = [
+    ctx.state[graph_state.STATE_APPLIED_CONTROLS] = [
         control.model_dump(mode="json") for control in _applied(copy)
     ]
     ctx.state[asvs.key("drafts")] = [
@@ -465,7 +465,7 @@ def _assembled_with_a_return(loader, *, covered: bool = False):
         {"asvs": BOTH_DISCLAIMERS["asvs"]},
         domain_packs=None,
     )
-    [block] = graph.Analysis.from_state(ctx.state[graph.STATE_ANALYSIS]).analyses
+    [block] = graph.Analysis.from_state(ctx.state[graph_state.STATE_ANALYSIS]).analyses
     return block, [returned, neighbour], model
 
 

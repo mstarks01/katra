@@ -21,7 +21,7 @@ from google.genai import types
 from pydantic import Field
 
 from evals.harness.paths import REPO_ROOT
-from katra import batch_calls, graph
+from katra import batch_calls, graph, graph_state
 from katra import critic_round as critic_round_module
 from katra.critic_round import MAX_CRITIC_BATCHES, critic_request
 from katra.frameworks import PACKAGES, lane_calls
@@ -45,15 +45,15 @@ from tests.factories import (
 from tests.factories import scripted_pipeline as build
 from tests.test_pipeline import job
 
-NODES = graph.FrameworkNodes("stride")
-CRITIC = NODES.node(graph.CRITIC_ROLE)
-RECRITIC = NODES.node(graph.RECRITIC_ROLE)
-SPOOFING = graph.Lane("stride", "spoofing").node_name
+NODES = graph_state.FrameworkNodes("stride")
+CRITIC = NODES.node(graph_state.CRITIC_ROLE)
+RECRITIC = NODES.node(graph_state.RECRITIC_ROLE)
+SPOOFING = graph_state.Lane("stride", "spoofing").node_name
 #: The job-wide rendered keys that both review prompts read.
 SHARED_KEYS = (
-    graph.STATE_SYSTEM_MODEL,
-    graph.STATE_BOUNDARY_CROSSINGS,
-    graph.STATE_INPUT_TEXT,
+    graph_state.STATE_SYSTEM_MODEL,
+    graph_state.STATE_BOUNDARY_CROSSINGS,
+    graph_state.STATE_INPUT_TEXT,
 )
 
 #: The STRIDE batch size.
@@ -418,12 +418,12 @@ def test_the_batch_calls_of_two_frameworks_share_the_places_of_their_job(
     replies = {"extract": emitted(valid_model())}
     for name in frameworks:
         fixture = SCRIPTED_FRAMEWORKS[name]
-        replies[graph.Lane(name, fixture.lane).node_name] = fixture.proposal
+        replies[graph_state.Lane(name, fixture.lane).node_name] = fixture.proposal
     pipeline, _ = build(replies, frameworks=frameworks)
     for name in frameworks:
         fixture = SCRIPTED_FRAMEWORKS[name]
         (ruling,) = json.loads(fixture.ruling)["claims"]
-        node = graph.FrameworkNodes(name).node(graph.CRITIC_ROLE)
+        node = graph_state.FrameworkNodes(name).node(graph_state.CRITIC_ROLE)
         agent = pipeline.model_agents()[node]
         agent.model = _JobCounted(
             model=agent.canonical_model.model, rulings={fixture.claim_id: ruling}

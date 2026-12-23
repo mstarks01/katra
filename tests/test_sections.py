@@ -13,7 +13,8 @@ from fastapi.testclient import TestClient
 from katra.diagrams import read_diagram
 from katra.engine import EngineInputError
 from katra.execution import measured_input, seed_state
-from katra.graph import EXTRACT_NODE, STATE_EXTRACT_PLAN
+from katra.graph import EXTRACT_NODE
+from katra.graph_state import STATE_EXTRACT_PLAN
 from katra.prompt_bounds import NodePrompt, PromptBounds, SectionLimit
 from katra.sections import (
     MAX_EXTRACT_SECTIONS,

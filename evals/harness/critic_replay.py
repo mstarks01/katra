@@ -73,7 +73,7 @@ from katra.critic_round import CriticRound, critic_request, rulings_of
 from katra.deployment import Deployment
 from katra.execution import seed_state
 from katra.frameworks import PACKAGES, schemas_for
-from katra.graph import (
+from katra.graph_state import (
     CRITIC_ROLE,
     STATE_ASSERTION_CATALOG,
     STATE_BOUNDARY_CROSSINGS,
@@ -96,7 +96,7 @@ class Archived:
     marks: AnalysisMarks
     #: Whether the fan-in ran the quote check: from the block through
     #: :func:`~katra.claims.quote_check_ran`, or from a failure
-    #: dump through :func:`~katra.graph.parked_quotes_checked`.
+    #: dump through :func:`~katra.graph_state.parked_quotes_checked`.
     quotes_checked: bool
     #: This framework's block of the case's report, or ``None`` where the case
     #: failed before it wrote one, and the material came from its failure dump.

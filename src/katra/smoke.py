@@ -57,12 +57,8 @@ from katra.engine import Engine
 from katra.errors import ConfigError
 from katra.file_writes import replace_file
 from katra.frameworks import selectable_without_options
-from katra.graph import (
-    CRITIC_ROLE,
-    EXTRACT_NODE,
-    RECRITIC_ROLE,
-    FrameworkNodes,
-)
+from katra.graph import EXTRACT_NODE
+from katra.graph_state import CRITIC_ROLE, RECRITIC_ROLE, FrameworkNodes
 from katra.identity import execution_fingerprint
 from katra.jobs import PipelineCompleted, PipelineRejected
 from katra.model_tiers import Binding

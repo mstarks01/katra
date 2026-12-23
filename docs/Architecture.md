@@ -559,6 +559,7 @@ by more than one instance, a session backend, and observability.
 | `katra.pipeline` | `AdkPipelineRunner`: one job's identity, input digest and certification around a Graph Run. |
 | `katra.execution` | Drives a built graph, stamps each node execution, and turns the finished run into its report or its rejection. Shared by the service and the eval harness. |
 | `katra.graph` | Topology and node functions. |
+| `katra.graph_state` | The state keys with the type of each value, `SessionState`, and the names of each framework's lanes and nodes. It imports nothing from `katra.graph`. |
 | `katra.system_model` | Canonical model + validity helpers. |
 | `katra.analysis` | Deterministic traversal of a validated model: flows, reachability, paths, unknown controls. No security claims. |
 | `katra.candidates` | The rule table. Structural conditions an agent should investigate — leads, never findings, never evidence. |

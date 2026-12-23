@@ -53,10 +53,8 @@ from katra.execution import seed_state, source_texts
 from katra.extraction_gate import gate_extraction
 from katra.frameworks import PACKAGES
 from katra.frameworks.stride.record import Threat
-from katra.graph import (
-    STATE_DIAGRAM_READINGS,
-    diagram_readings,
-)
+from katra.graph import diagram_readings
+from katra.graph_state import STATE_DIAGRAM_READINGS
 from katra.report import Report
 from katra.system_model import SystemModel, cited_model, cited_report
 

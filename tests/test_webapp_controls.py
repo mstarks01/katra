@@ -27,11 +27,8 @@ from katra.controls import (
 )
 from katra.fact_answers import FactAnswer
 from katra.frameworks import framework_names
-from katra.graph import (
-    PAUSE_NODE,
-    STATE_CONTROL_LINES,
-    STATE_FACT_ANSWERS,
-)
+from katra.graph import PAUSE_NODE
+from katra.graph_state import STATE_CONTROL_LINES, STATE_FACT_ANSWERS
 from katra.job_answers import JobAnswers
 from katra.job_controls import (
     COVER_MEANINGS,

@@ -22,7 +22,7 @@ from typing import NamedTuple, get_args
 import pytest
 from fastapi.testclient import TestClient
 
-from katra import graph
+from katra import graph, graph_state
 from katra.claims import FrameworkName
 from katra.frameworks import PACKAGES, reads_capabilities
 from katra.job_state import (
@@ -187,7 +187,7 @@ def test_each_model_node_of_each_built_graph_names_its_work(selection):
     lanes = {
         lane.node_name
         for name in selection
-        for lane in graph.FrameworkNodes(name).lanes
+        for lane in graph_state.FrameworkNodes(name).lanes
     }
     for node, step in graph.step_by_graph_node(selection).items():
         work = step_work(node, selection)
@@ -480,7 +480,7 @@ def test_a_pause_completes_no_stage_of_a_run_to_the_report(
 
 
 def test_the_line_keeps_the_highest_stage_and_the_words_of_the_last_node():
-    lane = graph.Lane("stride", next(iter(PACKAGES["stride"].lanes))).node_name
+    lane = graph_state.Lane("stride", next(iter(PACKAGES["stride"].lanes))).node_name
     nodes = ["extract", "validate", "prepare", lane]
     assert line_after(nodes, selection=("stride",)) == {
         "stage": 2,

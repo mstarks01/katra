@@ -23,7 +23,7 @@ from evals.harness.paths import REPO_ROOT
 from evals.harness.run_record import loaded, recorded_path
 from katra.assertions import AssertionCatalog, AssertionRecord
 from katra.claims import ReturnedClaim
-from katra.graph import STATE_ASSERTION_CATALOG
+from katra.graph_state import STATE_ASSERTION_CATALOG
 from katra.markdown_loader import MarkdownLoader
 from tests import test_evals_run_grounds as grounds
 from tests.eval_factories import PRICED_ROUTE, stub_route, write_emission_sweep

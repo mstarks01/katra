@@ -40,13 +40,12 @@ from katra.critic import complete_rulings, review_issues
 from katra.critic_round import CriticRound, critic_request, rulings_of
 from katra.execution import seed_state
 from katra.frameworks import FrameworkPackage, schemas_for
-from katra.graph import (
+from katra.graph import render_crossings, render_model
+from katra.graph_state import (
     STATE_BOUNDARY_CROSSINGS,
     STATE_INPUT_TEXT,
     STATE_SYSTEM_MODEL,
     FrameworkNodes,
-    render_crossings,
-    render_model,
 )
 from katra.markdown_loader import MarkdownLoader
 from katra.sources import Source

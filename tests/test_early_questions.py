@@ -605,7 +605,7 @@ class TestTheFrameworkGates:
         job's ``prepare`` reads it: through the one writer of answers into a
         run, and the gate it runs."""
         from katra.frameworks import PACKAGES, run_precondition
-        from katra.graph import STATE_VALID_MODEL
+        from katra.graph_state import STATE_VALID_MODEL
         from katra.pipeline import answered_state
 
         model = _with_interfaces("unknown", protocols="unknown")

@@ -80,7 +80,7 @@ from katra.sources import render_fenced
 from katra.system_model import SystemModel
 
 if TYPE_CHECKING:
-    from katra.graph import FrameworkNodes
+    from katra.graph_state import FrameworkNodes
 
 # The per-framework artifacts a review prompt reads, as ``{placeholder}`` in
 # ``critic.md`` and ``recritic.md`` against the state-key artifact it resolves

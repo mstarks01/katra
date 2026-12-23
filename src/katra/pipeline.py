@@ -45,6 +45,13 @@ from katra.graph import (
     ENTRY_EXTRACT,
     ENTRY_HEAD_ONLY,
     ENTRY_RESUME,
+    Entry,
+    GraphProducedNothing,
+    Pipeline,
+    Rejected,
+    paused_at,
+)
+from katra.graph_state import (
     STATE_APPLIED_CONTROLS,
     STATE_ASSERTION_CATALOG,
     STATE_CONTROL_LINES,
@@ -54,11 +61,6 @@ from katra.graph import (
     STATE_UNBASED_ATTRIBUTES,
     STATE_UNBASED_CONTROLS,
     STATE_VALID_MODEL,
-    Entry,
-    GraphProducedNothing,
-    Pipeline,
-    Rejected,
-    paused_at,
 )
 from katra.job_controls import (
     AppliedControl,

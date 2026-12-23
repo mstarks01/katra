@@ -21,7 +21,7 @@ from google.genai import types
 from evals.harness import fan_in_accounting
 from katra import critic_round as critic_round_module
 from katra import fan_in as fan_in_module
-from katra import graph
+from katra import graph, graph_state
 from katra.assertions import CatalogProposal
 from katra.critic import CriticOutputError
 from katra.execution import AnswerFailureKind
@@ -63,12 +63,12 @@ def _two_drafts(framework: FrameworkName) -> tuple[dict, str]:
 def _replies(framework: FrameworkName, critic: str, recritic: str) -> dict[str, str]:
     """One package's run: its one lane drafts, and both review passes answer."""
     fixture = SCRIPTED_FRAMEWORKS[framework]
-    nodes = graph.FrameworkNodes(framework)
+    nodes = graph_state.FrameworkNodes(framework)
     return {
         "extract": emitted(valid_model()),
-        graph.Lane(framework, fixture.lane).node_name: fixture.proposal,
-        nodes.node(graph.CRITIC_ROLE): critic,
-        nodes.node(graph.RECRITIC_ROLE): recritic,
+        graph_state.Lane(framework, fixture.lane).node_name: fixture.proposal,
+        nodes.node(graph_state.CRITIC_ROLE): critic,
+        nodes.node(graph_state.RECRITIC_ROLE): recritic,
     }
 
 
@@ -100,7 +100,7 @@ def test_a_first_pass_that_drops_the_draft_is_repaired_by_the_re_ask(framework, 
     assert isinstance(outcome, PipelineCompleted)
     (block,) = outcome.report.analyses
     assert [claim.id for claim in block.all_claims()] == [fixture.claim_id]
-    recritic = graph.FrameworkNodes(framework).node(graph.RECRITIC_ROLE)
+    recritic = graph_state.FrameworkNodes(framework).node(graph_state.RECRITIC_ROLE)
     assert (recritic in visited) is fault
     assert bool(block.unreconciled_rulings) is fault
 
@@ -127,7 +127,7 @@ def test_a_re_ask_that_still_drops_the_draft_fails_the_job(framework, fault):
         assert failure_of(caught.value) == JobFailure(
             kind="critic_unreconciled",
             framework=framework,
-            node=graph.FrameworkNodes(framework).node(graph.RECRITIC_ROLE),
+            node=graph_state.FrameworkNodes(framework).node(graph_state.RECRITIC_ROLE),
         )
     else:
         outcome, _ = _run(framework, replies)
@@ -144,7 +144,9 @@ def test_an_invalid_proposal_costs_only_itself(framework, fault):
     if fault:
         emission = json.loads(fixture.proposal)
         emission["claims"].append({"title": ""})
-        replies[graph.Lane(framework, fixture.lane).node_name] = json.dumps(emission)
+        replies[graph_state.Lane(framework, fixture.lane).node_name] = json.dumps(
+            emission
+        )
 
     outcome, _ = _run(framework, replies)
 
@@ -175,7 +177,7 @@ def test_a_re_ask_keeps_the_first_pass_ruling_it_was_not_asked_to_change(
             {"claims": [changed if fault else ruling, {**ruling, "id": second_id}]}
         ),
     )
-    replies[graph.Lane(framework, fixture.lane).node_name] = json.dumps(emission)
+    replies[graph_state.Lane(framework, fixture.lane).node_name] = json.dumps(emission)
 
     outcome, _ = _run(framework, replies)
 
@@ -236,18 +238,18 @@ def test_each_batch_of_drafts_gets_its_own_critic_call(framework, fault, monkeyp
         },
     )
     fixture = SCRIPTED_FRAMEWORKS[framework]
-    nodes = graph.FrameworkNodes(framework)
+    nodes = graph_state.FrameworkNodes(framework)
     emission, second_id = _two_drafts(framework)
     replies = _replies(framework, fixture.ruling, fixture.ruling)
-    replies[graph.Lane(framework, fixture.lane).node_name] = json.dumps(emission)
+    replies[graph_state.Lane(framework, fixture.lane).node_name] = json.dumps(emission)
     pipeline, _ = build(replies, frameworks=(framework,))
     (ruling,) = json.loads(fixture.ruling)["claims"]
     rulings = {fixture.claim_id: ruling, second_id: {**ruling, "id": second_id}}
     dropped = frozenset({second_id}) if fault else frozenset()
     critic = on_ruling_by_id(
-        pipeline, nodes.node(graph.CRITIC_ROLE), rulings, drop=dropped
+        pipeline, nodes.node(graph_state.CRITIC_ROLE), rulings, drop=dropped
     )
-    recritic = on_ruling_by_id(pipeline, nodes.node(graph.RECRITIC_ROLE), rulings)
+    recritic = on_ruling_by_id(pipeline, nodes.node(graph_state.RECRITIC_ROLE), rulings)
 
     outcome, _ = _drive(framework, pipeline)
 
@@ -303,7 +305,7 @@ def test_a_lane_answer_that_ends_the_run_names_its_kind_and_place(
     with a typed failure. The failure names the lane node and the place of
     its call. The same answer with no fault finishes the run."""
     fixture = SCRIPTED_FRAMEWORKS[framework]
-    lane = graph.Lane(framework, fixture.lane).node_name
+    lane = graph_state.Lane(framework, fixture.lane).node_name
     replies = _replies(framework, fixture.ruling, fixture.ruling)
     pipeline, _ = build(replies, frameworks=(framework,))
     answers = (
@@ -391,7 +393,7 @@ def test_a_failed_call_and_a_failed_answer_name_one_node(framework):
             )
 
     fixture = SCRIPTED_FRAMEWORKS[framework]
-    lane = graph.Lane(framework, fixture.lane).node_name
+    lane = graph_state.Lane(framework, fixture.lane).node_name
     replies = _replies(framework, fixture.ruling, fixture.ruling)
     places = []
     for executor in (

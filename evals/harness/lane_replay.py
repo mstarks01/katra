@@ -96,6 +96,12 @@ from katra.deployment import Deployment
 from katra.execution import GraphRun, seed_state
 from katra.frameworks import PACKAGES, lane_calls, package_for, schemas_for
 from katra.graph import (
+    analyze_instruction,
+    framework_lane_inputs,
+    prepare_analysis,
+    unfence,
+)
+from katra.graph_state import (
     STATE_ASSERTION_PROPOSAL,
     STATE_EVIDENCE_CATALOG,
     STATE_FRAMEWORK_OPTIONS,
@@ -105,10 +111,6 @@ from katra.graph import (
     GraphKeys,
     Lane,
     LaneArtifact,
-    analyze_instruction,
-    framework_lane_inputs,
-    prepare_analysis,
-    unfence,
 )
 from katra.markdown_loader import MarkdownLoader
 from katra.node_requests import node_request
@@ -173,8 +175,8 @@ def captured_lane(
     refusal.
 
     The one reader of a lane's artifacts in a lane capture.
-    The capture holds each :data:`~katra.graph.LANE_ARTIFACTS` key
-    and no other, as :meth:`~katra.graph.Lane.state` requires of
+    The capture holds each :data:`~katra.graph_state.LANE_ARTIFACTS` key
+    and no other, as :meth:`~katra.graph_state.Lane.state` requires of
     what ``prepare`` writes, and each value is text.
     """
     lanes = material.get("lanes")

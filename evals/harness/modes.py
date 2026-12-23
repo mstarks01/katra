@@ -104,6 +104,16 @@ from katra.graph import (
     ENTRY_HEAD_ONLY,
     ENTRY_PREPARE,
     EXTRACTING_ENTRIES,
+    Entry,
+    GraphProducedNothing,
+    ModelResolver,
+    Pipeline,
+    Rejected,
+    diagram_readings,
+    result_of,
+    tier_node_by_graph_node,
+)
+from katra.graph_state import (
     STATE_ASSERTION_CATALOG,
     STATE_ASSERTION_PROPOSAL,
     STATE_DIAGRAM_READINGS,
@@ -114,15 +124,7 @@ from katra.graph import (
     STATE_REPAIR_BASELINE,
     STATE_SOURCE_TEXTS,
     STATE_VALID_MODEL,
-    Entry,
-    GraphProducedNothing,
-    ModelResolver,
-    Pipeline,
-    Rejected,
-    diagram_readings,
-    result_of,
     seeded_source_texts,
-    tier_node_by_graph_node,
 )
 from katra.links import with_link_answers
 from katra.pipeline import answered_state
@@ -232,7 +234,7 @@ class ExtractionResult:
     repair: Mapping[str, Any] | None = None
     #: The model that code merged from the calls of ``extract`` on a job of
     #: several units, which the first gate reads in place of ``raw``
-    #: (:data:`~katra.graph.STATE_MERGED_MODEL`), else ``None``.
+    #: (:data:`~katra.graph_state.STATE_MERGED_MODEL`), else ``None``.
     merged: Mapping[str, Any] | None = None
 
 

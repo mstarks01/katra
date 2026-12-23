@@ -16,7 +16,7 @@ import pytest
 from google.adk.models.llm_response import LlmResponse
 from google.genai import types
 
-from katra import diagram_model, graph
+from katra import diagram_model, graph, graph_state
 from katra.budgets import tokens_of
 from katra.diagram_model import (
     DIAGRAM_BATCH_PARTS,
@@ -407,7 +407,7 @@ def test_a_batch_with_an_empty_answer_fails_the_job():
 
     assert isinstance(caught.value.__cause__, graph.SilentNodeError)
     assert caught.value.__cause__.node == graph.EXTRACT_NODE
-    assert f"nothing was written to {graph.STATE_EXTRACTED_MODEL!r}" in str(
+    assert f"nothing was written to {graph_state.STATE_EXTRACTED_MODEL!r}" in str(
         caught.value
     )
 

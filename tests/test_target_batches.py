@@ -23,7 +23,13 @@ from google.genai import types
 from pydantic import Field
 
 from evals.harness.paths import REPO_ROOT
-from katra import batch_calls, budgets, frameworks, graph
+from katra import (
+    batch_calls,
+    budgets,
+    frameworks,
+    graph,
+    graph_state,
+)
 from katra.budgets import llm_calls_for
 from katra.candidates import Candidate, CandidateSet
 from katra.execution import seed_state
@@ -70,9 +76,9 @@ from tests.test_pipeline import job, pair_job
 from tests.test_regression_matrix import _text
 
 STRIDE = PACKAGES["stride"]
-NODES = graph.FrameworkNodes("stride")
-SPOOFING = graph.Lane("stride", "spoofing")
-ELEVATION = graph.Lane("stride", "elevation-of-privilege")
+NODES = graph_state.FrameworkNodes("stride")
+SPOOFING = graph_state.Lane("stride", "spoofing")
+ELEVATION = graph_state.Lane("stride", "elevation-of-privilege")
 CUSTOMER = "entity:customer"
 WEB_APP = "process:web-app"
 STORE = "store:orders-db"
@@ -248,8 +254,8 @@ def test_the_lane_callback_reads_the_candidates_that_prepare_rendered():
     into the lane's instruction, and the two are one set."""
     model = valid_model().model_dump(mode="json")
     extra = {
-        graph.STATE_FRAMEWORK_OPTIONS: {"stride": {}},
-        graph.STATE_VALID_MODEL: model,
+        graph_state.STATE_FRAMEWORK_OPTIONS: {"stride": {}},
+        graph_state.STATE_VALID_MODEL: model,
     }
     ctx = SimpleNamespace(
         state=seed_state([Source.description(DESCRIPTION_TEXT)], extra)
@@ -259,7 +265,7 @@ def test_the_lane_callback_reads_the_candidates_that_prepare_rendered():
     graph.prepare_analysis(
         model,
         ctx,
-        graph.GraphKeys.of(["stride"]),
+        graph_state.GraphKeys.of(["stride"]),
         ["stride"],
         MarkdownLoader(REPO_ROOT / "domains"),
         {"stride": loader},
@@ -334,7 +340,7 @@ def test_a_lane_makes_one_call_for_each_target_batch(monkeypatch):
         claim_id: sample_ruling(claim_id).model_dump(mode="json")
         for claim_id in ("S-01", "S-02")
     }
-    on_ruling_by_id(pipeline, NODES.node(graph.CRITIC_ROLE), rulings)
+    on_ruling_by_id(pipeline, NODES.node(graph_state.CRITIC_ROLE), rulings)
 
     outcome = _run(pipeline)
 
@@ -422,7 +428,7 @@ def test_a_job_never_holds_more_lane_calls_than_its_places(monkeypatch):
     monkeypatch.setattr(_CountedLlm, "open_calls", {"now": 0, "most": 0})
     names = tuple(sorted(PACKAGES))
     pipeline, _ = build({"extract": emitted(valid_model())}, frameworks=names)
-    lanes = [lane for name in names for lane in graph.FrameworkNodes(name).lanes]
+    lanes = [lane for name in names for lane in graph_state.FrameworkNodes(name).lanes]
     for lane in lanes:
         agent = pipeline.model_agents()[lane.node_name]
         agent.model = _CountedLlm(model=agent.canonical_model.model)
@@ -455,7 +461,7 @@ def test_the_admission_counts_a_stride_lane_at_its_most_target_batches():
     nodes = graph.batched_nodes()
 
     assert nodes[SPOOFING.node_name] == graph.BatchedNode(15, lane_calls(STRIDE))
-    assert graph.Lane("asvs", PACKAGES["asvs"].lanes[0]).node_name not in nodes
+    assert graph_state.Lane("asvs", PACKAGES["asvs"].lanes[0]).node_name not in nodes
 
 
 def test_a_change_of_a_target_batch_size_moves_the_instruction_digest(monkeypatch):

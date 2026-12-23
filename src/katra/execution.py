@@ -50,14 +50,7 @@ from katra.diagrams import (
 )
 from katra.frameworks import package_for
 from katra.graph import (
-    LANE_ARTIFACTS,
-    LANE_SHARED_KEYS,
     PREPARE_NODE,
-    STATE_DIAGRAM_READINGS,
-    STATE_EXTRACT_PLAN,
-    STATE_INPUT_TEXT,
-    STATE_SOURCE_TEXTS,
-    FrameworkNodes,
     GraphProducedNothing,
     Pipeline,
     Rejected,
@@ -66,6 +59,15 @@ from katra.graph import (
     diagram_readings,
     result_of,
     revise_rounds,
+)
+from katra.graph_state import (
+    LANE_ARTIFACTS,
+    LANE_SHARED_KEYS,
+    STATE_DIAGRAM_READINGS,
+    STATE_EXTRACT_PLAN,
+    STATE_INPUT_TEXT,
+    STATE_SOURCE_TEXTS,
+    FrameworkNodes,
 )
 from katra.identity import build_identity, execution_fingerprint
 from katra.job_deadline import plan_waves
@@ -574,7 +576,7 @@ class GraphRun:
         """What every lane read, as ``prepare`` rendered it into state.
 
         ``shared`` holds the job-wide keys every lane templates
-        (:data:`~katra.graph.LANE_SHARED_KEYS`); ``lanes`` holds each
+        (:data:`~katra.graph_state.LANE_SHARED_KEYS`); ``lanes`` holds each
         lane's own artifacts, keyed by framework, then lane, then the
         placeholder ``analyze.md`` names; ``prepared`` is the user turn every
         lane receives, as :attr:`prepared`. Together with the prompt files at

@@ -16,7 +16,7 @@ branch for the reason ``docs/agents/framework-parity.md`` gives: a node added
 tomorrow has to land in exactly one phase, and
 ``tests/test_evals_audit.py`` compares the table against the three registries
 that hold the real names — the ``*_NODE`` constants of
-:mod:`katra.graph`, its :data:`~katra.graph.ROLES`, and
+:mod:`katra.graph`, its :data:`~katra.graph_state.ROLES`, and
 the lane node of every lane in :data:`~katra.frameworks.PACKAGES`.
 A node covered by no phase fails there rather than being attributed by whoever
 is reading.

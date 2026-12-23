@@ -39,7 +39,7 @@ from evals.harness.artifact import load_artifact
 from evals.harness.bundle import finished_file, stored_model
 from evals.harness.paths import CORPUS_DIR, REPO_ROOT
 from evals.harness.reference import source_limits
-from katra import graph
+from katra import graph, graph_state
 from katra.binding import NodeBinding
 from katra.frameworks.stride.record import (
     CATEGORY_LETTERS,
@@ -223,8 +223,10 @@ def build_pipeline(replays: Mapping[str, Replay], delay: float) -> graph.Pipelin
         assertions=False,
         capability_reader=False,
     )
-    lanes = {graph.Lane("stride", lane).node_name: lane for lane in STRIDE_CATEGORIES}
-    critic = graph.FrameworkNodes("stride").node(graph.CRITIC_ROLE)
+    lanes = {
+        graph_state.Lane("stride", lane).node_name: lane for lane in STRIDE_CATEGORIES
+    }
+    critic = graph_state.FrameworkNodes("stride").node(graph_state.CRITIC_ROLE)
     for name, node in pipeline.model_agents().items():
         if name in lanes:
             node.model = _LaneLlm(

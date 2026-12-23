@@ -11,7 +11,8 @@ import json
 import sys
 from pathlib import Path
 
-from katra.graph import FrameworkNodes, framework_lane_inputs
+from katra.graph import framework_lane_inputs
+from katra.graph_state import FrameworkNodes
 from katra.system_model import SystemModel
 from tests.test_prompt_lints import PACKAGE_LOADERS
 

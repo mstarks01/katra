@@ -18,7 +18,7 @@ readings:
   and elements only, so a candidate's facts and a rule's question text are not
   part of this reading.
 * ``same_lane_artifacts``: whether the lane's captured artifacts (each
-  :data:`~katra.graph.LaneArtifact`) are, byte for byte, the ones
+  :data:`~katra.graph_state.LaneArtifact`) are, byte for byte, the ones
   that :func:`~evals.harness.triggers.rebuilt_lane_inputs` writes today. A
   changed fact or question text reads ``differs`` here. The lane's other
   inputs have no rebuild from the archive, and
@@ -118,12 +118,8 @@ from katra.assertions import (
 )
 from katra.candidates import CandidateSet, leads
 from katra.evidence import catalog_refs
-from katra.graph import (
-    STATE_EVIDENCE_CATALOG,
-    STATE_SYSTEM_MODEL,
-    LaneArtifact,
-    unfence,
-)
+from katra.graph import unfence
+from katra.graph_state import STATE_EVIDENCE_CATALOG, STATE_SYSTEM_MODEL, LaneArtifact
 from katra.report import Report
 from katra.system_model import (
     CONTROL_FIELDS,

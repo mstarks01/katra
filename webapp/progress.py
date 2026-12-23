@@ -20,11 +20,11 @@ from katra.graph import (
     ENTRY_EXTRACT,
     ENTRY_HEAD_ONLY,
     Entry,
-    FrameworkNodes,
     NodeStep,
     entry_steps,
     step_by_graph_node,
 )
+from katra.graph_state import FrameworkNodes
 from katra.job_state import JobState, RunOrigin, RunStart
 from katra.jobs import JobEvent, JobRecord, completed_nodes, is_follow_up
 from webapp.page_words import FRAMEWORK_DISPLAY_NAMES

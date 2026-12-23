@@ -48,10 +48,10 @@ from katra.graph import (
     ENTRY_PREPARE,
     EXTRACT_NODE,
     Analysis,
-    Lane,
     Pipeline,
     tier_node_by_graph_node,
 )
+from katra.graph_state import Lane
 from katra.grounding import verify_quote
 from katra.report import Report
 from katra.sampling import load_sampling

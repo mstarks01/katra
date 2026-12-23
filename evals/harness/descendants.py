@@ -57,12 +57,12 @@ from katra.frameworks import PACKAGES
 from katra.frameworks.stride.record import (
     DraftThreat,
 )
-from katra.graph import (
+from katra.graph import held_assertions
+from katra.graph_state import (
     STATE_SOURCE_TEXTS,
     STATE_VALID_MODEL,
     FrameworkNodes,
     GraphKeys,
-    held_assertions,
     seeded_source_texts,
 )
 from katra.report import Report

@@ -26,7 +26,8 @@ from evals.harness.provenance import REPO_ROOT
 from evals.harness.reference import DEFAULT_CORPUS, load_case
 from katra.assertions import AssertionCatalog, hidden_qualifications
 from katra.evidence import evidence_catalog
-from katra.graph import GraphKeys, held_assertions
+from katra.graph import held_assertions
+from katra.graph_state import GraphKeys
 from katra.open_facts import prepared_model
 from katra.system_model import SystemModel
 

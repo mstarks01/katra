@@ -39,7 +39,7 @@ from evals.harness.provenance import ProvenanceError, RunProvenance, checkout_st
 from evals.harness.reference import GoldenCase
 from katra.certification import CertifyResult
 from katra.execution import seed_state
-from katra.graph import STATE_INPUT_TEXT
+from katra.graph_state import STATE_INPUT_TEXT
 from katra.identity import IDENTITY_VERSION
 from katra.parsing import is_version
 from katra.sources import text_digest
