@@ -28,9 +28,20 @@ from evals.harness.paths import REPO_ROOT
 from evals.harness.prices import UnitPrices
 from katra.analysis import CONTROL_ATTRIBUTES
 from katra.authorization import PERMISSIONS
+from katra.brand import BRAND_NAME_VAR, LOGO_ROW
 from katra.claims import UNKNOWN_KEY_FIELDS, DropCause, Ruling
+from katra.config_files import RETIRED_PREFIX, SECRET_FILE_SUFFIX
+from katra.framework_config import CARRIED_VAR
+from katra.graph import STATE_SOURCE_TEXTS
+from katra.objects import GCS_KEY_FILE_VAR, OBJECT_CREDENTIALS_VAR, S3_KEY_FILES
+from katra.offline import OFFLINE_ENV
+from katra.secret_key import GENERATED_KEY_NAME
 from katra.sql_store import DIGEST_COLUMNS
-from katra.system_model import ElementSourceField
+from katra.system_model import (
+    EXCERPT_REPAIRS_FIELD,
+    ZONE_ATTRIBUTE,
+    ElementSourceField,
+)
 from tests.source_tree import (
     EXPERIMENTS_LEFT_OUT,
     PYTHON,
@@ -310,9 +321,7 @@ def _strips_file_suffix(node: ast.AST) -> bool:
     if not (_calls(node, "removesuffix") and len(node.args) == 1):
         return False
     [suffix] = node.args
-    return _is_name(suffix, "SECRET_FILE_SUFFIX") or (
-        isinstance(suffix, ast.Constant) and suffix.value == "_FILE"
-    )
+    return _names_the_key(suffix, "SECRET_FILE_SUFFIX", SECRET_FILE_SUFFIX)
 
 
 def test_the_file_suffix_of_a_key_variable_has_one_reader():
@@ -1990,6 +1999,31 @@ def _is_constant(node: ast.AST, value: object) -> bool:
     return isinstance(node, ast.Constant) and node.value == value
 
 
+def _names_the_key(node: ast.AST, constant: str, text: str) -> bool:
+    """Whether ``node`` is the key ``text``: a read of the name ``constant``,
+    a read of it as an attribute of its module, or the text."""
+    return (
+        _loads(node, constant)
+        or _loads_attribute(node, constant)
+        or _is_constant(node, text)
+    )
+
+
+def _reads_the_key(node: ast.AST, constant: str, text: str) -> bool:
+    """Whether ``node`` reads a value at the key ``text``, in each spelling of
+    :func:`_names_the_key`: a subscript, or a ``get``, a ``pop`` or a
+    ``getenv`` with the key as its first argument."""
+    if isinstance(node, ast.Subscript):
+        return isinstance(node.ctx, ast.Load) and _names_the_key(
+            node.slice, constant, text
+        )
+    return (
+        isinstance(node, ast.Call)
+        and any(_calls(node, call) for call in ("get", "pop", "getenv"))
+        and any(_names_the_key(arg, constant, text) for arg in node.args[:1])
+    )
+
+
 def _reads_the_verdict_rule(node: ast.AST) -> bool:
     """Whether ``node`` reads the verdict rule.
 
@@ -2194,8 +2228,7 @@ def _finds_an_assumed_zone(node: ast.AST) -> bool:
         return False
     sides = (node.left, *node.comparators)
     return any(_loads_attribute(side, "attribute") for side in sides) and any(
-        _loads(side, "ZONE_ATTRIBUTE") or _is_constant(side, "trust_zone")
-        for side in sides
+        _names_the_key(side, "ZONE_ATTRIBUTE", ZONE_ATTRIBUTE) for side in sides
     )
 
 
@@ -2444,13 +2477,6 @@ def _lists_a_store(node: ast.AST) -> bool:
         and not node.args
         and not node.keywords
     )
-
-
-def _reads_the_carried_variable(node: ast.AST) -> bool:
-    """A read of ``CARRIED_VAR`` from a mapping, by ``get`` or by subscript."""
-    if isinstance(node, ast.Subscript):
-        return _loads(node.slice, "CARRIED_VAR")
-    return _calls(node, "get") and any(_loads(arg, "CARRIED_VAR") for arg in node.args)
 
 
 def _folds_each_fragment(node: ast.AST) -> bool:
@@ -2724,13 +2750,14 @@ def _reads_absent_source_texts(node: ast.AST) -> bool:
         case ast.BoolOp(op=ast.Or(), values=[first, *_]) if _gets_source_texts(first):
             return True
         case ast.Call(func=ast.Attribute(attr="get"), args=[key, _]):
-            return _is_name(key, "STATE_SOURCE_TEXTS")
+            return _names_the_key(key, "STATE_SOURCE_TEXTS", STATE_SOURCE_TEXTS)
     return any(_is_name(part, "source_texts") for part in _tests(node))
 
 
 def _gets_source_texts(node: ast.AST) -> bool:
     return _calls(node, "get") and any(
-        _is_name(arg, "STATE_SOURCE_TEXTS") for arg in node.args
+        _names_the_key(arg, "STATE_SOURCE_TEXTS", STATE_SOURCE_TEXTS)
+        for arg in node.args
     )
 
 
@@ -2877,13 +2904,9 @@ def test_the_client_and_token_lints_read_each_spelling(expression, found):
 def _names_the_generated_key(node: ast.AST) -> bool:
     """A spelling of the path of ``secret.key``, or a read of a key file
     under a hand-made environment."""
-    return (
-        _is_name(node, "GENERATED_KEY_NAME")
-        or (isinstance(node, ast.Constant) and node.value == "secret.key")
-        or (
-            _calls(node, "read_secret_file")
-            and any(isinstance(arg, ast.Dict) for arg in node.args)
-        )
+    return _names_the_key(node, "GENERATED_KEY_NAME", GENERATED_KEY_NAME) or (
+        _calls(node, "read_secret_file")
+        and any(isinstance(arg, ast.Dict) for arg in node.args)
     )
 
 
@@ -3218,15 +3241,8 @@ ONE_READERS: dict[str, _OneReader] = {
         "src/",
     ),
     "the excerpt repairs that survive a repair (#2804)": _OneReader(
-        lambda node: (
-            _calls(node, "get")
-            and bool(node.args)
-            and (
-                isinstance(node.args[0], ast.Constant)
-                and node.args[0].value == "excerpt_repairs"
-                or isinstance(node.args[0], ast.Name)
-                and node.args[0].id == "EXCERPT_REPAIRS_FIELD"
-            )
+        partial(
+            _reads_the_key, constant="EXCERPT_REPAIRS_FIELD", text=EXCERPT_REPAIRS_FIELD
         ),
         ("src/katra/validation.py", "kept_excerpt_repairs"),
         {},
@@ -3384,12 +3400,12 @@ ONE_READERS: dict[str, _OneReader] = {
     ),
     "whether this process refuses a live call to a provider": _OneReader(
         lambda node: (
-            isinstance(node, ast.Call)
-            and isinstance(node.func, ast.Name)
-            and node.func.id == "env_flag"
-            and any(
-                isinstance(arg, ast.Name) and arg.id == "OFFLINE_ENV"
-                for arg in node.args
+            _reads_the_key(node, "OFFLINE_ENV", OFFLINE_ENV)
+            or (
+                _calls(node, "env_flag")
+                and any(
+                    _names_the_key(arg, "OFFLINE_ENV", OFFLINE_ENV) for arg in node.args
+                )
             )
         ),
         ("src/katra/offline.py", "live_call_refusal"),
@@ -4025,9 +4041,14 @@ ONE_READERS: dict[str, _OneReader] = {
     ),
     "the object credential mode": _OneReader(
         lambda node: (
-            _calls(node, "closed_setting")
-            and len(node.args) >= 3
-            and _loads(node.args[1], "OBJECT_CREDENTIALS_VAR")
+            _reads_the_key(node, "OBJECT_CREDENTIALS_VAR", OBJECT_CREDENTIALS_VAR)
+            or (
+                _calls(node, "closed_setting")
+                and len(node.args) >= 3
+                and _names_the_key(
+                    node.args[1], "OBJECT_CREDENTIALS_VAR", OBJECT_CREDENTIALS_VAR
+                )
+            )
         ),
         ("src/katra/objects.py", "_named_mode"),
         {},
@@ -4040,7 +4061,9 @@ ONE_READERS: dict[str, _OneReader] = {
         "",
     ),
     "a key file of the s3 store": _OneReader(
-        lambda node: _loads(node, "S3_KEY_FILES"),
+        lambda node: any(
+            _names_the_key(node, "S3_KEY_FILES", var) for var in S3_KEY_FILES.values()
+        ),
         ("src/katra/s3_objects.py", "_key_pair"),
         {
             ("src/katra/objects.py", MODULE_OWNER): (
@@ -4059,13 +4082,17 @@ ONE_READERS: dict[str, _OneReader] = {
         "",
     ),
     "the retired prefix of a setting": _OneReader(
-        lambda node: _loads(node, "RETIRED_PREFIX"),
+        partial(_names_the_key, constant="RETIRED_PREFIX", text=RETIRED_PREFIX),
         ("src/katra/config_files.py", "retired_settings"),
-        {},
+        {
+            ("src/katra/config_files.py", MODULE_OWNER): (
+                "it states the text of the prefix, and compares no setting with it"
+            ),
+        },
         "",
     ),
     "a key file of the gcs store": _OneReader(
-        lambda node: _loads(node, "GCS_KEY_FILE_VAR"),
+        partial(_names_the_key, constant="GCS_KEY_FILE_VAR", text=GCS_KEY_FILE_VAR),
         ("src/katra/gcs_objects.py", "_service_account"),
         {
             ("src/katra/objects.py", MODULE_OWNER): (
@@ -4574,7 +4601,7 @@ ONE_READERS: dict[str, _OneReader] = {
         "evals/",
     ),
     "the carried frameworks variable": _OneReader(
-        _reads_the_carried_variable,
+        partial(_reads_the_key, constant="CARRIED_VAR", text=CARRIED_VAR),
         ("src/katra/framework_config.py", "load_frameworks"),
         {},
         "",
@@ -5425,42 +5452,47 @@ def test_only_the_page_words_spell_the_note_of_a_reading():
     assert spelled == ["webapp/page_words.py"]
 
 
-def _keyed_by(node: ast.AST, name: str) -> bool:
-    """Whether ``node`` reads a mapping at the key ``name``: a subscript, or a
-    ``get`` or a ``pop`` with it."""
-    if isinstance(node, ast.Subscript):
-        return _is_name(node.slice, name)
-    return (_calls(node, "get") or _calls(node, "pop")) and any(
-        _is_name(arg, name) for arg in node.args[:1]
-    )
+@pytest.mark.parametrize(
+    ("expression", "found"),
+    [
+        ("env.get(BRAND_NAME_VAR)", True),
+        ("env[brand.BRAND_NAME_VAR]", True),
+        ('env.pop("KATRA_BRAND_NAME", "")', True),
+        ("os.getenv(BRAND_NAME_VAR)", True),
+        ('env.get("KATRA_OTHER", BRAND_NAME_VAR)', False),
+        ('env[BRAND_NAME_VAR] = "Acme"', False),
+    ],
+)
+def test_the_key_lint_reads_each_spelling(expression: str, found: bool):
+    """The lint finds the key as the constant, as an attribute of its module
+    and as its text, in a mapping or in ``getenv``. It finds no other key and
+    no write."""
+    reads = partial(_reads_the_key, constant="BRAND_NAME_VAR", text=BRAND_NAME_VAR)
+    assert any(map(reads, ast.walk(ast.parse(expression)))) is found
 
 
 def test_the_brand_has_one_reader():
     """Only ``_stated_name``, under ``read_brand`` and ``brand_name``, reads
     the display name from the settings, and only ``read_logo`` decodes the
-    logo row (#2723). Each other site of the logo
-    row stores it, writes it, compares it or names it as the key of its page
-    row (``LOGO_PAGE_ROW``),
-    and each other site that reads the stored row hands it to one of the two
-    readers or compares it. Each reader of the name or the logo reads the
-    ``Brand`` of the cell."""
-    assert _sites(partial(_keyed_by, name="BRAND_NAME_VAR")) == [
-        ("src/katra/brand.py", "_stated_name")
+    logo row (#2723). The other two calls of ``b64decode`` decode an upload.
+    Each other site of ``LOGO_ROW`` compares its key or names it, and each
+    other site that reads the stored row hands it to one of the two readers
+    or compares it. Each reader of the name or the logo reads the ``Brand``
+    of the cell."""
+    assert _sites(
+        partial(_reads_the_key, constant="BRAND_NAME_VAR", text=BRAND_NAME_VAR)
+    ) == [("src/katra/brand.py", "_stated_name")]
+    assert _sites(lambda node: _calls(node, "b64decode")) == [
+        ("src/katra/brand.py", "read_logo"),
+        ("webapp/image_files.py", "_image_bytes"),
+        ("webapp/settings_save.py", "_logo_change"),
     ]
-    assert _sites(lambda node: _is_name(node, "LOGO_ROW")) == [
+    assert _sites(partial(_names_the_key, constant="LOGO_ROW", text=LOGO_ROW)) == [
         ("src/katra/brand.py", MODULE_OWNER),
         ("src/katra/brand.py", "_icon"),
         ("src/katra/brand.py", "read_logo"),
         ("src/katra/settings_rows.py", "read"),
         ("webapp/settings_page.py", MODULE_OWNER),
-    ]
-    assert _sites(lambda node: _is_name(node, "LOGO_PAGE_ROW")) == [
-        ("webapp/settings_page.py", MODULE_OWNER),
-        ("webapp/settings_save.py", "_audit_form"),
-        ("webapp/settings_save.py", "_new_logo"),
-        ("webapp/settings_save.py", "apply_save"),
-        ("webapp/settings_save.py", "check_save"),
-        ("webapp/settings_view.py", "_logo_page_row"),
     ]
     assert _sites(lambda node: _is_attribute(node, "logo", "stored")) == [
         ("src/katra/settings_variables.py", "build_revision"),
