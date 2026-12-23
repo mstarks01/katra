@@ -1448,9 +1448,9 @@ In a new directory `cloud-run-proxy`, write the nginx configuration
 `127.0.0.1:8000`, the default of `KATRA_PORT`. It keeps the `Host` header,
 because the app refuses a request whose `Host` header does not name the host
 of the Public Origin. It appends its peer to `X-Forwarded-For`
-([A proxy in front of the app](#network-settings)). The body limit is 21 MiB:
-a job body has up to two times `max_source_bytes`, which is 20 MiB at most, and
-an image upload has a body of up to about 13 MB. The progress stream of a job
+([A proxy in front of the app](#network-settings)). The body limit is 21 MiB.
+A job body has up to two times `max_source_bytes`, which is 20 MiB at most. An
+image upload has a body of up to about 13 MB. The progress stream of a job
 sends nothing while the job waits for a model, so the read timeout is one hour,
 not the default of 60 seconds:
 
@@ -1544,11 +1544,14 @@ gcloud secrets create katra-secret-key --data-file=secret.key
 rm secret.key
 ```
 
-Store the two database passwords and the CA file of step 2:
+Store the two database passwords and the CA file of step 2. Each of the
+first two commands reads the password from standard input, so the password
+stays out of the shell history. Type the password, then Enter and Ctrl-D. The
+app removes one final newline from a secret:
 
 ```sh
-printf '%s' '<password of katra>' | gcloud secrets create katra-db-password --data-file=-
-printf '%s' '<password of katra_migrate>' | gcloud secrets create katra-migrate-password --data-file=-
+gcloud secrets create katra-db-password --data-file=-
+gcloud secrets create katra-migrate-password --data-file=-
 gcloud secrets create katra-db-ca --data-file=server-ca.pem
 ```
 
@@ -1616,9 +1619,11 @@ KATRA_OBJECT_CREDENTIALS: iam
 KATRA_SECRET_KEY_FILE: /home/katra/secrets/secret.key
 ```
 
+Cloud Run closes a request at its timeout, 5 minutes by default. So
+`--timeout=3600`, the maximum, keeps the progress stream of a job open.
+
 Deploy the two containers. The flags of the service come before the first
-`--container`. Cloud Run closes a request at its timeout, 5 minutes by
-default, so `--timeout=3600`, the maximum, keeps the progress stream open. The proxy is the ingress container, because it is the one
+`--container`. The proxy is the ingress container, because it is the one
 container with `--port`. Cloud Run gives no port to the Katra container, which
 listens on `127.0.0.1` only:
 
