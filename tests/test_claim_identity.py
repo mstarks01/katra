@@ -59,14 +59,16 @@ from katra.system_model import ModelIndex, TrustBoundary
 #: different question over a different population: within one case and one lane,
 #: how often do the two shipped readers of "one place" disagree, whoever is
 #: right. Recorded exactly, for the reason ``FRONTIER`` records its rows.
-MATCHER_WIDER_THAN_FINGERPRINT = 8
+MATCHER_WIDER_THAN_FINGERPRINT = 9
 
 #: Reference claims the existing fields cannot tell apart, each with the reason
 #: the corpus is right to carry both. An entry says two distinct findings share
 #: a lane and an element set, so the thing that separates them is the attacker
 #: action — which is exactly what #201's ``mechanism`` would hold. A collision
 #: between claims that are *not* distinct does not belong here; it belongs
-#: merged in the corpus.
+#: merged in the corpus. Two claims with one verb and one element set do not
+#: belong here either: they share a fingerprint, so a Case Sitting gives them
+#: one mark. Give one of them another element, or merge them.
 UNSEPARATED: dict[str, str] = {
     "21-partner-export-api | repudiation | process:admin-console, store:partner-registry": (
         "A scope change that the audit log never records and an approval whose audit rows a partner manager deletes are `unattributable` and `delete`. Logging scope changes answers the first; an audit log the admin console cannot change answers the second. The verb separates them."
@@ -115,6 +117,9 @@ UNSEPARATED: dict[str, str] = {
     ),
     "13-dispatch-control-plane | information-disclosure | process:dispatch-api, process:dispatch-console": (
         "Reading the live status stream from the corporate network and reading a response through an engineer's own browser session are `intercept` and `ride-session`. Transport protection answers the first and origin policy answers the second, so TLS alone leaves the second open. The verb separates them."
+    ),
+    "22-multihomed-firewall | tampering | process:app-server, process:firewall, process:web-server": (
+        "Fictitious orders from a web server that an attacker controls, and a delivery address changed on its way from the web server to the app server, are `forge` and `alter-in-transit`. A limit on what the web server's calls may do answers the first, and integrity protection on the path answers the second. The verb separates them."
     ),
 }
 
@@ -304,11 +309,13 @@ class TestTheFourReadersOfOnePlace:
         """The gap between subset and equality, counted rather than argued.
 
         Both readers are right and they still disagree, which is why this is a
-        recorded number and not a failure. Case 08 supplies both pairs today:
-        one claim names a flow and a store, the other names only the store, and
-        the matcher folds the narrower into the wider while the ledger keys them
-        apart. Moving this number means the two relations moved apart, and
-        whoever moved them has to say by how much.
+        recorded number and not a failure. The pairs are the merges that
+        ``evals.harness.verbs.UNSEPARATED`` records. In each pair, one claim
+        names a subset of the elements of the other, so the matcher folds the
+        narrower claim into the wider one while the ledger keys them apart.
+        Moving this number
+        means the two relations moved apart, and whoever moved them has to say
+        by how much.
         """
         wider = 0
         for case in corpus:
@@ -370,7 +377,11 @@ def _fingerprint_collisions(corpus):
     )
     claims = [("synthetic", SIBLING_FLOWS, synthetic)]
     claims += [
-        (case.id, ModelIndex.of(case.model).flow_endpoints, case.stride_claims())
+        (
+            case.id,
+            CaseFlows.of_graph(ModelIndex.of(case.model).flow_endpoints),
+            case.stride_claims(),
+        )
         for case in corpus
     ]
     return [
