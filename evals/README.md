@@ -218,8 +218,8 @@ somewhere else.
 
 `bench/load.py` runs concurrent STRIDE analyses in one process, offline, with
 model output of real size replayed from the corpus and a tracked Baseline. It
-prints the peak memory, the CPU time, the wall time, and the finding count and
-the report size of each job. `docs/First-Run.md` gives its figures for the
+prints the memory after build, the peak memory, the CPU time, the wall time,
+and the finding count and the report size of each job. `docs/First-Run.md` gives its figures for the
 container memory limit.
 
 ```sh

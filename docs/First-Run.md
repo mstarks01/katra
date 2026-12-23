@@ -624,15 +624,17 @@ only. It runs no diagram, so no Node process. It also runs no pages of the web
 app, no SQL store and no retries. On 2026-12-23, on a host with 8 CPUs, the
 command gave these figures:
 
-| Jobs | Memory before the first job | Peak memory | CPU time | Each report |
+| Jobs | Memory after build | Peak memory | CPU time | Each report |
 |---|---|---|---|---|
 | 1 | 270 MiB | 271 MiB | 0.10 s | 15 findings, 82 KiB |
 | 3 | 271 MiB | 276 MiB | 0.25 s | 14 to 15 findings, 72 to 82 KiB |
 
-So each job added 1 to 2 MiB and about 0.1 s of CPU time. The figures are
-for the process of the command. That process also loads the test stand-ins,
-so its memory is not the memory of the app process in the container. These
-figures are a measurement on one host, not a limit that the app keeps.
+The memory after build is the memory of the process after the imports and
+the build of the graph, before the first job. So each job added 1 to 2 MiB
+and about 0.1 s of CPU time. The figures are for the process of the command.
+That process also loads the test stand-ins, so its memory is not the memory
+of the app process in the container. These figures are a measurement on one
+host, not a limit that the app keeps.
 
 Back the key file up. [The secret key](Configuration.md#the-secret-key) gives
 its rules. Give each other start setting with `-e` or `--env-file`, for
