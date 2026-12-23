@@ -2484,9 +2484,9 @@ class _OneReader:
     within: str | tuple[str, ...]
 
 
-def _compares_a_cap_with_zero(node: ast.AST) -> bool:
+def _compares_an_accepted_amount_with_zero(node: ast.AST) -> bool:
     """A comparison of a cap or an accepted amount with ``0``: the rule that
-    refuses a cap of $0."""
+    refuses an acceptance of $0."""
     if not (isinstance(node, ast.Compare) and len(node.comparators) == 1):
         return False
     pair = (node.left, node.comparators[0])
@@ -3103,9 +3103,9 @@ def _asks_of_one_param(node: ast.AST) -> bool:
 
 #: Each rule a docstring calls "the one reader" of, by the rule's name.
 ONE_READERS: dict[str, _OneReader] = {
-    "the refusal of a cap of $0": _OneReader(
-        _compares_a_cap_with_zero,
-        ("evals/harness/consent.py", "_cap"),
+    "the refusal of an acceptance of $0": _OneReader(
+        _compares_an_accepted_amount_with_zero,
+        ("evals/harness/consent.py", "_above_zero"),
         {},
         "evals/",
     ),

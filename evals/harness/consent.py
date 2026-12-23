@@ -8,7 +8,9 @@ Every amount carries one of five labels, always.
 
 ``recorded``
     A merged Baseline with this exact configuration recorded this actual. It is
-    a real number rather than a guess.
+    a real number rather than a guess. A sweep whose ``unpriced`` list names a
+    model records no actual here, because its ``actual_usd`` leaves out each
+    call on that model.
 ``estimated``
     Price-map arithmetic over another Baseline's token counts, repriced with
     this run's models. It is a best guess.
@@ -53,9 +55,10 @@ passes the accepted amount, a terminal re-prompts with the new number, and the
 run continues on a fresh typed acceptance. Under ``--accept-cost`` no hand is
 present, so the run stops. The dearest step so far is the bound for the next
 step, because no step's cost is known before it runs. The first step has no
-bound, so the gate refuses a cap of $0: no first step can stay inside it. A cap
-above $0 lets the first step run. This is not a ceiling by the back door: the
-number is the contributor's own, and the stop only holds them to it.
+bound, so the gate refuses an acceptance of $0 on each label: no first step
+can stay inside it. An amount above $0 lets the first step run. This is not a
+ceiling by the back door: the number is the contributor's own, and the stop
+only holds them to it.
 """
 
 from __future__ import annotations
@@ -460,14 +463,19 @@ def _same_rates(one: UnitPrices, other: UnitPrices) -> bool:
 
 
 def _recorded_actual(manifest: dict[str, Any]) -> float | None:
-    """A Baseline's mean recorded actual across its sweeps."""
+    """A Baseline's mean recorded actual across its sweeps.
+
+    A sweep whose ``unpriced`` list names a model gives no actual, because
+    ``actual_usd`` prices only the calls on priced models.
+    """
     # A committed manifest is a contributor's file, so its number gets the same
     # question the flag gets: a non-finite or negative `actual_usd` renders as
     # an acceptable offer and prices the whole estimate off it.
     actuals = [
         value
         for sweep in manifest.get("sweeps", [])
-        if (value := baseline.recorded_usd(sweep.get("cost", {}))) is not None
+        if (value := baseline.recorded_usd(cost := sweep.get("cost", {}))) is not None
+        and not cost.get("unpriced")
     ]
     return mean(actuals)
 
@@ -829,7 +837,7 @@ def _accept_from_flag(estimate: Estimate, accept_cost: str) -> float | None:
             )
         print(f"accepted {UNKNOWN_COST}: no amount could be stated, and you said so")
         return None
-    accepted = dollars(accept_cost, f"--accept-cost {accept_cost!r}")
+    accepted = _above_zero(dollars(accept_cost, f"--accept-cost {accept_cost!r}"))
     if estimate.label in CAP_LABELS:
         return _cap(accepted)
     if estimate.amount_usd is None:
@@ -866,17 +874,24 @@ def dollars(text: str, source: str) -> float:
     return amount
 
 
-def _cap(accepted: float) -> float:
-    """Accept ``accepted`` as a cap on a run with no estimate, and say what it means.
+def _above_zero(accepted: float) -> float:
+    """``accepted``, or raise :class:`ConsentRefused` for an amount of $0.
 
-    Raises :class:`ConsentRefused` for a cap of $0, because :func:`hold` gives
-    the first step no bound.
+    The one reader of the refusal of an acceptance of $0, on each label.
+    :func:`hold` gives the first step no bound, so no first step can stay
+    inside $0.
     """
     if accepted == 0:
         raise ConsentRefused(
-            "a cap of $0.00 cannot hold the first step, because no charge is"
-            " known before it; nothing was spent. State a cap above $0"
+            "an acceptance of $0.00 cannot hold the first step, because no"
+            " charge is known before it; nothing was spent. State an amount"
+            " above $0"
         )
+    return accepted
+
+
+def _cap(accepted: float) -> float:
+    """Accept ``accepted`` as a cap on a run with no estimate, and say what it means."""
     print(
         f"accepted ${accepted:.2f} as a cap. No estimate exists before the"
         " calls. The run stops before a step when the spend so far plus the"
@@ -895,7 +910,7 @@ def _accept_by_typing(estimate: Estimate, ask: Callable[[str], str]) -> float | 
         ).strip()
         if typed == UNKNOWN_COST:
             return None
-        return _cap(dollars(typed.lstrip("$"), repr(typed)))
+        return _cap(_above_zero(dollars(typed.lstrip("$"), repr(typed))))
     prompt = (
         f"\ntype {estimate.offer!r} to accept, or anything else to stop: "
         if estimate.amount_usd is None
@@ -908,7 +923,9 @@ def _accept_by_typing(estimate: Estimate, ask: Callable[[str], str]) -> float | 
             f"{typed!r} is not {estimate.offer!r}; nothing was spent."
             " Accepting a cost means typing it, so a habit cannot do it for you"
         )
-    return estimate.amount_usd
+    if estimate.amount_usd is None:
+        return None
+    return _above_zero(estimate.amount_usd)
 
 
 def hold(
@@ -927,7 +944,8 @@ def hold(
     sweep, or one call of a replay. The bound for the next step is the
     dearest step so far, through :func:`spent`, because no step's cost is
     known before it runs. Before the first step the bound is zero, so the
-    first step runs on any accepted amount; :func:`gate` refuses a cap of $0.
+    first step runs on any accepted amount; :func:`gate` refuses an acceptance
+    of $0.
 
     Returns the amount now in force — the same one, or a freshly accepted
     larger one. Raises :class:`ConsentRefused` to stop the run, which the caller

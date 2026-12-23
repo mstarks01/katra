@@ -2537,8 +2537,8 @@ def _run_arguments(parser: argparse.ArgumentParser) -> None:
         metavar="USD|unknown",
         help="accept this many dollars without a prompt, for scripts. The run"
         " refuses when the estimate is higher. Pass 'unknown' to accept a cost"
-        " nobody can state. Where no estimate exists, the amount is a cap, and"
-        " a cap of $0 refuses, because the first step has no bound. Omit it"
+        " nobody can state. Where no estimate exists, the amount is a cap. An"
+        " amount of $0 refuses, because the first step has no bound. Omit it"
         " and the terminal asks you to type the amount back — an enter never"
         " proceeds.",
     )

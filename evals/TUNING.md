@@ -65,7 +65,7 @@ number is:
 
 | Label | What it means |
 | --- | --- |
-| `recorded` | A merged Baseline ran this exact configuration and cost this. A real number. |
+| `recorded` | A merged Baseline ran this exact configuration and cost this. A real number. A sweep with a model in its `unpriced` list gives no such number, because its recorded actual leaves out each call on that model. |
 | `estimated` | Another Baseline's token counts, repriced for your models. A best guess. |
 | `unpriced` | No number exists — a tier's model is absent from the price map, its vendor is a gateway with no one rate per model, no merged Baseline exists to calibrate from, or no Baseline holds a count for each node that your run sends to a model. Never a zero. |
 | `charged` | No number exists before the calls, as for `unpriced`, but each route with no price reports the whole charge of each call after it. A number you accept caps the run. |
@@ -99,11 +99,11 @@ with.
 never inside one — it adds the spend so far to the dearest batch so far, and
 compares the sum to your accepted amount. The dearest batch so far is the bound
 for the next one, because no batch's cost is known before it runs. The first
-batch has no bound, so a cap of $0 refuses before any call. The spend is the
-priced token usage, and on a route with no price it is the charge that each
-call reported, once for each attempt. A call on such a route that reports no
-charge stops the sweep, and so does a call on a priced route that reports no
-token usage. When the sum
+batch has no bound, so an accepted amount of $0 refuses before any call. The
+spend is the priced token usage, and on a route with no price it is the charge
+that each call reported, once for each attempt. A call on such a route that
+reports no charge stops the sweep, and so does a call on a priced route that
+reports no token usage. When the sum
 passes the amount, a terminal shows the new number and asks you to accept it
 again; under `--accept-cost` nobody is there to ask, so the sweep stops. A stopped sweep keeps every report it
 already paid for, and its artifact records the cases it never ran, so it
