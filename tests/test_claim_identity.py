@@ -66,7 +66,9 @@ MATCHER_WIDER_THAN_FINGERPRINT = 8
 #: a lane and an element set, so the thing that separates them is the attacker
 #: action — which is exactly what #201's ``mechanism`` would hold. A collision
 #: between claims that are *not* distinct does not belong here; it belongs
-#: merged in the corpus.
+#: merged in the corpus. An entry with one verb on both sides is a pair that the
+#: verb vocabulary does not separate, and ``evals.harness.verbs.UNSEPARATED``
+#: records it too.
 UNSEPARATED: dict[str, str] = {
     "21-partner-export-api | repudiation | process:admin-console, store:partner-registry": (
         "A scope change that the audit log never records and an approval whose audit rows a partner manager deletes are `unattributable` and `delete`. Logging scope changes answers the first; an audit log the admin console cannot change answers the second. The verb separates them."
@@ -120,7 +122,7 @@ UNSEPARATED: dict[str, str] = {
         "Two spoofing claims on one path. In one the caller poses as a client application, and in the other as a customer. The verb vocabulary names no difference between whose identity is false."
     ),
     "22-multihomed-firewall | tampering | process:app-server, process:firewall, process:web-server": (
-        "Fictitious orders from a web server that an attacker controls, and a delivery address changed on its way from the web server to the app server, are `forge` and `alter-in-transit`. Order checks on the app server answer the first, and integrity protection on the path answers the second. The verb separates them."
+        "Fictitious orders from a web server that an attacker controls, and a delivery address changed on its way from the web server to the app server, are `forge` and `alter-in-transit`. A limit on what the web server's calls may do answers the first, and integrity protection on the path answers the second. The verb separates them."
     ),
 }
 
