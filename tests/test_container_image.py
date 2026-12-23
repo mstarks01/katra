@@ -1144,7 +1144,7 @@ def test_the_compose_file_holds_the_fixed_lines():
     assert lines == list(COMPOSE)
 
 
-def _docker_runs(text: str) -> list[str]:
+def docker_runs(text: str) -> list[str]:
     """Each ``docker run`` command of ``text``, with each line that ends in
     ``\\`` joined to the next line and each run of white space as one space."""
     joined = re.sub(r"\\\n", " ", text)
@@ -1157,7 +1157,7 @@ def _docker_runs(text: str) -> list[str]:
 def test_each_docker_run_command_has_the_run_settings_of_the_compose_file(path):
     """The image job runs the image with the settings of ``compose.yaml``, and
     the guide gives them to each ``docker run`` command."""
-    commands = _docker_runs(_text(REPO_ROOT / path))
+    commands = docker_runs(_text(REPO_ROOT / path))
     missing = {
         command: [flag for flag in RUN_SETTINGS if f" {flag} " not in command]
         for command in commands
