@@ -185,7 +185,6 @@ from katra.claims import (
     ScopeRefusal,
     SharedElementName,
     UnreconciledRuling,
-    quote_check_ran,
 )
 from katra.coverage import lane_scope
 from katra.critic import CriticNotReconciled
@@ -297,6 +296,7 @@ from katra.graph_state import (
     Retrieved,
     SessionState,
     StateKey,
+    parked_quotes_checked,
     seeded_source_texts,
 )
 from katra.identity import IDENTITY_VERSION, build_identity
@@ -1938,23 +1938,6 @@ def _parked_round(
         quotes_checked=parked_quotes_checked(state, nodes),
         ruled_in=nodes.parked(PARKED_RULED_IN).of(state) or {},
     )
-
-
-def parked_quotes_checked(
-    state: SessionState | Mapping[str, Any], nodes: FrameworkNodes
-) -> bool:
-    """Whether this framework's fan-in ran the quote check, from parked state.
-
-    The one reader of the parked key, for a live session and for a failure
-    dump. ``merge`` writes the key beside the drafts, so its shapes are:
-
-    * ``True`` or ``False``: the fan-in's own value.
-    * Absent: no fan-in ran (a framework its precondition refused), or a
-      failure dump holds drafts and no key. No value says that a check ran,
-      so it reads as unchecked, as :func:`~katra.claims.quote_check_ran`
-      reads ``None``.
-    """
-    return quote_check_ran(nodes.parked(PARKED_QUOTES_CHECKED).of(state))
 
 
 def _drafts_of(drafts: list | None, package: FrameworkPackage) -> list[Claim]:

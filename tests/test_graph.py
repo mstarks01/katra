@@ -1246,14 +1246,35 @@ def _raw_states(source: str) -> list[str]:
     ]
 
 
-def test_no_node_writes_session_state_directly():
+@pytest.mark.parametrize("module", ["graph", "graph_state"])
+def test_no_node_writes_session_state_directly(module: str):
     """Each function node and each callback of ``katra.graph`` writes the
-    session state through ``SessionState``. ADK hands each one a context whose
-    ``state`` takes any key, so a raw state skips the check of the key and of
-    the type of its value."""
-    for name in ("graph.py", "graph_state.py"):
-        source = (REPO_ROOT / "src" / "katra" / name).read_text(encoding="utf-8")
-        assert _raw_states(source) == [], name
+    session state through the ``SessionState`` of ``katra.graph_state``, and
+    no other code of the two modules takes a raw state. ADK hands each node a
+    context whose ``state`` takes any key, so a raw state skips the check of
+    the key and of the type of its value."""
+    source = (REPO_ROOT / "src" / "katra" / f"{module}.py").read_text(encoding="utf-8")
+
+    assert _raw_states(source) == []
+
+
+def test_the_graph_declares_no_state_key_and_no_role():
+    """``katra.graph_state`` declares each of them, and the tests of the key
+    families and of the roles read that module alone."""
+    path = REPO_ROOT / "src" / "katra" / "graph.py"
+    assigned = [
+        node.id
+        for statement in ast.parse(path.read_text(encoding="utf-8")).body
+        if isinstance(statement, ast.Assign | ast.AnnAssign)
+        for node in ast.walk(statement)
+        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store)
+    ]
+
+    assert [
+        name
+        for name in assigned
+        if name.startswith(("STATE_", "PARKED_")) or name.endswith("_ROLE")
+    ] == []
 
 
 @pytest.mark.parametrize(
@@ -1784,7 +1805,7 @@ def test_the_block_says_whether_the_quote_check_ran(sources, checked, unverified
 )
 def test_the_parked_quote_check_reads_every_shape(parked, expected):
     state = {NODES.key(artifact): value for artifact, value in parked.items()}
-    assert graph.parked_quotes_checked(state, NODES) is expected
+    assert graph_state.parked_quotes_checked(state, NODES) is expected
 
 
 def test_merge_joins_drafts_in_canonical_order():

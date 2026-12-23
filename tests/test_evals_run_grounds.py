@@ -33,14 +33,8 @@ from katra.critic import CriticOutputError
 from katra.deployment import Deployment
 from katra.fan_in import DraftJoinError
 from katra.frameworks.stride.record import STRIDE_CATEGORIES
-from katra.graph import (
-    ENTRY_PREPARE,
-    tier_node_by_graph_node,
-)
-from katra.graph_state import (
-    STATE_INPUT_TEXT,
-    Lane,
-)
+from katra.graph import ENTRY_PREPARE, tier_node_by_graph_node
+from katra.graph_state import STATE_INPUT_TEXT, Lane
 from katra.retry import RefusedCompletionError
 from katra.sampling import load_sampling
 from tests.factories import DEFAULT_FRAMEWORKS, EVAL_MODEL, TEST_TIER_ENV, ScriptedLlm

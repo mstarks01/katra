@@ -36,7 +36,7 @@ from katra.frameworks.stride.record import (
     ArchivedThreatProposals,
     DraftThreat,
 )
-from katra.graph_state import FrameworkNodes
+from katra.graph_state import CRITIC_ROLE, FrameworkNodes
 from katra.markdown_loader import MarkdownLoader
 from katra.model_tiers import ChargeMode, TierSelection
 from katra.offline import LiveInferenceRefused
@@ -159,7 +159,7 @@ def test_each_target_batch_request_of_a_split_lane_is_rebuilt_byte_for_byte(
         claim_id: sample_ruling(claim_id).model_dump(mode="json")
         for claim_id in ("S-01", "S-02")
     }
-    on_ruling_by_id(pipeline, batched.NODES.node(batched.graph.CRITIC_ROLE), rulings)
+    on_ruling_by_id(pipeline, batched.NODES.node(CRITIC_ROLE), rulings)
     run = asyncio.run(
         GraphExecutor(pipeline, app_name="stride-test").run(
             job().sources, user_id="test-user"

@@ -32,10 +32,7 @@ from katra.brand import BRAND_NAME_VAR, LOGO_ROW
 from katra.claims import UNKNOWN_KEY_FIELDS, DropCause, Ruling
 from katra.config_files import RETIRED_PREFIX, SECRET_FILE_SUFFIX
 from katra.framework_config import CARRIED_VAR
-from katra.graph_state import (
-    PARKED_QUOTES_CHECKED,
-    STATE_SOURCE_TEXTS,
-)
+from katra.graph_state import PARKED_QUOTES_CHECKED, STATE_SOURCE_TEXTS
 from katra.objects import GCS_KEY_FILE_VAR, OBJECT_CREDENTIALS_VAR, S3_KEY_FILES
 from katra.offline import OFFLINE_ENV
 from katra.secret_key import GENERATED_KEY_NAME
@@ -3506,7 +3503,7 @@ ONE_READERS: dict[str, _OneReader] = {
     ),
     "how the parked quotes_checked key reads, absence included": _OneReader(
         _gets_parked_quotes_checked,
-        ("src/katra/graph.py", "parked_quotes_checked"),
+        ("src/katra/graph_state.py", "parked_quotes_checked"),
         {},
         "",
     ),

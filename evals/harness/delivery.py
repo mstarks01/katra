@@ -119,11 +119,7 @@ from katra.assertions import (
 from katra.candidates import CandidateSet, leads
 from katra.evidence import catalog_refs
 from katra.graph import unfence
-from katra.graph_state import (
-    STATE_EVIDENCE_CATALOG,
-    STATE_SYSTEM_MODEL,
-    LaneArtifact,
-)
+from katra.graph_state import STATE_EVIDENCE_CATALOG, STATE_SYSTEM_MODEL, LaneArtifact
 from katra.report import Report
 from katra.system_model import (
     CONTROL_FIELDS,

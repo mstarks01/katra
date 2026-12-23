@@ -58,10 +58,7 @@ from evals.harness.reference import MUST_FIND, GoldenCase, ReferenceClaim
 from katra.candidates import CandidateSet, generate_candidates
 from katra.claims import FrameworkName
 from katra.frameworks import package_for
-from katra.graph import (
-    LaneInputs,
-    framework_lane_inputs,
-)
+from katra.graph import LaneInputs, framework_lane_inputs
 from katra.graph_state import FrameworkNodes
 from katra.markdown_loader import MarkdownLoader
 from katra.report import Report

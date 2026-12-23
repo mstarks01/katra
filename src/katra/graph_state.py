@@ -3,8 +3,8 @@
 A node of :mod:`katra.graph` reads and writes the ADK session state through
 :class:`SessionState`. This module declares each key, the type of its value and
 its family, and it names the lanes and the nodes of each framework
-(:class:`Lane`, :class:`FrameworkNodes`), because each per-framework key carries
-such a name. It imports nothing from :mod:`katra.graph`.
+(:class:`Lane`, :class:`FrameworkNodes`), because the same two classes derive
+each per-lane and per-framework key. It imports nothing from :mod:`katra.graph`.
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Any, Generic, Literal, TypedDict, TypeVar, cast, get_args
 
-from katra.claims import FrameworkName
+from katra.claims import FrameworkName, quote_check_ran
 from katra.frameworks import (
     FrameworkPackage,
     FrameworkSchemas,
@@ -725,3 +725,20 @@ def seeded_source_texts(source_texts: Mapping[str, str] | None) -> dict[str, str
             " writes for every job"
         )
     return dict(source_texts)
+
+
+def parked_quotes_checked(
+    state: SessionState | Mapping[str, Any], nodes: FrameworkNodes
+) -> bool:
+    """Whether this framework's fan-in ran the quote check, from parked state.
+
+    The one reader of the parked key, for a live session and for a failure
+    dump. ``merge`` writes the key beside the drafts, so its shapes are:
+
+    * ``True`` or ``False``: the fan-in's own value.
+    * Absent: no fan-in ran (a framework its precondition refused), or a
+      failure dump holds drafts and no key. No value says that a check ran,
+      so it reads as unchecked, as :func:`~katra.claims.quote_check_ran`
+      reads ``None``.
+    """
+    return quote_check_ran(nodes.parked(PARKED_QUOTES_CHECKED).of(state))

@@ -6,10 +6,7 @@ from pathlib import Path
 from evals.harness.reference import load_case
 from evals.harness.replay import signed_reference
 from katra.evidence import evidence_catalog, render_catalog
-from katra.graph import (
-    after_gate,
-    framework_lane_inputs,
-)
+from katra.graph import after_gate, framework_lane_inputs
 from katra.graph_state import FrameworkNodes
 from tests.test_prompt_lints import PACKAGE_LOADERS
 
