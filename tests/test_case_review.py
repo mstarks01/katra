@@ -64,9 +64,9 @@ UNREVIEWED: dict[str, str] = {
         " source, the model or either reference set"
     ),
     "22-multihomed-firewall": (
-        "the maintainer's own round-3 rulings from the first sitting changed"
-        " claims/stride.json, so the STRIDE claims the reader marked are not the"
-        " claims the file holds now; no reader has read the changed set"
+        "no reader has read the 16 STRIDE claims that claims/stride.json holds;"
+        " the maintainer's own rulings from the first sitting (#2890) set them,"
+        " and that sitting read an earlier set"
     ),
 }
 
