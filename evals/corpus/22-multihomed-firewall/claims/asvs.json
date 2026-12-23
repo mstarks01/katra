@@ -1,0 +1,88 @@
+[
+  {
+    "chapter": "authorization",
+    "requirement": "V8.2.1",
+    "affected_element_ids": [
+      "process:app-server",
+      "flow:process:router>process:firewall>forward-traffic",
+      "flow:process:firewall>process:app-server>order-api-calls"
+    ],
+    "claim": "Nothing states that the order API lets a caller use only the functions it has a right to, and the firewall sends it every call from any address on the internet.",
+    "tier": "must-find",
+    "disposition": "needs-more-prose",
+    "notes": "Internet to LAN, through the firewall. Nobody wrote down whether the order API asks callers to sign in, so a fuller description can answer it."
+  },
+  {
+    "chapter": "secure-coding-and-architecture",
+    "requirement": "V15.2.3",
+    "affected_element_ids": [
+      "process:firewall",
+      "flow:process:router>process:firewall>forward-traffic",
+      "flow:process:firewall>process:app-server>order-api-calls"
+    ],
+    "claim": "The port 8443 forward opens every function of the order API to the internet, where the phone app needs only some of them.",
+    "tier": "must-find",
+    "disposition": "gap-from-prose",
+    "notes": "Stated outright: the rule lets through every call that the order API takes, not only the calls that the phone app needs."
+  },
+  {
+    "chapter": "configuration",
+    "requirement": "V13.2.1",
+    "affected_element_ids": [
+      "flow:process:web-server>process:firewall>order-api-calls",
+      "flow:process:firewall>process:app-server>order-api-calls"
+    ],
+    "claim": "Nothing states that the web server proves who it is when it calls the order API from the DMZ.",
+    "tier": "expected",
+    "disposition": "needs-more-prose",
+    "notes": "DMZ to LAN, through the firewall. The source says nothing about how the app server knows a call comes from the web server."
+  },
+  {
+    "chapter": "secure-communication",
+    "requirement": "V12.2.1",
+    "affected_element_ids": [
+      "flow:process:router>process:firewall>forward-traffic",
+      "flow:process:firewall>process:web-server>web-requests"
+    ],
+    "claim": "Nothing states that customers reach the web server over TLS; the source names only port 443.",
+    "tier": "expected",
+    "disposition": "needs-more-prose",
+    "notes": "Internet to DMZ, through the firewall. A port is not a protocol, and nobody wrote down whether any connection is encrypted."
+  },
+  {
+    "chapter": "secure-communication",
+    "requirement": "V12.3.1",
+    "affected_element_ids": [
+      "flow:process:web-server>process:firewall>order-api-calls",
+      "flow:process:firewall>process:app-server>order-api-calls",
+      "flow:process:app-server>store:order-database>orders-and-customers"
+    ],
+    "claim": "Nothing states that the order API calls and the app server's connection to the order database are encrypted.",
+    "tier": "expected",
+    "disposition": "needs-more-prose",
+    "notes": "Stated as not recorded: nobody wrote down whether the traffic on any of these connections is encrypted."
+  },
+  {
+    "chapter": "security-logging-and-error-handling",
+    "requirement": "V16.2.1",
+    "affected_element_ids": [
+      "process:app-server",
+      "process:firewall"
+    ],
+    "claim": "The order log holds the time of each order and nothing about where the call came from, and the firewall logs nothing it forwards.",
+    "tier": "expected",
+    "disposition": "gap-from-prose",
+    "notes": "Stated outright, for both the app server and the firewall."
+  },
+  {
+    "chapter": "data-protection",
+    "requirement": "V14.1.1",
+    "affected_element_ids": [
+      "store:order-database"
+    ],
+    "claim": "Nothing states a protection level for the customers' names, postal addresses and phone numbers in the order database.",
+    "tier": "expected",
+    "disposition": "needs-more-prose",
+    "notes": "The source names the data and says nothing about how it is classified."
+  }
+]

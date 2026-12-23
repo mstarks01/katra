@@ -1,0 +1,19 @@
+flowchart LR
+    subgraph internet["Trust zone: internet"]
+        cloud["Internet (customers)"]
+        router("router")
+    end
+    firewall("firewall (eth0: internet, eth2: DMZ, eth1: LAN)")
+    subgraph dmz["Trust zone: DMZ"]
+        web("web server")
+    end
+    subgraph lan["Trust zone: LAN"]
+        app("app server (order API)")
+        db[("order database")]
+    end
+    cloud -->|"inbound traffic"| router
+    router -->|"forward traffic (into eth0, from the internet)"| firewall
+    firewall -->|"web requests (port 443, out of eth2 to the DMZ)"| web
+    web -->|"order API calls (port 8443, into eth2 from the DMZ)"| firewall
+    firewall -->|"order API calls (port 8443, out of eth1 to the LAN)"| app
+    app -->|"orders and customers"| db

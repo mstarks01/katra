@@ -63,6 +63,10 @@ UNREVIEWED: dict[str, str] = {
         "written for #744 by an agent as a fresh holdout; no reader has read the"
         " source, the model or either reference set"
     ),
+    "22-multihomed-firewall": (
+        "written for #2638 by an agent; no reader has read the two sources, the"
+        " model or either reference set"
+    ),
 }
 
 
