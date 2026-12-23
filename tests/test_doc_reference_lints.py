@@ -531,69 +531,84 @@ def test_each_test_the_regression_matrix_names_exists():
 
 
 def _table(name: str) -> list[list[str]]:
-    """The cells of each row of the one table in the file ``name``, less its header."""
+    """The cells of each row of the one table in the file ``name``, less its header.
+    Each line that holds a ``|`` is a line of the table."""
     text = (REPO_ROOT / name).read_text("utf-8")
-    lines = [line for line in text.splitlines() if line.startswith("|")]
+    lines = [line.strip() for line in text.splitlines() if "|" in line]
+    assert not lines or re.fullmatch(r"\|[-|]+\|", "".join(lines[1:2])), (
+        f"{name}: the table does not start with its header"
+    )
     return [
         [cell.strip() for cell in re.split(r"(?<!\\)\|", line)[1:-1]]
         for line in lines[2:]
     ]
 
 
+def _place(name: str) -> str:
+    """``name`` as a path with no ``src/`` and no ``.py``, so that a file and its
+    dotted name are one place."""
+    file = name.partition("::")[0].removeprefix("src/").removesuffix(".py")
+    return file.replace(".", "/").rstrip("/")
+
+
 def _places(cell: str) -> list[str]:
-    """Each name in backticks in ``cell`` as a path with no ``src/`` and no ``.py``,
-    so that a file and its dotted name are one place."""
-    names = [name.partition("::")[0] for name in re.findall(r"`([^`]+)`", cell)]
-    return [
-        name.removeprefix("src/").removesuffix(".py").replace(".", "/").rstrip("/")
-        for name in names
-    ]
+    """The :func:`_place` of each name in backticks in ``cell``."""
+    return [_place(name) for name in re.findall(r"`([^`]+)`", cell)]
+
+
+def _holds(entry: str, place: str) -> bool:
+    """Whether ``place`` is ``entry`` or is under it."""
+    return f"{place}/".startswith(f"{entry}/")
 
 
 def _area_of(seam: str, areas: dict[str, str]) -> str | None:
-    """The area of the first name in ``seam`` that an entry of ``areas`` holds, by
-    the longest such entry. ``None`` where no entry holds a name, or where a
-    ``katra`` module with no entry comes first."""
-    for place in _places(seam):
-        holders = [entry for entry in areas if f"{place}/".startswith(f"{entry}/")]
-        if holders:
-            return areas[max(holders, key=len)]
-        if place.startswith("katra/"):
-            return None
-    return None
+    """The area of the first name in ``seam``, by the longest entry of ``areas``
+    that holds it, or ``None`` where no entry does."""
+    holders = [
+        entry for place in _places(seam)[:1] for entry in areas if _holds(entry, place)
+    ]
+    return areas[max(holders, key=len)] if holders else None
+
+
+def _index_faults(index: list[list[str]], entries: list[tuple[str, str]]) -> list[str]:
+    """Each fault in the rows of the index and in its ``(place, area)`` entries."""
+    stray = [row for row in index if len(row) != 3]
+    places = [place for place, _ in entries]
+    held = [_place(name) for name in TREE]
+    twice = sorted({place for place in places if places.count(place) > 1})
+    gone = [place for place in places if not any(_holds(place, path) for path in held)]
+    unmatched = sorted({area for _, area in entries} ^ set(_area_files()))
+    return [
+        *(f"{MATRIX}: move this row to its area file: {row}" for row in stray),
+        *(f"{MATRIX} names the entry {place} two times" for place in twice),
+        *(f"{MATRIX} names {place}, which is not in the tree" for place in gone),
+        *(f"{area} is not in both {MATRIX} and the folder" for area in unmatched),
+    ]
 
 
 def _matrix_faults() -> list[str]:
     """Each fault in the place of a row of the regression matrix."""
     index = _table(MATRIX)
-    faults = [
-        f"{MATRIX} holds a row, so move it to its area file: {row[0]}"
-        for row in index
-        if len(row) != 3
-    ]
     entries = [
-        (place, name.strip("`"))
-        for name, _, cell in (row for row in index if len(row) == 3)
-        for place in _places(cell)
+        (place, row[0].strip("`"))
+        for row in index
+        if len(row) == 3
+        for place in _places(row[2])
     ]
-    areas = dict(entries)
-    if len(areas) != len(entries):
-        faults.append(f"{MATRIX} names an entry two times")
-    files = _area_files()
-    indexed = sorted(set(areas.values()))
-    if not files or files != indexed:
-        faults.append(f"{MATRIX} names {indexed}, and the folder holds {files}")
-    for name in files:
+    faults = _index_faults(index, entries)
+    if not _area_files():
+        faults.append(f"{MATRIX_AREAS} holds no area file")
+    for name in _area_files():
         for row in _table(name):
             if len(row) != 6:
-                faults.append(f"{name}: a row has six cells: {row[0]}")
+                faults.append(f"{name}: a row has six cells: {row}")
                 continue
-            area = _area_of(row[3], areas)
+            area = _area_of(row[3], dict(entries))
             if area is None:
                 faults.append(
-                    f"{name}: no entry holds the seam {row[3]}. Write the full name"
-                    f" of the module, or add the module to the table of {MATRIX}:"
-                    f" {row[0]}"
+                    f"{name}: no entry holds the first name of the seam {row[3]}."
+                    " Write the full name of the module, or add the module to the"
+                    f" table of {MATRIX}: {row[0]}"
                 )
             elif area != name:
                 faults.append(f"{name}: move this row to {area}: {row[0]}")
@@ -611,7 +626,7 @@ def test_each_regression_matrix_row_is_in_the_area_of_its_seam():
     ("index_row", "seam", "fault"),
     [
         ("", "`katra.graph.model_nodes`", None),
-        ("", "the reply of `litellm.completion`, `src/katra/graph.py`", None),
+        ("", "the lanes of `src/katra/graph.py`", None),
         ("", "`webapp/login.py` `_guard`", None),
         ("", "`webapp/static/dom.js` `h`", "move this row to {areas}/scripts.md"),
         (
@@ -619,17 +634,27 @@ def test_each_regression_matrix_row_is_in_the_area_of_its_seam():
             "`katra.added.Added.save`, read by `katra.graph`",
             "add the module to the table",
         ),
-        ("", "`SqlJobStore.save`", "add the module to the table"),
-        ("| F | P | C | `katra.graph` | E | T |\n", "`katra.graph`", "holds a row"),
-        ("| `{areas}/gone.md` | - | `evals/` |\n", "`katra.graph`", "gone.md"),
+        ("", "`SqlJobStore.save`, read by `katra.graph`", "Write the full name"),
+        ("", "`katra.graph` | E | T |\nF | P | C | `katra.graph`", "six cells"),
+        (
+            "| F | P | C | `katra.graph` | E | T |\n",
+            "`katra.graph`",
+            "move this row to its",
+        ),
+        (
+            "| `{areas}/gone.md` | - | `evals/` |\n",
+            "`katra.graph`",
+            "gone.md is not in both",
+        ),
         ("| `{areas}/one.md` | - | `katra.graph` |\n", "`katra.graph`", "two times"),
+        ("| `{areas}/one.md` | - | `frameworks/` |\n", "`katra.graph`", "not in the"),
     ],
 )
 def test_a_misplaced_regression_matrix_row_is_found(
     tmp_path, monkeypatch, index_row, seam, fault
 ):
-    """The lint names a row in the index, a row in the area of another module, and
-    a seam that no entry of the index holds."""
+    """The lint names a row in the index, a row in the area of another module, a
+    seam whose first name no entry holds, and an entry that the tree does not hold."""
     folder = tmp_path / MATRIX_AREAS
     folder.mkdir(parents=True)
     (tmp_path / MATRIX).write_text(
@@ -643,7 +668,8 @@ def test_a_misplaced_regression_matrix_row_is_found(
     (folder / "scripts.md").write_text(header)
     areas = {f"{MATRIX_AREAS}/{name}.md" for name in ("one", "scripts")}
     monkeypatch.setattr(f"{__name__}.REPO_ROOT", tmp_path)
-    monkeypatch.setattr(f"{__name__}.TREE", frozenset({MATRIX, *areas}))
+    held = {"src/katra/graph.py", "webapp/static/dom.js", "evals/README.md"}
+    monkeypatch.setattr(f"{__name__}.TREE", frozenset({*held, *areas}))
 
     faults = _matrix_faults()
 
@@ -662,3 +688,12 @@ def test_a_regression_matrix_with_no_area_file_is_found(tmp_path, monkeypatch):
     monkeypatch.setattr(f"{__name__}.TREE", frozenset({MATRIX}))
 
     assert len(_matrix_faults()) == 1
+
+
+def test_a_regression_matrix_table_with_no_header_is_found(tmp_path, monkeypatch):
+    """The two lines that the lint skips are the header, never two rows."""
+    (tmp_path / "area.md").write_text("| F | P | C | `katra.graph` | E | T |\n" * 3)
+    monkeypatch.setattr(f"{__name__}.REPO_ROOT", tmp_path)
+
+    with pytest.raises(AssertionError, match="does not start with its header"):
+        _table("area.md")

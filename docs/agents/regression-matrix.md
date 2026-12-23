@@ -17,17 +17,17 @@ runs only as an offline command.
 
 ## The place of a row
 
-- The Production seam cell of a row decides its area. Use the first name in the
-  cell that an entry of the table holds.
+- The first name in backticks in the Production seam cell of a row decides its
+  area. Start the cell with the module that your test holds, and write its full
+  name.
 - An entry holds its own name and each name under it. `katra.graph` holds
   `katra.graph.model_nodes`, and `webapp/` holds `webapp.login`. A file and its
   dotted name are the same name.
 - If two entries hold a name, the longer entry decides. So
   `webapp/static/dom.js` is in the area of `webapp/static/`.
-- Start the Production seam cell with the module that your test holds, and write
-  its full name.
-- If no entry holds the module, add the module to the table, in the area of the
-  modules that call it. The lint refuses the row until the table holds the module.
+- If no entry holds the module, add the module to the table, in the area whose
+  description covers it. The lint refuses the row until the table holds the
+  module.
 
 A lint holds each row to its area. It also holds each test and each dotted name
 to the tree. Nothing reads the Provenance column: it tells a reader where the
