@@ -1550,12 +1550,12 @@ class TestAnAcceptanceOfZero:
         assert gate(free, "0.01", ask=None) == pytest.approx(0.01)
 
 
-#: The sealed Baselines whose sweeps ran on a gateway route, which
-#: ``unpriced`` names, so ``actual_usd`` prices none of the calls.
-GATEWAY_BASELINES = (
-    "2198870-gpt-5.6-terra-6cd39a95",
-    "6bff717-gpt-5.6-terra-24dda4db",
-    "d3f1898-gpt-5.6-terra-29929443",
+#: Each merged Baseline with a sweep whose ``unpriced`` list names a model,
+#: as the estimate reads the merged Baselines.
+UNPRICED_BASELINES = sorted(
+    directory.name
+    for directory, manifest in consent._merged_baselines(REPO_ROOT)
+    if any(sweep["cost"]["unpriced"] for sweep in manifest["sweeps"])
 )
 
 
@@ -1576,8 +1576,11 @@ class TestAnUnpricedSweepRecordsNoCost:
 
         assert estimate.label != "recorded"
 
-    @pytest.mark.parametrize("name", GATEWAY_BASELINES)
-    def test_a_sealed_gateway_baseline_is_not_a_recorded_zero(self, name):
+    def test_the_tree_holds_a_sealed_unpriced_baseline(self):
+        assert UNPRICED_BASELINES
+
+    @pytest.mark.parametrize("name", UNPRICED_BASELINES)
+    def test_a_sealed_unpriced_baseline_is_not_a_recorded_zero(self, name):
         directory = REPO_ROOT / "evals" / "baselines" / name
         manifest = json.loads((directory / "baseline.json").read_text("utf-8"))
         sweep = load_artifact(directory / manifest["sweeps"][0]["artifact"])

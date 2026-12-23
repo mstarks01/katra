@@ -474,8 +474,8 @@ def _recorded_actual(manifest: dict[str, Any]) -> float | None:
     actuals = [
         value
         for sweep in manifest.get("sweeps", [])
-        if (value := baseline.recorded_usd(sweep.get("cost", {}))) is not None
-        and not sweep["cost"].get("unpriced")
+        if (value := baseline.recorded_usd(cost := sweep.get("cost", {}))) is not None
+        and not cost.get("unpriced")
     ]
     return mean(actuals)
 
