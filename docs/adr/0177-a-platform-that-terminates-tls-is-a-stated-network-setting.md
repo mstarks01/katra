@@ -19,9 +19,12 @@ each request to the container as HTTP/1 or gRPC with no TLS. The container
 must not implement TLS itself. The ingress container must listen on
 `0.0.0.0`, and must not listen on `127.0.0.1`.
 
-So no configuration of ADR 0141 runs on Cloud Run with an `https` origin. An
-`https` origin on `0.0.0.0` needs the app's own TLS, and Cloud Run sends no
-TLS. A loopback bind receives no request.
+So no configuration of ADR 0141 runs in one Cloud Run container with an
+`https` origin. An `https` origin on `0.0.0.0` needs the app's own TLS, and
+Cloud Run sends no TLS. A loopback bind receives no request from Cloud Run.
+A second container in the same instance, a proxy on `0.0.0.0`, can send
+requests to the app on a loopback bind, but the operator requires one
+container.
 
 Google does not document how it protects the last hop into the instance.
 The security overview of Cloud Run
@@ -47,8 +50,9 @@ values are a closed set:
 - `platform`. A platform in front of the app, such as Cloud Run, terminates
   TLS. The app serves plain `http` on its bind.
 
-Any other value stops the start. The check compares the value exactly, so
-`Platform` stops the start too.
+Any other value stops the start. The value reads as each other closed
+setting reads (`katra.store_settings.closed_setting`): the check strips white
+space and ignores the case.
 
 **Code decides each combination.** With `app`, the start check is the check of
 ADR 0141. With `platform`:
@@ -88,6 +92,10 @@ only where the platform is the only path to the port, as on Cloud Run.
 
 ## Considered options
 
+- **A second container in the same Cloud Run service, a proxy on `0.0.0.0`
+  that sends requests to the app on a loopback bind.** It works under ADR 0141
+  with no change, but it needs more than one container, and the operator
+  requires one container. The proxy also terminates no TLS of the client.
 - **A proxy process inside a custom image.** A proxy in the container
   terminates no TLS of the client, because Cloud Run sends plain `http`, so it
   adds a process and a hop and no protection. Rejected by the maintainer's

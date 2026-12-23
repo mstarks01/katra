@@ -2024,7 +2024,7 @@ source, and a save refuses it. A change takes effect at the next start.
 | `KATRA_PORT` | a whole number from 1 to 65535 | Optional. The default is `8000`. The app listens on this port. |
 | `KATRA_TLS_CERT_FILE` | the path of a PEM certificate file | Set it with `KATRA_TLS_KEY_FILE`. The certificate must name the host of the origin. The origin must be `https`. |
 | `KATRA_TLS_KEY_FILE` | the path of the PEM key file of the certificate | Set it with `KATRA_TLS_CERT_FILE`. The key must match the certificate and must have no password. The key file is a secret file: see [File permissions](#file-permissions). |
-| `KATRA_TLS_TERMINATION` | `app` or `platform` | Optional. The default is `app`. `platform` states that a platform in front of the app, such as Cloud Run, terminates TLS. It needs an `https` origin, and it refuses `KATRA_TLS_CERT_FILE` and `KATRA_TLS_KEY_FILE`. Any other value stops the start. |
+| `KATRA_TLS_TERMINATION` | `app` or `platform` | Optional. The default is `app`. `platform` states that a platform in front of the app, such as Cloud Run, terminates TLS. It needs an `https` origin, and it refuses `KATRA_TLS_CERT_FILE` and `KATRA_TLS_KEY_FILE`. The check strips white space and ignores the case. Any other value stops the start. |
 | `KATRA_TRUSTED_PROXIES` | addresses and networks, separated by commas, for example `10.0.0.0/8,192.0.2.7` | Optional. The default is an empty list. `0.0.0.0/0` and `::/0` stop the start. |
 
 The Public Origin is the address that people open. The bind and the port are
@@ -2036,7 +2036,8 @@ the scheme or the host.
 A value that the check refuses stops the start, and the log line names the
 setting. The start refuses an `https` origin on a bind that is not a loopback
 address unless the app serves TLS itself, so the hop from a proxy to the app
-is TLS too. An `https` origin on a loopback bind can run plain `http` behind a
+is TLS too. `KATRA_TLS_TERMINATION=platform` is the one exception: see
+**A platform that terminates TLS** below. An `https` origin on a loopback bind can run plain `http` behind a
 proxy on the same host. The start refuses an `http` origin with
 `KATRA_TLS_CERT_FILE` or `KATRA_TLS_KEY_FILE`, because the browser then opens
 `http` and the app serves only TLS. An `http` `localhost` origin on `0.0.0.0` is allowed,

@@ -409,9 +409,7 @@ class TestThePlatformTermination:
     ``platform``, the origin is ``https``, the app has no certificate file and
     no key file, and the app serves plain ``http`` on each bind (ADR 0177)."""
 
-    @pytest.mark.parametrize(
-        "value", ["Platform", "proxy", "none", "yes", "app,platform"]
-    )
+    @pytest.mark.parametrize("value", ["proxy", "none", "yes", "app,platform"])
     def test_a_value_out_of_the_set_is_refused(self, value):
         with pytest.raises(NetworkConfigError, match=TLS_TERMINATION_VAR):
             network_settings({**HTTPS, TLS_TERMINATION_VAR: value})
@@ -421,6 +419,14 @@ class TestThePlatformTermination:
         assert network_settings({TLS_TERMINATION_VAR: value}).termination == "app"
         with pytest.raises(NetworkConfigError, match=TLS_CERT_FILE_VAR):
             network_settings({**HTTPS, TLS_TERMINATION_VAR: value})
+
+    @pytest.mark.parametrize("value", ["platform", "Platform", " PLATFORM "])
+    def test_the_value_is_read_in_any_case(self, value):
+        """The value reads as each closed setting reads:
+        :func:`~katra.store_settings.closed_setting` strips it and folds its
+        case."""
+        network = network_settings({**HTTPS, TLS_TERMINATION_VAR: value})
+        assert network.termination == "platform"
 
     @pytest.mark.parametrize("bind", ["0.0.0.0", "::", "127.0.0.1", "::1"])
     def test_platform_with_an_https_origin_serves_plain_http(self, bind):
@@ -453,6 +459,11 @@ class TestThePlatformTermination:
             NetworkConfigError, match=f"{TLS_TERMINATION_VAR}.*{names[0]}"
         ):
             network_settings(env)
+
+
+class TestTheStartWarning:
+    """The start warns where the app serves plain ``http`` on a bind that is
+    not loopback (ADRs 0141, 0177)."""
 
     @pytest.mark.parametrize(
         ("env", "warned"),

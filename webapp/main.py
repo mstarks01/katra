@@ -22,11 +22,12 @@ The security posture is deliberate throughout:
 * The Public Origin decides the network posture (ADR 0141).
   :func:`~katra.network.network_settings` reads the origin, the bind, the
   port, the TLS files, the TLS termination and the trusted proxy list from
-  the process environment, and a value that it refuses stops the start. By default the
-  origin is ``http://localhost:8000`` and the bind is ``127.0.0.1``. The
-  ``Host`` check accepts only the host of the origin, and each response of an
-  ``https`` origin carries HSTS. Each route needs a Session that a passkey
-  login starts (ADR 0139), and a program uses ``/v1``.
+  the process environment, and a value that it refuses stops the start. By
+  default the origin is ``http://localhost:8000`` and the bind is
+  ``127.0.0.1``. The ``Host`` check accepts only the host of the origin,
+  and each response of an ``https`` origin carries HSTS. Each route needs a
+  Session that a passkey login starts (ADR 0139), and a program uses
+  ``/v1``.
 * No job input touches model identity. Tier, vendor, model and sampling come
   from the deployment's settings alone. A submission that selected a model
   would be control over what runs and what it costs (A01, LLM10). The Settings

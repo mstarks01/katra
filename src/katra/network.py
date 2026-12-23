@@ -3,12 +3,11 @@
 
 The network settings are the **Public Origin**, the bind, the port, the
 certificate file, the key file, the TLS termination and the trusted proxy
-list. Only the process
-environment gives them, and a change needs a restart.
+list. Only the process environment gives them, and a change needs a restart.
 
 :func:`network_settings` is **the one check** of these settings. A value
 that fails it raises :class:`NetworkConfigError`, which names the setting,
-and the start stops. It passes only where each check of ADR 0141 passes:
+and the start stops. It passes only where each check below passes:
 
 1. The origin is ``http`` or ``https``, with a host, an optional port and
    nothing else.
@@ -17,7 +16,8 @@ and the start stops. It passes only where each check of ADR 0141 passes:
    A host whose last label is a number is an address, because a browser
    reads it as an IPv4 address.
 3. An ``https`` origin with a bind that is not loopback has a certificate
-   file and a key file that match, unless check 7 applies. The key file is a
+   file and a key file that match, unless the TLS termination is
+   ``platform``. The key file is a
    secret file, which :func:`~katra.config_files.read_secret_file` reads
    (ADR 0092).
 4. The trusted proxy list holds no network of prefix length 0, such as
@@ -25,10 +25,11 @@ and the start stops. It passes only where each check of ADR 0141 passes:
 5. The certificate names the host of the origin.
 6. An ``http`` origin has no certificate file and no key file, because the
    browser then opens ``http`` and the app serves only TLS.
-7. The TLS termination is ``app`` or ``platform``, and an unset value is
-   ``app``. ``platform`` states that a platform in front of the app, such as
-   Cloud Run, terminates TLS. It needs an ``https`` origin and no certificate
-   file and no key file, and the app then serves plain ``http`` on each bind.
+7. The TLS termination is ``app`` or ``platform`` in any case, and an unset
+   value is ``app`` (ADR 0177). ``platform`` states that a platform in front
+   of the app, such as Cloud Run, terminates TLS. It needs an ``https``
+   origin and no certificate file and no key file, and the app then serves
+   plain ``http`` on each bind.
 
 The app serves TLS itself where the two files are set, with TLS 1.2 as the
 minimum version.
@@ -51,6 +52,7 @@ from cryptography import x509
 
 from katra.config_files import read_private, read_secret_file
 from katra.errors import ConfigError
+from katra.store_settings import closed_setting
 
 PUBLIC_ORIGIN_VAR = "KATRA_PUBLIC_ORIGIN"
 BIND_VAR = "KATRA_BIND"
@@ -67,6 +69,7 @@ DEFAULT_PORT = 8000
 #: that a platform in front of the app terminates TLS (check 7, ADR 0177).
 TlsTermination = Literal["app", "platform"]
 DEFAULT_TLS_TERMINATION: TlsTermination = "app"
+_TERMINATIONS: dict[TlsTermination, None] = dict.fromkeys(get_args(TlsTermination))
 
 #: The HSTS header of each response of an ``https`` origin. It never holds
 #: ``preload`` (ADR 0141).
@@ -255,13 +258,11 @@ def trusted_proxies(env: Mapping[str, str]) -> TrustedProxies:
 def _termination(text: str) -> TlsTermination:
     """Check 7: the TLS termination, ``app`` where ``text`` is empty. A value
     out of the set stops the start."""
-    if not text:
-        return DEFAULT_TLS_TERMINATION
-    for value in get_args(TlsTermination):
-        if text == value:
-            return value
-    raise NetworkConfigError(
-        f"{TLS_TERMINATION_VAR} must be one of: {', '.join(get_args(TlsTermination))}"
+    return closed_setting(
+        text or DEFAULT_TLS_TERMINATION,
+        TLS_TERMINATION_VAR,
+        _TERMINATIONS,
+        NetworkConfigError,
     )
 
 
