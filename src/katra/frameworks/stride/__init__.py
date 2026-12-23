@@ -139,9 +139,13 @@ NOTES: dict[str, tuple[str, ...]] = {
     "privilege-transitions": ("elevation-of-privilege-privilege-zone-crossing",),
     # The store-readers rule asks what a compromised reader of a store exposes,
     # which is this note's pivot from the component to "the store it can read".
+    # The through-path rule asks what a caller reaches through an element between
+    # two zones, which is this note's "reach beyond the drawn flows": what a
+    # network position permits.
     "compromise-inheritance": (
         "elevation-of-privilege-inbound-from-exposed-process",
         "information-disclosure-store-readers",
+        "elevation-of-privilege-path-through-unplaced-element",
     ),
 }
 

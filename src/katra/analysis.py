@@ -48,6 +48,7 @@ from katra.system_model import (
     ATTRIBUTE_NAME_MAX_CHARS,
     CONTROL_VALUE_MAX_CHARS,
     ELEMENT_ID_MAX_CHARS,
+    UNKNOWN,
     AssetTag,
     BoundaryCrossing,
     ControlStateWord,
@@ -66,6 +67,7 @@ __all__ = [
     "WHOLE_WORD",
     "ControlState",
     "ModelText",
+    "ThroughPath",
     "UnknownControl",
     "comparable_asset_tags",
     "control_reading",
@@ -85,6 +87,7 @@ __all__ = [
     "reachable_from",
     "sensitive_assets",
     "states_a_protocol",
+    "through_paths",
     "unknown_controls",
     "zone_kinds",
 ]
@@ -327,6 +330,70 @@ def crossing_facts(crossing: BoundaryCrossing, flow: DataFlow) -> dict[str, str 
         # weighs it as a crossing has accepted a fact nobody stated.
         "crossing_decided": crossing.decided,
     }
+
+
+class ThroughPath(NamedTuple):
+    """A path from one placed zone to another through an element in no
+    trust boundary: a data flow in to ``through`` and a data flow out of it.
+
+    Each flow rests on an undecidable crossing, so a through path confers
+    eligibility for analysis and nothing more (ADR 0039 rule 4). It does not
+    state that ``through`` forwards traffic from one zone to the other.
+    """
+
+    through: str
+    in_flow: DataFlow
+    out_flow: DataFlow
+    in_crossing: BoundaryCrossing
+    out_crossing: BoundaryCrossing
+
+    @property
+    def from_zone(self) -> str:
+        """The placed zone of the source of ``in_flow``."""
+        return self.in_crossing.source_zone
+
+    @property
+    def to_zone(self) -> str:
+        """The placed zone of the destination of ``out_flow``."""
+        return self.out_crossing.destination_zone
+
+
+def through_paths(model: SystemModel) -> list[ThroughPath]:
+    """Each through path of ``model``, in model order: the one reader of a
+    through path.
+
+    For each element whose ``trust_zone`` is ``unknown``, each placed zone
+    that a data flow comes in from pairs with each different placed zone
+    that a data flow goes out to. One through path stands for each such pair
+    of zones, with the first flow in and the first flow out in model order,
+    so several flows between the same zones give one lead. A through path
+    names only the zones of the placed ends, which a source states, and
+    writes no zone (ADR 0039 rule 1).
+    """
+    crossings = crossings_by_flow(model)
+    found = []
+    for element in model.zoned_elements():
+        if element.trust_zone != UNKNOWN:
+            continue
+        ins: dict[str, DataFlow] = {}
+        for flow in inbound_flows(model, element.id):
+            ins.setdefault(crossings[flow.id].source_zone, flow)
+        outs: dict[str, DataFlow] = {}
+        for flow in outbound_flows(model, element.id):
+            outs.setdefault(crossings[flow.id].destination_zone, flow)
+        found += [
+            ThroughPath(
+                element.id,
+                in_flow,
+                out_flow,
+                crossings[in_flow.id],
+                crossings[out_flow.id],
+            )
+            for from_zone, in_flow in ins.items()
+            for to_zone, out_flow in outs.items()
+            if UNKNOWN not in (from_zone, to_zone) and from_zone != to_zone
+        ]
+    return found
 
 
 def internet_exposed_elements(model: SystemModel) -> list[Element]:

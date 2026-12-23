@@ -79,7 +79,7 @@ a mark and never a rejection.
 The measurement
 ===============
 
-Over the 21 corpus models and their sources, every stated value of the three
+Over the corpus models and their sources, every stated value of the three
 in-scope attributes. A flag on a blessed value is a **false rejection**: the
 corpus is the closest thing to ground truth this repo has, so a value it carries
 is treated as one a person would keep.

@@ -645,7 +645,9 @@ function mountReadingEditor(container, reading, {
   // The trust boundaries that the data flows of the element `e` reach, in the
   // order of the reading. An element in no trust boundary whose flows reach
   // two or more can sit between them, as a firewall with an interface in
-  // each does; the person chooses where it goes.
+  // each does; the person chooses where it goes. Each trust boundary of a
+  // through path of `katra.analysis.through_paths` is one that this list
+  // names; `tests/test_browser.py` compares the two.
   const joined = e => {
     const zoneOf = end => (end.kind === "element" ? elementBy(end.key).boundary
       : end.kind === "trust_boundary" ? end.key : null);
@@ -696,7 +698,10 @@ function mountReadingEditor(container, reading, {
           + (e.type === "unknown" ? " Choose a type, or delete it." : " Accept it, change its type, or delete it.") : null,
         between.length < 2 ? null
           : `Its ${FLOW}s reach more than one ${BOUNDARY}: ${listed(between.map(b => b.name))}. If it sits between them,`
-            + ` as a firewall does, put it in a ${BOUNDARY} of its own, or keep it in "${UNPLACED}".`,
+            + ` as a firewall does, you have two choices. Put it in a ${BOUNDARY} of its own: the analysis can then`
+            + ` cite each crossing at it. Or keep it in "${UNPLACED}": its crossings stay open, a lead can name each`
+            + ` path through it from one ${BOUNDARY} to another, and each finding on such a path needs more`
+            + " information.",
         mayStore(e) ? `It may also store data. If it does, add a ${STORE} beside it, and put both in a ${BOUNDARY}`
           + " for the host." : null,
       ].filter(Boolean);

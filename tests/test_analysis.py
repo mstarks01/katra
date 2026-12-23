@@ -27,6 +27,7 @@ from katra.analysis import (
     reachable_from,
     sensitive_assets,
     states_a_protocol,
+    through_paths,
     unknown_controls,
     zone_kinds,
 )
@@ -44,7 +45,7 @@ from katra.system_model import (
     control_from_text,
     make_flow_id,
 )
-from tests.factories import valid_model
+from tests.factories import FIREWALL, drawn_model, valid_model
 
 
 def flow(source, destination, label, **overrides):
@@ -485,3 +486,91 @@ class TestACrossingHasThreeOutcomes:
 
         with pytest.raises(ValueError, match="cannot derive crossings"):
             model.boundary_crossings()
+
+
+class TestAThroughPath:
+    """A through path is a path from one placed zone to another through an
+    element in no trust boundary.
+
+    For each such element, each placed zone that a data flow comes in from
+    pairs with each different placed zone that a data flow goes out to, once
+    for each pair of zones. A through path writes no zone (ADR 0039 rule 1).
+    """
+
+    def test_the_firewall_joins_three_pairs_of_networks(self) -> None:
+        model = drawn_model(FIREWALL)
+
+        found = [
+            (one.through, one.from_zone, one.to_zone, one.in_flow.id, one.out_flow.id)
+            for one in through_paths(model)
+        ]
+
+        assert found == [
+            (
+                "process:firewall",
+                "boundary:internet",
+                "boundary:dmz",
+                "flow:process:router>process:firewall>forward-traffic",
+                "flow:process:firewall>process:web-server>https-request",
+            ),
+            (
+                "process:firewall",
+                "boundary:internet",
+                "boundary:lan",
+                "flow:process:router>process:firewall>forward-traffic",
+                "flow:process:firewall>process:app-server>api-call",
+            ),
+            (
+                "process:firewall",
+                "boundary:dmz",
+                "boundary:lan",
+                "flow:process:web-server>process:firewall>api-call",
+                "flow:process:firewall>process:app-server>api-call",
+            ),
+        ]
+        firewall = next(p for p in model.processes if p.id == "process:firewall")
+        assert firewall.trust_zone == UNKNOWN
+
+    def test_each_through_path_rests_on_two_undecidable_crossings(self) -> None:
+        model = drawn_model(FIREWALL)
+
+        assert all(
+            not one.in_crossing.decided and not one.out_crossing.decided
+            for one in through_paths(model)
+        )
+
+    def test_a_placed_element_or_a_far_end_with_no_zone_gives_no_through_path(
+        self,
+    ) -> None:
+        zones, elements, flows = FIREWALL
+        placed = tuple(
+            (name, kind, "DMZ" if zone is None else zone)
+            for name, kind, zone in elements
+        )
+        far_end_unplaced = tuple(
+            (name, kind, None if name in {"Router", "App Server"} else zone)
+            for name, kind, zone in elements
+        )
+
+        assert through_paths(drawn_model((zones, placed, flows))) == []
+        assert through_paths(drawn_model((zones, far_end_unplaced, flows))) == []
+
+    def test_several_flows_between_the_same_zones_give_one_through_path(
+        self,
+    ) -> None:
+        zones, elements, flows = FIREWALL
+        more = (
+            *flows,
+            ("Router", "Firewall", "ping"),
+            ("Firewall", "Web Server", "health check"),
+        )
+
+        found = through_paths(drawn_model((zones, elements, more)))
+
+        assert [(one.from_zone, one.to_zone) for one in found] == [
+            ("boundary:internet", "boundary:dmz"),
+            ("boundary:internet", "boundary:lan"),
+            ("boundary:dmz", "boundary:lan"),
+        ]
+        assert found[0].in_flow.name == "forward traffic"
+        assert found[0].out_flow.name == "https request"
