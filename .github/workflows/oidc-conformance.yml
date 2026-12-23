@@ -26,6 +26,7 @@ on:
       - tests/ocsf_schema.py
       - tests/passkeys.py
       - tests/sql_stores.py
+      - tests/suite_part.py
       - tests/test_api.py
       - tests/test_contradicted_answers.py
       - tests/test_control_coverage.py
@@ -65,6 +66,7 @@ on:
       - tests/ocsf_schema.py
       - tests/passkeys.py
       - tests/sql_stores.py
+      - tests/suite_part.py
       - tests/test_api.py
       - tests/test_contradicted_answers.py
       - tests/test_control_coverage.py
