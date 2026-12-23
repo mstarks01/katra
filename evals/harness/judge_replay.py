@@ -60,10 +60,10 @@ counts at its estimate, and each failed attempt counts as one more prompt), or
 on a route with no price it counts the reported charge once for each attempt.
 It stops, or asks again, when the spend so far plus the dearest call so far
 passes the accepted amount. The first call runs with no bound, so the gate
-refuses an acceptance of $0. A call on a route with no price that reports no charge
-stops the run. It writes the output file after each answer. A provider failure
-stops the run, and the output keeps the answers so far and names each call that
-did not run.
+refuses an acceptance of $0. A call on a route with no price that reports no
+charge stops the run. It writes the output file after each answer. A provider
+failure stops the run, and the output keeps the answers so far and names each
+call that did not run.
 """
 
 from __future__ import annotations
@@ -635,8 +635,7 @@ def arguments(parser: argparse.ArgumentParser) -> None:
         "--accept-cost",
         help="the amount you accept, or 'unknown' for a route the price map does"
         " not price. An amount of $0 refuses, because the first call has no"
-        " bound. Without it,"
-        " the command asks you to type the amount",
+        " bound. Without it, the command asks you to type the amount",
     )
 
 

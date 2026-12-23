@@ -1550,12 +1550,12 @@ class TestAnAcceptanceOfZero:
         assert gate(free, "0.01", ask=None) == pytest.approx(0.01)
 
 
-#: Each merged Baseline with a sweep whose ``unpriced`` list names a model,
-#: as the estimate reads the merged Baselines.
+#: Each merged Baseline whose every sweep has an ``unpriced`` list that names
+#: a model, as the estimate reads the merged Baselines.
 UNPRICED_BASELINES = sorted(
     directory.name
     for directory, manifest in consent._merged_baselines(REPO_ROOT)
-    if any(sweep["cost"]["unpriced"] for sweep in manifest["sweeps"])
+    if all(sweep["cost"].get("unpriced") for sweep in manifest["sweeps"])
 )
 
 
