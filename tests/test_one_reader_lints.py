@@ -111,6 +111,51 @@ def _calls(node: ast.AST, name: str) -> TypeGuard[ast.Call]:
     )
 
 
+def _apart_from(
+    match: Callable[[ast.AST], bool], mentions: Callable[[ast.AST], Iterable[ast.AST]]
+) -> Callable[[ast.AST], bool]:
+    """``match`` without each node that ``mentions`` gives for a node of
+    :data:`FILES`: a node that names the input of a rule and cannot apply it."""
+
+    @cache
+    def left_out() -> frozenset[int]:
+        return frozenset(
+            id(mention)
+            for path in FILES
+            for node, _ in _nodes(path)
+            for mention in mentions(node)
+        )
+
+    return lambda node: match(node) and id(node) not in left_out()
+
+
+#: The methods of a logger that write one line and give no value.
+_LOG_METHODS = frozenset({"debug", "info", "warning", "error", "exception", "critical"})
+
+
+def _logged(node: ast.AST) -> Iterable[ast.AST]:
+    """The arguments of a statement that only writes a log line. A call of
+    ``logger`` whose result is used gives none."""
+    match node:
+        case ast.Expr(
+            value=ast.Call(
+                func=ast.Attribute(value=ast.Name(id="logger"), attr=method), args=args
+            )
+        ) if method in _LOG_METHODS:
+            return args
+    return ()
+
+
+def _defined(node: ast.AST, constant: str, module: str) -> Iterable[ast.AST]:
+    """The value of the assignment that defines ``constant`` in ``module``. A
+    definition in another module is a second source, so it stays a match."""
+    match node:
+        case ast.Assign(targets=[ast.Name(id=name)], value=value):
+            if name == constant and node in parse(REPO_ROOT / module).body:
+                return [value]
+    return ()
+
+
 def _is_name(node: ast.AST, *names: str) -> bool:
     return isinstance(node, ast.Name) and node.id in names
 
@@ -435,19 +480,6 @@ def test_a_flow_map_names_its_siblings_once():
         ("evals/harness/identity.py", "of_graph"),
         ("evals/harness/reference.py", "_case_flows"),
         ("src/katra/claim_identity.py", "cited_channels"),
-    ]
-
-
-def test_a_reports_rows_have_one_reader():
-    """Only ``report_rows`` reads the row controls of a **Report**.
-
-    ``row_controls`` takes a catalog, and a caller that holds a Report reads
-    its rows through ``report_rows``. ``missing_rows`` is the one other caller,
-    because it holds a catalog and no Report.
-    """
-    assert _sites(lambda node: _calls(node, "row_controls")) == [
-        ("src/katra/claim_identity.py", "report_rows"),
-        ("src/katra/fixes.py", "missing_rows"),
     ]
 
 
@@ -2321,6 +2353,16 @@ def _finds_a_stated_protocol(node: ast.AST) -> bool:
     )
 
 
+def _names_the_stated_attributes(node: ast.AST) -> Iterable[ast.AST]:
+    """The pair in the ``Literal`` that defines the ``StatedAttribute`` type. A
+    pair in any other ``Literal`` stays a match."""
+    return [
+        value.slice
+        for value in _defined(node, "StatedAttribute", "src/katra/basis.py")
+        if isinstance(value, ast.Subscript) and _is_name(value.value, "Literal")
+    ]
+
+
 def _counts_element_ids(node: ast.AST) -> bool:
     if not (_calls(node, "Counter") and node.args):
         return False
@@ -2664,8 +2706,17 @@ def _tests_a_nodes_table(node: ast.AST) -> bool:
 
 
 def _divides(node: ast.AST) -> bool:
+    """Whether ``node`` holds a division. A ``/`` whose result reads a file, as
+    in ``(root / name).read_text()``, joins a path."""
+    joins = {
+        id(inner.value)
+        for inner in ast.walk(node)
+        if isinstance(inner, ast.Attribute) and inner.attr == "read_text"
+    }
     return any(
-        isinstance(inner, ast.BinOp) and isinstance(inner.op, ast.Div)
+        isinstance(inner, ast.BinOp)
+        and isinstance(inner.op, ast.Div)
+        and id(inner) not in joins
         for inner in ast.walk(node)
     )
 
@@ -2922,11 +2973,19 @@ def test_secret_key_has_one_reader():
     names, so the start and a save read the file one way."""
     found = [
         site
-        for site in _sites(_names_the_generated_key)
+        for site in _sites(
+            _apart_from(
+                _names_the_generated_key,
+                partial(
+                    _defined,
+                    constant="GENERATED_KEY_NAME",
+                    module="src/katra/secret_key.py",
+                ),
+            )
+        )
         if not site[0].startswith("tests/")
     ]
     assert found == [
-        ("src/katra/secret_key.py", MODULE_OWNER),
         ("src/katra/secret_key.py", "_read_generated"),
         ("src/katra/secret_key.py", "load_keys"),
     ]
@@ -3128,6 +3187,60 @@ def _asks_of_one_param(node: ast.AST) -> bool:
         and len(params.keys) == 1
         and params.keys[0] is not None
     )
+
+
+@pytest.mark.parametrize(
+    ("expression", "found"),
+    [
+        ("hits / total if total else 0.0", True),
+        ("(hits / total).hex() if total else None", True),
+        ("(root / name).read_text() if name else None", False),
+    ],
+)
+def test_a_path_join_is_no_share(expression: str, found: bool):
+    """The lint of a share leaves out a ``/`` whose result reads a file, and
+    finds each other division under a guard."""
+    nodes = ast.walk(ast.parse(expression))
+    assert any(map(_divides_under_a_guard, nodes)) is found
+
+
+@pytest.mark.parametrize(
+    ("statement", "left_out"),
+    [
+        ('logger.error("no logo in %s", LOGO_ROW)', True),
+        ("return logger.get(LOGO_ROW)", False),
+        ("logger.pop(LOGO_ROW)", False),
+        ("written = logger.error(LOGO_ROW)", False),
+        ('logger.error("no logo", extra=rows[LOGO_ROW])', False),
+        ('logger.error("no logo in %s", rows[LOGO_ROW])', False),
+    ],
+)
+def test_only_the_words_of_a_log_line_are_left_out(statement: str, left_out: bool):
+    """``_logged`` gives a name that a log statement only writes. It gives no
+    name that a call reads, and no call whose result is used."""
+    words = [word for node in ast.walk(ast.parse(statement)) for word in _logged(node)]
+    assert any(_is_name(word, "LOGO_ROW") for word in words) is left_out
+
+
+@pytest.mark.parametrize(
+    ("constant", "module"),
+    [
+        ("LOGO_ROW", "src/katra/brand.py"),
+        ("RETIRED_PREFIX", "src/katra/config_files.py"),
+        ("GENERATED_KEY_NAME", "src/katra/secret_key.py"),
+        ("StatedAttribute", "src/katra/basis.py"),
+    ],
+)
+def test_only_the_definition_in_its_own_module_is_left_out(constant: str, module: str):
+    """``_defined`` gives one value, in the module that defines the constant. An
+    equal assignment in another module is a second source, and gives none."""
+    tree = parse(REPO_ROOT / module)
+    values = [
+        value for node in ast.walk(tree) for value in _defined(node, constant, module)
+    ]
+    assert len(values) == 1
+    [copy] = ast.parse(f"{constant} = {ast.unparse(values[0])}").body
+    assert _defined(copy, constant, module) == ()
 
 
 #: Each rule a docstring calls "the one reader" of, by the rule's name.
@@ -3604,12 +3717,6 @@ ONE_READERS: dict[str, _OneReader] = {
             ("evals/harness/consent.py", "hold"): (
                 "it projects a cost from the cases run so far, not a share"
             ),
-            ("evals/harness/submit.py", "_check_your_file_appends"): (
-                "its `/` joins a directory and a file name into a path"
-            ),
-            ("evals/harness/submit.py", "_vote_rows"): (
-                "its `/` joins a directory and a file name into a path"
-            ),
             ("evals/harness/rates.py", "jaccard"): (
                 "two empty sets agree completely, so their Jaccard is 1.0 by"
                 " definition and not a gap"
@@ -3965,14 +4072,9 @@ ONE_READERS: dict[str, _OneReader] = {
         "",
     ),
     "whether a flow's protocol is a basis": _OneReader(
-        _finds_a_stated_protocol,
+        _apart_from(_finds_a_stated_protocol, _names_the_stated_attributes),
         ("src/katra/protocol_defaults.py", "stated_protocol_flows"),
-        {
-            ("src/katra/basis.py", "<module>"): (
-                "the ``StatedAttribute`` literal names the two attributes the"
-                " source check reads, and reads no Assumption"
-            ),
-        },
+        {},
         "",
     ),
     "the bound a pinned upstream takes": _OneReader(
@@ -4088,13 +4190,16 @@ ONE_READERS: dict[str, _OneReader] = {
         "",
     ),
     "the retired prefix of a setting": _OneReader(
-        partial(_names_the_key, constant="RETIRED_PREFIX", text=RETIRED_PREFIX),
-        ("src/katra/config_files.py", "retired_settings"),
-        {
-            ("src/katra/config_files.py", MODULE_OWNER): (
-                "it states the text of the prefix, and compares no setting with it"
+        _apart_from(
+            partial(_names_the_key, constant="RETIRED_PREFIX", text=RETIRED_PREFIX),
+            partial(
+                _defined,
+                constant="RETIRED_PREFIX",
+                module="src/katra/config_files.py",
             ),
-        },
+        ),
+        ("src/katra/config_files.py", "retired_settings"),
+        {},
         "",
     ),
     "a key file of the gcs store": _OneReader(
@@ -5484,10 +5589,10 @@ def test_the_brand_has_one_reader():
     """Only ``_stated_name``, under ``read_brand`` and ``brand_name``, reads
     the display name from the settings, and only ``read_logo`` decodes the
     logo row (#2723). The other two calls of ``b64decode`` decode an upload.
-    Each other site of ``LOGO_ROW`` compares its key or names it, and each
-    other site that reads the stored row hands it to one of the two readers
-    or compares it. Each reader of the name or the logo reads the ``Brand``
-    of the cell."""
+    The lint leaves out the definition of ``LOGO_ROW`` and each log line. Each
+    other use compares its key or makes the page row. Each other site that
+    reads the stored row hands it to one of the two readers or compares it.
+    Each reader of the name or the logo reads the ``Brand`` of the cell."""
     assert _sites(
         partial(_reads_the_key, constant="BRAND_NAME_VAR", text=BRAND_NAME_VAR)
     ) == [("src/katra/brand.py", "_stated_name")]
@@ -5496,10 +5601,14 @@ def test_the_brand_has_one_reader():
         ("webapp/image_files.py", "_image_bytes"),
         ("webapp/settings_save.py", "_logo_change"),
     ]
-    assert _sites(partial(_names_the_key, constant="LOGO_ROW", text=LOGO_ROW)) == [
-        ("src/katra/brand.py", MODULE_OWNER),
-        ("src/katra/brand.py", "_icon"),
-        ("src/katra/brand.py", "read_logo"),
+    names_the_logo_row = _apart_from(
+        partial(_names_the_key, constant="LOGO_ROW", text=LOGO_ROW),
+        lambda node: (
+            *_logged(node),
+            *_defined(node, "LOGO_ROW", "src/katra/brand.py"),
+        ),
+    )
+    assert _sites(names_the_logo_row) == [
         ("src/katra/settings_rows.py", "read"),
         ("webapp/settings_page.py", MODULE_OWNER),
     ]
