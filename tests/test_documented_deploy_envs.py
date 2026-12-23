@@ -1,14 +1,14 @@
 """Each deploy environment that the guides give passes the start checks.
 
 The test reads each environment from the text of the guide, the
-``Dockerfile`` and ``compose.yaml``, and runs the checks of a start that need
-no network: the secret key (:func:`~katra.secret_key.load_keys`), the network
-settings (:func:`~katra.network.network_settings`) and the build of the job
-store (:func:`~webapp.settings_view.build_app_store`), which reads each
-``KATRA_JOB_STORE``, ``KATRA_DATABASE_*`` and ``KATRA_OBJECT_*`` setting and
-refuses each one that the selected rows do not read. The migration job runs
-the check of the database settings (:func:`~katra.sql_store.engine_for`).
-No check opens a connection.
+``Dockerfile`` and ``compose.yaml``. It builds the web app on each one with
+:func:`~webapp.main.create_app`, which runs each check of a start before the
+app takes a request: among them the secret key, the network settings
+(:func:`~katra.network.network_settings`) and the build of the job store,
+which reads each ``KATRA_JOB_STORE``, ``KATRA_DATABASE_*`` and
+``KATRA_OBJECT_*`` setting and refuses each one that the selected rows do not
+read. The migration job runs the check of the database settings
+(:func:`~katra.sql_store.engine_for`). No check opens a connection.
 
 Each environment holds the ``KATRA_*`` lines of ``ENV`` in the final stage of
 the ``Dockerfile``, because each container of the guides runs that image, and
@@ -25,10 +25,12 @@ The test replaces what it cannot use as the guide gives it:
   through ``XDG_DATA_HOME`` and ``XDG_CONFIG_HOME``;
 - the metadata server of Google Cloud by a credential of the platform, so the
   ``iam`` mode of the ``gcs`` object store builds with no server;
-- the migration of the first-run app by the creation of the database file,
-  so no connection opens.
+- ``migrate_first_run_database`` by ``create_database``, which makes the
+  database file, so no connection opens.
 
-An unknown placeholder or ``*_FILE`` setting fails the test. A heading or a
+An unknown placeholder or ``*_FILE`` setting fails the test, and so does a
+setting that the test cannot read: an ``--env-file``, an ``env_file`` of
+Compose, an ``envFrom`` of Kubernetes, or a ``-e`` flag with no value. A heading or a
 block that the test cannot find fails it too, so a change to a guide is red
 and never skipped. No block of the guides names a TLS certificate file.
 """
@@ -37,6 +39,7 @@ from __future__ import annotations
 
 import os
 import re
+import shlex
 import textwrap
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -47,14 +50,13 @@ import yaml  # type: ignore[import-untyped]
 
 from evals.harness.paths import REPO_ROOT
 from katra.errors import ConfigError
-from katra.network import TLS_CERT_FILE_VAR, network_settings
-from katra.secret_key import load_keys
+from katra.network import TLS_CERT_FILE_VAR
 from katra.sql_store import create_database, engine_for
 from katra.store_settings import StoreConfigError
 from tests.sql_stores import PLATFORM_CREDENTIAL
 from tests.test_container_image import docker_runs, stages
 from tests.test_network import tls_files
-from webapp.settings_view import build_app_store
+from webapp.main import create_app
 
 CONFIGURATION = "docs/Configuration.md"
 FIRST_RUN = "docs/First-Run.md"
@@ -96,14 +98,18 @@ FILE_MAKERS: dict[str, Callable[[Path], None]] = {
 
 
 def _app_start(env: Mapping[str, str]) -> None:
-    """The checks of a start of the web app, in the order of ``create_app``."""
-    load_keys(env)
-    network_settings(env)
-    build_app_store(env)
+    """The checks of a start of the web app."""
+    create_app(env=env)
 
 
 def _migration_start(env: Mapping[str, str]) -> None:
-    """The check of the database settings of ``python -m katra.migrations``."""
+    """The check of the database settings of ``python -m katra.migrations``.
+
+    ``migrate_database`` runs ``create_database`` and then connects, so this
+    runs ``engine_for``, the check of each database setting before the
+    connection. A check that ``migrate_database`` adds before the connection
+    is not in it.
+    """
     engine_for(env)
 
 
@@ -165,15 +171,30 @@ def _image_env(dockerfile: str) -> dict[str, str]:
 
 
 def _flag_env(command: str) -> dict[str, str]:
-    """The settings of each ``-e`` and ``--env`` flag of a ``docker run``."""
-    assert "--env-file" not in command, f"the test cannot read {command!r}"
-    pairs = re.findall(r"(?:-e|--env)[ =](\w+)=(\S+)", command)
-    return dict(pairs)
+    """The settings of each ``-e`` and ``--env`` flag of a ``docker run``:
+    ``-e NAME=value``, ``-eNAME=value``, ``--env NAME=value`` and
+    ``--env=NAME=value``, each one quoted or not."""
+    words = shlex.split(command)
+    values = []
+    for index, word in enumerate(words):
+        assert not word.startswith("--env-file"), f"the test cannot read {word!r}"
+        if word in ("-e", "--env"):
+            values.append(words[index + 1])
+        elif word.startswith("--env="):
+            values.append(word.removeprefix("--env="))
+        elif word.startswith("-e"):
+            values.append(word.removeprefix("-e"))
+    for value in values:
+        assert "=" in value, f"{value!r} takes its value from the host"
+    return dict(value.split("=", 1) for value in values)
 
 
 def _compose_env(compose: str) -> dict[str, str]:
     """The ``environment`` of the service, a mapping or a list of lines."""
-    environment = yaml.safe_load(compose)["services"]["katra"].get("environment", {})
+    service = (yaml.safe_load(compose).get("services") or {}).get("katra")
+    assert service, "compose.yaml has no service katra"
+    assert "env_file" not in service, "the test cannot read an env_file"
+    environment = service.get("environment", {})
     if isinstance(environment, list):
         environment = dict(line.split("=", 1) for line in environment)
     return {name: str(value) for name, value in environment.items()}
@@ -181,8 +202,10 @@ def _compose_env(compose: str) -> dict[str, str]:
 
 def _pod_env(first_run: str) -> dict[str, str]:
     """The ``env`` of the container of the one pod of the guide."""
-    (block,) = _blocks(first_run, "yaml")
-    (container,) = yaml.safe_load(block)["spec"]["containers"]
+    blocks = _blocks(first_run, "yaml")
+    assert len(blocks) == 1, "the first-run guide gives no one pod block"
+    (container,) = yaml.safe_load(blocks[0])["spec"]["containers"]
+    assert "envFrom" not in container, "the test cannot read an envFrom"
     return {row["name"]: str(row["value"]) for row in container.get("env", [])}
 
 
@@ -288,7 +311,25 @@ def test_each_documented_deploy_passes_the_start_checks(no_connection, tmp_path)
     deploys = documented_deploys(_texts())
 
     assert _refusals(deploys, tmp_path) == {}
-    assert deploys["Cloud Run, one container, step 7"].env["KATRA_BIND"] == "0.0.0.0"
+
+
+def test_the_one_container_setup_replaces_the_lines_of_the_proxy():
+    """The one container listens on the port of Cloud Run, and trusts no proxy."""
+    env = documented_deploys(_texts())["Cloud Run, one container, step 6"].env
+
+    assert "KATRA_TRUSTED_PROXIES" not in env
+    assert (env["KATRA_BIND"], env["KATRA_PORT"]) == ("0.0.0.0", "8080")
+
+
+def test_each_shape_of_a_docker_env_flag_is_read():
+    command = 'docker run -e "KATRA_A=1" --env=KATRA_B=2 -eKATRA_C=3 --env KATRA_D=4'
+
+    assert _flag_env(command + " --name my-e image") == {
+        "KATRA_A": "1",
+        "KATRA_B": "2",
+        "KATRA_C": "3",
+        "KATRA_D": "4",
+    }
 
 
 def test_a_documented_deploy_that_a_start_refuses_fails(no_connection, tmp_path):
@@ -301,26 +342,37 @@ def test_a_documented_deploy_that_a_start_refuses_fails(no_connection, tmp_path)
     refused = _refusals(documented_deploys(texts), tmp_path)
 
     assert list(refused) == ["Cloud Run, two containers, step 7"]
+    assert "needs the app's own TLS" in refused["Cloud Run, two containers, step 7"]
+
+
+#: The flags of a ``docker run`` command of the guide, which a case changes.
+_RUN_FLAGS = "--tmpfs /tmp --memory 2g"
 
 
 @pytest.mark.parametrize(
-    ("path", "old", "message"),
+    ("path", "old", "new", "message"),
     [
-        (CONFIGURATION, "### One instance on Cloud Run", "no heading"),
-        (CONFIGURATION, "#### 6. Deploy the service", "no heading"),
-        (CONFIGURATION, "#### The one-container setup", "no heading"),
-        (CONFIGURATION, "--set-env-vars=", "sets no environment"),
-        (CONFIGURATION, "for example `KATRA_PUBLIC_ORIGIN", "gives no origin"),
-        (CONFIGURATION, "in place of the lines", "names the lines"),
-        (CONFIGURATION, "  ```yaml\n  KATRA_PUBLIC_ORIGIN", "no yaml block 1"),
-        (FIRST_RUN, "docker run", "gives no docker run"),
-        (DOCKERFILE, "KATRA_BIND=0.0.0.0", "sets no KATRA_ setting"),
+        (CONFIGURATION, "### One instance on Cloud Run", "", "no heading"),
+        (CONFIGURATION, "#### 6. Deploy the service", "", "no heading"),
+        (CONFIGURATION, "#### The one-container setup", "", "no heading"),
+        (CONFIGURATION, "--set-env-vars=", "", "sets no environment"),
+        (CONFIGURATION, "for example `KATRA_PUBLIC_ORIGIN", "", "gives no origin"),
+        (CONFIGURATION, "in place of the lines", "", "names the lines"),
+        (CONFIGURATION, "  ```yaml\n  KATRA_PUBLIC_ORIGIN", "", "no yaml block 1"),
+        (FIRST_RUN, "docker run", "", "gives no docker run"),
+        (FIRST_RUN, "```yaml\nspec:", "", "no one pod block"),
+        (FIRST_RUN, "      image: katra-web\n", "      envFrom: []\n", "an envFrom"),
+        (FIRST_RUN, _RUN_FLAGS, f"--env-file katra.env {_RUN_FLAGS}", "cannot read"),
+        (FIRST_RUN, _RUN_FLAGS, f"-e KATRA_BIND {_RUN_FLAGS}", "from the host"),
+        (COMPOSE, "services:", "spare:", "no service katra"),
+        (COMPOSE, "    read_only: true", "    env_file: katra.env", "an env_file"),
+        (DOCKERFILE, "KATRA_BIND=0.0.0.0", "", "sets no KATRA_ setting"),
     ],
 )
-def test_a_block_that_the_test_cannot_find_fails(path, old, message):
+def test_a_block_that_the_test_cannot_find_or_read_fails(path, old, new, message):
     texts = _texts()
     assert old in texts[path]
-    texts[path] = texts[path].replace(old, "changed")
+    texts[path] = texts[path].replace(old, new or "changed")
 
     with pytest.raises(AssertionError, match=message):
         documented_deploys(texts)
