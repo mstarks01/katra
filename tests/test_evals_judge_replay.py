@@ -17,6 +17,7 @@ import pytest
 from evals.harness import judge_replay, plants
 from evals.harness.artifact import load_artifact, rendered_sources
 from evals.harness.bundle import read_report, stride_threats
+from evals.harness.flow_ids import current_flow_ids
 from evals.harness.identity import SubsetVerbIdentity
 from evals.harness.judge_replay import JUDGE_NODE
 from evals.harness.ledger import Ledger
@@ -771,7 +772,7 @@ def test_a_model_with_older_flow_ids_reaches_the_signed_facts():
         / "02-iot-fleet-telemetry.report.json"
     )
     facts = load_facts(CORPUS_DIR / "02-iot-fleet-telemetry")
-    renamed = judge_replay.current_flow_ids(report.system_model)
+    renamed = current_flow_ids(report.system_model.model_dump(mode="json"))
 
     found = plants.candidates("02", report.system_model, facts, renamed)
 

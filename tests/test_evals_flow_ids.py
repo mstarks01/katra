@@ -20,10 +20,10 @@ from evals.harness import flow_ids
 from evals.harness.artifact import load_artifact
 from evals.harness.flow_ids import (
     MigrationError,
+    current_flow_ids,
     flow_id_version_of_graph,
     lift_value,
     rewrite_text,
-    table_between,
 )
 from evals.harness.paths import CORPUS_DIR, REPO_ROOT
 from katra.system_model import (
@@ -131,6 +131,8 @@ class TestTheCorpusIsAtOneVersion:
 
         with pytest.raises(MigrationError, match="mixture"):
             flow_id_version_of_graph(raw)
+        with pytest.raises(MigrationError, match="mixture"):
+            current_flow_ids(raw)
 
     def test_an_id_no_rule_wrote_does_not_decide_the_version(self):
         """The shape of `20261015T-rulings-refuted/after-r1`: a source label in
@@ -188,7 +190,7 @@ class TestTheArchiveKeepsItsOwnVersion:
         """
         case = CORPUS_DIR / "01-payments-checkout"
         raw = json.loads((case / "model.json").read_text(encoding="utf-8"))
-        table = table_between(raw, 1, to_version=FLOW_ID_VERSION)
+        table = current_flow_ids(raw)
         old = next(iter(table))
 
         lifted = lift_value({"subject": old}, table)
@@ -200,7 +202,7 @@ def test_the_generated_reading_documents_carry_no_earlier_id():
     """The generator's output, after it was re-run. Not migrated — regenerated."""
     for case in CASES:
         raw = json.loads((case / "model.json").read_text(encoding="utf-8"))
-        earlier = set(table_between(raw, 1, to_version=FLOW_ID_VERSION))
+        earlier = set(current_flow_ids(raw))
         document = case / "REVIEW.md"
         if not document.is_file():
             continue

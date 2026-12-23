@@ -29,6 +29,7 @@ from collections.abc import Callable, Mapping
 from typing import Any
 
 from katra.system_model import (
+    FLOW_ID_RULES,
     FLOW_ID_VERSION,
     FlowIdError,
     flow_id_rule,
@@ -116,6 +117,25 @@ def table_between(
             continue
         if before != after:
             table[before] = after
+    return table
+
+
+def current_flow_ids(raw: Mapping[str, Any]) -> dict[str, str]:
+    """Each flow's ID under every other version against the ID this code writes.
+
+    The one builder of the lift table: an archived artifact names a flow the way
+    the version it ran under spelled it, and this says what the same flow is
+    called now. Every version but the current one contributes, so the table is
+    total rather than a guess about which version an archive holds. Shapes are
+    disjoint, so a key never matches an ID at the current version.
+
+    Raises :class:`MigrationError` on a graph whose flows mix versions.
+    """
+    flow_id_version_of_graph(raw)
+    table: dict[str, str] = {}
+    for version in FLOW_ID_RULES:
+        if version != FLOW_ID_VERSION:
+            table.update(table_between(raw, version, FLOW_ID_VERSION))
     return table
 
 

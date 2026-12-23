@@ -53,9 +53,11 @@ service writes, and `flow_id_version` says which rule wrote any single ID
 because the versions' shapes are disjoint by construction. A version's decoder
 never leaves the table: archived reports and archived emissions hold earlier
 spellings and are still read. `evals/harness/flow_ids.py` reads which version
-a recorded graph spells, and lifts each flow ID in an archived artifact to the
-version of its graph. `evals/harness/bundle.py` calls it on each archived
-proposal. ADR 0037 is the decision.
+a recorded graph spells. Its `current_flow_ids` is the one builder of the
+table that lifts each flow ID in an archived artifact to the version that the
+service writes. `evals/harness/bundle.py` applies the table to each archived
+proposal, and `evals/harness/judge_replay.py` applies it to each archived
+System Model. ADR 0037 is the decision.
 
 Read a flow's label with `flow_label`, never by splitting the ID. A split on
 the last colon gives a wrong label for a typed endpoint.

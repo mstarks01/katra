@@ -92,11 +92,7 @@ from evals.harness.artifact import (
     rendered_sources,
 )
 from evals.harness.bundle import check_out, finished_file, read_report, stride_threats
-from evals.harness.flow_ids import (
-    MigrationError,
-    flow_id_version_of_graph,
-    table_between,
-)
+from evals.harness.flow_ids import MigrationError, current_flow_ids
 from evals.harness.identity import SubsetVerbIdentity
 from evals.harness.ledger import Ledger
 from evals.harness.modes import EvalRunError
@@ -129,7 +125,7 @@ from katra.offline import LiveInferenceRefused
 from katra.report import NodeRun, TokenUsage
 from katra.sampling import TierSampling, output_target
 from katra.sources import text_digest
-from katra.system_model import EXCERPT_MAX_CHARS, FLOW_ID_VERSION, SystemModel
+from katra.system_model import EXCERPT_MAX_CHARS
 from katra.vendors import VENDOR_NAMES
 
 #: The node name a judge call takes in the node runs the spend hold prices.
@@ -254,17 +250,6 @@ def view(threat: Threat) -> dict[str, Any]:
     return seen
 
 
-def current_flow_ids(model: SystemModel) -> dict[str, str]:
-    """Each flow ID of an archived model against the ID this code writes, where
-    the two differ, through :func:`~evals.harness.flow_ids.table_between`."""
-    raw = model.model_dump(mode="json")
-    try:
-        version = flow_id_version_of_graph(raw)
-    except MigrationError as error:
-        raise EvalRunError(str(error)) from error
-    return table_between(raw, version, FLOW_ID_VERSION)
-
-
 def case_input(artifact: EvalArtifact, case_id: str, rng: random.Random) -> CaseInput:
     """One case's populations, plants and sources, read from the sweep."""
     refuse_holdout(case_id)
@@ -281,9 +266,11 @@ def case_input(artifact: EvalArtifact, case_id: str, rng: random.Random) -> Case
     by_id = {threat.id: threat for threat in produced}
     case_dir = CORPUS_DIR / case_id
     facts = load_facts(case_dir) if facts_path(case_dir).is_file() else None
-    plants = write_plants(
-        case_id, report.system_model, facts, current_flow_ids(report.system_model), rng
-    )
+    try:
+        renamed = current_flow_ids(report.system_model.model_dump(mode="json"))
+    except MigrationError as error:
+        raise EvalRunError(str(error)) from error
+    plants = write_plants(case_id, report.system_model, facts, renamed, rng)
     items = (
         *(
             Item(pair.threat_id, "matched", view(by_id[pair.threat_id]))
