@@ -29,6 +29,7 @@ from pathlib import Path
 import pytest
 
 from evals.harness.paths import REPO_ROOT
+from tests.conftest import SHARD_IDS_VAR, SHARD_VAR
 from tests.source_tree import (
     CHANGED_SINCE_VAR,
     DEFINITIONS,
@@ -46,6 +47,10 @@ from tests.source_tree import (
 
 #: The arguments of each pytest run.
 PYTEST = ("-q", "-p", "no:cacheprovider")
+
+#: The variables of the parent pytest run that a child run must not inherit:
+#: the CI part that the child would run and write the test IDs of.
+PARENT_RUN_VARS = (SHARD_VAR, SHARD_IDS_VAR, "PYTEST_XDIST_WORKER")
 
 #: The suffixes of a rule table that a lint opens by its file name.
 _TABLES = (".toml", ".json", ".tsv")
@@ -132,6 +137,15 @@ def _per_file_tests(lint: Path) -> list[str]:
     ]
 
 
+def child_env(since: str) -> dict[str, str]:
+    """The environment of a child pytest that narrows the lints to the files
+    changed since ``since``."""
+    env = {
+        var: value for var, value in os.environ.items() if var not in PARENT_RUN_VARS
+    }
+    return env | {CHANGED_SINCE_VAR: since}
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="python -m tests.changed_lints", description=__doc__.partition("\n\n")[0]
@@ -154,7 +168,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         narrowed = subprocess.run(
             [sys.executable, "-m", "pytest", *PYTEST, *per_file],
             cwd=REPO_ROOT,
-            env={**os.environ, CHANGED_SINCE_VAR: since},
+            env=child_env(since),
             check=False,
         )
         failed = narrowed.returncode != 0

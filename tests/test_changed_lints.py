@@ -3,7 +3,6 @@ and what the command says of the others."""
 
 from __future__ import annotations
 
-import os
 import subprocess
 import sys
 
@@ -11,7 +10,14 @@ import pytest
 
 from evals.harness.paths import REPO_ROOT
 from tests import changed_lints
-from tests.changed_lints import CHANGED_SINCE_VAR, PYTEST, reads_a_change
+from tests.changed_lints import (
+    CHANGED_SINCE_VAR,
+    PARENT_RUN_VARS,
+    PYTEST,
+    child_env,
+    reads_a_change,
+)
+from tests.conftest import SHARD_IDS_VAR, SHARD_VAR
 
 ONE_READER = REPO_ROOT / "tests" / "test_one_reader_lints.py"
 
@@ -64,7 +70,7 @@ def test_each_per_file_test_holds_on_a_part_of_the_tree():
         [sys.executable, "-m", "pytest", *PYTEST, "-m", "per_file"]
         + [str(lint) for lint in changed_lints.lint_modules()],
         cwd=REPO_ROOT,
-        env={**os.environ, CHANGED_SINCE_VAR: "HEAD"},
+        env=child_env("HEAD"),
         capture_output=True,
         text=True,
         check=False,
@@ -129,3 +135,26 @@ def test_a_change_of_each_lint_starts_no_narrowed_run(monkeypatch):
 
     assert changed_lints.main([]) == 0
     assert started == []
+
+
+def test_a_child_pytest_runs_apart_from_the_part_of_its_parent(monkeypatch):
+    """A child pytest inherits no variable of the CI part or of the xdist
+    worker, so it runs each test that it names and writes no part's IDs."""
+    for var in PARENT_RUN_VARS:
+        monkeypatch.setenv(var, "0/3")
+    monkeypatch.setattr(changed_lints, "changed_files", lambda since: frozenset())
+    monkeypatch.setattr(changed_lints, "changed_names", lambda since: frozenset())
+    envs = []
+    monkeypatch.setattr(
+        subprocess,
+        "run",
+        lambda command, env, **_: (
+            envs.append(env) or subprocess.CompletedProcess(command, 0)
+        ),
+    )
+    monkeypatch.setattr(pytest, "main", lambda args: 0)
+
+    assert changed_lints.main(["HEAD"]) == 0
+    assert [env[CHANGED_SINCE_VAR] for env in envs] == ["HEAD"]
+    inherited = {SHARD_VAR, SHARD_IDS_VAR, "PYTEST_XDIST_WORKER"} & envs[0].keys()
+    assert inherited == set()
