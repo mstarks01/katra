@@ -233,6 +233,7 @@ def test_the_sweep_is_the_one_delete():
     assert [name for name, _ in held] == [function]
 
 
+@pytest.mark.per_file
 def test_no_code_updates_or_deletes_an_audit_record():
     """The trigger's own SQL names ``UPDATE ON audit_records`` and starts with
     ``CREATE``, so it is no change of a row. The retention sweep is the one

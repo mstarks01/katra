@@ -35,6 +35,7 @@ import inspect
 import pkgutil
 import re
 from collections.abc import Iterable
+from functools import cache
 from pathlib import Path
 from types import FunctionType
 from typing import NamedTuple
@@ -521,6 +522,7 @@ def _framework_named_words(source: Path) -> set[str]:
     }
 
 
+@cache
 def framework_named_identifiers() -> dict[str, set[str]]:
     """Every framework-named name or value outside a package, by file."""
     found: dict[str, set[str]] = {}

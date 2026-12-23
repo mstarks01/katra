@@ -180,6 +180,7 @@ def _found() -> dict[tuple[str, str], list[int]]:
     return found
 
 
+@pytest.mark.per_file
 def test_each_write_of_a_named_file_goes_through_the_one_writer():
     """A file that a reader can open while its writer fills it gives a part of
     the file, and a stop leaves the part. Use

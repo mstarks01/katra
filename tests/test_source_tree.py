@@ -149,6 +149,48 @@ def test_no_walk_reads_the_run_archive_or_a_nested_worktree(tmp_path, monkeypatc
     }
 
 
+def test_a_narrowed_run_judges_each_changed_file(tmp_path, monkeypatch):
+    """A change is an edit, a deletion, both names of a rename or an untracked
+    file. A lint of references also judges a file that names a changed one,
+    because a deletion breaks the reference and leaves its file as it was."""
+
+    def git(*command: str) -> None:
+        subprocess.run(["git", *command], cwd=tmp_path, check=True, capture_output=True)
+
+    def write(name: str, text: str) -> None:
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+    for name in ("edited", "deleted", "renamed", "kept"):
+        write(f"src/{name}.py", f"{name} = 1\n")
+    write("docs/names_it.md", "Run katra.deleted first.\n")
+    write("docs/names_none.md", "An undeleted file.\n")
+    git("init", "-q")
+    git("add", ".")
+    git("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "base")
+    write("src/edited.py", "edited = 2\n")
+    git("rm", "-q", "src/deleted.py")
+    git("mv", "src/renamed.py", "src/moved.py")
+    write("src/untracked.py", "")
+    # A revision that no other test reads, because the answer is cached.
+    git("tag", "narrowed-run")
+    monkeypatch.setattr(source_tree, "REPO_ROOT", tmp_path)
+    monkeypatch.setenv(source_tree.CHANGED_SINCE_VAR, "narrowed-run")
+
+    def names(paths: list[Path]) -> list[str]:
+        return [path.stem for path in paths]
+
+    assert source_tree.changed_files("narrowed-run") == {
+        f"src/{name}.py"
+        for name in ("edited", "deleted", "renamed", "moved", "untracked")
+    }
+    assert names(source_files(".")) == ["edited", "moved", "untracked"]
+    assert names(
+        source_files(".", suffixes=(".md",), judged=source_tree.names_a_change)
+    ) == ["names_it"]
+
+
 def test_every_directory_gitignore_names_is_skipped():
     """``.gitignore`` lists what the checkout accumulates, so every walk skips it.
 
@@ -308,6 +350,7 @@ def _reads_the_tree(tree: ast.Module) -> bool:
     )
 
 
+@pytest.mark.per_file
 def test_every_module_that_reads_the_tree_declares_itself_a_lint():
     """The lint set is declared by a marker, and held to what a module reads.
 
@@ -320,7 +363,9 @@ def test_every_module_that_reads_the_tree_declares_itself_a_lint():
     undeclared = sorted(
         path.relative_to(REPO_ROOT).as_posix()
         for path in source_files(*TESTS)
-        if _reads_the_tree(parse(path)) and path not in lints
+        if path.name.startswith("test_")
+        and _reads_the_tree(parse(path))
+        and path not in lints
     )
 
     assert not undeclared, (
@@ -502,6 +547,7 @@ def test_the_repository_holds_no_symlink():
     assert [entry for entry in entries if entry.startswith("120000 ")] == []
 
 
+@pytest.mark.per_file
 def test_every_walk_reads_a_named_set():
     """No lint states its own roots: each one names the set it reads.
 
@@ -595,6 +641,7 @@ def _own_walks() -> dict[str, list[int]]:
     return found
 
 
+@pytest.mark.per_file
 def test_no_test_lists_a_source_tree_itself():
     """A test that lists a directory itself is a second reader of "which files
     count", and it reads what a checkout accumulates beside what the
@@ -609,7 +656,11 @@ def test_no_test_lists_a_source_tree_itself():
         if key not in DATA_WALKS
         for line in lines
     )
-    stale = sorted(set(DATA_WALKS) - set(found))
+    stale = sorted(
+        key
+        for key in set(DATA_WALKS) - set(found)
+        if source_tree.in_scope(key.partition(":")[0])
+    )
 
     assert not undeclared, (
         f"these list a directory themselves: {undeclared}. Read a named set"

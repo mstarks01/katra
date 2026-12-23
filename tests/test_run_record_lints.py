@@ -109,6 +109,7 @@ def _writers() -> dict[str, bool]:
     return found
 
 
+@pytest.mark.per_file
 def test_every_eval_writer_writes_the_record_or_says_why_not():
     """A measurement file with no record names no commit and no inputs (#2029)."""
     writers = _writers()

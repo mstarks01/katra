@@ -218,6 +218,7 @@ def _shadows(node: ast.ImportFrom | ast.Import) -> list[str]:
     return shadows
 
 
+@pytest.mark.per_file
 def test_no_import_binds_a_katra_module_name_to_another_value():
     """An import of a table of ``katra.sql_store``, or an import with an
     alias, binds no katra module name. A table takes the name

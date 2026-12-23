@@ -81,6 +81,8 @@ from tests.source_tree import (
     WHOLE_TREE,
     declared_subset,
     held_files,
+    in_scope,
+    names_a_change,
     parse,
     source_files,
 )
@@ -113,7 +115,7 @@ ROLE_REF = re.compile(
 #: The Python whose rationale is worth holding to the same rule. Tests are in: a
 #: lint's own docstring explains why it exists, and naming a symbol that has
 #: moved makes the explanation harder to follow rather than wrong.
-CODE_FILES = source_files(*PYTHON, *TESTS)
+CODE_FILES = source_files(*PYTHON, *TESTS, judged=names_a_change)
 
 #: The parts of :data:`CODE_FILES` whose roles are not resolved, with the
 #: reason.
@@ -198,7 +200,9 @@ def _sources() -> list[Path]:
     """
     return [
         path
-        for path in source_files(*WHOLE_TREE, suffixes=(".md", ".py"))
+        for path in source_files(
+            *WHOLE_TREE, suffixes=(".md", ".py"), judged=names_a_change
+        )
         if not _relative(path).startswith(FROZEN_PROSE)
     ]
 
@@ -245,6 +249,7 @@ def _resolves_symbol(ref: str) -> bool:
 
 
 @pytest.mark.parametrize("source", SOURCES, ids=_relative)
+@pytest.mark.per_file
 def test_every_named_path_exists(source):
     """A path in the prose names a file, or the prose says why it does not."""
     where = _relative(source)
@@ -266,6 +271,7 @@ def test_every_named_path_exists(source):
 
 
 @pytest.mark.parametrize("source", SOURCES, ids=_relative)
+@pytest.mark.per_file
 def test_every_named_symbol_imports(source):
     """A dotted name in the prose resolves to a module or one of its attributes."""
     where = _relative(source)
@@ -375,6 +381,7 @@ def _code_files() -> list[Path]:
 
 
 @pytest.mark.parametrize("source", _code_files(), ids=_relative)
+@pytest.mark.per_file
 def test_every_role_in_a_docstring_resolves(source):
     """A Sphinx role names something the module can reach.
 
@@ -484,20 +491,25 @@ def test_a_file_the_walk_skips_resolves_nothing(tmp_path, monkeypatch):
     assert _resolves(guide, "docs/guide.md")
 
 
+MATRIX = "docs/agents/regression-matrix.md"
+
 #: A test ID the regression matrix names: ``file.py::name`` or
 #: ``file.py::Class::name``.
 _TEST_ID = re.compile(r"`(test_\w+\.py)((?:::\w+)+)`")
 
 
+@pytest.mark.per_file
 def test_each_test_the_regression_matrix_names_exists():
     """Each test the matrix names, by its full ID, is in the tree: a renamed or
     deleted test fails here, and so does a cell that names a test with no file."""
-    text = (REPO_ROOT / "docs/agents/regression-matrix.md").read_text("utf-8")
+    text = (REPO_ROOT / MATRIX).read_text("utf-8")
     bare = re.findall(r"`(test_\w+)`", text)
     assert bare == [], f"name each test with its file: {bare}"
     named = _TEST_ID.findall(text)
     assert named
     for path, parts in named:
+        if not (in_scope(MATRIX) or in_scope(f"tests/{path}")):
+            continue
         scope: list[ast.stmt] = parse(REPO_ROOT / "tests" / path).body
         for part in parts.split("::")[1:]:
             found = [

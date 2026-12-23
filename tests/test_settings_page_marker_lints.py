@@ -128,6 +128,7 @@ def marked(module: ast.Module) -> set[str]:
 
 
 @pytest.mark.parametrize("path", browser_modules(), ids=lambda path: path.name)
+@pytest.mark.per_file
 def test_the_marker_sits_on_each_test_that_opens_the_settings_page(path):
     module = parse(path)
     opens, carries = opens_the_settings_page(module), marked(module)

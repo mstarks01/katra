@@ -68,6 +68,7 @@ def _found() -> list[str]:
     ]
 
 
+@pytest.mark.per_file
 def test_each_patch_names_the_module_it_changes():
     assert _found() == []
 

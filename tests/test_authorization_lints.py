@@ -65,6 +65,7 @@ def _compares_with_a_role(node: ast.AST) -> bool:
     )
 
 
+@pytest.mark.per_file
 def test_no_rule_compares_a_role_with_its_name():
     """A rule about a role reads the Permissions of the role (``held``, or
     the ``roles`` of a ``PERMISSIONS`` row), or a table that answers for

@@ -36,7 +36,7 @@ import os
 import re
 import subprocess
 import tomllib
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Collection, Iterable
 from dataclasses import dataclass
 from importlib.metadata import PackageNotFoundError, distribution
 from pathlib import Path
@@ -47,7 +47,7 @@ from evals.harness.paths import CORPUS_DIR, REPO_ROOT
 from katra.diagrams import _install_steps
 from katra.frameworks import CONTENT_LICENSE
 from katra.install_paths import DEFAULT_DIAGRAM_READER_DIR
-from tests.source_tree import WHOLE_TREE, held_files, matching
+from tests.source_tree import WHOLE_TREE, held_files, in_scope, matching
 
 pytestmark = pytest.mark.lint
 
@@ -118,11 +118,11 @@ class ThirdPartyWork:
 
     def paths(self) -> frozenset[Path]:
         """Every file this work governs, with directories and globs expanded."""
-        matches = [match for pattern in self.governed for match in matching(pattern)]
+        matches = {match for pattern in self.governed for match in matching(pattern)}
         return frozenset(
             path
             for path in held_files(*WHOLE_TREE)
-            if any(path == match or path.is_relative_to(match) for match in matches)
+            if not matches.isdisjoint((path, *path.parents))
         )
 
 
@@ -232,8 +232,11 @@ def _copyleft(licenses: dict[str, str]) -> dict[str, str]:
     }
 
 
-def fingerprints(text: str) -> set[tuple[str, ...]]:
-    """Every run of :data:`FINGERPRINT_WORDS` words in ``text``.
+def fingerprints(
+    text: str, first_words: Collection[str] | None = None
+) -> set[tuple[str, ...]]:
+    """Every run of :data:`FINGERPRINT_WORDS` words in ``text``, or each one
+    that starts with one of ``first_words``.
 
     Punctuation, case, markup and line breaks are all dropped first, so the same
     passage fingerprints identically whether it arrives as a JSON string value,
@@ -243,6 +246,7 @@ def fingerprints(text: str) -> set[tuple[str, ...]]:
     return {
         tuple(words[start : start + FINGERPRINT_WORDS])
         for start in range(len(words) - FINGERPRINT_WORDS + 1)
+        if first_words is None or words[start] in first_words
     }
 
 
@@ -285,6 +289,7 @@ def _shippable() -> list[Path]:
         path
         for path in held_files(*WHOLE_TREE)
         if not ignored.intersection((path, *path.parents))
+        and in_scope(path.relative_to(REPO_ROOT).as_posix())
     ]
 
 
@@ -299,10 +304,12 @@ def leaks(
     a file took one sentence or forty.
     """
     found: dict[Path, str] = {}
+    first_words = {passage[0] for passage in protected}
     for path in sorted(paths):
         if path in governed:
             continue
-        shared = fingerprints(path.read_text(errors="ignore")) & protected
+        text = path.read_text(errors="ignore")
+        shared = fingerprints(text, first_words) & protected
         if shared:
             found[path] = " ".join(min(shared))
     return found
@@ -348,6 +355,7 @@ def test_every_governed_path_exists(name):
     )
 
 
+@pytest.mark.per_file
 def test_no_upstream_sentence_appears_in_an_ungoverned_file(governed, upstream_words):
     """The check that does not rely on anybody remembering the rule.
 

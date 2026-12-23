@@ -298,11 +298,14 @@ def _readers_corpus() -> str:
 
 
 def _unread_fields() -> dict[str, str]:
-    corpus = _readers_corpus()
+    read = {
+        name
+        for names in re.findall(r"\.(\w+)|\[\"(\w+)\"\]", _readers_corpus())
+        for name in names
+    }
     unread = {}
     for qualified, (path, line) in _declared_fields().items():
-        name = qualified.split(".")[1]
-        if not re.search(rf"\.{name}\b|\[\"{name}\"\]", corpus):
+        if qualified.split(".")[1] not in read:
             unread[qualified] = f"{path.relative_to(REPO_ROOT)}:{line}"
     return unread
 
@@ -473,6 +476,7 @@ def _constant_interpolations(tree: ast.AST) -> list[tuple[int, str, str]]:
     return found
 
 
+@pytest.mark.per_file
 def test_no_message_interpolates_a_value_its_own_branch_pinned():
     """A message whose field is a constant tells its reader nothing."""
     found = []
@@ -555,6 +559,7 @@ def _respelled(tree: ast.Module, members: frozenset[str]) -> list[int]:
 
 
 @pytest.mark.parametrize("owner", sorted(OWNED_VOCABULARIES))
+@pytest.mark.per_file
 def test_no_second_site_respells_an_owned_vocabulary(owner):
     """One rule, one reader, for the half a scan can decide.
 
@@ -667,6 +672,7 @@ def _unknown_comparisons(path: Path, attributes: frozenset[str]) -> list[int]:
     ]
 
 
+@pytest.mark.per_file
 def test_no_site_reads_an_open_attribute_by_exact_match():
     """``control_state`` is the one reader, and ``open_attribute`` asks it.
 
@@ -745,6 +751,7 @@ def _first_word_reads_of_a_control(path: Path) -> list[int]:
     ]
 
 
+@pytest.mark.per_file
 def test_no_site_reads_a_control_field_by_its_first_word():
     offenders = {
         f"{path.relative_to(REPO_ROOT)}:{line}"
@@ -950,6 +957,7 @@ def _untyped_word_choices() -> list[str]:
     ]
 
 
+@pytest.mark.per_file
 def test_each_closed_set_a_page_reads_is_a_literal():
     """A choice between two words that the web app sends to a page is a
     ``Literal`` alias, which a test pins the page's script to. A ``str``

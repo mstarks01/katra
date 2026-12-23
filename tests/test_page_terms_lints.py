@@ -145,6 +145,7 @@ def off_terms(line: str) -> list[str]:
     return OFF_TERM.findall(_OTHER.sub(" ", line.strip()))
 
 
+@pytest.mark.per_file
 def test_no_page_text_calls_an_element_a_part_or_a_boundary_a_zone():
     """Each page says element, data flow and trust boundary, as the
     **Element** entry of ``GLOSSARY.md`` says."""
