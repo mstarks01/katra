@@ -29,7 +29,7 @@ from evals.harness import falsify
 from evals.harness.paths import CORPUS_DIR, REPO_ROOT
 from evals.harness.reference import load_corpus
 from evals.harness.replay import signed_reference
-from katra import graph
+from katra import graph, graph_state
 from katra.analysis import held_text
 from katra.assertions import (
     ABSENT,
@@ -46,7 +46,7 @@ from tests.factories import repo_package_loaders
 from tests.test_graph import ASVS_OPTIONS, FakeContext
 
 FRAMEWORKS = tuple(PACKAGES)
-KEYS = graph.GraphKeys.of(FRAMEWORKS)
+KEYS = graph_state.GraphKeys.of(FRAMEWORKS)
 CASES = {case.id: case for case in load_corpus(CORPUS_DIR)}
 ROW = re.compile(r"^\| `([^`]+)` \| (.*) \|$", re.MULTILINE)
 #: The words an open row's gloss uses where another row disputes it or the
@@ -64,10 +64,10 @@ class Prepared:
         record = AssertionRecord(proposed=len(catalog.entries), catalog=catalog)
         ctx = FakeContext(
             **{
-                graph.STATE_ASSERTION_CATALOG: record.model_dump(mode="json"),
-                graph.STATE_SOURCE_TEXTS: sources,
-                graph.STATE_FRAMEWORK_OPTIONS: ASVS_OPTIONS[
-                    graph.STATE_FRAMEWORK_OPTIONS
+                graph_state.STATE_ASSERTION_CATALOG: record.model_dump(mode="json"),
+                graph_state.STATE_SOURCE_TEXTS: sources,
+                graph_state.STATE_FRAMEWORK_OPTIONS: ASVS_OPTIONS[
+                    graph_state.STATE_FRAMEWORK_OPTIONS
                 ],
             }
         )
@@ -80,13 +80,13 @@ class Prepared:
             repo_package_loaders(FRAMEWORKS),
             assertions=True,
         )
-        held = ctx.state.get(graph.STATE_VALID_MODEL)
+        held = ctx.state.get(graph_state.STATE_VALID_MODEL)
         self.model = model if held is None else SystemModel.model_validate(held)
         self.catalog = AssertionRecord.model_validate(
-            ctx.state[graph.STATE_ASSERTION_CATALOG]
+            ctx.state[graph_state.STATE_ASSERTION_CATALOG]
         ).catalog
         #: The evidence table as a lane receives it: reference, then gloss.
-        self.table = dict(ROW.findall(ctx.state[graph.STATE_EVIDENCE_CATALOG]))
+        self.table = dict(ROW.findall(ctx.state[graph_state.STATE_EVIDENCE_CATALOG]))
 
     @property
     def leads(self) -> frozenset[str]:

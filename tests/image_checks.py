@@ -41,7 +41,11 @@ from image_cuts import installed_cuts, read_cuts
 from katra import diagrams, install_paths
 from katra.conformance import REFERENCE_MODELS
 from katra.diagrams import BUNDLE, DiagramRefusal, DiagramStructure, read_diagram
-from katra.graph import CRITIC_ROLE, FrameworkNodes, Lane
+from katra.graph_state import (
+    CRITIC_ROLE,
+    FrameworkNodes,
+    Lane,
+)
 from katra.images import DecodedImage, Size, decode_image
 from katra.jobs import JobRecord, PipelineCompleted
 from katra.objects import (

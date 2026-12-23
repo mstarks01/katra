@@ -16,8 +16,8 @@ import pytest
 from evals.harness import modes, run
 from katra.answer_sets import AnswerSet
 from katra.fact_answers import FactAnswer
-from katra.graph import (
-    ENTRY_PREPARE,
+from katra.graph import ENTRY_PREPARE
+from katra.graph_state import (
     STATE_FRAMEWORK_OPTIONS,
     Lane,
 )

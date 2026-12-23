@@ -57,9 +57,9 @@ from katra.engine import Engine
 from katra.errors import ConfigError
 from katra.file_writes import replace_file
 from katra.frameworks import selectable_without_options
-from katra.graph import (
+from katra.graph import EXTRACT_NODE
+from katra.graph_state import (
     CRITIC_ROLE,
-    EXTRACT_NODE,
     RECRITIC_ROLE,
     FrameworkNodes,
 )

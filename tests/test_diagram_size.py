@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from katra.execution import seed_state
-from katra.graph import STATE_INPUT_TEXT
+from katra.graph_state import STATE_INPUT_TEXT
 from katra.sources import Source
 
 #: One label of 1,000 bytes.

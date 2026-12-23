@@ -23,7 +23,7 @@ from katra.diagram_model import batch_rows, drawn_parts
 from katra.diagrams import READ_TIMEOUT_SECONDS, DiagramRefusal, read_diagram
 from katra.engine import EngineInputError
 from katra.execution import seed_state
-from katra.graph import STATE_INPUT_TEXT
+from katra.graph_state import STATE_INPUT_TEXT
 from katra.jobs import JobRecord, NodeCallback, PipelineOutcome
 from katra.prompt_bounds import (
     STRUCTURE_ALLOWANCE,

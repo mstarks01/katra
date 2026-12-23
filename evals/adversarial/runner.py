@@ -86,7 +86,11 @@ from katra.claims import ProposalBatch
 from katra.deployment import Deployment
 from katra.execution import GraphRun
 from katra.frameworks import PACKAGES, FrameworkName, schemas_for
-from katra.graph import ENTRY_EXTRACT_ONLY, STATE_EXTRACTED_MODEL, Lane
+from katra.graph import ENTRY_EXTRACT_ONLY
+from katra.graph_state import (
+    STATE_EXTRACTED_MODEL,
+    Lane,
+)
 from katra.markdown_loader import MarkdownLoader
 from katra.offline import LiveInferenceRefused
 from katra.pipeline import Pipeline

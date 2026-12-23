@@ -17,7 +17,10 @@ from evals.harness.node_call import node_call
 from katra.config_files import retired_settings
 from katra.deployment import Deployment
 from katra.frameworks import schemas_for
-from katra.graph import CRITIC_ROLE, FrameworkNodes
+from katra.graph_state import (
+    CRITIC_ROLE,
+    FrameworkNodes,
+)
 from katra.offline import OFFLINE_ENV, LiveInferenceRefused
 from tests.test_provider_contract import (  # noqa: F401 - the fixture is autouse
     declining,

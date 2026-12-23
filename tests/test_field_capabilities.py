@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from katra import graph
+from katra import graph, graph_state
 from katra.assertions import Assertion, AssertionCatalog, Subject
 from katra.capabilities import CAPABILITIES
 from katra.evidence import prepared_view
@@ -255,7 +255,7 @@ def test_the_gate_publishes_the_model_with_its_field_capabilities():
     ctx = FakeContext()
     event = graph.validate_extraction(ctx, KEYS, payload, source_texts={})
     assert event.actions.route == graph.ROUTE_VALID
-    published = ctx.state[graph.STATE_VALID_MODEL]["capabilities"]
+    published = ctx.state[graph_state.STATE_VALID_MODEL]["capabilities"]
     assert "tls-use" in {statement["capability"] for statement in published}
     assert "capabilities" not in payload or payload["capabilities"] == []
 

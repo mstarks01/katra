@@ -35,9 +35,11 @@ from katra.fan_in import DraftJoinError
 from katra.frameworks.stride.record import STRIDE_CATEGORIES
 from katra.graph import (
     ENTRY_PREPARE,
+    tier_node_by_graph_node,
+)
+from katra.graph_state import (
     STATE_INPUT_TEXT,
     Lane,
-    tier_node_by_graph_node,
 )
 from katra.retry import RefusedCompletionError
 from katra.sampling import load_sampling

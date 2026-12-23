@@ -28,7 +28,7 @@ import pytest
 
 from evals.harness import audit
 from evals.harness.run import COMMANDS
-from katra import graph
+from katra import graph, graph_state
 from katra.frameworks import PACKAGES
 
 
@@ -94,7 +94,7 @@ class TestThePhaseTable:
             assert len(owners) == 1, f"{node} is owned by {owners}, not one phase"
 
     def test_every_per_framework_role_lands_in_exactly_one_phase(self):
-        for role in graph.ROLES:
+        for role in graph_state.ROLES:
             owners = [
                 phase for phase, entry in audit.PHASES.items() if role in entry.nodes
             ]
@@ -104,7 +104,7 @@ class TestThePhaseTable:
         """A lane node carries its framework and its lane, and still resolves."""
         for name, package in PACKAGES.items():
             for lane in package.lanes:
-                node = graph.Lane(name, lane).node_name
+                node = graph_state.Lane(name, lane).node_name
                 assert audit.phase_of(node) == "analysis"
 
     def test_a_per_framework_node_resolves_through_its_role(self):

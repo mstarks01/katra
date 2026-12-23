@@ -25,7 +25,7 @@ from evals.harness.instruments import (
     usage_by_node,
 )
 from evals.harness.paths import REPO_ROOT
-from katra import diagram_model, execution, graph
+from katra import diagram_model, execution, graph, graph_state
 from katra.binding import fit_output_caps
 from katra.deployment import Deployment
 from katra.diagrams import DiagramRefusal
@@ -74,10 +74,10 @@ from tests.factories import (
 
 # This install's one package's own nodes: every per-framework role carries its
 # framework, since two packages may declare a lane of the same name.
-_STRIDE_NODES = graph.FrameworkNodes("stride")
-CRITIC = _STRIDE_NODES.node(graph.CRITIC_ROLE)
-RECRITIC = _STRIDE_NODES.node(graph.RECRITIC_ROLE)
-ROUTER = _STRIDE_NODES.node(graph.ROUTER_ROLE)
+_STRIDE_NODES = graph_state.FrameworkNodes("stride")
+CRITIC = _STRIDE_NODES.node(graph_state.CRITIC_ROLE)
+RECRITIC = _STRIDE_NODES.node(graph_state.RECRITIC_ROLE)
+ROUTER = _STRIDE_NODES.node(graph_state.ROUTER_ROLE)
 #: This graph's node -> tier map, built for the selection above.
 TIER_NODES = graph.tier_node_by_graph_node(("stride",))
 
@@ -90,7 +90,7 @@ def happy_replies() -> dict[str, str]:
     return {
         "extract": emitted(valid_model()),
         # A category agent proposes — the critic's two rulings are not its to make.
-        graph.Lane("stride", "spoofing").node_name: claims_json(
+        graph_state.Lane("stride", "spoofing").node_name: claims_json(
             sample_proposal("S-01", "spoofing")
         ),
         CRITIC: claims_json(sample_ruling("S-01")),
@@ -130,7 +130,7 @@ def test_the_run_carries_the_final_state_and_every_node_that_ran():
     pipeline, _ = scripted_pipeline(happy_replies())
     run = drive(pipeline, visited=visited)
 
-    assert graph.STATE_ANALYSIS in run.final_state
+    assert graph_state.STATE_ANALYSIS in run.final_state
     assert [node_run.node for node_run in run.node_runs] == visited
     assert visited[0] == graph.EXTRACT_NODE
     assert visited[-1] == graph.ASSEMBLE_NODE
@@ -511,8 +511,8 @@ class TestARefusedFramework:
         """A refusal is an answer about the system, not a defect in the run."""
         run, _, _ = self.run(monkeypatch, "refuted")
 
-        assert graph.STATE_ANALYSIS in run.final_state
-        assert graph.STATE_REJECTION not in run.final_state
+        assert graph_state.STATE_ANALYSIS in run.final_state
+        assert graph_state.STATE_REJECTION not in run.final_state
 
     @pytest.mark.parametrize("result", ["refuted", "undecidable"])
     def test_the_block_survives_with_its_reason(self, monkeypatch, result):
@@ -577,7 +577,7 @@ class TestSourceRendering:
         )
         replies = happy_replies() | {
             "extract": emitted(valid_model("Doc")),
-            graph.Lane("stride", "spoofing").node_name: claims_json(proposal),
+            graph_state.Lane("stride", "spoofing").node_name: claims_json(proposal),
         }
         pipeline, models = scripted_pipeline(replies)
 
@@ -768,7 +768,7 @@ class TestSourceRendering:
                 for holder in holders:
                     limiter.release_on_behalf_of(holder)
 
-        assert graph.STATE_INPUT_TEXT in asyncio.run(scenario())
+        assert graph_state.STATE_INPUT_TEXT in asyncio.run(scenario())
 
     def test_the_diagrams_of_one_job_share_one_time_limit(self, monkeypatch):
         """Each diagram gets the time that the earlier ones left. Where the
@@ -816,10 +816,10 @@ class TestSourceRendering:
             return await executor.run(
                 [Source.description("text")],
                 user_id="test-user",
-                extra_state={graph.STATE_INPUT_TEXT: "text of my own"},
+                extra_state={graph_state.STATE_INPUT_TEXT: "text of my own"},
             )
 
-        with pytest.raises(ValueError, match=graph.STATE_INPUT_TEXT):
+        with pytest.raises(ValueError, match=graph_state.STATE_INPUT_TEXT):
             asyncio.run(scenario())
 
     def test_other_state_still_seeds(self):
@@ -832,12 +832,12 @@ class TestSourceRendering:
                 [Source.description(DESCRIPTION_TEXT)],
                 user_id="test-user",
                 extra_state={
-                    graph.STATE_VALID_MODEL: valid_model().model_dump(mode="json")
+                    graph_state.STATE_VALID_MODEL: valid_model().model_dump(mode="json")
                 },
             )
 
         run = asyncio.run(scenario())
-        assert graph.STATE_VALID_MODEL in run.final_state
+        assert graph_state.STATE_VALID_MODEL in run.final_state
 
 
 class TestSessionCleanup:
@@ -908,7 +908,7 @@ class TestAGraphThatRaisesCarriesWhatRan:
         return raised.value
 
     def test_the_nodes_before_the_fault_ride_out(self):
-        spoofing = graph.Lane("stride", "spoofing").node_name
+        spoofing = graph_state.Lane("stride", "spoofing").node_name
         failed = self.failing(happy_replies() | {spoofing: "not json"})
 
         ran = [run.node for run in failed.node_runs]
@@ -1001,7 +1001,11 @@ class TestTheRunCompletesItself:
         """A driver that built the Job forgot the count; the run cannot."""
         pipeline, _ = scripted_pipeline(happy_replies())
         re_ask = graph_run.node_runs[-1].model_copy(
-            update={"node": graph.FrameworkNodes("stride").node(graph.RECRITIC_ROLE)}
+            update={
+                "node": graph_state.FrameworkNodes("stride").node(
+                    graph_state.RECRITIC_ROLE
+                )
+            }
         )
         run = GraphRun(
             final_state=graph_run.final_state, node_runs=[*graph_run.node_runs, re_ask]
@@ -1097,7 +1101,7 @@ class _NodeFailed(Exception):
 class TestTheFailedAnswer:
     """Which error of a run is the failed answer of a model node."""
 
-    LANE = graph.Lane("stride", "spoofing").node_name
+    LANE = graph_state.Lane("stride", "spoofing").node_name
 
     def agents(self, *, executed: bool = True):
         from tests.factories import ScriptedExecutor, on_executed_adapter

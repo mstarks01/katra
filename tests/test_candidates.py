@@ -842,7 +842,8 @@ class TestTheStoreReadersRule:
         assert len(candidate.element_ids) == len(set(candidate.element_ids)) == 6
 
     def test_the_lane_reads_both_statuses_and_the_conditional_question(self):
-        from katra.graph import FrameworkNodes, framework_lane_inputs
+        from katra.graph import framework_lane_inputs
+        from katra.graph_state import FrameworkNodes
         from tests.test_prompt_lints import PACKAGE_LOADERS
 
         inputs = framework_lane_inputs(

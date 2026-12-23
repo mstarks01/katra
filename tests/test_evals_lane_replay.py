@@ -36,9 +36,7 @@ from katra.frameworks.stride.record import (
     ArchivedThreatProposals,
     DraftThreat,
 )
-from katra.graph import (
-    FrameworkNodes,
-)
+from katra.graph_state import FrameworkNodes
 from katra.markdown_loader import MarkdownLoader
 from katra.model_tiers import ChargeMode, TierSelection
 from katra.offline import LiveInferenceRefused

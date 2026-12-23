@@ -44,7 +44,7 @@ from evals.harness.replay import (
     pooled_extraction,
 )
 from evals.harness.scorecard import Rate
-from katra.graph import LANE_SHARED_KEYS
+from katra.graph_state import LANE_SHARED_KEYS
 
 #: How a panel's reading stands to what a job runs today.
 Fidelity = Literal["known-different", "unverified"]

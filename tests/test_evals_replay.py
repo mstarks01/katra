@@ -50,7 +50,7 @@ from katra.assertions import (
     identity_parts,
 )
 from katra.execution import seed_state
-from katra.graph import STATE_INPUT_TEXT
+from katra.graph_state import STATE_INPUT_TEXT
 from katra.system_model import (
     DataFlow,
     SystemModel,

@@ -23,7 +23,8 @@ from katra.claims import AnalysisMarks
 from katra.evidence import evidence_catalog, render_catalog
 from katra.fan_in import DraftJoinError, fan_in
 from katra.frameworks import PACKAGES, run_precondition, schemas_for
-from katra.graph import FrameworkNodes, framework_lane_inputs
+from katra.graph import framework_lane_inputs
+from katra.graph_state import FrameworkNodes
 from katra.prompts import lane_exemplars_doc
 from katra.validation import validate
 from tests.test_capability_reader import WIDEST_OPTIONS

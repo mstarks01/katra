@@ -14,7 +14,10 @@ from evals.harness.paths import REPO_ROOT
 from katra.charges import records_reported_charge
 from katra.claims import FRAMEWORK_NAMES
 from katra.frameworks import FrameworkPackageError, validate_packages
-from katra.graph import FrameworkNodes, Lane
+from katra.graph_state import (
+    FrameworkNodes,
+    Lane,
+)
 from katra.install_paths import DEFAULT_FRAMEWORKS_DIR
 from katra.model_tiers import (
     FRAMEWORK_NODES,

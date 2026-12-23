@@ -23,7 +23,7 @@ from google.adk.utils import instructions_utils
 from google.adk.workflow import FunctionNode, JoinNode
 
 from evals.harness.paths import REPO_ROOT
-from katra import critic, graph
+from katra import critic, graph, graph_state
 from katra.assertions import (
     ABSENT,
     Assertion,
@@ -103,19 +103,19 @@ from tests.factories import (
 #: The selection every test here builds a graph for. A graph is built for one
 #: selection, so a test asserting about "the nodes" has to say which.
 FRAMEWORKS = DEFAULT_FRAMEWORKS
-NODES = graph.FrameworkNodes("stride")
+NODES = graph_state.FrameworkNodes("stride")
 LANES = NODES.lanes
 #: The one Source the shared model is drawn from, as ``seed_state`` maps it.
 SOURCES = {DEFAULT_DESCRIPTION_LABEL: DESCRIPTION_TEXT}
-KEYS = graph.GraphKeys.of(FRAMEWORKS)
+KEYS = graph_state.GraphKeys.of(FRAMEWORKS)
 
-CRITIC_NODE = NODES.node(graph.CRITIC_ROLE)
-RECRITIC_NODE = NODES.node(graph.RECRITIC_ROLE)
-ROUTER_NODE = NODES.node(graph.ROUTER_ROLE)
-REREVIEW_NODE = NODES.node(graph.REREVIEW_ROLE)
-MERGE_NODE = NODES.node(graph.MERGE_ROLE)
-JOIN_NODE = NODES.node(graph.JOIN_ROLE)
-CRITIC_FAILED_NODE = NODES.node(graph.CRITIC_FAILED_ROLE)
+CRITIC_NODE = NODES.node(graph_state.CRITIC_ROLE)
+RECRITIC_NODE = NODES.node(graph_state.RECRITIC_ROLE)
+ROUTER_NODE = NODES.node(graph_state.ROUTER_ROLE)
+REREVIEW_NODE = NODES.node(graph_state.REREVIEW_ROLE)
+MERGE_NODE = NODES.node(graph_state.MERGE_ROLE)
+JOIN_NODE = NODES.node(graph_state.JOIN_ROLE)
+CRITIC_FAILED_NODE = NODES.node(graph_state.CRITIC_FAILED_ROLE)
 ANALYZE_NODES = tuple(lane.node_name for lane in LANES)
 TIER_NODES = graph.tier_node_by_graph_node(FRAMEWORKS)
 
@@ -161,7 +161,7 @@ def analyze_state(**proposals_by_category: list) -> dict[str, object]:
     failed job.
     """
     return {
-        graph.Lane("stride", category).drafts_key: {
+        graph_state.Lane("stride", category).drafts_key: {
             "claims": [
                 proposal.model_dump(mode="json")
                 for proposal in proposals_by_category.get(
@@ -284,7 +284,7 @@ def finish(ctx, frameworks=FRAMEWORKS):
     drafts, so there is nothing for the marker to unlock.
     """
     for name in frameworks:
-        ctx.state[graph.FrameworkNodes(name).key("accepted")] = True
+        ctx.state[graph_state.FrameworkNodes(name).key("accepted")] = True
     return ctx
 
 
@@ -446,7 +446,7 @@ def test_every_valid_model_goes_through_the_pass_when_it_is_built_in(
     names = nodes_by_name(assertion_pipeline)
 
     assert names[graph.ASSERT_NODE].output_schema is CatalogProposal
-    assert names[graph.ASSERT_NODE].output_key == graph.STATE_ASSERTION_PROPOSAL
+    assert names[graph.ASSERT_NODE].output_key == graph_state.STATE_ASSERTION_PROPOSAL
     for gate in (graph.VALIDATE_NODE, graph.REVALIDATE_NODE):
         assert routed_targets(assertion_pipeline, gate)[graph.ROUTE_VALID] == (
             graph.READ_MODEL_NODE
@@ -508,11 +508,16 @@ def test_prepare_resolves_the_proposal_once_and_parks_the_record(
 ):
     """The catalog every later node reads is written here and nowhere else."""
     ctx = FakeContext(
-        **{graph.STATE_ASSERTION_PROPOSAL: proposal(), graph.STATE_SOURCE_TEXTS: {}}
+        **{
+            graph_state.STATE_ASSERTION_PROPOSAL: proposal(),
+            graph_state.STATE_SOURCE_TEXTS: {},
+        }
     )
     output = prepare_with_assertions(ctx, valid_model(), domain_loader, package_loaders)
 
-    record = AssertionRecord.model_validate(ctx.state[graph.STATE_ASSERTION_CATALOG])
+    record = AssertionRecord.model_validate(
+        ctx.state[graph_state.STATE_ASSERTION_CATALOG]
+    )
     assert record.proposed == 1
     assert record.catalog.entries == [SHOPPERS_ROW]
     assert record.issues == []
@@ -529,16 +534,18 @@ def test_prepare_writes_the_zone_rows_of_a_confirmed_reading(
     assert whiteboard.reading is not None
     ctx = FakeContext(
         **{
-            graph.STATE_ASSERTION_PROPOSAL: proposal(),
-            graph.STATE_SOURCE_TEXTS: {whiteboard.label: whiteboard.text},
-            graph.STATE_DIAGRAM_READINGS: {
+            graph_state.STATE_ASSERTION_PROPOSAL: proposal(),
+            graph_state.STATE_SOURCE_TEXTS: {whiteboard.label: whiteboard.text},
+            graph_state.STATE_DIAGRAM_READINGS: {
                 whiteboard.label: whiteboard.reading.dfd.model_dump(mode="json")
             },
         }
     )
     prepare_with_assertions(ctx, valid_model(), domain_loader, package_loaders)
 
-    record = AssertionRecord.model_validate(ctx.state[graph.STATE_ASSERTION_CATALOG])
+    record = AssertionRecord.model_validate(
+        ctx.state[graph_state.STATE_ASSERTION_CATALOG]
+    )
     assert sorted(
         (row.subject, row.value)
         for row in record.catalog.entries
@@ -553,11 +560,14 @@ def test_prepare_writes_the_zone_rows_of_a_confirmed_reading(
 def test_prepare_offers_the_settled_row_to_every_lane(domain_loader, package_loaders):
     """The row is in the table the agents select from, glossed in words."""
     ctx = FakeContext(
-        **{graph.STATE_ASSERTION_PROPOSAL: proposal(), graph.STATE_SOURCE_TEXTS: {}}
+        **{
+            graph_state.STATE_ASSERTION_PROPOSAL: proposal(),
+            graph_state.STATE_SOURCE_TEXTS: {},
+        }
     )
     output = prepare_with_assertions(ctx, valid_model(), domain_loader, package_loaders)
 
-    rendered = ctx.state[graph.STATE_EVIDENCE_CATALOG]
+    rendered = ctx.state[graph_state.STATE_EVIDENCE_CATALOG]
     assert f"| `{assertion_id(SHOPPERS_ROW)}` |" in rendered
     assert "`mfa-requirement` inferred absent for shopper accounts (principal)" in (
         rendered
@@ -579,18 +589,22 @@ def test_prepare_records_what_the_resolver_refused(domain_loader, package_loader
     )
     ctx = FakeContext(
         **{
-            graph.STATE_ASSERTION_PROPOSAL: proposal(unsupported),
-            graph.STATE_SOURCE_TEXTS: {DEFAULT_DESCRIPTION_LABEL: DESCRIPTION_TEXT},
+            graph_state.STATE_ASSERTION_PROPOSAL: proposal(unsupported),
+            graph_state.STATE_SOURCE_TEXTS: {
+                DEFAULT_DESCRIPTION_LABEL: DESCRIPTION_TEXT
+            },
         }
     )
     output = prepare_with_assertions(ctx, valid_model(), domain_loader, package_loaders)
 
-    record = AssertionRecord.model_validate(ctx.state[graph.STATE_ASSERTION_CATALOG])
+    record = AssertionRecord.model_validate(
+        ctx.state[graph_state.STATE_ASSERTION_CATALOG]
+    )
     assert record.catalog.entries == []
     assert {issue.row for issue in record.issues} == {0}
     assert output["assertion_count"] == 0
     assert output["assertions_refused"] == 1
-    assert "assertion:" not in ctx.state[graph.STATE_EVIDENCE_CATALOG]
+    assert "assertion:" not in ctx.state[graph_state.STATE_EVIDENCE_CATALOG]
 
 
 def test_prepare_reads_no_row_the_gate_refused(domain_loader, package_loaders):
@@ -624,21 +638,23 @@ def test_prepare_reads_no_row_the_gate_refused(domain_loader, package_loaders):
     )
     ctx = FakeContext(
         **{
-            graph.STATE_ASSERTION_CATALOG: parked.model_dump(mode="json"),
-            graph.STATE_SOURCE_TEXTS: {
+            graph_state.STATE_ASSERTION_CATALOG: parked.model_dump(mode="json"),
+            graph_state.STATE_SOURCE_TEXTS: {
                 DEFAULT_DESCRIPTION_LABEL: DESCRIPTION_TEXT + " It changed."
             },
         }
     )
     output = prepare_with_assertions(ctx, valid_model(), domain_loader, package_loaders)
 
-    record = AssertionRecord.model_validate(ctx.state[graph.STATE_ASSERTION_CATALOG])
+    record = AssertionRecord.model_validate(
+        ctx.state[graph_state.STATE_ASSERTION_CATALOG]
+    )
     assert [issue.code for issue in record.issues] == ["stale-digest"]
     assert record.catalog.entries == []
     assert output["assertions_refused"] == 1
     # ``prepare`` puts the model back only when a projection moved it.
-    assert graph.STATE_VALID_MODEL not in ctx.state
-    assert assertion_id(moved) not in ctx.state[graph.STATE_EVIDENCE_CATALOG]
+    assert graph_state.STATE_VALID_MODEL not in ctx.state
+    assert assertion_id(moved) not in ctx.state[graph_state.STATE_EVIDENCE_CATALOG]
 
 
 def test_prepare_fails_the_job_on_a_silent_assertion_node(
@@ -647,7 +663,7 @@ def test_prepare_fails_the_job_on_a_silent_assertion_node(
     """A pass the deployment selected and a pass that never ran are not one report."""
     with pytest.raises(graph.SilentNodeError, match="assertion pass"):
         prepare_with_assertions(
-            FakeContext(**{graph.STATE_SOURCE_TEXTS: {}}),
+            FakeContext(**{graph_state.STATE_SOURCE_TEXTS: {}}),
             valid_model(),
             domain_loader,
             package_loaders,
@@ -656,12 +672,12 @@ def test_prepare_fails_the_job_on_a_silent_assertion_node(
 
 def test_prepare_without_the_pass_reads_no_proposal(domain_loader, package_loaders):
     """A graph built without the pass is the graph it was, whatever is in state."""
-    ctx = FakeContext(**{graph.STATE_ASSERTION_PROPOSAL: proposal()})
+    ctx = FakeContext(**{graph_state.STATE_ASSERTION_PROPOSAL: proposal()})
     output = prepare(ctx, valid_model(), domain_loader, package_loaders)
 
-    assert graph.STATE_ASSERTION_CATALOG not in ctx.state
+    assert graph_state.STATE_ASSERTION_CATALOG not in ctx.state
     assert output["assertion_count"] is None
-    assert "assertion:" not in ctx.state[graph.STATE_EVIDENCE_CATALOG]
+    assert "assertion:" not in ctx.state[graph_state.STATE_EVIDENCE_CATALOG]
 
 
 def test_merge_resolves_an_assertion_ground_against_the_parked_record():
@@ -687,7 +703,7 @@ def test_merge_resolves_an_assertion_ground_against_the_parked_record():
                 )
             ]
         ),
-        **{graph.STATE_ASSERTION_CATALOG: record.model_dump(mode="json")},
+        **{graph_state.STATE_ASSERTION_CATALOG: record.model_dump(mode="json")},
     )
     graph.merge_drafts(
         valid_model().model_dump(mode="json"), ctx, KEYS, NODES, source_texts={}
@@ -716,10 +732,12 @@ def test_assemble_embeds_the_record_on_the_report(domain_loader, package_loaders
             "entries": [SHOPPERS_ROW.model_dump(mode="json")],
         },
     )
-    ctx = FakeContext(**{graph.STATE_ASSERTION_CATALOG: record.model_dump(mode="json")})
+    ctx = FakeContext(
+        **{graph_state.STATE_ASSERTION_CATALOG: record.model_dump(mode="json")}
+    )
     assemble(valid_model().model_dump(mode="json"), [], ctx)
 
-    analysis = graph.Analysis.from_state(ctx.state[graph.STATE_ANALYSIS])
+    analysis = graph.Analysis.from_state(ctx.state[graph_state.STATE_ANALYSIS])
     assert analysis.assertions == record
     assert graph.Analysis.from_state(analysis.to_state()).assertions == record
 
@@ -1041,8 +1059,8 @@ def test_no_node_is_ever_asked_for_a_derived_severity_band(pipeline):
 def test_extract_and_repair_share_one_output_key(pipeline):
     """One validate function serves both passes because both land in one key."""
     by_name = nodes_by_name(pipeline)
-    assert by_name[graph.EXTRACT_NODE].output_key == graph.STATE_EXTRACTED_MODEL
-    assert by_name[graph.REPAIR_NODE].output_key == graph.STATE_EXTRACTED_MODEL
+    assert by_name[graph.EXTRACT_NODE].output_key == graph_state.STATE_EXTRACTED_MODEL
+    assert by_name[graph.REPAIR_NODE].output_key == graph_state.STATE_EXTRACTED_MODEL
 
 
 # --- Instructions -----------------------------------------------------------
@@ -1052,7 +1070,7 @@ def test_analyze_instruction_carries_skill_then_prompt_then_contract_then_exempl
     prompt_loader, package_loader
 ):
     instruction = graph.analyze_instruction(
-        package_loader, prompt_loader, STRIDE, graph.Lane("stride", "spoofing")
+        package_loader, prompt_loader, STRIDE, graph_state.Lane("stride", "spoofing")
     )
     scope = instruction.index("# Spoofing")
     role = instruction.index("# Lane Agent")
@@ -1065,7 +1083,7 @@ def test_category_placeholder_is_filled_at_build_time(prompt_loader, package_loa
     """Six category agents share one session state, which cannot hold six categories."""
     for category in STRIDE_CATEGORIES:
         instruction = graph.analyze_instruction(
-            package_loader, prompt_loader, STRIDE, graph.Lane("stride", category)
+            package_loader, prompt_loader, STRIDE, graph_state.Lane("stride", category)
         )
         assert "{category}" not in instruction
         assert f"**{category}** agent" in instruction
@@ -1132,7 +1150,7 @@ class TestSessionState:
     reads a rendered key back.
     """
 
-    def state(self) -> tuple[FakeContext, graph.SessionState]:
+    def state(self) -> tuple[FakeContext, graph_state.SessionState]:
         ctx = FakeContext()
         return ctx, KEYS.state(ctx)
 
@@ -1141,7 +1159,7 @@ class TestSessionState:
 
         declared = {
             value
-            for name, value in vars(graph).items()
+            for name, value in vars(graph_state).items()
             if name.startswith("STATE_") and isinstance(value, str)
         }
         assert declared <= KEYS.rendered | KEYS.structured
@@ -1150,12 +1168,14 @@ class TestSessionState:
         """The two lists of structured keys hold each typed declaration of the
         module and nothing else. A rendered key is a plain string."""
         typed = {
-            value for value in vars(graph).values() if isinstance(value, graph.StateKey)
+            value
+            for value in vars(graph_state).values()
+            if isinstance(value, graph_state.StateKey)
         }
 
         assert typed == {
-            *graph.SHARED_STRUCTURED_KEYS,
-            *graph.FRAMEWORK_STRUCTURED_ARTIFACTS,
+            *graph_state.SHARED_STRUCTURED_KEYS,
+            *graph_state.FRAMEWORK_STRUCTURED_ARTIFACTS,
         }
 
     def test_a_value_of_another_type_fails_the_type_check(self) -> None:
@@ -1163,44 +1183,44 @@ class TestSessionState:
         no error needs, so the ignores hold the type of ``put``."""
         _, state = self.state()
 
-        state.put(NODES.parked(graph.PARKED_ACCEPTED), "no")  # type: ignore[misc]
-        state.put(graph.STATE_DOMAIN_PACKS, "x")  # type: ignore[misc]
+        state.put(NODES.parked(graph_state.PARKED_ACCEPTED), "no")  # type: ignore[misc]
+        state.put(graph_state.STATE_DOMAIN_PACKS, "x")  # type: ignore[misc]
 
     def test_a_rendered_key_is_written_and_never_read(self):
         ctx, state = self.state()
 
-        state.prompt(graph.STATE_SYSTEM_MODEL, "rendered")
+        state.prompt(graph_state.STATE_SYSTEM_MODEL, "rendered")
 
-        assert ctx.state[graph.STATE_SYSTEM_MODEL] == "rendered"
+        assert ctx.state[graph_state.STATE_SYSTEM_MODEL] == "rendered"
         # The whole of the invariant: there is no method that reads it back.
-        with pytest.raises(graph.UndeclaredStateKey):
-            graph.StateKey[str](graph.STATE_SYSTEM_MODEL).of(state)
+        with pytest.raises(graph_state.UndeclaredStateKey):
+            graph_state.StateKey[str](graph_state.STATE_SYSTEM_MODEL).of(state)
 
     def test_a_structured_key_round_trips(self):
         _, state = self.state()
 
-        state.put(graph.STATE_VALID_MODEL, {"processes": []})
+        state.put(graph_state.STATE_VALID_MODEL, {"processes": []})
 
-        assert graph.STATE_VALID_MODEL.of(state) == {"processes": []}
+        assert graph_state.STATE_VALID_MODEL.of(state) == {"processes": []}
 
     def test_a_structured_key_cannot_be_written_as_a_rendered_one(self):
         _, state = self.state()
 
-        with pytest.raises(graph.UndeclaredStateKey):
-            state.prompt(graph.STATE_VALID_MODEL, "rendered")
+        with pytest.raises(graph_state.UndeclaredStateKey):
+            state.prompt(graph_state.STATE_VALID_MODEL, "rendered")
 
     def test_a_mistyped_key_fails_at_the_node_that_wrote_it(self):
         """Rather than as a KeyError at the first LLM call that templates it."""
         _, state = self.state()
 
-        with pytest.raises(graph.UndeclaredStateKey, match="candidtaes_spoofing"):
+        with pytest.raises(graph_state.UndeclaredStateKey, match="candidtaes_spoofing"):
             state.prompt("candidtaes_spoofing", "rendered")
 
     def test_an_unwritten_structured_key_reads_as_none(self):
         """Which is how a silent node is told from one that wrote an empty value."""
         _, state = self.state()
 
-        assert graph.STATE_ANALYSIS.of(state) is None
+        assert graph_state.STATE_ANALYSIS.of(state) is None
 
 
 def _raw_states(source: str) -> list[str]:
@@ -1231,9 +1251,9 @@ def test_no_node_writes_session_state_directly():
     session state through ``SessionState``. ADK hands each one a context whose
     ``state`` takes any key, so a raw state skips the check of the key and of
     the type of its value."""
-    source = (REPO_ROOT / "src" / "katra" / "graph.py").read_text(encoding="utf-8")
-
-    assert _raw_states(source) == []
+    for name in ("graph.py", "graph_state.py"):
+        source = (REPO_ROOT / "src" / "katra" / name).read_text(encoding="utf-8")
+        assert _raw_states(source) == [], name
 
 
 @pytest.mark.parametrize(
@@ -1324,7 +1344,10 @@ def test_validate_routes_valid_and_publishes_the_model():
         source_texts={},
     )
     assert event.actions.route == graph.ROUTE_VALID
-    assert ctx.state[graph.STATE_VALID_MODEL]["processes"][0]["id"] == "process:web-app"
+    assert (
+        ctx.state[graph_state.STATE_VALID_MODEL]["processes"][0]["id"]
+        == "process:web-app"
+    )
 
 
 def test_validate_parks_each_stated_control_its_source_never_mentions():
@@ -1346,8 +1369,8 @@ def test_validate_parks_each_stated_control_its_source_never_mentions():
     )
 
     assert event.actions.route == graph.ROUTE_VALID
-    assert graph.STATE_VALID_MODEL in ctx.state
-    flagged = ctx.state[graph.STATE_UNBASED_CONTROLS]
+    assert graph_state.STATE_VALID_MODEL in ctx.state
+    flagged = ctx.state[graph_state.STATE_UNBASED_CONTROLS]
     assert len(flagged) == 3
     assert (flagged[0]["attribute"], flagged[0]["tokens"]) == (
         "authentication",
@@ -1366,7 +1389,7 @@ def test_the_repair_prompt_states_its_scope():
     ctx = FakeContext()
     graph.validate_extraction(ctx, KEYS, broken, source_texts={})
 
-    scope = ctx.state[graph.STATE_REPAIR_SCOPE]
+    scope = ctx.state[graph_state.STATE_REPAIR_SCOPE]
     assert scope.startswith("`elements`")
     assert broken["data_flows"][0]["id"].split(">")[0] in scope
 
@@ -1378,7 +1401,7 @@ def test_the_repair_prompt_states_its_scope():
         source_texts={},
     )
 
-    assert whole.state[graph.STATE_REPAIR_SCOPE] == "`whole`"
+    assert whole.state[graph_state.STATE_REPAIR_SCOPE] == "`whole`"
 
 
 def test_validate_routes_invalid_and_feeds_the_repair_prompt():
@@ -1388,9 +1411,9 @@ def test_validate_routes_invalid_and_feeds_the_repair_prompt():
     event = graph.validate_extraction(ctx, KEYS, broken, source_texts={})
 
     assert event.actions.route == graph.ROUTE_INVALID
-    assert "process:does-not-exist" in ctx.state[graph.STATE_PREVIOUS_MODEL]
-    assert "process:does-not-exist" in ctx.state[graph.STATE_VALIDATION_ISSUES]
-    assert graph.STATE_VALID_MODEL not in ctx.state
+    assert "process:does-not-exist" in ctx.state[graph_state.STATE_PREVIOUS_MODEL]
+    assert "process:does-not-exist" in ctx.state[graph_state.STATE_VALIDATION_ISSUES]
+    assert graph_state.STATE_VALID_MODEL not in ctx.state
 
 
 def test_validate_sends_a_name_that_slugs_to_empty_to_repair():
@@ -1401,7 +1424,7 @@ def test_validate_sends_a_name_that_slugs_to_empty_to_repair():
     event = graph.validate_extraction(ctx, KEYS, payload, {})
 
     assert event.actions.route == graph.ROUTE_INVALID
-    assert "empty-slug" in ctx.state[graph.STATE_VALIDATION_ISSUES]
+    assert "empty-slug" in ctx.state[graph_state.STATE_VALIDATION_ISSUES]
 
 
 def test_validate_derives_ids_rather_than_spending_the_repair_pass():
@@ -1412,7 +1435,7 @@ def test_validate_derives_ids_rather_than_spending_the_repair_pass():
     event = graph.validate_extraction(ctx, KEYS, abbreviated, source_texts={})
 
     assert event.actions.route == graph.ROUTE_VALID
-    published = ctx.state[graph.STATE_VALID_MODEL]
+    published = ctx.state[graph_state.STATE_VALID_MODEL]
     assert published["processes"][0]["id"] == "process:web-app-frontend-service"
     assert published["data_flows"][0]["destination"] == (
         "process:web-app-frontend-service"
@@ -1428,8 +1451,11 @@ def test_validate_parks_the_normalized_model_the_issues_cite():
     event = graph.validate_extraction(ctx, KEYS, broken, source_texts={})
 
     assert event.actions.route == graph.ROUTE_INVALID
-    assert "process:web-app-frontend-service" in ctx.state[graph.STATE_PREVIOUS_MODEL]
-    assert "id-mismatch" not in ctx.state[graph.STATE_VALIDATION_ISSUES]
+    assert (
+        "process:web-app-frontend-service"
+        in ctx.state[graph_state.STATE_PREVIOUS_MODEL]
+    )
+    assert "id-mismatch" not in ctx.state[graph_state.STATE_VALIDATION_ISSUES]
 
 
 def test_revalidate_puts_every_uncited_element_back_and_records_it():
@@ -1440,7 +1466,7 @@ def test_revalidate_puts_every_uncited_element_back_and_records_it():
     assert graph.validate_extraction(
         ctx, KEYS, broken, source_texts={}
     ).actions.route == (graph.ROUTE_INVALID)
-    baseline = ctx.state[graph.STATE_REPAIR_BASELINE]
+    baseline = ctx.state[graph_state.STATE_REPAIR_BASELINE]
     assert baseline["scope"] == "elements"
     # The flow's ID is derived from its endpoints, so the issue names the
     # broken flow under its derived ID, and the repaired flow arrives under a
@@ -1454,14 +1480,14 @@ def test_revalidate_puts_every_uncited_element_back_and_records_it():
     event = graph.validate_extraction(ctx, KEYS, repaired, source_texts={})
 
     assert event.actions.route == graph.ROUTE_VALID
-    published = ctx.state[graph.STATE_VALID_MODEL]
+    published = ctx.state[graph_state.STATE_VALID_MODEL]
     assert published["processes"][0]["technology"] == "Python/FastAPI on Cloud Run"
     flows = {flow["id"]: flow for flow in published["data_flows"]}
     assert (
         flows["flow:entity:customer>process:web-app>login"]["destination"]
         == "process:web-app"
     )
-    assert ctx.state[graph.STATE_MODEL_REPAIR] == {
+    assert ctx.state[graph_state.STATE_MODEL_REPAIR] == {
         "scope": "elements",
         "implicated": ["flow:entity:customer>process:does-not-exist>login"],
         "restored": ["process:web-app"],
@@ -1475,13 +1501,13 @@ def test_the_first_gate_keeps_the_emission_and_the_repair_does_not_write_over_it
     broken["data_flows"][0]["destination"] = "process:does-not-exist"
     ctx = FakeContext()
     graph.validate_extraction(ctx, KEYS, broken, source_texts={})
-    assert ctx.state[graph.STATE_FIRST_PASS] == broken
+    assert ctx.state[graph_state.STATE_FIRST_PASS] == broken
 
     repaired = emitted_model(valid_model().model_dump(mode="json"))
     event = graph.validate_extraction(ctx, KEYS, repaired, source_texts={})
 
     assert event.actions.route == graph.ROUTE_VALID
-    assert ctx.state[graph.STATE_FIRST_PASS] == broken
+    assert ctx.state[graph_state.STATE_FIRST_PASS] == broken
 
 
 def test_a_valid_first_pass_is_kept_the_same_way():
@@ -1491,7 +1517,7 @@ def test_a_valid_first_pass_is_kept_the_same_way():
     event = graph.validate_extraction(ctx, KEYS, emitted, source_texts={})
 
     assert event.actions.route == graph.ROUTE_VALID
-    assert ctx.state[graph.STATE_FIRST_PASS] == emitted
+    assert ctx.state[graph_state.STATE_FIRST_PASS] == emitted
 
 
 def test_revalidate_leaves_a_whole_model_repair_alone():
@@ -1500,17 +1526,17 @@ def test_revalidate_leaves_a_whole_model_repair_alone():
     broken["trust_boundaries"] = []
     ctx = FakeContext()
     graph.validate_extraction(ctx, KEYS, broken, source_texts={})
-    assert ctx.state[graph.STATE_REPAIR_BASELINE]["scope"] == "whole"
+    assert ctx.state[graph_state.STATE_REPAIR_BASELINE]["scope"] == "whole"
 
     repaired = emitted_model(valid_model().model_dump(mode="json"))
     repaired["processes"][0]["technology"] = "rewritten"
     event = graph.validate_extraction(ctx, KEYS, repaired, source_texts={})
 
     assert event.actions.route == graph.ROUTE_VALID
-    assert ctx.state[graph.STATE_VALID_MODEL]["processes"][0]["technology"] == (
+    assert ctx.state[graph_state.STATE_VALID_MODEL]["processes"][0]["technology"] == (
         "rewritten"
     )
-    assert ctx.state[graph.STATE_MODEL_REPAIR] == {
+    assert ctx.state[graph_state.STATE_MODEL_REPAIR] == {
         "scope": "whole",
         "implicated": [],
         "restored": [],
@@ -1526,13 +1552,13 @@ def test_validate_routes_invalid_on_unparseable_output():
         source_texts={},
     )
     assert event.actions.route == graph.ROUTE_INVALID
-    assert graph.STATE_VALID_MODEL not in ctx.state
+    assert graph_state.STATE_VALID_MODEL not in ctx.state
 
 
 def test_reject_parks_the_issues_for_the_runner():
     ctx = FakeContext()
     graph.reject_model('[{"code": "schema", "message": "bad"}]', ctx, KEYS)
-    issues = graph.rejection_issues(ctx.state[graph.STATE_REJECTION])
+    issues = graph.rejection_issues(ctx.state[graph_state.STATE_REJECTION])
     assert [issue.code for issue in issues] == ["schema"]
 
 
@@ -1555,9 +1581,9 @@ def test_validate_names_a_silent_extraction_rather_than_binding_against_it():
         )
 
     message = str(excinfo.value)
-    assert graph.STATE_EXTRACTED_MODEL in message
+    assert graph_state.STATE_EXTRACTED_MODEL in message
     assert "max_output_tokens" in message
-    assert graph.STATE_VALID_MODEL not in ctx.state
+    assert graph_state.STATE_VALID_MODEL not in ctx.state
 
 
 def test_prepare_derives_crossings_rather_than_trusting_them(
@@ -1576,9 +1602,9 @@ def test_prepare_derives_crossings_rather_than_trusting_them(
     assert output["evidence_count"] == 4
     assert (
         "flow:entity:customer>process:web-app>login"
-        in ctx.state[graph.STATE_BOUNDARY_CROSSINGS]
+        in ctx.state[graph_state.STATE_BOUNDARY_CROSSINGS]
     )
-    assert "process:web-app" in ctx.state[graph.STATE_SYSTEM_MODEL]
+    assert "process:web-app" in ctx.state[graph_state.STATE_SYSTEM_MODEL]
 
 
 def test_prepare_sets_the_deadline_from_the_lane_waves_of_its_model(
@@ -1621,7 +1647,7 @@ def test_prepare_marks_an_undecidable_crossing_in_the_block_the_agents_read(
     # Two: the login flow crosses, and the store's flow cannot be compared. Eligibility
     # for analysis is what the second one confers.
     assert output["crossing_count"] == 2
-    block = ctx.state[graph.STATE_BOUNDARY_CROSSINGS]
+    block = ctx.state[graph_state.STATE_BOUNDARY_CROSSINGS]
     assert '"decided": false' in block
     assert '"decided": true' in block
 
@@ -1649,7 +1675,7 @@ def test_prepare_shows_the_agents_the_evidence_catalog_as_references(
         assertions=False,
     )
 
-    rendered = ctx.state[graph.STATE_EVIDENCE_CATALOG]
+    rendered = ctx.state[graph_state.STATE_EVIDENCE_CATALOG]
     assert "| `crossing:flow:entity:customer>process:web-app>login` |" in rendered
     assert "crosses a trust boundary" in rendered
     assert not rendered.lstrip().startswith("["), "a list is what agents composed from"
@@ -1675,7 +1701,7 @@ def test_prepare_strips_the_source_fields_from_the_rendered_model(
         valid, ctx, KEYS, FRAMEWORKS, domain_loader, package_loaders, assertions=False
     )
 
-    rendered = ctx.state[graph.STATE_SYSTEM_MODEL]
+    rendered = ctx.state[graph_state.STATE_SYSTEM_MODEL]
     assert excerpt not in rendered
     for field in ("citations", "source_excerpt", "source_label", "source_speaker"):
         assert field not in rendered
@@ -1692,14 +1718,14 @@ def test_merge_refuses_a_state_that_holds_no_source_texts():
     Read as an empty map, it would skip the quote check with no sign.
     """
     ctx = FakeContext(**analyze_state(spoofing=[sample_proposal("S-01")]))
-    with pytest.raises(graph.MissingSourceTexts):
+    with pytest.raises(graph_state.MissingSourceTexts):
         graph.merge_drafts(
             valid_model().model_dump(mode="json"), ctx, KEYS, NODES, source_texts=None
         )
 
 
 def test_validate_refuses_a_state_that_holds_no_source_texts():
-    with pytest.raises(graph.MissingSourceTexts):
+    with pytest.raises(graph_state.MissingSourceTexts):
         graph.validate_extraction(
             FakeContext(),
             KEYS,
@@ -1740,7 +1766,7 @@ def test_the_block_says_whether_the_quote_check_ran(sources, checked, unverified
         DISCLAIMERS,
         domain_packs=None,
     )
-    (block,) = graph.Analysis.from_state(ctx.state[graph.STATE_ANALYSIS]).analyses
+    (block,) = graph.Analysis.from_state(ctx.state[graph_state.STATE_ANALYSIS]).analyses
     assert block.quotes_checked is checked
 
 
@@ -1878,7 +1904,7 @@ def test_the_marks_reach_the_report_through_assemble():
         },
     )
 
-    analysis = graph.Analysis.from_state(ctx.state[graph.STATE_ANALYSIS])
+    analysis = graph.Analysis.from_state(ctx.state[graph_state.STATE_ANALYSIS])
     (block,) = analysis.analyses
 
     assert [m.claim_id for m in block.missing_mitigations] == ["S-01"]
@@ -1935,7 +1961,7 @@ def test_merge_fails_closed_when_a_category_agent_emitted_nothing():
     whose.
     """
     state = analyze_state(spoofing=[sample_proposal("S-01", "spoofing")])
-    del state[graph.Lane("stride", "denial-of-service").drafts_key]
+    del state[graph_state.Lane("stride", "denial-of-service").drafts_key]
     ctx = FakeContext(**state)
 
     with pytest.raises(graph.SilentNodeError) as excinfo:
@@ -1991,7 +2017,7 @@ def test_merge_drops_and_marks_a_proposal_that_fails_its_schema():
     that proposal, and the mark names it by its place in the lane, because
     code numbers the kept drafts."""
     state = analyze_state(spoofing=[sample_proposal("S-01"), sample_proposal("S-02")])
-    state[graph.Lane("stride", "spoofing").drafts_key]["claims"][0]["verb"] = (
+    state[graph_state.Lane("stride", "spoofing").drafts_key]["claims"][0]["verb"] = (
         "not-a-verb"
     )
     ctx = FakeContext(**state)
@@ -2313,7 +2339,7 @@ def test_assemble_splits_rulings_and_builds_the_summary():
     # The node's own output counts across every block it fanned in, because one
     # of it serves the whole selection; the arrays and the summary are per block.
     assert output == {"claim_count": 1, "rejected_count": 1, "framework_count": 1}
-    analysis = graph.Analysis.from_state(ctx.state[graph.STATE_ANALYSIS])
+    analysis = graph.Analysis.from_state(ctx.state[graph_state.STATE_ANALYSIS])
     (block,) = analysis.analyses
     assert [claim.id for claim in block.claims] == ["S-01"]
     assert [claim.id for claim in block.rejected_claims] == ["T-01"]
@@ -2340,7 +2366,7 @@ def test_prepare_parks_each_lanes_candidates_under_its_own_key(
     )
 
     for category in STRIDE_CATEGORIES:
-        parked = ctx.state[graph.Lane("stride", category).key("candidates")]
+        parked = ctx.state[graph_state.Lane("stride", category).key("candidates")]
         assert f'"lane": "{category}"' in parked
         others = set(STRIDE_CATEGORIES) - {category}
         assert not any(f'"lane": "{other}"' in parked for other in others)
@@ -2365,7 +2391,7 @@ def test_prepare_gives_each_lane_its_own_denominators(domain_loader, package_loa
     )
 
     for category in STRIDE_CATEGORIES:
-        parked = ctx.state[graph.Lane("stride", category).key("scope")]
+        parked = ctx.state[graph_state.Lane("stride", category).key("scope")]
         assert f"{category} rules ran" in parked
         assert "7 elements" in parked
 
@@ -2383,7 +2409,9 @@ def test_prepare_fences_candidate_facts(domain_loader, package_loaders):
         assertions=False,
     )
 
-    parked = ctx.state[graph.Lane("stride", "information-disclosure").key("candidates")]
+    parked = ctx.state[
+        graph_state.Lane("stride", "information-disclosure").key("candidates")
+    ]
     assert parked.startswith("```")
 
 
@@ -2393,7 +2421,7 @@ def test_prepare_selects_domain_packs_from_the_model(domain_loader, package_load
 
     # The fixture runs FastAPI over HTTPS against Cloud SQL Postgres.
     assert output["domain_packs"] == ["http-api", "databases"]
-    assert "# HTTP and API Security" in ctx.state[graph.STATE_DOMAIN_SKILLS]
+    assert "# HTTP and API Security" in ctx.state[graph_state.STATE_DOMAIN_SKILLS]
 
 
 def test_prepare_renders_no_pack_block_when_none_is_earned(
@@ -2417,15 +2445,15 @@ def test_prepare_renders_no_pack_block_when_none_is_earned(
         assertions=False,
     )
 
-    assert ctx.state[graph.STATE_DOMAIN_SKILLS] == ""
+    assert ctx.state[graph_state.STATE_DOMAIN_SKILLS] == ""
 
 
 def test_each_agent_is_bound_to_its_own_candidate_key(prompt_loader, package_loader):
     for category in STRIDE_CATEGORIES:
         instruction = graph.analyze_instruction(
-            package_loader, prompt_loader, STRIDE, graph.Lane("stride", category)
+            package_loader, prompt_loader, STRIDE, graph_state.Lane("stride", category)
         )
-        key = graph.Lane("stride", category).key("candidates")
+        key = graph_state.Lane("stride", category).key("candidates")
         assert f"{{{key}}}" in instruction
         assert "{candidates}" not in instruction
 
@@ -2440,7 +2468,7 @@ class TestALane:
 
     def test_what_a_lane_writes_is_what_its_prompt_reads(self):
         for lane in LANES:
-            written = set(lane.state(dict.fromkeys(graph.LANE_ARTIFACTS, "text")))
+            written = set(lane.state(dict.fromkeys(graph_state.LANE_ARTIFACTS, "text")))
             read = {
                 binding.strip("{}")
                 for placeholder, binding in lane.prompt_bindings.items()
@@ -2458,12 +2486,16 @@ class TestALane:
         )
 
         assert declared == (
-            set(graph.LANE_ARTIFACTS) | set(graph.LANE_SHARED_KEYS) | {"lane"}
+            set(graph_state.LANE_ARTIFACTS)
+            | set(graph_state.LANE_SHARED_KEYS)
+            | {"lane"}
         )
 
     def test_no_two_lanes_share_a_key(self):
         keys = [
-            lane.key(artifact) for lane in LANES for artifact in graph.LANE_ARTIFACTS
+            lane.key(artifact)
+            for lane in LANES
+            for artifact in graph_state.LANE_ARTIFACTS
         ]
 
         assert len(set(keys)) == len(keys)
@@ -2471,12 +2503,15 @@ class TestALane:
     def test_a_partial_set_of_artifacts_fails_closed(self):
         """A key nothing wrote would raise at the first LLM call, not here."""
         with pytest.raises(ValueError, match="missing"):
-            graph.Lane("stride", "spoofing").state({"candidates": "text"})
+            graph_state.Lane("stride", "spoofing").state({"candidates": "text"})
 
     def test_an_unknown_artifact_fails_closed(self):
         with pytest.raises(ValueError, match="unknown"):
-            graph.Lane("stride", "spoofing").state(
-                {**dict.fromkeys(graph.LANE_ARTIFACTS, "text"), "invented": "text"}
+            graph_state.Lane("stride", "spoofing").state(
+                {
+                    **dict.fromkeys(graph_state.LANE_ARTIFACTS, "text"),
+                    "invented": "text",
+                }
             )
 
     def test_the_node_name_is_an_identifier(self):
@@ -2525,7 +2560,7 @@ def test_coverage_reaches_the_report_through_assemble():
         ],
     )
 
-    analysis = graph.Analysis.from_state(ctx.state[graph.STATE_ANALYSIS])
+    analysis = graph.Analysis.from_state(ctx.state[graph_state.STATE_ANALYSIS])
     (block,) = analysis.analyses
     assert [row.lane for row in block.coverage] == ["spoofing"]
     assert block.coverage[0].boundary_crossings_cited == 1
@@ -2574,7 +2609,7 @@ def test_prepare_records_the_packs_and_rules_the_agents_were_given(
         assertions=False,
     )
 
-    assert ctx.state[graph.STATE_DOMAIN_PACKS] == ["http-api", "databases"]
+    assert ctx.state[graph_state.STATE_DOMAIN_PACKS] == ["http-api", "databases"]
 
     retrieved = ctx.state[NODES.key("retrieved")]
     assert retrieved["fired_rules"] == sorted(set(retrieved["fired_rules"]))
@@ -2613,8 +2648,8 @@ def test_prepare_counts_the_leads_only_the_catalog_gives(
     )
     ctx = FakeContext(
         **{
-            graph.STATE_ASSERTION_PROPOSAL: proposal(absent_on_login),
-            graph.STATE_SOURCE_TEXTS: {},
+            graph_state.STATE_ASSERTION_PROPOSAL: proposal(absent_on_login),
+            graph_state.STATE_SOURCE_TEXTS: {},
         }
     )
     prepare_with_assertions(ctx, valid_model(), domain_loader, package_loaders)
@@ -2687,8 +2722,8 @@ def test_the_shared_view_is_still_derived_for_a_refused_framework(
     """
     ctx, _ = _prepare_over(monkeypatch, "refuted", domain_loader, package_loaders)
 
-    assert "process:web-app" in ctx.state[graph.STATE_SYSTEM_MODEL]
-    assert ctx.state[graph.STATE_DOMAIN_PACKS] == ["http-api", "databases"]
+    assert "process:web-app" in ctx.state[graph_state.STATE_SYSTEM_MODEL]
+    assert ctx.state[graph_state.STATE_DOMAIN_PACKS] == ["http-api", "databases"]
 
 
 def test_a_precondition_the_contract_cannot_read_fails_the_run(
@@ -2726,7 +2761,7 @@ def test_a_refused_framework_still_produces_a_block_that_states_the_reason(
         DISCLAIMERS,
         domain_packs=None,
     )
-    block = graph.Analysis.from_state(ctx.state[graph.STATE_ANALYSIS]).analyses[0]
+    block = graph.Analysis.from_state(ctx.state[graph_state.STATE_ANALYSIS]).analyses[0]
 
     assert block.framework == "stride"
     assert block.claims == []
@@ -2772,7 +2807,7 @@ def test_the_two_refusing_states_state_different_reasons(monkeypatch):
             DISCLAIMERS,
             domain_packs=None,
         )
-        analysis = graph.Analysis.from_state(ctx.state[graph.STATE_ANALYSIS])
+        analysis = graph.Analysis.from_state(ctx.state[graph_state.STATE_ANALYSIS])
         entries[result] = analysis.analyses[0].scope[0]
 
     assert entries["refuted"].reason != entries["undecidable"].reason
@@ -2790,12 +2825,12 @@ def test_the_two_refusing_states_state_different_reasons(monkeypatch):
 # interface, STRIDE's is total, and one job asks for both.
 
 BOTH: tuple[FrameworkName, ...] = ("asvs", "stride")
-BOTH_KEYS = graph.GraphKeys.of(BOTH)
+BOTH_KEYS = graph_state.GraphKeys.of(BOTH)
 BOTH_DISCLAIMERS = {
     "asvs": "AI-generated ASVS applicability analysis.",
     "stride": "AI-generated STRIDE threat model.",
 }
-ASVS_OPTIONS = {graph.STATE_FRAMEWORK_OPTIONS: {"asvs": {"level": 1}}}
+ASVS_OPTIONS = {graph_state.STATE_FRAMEWORK_OPTIONS: {"asvs": {"level": 1}}}
 
 
 def non_web_model():
@@ -2845,7 +2880,7 @@ def test_a_two_framework_graph_builds(prompt_loader, domain_loader):
     assert {"analyze_asvs_webrtc", "analyze_stride_spoofing"} <= names
     assert {"critic_asvs", "critic_stride"} <= names
     fanned = routed_fan_out(pipeline, graph.PREPARE_NODE)
-    assert fanned[graph.SKIP_ROUTE] == {graph.ASSEMBLE_NODE}
+    assert fanned[graph_state.SKIP_ROUTE] == {graph.ASSEMBLE_NODE}
     assert len(fanned["run_asvs"]) == len(package_for("asvs").lanes)
 
 
@@ -2866,10 +2901,12 @@ def test_one_framework_s_refusal_routes_only_its_own_half_past_the_lanes(
     )
 
     assert set(event.actions.route) == {
-        graph.FrameworkNodes("asvs").skip_route,
-        graph.FrameworkNodes("stride").run_route,
+        graph_state.FrameworkNodes("asvs").skip_route,
+        graph_state.FrameworkNodes("stride").run_route,
     }
-    assert ctx.state[graph.FrameworkNodes("asvs").key("precondition")] == "refuted"
+    assert (
+        ctx.state[graph_state.FrameworkNodes("asvs").key("precondition")] == "refuted"
+    )
     assert not [key for key in ctx.state if key.startswith("candidates_asvs_")]
     assert LANES[0].key("candidates") in ctx.state
 
@@ -2901,7 +2938,7 @@ def test_a_refusal_does_not_cost_the_other_framework_its_answer(domain_loader):
         model, ctx, BOTH_KEYS, BOTH, BOTH_DISCLAIMERS, domain_packs=None
     )
 
-    analysis = graph.Analysis.from_state(ctx.state[graph.STATE_ANALYSIS])
+    analysis = graph.Analysis.from_state(ctx.state[graph_state.STATE_ANALYSIS])
     asvs_block, stride_block = analysis.analyses
 
     assert [block.framework for block in analysis.analyses] == list(BOTH)
@@ -2920,7 +2957,7 @@ def test_the_refused_block_records_the_level_the_job_asked_for(domain_loader):
     it.
     """
     model = non_web_model().model_dump(mode="json")
-    ctx = FakeContext(**{graph.STATE_FRAMEWORK_OPTIONS: {"asvs": {"level": 2}}})
+    ctx = FakeContext(**{graph_state.STATE_FRAMEWORK_OPTIONS: {"asvs": {"level": 2}}})
     graph.prepare_analysis(
         model,
         ctx,
@@ -2935,7 +2972,7 @@ def test_the_refused_block_records_the_level_the_job_asked_for(domain_loader):
         model, ctx, BOTH_KEYS, BOTH, BOTH_DISCLAIMERS, domain_packs=None
     )
 
-    analysis = graph.Analysis.from_state(ctx.state[graph.STATE_ANALYSIS])
+    analysis = graph.Analysis.from_state(ctx.state[graph_state.STATE_ANALYSIS])
 
     assert analysis.analyses[0].level == 2
     assert len(analysis.analyses[0].scope) == 253
@@ -2964,7 +3001,7 @@ def test_assemble_is_triggered_per_framework_and_builds_on_the_last_trigger(
         repo_package_loaders(BOTH),
         assertions=False,
     )
-    ctx.state[graph.FrameworkNodes("asvs").key("accepted")] = True
+    ctx.state[graph_state.FrameworkNodes("asvs").key("accepted")] = True
 
     # The first trigger: ASVS's half has landed, STRIDE's has not.
     early = graph.assemble_report(
@@ -2972,7 +3009,7 @@ def test_assemble_is_triggered_per_framework_and_builds_on_the_last_trigger(
     )
 
     assert early == {"assembled": False, "pending_frameworks": ["stride"]}
-    assert graph.STATE_ANALYSIS not in ctx.state
+    assert graph_state.STATE_ANALYSIS not in ctx.state
 
     # The second: every framework's artifacts are parked, so this is the report.
     _park(ctx, [sample_draft("S-01").model_dump(mode="json")], None)
@@ -2983,7 +3020,7 @@ def test_assemble_is_triggered_per_framework_and_builds_on_the_last_trigger(
     graph.assemble_report(
         model, ctx, BOTH_KEYS, BOTH, BOTH_DISCLAIMERS, domain_packs=None
     )
-    final = graph.Analysis.from_state(ctx.state[graph.STATE_ANALYSIS])
+    final = graph.Analysis.from_state(ctx.state[graph_state.STATE_ANALYSIS])
 
     assert [block.framework for block in final.analyses] == list(BOTH)
     assert [claim.id for claim in final.analyses[1].claims] == ["S-01"]
@@ -3047,7 +3084,7 @@ def test_a_job_every_framework_refuses_assembles_on_its_one_trigger(monkeypatch)
     )
 
     assert output["framework_count"] == 1
-    assert graph.STATE_ANALYSIS in ctx.state
+    assert graph_state.STATE_ANALYSIS in ctx.state
 
 
 def test_a_trigger_after_the_report_is_built_builds_it_no_second_time(domain_loader):
@@ -3079,14 +3116,14 @@ def test_a_trigger_after_the_report_is_built_builds_it_no_second_time(domain_loa
     first = graph.assemble_report(
         model, ctx, BOTH_KEYS, BOTH, BOTH_DISCLAIMERS, domain_packs=None
     )
-    built = ctx.state[graph.STATE_ANALYSIS]
+    built = ctx.state[graph_state.STATE_ANALYSIS]
     second = graph.assemble_report(
         model, ctx, BOTH_KEYS, BOTH, BOTH_DISCLAIMERS, domain_packs=None
     )
 
     assert first["framework_count"] == 2
     assert second == {"assembled": False, "pending_frameworks": []}
-    assert ctx.state[graph.STATE_ANALYSIS] == built
+    assert ctx.state[graph_state.STATE_ANALYSIS] == built
 
 
 @pytest.mark.parametrize(
@@ -3120,7 +3157,7 @@ def test_an_early_assemble_run_waits_for_an_unaccepted_framework(
         repo_package_loaders(BOTH),
         assertions=False,
     )
-    ctx.state[graph.FrameworkNodes("asvs").key("accepted")] = True
+    ctx.state[graph_state.FrameworkNodes("asvs").key("accepted")] = True
     ctx.state[NODES.key("drafts")] = [sample_draft("S-01").model_dump(mode="json")]
     if reviewed is not None:
         ctx.state[NODES.key("reviewed")] = reviewed
@@ -3130,7 +3167,7 @@ def test_an_early_assemble_run_waits_for_an_unaccepted_framework(
     )
 
     assert early["pending_frameworks"] == ["stride"]
-    assert graph.STATE_ANALYSIS not in ctx.state
+    assert graph_state.STATE_ANALYSIS not in ctx.state
 
     event = route(
         model, None, ctx, {"claims": [sample_ruling("S-01").model_dump(mode="json")]}
@@ -3139,7 +3176,7 @@ def test_an_early_assemble_run_waits_for_an_unaccepted_framework(
     graph.assemble_report(
         model, ctx, BOTH_KEYS, BOTH, BOTH_DISCLAIMERS, domain_packs=None
     )
-    final = graph.Analysis.from_state(ctx.state[graph.STATE_ANALYSIS])
+    final = graph.Analysis.from_state(ctx.state[graph_state.STATE_ANALYSIS])
     assert [claim.id for claim in final.analyses[1].claims] == ["S-01"]
 
 
@@ -3209,12 +3246,12 @@ def test_the_key_writer_table_covers_every_framework_structured_key(domain_loade
     )
     prepared = {
         artifact
-        for artifact in graph.FRAMEWORK_STRUCTURED_ARTIFACTS
+        for artifact in graph_state.FRAMEWORK_STRUCTURED_ARTIFACTS
         if NODES.key(artifact) in ctx.state
     }
     tabled = {key for _, keys in FRAMEWORK_KEY_WRITERS for key in keys}
 
-    assert prepared | tabled == set(graph.FRAMEWORK_STRUCTURED_ARTIFACTS)
+    assert prepared | tabled == set(graph_state.FRAMEWORK_STRUCTURED_ARTIFACTS)
     assert not prepared & tabled
 
 
@@ -3240,7 +3277,7 @@ def test_assemble_survives_every_partial_state_a_framework_can_be_seen_in(
         repo_package_loaders(BOTH),
         assertions=False,
     )
-    ctx.state[graph.FrameworkNodes("asvs").key("accepted")] = True
+    ctx.state[graph_state.FrameworkNodes("asvs").key("accepted")] = True
     for _, keys in FRAMEWORK_KEY_WRITERS[:finished]:
         for artifact, value in keys.items():
             ctx.state[NODES.key(artifact)] = value
@@ -3251,9 +3288,9 @@ def test_assemble_survives_every_partial_state_a_framework_can_be_seen_in(
 
     if finished != len(FRAMEWORK_KEY_WRITERS):
         assert output == {"assembled": False, "pending_frameworks": ["stride"]}
-        assert graph.STATE_ANALYSIS not in ctx.state
+        assert graph_state.STATE_ANALYSIS not in ctx.state
         return
-    analysis = graph.Analysis.from_state(ctx.state[graph.STATE_ANALYSIS])
+    analysis = graph.Analysis.from_state(ctx.state[graph_state.STATE_ANALYSIS])
     assert [claim.id for claim in analysis.analyses[1].claims] == ["S-01"]
 
 
@@ -3299,7 +3336,7 @@ def test_a_driver_that_seeds_no_options_is_told_which_framework_needs_what():
 
     message = str(caught.value)
     assert "asvs: level" in message
-    assert graph.STATE_FRAMEWORK_OPTIONS in message
+    assert graph_state.STATE_FRAMEWORK_OPTIONS in message
 
 
 def test_the_options_refusal_names_no_key_the_caller_invented():
@@ -3325,7 +3362,7 @@ def test_a_framework_needing_no_options_needs_nothing_seeded():
         domain_packs=None,
     )
 
-    assert graph.STATE_ANALYSIS in ctx.state
+    assert graph_state.STATE_ANALYSIS in ctx.state
 
 
 def test_a_lane_agent_is_told_which_level_its_job_asked_for(domain_loader):
@@ -3345,7 +3382,7 @@ def test_a_lane_agent_is_told_which_level_its_job_asked_for(domain_loader):
         assertions=False,
     )
 
-    asvs_scope = ctx.state[graph.Lane("asvs", "cryptography").key("scope")]
+    asvs_scope = ctx.state[graph_state.Lane("asvs", "cryptography").key("scope")]
     stride_scope = ctx.state[LANES[0].key("scope")]
 
     assert "asvs with level 1" in asvs_scope
@@ -3365,7 +3402,9 @@ def test_a_lane_agent_is_told_what_the_applicability_rule_decided(domain_loader)
         assertions=False,
     )
 
-    asvs_scope = ctx.state[graph.Lane("asvs", "encoding-and-sanitization").key("scope")]
+    asvs_scope = ctx.state[
+        graph_state.Lane("asvs", "encoding-and-sanitization").key("scope")
+    ]
     stride_scope = ctx.state[LANES[0].key("scope")]
 
     assert "apply by the service's rule" in asvs_scope
@@ -3391,7 +3430,7 @@ def test_a_graph_entered_past_the_gate_reports_nothing_out_of_scope():
         DISCLAIMERS,
         domain_packs=None,
     )
-    analysis = graph.Analysis.from_state(ctx.state[graph.STATE_ANALYSIS])
+    analysis = graph.Analysis.from_state(ctx.state[graph_state.STATE_ANALYSIS])
 
     assert analysis.analyses[0].scope == []
 
@@ -3412,7 +3451,7 @@ def test_the_context_reaches_the_report_through_assemble():
         },
     )
 
-    analysis = graph.Analysis.from_state(ctx.state[graph.STATE_ANALYSIS])
+    analysis = graph.Analysis.from_state(ctx.state[graph_state.STATE_ANALYSIS])
     (block,) = analysis.analyses
 
     assert analysis.domain_packs == ["http-api"]
@@ -3436,7 +3475,7 @@ def test_a_graph_entered_past_prepare_records_an_empty_context():
         reviewed_threats={"claims": [sample_ruling("S-01").model_dump(mode="json")]},
     )
 
-    analysis = graph.Analysis.from_state(ctx.state[graph.STATE_ANALYSIS])
+    analysis = graph.Analysis.from_state(ctx.state[graph_state.STATE_ANALYSIS])
     context = analysis.context("0" * 64)
     (block,) = analysis.analyses
 
@@ -3469,7 +3508,7 @@ class TestIntoReport:
                 "catalog_leads": None,
             },
         )
-        return graph.Analysis.from_state(ctx.state[graph.STATE_ANALYSIS])
+        return graph.Analysis.from_state(ctx.state[graph_state.STATE_ANALYSIS])
 
     def report(self, pipeline):
         analysis = self.analysis()
@@ -3887,13 +3926,13 @@ def test_merge_marks_an_invented_key_before_the_deferral_split():
     from katra.frameworks import PACKAGES
     from katra.frameworks.asvs.record import RequirementProposal
 
-    asvs_nodes = graph.FrameworkNodes("asvs")
-    asvs_keys = graph.GraphKeys.of(("asvs",))
+    asvs_nodes = graph_state.FrameworkNodes("asvs")
+    asvs_keys = graph_state.GraphKeys.of(("asvs",))
     state = {
-        graph.Lane("asvs", lane).drafts_key: {"claims": []}
+        graph_state.Lane("asvs", lane).drafts_key: {"claims": []}
         for lane in PACKAGES["asvs"].lanes
     }
-    state[graph.Lane("asvs", "authentication").drafts_key] = {
+    state[graph_state.Lane("asvs", "authentication").drafts_key] = {
         "claims": [
             RequirementProposal(
                 requirement="99.99",
@@ -3931,13 +3970,13 @@ def test_merge_drops_a_gap_that_rests_on_absence_alone():
     from katra.frameworks import PACKAGES
     from katra.frameworks.asvs.record import RequirementProposal
 
-    asvs_nodes = graph.FrameworkNodes("asvs")
-    asvs_keys = graph.GraphKeys.of(("asvs",))
+    asvs_nodes = graph_state.FrameworkNodes("asvs")
+    asvs_keys = graph_state.GraphKeys.of(("asvs",))
     state = {
-        graph.Lane("asvs", lane).drafts_key: {"claims": []}
+        graph_state.Lane("asvs", lane).drafts_key: {"claims": []}
         for lane in PACKAGES["asvs"].lanes
     }
-    state[graph.Lane("asvs", "authentication").drafts_key] = {
+    state[graph_state.Lane("asvs", "authentication").drafts_key] = {
         "claims": [
             RequirementProposal(
                 requirement="2.1",
@@ -3983,15 +4022,15 @@ class TestThePerFrameworkRoles:
     def test_it_holds_every_role_constant_the_module_declares(self):
         declared = {
             value
-            for name, value in vars(graph).items()
+            for name, value in vars(graph_state).items()
             if name.endswith("_ROLE") and isinstance(value, str)
         }
-        assert set(graph.ROLES) == declared
+        assert set(graph_state.ROLES) == declared
 
     def test_every_role_names_a_node_of_its_own(self):
         """A role that named the same node as another would silently merge two."""
-        named = [NODES.node(role) for role in graph.ROLES]
-        assert len(set(named)) == len(graph.ROLES)
+        named = [NODES.node(role) for role in graph_state.ROLES]
+        assert len(set(named)) == len(graph_state.ROLES)
 
 
 def _assembled_with_control(domain_loader, control):
@@ -4001,10 +4040,10 @@ def _assembled_with_control(domain_loader, control):
     from katra.claims import UnverifiedGround
     from tests.test_control_coverage import _applied, _asvs_draft
 
-    asvs = graph.FrameworkNodes("asvs")
-    keys = graph.GraphKeys.of(("asvs",))
+    asvs = graph_state.FrameworkNodes("asvs")
+    keys = graph_state.GraphKeys.of(("asvs",))
     model = valid_model().model_dump(mode="json")
-    ctx = FakeContext(**{graph.STATE_FRAMEWORK_OPTIONS: {"asvs": {"level": 3}}})
+    ctx = FakeContext(**{graph_state.STATE_FRAMEWORK_OPTIONS: {"asvs": {"level": 3}}})
     graph.prepare_analysis(
         model,
         ctx,
@@ -4015,7 +4054,7 @@ def _assembled_with_control(domain_loader, control):
         assertions=False,
     )
     draft = _asvs_draft("V11.2.1", "store:orders-db")
-    ctx.state[graph.STATE_APPLIED_CONTROLS] = [
+    ctx.state[graph_state.STATE_APPLIED_CONTROLS] = [
         applied.model_dump(mode="json") for applied in _applied(control)
     ]
     ctx.state[asvs.key("drafts")] = [draft.model_dump(mode="json")]
@@ -4044,7 +4083,7 @@ def _assembled_with_control(domain_loader, control):
         domain_packs=None,
     )
 
-    [block] = graph.Analysis.from_state(ctx.state[graph.STATE_ANALYSIS]).analyses
+    [block] = graph.Analysis.from_state(ctx.state[graph_state.STATE_ANALYSIS]).analyses
     return draft, block
 
 
@@ -4105,11 +4144,11 @@ def test_a_change_of_a_critic_batch_size_moves_the_instruction_digest(monkeypatc
 
     nodes = [
         LlmAgent(
-            name=graph.FrameworkNodes("stride").node(role),
+            name=graph_state.FrameworkNodes("stride").node(role),
             model="fake",
             instruction="b",
         )
-        for role in (graph.CRITIC_ROLE, graph.RECRITIC_ROLE)
+        for role in (graph_state.CRITIC_ROLE, graph_state.RECRITIC_ROLE)
     ]
     before = graph.instruction_digest(nodes, {})
     stride = replace(frameworks.PACKAGES["stride"], critic_batch_size=9)

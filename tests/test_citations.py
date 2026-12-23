@@ -14,7 +14,7 @@ import pytest
 from pydantic import ValidationError
 
 from evals.harness.bundle import UnreadableReport, read_report, stored_model
-from katra import graph
+from katra import graph, graph_state
 from katra.extraction_gate import parse_extraction
 from katra.provider import sent_schema
 from katra.system_model import (
@@ -153,9 +153,11 @@ def test_the_repair_node_reads_the_model_in_the_shape_it_writes():
     model["processes"][0]["name"] = "!!!"
     ctx = _Context()
 
-    graph.validate_extraction(ctx, graph.GraphKeys.of([]), emitted_model(model), {})
+    graph.validate_extraction(
+        ctx, graph_state.GraphKeys.of([]), emitted_model(model), {}
+    )
 
-    shown = ctx.state[graph.STATE_PREVIOUS_MODEL]
+    shown = ctx.state[graph_state.STATE_PREVIOUS_MODEL]
     assert '"source_excerpt"' in shown
     assert CITATIONS_FIELD not in shown
 

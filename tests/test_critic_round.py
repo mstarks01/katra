@@ -36,7 +36,7 @@ from katra.critic_round import (
     rulings_of,
 )
 from katra.frameworks import PACKAGES, schemas_for
-from katra.graph import (
+from katra.graph_state import (
     FRAMEWORK_RENDERED_ARTIFACTS,
     STATE_BOUNDARY_CROSSINGS,
     STATE_INPUT_TEXT,

@@ -36,7 +36,7 @@ from evals.harness.modes import (
 )
 from evals.harness.reference import load_case
 from evals.harness.run import _run_mode
-from katra import graph
+from katra import graph_state
 from katra.assertions import (
     ABSENT,
     MAX_SUBJECTS,
@@ -94,11 +94,13 @@ def test_the_lanes_file_keeps_everything_a_lane_read(monkeypatch, case, tmp_path
     write_reports(str(out), "analysis", run.runs)
 
     held = json.loads((reports_dir(out) / f"{case.id}.lanes.json").read_text("utf-8"))
-    assert set(held["shared"]) == set(graph.LANE_SHARED_KEYS)
+    assert set(held["shared"]) == set(graph_state.LANE_SHARED_KEYS)
     lanes = held["lanes"]["stride"]
-    assert set(lanes) == {lane.lane for lane in graph.FrameworkNodes("stride").lanes}
+    assert set(lanes) == {
+        lane.lane for lane in graph_state.FrameworkNodes("stride").lanes
+    }
     for lane, artifacts in lanes.items():
-        assert set(artifacts) == set(graph.LANE_ARTIFACTS), lane
+        assert set(artifacts) == set(graph_state.LANE_ARTIFACTS), lane
 
 
 def test_a_persisted_report_carries_what_the_artifact_cannot(

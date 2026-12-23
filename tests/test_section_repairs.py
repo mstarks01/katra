@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from katra import graph
+from katra import graph, graph_state
 from katra.merge import assemble
 from katra.system_model import (
     CODE_RECORD_FIELDS,
@@ -58,13 +58,13 @@ def test_a_whole_scope_repair_keeps_the_zone_the_records_and_each_citation():
             "basis": "a probe",
         }
     ]
-    ctx = FakeContext(**{graph.STATE_MERGED_MODEL: merged})
+    ctx = FakeContext(**{graph_state.STATE_MERGED_MODEL: merged})
 
     first = graph.validate_extraction(ctx, KEYS, emitted_model(merged), SOURCES)
 
     assert first.actions.route == graph.ROUTE_INVALID
-    assert ctx.state[graph.STATE_REPAIR_BASELINE]["scope"] == "whole"
-    assert merged["covering_zone"] in ctx.state[graph.STATE_PREVIOUS_MODEL]
+    assert ctx.state[graph_state.STATE_REPAIR_BASELINE]["scope"] == "whole"
+    assert merged["covering_zone"] in ctx.state[graph_state.STATE_PREVIOUS_MODEL]
     repaired = emitted_model(merged)
     repaired["trust_boundaries"] = [
         {**b, "kind": "network", "source_excerpt": "the API serves orders"}
@@ -74,7 +74,7 @@ def test_a_whole_scope_repair_keeps_the_zone_the_records_and_each_citation():
     second = graph.validate_extraction(ctx, KEYS, repaired, SOURCES)
 
     assert second.actions.route == graph.ROUTE_VALID
-    published = ctx.state[graph.STATE_VALID_MODEL]
+    published = ctx.state[graph_state.STATE_VALID_MODEL]
     (zone,) = published["trust_boundaries"]
     assert zone == next(b for b in merged["trust_boundaries"])
     assert published["assumptions"] == merged["assumptions"]
@@ -151,10 +151,12 @@ def _first_record(ctx: FakeContext, first: dict, repaired: dict) -> list[str]:
     assert issued.actions.route == graph.ROUTE_INVALID
     assert [
         r["written"]
-        for r in ctx.state[graph.STATE_REPAIR_BASELINE]["model"]["excerpt_repairs"]
+        for r in ctx.state[graph_state.STATE_REPAIR_BASELINE]["model"][
+            "excerpt_repairs"
+        ]
     ] == [FIRST]
     graph.validate_extraction(ctx, KEYS, repaired, sources)
-    published = ctx.state[graph.STATE_VALID_MODEL]
+    published = ctx.state[graph_state.STATE_VALID_MODEL]
     return [
         r["written"]
         for r in published["excerpt_repairs"]
@@ -171,7 +173,7 @@ def test_an_elements_scope_repair_keeps_the_repairs_record_of_a_one_call_job():
         ctx, _probe(FIRST, fault=True), _probe(REPAIRED, fault=False)
     )
 
-    assert ctx.state[graph.STATE_MODEL_REPAIR]["scope"] == "elements"
+    assert ctx.state[graph_state.STATE_MODEL_REPAIR]["scope"] == "elements"
     assert written == [REPAIRED]
 
 
@@ -183,7 +185,7 @@ def test_a_whole_scope_repair_keeps_the_repairs_record_of_a_one_call_job():
         ctx, _zoneless(_probe(FIRST, fault=False)), _probe(REPAIRED, fault=False)
     )
 
-    assert ctx.state[graph.STATE_MODEL_REPAIR]["scope"] == "whole"
+    assert ctx.state[graph_state.STATE_MODEL_REPAIR]["scope"] == "whole"
     assert written == [REPAIRED]
 
 

@@ -51,7 +51,7 @@ def gate_extraction(
     archived: bool,
 ) -> tuple[SystemModel | None, list[ValidationIssue]]:
     """The first gate of an extraction: the model that code merged from the
-    calls of ``extract`` (:data:`~katra.graph.STATE_MERGED_MODEL`), or else
+    calls of ``extract`` (:data:`~katra.graph_state.STATE_MERGED_MODEL`), or else
     what extraction emitted (:func:`parse_extraction`).
 
     The graph's validity gate, the eval harness's extraction mode and its

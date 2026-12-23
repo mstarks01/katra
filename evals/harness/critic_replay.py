@@ -73,7 +73,8 @@ from katra.critic_round import CriticRound, critic_request, rulings_of
 from katra.deployment import Deployment
 from katra.execution import seed_state
 from katra.frameworks import PACKAGES, schemas_for
-from katra.graph import (
+from katra.graph import parked_quotes_checked
+from katra.graph_state import (
     CRITIC_ROLE,
     STATE_ASSERTION_CATALOG,
     STATE_BOUNDARY_CROSSINGS,
@@ -81,7 +82,6 @@ from katra.graph import (
     STATE_SYSTEM_MODEL,
     STATE_VALID_MODEL,
     FrameworkNodes,
-    parked_quotes_checked,
 )
 from katra.markdown_loader import MarkdownLoader
 from katra.system_model import SystemModel, cited_model

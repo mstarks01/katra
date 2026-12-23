@@ -34,7 +34,10 @@ from katra.diagrams import (
     reader_fault,
 )
 from katra.execution import seed_state
-from katra.graph import STATE_DIAGRAM_READINGS, STATE_INPUT_TEXT
+from katra.graph_state import (
+    STATE_DIAGRAM_READINGS,
+    STATE_INPUT_TEXT,
+)
 from katra.mermaid import model_mermaid
 from katra.readings import dfd_text
 from katra.resilience import load_resilience

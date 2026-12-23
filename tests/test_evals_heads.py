@@ -17,7 +17,7 @@ from google.adk.models.base_llm import BaseLlm
 
 from evals.harness import modes
 from evals.harness.paths import REPO_ROOT
-from katra import graph
+from katra import graph, graph_state
 from katra.assertions import AssertionRecord
 from katra.deployment import Deployment
 from katra.sampling import load_sampling
@@ -62,7 +62,7 @@ def carried(pipeline) -> set[str]:
 
 
 LANES = {
-    graph.Lane("stride", category).node_name
+    graph_state.Lane("stride", category).node_name
     for category in ("spoofing", "tampering", "repudiation")
 }
 

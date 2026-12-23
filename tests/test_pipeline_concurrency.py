@@ -23,7 +23,7 @@ from google.adk.models.llm_response import LlmResponse
 from google.genai import types
 
 from evals.harness.paths import REPO_ROOT
-from katra import graph
+from katra import graph, graph_state
 from katra.binding import NodeBinding
 from katra.jobs import JobRecord, PipelineCompleted
 from katra.markdown_loader import MarkdownLoader
@@ -93,7 +93,9 @@ def _build_shared_pipeline() -> graph.Pipeline:
     and that is a question the resolver can answer.
     """
     replies = {
-        graph.Lane("stride", "spoofing").node_name: proposal_json("S-01", "spoofing"),
+        graph_state.Lane("stride", "spoofing").node_name: proposal_json(
+            "S-01", "spoofing"
+        ),
         CRITIC: claims_json(sample_ruling("S-01")),
     }
 

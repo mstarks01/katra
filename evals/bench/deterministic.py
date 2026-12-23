@@ -62,7 +62,7 @@ from typing import Any, Literal, get_args
 from google.adk.workflow import FunctionNode
 
 from evals.harness.paths import CORPUS_DIR
-from katra import evidence, fan_in, graph
+from katra import evidence, fan_in, graph, graph_state
 from katra.claims import Ground
 from katra.execution import GraphExecutor
 from katra.fan_in import (
@@ -408,10 +408,10 @@ def _scripted_replies(frameworks: tuple[FrameworkName, ...]) -> dict[str, str]:
 
     replies = {"extract": valid_model().model_dump_json()}
     for name in frameworks:
-        nodes = graph.FrameworkNodes(name)
+        nodes = graph_state.FrameworkNodes(name)
         for lane in nodes.lanes:
             replies[lane.node_name] = '{"claims": []}'
-        replies[nodes.node(graph.CRITIC_ROLE)] = '{"claims": []}'
+        replies[nodes.node(graph_state.CRITIC_ROLE)] = '{"claims": []}'
     return replies
 
 
@@ -496,7 +496,7 @@ def case_pipeline() -> None:
                 return await executor.run(
                     [Source.description(DESCRIPTION_TEXT)],
                     user_id="bench",
-                    extra_state={graph.STATE_FRAMEWORK_OPTIONS: seeded},
+                    extra_state={graph_state.STATE_FRAMEWORK_OPTIONS: seeded},
                 )
 
             started = time.perf_counter()

@@ -19,7 +19,7 @@ from fastapi.testclient import TestClient
 from google.adk.models import LlmResponse
 
 from evals.harness.paths import REPO_ROOT
-from katra import graph
+from katra import graph, graph_state
 from katra.api import create_app
 from katra.assertions import (
     ABSENT,
@@ -74,12 +74,12 @@ from tests.factories import scripted_pipeline as build
 # This install's one package's own nodes. Every per-framework role carries its
 # framework in the node name, since two packages may declare a lane of the same
 # name and would otherwise fight over one state key.
-STRIDE_NODES = graph.FrameworkNodes("stride")
-CRITIC = STRIDE_NODES.node(graph.CRITIC_ROLE)
-RECRITIC = STRIDE_NODES.node(graph.RECRITIC_ROLE)
-ROUTER = STRIDE_NODES.node(graph.ROUTER_ROLE)
-REREVIEW = STRIDE_NODES.node(graph.REREVIEW_ROLE)
-CRITIC_FAILED = STRIDE_NODES.node(graph.CRITIC_FAILED_ROLE)
+STRIDE_NODES = graph_state.FrameworkNodes("stride")
+CRITIC = STRIDE_NODES.node(graph_state.CRITIC_ROLE)
+RECRITIC = STRIDE_NODES.node(graph_state.RECRITIC_ROLE)
+ROUTER = STRIDE_NODES.node(graph_state.ROUTER_ROLE)
+REREVIEW = STRIDE_NODES.node(graph_state.REREVIEW_ROLE)
+CRITIC_FAILED = STRIDE_NODES.node(graph_state.CRITIC_FAILED_ROLE)
 ANALYZE_NODES = tuple(lane.node_name for lane in STRIDE_NODES.lanes)
 #: This graph's node -> tier map, built for the selection above.
 TIER_NODES = graph.tier_node_by_graph_node(("stride",))
@@ -138,7 +138,9 @@ def happy_replies() -> dict[str, str]:
     """Extraction succeeds; spoofing drafts one threat; the critic confirms it."""
     return {
         "extract": emitted(valid_model()),
-        graph.Lane("stride", "spoofing").node_name: proposal_json("S-01", "spoofing"),
+        graph_state.Lane("stride", "spoofing").node_name: proposal_json(
+            "S-01", "spoofing"
+        ),
         CRITIC: claims_json(sample_ruling("S-01")),
     }
 
@@ -194,7 +196,7 @@ def test_a_stated_absence_reaches_the_report_as_a_fact_a_claim_rests_on():
                 )
             ]
         ).model_dump_json(),
-        graph.Lane("stride", "spoofing").node_name: proposal_json(
+        graph_state.Lane("stride", "spoofing").node_name: proposal_json(
             "S-01", "spoofing", evidence_refs=[assertion_id(row)], quotes=[]
         ),
     }
@@ -241,7 +243,7 @@ def test_a_draft_resting_on_an_unknown_still_reaches_the_critic():
     """
     replies = {
         "extract": emitted(valid_model()),
-        graph.Lane("stride", "spoofing").node_name: proposal_json(
+        graph_state.Lane("stride", "spoofing").node_name: proposal_json(
             "S-01",
             "spoofing",
             affected_element_ids=["store:orders-db"],
@@ -302,7 +304,7 @@ def test_an_unfindable_quote_leaves_the_grounds_and_is_marked_on_the_report():
         evidence_refs=["crossing:flow:entity:customer>process:web-app>login"],
     )
     replies = happy_replies() | {
-        graph.Lane("stride", "spoofing").node_name: claims_json(proposal)
+        graph_state.Lane("stride", "spoofing").node_name: claims_json(proposal)
     }
     pipeline, _ = build(replies)
 
@@ -334,7 +336,7 @@ def test_a_description_citing_a_missing_element_is_marked_on_the_report():
         " process:web-api, which this model does not contain.",
     )
     replies = happy_replies() | {
-        graph.Lane("stride", "spoofing").node_name: claims_json(proposal)
+        graph_state.Lane("stride", "spoofing").node_name: claims_json(proposal)
     }
     pipeline, _ = build(replies)
 
@@ -365,7 +367,7 @@ def test_a_composed_evidence_reference_is_marked_rather_than_fatal():
         ],
     )
     replies = happy_replies() | {
-        graph.Lane("stride", "spoofing").node_name: claims_json(proposal)
+        graph_state.Lane("stride", "spoofing").node_name: claims_json(proposal)
     }
     pipeline, _ = build(replies)
 
@@ -386,7 +388,7 @@ def test_a_threat_with_no_countermeasure_is_marked_on_the_report():
     """A completeness signal, carried to the reader rather than costing the run."""
     proposal = sample_proposal("S-01", "spoofing", mitigations=[])
     replies = happy_replies() | {
-        graph.Lane("stride", "spoofing").node_name: claims_json(proposal)
+        graph_state.Lane("stride", "spoofing").node_name: claims_json(proposal)
     }
     pipeline, _ = build(replies)
 
@@ -429,7 +431,7 @@ def test_a_lane_is_numbered_by_place_whatever_number_the_agent_wrote():
     """Code numbers a lane's drafts by their place, so a number the agent wrote
     anyway neither leaves a gap nor drops a draft (#2355)."""
     replies = happy_replies() | {
-        graph.Lane("stride", "spoofing").node_name: claims_json(
+        graph_state.Lane("stride", "spoofing").node_name: claims_json(
             sample_proposal("S-05"), sample_proposal("S-05")
         ),
         CRITIC: claims_json(sample_ruling("S-01"), sample_ruling("S-02")),
@@ -456,7 +458,7 @@ def test_a_threat_no_ground_supports_is_dropped_and_the_report_says_so():
         evidence_refs=[],
     )
     replies = happy_replies() | {
-        graph.Lane("stride", "spoofing").node_name: claims_json(proposal),
+        graph_state.Lane("stride", "spoofing").node_name: claims_json(proposal),
         CRITIC: claims_json(),
     }
     pipeline, _ = build(replies)
@@ -584,7 +586,7 @@ def test_each_agent_gets_its_own_category_and_the_shared_model():
     run(pipeline, job())
 
     for category in STRIDE_CATEGORIES:
-        instruction = models[graph.Lane("stride", category).node_name].seen[0]
+        instruction = models[graph_state.Lane("stride", category).node_name].seen[0]
         assert f"**{category}** agent" in instruction
         assert "process:web-app" in instruction  # {system_model} templated in
         assert "{" not in instruction.split("## Procedure")[0].split("```")[-1]
@@ -592,7 +594,7 @@ def test_each_agent_gets_its_own_category_and_the_shared_model():
 
 def test_the_critic_sees_each_category_agents_drafts_once():
     replies = happy_replies()
-    replies[graph.Lane("stride", "tampering").node_name] = proposal_json(
+    replies[graph_state.Lane("stride", "tampering").node_name] = proposal_json(
         "T-01", "tampering", verb="alter"
     )
     replies[CRITIC] = claims_json(sample_ruling("S-01"), sample_ruling("T-01"))
@@ -672,7 +674,7 @@ def test_a_hallucinated_element_reference_costs_the_claim_not_the_job():
     """The merge seam drops a draft the System Model cannot account for, and
     the report says which and why."""
     replies = happy_replies()
-    replies[graph.Lane("stride", "spoofing").node_name] = claims_json(
+    replies[graph_state.Lane("stride", "spoofing").node_name] = claims_json(
         sample_proposal("S-01", affected_element_ids=["process:invented"])
     )
     replies[CRITIC] = claims_json()
@@ -688,7 +690,7 @@ def test_a_hallucinated_element_reference_costs_the_claim_not_the_job():
 def test_a_malformed_critic_output_is_re_asked_once_and_then_assembled():
     """The critic drops a draft; the bounded re-ask returns the full set."""
     replies = happy_replies()
-    replies[graph.Lane("stride", "tampering").node_name] = proposal_json(
+    replies[graph_state.Lane("stride", "tampering").node_name] = proposal_json(
         "T-01", "tampering", verb="alter"
     )
     both = claims_json(sample_ruling("S-01"), sample_ruling("T-01"))
@@ -1015,14 +1017,16 @@ def test_one_framework_finishing_first_does_not_fail_the_other(first, held, wind
     The pairs come from ``PACKAGES`` and the answers from
     ``SCRIPTED_FRAMEWORKS``, so a new package runs here once it has a fixture.
     """
-    held_nodes = graph.FrameworkNodes(held)
-    held_critic = held_nodes.node(graph.CRITIC_ROLE)
-    held_recritic = held_nodes.node(graph.RECRITIC_ROLE)
+    held_nodes = graph_state.FrameworkNodes(held)
+    held_critic = held_nodes.node(graph_state.CRITIC_ROLE)
+    held_recritic = held_nodes.node(graph_state.RECRITIC_ROLE)
     replies = {"extract": emitted(valid_model())}
     for name in (first, held):
         fixture = SCRIPTED_FRAMEWORKS[name]
-        replies[graph.Lane(name, fixture.lane).node_name] = fixture.proposal
-        replies[graph.FrameworkNodes(name).node(graph.CRITIC_ROLE)] = fixture.ruling
+        replies[graph_state.Lane(name, fixture.lane).node_name] = fixture.proposal
+        replies[graph_state.FrameworkNodes(name).node(graph_state.CRITIC_ROLE)] = (
+            fixture.ruling
+        )
     if window == "re-ask-still-running":
         replies[held_critic] = EMPTY_CLAIMS
         replies[held_recritic] = SCRIPTED_FRAMEWORKS[held].ruling
@@ -1065,15 +1069,15 @@ def test_a_lane_with_no_unit_left_calls_no_model():
     """
     fixture = SCRIPTED_FRAMEWORKS["asvs"]
     level = fixture.options["level"]
-    nodes = graph.FrameworkNodes("asvs")
+    nodes = graph_state.FrameworkNodes("asvs")
     idle = {
         lane.node_name for lane in nodes.lanes if not requirements_for(level, lane.lane)
     }
     assert idle
     replies = {
         "extract": emitted(valid_model()),
-        graph.Lane("asvs", fixture.lane).node_name: fixture.proposal,
-        nodes.node(graph.CRITIC_ROLE): fixture.ruling,
+        graph_state.Lane("asvs", fixture.lane).node_name: fixture.proposal,
+        nodes.node(graph_state.CRITIC_ROLE): fixture.ruling,
     }
     pipeline, models = build(replies, frameworks=("asvs",))
 
@@ -1087,7 +1091,7 @@ def test_a_lane_with_no_unit_left_calls_no_model():
         assert bool(models[lane.node_name].seen) == (lane.node_name not in idle)
 
 
-@pytest.mark.parametrize("role", [graph.CRITIC_ROLE, graph.RECRITIC_ROLE])
+@pytest.mark.parametrize("role", [graph_state.CRITIC_ROLE, graph_state.RECRITIC_ROLE])
 def test_both_review_passes_read_the_submitted_sources(role):
     """A source can state what extraction left out, so each pass reads it whole.
 
@@ -1095,15 +1099,15 @@ def test_both_review_passes_read_the_submitted_sources(role):
     the critic's only view of the text a draft argues against (#1295).
     """
     fixture = SCRIPTED_FRAMEWORKS["stride"]
-    nodes = graph.FrameworkNodes("stride")
+    nodes = graph_state.FrameworkNodes("stride")
     replies = {
         "extract": emitted(valid_model()),
-        graph.Lane("stride", fixture.lane).node_name: fixture.proposal,
+        graph_state.Lane("stride", fixture.lane).node_name: fixture.proposal,
         # A first pass that rules on nothing sends the drafts to the re-ask.
-        nodes.node(graph.CRITIC_ROLE): (
-            EMPTY_CLAIMS if role == graph.RECRITIC_ROLE else fixture.ruling
+        nodes.node(graph_state.CRITIC_ROLE): (
+            EMPTY_CLAIMS if role == graph_state.RECRITIC_ROLE else fixture.ruling
         ),
-        nodes.node(graph.RECRITIC_ROLE): fixture.ruling,
+        nodes.node(graph_state.RECRITIC_ROLE): fixture.ruling,
     }
     pipeline, models = build(replies, frameworks=("stride",))
 
@@ -1124,8 +1128,10 @@ def test_every_node_s_system_text_starts_with_its_stable_prefix():
     replies = {"extract": emitted(valid_model())}
     for name in PACKAGES:
         fixture = SCRIPTED_FRAMEWORKS[name]
-        replies[graph.Lane(name, fixture.lane).node_name] = fixture.proposal
-        replies[graph.FrameworkNodes(name).node(graph.CRITIC_ROLE)] = fixture.ruling
+        replies[graph_state.Lane(name, fixture.lane).node_name] = fixture.proposal
+        replies[graph_state.FrameworkNodes(name).node(graph_state.CRITIC_ROLE)] = (
+            fixture.ruling
+        )
     pipeline, models = build(replies, frameworks=tuple(PACKAGES))
     templates = {
         name: node.instruction for name, node in pipeline.model_agents().items()

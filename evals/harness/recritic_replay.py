@@ -74,7 +74,10 @@ from katra.critic_round import (
 )
 from katra.deployment import Deployment
 from katra.frameworks import PACKAGES, schemas_for
-from katra.graph import RECRITIC_ROLE, FrameworkNodes
+from katra.graph_state import (
+    RECRITIC_ROLE,
+    FrameworkNodes,
+)
 from katra.markdown_loader import MarkdownLoader
 from katra.system_model import (
     SystemModel,

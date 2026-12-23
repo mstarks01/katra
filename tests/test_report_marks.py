@@ -12,7 +12,7 @@ import pytest
 
 from evals.harness.bundle import read_report
 from evals.harness.paths import CORPUS_DIR, REPO_ROOT
-from katra import Report, graph, reading_origins
+from katra import Report, graph, graph_state, reading_origins
 from katra.api import MAX_SOURCES_PER_BODY
 from katra.basis import unbased_attributes, unbased_controls
 from katra.claims import ClaimSources
@@ -51,7 +51,7 @@ from tests.test_pipeline import block, happy_replies, job, run
 from webapp.report_export import report_csv, report_markdown
 from webapp.report_page import _marks_payload
 
-SPOOFING = graph.Lane("stride", "spoofing").node_name
+SPOOFING = graph_state.Lane("stride", "spoofing").node_name
 JOB_SOURCES = {DEFAULT_DESCRIPTION_LABEL: DESCRIPTION_TEXT}
 
 
@@ -101,7 +101,7 @@ class TestAControlNoSourceStates:
             parent_id="parent", checkpoint=held, follow_up=False
         )
         seeded = _seeded_state(record)
-        assert seeded[graph.STATE_UNBASED_CONTROLS] == [
+        assert seeded[graph_state.STATE_UNBASED_CONTROLS] == [
             flag.model_dump(mode="json") for flag in flags
         ]
 
@@ -110,8 +110,8 @@ class TestAControlNoSourceStates:
             valid_model(), {DEFAULT_DESCRIPTION_LABEL: DESCRIPTION_TEXT}
         )
         state = {
-            graph.STATE_VALID_MODEL: valid_model().model_dump(mode="json"),
-            graph.STATE_UNBASED_CONTROLS: [
+            graph_state.STATE_VALID_MODEL: valid_model().model_dump(mode="json"),
+            graph_state.STATE_UNBASED_CONTROLS: [
                 flag.model_dump(mode="json") for flag in flags
             ],
         }
@@ -177,15 +177,15 @@ class TestAValueNoSourceStates:
             parent_id="parent", checkpoint=held, follow_up=False
         )
         seeded = _seeded_state(record)
-        assert seeded[graph.STATE_UNBASED_ATTRIBUTES] == [
+        assert seeded[graph_state.STATE_UNBASED_ATTRIBUTES] == [
             flag.model_dump(mode="json") for flag in flags
         ]
 
     def test_a_head_only_drive_hands_its_flags_to_the_checkpoint(self):
         flags = unbased_attributes(valid_model(), JOB_SOURCES)
         state = {
-            graph.STATE_VALID_MODEL: valid_model().model_dump(mode="json"),
-            graph.STATE_UNBASED_ATTRIBUTES: [
+            graph_state.STATE_VALID_MODEL: valid_model().model_dump(mode="json"),
+            graph_state.STATE_UNBASED_ATTRIBUTES: [
                 flag.model_dump(mode="json") for flag in flags
             ],
         }

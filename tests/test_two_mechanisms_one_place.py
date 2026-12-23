@@ -14,7 +14,7 @@ identity and follow-up readers that read the report.
 
 import json
 
-from katra import graph
+from katra import graph_state
 from katra.claim_identity import (
     distinct_mechanisms,
     finding_key,
@@ -40,7 +40,7 @@ from tests.test_prompt_lints import (
     source_block,
 )
 
-SPOOFING = graph.Lane("stride", "spoofing").node_name
+SPOOFING = graph_state.Lane("stride", "spoofing").node_name
 
 #: The exemplar drafts that share ``impersonate`` and one flow's two ends.
 CALLER_DRAFT, SERVER_DRAFT = 4, 5

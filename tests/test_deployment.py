@@ -16,7 +16,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from evals.harness.paths import REPO_ROOT
-from katra import graph
+from katra import graph, graph_state
 from katra.api import create_app
 from katra.binding import LowCeiling, low_ceilings
 from katra.budgets import widest_llm_calls
@@ -36,7 +36,7 @@ from katra.deployment import (
 from katra.errors import ConfigError
 from katra.framework_config import CARRIED_VAR, FrameworkConfigError
 from katra.frameworks import PACKAGES, reads_capabilities
-from katra.graph import FrameworkNodes
+from katra.graph_state import FrameworkNodes
 from katra.image_reading import ImageModel, reading_tokens
 from katra.image_requests import reserved_tokens
 from katra.images import LARGEST_SENT
@@ -67,12 +67,12 @@ from webapp.settings_page import low_ceiling_warning
 # This install's one package's critic nodes. Named per framework, because two
 # packages each bring their own critic and its bounded re-ask.
 _STRIDE = FrameworkNodes("stride")
-CRITIC_NODE = _STRIDE.node(graph.CRITIC_ROLE)
+CRITIC_NODE = _STRIDE.node(graph_state.CRITIC_ROLE)
 #: This graph's node -> tier map, built for the selection above. Not a module
 #: constant: which nodes exist depends on the frameworks the graph is built
 #: for.
 TIER_NODES = graph.tier_node_by_graph_node(DEFAULT_FRAMEWORKS)
-RECRITIC_NODE = _STRIDE.node(graph.RECRITIC_ROLE)
+RECRITIC_NODE = _STRIDE.node(graph_state.RECRITIC_ROLE)
 
 # The shipped config selects nothing, so every resolution here has to choose a
 # vendor first. Vertex on both tiers, because this module's subject is

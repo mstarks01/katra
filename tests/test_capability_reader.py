@@ -15,7 +15,7 @@ import pytest
 from google.adk.utils._schema_utils import validate_schema
 
 from evals.harness.paths import REPO_ROOT
-from katra import frameworks, graph
+from katra import frameworks, graph, graph_state
 from katra.budgets import llm_calls_for
 from katra.capabilities import CAPABILITIES
 from katra.capability_reader import (
@@ -301,7 +301,7 @@ class TestTheGraph:
 
     def test_a_reader_that_wrote_nothing_stops_the_job(self):
         """A completion with no text writes no key; the next node says so."""
-        stated = graph._stated_node_func(graph.GraphKeys.of((READER,)))
+        stated = graph._stated_node_func(graph_state.GraphKeys.of((READER,)))
         with pytest.raises(graph.SilentNodeError, match="capability reader"):
             stated(valid_model().model_dump(mode="json"), FakeContext(), SOURCES)
 

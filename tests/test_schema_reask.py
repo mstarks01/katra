@@ -15,7 +15,7 @@ from google.adk.models.llm_request import LlmRequest
 from google.genai import types
 from pydantic import BaseModel, Field
 
-from katra import graph
+from katra import graph, graph_state
 from katra.budgets import retried_prompt_tokens
 from katra.provider import (
     REASK_ERRORS_MAX_BYTES,
@@ -178,7 +178,7 @@ def test_a_metered_reask_is_not_charged_again_as_a_retry():
 
 def test_a_graph_run_survives_one_bad_lane_answer():
     """One STRIDE lane answers outside its schema, then inside it."""
-    lane = graph.Lane("stride", "spoofing").node_name
+    lane = graph_state.Lane("stride", "spoofing").node_name
     replies = happy_replies()
     pipeline, _ = scripted_pipeline(replies)
     agents = pipeline.model_agents()
@@ -192,7 +192,7 @@ def test_a_graph_run_survives_one_bad_lane_answer():
 
     run = drive(pipeline)
 
-    assert graph.STATE_ANALYSIS in run.final_state
+    assert graph_state.STATE_ANALYSIS in run.final_state
     assert by_node(run)[lane].reasks == 1
     assert by_node(run)[lane].attempts == 2
     assert len(executor.seen) == 2
@@ -219,7 +219,7 @@ class _ToolReplies(_Replies):
 def test_a_graph_run_records_how_each_schema_reached_the_provider():
     """The facts that ADR 0058 records on each node execution, through one
     refusal and one re-ask. A node that sent no schema records no path."""
-    lane = graph.Lane("stride", "spoofing").node_name
+    lane = graph_state.Lane("stride", "spoofing").node_name
     replies = happy_replies()
     pipeline, _ = scripted_pipeline(replies)
     pipeline.model_agents()[lane].model = ExecutedLlm(

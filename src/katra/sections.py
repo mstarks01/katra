@@ -458,7 +458,7 @@ def plan_state(
 ) -> PlanState | None:
     """The plan of the calls of ``extract`` for ``sources``, as the model
     callback of ``extract`` and the admission read it
-    (:data:`~katra.graph.STATE_EXTRACT_PLAN`), or ``None`` for a job of one
+    (:data:`~katra.graph_state.STATE_EXTRACT_PLAN`), or ``None`` for a job of one
     call. :func:`~katra.execution.seed_state` writes it.
 
     ``drawn`` is the labels of the diagrams that code models, and
