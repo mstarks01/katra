@@ -21,7 +21,7 @@ from katra.assertions import (
 )
 from katra.candidates import Candidate, generate_candidates
 from katra.claims import Ground
-from katra.frameworks.stride import STRIDE
+from katra.frameworks.stride import NOTES, STRIDE
 from katra.frameworks.stride.record import STRIDE_CATEGORIES
 from katra.frameworks.stride.rules import MAX_PATH_LEADS
 from katra.model_size import MAX_ELEMENTS
@@ -873,18 +873,39 @@ class TestTheStoreReadersRule:
         )
 
 
-class TestTheThroughPathRule:
-    """The elevation-of-privilege lane gets one lead for each through path: a
-    data flow in from one placed trust boundary to an element in none, and a
-    data flow out of it to another (#2638). It gives at most
+#: The lanes that get a lead for each through path (#2638).
+PATH_LANES = ("spoofing", "tampering", "repudiation", "information-disclosure")
+
+
+def path_rule(lane):
+    return f"{lane}-path-through-unplaced-element"
+
+
+class TestTheThroughPathRules:
+    """The spoofing, tampering, repudiation and information-disclosure lanes
+    each get one lead for each through path: a data flow in from one placed
+    trust boundary to an element in none, and a data flow out of it to
+    another (#2638). The elevation-of-privilege lane gets none, because reach
+    alone is not a higher privilege. Each rule gives at most
     ``MAX_PATH_LEADS`` leads for one model."""
 
-    RULE = "elevation-of-privilege-path-through-unplaced-element"
+    def test_the_path_rules_are_one_for_each_path_lane(self):
+        assert [
+            (rule.rule_id, rule.lane)
+            for rule in RULES
+            if rule.rule_id.endswith("-path-through-unplaced-element")
+        ] == [(path_rule(lane), lane) for lane in PATH_LANES]
 
-    def test_the_firewall_raises_one_lead_for_each_pair_of_networks(self):
-        hits = fired(drawn_model(FIREWALL), self.RULE)
+    def test_the_elevation_of_privilege_lane_gets_no_path_lead(self):
+        found = candidates(drawn_model(FIREWALL))["elevation-of-privilege"]
 
-        assert {hit.lane for hit in hits} == {"elevation-of-privilege"}
+        assert not [hit for hit in found.candidates if "through" in hit.facts]
+
+    @pytest.mark.parametrize("lane", PATH_LANES)
+    def test_the_firewall_raises_one_lead_for_each_pair_of_networks(self, lane):
+        hits = fired(drawn_model(FIREWALL), path_rule(lane))
+
+        assert {hit.lane for hit in hits} == {lane}
         assert [(hit.facts["from_zone"], hit.facts["to_zone"]) for hit in hits] == [
             ("boundary:internet", "boundary:dmz"),
             ("boundary:internet", "boundary:lan"),
@@ -907,18 +928,39 @@ class TestTheThroughPathRule:
             "crossing_decided": False,
         }
 
-    def test_a_firewall_in_a_trust_boundary_of_its_own_raises_no_lead(self):
+    @pytest.mark.parametrize("lane", PATH_LANES)
+    def test_a_firewall_in_a_trust_boundary_of_its_own_raises_no_lead(self, lane):
         zones, elements, flows = FIREWALL
         own = tuple(
             (name, kind, "Perimeter" if zone is None else zone)
             for name, kind, zone in elements
         )
+        model = drawn_model(((*zones, "Perimeter"), own, flows))
 
-        assert fired(drawn_model(((*zones, "Perimeter"), own, flows)), self.RULE) == []
+        assert fired(model, path_rule(lane)) == []
+
+    def test_each_path_lane_gets_the_note_for_its_threat_on_the_path(self):
+        """Spoofing reads who the far side takes the caller to be, tampering
+        and information disclosure read what the element on the path can
+        change or read, and repudiation reads a record that names only the
+        element in between."""
+        notes = {
+            rule_id: {name for name, ids in NOTES.items() if rule_id in ids}
+            for ids in NOTES.values()
+            for rule_id in ids
+            if rule_id.endswith("-path-through-unplaced-element")
+        }
+
+        assert notes == {
+            path_rule("spoofing"): {"identity-at-a-boundary"},
+            path_rule("tampering"): {"transport-protection"},
+            path_rule("repudiation"): {"attribution-and-audit"},
+            path_rule("information-disclosure"): {"transport-protection"},
+        }
 
     def test_a_hub_at_the_model_size_limit_gives_at_most_the_lead_bound(self):
         """A hub that joins the most zones a model can hold has more pairs of
-        zones than the bound, and the rule gives the bound."""
+        zones than the bound, and each rule gives the bound."""
         zones = (MAX_ELEMENTS - 1) // 4
         hub = (
             tuple(f"Zone {i}" for i in range(zones)),
@@ -938,4 +980,6 @@ class TestTheThroughPathRule:
         model = drawn_model(hub)
 
         assert len(through_paths(model)) == zones * (zones - 1) > MAX_PATH_LEADS
-        assert len(fired(model, self.RULE)) == MAX_PATH_LEADS
+        assert {lane: len(fired(model, path_rule(lane))) for lane in PATH_LANES} == {
+            lane: MAX_PATH_LEADS for lane in PATH_LANES
+        }

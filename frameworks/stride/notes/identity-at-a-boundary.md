@@ -2,7 +2,7 @@
 
 ## When this applies
 
-A flow crosses from one trust zone into another and its `authentication` state is `unknown` or `absent`, or its detail names something that identifies a channel rather than a caller.
+A flow crosses from one trust zone into another and its `authentication` state is `unknown` or `absent`, or its detail names something that identifies a channel rather than a caller. Or an element in no trust boundary has a flow in from one zone and a flow out to another, and the question is who the far side takes a caller from the first zone to be.
 
 ## What to look for
 
