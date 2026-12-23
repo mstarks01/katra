@@ -34,7 +34,6 @@ from katra.actions import (
     ActionVerb,
     VerbError,
     check_verb,
-    family_of,
     unknown_verbs,
 )
 
@@ -48,7 +47,6 @@ __all__ = [
     "VerbError",
     "canonical_verb",
     "check_verb",
-    "family_of",
     "same_action",
     "unknown_verbs",
 ]

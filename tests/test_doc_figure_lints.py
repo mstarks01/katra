@@ -70,7 +70,7 @@ from evals.harness.calibration import (
 )
 from evals.harness.identity import MechanicalIdentity, SubsetVerbIdentity
 from evals.harness.paths import CORPUS_DIR, REPO_ROOT
-from evals.harness.reference import development_cases, flows_by_case, load_corpus
+from evals.harness.reference import flows_by_case, load_corpus
 from evals.harness.replay import unsigned_rows
 from katra.assertions import EXTRACTED, REGISTRY
 from katra.frameworks import widest_fan_out
@@ -227,47 +227,12 @@ def _direction() -> Mapping[str, object]:
 def _stride_reference_claims() -> Mapping[str, object]:
     """How many reference claims the corpus records for STRIDE.
 
-    Three module docstrings argue from this count, so all three are claimed
-    below. A corpus addition moves the number, and a docstring nobody claims
-    goes on stating whatever it was written with.
+    A module docstring argues from this count, so it is claimed below. A corpus
+    addition moves the number, and a docstring nobody claims goes on stating
+    whatever it was written with.
     """
     corpus = load_corpus(CORPUS_DIR)
     return {"value": sum(len(case.references.get("stride", ())) for case in corpus)}
-
-
-def _exemplar_verbs() -> Mapping[str, object]:
-    """What the corpus asks for that no exemplar in its lane demonstrates.
-
-    ``exemplar_verbs.py`` argues from every one of these, and each is a
-    property of the corpus and the shipped exemplars together, so a case added
-    tomorrow moves them.
-    """
-    from collections import Counter
-
-    from evals.harness.exemplar_verbs import corpus_undemonstrated, lane_verbs
-
-    corpus = load_corpus(CORPUS_DIR)
-    rows = corpus_undemonstrated(corpus)
-    near = [row for row in rows if row.siblings]
-    alone = [row for row in rows if not row.siblings]
-    by_verb = Counter(row.verb for row in near)
-    by_lane = Counter(row.lane for row in alone)
-    widest, widest_count = by_lane.most_common(1)[0]
-    return {
-        "exemplars": sum(len(lane.exemplars) for lane in lane_verbs("stride")),
-        "undemonstrated": len(rows),
-        "must_find": sum(1 for row in rows if row.tier == "must-find"),
-        "cases": len({row.case for row in rows}),
-        "development": len(development_cases(corpus)),
-        "near": len(near),
-        "alone": len(alone),
-        "first": by_verb.most_common(1)[0][1],
-        "second": by_verb.most_common(2)[1][1],
-        "third": by_verb.most_common(3)[2][1],
-        "fifth": by_verb.most_common(5)[4][1],
-        "widest_lane": widest,
-        "widest_count": widest_count,
-    }
 
 
 def _dispositions() -> Mapping[str, object]:
@@ -672,66 +637,6 @@ FIGURES: tuple[Figure, ...] = (
         compute=_stride_reference_claims,
         claims=(
             ("evals/harness/verbs.py", "all {value} reference claims carry a verb", 1),
-            (
-                "evals/harness/exemplar_verbs.py",
-                "the corpus holds {value} reference claims",
-                1,
-            ),
-        ),
-    ),
-    Figure(
-        name="the verbs no exemplar demonstrates",
-        compute=_exemplar_verbs,
-        claims=(
-            (
-                "evals/harness/exemplar_verbs.py",
-                "STRIDE ships {exemplars} exemplars",
-                1,
-            ),
-            (
-                "evals/harness/exemplar_verbs.py",
-                (
-                    "{undemonstrated} of those claims name a verb no exemplar"
-                    " in their lane demonstrates."
-                ),
-                1,
-            ),
-            (
-                "evals/harness/exemplar_verbs.py",
-                (
-                    "{must_find} of the {undemonstrated} are ``must-find``, and"
-                    " {cases} of the {development} development cases carry at"
-                    " least one."
-                ),
-                1,
-            ),
-            (
-                "evals/harness/exemplar_verbs.py",
-                "* {near} near misses.",
-                1,
-            ),
-            (
-                "evals/harness/exemplar_verbs.py",
-                (
-                    "``disable`` accounts for {first} of them, ``plant`` for"
-                    " {second}, ``replay`` and\n  ``elicit`` for {third} each, and"
-                    " ``exhaust-resources`` for {fifth}."
-                ),
-                1,
-            ),
-            (
-                "evals/harness/exemplar_verbs.py",
-                "* {alone} with no neighbour.",
-                1,
-            ),
-            (
-                "evals/harness/exemplar_verbs.py",
-                (
-                    "``{widest_lane}`` holds the largest share, {widest_count}"
-                    " of {alone}:"
-                ),
-                1,
-            ),
         ),
     ),
     Figure(

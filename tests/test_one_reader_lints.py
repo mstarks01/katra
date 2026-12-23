@@ -955,10 +955,6 @@ CONFIG_DEFAULT_READERS: dict[Site, str] = {
     ("src/katra/deployment.py", MODULE_OWNER): (
         "``CONFIG_PATHS`` pairs each default with its variable here"
     ),
-    ("evals/harness/exemplar_verbs.py", "lane_verbs"): (
-        "it reads the shipped packages, which the corpus describes, and never"
-        " a deployment's"
-    ),
 }
 
 

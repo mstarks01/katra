@@ -71,9 +71,9 @@ is needed to keep either.**
 **An unchecked fact can no longer turn a question into a control, and that
 has a measured price.** Against the 103 archived catalogs on their blessed
 models, no projection falls in this case. Against extracted graphs it does.
-`run.py guard-cost` pairs every archived proposal with every archived
+The measurement paired every archived proposal with every archived
 extracted graph of its case, 1,500 pairs, the pairing `run.py bind` makes. It
-projects each catalog twice, with the guard on and off. 602 of the pairs are
+projected each catalog twice, with the guard on and off. 602 of the pairs are
 over a graph today's gate refuses. No job projects onto such a graph, so the
 guard costs nothing there, although it fires 78 times on them. Over the other
 898 pairs:
