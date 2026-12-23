@@ -1,3 +1,4 @@
+# mypy: no-check-untyped-defs
 """E2: the target must-finds each pass matched, re-scored offline from its answers.
 
 Run from the repository root: ``PYTHONPATH=. uv run python
