@@ -27,9 +27,9 @@ apply the rule, and a list with such sites needs an edit for each rename.
   form by its place in the code, and not by its function.
 - Match each spelling of a key with `_names_the_key`, and each read at a key with
   `_reads_the_key`.
-- Prove each change of a guard. Plant a second reader at a new site, in a function
-  that the old list named, and in each spelling that the old guard found. Keep the
-  old guard if the new one misses a plant.
+- Prove each change of a guard. Plant a second reader at a new site, in each
+  function that leaves the list, and in each spelling that the guard on `main`
+  finds. Drop the change if it misses a plant that the guard on `main` finds.
 
 Examples of one question with two readers, each tested separately: what an
 UNREVIEWED key is (substring vs `ast`); whether a finding is answered
