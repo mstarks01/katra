@@ -8,6 +8,7 @@ canonical name resolves to.
 
 from __future__ import annotations
 
+import ast
 import asyncio
 import json
 import re
@@ -1202,21 +1203,84 @@ class TestSessionState:
         assert graph.STATE_ANALYSIS.of(state) is None
 
 
-def test_no_node_writes_session_state_directly():
-    """The interface is only an interface while every node goes through it.
+def _is_state_key(node: ast.expr) -> bool:
+    """Whether ``node`` spells a structured state key or a ``STATE_*`` name."""
+    match node:
+        case ast.Name(id=name) | ast.Attribute(attr=name):
+            return name.startswith(("STATE_", "PARKED_")) or name in (
+                "drafts_key",
+                "strays_key",
+            )
+        case ast.Call(func=ast.Attribute(attr="parked")):
+            return True
+    return False
 
-    A source lint, because the alternative is a comment: ADK hands each node a
-    context whose ``state`` is a plain dict, so ``ctx.state[key] = value`` stays
-    available and silently bypasses both family checks.
-    """
-    source = (REPO_ROOT / "src" / "katra" / "graph.py").read_text()
-    direct = [
-        line.strip()
-        for line in source.splitlines()
-        if "ctx.state[" in line or "ctx.state.update(" in line
+
+def _direct_state_writes(source: str) -> list[str]:
+    """Each write of ``source`` to a session state outside ``SessionState``: a
+    subscript that is stored or deleted at a state key or on a ``.state``
+    attribute, and an ``update``, a ``setdefault`` or a ``pop`` on one."""
+    tree = ast.parse(source)
+    tree.body = [
+        statement
+        for statement in tree.body
+        if not (
+            isinstance(statement, ast.ClassDef) and statement.name == "SessionState"
+        )
     ]
+    found = []
+    for node in ast.walk(tree):
+        match node:
+            case ast.Subscript(value=held, slice=key, ctx=ast.Store() | ast.Del()):
+                direct = _is_state_key(key) or _is_state(held)
+            case ast.Call(
+                func=ast.Attribute(value=held, attr="update" | "setdefault" | "pop")
+            ):
+                direct = _is_state(held)
+            case _:
+                direct = False
+        if direct:
+            found.append(ast.unparse(node))
+    return found
 
-    assert direct == [], direct
+
+def _is_state(node: ast.expr) -> bool:
+    return isinstance(node, ast.Attribute) and node.attr in ("state", "_state")
+
+
+def test_no_node_writes_session_state_directly():
+    """Every node writes through ``SessionState``. ADK hands each node a
+    context whose ``state`` takes any key, so a direct write skips the check of
+    the key and of the type of its value."""
+    source = (REPO_ROOT / "src" / "katra" / "graph.py").read_text(encoding="utf-8")
+
+    assert _direct_state_writes(source) == []
+
+
+@pytest.mark.parametrize(
+    ("write", "direct"),
+    [
+        ("callback_context.state[key] = value", True),
+        ("ctx.state[STATE_VALID_MODEL] = value", True),
+        ("state[STATE_MERGED_MODEL] = value", True),
+        ("state[nodes.parked(PARKED_MARKS)] = value", True),
+        ("state[lane.strays_key] = value", True),
+        ("del state[graph.STATE_ANALYSIS]", True),
+        ("ctx.state.update(values)", True),
+        ("ctx.state.setdefault(key, value)", True),
+        ("ctx.state.pop(key)", True),
+        ("class SessionState:\n    def put(self):\n        self._state[k] = v", False),
+        ("class Other:\n    def put(self):\n        self._state[k] = v", True),
+        ("state.put(STATE_VALID_MODEL, value)", False),
+        ("value = state[STATE_VALID_MODEL]", False),
+        ("counts[name] = 1", False),
+    ],
+)
+def test_the_state_write_lint_finds_each_direct_form(write: str, direct: bool):
+    """The lint finds a write on the ``state`` of any context, a write at a
+    state key through a local name, and each mutating method. It passes a read,
+    a write through ``SessionState`` and a write to another mapping."""
+    assert bool(_direct_state_writes(write)) is direct
 
 
 class TestReadingAFinishedRun:

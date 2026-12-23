@@ -1083,7 +1083,7 @@ PARKED_ACCEPTED = StateKey[bool]("accepted")
 # The first critic pass's rulings, as returned, and the drafted IDs its
 # problems named. Written by the first ``route_review`` on its ``revise``
 # edge, read by the second, which merges the re-ask onto them.
-PARKED_FIRST_REVIEW = StateKey[list[dict]]("first_review")
+PARKED_FIRST_REVIEW = StateKey[list[dict[str, Any]]]("first_review")
 PARKED_REPAIRABLE = StateKey[list[str]]("repairable")
 
 #: Every structured artifact that each framework parks.
@@ -3155,7 +3155,7 @@ def _llm_node(
     resolve_model: ModelResolver,
     resolve_sampling: SamplingResolver,
     closing: str | None = None,
-    idle: tuple[StateKey[list[str]], str] | None = None,
+    idle: tuple[GraphKeys, StateKey[list[str]], str] | None = None,
     answer: Callable[..., Any] | None = None,
 ) -> LlmAgent:
     """One LLM node: its model, its full instruction, its emitted schema.
@@ -3173,7 +3173,7 @@ def _llm_node(
     ``closing`` is text the node reads last, as one more part of its user turn
     (:func:`append_to_user_turn`).
 
-    ``idle`` is a lane agent's state key and lane name for
+    ``idle`` is a lane agent's graph keys, state key and lane name for
     :func:`answer_when_idle`, which runs first so an idle lane sends nothing.
 
     ``answer`` is a callback that makes the node's calls itself and answers
@@ -3203,7 +3203,10 @@ def _llm_node(
 
 
 def answer_when_idle(
-    key: StateKey[list[str]], lane: str, output_schema: type[ProposalBatch]
+    keys: GraphKeys,
+    key: StateKey[list[str]],
+    lane: str,
+    output_schema: type[ProposalBatch],
 ) -> Callable[..., LlmResponse | None]:
     """A callback that answers an empty batch for a lane ``prepare`` marked idle.
 
@@ -3214,7 +3217,7 @@ def answer_when_idle(
     empty = output_schema(claims=[]).model_dump_json(include={"claims"})
 
     def callback(callback_context: Any, llm_request: Any) -> LlmResponse | None:
-        if lane not in (key.of(callback_context.state) or ()):
+        if lane not in (key.of(keys.state(callback_context)) or ()):
             return None
         return LlmResponse(
             content=types.Content(role="model", parts=[types.Part(text=empty)])
@@ -4149,7 +4152,7 @@ def _framework_subgraph(
             resolve_model=resolve_model,
             resolve_sampling=resolve_sampling,
             closing=closing,
-            idle=(nodes.parked(PARKED_IDLE_LANES), lane.lane),
+            idle=(keys, nodes.parked(PARKED_IDLE_LANES), lane.lane),
             answer=lane_callback(keys, nodes, lane, instruction, closing),
         )
 
