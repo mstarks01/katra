@@ -21,6 +21,8 @@ repo's own text, which is exactly the thing under measurement.
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 from evals.harness import instruction
@@ -162,18 +164,7 @@ class TestOneNodeIsRecordedOnce:
                 tokens=1, sha256="0" * 64, bytes=1
             )
         }
-        second = type(first)(
-            workflow=first.workflow,
-            node_models=first.node_models,
-            tier_sampling=first.tier_sampling,
-            node_sampling=first.node_sampling,
-            instruction_sha256=first.instruction_sha256,
-            node_instructions=altered,
-            prompt_bounds=first.prompt_bounds,
-            frameworks=first.frameworks,
-            tier_nodes=first.tier_nodes,
-            node_bindings=first.node_bindings,
-        )
+        second = replace(first, node_instructions=altered)
 
         with pytest.raises(ValueError, match="two different instructions"):
             collect([first, second])
