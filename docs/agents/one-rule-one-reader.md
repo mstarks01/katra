@@ -16,15 +16,18 @@ AST walk that names each site that applies the rule. See "Add the lint that
 refuses a second reader" in `docs/agents/code-review.md`.
 
 **List the code that applies the rule, not each place that names its input.** A
-site that only defines a constant, logs it or hands it to the one reader cannot
-apply the rule, and a list with such sites needs an edit for each rename.
+site that only defines a constant or logs it cannot apply the rule, and a list
+with such sites needs an edit for each rename.
 
 - Match the operation that applies the rule, such as the decode of a value or the
   compare with a bound. `test_the_brand_has_one_reader` lists each function that
   decodes base64.
 - Leave out a form only where it can never apply the rule. A copy into a local
-  name or into a message can, so keep it in the match. `_apart_from` leaves out a
-  form by its place in the code, and not by its function.
+  name or into a message can, so keep it in the match. `_apart_from` leaves out
+  one node, not each node of a function.
+- Identify the one reader by its file, not only by its name.
+- Where no narrower match is as strong, keep the site in the list and give the
+  reason.
 - Match each spelling of a key with `_names_the_key`, and each read at a key with
   `_reads_the_key`.
 - Prove each change of a guard. Plant a second reader at a new site, in each
