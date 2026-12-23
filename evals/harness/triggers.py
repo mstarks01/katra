@@ -58,9 +58,9 @@ from evals.harness.reference import MUST_FIND, GoldenCase, ReferenceClaim
 from katra.candidates import CandidateSet, generate_candidates
 from katra.claims import FrameworkName
 from katra.frameworks import package_for
-from katra.graph import LaneInputs, framework_lane_inputs
 from katra.graph_state import FrameworkNodes
 from katra.markdown_loader import MarkdownLoader
+from katra.preparation import LaneInputs, framework_lane_inputs
 from katra.report import Report
 from katra.system_model import SystemModel
 
@@ -204,7 +204,7 @@ def rebuilt_lane_inputs(
 
     The model and the catalog are the run's own, from ``report``, and
     ``options`` are the case's. The inputs come from
-    :func:`~katra.graph.framework_lane_inputs`, the reader of what a
+    :func:`~katra.preparation.framework_lane_inputs`, the reader of what a
     lane is given. A report with no assertion record passes no catalog, as a
     job with no assertion pass does.
     """

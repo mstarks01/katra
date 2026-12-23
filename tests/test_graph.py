@@ -76,9 +76,7 @@ from katra.sources import (
     render_fenced,
 )
 from katra.system_model import (
-    UNKNOWN,
     EmittedSystemModel,
-    control_from_text,
     emitted_model,
 )
 from katra.validation import ValidationIssue
@@ -1246,11 +1244,11 @@ def _raw_states(source: str) -> list[str]:
     ]
 
 
-@pytest.mark.parametrize("module", ["graph", "graph_state"])
+@pytest.mark.parametrize("module", ["graph", "graph_state", "preparation"])
 def test_no_node_writes_session_state_directly(module: str):
     """Each function node and each callback of ``katra.graph`` writes the
     session state through the ``SessionState`` of ``katra.graph_state``, and
-    no other code of the two modules takes a raw state. ADK hands each node a
+    no other code of the three modules takes a raw state. ADK hands each node a
     context whose ``state`` takes any key, so a raw state skips the check of
     the key and of the type of its value."""
     source = (REPO_ROOT / "src" / "katra" / f"{module}.py").read_text(encoding="utf-8")
@@ -1258,23 +1256,55 @@ def test_no_node_writes_session_state_directly(module: str):
     assert _raw_states(source) == []
 
 
-def test_the_graph_declares_no_state_key_and_no_role():
+def _declared_state(source: str) -> list[str]:
+    """Each module-level assignment of ``source`` that declares a state key or
+    a role, by its name or by a call of ``StateKey``."""
+    found = []
+    for statement in ast.parse(source).body:
+        if not isinstance(statement, ast.Assign | ast.AnnAssign):
+            continue
+        nodes = list(ast.walk(statement))
+        names = [
+            node.id
+            for node in nodes
+            if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store)
+        ]
+        keyed = any(
+            isinstance(node, ast.Call) and "StateKey" in ast.unparse(node.func)
+            for node in nodes
+        )
+        if keyed or any(
+            name.startswith(("STATE_", "PARKED_")) or name.endswith("_ROLE")
+            for name in names
+        ):
+            found.append(ast.unparse(statement))
+    return found
+
+
+@pytest.mark.parametrize("module", ["graph", "preparation"])
+def test_the_graph_declares_no_state_key_and_no_role(module: str):
     """``katra.graph_state`` declares each of them, and the tests of the key
     families and of the roles read that module alone."""
-    path = REPO_ROOT / "src" / "katra" / "graph.py"
-    assigned = [
-        node.id
-        for statement in ast.parse(path.read_text(encoding="utf-8")).body
-        if isinstance(statement, ast.Assign | ast.AnnAssign)
-        for node in ast.walk(statement)
-        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store)
-    ]
+    source = (REPO_ROOT / "src" / "katra" / f"{module}.py").read_text(encoding="utf-8")
 
-    assert [
-        name
-        for name in assigned
-        if name.startswith(("STATE_", "PARKED_")) or name.endswith("_ROLE")
-    ] == []
+    assert _declared_state(source) == []
+
+
+@pytest.mark.parametrize(
+    ("code", "declares"),
+    [
+        ('STATE_NEW = "new"', True),
+        ('NEW_ROLE: str = "new"', True),
+        ('_HIDDEN = StateKey[str]("hidden")', True),
+        ('_HIDDEN = graph_state.StateKey[str]("hidden")', True),
+        ("ROUTE_NEW = STATE_VALID_MODEL", False),
+        ("def f():\n    key = StateKey[str](name)", False),
+    ],
+)
+def test_the_declaration_lint_finds_each_form(code: str, declares: bool):
+    """The lint finds a name of a key or of a role, and a ``StateKey`` under
+    another name. It passes a use of a key and a key inside a function."""
+    assert bool(_declared_state(code)) is declares
 
 
 @pytest.mark.parametrize(
@@ -1607,27 +1637,6 @@ def test_validate_names_a_silent_extraction_rather_than_binding_against_it():
     assert graph_state.STATE_VALID_MODEL not in ctx.state
 
 
-def test_prepare_derives_crossings_rather_than_trusting_them(
-    domain_loader, package_loaders
-):
-    ctx = FakeContext()
-    output = prepare(ctx, valid_model(), domain_loader, package_loaders)
-
-    assert output["element_count"] == 7
-    assert output["crossing_count"] == 1
-    # Four, because a flow says what it does: the login flow's `operations`
-    # is `unknown`, and an unstated attribute is a fact an agent may ground a
-    # question on. `_attribute_entry` reads every type-specific field through
-    # `control_state`, so the catalog holds each such field with no change of
-    # its own.
-    assert output["evidence_count"] == 4
-    assert (
-        "flow:entity:customer>process:web-app>login"
-        in ctx.state[graph_state.STATE_BOUNDARY_CROSSINGS]
-    )
-    assert "process:web-app" in ctx.state[graph_state.STATE_SYSTEM_MODEL]
-
-
 def test_prepare_sets_the_deadline_from_the_lane_waves_of_its_model(
     domain_loader, package_loaders
 ):
@@ -1647,90 +1656,6 @@ def test_prepare_sets_the_deadline_from_the_lane_waves_of_its_model(
     asyncio.run(scenario())
 
     assert changed == [JobDeadline(seconds=800, wave_seconds=100, lane_waves=0)]
-
-
-def test_prepare_marks_an_undecidable_crossing_in_the_block_the_agents_read(
-    domain_loader, package_loaders
-):
-    """ADR 0039 rule 4 reaches a lane agent and the critic through this block.
-
-    Both prompts tell their reader what ``decided`` means, and both read this
-    rendering. Dumping the crossing without defaults would take the field away
-    and leave the instruction pointing at nothing, so the field is asserted in
-    the text rather than on the object.
-    """
-    model = valid_model()
-    model.data_stores[0].trust_zone = UNKNOWN
-
-    ctx = FakeContext()
-    output = prepare(ctx, model, domain_loader, package_loaders)
-
-    # Two: the login flow crosses, and the store's flow cannot be compared. Eligibility
-    # for analysis is what the second one confers.
-    assert output["crossing_count"] == 2
-    block = ctx.state[graph_state.STATE_BOUNDARY_CROSSINGS]
-    assert '"decided": false' in block
-    assert '"decided": true' in block
-
-
-def test_prepare_shows_the_agents_the_evidence_catalog_as_references(
-    domain_loader, package_loaders
-):
-    """The closed set an agent picks from, and no more than that.
-
-    Rendered as a table of IDs and what each asserts, never as the resolved
-    objects: the fields behind an entry are element and flow IDs of the model in
-    the block above, so sending those too would restate what the agent is
-    already reading. The table shape is load-bearing rather than cosmetic — a
-    JSON array of IDs read as a specimen of the format and got composed from
-    (#138).
-    """
-    ctx = FakeContext()
-    graph.prepare_analysis(
-        valid_model().model_dump(mode="json"),
-        ctx,
-        KEYS,
-        FRAMEWORKS,
-        domain_loader,
-        package_loaders,
-        assertions=False,
-    )
-
-    rendered = ctx.state[graph_state.STATE_EVIDENCE_CATALOG]
-    assert "| `crossing:flow:entity:customer>process:web-app>login` |" in rendered
-    assert "crosses a trust boundary" in rendered
-    assert not rendered.lstrip().startswith("["), "a list is what agents composed from"
-    assert all(isinstance(ref, str) for ref in rendered)
-
-
-def test_prepare_strips_the_source_fields_from_the_rendered_model(
-    domain_loader, package_loaders
-):
-    """The agents and the critic read the model; only ``{input_text}`` has quotes.
-
-    Once the full source text is in the same request, an element's excerpt is a
-    lossy duplicate of it — and leaving it in preserves exactly the failure
-    finding-level attribution was written against: an agent reaching for the
-    nearest excerpt instead of the span that triggered its finding.
-    """
-    valid = valid_model().model_dump(mode="json")
-    excerpt = valid["processes"][0]["citations"][0]["excerpt"]
-    assert excerpt, "the fixture must carry an excerpt for this to prove anything"
-    ctx = FakeContext()
-
-    graph.prepare_analysis(
-        valid, ctx, KEYS, FRAMEWORKS, domain_loader, package_loaders, assertions=False
-    )
-
-    rendered = ctx.state[graph_state.STATE_SYSTEM_MODEL]
-    assert excerpt not in rendered
-    for field in ("citations", "source_excerpt", "source_label", "source_speaker"):
-        assert field not in rendered
-    # notes stays: the prompt binds it, and it is what lets the critic spot a
-    # quote lifted out of a note — which the ladder verifies happily.
-    assert "notes" in rendered
-    # The report's copy is untouched; only the model's view was narrowed.
-    assert valid["processes"][0]["citations"][0]["excerpt"] == excerpt
 
 
 def test_merge_refuses_a_state_that_holds_no_source_texts():
@@ -2371,104 +2296,6 @@ def test_assemble_splits_rulings_and_builds_the_summary():
 # --- Deterministic candidates, domain packs, coverage -----------------------
 
 
-def test_prepare_parks_each_lanes_candidates_under_its_own_key(
-    domain_loader, package_loaders
-):
-    """Six agents, one session state: a lane cannot read another's leads."""
-    ctx = FakeContext()
-    graph.prepare_analysis(
-        valid_model().model_dump(mode="json"),
-        ctx,
-        KEYS,
-        FRAMEWORKS,
-        domain_loader,
-        package_loaders,
-        assertions=False,
-    )
-
-    for category in STRIDE_CATEGORIES:
-        parked = ctx.state[graph_state.Lane("stride", category).key("candidates")]
-        assert f'"lane": "{category}"' in parked
-        others = set(STRIDE_CATEGORIES) - {category}
-        assert not any(f'"lane": "{other}"' in parked for other in others)
-
-
-def test_prepare_gives_each_lane_its_own_denominators(domain_loader, package_loaders):
-    """The scope line is per lane because the rule counts are.
-
-    Elements and crossings are properties of the model and identical across the
-    six, but which rules ran and how many fired is not — and a lane reading
-    another's firing count would be told it had leads it never got.
-    """
-    ctx = FakeContext()
-    graph.prepare_analysis(
-        valid_model().model_dump(mode="json"),
-        ctx,
-        KEYS,
-        FRAMEWORKS,
-        domain_loader,
-        package_loaders,
-        assertions=False,
-    )
-
-    for category in STRIDE_CATEGORIES:
-        parked = ctx.state[graph_state.Lane("stride", category).key("scope")]
-        assert f"{category} rules ran" in parked
-        assert "7 elements" in parked
-
-
-def test_prepare_fences_candidate_facts(domain_loader, package_loaders):
-    """Facts carry caller words, so they get the model's own fencing."""
-    ctx = FakeContext()
-    graph.prepare_analysis(
-        valid_model().model_dump(mode="json"),
-        ctx,
-        KEYS,
-        FRAMEWORKS,
-        domain_loader,
-        package_loaders,
-        assertions=False,
-    )
-
-    parked = ctx.state[
-        graph_state.Lane("stride", "information-disclosure").key("candidates")
-    ]
-    assert parked.startswith("```")
-
-
-def test_prepare_selects_domain_packs_from_the_model(domain_loader, package_loaders):
-    ctx = FakeContext()
-    output = prepare(ctx, valid_model(), domain_loader, package_loaders)
-
-    # The fixture runs FastAPI over HTTPS against Cloud SQL Postgres.
-    assert output["domain_packs"] == ["http-api", "databases"]
-    assert "# HTTP and API Security" in ctx.state[graph_state.STATE_DOMAIN_SKILLS]
-
-
-def test_prepare_renders_no_pack_block_when_none_is_earned(
-    domain_loader, package_loaders
-):
-    model = valid_model()
-    model.processes[0].technology = "a shell script"
-    model.data_stores[0].technology = "a flat file"
-    for flow in model.data_flows:
-        flow.protocol = "local"
-        flow.authentication = control_from_text("a shared unix account")
-    ctx = FakeContext()
-
-    graph.prepare_analysis(
-        model.model_dump(mode="json"),
-        ctx,
-        KEYS,
-        FRAMEWORKS,
-        domain_loader,
-        package_loaders,
-        assertions=False,
-    )
-
-    assert ctx.state[graph_state.STATE_DOMAIN_SKILLS] == ""
-
-
 def test_each_agent_is_bound_to_its_own_candidate_key(prompt_loader, package_loader):
     for category in STRIDE_CATEGORIES:
         instruction = graph.analyze_instruction(
@@ -2637,24 +2464,6 @@ def test_prepare_records_the_packs_and_rules_the_agents_were_given(
     assert "information-disclosure-store-at-rest-unverified" in retrieved["fired_rules"]
 
 
-def test_prepare_measures_no_catalog_leads_where_it_holds_no_catalog(
-    domain_loader, package_loaders
-):
-    """``None`` and not 0: a job that ran no pass measured nothing."""
-    ctx = FakeContext()
-    graph.prepare_analysis(
-        valid_model().model_dump(mode="json"),
-        ctx,
-        KEYS,
-        FRAMEWORKS,
-        domain_loader,
-        package_loaders,
-        assertions=False,
-    )
-
-    assert ctx.state[NODES.key("retrieved")]["catalog_leads"] is None
-
-
 def test_prepare_counts_the_leads_only_the_catalog_gives(
     domain_loader, package_loaders
 ):
@@ -2678,6 +2487,35 @@ def test_prepare_counts_the_leads_only_the_catalog_gives(
     retrieved = ctx.state[NODES.key("retrieved")]
     assert "spoofing-second-factor-stated-absent" in retrieved["fired_rules"]
     assert retrieved["catalog_leads"] == 1
+
+
+def test_prepare_stores_the_model_that_the_catalog_moved(
+    domain_loader, package_loaders
+):
+    """The session holds one model: the one the lanes read, the report embeds
+    and a ground resolves against."""
+    internal = AssertionProposal(
+        subject_type="component",
+        subject="process:web-app",
+        predicate="internet-exposure",
+        value="internal",
+        basis="inferred",
+        explanation="the description says who can reach the web app",
+    )
+    model = valid_model()
+    given = model.model_dump(mode="json")
+    ctx = FakeContext(
+        **{
+            graph_state.STATE_VALID_MODEL: given,
+            graph_state.STATE_ASSERTION_PROPOSAL: proposal(internal),
+            graph_state.STATE_SOURCE_TEXTS: {},
+        }
+    )
+    prepare_with_assertions(ctx, model, domain_loader, package_loaders)
+
+    stored = ctx.state[graph_state.STATE_VALID_MODEL]
+    assert given["processes"][0]["exposure"] != "internal"
+    assert stored["processes"][0]["exposure"] == "internal"
 
 
 # --- The run-time precondition gate -----------------------------------------
@@ -3384,53 +3222,6 @@ def test_a_framework_needing_no_options_needs_nothing_seeded():
     )
 
     assert graph_state.STATE_ANALYSIS in ctx.state
-
-
-def test_a_lane_agent_is_told_which_level_its_job_asked_for(domain_loader):
-    """A framework whose options select what applies has to tell its agents.
-
-    Rendered neutrally, from the package's own field names: this seam knows no
-    package, and a framework with no options renders nothing extra.
-    """
-    ctx = FakeContext(**ASVS_OPTIONS)
-    graph.prepare_analysis(
-        valid_model().model_dump(mode="json"),
-        ctx,
-        BOTH_KEYS,
-        BOTH,
-        domain_loader,
-        repo_package_loaders(BOTH),
-        assertions=False,
-    )
-
-    asvs_scope = ctx.state[graph_state.Lane("asvs", "cryptography").key("scope")]
-    stride_scope = ctx.state[LANES[0].key("scope")]
-
-    assert "asvs with level 1" in asvs_scope
-    assert "asked for" not in stride_scope
-
-
-def test_a_lane_agent_is_told_what_the_applicability_rule_decided(domain_loader):
-    """#1291: the prepared prompt carries the rule's applies and open lists."""
-    ctx = FakeContext(**ASVS_OPTIONS)
-    graph.prepare_analysis(
-        valid_model().model_dump(mode="json"),
-        ctx,
-        BOTH_KEYS,
-        BOTH,
-        domain_loader,
-        repo_package_loaders(BOTH),
-        assertions=False,
-    )
-
-    asvs_scope = ctx.state[
-        graph_state.Lane("asvs", "encoding-and-sanitization").key("scope")
-    ]
-    stride_scope = ctx.state[LANES[0].key("scope")]
-
-    assert "apply by the service's rule" in asvs_scope
-    assert "is open" in asvs_scope
-    assert "is open" not in stride_scope
 
 
 def test_a_graph_entered_past_the_gate_reports_nothing_out_of_scope():

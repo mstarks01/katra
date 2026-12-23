@@ -107,27 +107,28 @@ def test_every_distribution_the_package_imports_is_declared():
 def test_no_document_is_reachable_from_the_evidence_seam():
     """Retrieval feeds the prompt and stops there.
 
-    The importers of ``knowledge`` are the graph (which composes the prompt
+    The importers of ``knowledge`` are ``preparation`` (which composes the prompt
     blocks) and nothing else — in particular not ``evidence.py``, which
     builds the closed set of citable facts, and not ``critic.py``, which
     resolves what a finding rests on. There is no code path by which a
     retrieved document could become a Ground.
     """
-    assert _importers("from katra.knowledge import", {}) == {"src/katra/graph.py"}
+    assert _importers("from katra.knowledge import", {}) == {"src/katra/preparation.py"}
 
 
 def test_nothing_outside_the_prompt_seam_reads_a_candidate():
     """Candidates reach the agents and stop there.
 
-    The importers of ``candidates`` are the seam that renders the prompt (``graph``),
-    the target batch calls of a lane (``target_batches``), which choose the candidates
-    that each call reads, the fan-in that regenerates the same candidates for the
-    coverage account (``fan_in``), the accounting itself (``coverage``), the ranking of
-    the questions a paused job asks (``early_questions``), which orders questions and
-    writes no finding, and the rule definitions: the framework registry and each
-    package's rules module, which build a candidate's type and never read one. Neither
-    the critic nor the report can see one, so no code path exists that turns a fired
-    rule into a threat.
+    The importers of ``candidates`` are the module that renders the prompt
+    (``preparation``), the graph, which reads the candidates back for a lane in
+    target batches, the target batch calls of a lane (``target_batches``), which
+    choose the candidates that each call reads, the fan-in that regenerates the same
+    candidates for the coverage account (``fan_in``), the accounting itself
+    (``coverage``), the ranking of the questions a paused job asks
+    (``early_questions``), which orders questions and writes no finding, and the
+    rule definitions: the framework registry and each package's rules module, which
+    build a candidate's type and never read one. Neither the critic nor the report
+    can see one, so no code path exists that turns a fired rule into a threat.
     """
     package = "src/katra"
     assert _importers("from katra.candidates import", NOT_A_JOB) == {
@@ -135,6 +136,7 @@ def test_nothing_outside_the_prompt_seam_reads_a_candidate():
         f"{package}/early_questions.py",
         f"{package}/fan_in.py",
         f"{package}/graph.py",
+        f"{package}/preparation.py",
         f"{package}/target_batches.py",
         f"{package}/frameworks/__init__.py",
         *(f"{package}/frameworks/{name}/rules.py" for name in PACKAGES),

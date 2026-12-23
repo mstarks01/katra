@@ -76,7 +76,7 @@ example anywhere in the tree.
 prompt, restated in every note's own Guardrails section where it is actually
 read, and structural besides: the document ID space (`notes/<id>`, `cases/<id>`)
 cannot collide with an **Evidence Reference** (`unknown:…`, `crossing:…`), and
-`knowledge.py` is imported by `graph.py` alone — not by `evidence.py`, which
+`knowledge.py` is imported by `preparation.py` alone — not by `evidence.py`, which
 builds the citable set, and not by `critic.py`, which resolves what a finding
 rests on. A test pins that importer set, so the seam has to be opened
 deliberately rather than drifted into.
