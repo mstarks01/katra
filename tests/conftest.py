@@ -28,13 +28,7 @@ pytest.register_assert_rewrite("tests.factories")
 
 from tests.factories import TEST_CREDENTIAL_ENV, TEST_TIER_ENV
 from tests.ocsf_schema import ocsf_faults
-
-#: ``k/n`` runs only part ``k`` (from 0) of ``n`` parts of the collected
-#: tests. CI's offline suite runs in parts (.github/workflows/ci.yml).
-SHARD_VAR = "KATRA_TEST_SHARD"
-#: Where one worker writes the collected and the kept test IDs of its part,
-#: which .github/scripts/suite_parts.py compares across the parts.
-SHARD_IDS_VAR = "KATRA_TEST_SHARD_IDS"
+from tests.suite_part import SHARD_IDS_VAR, SHARD_VAR, XDIST_WORKER_VAR
 
 
 def shard_of(test_id: str, parts: int) -> int:
@@ -60,7 +54,7 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[Any]) -> No
     items[:] = kept
     path = os.environ.get(SHARD_IDS_VAR)
     # Each xdist worker collects the same tests, so one worker writes them.
-    if path and os.environ.get("PYTEST_XDIST_WORKER", "gw0") == "gw0":
+    if path and os.environ.get(XDIST_WORKER_VAR, "gw0") == "gw0":
         with open(path, "w", encoding="utf-8") as ids:
             json.dump({"collected": collected, "kept": [i.nodeid for i in kept]}, ids)
 

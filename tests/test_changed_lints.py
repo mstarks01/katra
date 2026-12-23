@@ -3,6 +3,7 @@ and what the command says of the others."""
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 
@@ -17,7 +18,6 @@ from tests.changed_lints import (
     child_env,
     reads_a_change,
 )
-from tests.conftest import SHARD_IDS_VAR, SHARD_VAR
 
 ONE_READER = REPO_ROOT / "tests" / "test_one_reader_lints.py"
 
@@ -137,9 +137,10 @@ def test_a_change_of_each_lint_starts_no_narrowed_run(monkeypatch):
     assert started == []
 
 
-def test_a_child_pytest_runs_apart_from_the_part_of_its_parent(monkeypatch):
-    """A child pytest inherits no variable of the CI part or of the xdist
-    worker, so it runs each test that it names and writes no part's IDs."""
+def test_each_pytest_run_of_the_command_takes_no_part_from_the_shell(monkeypatch):
+    """A pytest run of the command, in its own process or in the command's,
+    takes no variable of the CI part or of the xdist worker from the shell, so
+    it runs each test that it names and writes no part's IDs."""
     for var in PARENT_RUN_VARS:
         monkeypatch.setenv(var, "0/3")
     monkeypatch.setattr(changed_lints, "changed_files", lambda since: frozenset())
@@ -152,9 +153,9 @@ def test_a_child_pytest_runs_apart_from_the_part_of_its_parent(monkeypatch):
             envs.append(env) or subprocess.CompletedProcess(command, 0)
         ),
     )
-    monkeypatch.setattr(pytest, "main", lambda args: 0)
+    monkeypatch.setattr(pytest, "main", lambda args: envs.append(dict(os.environ)) or 0)
 
     assert changed_lints.main(["HEAD"]) == 0
-    assert [env[CHANGED_SINCE_VAR] for env in envs] == ["HEAD"]
-    inherited = {SHARD_VAR, SHARD_IDS_VAR, "PYTEST_XDIST_WORKER"} & envs[0].keys()
-    assert inherited == set()
+    assert [env.get(CHANGED_SINCE_VAR) for env in envs] == ["HEAD", None]
+    names = {"KATRA_TEST_SHARD", "KATRA_TEST_SHARD_IDS", "PYTEST_XDIST_WORKER"}
+    assert [names & env.keys() for env in envs] == [set(), set()]

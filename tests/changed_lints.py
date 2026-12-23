@@ -29,7 +29,6 @@ from pathlib import Path
 import pytest
 
 from evals.harness.paths import REPO_ROOT
-from tests.conftest import SHARD_IDS_VAR, SHARD_VAR
 from tests.source_tree import (
     CHANGED_SINCE_VAR,
     DEFINITIONS,
@@ -44,13 +43,14 @@ from tests.source_tree import (
     parse,
     text_at,
 )
+from tests.suite_part import SHARD_IDS_VAR, SHARD_VAR, XDIST_WORKER_VAR
 
 #: The arguments of each pytest run.
 PYTEST = ("-q", "-p", "no:cacheprovider")
 
 #: The variables of the parent pytest run that a child run must not inherit:
 #: the CI part that the child would run and write the test IDs of.
-PARENT_RUN_VARS = (SHARD_VAR, SHARD_IDS_VAR, "PYTEST_XDIST_WORKER")
+PARENT_RUN_VARS = (SHARD_VAR, SHARD_IDS_VAR, XDIST_WORKER_VAR)
 
 #: The suffixes of a rule table that a lint opens by its file name.
 _TABLES = (".toml", ".json", ".tsv")
@@ -152,8 +152,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     parser.add_argument("since", nargs="?", default="origin/main")
     since = parser.parse_args(argv).since
-    # A value from the shell would narrow the run over the whole tree.
-    os.environ.pop(CHANGED_SINCE_VAR, None)
+    # A value from the shell would narrow the run over the whole tree, or keep
+    # one part of it.
+    for var in (CHANGED_SINCE_VAR, *PARENT_RUN_VARS):
+        os.environ.pop(var, None)
 
     changed, names = changed_files(since), changed_names(since)
     others = [
