@@ -4847,6 +4847,15 @@ def _compares_with(node: ast.AST, value: str) -> TypeGuard[ast.Compare]:
     )
 
 
+def test_the_through_paths_of_a_model_have_one_reader():
+    """Only one site pairs the data flows in to an element with the data flows
+    out of it: the reader of a through path."""
+    into = set(_sites(lambda node: _calls(node, "inbound_flows")))
+    out = set(_sites(lambda node: _calls(node, "outbound_flows")))
+
+    assert sorted(into & out) == [("src/katra/analysis.py", "through_paths")]
+
+
 def test_which_verdict_waits_has_one_rule():
     """Only the validator of ``Verdict`` reads ``related_unknowns`` beside a
     test of the ``needs-info`` status. Each other site reads the field, which

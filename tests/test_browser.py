@@ -32,6 +32,7 @@ import pytest
 
 from evals.harness.bundle import read_report
 from evals.harness.paths import CORPUS_DIR, REPO_ROOT
+from katra.analysis import through_paths
 from katra.assertions import ABSENT, Assertion, AssertionCatalog, Subject
 from katra.basis import unbased_attributes
 from katra.brand import DEFAULT_BRAND, DEFAULT_NAME
@@ -50,7 +51,7 @@ from katra.system_model import (
 )
 from katra.vendors import VENDORS
 from tests import test_webapp_questions as web
-from tests.factories import DESCRIPTION_TEXT, HANG_SECONDS
+from tests.factories import DESCRIPTION_TEXT, FIREWALL, HANG_SECONDS, drawn_model
 from tests.test_webapp import CARRIED
 from webapp.page import WORKSPACE_STYLE
 from webapp.progress import STEP_WORDS
@@ -6167,7 +6168,8 @@ def test_the_reading_editor_draws_each_column_as_wide_as_its_elements(browser):
 def test_the_check_list_names_an_unplaced_element_between_trust_boundaries(browser):
     """An element in no trust boundary whose data flows reach two or more
     gets a note in the list to check that names each once, in the reading's
-    order; a flow either way, and a flow end at a trust boundary, count. A
+    order, and says what each choice of placement gives; a flow either way,
+    and a flow end at a trust boundary, count. A
     placed element that reaches two, and an unplaced one that reaches one,
     get none."""
 
@@ -6226,10 +6228,125 @@ def test_the_check_list_names_an_unplaced_element_between_trust_boundaries(brows
     assert noted == [
         (
             "Firewall Its data flows reach more than one trust boundary: DMZ, LAN"
-            " and Management. If it sits between them, as a firewall does, put it in"
-            ' a trust boundary of its own, or keep it in "No trust boundary stated".'
+            " and Management. If it sits between them, as a firewall does, you have"
+            " two choices. Put it in a trust boundary of its own: the analysis can"
+            ' then cite each crossing at it. Or keep it in "No trust boundary'
+            ' stated": its crossings stay open, a lead can name each path through'
+            " it from one trust boundary to another, and each finding on such a"
+            " path needs more information."
         )
     ]
+
+
+#: Shared drawn networks for the editor's note and the server's through paths: the
+#: firewall; an unplaced element that only sends, to two trust boundaries; and
+#: an unplaced element whose data flows reach one.
+_THROUGH_PATH_NETWORKS = {
+    "firewall": FIREWALL,
+    "sender": (
+        ("DMZ", "LAN"),
+        (
+            ("Backup Agent", "process", None),
+            ("Web Server", "process", "DMZ"),
+            ("App Server", "process", "LAN"),
+        ),
+        (
+            ("Backup Agent", "Web Server", "copy"),
+            ("Backup Agent", "App Server", "copy"),
+        ),
+    ),
+    "one zone": (
+        ("DMZ",),
+        (
+            ("Proxy", "process", None),
+            ("Web Server", "process", "DMZ"),
+            ("Cache", "process", "DMZ"),
+        ),
+        (("Web Server", "Proxy", "request"), ("Proxy", "Cache", "request")),
+    ),
+}
+
+#: For each network, the trust boundaries that the editor's note names for
+#: each unplaced element, and the pairs of the server's through paths through it.
+_THROUGH_PATH_EXPECTED = {
+    "firewall": {
+        "Firewall": (
+            ["Internet", "DMZ", "LAN"],
+            [("Internet", "DMZ"), ("Internet", "LAN"), ("DMZ", "LAN")],
+        )
+    },
+    "sender": {"Backup Agent": (["DMZ", "LAN"], [])},
+    "one zone": {"Proxy": ([], [])},
+}
+
+
+@pytest.mark.parametrize("network", _THROUGH_PATH_NETWORKS)
+def test_the_editor_note_names_each_trust_boundary_of_a_server_through_path(
+    browser, network
+):
+    """The editor's note on an unplaced element and the server's through paths
+    through it read one drawn network. Each trust boundary of a through path is
+    a trust boundary that the note names, and each element with a through path
+    has the note. The note also names a trust boundary that a data flow
+    reaches in one direction only, where no through path goes."""
+    zones, elements, flows = drawn = _THROUGH_PATH_NETWORKS[network]
+    types = {"entity": "external_entity", "process": "process", "store": "data_store"}
+    reading = {
+        "trust_boundaries": [
+            {"name": name, "name_stated": True, "origin": "read"} for name in zones
+        ],
+        "elements": [
+            {
+                "name": name,
+                "technology": "",
+                "type": types[kind],
+                "trust_boundary": zone,
+                "name_stated": True,
+                "origin": "read",
+            }
+            for name, kind, zone in elements
+        ],
+        "data_flows": [
+            {
+                "source": {"kind": "element", "name": source},
+                "destination": {"kind": "element", "name": destination},
+                "direction": "one_way",
+                "data": label,
+                "protocol": "",
+                "origin": "read",
+            }
+            for source, destination, label in flows
+        ],
+        "end_marks": [],
+        "added_elements": [],
+        "open_groups": [],
+    }
+    page, errors = _editor_page(browser, reading)
+    rows = page.locator(".reading-check li").all_inner_texts()
+    page.close()
+    noted = {}
+    for row in rows:
+        if match := re.match(
+            r"(.+?) Its data flows reach more than one trust boundary: (.+?)\. ", row
+        ):
+            noted[match[1]] = re.split(r", | and ", match[2])
+    model = drawn_model(drawn)
+    zone_names = {boundary.id: boundary.name for boundary in model.trust_boundaries}
+    names = {element.id: element.name for element in model.zoned_elements()}
+    server: dict[str, list[tuple[str, str]]] = {}
+    for path in through_paths(model):
+        server.setdefault(names[path.through], []).append(
+            (zone_names[path.from_zone], zone_names[path.to_zone])
+        )
+
+    assert errors == []
+    for name, pairs in server.items():
+        assert {zone for pair in pairs for zone in pair} <= set(noted.get(name, []))
+    assert {
+        name: (noted.get(name, []), server.get(name, []))
+        for name, kind, zone in elements
+        if zone is None
+    } == _THROUGH_PATH_EXPECTED[network]
 
 
 def test_the_check_list_names_a_process_that_may_also_store_data(browser):

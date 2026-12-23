@@ -171,6 +171,8 @@ from katra.system_model import (
     TrustBoundary,
     control_from_text,
     emitted_model,
+    make_element_id,
+    make_flow_id,
 )
 from katra.vendors import (
     ChargeMode,
@@ -1135,6 +1137,98 @@ def valid_model(source_label: str = DEFAULT_DESCRIPTION_LABEL) -> SystemModel:
                 attribute="exposure",
                 basis="customers reach it directly from the browser",
             )
+        ],
+    )
+
+
+#: A drawn network: the trust boundaries, each element as its name, its type
+#: and its trust boundary (``None`` is no trust boundary), and each one-way
+#: data flow as its source, its destination and its label.
+DrawnNetwork = tuple[
+    tuple[str, ...],
+    tuple[tuple[str, str, str | None], ...],
+    tuple[tuple[str, str, str], ...],
+]
+
+#: The firewall of #2638: one element with an interface in each of three
+#: networks, which no single trust boundary holds.
+FIREWALL: DrawnNetwork = (
+    ("Internet", "DMZ", "LAN"),
+    (
+        ("Client", "entity", "Internet"),
+        ("Router", "process", "Internet"),
+        ("Firewall", "process", None),
+        ("Web Server", "process", "DMZ"),
+        ("App Server", "process", "LAN"),
+        ("Database", "store", "LAN"),
+    ),
+    (
+        ("Client", "Router", "request"),
+        ("Router", "Firewall", "forward traffic"),
+        ("Firewall", "Web Server", "https request"),
+        ("Web Server", "Firewall", "api call"),
+        ("Firewall", "App Server", "api call"),
+        ("App Server", "Database", "query"),
+    ),
+)
+
+
+def drawn_model(network: DrawnNetwork) -> SystemModel:
+    """``network`` as a System Model, with each control ``unknown``, as a
+    diagram gives it, and ``unknown`` as the zone of each element in no
+    trust boundary."""
+    zones, elements, flows = network
+    unknown = ElementControl(state="unknown")
+    ids = {name: make_element_id(kind, name) for name, kind, _ in elements}
+
+    def zone(boundary: str | None) -> str:
+        return "unknown" if boundary is None else make_element_id("boundary", boundary)
+
+    def build(name: str, kind: str, boundary: str | None) -> Element:
+        element_id, trust_zone = ids[name], zone(boundary)
+        if kind == "entity":
+            return ExternalEntity(
+                id=element_id, name=name, trust_zone=trust_zone, kind="external-system"
+            )
+        if kind == "store":
+            return DataStore(
+                id=element_id,
+                name=name,
+                trust_zone=trust_zone,
+                technology="unknown",
+                data_classification="unknown",
+                encryption_at_rest=unknown,
+            )
+        return Process(
+            id=element_id,
+            name=name,
+            trust_zone=trust_zone,
+            technology="unknown",
+            exposure="unknown",
+            interface_kind="unknown",
+        )
+
+    built = [build(*element) for element in elements]
+    return SystemModel(
+        external_entities=[e for e in built if isinstance(e, ExternalEntity)],
+        processes=[e for e in built if isinstance(e, Process)],
+        data_stores=[e for e in built if isinstance(e, DataStore)],
+        data_flows=[
+            DataFlow(
+                id=make_flow_id(ids[source], ids[destination], label),
+                name=label,
+                source=ids[source],
+                destination=ids[destination],
+                protocol="unknown",
+                authentication=unknown,
+                data_description="unknown",
+                encryption_in_transit=unknown,
+                operations="unknown",
+            )
+            for source, destination, label in flows
+        ],
+        trust_boundaries=[
+            TrustBoundary(id=zone(name), name=name, kind="network") for name in zones
         ],
     )
 

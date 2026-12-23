@@ -45,6 +45,7 @@ question and an attribution question, and the two agents answer differently.
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator, Mapping
+from itertools import islice
 from types import MappingProxyType
 
 from katra.analysis import (
@@ -57,6 +58,7 @@ from katra.analysis import (
     is_unverified,
     reachable_from,
     sensitive_assets,
+    through_paths,
     zone_kinds,
 )
 from katra.assertions import (
@@ -69,11 +71,13 @@ from katra.assertions import (
 )
 from katra.candidates import Fact, Match, Rule, clip_fact, with_rule_tables
 from katra.frameworks import NoRule, PredicateReader
+from katra.model_size import MAX_ELEMENTS
 from katra.system_model import BoundaryKind, DataFlow, SystemModel, control_text
 
 __all__ = [
     "ENTERED_ZONE_KINDS",
     "LEFT_ZONE_KINDS",
+    "MAX_PATH_LEADS",
     "PREDICATE_READERS",
     "RULES",
     "SHARED_DEPENDENCY_MIN",
@@ -99,6 +103,13 @@ ENTERED_ZONE_KINDS: frozenset[BoundaryKind] = frozenset({"privilege", "tenant"})
 # control reaching a zone we do. That second direction is the multi-tenancy
 # escape, and reading only the destination makes it invisible.
 LEFT_ZONE_KINDS: frozenset[BoundaryKind] = frozenset({"tenant"})
+
+#: The most leads that the through-path rule gives for one model. A model
+#: holds at most :data:`~katra.model_size.MAX_ELEMENTS` items, so a rule that
+#: reads each element or each flow once gives no more. The pairs of zones
+#: that one element joins can give about nine times more, which only a
+#: model with dozens of zones at one element reaches.
+MAX_PATH_LEADS = MAX_ELEMENTS
 
 _clip = clip_fact
 
@@ -680,6 +691,40 @@ def _inbound_from_exposed_process(
         )
 
 
+def _path_through_unplaced_element(
+    model: SystemModel, catalog: AssertionCatalog
+) -> Iterator[Match]:
+    """A path through an element in no trust boundary, from one placed zone
+    to another.
+
+    No crossing names this path: each of its two flows has one unplaced end,
+    so each crossing is undecidable. The facts name the two placed zones and
+    the element between them, and ``crossing_decided`` is False, so the lead
+    confers eligibility for analysis and no transition (ADR 0039 rule 4).
+
+    The pairs of zones grow as the square of the zones that one element
+    joins, so the rule gives at most :data:`MAX_PATH_LEADS` leads.
+    """
+    for path in islice(through_paths(model), MAX_PATH_LEADS):
+        into = crossing_facts(path.in_crossing, path.in_flow)
+        out = crossing_facts(path.out_crossing, path.out_flow)
+        yield (
+            (path.in_flow.id, path.through, path.out_flow.id),
+            {
+                "from_zone": path.from_zone,
+                "to_zone": path.to_zone,
+                "through": path.through,
+                "in_flow": path.in_flow.id,
+                "out_flow": path.out_flow.id,
+                "from_zone_assumed": into["source_zone_assumed"],
+                "to_zone_assumed": out["destination_zone_assumed"],
+                "crossing_decided": bool(
+                    into["crossing_decided"] and out["crossing_decided"]
+                ),
+            },
+        )
+
+
 _RULES: tuple[Rule, ...] = (
     Rule(
         rule_id="spoofing-unverified-boundary-auth",
@@ -885,6 +930,17 @@ _RULES: tuple[Rule, ...] = (
         ),
         find=_inbound_from_exposed_process,
     ),
+    Rule(
+        rule_id="elevation-of-privilege-path-through-unplaced-element",
+        lane="elevation-of-privilege",
+        question=(
+            "This element is in no trust boundary. A flow comes in to it from"
+            " `from_zone`, and a flow goes out of it to `to_zone`. If it passes"
+            " requests from one zone to the other, what in `to_zone` can a"
+            " caller in `from_zone` then reach, and what stops it?"
+        ),
+        find=_path_through_unplaced_element,
+    ),
 )
 
 
@@ -969,6 +1025,10 @@ EFFECTS: Mapping[str, str] = MappingProxyType(
         "elevation-of-privilege-inbound-from-exposed-process": (
             "Informs whether the analysis reports the authority an attacker "
             "gets from this process."
+        ),
+        "elevation-of-privilege-path-through-unplaced-element": (
+            "Informs whether the analysis reports what a caller reaches in one "
+            "zone through this element from another."
         ),
     }
 )
@@ -1065,6 +1125,13 @@ INFORMED_BY: Mapping[str, frozenset[PredicateName]] = MappingProxyType(
                 "update-process-vulnerability-alerts",
                 "update-process-tested",
                 "internet-exposure",
+            }
+        ),
+        "elevation-of-privilege-path-through-unplaced-element": frozenset(
+            {
+                "network-membership",
+                "reachability-named-callers",
+                "authorization-scope-checks-each-request",
             }
         ),
     }

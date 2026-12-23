@@ -10,6 +10,7 @@ import json
 import pytest
 
 from evals.harness.paths import CORPUS_DIR
+from katra.analysis import through_paths
 from katra.assertions import (
     ABSENT,
     Assertion,
@@ -22,6 +23,8 @@ from katra.candidates import Candidate, generate_candidates
 from katra.claims import Ground
 from katra.frameworks.stride import STRIDE
 from katra.frameworks.stride.record import STRIDE_CATEGORIES
+from katra.frameworks.stride.rules import MAX_PATH_LEADS
+from katra.model_size import MAX_ELEMENTS
 from katra.sources import text_digest
 from katra.system_model import (
     CONTROL_VALUE_MAX_CHARS,
@@ -36,6 +39,7 @@ from katra.system_model import (
     control_from_text,
     make_flow_id,
 )
+from tests.factories import FIREWALL, drawn_model
 
 #: STRIDE's own rule table. The neutral engine takes the lanes and the rules as
 #: arguments, so a test about *these* rules has to name the package they
@@ -867,3 +871,71 @@ class TestTheStoreReadersRule:
         assert fired["store:vault"].facts["callers_of_unknown_operation"] == (
             "process:unknown"
         )
+
+
+class TestTheThroughPathRule:
+    """The elevation-of-privilege lane gets one lead for each through path: a
+    data flow in from one placed trust boundary to an element in none, and a
+    data flow out of it to another (#2638). It gives at most
+    ``MAX_PATH_LEADS`` leads for one model."""
+
+    RULE = "elevation-of-privilege-path-through-unplaced-element"
+
+    def test_the_firewall_raises_one_lead_for_each_pair_of_networks(self):
+        hits = fired(drawn_model(FIREWALL), self.RULE)
+
+        assert {hit.lane for hit in hits} == {"elevation-of-privilege"}
+        assert [(hit.facts["from_zone"], hit.facts["to_zone"]) for hit in hits] == [
+            ("boundary:internet", "boundary:dmz"),
+            ("boundary:internet", "boundary:lan"),
+            ("boundary:dmz", "boundary:lan"),
+        ]
+        first = hits[0]
+        assert first.element_ids == (
+            "flow:process:router>process:firewall>forward-traffic",
+            "process:firewall",
+            "flow:process:firewall>process:web-server>https-request",
+        )
+        assert first.facts == {
+            "from_zone": "boundary:internet",
+            "to_zone": "boundary:dmz",
+            "through": "process:firewall",
+            "in_flow": "flow:process:router>process:firewall>forward-traffic",
+            "out_flow": "flow:process:firewall>process:web-server>https-request",
+            "from_zone_assumed": False,
+            "to_zone_assumed": False,
+            "crossing_decided": False,
+        }
+
+    def test_a_firewall_in_a_trust_boundary_of_its_own_raises_no_lead(self):
+        zones, elements, flows = FIREWALL
+        own = tuple(
+            (name, kind, "Perimeter" if zone is None else zone)
+            for name, kind, zone in elements
+        )
+
+        assert fired(drawn_model(((*zones, "Perimeter"), own, flows)), self.RULE) == []
+
+    def test_a_hub_at_the_model_size_limit_gives_at_most_the_lead_bound(self):
+        """A hub that joins the most zones a model can hold has more pairs of
+        zones than the bound, and the rule gives the bound."""
+        zones = (MAX_ELEMENTS - 1) // 4
+        hub = (
+            tuple(f"Zone {i}" for i in range(zones)),
+            (
+                ("Hub", "process", None),
+                *((f"Host {i}", "process", f"Zone {i}") for i in range(zones)),
+            ),
+            tuple(
+                flow
+                for i in range(zones)
+                for flow in (
+                    (f"Host {i}", "Hub", "in"),
+                    ("Hub", f"Host {i}", "out"),
+                )
+            ),
+        )
+        model = drawn_model(hub)
+
+        assert len(through_paths(model)) == zones * (zones - 1) > MAX_PATH_LEADS
+        assert len(fired(model, self.RULE)) == MAX_PATH_LEADS
