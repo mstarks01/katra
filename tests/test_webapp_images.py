@@ -373,23 +373,29 @@ class TestTheUpload:
     @pytest.mark.parametrize("cause", sorted(FAILING_MODELS))
     def test_read_again_runs_only_where_a_retry_can_succeed(self, tiers, decode, cause):
         """A failed reading says in ``retry`` whether "Read again" may read
-        it. The server refuses each other start, and makes no model call."""
-        model = FAILING_MODELS[cause]()
+        it. The server refuses each other start, and makes no model call. Where
+        a retry runs, the model holds its answer until both "Read again" routes
+        answered, so the second route meets the retry while it runs."""
+        failing = FAILING_MODELS[cause]()
+        model = HeldModel(model="held", answer=failing.answer, error=failing.error)
         with Images(tiers, model=model) as app:
             added = app.upload()
             app.start(added["id"])
+            model.release.set()
             failed = app.settled(added["id"])
+            model.release.clear()
             answers = [
                 app.client.post(
                     f"/workspace/files/{added['id']}/{route}", headers=SAME_ORIGIN
                 )
                 for route in ("read-again", "readings")
             ]
+            model.release.set()
             app.settled(added["id"])
             retry = cause not in NO_RETRY
             assert (failed["state"], failed["retry"]) == ("failed", retry)
             if retry:
-                assert answers[0].status_code == 202
+                assert [a.status_code for a in answers] == [202, 200]
                 assert len(model.requests) == 2
             else:
                 assert [a.status_code for a in answers] == [200, 200]
