@@ -1525,8 +1525,8 @@ def test_prepare_sets_the_deadline_from_the_lane_waves_of_its_model(
     domain_loader, package_loaders
 ):
     """``prepare`` replaces the lane waves of the admission with the waves of
-    its own model. The lanes of this model take one wave, so the two lane waves
-    beyond one go."""
+    its own model. The lanes of this model take one wave, so the deadline loses
+    the two extra lane waves."""
     admitted = JobDeadline(seconds=1000, wave_seconds=100, lane_waves=2)
     changed: list[JobDeadline] = []
 
