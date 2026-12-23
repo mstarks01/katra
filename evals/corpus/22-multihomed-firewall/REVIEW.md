@@ -52,6 +52,8 @@ Roughly an hour.
 >   only the calls that the phone app needs.
 > - The web server calls the order API on port 8443 to place orders and to read
 >   stock. These calls go into the firewall on eth2 and out on eth1.
+> - With each order, the web server sends the customer's name, postal address
+>   and phone number to the order API.
 > - The firewall keeps no log of the connections it forwards.
 >
 > The servers
@@ -159,7 +161,7 @@ category.
 
 ---
 
-## Part 2 — the 7 recorded ASVS records
+## Part 2 — the 8 recorded ASVS records
 
 The narrower question, per record: **does this requirement apply to this system, and does the input show it satisfied?** An ASVS claim rules applicability and never a pass.
 
@@ -174,9 +176,19 @@ The narrower question, per record: **does this requirement apply to this system,
 > mark:
 
 
+### authentication
+
+**A2.** `V6.1.1` — Nobody wrote down how the order API defends against automated attacks on its sign-in, or whether it has one, and the firewall opens it to any address on the internet.
+
+- `process:app-server`, `flow:process:firewall>process:app-server>order-api-calls`
+- Stated as not recorded: nobody wrote down whether the order API asks callers to sign in. BLESSING.md gives this shape as gap-from-prose for V6.1.1.
+
+> mark:
+
+
 ### secure-coding-and-architecture
 
-**A2.** `V15.2.3` — The port 8443 forward opens every function of the order API to the internet, where the phone app needs only some of them.
+**A3.** `V15.2.3` — The port 8443 forward opens every function of the order API to the internet, where the phone app needs only some of them.
 
 - `process:firewall`, `flow:process:router>process:firewall>forward-traffic`, `flow:process:firewall>process:app-server>order-api-calls`
 - Stated outright: the rule lets through every call that the order API takes, not only the calls that the phone app needs.
@@ -186,7 +198,7 @@ The narrower question, per record: **does this requirement apply to this system,
 
 ### configuration
 
-**A3.** `V13.2.1` — Nothing states that the web server proves who it is when it calls the order API from the DMZ.
+**A4.** `V13.2.1` — Nothing states that the web server proves who it is when it calls the order API from the DMZ.
 
 - `flow:process:web-server>process:firewall>order-api-calls`, `flow:process:firewall>process:app-server>order-api-calls`
 - DMZ to LAN, through the firewall. The source says nothing about how the app server knows a call comes from the web server.
@@ -196,14 +208,14 @@ The narrower question, per record: **does this requirement apply to this system,
 
 ### secure-communication
 
-**A4.** `V12.2.1` — Nothing states that customers reach the web server over TLS; the source names only port 443.
+**A5.** `V12.2.1` — Nothing states that customers reach the web server over TLS; the source names only port 443.
 
 - `flow:process:router>process:firewall>forward-traffic`, `flow:process:firewall>process:web-server>web-requests`
 - Internet to DMZ, through the firewall. A port is not a protocol, and nobody wrote down whether any connection is encrypted.
 
 > mark:
 
-**A5.** `V12.3.1` — Nothing states that the order API calls and the app server's connection to the order database are encrypted.
+**A6.** `V12.3.1` — Nothing states that the order API calls and the app server's connection to the order database are encrypted.
 
 - `flow:process:web-server>process:firewall>order-api-calls`, `flow:process:firewall>process:app-server>order-api-calls`, `flow:process:app-server>store:order-database>orders-and-customers`
 - Stated as not recorded: nobody wrote down whether the traffic on any of these connections is encrypted.
@@ -213,17 +225,17 @@ The narrower question, per record: **does this requirement apply to this system,
 
 ### security-logging-and-error-handling
 
-**A6.** `V16.2.1` — The order log holds the time of each order and nothing about where the call came from, and the firewall logs nothing it forwards.
+**A7.** `V16.2.1` — The order log holds the time of each order and nothing about where the call came from.
 
-- `process:app-server`, `process:firewall`
-- Stated outright, for both the app server and the firewall.
+- `process:app-server`
+- Stated outright for the app server.
 
 > mark:
 
 
 ### data-protection
 
-**A7.** `V14.1.1` — Nothing states a protection level for the customers' names, postal addresses and phone numbers in the order database.
+**A8.** `V14.1.1` — Nothing states a protection level for the customers' names, postal addresses and phone numbers in the order database.
 
 - `store:order-database`
 - The source names the data and says nothing about how it is classified.
@@ -275,11 +287,11 @@ on either of them. That is the finding this sitting exists for.
 
 > mark:
 
-**4.** An attacker on the path between the router and the firewall changes customers' traffic in flight before it reaches the web server or the app server.
+**4.** An attacker on the internet path between a customer and the router changes the customer's traffic in flight before it reaches the web server or the app server.
 
-- `flow:process:router>process:firewall>forward-traffic`
+- `flow:entity:internet>process:router>inbound-traffic`
 - severity: low/medium · verb: `alter-in-transit`
-- Nobody wrote down whether any connection is encrypted. The path is on the internet side, which keeps the likelihood low.
+- On the path across the internet, which the shop does not control. Nobody wrote down whether any connection is encrypted.
 
 > mark:
 
@@ -313,11 +325,11 @@ on either of them. That is the finding this sitting exists for.
 
 > mark:
 
-**8.** An attacker on the path between the router and the firewall reads customers' orders and details in flight.
+**8.** An attacker on the internet path between a customer and the router reads the customer's orders and details in flight.
 
-- `flow:process:router>process:firewall>forward-traffic`
+- `flow:entity:internet>process:router>inbound-traffic`
 - severity: low/medium · verb: `intercept`
-- Nobody wrote down whether the traffic is encrypted. The source names ports and no protocol.
+- On the path across the internet, which the shop does not control. Nobody wrote down whether the traffic is encrypted, and the source names ports and no protocol.
 
 > mark:
 
@@ -403,11 +415,11 @@ your missing list, your notes and a digest of each file you read:
       "missing": ["<what the recorded sets do not name>"],
       "notes": "<counts, and anything you would change>",
       "opened_digests": {
-      "source.md": "d950e9329bca54b2260764d8c743b2bc72240d8f5a286d896f42ef4931352cac",
+      "source.md": "01d9899ee948f568c77840d84199e80af70456a302c5fbe8a9a87344f856521f",
       "diagram.mmd": "16a3661f5b175f72d5f15d345a0c93b652f915d4edf3eaa1a038fddbb283de7e",
-      "model.json": "d953e72709c0f7bb1fe49a4c07cdf1c4ff9fb116b68ad24034bacb78f2f4c28e",
-      "claims/asvs.json": "a17e4469ae669eda1061b7f25a8f904a3d1466b295bf899bfdcbb38b5d1fb168",
-      "claims/stride.json": "c7122ea221633a81f59ede2f6b1db42ba54795a44bbbf3d422f7de7b9bfb588e"
+      "model.json": "77bc52ff916b8abf87f315b1e69b658a5a847d93199ff73fc4eb90275b0f7efe",
+      "claims/asvs.json": "82c8f770a0b81e865e256c00237dd232a7750922f86037971081527a24b75702",
+      "claims/stride.json": "9ea9ee1fcf7af00240913a969b05157683497b610e615bb901536058cb4829c3"
       }
     }
   }

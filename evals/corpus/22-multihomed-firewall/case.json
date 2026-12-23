@@ -10,7 +10,7 @@
       "kind": "description",
       "label": "Network notes",
       "file": "source.md",
-      "sha256": "d950e9329bca54b2260764d8c743b2bc72240d8f5a286d896f42ef4931352cac"
+      "sha256": "01d9899ee948f568c77840d84199e80af70456a302c5fbe8a9a87344f856521f"
     },
     {
       "kind": "diagram",
@@ -19,7 +19,7 @@
       "sha256": "16a3661f5b175f72d5f15d345a0c93b652f915d4edf3eaa1a038fddbb283de7e"
     }
   ],
-  "source_sha256": "3093dad4158ea1aea35ab2ee928b7e00f61af4f9ad726eaa7d1f55e2c612b6e0",
+  "source_sha256": "72e191244f3198407cf8747a8ee65fde29a55ac0c8b4254f23de22a14be8e90d",
   "frameworks": [
     {
       "name": "asvs",

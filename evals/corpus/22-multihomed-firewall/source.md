@@ -25,6 +25,8 @@ The firewall
   only the calls that the phone app needs.
 - The web server calls the order API on port 8443 to place orders and to read
   stock. These calls go into the firewall on eth2 and out on eth1.
+- With each order, the web server sends the customer's name, postal address
+  and phone number to the order API.
 - The firewall keeps no log of the connections it forwards.
 
 The servers

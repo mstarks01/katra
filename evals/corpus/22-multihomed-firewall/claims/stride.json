@@ -50,15 +50,15 @@
   {
     "category": "tampering",
     "affected_element_ids": [
-      "flow:process:router>process:firewall>forward-traffic"
+      "flow:entity:internet>process:router>inbound-traffic"
     ],
-    "claim": "An attacker on the path between the router and the firewall changes customers' traffic in flight before it reaches the web server or the app server.",
+    "claim": "An attacker on the internet path between a customer and the router changes the customer's traffic in flight before it reaches the web server or the app server.",
     "tier": "expected",
     "severity": {
       "likelihood": "low",
       "impact": "medium"
     },
-    "notes": "Nobody wrote down whether any connection is encrypted. The path is on the internet side, which keeps the likelihood low.",
+    "notes": "On the path across the internet, which the shop does not control. Nobody wrote down whether any connection is encrypted.",
     "verb": "alter-in-transit"
   },
   {
@@ -111,15 +111,15 @@
   {
     "category": "information-disclosure",
     "affected_element_ids": [
-      "flow:process:router>process:firewall>forward-traffic"
+      "flow:entity:internet>process:router>inbound-traffic"
     ],
-    "claim": "An attacker on the path between the router and the firewall reads customers' orders and details in flight.",
+    "claim": "An attacker on the internet path between a customer and the router reads the customer's orders and details in flight.",
     "tier": "expected",
     "severity": {
       "likelihood": "low",
       "impact": "medium"
     },
-    "notes": "Nobody wrote down whether the traffic is encrypted. The source names ports and no protocol.",
+    "notes": "On the path across the internet, which the shop does not control. Nobody wrote down whether the traffic is encrypted, and the source names ports and no protocol.",
     "verb": "intercept"
   },
   {

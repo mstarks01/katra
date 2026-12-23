@@ -73,16 +73,16 @@ within-lane reference pairs:
 | Rule | False splits (of 169) | Candidate merges (of 92) | Reference merges (of 520) |
 |---|---|---|---|
 | equality | 72 | 20 | 5 |
-| endpoint subset | 12 | 69 | 61 |
+| endpoint subset | 12 | 69 | 58 |
 | **endpoint subset + verb** | **15** | **2** | **8** |
-| overlap | 3 | 66 | 94 |
-| endpoint overlap | 1 | 81 | 243 |
+| overlap | 3 | 66 | 91 |
+| endpoint overlap | 1 | 81 | 242 |
 
 No element-only row is usable: the tightest loses 72 paraphrases and the loosest
-destroys 243 findings. **The verb row is the first one that is.**
+destroys 242 findings. **The verb row is the first one that is.**
 
 **Read the candidate column, not the reference one.** On reference pairs alone
-`endpoint subset` merges 61 of 520 and looks survivable. On the candidate
+`endpoint subset` merges 58 of 520 and looks survivable. On the candidate
 paraphrases a live run actually emits it merges **69 of 92** — it is barely a
 rule. The verb takes that to 2, and the splits it adds are its cost — 12 becomes 15,
 which is the whole price in the first column. The candidate column rests on
@@ -417,7 +417,7 @@ no reviewer sees it go. So every package carries a collision rule, and
 | `asvs` | 117 | 0 |
 
 ASVS's denominator is small because the chapter separates almost everything
-first: 826 within-case pairs, of which 117 share a chapter, of which none shares
+first: 833 within-case pairs, of which 117 share a chapter, of which none shares
 a requirement identifier. A rise in the second column would mean two rulings on
 one requirement in one place, and one vote answering for both.
 

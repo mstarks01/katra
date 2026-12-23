@@ -146,7 +146,7 @@
       "destination": "process:firewall",
       "protocol": "unknown",
       "authentication": "unknown",
-      "data_description": "orders to place and stock reads, for the order API",
+      "data_description": "orders to place, each with the customer's name, postal address and phone number, and stock reads",
       "encryption_in_transit": "unknown",
       "operations": "read-write",
       "notes": "This flow ends at eth2. The source names the port and not the protocol."

@@ -130,16 +130,16 @@ FRONTIER = {
         "reference_merges": 8,
     },
     "endpoint equality": {"splits": 49, "candidate_merges": 33, "reference_merges": 18},
-    "subset": {"splits": 33, "candidate_merges": 54, "reference_merges": 29},
-    "endpoint subset": {"splits": 12, "candidate_merges": 69, "reference_merges": 61},
-    "overlap": {"splits": 3, "candidate_merges": 66, "reference_merges": 94},
+    "subset": {"splits": 33, "candidate_merges": 54, "reference_merges": 26},
+    "endpoint subset": {"splits": 12, "candidate_merges": 69, "reference_merges": 58},
+    "overlap": {"splits": 3, "candidate_merges": 66, "reference_merges": 91},
     # Case 02's calibration pair about disabling the Pub/Sub topic names
     # ``store:pub-sub`` (#925), which is one candidate that does not merge
     # under the loosest rung.
     "endpoint overlap": {
         "splits": 1,
         "candidate_merges": 81,
-        "reference_merges": 243,
+        "reference_merges": 242,
     },
 }
 
@@ -408,7 +408,7 @@ class TestAClaimThatNamesNoPlaceMatchesNothing:
 VERB_MEASURED = {
     "cases": 22,
     "within_lane_pairs": 520,
-    "subset": 61,
+    "subset": 58,
     "subset_verb": 8,
 }
 

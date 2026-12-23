@@ -25,6 +25,7 @@ otherwise make, so that a reader can disagree with each one specifically.
 | 15 | `process:firewall.description`, `process:app-server.description` | no log of forwarded connections; the order log holds the time only | Two stated qualifiers, each kept where a lane reads it. |
 | 16 | `flow:…>orders-and-customers.operations` | `unknown` | "The app server keeps orders and customer details in the order database". The source does not say what the app server reads back. |
 | 17 | `entity:internet` | one entity for customers and any other internet address | The diagram draws one Internet node. The port 8443 rule accepts any address, so the entity is wider than the customers. |
+| 18 | `flow:process:web-server>process:firewall>order-api-calls.assets`, `flow:process:firewall>process:app-server>order-api-calls.assets` | `pii`, `business-critical-data` | "With each order, the web server sends the customer's name, postal address and phone number to the order API." |
 
 ## Signal
 
