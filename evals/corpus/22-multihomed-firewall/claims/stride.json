@@ -20,7 +20,8 @@
     "affected_element_ids": [
       "flow:process:router>process:firewall>forward-traffic",
       "flow:process:firewall>process:app-server>order-api-calls",
-      "process:app-server"
+      "process:app-server",
+      "store:order-database"
     ],
     "claim": "An attacker on the internet calls the order API through the port 8443 forward and places orders in another customer's name, if the API accepts a customer identity that it does not verify.",
     "tier": "expected",

@@ -59,7 +59,7 @@ from katra.system_model import ModelIndex, TrustBoundary
 #: different question over a different population: within one case and one lane,
 #: how often do the two shipped readers of "one place" disagree, whoever is
 #: right. Recorded exactly, for the reason ``FRONTIER`` records its rows.
-MATCHER_WIDER_THAN_FINGERPRINT = 8
+MATCHER_WIDER_THAN_FINGERPRINT = 9
 
 #: Reference claims the existing fields cannot tell apart, each with the reason
 #: the corpus is right to carry both. An entry says two distinct findings share
@@ -117,9 +117,6 @@ UNSEPARATED: dict[str, str] = {
     ),
     "13-dispatch-control-plane | information-disclosure | process:dispatch-api, process:dispatch-console": (
         "Reading the live status stream from the corporate network and reading a response through an engineer's own browser session are `intercept` and `ride-session`. Transport protection answers the first and origin policy answers the second, so TLS alone leaves the second open. The verb separates them."
-    ),
-    "22-multihomed-firewall | spoofing | process:app-server, process:firewall, process:router": (
-        "Two spoofing claims on one path. In one the caller poses as a client application, and in the other as a customer. The verb vocabulary names no difference between whose identity is false."
     ),
     "22-multihomed-firewall | tampering | process:app-server, process:firewall, process:web-server": (
         "Fictitious orders from a web server that an attacker controls, and a delivery address changed on its way from the web server to the app server, are `forge` and `alter-in-transit`. A limit on what the web server's calls may do answers the first, and integrity protection on the path answers the second. The verb separates them."
@@ -315,8 +312,11 @@ class TestTheFourReadersOfOnePlace:
         recorded number and not a failure. Case 08 supplies both pairs today:
         one claim names a flow and a store, the other names only the store, and
         the matcher folds the narrower into the wider while the ledger keys them
-        apart. Moving this number means the two relations moved apart, and
-        whoever moved them has to say by how much.
+        apart. In case 22, the customer spoofing claim names the order database
+        beside the elements of the client spoofing claim, so the matcher folds
+        the two together and the ledger keys them apart. Moving this number
+        means the two relations moved apart, and whoever moved them has to say
+        by how much.
         """
         wider = 0
         for case in corpus:

@@ -270,7 +270,7 @@ on either of them. That is the finding this sitting exists for.
 
 **2.** An attacker on the internet calls the order API through the port 8443 forward and places orders in another customer's name, if the API accepts a customer identity that it does not verify.
 
-- `flow:process:router>process:firewall>forward-traffic`, `flow:process:firewall>process:app-server>order-api-calls`, `process:app-server`
+- `flow:process:router>process:firewall>forward-traffic`, `flow:process:firewall>process:app-server>order-api-calls`, `process:app-server`, `store:order-database`
 - severity: medium/high · verb: `impersonate`
 - Internet to LAN, through the firewall. The forward accepts calls from any address, and nobody wrote down whether the order API asks callers to sign in. So nothing shows that the API checks the customer identity in an order.
 
@@ -451,7 +451,7 @@ your missing list, your notes and a digest of each file you read:
       "diagram.mmd": "16a3661f5b175f72d5f15d345a0c93b652f915d4edf3eaa1a038fddbb283de7e",
       "model.json": "77bc52ff916b8abf87f315b1e69b658a5a847d93199ff73fc4eb90275b0f7efe",
       "claims/asvs.json": "82c8f770a0b81e865e256c00237dd232a7750922f86037971081527a24b75702",
-      "claims/stride.json": "57df1293976ba4df625581e7d3e5ba968341b6514b7c74c7a95af804332c9af7"
+      "claims/stride.json": "66b9486b3373b492ec1aca3dd22957b143843fde860e403f5e99009033928a60"
       }
     }
   }

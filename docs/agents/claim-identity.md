@@ -72,7 +72,7 @@ within-lane reference pairs:
 
 | Rule | False splits (of 169) | Candidate merges (of 92) | Reference merges (of 533) |
 |---|---|---|---|
-| equality | 72 | 20 | 6 |
+| equality | 72 | 20 | 5 |
 | endpoint subset | 12 | 69 | 63 |
 | **endpoint subset + verb** | **15** | **2** | **9** |
 | overlap | 3 | 66 | 93 |

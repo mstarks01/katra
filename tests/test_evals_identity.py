@@ -120,7 +120,7 @@ DIRECTION = {
 #: survivable on reference pairs and is barely a rule on the candidates a run
 #: produces, and the verb closes that for one further split.
 FRONTIER = {
-    "equality": {"splits": 72, "candidate_merges": 20, "reference_merges": 6},
+    "equality": {"splits": 72, "candidate_merges": 20, "reference_merges": 5},
     #: The rule #201 argues for, and the only row here that is usable.
     #: It is not an element rule, so it is measured by :func:`_rules`'s
     #: verb-aware entry rather than by a shape function.
@@ -129,7 +129,7 @@ FRONTIER = {
         "candidate_merges": 2,
         "reference_merges": 9,
     },
-    "endpoint equality": {"splits": 49, "candidate_merges": 33, "reference_merges": 20},
+    "endpoint equality": {"splits": 49, "candidate_merges": 33, "reference_merges": 19},
     "subset": {"splits": 33, "candidate_merges": 54, "reference_merges": 28},
     "endpoint subset": {"splits": 12, "candidate_merges": 69, "reference_merges": 63},
     "overlap": {"splits": 3, "candidate_merges": 66, "reference_merges": 93},
