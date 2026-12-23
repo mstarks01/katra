@@ -8,6 +8,9 @@ what it scored. A **Baseline** is one configuration's sweeps kept together
 with their reports; [`../BASELINES.md`](../BASELINES.md) is how to contribute
 one.
 
+To read an archived file here, use the reader that
+[`../emissions/README.md`](../emissions/README.md#read-an-archived-file) names.
+
 **Numbers only compare inside a group.** Rows are grouped by the repository
 commit and the corpus digest they ran against, because a change to a prompt or
 to a reference set moves every baseline under it. Comparing a number in one

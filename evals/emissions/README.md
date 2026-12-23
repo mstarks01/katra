@@ -37,6 +37,42 @@ To add a sweep, copy its artifact and its `.reports/` directory from
 `evals/runs/` unchanged. Do not rewrite a file: the bytes are what the sweep
 wrote, and `evals/harness/archive.py` names the spelling each kind carries.
 
+## Read an archived file
+
+An archived file holds the schema of the day its sweep ran. Today's model
+classes refuse some of its fields. Do not validate an archived file with a
+model class directly. Use the reader for its kind. This applies to the files
+here and to each Baseline's `.reports/` directory.
+
+| File | Reader |
+| --- | --- |
+| `<case>.report.json` | `evals.harness.bundle.read_report` |
+| a System Model file, or a report's `system_model` | `evals.harness.bundle.stored_model`, which reads the schema only, or `evals.harness.reference.load_model_file`, which also runs the validity gate |
+| a corpus case's `model.json` | `evals.harness.reference.load_case`, which runs the validity gate |
+| `<case>.drafts.json` | `evals.harness.bundle.runs_from_reports` |
+| one lane batch of `<case>.proposals.json` | the table `evals.harness.fan_in_accounting.ARCHIVED_BATCHES`: `katra.frameworks.stride.record.ArchivedThreatProposals` for STRIDE, `katra.frameworks.asvs.record.RequirementProposals` for ASVS |
+| `<case>.extraction.json` | `evals.harness.bundle.extractions_from_reports` |
+| `<case>.assertions.json` | `evals.harness.bundle.assertions_from_reports`, or `evals.harness.bundle.heads_from_reports` for a head-only sweep |
+
+- `evals.harness.bundle.read_report` and `evals.harness.bundle.stored_model`
+  move the quote fields of an element (`source_excerpt`, `source_label`,
+  `source_speaker`) into `citations`. `katra.system_model.SystemModel` refuses
+  these fields.
+- `katra.frameworks.stride.record.ArchivedThreatProposals` reads a claim with
+  no `attacker_position` as `None`.
+- A stored lane batch holds an `invalid` list. Each batch type of
+  `evals.harness.fan_in_accounting.ARCHIVED_BATCHES` reads it from the parsed
+  JSON with `model_validate`, and refuses it with `model_validate_json`.
+- An archived file can hold a version 1 flow ID, such as
+  `flow:colleague-to-identity-broker:sign-in`. The corpus holds version 2,
+  such as `flow:entity:colleague>process:identity-broker>sign-in`.
+- `evals.harness.bundle.assertions_from_reports` changes each old flow ID as
+  it reads. `evals.harness.bundle.extractions_from_reports` derives each ID
+  again from the element names. The other readers keep each flow ID as stored.
+- To change the flow IDs that the other readers keep, make the table with
+  `evals.harness.judge_replay.current_flow_ids` from the archived System Model.
+  Then apply the table with `evals.harness.flow_ids.lift_value`.
+
 ## What each sweep here is
 
 | Sweep | Mode | What it measures |
