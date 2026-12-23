@@ -91,14 +91,16 @@ uv run python -m evals.harness.run adversarial --repeats critic=0 \
   rate, such as an aggregator route, the plan uses the list rate of the model
   behind it and says so. The total adds the spend already in the folder, a
   pre-flight of the first call and one retry of the dearest call.
-- **The cap.** `--accept-cost` takes a number of dollars above 0, never
-  `unknown`. The amount caps every call in the `--out` folder, from this run
-  and from each earlier run into it. Before each call, the consent hold adds
+- **The cap.** `--accept-cost` takes a number of dollars, never `unknown`. A
+  run refuses a cap of $0 at the consent gate, and `--plan` makes no call.
+  The amount caps every call in the `--out` folder, from this run and from
+  each earlier run into it. Before each call, the consent hold adds
   the spend of the folder so far to the dearest call of the folder so far, and
   the run stops before a call that could pass the cap. The hold prices each
   earlier call from the usage and charge in its file. The first call into an
-  empty folder has no bound. A paid call that fails still writes its file, and
-  a folder whose spend is not known is refused.
+  empty folder has no bound, so the gate refuses a cap of $0. A paid call that
+  fails still writes its file, and a folder whose spend is not known is
+  refused.
 - **The record.** Each call writes one file: the run record, the identity of
   the call (node, binding, requested route, served build, sampling, the digest
   of the composed instruction and the execution fingerprint), the token usage,

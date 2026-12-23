@@ -53,9 +53,9 @@ passes the accepted amount, a terminal re-prompts with the new number, and the
 run continues on a fresh typed acceptance. Under ``--accept-cost`` no hand is
 present, so the run stops. The dearest step so far is the bound for the next
 step, because no step's cost is known before it runs. The first step has no
-bound: it runs when the accepted amount is not negative. This is not a ceiling
-by the back door: the number is the contributor's own, and the stop only holds
-them to it.
+bound, so the gate refuses a cap of $0: no first step can stay inside it. A cap
+above $0 lets the first step run. This is not a ceiling by the back door: the
+number is the contributor's own, and the stop only holds them to it.
 """
 
 from __future__ import annotations
@@ -867,12 +867,21 @@ def dollars(text: str, source: str) -> float:
 
 
 def _cap(accepted: float) -> float:
-    """Accept ``accepted`` as a cap on a run with no estimate, and say what it means."""
+    """Accept ``accepted`` as a cap on a run with no estimate, and say what it means.
+
+    Raises :class:`ConsentRefused` for a cap of $0, because :func:`hold` gives
+    the first step no bound.
+    """
+    if accepted == 0:
+        raise ConsentRefused(
+            "a cap of $0.00 cannot hold the first step, because no charge is"
+            " known before it; nothing was spent. State a cap above $0"
+        )
     print(
         f"accepted ${accepted:.2f} as a cap. No estimate exists before the"
         " calls. The run stops before a step when the spend so far plus the"
-        " dearest step so far pass the cap. The first step runs"
-        " with no bound, because no charge is known before it"
+        " dearest step so far pass the cap. The first step runs with no bound,"
+        " because no charge is known before it, so it can pass the cap"
     )
     return accepted
 
@@ -917,7 +926,8 @@ def hold(
     ``steps`` holds the node runs of each step that ran: a batch of cases of a
     sweep, or one call of a replay. The bound for the next step is the
     dearest step so far, through :func:`spent`, because no step's cost is
-    known before it runs. Before the first step the bound is zero.
+    known before it runs. Before the first step the bound is zero, so the
+    first step runs on any accepted amount; :func:`gate` refuses a cap of $0.
 
     Returns the amount now in force — the same one, or a freshly accepted
     larger one. Raises :class:`ConsentRefused` to stop the run, which the caller

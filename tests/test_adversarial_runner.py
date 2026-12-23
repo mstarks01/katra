@@ -219,8 +219,12 @@ class TestTheRun:
     def test_a_run_needs_a_dollar_cap(self, tmp_path, capsys):
         assert runner.command_adversarial(args(tmp_path, accept_cost=None)) == 1
         assert runner.command_adversarial(args(tmp_path, accept_cost="unknown")) == 1
-        assert runner.command_adversarial(args(tmp_path, accept_cost="0")) == 1
         assert "--accept-cost" in capsys.readouterr().err
+
+    def test_a_cap_of_zero_refuses_at_the_gate(self, tmp_path, capsys):
+        assert runner.command_adversarial(args(tmp_path, accept_cost="0")) == 1
+        assert "nothing was spent" in capsys.readouterr().err
+        assert not written(tmp_path)
 
     def test_an_extraction_case_is_scored_on_its_model_with_its_identity(
         self, tmp_path, monkeypatch, capsys

@@ -29,7 +29,7 @@ a pre-flight, a run and a retry hold to one cap. Before each call,
 :func:`~evals.harness.consent.hold` adds the spend of the folder so far to the
 dearest call of the folder so far, and the run stops before a call that could
 pass the cap. The first call into an empty folder has no bound, as the hold
-states. Each call writes
+states, so the gate refuses a cap of $0. Each call writes
 one file with its run record, its identity, its token usage and its score, so
 two folders compare by field.
 """
@@ -739,20 +739,14 @@ def _cap(text: str | None) -> float | None:
     """The cap ``--accept-cost`` states, or ``None`` where it states none.
 
     :func:`~evals.harness.consent.dollars` reads the amount. This command
-    refuses ``unknown``, because a run with no cap has no hold, and refuses
-    $0, because the first call into an empty folder runs with no bound.
+    refuses ``unknown``, because a run with no cap has no hold. The gate
+    refuses a cap of $0.
     """
     if text is None:
         return None
     if text.strip().lower() == consent.UNKNOWN_COST:
         raise EvalRunError("--accept-cost: this command takes a number of dollars")
-    cap = consent.dollars(text, f"--accept-cost {text!r}")
-    if cap <= 0:
-        raise EvalRunError(
-            "--accept-cost: a run needs a cap above $0, because the first call"
-            " into an empty folder has no bound"
-        )
-    return cap
+    return consent.dollars(text, f"--accept-cost {text!r}")
 
 
 def arguments(parser: argparse.ArgumentParser) -> None:

@@ -358,7 +358,7 @@ def arguments(parser: argparse.ArgumentParser) -> None:
         required=True,
         help="required: the dollars you accept for the call, or 'unknown' to"
         " accept a cost nobody states. The one call runs with no bound, as the"
-        " first call of every held run does",
+        " first call of every held run does, so a cap of $0 refuses",
     )
     parser.add_argument(
         "--out",
