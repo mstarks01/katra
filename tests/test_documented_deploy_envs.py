@@ -203,7 +203,7 @@ def _compose_env(compose: str) -> dict[str, str]:
 def _pod_env(first_run: str) -> dict[str, str]:
     """The ``env`` of the container of the one pod of the guide."""
     blocks = _blocks(first_run, "yaml")
-    assert len(blocks) == 1, "the first-run guide gives no one pod block"
+    assert len(blocks) == 1, "the first-run guide does not give exactly one yaml block"
     (container,) = yaml.safe_load(blocks[0])["spec"]["containers"]
     assert "envFrom" not in container, "the test cannot read an envFrom"
     return {row["name"]: str(row["value"]) for row in container.get("env", [])}
@@ -360,7 +360,7 @@ _RUN_FLAGS = "--tmpfs /tmp --memory 2g"
         (CONFIGURATION, "in place of the lines", "", "names the lines"),
         (CONFIGURATION, "  ```yaml\n  KATRA_PUBLIC_ORIGIN", "", "no yaml block 1"),
         (FIRST_RUN, "docker run", "", "gives no docker run"),
-        (FIRST_RUN, "```yaml\nspec:", "", "no one pod block"),
+        (FIRST_RUN, "```yaml\nspec:", "", "exactly one yaml block"),
         (FIRST_RUN, "      image: katra-web\n", "      envFrom: []\n", "an envFrom"),
         (FIRST_RUN, _RUN_FLAGS, f"--env-file katra.env {_RUN_FLAGS}", "cannot read"),
         (FIRST_RUN, _RUN_FLAGS, f"-e KATRA_BIND {_RUN_FLAGS}", "from the host"),
