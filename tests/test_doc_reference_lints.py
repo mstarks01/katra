@@ -491,7 +491,9 @@ def test_a_file_the_walk_skips_resolves_nothing(tmp_path, monkeypatch):
     assert _resolves(guide, "docs/guide.md")
 
 
+#: The index of the regression matrix, and the folder of its area files.
 MATRIX = "docs/agents/regression-matrix.md"
+MATRIX_AREAS = "docs/agents/regression-matrix"
 
 #: A test ID the regression matrix names: ``file.py::name`` or
 #: ``file.py::Class::name``.
@@ -502,13 +504,16 @@ _TEST_ID = re.compile(r"`(test_\w+\.py)((?:::\w+)+)`")
 def test_each_test_the_regression_matrix_names_exists():
     """Each test the matrix names, by its full ID, is in the tree: a renamed or
     deleted test fails here, and so does a cell that names a test with no file."""
-    text = (REPO_ROOT / MATRIX).read_text("utf-8")
-    bare = re.findall(r"`(test_\w+)`", text)
-    assert bare == [], f"name each test with its file: {bare}"
-    named = _TEST_ID.findall(text)
+    named = []
+    for source in [REPO_ROOT / MATRIX, *held_files(MATRIX_AREAS)]:
+        where = _relative(source)
+        text = source.read_text("utf-8")
+        bare = re.findall(r"`(test_\w+)`", text)
+        assert bare == [], f"{where}: name each test with its file: {bare}"
+        named += [(where, *found) for found in _TEST_ID.findall(text)]
     assert named
-    for path, parts in named:
-        if not (in_scope(MATRIX) or in_scope(f"tests/{path}")):
+    for where, path, parts in named:
+        if not (in_scope(where) or in_scope(f"tests/{path}")):
             continue
         scope: list[ast.stmt] = parse(REPO_ROOT / "tests" / path).body
         for part in parts.split("::")[1:]:
@@ -517,5 +522,132 @@ def test_each_test_the_regression_matrix_names_exists():
                 for node in scope
                 if isinstance(node, DEFINITIONS) and node.name == part
             ]
-            assert found, (path, part)
+            assert found, (where, path, part)
             scope = found[0].body if isinstance(found[0], ast.ClassDef) else []
+
+
+def _table(path: Path) -> list[list[str]]:
+    """The cells of each row of the one table in the file ``path``, less its header."""
+    lines = [line for line in path.read_text("utf-8").splitlines() if line[:1] == "|"]
+    return [
+        [cell.strip() for cell in re.split(r"(?<!\\)\|", line)[1:-1]]
+        for line in lines[2:]
+    ]
+
+
+def _places(cell: str) -> list[str]:
+    """Each name in backticks in ``cell`` as a path with no ``src/`` and no ``.py``,
+    so that a file and its dotted name are one place."""
+    names = [name.partition("::")[0] for name in re.findall(r"`([^`]+)`", cell)]
+    return [
+        name.removeprefix("src/").removesuffix(".py").replace(".", "/").rstrip("/")
+        for name in names
+    ]
+
+
+def _area_of(seam: str, areas: dict[str, str]) -> str | None:
+    """The area of the first name in ``seam`` that an entry of ``areas`` holds, by
+    the longest such entry. ``None`` where no entry holds a name, or where a
+    ``katra`` module with no entry comes first."""
+    for place in _places(seam):
+        holders = [entry for entry in areas if f"{place}/".startswith(f"{entry}/")]
+        if holders:
+            return areas[max(holders, key=len)]
+        if place.startswith("katra/"):
+            return None
+    return None
+
+
+def _matrix_faults(root: Path) -> list[str]:
+    """Each fault in the place of a row of the regression matrix under ``root``."""
+    index = _table(root / MATRIX)
+    faults = [
+        f"{MATRIX} holds a row, so move it to its area file: {row[0]}"
+        for row in index
+        if len(row) != 3
+    ]
+    entries = [
+        (place, name.strip("`"))
+        for name, _, cell in (row for row in index if len(row) == 3)
+        for place in _places(cell)
+    ]
+    areas = dict(entries)
+    if len(areas) != len(entries):
+        faults.append(f"{MATRIX} names an entry two times")
+    files = {
+        path.relative_to(root).as_posix(): path
+        for path in held_files(str(root / MATRIX_AREAS))
+    }
+    if not files or files.keys() != set(areas.values()):
+        faults.append(
+            f"{MATRIX} names {sorted(set(areas.values()))}, and the folder holds"
+            f" {sorted(files)}"
+        )
+    for name, path in files.items():
+        for row in _table(path):
+            if len(row) != 6:
+                faults.append(f"{name}: a row has six cells: {row[0]}")
+                continue
+            area = _area_of(row[3], areas)
+            if area is None:
+                faults.append(
+                    f"{name}: no entry holds the seam {row[3]}. Write the full name"
+                    f" of the module, or add the module to the table of {MATRIX}:"
+                    f" {row[0]}"
+                )
+            elif area != name:
+                faults.append(f"{name}: move this row to {area}: {row[0]}")
+    return faults
+
+
+@pytest.mark.per_file
+def test_each_regression_matrix_row_is_in_the_area_of_its_seam():
+    """The index names each area file and holds no row. Each row is in the area of
+    the first name in its Production seam cell."""
+    assert _matrix_faults(REPO_ROOT) == []
+
+
+@pytest.mark.parametrize(
+    ("index_row", "seam", "fault"),
+    [
+        ("", "`katra.graph.model_nodes`", None),
+        ("", "the reply of `litellm.completion`, `src/katra/graph.py`", None),
+        ("", "`webapp/login.py` `_guard`", None),
+        ("", "`webapp/static/dom.js` `h`", "move this row to {areas}/scripts.md"),
+        ("", "`katra.added`, read by `katra.graph`", "add the module to the table"),
+        ("", "`SqlJobStore.save`", "add the module to the table"),
+        ("| F | P | C | `katra.graph` | E | T |\n", "`katra.graph`", "holds a row"),
+        ("| `{areas}/gone.md` | - | `evals/` |\n", "`katra.graph`", "gone.md"),
+        ("| `{areas}/one.md` | - | `katra.graph` |\n", "`katra.graph`", "two times"),
+    ],
+)
+def test_a_misplaced_regression_matrix_row_is_found(tmp_path, index_row, seam, fault):
+    """The lint names a row in the index, a row in the area of another module, and
+    a seam that no entry of the index holds."""
+    folder = tmp_path / MATRIX_AREAS
+    folder.mkdir(parents=True)
+    (tmp_path / MATRIX).write_text(
+        "| Area file | What it covers | Modules and files |\n|---|---|---|\n"
+        f"| `{MATRIX_AREAS}/one.md` | - | `katra.graph`, `webapp/` |\n"
+        f"| `{MATRIX_AREAS}/scripts.md` | - | `webapp/static/` |\n"
+        + index_row.format(areas=MATRIX_AREAS)
+    )
+    header = "| F | P | C | Production seam | E | T |\n|---|---|---|---|---|---|\n"
+    (folder / "one.md").write_text(f"{header}| F | P | C | {seam} | E | T |\n")
+    (folder / "scripts.md").write_text(header)
+
+    faults = _matrix_faults(tmp_path)
+
+    if fault is None:
+        assert faults == []
+    else:
+        assert len(faults) == 1
+        assert fault.format(areas=MATRIX_AREAS) in faults[0]
+
+
+def test_a_regression_matrix_with_no_area_file_is_found(tmp_path):
+    """An empty folder of area files is a fault, also beside an empty index."""
+    (tmp_path / MATRIX_AREAS).mkdir(parents=True)
+    (tmp_path / MATRIX).write_text("# Regression matrix\n")
+
+    assert len(_matrix_faults(tmp_path)) == 1
