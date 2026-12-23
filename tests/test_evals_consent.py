@@ -18,9 +18,9 @@ from types import SimpleNamespace
 import pytest
 
 from evals.harness import consent, modes, prices, run
-from evals.harness.artifact import ARTIFACT_VERSION, RepoCommit
+from evals.harness.artifact import ARTIFACT_VERSION, RepoCommit, load_artifact
 from evals.harness.consent import UNKNOWN_COST, ConsentRefused, Estimate, gate, hold
-from evals.harness.paths import CORPUS_DIR
+from evals.harness.paths import CORPUS_DIR, REPO_ROOT
 from evals.harness.prices import UnitPrices
 from evals.harness.provenance import RunProvenance
 from katra.budgets import measured_tokens
@@ -1526,6 +1526,72 @@ class TestACapOfZero:
 
     def test_the_smallest_positive_cap_still_caps(self, capped):
         assert gate(capped, "0.01", ask=None) == pytest.approx(0.01)
+
+
+class TestAnAcceptanceOfZero:
+    """An acceptance of $0 refuses at the gate on each label that takes a
+    number, because the hold gives the first step no bound."""
+
+    @pytest.fixture(params=["recorded", "estimated"])
+    def free(self, request):
+        return Estimate(label=request.param, amount_usd=0.0, lines=())
+
+    @pytest.mark.parametrize("amount", ["0", "0.00", "-0"])
+    def test_the_flag_refuses_zero_on_a_stated_estimate_of_zero(self, free, amount):
+        with pytest.raises(ConsentRefused, match="nothing was spent"):
+            gate(free, amount, ask=None)
+
+    @pytest.mark.parametrize("typed", ["0.00", "$0.00"])
+    def test_a_typed_zero_refuses_on_a_stated_estimate_of_zero(self, free, typed):
+        with pytest.raises(ConsentRefused, match="cannot hold the first step"):
+            gate(free, None, lambda _: typed)
+
+    def test_an_amount_above_zero_accepts_a_stated_estimate_of_zero(self, free):
+        assert gate(free, "0.01", ask=None) == pytest.approx(0.01)
+
+
+#: The sealed Baselines whose sweeps ran on a gateway route, which
+#: ``unpriced`` names, so ``actual_usd`` prices none of the calls.
+GATEWAY_BASELINES = (
+    "2198870-gpt-5.6-terra-6cd39a95",
+    "6bff717-gpt-5.6-terra-24dda4db",
+    "d3f1898-gpt-5.6-terra-29929443",
+)
+
+
+class TestAnUnpricedSweepRecordsNoCost:
+    """A sweep whose ``unpriced`` list names a model gives no recorded
+    actual, because ``actual_usd`` leaves out each call on that model."""
+
+    def test_a_baseline_with_an_unpriced_sweep_is_not_a_recorded_number(
+        self, tmp_path, priced
+    ):
+        directory = merged(tmp_path, "one", IDENTITY, actual=0.0)
+        path = directory / "baseline.json"
+        manifest = json.loads(path.read_text("utf-8"))
+        manifest["sweeps"][0]["cost"]["unpriced"] = ["openai/gpt-5.6"]
+        path.write_text(json.dumps(manifest), encoding="utf-8")
+
+        estimate = consent.estimate(IDENTITY, ROUTES, TIER_NODES, tmp_path)
+
+        assert estimate.label != "recorded"
+
+    @pytest.mark.parametrize("name", GATEWAY_BASELINES)
+    def test_a_sealed_gateway_baseline_is_not_a_recorded_zero(self, name):
+        directory = REPO_ROOT / "evals" / "baselines" / name
+        manifest = json.loads((directory / "baseline.json").read_text("utf-8"))
+        sweep = load_artifact(directory / manifest["sweeps"][0]["artifact"])
+        identity = manifest["identity"]
+
+        estimate = consent.estimate(
+            identity,
+            dict(identity["models"]),
+            dict.fromkeys(sweep.block("node_usage"), "strong"),
+            REPO_ROOT,
+        )
+
+        assert estimate.label != "recorded"
+        assert estimate.amount_usd is None
 
 
 class TestASweepOnAChargedRoute:
