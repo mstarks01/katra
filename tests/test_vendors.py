@@ -955,6 +955,31 @@ class TestPinnedFormRule:
         else:
             assert row.validate_model(model, source="t") == model
 
+    def test_the_refusal_of_a_router_says_what_to_write(self):
+        with pytest.raises(ValueError) as refused:
+            vendor_for("openrouter").validate_model("openrouter/auto", source="t")
+        assert "picks the model for each request" in str(refused.value)
+        assert "write the full name of one model" in str(refused.value)
+
+    @pytest.mark.parametrize(
+        "model",
+        [
+            "ft:gpt-4o-2024-08-06:acme::abc123",
+            "ft:gpt-4o-mini-2024-07-18:acme:reports:abc123",
+        ],
+    )
+    def test_a_fine_tuned_openai_model_is_accepted(self, model):
+        """The name stands for one model with fixed weights."""
+        assert vendor_for("openai").validate_model(model, source="t") == model
+
+    @pytest.mark.parametrize(
+        "route", ["openrouter/openrouter/auto", "openrouter/nvidia/switchyard"]
+    )
+    def test_a_stored_route_of_a_refused_name_still_has_its_vendor(self, route):
+        """A report and an archived run hold the route that ran. A reader of
+        them asks for the vendor and never for the check of a new selection."""
+        assert vendor_for_route(route).name == "openrouter"
+
     @pytest.mark.parametrize("name", VENDOR_NAMES)
     @pytest.mark.parametrize(
         "model",
@@ -1001,6 +1026,31 @@ class TestPinnedFormRule:
             # A stored configuration of an OpenRouter account.
             "openai/gpt-5@preset/my-preset",
             "TunedModels/my-tuned-abc123",
+            # The routers of OpenRouter, each of which its list of models marks
+            # as a router, and one that the litellm map lists.
+            "openrouter/auto",
+            "openrouter/auto-code",
+            "openrouter/auto-beta",
+            "openrouter/free",
+            "openrouter/fusion",
+            "openrouter/pareto-code",
+            "openrouter/bodybuilder",
+            "nvidia/switchyard",
+            "typesafe/jev-router",
+            "switchpoint/router",
+            # The routers over the models of one author.
+            "openai/auto",
+            "anthropic/auto",
+            # The same names with the vendor prefix of the route, in another
+            # case and with a variant.
+            "openrouter/openrouter/auto",
+            "openrouter/nvidia/switchyard",
+            "OpenRouter/Auto",
+            "openrouter/auto:online",
+            "openrouter/openrouter/free:nitro",
+            "typesafe/jev-router:free",
+            "openrouter/openai/auto",
+            "Google/AUTO:online",
         ],
     )
     def test_an_identifier_naming_a_resource_is_refused_on_every_vendor(
@@ -1013,13 +1063,15 @@ class TestPinnedFormRule:
         other weights, so a blessed fingerprint would go on certifying it, and
         it carries the account that owns it into a fingerprint and a report.
         A rule that lived in the Claude shape would leave a Nova ARN accepted.
+        A router of OpenRouter has the first property: it picks the model for
+        each request.
 
         **The Google forms are here because a rule can be one cloud's syntax.**
         A pattern of ``arn:`` alone would pass a Vertex endpoint and a
         Developer API tuned model. Parametrizing over every vendor is what
         keeps the next spelling from being a `bedrock`-only thought.
         """
-        with pytest.raises(ValueError, match="rather than a model build"):
+        with pytest.raises(ValueError, match="is not a model build"):
             vendor_for(name).validate_model(model, source="t")
 
     @pytest.mark.parametrize("name", VENDOR_NAMES)
@@ -1033,6 +1085,13 @@ class TestPinnedFormRule:
             # Ordinary identifiers that merely contain a listed word.
             "gemini-2.5-pro",
             "claude-opus-5",
+            # The vendor prefix of a route, the author of two routers and a
+            # model whose name starts as a router's name.
+            "openrouter/openai/gpt-5",
+            "nvidia/nemotron-3-super-120b-a12b:free",
+            "typesafe/jev-1.13",
+            "nvidia/switchyard-9b",
+            "acme/auto-1",
         ],
     )
     def test_an_identifier_that_is_not_a_resource_still_passes_the_check(
@@ -1042,7 +1101,7 @@ class TestPinnedFormRule:
         try:
             vendor_for(name).validate_model(model, source="t")
         except ValueError as exc:
-            assert "rather than a model build" not in str(exc), (
+            assert "is not a model build" not in str(exc), (
                 f"{model!r} was refused as a resource on {name}"
             )
 

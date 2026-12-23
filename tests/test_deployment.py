@@ -970,7 +970,7 @@ def test_a_ceiling_of_8192_warns_on_both_tiers_with_its_numbers():
 
 
 def test_an_unknown_ceiling_is_no_low_ceiling():
-    deployment = Deployment.from_env(env=_tiers_env("openrouter", "openrouter/auto"))
+    deployment = Deployment.from_env(env=_tiers_env("openrouter", "acme/unmapped-1"))
 
     assert low_ceilings(deployment.sampling, deployment.tiers, "openrouter") == ()
 
@@ -1004,9 +1004,9 @@ def test_an_override_below_its_target_names_the_override():
 
 
 def test_an_unknown_ceiling_gives_the_tier_target():
-    """``openrouter/auto`` has no output ceiling in the model map."""
-    env = _tiers_env("openrouter", "openrouter/auto")
-    assert output_ceiling(vendor_for("openrouter"), "openrouter/auto") is None
+    """The model map does not hold the model, so its ceiling is unknown."""
+    env = _tiers_env("openrouter", "acme/unmapped-1")
+    assert output_ceiling(vendor_for("openrouter"), "acme/unmapped-1") is None
 
     sampling = Deployment.from_env(env=env).sampling
 

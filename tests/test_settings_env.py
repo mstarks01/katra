@@ -441,6 +441,27 @@ class TestTheFirstRunApp:
         assert socket.gethostname() in caplog.text
         assert "KATRA_RENAMED" in caplog.text
 
+    def test_a_saved_router_name_empties_the_cell_and_says_what_to_write(
+        self, tmp_path
+    ):
+        """An install that saved the name before the rule refused it starts, and
+        the administrator can open the Settings page to change the name."""
+        rows = hand_written(
+            KATRA_MODEL_BASE_VENDOR="openrouter",
+            KATRA_MODEL_BASE_MODEL="openrouter/auto",
+            KATRA_MODEL_CHARGES_OPENROUTER="direct",
+        )
+        client = settings_client(tmp_path, rows=rows)
+
+        page = client.get("/")
+
+        assert page.status_code == 503
+        assert "tiers.base.model: is not a model build" in page.text
+        assert "write the full name of one model" in page.text
+        assert client.get("/settings").status_code == 200
+        [row] = [row for row in page_rows(client) if row["key"] == "tiers.base.model"]
+        assert row["value"] == "openrouter/auto"
+
     def test_a_refused_value_empties_the_cell_without_the_value(self, tmp_path):
         client = settings_client(
             tmp_path, rows=hand_written(KATRA_MODEL_BASE_MODEL="SECRET\\x")
