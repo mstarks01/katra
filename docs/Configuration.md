@@ -1369,12 +1369,20 @@ check.
 
 Cloud Run changes three things that Katra needs:
 
-- **The network.** The front end of Cloud Run ends TLS and sends plain HTTP to
-  one container, the ingress container. A passkey needs an `https` Public
-  Origin, and the start refuses an `https` origin on a bind that is not
-  loopback unless the app serves TLS itself (ADR 0141). So a second container
-  in the same service, a proxy, takes the requests and forwards them to Katra
-  on `127.0.0.1`. The containers of one instance share `localhost`.
+- **The network.** The front end of Cloud Run terminates TLS and sends plain
+  HTTP to one container, the ingress container, which listens on `0.0.0.0`.
+  A passkey needs an `https` Public Origin. The start refuses an `https`
+  origin on a bind that is not loopback, unless the app serves TLS itself or
+  `KATRA_TLS_TERMINATION` is `platform` (ADRs 0141, 0177). So use one of two
+  setups:
+  - **Two containers.** A second container in the same service, a proxy,
+    takes the requests and forwards them to Katra on `127.0.0.1`. The
+    containers of one instance share `localhost`. The steps below give this
+    setup.
+  - **One container.** Katra is the ingress container, on `0.0.0.0` with
+    `KATRA_TLS_TERMINATION=platform`.
+    [The one-container setup](#the-one-container-setup) gives the changes to
+    the steps.
 - **The files.** Cloud Run keeps each file that a container writes in the
   memory of the instance, and the file is gone when the instance stops. So a
   SQLite job store, a `filesystem` object root and a generated `secret.key`
@@ -1678,6 +1686,62 @@ Add the origin, for example `KATRA_PUBLIC_ORIGIN: https://<host>`, to
    Google does not document that address or the `X-Forwarded-For` header of
    its front end. When each request shows the same address, the rate limit
    counts all clients as one client.
+
+#### The one-container setup
+
+In this setup, Katra is the one container of the service, so it is the
+ingress container. Cloud Run sends plain HTTP to it on `0.0.0.0`, and
+`KATRA_TLS_TERMINATION=platform` lets the app start with the `https` origin
+([Network settings](#network-settings), ADR 0177). Do the steps above with
+these changes:
+
+- In step 1, build only the image of Katra. Do not build the proxy image.
+- In step 6, put these lines in `katra-env.yaml` in place of the lines
+  `KATRA_BIND`, `KATRA_PORT` and `KATRA_TRUSTED_PROXIES`:
+
+  ```yaml
+  KATRA_BIND: 0.0.0.0
+  KATRA_PORT: "8080"
+  KATRA_TLS_TERMINATION: platform
+  ```
+
+- In step 6, deploy one container. Cloud Run sends each request to the port
+  of `--port`, and `KATRA_PORT` must have the same value. Katra does not read
+  the `PORT` variable that Cloud Run sets:
+
+  ```sh
+  gcloud run deploy katra --region=<region> \
+    --execution-environment=gen2 --no-cpu-throttling \
+    --min-instances=1 --max-instances=1 \
+    --network=<network> --subnet=<subnet> --vpc-egress=private-ranges-only \
+    --service-account=katra-run@<project>.iam.gserviceaccount.com \
+    --allow-unauthenticated --timeout=3600 \
+    --image=<region>-docker.pkg.dev/<project>/<repository>/katra:<tag> \
+    --port=8080 --memory=2Gi --env-vars-file=katra-env.yaml \
+    --set-secrets=/secrets/key/secret.key=katra-secret-key:latest,/secrets/db/katra-db-password=katra-db-password:latest,/secrets/ca/server-ca.pem=katra-db-ca:latest
+  ```
+
+- In step 7, an answer at check 1 shows that Cloud Run reaches Katra. Do not
+  do check 4, because there is no proxy and no access log of a proxy.
+
+The start logs a warning that names `KATRA_TLS_TERMINATION`, the bind and the
+port. On Cloud Run, the platform is the only path to the port. On any other
+host, this setting exposes plain HTTP on the network.
+
+Nobody has run Katra on Cloud Run, so two points are not measured. Check each
+one before wider use:
+
+- **The hop into the container.** Google documents that its front end sends
+  the request to Cloud Run on an encrypted channel. It does not document how
+  the last hop into the instance is protected. ADR 0177 records that hop as
+  an exception to ASVS 12.3.3.
+- **The client address of the rate limit.** Without `KATRA_TRUSTED_PROXIES`,
+  the app counts each TCP peer as one client. Google does not document the
+  peer address or the `X-Forwarded-For` header that the container receives.
+  When each request comes from the same peer address, the rate limit counts
+  all clients as one client. Find out which peer address the container sees,
+  and set `KATRA_TRUSTED_PROXIES` only to an address or a network that you
+  saw.
 
 ### File permissions
 
