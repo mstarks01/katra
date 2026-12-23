@@ -162,9 +162,10 @@ NOT_GUIDES: dict[str, str] = {
 #: property of the repository's own text, configuration or syntax trees.
 LINT_MARKER = "pytest.mark.lint"
 
-#: The marker of a lint test that judges each file on its own, so it holds on a
-#: part of the tree. Such a test compares its finds only with the rows whose file
-#: is :func:`in_scope`.
+#: The marker of a lint test that gives each file its own verdict, so it can run
+#: over a part of the tree. Such a test compares its finds only with the rows whose
+#: file is :func:`in_scope`. A verdict can also read a definition in another file.
+#: Where only that file changes, the full run in CI finds the failure.
 PER_FILE_MARKER = "pytest.mark.per_file"
 
 #: The Git revision that narrows :func:`source_files` to the files that changed
@@ -533,8 +534,9 @@ def matching(pattern: str) -> list[Path]:
 
 @cache
 def _held_places(root: Path) -> frozenset[Path]:
-    """Each file the repository at ``root`` holds, and each folder above one,
-    read once per session."""
+    """Each file the repository holds, and each folder above one, read once per
+    session. ``root`` is the :data:`REPO_ROOT` of the call, so a test that
+    replaces it gets an answer of its own."""
     return frozenset(
         place for path in held_files(*WHOLE_TREE) for place in (path, *path.parents)
     )

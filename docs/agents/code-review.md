@@ -127,8 +127,8 @@ runs. The last lines of its output name each lint that did not run in full, so
 a clean run says nothing of those. CI runs the full lint set. Do not run
 `pytest -m lint` before a push.
 
-Mark a new lint test `per_file` when it judges each file on its own, so that the
-command runs it on the changed files. `source_files` then gives the test only
+Mark a new lint test `per_file` when it gives each file its own verdict, so that
+the command runs it on the changed files. `source_files` then gives the test only
 those files. A test that compares its finds with declared rows keeps the rows
 whose file is `in_scope`.
 

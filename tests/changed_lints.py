@@ -1,5 +1,5 @@
-"""The lints to run before a push: the part of ``-m lint`` that a change can fail
-at a low cost. CI runs the full set.
+"""The lints to run before a push: the low-cost part of ``-m lint`` that a change
+can fail. CI runs the full set.
 
 Run ``python -m tests.changed_lints`` from the repository root. It compares the
 working tree with ``origin/main``, or with the revision given as its argument.
@@ -12,7 +12,7 @@ It runs:
   :mod:`tests.source_tree`, over the whole tree. The rest cost the most time and
   memory, because they keep the syntax tree of each Python file.
 
-The last lines name each module with tests that did not run.
+The last lines name each module that did not run in full.
 """
 
 from __future__ import annotations
@@ -138,6 +138,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     parser.add_argument("since", nargs="?", default="origin/main")
     since = parser.parse_args(argv).since
+    # A value from the shell would narrow the run over the whole tree.
+    os.environ.pop(CHANGED_SINCE_VAR, None)
 
     changed, names = changed_files(since), changed_names(since)
     others = [
@@ -161,10 +163,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     failed |= pytest.main([*PYTEST, *whole, *deselected]) != 0
 
     print(f"\n{'FAILED' if failed else 'No failure'} in the lints that ran.")
-    if left_out:
+    in_part = [lint for lint in others if lint in left_out or _per_file_tests(lint)]
+    if in_part:
         print("Not run here in full. CI runs each test of these lints:")
-    for lint in left_out:
-        ran = "per_file tests only" if _per_file_tests(lint) else "no test"
+    for lint in in_part:
+        ran = "its per_file tests, over the changed files only"
+        if not _per_file_tests(lint):
+            ran = "no test"
+        elif lint not in left_out:
+            ran += ", and each other test in full"
         print(f"  {lint.name}: {ran}")
     return int(failed)
 

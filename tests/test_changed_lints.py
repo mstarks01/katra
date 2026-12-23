@@ -58,7 +58,8 @@ def test_a_changed_name_is_one_whose_definition_differs(monkeypatch):
 
 def test_each_per_file_test_holds_on_a_part_of_the_tree():
     """A ``per_file`` test that needs a file outside the change, such as the one
-    reader of a rule, would fail for each change that leaves the file out."""
+    reader of a rule, would fail for each change that leaves the file out. On a
+    clean checkout the change is empty, which leaves out each file."""
     per_file = subprocess.run(
         [sys.executable, "-m", "pytest", *PYTEST, "-m", "per_file"]
         + [str(lint) for lint in changed_lints.lint_modules()],
@@ -77,8 +78,10 @@ def test_each_per_file_test_holds_on_a_part_of_the_tree():
 def test_the_command_names_each_lint_that_it_leaves_out(
     narrowed, whole, failed, monkeypatch, capsys
 ):
-    """No line says that a lint passed where only a part of it ran, and a failure
-    of each of the two runs fails the command."""
+    """The output names each lint with a test that did not run over the whole
+    tree, and a failure of each of the two runs fails the command. A value of the
+    variable in the shell narrows nothing."""
+    monkeypatch.setenv(CHANGED_SINCE_VAR, "HEAD")
     monkeypatch.setattr(changed_lints, "changed_files", lambda since: frozenset())
     monkeypatch.setattr(changed_lints, "changed_names", lambda since: frozenset())
     monkeypatch.setattr(
@@ -91,17 +94,22 @@ def test_the_command_names_each_lint_that_it_leaves_out(
 
     assert changed_lints.main([]) == failed
     said = capsys.readouterr().out
-    left_out = {
-        lint.name for lint in changed_lints.lint_modules() if str(lint) not in ran
+    deselected = " ".join(arg for arg in ran if arg.startswith("--deselect"))
+    in_part = {
+        lint.name
+        for lint in changed_lints.lint_modules()
+        if str(lint) not in ran or f"/{lint.name}::" in deselected
     }
-    assert "test_dead_code_lints.py" in left_out
-    assert left_out == {
+    assert {"test_dead_code_lints.py", "test_license_lints.py"} <= in_part
+    assert in_part == {
         line.split(":")[0].strip()
         for line in said.splitlines()
         if line.startswith("  test_")
     }
     assert "  test_dead_code_lints.py: no test" in said
-    assert "  test_one_reader_lints.py: per_file tests only" in said
+    changed_only = "its per_file tests, over the changed files only"
+    assert f"  test_one_reader_lints.py: {changed_only}\n" in said
+    assert f"  test_license_lints.py: {changed_only}, and each other test" in said
     assert ("No failure in the lints that ran." in said) is not failed
 
 
