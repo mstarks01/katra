@@ -545,10 +545,10 @@ def _table(name: str) -> list[list[str]]:
 
 
 def _place(name: str) -> str:
-    """``name`` as a path with no ``src/`` and no ``.py``, so that a file and its
-    dotted name are one place."""
+    """``name`` in dotted form with no ``src/`` and no ``.py``, so that a file and
+    its dotted name are one place."""
     file = name.partition("::")[0].removeprefix("src/").removesuffix(".py")
-    return file.replace(".", "/").rstrip("/")
+    return file.replace("/", ".").rstrip(".")
 
 
 def _places(cell: str) -> list[str]:
@@ -558,7 +558,7 @@ def _places(cell: str) -> list[str]:
 
 def _holds(entry: str, place: str) -> bool:
     """Whether ``place`` is ``entry`` or is under it."""
-    return f"{place}/".startswith(f"{entry}/")
+    return f"{place}.".startswith(f"{entry}.")
 
 
 def _area_of(seam: str, areas: dict[str, str]) -> str | None:
