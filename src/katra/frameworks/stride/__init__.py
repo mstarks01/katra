@@ -109,11 +109,20 @@ NOTES: dict[str, tuple[str, ...]] = {
         # is its distribution-versus-longevity paragraph.
         "spoofing-origin-stated-unverified",
         "spoofing-standing-credential",
+        # A path through an element in no trust boundary is this note's
+        # "network position presented as authentication": the element gives
+        # reach, and the question is who the far side takes the caller to be.
+        "spoofing-path-through-unplaced-element",
     ),
     "callback-and-webhook-trust": ("spoofing-unverified-external-caller",),
     "transport-protection": (
         "tampering-unprotected-transit-crossing",
         "information-disclosure-unprotected-sensitive-transit",
+        # An element in no trust boundary between two zones is on the path,
+        # which is this note's "who occupies the path", and its "read versus
+        # alter" splits the two lanes.
+        "tampering-path-through-unplaced-element",
+        "information-disclosure-path-through-unplaced-element",
     ),
     "write-path-integrity": (
         "tampering-unverified-write-to-store",
@@ -130,6 +139,9 @@ NOTES: dict[str, tuple[str, ...]] = {
         # A record naming the conduit rather than the actor is this note's
         # first point.
         "repudiation-record-names-intermediary",
+        # So is a path through an element in no trust boundary: the element
+        # is the conduit, and the record may name only it.
+        "repudiation-path-through-unplaced-element",
     ),
     "protection-at-rest": ("information-disclosure-store-at-rest-unverified",),
     "cost-of-an-unauthenticated-request": (
@@ -139,13 +151,9 @@ NOTES: dict[str, tuple[str, ...]] = {
     "privilege-transitions": ("elevation-of-privilege-privilege-zone-crossing",),
     # The store-readers rule asks what a compromised reader of a store exposes,
     # which is this note's pivot from the component to "the store it can read".
-    # The through-path rule asks what a caller reaches through an element between
-    # two zones, which is this note's "reach beyond the drawn flows": what a
-    # network position permits.
     "compromise-inheritance": (
         "elevation-of-privilege-inbound-from-exposed-process",
         "information-disclosure-store-readers",
-        "elevation-of-privilege-path-through-unplaced-element",
     ),
 }
 

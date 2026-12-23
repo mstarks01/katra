@@ -2,7 +2,7 @@
 
 ## When this applies
 
-An unverified caller acts on an element holding a graded asset, or a flow's stated credential is one a population shares, and what the record would say about the actor is unstated.
+An unverified caller acts on an element holding a graded asset, or a flow's stated credential is one a population shares, and what the record would say about the actor is unstated. Or an element in no trust boundary has a flow in from one zone and a flow out to another, and the question is whether the record names the caller or only that element.
 
 ## What to look for
 

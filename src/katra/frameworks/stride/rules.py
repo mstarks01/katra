@@ -47,6 +47,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator, Mapping
 from itertools import islice
 from types import MappingProxyType
+from typing import NamedTuple
 
 from katra.analysis import (
     comparable_asset_tags,
@@ -71,6 +72,7 @@ from katra.assertions import (
 )
 from katra.candidates import Fact, Match, Rule, clip_fact, with_rule_tables
 from katra.frameworks import NoRule, PredicateReader
+from katra.frameworks.stride.record import StrideCategory
 from katra.model_size import MAX_ELEMENTS
 from katra.system_model import BoundaryKind, DataFlow, SystemModel, control_text
 
@@ -104,7 +106,7 @@ ENTERED_ZONE_KINDS: frozenset[BoundaryKind] = frozenset({"privilege", "tenant"})
 # escape, and reading only the destination makes it invisible.
 LEFT_ZONE_KINDS: frozenset[BoundaryKind] = frozenset({"tenant"})
 
-#: The most leads that the through-path rule gives for one model. A model
+#: The most leads that each through-path rule gives for one model. A model
 #: holds at most :data:`~katra.model_size.MAX_ELEMENTS` items, so a rule that
 #: reads each element or each flow once gives no more. The pairs of zones
 #: that one element joins can give about nine times more, which only a
@@ -691,6 +693,92 @@ def _inbound_from_exposed_process(
         )
 
 
+# --- Through paths ----------------------------------------------------------
+
+
+class _PathLane(NamedTuple):
+    """One lane's row of :data:`_PATH_LANES`: the end of its question, its
+    effect sentence and the predicates that inform its finding."""
+
+    ask: str
+    effect: str
+    predicates: frozenset[PredicateName]
+
+
+#: The lanes that get a lead for each through path. Each threat of these
+#: lanes can land on a path through an element in no trust boundary: a
+#: caller that the far side takes for another, data that the element on the
+#: path changes or reads, and a record that names only the element. The
+#: elevation-of-privilege lane is not one of them, because a path gives a
+#: caller reach, and reach alone is not a higher privilege (#2638). The
+#: package gate holds each lane to the lanes of STRIDE, and
+#: :func:`~katra.candidates.with_rule_tables` holds each rule to its rows.
+_PATH_LANES: Mapping[StrideCategory, _PathLane] = MappingProxyType(
+    {
+        "spoofing": _PathLane(
+            ask=(
+                "as whom does the receiver in `to_zone` treat a caller in"
+                " `from_zone`, and what checks who is calling?"
+            ),
+            effect=(
+                "Informs whether the analysis reports that a caller through this"
+                " element can pose as another party."
+            ),
+            predicates=frozenset(
+                {
+                    "network-membership",
+                    "reachability-named-callers",
+                    "provenance-sender",
+                }
+            ),
+        ),
+        "tampering": _PathLane(
+            ask=(
+                "what can this element, or a caller in `from_zone`, change on"
+                " the way, and what in `to_zone` acts on the changed data?"
+            ),
+            effect=(
+                "Informs whether the analysis reports that a party on the path"
+                " through this element can change what it carries."
+            ),
+            predicates=frozenset({"network-membership", "provenance-integrity"}),
+        ),
+        "repudiation": _PathLane(
+            ask=(
+                "does the record in `to_zone` name the caller in `from_zone`, or"
+                " only this element?"
+            ),
+            effect=(
+                "Informs whether the analysis reports records that name only this"
+                " element and not the caller behind it."
+            ),
+            predicates=frozenset({"network-membership", "record-attribution"}),
+        ),
+        "information-disclosure": _PathLane(
+            ask=(
+                "what in `to_zone` can a caller in `from_zone` read, and what can"
+                " this element read on the way?"
+            ),
+            effect=(
+                "Informs whether the analysis reports what a caller, or this"
+                " element, can read on the path through it."
+            ),
+            predicates=frozenset({"network-membership", "reachability-named-callers"}),
+        ),
+    }
+)
+
+_PATH_QUESTION = (
+    "This element is in no trust boundary. A flow comes in to it from"
+    " `from_zone`, and a flow goes out of it to `to_zone`. If it passes"
+    " requests from one zone to the other, "
+)
+
+
+def _path_rule_id(lane: str) -> str:
+    return f"{lane}-path-through-unplaced-element"
+
+
 def _path_through_unplaced_element(
     model: SystemModel, catalog: AssertionCatalog
 ) -> Iterator[Match]:
@@ -703,7 +791,8 @@ def _path_through_unplaced_element(
     confers eligibility for analysis and no transition (ADR 0039 rule 4).
 
     The pairs of zones grow as the square of the zones that one element
-    joins, so the rule gives at most :data:`MAX_PATH_LEADS` leads.
+    joins, so each rule of :data:`_PATH_LANES` gives at most
+    :data:`MAX_PATH_LEADS` leads.
     """
     for path in islice(through_paths(model), MAX_PATH_LEADS):
         into = crossing_facts(path.in_crossing, path.in_flow)
@@ -930,16 +1019,14 @@ _RULES: tuple[Rule, ...] = (
         ),
         find=_inbound_from_exposed_process,
     ),
-    Rule(
-        rule_id="elevation-of-privilege-path-through-unplaced-element",
-        lane="elevation-of-privilege",
-        question=(
-            "This element is in no trust boundary. A flow comes in to it from"
-            " `from_zone`, and a flow goes out of it to `to_zone`. If it passes"
-            " requests from one zone to the other, what in `to_zone` can a"
-            " caller in `from_zone` then reach, and what stops it?"
-        ),
-        find=_path_through_unplaced_element,
+    *(
+        Rule(
+            rule_id=_path_rule_id(lane),
+            lane=lane,
+            question=_PATH_QUESTION + row.ask,
+            find=_path_through_unplaced_element,
+        )
+        for lane, row in _PATH_LANES.items()
     ),
 )
 
@@ -1026,10 +1113,7 @@ EFFECTS: Mapping[str, str] = MappingProxyType(
             "Informs whether the analysis reports the authority an attacker "
             "gets from this process."
         ),
-        "elevation-of-privilege-path-through-unplaced-element": (
-            "Informs whether the analysis reports what a caller reaches in one "
-            "zone through this element from another."
-        ),
+        **{_path_rule_id(lane): row.effect for lane, row in _PATH_LANES.items()},
     }
 )
 
@@ -1127,13 +1211,7 @@ INFORMED_BY: Mapping[str, frozenset[PredicateName]] = MappingProxyType(
                 "internet-exposure",
             }
         ),
-        "elevation-of-privilege-path-through-unplaced-element": frozenset(
-            {
-                "network-membership",
-                "reachability-named-callers",
-                "authorization-scope-checks-each-request",
-            }
-        ),
+        **{_path_rule_id(lane): row.predicates for lane, row in _PATH_LANES.items()},
     }
 )
 
