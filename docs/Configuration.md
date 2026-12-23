@@ -1702,8 +1702,12 @@ these changes:
   ```yaml
   KATRA_BIND: 0.0.0.0
   KATRA_PORT: "8080"
-  KATRA_TLS_TERMINATION: platform
   ```
+
+  Do not set `KATRA_TLS_TERMINATION` yet. It needs an `https` origin, and the
+  origin comes in step 7, so the first deploy would not start. The first
+  deploy runs the default `http` `localhost` origin. The `Host` check then
+  refuses each request through Cloud Run except `GET /healthz`.
 
 - In step 6, deploy one container. Cloud Run sends each request to the port
   of `--port`, and `KATRA_PORT` must have the same value. Katra does not read
@@ -1721,8 +1725,16 @@ these changes:
     --set-secrets=/secrets/key/secret.key=katra-secret-key:latest,/secrets/db/katra-db-password=katra-db-password:latest,/secrets/ca/server-ca.pem=katra-db-ca:latest
   ```
 
-- In step 7, an answer at check 1 shows that Cloud Run reaches Katra. Do not
-  do check 4, because there is no proxy and no access log of a proxy.
+- In step 7, add these two lines to `katra-env.yaml` together, and run the
+  deploy again:
+
+  ```yaml
+  KATRA_PUBLIC_ORIGIN: https://<host>
+  KATRA_TLS_TERMINATION: platform
+  ```
+
+  An answer at check 1 shows that Cloud Run reaches Katra. Do not do check 4,
+  because there is no proxy and no access log of a proxy.
 
 The start logs a warning that names `KATRA_TLS_TERMINATION`, the bind and the
 port. On Cloud Run, the platform is the only path to the port. On any other
@@ -1738,10 +1750,10 @@ one before wider use:
 - **The client address of the rate limit.** Without `KATRA_TRUSTED_PROXIES`,
   the app counts each TCP peer as one client. Google does not document the
   peer address or the `X-Forwarded-For` header that the container receives.
-  When each request comes from the same peer address, the rate limit counts
-  all clients as one client. Find out which peer address the container sees,
-  and set `KATRA_TRUSTED_PROXIES` only to an address or a network that you
-  saw.
+  Katra writes no access log, so it gives no way to see the peer address.
+  Keep `KATRA_TRUSTED_PROXIES` unset. When the requests come through a
+  few addresses of Cloud Run, the rate limit counts all clients as one
+  client, so a login limit of one person can stop the others.
 
 ### File permissions
 
@@ -2102,10 +2114,10 @@ setting. The start refuses an `https` origin on a bind that is not a loopback
 address unless the app serves TLS itself, so the hop from a proxy to the app
 is TLS too. `KATRA_TLS_TERMINATION=platform` is the one exception: see
 **A platform that terminates TLS** below. An `https` origin on a loopback
-bind can run plain `http` behind a proxy on the same host. The start refuses an `http` origin with
-`KATRA_TLS_CERT_FILE` or `KATRA_TLS_KEY_FILE`, because the browser then opens
-`http` and the app serves only TLS. An `http` `localhost` origin on `0.0.0.0` is allowed,
-because a container needs it. The start then logs a warning: publish the port
+bind can run plain `http` behind a proxy on the same host. The start refuses
+an `http` origin with `KATRA_TLS_CERT_FILE` or `KATRA_TLS_KEY_FILE`, because
+the browser then opens `http` and the app serves only TLS. An `http`
+`localhost` origin on `0.0.0.0` is allowed, because a container needs it. The start then logs a warning: publish the port
 on `127.0.0.1` only, or set an `https` origin. The app cannot see on which
 host addresses Docker publishes the port. The start also writes an info line
 that names the bind, the port and the origin.
