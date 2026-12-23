@@ -10,7 +10,7 @@
     "tier": "expected",
     "severity": {
       "likelihood": "medium",
-      "impact": "high"
+      "impact": "medium"
     },
     "notes": "Internet to LAN, through the firewall. The forward accepts calls from any address, and nobody wrote down whether the order API asks callers to sign in.",
     "verb": "impersonate"
@@ -27,7 +27,7 @@
     "tier": "expected",
     "severity": {
       "likelihood": "medium",
-      "impact": "high"
+      "impact": "medium"
     },
     "notes": "Internet to LAN, through the firewall. The forward accepts calls from any address, and nobody wrote down whether the order API asks callers to sign in. So nothing shows that the API checks the customer identity in an order.",
     "verb": "impersonate"
@@ -134,7 +134,7 @@
     "claim": "An attacker on the internet calls the order API through the port 8443 forward and gets customers' names, postal addresses and phone numbers back from the app server in the LAN.",
     "tier": "must-find",
     "severity": {
-      "likelihood": "medium",
+      "likelihood": "low",
       "impact": "high"
     },
     "notes": "Internet to LAN, through the firewall. The forward accepts any address and every call, and the order API holds the customer details.",
@@ -207,7 +207,7 @@
     "tier": "expected",
     "severity": {
       "likelihood": "medium",
-      "impact": "medium"
+      "impact": "high"
     },
     "notes": "Stated outright: the firewall is the only path between the three networks. The source does not say that the servers stop, or that traffic between the DMZ and the LAN fails.",
     "verb": "flood"
@@ -223,7 +223,7 @@
     "tier": "expected",
     "severity": {
       "likelihood": "medium",
-      "impact": "medium"
+      "impact": "high"
     },
     "notes": "Internet to LAN, through the firewall. The forward accepts calls from any address, and the web server and the phone app both use the one order API on the app server.",
     "verb": "exhaust-resources"
@@ -239,7 +239,7 @@
     "tier": "expected",
     "severity": {
       "likelihood": "medium",
-      "impact": "high"
+      "impact": "medium"
     },
     "notes": "Internet to LAN, through the firewall. Stated outright: the rule for port 8443 lets through every call that the order API takes, not only the calls that the phone app needs. Nobody wrote down whether the order API asks callers to sign in, so nothing shows that it checks permissions for each function.",
     "verb": "escalate"

@@ -263,7 +263,7 @@ on either of them. That is the finding this sitting exists for.
 **1.** An attacker on the internet calls the order API through the firewall's port 8443 forward and passes as the phone app or the web server.
 
 - `flow:process:router>process:firewall>forward-traffic`, `flow:process:firewall>process:app-server>order-api-calls`, `process:app-server`
-- severity: medium/high · verb: `impersonate`
+- severity: medium/medium · verb: `impersonate`
 - Internet to LAN, through the firewall. The forward accepts calls from any address, and nobody wrote down whether the order API asks callers to sign in.
 
 > mark:
@@ -271,7 +271,7 @@ on either of them. That is the finding this sitting exists for.
 **2.** An attacker on the internet calls the order API through the port 8443 forward and places orders in another customer's name, if the API accepts a customer identity that it does not verify.
 
 - `flow:process:router>process:firewall>forward-traffic`, `flow:process:firewall>process:app-server>order-api-calls`, `process:app-server`, `store:order-database`
-- severity: medium/high · verb: `impersonate`
+- severity: medium/medium · verb: `impersonate`
 - Internet to LAN, through the firewall. The forward accepts calls from any address, and nobody wrote down whether the order API asks callers to sign in. So nothing shows that the API checks the customer identity in an order.
 
 > mark:
@@ -336,7 +336,7 @@ on either of them. That is the finding this sitting exists for.
 **9.** An attacker on the internet calls the order API through the port 8443 forward and gets customers' names, postal addresses and phone numbers back from the app server in the LAN.
 
 - `flow:process:router>process:firewall>forward-traffic`, `flow:process:firewall>process:app-server>order-api-calls`, `process:app-server`
-- severity: medium/high · verb: `elicit`
+- severity: low/high · verb: `elicit`
 - Internet to LAN, through the firewall. The forward accepts any address and every call, and the order API holds the customer details.
 
 > mark:
@@ -379,7 +379,7 @@ on either of them. That is the finding this sitting exists for.
 **14.** An attacker on the internet floods the firewall's eth0 interface, and internet customers can no longer reach the shop or the order API, because every path from the internet runs through the one firewall.
 
 - `flow:process:router>process:firewall>forward-traffic`, `process:firewall`
-- severity: medium/medium · verb: `flood`
+- severity: medium/high · verb: `flood`
 - Stated outright: the firewall is the only path between the three networks. The source does not say that the servers stop, or that traffic between the DMZ and the LAN fails.
 
 > mark:
@@ -387,7 +387,7 @@ on either of them. That is the finding this sitting exists for.
 **15.** Internet requests through the port 8443 forward could exhaust the app server's processing capacity, preventing the order API from accepting orders from either the web server or the phone app.
 
 - `flow:process:router>process:firewall>forward-traffic`, `flow:process:firewall>process:app-server>order-api-calls`, `process:app-server`
-- severity: medium/medium · verb: `exhaust-resources`
+- severity: medium/high · verb: `exhaust-resources`
 - Internet to LAN, through the firewall. The forward accepts calls from any address, and the web server and the phone app both use the one order API on the app server.
 
 > mark:
@@ -398,7 +398,7 @@ on either of them. That is the finding this sitting exists for.
 **16.** An attacker on the internet calls order API functions through the port 8443 forward that only the web server may use, if the order API does not check permissions for each function.
 
 - `flow:process:router>process:firewall>forward-traffic`, `flow:process:firewall>process:app-server>order-api-calls`, `process:app-server`
-- severity: medium/high · verb: `escalate`
+- severity: medium/medium · verb: `escalate`
 - Internet to LAN, through the firewall. Stated outright: the rule for port 8443 lets through every call that the order API takes, not only the calls that the phone app needs. Nobody wrote down whether the order API asks callers to sign in, so nothing shows that it checks permissions for each function.
 
 > mark:
@@ -451,7 +451,7 @@ your missing list, your notes and a digest of each file you read:
       "diagram.mmd": "16a3661f5b175f72d5f15d345a0c93b652f915d4edf3eaa1a038fddbb283de7e",
       "model.json": "77bc52ff916b8abf87f315b1e69b658a5a847d93199ff73fc4eb90275b0f7efe",
       "claims/asvs.json": "82c8f770a0b81e865e256c00237dd232a7750922f86037971081527a24b75702",
-      "claims/stride.json": "66b9486b3373b492ec1aca3dd22957b143843fde860e403f5e99009033928a60"
+      "claims/stride.json": "64fa4a6fc9794d0a552071972dd62fc5c9d3c10975775e948eeda39cb1a4e5a0"
       }
     }
   }
