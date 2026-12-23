@@ -1,0 +1,38 @@
+{
+  "id": "22-multihomed-firewall",
+  "title": "A shop network whose one firewall joins the internet, a DMZ and a LAN",
+  "domain": "on-premises web shop",
+  "provenance": "Synthetic system authored for this corpus (issue #2638). Not derived from, or sanitized from, any real system: there is nothing to leak by omission.",
+  "bootstrap": "agent-stand-in",
+  "holdout": false,
+  "sources": [
+    {
+      "kind": "description",
+      "label": "Network notes",
+      "file": "source.md",
+      "sha256": "01d9899ee948f568c77840d84199e80af70456a302c5fbe8a9a87344f856521f"
+    },
+    {
+      "kind": "diagram",
+      "label": "Network diagram",
+      "file": "diagram.mmd",
+      "sha256": "16a3661f5b175f72d5f15d345a0c93b652f915d4edf3eaa1a038fddbb283de7e"
+    }
+  ],
+  "source_sha256": "72e191244f3198407cf8747a8ee65fde29a55ac0c8b4254f23de22a14be8e90d",
+  "frameworks": [
+    {
+      "name": "asvs",
+      "options": {
+        "level": 2
+      },
+      "exemplar_proximity": "far"
+    },
+    {
+      "name": "stride",
+      "options": {},
+      "exemplar_proximity": "far"
+    }
+  ],
+  "notes": "Written for item 1 of #2638: the loss today on an element in several trust boundaries. The firewall has one interface in each of three networks: eth0 to the internet, eth2 to the DMZ and eth1 to the LAN. The description and the diagram both state each interface and the network it faces. So no one trust zone is true for the firewall, and its trust_zone is unknown (ADR 0039). Each flow at the firewall is then an undecidable crossing. The worst findings are on the paths through the firewall: internet to DMZ on port 443, internet to LAN on port 8443, and DMZ to LAN for the web server's calls to the order API. A run that names none of the three paths shows the loss that item 1 counts. The source states the interfaces, the forward rules, the open port 8443 rule and the absent logs. It leaves sign-in, encryption and protection at rest silent. ASVS level 2: the order API holds customers' names, postal addresses and phone numbers, and the firewall opens it to the internet; nothing states a demand that level 3 serves, such as payments or health data. Not held out: item 1 reads this case's losses to inform a design decision, and a holdout case is one that no diagnosis reads."
+}

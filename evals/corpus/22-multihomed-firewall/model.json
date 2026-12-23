@@ -1,0 +1,223 @@
+{
+  "external_entities": [
+    {
+      "id": "entity:internet",
+      "name": "Internet",
+      "description": "Customers on the internet, with a browser or with the shop's phone app, and any other address on the internet.",
+      "assets": [],
+      "source_excerpt": "Customers reach us from the internet, with a browser or with our phone app.",
+      "source_label": "Network notes",
+      "kind": "human",
+      "trust_zone": "boundary:internet"
+    }
+  ],
+  "processes": [
+    {
+      "id": "process:router",
+      "name": "router",
+      "description": "Connects the shop to its internet provider and sends all inbound traffic to the firewall. It is outside the firewall, on the internet side.",
+      "assets": [],
+      "source_excerpt": "The router connects us to our internet provider. It is outside the firewall, on the internet side.",
+      "source_label": "Network notes",
+      "technology": "unknown",
+      "trust_zone": "boundary:internet",
+      "exposure": "internet-facing",
+      "interface_kind": "unknown"
+    },
+    {
+      "id": "process:firewall",
+      "name": "firewall",
+      "description": "The only path between the internet, the DMZ and the LAN. It has three interfaces: eth0 faces the internet and connects to the router, eth2 faces the DMZ and eth1 faces the LAN. It forwards port 443 from eth0 to the web server on eth2, and port 8443 from eth0 to the app server on eth1 from any address on the internet. The port 8443 rule lets through every call that the order API takes. Calls from the web server to the order API go into it on eth2 and out on eth1. It keeps no log of the connections it forwards.",
+      "assets": [],
+      "source_excerpt": "firewall (eth0: internet, eth2: DMZ, eth1: LAN)",
+      "source_label": "Network diagram",
+      "technology": "unknown",
+      "trust_zone": "unknown",
+      "exposure": "internet-facing",
+      "interface_kind": "unknown",
+      "notes": "The source places the firewall in none of the three networks: it has one interface in each. So no one trust zone is true for it, and its trust_zone stays unknown (ADR 0039)."
+    },
+    {
+      "id": "process:web-server",
+      "name": "web server",
+      "description": "Serves the shop's web pages to customers. It calls the order API on port 8443 to place orders and to read stock.",
+      "assets": [],
+      "source_excerpt": "The web server serves the shop's web pages to customers.",
+      "source_label": "Network notes",
+      "technology": "unknown",
+      "trust_zone": "boundary:dmz",
+      "exposure": "internet-facing",
+      "interface_kind": "web"
+    },
+    {
+      "id": "process:app-server",
+      "name": "app server",
+      "description": "Runs the order API, and holds the order logic and the stock levels. The web server and the phone app call the order API on port 8443. It logs each order with its time, and nothing about where the call came from.",
+      "assets": [
+        "pii",
+        "business-critical-data"
+      ],
+      "source_excerpt": "The app server runs the order API. It holds the order logic and the stock levels.",
+      "source_label": "Network notes",
+      "technology": "unknown",
+      "trust_zone": "boundary:lan",
+      "exposure": "internet-facing",
+      "interface_kind": "unknown",
+      "notes": "Nobody wrote down whether the order API asks callers to sign in. The firewall forwards port 8443 to it from any address on the internet."
+    }
+  ],
+  "data_stores": [
+    {
+      "id": "store:order-database",
+      "name": "order database",
+      "description": "Orders and customer details: names, postal addresses and phone numbers.",
+      "assets": [
+        "pii",
+        "business-critical-data"
+      ],
+      "source_excerpt": "The app server keeps orders and customer details in the order database: names, postal addresses and phone numbers.",
+      "source_label": "Network notes",
+      "technology": "unknown",
+      "trust_zone": "boundary:lan",
+      "data_classification": "unknown",
+      "encryption_at_rest": "unknown",
+      "notes": "The source states that nobody wrote down how the order database is protected at rest."
+    }
+  ],
+  "data_flows": [
+    {
+      "id": "flow:entity:internet>process:router>inbound-traffic",
+      "name": "inbound traffic",
+      "description": "Traffic from customers and any other address on the internet to the router.",
+      "assets": [],
+      "source_excerpt": "inbound traffic",
+      "source_label": "Network diagram",
+      "source": "entity:internet",
+      "destination": "process:router",
+      "protocol": "unknown",
+      "authentication": "unknown",
+      "data_description": "all inbound traffic from the internet",
+      "encryption_in_transit": "unknown",
+      "operations": "unknown"
+    },
+    {
+      "id": "flow:process:router>process:firewall>forward-traffic",
+      "name": "forward traffic",
+      "description": "The router sends all inbound traffic to the firewall, into eth0, the interface that faces the internet.",
+      "assets": [],
+      "source_excerpt": "The router sends all inbound traffic to the firewall.",
+      "source_label": "Network notes",
+      "source": "process:router",
+      "destination": "process:firewall",
+      "protocol": "unknown",
+      "authentication": "unknown",
+      "data_description": "all inbound traffic from the internet, for port 443 and port 8443",
+      "encryption_in_transit": "unknown",
+      "operations": "unknown",
+      "notes": "This flow ends at eth0. The source states that nobody wrote down whether the traffic on any connection is encrypted."
+    },
+    {
+      "id": "flow:process:firewall>process:web-server>web-requests",
+      "name": "web requests",
+      "description": "The firewall forwards port 443 from eth0 to the web server, out of eth2 into the DMZ.",
+      "assets": [],
+      "source_excerpt": "The firewall forwards port 443 from eth0 to the web server on eth2.",
+      "source_label": "Network notes",
+      "source": "process:firewall",
+      "destination": "process:web-server",
+      "protocol": "unknown",
+      "authentication": "unknown",
+      "data_description": "customers' requests for the shop's web pages",
+      "encryption_in_transit": "unknown",
+      "operations": "unknown",
+      "notes": "This flow starts at eth2. The source names the port and not the protocol."
+    },
+    {
+      "id": "flow:process:web-server>process:firewall>order-api-calls",
+      "name": "order API calls",
+      "description": "The web server calls the order API on port 8443 to place orders and to read stock. The calls go into the firewall on eth2, the interface that faces the DMZ.",
+      "assets": [
+        "pii",
+        "business-critical-data"
+      ],
+      "source_excerpt": "These calls go into the firewall on eth2 and out on eth1.",
+      "source_label": "Network notes",
+      "source": "process:web-server",
+      "destination": "process:firewall",
+      "protocol": "unknown",
+      "authentication": "unknown",
+      "data_description": "orders to place, each with the customer's name, postal address and phone number, and stock reads",
+      "encryption_in_transit": "unknown",
+      "operations": "read-write",
+      "notes": "This flow ends at eth2. The source names the port and not the protocol."
+    },
+    {
+      "id": "flow:process:firewall>process:app-server>order-api-calls",
+      "name": "order API calls",
+      "description": "The firewall sends calls on port 8443 out of eth1 to the app server in the LAN: the web server's calls from eth2, and the calls from any address on the internet from eth0. The rule for port 8443 lets through every call that the order API takes, not only the calls that the phone app needs.",
+      "assets": [
+        "pii",
+        "business-critical-data"
+      ],
+      "source_excerpt": "The firewall also forwards port 8443 from eth0 to the app server on eth1, so that the phone app can call the order API.",
+      "source_label": "Network notes",
+      "source": "process:firewall",
+      "destination": "process:app-server",
+      "protocol": "unknown",
+      "authentication": "unknown",
+      "data_description": "order API calls from the web server and from the internet",
+      "encryption_in_transit": "unknown",
+      "operations": "read-write",
+      "notes": "This flow starts at eth1. Nobody wrote down whether the order API asks callers to sign in."
+    },
+    {
+      "id": "flow:process:app-server>store:order-database>orders-and-customers",
+      "name": "orders and customers",
+      "description": "The app server keeps orders and customer details in the order database.",
+      "assets": [
+        "pii",
+        "business-critical-data"
+      ],
+      "source_excerpt": "orders and customers",
+      "source_label": "Network diagram",
+      "source": "process:app-server",
+      "destination": "store:order-database",
+      "protocol": "unknown",
+      "authentication": "unknown",
+      "data_description": "orders, and customers' names, postal addresses and phone numbers",
+      "encryption_in_transit": "unknown",
+      "operations": "unknown",
+      "notes": "The source says that the app server keeps the orders there. It does not say what the app server reads back."
+    }
+  ],
+  "trust_boundaries": [
+    {
+      "id": "boundary:internet",
+      "name": "internet",
+      "description": "Where customers and the router are, outside the firewall.",
+      "assets": [],
+      "source_excerpt": "We have three networks: the internet, the DMZ and the LAN.",
+      "source_label": "Network notes",
+      "kind": "network"
+    },
+    {
+      "id": "boundary:dmz",
+      "name": "DMZ",
+      "description": "The network behind eth2 of the firewall, where the web server is.",
+      "assets": [],
+      "source_excerpt": "The web server is in the DMZ.",
+      "source_label": "Network notes",
+      "kind": "network"
+    },
+    {
+      "id": "boundary:lan",
+      "name": "LAN",
+      "description": "The network behind eth1 of the firewall, where the app server and the order database are.",
+      "assets": [],
+      "source_excerpt": "The app server and the order database are in the LAN.",
+      "source_label": "Network notes",
+      "kind": "network"
+    }
+  ],
+  "assumptions": []
+}

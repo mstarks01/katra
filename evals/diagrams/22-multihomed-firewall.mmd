@@ -1,0 +1,24 @@
+flowchart LR
+    %% Shapes: id[name] is an external entity, id(name) a process, id[(name)] a data store.
+    subgraph z0["Trust zone: internet"]
+        n0["Internet"]
+        n1("router")
+    end
+    subgraph z1["Trust zone: DMZ"]
+        n3("web server")
+    end
+    subgraph z2["Trust zone: LAN"]
+        n4("app server")
+        n5[("order database")]
+    end
+    n2("firewall")
+    n0 -->|"inbound traffic"| n1
+    n1 -->|"forward traffic"| n2
+    linkStyle 1 stroke-dasharray:3 3
+    n2 -->|"web requests"| n3
+    linkStyle 2 stroke-dasharray:3 3
+    n3 -->|"order API calls"| n2
+    linkStyle 3 stroke-dasharray:3 3
+    n2 -->|"order API calls"| n4
+    linkStyle 4 stroke-dasharray:3 3
+    n4 -->|"orders and customers"| n5

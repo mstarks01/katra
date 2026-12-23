@@ -87,7 +87,7 @@ which questions a cheap model may answer and which it may not.
 **There is no model judge.** Claim matching is `SubsetVerbIdentity`, a rule in
 `harness/identity.py`, and it is measured on the two directions it can fail in
 (`python -m evals.harness.run calibrate`), with no provider call:
-**15 false splits of 169, 2 false merges of 92 and 8 false merges of 511.**
+**15 false splits of 169, 2 false merges of 92 and 8 false merges of 520.**
 The first two
 denominators are equivalent candidates and candidate negatives; the third is
 distinct reference pairs. Read them
@@ -97,7 +97,7 @@ denominators are different populations and none is a rate over what a live run
 emits.
 
 Equivalently by population: 15 false splits over 169 equivalent candidate pairs,
-2 false merges over 92 candidate negatives, and 8 false merges over 511
+2 false merges over 92 candidate negatives, and 8 false merges over 520
 distinct reference pairs.
 
 The 288 calibration fixtures retain their original order and reference claims.
@@ -287,7 +287,7 @@ uv run python -m evals.bench.load --jobs 3 --delay 1
 | `harness/triggers.py` | Same-lane target overlap: whether `katra.candidates` fired a rule in a reference claim's own lane, on an element that claim names. Nothing compares the rule's question to the claim's mechanism, so a hit can credit an unrelated concern about the same place — the published keys are `overlap`, not `recall`, for that reason. A miss is the sharper half: no rule in the lane named any element the claim is about. Costs no provider call. |
 | `harness/calibration.py` | Rule-vs-label agreement over the labelled fixtures — the scoreboard any rule change must clear. |
 | `harness/verbs.py` | The closed vocabulary of attacker actions, and what counts as one action. |
-| `harness/identity.py` | Claim identity from the fields a claim carries. `SubsetVerbIdentity` has 15 false splits of 169, 2 false merges of 92 and 8 false merges of 511 with no model call. |
+| `harness/identity.py` | Claim identity from the fields a claim carries. `SubsetVerbIdentity` has 15 false splits of 169, 2 false merges of 92 and 8 false merges of 520 with no model call. |
 | `harness/fingerprint.py` | A **Claim**'s identity as a versioned value code computes. No model call. |
 | `harness/flow_ids.py` | Which **Data Flow** identity version a graph spells, and the table that lifts an archived artifact's old flow IDs to the version the corpus spells. The table comes from the graph's endpoints, because a version 1 ID omits the endpoint types. |
 | `harness/ledger.py` | The append-only record of what a **person** decided about a finding. One file per voter, named by the GitHub login. |
@@ -837,7 +837,7 @@ Three properties make the record worth keeping:
 
 ## The corpus
 
-21 cases, each sized so a person can enumerate its threats exhaustively
+22 cases, each sized so a person can enumerate its threats exhaustively
 (roughly 8–22 elements).
 
 The shipped prompts teach by example, and every lane's `exemplars.md` works its
@@ -877,6 +877,7 @@ too. The gap is tracked and watched, but never fails a build.
 | `19-vet-clinic-records` | veterinary records | far | synthetic (access checks stated, absent and hedged) |
 | `20-school-coursework` | school coursework | far | synthetic (access checks stated, absent and hedged) |
 | `21-partner-export-api` | partner data export | far | synthetic, holdout (controls stated, absent, hedged and silent) |
+| `22-multihomed-firewall` | on-premises web shop | far | synthetic (two sources, one a diagram; a firewall in no one trust boundary) |
 
 The Cookbook cases come from the [OWASP Threat Model
 Cookbook](https://github.com/OWASP/threat-model-cookbook) (CC-BY 4.0), converted
