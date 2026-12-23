@@ -116,6 +116,12 @@ UNSEPARATED: dict[str, str] = {
     "13-dispatch-control-plane | information-disclosure | process:dispatch-api, process:dispatch-console": (
         "Reading the live status stream from the corporate network and reading a response through an engineer's own browser session are `intercept` and `ride-session`. Transport protection answers the first and origin policy answers the second, so TLS alone leaves the second open. The verb separates them."
     ),
+    "22-multihomed-firewall | spoofing | process:app-server, process:firewall, process:router": (
+        "Two spoofing claims on one path. In one the caller poses as a client application, and in the other as a customer. The verb vocabulary names no difference between whose identity is false."
+    ),
+    "22-multihomed-firewall | tampering | process:app-server, process:firewall, process:web-server": (
+        "Fictitious orders from a web server that an attacker controls, and a delivery address changed on its way from the web server to the app server, are `forge` and `alter-in-transit`. Order checks on the app server answer the first, and integrity protection on the path answers the second. The verb separates them."
+    ),
 }
 
 
@@ -370,7 +376,11 @@ def _fingerprint_collisions(corpus):
     )
     claims = [("synthetic", SIBLING_FLOWS, synthetic)]
     claims += [
-        (case.id, ModelIndex.of(case.model).flow_endpoints, case.stride_claims())
+        (
+            case.id,
+            CaseFlows.of_graph(ModelIndex.of(case.model).flow_endpoints),
+            case.stride_claims(),
+        )
         for case in corpus
     ]
     return [
