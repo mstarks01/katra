@@ -4,8 +4,9 @@ Each test runs the real graph over scripted model replies and takes a
 ``fault`` flag: with the fault the graph meets the failure, and without it the
 same run is the comparison arm. So each test proves the fault is what the
 assertion detects, not a snapshot of what the run happens to emit.
-``docs/agents/regression-matrix.md`` lists each row with its provenance and contract,
-and ``test_doc_reference_lints`` holds each test it names to the tree.
+The area files that ``docs/agents/regression-matrix.md`` names list each row with its
+provenance and contract, and ``test_doc_reference_lints`` holds each test they name to
+the tree.
 """
 
 from __future__ import annotations

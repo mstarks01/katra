@@ -97,8 +97,9 @@ See `docs/agents/vendor-parity.md`.
 
 ### Regression matrix
 
-Before you add a regression test, read `docs/agents/regression-matrix.md`,
-and add a row for the failure the test holds.
+Before you add a regression test, read `docs/agents/regression-matrix.md`. It is
+the index: it names the one area file to read for the module your test holds. Add
+a row to that file for the failure the test holds.
 
 ### Quality audits
 
