@@ -1501,11 +1501,64 @@ class TestAChargedRoute:
             hold(5.0, [[charged_node(None)]], ["c 2"], None, ran=1, unit="call")
 
 
+class TestACapOfZero:
+    """A cap of $0 refuses at the gate, because the hold gives the first
+    step no bound and so cannot keep that step inside $0."""
+
+    @pytest.fixture(params=["charged", "capped"])
+    def capped(self, request):
+        if request.param == "charged":
+            request.getfixturevalue("priced")
+            return consent.charged(unpriced(), [GATEWAY], tiers_charged_directly())
+        return consent.replay_estimate(
+            [TierSelection(vendor="anthropic", model="claude-sonnet-5")], None
+        )
+
+    @pytest.mark.parametrize("amount", ["0", "0.00", "-0"])
+    def test_the_flag_refuses_a_cap_of_zero(self, capped, amount):
+        with pytest.raises(ConsentRefused, match="nothing was spent"):
+            gate(capped, amount, ask=None)
+
+    @pytest.mark.parametrize("typed", ["0", "$0.00"])
+    def test_a_typed_cap_of_zero_refuses(self, capped, typed):
+        with pytest.raises(ConsentRefused, match="nothing was spent"):
+            gate(capped, None, lambda _: typed)
+
+    def test_the_smallest_positive_cap_still_caps(self, capped):
+        assert gate(capped, "0.01", ask=None) == pytest.approx(0.01)
+
+
 class TestASweepOnAChargedRoute:
     """The sweep's own gate, through ``command_run``, with no provider."""
 
     class Stop(Exception):
         """Ends the sweep after the gate; the run is not what this tests."""
+
+    def test_a_charged_sweep_refuses_a_cap_of_zero_before_the_run(
+        self, monkeypatch, capsys, tmp_path
+    ):
+        monkeypatch.setenv("KATRA_MODEL_STRONG_VENDOR", "openrouter")
+        monkeypatch.setenv("KATRA_MODEL_STRONG_MODEL", "anthropic/claude-opus-4.7")
+        monkeypatch.setenv(charges_env_var_for("openrouter"), "direct")
+
+        def stop(*_args, **_kwargs):
+            raise self.Stop
+
+        monkeypatch.setattr(run, "_run_mode", stop)
+        argv = [
+            "run",
+            "--mode",
+            "analysis",
+            "--case",
+            "01-payments-checkout",
+            "--accept-cost",
+            "0",
+            "--out",
+            str(tmp_path / "sweep.json"),
+        ]
+
+        assert run.main(argv) != 0
+        assert "nothing was spent" in capsys.readouterr().err
 
     def test_a_charged_sweep_prints_its_label_and_takes_a_number(
         self, monkeypatch, capsys, tmp_path

@@ -59,10 +59,11 @@ token usage and the attempts each call reported (a call that reported no usage
 counts at its estimate, and each failed attempt counts as one more prompt), or
 on a route with no price it counts the reported charge once for each attempt.
 It stops, or asks again, when the spend so far plus the dearest call so far
-passes the accepted amount. The first call runs with no bound, and a call on a
-route with no price that reports no charge stops the run. It writes the output file
-after each answer. A provider failure stops the run, and the output keeps the
-answers so far and names each call that did not run.
+passes the accepted amount. The first call runs with no bound, so the gate
+refuses a cap of $0. A call on a route with no price that reports no charge
+stops the run. It writes the output file after each answer. A provider failure
+stops the run, and the output keeps the answers so far and names each call that
+did not run.
 """
 
 from __future__ import annotations

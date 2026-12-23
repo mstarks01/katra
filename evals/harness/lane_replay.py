@@ -560,8 +560,8 @@ def arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--accept-cost",
         required=True,
-        help="required: the dollars you accept as a cap on the calls, or"
-        " 'unknown' to run with no cap",
+        help="required: the dollars you accept as a cap on the calls, above $0,"
+        " or 'unknown' to run with no cap",
     )
     parser.add_argument(
         "--plan",

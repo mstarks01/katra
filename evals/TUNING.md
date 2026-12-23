@@ -98,8 +98,8 @@ with.
 **The run holds you to what you accepted.** Before each batch of cases —
 never inside one — it adds the spend so far to the dearest batch so far, and
 compares the sum to your accepted amount. The dearest batch so far is the bound
-for the next one, because no batch's cost is known before it runs; the first
-batch has no bound. The spend is the priced token usage, and on a route with
+for the next one, because no batch's cost is known before it runs. The first
+batch has no bound, so a cap of $0 refuses before any call. The spend is the priced token usage, and on a route with
 no price it is the charge that each call reported, once for each attempt. A
 call on such a route that reports no charge stops the sweep, and so does a
 call on a priced route that reports no token usage. When the sum
