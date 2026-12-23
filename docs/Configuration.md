@@ -1707,7 +1707,9 @@ these changes:
   Do not set `KATRA_TLS_TERMINATION` yet. It needs an `https` origin, and the
   origin comes in step 7, so the first deploy would not start. The first
   deploy runs the default `http` `localhost` origin. The `Host` check then
-  refuses each request through Cloud Run except `GET /healthz`.
+  refuses each request through Cloud Run except `GET /healthz`. The first
+  start logs the warning for an `http` origin on a bind that is not loopback,
+  and step 7 replaces it.
 
 - In step 6, deploy one container. Cloud Run sends each request to the port
   of `--port`, and `KATRA_PORT` must have the same value. Katra does not read
@@ -2117,10 +2119,11 @@ is TLS too. `KATRA_TLS_TERMINATION=platform` is the one exception: see
 bind can run plain `http` behind a proxy on the same host. The start refuses
 an `http` origin with `KATRA_TLS_CERT_FILE` or `KATRA_TLS_KEY_FILE`, because
 the browser then opens `http` and the app serves only TLS. An `http`
-`localhost` origin on `0.0.0.0` is allowed, because a container needs it. The start then logs a warning: publish the port
-on `127.0.0.1` only, or set an `https` origin. The app cannot see on which
-host addresses Docker publishes the port. The start also writes an info line
-that names the bind, the port and the origin.
+`localhost` origin on `0.0.0.0` is allowed, because a container needs it.
+The start then logs a warning: publish the port on `127.0.0.1` only, or set an
+`https` origin. The app cannot see on which host addresses Docker publishes
+the port. The start also writes an info line that names the bind, the port
+and the origin.
 
 **A platform that terminates TLS.** Some platforms, such as Cloud Run,
 terminate TLS in front of the container, send plain `http` into it, and need
