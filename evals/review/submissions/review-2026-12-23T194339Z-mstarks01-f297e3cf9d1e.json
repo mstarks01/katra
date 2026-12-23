@@ -1,0 +1,55 @@
+{
+  "envelope": 1,
+  "submitted_by": "mstarks01",
+  "submitted_for": "mstarks01",
+  "generated": "2026-12-23T194339Z",
+  "cases": {
+    "22-multihomed-firewall": {
+      "own_list": [
+        "Any internet caller can reach every order API operation on port 8443. Without per-operation authorization, callers could use functions intended only for the web server.",
+        "If the API does not verify caller identity, someone could submit orders in another customer's name.",
+        "A compromised DMZ web server could use its permitted API connection to submit bogus orders that consume available stock.",
+        "Excessive requests to the public API could exhaust the LAN app server's capacity, preventing both phone and web customers from ordering.",
+        "A caller could deny placing an order. The app records only the order and time, and the firewall keeps no forwarding logs to help trace the request.",
+        "If the DMZ-to-LAN connection lacks encryption, an observer could read customer names, postal addresses and phone numbers in order requests.",
+        "Without integrity protection on the order path, an intermediary could change a delivery address before the API records the order.",
+        "If stored records lack effective protection, someone with a copy of the order database could read customers' contact details in bulk."
+      ],
+      "marks": {
+        "v5:e473a3a7bea531af": "agree",
+        "v5:1a183cfba841d13d": "agree",
+        "v5:c9e2e8ea479fec7a": "unsure",
+        "v5:0c41338383dad01e": "agree",
+        "v5:62b45b752052b8a0": "agree",
+        "v5:dfbb91073cd49e78": "agree",
+        "v5:9ae41b3ceea199da": "agree",
+        "v5:4b9c28847080a889": "agree",
+        "v6:217ef39199c0ebd5": "agree",
+        "v6:1143da917e34a3a2": "agree",
+        "v6:92b6fd0c2acd6c41": "agree",
+        "v6:89d3e04793521ae1": "agree",
+        "v6:c305a77a4c084f97": "agree",
+        "v6:352333a6031c06a4": "agree",
+        "v6:1806e74d43f0120a": "agree",
+        "v6:9430499743c77387": "agree",
+        "v6:aa8b0b65c08f7602": "unsure",
+        "v6:629707dc70e037ad": "agree",
+        "v6:adfa9ba4cc2a2fa7": "agree",
+        "v6:d5fe926bab0b7edf": "agree",
+        "v6:11d24ef8621f01b3": "agree",
+        "v6:13b80bc793e4f1a0": "agree",
+        "v6:be7316d05db0c463": "agree",
+        "v6:2efe967e185e34ae": "unsure"
+      },
+      "missing": [],
+      "notes": "Second sitting of this case. Not a blind read: the reader saw the recorded findings in the first sitting (review-2026-12-23T181349Z), and the own list is the one written in that sitting, carried unchanged. Severity values in the row notes are the reader's own; the recorded severities were set by the author and not ruled on.\nRow review notes (n is the row of the issued marks sheet):\nn=1 [asvs authorization V8.2.1; agree]: Public routing covers every API operation. Ask how the API checks each caller's permissions for each function. Sign-in alone cannot answer that.\nn=2 [asvs authentication V6.1.1; agree]: The notes leave sign-in and automated abuse defenses undocumented. This supports a documentation gap. Confirm which authentication flows exist before judging implementation.\nn=3 [asvs secure-coding-and-architecture V15.2.3; unsure]: The rule exceeds the phone app's needs, but V15.2.3 concerns unnecessary production functionality. The web tier may require the extra functions. Confirm their intended audience and production purpose.\nn=4 [asvs configuration V13.2.1; agree]: Clarify whether the web server forwards a standard user session or authenticates as a service. The latter matters under V13.2.1 when the standard session mechanism is unsupported.\nn=5 [asvs secure-communication V12.2.1; agree]: Port 443 establishes the destination port only. Confirm TLS enforcement and whether clients can fall back to plaintext.\nn=6 [asvs secure-communication V12.3.1; agree]: The notes leave encryption unknown on both internal connections. Verify the web-to-API and API-to-database links separately.\nn=7 [asvs security-logging-and-error-handling V16.2.1; agree]: The order log lacks origin metadata, so investigators cannot distinguish web-tier calls from direct submissions using that log.\nn=8 [asvs data-protection V14.1.1; agree]: The notes identify personal fields but give no classification or protection level. Confirm the documented handling requirements for those fields.\nn=9 [stride spoofing; agree]: Client impersonation is plausible if the API trusts unverified client identities. Severity medium/medium. The notes establish no special rights gained by posing as either client.\nn=10 [stride spoofing; agree]: The condition correctly isolates customer identity from client identity in row 9. Severity medium/medium. A falsely attributed order can cause disputes, but payment liability or account takeover is not established.\nn=11 [stride tampering; agree]: The public route and shared order logic support this conditional threat. Repeated unauthorized orders could distort both stored orders and inventory across the shop.\nn=12 [stride tampering; agree]: An intermediary could alter a customer's submission if transport integrity fails. This requires a position on the public path and affects traffic the intermediary can reach.\nn=13 [stride tampering; agree]: The web tier can already place orders. The claim properly makes stock depletion conditional on reservation behavior and requires prior web server compromise.\nn=14 [stride tampering; agree]: The postal address crosses this specific boundary. An intermediary could redirect a shipment if the API cannot detect changes in transit.\nn=15 [stride tampering; agree]: This covers writes on the separate database link. Alteration here could corrupt a stored order even if it reached the API intact.\nn=16 [stride repudiation; agree]: The described logs cannot establish which route a disputed order took. Placement alone supports this finding. An order-edit operation is undocumented.\nn=17 [stride information-disclosure; unsure]: No documented API operation returns customer details. Severity low/high provisionally. Disclosure would require both a read path and ineffective access checks. Exposure of many customers would have high impact.\nn=18 [stride information-disclosure; agree]: The web tier sends all three personal fields across the firewall. Reading them requires traffic visibility and ineffective confidentiality protection.\nn=19 [stride information-disclosure; agree]: An observer on the public path could read unprotected submissions. This covers a different connection from row 18 and a different harm from row 12.\nn=20 [stride information-disclosure; agree]: Obtaining a readable database copy requires access beyond ordinary API use, but could expose many customers' contact details at once.\nn=21 [stride information-disclosure; agree]: The database link is distinct from the DMZ link and stored records. An observer could read the cleartext records that traverse it.\nn=22 [stride denial-of-service; agree]: Severity medium/high. Saturating the sole internet-facing firewall path could cut off both customer channels, stopping all online sales during the outage even if internal services continue.\nn=23 [stride denial-of-service; agree]: Severity medium/high. Exhausting the shared app server could halt checkout for both channels even with the firewall and storefront still available.\nn=24 [stride elevation-of-privilege; unsure]: The notes establish functions beyond the phone app's needs, but do not identify any reserved exclusively for the web server. Severity medium/medium provisionally. Confirm the restricted operations and their consequences before assigning high impact.",
+      "opened_digests": {
+        "source.md": "01d9899ee948f568c77840d84199e80af70456a302c5fbe8a9a87344f856521f",
+        "diagram.mmd": "16a3661f5b175f72d5f15d345a0c93b652f915d4edf3eaa1a038fddbb283de7e",
+        "model.json": "77bc52ff916b8abf87f315b1e69b658a5a847d93199ff73fc4eb90275b0f7efe",
+        "claims/asvs.json": "82c8f770a0b81e865e256c00237dd232a7750922f86037971081527a24b75702",
+        "claims/stride.json": "66b9486b3373b492ec1aca3dd22957b143843fde860e403f5e99009033928a60"
+      }
+    }
+  }
+}
