@@ -32,7 +32,7 @@ from katra.brand import BRAND_NAME_VAR, LOGO_ROW
 from katra.claims import UNKNOWN_KEY_FIELDS, DropCause, Ruling
 from katra.config_files import RETIRED_PREFIX, SECRET_FILE_SUFFIX
 from katra.framework_config import CARRIED_VAR
-from katra.graph import STATE_SOURCE_TEXTS
+from katra.graph import PARKED_QUOTES_CHECKED, STATE_SOURCE_TEXTS
 from katra.objects import GCS_KEY_FILE_VAR, OBJECT_CREDENTIALS_VAR, S3_KEY_FILES
 from katra.offline import OFFLINE_ENV
 from katra.secret_key import GENERATED_KEY_NAME
@@ -2009,19 +2009,26 @@ def _names_the_key(node: ast.AST, constant: str, text: str) -> bool:
     )
 
 
-def _reads_the_key(node: ast.AST, constant: str, text: str) -> bool:
-    """Whether ``node`` reads a value at the key ``text``, in each spelling of
-    :func:`_names_the_key`: a subscript, or a ``get``, a ``pop`` or a
-    ``getenv`` with the key as its first argument."""
+def _key_read(node: ast.AST) -> ast.expr | None:
+    """The key at which ``node`` reads a mapping: a subscript, a ``get``, a
+    ``pop`` or a ``getenv`` with the key as its first argument, or
+    ``key.of(state)``, the typed read of a structured state key."""
     if isinstance(node, ast.Subscript):
-        return isinstance(node.ctx, ast.Load) and _names_the_key(
-            node.slice, constant, text
-        )
-    return (
-        isinstance(node, ast.Call)
-        and any(_calls(node, call) for call in ("get", "pop", "getenv"))
-        and any(_names_the_key(arg, constant, text) for arg in node.args[:1])
-    )
+        return node.slice if isinstance(node.ctx, ast.Load) else None
+    if not isinstance(node, ast.Call):
+        return None
+    if _calls(node, "of") and isinstance(node.func, ast.Attribute):
+        return node.func.value
+    if any(_calls(node, call) for call in ("get", "pop", "getenv")) and node.args:
+        return node.args[0]
+    return None
+
+
+def _reads_the_key(node: ast.AST, constant: str, text: str) -> bool:
+    """Whether ``node`` reads a value at the key ``text`` (:func:`_key_read`),
+    in each spelling of :func:`_names_the_key`."""
+    key = _key_read(node)
+    return key is not None and _names_the_key(key, constant, text)
 
 
 def _reads_the_verdict_rule(node: ast.AST) -> bool:
@@ -2695,19 +2702,22 @@ def _maps_label_to_text(node: ast.AST) -> bool:
 
 
 def _keys_quotes_checked(node: ast.AST) -> bool:
-    """``nodes.key("quotes_checked")``."""
-    return _calls(node, "key") and any(
-        isinstance(arg, ast.Constant) and arg.value == "quotes_checked"
-        for arg in node.args
+    """``nodes.parked(PARKED_QUOTES_CHECKED)`` or ``nodes.key("quotes_checked")``,
+    with the artifact in each spelling of :func:`_names_the_key`."""
+    return (
+        isinstance(node, ast.Call)
+        and (_calls(node, "parked") or _calls(node, "key"))
+        and any(
+            _names_the_key(arg, "PARKED_QUOTES_CHECKED", PARKED_QUOTES_CHECKED)
+            for arg in node.args
+        )
     )
 
 
 def _gets_parked_quotes_checked(node: ast.AST) -> bool:
-    """A read of the parked key: ``state.get(nodes.key("quotes_checked"))`` or
-    ``state[nodes.key("quotes_checked")]``."""
-    if isinstance(node, ast.Subscript):
-        return _keys_quotes_checked(node.slice) and isinstance(node.ctx, ast.Load)
-    return _calls(node, "get") and any(_keys_quotes_checked(a) for a in node.args)
+    """A read of the parked key (:func:`_key_read`)."""
+    key = _key_read(node)
+    return key is not None and _keys_quotes_checked(key)
 
 
 def _is_quotes_checked(node: ast.AST) -> bool:
@@ -2743,22 +2753,18 @@ def _reads_absent_source_texts(node: ast.AST) -> bool:
     """A read that answers for a missing map of source texts.
 
     ``source_texts`` compared, read for its truth or put first in an ``or``,
+    ``STATE_SOURCE_TEXTS.of(state) or ...``,
     ``state.get(STATE_SOURCE_TEXTS) or ...`` and
     ``state.get(STATE_SOURCE_TEXTS, default)``.
     """
     match node:
-        case ast.BoolOp(op=ast.Or(), values=[first, *_]) if _gets_source_texts(first):
+        case ast.BoolOp(op=ast.Or(), values=[first, *_]) if _reads_the_key(
+            first, "STATE_SOURCE_TEXTS", STATE_SOURCE_TEXTS
+        ):
             return True
         case ast.Call(func=ast.Attribute(attr="get"), args=[key, _]):
             return _names_the_key(key, "STATE_SOURCE_TEXTS", STATE_SOURCE_TEXTS)
     return any(_is_name(part, "source_texts") for part in _tests(node))
-
-
-def _gets_source_texts(node: ast.AST) -> bool:
-    return _calls(node, "get") and any(
-        _names_the_key(arg, "STATE_SOURCE_TEXTS", STATE_SOURCE_TEXTS)
-        for arg in node.args
-    )
 
 
 def test_a_job_s_source_texts_are_mapped_once():
@@ -5459,14 +5465,17 @@ def test_only_the_page_words_spell_the_note_of_a_reading():
         ("env[brand.BRAND_NAME_VAR]", True),
         ('env.pop("KATRA_BRAND_NAME", "")', True),
         ("os.getenv(BRAND_NAME_VAR)", True),
+        ("BRAND_NAME_VAR.of(state)", True),
+        ("brand.BRAND_NAME_VAR.of(state)", True),
+        ("KATRA_OTHER.of(BRAND_NAME_VAR)", False),
         ('env.get("KATRA_OTHER", BRAND_NAME_VAR)', False),
         ('env[BRAND_NAME_VAR] = "Acme"', False),
     ],
 )
 def test_the_key_lint_reads_each_spelling(expression: str, found: bool):
     """The lint finds the key as the constant, as an attribute of its module
-    and as its text, in a mapping or in ``getenv``. It finds no other key and
-    no write."""
+    and as its text, in a mapping, in ``getenv`` or in ``key.of(state)``. It
+    finds no other key and no write."""
     reads = partial(_reads_the_key, constant="BRAND_NAME_VAR", text=BRAND_NAME_VAR)
     assert any(map(reads, ast.walk(ast.parse(expression)))) is found
 

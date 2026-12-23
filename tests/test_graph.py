@@ -1145,6 +1145,26 @@ class TestSessionState:
         }
         assert declared <= KEYS.rendered | KEYS.structured
 
+    def test_each_structured_key_and_no_rendered_one_carries_a_type(self):
+        """The two lists of structured keys hold each typed declaration of the
+        module and nothing else. A rendered key is a plain string."""
+        typed = {
+            value for value in vars(graph).values() if isinstance(value, graph.StateKey)
+        }
+
+        assert typed == {
+            *graph.SHARED_STRUCTURED_KEYS,
+            *graph.FRAMEWORK_STRUCTURED_ARTIFACTS,
+        }
+
+    def test_a_value_of_another_type_fails_the_type_check(self) -> None:
+        """``mypy`` refuses each ignored line, and it reports an ignore that
+        no error needs, so the ignores hold the type of ``put``."""
+        _, state = self.state()
+
+        state.put(NODES.parked(graph.PARKED_ACCEPTED), "no")  # type: ignore[misc]
+        state.put(graph.STATE_DOMAIN_PACKS, "x")  # type: ignore[misc]
+
     def test_a_rendered_key_is_written_and_never_read(self):
         ctx, state = self.state()
 
@@ -1153,14 +1173,14 @@ class TestSessionState:
         assert ctx.state[graph.STATE_SYSTEM_MODEL] == "rendered"
         # The whole of the invariant: there is no method that reads it back.
         with pytest.raises(graph.UndeclaredStateKey):
-            state.get(graph.STATE_SYSTEM_MODEL)
+            graph.StateKey[str](graph.STATE_SYSTEM_MODEL).of(state)
 
     def test_a_structured_key_round_trips(self):
         _, state = self.state()
 
         state.put(graph.STATE_VALID_MODEL, {"processes": []})
 
-        assert state.get(graph.STATE_VALID_MODEL) == {"processes": []}
+        assert graph.STATE_VALID_MODEL.of(state) == {"processes": []}
 
     def test_a_structured_key_cannot_be_written_as_a_rendered_one(self):
         _, state = self.state()
@@ -1179,7 +1199,7 @@ class TestSessionState:
         """Which is how a silent node is told from one that wrote an empty value."""
         _, state = self.state()
 
-        assert state.get(graph.STATE_ANALYSIS) is None
+        assert graph.STATE_ANALYSIS.of(state) is None
 
 
 def test_no_node_writes_session_state_directly():
@@ -3348,6 +3368,7 @@ def test_the_context_reaches_the_report_through_assemble():
         retrieved={
             "fired_rules": ["spoofing-unverified-boundary-auth"],
             "knowledge_docs": ["notes/spoofing.md"],
+            "catalog_leads": None,
         },
     )
 
@@ -3402,7 +3423,11 @@ class TestIntoReport:
                 "claims": [sample_ruling("S-01").model_dump(mode="json")]
             },
             domain_packs=["http-api"],
-            retrieved={"fired_rules": ["r-01"], "knowledge_docs": []},
+            retrieved={
+                "fired_rules": ["r-01"],
+                "knowledge_docs": [],
+                "catalog_leads": None,
+            },
         )
         return graph.Analysis.from_state(ctx.state[graph.STATE_ANALYSIS])
 
