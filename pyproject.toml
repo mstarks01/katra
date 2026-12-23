@@ -286,6 +286,13 @@ python_version = "3.11"
 # dependency it worked around has moved on.
 warn_unused_ignores = true
 
+# mypy skips the body of a function with no annotation unless this is set. The
+# tests stay out: a test proves its calls when it runs, and it reads an optional
+# value without a check.
+[[tool.mypy.overrides]]
+module = ["katra.*", "webapp.*", "evals.*", "examples.*"]
+check_untyped_defs = true
+
 
 # The browser tests import Playwright, which only the optional `browser`
 # group installs. Without it those tests skip, and the type check must not
