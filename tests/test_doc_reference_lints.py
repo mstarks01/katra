@@ -500,14 +500,18 @@ MATRIX_AREAS = "docs/agents/regression-matrix"
 _TEST_ID = re.compile(r"`(test_\w+\.py)((?:::\w+)+)`")
 
 
+def _area_files() -> list[str]:
+    """Each file of the folder of area files, relative to :data:`REPO_ROOT`."""
+    return sorted(name for name in TREE if name.startswith(f"{MATRIX_AREAS}/"))
+
+
 @pytest.mark.per_file
 def test_each_test_the_regression_matrix_names_exists():
     """Each test the matrix names, by its full ID, is in the tree: a renamed or
     deleted test fails here, and so does a cell that names a test with no file."""
     named = []
-    for source in [REPO_ROOT / MATRIX, *held_files(MATRIX_AREAS)]:
-        where = _relative(source)
-        text = source.read_text("utf-8")
+    for where in [MATRIX, *_area_files()]:
+        text = (REPO_ROOT / where).read_text("utf-8")
         bare = re.findall(r"`(test_\w+)`", text)
         assert bare == [], f"{where}: name each test with its file: {bare}"
         named += [(where, *found) for found in _TEST_ID.findall(text)]
@@ -526,9 +530,10 @@ def test_each_test_the_regression_matrix_names_exists():
             scope = found[0].body if isinstance(found[0], ast.ClassDef) else []
 
 
-def _table(path: Path) -> list[list[str]]:
-    """The cells of each row of the one table in the file ``path``, less its header."""
-    lines = [line for line in path.read_text("utf-8").splitlines() if line[:1] == "|"]
+def _table(name: str) -> list[list[str]]:
+    """The cells of each row of the one table in the file ``name``, less its header."""
+    text = (REPO_ROOT / name).read_text("utf-8")
+    lines = [line for line in text.splitlines() if line.startswith("|")]
     return [
         [cell.strip() for cell in re.split(r"(?<!\\)\|", line)[1:-1]]
         for line in lines[2:]
@@ -558,9 +563,9 @@ def _area_of(seam: str, areas: dict[str, str]) -> str | None:
     return None
 
 
-def _matrix_faults(root: Path) -> list[str]:
-    """Each fault in the place of a row of the regression matrix under ``root``."""
-    index = _table(root / MATRIX)
+def _matrix_faults() -> list[str]:
+    """Each fault in the place of a row of the regression matrix."""
+    index = _table(MATRIX)
     faults = [
         f"{MATRIX} holds a row, so move it to its area file: {row[0]}"
         for row in index
@@ -574,17 +579,12 @@ def _matrix_faults(root: Path) -> list[str]:
     areas = dict(entries)
     if len(areas) != len(entries):
         faults.append(f"{MATRIX} names an entry two times")
-    files = {
-        path.relative_to(root).as_posix(): path
-        for path in held_files(str(root / MATRIX_AREAS))
-    }
-    if not files or files.keys() != set(areas.values()):
-        faults.append(
-            f"{MATRIX} names {sorted(set(areas.values()))}, and the folder holds"
-            f" {sorted(files)}"
-        )
-    for name, path in files.items():
-        for row in _table(path):
+    files = _area_files()
+    indexed = sorted(set(areas.values()))
+    if not files or files != indexed:
+        faults.append(f"{MATRIX} names {indexed}, and the folder holds {files}")
+    for name in files:
+        for row in _table(name):
             if len(row) != 6:
                 faults.append(f"{name}: a row has six cells: {row[0]}")
                 continue
@@ -604,7 +604,7 @@ def _matrix_faults(root: Path) -> list[str]:
 def test_each_regression_matrix_row_is_in_the_area_of_its_seam():
     """The index names each area file and holds no row. Each row is in the area of
     the first name in its Production seam cell."""
-    assert _matrix_faults(REPO_ROOT) == []
+    assert _matrix_faults() == []
 
 
 @pytest.mark.parametrize(
@@ -614,14 +614,20 @@ def test_each_regression_matrix_row_is_in_the_area_of_its_seam():
         ("", "the reply of `litellm.completion`, `src/katra/graph.py`", None),
         ("", "`webapp/login.py` `_guard`", None),
         ("", "`webapp/static/dom.js` `h`", "move this row to {areas}/scripts.md"),
-        ("", "`katra.added`, read by `katra.graph`", "add the module to the table"),
+        (
+            "",
+            "`katra.added.Added.save`, read by `katra.graph`",
+            "add the module to the table",
+        ),
         ("", "`SqlJobStore.save`", "add the module to the table"),
         ("| F | P | C | `katra.graph` | E | T |\n", "`katra.graph`", "holds a row"),
         ("| `{areas}/gone.md` | - | `evals/` |\n", "`katra.graph`", "gone.md"),
         ("| `{areas}/one.md` | - | `katra.graph` |\n", "`katra.graph`", "two times"),
     ],
 )
-def test_a_misplaced_regression_matrix_row_is_found(tmp_path, index_row, seam, fault):
+def test_a_misplaced_regression_matrix_row_is_found(
+    tmp_path, monkeypatch, index_row, seam, fault
+):
     """The lint names a row in the index, a row in the area of another module, and
     a seam that no entry of the index holds."""
     folder = tmp_path / MATRIX_AREAS
@@ -635,8 +641,11 @@ def test_a_misplaced_regression_matrix_row_is_found(tmp_path, index_row, seam, f
     header = "| F | P | C | Production seam | E | T |\n|---|---|---|---|---|---|\n"
     (folder / "one.md").write_text(f"{header}| F | P | C | {seam} | E | T |\n")
     (folder / "scripts.md").write_text(header)
+    areas = {f"{MATRIX_AREAS}/{name}.md" for name in ("one", "scripts")}
+    monkeypatch.setattr(f"{__name__}.REPO_ROOT", tmp_path)
+    monkeypatch.setattr(f"{__name__}.TREE", frozenset({MATRIX, *areas}))
 
-    faults = _matrix_faults(tmp_path)
+    faults = _matrix_faults()
 
     if fault is None:
         assert faults == []
@@ -645,9 +654,11 @@ def test_a_misplaced_regression_matrix_row_is_found(tmp_path, index_row, seam, f
         assert fault.format(areas=MATRIX_AREAS) in faults[0]
 
 
-def test_a_regression_matrix_with_no_area_file_is_found(tmp_path):
+def test_a_regression_matrix_with_no_area_file_is_found(tmp_path, monkeypatch):
     """An empty folder of area files is a fault, also beside an empty index."""
-    (tmp_path / MATRIX_AREAS).mkdir(parents=True)
+    (tmp_path / MATRIX).parent.mkdir(parents=True)
     (tmp_path / MATRIX).write_text("# Regression matrix\n")
+    monkeypatch.setattr(f"{__name__}.REPO_ROOT", tmp_path)
+    monkeypatch.setattr(f"{__name__}.TREE", frozenset({MATRIX}))
 
-    assert len(_matrix_faults(tmp_path)) == 1
+    assert len(_matrix_faults()) == 1
