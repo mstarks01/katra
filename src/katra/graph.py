@@ -119,7 +119,17 @@ import logging
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, Literal, NamedTuple, TypeVar, get_args
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    Generic,
+    Literal,
+    NamedTuple,
+    TypedDict,
+    TypeVar,
+    cast,
+    get_args,
+)
 
 import anyio.to_thread
 from google.adk.agents import LlmAgent
@@ -310,6 +320,7 @@ from katra.target_batches import (
     joined_proposals,
 )
 from katra.validation import (
+    RepairScope,
     ValidationIssue,
     citation_faults,
     overlay_repair,
@@ -423,6 +434,44 @@ ROLES: tuple[NodeRole, ...] = get_args(NodeRole)
 LaneArtifact = Literal["candidates", "scope", "reference_notes", "prior_cases"]
 
 
+_T = TypeVar("_T")
+
+
+class StateKey(str, Generic[_T]):
+    """A structured state key, with the type of the value it holds.
+
+    The key is its own text, so the session state stays a flat mapping of
+    strings. The type exists for the type checker alone: :meth:`of` gives it to
+    a reader, and :meth:`SessionState.put` holds a writer to it.
+    """
+
+    def of(self, state: SessionState | Mapping[str, Any]) -> _T | None:
+        """The value of this key in ``state``, or ``None`` where no node wrote it.
+
+        **The one typed read of a structured key**, from a node's session and
+        from the final state of a run.
+        """
+        return cast("_T | None", state.get(self))
+
+
+class RepairBaseline(TypedDict):
+    """What the first gate held, for the overlay of the repair."""
+
+    model: dict[str, Any]
+    scope: RepairScope
+    implicated: list[str]
+    shown: dict[str, int]
+    refused: dict[str, list[dict[str, Any]]]
+
+
+class Retrieved(TypedDict):
+    """What ``prepare`` gave one framework's lanes, for its block to record."""
+
+    knowledge_docs: list[str]
+    fired_rules: list[str]
+    catalog_leads: int | None
+
+
 # The per-lane artifacts, as ``{placeholder}`` in ``analyze.md`` against the
 # state-key prefix it resolves to. **The only place that correspondence
 # lives**: :meth:`Lane.prompt_bindings` reads it to substitute, and
@@ -482,16 +531,16 @@ class Lane:
         return f"analyze_{self.slug}"
 
     @property
-    def drafts_key(self) -> str:
+    def drafts_key(self) -> StateKey[dict[str, Any]]:
         """Where this lane agent parks its proposals for its framework's merge."""
-        return f"drafts_{self.slug}"
+        return StateKey(f"drafts_{self.slug}")
 
     @property
-    def strays_key(self) -> str:
+    def strays_key(self) -> StateKey[list[dict[str, Any]]]:
         """Where this lane's batch calls park the proposals that code dropped,
         each for naming a target of another batch and none of its own, for
         its framework's merge."""
-        return f"strays_{self.slug}"
+        return StateKey(f"strays_{self.slug}")
 
     def key(self, artifact: LaneArtifact) -> str:
         """Where ``prepare`` parks one of this lane's inputs."""
@@ -566,6 +615,10 @@ class FrameworkNodes:
     def key(self, artifact: str) -> str:
         """This framework's own state key for one of its artifacts."""
         return f"{artifact}_{_identifier(self.name)}"
+
+    def parked(self, artifact: StateKey[_T]) -> StateKey[_T]:
+        """:meth:`key` for a structured artifact, with the type of its value."""
+        return StateKey(self.key(artifact))
 
     @property
     def run_route(self) -> str:
@@ -826,7 +879,9 @@ def _routed(route: str | list[str], output: dict[str, Any]) -> Event:
 #
 # :class:`SessionState` is what holds that rule. Each key is declared into one
 # family below, and a node writes through the method for its family; there is
-# deliberately no way to read a rendered key back.
+# deliberately no way to read a rendered key back. A structured key is a
+# :class:`StateKey`, which carries the type of its value; a rendered key is a
+# plain string, because every rendered value is text.
 
 STATE_INPUT_TEXT = "input_text"
 # The job's sources as ``label -> text``, for the two checks that take data
@@ -838,10 +893,10 @@ STATE_INPUT_TEXT = "input_text"
 # The structured counterpart of :data:`STATE_INPUT_TEXT`, which holds the same
 # bytes *rendered* — one key per view, under this module's rule that a rendered
 # key is written once and never read back by Python.
-STATE_SOURCE_TEXTS = "source_texts"
+STATE_SOURCE_TEXTS = StateKey[dict[str, str]]("source_texts")
 # Each ``diagram`` Source's reading as JSON, by label (ADR 0121): the structure
 # rendered into :data:`STATE_INPUT_TEXT`, kept structured for the gate.
-STATE_DIAGRAM_READINGS = "diagram_readings"
+STATE_DIAGRAM_READINGS = StateKey[dict[str, dict[str, Any]]]("diagram_readings")
 _READING: TypeAdapter[DiagramReading] = TypeAdapter(DiagramReading)
 STATE_SYSTEM_MODEL = "system_model"
 STATE_BOUNDARY_CROSSINGS = "boundary_crossings"
@@ -860,67 +915,67 @@ STATE_REPAIR_SCOPE = "repair_scope"
 # The machine-readable half of what ``validate`` parks for ``repair``: the
 # normalized model the issues cite and the scope a repair of them may change,
 # read back by ``revalidate`` to put every uncited element back (#675 D01).
-STATE_REPAIR_BASELINE = "repair_baseline"
+STATE_REPAIR_BASELINE = StateKey[RepairBaseline]("repair_baseline")
 # What the repair pass was allowed to change and what it changed anyway,
 # written by ``revalidate`` and carried onto the report by ``assemble``.
-STATE_MODEL_REPAIR = "model_repair"
+STATE_MODEL_REPAIR = StateKey[dict[str, Any]]("model_repair")
 # Each stated control that no word of its cited source echoes
 # (:func:`~katra.basis.unbased_controls`), written by ``validate`` over the
 # model extraction wrote, and carried onto the report by ``assemble``.
-STATE_UNBASED_CONTROLS = "unbased_controls"
+STATE_UNBASED_CONTROLS = StateKey[list[dict[str, Any]]]("unbased_controls")
 # Each stated ``technology`` or ``protocol`` that no word of its cited source
 # echoes and no Assumption covers (:func:`~katra.basis.read_attributes`),
 # written by ``validate`` beside :data:`STATE_UNBASED_CONTROLS`.
-STATE_UNBASED_ATTRIBUTES = "unbased_attributes"
+STATE_UNBASED_ATTRIBUTES = StateKey[list[dict[str, Any]]]("unbased_attributes")
 
-STATE_EXTRACTED_MODEL = "extracted_model"
+STATE_EXTRACTED_MODEL = StateKey[dict[str, Any]]("extracted_model")
 #: The plan of the calls of ``extract`` for a job that does not take one call
 #: (:func:`~katra.sections.extract_plan`), written by
 #: :func:`~katra.execution.seed_state`: the labels of the diagrams that code
 #: models, and what each text call reads. ``None`` for a job of one call.
-STATE_EXTRACT_PLAN = "extract_plan"
+STATE_EXTRACT_PLAN = StateKey[PlanState]("extract_plan")
 #: The model that code merged from the calls of ``extract`` on a job of
 #: several units (:mod:`katra.merge`), with each element's citations. The
 #: emission of the node holds the first citation of each element, because
 #: the schema of a model's answer holds one, so the first gate reads this key.
-STATE_MERGED_MODEL = "merged_model"
+STATE_MERGED_MODEL = StateKey[dict[str, Any]]("merged_model")
 #: The element IDs of the merged model that each unit of a merge names, its
 #: members and its resolved stubs, one list for each call of ``assert``
 #: (:func:`~katra.sections.assert_section_calls`). Each section call reads
 #: those elements (:func:`assert_callback`).
-STATE_SECTION_ELEMENTS = "section_elements"
+STATE_SECTION_ELEMENTS = StateKey[list[list[str]]]("section_elements")
 #: Each section call of ``assert`` on a job in sections, as an
 #: :class:`~katra.assertions.AssertCall`, in the order of the rows of the
 #: joined proposal (:func:`assert_callback`). ``prepare`` reads it.
-STATE_ASSERT_SECTIONS = "assert_sections"
+STATE_ASSERT_SECTIONS = StateKey[list[dict[str, Any]]]("assert_sections")
 # What ``extract`` emitted, kept apart from the key it arrived in. ``repair``
 # writes its own emission over :data:`STATE_EXTRACTED_MODEL`, so after a
 # repair nothing else holds the first pass, and a driver that archives a run
 # reads it here whichever route the gate took (#961).
-STATE_FIRST_PASS = "first_pass"
+STATE_FIRST_PASS = StateKey[dict[str, Any]]("first_pass")
 # What ``assert`` emits: a ``CatalogProposal``, before code resolves its rows
 # into a catalog. Structured, because a driver reads it back and resolves it —
 # see :meth:`~katra.assertions.AssertionRecord.of`.
-STATE_ASSERTION_PROPOSAL = "assertion_proposal"
+STATE_ASSERTION_PROPOSAL = StateKey[dict[str, Any]]("assertion_proposal")
 # What ``capabilities`` emits: a ``CapabilityReading``, before code checks its
 # rows and writes them into the valid model (ADR 0086).
-STATE_CAPABILITY_READING = "capability_reading"
+STATE_CAPABILITY_READING = StateKey[dict[str, Any]]("capability_reading")
 # What ``prepare`` made of that proposal: an ``AssertionRecord``, the catalog
 # every lane selected from and the rows the resolver refused. Written once by
 # ``prepare`` and read by every ``merge`` and by ``assemble``, so the catalog an
 # agent chose from, the one its choice resolves against and the one the report
 # embeds are one value resolved once. Absent on a graph that runs no pass.
-STATE_ASSERTION_CATALOG = "assertion_catalog"
-STATE_VALID_MODEL = "valid_model"
+STATE_ASSERTION_CATALOG = StateKey[dict[str, Any]]("assertion_catalog")
+STATE_VALID_MODEL = StateKey[dict[str, Any]]("valid_model")
 # What ``prepare`` put in front of every lane of every framework: the packs this
 # model earned. Written where the selection happens rather than recomputed at a
 # fan-in, because a second derivation could disagree with the one the agents
 # actually read — the same reason the evidence catalog is derived once and
 # resolved against itself. Neutral, because #162 ruled one extraction and one
 # pack selection serve every framework.
-STATE_DOMAIN_PACKS = "domain_packs"
-STATE_ANALYSIS = "analysis"
-STATE_REJECTION = "rejection"
+STATE_DOMAIN_PACKS = StateKey[list[str]]("domain_packs")
+STATE_ANALYSIS = StateKey[dict[str, Any]]("analysis")
+STATE_REJECTION = StateKey[str]("rejection")
 # What each selected framework was asked for, as ``name -> options``, exactly as
 # the input ladder validated it against that package's own ``options`` model.
 #
@@ -929,24 +984,24 @@ STATE_REJECTION = "rejection"
 # driver seeds them. A framework whose options select which requirements apply
 # produces a different answer under different ones, which is why they reach the
 # lane agents and the block rather than only the report's ``job`` field.
-STATE_FRAMEWORK_OPTIONS = "framework_options"
+STATE_FRAMEWORK_OPTIONS = StateKey[dict[str, dict[str, Any]]]("framework_options")
 # The submitter's answers to an earlier report's link questions, as the job
 # record holds them. Job data like the options, seeded per run by the driver;
 # ``prepare`` writes each as a stated ``represented-by`` row before the gate.
-STATE_LINK_ANSWERS = "link_answers"
+STATE_LINK_ANSWERS = StateKey[list[dict[str, Any]]]("link_answers")
 # The submitter's answers to a report's open facts, seeded the same way. An
 # attribute answer is already written onto the seeded model; ``prepare``
 # writes the assertion answers over the open rows they answer.
-STATE_FACT_ANSWERS = "fact_answers"
+STATE_FACT_ANSWERS = StateKey[list[dict[str, Any]]]("fact_answers")
 # Each fact a Control writes, with the Control's name (ADR 0125), seeded the
 # same way. Each is one line of the answers Source, which ``prepare`` composes
 # again so that each quote reads that text.
-STATE_CONTROL_LINES = "control_lines"
+STATE_CONTROL_LINES = StateKey[list[list[Any]]]("control_lines")
 # Each Control that applies to the job, with its resolved scope and its
 # ticked rows, seeded the same way. The fan-in keeps each unit a row names,
 # and ``assemble`` moves each finding a row covers to the mitigated claims
 # (ADR 0172).
-STATE_APPLIED_CONTROLS = "applied_controls"
+STATE_APPLIED_CONTROLS = StateKey[list[dict[str, Any]]]("applied_controls")
 
 #: The job-wide state keys ``analyze.md`` templates, which every lane of every
 #: framework reads as one value. With :data:`LANE_ARTIFACTS` and ``{lane}`` they
@@ -988,46 +1043,67 @@ FRAMEWORK_RENDERED_ARTIFACTS: tuple[str, ...] = (
 # PreconditionResult` states. Written by ``prepare`` for every selected
 # framework and read by ``assemble``, so the block a refused framework produces
 # states the reason its lanes did not run.
-FRAMEWORK_STRUCTURED_ARTIFACTS: tuple[str, ...] = (
-    "drafts",
-    "coverage",
-    # Unit -> why this job could not settle it. Written by the fan-in, read by
-    # ``assemble``, and empty for a package that defers nothing.
-    "deferred",
-    # Unit -> the kind a Control row kept it from ``deferred`` for. Written by
-    # the fan-in, read by ``assemble``, which returns a unit whose kept draft
-    # no row covers.
-    "undeferred",
-    # Unit -> why the package's own rules ruled it out of this model, before
-    # any lane ran. Written by ``prepare``, read by ``assemble``, and empty
-    # for a package whose rules rule nothing out.
-    "ruled_out",
-    # Unit -> why the package's own rules say it applies to this model.
-    # Written by ``prepare``, read by the fan-in, which refuses a draft that
-    # rules such a unit out; empty for a package with no applicability rule.
-    "ruled_in",
-    # The lanes whose closed unit set has nothing left once the package's rules
-    # rule units out. Written by ``prepare``, read by each lane agent's model
-    # callback, which answers an empty batch instead of calling the model.
-    "idle_lanes",
-    # Each lane's candidates, as ``prepare`` rendered them into the lane's
-    # instruction. Written by ``prepare``, read by the model callback of a lane
-    # in target batches, which gives each call its own part of them.
-    "candidate_sets",
-    "marks",
-    # Whether this framework's fan-in ran the quote check
-    # (:attr:`~katra.fan_in.FanIn.quotes_checked`). Written by the
-    # fan-in, read by the critic round and by ``assemble``.
-    "quotes_checked",
-    "precondition",
-    "retrieved",
-    "reviewed",
-    "accepted",
-    # The first critic pass's rulings, as returned, and the drafted IDs its
-    # problems named. Written by the first ``route_review`` on its ``revise``
-    # edge, read by the second, which merges the re-ask onto them.
-    "first_review",
-    "repairable",
+#
+# Each constant is an artifact name with the type of its value, and
+# :meth:`FrameworkNodes.parked` makes one framework's key from it.
+PARKED_DRAFTS = StateKey[list[dict[str, Any]]]("drafts")
+PARKED_COVERAGE = StateKey[list[dict[str, Any]]]("coverage")
+# Unit -> why this job could not settle it. Written by the fan-in, read by
+# ``assemble``, and empty for a package that defers nothing.
+PARKED_DEFERRED = StateKey[dict[str, str]]("deferred")
+# Unit -> the kind a Control row kept it from ``deferred`` for. Written by
+# the fan-in, read by ``assemble``, which returns a unit whose kept draft
+# no row covers.
+PARKED_UNDEFERRED = StateKey[dict[str, str]]("undeferred")
+# Unit -> why the package's own rules ruled it out of this model, before
+# any lane ran. Written by ``prepare``, read by ``assemble``, and empty
+# for a package whose rules rule nothing out.
+PARKED_RULED_OUT = StateKey[Mapping[str, str]]("ruled_out")
+# Unit -> why the package's own rules say it applies to this model.
+# Written by ``prepare``, read by the fan-in, which refuses a draft that
+# rules such a unit out; empty for a package with no applicability rule.
+PARKED_RULED_IN = StateKey[Mapping[str, str]]("ruled_in")
+# The lanes whose closed unit set has nothing left once the package's rules
+# rule units out. Written by ``prepare``, read by each lane agent's model
+# callback, which answers an empty batch instead of calling the model.
+PARKED_IDLE_LANES = StateKey[list[str]]("idle_lanes")
+# Each lane's candidates, as ``prepare`` rendered them into the lane's
+# instruction. Written by ``prepare``, read by the model callback of a lane
+# in target batches, which gives each call its own part of them.
+PARKED_CANDIDATE_SETS = StateKey[dict[str, dict[str, Any]]]("candidate_sets")
+PARKED_MARKS = StateKey[dict[str, Any]]("marks")
+# Whether this framework's fan-in ran the quote check
+# (:attr:`~katra.fan_in.FanIn.quotes_checked`). Written by the
+# fan-in, read by the critic round and by ``assemble``.
+PARKED_QUOTES_CHECKED = StateKey[bool]("quotes_checked")
+PARKED_PRECONDITION = StateKey[PreconditionResult]("precondition")
+PARKED_RETRIEVED = StateKey[Retrieved]("retrieved")
+PARKED_REVIEWED = StateKey[dict[str, Any]]("reviewed")
+PARKED_ACCEPTED = StateKey[bool]("accepted")
+# The first critic pass's rulings, as returned, and the drafted IDs its
+# problems named. Written by the first ``route_review`` on its ``revise``
+# edge, read by the second, which merges the re-ask onto them.
+PARKED_FIRST_REVIEW = StateKey[list[dict[str, Any]]]("first_review")
+PARKED_REPAIRABLE = StateKey[list[str]]("repairable")
+
+#: Every structured artifact that each framework parks.
+FRAMEWORK_STRUCTURED_ARTIFACTS: tuple[StateKey[Any], ...] = (
+    PARKED_DRAFTS,
+    PARKED_COVERAGE,
+    PARKED_DEFERRED,
+    PARKED_UNDEFERRED,
+    PARKED_RULED_OUT,
+    PARKED_RULED_IN,
+    PARKED_IDLE_LANES,
+    PARKED_CANDIDATE_SETS,
+    PARKED_MARKS,
+    PARKED_QUOTES_CHECKED,
+    PARKED_PRECONDITION,
+    PARKED_RETRIEVED,
+    PARKED_REVIEWED,
+    PARKED_ACCEPTED,
+    PARKED_FIRST_REVIEW,
+    PARKED_REPAIRABLE,
 )
 
 #: Keys holding bytes a model reads and Python does not. Written once by the
@@ -1049,7 +1125,7 @@ SHARED_RENDERED_KEYS: frozenset[str] = frozenset(
 
 #: Keys holding values a later node or a driver reads back. Every one of them
 #: round-trips through a Pydantic model or a plain mapping.
-SHARED_STRUCTURED_KEYS: frozenset[str] = frozenset(
+SHARED_STRUCTURED_KEYS: frozenset[StateKey[Any]] = frozenset(
     {
         STATE_SOURCE_TEXTS,
         STATE_DIAGRAM_READINGS,
@@ -1157,6 +1233,10 @@ class SessionState:
     rule holds because the operation does not exist, not because a reviewer
     remembered it.
 
+    A structured key carries the type of its value (:class:`StateKey`), so the
+    type checker refuses a :meth:`put` of another type, and :meth:`StateKey.of`
+    reads the value back with that type.
+
     Both methods also reject a key neither family declares, so a mistyped key
     fails at the node that wrote it rather than at the model call that would
     have templated it.
@@ -1179,14 +1259,17 @@ class SessionState:
             raise UndeclaredStateKey(f"{key!r} is not a rendered state key")
         self._state[key] = text
 
-    def put(self, key: str, value: Any) -> None:
+    def put(self, key: StateKey[_T], value: _T) -> None:
         """Write a structured key: a value a later node or a driver reads."""
         if key not in self._structured:
             raise UndeclaredStateKey(f"{key!r} is not a structured state key")
         self._state[key] = value
 
-    def get(self, key: str) -> Any:
+    def get(self, key: StateKey[Any]) -> object:
         """Read a structured key, or ``None`` where the node that writes it did not.
+
+        :meth:`StateKey.of` calls it and gives the value its type, so a node
+        reads through the key.
 
         ``None`` is load-bearing rather than a convenience: an LLM node that
         emits no text writes no key, and telling that absence from a written
@@ -1657,15 +1740,15 @@ def validate_extraction(
         )
     state = keys.state(ctx)
     sources = seeded_source_texts(source_texts)
-    baseline = state.get(STATE_REPAIR_BASELINE)
+    baseline = STATE_REPAIR_BASELINE.of(state)
     # The model that code merged from the calls of ``extract``, which the
     # first gate reads in place of the emission; ``repair`` answers itself.
-    merged = state.get(STATE_MERGED_MODEL) if baseline is None else None
+    merged = STATE_MERGED_MODEL.of(state) if baseline is None else None
     if baseline is None:
         # The first gate, on every route out of it: what arrived is kept
         # before ``repair`` can write over the key it arrived in.
         state.put(STATE_FIRST_PASS, extracted_model if merged is None else merged)
-    diagrams = diagram_readings(state.get(STATE_DIAGRAM_READINGS))
+    diagrams = diagram_readings(STATE_DIAGRAM_READINGS.of(state))
     model, issues = gate_extraction(
         extracted_model,
         merged,
@@ -1732,16 +1815,16 @@ def validate_extraction(
         scope, implicated = repair_scope(issues, parked)
         state.put(
             STATE_REPAIR_BASELINE,
-            {
-                "model": parked,
-                "scope": scope,
-                "implicated": implicated,
-                "shown": quoted,
-                "refused": {
+            RepairBaseline(
+                model=parked,
+                scope=scope,
+                implicated=implicated,
+                shown=quoted,
+                refused={
                     element_id: [fault.model_dump(mode="json") for fault in faults]
                     for element_id, faults in citation_faults(issues, parked).items()
                 },
-            },
+            ),
         )
         # The scope decides what ``repair`` emits: the listed elements, or the
         # whole model. Fenced, because the IDs are built from caller words.
@@ -1961,7 +2044,7 @@ def prepare_analysis(
     record = (
         _resolve_assertions(state, model)
         if assertions is True
-        or (assertions == SEEDED and state.get(STATE_ASSERTION_CATALOG) is not None)
+        or (assertions == SEEDED and STATE_ASSERTION_CATALOG.of(state) is not None)
         else None
     )
     held = catalog_of(record)
@@ -1986,7 +2069,7 @@ def prepare_analysis(
     crossings = model.boundary_crossings()
     packs = select_domain_packs(model)
 
-    options = state.get(STATE_FRAMEWORK_OPTIONS) or {}
+    options = STATE_FRAMEWORK_OPTIONS.of(state) or {}
     # Before the fan-out, which is the earliest node that holds the selection and
     # its options together. ``assemble`` checks the same thing, because a graph
     # entered past here never runs this node — but by then 23 ``strong``-tier
@@ -2015,7 +2098,7 @@ def prepare_analysis(
         nodes = FrameworkNodes(name)
         package = nodes.package
         result = run_precondition(package, model)
-        state.put(nodes.key("precondition"), result)
+        state.put(nodes.parked(PARKED_PRECONDITION), result)
         preconditions[name] = result
         if result != "satisfied":
             routes.append(nodes.skip_route)
@@ -2043,25 +2126,25 @@ def prepare_analysis(
         # because a rule and a document both belong to the package that declared
         # them. Sorted and deduplicated: it is a set of rules that matched, and
         # firing order across independent lanes is not a fact about anything.
-        state.put(nodes.key("ruled_out"), ruled_out)
-        state.put(nodes.key("ruled_in"), ruled_in)
-        state.put(nodes.key("idle_lanes"), idle_lanes)
+        state.put(nodes.parked(PARKED_RULED_OUT), ruled_out)
+        state.put(nodes.parked(PARKED_RULED_IN), ruled_in)
+        state.put(nodes.parked(PARKED_IDLE_LANES), idle_lanes)
         state.put(
-            nodes.key("candidate_sets"),
+            nodes.parked(PARKED_CANDIDATE_SETS),
             {lane: found.model_dump(mode="json") for lane, found in candidates.items()},
         )
         state.put(
-            nodes.key("retrieved"),
-            {
-                "knowledge_docs": sorted(set(retrieved)),
-                "fired_rules": sorted(
+            nodes.parked(PARKED_RETRIEVED),
+            Retrieved(
+                knowledge_docs=sorted(set(retrieved)),
+                fired_rules=sorted(
                     {
                         candidate.rule_id
                         for candidate_set in candidates.values()
                         for candidate in candidate_set.candidates
                     }
                 ),
-                "catalog_leads": (
+                catalog_leads=(
                     None
                     if held is None
                     else catalog_leads(
@@ -2069,7 +2152,7 @@ def prepare_analysis(
                         generate_candidates(unprojected, package.lanes, package.rules),
                     )
                 ),
-            },
+            ),
         )
         candidate_count += sum(len(each.candidates) for each in candidates.values())
         knowledge_count += len(set(retrieved))
@@ -2104,12 +2187,12 @@ def _resolve_assertions(state: SessionState, model: SystemModel) -> AssertionRec
     trusted, so a catalog a lane selects from answered the same rules whichever
     job produced it. There is no path that reaches ``prepare`` ungated.
     """
-    sources = seeded_source_texts(state.get(STATE_SOURCE_TEXTS))
-    held = state.get(STATE_ASSERTION_CATALOG)
+    sources = seeded_source_texts(STATE_SOURCE_TEXTS.of(state))
+    held = STATE_ASSERTION_CATALOG.of(state)
     if held is not None:
         record = AssertionRecord.model_validate(held)
     else:
-        proposed = state.get(STATE_ASSERTION_PROPOSAL)
+        proposed = STATE_ASSERTION_PROPOSAL.of(state)
         if proposed is None:
             raise SilentNodeError(
                 f"nothing was written to {STATE_ASSERTION_PROPOSAL!r}, so the"
@@ -2119,7 +2202,7 @@ def _resolve_assertions(state: SessionState, model: SystemModel) -> AssertionRec
             )
         # A job in sections joined the rows of its section calls
         # (:func:`assert_callback`); a job of one call has none.
-        written = state.get(STATE_ASSERT_SECTIONS)
+        written = STATE_ASSERT_SECTIONS.of(state)
         record = AssertionRecord.of(
             CatalogProposal.model_validate(proposed),
             model,
@@ -2132,25 +2215,25 @@ def _resolve_assertions(state: SessionState, model: SystemModel) -> AssertionRec
             readings={
                 label: reading
                 for label, reading in diagram_readings(
-                    state.get(STATE_DIAGRAM_READINGS)
+                    STATE_DIAGRAM_READINGS.of(state)
                 ).items()
                 if isinstance(reading, TypedDfd)
             },
         )
     links = [
-        LinkAnswer.model_validate(link) for link in state.get(STATE_LINK_ANSWERS) or []
+        LinkAnswer.model_validate(link) for link in STATE_LINK_ANSWERS.of(state) or []
     ]
     # The driver seeds answers the service admitted, so this read keeps what
     # admission wrote, as a store's read does.
     facts = [
         FactAnswer.model_validate(fact, context=STORED)
-        for fact in state.get(STATE_FACT_ANSWERS) or []
+        for fact in STATE_FACT_ANSWERS.of(state) or []
     ]
     controls = [
         (name, FactAnswer.model_validate(fact, context=STORED))
-        for name, fact in state.get(STATE_CONTROL_LINES) or []
+        for name, fact in STATE_CONTROL_LINES.of(state) or []
     ]
-    plan: PlanState | None = state.get(STATE_EXTRACT_PLAN)
+    plan = STATE_EXTRACT_PLAN.of(state)
     if held is not None or links or facts:
         # The submitter's answers settle what they answer, so they are written
         # over whatever the node proposed and gated with the rest. A held
@@ -2180,13 +2263,13 @@ def held_controls(state: SessionState) -> list[AppliedControl]:
     """The Controls that apply to the job, as the driver seeded them."""
     return [
         AppliedControl.model_validate(control)
-        for control in state.get(STATE_APPLIED_CONTROLS) or []
+        for control in STATE_APPLIED_CONTROLS.of(state) or []
     ]
 
 
 def held_assertions(state: SessionState) -> AssertionCatalog | None:
     """The catalog ``prepare`` parked, or ``None`` on a graph that ran no pass."""
-    record = state.get(STATE_ASSERTION_CATALOG)
+    record = STATE_ASSERTION_CATALOG.of(state)
     return catalog_of(
         None if record is None else AssertionRecord.model_validate(record)
     )
@@ -2310,7 +2393,7 @@ def merge_drafts(
     """
     state = keys.state(ctx)
     lanes = nodes.lanes
-    silent = [lane for lane in lanes if state.get(lane.drafts_key) is None]
+    silent = [lane for lane in lanes if lane.drafts_key.of(state) is None]
     if silent:
         written = ", ".join(repr(lane.drafts_key) for lane in silent)
         raise SilentNodeError(
@@ -2326,16 +2409,16 @@ def merge_drafts(
     merged = fan_in(
         {
             lane.lane: proposal_batch.model_validate(
-                _batch_of(state.get(lane.drafts_key))
+                _batch_of(lane.drafts_key.of(state))
             )
             for lane in lanes
         },
         nodes.package,
         model,
         sources,
-        state.get(nodes.key("ruled_out")) or {},
+        nodes.parked(PARKED_RULED_OUT).of(state) or {},
         assertions=held_assertions(state),
-        ruled_in=state.get(nodes.key("ruled_in")) or {},
+        ruled_in=nodes.parked(PARKED_RULED_IN).of(state) or {},
         covered=covered_units(nodes.package, controls),
     )
     # The proposals that the batch calls of a lane dropped, each for naming a
@@ -2343,18 +2426,20 @@ def merge_drafts(
     strays = [
         DroppedClaim.model_validate(stray)
         for lane in lanes
-        for stray in state.get(lane.strays_key) or []
+        for stray in lane.strays_key.of(state) or []
     ]
     marks = merged.marks.merged_with(AnalysisMarks(dropped_claims=strays))
-    state.put(nodes.key("deferred"), merged.deferred)
-    state.put(nodes.key("undeferred"), merged.undeferred)
+    state.put(nodes.parked(PARKED_DEFERRED), merged.deferred)
+    state.put(nodes.parked(PARKED_UNDEFERRED), merged.undeferred)
     state.put(
-        nodes.key("drafts"), [draft.model_dump(mode="json") for draft in merged.drafts]
+        nodes.parked(PARKED_DRAFTS),
+        [draft.model_dump(mode="json") for draft in merged.drafts],
     )
-    state.put(nodes.key("marks"), marks.model_dump(mode="json"))
-    state.put(nodes.key("quotes_checked"), merged.quotes_checked)
+    state.put(nodes.parked(PARKED_MARKS), marks.model_dump(mode="json"))
+    state.put(nodes.parked(PARKED_QUOTES_CHECKED), merged.quotes_checked)
     state.put(
-        nodes.key("coverage"), [row.model_dump(mode="json") for row in merged.coverage]
+        nodes.parked(PARKED_COVERAGE),
+        [row.model_dump(mode="json") for row in merged.coverage],
     )
     critic_round = CriticRound.of(
         nodes.name,
@@ -2363,7 +2448,7 @@ def merge_drafts(
         marks,
         held_assertions(state),
         quotes_checked=merged.quotes_checked,
-        ruled_in=state.get(nodes.key("ruled_in")) or {},
+        ruled_in=nodes.parked(PARKED_RULED_IN).of(state) or {},
     )
     # Before the critic runs, because the job reserved tokens for no more calls.
     critic_round.check_batch_limit(nodes.node(CRITIC_ROLE))
@@ -2426,16 +2511,16 @@ def route_review(
     """
     state = keys.state(ctx)
     critic_round = _parked_round(state, SystemModel.model_validate(valid_model), nodes)
-    emitted = claims_of(state.get(nodes.key("reviewed")))
+    emitted = claims_of(nodes.parked(PARKED_REVIEWED).of(state))
     recorded = list(critic_round.marks.unreconciled_rulings)
-    first = state.get(nodes.key("first_review"))
+    first = nodes.parked(PARKED_FIRST_REVIEW).of(state)
     if first is None:
         outcome: Accepted | Reask | Failed = critic_round.first(emitted)
     else:
         merged, drift = critic_round.merge(
-            FirstPass(first, state.get(nodes.key("repairable")) or []), emitted
+            FirstPass(first, nodes.parked(PARKED_REPAIRABLE).of(state) or []), emitted
         )
-        state.put(nodes.key("reviewed"), {"claims": merged})
+        state.put(nodes.parked(PARKED_REVIEWED), {"claims": merged})
         recorded += drift
         outcome = critic_round.outcome(merged)
     if isinstance(outcome, Reask):
@@ -2443,8 +2528,8 @@ def route_review(
         # merges onto.
         for artifact, text in outcome.rendered_artifacts.items():
             state.prompt(nodes.key(artifact), text)
-        state.put(nodes.key("first_review"), outcome.first.rulings)
-        state.put(nodes.key("repairable"), outcome.first.repairable)
+        state.put(nodes.parked(PARKED_FIRST_REVIEW), outcome.first.rulings)
+        state.put(nodes.parked(PARKED_REPAIRABLE), outcome.first.repairable)
     # What code dropped without a re-ask is recorded on every route, so the
     # report says the critic returned it even when nothing else went wrong.
     recorded += outcome.settled
@@ -2452,7 +2537,7 @@ def route_review(
         # The marker ``assemble`` reads a framework as finished by. ``reviewed``
         # alone cannot say so: it holds the first critic's malformed rulings for
         # as long as the re-ask runs.
-        state.put(nodes.key("accepted"), True)
+        state.put(nodes.parked(PARKED_ACCEPTED), True)
     else:
         # Recorded onto this framework's marks before the re-ask runs, so the
         # report says how the first pass failed even when the re-ask repairs it
@@ -2482,11 +2567,13 @@ def _parked_round(
     return CriticRound.of(
         nodes.name,
         model,
-        _drafts_of(state.get(nodes.key("drafts")) if accepted else None, nodes.package),
-        AnalysisMarks.model_validate(state.get(nodes.key("marks")) or {}),
+        _drafts_of(
+            nodes.parked(PARKED_DRAFTS).of(state) if accepted else None, nodes.package
+        ),
+        AnalysisMarks.model_validate(nodes.parked(PARKED_MARKS).of(state) or {}),
         held_assertions(state),
         quotes_checked=parked_quotes_checked(state, nodes),
-        ruled_in=state.get(nodes.key("ruled_in")) or {},
+        ruled_in=nodes.parked(PARKED_RULED_IN).of(state) or {},
     )
 
 
@@ -2504,7 +2591,7 @@ def parked_quotes_checked(
       so it reads as unchecked, as :func:`~katra.claims.quote_check_ran`
       reads ``None``.
     """
-    return quote_check_ran(state.get(nodes.key("quotes_checked")))
+    return quote_check_ran(nodes.parked(PARKED_QUOTES_CHECKED).of(state))
 
 
 def _drafts_of(drafts: list | None, package: FrameworkPackage) -> list[Claim]:
@@ -2534,7 +2621,7 @@ def fail_review(valid_model: dict, ctx, keys: GraphKeys, nodes: FrameworkNodes) 
     # reconcile.
     outcome = _parked_round(
         state, SystemModel.model_validate(valid_model), nodes
-    ).outcome(claims_of(state.get(nodes.key("reviewed"))))
+    ).outcome(claims_of(nodes.parked(PARKED_REVIEWED).of(state)))
     if isinstance(outcome, Failed):
         raise CriticNotReconciled(
             str(outcome.error), nodes.name, nodes.node(RECRITIC_ROLE)
@@ -2611,7 +2698,7 @@ def assemble_report(
     """
     model = SystemModel.model_validate(valid_model)
     state = keys.state(ctx)
-    options = state.get(STATE_FRAMEWORK_OPTIONS) or {}
+    options = STATE_FRAMEWORK_OPTIONS.of(state) or {}
     # Checked on every trigger, before the gate, because it is a driver contract
     # rather than assembly work: a job whose options are missing says so on the
     # first framework to finish rather than on the last.
@@ -2621,9 +2708,9 @@ def assemble_report(
         for name in frameworks
         if not _framework_finished(state, FrameworkNodes(name))
     ]
-    if pending or state.get(STATE_ANALYSIS) is not None:
+    if pending or STATE_ANALYSIS.of(state) is not None:
         return {"assembled": False, "pending_frameworks": pending}
-    record = state.get(STATE_ASSERTION_CATALOG)
+    record = STATE_ASSERTION_CATALOG.of(state)
     assertions = None if record is None else AssertionRecord.model_validate(record)
     catalog = catalog_of(assertions)
     blocks = []
@@ -2637,20 +2724,20 @@ def assemble_report(
         )
         sources = claim_sources(block.all_claims(), model, catalog)
         blocks.append(block.model_copy(update={"claim_sources": sources}))
-    repair = state.get(STATE_MODEL_REPAIR)
+    repair = STATE_MODEL_REPAIR.of(state)
     analysis = Analysis(
         system_model=model,
         boundary_crossings=model.boundary_crossings(),
         analyses=blocks,
-        marks=_model_marks(model, diagram_readings(state.get(STATE_DIAGRAM_READINGS))),
+        marks=_model_marks(model, diagram_readings(STATE_DIAGRAM_READINGS.of(state))),
         domain_packs=list(domain_packs or []),
         model_repair=None if repair is None else ModelRepair.model_validate(repair),
         assertions=assertions,
         unbased_controls=_flags_of(
-            UnbasedControl, state.get(STATE_UNBASED_CONTROLS), model
+            UnbasedControl, STATE_UNBASED_CONTROLS.of(state), model
         ),
         unbased_attributes=_flags_of(
-            UnbasedAttribute, state.get(STATE_UNBASED_ATTRIBUTES), model
+            UnbasedAttribute, STATE_UNBASED_ATTRIBUTES.of(state), model
         ),
     )
     state.put(STATE_ANALYSIS, analysis.to_state())
@@ -2679,9 +2766,9 @@ def _framework_finished(state: SessionState, nodes: FrameworkNodes) -> bool:
     the same way: such a framework is finished once it is accepted, and never
     by refusal.
     """
-    if state.get(nodes.key("accepted")):
+    if nodes.parked(PARKED_ACCEPTED).of(state):
         return True
-    return str(state.get(nodes.key("precondition"))) in _REFUSALS
+    return str(nodes.parked(PARKED_PRECONDITION).of(state)) in _REFUSALS
 
 
 class MissingFrameworkOptions(ValueError):
@@ -2863,10 +2950,10 @@ def _framework_block(
     # that dropped every draft. A framework whose router did not accept
     # therefore reads as unfinished: no drafts, no rulings. A critic that never
     # reconciles is caught on its own router, which raises in ``critic_failed``.
-    accepted = bool(state.get(nodes.key("accepted")))
+    accepted = bool(nodes.parked(PARKED_ACCEPTED).of(state))
     critic_round = _parked_round(state, model, nodes, accepted=accepted)
     outcome = critic_round.outcome(
-        claims_of(state.get(nodes.key("reviewed")) if accepted else None)
+        claims_of(nodes.parked(PARKED_REVIEWED).of(state) if accepted else None)
     )
     if isinstance(outcome, Failed):
         raise outcome.error
@@ -2876,7 +2963,7 @@ def _framework_block(
     claims, returned, back = returned_to_deferred(
         split.uncovered,
         outcome.rejected,
-        state.get(nodes.key("undeferred")) or {},
+        nodes.parked(PARKED_UNDEFERRED).of(state) or {},
         package.record,
     )
     rejected = outcome.rejected
@@ -2884,8 +2971,10 @@ def _framework_block(
     marks = critic_round.marks.on_claims(
         [claim.id for claim in (*claims, *split.covered, *rejected)]
     )
-    retrieved = state.get(nodes.key("retrieved")) or {}
-    refusal = _refusal(package, state.get(nodes.key("precondition")))
+    retrieved = nodes.parked(PARKED_RETRIEVED).of(state) or Retrieved(
+        knowledge_docs=[], fired_rules=[], catalog_leads=None
+    )
+    refusal = _refusal(package, nodes.parked(PARKED_PRECONDITION).of(state))
     return schemas.block(
         framework=package.name,
         framework_version=package.version,
@@ -2898,9 +2987,9 @@ def _framework_block(
             claims=(*claims, *split.covered, *rejected),
             options=options,
             refusal=refusal,
-            deferred={**(state.get(nodes.key("deferred")) or {}), **back},
-            ruled_out=state.get(nodes.key("ruled_out")) or {},
-            ruled_in=state.get(nodes.key("ruled_in")) or {},
+            deferred={**(nodes.parked(PARKED_DEFERRED).of(state) or {}), **back},
+            ruled_out=nodes.parked(PARKED_RULED_OUT).of(state) or {},
+            ruled_in=nodes.parked(PARKED_RULED_IN).of(state) or {},
         ),
         # A refused precondition answers for every unit in the scope already.
         applicability=(
@@ -2908,14 +2997,14 @@ def _framework_block(
         ),
         coverage=[
             LaneCoverage.model_validate(row)
-            for row in state.get(nodes.key("coverage")) or []
+            for row in nodes.parked(PARKED_COVERAGE).of(state) or []
         ],
         returned_claims=returned,
         mitigating_rows=split.rows,
         quotes_checked=critic_round.quotes_checked,
-        fired_rules=list(retrieved.get("fired_rules", [])),
-        knowledge_docs=list(retrieved.get("knowledge_docs", [])),
-        catalog_leads=retrieved.get("catalog_leads"),
+        fired_rules=retrieved["fired_rules"],
+        knowledge_docs=retrieved["knowledge_docs"],
+        catalog_leads=retrieved["catalog_leads"],
         summary=schemas.block.summarize(claims, rejected),
         **{
             field: value
@@ -3066,7 +3155,7 @@ def _llm_node(
     resolve_model: ModelResolver,
     resolve_sampling: SamplingResolver,
     closing: str | None = None,
-    idle: tuple[str, str] | None = None,
+    idle: tuple[GraphKeys, StateKey[list[str]], str] | None = None,
     answer: Callable[..., Any] | None = None,
 ) -> LlmAgent:
     """One LLM node: its model, its full instruction, its emitted schema.
@@ -3084,7 +3173,7 @@ def _llm_node(
     ``closing`` is text the node reads last, as one more part of its user turn
     (:func:`append_to_user_turn`).
 
-    ``idle`` is a lane agent's state key and lane name for
+    ``idle`` is a lane agent's graph keys, state key and lane name for
     :func:`answer_when_idle`, which runs first so an idle lane sends nothing.
 
     ``answer`` is a callback that makes the node's calls itself and answers
@@ -3114,7 +3203,10 @@ def _llm_node(
 
 
 def answer_when_idle(
-    key: str, lane: str, output_schema: type[ProposalBatch]
+    keys: GraphKeys,
+    key: StateKey[list[str]],
+    lane: str,
+    output_schema: type[ProposalBatch],
 ) -> Callable[..., LlmResponse | None]:
     """A callback that answers an empty batch for a lane ``prepare`` marked idle.
 
@@ -3125,7 +3217,7 @@ def answer_when_idle(
     empty = output_schema(claims=[]).model_dump_json(include={"claims"})
 
     def callback(callback_context: Any, llm_request: Any) -> LlmResponse | None:
-        if lane not in (callback_context.state.get(key) or ()):
+        if lane not in (key.of(keys.state(callback_context)) or ()):
             return None
         return LlmResponse(
             content=types.Content(role="model", parts=[types.Part(text=empty)])
@@ -3154,6 +3246,7 @@ def append_to_user_turn(text: str) -> Callable[..., None]:
 
 
 def _extract_node(
+    keys: GraphKeys,
     prompt_loader: MarkdownLoader,
     resolve_model: ModelResolver,
     resolve_sampling: SamplingResolver,
@@ -3178,6 +3271,7 @@ def _extract_node(
         resolve_model=resolve_model,
         resolve_sampling=resolve_sampling,
         answer=extract_callback(
+            keys,
             compose_extract_diagram_prompt(prompt_loader),
             compose_extract_section_prompt(prompt_loader),
             compose_extract_join_prompt(prompt_loader),
@@ -3192,6 +3286,7 @@ JOIN_KEY = "join_input"
 
 
 def extract_callback(
+    keys: GraphKeys,
     diagram_template: str,
     section_template: str,
     join_template: str,
@@ -3228,12 +3323,12 @@ def extract_callback(
     remember_join = remember_stable_prefix(stable_prefix(join_template))
 
     async def callback(callback_context: Any, llm_request: Any) -> LlmResponse | None:
-        state = callback_context.state
-        plan: PlanState | None = state.get(STATE_EXTRACT_PLAN)
+        state = keys.state(callback_context)
+        plan = STATE_EXTRACT_PLAN.of(state)
         if plan is None:
             return None
-        texts = seeded_source_texts(state.get(STATE_SOURCE_TEXTS))
-        readings = diagram_readings(state.get(STATE_DIAGRAM_READINGS))
+        texts = seeded_source_texts(STATE_SOURCE_TEXTS.of(state))
+        readings = diagram_readings(STATE_DIAGRAM_READINGS.of(state))
         structures = {
             label: reading
             for label in plan["drawn"]
@@ -3311,11 +3406,12 @@ def extract_callback(
                 "section_answers_invalid" if answer is None else "join_answer_invalid",
             ) from exc
         dumped = merged.model_dump(mode="json")
-        state[STATE_MERGED_MODEL] = dumped
+        state.put(STATE_MERGED_MODEL, dumped)
         by_unit = assembly.elements_by_unit(merged)
         # In the order of the calls of ``assert``: the diagrams first.
-        state[STATE_SECTION_ELEMENTS] = (
-            [[], *by_unit] if plan["drawn"] and not structures else by_unit
+        state.put(
+            STATE_SECTION_ELEMENTS,
+            [[], *by_unit] if plan["drawn"] and not structures else by_unit,
         )
         return answer_of(json.dumps(emitted_model(dumped)), responses)
 
@@ -3541,6 +3637,7 @@ def _catalog_node_func(keys: GraphKeys) -> Callable[..., Any]:
 
 
 def _assert_node(
+    keys: GraphKeys,
     prompt_loader: MarkdownLoader,
     resolve_model: ModelResolver,
     resolve_sampling: SamplingResolver,
@@ -3558,11 +3655,11 @@ def _assert_node(
         output_key=STATE_ASSERTION_PROPOSAL,
         resolve_model=resolve_model,
         resolve_sampling=resolve_sampling,
-        answer=assert_callback(compose_assert_section_prompt(prompt_loader)),
+        answer=assert_callback(keys, compose_assert_section_prompt(prompt_loader)),
     )
 
 
-def assert_callback(template: str) -> Callable[..., Any]:
+def assert_callback(keys: GraphKeys, template: str) -> Callable[..., Any]:
     """The model callback of ``assert``.
 
     A job that the merge of ``extract`` did not build
@@ -3584,9 +3681,9 @@ def assert_callback(template: str) -> Callable[..., Any]:
     remember = remember_stable_prefix(stable_prefix(template))
 
     async def callback(callback_context: Any, llm_request: Any) -> LlmResponse | None:
-        state = callback_context.state
-        plan: PlanState | None = state.get(STATE_EXTRACT_PLAN)
-        named = state.get(STATE_SECTION_ELEMENTS)
+        state = keys.state(callback_context)
+        plan = STATE_EXTRACT_PLAN.of(state)
+        named = STATE_SECTION_ELEMENTS.of(state)
         calls = sections.assert_section_calls(plan)
         if named is None or not calls:
             return None
@@ -3596,9 +3693,10 @@ def assert_callback(template: str) -> Callable[..., Any]:
                 f" {len(calls)} section calls of assert",
                 "section_answers_invalid",
             )
-        views = section_views(
-            state.get(STATE_VALID_MODEL), state.get(STATE_MERGED_MODEL), named
-        )
+        valid, merged = STATE_VALID_MODEL.of(state), STATE_MERGED_MODEL.of(state)
+        assert valid is not None, "assert runs behind the validity gate"
+        assert merged is not None, "extract parks it beside the section elements"
+        views = section_views(valid, merged, named)
         remember(callback_context, llm_request)
         requests = [
             BatchRequest(
@@ -3620,16 +3718,19 @@ def assert_callback(template: str) -> Callable[..., Any]:
         if (silent := silent_answer(responses)) is not None:
             return silent
         proposals = [CatalogProposal.model_validate(answer) for (answer,) in answers]
-        state[STATE_ASSERT_SECTIONS] = [
-            AssertCall(
-                rows=len(proposal.assertions),
-                label=call["label"],
-                kind=call["kind"],
-                start=call["start"],
-                end=call["end"],
-            ).model_dump(mode="json")
-            for call, proposal in zip(calls, proposals, strict=True)
-        ]
+        state.put(
+            STATE_ASSERT_SECTIONS,
+            [
+                AssertCall(
+                    rows=len(proposal.assertions),
+                    label=call["label"],
+                    kind=call["kind"],
+                    start=call["start"],
+                    end=call["end"],
+                ).model_dump(mode="json")
+                for call, proposal in zip(calls, proposals, strict=True)
+            ],
+        )
         joined = CatalogProposal(
             assertions=[row for proposal in proposals for row in proposal.assertions]
         )
@@ -3735,7 +3836,7 @@ def _stated_node_func(keys: GraphKeys) -> Callable[..., Any]:
 
     def stated(valid_model: dict, ctx, source_texts: dict | None = None) -> dict:
         state = keys.state(ctx)
-        reading = state.get(STATE_CAPABILITY_READING)
+        reading = STATE_CAPABILITY_READING.of(state)
         if reading is None:
             raise SilentNodeError(
                 f"nothing was written to {STATE_CAPABILITY_READING!r}, so the"
@@ -3828,10 +3929,10 @@ def lane_callback(
 
     async def callback(callback_context: Any, llm_request: Any) -> LlmResponse:
         state = keys.state(callback_context)
-        model = SystemModel.model_validate(state.get(STATE_VALID_MODEL))
-        candidate_set = CandidateSet.model_validate(
-            state.get(nodes.key("candidate_sets"))[lane.lane]
-        )
+        model = SystemModel.model_validate(STATE_VALID_MODEL.of(state))
+        candidate_sets = nodes.parked(PARKED_CANDIDATE_SETS).of(state)
+        assert candidate_sets is not None, "prepare parks it for each run route"
+        candidate_set = CandidateSet.model_validate(candidate_sets[lane.lane])
         batches, requests = batch_requests(
             package,
             model,
@@ -3899,7 +4000,7 @@ def recritic_callback(
 
     async def callback(callback_context: Any, llm_request: Any) -> LlmResponse:
         state, critic_round = _session_round(keys, nodes, callback_context)
-        reask = _first_reask(critic_round, state.get(nodes.key("reviewed")))
+        reask = _first_reask(critic_round, nodes.parked(PARKED_REVIEWED).of(state))
         requests = recritic_requests(nodes, critic_round, reask)
         replies, responses = await batch_answers(
             callback_context,
@@ -3931,7 +4032,7 @@ def _session_round(
 ) -> tuple[SessionState, CriticRound]:
     """A review callback's state and the round its ``merge`` node parked."""
     state = keys.state(callback_context)
-    model = SystemModel.model_validate(state.get(STATE_VALID_MODEL))
+    model = SystemModel.model_validate(STATE_VALID_MODEL.of(state))
     return state, _parked_round(state, model, nodes)
 
 
@@ -3963,7 +4064,7 @@ def _put_unreconciled(
 ) -> None:
     """Park ``marks`` with ``unreconciled`` as its unreconciled rulings."""
     state.put(
-        nodes.key("marks"),
+        nodes.parked(PARKED_MARKS),
         marks.model_copy(update={"unreconciled_rulings": unreconciled}).model_dump(
             mode="json"
         ),
@@ -4025,7 +4126,7 @@ def _framework_subgraph(
     """Build one framework's lane agents, critic, re-ask and four function nodes."""
     package = nodes.package
     schemas = nodes.schemas
-    reviewed_key = nodes.key("reviewed")
+    reviewed_key = nodes.parked(PARKED_REVIEWED)
     critic_template = critic_instruction(package_loader, prompt_loader, nodes)
     recritic_template = recritic_instruction(package_loader, prompt_loader, nodes)
 
@@ -4051,7 +4152,7 @@ def _framework_subgraph(
             resolve_model=resolve_model,
             resolve_sampling=resolve_sampling,
             closing=closing,
-            idle=(nodes.key("idle_lanes"), lane.lane),
+            idle=(keys, nodes.parked(PARKED_IDLE_LANES), lane.lane),
             answer=lane_callback(keys, nodes, lane, instruction, closing),
         )
 
@@ -4209,8 +4310,10 @@ def build_pipeline(
             extracts=extracts,
         )
 
+    keys = GraphKeys.of(frameworks)
     if entry == ENTRY_EXTRACT_ONLY:
         extract = _extract_node(
+            keys,
             prompt_loader,
             resolve_model,
             resolve_sampling,
@@ -4221,14 +4324,12 @@ def build_pipeline(
         )
 
     if entry == ENTRY_ASSERT_ONLY:
-        assert_keys = GraphKeys.of(frameworks)
-        read = _node(_read_model_node_func(assert_keys), READ_MODEL_NODE)
-        catalog = _assert_node(prompt_loader, resolve_model, resolve_sampling)
+        read = _node(_read_model_node_func(keys), READ_MODEL_NODE)
+        catalog = _assert_node(keys, prompt_loader, resolve_model, resolve_sampling)
         return pipeline(
             Workflow(name=PIPELINE_NAME, edges=[(START, read, catalog)]), [catalog]
         )
 
-    keys = GraphKeys.of(frameworks)
     # The tail: the analysing graph's ``prepare`` and its fan-out, or the one
     # terminal node that resolves the catalog and stops. Named once, so every
     # edge that carries a valid model is written once whichever graph this is.
@@ -4285,7 +4386,7 @@ def build_pipeline(
         passes.append((reader, [reader, stated]))
     if assertions:
         read = _node(_read_model_node_func(keys), READ_MODEL_NODE)
-        assert_node = _assert_node(prompt_loader, resolve_model, resolve_sampling)
+        assert_node = _assert_node(keys, prompt_loader, resolve_model, resolve_sampling)
         assertion_nodes.append(assert_node)
         passes.append((read, [read, assert_node]))
     chain = [node for _, nodes in passes for node in nodes]
@@ -4295,6 +4396,7 @@ def build_pipeline(
     extraction_nodes: list[LlmAgent] = []
     if extracts:
         extract = _extract_node(
+            keys,
             prompt_loader,
             resolve_model,
             resolve_sampling,
@@ -4705,11 +4807,11 @@ def paused_at(
     returned as :func:`result_of` returns it, because the validity gate ran
     first and refused.
     """
-    rejection = final_state.get(STATE_REJECTION)
+    rejection = STATE_REJECTION.of(final_state)
     if rejection is not None:
         return Rejected(issues=rejection_issues(rejection))
-    model = final_state.get(STATE_VALID_MODEL)
-    record = final_state.get(STATE_ASSERTION_CATALOG)
+    model = STATE_VALID_MODEL.of(final_state)
+    record = STATE_ASSERTION_CATALOG.of(final_state)
     if model is None:
         raise GraphProducedNothing(
             "a head-only drive left neither a rejection nor a model"
@@ -4718,8 +4820,8 @@ def paused_at(
     return (
         held,
         None if record is None else AssertionRecord.model_validate(record),
-        _flags_of(UnbasedControl, final_state.get(STATE_UNBASED_CONTROLS), held),
-        _flags_of(UnbasedAttribute, final_state.get(STATE_UNBASED_ATTRIBUTES), held),
+        _flags_of(UnbasedControl, STATE_UNBASED_CONTROLS.of(final_state), held),
+        _flags_of(UnbasedAttribute, STATE_UNBASED_ATTRIBUTES.of(final_state), held),
     )
 
 
@@ -4731,10 +4833,10 @@ def result_of(final_state: Mapping[str, Any]) -> GraphResult:
     between them is only what they *do* with a rejection, so that is what they
     keep; how a final state is read is here.
     """
-    rejection = final_state.get(STATE_REJECTION)
+    rejection = STATE_REJECTION.of(final_state)
     if rejection is not None:
         return Rejected(issues=rejection_issues(rejection))
-    analysis = final_state.get(STATE_ANALYSIS)
+    analysis = STATE_ANALYSIS.of(final_state)
     if analysis is None:
         raise GraphProducedNothing("graph produced neither an analysis nor a rejection")
     return Analysis.from_state(analysis)

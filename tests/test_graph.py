@@ -8,6 +8,7 @@ canonical name resolves to.
 
 from __future__ import annotations
 
+import ast
 import asyncio
 import json
 import re
@@ -1145,6 +1146,26 @@ class TestSessionState:
         }
         assert declared <= KEYS.rendered | KEYS.structured
 
+    def test_each_structured_key_and_no_rendered_one_carries_a_type(self):
+        """The two lists of structured keys hold each typed declaration of the
+        module and nothing else. A rendered key is a plain string."""
+        typed = {
+            value for value in vars(graph).values() if isinstance(value, graph.StateKey)
+        }
+
+        assert typed == {
+            *graph.SHARED_STRUCTURED_KEYS,
+            *graph.FRAMEWORK_STRUCTURED_ARTIFACTS,
+        }
+
+    def test_a_value_of_another_type_fails_the_type_check(self) -> None:
+        """``mypy`` refuses each ignored line, and it reports an ignore that
+        no error needs, so the ignores hold the type of ``put``."""
+        _, state = self.state()
+
+        state.put(NODES.parked(graph.PARKED_ACCEPTED), "no")  # type: ignore[misc]
+        state.put(graph.STATE_DOMAIN_PACKS, "x")  # type: ignore[misc]
+
     def test_a_rendered_key_is_written_and_never_read(self):
         ctx, state = self.state()
 
@@ -1153,14 +1174,14 @@ class TestSessionState:
         assert ctx.state[graph.STATE_SYSTEM_MODEL] == "rendered"
         # The whole of the invariant: there is no method that reads it back.
         with pytest.raises(graph.UndeclaredStateKey):
-            state.get(graph.STATE_SYSTEM_MODEL)
+            graph.StateKey[str](graph.STATE_SYSTEM_MODEL).of(state)
 
     def test_a_structured_key_round_trips(self):
         _, state = self.state()
 
         state.put(graph.STATE_VALID_MODEL, {"processes": []})
 
-        assert state.get(graph.STATE_VALID_MODEL) == {"processes": []}
+        assert graph.STATE_VALID_MODEL.of(state) == {"processes": []}
 
     def test_a_structured_key_cannot_be_written_as_a_rendered_one(self):
         _, state = self.state()
@@ -1179,24 +1200,63 @@ class TestSessionState:
         """Which is how a silent node is told from one that wrote an empty value."""
         _, state = self.state()
 
-        assert state.get(graph.STATE_ANALYSIS) is None
+        assert graph.STATE_ANALYSIS.of(state) is None
+
+
+def _raw_states(source: str) -> list[str]:
+    """Each place in ``source`` outside ``SessionState`` that takes the
+    ``state`` of a context: a name or an attribute that ends in ``ctx`` or
+    ``context``. A call, such as ``keys.state(ctx)``, takes no raw state."""
+    nodes = [
+        node
+        for statement in ast.parse(source).body
+        if not (
+            isinstance(statement, ast.ClassDef) and statement.name == "SessionState"
+        )
+        for node in ast.walk(statement)
+    ]
+    called = {id(node.func) for node in nodes if isinstance(node, ast.Call)}
+    return [
+        ast.unparse(node)
+        for node in nodes
+        if isinstance(node, ast.Attribute)
+        and node.attr == "state"
+        and ast.unparse(node.value).endswith(("ctx", "context"))
+        and id(node) not in called
+    ]
 
 
 def test_no_node_writes_session_state_directly():
-    """The interface is only an interface while every node goes through it.
+    """Each function node and each callback of ``katra.graph`` writes the
+    session state through ``SessionState``. ADK hands each one a context whose
+    ``state`` takes any key, so a raw state skips the check of the key and of
+    the type of its value."""
+    source = (REPO_ROOT / "src" / "katra" / "graph.py").read_text(encoding="utf-8")
 
-    A source lint, because the alternative is a comment: ADK hands each node a
-    context whose ``state`` is a plain dict, so ``ctx.state[key] = value`` stays
-    available and silently bypasses both family checks.
-    """
-    source = (REPO_ROOT / "src" / "katra" / "graph.py").read_text()
-    direct = [
-        line.strip()
-        for line in source.splitlines()
-        if "ctx.state[" in line or "ctx.state.update(" in line
-    ]
+    assert _raw_states(source) == []
 
-    assert direct == [], direct
+
+@pytest.mark.parametrize(
+    ("code", "raw"),
+    [
+        ("callback_context.state[STATE_VALID_MODEL] = value", True),
+        ("state = callback_context.state", True),
+        ("ctx.state.update(values)", True),
+        ("ctx.state.clear()", True),
+        ("ctx.state |= values", True),
+        ("value = self.context.state.get(key)", True),
+        ("class SessionState:\n    def __init__(self):\n        ctx.state", False),
+        ("state = keys.state(ctx)", False),
+        ("reason = refusal.state", False),
+        ("seed[STATE_VALID_MODEL] = value", False),
+        ("structured[nodes.parked(PARKED_MARKS)] = value", False),
+    ],
+)
+def test_the_raw_state_lint_finds_each_form(code: str, raw: bool):
+    """The lint finds the ``state`` of a context in a store, an alias, a
+    mutating method, an operator and a read. It passes ``SessionState``, the
+    ``state`` of another object and a store in another mapping."""
+    assert bool(_raw_states(code)) is raw
 
 
 class TestReadingAFinishedRun:
@@ -3348,6 +3408,7 @@ def test_the_context_reaches_the_report_through_assemble():
         retrieved={
             "fired_rules": ["spoofing-unverified-boundary-auth"],
             "knowledge_docs": ["notes/spoofing.md"],
+            "catalog_leads": None,
         },
     )
 
@@ -3402,7 +3463,11 @@ class TestIntoReport:
                 "claims": [sample_ruling("S-01").model_dump(mode="json")]
             },
             domain_packs=["http-api"],
-            retrieved={"fired_rules": ["r-01"], "knowledge_docs": []},
+            retrieved={
+                "fired_rules": ["r-01"],
+                "knowledge_docs": [],
+                "catalog_leads": None,
+            },
         )
         return graph.Analysis.from_state(ctx.state[graph.STATE_ANALYSIS])
 
