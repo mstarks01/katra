@@ -559,28 +559,6 @@ the memory limit, the kernel stops one process of the container. If it stops
 a Node process, that diagram read fails. If it stops the app, the container
 stops with exit code 137. If this occurs, give the container more memory.
 
-This command measures the memory and the CPU time of concurrent analyses in
-one process, offline:
-
-```sh
-KATRA_OFFLINE=1 uv run python -m evals.bench.load --jobs 3 --delay 1
-```
-
-Each job analyses the text of a corpus case. Each model call waits 1 s, then
-replays recorded model output of real size. The measurement covers STRIDE
-only. It runs no diagram, so no Node process. It also runs no pages of the web
-app, no SQL store and no retries. On 2026-12-23, on a host with 8 CPUs, the
-command gave these figures:
-
-| Jobs | Peak memory | CPU time | Each report |
-|---|---|---|---|
-| 1 | 271 MiB | 0.11 s | 15 findings, 82 KiB |
-| 3 | 276 MiB | 0.28 s | 14 to 15 findings, 72 to 82 KiB |
-
-So the process held about 270 MiB before the first job, and each job added
-about 3 MiB and 0.1 s of CPU time. These figures are a measurement on one
-host, not a limit that the app keeps.
-
 On Kubernetes, give the container the equal settings. Use a persistent volume
 for each of the two state directories, and an `emptyDir` in memory for `/tmp`.
 Mount each persistent volume on the directory above the state directory. The
@@ -632,6 +610,29 @@ spec:
 
 Kubernetes has no task limit for one container. The kubelet setting
 `podPidsLimit` sets the limit for each pod: set it to 1024.
+
+This command measures the memory and the CPU time of concurrent analyses in
+one process. It sets `KATRA_OFFLINE` and calls no provider:
+
+```sh
+uv run python -m evals.bench.load --jobs 3 --delay 1
+```
+
+Each job analyses the text of a corpus case. Each model call waits 1 s, then
+replays recorded model output of real size. The measurement covers STRIDE
+only. It runs no diagram, so no Node process. It also runs no pages of the web
+app, no SQL store and no retries. On 2026-12-23, on a host with 8 CPUs, the
+command gave these figures:
+
+| Jobs | Memory before the first job | Peak memory | CPU time | Each report |
+|---|---|---|---|---|
+| 1 | 270 MiB | 271 MiB | 0.10 s | 15 findings, 82 KiB |
+| 3 | 271 MiB | 276 MiB | 0.25 s | 14 to 15 findings, 72 to 82 KiB |
+
+So each job added about 3 MiB and 0.1 s of CPU time. The figures are for the
+process of the command. That process also loads the test stand-ins, so its
+memory is not the memory of the app process in the container. These figures
+are a measurement on one host, not a limit that the app keeps.
 
 Back the key file up. [The secret key](Configuration.md#the-secret-key) gives
 its rules. Give each other start setting with `-e` or `--env-file`, for

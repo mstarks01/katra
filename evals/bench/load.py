@@ -26,13 +26,12 @@ import argparse
 import asyncio
 import json
 import os
-import re
 import resource
+import sys
 import time
 from collections.abc import AsyncGenerator, Mapping, Sequence
 from dataclasses import dataclass
 
-from google.adk.agents.llm_agent import LlmAgent
 from google.adk.models.llm_response import LlmResponse
 from google.genai import types
 
@@ -42,7 +41,12 @@ from evals.harness.paths import CORPUS_DIR, REPO_ROOT
 from evals.harness.reference import source_limits
 from katra import graph
 from katra.binding import NodeBinding
-from katra.frameworks.stride.record import STRIDE_CATEGORIES, ArchivedThreatProposals
+from katra.frameworks.stride.record import (
+    CATEGORY_LETTERS,
+    ID_FORMAT,
+    STRIDE_CATEGORIES,
+    ArchivedThreatProposals,
+)
 from katra.jobs import PipelineCompleted
 from katra.markdown_loader import MarkdownLoader
 from katra.offline import OFFLINE_ENV
@@ -80,16 +84,13 @@ CASES = (
     "02-iot-fleet-telemetry",
 )
 
-#: The position a replayed proposal states where the Baseline stored none. The
-#: Baseline ran before the lanes stated a position, and the lane's schema
-#: requires one. The figures here read no position.
+#: The position a replayed proposal states where the Baseline stores none. The
+#: lane's schema requires a position. The figures here read no position.
 UNSTATED_POSITION = "outside"
 
 #: The job deadline of each analysis. It is far above a run of this command,
 #: so the deadline never stops a measurement.
 DEADLINE_SECONDS = 3600.0
-
-_DRAFT_ID = re.compile(r'"id":\s*"([A-Z]+-\d+)"')
 
 
 def _case_marker(case: str) -> str:
@@ -104,22 +105,24 @@ class Replay:
     source: str
     extract: str
     lanes: Mapping[str, str]
+    #: Each draft ID that the lanes' answers give, as the package composes it.
+    draft_ids: tuple[str, ...]
 
 
-def _lane_answer(raw: Mapping[str, object]) -> str:
-    """One stored lane batch, as the JSON text that the lane's schema reads.
+def _lane_claims(raw: Mapping[str, object]) -> list[dict[str, object]]:
+    """The proposals of one stored lane batch, in the shape the lane's schema
+    reads.
 
-    The text holds no ``sequence``, because code numbers each draft.
+    They hold no ``sequence``, because code numbers each draft.
     """
     batch = ArchivedThreatProposals.model_validate(raw)
-    claims = [
+    return [
         {
             **claim.model_dump(mode="json", exclude={"sequence"}),
             "attacker_position": claim.attacker_position or UNSTATED_POSITION,
         }
         for claim in batch.claims
     ]
-    return json.dumps({"claims": claims})
 
 
 def load_replay(case: str) -> Replay:
@@ -128,10 +131,16 @@ def load_replay(case: str) -> Replay:
     if path is None:
         raise RuntimeError(f"{SWEEP} holds no proposals for {case}")
     stored = json.loads(path.read_text())
+    lanes = {lane: _lane_claims(raw) for lane, raw in stored["stride"].items()}
     return Replay(
         source=(CORPUS_DIR / case / "source.md").read_text(encoding="utf-8"),
         extract=emitted(stored_model(CORPUS_DIR / case / "model.json")),
-        lanes={lane: _lane_answer(raw) for lane, raw in stored["stride"].items()},
+        lanes={lane: json.dumps({"claims": claims}) for lane, claims in lanes.items()},
+        draft_ids=tuple(
+            ID_FORMAT.format(prefix=CATEGORY_LETTERS[lane], key=key)
+            for lane, claims in lanes.items()
+            for key in range(1, len(claims) + 1)
+        ),
     )
 
 
@@ -152,10 +161,15 @@ class _ReplayLlm(ScriptedLlm):
             llm_request.contents
         )
         replay = next(
-            replay
-            for case, replay in self.replays.items()
-            if _case_marker(case) in request_text
+            (
+                replay
+                for case, replay in self.replays.items()
+                if _case_marker(case) in request_text
+            ),
+            None,
         )
+        if replay is None:
+            raise RuntimeError("the model request holds no case marker")
         yield LlmResponse(
             content=types.Content(
                 role="model",
@@ -182,7 +196,7 @@ class _ConfirmingCritic(_ReplayLlm):
     """A critic that confirms each draft ID that its request quotes."""
 
     def answer(self, replay: Replay, request_text: str) -> str:
-        ids = sorted(set(_DRAFT_ID.findall(request_text)))
+        ids = [i for i in replay.draft_ids if f'"{i}"' in request_text]
         return claims_json(*(sample_ruling(draft_id) for draft_id in ids))
 
 
@@ -211,21 +225,16 @@ def build_pipeline(replays: Mapping[str, Replay], delay: float) -> graph.Pipelin
     )
     lanes = {graph.Lane("stride", lane).node_name: lane for lane in STRIDE_CATEGORIES}
     critic = graph.FrameworkNodes("stride").node(graph.CRITIC_ROLE)
-    built = pipeline.workflow.graph
-    if built is None:
-        raise RuntimeError("the pipeline holds no graph to replay into")
-    for node in built.nodes:
-        if not isinstance(node, LlmAgent):
-            continue
-        if node.name in lanes:
+    for name, node in pipeline.model_agents().items():
+        if name in lanes:
             node.model = _LaneLlm(
                 model=STRONG_MODEL,
                 reply="",
                 delay=delay,
                 replays=replays,
-                lane=lanes[node.name],
+                lane=lanes[name],
             )
-        elif node.name == critic:
+        elif name == critic:
             node.model = _ConfirmingCritic(
                 model=STRONG_MODEL, reply="", delay=delay, replays=replays
             )
@@ -282,13 +291,23 @@ async def measure(jobs: int, delay: float) -> Measurement:
     )
 
 
+def _job_count(text: str) -> int:
+    """A ``--jobs`` value: one job at least."""
+    count = int(text)
+    if count < 1:
+        raise argparse.ArgumentTypeError("give one job or more")
+    return count
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--jobs", type=int, default=1, help="analyses at once")
+    parser.add_argument("--jobs", type=_job_count, default=1, help="analyses at once")
     parser.add_argument(
         "--delay", type=float, default=0.0, help="seconds each model call waits"
     )
     args = parser.parse_args(argv)
+    if sys.platform != "linux":
+        parser.error("the memory figures read ru_maxrss in KiB, which only Linux gives")
     os.environ[OFFLINE_ENV] = "1"
     result = asyncio.run(measure(args.jobs, args.delay))
     for report in result.reports:
