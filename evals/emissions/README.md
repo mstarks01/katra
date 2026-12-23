@@ -70,7 +70,7 @@ here and to each Baseline's `.reports/` directory.
   it reads. `evals.harness.bundle.extractions_from_reports` derives each ID
   again from the element names. The other readers keep each flow ID as stored.
 - To change the flow IDs that the other readers keep, make the table with
-  `evals.harness.judge_replay.current_flow_ids` from the archived System Model.
+  `evals.harness.flow_ids.current_flow_ids` from the archived System Model.
   Then apply the table with `evals.harness.flow_ids.lift_value`.
 
 ## What each sweep here is

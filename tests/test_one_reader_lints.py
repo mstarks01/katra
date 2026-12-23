@@ -4807,6 +4807,12 @@ ONE_READERS: dict[str, _OneReader] = {
         {},
         "",
     ),
+    "the table that lifts an archived flow ID to the current one": _OneReader(
+        partial(_calls, name="table_between"),
+        ("evals/harness/flow_ids.py", "current_flow_ids"),
+        {},
+        "",
+    ),
 }
 
 
