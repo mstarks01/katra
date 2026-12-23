@@ -53,6 +53,7 @@ from evals.harness.fingerprint import (
     fingerprint_version,
     version_for,
 )
+from evals.harness.git_calls import git
 from evals.harness.paths import REPO_ROOT
 
 #: The fixed point every submission diffs against and branches from. The PR
@@ -96,7 +97,7 @@ def repo_slug(root: Path) -> str:
     github.com.
     """
     try:
-        url = run_command(["git", "remote", "get-url", "origin"], root).strip()
+        url = _git(root, "remote", "get-url", "origin").strip()
     except SubmitError:
         return DEFAULT_REPO
     found = _REMOTE.search(url)
@@ -188,6 +189,10 @@ def run_command(args: Sequence[str], cwd: Path) -> str:
     return done.stdout
 
 
+#: A git command of a submission. A failure stops the submission.
+_git = partial(git, raises=SubmitError)
+
+
 def gh_login(root: Path) -> str:
     """The authenticated ``gh`` account — the one name a submission may use."""
     return run_command(["gh", "api", "user", "--jq", ".login"], root).strip()
@@ -231,19 +236,11 @@ def changed_paths(root: Path) -> list[str]:
         return cached
     # Without renames, a file moved into the allow list names both ends rather
     # than only the new one, so the stray check sees where it came from.
-    tracked = run_command(
-        [
-            "git",
-            "diff",
-            "--name-only",
-            "--no-renames",
-            "--end-of-options",
-            BASE_REF,
-        ],
-        root,
+    tracked = _git(
+        root, "diff", "--name-only", "--no-renames", names=[BASE_REF]
     ).splitlines()
-    porcelain = run_command(
-        ["git", "status", "--porcelain", "--untracked-files=all"], root
+    porcelain = _git(
+        root, "status", "--porcelain", "--untracked-files=all"
     ).splitlines()
     untracked = [line[3:] for line in porcelain if line.startswith("?? ")]
     delta = sorted(rel for rel in set(tracked) | set(untracked) if not _is_derived(rel))
@@ -280,9 +277,7 @@ def _touches_prefix(kind_name: KindName, root: Path, changed: Sequence[str]) -> 
 def base_text(root: Path, rel: str) -> str | None:
     """The file's content at BASE_REF, or None where the base has no file."""
     try:
-        return run_command(
-            ["git", "show", "--end-of-options", f"{BASE_REF}:{rel}"], root
-        )
+        return _git(root, "show", names=[f"{BASE_REF}:{rel}"])
     except SubmitError:
         return None
 
@@ -973,7 +968,7 @@ def branch_name(root: Path, kind: str, author: str, remote: str) -> str:
     stem = f"submit/{kind}/{author}-{datetime.now(UTC).date().isoformat()}"
     name = stem
     suffix = 2
-    while run_command(["git", "ls-remote", remote, f"refs/heads/{name}"], root).strip():
+    while _git(root, "ls-remote", names=[remote, f"refs/heads/{name}"]).strip():
         name = f"{stem}-{suffix}"
         suffix += 1
     return name
@@ -1009,19 +1004,17 @@ def push_commit(
     """
     with TemporaryDirectory(prefix="submit-") as scratch:
         worktree = Path(scratch) / "worktree"
-        run_command(
-            ["git", "worktree", "add", "--detach", str(worktree), BASE_REF], root
-        )
+        _git(root, "worktree", "add", "--detach", names=[str(worktree), BASE_REF])
         try:
             for rel, data in files.items():
                 target = worktree / rel
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(data)
-            run_command(["git", "add", "--", *files], worktree)
-            run_command(["git", "commit", "-m", title], worktree)
-            run_command(["git", "push", remote, f"HEAD:refs/heads/{branch}"], worktree)
+            _git(worktree, "add", paths=list(files))
+            _git(worktree, "commit", f"--message={title}")
+            _git(worktree, "push", names=[remote, f"HEAD:refs/heads/{branch}"])
         finally:
-            run_command(["git", "worktree", "remove", "--force", str(worktree)], root)
+            _git(root, "worktree", "remove", "--force", names=[str(worktree)])
 
 
 def pr_head(remote: str, author: str, branch: str) -> str:
@@ -1037,7 +1030,7 @@ def open_pr(root: Path, kind_name: KindName, author: str) -> str:
     and the worktree makes that refusal structural.
     """
     kind = KINDS[kind_name]
-    run_command(["git", "fetch", "origin"], root)
+    _git(root, "fetch", "origin")
     remote = push_remote(root, author)
     branch = branch_name(root, kind_name, author, remote)
     title = kind.title(root, author)
@@ -1227,7 +1220,7 @@ def submission(
         return Outcome(author="", error=f"cannot read the gh login: {exc}")
 
     try:
-        run_command(["git", "fetch", "origin"], root)
+        _git(root, "fetch", "origin")
         _register(root, author)
     except (OSError, SubmitError, roster.RosterError) as exc:
         return Outcome(author=author, error=str(exc))

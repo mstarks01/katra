@@ -59,6 +59,7 @@ CHECK_FILES = (
     "evals/harness/__init__.py",
     "evals/harness/ledger_isolation.py",
     "evals/harness/grant_changes.py",
+    "evals/harness/git_calls.py",
     "evals/harness/printable.py",
     ".github/scripts/five_class_read.py",
 )

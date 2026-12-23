@@ -286,7 +286,9 @@ class ControlScopeEntry(BaseModel):
 
     control: str = Field(pattern=CONTROL_ID)
     element: Annotated[str, Field(max_length=ELEMENT_ID_MAX_CHARS)] = ""
-    ticked: list[_ElementId] = Field(default_factory=list, max_length=MAX_ELEMENTS)
+    ticked: list[_ElementId] = Field(
+        default_factory=list, max_length=MAX_ELEMENTS, fail_fast=True
+    )
 
 
 @dataclass(frozen=True)

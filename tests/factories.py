@@ -260,16 +260,20 @@ def declared_env(vendor: VendorName, mode: CredentialMode) -> dict[str, str]:
     """A placeholder for every variable ``vendor`` needs under ``mode``.
 
     Each secret arrives through a file, as :func:`secret_env` writes it. Each
-    other variable gets ``placeholder-1``, which matches each shape.
+    other variable gets ``placeholder-1``, which matches each shape, or
+    ``us-east-1`` where the vendor's library lists the values.
     """
     entry = vendor_for(vendor)
     secrets = entry.secret_env_vars(mode)
+    listed = {
+        one.var for one in entry.credential_sources[mode].env if one.known is not None
+    }
     env: dict[str, str] = {}
     for var in entry.required_env_vars(mode):
         if var in secrets:
             env |= secret_env(var, f"not-a-real-{var.lower()}")
         else:
-            env[var] = "placeholder-1"
+            env[var] = "us-east-1" if var in listed else "placeholder-1"
     return env
 
 

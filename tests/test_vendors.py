@@ -23,6 +23,7 @@ from katra.vendors import (
     _CATCH_ALL,
     _CLAUDE_MODERN,
     _CLAUDE_RULE,
+    BEDROCK_REGION_VAR,
     CREDENTIAL_MODE_NOTES,
     MODEL_NAME,
     REASONING_KWARG,
@@ -33,9 +34,11 @@ from katra.vendors import (
     ProviderAuthError,
     ServedTrust,
     SourceVendor,
+    UnknownPlaceError,
     Vendor,
     VendorSdkError,
     _SourceSegment,
+    bedrock_regions,
     claude_generation,
     join_served,
     missing_sdk,
@@ -166,6 +169,8 @@ class TestCredentialModes:
         """
         vendor = vendor_for(name)
         env = dict.fromkeys(vendor.required_env_vars(mode), "example-1")
+        # The region is one that the vendor's library lists.
+        env |= {BEDROCK_REGION_VAR: "us-east-1"}
         kwargs = vendor.credential_kwargs(env, mode)
         assert kwargs.get("api_key", "") == "", (
             f"{name} under {mode.value} passes a credential value; this mode"
@@ -404,6 +409,61 @@ class TestValueShapes:
         env = {"KATRA_BEDROCK_REGION": "us_east_1"}
         with pytest.raises(ProviderAuthError, match="KATRA_BEDROCK_REGION"):
             vendor_for("bedrock").credential_kwargs(env, CredentialMode.IAM)
+
+    @pytest.mark.parametrize("mode", [CredentialMode.API_KEY, CredentialMode.IAM])
+    @pytest.mark.parametrize("region", ["us-nowhere-1", "us-iso-east-1", "example"])
+    def test_a_region_that_the_aws_library_does_not_name_is_refused(
+        self, tmp_path, mode, region
+    ):
+        """The region is a label of the host, and under ``api_key`` the call
+        carries the key, so the host is one that AWS runs."""
+        key = tmp_path / "key"
+        key.write_text("not-a-real-key", encoding="utf-8")
+        key.chmod(0o600)
+        env = {
+            "KATRA_BEDROCK_API_KEY_FILE": str(key),
+            "KATRA_BEDROCK_REGION": region,
+        }
+        with pytest.raises(UnknownPlaceError, match="KATRA_BEDROCK_REGION") as refused:
+            vendor_for("bedrock").credential_kwargs(env, mode)
+        assert region not in str(refused.value)
+        env["KATRA_BEDROCK_REGION"] = "us-gov-west-1"
+        kwargs = vendor_for("bedrock").credential_kwargs(env, mode)
+        assert kwargs["aws_region_name"] == "us-gov-west-1"
+
+    def test_with_no_aws_library_the_shape_alone_decides(self, monkeypatch):
+        """An install that does not hold ``botocore`` can save the settings."""
+        monkeypatch.setitem(sys.modules, "botocore.loaders", None)
+        bedrock_regions.cache_clear()
+        try:
+            assert bedrock_regions() is None
+            env = {"KATRA_BEDROCK_REGION": "us-nowhere-1"}
+            kwargs = vendor_for("bedrock").credential_kwargs(env, CredentialMode.IAM)
+        finally:
+            bedrock_regions.cache_clear()
+        assert kwargs["aws_region_name"] == "us-nowhere-1"
+
+    def test_a_list_of_regions_that_does_not_load_refuses_the_row(self, monkeypatch):
+        from botocore.exceptions import DataNotFoundError
+        from botocore.loaders import Loader
+
+        def missing(self, name, *args, **kwargs):
+            raise DataNotFoundError(data_path=name)
+
+        monkeypatch.setattr(Loader, "load_data", missing)
+        bedrock_regions.cache_clear()
+        with pytest.raises(ProviderAuthError, match="cannot load its list"):
+            vendor_for("bedrock").credential_kwargs(
+                {"KATRA_BEDROCK_REGION": "us-east-1"}, CredentialMode.IAM
+            )
+
+    def test_each_mode_of_a_row_reads_one_list_of_a_variable(self):
+        """A list on one credential mode alone would leave the other open."""
+        for vendor in VENDORS.values():
+            lists = {}
+            for source in vendor.credential_sources.values():
+                for entry in source.env:
+                    assert lists.setdefault(entry.var, entry.known) is entry.known
 
     def test_every_region_reads_one_constant(self):
         from katra import s3_objects, sql_store
@@ -868,6 +928,33 @@ class TestPinnedFormRule:
     def test_a_bedrock_claude_in_the_shape_is_pinned(self, model):
         assert vendor_for("bedrock").validate_model(model, source="t") == model
 
+    @pytest.mark.parametrize(
+        "model",
+        [
+            "openai/my-endpoint",
+            "openai/mg-endpoint-abc123",
+            "my-openai-endpoint",
+            "gemma/my-endpoint",
+            "openai/gpt-oss-120b-maas",
+            "xai/grok-4.6",
+            "google/gemma-4-26b-a4b-it-maas",
+            "gemini-3.5-flash",
+        ],
+    )
+    def test_the_vertex_row_refuses_what_litellm_sends_to_an_endpoint(self, model):
+        """The rule of the row against the function of the installed litellm
+        that finds an endpoint with an OpenAI-shaped API."""
+        from litellm.llms.vertex_ai.common_utils import (
+            is_vertex_self_deployed_openai_compatible_endpoint as is_an_endpoint,
+        )
+
+        row = vendor_for("vertex")
+        if is_an_endpoint(model):
+            with pytest.raises(ValueError, match="endpoint of the project"):
+                row.validate_model(model, source="t")
+        else:
+            assert row.validate_model(model, source="t") == model
+
     @pytest.mark.parametrize("name", VENDOR_NAMES)
     @pytest.mark.parametrize(
         "model",
@@ -902,6 +989,17 @@ class TestPinnedFormRule:
             # Behind a router segment and in another case, for the same reason
             # the ARN forms above are listed three ways.
             "vertex_ai/projects/p/locations/l/endpoints/9",
+            # litellm sends these to an agent or to a numbered endpoint of the
+            # account. Each one hides which model answers.
+            "agent/AGENTID/ALIASID",
+            "agentcore/my-runtime",
+            "invoke/agent/AGENTID/ALIASID",
+            "agent_engine/1234567890",
+            "1234567890",
+            "openai/1234567890",
+            "gemma/1234567890",
+            # A stored configuration of an OpenRouter account.
+            "openai/gpt-5@preset/my-preset",
             "TunedModels/my-tuned-abc123",
         ],
     )

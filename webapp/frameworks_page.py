@@ -80,9 +80,13 @@ class _FrameworksSave(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
     revision: int
-    carried: list[FrameworkName] | None = None
+    carried: list[FrameworkName] | None = Field(
+        default=None, max_length=len(FRAMEWORK_NAMES)
+    )
     restrictions: dict[FrameworkName, _Audience | None] = Field(default_factory=dict)
-    confirmed_deletions: list[str] = Field(default_factory=list)
+    confirmed_deletions: list[str] = Field(
+        default_factory=list, max_length=len(SETTINGS)
+    )
 
     def restriction_changes(self) -> RestrictionChanges:
         return {

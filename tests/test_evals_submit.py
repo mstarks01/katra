@@ -434,14 +434,14 @@ class TestWhatCIRuns:
         """The kind, the checks and the roster question read one tree: nothing
         in the pass writes, so a second read could only disagree by accident."""
         reads = []
-        real = submit.run_command
+        real = submit._git
 
-        def counted(args, cwd):
-            if args[:3] == ["git", "diff", "--name-only"]:
+        def counted(root, *args, **kinds):
+            if args[:2] == ("diff", "--name-only"):
                 reads.append(args)
-            return real(args, cwd)
+            return real(root, *args, **kinds)
 
-        monkeypatch.setattr(submit, "run_command", counted)
+        monkeypatch.setattr(submit, "_git", counted)
         prepare_vote(self.repo)
         assert self.verify("ada") == 0
         assert len(reads) == 1
@@ -584,14 +584,14 @@ class TestTheDeltaCache:
 
     def test_a_pass_reads_the_tree_once(self, repo, monkeypatch):
         reads = []
-        real = submit.run_command
+        real = submit._git
 
-        def counted(args, cwd):
-            if args[:3] == ["git", "diff", "--name-only"]:
+        def counted(root, *args, **kinds):
+            if args[:2] == ("diff", "--name-only"):
                 reads.append(args)
-            return real(args, cwd)
+            return real(root, *args, **kinds)
 
-        monkeypatch.setattr(submit, "run_command", counted)
+        monkeypatch.setattr(submit, "_git", counted)
         prepare_vote(repo)
         git(repo, "fetch", "origin")
         with submit._delta_cache(repo):
@@ -698,14 +698,14 @@ class TestRepoSlug:
         ],
     )
     def test_only_a_github_origin_names_a_fork(self, monkeypatch, url, slug):
-        monkeypatch.setattr(submit, "run_command", lambda args, cwd: url + "\n")
+        monkeypatch.setattr(submit, "_git", lambda *args: url + "\n")
         assert submit.repo_slug(Path("/nowhere")) == slug
 
     def test_no_origin_falls_back_to_the_upstream(self, monkeypatch):
-        def refuse(args, cwd):
+        def refuse(*args):
             raise submit.SubmitError("no origin")
 
-        monkeypatch.setattr(submit, "run_command", refuse)
+        monkeypatch.setattr(submit, "_git", refuse)
         assert submit.repo_slug(Path("/nowhere")) == submit.DEFAULT_REPO
 
 

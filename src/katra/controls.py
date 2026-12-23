@@ -13,10 +13,20 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from types import MappingProxyType
-from typing import ClassVar, Literal, NamedTuple, Self, TypeVar, cast, get_args
+from typing import (
+    Annotated,
+    ClassVar,
+    Literal,
+    NamedTuple,
+    Self,
+    TypeVar,
+    cast,
+    get_args,
+)
 
 from pydantic import (
     BaseModel,
+    BeforeValidator,
     ConfigDict,
     Field,
     ValidationInfo,
@@ -68,6 +78,19 @@ ROWS_FULL = (
     f"A Control covers at most {MAX_CONTROL_ROWS} rows. Remove a row before you"
     " add another."
 )
+
+
+def _at_most(most: int, words: str) -> BeforeValidator:
+    """The refusal of a list of more than ``most`` items with the sentence
+    ``words``, before the model reads an item."""
+
+    def held(value: object) -> object:
+        if isinstance(value, list | tuple) and len(value) > most:
+            raise ValueError(words)
+        return value
+
+    return BeforeValidator(held)
+
 
 #: What a Control protects: the whole application, one Trust Boundary by name,
 #: or one Element of these types by name (ADR 0124). A flow is not a scope: its
@@ -235,7 +258,11 @@ class ControlScope(BaseModel):
 
     type: ScopeType
     name: str = _Name
-    aliases: list[str] = Field(default_factory=list)
+    aliases: Annotated[
+        list[str],
+        Field(max_length=MAX_CONTROL_ALIASES),
+        _at_most(MAX_CONTROL_ALIASES, ALIASES_FULL),
+    ] = Field(default_factory=list)
 
     @field_validator("name")
     @classmethod
@@ -245,8 +272,6 @@ class ControlScope(BaseModel):
     @field_validator("aliases")
     @classmethod
     def _plain_aliases(cls, values: list[str]) -> list[str]:
-        if len(values) > MAX_CONTROL_ALIASES:
-            raise ValueError(ALIASES_FULL)
         for value in values:
             if len(value) > MAX_LABEL_CHARS:
                 raise ValueError(f"an alias is over {MAX_LABEL_CHARS} characters")
@@ -361,6 +386,15 @@ class RowOffer:
         return {self.KEY: self}
 
 
+#: The facts and the rows of a Control, within their bounds.
+ControlFactList = Annotated[list[FactAnswer], Field(max_length=MAX_CONTROL_FACTS)]
+ControlRowList = Annotated[
+    list[ControlRow],
+    Field(max_length=MAX_CONTROL_ROWS),
+    _at_most(MAX_CONTROL_ROWS, ROWS_FULL),
+]
+
+
 class ControlDocument(BaseModel):
     """What the owner authored: the document that a Control's row holds."""
 
@@ -369,8 +403,8 @@ class ControlDocument(BaseModel):
     id: str = Field(pattern=CONTROL_ID)
     name: str = Field(max_length=MAX_LABEL_CHARS)
     scope: ControlScope
-    facts: list[FactAnswer] = Field(max_length=MAX_CONTROL_FACTS)
-    rows: list[ControlRow]
+    facts: ControlFactList
+    rows: ControlRowList
 
     @field_validator("name")
     @classmethod
@@ -378,13 +412,6 @@ class ControlDocument(BaseModel):
         if not value.strip():
             raise ValueError("Give the Control a name.")
         return plain_name(value)
-
-    @field_validator("rows")
-    @classmethod
-    def _within_the_row_bound(cls, rows: list[ControlRow]) -> list[ControlRow]:
-        if len(rows) > MAX_CONTROL_ROWS:
-            raise ValueError(ROWS_FULL)
-        return rows
 
     @model_validator(mode="after")
     def _one_of_each(self) -> Self:

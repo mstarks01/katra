@@ -1168,6 +1168,27 @@ class TestTheCheck:
         assert saved.status_code == 200, saved.text
         assert app.changed()[-1] == {ANTHROPIC: "replaced"}
 
+    @pytest.mark.parametrize("mode", ["api_key", "iam"])
+    def test_a_bedrock_region_that_aws_does_not_list_refuses_the_save(
+        self, tmp_path, mode
+    ):
+        app = App(tmp_path)
+        changes = {
+            "tiers.base.vendor": "bedrock",
+            "tiers.base.model": "anthropic.claude-haiku-4-5-20251001-v1:0",
+            "credentials.bedrock.mode": mode,
+            "credentials.bedrock.region": "us-nowhere-1",
+        }
+        if mode == "api_key":
+            changes["credentials.bedrock.api_key"] = NEW_KEY
+
+        refused = save(app.client, changes)
+
+        assert refused.status_code == 422, refused.text
+        [error] = refused.json()["errors"]
+        assert "needs KATRA_BEDROCK_REGION" in error["message"]
+        assert app.stored().revision == 1
+
     def test_a_new_key_of_a_vendor_that_no_tier_uses_is_refused_on_its_row(
         self, tmp_path
     ):

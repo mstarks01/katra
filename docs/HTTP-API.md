@@ -366,7 +366,8 @@ coarse guard derived from the byte budget. The guard covers every `POST` route,
 and it runs before authentication, so an
 over-sized body is refused whether or not it carries a token. It also refuses
 with `413` a body that holds more than 200,000 JSON strings, lists, objects and
-commas. A comma in the text of a string does not count.
+commas, more than 200 keys in one JSON object, or more than 20,000 keys in all.
+A comma in the text of a string does not count.
 
 The same guard limits the time of each body. A `POST` body must arrive in
 10 seconds, plus 1 second for each 32 KiB of the guard: about 16 seconds

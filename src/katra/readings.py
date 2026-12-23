@@ -348,7 +348,9 @@ class OpenGroup(_Shape):
     trust boundary are the elements that name it, so no row lists them."""
 
     name: _PlainName
-    members: tuple[_PlainName, ...]
+    members: tuple[_PlainName, ...] = Field(
+        max_length=MAX_GROUP_MEMBERS, fail_fast=True
+    )
 
 
 class DfdFlow(_Shape):
@@ -366,16 +368,26 @@ class TypedDfd(_Shape):
     """A reading's flat typed DFD. Each name is unique in its list, and each
     reference names an item of the reading."""
 
-    trust_boundaries: tuple[DfdBoundary, ...] = Field(max_length=MAX_READ_ITEMS)
+    trust_boundaries: tuple[DfdBoundary, ...] = Field(
+        max_length=MAX_READ_ITEMS, fail_fast=True
+    )
     # The edge-end rules can add one element for each group.
-    elements: tuple[DfdElement, ...] = Field(max_length=2 * MAX_READ_ITEMS)
-    data_flows: tuple[DfdFlow, ...] = Field(max_length=MAX_READ_ITEMS)
+    elements: tuple[DfdElement, ...] = Field(
+        max_length=2 * MAX_READ_ITEMS, fail_fast=True
+    )
+    data_flows: tuple[DfdFlow, ...] = Field(max_length=MAX_READ_ITEMS, fail_fast=True)
     #: The draft's marks of the edge-end rules: each end they pointed or left
     #: open, and each element they added. The person drops the mark of an
     #: added element, and the confirm drops the other marks.
-    end_marks: tuple[EndMark, ...] = Field(max_length=2 * MAX_READ_ITEMS)
-    added_elements: tuple[_PlainName, ...] = Field(max_length=MAX_READ_ITEMS)
-    open_groups: tuple[OpenGroup, ...] = Field(max_length=MAX_READ_ITEMS)
+    end_marks: tuple[EndMark, ...] = Field(
+        max_length=2 * MAX_READ_ITEMS, fail_fast=True
+    )
+    added_elements: tuple[_PlainName, ...] = Field(
+        max_length=MAX_READ_ITEMS, fail_fast=True
+    )
+    open_groups: tuple[OpenGroup, ...] = Field(
+        max_length=MAX_READ_ITEMS, fail_fast=True
+    )
 
     @model_validator(mode="after")
     def _each_reference_names_one_item(self) -> Self:

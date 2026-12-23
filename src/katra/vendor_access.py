@@ -44,10 +44,12 @@ from katra.model_gate import OPENROUTER_MODELS_URL
 from katra.offline import live_call_refusal
 from katra.retry import causes
 from katra.vendors import (
+    AWS_SUFFIX,
     AmbientCredentialError,
     CredentialMode,
     ProviderAuthError,
     SourceVendor,
+    UnknownPlaceError,
     VendorName,
     vendor_for,
 )
@@ -211,15 +213,11 @@ def _anthropic_serves(body: bytes) -> bool:
     return served
 
 
-#: The DNS suffix of each Bedrock host that the access test builds.
-_AWS_SUFFIX = "amazonaws.com"
-
-
 def _bedrock_url(kwargs: _Kwargs, path: str) -> str:
     """The URL of ``path`` on the Bedrock host of the saved region.
-    ``credential_kwargs`` holds the region to ``REGION``, so it cannot change
-    the host."""
-    return f"https://bedrock.{kwargs['aws_region_name']}.{_AWS_SUFFIX}/{path}"
+    ``credential_kwargs`` holds the region to ``REGION`` and to the regions
+    that botocore names, so it cannot change the host."""
+    return f"https://bedrock.{kwargs['aws_region_name']}.{AWS_SUFFIX}/{path}"
 
 
 def _bedrock(kwargs: _Kwargs) -> httpx.Request:
@@ -391,11 +389,8 @@ async def _google_sign(kwargs: _Kwargs, requests: Sequence[httpx.Request]) -> No
 def _aws_sign_all(requests: Sequence[httpx.Request], region: str) -> None:
     """Put the SigV4 headers of each GET of ``requests`` in ``region`` on it,
     signed with the credentials of the standard AWS chain: an attached role,
-    ``AWS_PROFILE`` or SSO. It blocks, so the caller runs it in a thread. A
-    region that the endpoint data of botocore does not name for Bedrock in a
-    partition whose hosts end in :data:`_AWS_SUFFIX` is ``not_found``, and no
-    request leaves. Each failure raises :class:`_NoRequest` with its
-    result."""
+    ``AWS_PROFILE`` or SSO. It blocks, so the caller runs it in a thread.
+    Each failure raises :class:`_NoRequest` with its result."""
     try:
         import botocore.session
         from botocore import exceptions
@@ -427,16 +422,6 @@ def _aws_sign_all(requests: Sequence[httpx.Request], region: str) -> None:
                 retries={"total_max_attempts": 1},
             )
         )
-        partitions = session.get_component("data_loader").load_data("endpoints")
-        known = {
-            name
-            for partition in partitions["partitions"]
-            if partition["dnsSuffix"] == _AWS_SUFFIX
-            for name in session.get_available_regions("bedrock", partition["partition"])
-        }
-        if region not in known:
-            logger.warning("botocore names no Bedrock endpoint in %r", region)
-            raise _NoRequest("not_found")
         credentials = session.get_credentials()
         if credentials is None:
             raise exceptions.NoCredentialsError()
@@ -630,7 +615,13 @@ async def check_access(
     if call is None:
         return AccessOutcome("not_available", None)
     try:
-        kwargs = vendor_for(vendor).credential_kwargs(env, mode)
+        # In a thread: the first read of the Bedrock regions loads botocore.
+        kwargs = await asyncio.to_thread(
+            vendor_for(vendor).credential_kwargs, env, mode
+        )
+    except UnknownPlaceError as exc:
+        logger.warning("the access test of %s sends no request: %s", vendor, exc)
+        return AccessOutcome("not_found", None)
     except AmbientCredentialError as exc:
         logger.warning("the access test of %s sends no request: %s", vendor, exc)
         return AccessOutcome("offline", None)

@@ -65,7 +65,6 @@ from __future__ import annotations
 import argparse
 import json
 import re
-import subprocess
 import sys
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import asdict, dataclass, field, fields, replace
@@ -73,6 +72,7 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Any, Literal
 
+from evals.harness.git_calls import GitError, git
 from evals.harness.history import HistoryError, current_commit, is_commit_id
 from evals.harness.paths import CORPUS_DIR, REPO_ROOT
 from evals.harness.printable import printable, printable_line
@@ -1017,27 +1017,19 @@ def changed_since(revision: str, root: Path | None) -> tuple[str, ...] | None:
     so an audit run against uncommitted edits is not told its history is
     current.
     """
-    cwd = str(root if root is not None else REPO_ROOT)
     try:
-        done = subprocess.run(
+        listed = git(
+            root if root is not None else REPO_ROOT,
             # Without renames, a moved file names both ends rather than only
             # the new one, so a row that reads either path is stale.
-            [
-                "git",
-                "diff",
-                "--name-only",
-                "--no-renames",
-                "--end-of-options",
-                current_commit(revision),
-            ],
-            cwd=cwd,
-            capture_output=True,
-            text=True,
-            check=True,
+            "diff",
+            "--name-only",
+            "--no-renames",
+            names=[current_commit(revision)],
         )
-    except (OSError, subprocess.CalledProcessError):
+    except GitError:
         return None
-    return tuple(line for line in done.stdout.splitlines() if line)
+    return tuple(line for line in listed.splitlines() if line)
 
 
 def paths_between(
@@ -1045,43 +1037,28 @@ def paths_between(
 ) -> tuple[str, ...] | None:
     """Every path ``commit`` changed against ``base``, or ``None`` where git cannot
     say."""
-    cwd = str(root if root is not None else REPO_ROOT)
     try:
-        done = subprocess.run(
+        listed = git(
+            root if root is not None else REPO_ROOT,
             # Without renames, a file moved out of a protected path names
             # both ends rather than only the new one.
-            [
-                "git",
-                "diff",
-                "--name-only",
-                "--no-renames",
-                "--end-of-options",
-                current_commit(base),
-                commit,
-            ],
-            cwd=cwd,
-            capture_output=True,
-            text=True,
-            check=True,
+            "diff",
+            "--name-only",
+            "--no-renames",
+            names=[current_commit(base), commit],
         )
-    except (OSError, subprocess.CalledProcessError):
+    except GitError:
         return None
-    return tuple(line for line in done.stdout.splitlines() if line)
+    return tuple(line for line in listed.splitlines() if line)
 
 
 def files_at(commit: str) -> frozenset[str] | None:
     """Every path git tracks at ``commit``, or ``None`` where git cannot say."""
     try:
-        done = subprocess.run(
-            ["git", "ls-tree", "-r", "--name-only", "--end-of-options", commit],
-            cwd=str(REPO_ROOT),
-            capture_output=True,
-            text=True,
-            check=True,
-        )
-    except (OSError, subprocess.CalledProcessError):
+        listed = git(REPO_ROOT, "ls-tree", "-r", "--name-only", names=[commit])
+    except GitError:
         return None
-    return frozenset(line for line in done.stdout.splitlines() if line)
+    return frozenset(line for line in listed.splitlines() if line)
 
 
 @dataclass

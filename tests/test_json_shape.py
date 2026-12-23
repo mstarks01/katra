@@ -11,7 +11,13 @@ import pytest
 from katra import json_shape
 from katra.fact_answers import MAX_FACT_ANSWERS, MAX_HELD_FACTS
 from katra.job_controls import ControlScopeEntry
-from katra.json_shape import holds_too_many_parts
+from katra.json_shape import (
+    MAX_BODY_KEYS,
+    MAX_OBJECT_KEYS,
+    TOO_MANY_KEYS,
+    TOO_MANY_PARTS,
+    excess,
+)
 from katra.model_size import MAX_ELEMENTS
 from webapp import page
 
@@ -25,32 +31,57 @@ def most(monkeypatch) -> int:
 @pytest.mark.parametrize("value", ["{}", "0", '""', "[]", "null", '{"a":0}'])
 def test_a_body_over_the_bound_is_refused_for_each_kind_of_value(most, value):
     body = "[" + ",".join([value] * (most + 2)) + "]"
-    assert holds_too_many_parts(body.encode())
+    assert excess(body.encode()) == TOO_MANY_PARTS
     # The parser reads each of these encodings, so the bound does too.
-    assert holds_too_many_parts(body.encode("utf-16-le"))
-    assert holds_too_many_parts(body.encode("utf-32"))
+    assert excess(body.encode("utf-16-le")) == TOO_MANY_PARTS
+    assert excess(body.encode("utf-32")) == TOO_MANY_PARTS
 
 
 def test_a_body_at_the_bound_is_read(most):
     # Five strings, four commas and one list.
-    assert not holds_too_many_parts(b'["","","","",""]')
-    assert holds_too_many_parts(b'["","","","","",0]')
+    assert excess(b'["","","","",""]') is None
+    assert excess(b'["","","","","",0]') == TOO_MANY_PARTS
+
+
+@pytest.mark.parametrize("encoding", ["utf-8", "utf-16-le", "utf-32"])
+def test_an_object_of_too_many_keys_is_refused_at_each_depth(encoding):
+    wide = {f"k{number}": 1.5 for number in range(MAX_OBJECT_KEYS + 1)}
+    assert excess(json.dumps([{"a": wide}]).encode(encoding)) == TOO_MANY_KEYS
+    del wide["k0"]
+    assert excess(json.dumps([{"a": wide}] * 9).encode(encoding)) is None
+
+
+def test_the_keys_of_the_whole_body_are_bounded():
+    pairs = {f"k{number}": 0 for number in range(100)}
+    most = MAX_BODY_KEYS // len(pairs)
+    assert excess(json.dumps([pairs] * most).encode()) is None
+    assert excess(json.dumps([pairs] * (most + 1)).encode()) == TOO_MANY_KEYS
+
+
+def test_a_repeated_key_counts_each_time():
+    pairs = ",".join(['"a":0'] * (MAX_OBJECT_KEYS + 1))
+    assert excess(f"{{{pairs}}}".encode()) == TOO_MANY_KEYS
+
+
+def test_a_body_that_is_not_json_is_left_to_the_parser():
+    assert excess(b'{"a":' * 5000) is None
+    assert excess(b":" * 5000) is None
 
 
 @pytest.mark.parametrize("text", ["a, [b] {c} " * 40, '\\"' * 40, "\\\\" * 40, "é,\n"])
 def test_the_text_of_a_string_holds_no_part(most, text):
-    assert not holds_too_many_parts(json.dumps({"text": text}).encode())
-    assert not holds_too_many_parts(json.dumps({"text": text}).encode("utf-16"))
+    assert excess(json.dumps({"text": text}).encode()) is None
+    assert excess(json.dumps({"text": text}).encode("utf-16")) is None
 
 
 def test_a_string_with_no_end_is_read_in_one_pass(most):
     """Each of the 200,000 quotes could start a string that has no end, so a
     read that starts again at each one does not finish."""
-    assert not holds_too_many_parts(b'"' + b'\\"' * 200_000)
+    assert excess(b'"' + b'\\"' * 200_000) is None
 
 
 def test_a_body_that_is_not_text_is_left_to_the_parser(most):
-    assert not holds_too_many_parts(b'"' + b"\xff," * 40)
+    assert excess(b'"' + b"\xff," * 40) is None
 
 
 def test_the_bound_leaves_room_for_the_largest_answer():
@@ -67,7 +98,7 @@ def test_the_bound_leaves_room_for_the_largest_answer():
         "presented": [key] * MAX_HELD_FACTS,
         "control_scopes": [scope.model_dump()] * 50,
     }
-    assert not holds_too_many_parts(json.dumps(body).encode())
+    assert excess(json.dumps(body).encode()) is None
 
 
 def test_the_parse_of_each_number_gives_the_loop_a_turn():

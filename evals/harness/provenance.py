@@ -44,7 +44,6 @@ record that promotion would bless.
 
 from __future__ import annotations
 
-import subprocess
 from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 from typing import Any, Self
@@ -57,6 +56,7 @@ from pydantic import (
     model_validator,
 )
 
+from evals.harness.git_calls import GitError, git
 from evals.harness.paths import REPO_ROOT
 from katra.certification import CertificationError
 from katra.charges import UPSTREAM_MAX_CHARS
@@ -425,23 +425,11 @@ def checkout_state(root: Path | None = None) -> tuple[str, bool]:
     Raises :class:`ProvenanceError` naming the cause where there is no
     checkout to ask, and the callers decide what that means.
     """
-    cwd = str(root if root is not None else REPO_ROOT)
+    where = root if root is not None else REPO_ROOT
     try:
-        head = subprocess.run(
-            ["git", "rev-parse", "HEAD"],
-            cwd=cwd,
-            capture_output=True,
-            text=True,
-            check=True,
-        ).stdout.strip()
-        status = subprocess.run(
-            ["git", "status", "--porcelain"],
-            cwd=cwd,
-            capture_output=True,
-            text=True,
-            check=True,
-        ).stdout
-    except (OSError, subprocess.CalledProcessError) as exc:
+        head = git(where, "rev-parse", "HEAD").strip()
+        status = git(where, "status", "--porcelain")
+    except GitError as exc:
         raise ProvenanceError(
             f"cannot read the commit this checkout is at: {exc}"
         ) from exc

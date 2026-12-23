@@ -146,7 +146,7 @@ class _Submission(BaseModel):
 #: route takes it: :class:`~katra.answer_bodies.AnswersSubmission` does not
 #: declare the key.
 _CONTROL_SCOPES: TypeAdapter[list[ControlScopeEntry]] = TypeAdapter(
-    list[ControlScopeEntry]
+    Annotated[list[ControlScopeEntry], Field(max_length=MAX_CONTROLS_CEILING)]
 )
 
 

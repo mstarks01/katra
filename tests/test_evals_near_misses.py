@@ -305,6 +305,21 @@ def test_a_ruling_is_written_over_no_link(tmp_path, corpus):
     assert not rulings.is_symlink()
 
 
+def test_a_row_that_names_a_folder_outside_the_corpus_is_refused(tmp_path, corpus):
+    """A name with a path in it could reach a case folder of another place."""
+    case = load_case(corpus / CASE)
+    issued = _issue(tmp_path, case, _tampering_draft(case, 3))
+    elsewhere = tmp_path / "elsewhere" / CASE
+    shutil.copytree(corpus / CASE, elsewhere)
+    before = (elsewhere / RULINGS_FILE).read_bytes()
+    [row] = near_misses.read_rows(issued)
+    answered = [row | {"case": str(elsewhere), "verdict": "same", "note": "why"}]
+
+    with pytest.raises(ValueError, match="is not a case"):
+        near_misses.record(answered, corpus, "reader", "ballot")
+    assert (elsewhere / RULINGS_FILE).read_bytes() == before
+
+
 def test_an_unsure_row_records_nothing(tmp_path, corpus):
     case = load_case(corpus / CASE)
     before = (corpus / CASE / RULINGS_FILE).read_bytes()
