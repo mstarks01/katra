@@ -157,12 +157,11 @@ What code does with a row:
   row gives the reasoning. A model cannot propose a `derived` row.
 
 No person has checked a row when the report is built, so every row starts
-`unchecked`. A reviewer can mark it `supported`, `unsupported` or `unresolved`.
-A row marked `unsupported` or `unresolved` reaches neither the evidence nor any
-field. The report itself is not rewritten after a review: a reassessment is
-computed from it and recorded beside it, and it names every finding that rested
-on a rejected row or on a row the reviewed graph contradicts. The report states
-how many rows were checked, rejected and left unchecked.
+`unchecked`. The format also holds the marks `supported`, `unsupported` and
+`unresolved`, for a review by a person. No tool applies such a review, so every
+row of a report stays `unchecked`. A row marked `unsupported` or `unresolved`
+reaches neither the evidence nor any field. The report states how many rows were
+checked, rejected and left unchecked.
 
 ## Proposal, claim, and verdict
 

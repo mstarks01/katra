@@ -78,7 +78,6 @@ from evals.harness import (
     near_misses,
     pairing,
     panels,
-    population,
     preflight,
     promotion,
     question_prior,
@@ -3159,18 +3158,6 @@ COMMANDS: dict[str, Command] = {
         " line of a --plan, under one cap)",
         run=lane_replay.command_lane_replay,
         arguments=lane_replay.arguments,
-    ),
-    "freeze-population": Command(
-        help="record which assertion rows reached a lane, before any support"
-        " review, so the review cannot select around them (#926, no credentials)",
-        run=population.command_freeze_population,
-        arguments=population.arguments,
-    ),
-    "reassess": Command(
-        help="apply a reviewer's verdicts to one report and write the rows"
-        " rejected, findings withdrawn and leads reopened (#926, no credentials)",
-        run=population.command_reassess,
-        arguments=population.reassess_arguments,
     ),
     "assertion-use": Command(
         help="read each archived report's use of its assertion catalog: claims"

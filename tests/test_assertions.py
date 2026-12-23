@@ -19,7 +19,6 @@ from unittest.mock import Mock
 import pytest
 from pydantic import BaseModel, ValidationError
 
-from evals.harness.population import catalog_digest
 from katra import assertions, grounding
 from katra.analysis import held_state
 from katra.assertions import (
@@ -55,6 +54,7 @@ from katra.assertions import (
     ProjectionReason,
     Qualifier,
     QualifierKind,
+    Quarantined,
     QuoteProposal,
     SpanSection,
     Subject,
@@ -1937,7 +1937,7 @@ class TestTheOneCallPathAgainstMain:
 
     def test_two_rows_for_each_identity_give_the_catalog_digest_of_main(self):
         """A span with no section, and an issue with no count, serialize as
-        they did, so a frozen population still reads the catalog."""
+        they did, so the bytes of a stored catalog do not move."""
         rows = [
             self.row("email and password", "sign in with email and password"),
             self.row("email and password", "Shoppers sign in with email and password"),
@@ -1949,7 +1949,8 @@ class TestTheOneCallPathAgainstMain:
         )
 
         assert [len(entry.support) for entry in record.catalog.entries] == [2, 2]
-        assert catalog_digest(record) == (
+        body = json.dumps(record.catalog.model_dump(mode="json"), sort_keys=True)
+        assert text_digest(body) == (
             "254a0e38ea89f3e326202f80d36f4454153b4ab8d838392293d079419e9af235"
         )
 
@@ -3338,6 +3339,17 @@ class TestTheImplementationAudit:
             == bool(settled(catalog([row])))
         )
 
+    def test_a_rejected_row_does_not_dispute_the_row_that_stands(self):
+        """A row that supports nothing cannot keep another from settling."""
+        absent = stated(value=ABSENT)
+        rejected = stated(assessment="unsupported", assessor="human:test")
+        assert not settled(catalog([absent, stated()]))
+
+        held = catalog([absent, rejected])
+
+        assert conflicts(held) == ()
+        assert settled(held) == (absent,)
+
     # --- 3: a refusal quarantines the row before any reader sees it ---
 
     def test_a_stale_row_is_not_projected_or_cited(self):
@@ -3400,6 +3412,9 @@ class TestTheImplementationAudit:
         assert {tuple(row.codes) for row in record.quarantined} == {
             ("dangling-binding",)
         }
+        assert [row.identity for row in record.refusals()] == [
+            assertion_id(entry) for entry in held.entries
+        ]
 
     def test_a_graph_contradiction_quarantines_nothing(self):
         record = AssertionRecord.over(
@@ -3709,3 +3724,103 @@ def test_a_set_section_field_and_a_set_count_dump_and_read_back():
     assert {"rows", "cut"}.isdisjoint(
         CatalogIssue(code="catalog-cut", message="m").model_dump()
     )
+
+
+class TestSameNamedSubjects:
+    """Two things the sources name alike share one subject ID (the owner's
+    decision of 2026-09-24 keeps identity as type and name). These hold what
+    that identity still keeps apart, and record where it stops."""
+
+    ADMINS = Subject(id="principal:admin-accounts", type="principal", label="admins")
+
+    def mfa(self, value: str, environment: str = "") -> Assertion:
+        scope = (
+            [Qualifier(kind="environment", value=environment)] if environment else []
+        )
+        return Assertion(
+            subject=self.ADMINS.id,
+            predicate="mfa-requirement",
+            value=value,
+            scope=scope,
+            basis="inferred",
+            origin="assertion-pass",
+            explanation="fixture",
+        )
+
+    def catalog(self, *rows: Assertion) -> AssertionCatalog:
+        return AssertionCatalog(subjects=[self.ADMINS], entries=list(rows))
+
+    def test_a_scope_keeps_two_environments_apart(self) -> None:
+        staging, production = (
+            self.mfa(ABSENT, "staging"),
+            self.mfa("required", "production"),
+        )
+        held = self.catalog(staging, production)
+
+        assert assertion_id(staging) != assertion_id(production)
+        assert conflicts(held) == ()
+        assert settled(held) == (staging, production)
+
+    def test_unscoped_rows_that_disagree_are_a_question_a_lane_sees(self) -> None:
+        """Merged under one ID, the two facts disagree, and the disagreement
+        reaches the lanes rather than either value."""
+        absent, required = self.mfa(ABSENT), self.mfa("required")
+        held = self.catalog(absent, required)
+        evidence = evidence_catalog(shop_model(), held)
+
+        assert settled(held) == ()
+        for side in (absent, required):
+            assert evidence[assertion_id(side)].kind == "unknown-assertion"
+
+    def test_unscoped_rows_about_two_facts_share_one_subject(self) -> None:
+        """The recorded limit: nothing in the rows tells the two apart, so
+        both facts attach to one subject and no reader can see that they
+        described two. The extraction prompt names such things apart instead."""
+        grant = Assertion(
+            subject=self.ADMINS.id,
+            predicate="authorization-grant",
+            value="change prices",
+            scope=[
+                Qualifier(kind="resource", value="price list"),
+                Qualifier(kind="operation", value="write"),
+            ],
+            basis="inferred",
+            origin="assertion-pass",
+            explanation="fixture",
+        )
+        held = self.catalog(self.mfa(ABSENT), grant)
+
+        assert {entry.subject for entry in settled(held)} == {self.ADMINS.id}
+
+
+class TestWhichRowsARecordLoses:
+    """``AssertionRecord.refusals`` gives one entry for each lost row."""
+
+    def test_a_row_with_two_issues_is_one_entry_with_both_codes(self):
+        issues = [
+            CatalogIssue(code="unverifiable-span", message="", row=3),
+            CatalogIssue(code="missing-scope", message="", row=3),
+            CatalogIssue(code="graph-contradiction", message=""),
+        ]
+        record = AssertionRecord(proposed=4, catalog=AssertionCatalog(), issues=issues)
+
+        (refused,) = record.refusals()
+        assert refused.proposed_row == 3
+        assert refused.codes == ("missing-scope", "unverifiable-span")
+
+    def test_a_refused_catalog_loses_every_proposed_row(self):
+        """Three proposed rows merged into two, then the gate refused the
+        catalog: all three are lost, not the two it built."""
+        record = AssertionRecord(
+            proposed=3,
+            catalog=AssertionCatalog(),
+            issues=[CatalogIssue(code="too-many-subjects", message="")],
+            quarantined=[
+                Quarantined(identity=identity, codes=["too-many-subjects"])
+                for identity in ("assertion:a", "assertion:b")
+            ],
+        )
+
+        refused = record.refusals()
+        assert [row.proposed_row for row in refused] == [0, 1, 2]
+        assert {row.codes for row in refused} == {("too-many-subjects",)}

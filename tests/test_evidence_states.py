@@ -31,6 +31,7 @@ from katra.evidence import (
     evidence_catalog,
     ground_gloss,
     ground_issues,
+    lead_topics,
     prepared_view,
     render_catalog,
     unknown_evidence_ref,
@@ -911,3 +912,69 @@ class TestOneUncheckedRowBesideALead:
 
         assert control_text(model.get(ORDERS).encryption_at_rest) == "AES-256"
         assert self.ABSENT_REF not in offered
+
+
+class TestARejectedRow:
+    """What the prepared view and the ground check make of a row that carries a
+    reviewer's assessment (ADR 0041)."""
+
+    LEAD = f"{FLOW}.authentication"
+
+    def prepared(self, assessment):
+        catalog = assertions(
+            stated(assessment=assessment, assessor="human:reviewer-1"),
+            subjects=(Subject(id=FLOW, type="interaction", label="place order"),),
+        )
+        graph = test_assertions.TestAGraphAttributeAndItsRowsStatingOpposites()
+        model, _, evidence = prepared_view(graph.model("unknown"), catalog)
+        (flow,) = model.data_flows
+        return control_text(flow.authentication), lead_topics(evidence, catalog)
+
+    @pytest.mark.parametrize("assessment", ["unsupported", "unresolved"])
+    def test_a_rejected_mechanism_leaves_its_lead_open(self, assessment):
+        held, leads = self.prepared(assessment)
+
+        assert held.startswith("unknown; a reviewer set")
+        assert stated().value not in held
+        assert self.LEAD in leads
+
+    def test_a_supported_mechanism_closes_its_lead(self):
+        held, leads = self.prepared("supported")
+
+        assert held == stated().value
+        assert self.LEAD not in leads
+
+    def test_a_claim_on_a_rejected_row_has_a_ground_issue(self):
+        rejected = row(assessment="unsupported", assessor="human:reviewer-1")
+        grounds = [Ground(kind="assertion", assertion=assertion_id(rejected))]
+        claim = sample_draft("S-01", grounds=grounds)
+
+        assert ground_issues([claim], valid_model(), assertions(row())) == []
+        assert ground_issues([claim], valid_model(), assertions(rejected))
+
+    def test_a_claim_beside_a_rejected_answer_loses_its_ground(
+        self, refused_projection
+    ):
+        """An answer makes the value, so the graph's ``none`` holds no row open
+        and a claim may cite the source row beside the answer. With the answer
+        rejected, the source row alone states the opposite of the ``none``, and
+        the row is open."""
+        source = stated()
+        said = "Place order: a client certificate."
+        grounds = [Ground(kind="assertion", assertion=assertion_id(source))]
+        claim = sample_draft("S-01", grounds=grounds)
+        graph = test_assertions.TestAGraphAttributeAndItsRowsStatingOpposites()
+
+        def issues(**assessed):
+            answer = _as_answer(source, said, value="a client certificate", **assessed)
+            catalog = assertions(
+                answer,
+                source,
+                subjects=(Subject(id=FLOW, type="interaction", label="place order"),),
+            )
+            model, _, _ = prepared_view(graph.model("none"), catalog)
+            return ground_issues([claim], model, catalog)
+
+        assert issues() == []
+        (issue,) = issues(assessment="unsupported", assessor="human:reviewer-1")
+        assert "leaves that row open" in issue

@@ -11,6 +11,16 @@
 - **Evidence**: `run.py falsify`'s production-path table, and
   `tests/test_release_blockers.py`
 
+> **No tool applies a person's review now** (2026-12-22). Nobody reviews the
+> facts of a report, and the repository held no frozen population and no review
+> result. So the commands that froze a population and recomputed a report after
+> a review are gone. The decision below stays. The projection and the Evidence
+> Catalog still use no rejected row, and `tests/test_release_blockers.py` holds
+> that rule. A future review of facts must include the steps of decisions 2 and
+> 5: freeze the population before the first assessment, recompute the
+> projection and the evidence, withdraw each finding whose grounds no longer
+> resolve, and name each lead that the review opens again.
+
 ## Context
 
 No deterministic reader can tell a well-quoted wrong fact from a true one.
