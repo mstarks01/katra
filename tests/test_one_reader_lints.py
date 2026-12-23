@@ -2484,6 +2484,25 @@ class _OneReader:
     within: str | tuple[str, ...]
 
 
+def _compares_a_cap_with_zero(node: ast.AST) -> bool:
+    """A comparison of a cap or an accepted amount with ``0``: the rule that
+    refuses a cap of $0."""
+    if not (isinstance(node, ast.Compare) and len(node.comparators) == 1):
+        return False
+    pair = (node.left, node.comparators[0])
+    zero = [
+        isinstance(side, ast.Constant)
+        and type(side.value) in (int, float)
+        and side.value == 0
+        for side in pair
+    ]
+    named = [
+        any(word in ast.unparse(side).lower() for word in ("cap", "accepted"))
+        for side in pair
+    ]
+    return (zero[0] and named[1]) or (zero[1] and named[0])
+
+
 def _cuts_the_slug_of_an_id(node: ast.AST) -> bool:
     """``<ID>.partition(":")[2]``, or the last item of a split at the first
     colon: the slug half of an ID."""
@@ -3084,6 +3103,12 @@ def _asks_of_one_param(node: ast.AST) -> bool:
 
 #: Each rule a docstring calls "the one reader" of, by the rule's name.
 ONE_READERS: dict[str, _OneReader] = {
+    "the refusal of a cap of $0": _OneReader(
+        _compares_a_cap_with_zero,
+        ("evals/harness/consent.py", "_cap"),
+        {},
+        "evals/",
+    ),
     "the file of one audit": _OneReader(
         _names_the_file_of_an_audit,
         ("evals/harness/audit.py", "_audit_file"),
