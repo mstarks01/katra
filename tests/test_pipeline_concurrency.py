@@ -18,7 +18,6 @@ from __future__ import annotations
 import asyncio
 import re
 
-from google.adk.agents.llm_agent import LlmAgent
 from google.adk.models.base_llm import BaseLlm
 from google.adk.models.llm_response import LlmResponse
 from google.genai import types
@@ -118,16 +117,15 @@ def _build_shared_pipeline() -> graph.Pipeline:
     )
     # Scripted per node rather than per tier: six lanes share one
     # ``analyze/stride`` tier key, so the resolver above cannot tell them apart
-    # and the reply has to be set on the built node. Both narrowings are real
-    # checks — a workflow with no graph, or an agent bound to a model name
-    # rather than an adapter, means this helper built something other than the
-    # graph it is scripting.
-    assert pipeline.workflow.graph is not None
-    for node in pipeline.workflow.graph.nodes:
-        if isinstance(node, LlmAgent) and node.name in replies:
-            model = node.model
-            assert isinstance(model, ScriptedLlm)
-            model.reply = replies[node.name]
+    # and the reply has to be set on the built node. The narrowing is a real
+    # check: an agent bound to a model name rather than an adapter means this
+    # helper built something other than the graph it is scripting.
+    agents = pipeline.model_agents()
+    assert set(replies) <= set(agents)
+    for name, reply in replies.items():
+        model = agents[name].model
+        assert isinstance(model, ScriptedLlm)
+        model.reply = reply
     return pipeline
 
 

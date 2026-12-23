@@ -108,6 +108,12 @@ DECLARED: dict[str, str] = {
         " read, and the lint checks that lane against that package's"
         " must-finds."
     ),
+    "evals/bench/load.py": (
+        "This code is STRIDE's. It replays each lane's stored batch of a"
+        " tracked Baseline, so it reads the one package whose Baselines hold a"
+        " stored batch for each lane. A package with no stored batch has no"
+        " output to replay."
+    ),
     "src/katra/claims.py": (
         "The registry. `FrameworkName` is the closed type every other module"
         " reads, so this is the one place the names are spelled at all."

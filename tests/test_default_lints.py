@@ -128,6 +128,9 @@ KEPT_DEFAULTS: dict[tuple[str, str, str], str] = {
     ("evals.harness.modes", "SignedFactsLlm.generate_content_async", "stream"): (
         _ADK_OVERRIDE
     ),
+    ("evals.bench.load", "_ReplayLlm.generate_content_async", "stream"): (
+        _ADK_OVERRIDE
+    ),
 }
 
 #: How the lint finds the calls of a function: by its dotted name, by an
