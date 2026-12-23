@@ -8,6 +8,7 @@ canonical name resolves to.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 from dataclasses import fields
@@ -57,6 +58,7 @@ from katra.frameworks.stride.record import (
     ThreatRulings,
 )
 from katra.install_paths import DEFAULT_PROMPTS_DIR
+from katra.job_deadline import JobDeadline, bound
 from katra.markdown_loader import MarkdownLoader
 from katra.model_tiers import LLM_NODES, framework_of_lane_key
 from katra.report import (
@@ -1517,6 +1519,27 @@ def test_prepare_derives_crossings_rather_than_trusting_them(
         in ctx.state[graph.STATE_BOUNDARY_CROSSINGS]
     )
     assert "process:web-app" in ctx.state[graph.STATE_SYSTEM_MODEL]
+
+
+def test_prepare_sets_the_deadline_from_the_lane_waves_of_its_model(
+    domain_loader, package_loaders
+):
+    """``prepare`` replaces the lane waves of the admission with the waves of
+    its own model. The lanes of this model take one wave, so the two lane waves
+    beyond one go."""
+    admitted = JobDeadline(seconds=1000, wave_seconds=100, lane_waves=2)
+    changed: list[JobDeadline] = []
+
+    async def scenario() -> None:
+        loop = asyncio.get_running_loop()
+        async with asyncio.timeout(admitted.seconds) as scope:
+            with bound(admitted, scope, loop.time(), changed.append):
+                prepare(FakeContext(), valid_model(), domain_loader, package_loaders)
+                await asyncio.sleep(0)
+
+    asyncio.run(scenario())
+
+    assert changed == [JobDeadline(seconds=800, wave_seconds=100, lane_waves=0)]
 
 
 def test_prepare_marks_an_undecidable_crossing_in_the_block_the_agents_read(

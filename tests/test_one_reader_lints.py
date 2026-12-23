@@ -28,6 +28,7 @@ from evals.harness.paths import REPO_ROOT
 from evals.harness.prices import UnitPrices
 from katra.analysis import CONTROL_ATTRIBUTES
 from katra.authorization import PERMISSIONS
+from katra.brand import BRAND_NAME_VAR
 from katra.claims import UNKNOWN_KEY_FIELDS, DropCause, Ruling
 from katra.sql_store import DIGEST_COLUMNS
 from katra.system_model import ElementSourceField
@@ -5425,27 +5426,55 @@ def test_only_the_page_words_spell_the_note_of_a_reading():
     assert spelled == ["webapp/page_words.py"]
 
 
-def _keyed_by(node: ast.AST, name: str) -> bool:
-    """Whether ``node`` reads a mapping at the key ``name``: a subscript, or a
-    ``get`` or a ``pop`` with it."""
-    if isinstance(node, ast.Subscript):
-        return _is_name(node.slice, name)
-    return (_calls(node, "get") or _calls(node, "pop")) and any(
-        _is_name(arg, name) for arg in node.args[:1]
+def _names_the_brand_name(node: ast.AST) -> bool:
+    """Whether ``node`` is the key of the display name: the constant, the
+    constant as an attribute of its module, or the text that it holds."""
+    return (
+        _is_name(node, "BRAND_NAME_VAR")
+        or _is_attribute(node, "BRAND_NAME_VAR")
+        or (isinstance(node, ast.Constant) and node.value == BRAND_NAME_VAR)
     )
+
+
+def _reads_the_brand_name(node: ast.AST) -> bool:
+    """Whether ``node`` reads a mapping at the key of the display name: a
+    subscript, or a ``get`` or a ``pop`` with it."""
+    if isinstance(node, ast.Subscript):
+        return _names_the_brand_name(node.slice)
+    return (_calls(node, "get") or _calls(node, "pop")) and any(
+        _names_the_brand_name(arg) for arg in node.args[:1]
+    )
+
+
+@pytest.mark.parametrize(
+    ("expression", "found"),
+    [
+        ("env.get(BRAND_NAME_VAR)", True),
+        ("env[brand.BRAND_NAME_VAR]", True),
+        ('env.pop("KATRA_BRAND_NAME", "")', True),
+        ('env.get("KATRA_OTHER", BRAND_NAME_VAR)', False),
+    ],
+)
+def test_the_brand_name_lint_reads_each_spelling(expression: str, found: bool):
+    """The lint finds the key as the constant, as an attribute of its module
+    and as its text, and finds no other key."""
+    nodes = ast.walk(ast.parse(expression))
+    assert any(_reads_the_brand_name(node) for node in nodes) is found
 
 
 def test_the_brand_has_one_reader():
     """Only ``_stated_name``, under ``read_brand`` and ``brand_name``, reads
     the display name from the settings, and only ``read_logo`` decodes the
-    logo row (#2723). Each other site of the logo
-    row stores it, writes it, compares it or names it as the key of its page
-    row (``LOGO_PAGE_ROW``),
-    and each other site that reads the stored row hands it to one of the two
-    readers or compares it. Each reader of the name or the logo reads the
-    ``Brand`` of the cell."""
-    assert _sites(partial(_keyed_by, name="BRAND_NAME_VAR")) == [
-        ("src/katra/brand.py", "_stated_name")
+    logo row (#2723). The other two calls of ``b64decode`` decode an upload.
+    Each other site of ``LOGO_ROW`` compares its key or names it, and each
+    other site that reads the stored row hands it to one of the two readers
+    or compares it. Each reader of the name or the logo reads the ``Brand``
+    of the cell."""
+    assert _sites(_reads_the_brand_name) == [("src/katra/brand.py", "_stated_name")]
+    assert _sites(lambda node: _calls(node, "b64decode")) == [
+        ("src/katra/brand.py", "read_logo"),
+        ("webapp/image_files.py", "_image_bytes"),
+        ("webapp/settings_save.py", "_logo_change"),
     ]
     assert _sites(lambda node: _is_name(node, "LOGO_ROW")) == [
         ("src/katra/brand.py", MODULE_OWNER),
@@ -5453,14 +5482,6 @@ def test_the_brand_has_one_reader():
         ("src/katra/brand.py", "read_logo"),
         ("src/katra/settings_rows.py", "read"),
         ("webapp/settings_page.py", MODULE_OWNER),
-    ]
-    assert _sites(lambda node: _is_name(node, "LOGO_PAGE_ROW")) == [
-        ("webapp/settings_page.py", MODULE_OWNER),
-        ("webapp/settings_save.py", "_audit_form"),
-        ("webapp/settings_save.py", "_new_logo"),
-        ("webapp/settings_save.py", "apply_save"),
-        ("webapp/settings_save.py", "check_save"),
-        ("webapp/settings_view.py", "_logo_page_row"),
     ]
     assert _sites(lambda node: _is_attribute(node, "logo", "stored")) == [
         ("src/katra/settings_variables.py", "build_revision"),
