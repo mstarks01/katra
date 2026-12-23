@@ -1,9 +1,9 @@
-"""The readers of a closed store setting and of a stray one, and the error
-of an unusable one.
+"""The reader of a closed setting, the reader of a stray store setting, and
+the error of an unusable store setting.
 
-The job store, the object store and the database each select a row of a
-table by one setting. This module imports nothing from the stores, so each
-store module can read its settings here.
+The job store, the object store, the database and the TLS termination each
+select a row of a table by one setting. This module imports nothing from the
+stores, so each store module can read its settings here.
 """
 
 from __future__ import annotations

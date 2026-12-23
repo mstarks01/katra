@@ -94,8 +94,8 @@ only where the platform is the only path to the port, as on Cloud Run.
 
 - **A second container in the same Cloud Run service, a proxy on `0.0.0.0`
   that sends requests to the app on a loopback bind.** It works under ADR 0141
-  with no change, but it needs more than one container, and the operator
-  requires one container. The proxy also terminates no TLS of the client.
+  with no change. Rejected: the operator requires one container. The proxy
+  also terminates no TLS of the client.
 - **A proxy process inside a custom image.** A proxy in the container
   terminates no TLS of the client, because Cloud Run sends plain `http`, so it
   adds a process and a hop and no protection. Rejected by the maintainer's

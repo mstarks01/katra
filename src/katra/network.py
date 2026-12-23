@@ -17,9 +17,8 @@ and the start stops. It passes only where each check below passes:
    reads it as an IPv4 address.
 3. An ``https`` origin with a bind that is not loopback has a certificate
    file and a key file that match, unless the TLS termination is
-   ``platform``. The key file is a
-   secret file, which :func:`~katra.config_files.read_secret_file` reads
-   (ADR 0092).
+   ``platform``. The key file is a secret file, which
+   :func:`~katra.config_files.read_secret_file` reads (ADR 0092).
 4. The trusted proxy list holds no network of prefix length 0, such as
    ``0.0.0.0/0`` or ``::/0``.
 5. The certificate names the host of the origin.

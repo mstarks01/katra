@@ -2037,8 +2037,8 @@ A value that the check refuses stops the start, and the log line names the
 setting. The start refuses an `https` origin on a bind that is not a loopback
 address unless the app serves TLS itself, so the hop from a proxy to the app
 is TLS too. `KATRA_TLS_TERMINATION=platform` is the one exception: see
-**A platform that terminates TLS** below. An `https` origin on a loopback bind can run plain `http` behind a
-proxy on the same host. The start refuses an `http` origin with
+**A platform that terminates TLS** below. An `https` origin on a loopback
+bind can run plain `http` behind a proxy on the same host. The start refuses an `http` origin with
 `KATRA_TLS_CERT_FILE` or `KATRA_TLS_KEY_FILE`, because the browser then opens
 `http` and the app serves only TLS. An `http` `localhost` origin on `0.0.0.0` is allowed,
 because a container needs it. The start then logs a warning: publish the port
