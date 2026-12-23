@@ -1,4 +1,5 @@
-"""One reader each for the TOML files, the boolean flags and the secret files.
+"""One reader each for the TOML files, the boolean flags, the closed settings
+and the secret files.
 
 Four loaders refuse the same two failures the same way: a file that cannot
 be read, and a file that is not TOML. Each one names its own error class, so
@@ -27,7 +28,7 @@ import tomllib
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Literal, NamedTuple
+from typing import Any, Literal, NamedTuple, TypeVar
 
 from pydantic import ValidationError
 
@@ -124,6 +125,34 @@ def env_flag(env: Mapping[str, str], var: str, *, default: bool = False) -> bool
     if not value:
         return default
     return value in ("1", "true", "yes", "on")
+
+
+Name = TypeVar("Name", bound=str)
+
+
+def closed_setting(
+    value: str,
+    setting: str,
+    table: Mapping[Name, object],
+    error: type[ValueError],
+) -> Name:
+    """The row of ``table`` that ``value`` names. An empty or unknown value
+    raises ``error``.
+
+    **The one reader of a closed setting**: the job store, the object store,
+    the database, their credential modes and the TLS termination all read
+    theirs here. ``setting`` names where the value comes from, for the
+    message, which never repeats the value. The value is never read from a
+    request.
+    """
+    value = value.strip().lower()
+    if not value:
+        raise error(f"set {setting}")
+    for name in table:
+        if name == value:
+            return name
+    known = ", ".join(sorted(table))
+    raise error(f"unknown value for {setting}; known values: {known}")
 
 
 #: The prefix of the settings of a deployment that does not use the ``KATRA_``

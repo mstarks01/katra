@@ -102,7 +102,7 @@ def test_each_store_choice_has_one_reader():
     def chooses(table: str) -> Callable[[ast.AST], bool]:
         return lambda node: (
             _calls(node, "closed_setting")
-            and len(node.args) == 3
+            and len(node.args) >= 3
             and _is_name(node.args[2], table)
         )
 
@@ -3993,7 +3993,7 @@ ONE_READERS: dict[str, _OneReader] = {
     "the object credential mode": _OneReader(
         lambda node: (
             _calls(node, "closed_setting")
-            and len(node.args) == 3
+            and len(node.args) >= 3
             and _loads(node.args[1], "OBJECT_CREDENTIALS_VAR")
         ),
         ("src/katra/objects.py", "_named_mode"),
@@ -4463,7 +4463,7 @@ ONE_READERS: dict[str, _OneReader] = {
             and isinstance(node.value, str)
             and "unknown value for " in node.value
         ),
-        ("src/katra/store_settings.py", "closed_setting"),
+        ("src/katra/config_files.py", "closed_setting"),
         {},
         "",
     ),

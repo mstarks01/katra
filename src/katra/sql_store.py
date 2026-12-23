@@ -128,7 +128,7 @@ from katra.aws_identity import platform_session
 from katra.budgets import BudgetPolicy, LimitOverride
 from katra.carried_renames import ElementRename
 from katra.claims import UnknownKey
-from katra.config_files import read_secret, refuse_bare_secret
+from katra.config_files import closed_setting, read_secret, refuse_bare_secret
 from katra.controls import (
     Control,
     ControlAdmission,
@@ -221,7 +221,6 @@ from katra.store_settings import (
     DatabaseCredentialMode,
     DatabaseIamName,
     StoreConfigError,
-    closed_setting,
     holds_password,
     refuse_unread,
 )
@@ -1422,7 +1421,9 @@ def _password_file(url: URL, env: Mapping[str, str]) -> Password:
 
 def _iam_token(url: URL, env: Mapping[str, str]) -> Password:
     """The token callable of the provider that ``KATRA_DATABASE_IAM`` names."""
-    name = closed_setting(env.get(DATABASE_IAM_VAR, ""), DATABASE_IAM_VAR, DATABASE_IAM)
+    name = closed_setting(
+        env.get(DATABASE_IAM_VAR, ""), DATABASE_IAM_VAR, DATABASE_IAM, StoreConfigError
+    )
     iam = DATABASE_IAM[name]
     try:
         return iam.token(url, env)
@@ -1510,6 +1511,7 @@ def _postgres(url: URL, env: Mapping[str, str]) -> dict[str, Any]:
         env.get(DATABASE_CREDENTIALS_VAR, ""),
         DATABASE_CREDENTIALS_VAR,
         DATABASE_CREDENTIALS,
+        StoreConfigError,
     )
     credentials = DATABASE_CREDENTIALS[name]
     refuse_unread(
@@ -1742,7 +1744,12 @@ def database_url(env: Mapping[str, str]) -> URL:
 def _database(url: URL) -> Database:
     """The row of :data:`DATABASES` for the driver of ``url``."""
     return DATABASES[
-        closed_setting(url.drivername, f"the driver of {DATABASE_URL_VAR}", DATABASES)
+        closed_setting(
+            url.drivername,
+            f"the driver of {DATABASE_URL_VAR}",
+            DATABASES,
+            StoreConfigError,
+        )
     ]
 
 
@@ -1765,6 +1772,7 @@ def database_reads(env: Mapping[str, str]) -> tuple[str, ...]:
             env.get(DATABASE_CREDENTIALS_VAR, ""),
             DATABASE_CREDENTIALS_VAR,
             DATABASE_CREDENTIALS,
+            StoreConfigError,
         )
     except StoreConfigError:
         return reads

@@ -49,9 +49,8 @@ from urllib.parse import urlsplit
 
 from cryptography import x509
 
-from katra.config_files import read_private, read_secret_file
+from katra.config_files import closed_setting, read_private, read_secret_file
 from katra.errors import ConfigError
-from katra.store_settings import closed_setting
 
 PUBLIC_ORIGIN_VAR = "KATRA_PUBLIC_ORIGIN"
 BIND_VAR = "KATRA_BIND"

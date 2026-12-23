@@ -28,6 +28,7 @@ from typing import TYPE_CHECKING, Literal
 from katra.account_model import Actor
 from katra.audit import SERVICE, emit
 from katra.authorization import Caller, owns
+from katra.config_files import closed_setting
 from katra.jobs import DeleteRefusal, JobStore, Surface, WorkStore
 from katra.objects import (
     OBJECT_ROOT_VAR,
@@ -41,7 +42,6 @@ from katra.store_settings import (
     DATABASE_URL_VAR,
     DATABASE_VARIABLES,
     StoreConfigError,
-    closed_setting,
     refuse_unread,
 )
 
@@ -192,7 +192,9 @@ def job_store_name(env: Mapping[str, str]) -> JobStoreName:
 
     **The one reader of which job store an env selects.**
     """
-    return closed_setting(env.get(JOB_STORE_VAR, ""), JOB_STORE_VAR, JOB_STORES)
+    return closed_setting(
+        env.get(JOB_STORE_VAR, ""), JOB_STORE_VAR, JOB_STORES, StoreConfigError
+    )
 
 
 def build_store(

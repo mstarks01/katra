@@ -47,7 +47,7 @@ from botocore.config import Config
 from botocore.exceptions import BotoCoreError, ClientError
 
 from katra.aws_identity import platform_session
-from katra.config_files import read_secret, refuse_bare_secret
+from katra.config_files import closed_setting, read_secret, refuse_bare_secret
 from katra.objects import (
     OBJECT_ADDRESSING_VAR,
     OBJECT_BUCKET_VAR,
@@ -59,10 +59,7 @@ from katra.objects import (
     Addressing,
     credential_mode,
 )
-from katra.store_settings import (
-    StoreConfigError,
-    closed_setting,
-)
+from katra.store_settings import StoreConfigError
 from katra.vendors import REGION, CredentialMode
 
 #: An S3 bucket name: 3 to 63 lower-case letters, digits, dots and hyphens,
@@ -217,6 +214,7 @@ class S3ObjectStore:
             env.get(OBJECT_ADDRESSING_VAR, "").strip() or "virtual",
             OBJECT_ADDRESSING_VAR,
             dict.fromkeys(get_args(Addressing)),
+            StoreConfigError,
         )
         client = CREDENTIALS[mode](env).client(
             "s3",

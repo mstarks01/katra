@@ -1,15 +1,14 @@
-"""The reader of a closed setting, the reader of a stray store setting, and
-the error of an unusable store setting.
+"""The settings of the database, the reader of a stray store setting, the
+rule of a password in a URL, and the error of an unusable store setting.
 
-The job store, the object store, the database and the TLS termination each
-select a row of a table by one setting. This module imports nothing from the
-stores, so each store module can read its settings here.
+This module imports nothing from the stores, so each store module can read
+its settings here.
 """
 
 from __future__ import annotations
 
 from collections.abc import Collection, Mapping
-from typing import Literal, TypeVar
+from typing import Literal
 
 #: The settings of the database of the ``sql`` job store. They live here, and
 #: not in :mod:`~katra.sql_store`, so that a reader without the
@@ -42,34 +41,6 @@ DatabaseIamName = Literal["rds"]
 class StoreConfigError(ValueError):
     """A setting of the job store, the object store or the database is missing
     or unusable."""
-
-
-Name = TypeVar("Name", bound=str)
-
-
-def closed_setting(
-    value: str,
-    setting: str,
-    table: Mapping[Name, object],
-    error: type[ValueError] = StoreConfigError,
-) -> Name:
-    """The row of ``table`` that ``value`` names. An empty or unknown value
-    raises ``error``.
-
-    **The one reader of a closed setting**: the job store, the object store,
-    the database, their credential modes and the TLS termination all read
-    theirs here. ``setting`` names where the value comes from, for the
-    message, which never repeats the value. The value is never read from a
-    request.
-    """
-    value = value.strip().lower()
-    if not value:
-        raise error(f"set {setting}")
-    for name in table:
-        if name == value:
-            return name
-    known = ", ".join(sorted(table))
-    raise error(f"unknown value for {setting}; known values: {known}")
 
 
 def refuse_unread(
