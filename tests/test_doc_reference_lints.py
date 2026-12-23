@@ -157,6 +157,12 @@ DELIBERATE: dict[tuple[str, str], str] = {
     " service. The section prints its content, and the repository holds no"
     " deployment files.",
     (
+        "docs/Configuration.md",
+        "katra-env.yaml",
+    ): "the environment file of the Katra container that an operator writes for"
+    " the Cloud Run deploy. The section prints its content, and the repository"
+    " holds no deployment files.",
+    (
         "evals/BLESSING.md",
         "sitting.html",
     ): "the default output of `webapp/offline_sitting.py`, written when a"
