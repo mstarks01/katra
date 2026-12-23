@@ -1752,10 +1752,13 @@ one before wider use:
 - **The client address of the rate limit.** Without `KATRA_TRUSTED_PROXIES`,
   the app counts each TCP peer as one client. Google does not document the
   peer address or the `X-Forwarded-For` header that the container receives.
-  Katra writes no access log, so it gives no way to see the peer address.
-  Keep `KATRA_TRUSTED_PROXIES` unset. When the requests come through a
-  few addresses of Cloud Run, the rate limit counts all clients as one
-  client, so a login limit of one person can stop the others.
+  Katra writes no access log. Each audit record holds the client address,
+  which is the TCP peer while `KATRA_TRUSTED_PROXIES` is unset, and
+  [the Audit page](Web-App.md#the-audit-page) shows it. After the setup, log
+  in from two networks and read the two addresses there. When the requests
+  come through a few addresses of Cloud Run, the rate limit counts all
+  clients as one client, so a login limit of one person can stop the others.
+  Keep `KATRA_TRUSTED_PROXIES` unset until you know those addresses.
 
 ### File permissions
 
