@@ -580,5 +580,5 @@ by more than one instance, a session backend, and observability.
 | `katra.certification` | Compares a run's fingerprints against the deployment's blessed manifest. |
 | `katra.auth` | Bearer-token (OIDC JWT) verification: it returns the token's issuer and `sub`. |
 | `katra.principals` | The **Principal** of an issuer and a `sub`, and the random owner ID that owns each of its jobs (ADR 0064). |
-| `katra.config_files` | The one reader of the TOML files, the boolean flags, the closed settings and the secret files. It imports nothing from the stores. |
+| `katra.config_files` | The one reader of the TOML files, the boolean flags, the closed settings and the secret files. It also holds the settings, data and XDG directories, the one permission rule of a private file, the value rule of a Deployment Setting, the content rule of a secret, and the check for the retired `ANALYSIS_` settings. It imports nothing from the stores. |
 | `katra.errors` | `ConfigError`, the base every fail-closed config loader raises — so a caller can handle "this deployment cannot run" without enumerating which knob was wrong. |
