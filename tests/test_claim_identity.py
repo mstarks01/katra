@@ -66,9 +66,9 @@ MATCHER_WIDER_THAN_FINGERPRINT = 9
 #: a lane and an element set, so the thing that separates them is the attacker
 #: action — which is exactly what #201's ``mechanism`` would hold. A collision
 #: between claims that are *not* distinct does not belong here; it belongs
-#: merged in the corpus. An entry with one verb on both sides is a pair that the
-#: verb vocabulary does not separate, and ``evals.harness.verbs.UNSEPARATED``
-#: records it too.
+#: merged in the corpus. Two claims with one verb and one element set do not
+#: belong here either: they share a fingerprint, so a Case Sitting gives them
+#: one mark. Give one of them another element, or merge them.
 UNSEPARATED: dict[str, str] = {
     "21-partner-export-api | repudiation | process:admin-console, store:partner-registry": (
         "A scope change that the audit log never records and an approval whose audit rows a partner manager deletes are `unattributable` and `delete`. Logging scope changes answers the first; an audit log the admin console cannot change answers the second. The verb separates them."
@@ -309,12 +309,11 @@ class TestTheFourReadersOfOnePlace:
         """The gap between subset and equality, counted rather than argued.
 
         Both readers are right and they still disagree, which is why this is a
-        recorded number and not a failure. Case 08 supplies both pairs today:
-        one claim names a flow and a store, the other names only the store, and
-        the matcher folds the narrower into the wider while the ledger keys them
-        apart. In case 22, the customer spoofing claim names the order database
-        beside the elements of the client spoofing claim, so the matcher folds
-        the two together and the ledger keys them apart. Moving this number
+        recorded number and not a failure. The pairs are the merges that
+        ``evals.harness.verbs.UNSEPARATED`` records. In each pair, one claim
+        names a subset of the elements of the other, so the matcher folds the
+        narrower claim into the wider one while the ledger keys them apart.
+        Moving this number
         means the two relations moved apart, and whoever moved them has to say
         by how much.
         """
