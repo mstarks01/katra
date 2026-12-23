@@ -68,9 +68,7 @@ from katra.objects import (
     OBJECT_BUCKET_VAR,
     credential_mode,
 )
-from katra.store_settings import (
-    StoreConfigError,
-)
+from katra.store_settings import StoreConfigError
 from katra.vendors import CredentialMode
 
 #: A GCS bucket name: 3 to 63 lower-case letters, digits, hyphens,
