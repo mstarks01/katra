@@ -114,7 +114,6 @@ from katra.claim_identity import report_rows
 from katra.deployment import Deployment
 from katra.execution import seed_state
 from katra.frameworks.stride.record import Threat
-from katra.graph import render_model
 from katra.graph_state import STATE_INPUT_TEXT, STATE_SOURCE_TEXTS
 from katra.grounding import normalize, verify_normalized
 from katra.model_tiers import (
@@ -124,6 +123,7 @@ from katra.model_tiers import (
     validate_model_string,
 )
 from katra.offline import LiveInferenceRefused
+from katra.preparation import render_model
 from katra.report import NodeRun, TokenUsage
 from katra.sampling import TierSampling, output_target
 from katra.sources import text_digest

@@ -95,12 +95,7 @@ from katra.critic_round import claims_of, rendered_request
 from katra.deployment import Deployment
 from katra.execution import GraphRun, seed_state
 from katra.frameworks import PACKAGES, lane_calls, package_for, schemas_for
-from katra.graph import (
-    analyze_instruction,
-    framework_lane_inputs,
-    prepare_analysis,
-    unfence,
-)
+from katra.graph import analyze_instruction, prepare_analysis, unfence
 from katra.graph_state import (
     STATE_ASSERTION_PROPOSAL,
     STATE_EVIDENCE_CATALOG,
@@ -115,6 +110,7 @@ from katra.graph_state import (
 from katra.markdown_loader import MarkdownLoader
 from katra.node_requests import node_request
 from katra.offline import LiveInferenceRefused
+from katra.preparation import framework_lane_inputs
 from katra.prompts import lane_closing
 from katra.report import NodeRun
 from katra.system_model import ELEMENT_GROUPS, SystemModel
@@ -355,7 +351,7 @@ def fresh_leads(
     The captured leads are the rules of the day the sweep ran. A replay that
     measures a rule change needs the lead the graph would send now, so this
     rebuilds the lane's four inputs from the case's blessed model through
-    :func:`~katra.graph.framework_lane_inputs`, the function the
+    :func:`~katra.preparation.framework_lane_inputs`, the function the
     prepare node calls. The shared inputs stay as captured. It reads the
     blessed model, so it is exact for an analysis-mode sweep, where the lanes
     read that model, with the assertion layer off.

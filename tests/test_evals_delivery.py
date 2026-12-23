@@ -35,7 +35,8 @@ from katra.assertions import (
 from katra.candidates import CandidateSet, generate_candidates
 from katra.evidence import evidence_catalog, prepared_view, render_catalog
 from katra.frameworks import package_for
-from katra.graph import render_model, unfence
+from katra.graph import unfence
+from katra.preparation import render_model
 from katra.sources import render_fenced
 
 CASE = "05-cookbook-queue-webapp"

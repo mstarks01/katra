@@ -183,7 +183,7 @@ PLAIN_ID_RE = re.compile(_PLAIN_ID)
 #:
 #: It is also inert where a flow ID is read. Every ID this service renders into
 #: a prompt goes inside a backtick span or inside a JSON fence
-#: (:func:`~katra.graph.render_model`), and ``>`` closes neither.
+#: (:func:`~katra.preparation.render_model`), and ``>`` closes neither.
 FLOW_DELIMITER = ">"
 
 #: Version 2's shape: ``flow:<source id><d><destination id><d><label slug>``,

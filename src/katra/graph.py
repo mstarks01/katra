@@ -165,8 +165,6 @@ from katra.batch_calls import (
 from katra.budgets import tokens_of
 from katra.candidates import (
     CandidateSet,
-    catalog_leads,
-    generate_candidates,
 )
 from katra.capabilities import CAPABILITIES
 from katra.capability_reader import (
@@ -186,7 +184,6 @@ from katra.claims import (
     SharedElementName,
     UnreconciledRuling,
 )
-from katra.coverage import lane_scope
 from katra.critic import CriticNotReconciled
 from katra.critic_round import (
     MAX_CRITIC_BATCHES,
@@ -203,14 +200,7 @@ from katra.critic_round import (
     recritic_requests,
 )
 from katra.diagrams import DiagramReading, DiagramStructure
-from katra.domains import select_domain_packs
 from katra.errors import error_place
-from katra.evidence import (
-    evidence_catalog,
-    prepared_view,
-    render_catalog,
-    render_element_roster,
-)
 from katra.extraction_gate import gate_extraction
 from katra.fact_answers import STORED, FactAnswer
 from katra.fan_in import fan_in, returned_to_deferred
@@ -225,7 +215,6 @@ from katra.frameworks import (
     option_fields,
     package_for,
     reads_capabilities,
-    run_precondition,
     target_batch_sizes,
 )
 from katra.graph_state import (
@@ -258,15 +247,11 @@ from katra.graph_state import (
     STATE_ASSERT_SECTIONS,
     STATE_ASSERTION_CATALOG,
     STATE_ASSERTION_PROPOSAL,
-    STATE_BOUNDARY_CROSSINGS,
     STATE_CAPABILITY_READING,
     STATE_CAPABILITY_TABLE,
     STATE_CONTROL_LINES,
     STATE_DIAGRAM_READINGS,
     STATE_DOMAIN_PACKS,
-    STATE_DOMAIN_SKILLS,
-    STATE_ELEMENT_ROSTER,
-    STATE_EVIDENCE_CATALOG,
     STATE_EXTRACT_PLAN,
     STATE_EXTRACTED_MODEL,
     STATE_FACT_ANSWERS,
@@ -290,7 +275,6 @@ from katra.graph_state import (
     FrameworkNodes,
     GraphKeys,
     Lane,
-    LaneArtifact,
     NodeRole,
     RepairBaseline,
     Retrieved,
@@ -301,13 +285,6 @@ from katra.graph_state import (
 )
 from katra.identity import IDENTITY_VERSION, build_identity
 from katra.job_controls import AppliedControl, covered_units, mitigated
-from katra.knowledge import (
-    MAX_CASES,
-    MAX_NOTES,
-    compose_cases,
-    compose_notes,
-    select_per_lane,
-)
 from katra.links import LinkAnswer, apply_answers
 from katra.markdown_loader import MarkdownLoader, estimate_tokens
 from katra.model_tiers import (
@@ -315,6 +292,11 @@ from katra.model_tiers import (
     ReviewIndependence,
 )
 from katra.node_requests import node_instruction
+from katra.preparation import (
+    derive_preparation,
+    render_model,
+    without_code_records,
+)
 from katra.prompt_bounds import NodePrompt, PromptBounds
 from katra.prompt_cache import remember_stable_prefix, stable_prefix
 from katra.prompts import (
@@ -354,19 +336,16 @@ from katra.sections import (
     section_voices,
 )
 from katra.skills import (
-    compose_domain_skills,
     compose_lane_skills,
 )
 from katra.sources import render_fenced, text_digest
 from katra.system_model import (
-    CODE_RECORD_FIELDS,
     ELEMENT_GROUPS,
     LIVE_CONTEXT,
     ZONED_GROUPS,
     BoundaryCrossing,
     DroppedCitation,
     EmittedSystemModel,
-    SourceField,
     SystemModel,
     cited_model,
     dumped_ids,
@@ -376,7 +355,6 @@ from katra.system_model import (
 from katra.tag_classification import with_tag_classification
 from katra.target_batches import (
     batch_requests,
-    candidates_text,
     joined_proposals,
 )
 from katra.validation import (
@@ -1163,7 +1141,7 @@ def validate_extraction(
         view = (
             parked
             if model is None
-            else _without_code_records(parked) | emitted_model(parked, quoted)
+            else without_code_records(parked) | emitted_model(parked, quoted)
         )
         state.prompt(STATE_PREVIOUS_MODEL, render_fenced(view))
         state.prompt(
@@ -1237,87 +1215,6 @@ def reject_model(validation_issues: str, ctx, keys: GraphKeys) -> dict[str, Any]
     return {"rejected": True}
 
 
-#: The fields stripped from the model rendered to every lane agent and every
-#: critic: an element's citations, and the three quote fields of a capability
-#: statement. They survive on STATE_VALID_MODEL, so the report still carries
-#: them.
-_SOURCE_FIELDS: tuple[SourceField, ...] = get_args(SourceField)
-
-
-def render_model(valid_model: dict) -> str:
-    """The model as every agent reads it: stripped, then fenced.
-
-    **The one reader of "what does the model look like to a model".** Two
-    entries write :data:`~katra.graph_state.STATE_SYSTEM_MODEL` — ``prepare`` in the
-    analysing graph and ``read`` in the assertion one — and they call this rather than
-    each fencing a view of their own, so no agent can be shown a model another
-    agent would not recognise.
-    """
-    return render_fenced(_without_source_fields(valid_model))
-
-
-def render_crossings(crossings: Sequence[BoundaryCrossing]) -> str:
-    """The boundary crossings as every agent reads them, fenced like the model."""
-    return render_fenced([crossing.model_dump(mode="json") for crossing in crossings])
-
-
-def _without_code_records(valid_model: dict) -> dict:
-    """``valid_model`` without the records that code writes about the
-    extraction and that no model reads
-    (:data:`~katra.system_model.CODE_RECORD_FIELDS`)."""
-    return {
-        key: value
-        for key, value in valid_model.items()
-        if key not in CODE_RECORD_FIELDS
-    }
-
-
-def _without_source_fields(valid_model: dict) -> dict:
-    """The model as a reasoning view: every element's own quote removed.
-
-    Two reasons, and the second is the one that matters. Once the full source
-    text is in the same request as ``{input_text}``, an element's excerpt is a
-    lossy duplicate of bytes already there. And leaving it in preserves exactly
-    the failure finding-level attribution was written against — an agent
-    reaching for the nearest excerpt instead of the span that actually
-    triggered its finding. Removing the shortcut is stronger than wording
-    against it, and it makes the two quotes structurally independent: an agent
-    cannot align its quote to an element's excerpt because it can no longer see
-    it. That disagreement is legitimate and ungoverned; the two spans are
-    chosen by different readers from different views.
-
-    Nothing is stranded. A quote ground must name its ``source_label``, and the
-    label rides *inside* each fence by construction, so every label a job
-    carries is visible in ``{input_text}``.
-
-    ``notes`` is deliberately untouched: the prompt binds it as context for the
-    needs-info question, and it is also what lets the critic recognise a quote
-    lifted out of a note — a quote the ladder cannot tell from a legitimate one,
-    because it *is* verbatim submitter text.
-
-    ``excerpt_repairs`` goes too, for the first reason: it holds what an
-    extraction wrote before the gate put the source's span in its place. So
-    do ``dropped_stubs``, which names what no element of the model is, and
-    ``stripped_stubs``, which holds what a section call wrote on a stub.
-
-    The drawback: the bytes an agent saw are no longer the bytes the report
-    carries.
-    """
-    stripped = _without_code_records(valid_model)
-    for collection, entries in stripped.items():
-        if collection == "assumptions" or not isinstance(entries, list):
-            continue
-        stripped[collection] = [
-            {
-                field: value
-                for field, value in element.items()
-                if field not in _SOURCE_FIELDS
-            }
-            for element in entries
-        ]
-    return stripped
-
-
 # Draft fields stripped from the set rendered to a critic and its re-ask.
 # They survive on the framework's own ``drafts`` key, so the round's assembly
 # still carries them into the report exactly as the agent wrote them.
@@ -1337,40 +1234,11 @@ def prepare_analysis(
     package_loaders: Mapping[FrameworkName, MarkdownLoader],
     assertions: CatalogRead,
 ) -> Event:
-    """Run each framework's precondition, then derive what its lane agents read.
+    """Prepare what the lane agents read, park it and route each framework.
 
-    Crossings are computed here rather than extracted, so no agent can be handed
-    a crossing that contradicts the zones in the model it is reading. The same
-    argument carries three more artifacts, all of them functions of the
-    validated model alone:
-
-    * **The evidence catalog** (:mod:`katra.evidence`) — the closed
-      set of facts an agent may cite. Agents are shown its **references only**:
-      each spells out the fact it stands for, and the fields behind it are the
-      element and flow IDs of the model rendered directly above, so sending the
-      resolved objects too would restate what the agent is about to read.
-      Derived here *and* again at the fan-in rather than passed between them,
-      so the set an agent chose from and the set its choice resolves against
-      cannot differ.
-    * **Candidates** (:mod:`katra.candidates`) — the structural
-      conditions each lane's rules fire on, parked per ``(framework, lane)`` so
-      an agent reads only its own. They are *leads*, and nothing downstream of
-      the prompt reads them: a candidate cannot become a claim, cannot ground
-      one, and does not appear in the report.
-    * **Domain packs** (:mod:`katra.domains`) — the reference
-      material this model earns. Selected here rather than composed into the
-      instruction because the selection is per-job and the graph is built once.
-    * **The stripped model** — see :func:`_without_source_fields`. Every critic
-      templates against this same key, so it is stripped there too, and none of
-      them reads a submitter's words except the ones a finding chose to quote.
-
-    **What is shared and what is not.** The model, its crossings, the evidence
-    catalog and the domain packs are the job's and are derived once for every
-    framework — #162's ruling that one extraction serves them all is exactly what
-    makes that legal, and deriving them twice would let two frameworks reason
-    about two systems. Candidates and the retrieved corpus are the *package's*:
-    they come from its own rules, so they are derived per framework and parked
-    per lane.
+    :func:`~katra.preparation.derive_preparation` computes all of it from the
+    validated model. This node holds the effects: it reads the session, checks
+    the options, sets the deadline, writes the session and routes.
 
     The loaders are bound by :func:`prepare_node` rather than read from state:
     they are repo paths, not facts about the job, and ADK binds a FunctionNode's
@@ -1379,59 +1247,26 @@ def prepare_analysis(
     whether a proposal is required. Where it is, this node resolves it through
     :meth:`~katra.assertions.AssertionRecord.of` — once, here,
     because every later reader takes the record off
-    :data:`~katra.graph_state.STATE_ASSERTION_CATALOG` rather than resolving again — and
-    the evidence catalog is derived from the model *and* the settled rows. An
+    :data:`~katra.graph_state.STATE_ASSERTION_CATALOG` rather than resolving again. An
     ``assert`` node that wrote nothing fails the job here, on the rule
     :func:`merge_drafts` applies to a silent lane: a pass the deployment
     selected and a pass that never ran are not the same report.
 
-    Candidate facts carry caller-authored attribute values, so they are fenced
-    with :func:`render_fenced` exactly as the model is — the bytes are a subset
-    of what already rides in ``{system_model}`` and they get the same
-    treatment. The pack text is repo-authored and needs none.
-
     **This node is also the run-time precondition gate**, and it is here because
     here is where the topology is still one decision: the **Valid System Model**
-    exists, and the fan-out has not happened yet. Each selected framework's
-    precondition runs once over that one model, through
-    :func:`~katra.frameworks.run_precondition`, and the answer is parked
-    under that framework's own key for ``assemble`` to read. Only ``satisfied``
-    earns the framework's artifacts and its ``run`` route; ``refuted`` and
+    exists, and the fan-out has not happened yet. The answer of each framework's
+    precondition is parked under that framework's own key for ``assemble`` to
+    read. Only ``satisfied`` earns the framework's ``run`` route; ``refuted`` and
     ``undecidable`` both take its ``skip`` route straight to ``assemble``, where
-    the framework still produces a block. Nothing is derived for a refused
-    framework, so its candidates, its retrieval and its lane prompts are never
-    built.
+    the framework still produces a block.
     """
-    model = SystemModel.model_validate(valid_model)
     state = keys.state(ctx)
     record = (
-        _resolve_assertions(state, model)
+        _resolve_assertions(state, SystemModel.model_validate(valid_model))
         if assertions is True
         or (assertions == SEEDED and STATE_ASSERTION_CATALOG.of(state) is not None)
         else None
     )
-    held = catalog_of(record)
-    # What the rules would read with no catalog, for ``catalog_leads``.
-    unprojected = model
-    if held is not None:
-        # ADR 0034's migration, applied where the catalog answers. The model
-        # every consumer reads from here on is the projected one, and it is put
-        # back on ``STATE_VALID_MODEL`` so the lane agents' model, the report's
-        # embedded model and the model a ground resolves against stay one
-        # value. A zone predicate projects into ``trust_zone``, so the
-        # crossings below are derived after this and never before.
-        model, projected, catalog = prepared_view(model, held)
-        if projected:
-            valid_model = model.model_dump(mode="json")
-            state.put(STATE_VALID_MODEL, valid_model)
-    else:
-        catalog = evidence_catalog(model)
-    # The elements are known now, so the lane batches of the job set its
-    # deadline again, once (ADR 0174).
-    job_deadline.reschedule(frameworks, model)
-    crossings = model.boundary_crossings()
-    packs = select_domain_packs(model)
-
     options = STATE_FRAMEWORK_OPTIONS.of(state) or {}
     # Before the fan-out, which is the earliest node that holds the selection and
     # its options together. ``assemble`` checks the same thing, because a graph
@@ -1439,103 +1274,43 @@ def prepare_analysis(
     # calls have been paid for, and a lane agent has been told to rule at a level
     # nobody supplied.
     _check_options(frameworks, options)
-    state.prompt(STATE_SYSTEM_MODEL, render_model(valid_model))
-    state.prompt(
-        STATE_BOUNDARY_CROSSINGS,
-        render_crossings(crossings),
+    prepared = derive_preparation(
+        valid_model, record, options, frameworks, domain_loader, package_loaders
     )
-    state.prompt(STATE_EVIDENCE_CATALOG, render_catalog(catalog, held, model))
-    # Beside the model rather than instead of it: a lane agent reasons over the
-    # whole model and *selects* out of this. Neutral by construction — the roster
-    # enumerates the one shared model, so every framework's lanes read the same
-    # table and a package registered tomorrow inherits it.
-    state.prompt(STATE_ELEMENT_ROSTER, render_element_roster(model))
-    state.prompt(STATE_DOMAIN_SKILLS, compose_domain_skills(domain_loader, packs))
-    state.put(STATE_DOMAIN_PACKS, list(packs))
-
-    candidate_count = 0
-    knowledge_count = 0
+    # The elements are known now, so the lane batches of the job set its
+    # deadline again, once (ADR 0174).
+    job_deadline.reschedule(frameworks, prepared.model)
+    if prepared.projected_model is not None:
+        # Put back, so the lane agents' model, the report's embedded model and
+        # the model a ground resolves against stay one value.
+        state.put(STATE_VALID_MODEL, prepared.projected_model)
+    state.put(STATE_DOMAIN_PACKS, prepared.domain_packs)
+    for key, text in prepared.rendered.items():
+        state.prompt(key, text)
     routes: list[str] = []
-    preconditions: dict[FrameworkName, PreconditionResult] = {}
-    for name in frameworks:
+    for name, result in prepared.preconditions.items():
         nodes = FrameworkNodes(name)
-        package = nodes.package
-        result = run_precondition(package, model)
         state.put(nodes.parked(PARKED_PRECONDITION), result)
-        preconditions[name] = result
-        if result != "satisfied":
-            routes.append(nodes.skip_route)
-            continue
-        routes.append(nodes.run_route)
-        inputs = framework_lane_inputs(
-            nodes,
-            model,
-            options.get(name) or {},
-            held,
-            package_loaders[name],
-        )
-        for lane in nodes.lanes:
-            for key, text in lane.state(inputs.artifacts[lane.lane]).items():
-                state.prompt(key, text)
-        candidates, ruled_out, ruled_in, idle_lanes, retrieved = (
-            inputs.candidates,
-            inputs.ruled_out,
-            inputs.ruled_in,
-            inputs.idle_lanes,
-            inputs.retrieved,
-        )
-        # The record of what this framework's agents were given, written here
-        # because here is where they are given it, and keyed to the framework
-        # because a rule and a document both belong to the package that declared
-        # them. Sorted and deduplicated: it is a set of rules that matched, and
-        # firing order across independent lanes is not a fact about anything.
-        state.put(nodes.parked(PARKED_RULED_OUT), ruled_out)
-        state.put(nodes.parked(PARKED_RULED_IN), ruled_in)
-        state.put(nodes.parked(PARKED_IDLE_LANES), idle_lanes)
+        routes.append(nodes.run_route if result == "satisfied" else nodes.skip_route)
+    for name, lanes in prepared.lanes.items():
+        nodes = FrameworkNodes(name)
+        state.put(nodes.parked(PARKED_RULED_OUT), lanes.inputs.ruled_out)
+        state.put(nodes.parked(PARKED_RULED_IN), lanes.inputs.ruled_in)
+        state.put(nodes.parked(PARKED_IDLE_LANES), lanes.inputs.idle_lanes)
         state.put(
             nodes.parked(PARKED_CANDIDATE_SETS),
-            {lane: found.model_dump(mode="json") for lane, found in candidates.items()},
+            {
+                lane: found.model_dump(mode="json")
+                for lane, found in lanes.inputs.candidates.items()
+            },
         )
-        state.put(
-            nodes.parked(PARKED_RETRIEVED),
-            Retrieved(
-                knowledge_docs=sorted(set(retrieved)),
-                fired_rules=sorted(
-                    {
-                        candidate.rule_id
-                        for candidate_set in candidates.values()
-                        for candidate in candidate_set.candidates
-                    }
-                ),
-                catalog_leads=(
-                    None
-                    if held is None
-                    else catalog_leads(
-                        candidates,
-                        generate_candidates(unprojected, package.lanes, package.rules),
-                    )
-                ),
-            ),
-        )
-        candidate_count += sum(len(each.candidates) for each in candidates.values())
-        knowledge_count += len(set(retrieved))
-
+        state.put(nodes.parked(PARKED_RETRIEVED), lanes.retrieved)
     return _routed(
         # Deduplicated, because the refusal route is shared: two refused
         # frameworks emit one ``skip`` between them, and ADK fires the one edge
         # it names once.
         list(dict.fromkeys(routes)),
-        {
-            "element_count": len(model.elements()),
-            "crossing_count": len(crossings),
-            "evidence_count": len(catalog),
-            "candidate_count": candidate_count,
-            "domain_packs": list(packs),
-            "knowledge_doc_count": knowledge_count,
-            "preconditions": preconditions,
-            "assertion_count": None if record is None else len(record.catalog.entries),
-            "assertions_refused": (None if record is None else record.refused_rows()),
-        },
+        prepared.output,
     )
 
 
@@ -2132,96 +1907,6 @@ class MissingFrameworkOptions(ValueError):
     option or the key to seed — and it arrived after the provider billed every
     node either way.
     """
-
-
-@dataclass(frozen=True)
-class LaneInputs:
-    """What one framework's lanes are given, and what the prepare node records."""
-
-    #: Lane name -> the four rendered artifacts, keyed by placeholder.
-    artifacts: Mapping[str, Mapping[LaneArtifact, str]]
-    candidates: Mapping[str, CandidateSet]
-    ruled_out: Mapping[str, str]
-    ruled_in: Mapping[str, str]
-    idle_lanes: list[str]
-    retrieved: tuple[str, ...]
-
-
-def framework_lane_inputs(
-    nodes: FrameworkNodes,
-    model: SystemModel,
-    options: Mapping[str, object],
-    held: AssertionCatalog | None,
-    loader: MarkdownLoader,
-) -> LaneInputs:
-    """Every lane's leads, scope, notes and prior cases, for one framework.
-
-    **The one reader of what a lane is given.** The prepare node writes these to
-    session state, and the eval harness's lane replay rebuilds a lane's leads
-    from today's rules with it, so a replay that measures a rule change measures
-    the lead the graph would send.
-    """
-    package = nodes.package
-    candidates = generate_candidates(model, package.lanes, package.rules, held)
-    # Selected for every lane at once, because a lane's tie-break reads what
-    # earlier lanes were sent: `select_per_lane` is the one reader of that
-    # accumulation, so the offline coverage lint measures the selection this
-    # job actually makes rather than a second spelling of it.
-    fired_by_lane = [
-        {candidate.rule_id for candidate in candidates[lane.lane].candidates}
-        for lane in nodes.lanes
-    ]
-    notes_by_lane = select_per_lane(package.knowledge.notes, fired_by_lane, MAX_NOTES)
-    cases_by_lane = select_per_lane(package.knowledge.cases, fired_by_lane, MAX_CASES)
-    artifacts: dict[str, dict[LaneArtifact, str]] = {}
-    retrieved: list[str] = []
-    ruled_out: dict[str, str] = {}
-    ruled_in: dict[str, str] = {}
-    idle_lanes: list[str] = []
-    applicability = package.record.applicability(model, options)
-    for position, lane in enumerate(nodes.lanes):
-        candidate_set = candidates[lane.lane]
-        # The package's own rules may rule a lane's units out of this model
-        # before its agent runs; the agent is told, and the block's scope
-        # carries them as not-applicable with the rule's reason.
-        lane_ruled_out = package.record.ruled_out(model, options, lane.lane)
-        ruled_out.update(lane_ruled_out)
-        lane_ruled_in = package.record.ruled_in(model, options, lane.lane)
-        ruled_in.update(lane_ruled_in)
-        if package.record.idle(model, options, lane.lane):
-            idle_lanes.append(lane.lane)
-        # Retrieval is by *fired* rule, so a lane that triggered nothing gets
-        # nothing: the material follows the leads rather than the lane.
-        notes = notes_by_lane[position]
-        cases = cases_by_lane[position]
-        # Keyed by the placeholder each fills, which is the vocabulary the
-        # prompt file uses; the lane turns that into its own four state keys.
-        artifacts[lane.lane] = {
-            "candidates": candidates_text(candidate_set),
-            "scope": lane_scope(
-                lane.lane,
-                package,
-                model,
-                candidate_set,
-                options,
-                units=package.record.units_for(options, lane.lane) or (),
-                ruled_out=tuple(lane_ruled_out),
-                ruled_in=tuple(lane_ruled_in),
-                applicability=applicability,
-            ),
-            "reference_notes": compose_notes(loader, notes),
-            "prior_cases": compose_cases(loader, cases),
-        }
-        retrieved += [f"notes/{doc}" for doc in notes]
-        retrieved += [f"cases/{doc}" for doc in cases]
-    return LaneInputs(
-        artifacts=artifacts,
-        candidates=candidates,
-        ruled_out=ruled_out,
-        ruled_in=ruled_in,
-        idle_lanes=idle_lanes,
-        retrieved=tuple(retrieved),
-    )
 
 
 def _check_options(

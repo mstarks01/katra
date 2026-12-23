@@ -7,9 +7,9 @@ import pytest
 from katra.diagrams import Arrow
 from katra.early_questions import element_type
 from katra.evidence import _element_gloss
-from katra.graph import render_model
 from katra.links import components
 from katra.model_size import MAX_ELEMENTS
+from katra.preparation import render_model
 from katra.readings import Direction, ElementType
 from katra.sources import ANSWERS_LABEL
 from katra.system_model import (

@@ -304,6 +304,11 @@ prompts = ["prompts/repair.md", "prompts/recritic.md"]
 reason = "the repair and re-ask routes"
 
 [[reader]]
+module = "src/katra/preparation.py"
+prompts = ["prompts/analyze.md"]
+reason = "the text of the model and the inputs that each lane agent reads"
+
+[[reader]]
 module = "src/katra/diagram_model.py"
 prompts = ["prompts/extract-diagram.md"]
 reason = "the parts, the rows and the model that code builds from them"

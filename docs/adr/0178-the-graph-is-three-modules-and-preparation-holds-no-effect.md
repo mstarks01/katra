@@ -1,0 +1,89 @@
+# 178. The graph is three modules, and preparation holds no effect
+
+- **Status**: accepted
+- **Date**: 2026-12-23
+- **Effort**: [#2888](https://github.com/mstarks01/katra/issues/2888), with the
+  maintainer's rulings on
+  [#766](https://github.com/mstarks01/katra/issues/766#issuecomment-8004994177) and
+  [#776](https://github.com/mstarks01/katra/issues/776#issuecomment-8005080863)
+- **Relates to**: [ADR 0174](0174-a-large-text-job-is-extracted-in-sections-and-merged-by-code.md),
+  which sets the deadline of a job again in `prepare`
+
+## Context
+
+`katra.graph` held the state keys, the node functions, the callbacks, the
+report assembly and the topology in 4,740 lines. Two parts of it did not need
+the rest.
+
+- **The state.** A node wrote a structured value under a string key, and no
+  tool knew the type of the value. `mypy` passed the text `"no"` under
+  `accepted`.
+- **The preparation.** `prepare_analysis` computed what the lane agents read,
+  and in the same body it wrote the session, moved the deadline of the job and
+  chose the routes. An edit of a prompt, of the schedule or of the state had to
+  respect the order of the other two.
+
+## Decision
+
+**The graph is three modules.** The two new modules import nothing from
+`katra.graph`.
+
+| Module | What it holds |
+| --- | --- |
+| `katra.graph_state` | The state keys, `SessionState`, `GraphKeys`, and the names of the lanes and the framework nodes |
+| `katra.preparation` | `derive_preparation`, the inputs of each lane, and the text of the model that an agent reads |
+| `katra.graph` | The node functions, the callbacks, the report assembly and `build_pipeline` |
+
+**The rest of `katra.graph` stays in one module.** A new node changes its
+function, its callback and its edge together, and the assembly reads the keys
+that the nodes write. A division there puts one edit in two files.
+
+**`derive_preparation` computes, and `prepare_analysis` holds the effects.**
+`derive_preparation` takes the validated model, the resolved catalog and the
+options, and returns one `Preparation`. It takes no session and no deadline.
+`prepare_analysis` does these steps in order:
+
+1. It reads the session and resolves the assertion catalog.
+2. It checks the options of each framework.
+3. It calls `derive_preparation`.
+4. It moves the deadline of the job.
+5. It writes the session.
+6. It returns the routes.
+
+The reason is that a change of a prompt, of the schedule and of the state each
+has one place. That a test needs no session is a result, not the reason.
+
+**A structured state key carries the type of its value**
+(`katra.graph_state.StateKey`), so `mypy` refuses a write of another type. The
+key is a string and the session stays a flat mapping. `Preparation` has typed
+fields, and not a mapping of keys to values, so that `prepare_analysis` writes
+each value through its key and the type check holds.
+
+**One typed value for each framework stays deferred.** It would replace the
+structured keys of a framework with one object, and so change the contract of
+the session that the eval harness reads. Raise it again when a fourth key that
+records the progress of the critic round joins `accepted`, `first_review` and
+`repairable`. `quotes_checked` is not such a key: the fan-in writes it, and it
+records a fact about the quote check.
+
+## Consequences
+
+- The tests of `prepare_analysis` hold the effects. The deadline is one of
+  them: `test_prepare_sets_the_deadline_from_the_lane_waves_of_its_model` fails
+  where the call is gone, and no test of `derive_preparation` can see that.
+- The deadline moves after the derivation, which took 0.06 s in the median and
+  less than 0.3 s at most over the corpus. Each lane call starts after both.
+- Refused options stop the job before the derivation, so the session does not
+  hold a projected model then.
+- The modules do not make an import faster. The package `katra` loads the app,
+  so `import katra.graph_state` loads `katra.graph` too.
+- The eval harness reads the raw state of a finished run, and `mypy` does not
+  check the type of those reads.
+
+**What reopens this decision:**
+
+- Most changes of the preparation edit both `derive_preparation` and
+  `prepare_analysis`. Then the division costs more than it gives.
+- A second caller of the preparation needs an effect that only
+  `prepare_analysis` holds.
+- The trigger above for one typed value for each framework.
