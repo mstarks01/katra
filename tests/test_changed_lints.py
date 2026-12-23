@@ -22,6 +22,14 @@ from tests.changed_lints import (
 ONE_READER = REPO_ROOT / "tests" / "test_one_reader_lints.py"
 
 
+@pytest.fixture(autouse=True)
+def _restored_environment(monkeypatch):
+    """``main`` pops the variables that would narrow its runs; monkeypatch
+    records each one first, so the next test sees the environment it had."""
+    for var in (CHANGED_SINCE_VAR, *PARENT_RUN_VARS):
+        monkeypatch.delenv(var, raising=False)
+
+
 @pytest.mark.parametrize(
     ("changed", "names", "whole"),
     [
