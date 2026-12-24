@@ -4186,6 +4186,33 @@ def test_a_printed_report_is_the_complete_export(page):
     assert not page.locator("#export-questions").is_visible()
 
 
+def test_a_printed_report_keeps_a_gap_below_its_title(page):
+    """In a print, the first line of a report of one framework starts 20 px
+    below the title. A report of all the frameworks of ``PACKAGES`` starts
+    with a framework heading, 44 px below the title, as its own margin sets."""
+
+    def printed_gap() -> tuple[int, float]:
+        """The count of framework headings of a new report, and the gap of
+        its print between the title and the first line."""
+        pause(page)
+        page.click("#continue")
+        page.wait_for_url("**/report/**")
+        page.emulate_media(media="print")
+        return page.locator("#analyses h2").count(), page.evaluate(
+            """() => document.querySelector('#analyses > :first-child :first-child')
+                .getBoundingClientRect().top
+                - document.getElementById('sysname').getBoundingClientRect().bottom"""
+        )
+
+    open_frameworks(page)
+    page.check('input[name="framework"][value="stride"]')
+    close_frameworks(page)
+    assert printed_gap() == (0, 20)
+    page.emulate_media(media="screen")
+    page.goto("/")
+    assert printed_gap() == (len(PACKAGES), 44)
+
+
 def test_a_finding_s_question_saves_reloads_and_updates_the_report(page):
     """Finding, question, Save draft, reload, Update report: the draft runs
     nothing, a reload shows it, and the update starts the follow-up (#1884)."""
