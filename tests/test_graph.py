@@ -1244,11 +1244,13 @@ def _raw_states(source: str) -> list[str]:
     ]
 
 
-@pytest.mark.parametrize("module", ["graph", "graph_state", "preparation"])
+@pytest.mark.parametrize(
+    "module", ["graph", "graph_state", "preparation", "extraction_gate"]
+)
 def test_no_node_writes_session_state_directly(module: str):
     """Each function node and each callback of ``katra.graph`` writes the
     session state through the ``SessionState`` of ``katra.graph_state``, and
-    no other code of the three modules takes a raw state. ADK hands each node a
+    no other code of these modules takes a raw state. ADK hands each node a
     context whose ``state`` takes any key, so a raw state skips the check of
     the key and of the type of its value."""
     source = (REPO_ROOT / "src" / "katra" / f"{module}.py").read_text(encoding="utf-8")
@@ -1281,7 +1283,7 @@ def _declared_state(source: str) -> list[str]:
     return found
 
 
-@pytest.mark.parametrize("module", ["graph", "preparation"])
+@pytest.mark.parametrize("module", ["graph", "preparation", "extraction_gate"])
 def test_the_graph_declares_no_state_key_and_no_role(module: str):
     """``katra.graph_state`` declares each of them, and the tests of the key
     families and of the roles read that module alone."""
