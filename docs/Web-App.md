@@ -437,8 +437,8 @@ transcripts and Mermaid diagrams that you add to any of your analyses
 - **Upload a file.** The button opens a menu with one item for each kind of
   file: "Transcript", "Mermaid diagram" and, where the service reads images,
   "Diagram image". Each item shows its extensions or its formats below its
-  name, and opens the file chooser with only those extensions. The server
-  still finds the format of the file from its extension. The page reads the
+  name, and opens the file chooser with only those extensions. The page
+  finds the format of the file from its extension, not from the item. The page reads the
   file in the browser with the checks of
   the direct upload, then a dialog asks for the name and the kind. The name
   starts as the file name. A plain text file is a "Transcript" or a

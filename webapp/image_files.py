@@ -603,8 +603,9 @@ def add_image_file_routes(
 
 
 def _icon(shapes: str) -> str:
-    """An icon of an upload menu: the stroke of ``shapes`` in the colour of
-    the text, 20 px square. Static markup, so it takes no escape."""
+    """An icon of an upload menu: the stroke of ``shapes``, 20 px square, in
+    the accent colour that the menu style gives it. Static markup, so it
+    takes no escape."""
     return (
         '<svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20"'
         ' fill="none" stroke="currentColor" stroke-width="1.8"'
@@ -648,24 +649,45 @@ def _or_words(words: Sequence[str]) -> str:
     return f"{', '.join(first)} or {last}" if first else last
 
 
-def _upload_item(file_format: FileFormat, accept: Sequence[str], hint: str) -> str:
-    """The menu item that opens the file chooser for the files of
-    ``file_format``: its icon, its name, and ``hint`` below the name. The
-    page script gives the file input the extensions ``accept``."""
-    name, icon = UPLOAD_ITEMS[file_format]
+def _menu_item(attributes: str, icon: str, name: str, hint: str) -> str:
+    """An item of an upload menu with the markup ``attributes``: ``icon``,
+    ``name``, and ``hint`` below the name."""
     return (
-        f'<button type="button" role="menuitem" data-format="{escape(file_format)}"'
-        f' data-accept="{escape(",".join(accept))}">{icon}'
-        f'<span class="menu-text"><span>{escape(name)}</span>'
+        f'<button type="button" role="menuitem" {attributes}>{icon}'
+        f"<span><span>{escape(name)}</span>"
         f'<span class="menu-hint">{escape(hint)}</span></span></button>'
     )
+
+
+def _upload_item(file_format: FileFormat, accept: Sequence[str], hint: str) -> str:
+    """The menu item that opens the file chooser for the files of
+    ``file_format``. The page script gives the file input the extensions
+    ``accept``."""
+    name, icon = UPLOAD_ITEMS[file_format]
+    attributes = (
+        f'data-format="{escape(file_format)}" data-accept="{escape(",".join(accept))}"'
+    )
+    return _menu_item(attributes, icon, name, hint)
+
+
+#: The item of the upload menu of the analysis form that opens the files of
+#: Files.
+SELECT_FROM_FILES = _menu_item(
+    'id="upload-files"',
+    _icon(
+        '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2'
+        ' 2 0 0 1-2-2z"/>'
+    ),
+    "Select from Files",
+    "Your saved files",
+)
 
 
 def upload_items(current: Current) -> str:
     """The upload items of the upload menu of the Files page and of the
     analysis form: one for each format of :data:`~katra.sources.FORMATS`, and
-    the image item where the service reads images. The server still finds
-    the format of each upload from its extension."""
+    the image item where the service reads images. The page finds the
+    format of each chosen file from its extension, not from the item."""
     items = [
         _upload_item(name, row.extensions, _or_words(row.extensions))
         for name, row in FORMATS.items()
