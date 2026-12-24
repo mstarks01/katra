@@ -7053,6 +7053,28 @@ def test_the_upload_button_of_files_offers_each_kind_of_file(page):
     }
 
 
+def test_a_menu_opens_above_its_button_where_it_has_no_room_below(page):
+    """A menu opens above its button where the window has no room for it below
+    the button and more room above. Else it opens below. Each item of the open
+    menu is inside the window."""
+    page.set_viewport_size({"width": 1280, "height": 800})
+
+    def placed(opener: str, menu: str) -> str:
+        page.click(opener)
+        button = page.locator(opener).bounding_box()
+        box = page.locator(f"#{menu}").bounding_box()
+        for item in page.locator(f"#{menu} [role=menuitem]").all():
+            seen = item.bounding_box()
+            assert 0 <= seen["y"] and seen["y"] + seen["height"] <= 800
+        page.keyboard.press("Escape")
+        return "above" if box["y"] + box["height"] <= button["y"] else "below"
+
+    page.goto("/")
+    assert placed("#upload", "upload-menu") == "above"
+    page.goto("/files")
+    assert placed("#upload-file-button", "file-menu") == "below"
+
+
 def test_the_files_page_keeps_lists_and_deletes_a_file_as_text(page):
     """A name and a text that spell markup stay text (OWASP A03)."""
     page.goto("/files")
