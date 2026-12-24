@@ -336,6 +336,11 @@ def test_the_report_is_the_section_a_reader_lands_on():
     ]
 
 
+def test_the_page_names_the_security_assessment_once():
+    """The title is the one place where the page says "security assessment"."""
+    assert two_findings().lower().count("security assessment") == 1
+
+
 def test_about_holds_the_identifiers_the_model_and_the_pipeline():
     """The identifiers, the element count, the System Model and the pipeline
     sit under About the analysis, which hides the report."""
