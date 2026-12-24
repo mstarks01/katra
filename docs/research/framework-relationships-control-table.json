@@ -1,0 +1,16 @@
+{"note":"draft, unsigned, 2026-12-24: katra ground -> NIST SP 800-53 Rev 5 base control. null means the ground states a fact that is not a control.",
+ "attributes":{"authentication":"BY_SOURCE","encryption_in_transit":"SC-8","encryption_at_rest":"SC-28","exposure":"SC-7","data_classification":"RA-2","protocol":null,"technology":null,"operations":null},
+ "authentication_by_source":{"human":"IA-2","other":"IA-9"},
+ "predicates":{
+  "administrative-authority":"AC-6","audit-evidence-record-protected":"AU-9","authentication-mechanism":"BY_SOURCE","authorization-grant":"AC-3",
+  "authorization-scope-checks-each-request":"AC-3","authorization-scope-checks-ownership":"AC-3","authorization-scope-least-privilege":"AC-6",
+  "capacity-limits-concurrency":"SC-5","capacity-limits-quota":"SC-6","capacity-limits-rate":"SC-5","capacity-limits-size":"SC-5",
+  "code-execution":"SI-10","content-validation":"SI-10","content-validation-encodes":"SI-15","content-validation-validates":"SI-10",
+  "credential-custody":"IA-5","credential-expiry":"IA-5","credential-lifetime":"IA-5","credential-presented":null,"credential-revocation":"IA-5","credential-rotation":"IA-5","credential-sharing":"IA-2",
+  "data-classification":"RA-2","data-exposure-clean-logs":"AU-3","data-exposure-minimal-fields":"SI-12","data-exposure-restricted-readers":"AC-3",
+  "destination":null,"destination-verification":"IA-9","failure-handling-alerts":"SI-4","failure-handling-fails-closed":"SC-24","failure-handling-recovers":"CP-10",
+  "internet-exposure":"SC-7","mfa-requirement":"IA-2","network-membership":null,"origin-verification":"IA-9","physical-access":"PE-3",
+  "provenance-integrity":"SI-7","provenance-sender":"AU-10","reachability-named-callers":"SC-7","record-attribution":"AU-3","represented-by":null,
+  "security-configuration-cookies":"SC-23","security-configuration-cross-origin":"AC-4","security-configuration-headers":"CM-6","security-configuration-secret-store":"SC-12",
+  "signature-verification":"SI-7","storage-encryption":"SC-28","stored-copy-access-encrypted":"SC-28","stored-copy-access-restricted":"CP-9","stored-copy-integrity":"CP-9",
+  "tenant-ownership":null,"transport-encryption":"SC-8","update-process-scheduled":"SI-2","update-process-tested":"SI-2","update-process-vulnerability-alerts":"SI-5"}}
