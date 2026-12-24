@@ -361,7 +361,7 @@
     el("analysis-tabs").hidden = false;
   }
   // header
-  el("sysname").textContent = `${R.input.system_name} threat assessment`;
+  el("sysname").textContent = `${R.input.system_name} security assessment`;
   // The static title names no system and no framework. The report names
   // both, so the tab reads the run rather than the template.
   document.title = R.input.system_name + " — report";
