@@ -467,7 +467,7 @@ def seed_state(
     # Each diagram is read once, here, and the reading travels both ways the
     # sources do: rendered for the model, structured for the gate (ADR 0121).
     readings = read_diagrams(sources)
-    # A rendered key carries no type, so the name states it.
+    # A rendered key carries no type, so the annotation states it.
     input_text: str = render_sources(sources, readings)
     seed[STATE_INPUT_TEXT] = input_text
     seed |= STATE_DIAGRAM_READINGS.entry(
