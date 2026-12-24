@@ -137,6 +137,7 @@ from katra.source_requests import SourceRequests
 from katra.store_backends import store_lifespan
 from webapp.accounts_page import add_account_routes
 from webapp.admin_pages import add_admin_page_routes
+from webapp.analysis_form import add_form_routes
 from webapp.audiences_page import add_audience_routes
 from webapp.audit_page import add_audit_routes
 from webapp.cell import Cell, Startup, build_startup, not_built
@@ -168,7 +169,7 @@ from webapp.report_page import add_report_routes
 from webapp.runs import add_run_routes
 from webapp.settings_view import build_app_store
 from webapp.sign_in_page import add_sign_in_routes
-from webapp.workspace import Workspace, add_form_routes
+from webapp.workspace import Workspace
 
 if TYPE_CHECKING:
     from uvicorn import Config

@@ -116,6 +116,12 @@ def test_no_document_is_reachable_from_the_evidence_seam():
     assert _importers("from katra.knowledge import", {}) == {"src/katra/preparation.py"}
 
 
+def test_only_the_app_imports_the_analysis_form():
+    """The form reads the workspace, and never the other way, so a change of
+    the form touches no code that runs a job."""
+    assert _importers("from webapp.analysis_form import", {}) == {"webapp/main.py"}
+
+
 def test_nothing_outside_the_prompt_seam_reads_a_candidate():
     """Candidates reach the agents and stop there.
 

@@ -1035,7 +1035,7 @@ def test_each_module_that_loads_a_client_script_has_a_row():
     reads its page."""
     callers = {f"webapp/{module}" for module, _ in _client_script_loads()}
 
-    assert "webapp/workspace.py" in callers
+    assert "webapp/analysis_form.py" in callers
     assert callers - set(PAGE_SCRIPTS) == set()
 
 
@@ -1212,7 +1212,7 @@ def test_each_page_that_loads_passkey_js_loads_service_answer_js_first():
     admin = (REPO_ROOT / "webapp" / "admin_pages.py").read_text(encoding="utf-8")
 
     assert wrong == []
-    assert {"login.py", "report_page.py", "workspace.py"} <= with_passkey
+    assert {"analysis_form.py", "login.py", "report_page.py"} <= with_passkey
     assert re.search(
         r'client_scripts\(\s*"dom\.js",\s*"sidebar\.js",\s*"service_answer\.js",'
         r"\s*\*scripts\s*\)",
