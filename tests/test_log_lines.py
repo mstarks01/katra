@@ -47,6 +47,8 @@ def log_lines(monkeypatch):
     an app that serves.
     """
     monkeypatch.setattr(katra.log_lines, "_SERVED", WeakSet())
+    # The default configuration of uvicorn stops its lines before the root handler.
+    monkeypatch.setattr(logging.getLogger("uvicorn"), "propagate", True)
     named = [logging.getLogger(name) for name in LOG_CONFIG["loggers"]]
     root = logging.getLogger()
     levels = [(logger, logger.level) for logger in (root, *named)]
