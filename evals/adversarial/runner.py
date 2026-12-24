@@ -403,7 +403,7 @@ async def _extract(step: Step, deployment: Deployment, seen: Seen) -> Called:
 
 def _scored_extraction(step: Step, graph_run: GraphRun, digest: str) -> Called:
     """One finished extraction, gated as the extraction mode gates it, and scored."""
-    raw = graph_run.final_state.get(STATE_EXTRACTED_MODEL)
+    raw = STATE_EXTRACTED_MODEL.of(graph_run.final_state)
     model: SystemModel | None = None
     issues: tuple[ValidationIssue, ...] = ()
     if raw is not None:

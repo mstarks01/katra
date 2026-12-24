@@ -638,7 +638,9 @@ def extractions_from_reports(
             written["raw"],
             merged,
             sources=_source_texts(case),
-            diagrams=diagram_readings(seed_state(case.sources)[STATE_DIAGRAM_READINGS]),
+            diagrams=diagram_readings(
+                STATE_DIAGRAM_READINGS.required(seed_state(case.sources))
+            ),
             archived=True,
         )
         results[case.id] = modes.ExtractionResult(

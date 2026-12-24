@@ -71,17 +71,26 @@ class StateKey(str, Generic[_T]):
     """A structured state key, with the type of the value it holds.
 
     The key is its own text, so the session state stays a flat mapping of
-    strings. The type exists for the type checker alone: :meth:`of` gives it to
-    a reader, and :meth:`SessionState.put` holds a writer to it.
+    strings. The type exists for the type checker alone: :meth:`of` and
+    :meth:`required` give it to a reader, and :meth:`SessionState.put` holds a
+    writer to it.
     """
 
     def of(self, state: SessionState | Mapping[str, Any]) -> _T | None:
         """The value of this key in ``state``, or ``None`` where no node wrote it.
 
-        **The one typed read of a structured key**, from a node's session and
+        **The typed read of a structured key**, from a node's session and
         from the final state of a run.
         """
         return cast("_T | None", state.get(self))
+
+    def required(self, state: Mapping[str, Any]) -> _T:
+        """The value of this key in ``state``, or a ``KeyError`` where it is absent.
+
+        For a reader of a seed or of a run's state that a missing key makes
+        meaningless.
+        """
+        return cast("_T", state[self])
 
 
 class RepairBaseline(TypedDict):
@@ -357,7 +366,7 @@ STATE_EXTRACTED_MODEL = StateKey[dict[str, Any]]("extracted_model")
 #: (:func:`~katra.sections.extract_plan`), written by
 #: :func:`~katra.execution.seed_state`: the labels of the diagrams that code
 #: models, and what each text call reads. ``None`` for a job of one call.
-STATE_EXTRACT_PLAN = StateKey[PlanState]("extract_plan")
+STATE_EXTRACT_PLAN = StateKey[PlanState | None]("extract_plan")
 #: The model that code merged from the calls of ``extract`` on a job of
 #: several units (:mod:`katra.merge`), with each element's citations. The
 #: emission of the node holds the first citation of each element, because

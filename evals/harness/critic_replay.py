@@ -75,6 +75,8 @@ from katra.execution import seed_state
 from katra.frameworks import PACKAGES, schemas_for
 from katra.graph_state import (
     CRITIC_ROLE,
+    PARKED_DRAFTS,
+    PARKED_MARKS,
     STATE_ASSERTION_CATALOG,
     STATE_BOUNDARY_CROSSINGS,
     STATE_INPUT_TEXT,
@@ -187,10 +189,14 @@ def _from_failure(
     state = json.loads(dump.read_text(encoding="utf-8"))["state"]
     nodes = FrameworkNodes(framework)
     record = PACKAGES[framework].record
+    assertions = STATE_ASSERTION_CATALOG.of(state)
     return Archived(
         framework=framework,
-        drafts=[record.model_validate(draft) for draft in state[nodes.key("drafts")]],
-        marks=AnalysisMarks.model_validate(state.get(nodes.key("marks")) or {}),
+        drafts=[
+            record.model_validate(draft)
+            for draft in nodes.parked(PARKED_DRAFTS).required(state)
+        ],
+        marks=AnalysisMarks.model_validate(nodes.parked(PARKED_MARKS).of(state) or {}),
         quotes_checked=parked_quotes_checked(state, nodes),
         block=None,
         shared={
@@ -200,11 +206,11 @@ def _from_failure(
                 STATE_INPUT_TEXT
             ],
         },
-        model=SystemModel.model_validate(cited_model(state[STATE_VALID_MODEL])),
+        model=SystemModel.model_validate(
+            cited_model(STATE_VALID_MODEL.required(state))
+        ),
         assertions=(
-            None
-            if state.get(STATE_ASSERTION_CATALOG) is None
-            else AssertionRecord.model_validate(state[STATE_ASSERTION_CATALOG])
+            None if assertions is None else AssertionRecord.model_validate(assertions)
         ),
         files=(dump,),
     )

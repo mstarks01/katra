@@ -82,8 +82,11 @@ records a fact about the quote check.
   hold a projected model then.
 - The modules do not make an import faster. The package `katra` loads the app,
   so `import katra.graph_state` loads `katra.graph` too.
-- The eval harness reads the raw state of a finished run, and `mypy` does not
-  check the type of those reads.
+- The eval harness reads a structured key of a finished run through its
+  `StateKey`, so `mypy` checks the type of those reads. A copy of the state into
+  an archive stays raw: `run_heads` over `ARCHIVED_STATE`, and `emitted_state`.
+  The seeding code writes a plain mapping, and `mypy` does not check the type of
+  those writes.
 
 **What reopens this decision:**
 

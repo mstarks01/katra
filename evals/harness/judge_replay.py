@@ -292,7 +292,7 @@ def case_input(artifact: EvalArtifact, case_id: str, rng: random.Random) -> Case
         case=case_id,
         input_text=seeded[STATE_INPUT_TEXT],
         folded_sources=tuple(
-            normalize(text) for text in seeded[STATE_SOURCE_TEXTS].values()
+            normalize(text) for text in STATE_SOURCE_TEXTS.required(seeded).values()
         ),
         model_text=render_model(report.system_model.model_dump(mode="json")),
         items=items,
