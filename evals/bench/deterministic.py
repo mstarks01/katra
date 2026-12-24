@@ -496,7 +496,7 @@ def case_pipeline() -> None:
                 return await executor.run(
                     [Source.description(DESCRIPTION_TEXT)],
                     user_id="bench",
-                    extra_state={graph_state.STATE_FRAMEWORK_OPTIONS: seeded},
+                    extra_state=graph_state.STATE_FRAMEWORK_OPTIONS.entry(seeded),
                 )
 
             started = time.perf_counter()

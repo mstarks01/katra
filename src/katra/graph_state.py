@@ -72,8 +72,8 @@ class StateKey(str, Generic[_T]):
 
     The key is its own text, so the session state stays a flat mapping of
     strings. The type exists for the type checker alone: :meth:`of` and
-    :meth:`required` give it to a reader, and :meth:`SessionState.put` holds a
-    writer to it.
+    :meth:`required` give it to a reader. :meth:`SessionState.put` holds a node
+    to it, and :meth:`entry` holds a driver that seeds a run to it.
     """
 
     def of(self, state: SessionState | Mapping[str, Any]) -> _T | None:
@@ -91,6 +91,13 @@ class StateKey(str, Generic[_T]):
         meaningless.
         """
         return cast("_T", state[self])
+
+    def entry(self, value: _T) -> dict[str, Any]:
+        """This key with ``value``, to merge into the state a run starts from.
+
+        For a driver, which seeds a plain mapping before a session exists.
+        """
+        return {self: value}
 
 
 class RepairBaseline(TypedDict):

@@ -167,13 +167,13 @@ class AdkPipelineRunner:
             # same frameworks with different options, so what varies per job is
             # seeded per job. Its readers are the lane agents, which are told
             # what was asked for, and the block, which records it.
-            extra_state={
-                STATE_FRAMEWORK_OPTIONS: {
+            extra_state=STATE_FRAMEWORK_OPTIONS.entry(
+                {
                     selection.name: dict(selection.options)
                     for selection in job.whole_frameworks()
-                },
-                **_seeded_state(job),
-            },
+                }
+            )
+            | _seeded_state(job),
             on_node=on_node,
         )
         if job.pauses():
@@ -263,16 +263,20 @@ def answered_state(
     answers Source (:func:`~katra.links.with_link_answers`), and
     ``applied`` each Control that applies to ``model``.
     """
-    state: dict[str, Any] = {
-        STATE_LINK_ANSWERS: [link.model_dump() for link in links],
-        STATE_FACT_ANSWERS: [fact.model_dump() for fact in facts],
-        STATE_CONTROL_LINES: [[name, fact.model_dump()] for name, fact in controls],
-        STATE_APPLIED_CONTROLS: [
-            control.model_dump(mode="json") for control in applied
-        ],
-    }
+    state = (
+        STATE_LINK_ANSWERS.entry([link.model_dump() for link in links])
+        | STATE_FACT_ANSWERS.entry([fact.model_dump() for fact in facts])
+        | STATE_CONTROL_LINES.entry(
+            [[name, fact.model_dump()] for name, fact in controls]
+        )
+        | STATE_APPLIED_CONTROLS.entry(
+            [control.model_dump(mode="json") for control in applied]
+        )
+    )
     if model is not None:
-        state[STATE_VALID_MODEL] = answered_model(model, facts).model_dump(mode="json")
+        state |= STATE_VALID_MODEL.entry(
+            answered_model(model, facts).model_dump(mode="json")
+        )
     return state
 
 
@@ -298,15 +302,15 @@ def _seeded_state(job: JobRecord) -> dict[str, Any]:
         ),
     )
     if held is not None and held.assertions is not None:
-        seeded[STATE_ASSERTION_CATALOG] = held.assertions.model_dump(mode="json")
+        seeded |= STATE_ASSERTION_CATALOG.entry(held.assertions.model_dump(mode="json"))
     if held is not None and held.unbased_controls is not None:
-        seeded[STATE_UNBASED_CONTROLS] = [
-            flag.model_dump(mode="json") for flag in held.unbased_controls
-        ]
+        seeded |= STATE_UNBASED_CONTROLS.entry(
+            [flag.model_dump(mode="json") for flag in held.unbased_controls]
+        )
     if held is not None and held.unbased_attributes is not None:
-        seeded[STATE_UNBASED_ATTRIBUTES] = [
-            flag.model_dump(mode="json") for flag in held.unbased_attributes
-        ]
+        seeded |= STATE_UNBASED_ATTRIBUTES.entry(
+            [flag.model_dump(mode="json") for flag in held.unbased_attributes]
+        )
     return seeded
 
 

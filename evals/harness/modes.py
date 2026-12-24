@@ -1702,7 +1702,9 @@ async def run_assertions(case: GoldenCase, pipeline: Pipeline) -> AssertionResul
     alike.
     """
     graph_run = await run_graph(
-        pipeline, case.sources, {STATE_VALID_MODEL: case.model.model_dump(mode="json")}
+        pipeline,
+        case.sources,
+        STATE_VALID_MODEL.entry(case.model.model_dump(mode="json")),
     )
     state = graph_run.final_state
     if STATE_ASSERTION_PROPOSAL not in state:
@@ -1742,7 +1744,9 @@ async def run_heads(case: GoldenCase, pipeline: Pipeline) -> AssertionResult:
     time here would be a second answer to what one proposal came to.
     """
     graph_run = await run_graph(
-        pipeline, case.sources, {STATE_FRAMEWORK_OPTIONS: case_framework_options(case)}
+        pipeline,
+        case.sources,
+        STATE_FRAMEWORK_OPTIONS.entry(case_framework_options(case)),
     )
     state = graph_run.final_state
     stages = {key: state[key] for key in ARCHIVED_STATE if key in state}
@@ -2368,10 +2372,8 @@ async def run_analysis(case: GoldenCase, pipeline: Pipeline) -> AnalysisRun:
     graph_run = await run_graph(
         pipeline,
         case.sources,
-        {
-            STATE_VALID_MODEL: case.model.model_dump(mode="json"),
-            STATE_FRAMEWORK_OPTIONS: case_framework_options(case),
-        },
+        STATE_VALID_MODEL.entry(case.model.model_dump(mode="json"))
+        | STATE_FRAMEWORK_OPTIONS.entry(case_framework_options(case)),
     )
     return _run_from_graph(case, graph_run, pipeline)
 
@@ -2494,10 +2496,8 @@ async def run_answered(
     graph_run = await run_graph(
         pipeline,
         answered.sources,
-        {
-            **answered_state(case.model, [], answers),
-            STATE_FRAMEWORK_OPTIONS: case_framework_options(case),
-        },
+        answered_state(case.model, [], answers)
+        | STATE_FRAMEWORK_OPTIONS.entry(case_framework_options(case)),
     )
     return _run_from_graph(answered, graph_run, pipeline)
 
@@ -2505,7 +2505,9 @@ async def run_answered(
 async def run_end_to_end(case: GoldenCase, pipeline: Pipeline) -> AnalysisRun:
     """Mode 3: text in, report out — the integration smoke test."""
     graph_run = await run_graph(
-        pipeline, case.sources, {STATE_FRAMEWORK_OPTIONS: case_framework_options(case)}
+        pipeline,
+        case.sources,
+        STATE_FRAMEWORK_OPTIONS.entry(case_framework_options(case)),
     )
     return _run_from_graph(case, graph_run, pipeline)
 
