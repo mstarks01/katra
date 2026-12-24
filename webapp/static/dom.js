@@ -70,8 +70,8 @@ const { el, show, showTable, h, svg, button, popupMenu } = (() => {
         menu.hidden = !shown;
         opener.setAttribute("aria-expanded", String(shown));
         if (!shown) return;
-        // The menu hangs from its positioned parent, and its margin is the
-        // same on either side.
+        // The menu hangs from its positioned parent. The sum of its margins
+        // is the same above and below.
         const { top, bottom } = menu.offsetParent.getBoundingClientRect();
         const { marginTop, marginBottom } = getComputedStyle(menu);
         const height = menu.offsetHeight + parseFloat(marginTop) + parseFloat(marginBottom);
