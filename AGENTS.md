@@ -139,6 +139,14 @@ model only the judgement that remains. When you design or change a node, a
 prompt or a check, sort each decision into one of the two kinds and say so in
 the pull request body. See `docs/agents/code-decides-first.md`.
 
+### Module shape
+
+Keep computation apart from effects where the two change for different reasons,
+and keep the type of each value that goes from one step to the next. The length
+of a function is not a reason to divide it. An architecture review that proposes
+to join a computation and its effects must show that most changes edit both. See
+`docs/agents/module-shape.md`.
+
 ### Name the shapes before you read the value
 
 Write down every shape the producer can emit, then handle each one. Where a
