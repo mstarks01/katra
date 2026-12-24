@@ -620,9 +620,9 @@ main {
 }
 .upload-menu.above {
   top:auto;
-  bottom:100%;
-  margin:0 0 4px
+  bottom:100%
 }
+.upload-menu.end.above { margin:0 0 4px; }
 .upload-menu button {
   gap:12px;
   border:0;

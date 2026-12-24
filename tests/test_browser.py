@@ -7053,6 +7053,13 @@ def test_the_upload_button_of_files_offers_each_kind_of_file(page):
     }
 
 
+def menu_side(page, opener: str, menu: str) -> str:
+    """Whether the open menu ``menu`` is above or below its button ``opener``."""
+    button = page.locator(opener).bounding_box()
+    box = page.locator(menu).bounding_box()
+    return "above" if box["y"] + box["height"] <= button["y"] else "below"
+
+
 def test_a_menu_opens_above_its_button_where_it_has_no_room_below(page):
     """A menu opens above its button where the window has no room for it below
     the button and more room above. Else it opens below. Each item of the open
@@ -7061,18 +7068,17 @@ def test_a_menu_opens_above_its_button_where_it_has_no_room_below(page):
 
     def placed(opener: str, menu: str) -> str:
         page.click(opener)
-        button = page.locator(opener).bounding_box()
-        box = page.locator(f"#{menu}").bounding_box()
-        for item in page.locator(f"#{menu} [role=menuitem]").all():
+        for item in page.locator(f"{menu} [role=menuitem]").all():
             seen = item.bounding_box()
             assert 0 <= seen["y"] and seen["y"] + seen["height"] <= 800
+        side = menu_side(page, opener, menu)
         page.keyboard.press("Escape")
-        return "above" if box["y"] + box["height"] <= button["y"] else "below"
+        return side
 
     page.goto("/")
-    assert placed("#upload", "upload-menu") == "above"
+    assert placed("#upload", "#upload-menu") == "above"
     page.goto("/files")
-    assert placed("#upload-file-button", "file-menu") == "below"
+    assert placed("#upload-file-button", "#file-menu") == "below"
 
 
 def test_the_files_page_keeps_lists_and_deletes_a_file_as_text(page):
@@ -9246,6 +9252,11 @@ def test_the_report_shows_the_controls_section_and_its_downloads(browser, tiers)
         assert page.is_hidden("#export-menu")
         page.click("#export-download")
         assert page.is_visible("#export-menu")
+        # The menu has room below its button, and the class `above` opens it
+        # above the button.
+        assert menu_side(page, "#export-download", "#export-menu") == "below"
+        page.evaluate("document.getElementById('export-menu').classList.add('above')")
+        assert menu_side(page, "#export-download", "#export-menu") == "above"
         assert page.evaluate("document.activeElement.id") == "export-md"
         page.keyboard.press("ArrowDown")
         assert page.evaluate("document.activeElement.id") == "export-json"

@@ -70,9 +70,13 @@ const { el, show, showTable, h, svg, button, popupMenu } = (() => {
         menu.hidden = !shown;
         opener.setAttribute("aria-expanded", String(shown));
         if (!shown) return;
-        const { top, bottom } = opener.getBoundingClientRect();
+        // The menu hangs from its positioned parent, and its margin is the
+        // same on either side.
+        const { top, bottom } = menu.offsetParent.getBoundingClientRect();
+        const { marginTop, marginBottom } = getComputedStyle(menu);
+        const height = menu.offsetHeight + parseFloat(marginTop) + parseFloat(marginBottom);
         const below = window.innerHeight - bottom;
-        menu.classList.toggle("above", below < menu.offsetHeight && top > below);
+        menu.classList.toggle("above", below < height && top > below);
         items[0].focus();
       };
       opener.addEventListener("click", () => open(menu.hidden));

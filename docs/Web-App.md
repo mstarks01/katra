@@ -516,9 +516,6 @@ transcripts and Mermaid diagrams that you add to any of your analyses
 
 The plus button in the description box opens a menu. The menu has the items
 of the upload menu of the Files page, and "Select from Files" below a line.
-This menu, the upload menu of the Files page and the download menu of the
-report open below the button, or above it when the window has no room for the
-menu below and more room above.
 Each item of a kind of file opens the file chooser with only the extensions of
 that kind. "Select from Files" opens a
 dialog with a checklist of your files and a "Manage files" link. The box shows
@@ -531,6 +528,10 @@ submission is refused and the form shows the file as "Missing". An analysis
 that you open again lists "Files used" from its own Sources: the label and the
 kind of each copied file, and the label of each diagram reading with the words
 "Read from an image". A later edit or delete in Files changes nothing there.
+
+The menu of the plus button, the upload menu of the Files page and the
+download menu of the report each open below their button. A menu opens above
+its button when the window has no room for it below and more room above.
 
 ### Diagrams on the form
 
