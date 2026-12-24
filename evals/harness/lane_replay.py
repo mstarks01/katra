@@ -398,13 +398,14 @@ def prepare_today(
             f"unknown catalog arm {arm!r}; use {', '.join(CATALOG_ARMS)}"
         )
     valid_model = case.model.model_dump(mode="json")
-    extra: dict[str, Any] = {
-        STATE_FRAMEWORK_OPTIONS: case_framework_options(case),
-        STATE_VALID_MODEL: valid_model,
-    }
+    extra = STATE_FRAMEWORK_OPTIONS.entry(
+        case_framework_options(case)
+    ) | STATE_VALID_MODEL.entry(valid_model)
     if arm == "signed":
         facts = load_facts(CORPUS_DIR / case.id)
-        extra[STATE_ASSERTION_PROPOSAL] = signed_proposal(facts).model_dump(mode="json")
+        extra |= STATE_ASSERTION_PROPOSAL.entry(
+            signed_proposal(facts).model_dump(mode="json")
+        )
     ctx = SimpleNamespace(state=seed_state(case.sources, extra))
     domains = MarkdownLoader(REPO_ROOT / "domains")
     package = MarkdownLoader(REPO_ROOT / "frameworks" / framework)

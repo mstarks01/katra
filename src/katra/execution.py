@@ -467,10 +467,12 @@ def seed_state(
     # Each diagram is read once, here, and the reading travels both ways the
     # sources do: rendered for the model, structured for the gate (ADR 0121).
     readings = read_diagrams(sources)
-    seed[STATE_INPUT_TEXT] = render_sources(sources, readings)
-    seed[STATE_DIAGRAM_READINGS] = {
-        label: reading.model_dump(mode="json") for label, reading in readings.items()
-    }
+    # A rendered key carries no type, so the annotation states it.
+    input_text: str = render_sources(sources, readings)
+    seed[STATE_INPUT_TEXT] = input_text
+    seed |= STATE_DIAGRAM_READINGS.entry(
+        {label: reading.model_dump(mode="json") for label, reading in readings.items()}
+    )
     # The same bytes, structured: the validity gate checks each element's
     # citation against these labels, and the draft fan-in checks each
     # finding's quote against the text under the label it names. Both travel
@@ -478,8 +480,8 @@ def seed_state(
     # than about the model. Keyed by label safely — a job with two sources
     # sharing one is refused before it reaches here, since a citation naming
     # two sources at once resolves while pointing nowhere.
-    seed[STATE_SOURCE_TEXTS] = source_texts(sources)
-    seed[STATE_EXTRACT_PLAN] = plan_state(sources, readings)
+    seed |= STATE_SOURCE_TEXTS.entry(source_texts(sources))
+    seed |= STATE_EXTRACT_PLAN.entry(plan_state(sources, readings))
     return seed
 
 

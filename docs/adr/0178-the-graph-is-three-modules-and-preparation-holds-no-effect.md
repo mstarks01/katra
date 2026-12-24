@@ -92,8 +92,10 @@ records a fact about the quote check.
 - The eval harness reads a structured key of a finished run through its
   `StateKey`, so `mypy` checks the type of those reads. A copy of the state into
   an archive stays raw: `run_heads` over `ARCHIVED_STATE`, and `emitted_state`.
-  The seeding code writes a plain mapping, and `mypy` does not check the type of
-  those writes.
+- The code that seeds a run writes a structured key through `StateKey.entry`, so
+  `mypy` checks the type of the value. A run starts from a plain mapping, and a
+  caller of `GraphExecutor.run` can still give one that nothing checks in
+  `extra_state`.
 
 **What reopens this decision:**
 

@@ -50,7 +50,8 @@ Do not add a layer that only passes values on.
 A value that goes from one step to the next keeps a type that `mypy` checks. Use
 typed fields or a typed key, and not `Any` or `dict[str, Any]`.
 `katra.graph_state.StateKey` is the form for the session: `of` and `required`
-read a value, and `SessionState.put` writes one.
+read a value, `SessionState.put` writes one from a node, and `entry` seeds one
+before a run.
 
 Data from outside the process has no type until code validates it. Validate it
 where it comes in, with the model that already holds its rules. Do not add a
