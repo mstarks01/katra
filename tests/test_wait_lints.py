@@ -48,6 +48,10 @@ OWN_LIMIT: Mapping[Site, str] = {
     ("test_browser.py", "_takes_no_press"): (
         "the press must not land, so the test waits for this limit to end"
     ),
+    (
+        "test_sitting_app.py",
+        "test_a_write_that_read_the_draft_first_never_undoes_a_record",
+    ): "the record must wait for the first write, so the test waits for this limit",
     ("test_object_stores.py", "create_during_a_delete"): (
         "the delete waits for the lock of the put, so this limit always ends"
     ),
