@@ -71,10 +71,10 @@ def ascii_int(value: str, *, max_digits: int) -> int | None:
 def natural_order(identifier: str) -> list[tuple[str, int]]:
     """``identifier`` as a sort key, so ``V6.2.10`` follows ``V6.2.9``.
 
-    **The one rule for the order of claim IDs and of units.** The key pairs each
-    run of text with the number after it, so a text never compares with a
-    number, whatever shape a framework gives its identifiers. The caller bounds
-    the length, because ``int`` refuses a string past 4300 digits.
+    The key pairs each run of text with the number after it, so a text never
+    compares with a number, whatever shape a framework gives its identifiers.
+    The caller bounds the length, because ``int`` refuses a string past 4300
+    digits.
     """
     return [
         (text, int(number or 0))
