@@ -45,15 +45,15 @@ does not replace that record. Part 1 says which of its findings still hold.
 The author chose the CAPEC patterns, the CWE entries, the D3FEND classes, the 12 kinds,
 the ATT&CK techniques, the two tables, the fit rule, and the expected links and controls
 of case 01. Each section says where a number depends on such a
-choice. A marking sheet of 80 pairs for cases 14, 21 and 08 exists, and its **Case
-Sitting** did not take place. This file reports nothing from it.
+choice. A marking sheet of 80 pairs for cases 14, 21 and 08 exists outside the
+repository, and no person marked it. This file reports nothing from it.
 
 ---
 
 ## TOP-LINE RECOMMENDATION
 
 **Recommendation: keep the five element types as the base of the System Model. Add a
-central table of kinds for the things the fact layer already names. Keep each published
+central table of kinds for the things the assertion layer already names. Keep each published
 standard outside the model, as reference data that a table points to. For a job with many
 frameworks, keep a full package only where a framework needs its own judgement.**
 
@@ -62,13 +62,13 @@ Eight findings support it.
 1. **Frameworks meet at the Element ID and nowhere else.** That is a stated design, and
    the code holds it. An attack path needs more: what the attacker holds after a step.
    No field holds that today.
-2. **The System Model already grew, in the fact layer.** The registry holds 55
+2. **The System Model already grew, in the assertion layer.** The registry holds 55
    predicates. 12 of them admit a subject that is not an element. The corpus holds 55
    such facts. But 35 of those 55 name their subject in words, and all 24
    `authorization-grant` rows name their resource in words. Code cannot follow a word.
 3. **Each design-time peer keeps the same core.** LINDDUN PRO, pytm, Threagile and the
-   Open Threat Model all use processes, stores, external parties, flows and zones. The
-   five types are not the limit. The missing parts are identity, credential and data as
+   Open Threat Model all use processes, data stores, external entities and data flows.
+   The last three also have a boundary or a zone. The five types are not the limit. The missing parts are identity, credential and data as
    things that a link can point to.
 4. **A short list of kinds is stable where a large ontology is not.** One model gave the
    same answer in three runs for 76 of 78 corpus terms with 12 kinds, and for 58 of 78
@@ -118,7 +118,7 @@ boundaries are flat.
 The #483 record recommended a state beside each control string. The code now holds that
 state. Its finding that `technology` is free text still holds.
 
-### 1.2 The fact layer
+### 1.2 The assertion layer
 
 `katra.assertions.REGISTRY` holds 55 **Predicate**s. The assertion pass extracts 27 of
 them.
@@ -131,8 +131,9 @@ them.
 | Predicates that copy into a field of an element | 7, into 6 fields |
 | Predicates that admit a subject of type `principal`, `credential` or `artifact` | 12 |
 
-A **Subject** has six types. `component`, `interaction` and `zone` are Element IDs.
-`principal`, `credential` and `artifact` exist in the fact layer only. A subject of type
+A **Subject** has six types. `component`, `interaction` and `zone` are the graph's, and
+the ID of such a subject is an Element ID.
+`principal`, `credential` and `artifact` exist in the assertion layer only. A subject of type
 `principal` is an actor of the analysed system, not a **Principal** of this service.
 
 **The five reference predicates are the typed relations that exist today.**
@@ -174,7 +175,7 @@ record declares `capability_keys`. The ASVS record declares 163 of the 166, and 
 STRIDE record declares none. The capability reader runs only where a selected package
 reads a **Capability** (`reads_capabilities`, ADR 0086).
 
-### 1.4 What a package reads from the fact layer
+### 1.4 What a package reads from the assertion layer
 
 48 predicates copy into no field. For each of them, each **Framework Package** names the
 **Candidate** rule that reads it, or gives a reason (`predicate_readers`, ADR 0042).
@@ -335,7 +336,7 @@ and "access token" are artifact labels.
 **The corpus terms do not match its labels.** The corpus holds 34 distinct `technology`
 values and 44 distinct fact subjects outside the graph.
 
-| Terms | Exact artifact label | Share a word with a label | Median labels shared |
+| Terms | Exact artifact label | Share a word with a label | Upper median of labels shared |
 | --- | ---: | ---: | ---: |
 | 34 technology values | 1 | 20 | 27 |
 | 44 fact subjects | 0 | 28 | 15 |
@@ -379,7 +380,7 @@ points of agreement with the short list.
 - 78 corpus terms: the 34 technology values and the 44 fact subjects of 4.1. Each has
   one line of context from the corpus.
 - **Arm B: 12 kinds** that the author wrote, each with a definition of one line, stated
-  as a schema enum.
+  as a schema enum. The 12 are 11 kinds and `none-of-these`.
 - **Arm A: 903 D3FEND artifact labels**, each with its definition cut to 120 characters,
   stated as a plain string and checked afterwards. 903 values cannot be an enum on this
   route: `MAX_GEMINI_ENUM_VALUES` is 100.
@@ -547,7 +548,6 @@ Each row is a recommendation with its evidence state. None is ruled.
 | The form of a crosswalk file | The relationship styles of NIST IR 8477, and the OSCAL Control Mapping Model | Not tested. Both were read. The OSCAL reference for release v1.2.3, its latest release, lists six relationship values: `equivalent-to`, `equal-to`, `subset-of`, `superset-of`, `intersects-with` and `no-relationship` |
 | Privacy actions | MITRE PANOPTIC | Not tested. Its licence was not found |
 | The name of a kind | coreLang for identity, data and infrastructure. CycloneDX for software parts. A D3FEND class ID for export | Part 2 and Part 5 |
-
 | Finding to an 800-53 control | A table from a ground to a control. The CTID map where an ATT&CK technique is known | Part 9. Unsigned, and the replay data is not in git |
 | The form of a catalog and of a selection from it | An OSCAL catalog and an OSCAL profile | Part 9. The NIST files were read. No import exists |
 
@@ -639,7 +639,8 @@ project is in the public domain, with a CC0 dedication.
 | Entries in the LOW, MODERATE, HIGH and PRIVACY baselines | 149, 287, 370, 96 |
 | Of those, in the families AC, AU, IA, SC, SI and CM | 62, 146, 187, 17 |
 
-A baseline is an OSCAL profile that selects entries of the catalog. A control holds four
+A baseline here is a NIST selection of entries, published as an OSCAL profile. It is not
+a **Baseline** of this service. A control holds four
 kinds of part: a statement, guidance, an assessment objective and an assessment method.
 A statement can hold a parameter that the organisation defines. IA-5 is an example: the
 interval for a change of authenticators is such a parameter.
@@ -675,7 +676,7 @@ D3FEND 1.6.0 holds 117 individuals for 800-53 controls. They link 41 techniques 
 base controls.
 
 **The CTID route finds the control and does not select it.** It gives 369 links for 16
-threats, with a median of 25 controls for one threat. One control, SI-4, mitigates 375
+threats, with an upper median of 25 controls for one threat. One control, SI-4, mitigates 375
 of the 470 techniques. With the rarest control first, the expected control is among the
 first three for 5 of the 16 threats.
 
@@ -761,7 +762,7 @@ Each item is a recommendation.
    declares what it reads. A kind enters only where a rule or a path reads it, and where
    the corpus shows that extraction recovers it. ADR 0010 gives the reasons for a
    central table.
-3. **First kinds: identity, credential and data asset.** The fact layer and the asset
+3. **First kinds: identity, credential and data asset.** The assertion layer and the asset
    tags hold part of each today.
 4. **Make `authorization-grant` point to an element by ID.** That closes the gap of 1.2.
 5. **A model chooses from a short list of kinds. A table maps each kind to a class of a
@@ -783,13 +784,13 @@ This record rules none of them.
 2. For a corporate standard: link findings to it, or rule on each of its units?
 3. For a job with many frameworks: option A, B or C of 6.5?
 4. Which node kinds come first, and what is the rule for a new entry in the table?
-5. Does the Case Sitting for the marking sheet take place?
+5. Does a person mark the sheet of 80 pairs, and under which procedure?
 
 ---
 
 ## PART 11 — What would falsify this
 
-**The CWE recommendation falls** if a signed sitting shows that the CWE chain gives
+**The CWE recommendation falls** if a marking that a person signs shows that the CWE chain gives
 mostly wrong links on cases that the author did not see when the table was frozen.
 
 **The table of kinds falls** if a model run on corpus cases recovers a new kind poorly,
@@ -869,9 +870,9 @@ All work has the date 2026-12-24.
 
 | Evidence | Recompute with | Reads |
 | --- | --- | --- |
-| Parts 1, 6.2 and 8.1 | `probe_framework_model.py` | The repository at `7cf2bf8` |
+| Parts 1, 6.2 and 8.1, the two counts of corpus terms in 4.1, and the enum limit and the lock file fact of 8.2 | `probe_framework_model.py` | The repository at `7cf2bf8` |
 | Part 3 | `probe_framework_crosswalk.py` | The OpenCRE API and the OWASP mapping file, as served on 2026-12-24 |
-| Parts 4, 8.2 and 8.3 | `probe_framework_d3fend.py` | D3FEND releases 1.0.0 to 1.6.0 |
+| Parts 4 and 8.3 | `probe_framework_d3fend.py` | D3FEND releases 1.0.0 to 1.6.0 |
 | Part 5 | `probe_framework_classification.py` | `framework-relationships-classification.json` |
 | Parts 9.1, 9.2 and the table check of 9.3 | `probe_framework_controls.py`, and `probe_framework_d3fend.py` for the two D3FEND routes | NIST SP 800-53 Rev 5.2.0 in OSCAL, the CTID file for ATT&CK 16.1, OpenCRE |
 | The replay of 9.3 | `probe_framework_controls.py` with a sweep folder | `evals/runs/20261024T-sonnet-medium-sweep`, which git does not track |
@@ -886,7 +887,8 @@ its 2025 edition. The OSCAL relationship values of Part 7 come from
 The replay numbers of 9.3 cannot be recomputed from the repository, because the sweep is
 a local folder. They were recomputed once on the author's machine with the probe.
 
-Three figures have no script: the 3 of 15 in 4.2, the lane counts of the three new
+Five figures have no script: the 3 of 15 in 4.2, the two reads of 4.2 that all 28
+relations concern code and that CWE-287 is the parent of the five, the lane counts of the three new
 frameworks in 6.2, and the first-call settings in Part 5, which the data file records as
 the author gave them.
 

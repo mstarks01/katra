@@ -1,4 +1,4 @@
-"""Count what the System Model, the fact layer and the packages hold today.
+"""Count what the System Model, the assertion layer and the packages hold today.
 
 Every repository number in ``framework-relationships.md`` comes from this
 script. Run it from the repository root::
@@ -38,7 +38,7 @@ def fact_layer() -> None:
         for name, predicate in registry.items()
         if predicate.projects_into
     }
-    print("== fact layer")
+    print("== assertion layer")
     print("predicates:", len(registry), "| extracted:", len(assertions.EXTRACTED))
     print("value kinds:", dict(Counter(p.value for p in registry.values())))
     print(

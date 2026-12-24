@@ -170,7 +170,7 @@ def main(folder: Path) -> None:
     with_target = sum(bool(mapping.get(old)) for old in old_ids)
 
     def new_of(found: set[str]) -> set[str]:
-        return {new for t in found for old in old_of_topic[t] for new in mapping[old]}
+        return {new for t in found for old in old_of_topic[t] for new in mapping.get(old, ())}
 
     print("== OpenCRE records")
     releases = Counter(
