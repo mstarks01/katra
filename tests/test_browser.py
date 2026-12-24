@@ -4188,8 +4188,8 @@ def test_a_printed_report_is_the_complete_export(page):
 
 def test_a_printed_report_keeps_a_gap_below_its_title(page):
     """In a print, the first line of a report of one framework starts 20 px
-    below the title. The heading of a report of each framework starts 44 px
-    below it, as its own margin sets."""
+    below the title. A report of all the frameworks of ``PACKAGES`` starts
+    with a framework heading, 44 px below the title, as its own margin sets."""
 
     def printed_gap() -> tuple[int, float]:
         """The count of framework headings of a new report, and the gap of
