@@ -4187,20 +4187,24 @@ def test_a_printed_report_is_the_complete_export(page):
 
 
 def test_a_printed_report_keeps_a_gap_below_its_title(page):
-    """A print of a report of one framework has no tabs and no framework
-    heading, and its summary starts 20px or more below the title."""
+    """In a print, the first line of a report of one framework starts 20 px
+    below the title. The heading of a report of two frameworks starts 44 px
+    below it, as its own margin sets."""
+    gap = """() => document.querySelector('#analyses > :first-child :first-child')
+        .getBoundingClientRect().top
+        - document.getElementById('sysname').getBoundingClientRect().bottom"""
     open_frameworks(page)
     page.check('input[name="framework"][value="stride"]')
     close_frameworks(page)
-    pause(page)
-    page.click("#continue")
-    page.wait_for_url("**/report/**")
-    gap = """() => document.querySelector('#analyses .summary').getBoundingClientRect().top
-        - document.getElementById('sysname').getBoundingClientRect().bottom"""
-    assert not page.locator("#analyses h2").count()
-    screen = page.evaluate(gap)
-    page.emulate_media(media="print")
-    assert 20 <= page.evaluate(gap) <= screen
+    for headings, expected in ((0, 20), (2, 44)):
+        pause(page)
+        page.click("#continue")
+        page.wait_for_url("**/report/**")
+        assert page.locator("#analyses h2").count() == headings
+        page.emulate_media(media="print")
+        assert page.evaluate(gap) == expected
+        page.emulate_media(media="screen")
+        page.goto("/")
 
 
 def test_a_finding_s_question_saves_reloads_and_updates_the_report(page):

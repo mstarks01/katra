@@ -334,9 +334,9 @@
     .workspace { display: block; min-height: 0; }
     main.report-main > .viz-root { min-height: 0; padding: 0; background: none; }
     .finding { break-inside: avoid; }
-    /* A report of one framework has no framework heading, so its summary
-       is the first line below the title. */
-    .analysis > .summary:first-child { margin-top: 16px; }
+    /* A print hides the tabs, so the first line of the report follows the
+       title. The margin of a framework heading collapses into this one. */
+    #analyses { margin-top: 16px; }
   }
 </style>
 </head>
