@@ -181,7 +181,7 @@ class ScriptedModel(BaseLlm):
         self, llm_request: LlmRequest, stream: bool = False
     ) -> AsyncGenerator[LlmResponse, None]:
         part = types.Part(text=self.reply)
-        # The graph library warns on stderr about each answer with no usage.
+        # The graph library warns on stderr about an answer with no usage.
         yield LlmResponse(
             content=types.Content(role="model", parts=[part]),
             usage_metadata=types.GenerateContentResponseUsageMetadata(
