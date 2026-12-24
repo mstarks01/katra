@@ -1745,7 +1745,7 @@ class TestAnOldChangeOfADraft:
             slow = pool.submit(first)
             assert read.wait(HANG_SECONDS)
             recorded = pool.submit(record)
-            wait([recorded], timeout=0.3)
+            wait([recorded], timeout=1)
             go.set()
             assert slow.result(HANG_SECONDS).status_code == 200
             answer = recorded.result(HANG_SECONDS)

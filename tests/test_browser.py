@@ -9876,6 +9876,7 @@ def test_the_older_tab_is_refused_and_keeps_its_text(sitting_page):
     confirmation(page).get_by_role("button", name="Cancel").click()
     assert page.evaluate("current") == case
     assert page.input_value("#notes") == "the older tab, longer"
+    assert len(sent) == 1
 
     _press_case(page, case)
     confirmation(page).get_by_role("button", name="Leave without them").click()
