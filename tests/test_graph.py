@@ -97,7 +97,6 @@ from tests.factories import (
     three_hop_model,
     valid_model,
 )
-from tests.source_tree import source_files
 
 #: The selection every test here builds a graph for. A graph is built for one
 #: selection, so a test asserting about "the nodes" has to say which.
@@ -1270,80 +1269,6 @@ def test_no_node_writes_session_state_directly(module: str):
     source = (REPO_ROOT / "src" / "katra" / f"{module}.py").read_text(encoding="utf-8")
 
     assert _raw_states(source) == []
-
-
-_STRUCTURED_NAMES = {
-    name
-    for name, value in vars(graph_state).items()
-    if isinstance(value, graph_state.StateKey)
-}
-
-
-def _names_a_structured_key(node: ast.expr) -> bool:
-    """Whether ``node`` is a structured state key: a constant of
-    ``katra.graph_state``, a key property of a lane, or a call of ``parked``."""
-    if isinstance(node, ast.Call):
-        return isinstance(node.func, ast.Attribute) and node.func.attr == "parked"
-    name = ast.unparse(node).rpartition(".")[2]
-    return name in {*_STRUCTURED_NAMES, "drafts_key", "strays_key"}
-
-
-def _raw_reads(source: str) -> list[str]:
-    """Each place in ``source`` that reads a structured key past its type: a
-    subscript or a ``get`` by the key, or an untyped key made by ``key`` from
-    the text of a structured artifact."""
-    found = []
-    for node in ast.walk(ast.parse(source)):
-        match node:
-            case ast.Subscript(slice=key, ctx=ast.Load()):
-                raw = _names_a_structured_key(key)
-            case ast.Call(func=ast.Attribute(attr="get" | "pop"), args=[key, *_]):
-                raw = _names_a_structured_key(key)
-            case ast.Call(func=ast.Attribute(attr="key"), args=[ast.Constant(value)]):
-                raw = value in graph_state.FRAMEWORK_STRUCTURED_ARTIFACTS
-            case _:
-                raw = False
-        if raw:
-            found.append(ast.unparse(node))
-    return found
-
-
-def test_each_reader_of_a_structured_key_reads_it_with_its_type():
-    """The service, the web app and the eval code read a structured state key
-    through ``StateKey.of`` or ``StateKey.required``, so ``mypy`` checks the
-    type of the value. A script under ``evals/experiments`` is the record of a
-    finished run, so it is not read."""
-    raw = {
-        path.relative_to(REPO_ROOT).as_posix(): reads
-        for path in source_files("src", "webapp", "evals")
-        if "experiments" not in path.parts
-        if (reads := _raw_reads(path.read_text(encoding="utf-8")))
-    }
-
-    assert raw == {}
-
-
-@pytest.mark.parametrize(
-    ("code", "raw"),
-    [
-        ("state[STATE_VALID_MODEL]", True),
-        ("run.final_state[graph_state.STATE_VALID_MODEL]", True),
-        ("state.get(STATE_VALID_MODEL, {})", True),
-        ("state[lane.drafts_key]", True),
-        ("state.get(nodes.parked(PARKED_MARKS))", True),
-        ('key = nodes.key("drafts")', True),
-        ("state[STATE_VALID_MODEL] = value", False),
-        ("STATE_VALID_MODEL in state", False),
-        ("STATE_VALID_MODEL.of(state)", False),
-        ("STATE_VALID_MODEL.required(state)", False),
-        ("state[STATE_SYSTEM_MODEL]", False),
-        ('nodes.key("draft_view")', False),
-    ],
-)
-def test_the_raw_read_lint_finds_each_form(code: str, raw: bool):
-    """The lint finds a subscript, a ``get`` and an untyped key. It passes a
-    store, a test for presence, a typed read and a read of a rendered key."""
-    assert bool(_raw_reads(code)) is raw
 
 
 def _declared_state(source: str) -> list[str]:

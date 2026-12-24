@@ -26,6 +26,7 @@ from evals.harness.critic_replay import UNRULED
 from evals.harness.critic_yield import FATES, OMITTED
 from evals.harness.paths import REPO_ROOT
 from evals.harness.prices import UnitPrices
+from katra import graph_state
 from katra.analysis import CONTROL_ATTRIBUTES
 from katra.authorization import PERMISSIONS
 from katra.brand import BRAND_NAME_VAR, LOGO_ROW
@@ -5882,3 +5883,64 @@ def test_each_corpus_option_defaults_to_the_corpus_of_the_checkout():
     """A command that names no corpus reads the corpus of this checkout, from
     any working directory."""
     assert _sites(_names_another_corpus) == []
+
+
+#: The name of each structured state key and of each structured artifact.
+STRUCTURED_KEYS = frozenset(
+    name
+    for name, value in vars(graph_state).items()
+    if isinstance(value, graph_state.StateKey)
+)
+
+
+def _is_structured_key(node: ast.expr) -> bool:
+    """Whether ``node`` is a structured state key: a constant of
+    ``katra.graph_state``, a key property of a lane, or a call of ``parked``."""
+    name = ast.unparse(node).rpartition(".")[2]
+    return _calls(node, "parked") or (
+        name in {*STRUCTURED_KEYS, "drafts_key", "strays_key"}
+    )
+
+
+def _reads_past_the_type(node: ast.AST) -> bool:
+    """Whether ``node`` reads a structured state key past its type: a subscript,
+    a ``get`` or a ``pop`` by the key, or an untyped key that ``key`` makes from
+    the text of a structured artifact."""
+    match node:
+        case ast.Subscript(slice=key, ctx=ast.Load()):
+            return _is_structured_key(key)
+        case ast.Call(func=ast.Attribute(attr="get" | "pop"), args=[key, *_]):
+            return _is_structured_key(key)
+        case ast.Call(func=ast.Attribute(attr="key"), args=[ast.Constant(text)]):
+            return text in graph_state.FRAMEWORK_STRUCTURED_ARTIFACTS
+    return False
+
+
+def test_each_read_of_a_structured_state_key_has_its_type():
+    """The service, the web app and the eval code read a structured state key
+    through ``StateKey.of`` or ``StateKey.required``, so ``mypy`` checks the
+    type of the value."""
+    assert _sites(_reads_past_the_type) == []
+
+
+@pytest.mark.parametrize(
+    ("code", "raw"),
+    [
+        ("state[STATE_VALID_MODEL]", True),
+        ("run.final_state[graph_state.STATE_VALID_MODEL]", True),
+        ("state.get(STATE_VALID_MODEL, {})", True),
+        ("state[lane.drafts_key]", True),
+        ("state.get(nodes.parked(PARKED_MARKS))", True),
+        ('key = nodes.key("drafts")', True),
+        ("state[STATE_VALID_MODEL] = value", False),
+        ("STATE_VALID_MODEL in state", False),
+        ("STATE_VALID_MODEL.of(state)", False),
+        ("STATE_VALID_MODEL.required(state)", False),
+        ("state[STATE_SYSTEM_MODEL]", False),
+        ('nodes.key("draft_view")', False),
+    ],
+)
+def test_the_typed_read_lint_finds_each_form(code: str, raw: bool):
+    """The lint finds a subscript, a ``get`` and an untyped key. It passes a
+    store, a test for presence, a typed read and a read of a rendered key."""
+    assert any(map(_reads_past_the_type, ast.walk(ast.parse(code)))) is raw
