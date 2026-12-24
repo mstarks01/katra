@@ -4186,6 +4186,23 @@ def test_a_printed_report_is_the_complete_export(page):
     assert not page.locator("#export-questions").is_visible()
 
 
+def test_a_printed_report_keeps_a_gap_below_its_title(page):
+    """A print of a report of one framework has no tabs and no framework
+    heading, and its summary starts 20px or more below the title."""
+    open_frameworks(page)
+    page.check('input[name="framework"][value="stride"]')
+    close_frameworks(page)
+    pause(page)
+    page.click("#continue")
+    page.wait_for_url("**/report/**")
+    gap = """() => document.querySelector('#analyses .summary').getBoundingClientRect().top
+        - document.getElementById('sysname').getBoundingClientRect().bottom"""
+    assert not page.locator("#analyses h2").count()
+    screen = page.evaluate(gap)
+    page.emulate_media(media="print")
+    assert 20 <= page.evaluate(gap) <= screen
+
+
 def test_a_finding_s_question_saves_reloads_and_updates_the_report(page):
     """Finding, question, Save draft, reload, Update report: the draft runs
     nothing, a reload shows it, and the update starts the follow-up (#1884)."""
