@@ -249,10 +249,23 @@ def test_each_stage_of_the_walkthrough_names_its_owner(monkeypatch, capsys):
 
     agents = walkthrough.scripted_pipeline().model_agents()
     for stage, prompt in walkthrough.OWNERS.items():
-        if stage not in functions:
+        if str(prompt).startswith("prompts/"):
             node = walkthrough.SPOOFING if stage == walkthrough.LANES else stage
             opening = (REPO_ROOT / prompt).read_text(encoding="utf-8").splitlines()[0]
             assert opening in agents[node].instruction.splitlines(), stage
+
+
+def test_the_walkthrough_runs_where_a_reader_corrects_the_planted_fault(
+    monkeypatch, capsys
+):
+    """The gate passes the first answer, so the trace shows no repair."""
+    walkthrough = load(WALKTHROUGH)
+    corrected = walkthrough.sign_in_flow("process:web-shop")
+    monkeypatch.setitem(walkthrough.EXTRACTED, "data_flows", [corrected])
+    asyncio.run(walkthrough.main())
+    trace = capsys.readouterr().out
+    assert "\nprepare: " in trace
+    assert "\nrepair: " not in trace
 
 
 def test_each_function_of_the_reading_map_resolves():

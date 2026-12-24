@@ -30,6 +30,7 @@ from katra.deployment import ASSERTIONS_VAR, CAPABILITY_READER_VAR, Deployment
 from katra.execution import GraphExecutor, GraphRun
 from katra.graph_state import (
     CRITIC_ROLE,
+    JOIN_ROLE,
     MERGE_ROLE,
     PARKED_DRAFTS,
     PARKED_PRECONDITION,
@@ -206,7 +207,7 @@ def scripted_pipeline() -> graph.Pipeline:
 # --- The trace ---------------------------------------------------------------
 
 #: Who owns each stage: the function of a stage that code decides, or the prompt
-#: of a stage that a model answers.
+#: of a stage that a model answers. The graph library joins the lanes.
 OWNERS: Mapping[str, Callable[..., Any] | str] = {
     graph.EXTRACT_NODE: "prompts/extract.md",
     graph.VALIDATE_NODE: graph.validate_extraction,
@@ -214,6 +215,7 @@ OWNERS: Mapping[str, Callable[..., Any] | str] = {
     graph.REVALIDATE_NODE: graph.validate_extraction,
     graph.PREPARE_NODE: graph.prepare_analysis,
     LANES: "prompts/analyze.md",
+    STRIDE.node(JOIN_ROLE): "the graph library",
     STRIDE.node(MERGE_ROLE): graph.merge_drafts,
     STRIDE.node(CRITIC_ROLE): "prompts/critic.md",
     STRIDE.node(ROUTER_ROLE): graph.route_review,
@@ -230,14 +232,17 @@ def gave(run: GraphRun) -> dict[str, str]:
     def sign_in(model: dict[str, Any]) -> str:
         return f"the sign-in flow goes to {model['data_flows'][0]['destination']}"
 
-    issues = graph.rejection_issues(state[STATE_VALIDATION_ISSUES])
+    first = sign_in(STATE_FIRST_PASS.required(state))
+    # Absent where the gate passes the first answer.
+    refused = state.get(STATE_VALIDATION_ISSUES)
+    issues = graph.rejection_issues(refused) if refused else []
     proposed = sum(
         len(batch["claims"]) for batch in run.proposals_of("stride").values()
     )
     drafts = STRIDE.parked(PARKED_DRAFTS).required(state)
     return {
-        graph.EXTRACT_NODE: sign_in(STATE_FIRST_PASS.required(state)),
-        graph.VALIDATE_NODE: "; ".join(issue.message for issue in issues),
+        graph.EXTRACT_NODE: first,
+        graph.VALIDATE_NODE: "; ".join(issue.message for issue in issues) or first,
         graph.REPAIR_NODE: sign_in(STATE_EXTRACTED_MODEL.required(state)),
         graph.REVALIDATE_NODE: sign_in(STATE_VALID_MODEL.required(state)),
         graph.PREPARE_NODE: "the STRIDE precondition is "
@@ -254,7 +259,7 @@ def print_trace(run: GraphRun) -> None:
     ran = [LANES if entry.node in lanes else entry.node for entry in run.node_runs]
     results = gave(run)
     for stage in dict.fromkeys(ran):
-        owner = OWNERS.get(stage, "the graph library")
+        owner = OWNERS[stage]
         place = (
             owner if isinstance(owner, str) else f"{owner.__module__}.{owner.__name__}"
         )

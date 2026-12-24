@@ -48,7 +48,7 @@ effect.
 
 | Stage | Read next | Input and result | Effects |
 | --- | --- | --- | --- |
-| `extract` | `prompts/extract.md`, `katra.graph.extract_callback` | The rendered sources, to a model of the system | One model call, or more for a large text or a diagram, whose merged model it writes to the session |
+| `extract` | `prompts/extract.md`, `katra.graph.extract_callback` | The rendered sources, to a model of the system | One model call, or more for a large text or a diagram. Where code merges the parts, it writes the merged model to the session |
 | `validate`, `revalidate` | `katra.graph.validate_extraction`, `katra.extraction_gate.judge_extraction` | The answer, to a passed model or a refused one with its issues | Writes the session and routes. `validate` also keeps the first answer |
 | `repair` | `prompts/repair.md` | The refused model and its issues, to the named elements again, or to the whole model where an issue names no element | One model call. Runs only after the first refusal |
 | `reject` | `katra.graph.reject_model` | The issues of the second refusal | Runs only after `revalidate` refuses. Writes the rejection, and the job ends with no report |
