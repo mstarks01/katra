@@ -10,14 +10,14 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from types import MappingProxyType
-from typing import cast, get_args
+from typing import cast
 
 from pydantic import BaseModel, ConfigDict
 
 from katra.bands import Band, band_of
 from katra.claims import (
+    SEVERITY_ORDER,
     Claim,
-    SeverityLevel,
     UnknownRef,
     derive_severity_level,
 )
@@ -204,15 +204,11 @@ CASES: dict[str, tuple[str, ...]] = {
 }
 
 
-#: STRIDE's bands, the highest first: the severity bands the lane rates.
-_BANDS: tuple[SeverityLevel, ...] = tuple(reversed(get_args(SeverityLevel)))
-
-
 def _rank(claim: Claim) -> Band:
     """A threat's severity band: a critical threat first."""
     severity = cast(DraftThreat, claim).severity
     level = derive_severity_level(severity.likelihood, severity.impact)
-    return band_of(_BANDS, level)
+    return band_of(SEVERITY_ORDER, level)
 
 
 def _control_unit_of(claim: Claim) -> str:
@@ -313,7 +309,7 @@ STRIDE = FrameworkPackage(
         notes=MappingProxyType(NOTES), cases=MappingProxyType(CASES)
     ),
     predicate_readers=PREDICATE_READERS,
-    bands=_BANDS,
+    bands=SEVERITY_ORDER,
     rank=_rank,
     units=tuple(
         Unit(id=lane, grain="lane", lane=lane, inside=None)

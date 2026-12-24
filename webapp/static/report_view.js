@@ -661,9 +661,8 @@
     return row;
   }
 
-  // Severity order where every claim is graded, and the given order otherwise
-  // — the package's declared lane order, the only ranking a framework that
-  // grades nothing has.
+  // Severity order where every claim is graded, and the order of the report
+  // otherwise.
   const bySeverity = (list) => list.every(severityLevel)
     ? [...list].sort((a, b) => SEV_ORDER.indexOf(severityLevel(a)) - SEV_ORDER.indexOf(severityLevel(b)))
     : list;
@@ -706,7 +705,7 @@
     [...block.claims, ...block.rejected_claims].forEach(c => { byId[c.id] = c; });
 
     const wrap = h("div", { class: "units" });
-    wrap.append(h("h3", {}, `Every requirement this run answered for (${rows.length})`));
+    wrap.append(h("h3", {}, `Everything this run answered for (${rows.length})`));
     rows.forEach(row => {
       const claim = row.claim_id ? byId[row.claim_id] : null;
       const entry = byUnit[row.unit];

@@ -4466,6 +4466,8 @@ def test_a_report_names_each_open_fact_by_its_label(browser, waiting_asvs):
     labels = [
         label_of(UnknownRef(**ref), {"process:web-app": "Web App"}) for ref in WAITS_ON
     ]
+    units = page.locator("details.unit").count()
+    heading = page.locator(".units h3").inner_text()
     unit = page.locator("details.unit", has_text="Still to answer")
     unit.locator("summary").click()
     row = unit.locator("div.lbl:text-is('Still to answer') + p").all_inner_texts()
@@ -4474,6 +4476,7 @@ def test_a_report_names_each_open_fact_by_its_label(browser, waiting_asvs):
     context.close()
 
     assert errors == [], f"the page raised: {errors}"
+    assert heading == f"Everything this run answered for ({units})"
     assert row == labels
     assert listed == labels
 

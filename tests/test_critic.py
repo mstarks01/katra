@@ -8,6 +8,7 @@ from pydantic import ValidationError
 from katra import critic
 from katra.claims import (
     REASON_MAX_CHARS,
+    SEVERITY_ORDER,
     Ground,
     Mitigation,
     ProposedVerdict,
@@ -31,6 +32,7 @@ from katra.frameworks.stride.record import RecommendationReading
 from katra.sources import DEFAULT_DESCRIPTION_LABEL
 from katra.system_model import mentioned_ids
 from tests.factories import (
+    asvs_claim_id,
     asvs_draft,
     sample_draft,
     sample_ruling,
@@ -60,16 +62,16 @@ def test_the_severity_order_runs_most_severe_first():
     ``SEVERITY_ORDER`` reverses ``SeverityLevel``, so that type's declaration
     order decides this one. A band appended there as the *least* severe
     reverses into the first rank and sorts a trivial claim above a critical
-    one. ``_claim_order`` cannot see that: every rank it reads is a legal
-    index, so the report comes out backwards and nothing raises.
+    one. ``STRIDE.rank`` cannot see that: every band it reads is a legal
+    one, so the report comes out backwards and nothing raises.
 
     Two assertions, because neither side proves the other. Which word outranks
     which is the material the rule derives from, and it lives in no table, so
     the first line states it. The second line holds the coverage: a band added
     to the type fails here rather than taking a rank nobody chose.
     """
-    assert critic.SEVERITY_ORDER == ("critical", "high", "medium", "low")
-    assert frozenset(critic.SEVERITY_ORDER) == frozenset(get_args(SeverityLevel))
+    assert SEVERITY_ORDER == ("critical", "high", "medium", "low")
+    assert frozenset(SEVERITY_ORDER) == frozenset(get_args(SeverityLevel))
 
 
 @pytest.fixture
@@ -176,6 +178,28 @@ class TestAssembleThreats:
         rulings = [sample_ruling(f"S-0{n}") for n in (1, 2, 3)]
         threats, _ = assemble_claims(drafts, rulings, model, SCHEMAS, ruled_in=())
         assert [t.id for t in threats] == ["S-02", "S-03", "S-01"]
+
+    @pytest.mark.parametrize(
+        ("requirements", "expected"),
+        [
+            # V1.1.1 is a level 2 requirement and V1.2.5 is a level 1 one.
+            (["V1.1.1", "V1.2.5"], ["V1.2.5", "V1.1.1"]),
+            # Three level 1 requirements.
+            (["V10.4.1", "V6.2.1", "V2.2.1"], ["V2.2.1", "V6.2.1", "V10.4.1"]),
+        ],
+    )
+    def test_a_package_that_grades_no_harm_is_sorted_by_its_own_rank(
+        self, model, requirements, expected
+    ):
+        """Each package's ``rank`` decides the order of its claims. Two claims
+        of one band sort by ID, with each number in it read as a number."""
+        ids = [asvs_claim_id(requirement) for requirement in requirements]
+        drafts = [asvs_draft(id=claim_id) for claim_id in ids]
+        rulings = [Ruling(id=claim_id, verdict=ProposedVerdict()) for claim_id in ids]
+        claims, _ = assemble_claims(
+            drafts, rulings, model, schemas_for("asvs"), ruled_in=()
+        )
+        assert [c.id for c in claims] == [asvs_claim_id(r) for r in expected]
 
     def test_ties_break_on_threat_id(self, model):
         drafts = [sample_draft("S-02"), sample_draft("S-01")]
