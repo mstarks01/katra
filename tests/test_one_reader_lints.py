@@ -5575,6 +5575,7 @@ def test_only_the_page_words_spell_the_note_of_a_reading():
         ("os.getenv(BRAND_NAME_VAR)", True),
         ("BRAND_NAME_VAR.of(state)", True),
         ("brand.BRAND_NAME_VAR.of(state)", True),
+        ("BRAND_NAME_VAR.required(state)", True),
         ("KATRA_OTHER.of(BRAND_NAME_VAR)", False),
         ('env.get("KATRA_OTHER", BRAND_NAME_VAR)', False),
         ('env[BRAND_NAME_VAR] = "Acme"', False),
@@ -5582,8 +5583,8 @@ def test_only_the_page_words_spell_the_note_of_a_reading():
 )
 def test_the_key_lint_reads_each_spelling(expression: str, found: bool):
     """The lint finds the key as the constant, as an attribute of its module
-    and as its text, in a mapping, in ``getenv`` or in ``key.of(state)``. It
-    finds no other key and no write."""
+    and as its text, in a mapping, in ``getenv``, in ``key.of(state)`` or in
+    ``key.required(state)``. It finds no other key and no write."""
     reads = partial(_reads_the_key, constant="BRAND_NAME_VAR", text=BRAND_NAME_VAR)
     assert any(map(reads, ast.walk(ast.parse(expression)))) is found
 
@@ -5903,23 +5904,28 @@ def _is_structured_key(node: ast.expr) -> bool:
 
 
 def _reads_past_the_type(node: ast.AST) -> bool:
-    """Whether ``node`` reads a structured state key past its type: a subscript,
-    a ``get`` or a ``pop`` by the key, or an untyped key that ``key`` makes from
-    the text of a structured artifact."""
-    match node:
-        case ast.Subscript(slice=key, ctx=ast.Load()):
-            return _is_structured_key(key)
-        case ast.Call(func=ast.Attribute(attr="get" | "pop"), args=[key, *_]):
-            return _is_structured_key(key)
-        case ast.Call(func=ast.Attribute(attr="key"), args=[ast.Constant(text)]):
-            return text in graph_state.FRAMEWORK_STRUCTURED_ARTIFACTS
-    return False
+    """Whether ``node`` reads a structured state key past its type: an untyped
+    read by the key (:func:`_key_read`), or a call of ``key`` with a structured
+    artifact, which makes a key with no type."""
+    if _calls(node, "of") or _calls(node, "required"):
+        return False
+    if _calls(node, "key"):
+        return any(
+            _is_structured_key(artifact)
+            or isinstance(artifact, ast.Constant)
+            and artifact.value in graph_state.FRAMEWORK_STRUCTURED_ARTIFACTS
+            for artifact in node.args
+        )
+    key = _key_read(node)
+    return key is not None and _is_structured_key(key)
 
 
+@pytest.mark.per_file
 def test_each_read_of_a_structured_state_key_has_its_type():
-    """The service, the web app and the eval code read a structured state key
-    through ``StateKey.of`` or ``StateKey.required``, so ``mypy`` checks the
-    type of the value."""
+    """A read that names a structured state key goes through ``StateKey.of`` or
+    ``StateKey.required``, so ``mypy`` checks the type of the value. The lint
+    does not see a key written as text, a key held in a local name or a loop
+    variable, or a ``setdefault``."""
     assert _sites(_reads_past_the_type) == []
 
 
@@ -5932,6 +5938,8 @@ def test_each_read_of_a_structured_state_key_has_its_type():
         ("state[lane.drafts_key]", True),
         ("state.get(nodes.parked(PARKED_MARKS))", True),
         ('key = nodes.key("drafts")', True),
+        ("state[nodes.key(PARKED_DRAFTS)]", True),
+        ("state[nodes.key(graph_state.PARKED_DRAFTS)]", True),
         ("state[STATE_VALID_MODEL] = value", False),
         ("STATE_VALID_MODEL in state", False),
         ("STATE_VALID_MODEL.of(state)", False),
