@@ -53,8 +53,8 @@ typed fields or a typed key, and not `Any` or `dict[str, Any]`.
 read a value, and `SessionState.put` writes one.
 
 Data from outside the process has no type until code validates it. Validate it
-one time, at the place where it comes in. Do not add a second set of validation
-rules to give it a type.
+where it comes in, with the model that already holds its rules. Do not add a
+second set of validation rules to give it a type.
 
 ## Joining and dividing in an architecture review
 
@@ -66,6 +66,6 @@ that returns a typed result has a small interface.
   changes edit both. A short function, or one caller, is not sufficient.
 - **To divide a function**, name the two reasons to change and a change that
   each one made.
-- **Keep the guards that list exact locations.** They fail when code moves, and
-  that is their purpose: they find a second reader. See
+- **Keep the guards that list exact locations.** Their purpose is to find a
+  second reader. A list edit after a move is the accepted cost. See
   `docs/agents/one-rule-one-reader.md`.

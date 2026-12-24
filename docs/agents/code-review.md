@@ -183,6 +183,10 @@ overrides it:
 | Mixed Effects | local | a function that computes a result and also has effects, where the two change for different reasons (`docs/agents/module-shape.md`) |
 | Lost Type | local | a value that code made with a known type, and that the next step reads as `Any` or `dict[str, Any]` |
 
+**Mixed Effects and Lost Type have a narrower sweep.** Fix each one in the code
+that the diff adds or changes. Record an older instance for the architecture
+review, and leave that code as it is.
+
 **Each smell has one owner.** The review fix owns a local smell: fix it and
 sweep for it like any other finding. The architecture review
 (`improve-codebase-architecture`) owns a seam smell, because its fix decides
