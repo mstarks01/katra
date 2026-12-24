@@ -30,7 +30,7 @@ LINKS = Path("docs/research/framework-relationships-case-01-links.json")
 OWN_SUBJECT_TYPES = frozenset(get_args(assertions.SubjectType)) - assertions.GRAPH_BOUND
 
 
-def fact_layer() -> None:
+def assertion_layer() -> None:
     """The registry: value kinds, references, projections and subject types."""
     registry = assertions.REGISTRY
     projected = {
@@ -206,7 +206,7 @@ def dependence() -> None:
 
 
 def main() -> None:
-    fact_layer()
+    assertion_layer()
     corpus_facts()
     corpus_terms()
     packages()
