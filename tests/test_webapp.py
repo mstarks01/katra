@@ -55,6 +55,7 @@ from katra.owner_files import (
     NO_TEXT,
     NOT_PLAIN_TEXT,
     NOT_UTF_8,
+    FileFormat,
     OwnerFile,
     name_in_use,
     over_limit,
@@ -87,7 +88,7 @@ from webapp.accounts_page import MAX_ACCOUNTS_BODY_BYTES
 from webapp.cell import LoadedTiers, Settings, Startup, images_off
 from webapp.files_page import FilesLimits, file_refusals
 from webapp.identity_sources import MAX_SOURCE_BODY_BYTES
-from webapp.image_files import IMAGE_BODY_LIMIT
+from webapp.image_files import IMAGE_BODY_LIMIT, UPLOAD_ITEMS
 from webapp.login import MAX_LOGIN_BODY_BYTES, ROUTES
 from webapp.main import create_app
 from webapp.oidc_login import MAX_START_BODY_BYTES
@@ -286,9 +287,19 @@ def test_the_form_page_reads_its_word_tables_from_the_service(client):
     assert 'getElementById("facet_answers")' in page_javascript("answer_editor.js")
 
 
+#: The format and the ``accept`` list of each upload item of a page.
+_UPLOAD_ITEM = re.compile(r'data-format="([^"]+)" data-accept="([^"]+)"')
+
+
+def upload_items(page: str) -> dict[str, str]:
+    """The ``accept`` list of each upload item of ``page``, by format."""
+    return dict(_UPLOAD_ITEM.findall(page))
+
+
 def test_the_page_reads_the_format_table_the_server_renders(client):
-    """The form page gets the format table and its ``accept`` value from
-    :data:`FORMATS`, and no page file holds a copy of an extension (ADR 0120)."""
+    """The form page gets the format table and the ``accept`` list of each
+    upload item from :data:`FORMATS`, and no page file holds a copy of an
+    extension (ADR 0120)."""
     page = client.get("/").text
     rendered = re.search(r'id="source_formats"[^>]*>(.*?)</script>', page, re.DOTALL)
     extensions = [ext for row in FORMATS.values() for ext in row.extensions]
@@ -301,10 +312,23 @@ def test_the_page_reads_the_format_table_the_server_renders(client):
         }
         for name, row in FORMATS.items()
     }
-    assert f'accept="{",".join(extensions)}"' in page
-    for name in ("workspace.html", "static/first_run.js"):
+    for listed in (page, client.get("/files").text):
+        assert upload_items(listed) == {
+            name: ",".join(row.extensions) for name, row in FORMATS.items()
+        }
+    for name in (
+        "workspace.html",
+        "files.html",
+        "static/first_run.js",
+        "static/files.js",
+    ):
         held = (REPO_ROOT / "webapp" / name).read_text()
         assert not [ext for ext in extensions if ext in held], name
+
+
+def test_each_file_format_has_an_upload_item():
+    """The upload menu names each format of an Owner File."""
+    assert set(UPLOAD_ITEMS) == set(get_args(FileFormat))
 
 
 def test_no_form_control_can_influence_which_model_runs(client, tiers):

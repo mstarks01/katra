@@ -18,7 +18,14 @@ import pytest
 import katra
 from evals.harness.paths import REPO_ROOT
 from katra.frameworks import PACKAGES
-from tests.source_tree import PYTHON, TESTS, declared_subset, parse, source_files
+from tests.source_tree import (
+    PYTHON,
+    TESTS,
+    declared_subset,
+    imported_modules,
+    parse,
+    source_files,
+)
 
 pytestmark = pytest.mark.lint
 
@@ -39,13 +46,15 @@ NOT_A_JOB: dict[str, str] = {
 }
 
 
-def _importers(needle: str, left_out: dict[str, str]) -> set[str]:
-    """Each file of the set, less ``left_out``, whose text holds ``needle``,
-    relative to the root."""
+def _importers(module: str, left_out: dict[str, str]) -> set[str]:
+    """Each file of the set, less ``left_out``, that imports ``module`` in any
+    spelling, relative to the root (:func:`~tests.source_tree.imported_modules`)."""
+    package = module.partition(".")[0]
+    root = REPO_ROOT / "src" if package == "katra" else REPO_ROOT
     return {
         path.relative_to(REPO_ROOT).as_posix()
         for path in declared_subset(source_files(*PYTHON), left_out)
-        if needle in path.read_text(encoding="utf-8")
+        if module in imported_modules(path, package, root)
     }
 
 
@@ -113,13 +122,13 @@ def test_no_document_is_reachable_from_the_evidence_seam():
     resolves what a finding rests on. There is no code path by which a
     retrieved document could become a Ground.
     """
-    assert _importers("from katra.knowledge import", {}) == {"src/katra/preparation.py"}
+    assert _importers("katra.knowledge", {}) == {"src/katra/preparation.py"}
 
 
 def test_only_the_app_imports_the_analysis_form():
     """The form reads the workspace, and never the other way, so a change of
     the form touches no code that runs a job."""
-    assert _importers("from webapp.analysis_form import", {}) == {"webapp/main.py"}
+    assert _importers("webapp.analysis_form", {}) == {"webapp/main.py"}
 
 
 def test_nothing_outside_the_prompt_seam_reads_a_candidate():
@@ -137,7 +146,7 @@ def test_nothing_outside_the_prompt_seam_reads_a_candidate():
     can see one, so no code path exists that turns a fired rule into a threat.
     """
     package = "src/katra"
-    assert _importers("from katra.candidates import", NOT_A_JOB) == {
+    assert _importers("katra.candidates", NOT_A_JOB) == {
         f"{package}/coverage.py",
         f"{package}/early_questions.py",
         f"{package}/fan_in.py",
@@ -156,7 +165,12 @@ def test_nothing_turns_the_context_into_evidence():
     is built in the graph and read by nobody, so there is no path from a pack
     name or a rule ID to a ``Ground``.
     """
-    assert _importers("AnalysisContext", {}) == {
+    named = {
+        path.relative_to(REPO_ROOT).as_posix()
+        for path in source_files(*PYTHON)
+        if "AnalysisContext" in path.read_text(encoding="utf-8")
+    }
+    assert named == {
         "src/katra/graph.py",
         "src/katra/report.py",
     }

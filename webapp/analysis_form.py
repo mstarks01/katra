@@ -21,7 +21,7 @@ from katra.sources import MAX_SYSTEM_NAME_CHARS
 from katra.system_model import ELEMENT_TYPE_NOUNS
 from webapp.cell import Cell
 from webapp.files_page import file_refusals
-from webapp.image_files import form_image_fields, upload_accept
+from webapp.image_files import SELECT_FROM_FILES, form_image_fields, upload_items
 from webapp.login import shown
 from webapp.page import (
     SIDEBAR,
@@ -39,7 +39,8 @@ from webapp.page_words import FORM_WORDS, island_tables
 from webapp.uploads import PAGE_SOURCE_LABELS, SOURCE_FORMATS
 from webapp.workspace import Workspace
 
-SAMPLE = Path(__file__).resolve().parents[1] / "examples" / "orders.md"
+_REPO_ROOT = Path(__file__).resolve().parents[1]
+SAMPLE = _REPO_ROOT / "examples" / "orders.md"
 
 
 #: The form page calls ``/example``, ``/analyze``, ``/answer/{run}``,
@@ -127,7 +128,8 @@ def add_form_routes(app: FastAPI, cell: Cell, workspace: Workspace) -> None:
                             current.max_owner_files,
                         )
                     ),
-                    upload_accept=upload_accept(current),
+                    upload_items=upload_items(current),
+                    select_from_files=SELECT_FROM_FILES,
                     diagram_images=script_json(form_image_fields(current)),
                     page_labels=script_json(PAGE_SOURCE_LABELS),
                     element_type_nouns=script_json(dict(ELEMENT_TYPE_NOUNS)),

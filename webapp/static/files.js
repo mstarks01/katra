@@ -106,9 +106,10 @@
     draw();
   };
 
-  // A chosen file is read and checked in the browser, then named and kinded
-  // in the dialog. The server checks it again before it keeps it.
-  el("upload-file-button").addEventListener("click", () => el("file-input").click());
+  // The upload button opens a menu of each kind of file. A chosen file is read and
+  // checked in the browser, then named and kinded in the dialog. The server checks it again before it keeps it.
+  popupMenu(el("upload-file-button"), el("file-menu"));
+  textFile.offerKinds(el("file-menu"), el("file-input"));
   let picks = 0;
   el("file-input").addEventListener("change", async () => {
     // Only the latest file that the person picks fills the dialog.

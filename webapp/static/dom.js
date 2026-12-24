@@ -3,7 +3,7 @@
 //
 // A value goes in as a text node or as an attribute value, never as markup:
 // no helper here sets innerHTML.
-const { el, show, showTable, h, svg, button } = (() => {
+const { el, show, showTable, h, svg, button, popupMenu } = (() => {
   const SVG_NS = "http://www.w3.org/2000/svg";
   // The keys of `h` that set a property and not an attribute, and the name of
   // that property. `h` sets each one after the children, so the `value` of a
@@ -58,5 +58,34 @@ const { el, show, showTable, h, svg, button } = (() => {
     // A button with the text `text` that runs `onClick`, of the class
     // `className` where one is given.
     button: (text, onClick, className) => h("button", { type: "button", class: className, on: { click: onClick } }, text),
+    // Makes `menu` the menu of the button `opener`. A click on `opener` opens
+    // or closes it, and an open menu puts the focus on its first item. The
+    // arrow keys move the focus between its items. Escape closes it and gives
+    // the focus back to `opener`. A click on an item, or outside the button
+    // and the menu, closes it.
+    popupMenu: (opener, menu) => {
+      const items = [...menu.querySelectorAll("[role=menuitem]")];
+      const open = (shown) => {
+        menu.hidden = !shown;
+        opener.setAttribute("aria-expanded", String(shown));
+        if (shown) items[0].focus();
+      };
+      opener.addEventListener("click", () => open(menu.hidden));
+      menu.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") {
+          open(false);
+          opener.focus();
+        } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+          event.preventDefault();
+          const step = event.key === "ArrowDown" ? 1 : -1;
+          const at = items.indexOf(document.activeElement);
+          items[(at + step + items.length) % items.length].focus();
+        }
+      });
+      items.forEach((item) => item.addEventListener("click", () => open(false)));
+      document.addEventListener("click", (event) => {
+        if (!menu.hidden && !opener.contains(event.target) && !menu.contains(event.target)) open(false);
+      });
+    },
   };
 })();

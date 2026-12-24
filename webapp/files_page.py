@@ -14,6 +14,7 @@ from pydantic import BaseModel, ConfigDict
 from katra.authorization import granted_owner
 from katra.characters import without_emoji
 from katra.errors import refusal_text
+from katra.images import DECODER_FORMAT_WORDS
 from katra.jobs import WorkStore
 from katra.owner_files import (
     FORMAT_LABELS,
@@ -32,7 +33,7 @@ from katra.sources import (
     SourceKind,
 )
 from webapp.cell import Cell
-from webapp.image_files import image_upload_fields, upload_accept
+from webapp.image_files import image_upload_fields, upload_items
 from webapp.login import NOT_FOUND, shown
 from webapp.page import (
     SIDEBAR,
@@ -41,6 +42,7 @@ from webapp.page import (
     Grants,
     brand_of,
     client_scripts,
+    escape,
     fields_refusal,
     json_message,
     model_body,
@@ -165,7 +167,8 @@ def add_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
                     file_refusals=script_json(
                         file_refusals(limits["max_bytes"], limits["max_owner_files"])
                     ),
-                    upload_accept=upload_accept(current),
+                    upload_items=upload_items(current),
+                    image_formats=escape(DECODER_FORMAT_WORDS),
                     files_limits=script_json(limits),
                     image_upload=script_json(images),
                 ),

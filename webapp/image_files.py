@@ -22,7 +22,7 @@ from __future__ import annotations
 import base64
 import binascii
 import math
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from pathlib import Path
 from typing import TypedDict
 
@@ -34,12 +34,18 @@ from pydantic import BaseModel, ConfigDict
 from katra.authorization import caller_of, granted_owner
 from katra.errors import refusal_text
 from katra.image_reading import Decoder, ImageReaderMissing
-from katra.images import IMAGE_EXTENSIONS, MAX_IMAGE_BYTES, TOO_LARGE_FILE
+from katra.images import (
+    DECODER_FORMAT_WORDS,
+    IMAGE_EXTENSIONS,
+    MAX_IMAGE_BYTES,
+    TOO_LARGE_FILE,
+)
 from katra.jobs import WorkStore
 from katra.model_size import DATA_DESCRIPTION_MAX_CHARS, MAX_ELEMENTS, NAME_MAX_CHARS
 from katra.owner_files import (
     FORMAT_LABELS,
     IMAGE_FORMAT,
+    FileFormat,
     OwnerFile,
     image_name_refusal,
     name_in_use,
@@ -64,6 +70,7 @@ from katra.readings import (
     TypedDfd,
     is_reading_id,
 )
+from katra.sources import FORMATS
 from katra.system_model import ELEMENT_TYPE_NOUNS
 from webapp.cell import Cell, Current, ImagesOff
 from webapp.login import NOT_FOUND, shown
@@ -82,7 +89,7 @@ from webapp.page import (
     response,
     script_json,
 )
-from webapp.uploads import PAGE_SOURCE_LABELS, UPLOAD_ACCEPT
+from webapp.uploads import PAGE_SOURCE_LABELS
 
 _RESERVED_NAMES = frozenset(PAGE_SOURCE_LABELS.values())
 
@@ -595,13 +602,99 @@ def add_image_file_routes(
         return Response(status_code=204)
 
 
-def upload_accept(current: Current) -> str:
-    """The ``accept`` list of the upload input of the Files page and of the
-    analysis form: the text formats, and each image extension where the
-    service reads images."""
-    if isinstance(current.images, ImagesOff):
-        return UPLOAD_ACCEPT
-    return UPLOAD_ACCEPT + escape("," + ",".join(IMAGE_EXTENSIONS))
+def _icon(shapes: str) -> str:
+    """An icon of an upload menu: the stroke of ``shapes``, 20 px square, in
+    the accent colour that the menu style gives it. Static markup, so it
+    takes no escape."""
+    return (
+        '<svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20"'
+        ' fill="none" stroke="currentColor" stroke-width="1.8"'
+        f' stroke-linecap="round" stroke-linejoin="round">{shapes}</svg>'
+    )
+
+
+#: The name and the icon of the upload item of each format, in the upload
+#: menu of the Files page and of the analysis form. The item of a format of
+#: :data:`~katra.sources.FORMATS` gives its extensions as its hint, and the
+#: image item gives :data:`~katra.images.DECODER_FORMAT_WORDS`.
+UPLOAD_ITEMS: dict[FileFormat, tuple[str, str]] = {
+    "text/plain": (
+        "Transcript",
+        _icon(
+            '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/>'
+            '<path d="M14 3v6h6M8 13h8M8 17h5"/>'
+        ),
+    ),
+    "text/vnd.mermaid": (
+        "Mermaid diagram",
+        _icon(
+            '<rect x="3" y="3" width="6" height="6" rx="1"/>'
+            '<rect x="15" y="15" width="6" height="6" rx="1"/>'
+            '<path d="M9 6h4a2 2 0 0 1 2 2v7"/>'
+        ),
+    ),
+    IMAGE_FORMAT: (
+        "Diagram image",
+        _icon(
+            '<rect x="3" y="4" width="18" height="16" rx="2"/>'
+            '<circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/>'
+        ),
+    ),
+}
+
+
+def _or_words(words: Sequence[str]) -> str:
+    """``words`` as one phrase: "a", "a or b", or "a, b or c"."""
+    *first, last = words
+    return f"{', '.join(first)} or {last}" if first else last
+
+
+def _menu_item(attributes: str, icon: str, name: str, hint: str) -> str:
+    """An item of an upload menu with the markup ``attributes``: ``icon``,
+    ``name``, and ``hint`` below the name."""
+    return (
+        f'<button type="button" role="menuitem" {attributes}>{icon}'
+        f"<span><span>{escape(name)}</span>"
+        f'<span class="menu-hint">{escape(hint)}</span></span></button>'
+    )
+
+
+def _upload_item(file_format: FileFormat, accept: Sequence[str], hint: str) -> str:
+    """The menu item that opens the file chooser for the files of
+    ``file_format``. The page script gives the file input the extensions
+    ``accept``."""
+    name, icon = UPLOAD_ITEMS[file_format]
+    attributes = (
+        f'data-format="{escape(file_format)}" data-accept="{escape(",".join(accept))}"'
+    )
+    return _menu_item(attributes, icon, name, hint)
+
+
+#: The item of the upload menu of the analysis form that opens the files of
+#: Files.
+SELECT_FROM_FILES = _menu_item(
+    'id="upload-files"',
+    _icon(
+        '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2'
+        ' 2 0 0 1-2-2z"/>'
+    ),
+    "Select from Files",
+    "Your saved files",
+)
+
+
+def upload_items(current: Current) -> str:
+    """The upload items of the upload menu of the Files page and of the
+    analysis form: one for each format of :data:`~katra.sources.FORMATS`, and
+    the image item where the service reads images. The page finds the
+    format of each chosen file from its extension, not from the item."""
+    items = [
+        _upload_item(name, row.extensions, _or_words(row.extensions))
+        for name, row in FORMATS.items()
+    ]
+    if not isinstance(current.images, ImagesOff):
+        items.append(_upload_item(IMAGE_FORMAT, IMAGE_EXTENSIONS, DECODER_FORMAT_WORDS))
+    return "".join(items)
 
 
 class ImageUpload(TypedDict):
