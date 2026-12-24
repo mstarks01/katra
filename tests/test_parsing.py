@@ -123,4 +123,5 @@ def test_a_table_entry_reads_the_table_or_raises_like_a_subscript():
     ],
 )
 def test_natural_order_reads_each_number_as_a_number(ordered):
-    assert sorted(ordered[::-1], key=natural_order) == ordered
+    reverse = ordered[::-1]
+    assert sorted(reverse, key=natural_order) == ordered
