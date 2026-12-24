@@ -1,6 +1,6 @@
-"""What each page that takes a source file reads: the format table, the
-``accept`` attribute of a file field, the keys of a refusal that a page shows
-for a file, and the labels of the Sources that the form page makes."""
+"""What each page that takes a source file reads: the format table, the keys
+of a refusal that a page shows for a file, and the labels of the Sources that
+the form page makes."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from dataclasses import asdict
 from typing import Literal
 
 from katra.sources import ANSWERS_LABEL, FORMATS, SourceKind
-from webapp.page import escape, script_json
+from webapp.page import script_json
 
 #: The label of each Source that a job of this app gets beside its Owner
 #: Files, by kind: the three that the form page makes, which it reads from
@@ -29,9 +29,6 @@ PAGE_SOURCE_LABELS: dict[SourceKind, str] = {
 FileRefusal = Literal["too_large", "not_utf_8", "not_plain_text", "no_text", "at_limit"]
 
 
-#: The format table as each page that uploads reads it, and the ``accept``
-#: attribute of its file field: both from :data:`FORMATS` (ADR 0120).
+#: The format table as each page that uploads reads it, from :data:`FORMATS`
+#: (ADR 0120).
 SOURCE_FORMATS = script_json({name: asdict(row) for name, row in FORMATS.items()})
-UPLOAD_ACCEPT = escape(
-    ",".join(extension for row in FORMATS.values() for extension in row.extensions)
-)

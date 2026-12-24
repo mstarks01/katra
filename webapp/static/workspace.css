@@ -596,6 +596,8 @@ main {
   border-radius:999px;
   font-size:13px
 }
+/* An upload menu: an icon, a name and a hint below the name for each item.
+   The width holds the longest hint on one line. */
 .upload-menu {
   position:absolute;
   top:100%;
@@ -603,24 +605,45 @@ main {
   z-index:5;
   display:flex;
   flex-direction:column;
-  min-width:14rem;
-  padding:6px 0;
+  min-width:19rem;
+  padding:6px;
   border:1px solid var(--line);
   border-radius:8px;
   background:var(--canvas);
   box-shadow:0 4px 16px rgb(0 0 0 / 15%)
 }
 .upload-menu[hidden] { display:none; }
+.upload-menu.end {
+  left:auto;
+  right:0;
+  margin-top:4px
+}
 .upload-menu button {
+  gap:12px;
   border:0;
-  border-radius:0;
+  border-radius:6px;
   background:transparent;
-  padding:8px 16px;
+  padding:8px 10px;
   justify-content:flex-start;
   text-align:left;
   color:var(--text)
 }
 .upload-menu button:hover,.upload-menu button:focus-visible { background:var(--soft); }
+.upload-menu svg {
+  flex:none;
+  color:var(--accent)
+}
+.menu-hint {
+  display:block;
+  color:var(--muted);
+  font-size:13px;
+  font-weight:400
+}
+.menu-line {
+  height:1px;
+  margin:6px 4px;
+  background:var(--line)
+}
 .upload-icon {
   width:42px;
   padding:8px;

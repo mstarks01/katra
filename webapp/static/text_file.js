@@ -40,5 +40,16 @@ const textFile = (() => {
   };
   const kindLabel = (kind) => kind.charAt(0).toUpperCase() + kind.slice(1);
   const size = (bytes) => (bytes < 1024 ? `${bytes} bytes` : `${(bytes / 1024).toFixed(1)} KB`);
-  return { CONTROL, rows, refusals, read, kindLabel, size, formatLabel: (format) => formats[format].label };
+  // Each upload item of `menu` opens the file chooser of `input` with only
+  // the extensions of its kind. The page finds the format of each chosen
+  // file from its extension, not from the item.
+  const offerKinds = (menu, input) => {
+    for (const item of menu.querySelectorAll("[data-accept]")) {
+      item.addEventListener("click", () => {
+        input.accept = item.dataset.accept;
+        input.click();
+      });
+    }
+  };
+  return { CONTROL, rows, refusals, read, offerKinds, kindLabel, size, formatLabel: (format) => formats[format].label };
 })();

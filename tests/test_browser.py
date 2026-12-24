@@ -37,12 +37,12 @@ from katra.assertions import ABSENT, Assertion, AssertionCatalog, Subject
 from katra.basis import unbased_attributes
 from katra.brand import DEFAULT_BRAND, DEFAULT_NAME
 from katra.frameworks import PACKAGES
-from katra.images import Size, png_size
+from katra.images import IMAGE_EXTENSIONS, Size, png_size
 from katra.jobs import Checkpoint, PipelineAwaiting, PipelineCompleted
-from katra.owner_files import NOT_UTF_8
+from katra.owner_files import IMAGE_FORMAT, NOT_UTF_8
 from katra.report_marks import ADDED_BY_ANALYST, UNBASED_ATTRIBUTE
 from katra.retry import CallPlace, FailureKind
-from katra.sources import DEFAULT_DESCRIPTION_LABEL
+from katra.sources import DEFAULT_DESCRIPTION_LABEL, FORMATS
 from katra.system_model import (
     Assumption,
     SystemModel,
@@ -3822,11 +3822,23 @@ def test_a_saved_vendor_that_names_an_object_key_still_draws_the_table(
     assert "Not in the model list" in note
 
 
+def upload_item(menu: str, name: str) -> str:
+    """The selector of the item of the menu ``menu`` that uploads ``name``:
+    the item of the format that holds its extension, else the item of plain
+    text. The browser does not hold a file of a test to the ``accept`` list,
+    so a refusal test can send any file through an item."""
+    formats = {
+        extension: name for name, row in FORMATS.items() for extension in row.extensions
+    } | dict.fromkeys(IMAGE_EXTENSIONS, IMAGE_FORMAT)
+    chosen = formats.get(Path(name).suffix.lower(), "text/plain")
+    return f'#{menu} [data-format="{chosen}"]'
+
+
 def upload_from_computer(page, name: str, data: bytes) -> None:
-    """Choose a file through the form's "Upload from computer"."""
+    """Choose a file through the item of its kind in the form's upload menu."""
     page.click("#upload")
     with page.expect_file_chooser() as chosen:
-        page.click("#upload-computer")
+        page.click(upload_item("upload-menu", name))
     chosen.value.set_files({"name": name, "mimeType": "text/plain", "buffer": data})
 
 
@@ -6941,8 +6953,9 @@ def test_a_redraw_of_the_editor_is_fast_and_keeps_memory_flat(browser):
 
 def upload_to_files(page, name: str, text: str) -> None:
     """Choose a file on the Files page; the upload dialog opens on a pass."""
+    page.click("#upload-file-button")
     with page.expect_file_chooser() as chosen:
-        page.click("#upload-file-button")
+        page.click(upload_item("file-menu", name))
     chosen.value.set_files(
         {"name": name, "mimeType": "text/plain", "buffer": text.encode()}
     )
@@ -7018,6 +7031,26 @@ def test_a_save_that_answers_after_a_new_pick_leaves_its_dialog(page):
     page.wait_for_selector("#files-notice:has-text('first.txt')")
     assert page.is_visible("#upload-dialog")
     assert page.input_value("#upload-name") == "second.txt"
+
+
+def test_the_upload_button_of_files_offers_each_kind_of_file(page):
+    """The upload button of the Files page opens a menu of each kind of
+    file, and each kind opens the file chooser with only its own extensions,
+    for one file. A service that reads no image offers no image item, and the
+    menu has no item of Files itself. Escape closes the menu and gives the
+    focus back to the button."""
+    page.goto("/files")
+    assert page.get_attribute("#upload-file-button", "aria-expanded") == "false"
+    page.click("#upload-file-button")
+    assert page.get_attribute("#upload-file-button", "aria-expanded") == "true"
+    assert page.inner_text("#file-menu") == TEXT_ITEMS
+    page.keyboard.press("Escape")
+    assert page.is_hidden("#file-menu")
+    assert page.evaluate("document.activeElement.id") == "upload-file-button"
+    assert accepts_of(page, "#upload-file-button", "file-menu", "file-input") == {
+        "text/plain": (".txt,.vtt,.srt", False),
+        "text/vnd.mermaid": (".mmd,.mermaid", False),
+    }
 
 
 def test_the_files_page_keeps_lists_and_deletes_a_file_as_text(page):
@@ -7132,14 +7165,65 @@ def choose_from_files(page):
     page.wait_for_selector("#chosen-files li")
 
 
-def test_the_plus_button_offers_an_upload_and_a_choice_from_files(page):
+#: The text of each upload item of a page that reads no image: the name,
+#: and the hint below it.
+TEXT_ITEMS = "Transcript\n.txt, .vtt or .srt\nMermaid diagram\n.mmd or .mermaid"
+#: The text of the image item.
+IMAGE_ITEM = "Diagram image\nPNG, JPEG, WebP, GIF, BMP or TIFF"
+#: The text of the item that opens the files of Files.
+FILES_ITEM = "Select from Files\nYour saved files"
+
+
+def chooser_of(page, opener: str, item: str):
+    """Open the menu of ``opener``, choose ``item``, and give the file
+    chooser that it opens."""
+    page.click(opener)
+    with page.expect_file_chooser() as chosen:
+        page.click(item)
+    return chosen.value
+
+
+def accepts_of(
+    page, opener: str, menu: str, input_id: str
+) -> dict[str, tuple[str, bool]]:
+    """The ``accept`` list of the file input ``input_id``, and whether it
+    takes more than one file, after each item of the menu ``menu`` opens it."""
+    found = {}
+    for item in page.locator(f"#{menu} [data-format]").all():
+        name = item.get_attribute("data-format")
+        chooser = chooser_of(page, opener, f'#{menu} [data-format="{name}"]')
+        found[name] = (
+            page.get_attribute(f"#{input_id}", "accept"),
+            chooser.is_multiple(),
+        )
+    return found
+
+
+def test_the_plus_button_offers_each_kind_of_file_and_a_choice_from_files(page):
+    """The menu names each kind of file with its extensions, and Select from
+    Files below a line. Each kind opens the file chooser with only its own
+    extensions, for one or more files. A service that reads no image offers
+    no image item. The arrow keys move between the items, and Escape closes
+    the menu and gives the focus back to the + button."""
     page.goto("/")
     assert page.get_attribute("#upload", "aria-expanded") == "false"
     page.click("#upload")
     assert page.get_attribute("#upload", "aria-expanded") == "true"
-    assert page.inner_text("#upload-menu") == "Upload from computer\nSelect from Files"
+    assert page.inner_text("#upload-menu") == f"{TEXT_ITEMS}\n{FILES_ITEM}"
+    assert page.locator("#upload-menu [role=separator]").count() == 1
+    assert page.evaluate("document.activeElement.dataset.format") == "text/plain"
+    page.keyboard.press("ArrowDown")
+    assert page.evaluate("document.activeElement.dataset.format") == "text/vnd.mermaid"
+    page.keyboard.press("ArrowUp")
+    page.keyboard.press("ArrowUp")
+    assert page.evaluate("document.activeElement.id") == "upload-files"
     page.keyboard.press("Escape")
     assert page.is_hidden("#upload-menu")
+    assert page.evaluate("document.activeElement.id") == "upload"
+    assert accepts_of(page, "#upload", "upload-menu", "upload-file") == {
+        "text/plain": (".txt,.vtt,.srt", True),
+        "text/vnd.mermaid": (".mmd,.mermaid", True),
+    }
     upload_from_computer(page, "call.vtt", b"Ana: hi")
     page.wait_for_selector("#transcript-note:not([hidden])")
     assert page.inner_text("#transcript-name") == "call.vtt"
@@ -13815,12 +13899,13 @@ def image_form(browser, tiers):
 
 
 def _add_images(page, *names: str) -> None:
-    """Choose the images ``names`` at once through "Upload from computer"."""
+    """Choose the images ``names`` at once through the image item of the
+    form's upload menu."""
     import base64
 
     page.click("#upload")
     with page.expect_file_chooser() as chosen:
-        page.click("#upload-computer")
+        page.click(upload_item("upload-menu", "a.png"))
     chosen.value.set_files(
         [
             {
@@ -13999,7 +14084,7 @@ def test_forward_runs_the_checks_of_prepare_analysis(image_form):
     page.wait_for_selector("#description-panel:not([hidden])")
     page.click("#upload")
     with page.expect_file_chooser() as chosen:
-        page.click("#upload-computer")
+        page.click(upload_item("upload-menu", "a.png"))
     chosen.value.set_files(
         [
             {
@@ -14829,6 +14914,31 @@ def test_a_save_answer_keeps_the_label_editor_that_the_person_opened(
     assert (editors, text, focused) == (1, "API", True)
 
 
+def test_both_menus_offer_the_image_item_where_the_service_reads_images(image_form):
+    """Where the service reads images, the menu of the analysis form and the
+    menu of the Files page each offer the image item below the text items,
+    and it opens the file chooser with only the image extensions."""
+    page, errors = image_form
+    images = ",".join(IMAGE_EXTENSIONS)
+    page.click("#upload")
+    assert (
+        page.inner_text("#upload-menu") == f"{TEXT_ITEMS}\n{IMAGE_ITEM}\n{FILES_ITEM}"
+    )
+    page.keyboard.press("Escape")
+    assert accepts_of(page, "#upload", "upload-menu", "upload-file")[IMAGE_FORMAT] == (
+        images,
+        True,
+    )
+    page.goto("/files")
+    page.click("#upload-file-button")
+    assert page.inner_text("#file-menu") == f"{TEXT_ITEMS}\n{IMAGE_ITEM}"
+    page.keyboard.press("Escape")
+    assert accepts_of(page, "#upload-file-button", "file-menu", "file-input")[
+        IMAGE_FORMAT
+    ] == (images, False)
+    assert errors == []
+
+
 def test_cancel_during_the_read_of_a_files_image_keeps_the_page(image_form):
     """Cancel during the read of an image closes the dialog, and the page
     stays on Files. The service still keeps the file, and the page says so
@@ -14839,8 +14949,9 @@ def test_cancel_during_the_read_of_a_files_image_keeps_the_page(image_form):
     page.goto("/files")
     held: list = []
     page.route("**/workspace/files/images", lambda route: held.append(route))
+    page.click("#upload-file-button")
     with page.expect_file_chooser() as chosen:
-        page.click("#upload-file-button")
+        page.click(upload_item("file-menu", "net.png"))
     chosen.value.set_files(
         {
             "name": "net.png",
@@ -14887,7 +14998,7 @@ def test_a_refused_image_shows_on_its_row_and_the_wait_line_counts_each_state(
     page, errors = image_form
     page.click("#upload")
     with page.expect_file_chooser() as chosen:
-        page.click("#upload-computer")
+        page.click(upload_item("upload-menu", "a.png"))
     chosen.value.set_files(
         [
             {
@@ -14948,8 +15059,9 @@ def _read_ended_after_an_escape(image_form, answer) -> tuple[str, bool, bool]:
     page.goto("/files")
     held: list = []
     page.route("**/workspace/files/images", lambda route: held.append(route))
+    page.click("#upload-file-button")
     with page.expect_file_chooser() as chosen:
-        page.click("#upload-file-button")
+        page.click(upload_item("file-menu", "net.png"))
     chosen.value.set_files(
         {
             "name": "net.png",
@@ -15054,8 +15166,9 @@ def test_a_lost_answer_with_the_dialog_open_reads_the_list_again(image_form):
         route.abort()
 
     page.route("**/workspace/files/images", lost)
+    page.click("#upload-file-button")
     with page.expect_file_chooser() as chosen:
-        page.click("#upload-file-button")
+        page.click(upload_item("file-menu", "net.png"))
     chosen.value.set_files(
         {
             "name": "net.png",
@@ -15109,8 +15222,9 @@ def test_an_answer_not_from_the_service_says_the_page_does_not_know(
     page.wait_for_selector("#files-empty", state="visible")
     held: list = []
     page.route("**/workspace/files/images", lambda route: held.append(route))
+    page.click("#upload-file-button")
     with page.expect_file_chooser() as chosen:
-        page.click("#upload-file-button")
+        page.click(upload_item("file-menu", "net.png"))
     chosen.value.set_files(
         {
             "name": "net.png",
@@ -15162,8 +15276,9 @@ def test_an_answer_with_no_id_closes_the_dialog_and_gives_save_back(image_form):
             body=json.dumps({"name": "net.png"}),
         ),
     )
+    page.click("#upload-file-button")
     with page.expect_file_chooser() as chosen:
-        page.click("#upload-file-button")
+        page.click(upload_item("file-menu", "net.png"))
     chosen.value.set_files(
         {
             "name": "net.png",
@@ -15331,7 +15446,7 @@ def test_one_choice_keeps_one_file_of_each_kind_and_names_it(page):
     says which one it keeps."""
     page.click("#upload")
     with page.expect_file_chooser() as chosen:
-        page.click("#upload-computer")
+        page.click(upload_item("upload-menu", "first.txt"))
     chosen.value.set_files(
         [
             {"name": "first.txt", "mimeType": "text/plain", "buffer": b"Ana: hi"},

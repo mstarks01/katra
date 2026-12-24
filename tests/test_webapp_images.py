@@ -26,6 +26,7 @@ from fastapi.testclient import TestClient
 from katra import api
 from katra.image_reading import ImageModel
 from katra.images import (
+    IMAGE_EXTENSIONS,
     MAX_IMAGE_BYTES,
     DecodedImage,
     DecodeOutcome,
@@ -36,6 +37,7 @@ from katra.images import (
 )
 from katra.job_answers import OWNER_FILE_GONE
 from katra.json_shape import MAX_JSON_PARTS, TOO_MANY_PARTS
+from katra.owner_files import IMAGE_FORMAT
 from katra.reading_lifecycle import UPLOAD_BUSY
 from katra.readings import DfdEnd, ReadingRefusalCause
 from tests import test_webapp
@@ -224,10 +226,18 @@ def test_each_refusal_of_a_reading_has_a_status():
 
 class TestTheUpload:
     def test_the_page_offers_images_only_where_the_row_reads_them(self, tiers):
-        for reads, accepted in ((True, True), (False, False)):
-            page = Images(tiers, reads_images=reads).client.get("/files")
+        """The Files page and the analysis form each offer the image item,
+        with each image extension as its ``accept`` list, only where the
+        service reads images."""
+        for reads in (True, False):
+            client = Images(tiers, reads_images=reads).client
+            page = client.get("/files")
             assert page.status_code == 200
-            assert (".png" in page.text.split('accept="')[1].split('"')[0]) is accepted
+            for listed in (page.text, client.get("/").text):
+                accepts = test_webapp.upload_items(listed)
+                assert accepts.get(IMAGE_FORMAT) == (
+                    ",".join(IMAGE_EXTENSIONS) if reads else None
+                )
             assert f'"reads_images": {str(reads).lower()}' in page.text
             assert (MODEL_OFF.reason in page.text) is not reads
 
