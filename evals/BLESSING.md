@@ -465,10 +465,11 @@ request. Close the browser, run the command again tomorrow, and the
 case comes back where you left it. A tab that holds an older version of a case
 saves nothing over a newer one: it keeps your text on the page and says so. A
 successful submit deletes every draft it carried, except one that you changed
-while it ran, and a case you dropped keeps its own. *Discard this draft* on the
-case throws one away and puts that case back on the list to do. A draft the
-app cannot read refuses its own case and names the file in the rail; the file
-is yours, so repair it or delete it, and every other case still walks.
+while it ran, and a case you dropped keeps its own. *Reset review answers* on
+the case clears your marks, your missing list and your notes, and keeps your own
+list. A draft the app cannot read refuses its own case and names the file in the
+rail; the file is yours, so repair it or delete it, and every other case still
+walks.
 
 The rest of this section is what it writes.
 

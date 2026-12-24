@@ -114,19 +114,27 @@ class Progress(Change):
 
 #: The refusal of a write that is older than the draft. The page shows it.
 STALE_DETAIL = (
-    "This case changed after this page opened it, in another tab or window."
-    " Copy your text from this page, then open the case again."
+    "This case changed after this page opened it. Another tab or window can be"
+    " the cause, or a save whose answer did not arrive. Copy your text from this page, then open the case again."
 )
 
 
 class StaleDraft(Exception):
-    """A page sent a change from a revision that the draft no longer has."""
+    """A page sent a change from a revision that ``held`` no longer has."""
+
+    def __init__(self, held: sittings.Draft) -> None:
+        super().__init__()
+        self.held = held
 
 
 async def _stale_draft(request: Request, exc: StaleDraft) -> JSONResponse:
     """The ``409`` of a :class:`StaleDraft`. ``stale`` tells the page to stop
-    its saves, which no other refusal does."""
-    return JSONResponse({"detail": STALE_DETAIL, "stale": True}, status_code=409)
+    its saves, which no other refusal does. ``held`` lets the page know a write
+    of its own whose answer did not arrive."""
+    held = exc.held.model_dump(include={"revision", "marks", "missing", "notes"})
+    return JSONResponse(
+        {"detail": STALE_DETAIL, "stale": True, "held": held}, status_code=409
+    )
 
 
 @dataclass
@@ -299,10 +307,10 @@ def create_app(session: Session, page: str, script: str) -> FastAPI:
         refuse_cross_origin(request)
         require_token(request, session)
         prepared = open_case(session, case)
+        covered = review_submissions.current_reviews(session.root)
         with session.draft_lock:
             held = held_draft(session, case)
             work = held or sittings.Draft(case=prepared.case_id)
-            covered = review_submissions.current_reviews(session.root)
             moved = _moved(session, prepared, held)
             # The page draws a mark by its finding's current key, so a draft key
             # under an older rule is sent as the key the merge reads it as.
@@ -380,9 +388,7 @@ def create_app(session: Session, page: str, script: str) -> FastAPI:
             held.missing = list(body.missing)
             held.notes = body.notes
             save_draft(session, held, sittings.save_change)
-            return JSONResponse(
-                {"case": body.case, "state": held.state, "revision": held.revision}
-            )
+        return JSONResponse(_changed(held))
 
     @app.get("/api/part-two")
     def part_two(request: Request, case: CaseId) -> JSONResponse:
@@ -490,7 +496,7 @@ def create_app(session: Session, page: str, script: str) -> FastAPI:
             ) as exc:
                 raise HTTPException(status_code=409, detail=str(exc)) from exc
             session.dropped.add(prepared.case_id)
-        return JSONResponse({"case": prepared.case_id, "state": held.state})
+        return JSONResponse(_changed(held))
 
     @app.post("/api/put-back")
     def put_back(request: Request, body: Which) -> JSONResponse:
@@ -504,7 +510,7 @@ def create_app(session: Session, page: str, script: str) -> FastAPI:
                     status_code=409, detail="that case is not held back from this press"
                 )
             _record(session, prepared, held, held.marks, held.missing, held.notes)
-        return JSONResponse({"case": prepared.case_id, "state": held.state})
+        return JSONResponse(_changed(held))
 
     return app
 
@@ -630,10 +636,15 @@ def _served(
     save_draft(session, draft)
 
 
+def _changed(held: sittings.Draft) -> dict[str, object]:
+    """The answer to a write that changed ``held``."""
+    return {"case": held.case, "state": held.state, "revision": held.revision}
+
+
 def check_revision(held: sittings.Draft, change: Change) -> None:
     """Refuse a change made from a revision that ``held`` no longer has."""
     if change.revision != held.revision:
-        raise StaleDraft
+        raise StaleDraft(held)
 
 
 def save_draft(

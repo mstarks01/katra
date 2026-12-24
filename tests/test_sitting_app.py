@@ -2330,6 +2330,7 @@ class TestDroppingACase:
         assert app.post("/api/drop", json={"case": CASE}).json() == {
             "case": CASE,
             "state": "open",
+            "revision": 2,
         }
         rows = {row["case"]: row for row in app.get("/api/rail").json()["cases"]}
         assert rows[CASE]["state"] == "draft"
@@ -2362,6 +2363,7 @@ class TestDroppingACase:
         assert app.post("/api/put-back", json={"case": CASE}).json() == {
             "case": CASE,
             "state": "finished",
+            "revision": 3,
         }
         assert self.snapshot(tree) == before, "the same record, from the draft"
         stage = app.get("/api/stage").json()

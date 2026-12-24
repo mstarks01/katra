@@ -231,6 +231,9 @@ def _clean_local_record(
                 if held is not None and held.state == "finished":
                     sittings.withdraw(session.store, prepared, held)
                 sittings.discard_draft(session.drafts, session.submitted_by, case_id)
+        except ValidationError as exc:
+            # Its own text quotes the draft, and this line reaches a response.
+            warnings.append(f"{case_id}: {sittings.first_problem(exc)}")
         except (sittings.SittingError, sittings.DraftError, OSError, ValueError) as exc:
             warnings.append(f"{case_id}: {exc}")
     session.refresh()
@@ -488,16 +491,7 @@ def create_app(session: Session) -> FastAPI:
                     status_code=409, detail="that case has no review to reset"
                 )
             base.check_revision(held, body)
-            if held.state == "finished":
-                try:
-                    held = sittings.withdraw(session.store, prepared, held)
-                except (
-                    sittings.SittingError,
-                    sittings.DraftError,
-                    OSError,
-                    ValueError,
-                ) as exc:
-                    raise HTTPException(status_code=409, detail=str(exc)) from exc
+            held.state = "open"
             held.marks = {}
             held.missing = []
             held.notes = ""

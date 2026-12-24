@@ -35,48 +35,68 @@ function post(path, body) {
 // other answer gives a sentence in `problem`: the `detail` of a refusal of the
 // app, `fallback` for a refusal that is not the app's JSON, and the
 // interrupted sentence for a request that did not arrive or an ok answer that
-// is not JSON. `again` says what the reader does next. `stale` is true where
-// the service refused a write that is older than the draft.
+// is not JSON. `again` says what the reader does next. `byApp` says that the
+// app itself refused. `stale` is true where it refused a write that is older
+// than the draft, and `held` then gives the draft.
 async function answerOf(request, fallback, again = TRY_AGAIN) {
-  const lost = {problem: "The connection was interrupted. " + again};
+  const interrupted = {problem: "The connection was interrupted. " + again};
   let res;
   try {
     res = await request;
   } catch {
-    return lost;
+    return interrupted;
   }
   const body = await jsonOf(res);
-  if (res.ok) return body === null ? lost : {body};
+  if (res.ok) return body === null ? interrupted : {body};
+  const byApp = typeof body?.detail === "string";
   return {
-    refused: true,
-    stale: body?.stale === true,
-    problem: typeof body?.detail === "string" ? body.detail : fallback,
+    refused: true, byApp, stale: body?.stale === true, held: body?.held,
+    problem: byApp ? body.detail : fallback,
   };
-}
-
-// The last write of each case, and the revision of its draft that this page
-// holds. The writes of one case go one at a time: each waits for the answer of
-// the one before it, and sends the revision that this answer gave.
-const writes = new Map();
-const revisions = new Map();
-
-// Send one write of a case. `body` gives the fields when the write goes, so a
-// write that waited sends what the page holds then.
-function write(id, path, body, ...words) {
-  const before = writes.get(id);
-  const sent = (async () => {
-    await before;
-    const answer = await answerOf(post(path, {case: id, ...body(revisions.get(id))}), ...words);
-    if (answer.body) revisions.set(id, answer.body.revision);
-    return answer;
-  })();
-  writes.set(id, sent);
-  return sent;
 }
 
 const fieldsNow = () => ({
   marks: marksNow(), missing: lines("missing"), notes: el("notes").value,
 });
+// The fields as one text, to compare two sets of them. A write that names no
+// fields clears them.
+const textOf = ({marks = {}, missing = [], notes = ""}) => JSON.stringify([marks, missing, notes]);
+
+// The last write of each case, and the revision of its draft that this page
+// holds. The writes of one case go one at a time: each waits for the answer of
+// the one before it, and sends the revision that this answer gave. `lost` holds
+// the fields of each write whose answer did not arrive. The service can have
+// taken such a write, so a `stale` refusal that shows those fields is no
+// conflict: the page takes that revision and sends the write again.
+const writes = new Map();
+const revisions = new Map();
+const lost = new Map();
+
+// Send one write of a case. `body` gives the fields when the write goes, so a
+// write that waited sends what the page holds then. The answer carries those
+// fields in `sent`.
+function write(id, path, body, ...words) {
+  const before = writes.get(id);
+  const send = async () => {
+    const fields = body(revisions.get(id));
+    const answer = await answerOf(post(path, {case: id, ...fields}), ...words);
+    return {...answer, sent: textOf(fields)};
+  };
+  const written = (async () => {
+    await before;
+    let answer = await send();
+    if (answer.stale && lost.get(id)?.includes(textOf(answer.held))) {
+      revisions.set(id, answer.held.revision);
+      answer = await send();
+    }
+    if (answer.body) revisions.set(id, answer.body.revision);
+    if (answer.body || answer.byApp) lost.delete(id);
+    else lost.set(id, [...(lost.get(id) || []), answer.sent]);
+    return answer;
+  })();
+  writes.set(id, written);
+  return written;
+}
 
 // Every field in part two saves on a short delay, and the walk flushes before
 // it moves, so what leaves the stage is already on disk.
@@ -85,48 +105,51 @@ function queueSave() {
   queued = setTimeout(saveDraft, 600);
 }
 
-// `dirty` says that the stage holds an edit that no save took. `stale` says
-// that the service refused a write of the stage because another tab or window
-// changed the case. Its refusal stays on the page and no save goes until the
-// reader opens a case again, so the text on the stage stays for them to copy.
-let dirty = false;
-let stale = false;
+// `kept` is the text of the fields that the draft holds, as this page last read
+// or wrote them, or null where the stage shows no part two. `refusal` is the
+// answer of the app that refused the last write of the stage, or null. After a
+// `stale` one no save goes until the reader opens a case again, so the refusal
+// and the text of the reader stay on the page.
+let kept = null;
+let refusal = null;
 let saving = null;
 let unsaved = "";
+
+const edited = () => kept !== null && textOf(fieldsNow()) !== kept;
 
 // Resolves to whether the stage holds nothing unsaved. The saves go one at a
 // time, and an edit made during a save goes in the next one. A save that fails
 // says so beside the record button and keeps the edit for the next save. The
-// next save that lands takes the sentence away.
+// next write that lands takes the sentence away.
 function saveDraft() {
   clearTimeout(queued);
   if (saving) return saving;
-  if (!dirty) return Promise.resolve(true);
-  if (stale) return Promise.resolve(false);
+  if (!edited()) return Promise.resolve(true);
+  if (refusal?.stale) return Promise.resolve(false);
   saving = sendSaves(current).finally(() => { saving = null; });
   return saving;
 }
 
 async function sendSaves(id) {
-  while (dirty) {
-    const answer = await write(id, "/api/draft", revision => {
-      dirty = false;
-      return {revision, ...fieldsNow()};
-    }, TRY_AGAIN);
+  while (edited()) {
+    const answer = await write(
+      id, "/api/draft", revision => ({revision, ...fieldsNow()}), TRY_AGAIN);
+    settle(answer);
     if (answer.problem) {
-      dirty = true;
-      noteStale(answer);
       el("saveStatus").textContent = unsaved = "Your draft did not save. " + answer.problem;
       return false;
     }
-    if (el("saveStatus").textContent === unsaved) el("saveStatus").textContent = "";
-    unsaved = "";
   }
   return true;
 }
 
-function noteStale(answer) {
-  if (answer.stale) stale = true;
+// Take what the answer to a write of the stage says about its draft.
+function settle(answer) {
+  refusal = answer.byApp ? answer : null;
+  if (answer.problem) return;
+  kept = answer.sent;
+  if (el("saveStatus").textContent === unsaved) el("saveStatus").textContent = "";
+  unsaved = "";
 }
 
 // --- The rail --------------------------------------------------------------
@@ -306,22 +329,21 @@ function warn(files) {
 // Save the draft, then take the turn of a press. The last press owns the
 // stage, so an earlier press gets null. `turn` rises only where the stage
 // changes: a press whose draft save fails gets null, and the stage stays on
-// its case with what the reader wrote. An edit that can no longer save, because
-// another tab or window changed the case, leaves the stage only where the
-// reader says so.
+// its case with what the reader wrote. An edit that the app refuses can fail
+// at each press, so the reader may leave without it.
 let pressed = 0;
 async function takeTurn() {
   const press = ++pressed;
-  const clear = await saveDraft() || (stale && await leaveUnsaved());
+  const clear = await saveDraft() || (refusal && await leaveUnsaved());
   if (!clear || press !== pressed) return null;
-  dirty = stale = false;
+  kept = refusal = null;
   return ++turn;
 }
 
 const leaveUnsaved = () => confirmAction({
   title: "Leave this case without your last changes?",
-  body: "Another tab or window changed this case, so your last changes on this page"
-    + " did not save. Copy your text first if you want to keep it.",
+  body: "The service did not save your last changes on this page. Copy your text"
+    + " first if you want to keep it.",
   action: "Leave without them",
 });
 
@@ -350,6 +372,7 @@ async function openCase(id) {
   if (mine !== turn) return;
   if (problem) { el("partOne").textContent = problem; return; }
   revisions.set(id, d.revision);
+  lost.delete(id);
   el("caseTitle").textContent = d.title;
   layout(el("partOne"), d.blocks);
   warn(d.moved);
@@ -364,7 +387,9 @@ async function openCase(id) {
   lock();
   finishedNow(d.state === "finished");
   await showSets(id, mine);
-  if (mine === turn) setMarks(d.marks);
+  if (mine !== turn) return;
+  setMarks(d.marks);
+  kept = textOf(fieldsNow());
 }
 
 async function openReadOnly(id) {
@@ -665,16 +690,16 @@ el("lock").addEventListener("click", async () => {
   await loadRail();
   await showSets(id, mine);
   if (movedOn(id, mine)) return;
+  kept = textOf(fieldsNow());
   el("two").scrollIntoView({behavior: "smooth"});
 });
 
 for (const event of ["input", "change"]) {
   el("two").addEventListener(event, () => {
     updateMarkCounts();
-    dirty = true;
-    if (stale) return;
+    if (refusal?.stale) return;
     queueSave();
-    el("saveStatus").textContent = "";
+    if (edited()) el("saveStatus").textContent = "";
   });
 }
 
@@ -698,7 +723,7 @@ el("finish").addEventListener("click", async () => {
   }
   const {body: d, problem} = answer;
   if (movedOn(id, mine)) { if (!problem) await loadRail(); return; }
-  noteStale(answer);
+  settle(answer);
   if (problem) { el("saveStatus").textContent = problem; return; }
   warn(d.moved);
   el("summary").textContent = markSummary();
@@ -722,12 +747,11 @@ el("resetReview").addEventListener("click", async () => {
   const answer = await write(id, "/api/reset", revision => ({revision}), "Not reset. Try again.");
   const {problem} = answer;
   if (movedOn(id, mine)) { if (!problem) await loadRail(); return; }
-  noteStale(answer);
+  settle(answer);
   if (problem) { el("saveStatus").textContent = problem; return; }
   for (const s of allSelects()) s.value = "";
   el("missing").value = "";
   el("notes").value = "";
-  dirty = false;
   hide("done");
   finishedNow(false);
   updateMarkCounts();
@@ -747,7 +771,7 @@ function stageRow(row, label, act) {
 }
 
 async function stageAct(path, id) {
-  const {problem} = await answerOf(post(path, {case: id}), "Not changed. Try again.");
+  const {problem} = await write(id, path, () => ({}), "Not changed. Try again.");
   if (problem) { el("ready").textContent = problem; return; }
   await loadRail();
   await loadStage();
