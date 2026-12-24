@@ -57,6 +57,7 @@ from contextlib import asynccontextmanager, contextmanager, suppress
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
+from threading import Thread
 from typing import Any, Literal, get_args
 
 from alembic.migration import MigrationContext
@@ -1292,8 +1293,14 @@ def _stop_worker(dbapi_connection: Any) -> None:
     Starlette stream whose client leaves gives that second cancel. ``stop()``
     closes the SQLite connection on the worker thread after the work that
     thread holds, and waits for nothing.
+
+    ``stop()`` runs on a thread with no event loop, so it gives the worker
+    thread no future to answer. A loop can close before that answer, as at a
+    startup that fails, and the answer would then raise on the worker thread.
+    Nothing joins that thread: a garbage collection can run this function
+    while it holds a lock that the end of a thread needs.
     """
-    dbapi_connection.driver_connection.stop()
+    Thread(target=dbapi_connection.driver_connection.stop).start()
 
 
 def _require_wal_mode(dbapi_connection: Any) -> None:

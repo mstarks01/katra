@@ -31,6 +31,7 @@ from alembic.migration import MigrationContext
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, Select, create_engine, event, insert, text
 from sqlalchemy.dialects import postgresql
+from sqlalchemy.exc import DatabaseError
 
 from katra import jobs as jobs_module
 from katra import store_backends
@@ -1494,6 +1495,46 @@ def test_a_cancel_inside_a_sqlite_query_leaves_no_close_waiting(env):
     runner.start()
     runner.join(HANG_SECONDS)
     assert not runner.is_alive(), "asyncio.run waits on a close that never ends"
+
+
+def test_a_stop_of_a_refused_connection_outlives_its_loop(env, monkeypatch):
+    """The worker thread of a connection that the store refuses closes the
+    SQLite connection and ends with no error, also where the event loop closes
+    before it. An app that stops at its startup closes its loop at once."""
+    Path(database_of(env)).write_bytes(b"not a database" * 100)
+    engine = engine_for(env)
+    loop_closed, closed = threading.Event(), threading.Event()
+    workers: list[threading.Thread] = []
+    raised: list[BaseException | None] = []
+    monkeypatch.setattr(
+        threading, "excepthook", lambda failed: raised.append(failed.exc_value)
+    )
+
+    class LateClose(sqlite3.Connection):
+        """A SQLite connection whose close waits until the loop is closed."""
+
+        def close(self) -> None:
+            workers.append(threading.current_thread())
+            loop_closed.wait(HANG_SECONDS)
+            super().close()
+            closed.set()
+
+    @event.listens_for(engine.sync_engine, "do_connect")
+    def _late(_dialect, _record, _args, params):
+        params["factory"] = LateClose
+
+    async def scenario():
+        with pytest.raises(DatabaseError, match="not a database"):
+            async with engine.connect():
+                pass
+
+    asyncio.run(scenario())
+    loop_closed.set()
+    assert closed.wait(HANG_SECONDS), "the SQLite connection stays open"
+    [worker] = workers
+    worker.join(HANG_SECONDS)
+    assert not worker.is_alive()
+    assert raised == []
 
 
 async def journal_mode(engine) -> str:
