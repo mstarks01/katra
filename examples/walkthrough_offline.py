@@ -26,7 +26,7 @@ from google.adk.models.base_llm import BaseLlm
 from google.genai import types
 
 from katra import Report, Source, graph
-from katra.deployment import Deployment
+from katra.deployment import ASSERTIONS_VAR, CAPABILITY_READER_VAR, Deployment
 from katra.execution import GraphExecutor, GraphRun
 from katra.graph_state import (
     CRITIC_ROLE,
@@ -61,8 +61,8 @@ SETTINGS = {
     "KATRA_MODEL_BASE_MODEL": "gpt-4.1-mini",
     "KATRA_MODEL_STRONG_VENDOR": "openai",
     "KATRA_MODEL_STRONG_MODEL": "gpt-4.1",
-    "KATRA_ASSERTIONS": "false",
-    "KATRA_CAPABILITY_READER": "false",
+    ASSERTIONS_VAR: "false",
+    CAPABILITY_READER_VAR: "false",
 }
 
 
