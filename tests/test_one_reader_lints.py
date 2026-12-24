@@ -5939,8 +5939,10 @@ def test_each_use_of_a_structured_state_key_has_its_type():
     """A read that names a structured state key goes through ``StateKey.of`` or
     ``StateKey.required``, and a write into a plain mapping goes through
     ``StateKey.entry``, so ``mypy`` checks the type of the value. The lint does
-    not see a key written as text, a key held in a local name or a loop
-    variable, or a ``setdefault``."""
+    not see a key written as text, or a key held in a local name, a loop
+    variable or a comprehension. It also does not see a ``setdefault``, a
+    ``dict.fromkeys``, a ``__setitem__``, or a list of pairs in ``dict(...)``
+    or ``update(...)``."""
     assert _sites(_passes_the_type) == []
 
 
