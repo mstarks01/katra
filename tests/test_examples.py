@@ -15,12 +15,17 @@ request instead of weekly.
 from __future__ import annotations
 
 import asyncio
+import importlib
 import importlib.util
+import re
+import subprocess
+import sys
+from functools import partial, wraps
 
 import pytest
 
 from evals.harness.paths import REPO_ROOT
-from katra import PipelineRejected, SourceLimits
+from katra import PipelineRejected, SourceLimits, graph
 from katra.validation import ValidationIssue
 from tests.factories import (
     NO_MODEL_NODES,
@@ -31,8 +36,9 @@ from tests.factories import (
 
 EXAMPLES = REPO_ROOT / "examples"
 
-# Every runnable example, by module name. sync_docs.py is tooling, not an
-# example, and carries no main(engine) contract.
+# Every example that embeds the engine, by module name. sync_docs.py is tooling,
+# and walkthrough_offline.py drives the graph itself, so neither carries the
+# main(engine) contract.
 EXAMPLE_NAMES = ("embed", "embed_sync")
 
 
@@ -152,3 +158,86 @@ def test_no_example_teaches_a_stub_runner():
     for name in EXAMPLE_NAMES:
         source = (EXAMPLES / f"{name}.py").read_text(encoding="utf-8")
         assert "StubPipelineRunner" not in source, name
+
+
+WALKTHROUGH = "walkthrough_offline"
+
+#: Runs the walkthrough as its command does, in a process that refuses each
+#: connection and each name lookup.
+_WITH_NO_NETWORK = """
+import runpy, sys
+
+def refuse(event, args):
+    if event in ("socket.connect", "socket.getaddrinfo", "socket.sendto"):
+        raise RuntimeError(f"the walkthrough used the network: {event} {args}")
+
+sys.addaudithook(refuse)
+runpy.run_path(sys.argv[1], run_name="__main__")
+"""
+
+
+def test_the_offline_walkthrough_repairs_the_fault_and_reports_the_corrected_flow():
+    """It runs with no credential, no network and an empty environment. The
+    gate refuses the planted fault, one repair follows, and the corrected flow
+    is the one in the report."""
+    run = subprocess.run(
+        [sys.executable, "-c", _WITH_NO_NETWORK, EXAMPLES / f"{WALKTHROUGH}.py"],
+        env={"KATRA_OFFLINE": "1", "PYTHONPATH": str(REPO_ROOT / "src")},
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert run.returncode == 0, run.stderr
+    trace, report = run.stdout.split("Report: ")
+    stages = re.findall(r"^(\w+)$", trace, re.MULTILINE)
+    assert stages == [
+        "extract",
+        "validate",
+        "repair",
+        "revalidate",
+        "prepare",
+        "analyze_stride_spoofing",
+        "merge_stride",
+        "critic_stride",
+        "router_stride",
+        "assemble",
+    ]
+    assert "refused: flow destination 'process:login-service'" in trace
+    assert "scripted" in trace
+    assert report.splitlines() == [
+        "the sign-in flow goes to process:web-shop",
+        "S-01 [confirmed] A stolen password opens a customer account",
+    ]
+
+
+def test_each_stage_of_the_walkthrough_runs_the_function_it_names(monkeypatch):
+    """The trace names the function that ran, and each prompt it names is a
+    file of the repository."""
+    walkthrough = load(WALKTHROUGH)
+    owners = {owner.__name__: owner for owner in walkthrough.OWNERS.values()}
+    ran = set()
+
+    def recorded(name, *args, **kwargs):
+        ran.add(name)
+        return owners[name](*args, **kwargs)
+
+    for name, owner in owners.items():
+        monkeypatch.setattr(graph, name, wraps(owner)(partial(recorded, name)))
+    asyncio.run(walkthrough.main())
+
+    assert ran == set(owners)
+    for prompt in walkthrough.PROMPTS.values():
+        assert (REPO_ROOT / prompt).is_file(), prompt
+
+
+def test_each_function_of_the_reading_map_resolves():
+    """``examples/README.md`` maps each stage to the code that owns it."""
+    text = (EXAMPLES / "README.md").read_text(encoding="utf-8")
+    section = text.split("## The offline walkthrough")[1].split("\n## ")[0]
+    named = re.findall(r"`(katra\.\w+)\.(\w+)`", section)
+    assert len(named) >= 10
+    for module, name in named:
+        assert hasattr(importlib.import_module(module), name), f"{module}.{name}"
+    for prompt in re.findall(r"`(prompts/[\w-]+\.md)`", section):
+        assert (REPO_ROOT / prompt).is_file(), prompt
