@@ -346,7 +346,7 @@ def test_about_holds_the_identifiers_the_model_and_the_pipeline():
         "report-view",
         "questions-view",
     ]
-    assert parts["sysname"].endswith(" threat assessment")
+    assert parts["sysname"].endswith(" security assessment")
     assert "Elements in the model" in parts["report-facts"]
     assert "Report IDjob-" in parts["report-facts"]
     assert "Generated" in parts["report-facts"]
