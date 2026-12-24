@@ -1297,10 +1297,14 @@ def _stop_worker(dbapi_connection: Any) -> None:
     ``stop()`` runs on a thread with no event loop, so it gives the worker
     thread no future to answer. A loop can close before that answer, as at a
     startup that fails, and the answer would then raise on the worker thread.
-    Nothing joins that thread: a garbage collection can run this function
-    while it holds a lock that the end of a thread needs.
+    Work that the worker thread still holds keeps its own future, so its
+    answer can raise there after the loop closes.
+
+    A garbage collection can run this function while its thread holds a lock
+    of :mod:`threading`. The start of a non-daemon thread takes such a lock,
+    and so does a join, so the thread is a daemon and nothing joins it.
     """
-    Thread(target=dbapi_connection.driver_connection.stop).start()
+    Thread(target=dbapi_connection.driver_connection.stop, daemon=True).start()
 
 
 def _require_wal_mode(dbapi_connection: Any) -> None:

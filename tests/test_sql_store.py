@@ -15,6 +15,7 @@ import hashlib
 import json
 import logging
 import os
+import queue
 import re
 import sqlite3
 import stat
@@ -76,6 +77,7 @@ from katra.sql_store import (
     RevisionNotHeld,
     SqlJobStore,
     _require_wal_mode,
+    _stop_worker,
     database_url,
     engine_for,
     usage_rows,
@@ -1535,6 +1537,22 @@ def test_a_stop_of_a_refused_connection_outlives_its_loop(env, monkeypatch):
     worker.join(HANG_SECONDS)
     assert not worker.is_alive()
     assert raised == []
+
+
+def test_the_thread_that_stops_a_connection_is_a_daemon():
+    """A garbage collection can stop a connection while its thread holds a
+    lock that the start of a non-daemon thread takes, and that start would
+    then wait for ever. So the stop runs on a daemon thread, also where the
+    caller is no daemon."""
+    stops: queue.SimpleQueue[threading.Thread] = queue.SimpleQueue()
+    broken = Mock()
+    broken.driver_connection.stop = lambda: stops.put(threading.current_thread())
+    caller = threading.Thread(target=_stop_worker, args=(broken,), daemon=False)
+    caller.start()
+    caller.join(HANG_SECONDS)
+    stopper = stops.get(timeout=HANG_SECONDS)
+    assert stopper is not caller
+    assert stopper.daemon
 
 
 async def journal_mode(engine) -> str:
