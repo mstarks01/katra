@@ -1228,6 +1228,28 @@ class TestSessionState:
         with pytest.raises(KeyError, match="valid_model"):
             key.required({})
 
+    def test_an_entry_of_another_type_fails_the_type_check(self) -> None:
+        """``mypy`` refuses each ignored line, for each structured key that a
+        run is seeded with, as it does for ``put``."""
+        graph_state.STATE_DIAGRAM_READINGS.entry({"drawing": "text"})  # type: ignore[dict-item]
+        graph_state.STATE_SOURCE_TEXTS.entry(["text"])  # type: ignore[arg-type]
+        graph_state.STATE_EXTRACT_PLAN.entry("plan")  # type: ignore[arg-type]
+        graph_state.STATE_VALID_MODEL.entry("model")  # type: ignore[arg-type]
+        graph_state.STATE_FRAMEWORK_OPTIONS.entry([])  # type: ignore[arg-type]
+        graph_state.STATE_ASSERTION_PROPOSAL.entry([])  # type: ignore[arg-type]
+        graph_state.STATE_ASSERTION_CATALOG.entry([])  # type: ignore[arg-type]
+        graph_state.STATE_UNBASED_CONTROLS.entry({})  # type: ignore[arg-type]
+        graph_state.STATE_UNBASED_ATTRIBUTES.entry({})  # type: ignore[arg-type]
+        graph_state.STATE_LINK_ANSWERS.entry({})  # type: ignore[arg-type]
+        graph_state.STATE_FACT_ANSWERS.entry({})  # type: ignore[arg-type]
+        graph_state.STATE_CONTROL_LINES.entry({})  # type: ignore[arg-type]
+        graph_state.STATE_APPLIED_CONTROLS.entry({})  # type: ignore[arg-type]
+
+    def test_an_entry_holds_the_key_and_its_value(self):
+        key = graph_state.STATE_VALID_MODEL
+
+        assert key.entry({"processes": []}) == {"valid_model": {"processes": []}}
+
     def test_a_read_as_another_type_fails_the_type_check(self) -> None:
         """``mypy`` refuses each ignored line, as it does for ``put``."""
         state: dict[str, Any] = {graph_state.STATE_VALID_MODEL: {}}

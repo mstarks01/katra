@@ -5912,10 +5912,15 @@ def _is_structured_key(node: ast.expr) -> bool:
     )
 
 
-def _reads_past_the_type(node: ast.AST) -> bool:
-    """Whether ``node`` reads a structured state key past its type: an untyped
-    read by the key (:func:`_key_read`), or a call of ``key`` with a structured
-    artifact, which makes a key with no type."""
+def _passes_the_type(node: ast.AST) -> bool:
+    """Whether ``node`` uses a structured state key past its type: an untyped
+    read by the key (:func:`_key_read`), a store at the key, a dict display
+    with the key, or a call of ``key`` with a structured artifact, which makes
+    a key with no type."""
+    if isinstance(node, ast.Dict):
+        return any(key is not None and _is_structured_key(key) for key in node.keys)
+    if isinstance(node, ast.Subscript) and isinstance(node.ctx, ast.Store):
+        return _is_structured_key(node.slice)
     if _calls(node, "of") or _calls(node, "required"):
         return False
     if _calls(node, "key"):
@@ -5930,12 +5935,13 @@ def _reads_past_the_type(node: ast.AST) -> bool:
 
 
 @pytest.mark.per_file
-def test_each_read_of_a_structured_state_key_has_its_type():
+def test_each_use_of_a_structured_state_key_has_its_type():
     """A read that names a structured state key goes through ``StateKey.of`` or
-    ``StateKey.required``, so ``mypy`` checks the type of the value. The lint
-    does not see a key written as text, a key held in a local name or a loop
+    ``StateKey.required``, and a write into a plain mapping goes through
+    ``StateKey.entry``, so ``mypy`` checks the type of the value. The lint does
+    not see a key written as text, a key held in a local name or a loop
     variable, or a ``setdefault``."""
-    assert _sites(_reads_past_the_type) == []
+    assert _sites(_passes_the_type) == []
 
 
 @pytest.mark.parametrize(
@@ -5949,7 +5955,12 @@ def test_each_read_of_a_structured_state_key_has_its_type():
         ('key = nodes.key("drafts")', True),
         ("state[nodes.key(PARKED_DRAFTS)]", True),
         ("state[nodes.key(graph_state.PARKED_DRAFTS)]", True),
-        ("state[STATE_VALID_MODEL] = value", False),
+        ("state[STATE_VALID_MODEL] = value", True),
+        ("state[graph_state.STATE_VALID_MODEL] = value", True),
+        ("run({STATE_VALID_MODEL: value})", True),
+        ("{**held, nodes.parked(PARKED_MARKS): value}", True),
+        ("state |= STATE_VALID_MODEL.entry(value)", False),
+        ("{**held, STATE_SYSTEM_MODEL: text}", False),
         ("STATE_VALID_MODEL in state", False),
         ("STATE_VALID_MODEL.of(state)", False),
         ("STATE_VALID_MODEL.required(state)", False),
@@ -5957,7 +5968,8 @@ def test_each_read_of_a_structured_state_key_has_its_type():
         ('nodes.key("draft_view")', False),
     ],
 )
-def test_the_typed_read_lint_finds_each_form(code: str, raw: bool):
-    """The lint finds a subscript, a ``get`` and an untyped key. It passes a
-    store, a test for presence, a typed read and a read of a rendered key."""
-    assert any(map(_reads_past_the_type, ast.walk(ast.parse(code)))) is raw
+def test_the_typed_key_lint_finds_each_form(code: str, raw: bool):
+    """The lint finds a subscript, a ``get``, a dict display and an untyped
+    key. It passes a test for presence, a typed read or write and a use of a
+    rendered key."""
+    assert any(map(_passes_the_type, ast.walk(ast.parse(code)))) is raw
