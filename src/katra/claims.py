@@ -94,8 +94,8 @@ Rating = Literal["low", "medium", "high"]
 #: The severity bands, **declared least severe first**. The order is load
 #: bearing: :data:`SEVERITY_ORDER` reverses this to rank a threat, so a band
 #: written out of rank sorts the report out of rank too, and nothing at the
-#: sort site can see it. Write a new band at its
-#: own rank; ``tests/test_critic.py`` fails until you do.
+#: sort site can see it. Write a new band at its own rank;
+#: ``tests/test_critic.py`` fails until you do.
 SeverityLevel = Literal["low", "medium", "high", "critical"]
 #: Every severity band, most severe first.
 SEVERITY_ORDER: tuple[SeverityLevel, ...] = tuple(reversed(get_args(SeverityLevel)))
