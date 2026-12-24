@@ -15,12 +15,18 @@ request instead of weekly.
 from __future__ import annotations
 
 import asyncio
+import importlib
 import importlib.util
+import inspect
+import re
+import subprocess
+import sys
+from functools import partial, wraps
 
 import pytest
 
 from evals.harness.paths import REPO_ROOT
-from katra import PipelineRejected, SourceLimits
+from katra import PipelineRejected, SourceLimits, graph
 from katra.validation import ValidationIssue
 from tests.factories import (
     NO_MODEL_NODES,
@@ -31,8 +37,9 @@ from tests.factories import (
 
 EXAMPLES = REPO_ROOT / "examples"
 
-# Every runnable example, by module name. sync_docs.py is tooling, not an
-# example, and carries no main(engine) contract.
+# Every example that embeds the engine, by module name. sync_docs.py is tooling,
+# and walkthrough_offline.py drives the graph itself, so neither carries the
+# main(engine) contract.
 EXAMPLE_NAMES = ("embed", "embed_sync")
 
 
@@ -152,3 +159,122 @@ def test_no_example_teaches_a_stub_runner():
     for name in EXAMPLE_NAMES:
         source = (EXAMPLES / f"{name}.py").read_text(encoding="utf-8")
         assert "StubPipelineRunner" not in source, name
+
+
+WALKTHROUGH = "walkthrough_offline"
+
+#: Runs the walkthrough as its command does, in a process that refuses each
+#: connection and each name lookup.
+_WITH_NO_NETWORK = """
+import runpy, sys
+
+REFUSED = {
+    "connect", "getaddrinfo", "gethostbyaddr", "gethostbyname", "sendmsg", "sendto"
+}
+
+def refuse(event, args):
+    if event.startswith("socket.") and event.split(".")[1] in REFUSED:
+        raise RuntimeError(f"the walkthrough used the network: {event} {args}")
+
+sys.addaudithook(refuse)
+runpy.run_path(sys.argv[1], run_name="__main__")
+"""
+
+
+def test_the_offline_walkthrough_repairs_the_fault_and_reports_the_corrected_flow():
+    """It runs with no credential, no network and an empty environment. The
+    gate refuses the planted fault, one repair follows, and the corrected flow
+    is the one in the report."""
+    run = subprocess.run(
+        [sys.executable, "-c", _WITH_NO_NETWORK, EXAMPLES / f"{WALKTHROUGH}.py"],
+        env={"KATRA_OFFLINE": "1", "PYTHONPATH": str(REPO_ROOT / "src")},
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert run.returncode == 0, run.stderr
+    trace, report = run.stdout.split("Report: ")
+    assert trace.startswith(
+        "The model answers are scripted. They say nothing about a live model.\n"
+    )
+    assert re.findall(r"^(\S+)(?: \(6 lanes\))?: ", trace, re.MULTILINE) == [
+        "extract",
+        "validate",
+        "repair",
+        "revalidate",
+        "prepare",
+        "analyze_stride_*",
+        "join_stride",
+        "merge_stride",
+        "critic_stride",
+        "router_stride",
+        "assemble",
+    ]
+    assert "    flow destination 'process:login-service' does not reference" in trace
+    assert report.splitlines() == [
+        "the sign-in flow goes to process:web-shop",
+        "S-01 [confirmed] A stolen password opens a customer account",
+    ]
+
+
+def test_each_stage_of_the_walkthrough_names_its_owner(monkeypatch, capsys):
+    """The trace pairs each node with the function that the node called, and
+    each model node with the prompt that its instruction holds. A critic that
+    drops a ruling is asked again, and the trace shows both extra stages."""
+    walkthrough = load(WALKTHROUGH)
+    stride, ruling = walkthrough.STRIDE, {"claims": [walkthrough.RULING]}
+    monkeypatch.setitem(walkthrough.ANSWERS, stride.node("critic"), {"claims": []})
+    monkeypatch.setitem(walkthrough.ANSWERS, stride.node("recritic"), ruling)
+    functions = {
+        stage: owner for stage, owner in walkthrough.OWNERS.items() if callable(owner)
+    }
+    called = {}
+
+    def recorded(owner, *args, **kwargs):
+        context = inspect.signature(owner).bind(*args, **kwargs).arguments["ctx"]
+        called[context.node.name] = owner
+        return owner(*args, **kwargs)
+
+    for owner in set(functions.values()):
+        monkeypatch.setattr(
+            graph, owner.__name__, wraps(owner)(partial(recorded, owner))
+        )
+    asyncio.run(walkthrough.main())
+
+    assert called == functions
+    trace = capsys.readouterr().out
+    assert "\nrecritic_stride: " in trace
+    assert "\nrereview_stride: " in trace
+
+    agents = walkthrough.scripted_pipeline().model_agents()
+    for stage, prompt in walkthrough.OWNERS.items():
+        if str(prompt).startswith("prompts/"):
+            node = walkthrough.SPOOFING if stage == walkthrough.LANES else stage
+            opening = (REPO_ROOT / prompt).read_text(encoding="utf-8").splitlines()[0]
+            assert opening in agents[node].instruction.splitlines(), stage
+
+
+def test_the_walkthrough_runs_where_a_reader_corrects_the_planted_fault(
+    monkeypatch, capsys
+):
+    """The gate passes the first answer, so the trace shows no repair."""
+    walkthrough = load(WALKTHROUGH)
+    corrected = walkthrough.sign_in_flow("process:web-shop")
+    monkeypatch.setitem(walkthrough.EXTRACTED, "data_flows", [corrected])
+    asyncio.run(walkthrough.main())
+    trace = capsys.readouterr().out
+    assert "\nprepare: " in trace
+    assert "\nrepair: " not in trace
+
+
+def test_each_function_of_the_reading_map_resolves():
+    """``examples/README.md`` maps each stage to the code that owns it."""
+    text = (EXAMPLES / "README.md").read_text(encoding="utf-8")
+    section = text.split("## The offline walkthrough")[1].split("\n## ")[0]
+    named = re.findall(r"`(katra\.\w+)\.(\w+)`", section)
+    assert len(named) >= 10
+    for module, name in named:
+        assert hasattr(importlib.import_module(module), name), f"{module}.{name}"
+    for prompt in re.findall(r"`(prompts/[\w-]+\.md)`", section):
+        assert (REPO_ROOT / prompt).is_file(), prompt

@@ -12,6 +12,10 @@ analysis deterministic. It validates and constrains the probabilistic stages.
 
 ## The pipeline
 
+To follow one job through this graph with no credentials and no cost, run
+[`examples/walkthrough_offline.py`](../examples/README.md#the-offline-walkthrough).
+Its reading map names the function of each stage.
+
 A static ADK Workflow with deterministic `FunctionNode` bookends around the
 model calls:
 

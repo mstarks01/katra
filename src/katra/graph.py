@@ -1365,6 +1365,12 @@ def merge_drafts(
 ) -> Event:
     """Park one framework's fan-in and route on what is left for the critic.
 
+    It raises before the first write where a lane wrote nothing
+    (:class:`SilentNodeError`) or where the output of the lanes fails a check of
+    the fan-in (:class:`~katra.fan_in.DraftJoinError`). Drafts for more critic
+    calls than the job reserved raise after the drafts are parked and before the
+    view of the critic is (:class:`~katra.critic_round.CriticBatchLimit`).
+
     **One of these per selected framework.** The merge itself is
     :func:`~katra.fan_in.fan_in`, which takes the lane batches as
     the agents emitted them and returns one value. This node reads the
@@ -1471,6 +1477,11 @@ def route_review(
     valid_model: dict, ctx, keys: GraphKeys, nodes: FrameworkNodes
 ) -> Event:
     """Park what one critic pass's outcome carries, and take the edge it names.
+
+    It reads one framework's drafts, marks and rulings from the session, and
+    routes to ``accept`` or ``revise``. Rulings that do not reconcile raise
+    nothing here: the ``revise`` edge of the second look ends at
+    :func:`fail_review`, which raises.
 
     The check runs here rather than in :func:`assemble_report` because
     re-asking a malformed critic means deciding *before* assembly whether it is
@@ -1630,6 +1641,13 @@ def assemble_report(
     domain_packs: list | None,
 ) -> dict[str, Any]:
     """Build the report body deterministically from every critic's rulings.
+
+    It writes one :class:`Analysis` to the session, and returns its counts. A
+    trigger that finds a framework still running, or the report already
+    written, writes nothing and says so in its output. It raises
+    :class:`MissingFrameworkOptions` where the driver seeded no options for a
+    framework that needs them, and the critic's error where the rulings do not
+    reconcile with the drafts.
 
     **The one node that sees more than one framework.** Every framework's
     subgraph fans back in here, and this is where N blocks become one

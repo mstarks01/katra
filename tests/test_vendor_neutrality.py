@@ -157,6 +157,11 @@ DECLARED: dict[str, str] = {
         " a recall measured on another model is not read against it. No code"
         " routes by it."
     ),
+    "examples/walkthrough_offline.py": (
+        "This names one vendor's own fact, and it is a setting, not a dispatch."
+        " The configuration needs a vendor and a model for each tier, and the"
+        " walkthrough makes no adapter for them. No code routes by it."
+    ),
     "src/katra/vendors.py": (
         "The registry. `VendorName` is the closed type every other module"
         " reads, so this is the one place the names are spelled at all."

@@ -157,6 +157,11 @@ def judge_extraction(
 ) -> PassedExtraction | RefusedExtraction:
     """What the validity gate makes of one answer.
 
+    It returns the model that passed with its marks, or what it refused with
+    the text that the repair prompt reads. An answer that does not parse as a
+    model is a refusal and not an exception. It has no effect:
+    :func:`~katra.graph.validate_extraction` writes the result and routes.
+
     ``baseline`` is what the first gate held, and ``None`` on the first gate.
     With it, ``payload`` is the answer of ``repair``: every element the issues
     did not name is put back as it was, then the whole is validated again, so a

@@ -125,6 +125,11 @@ KEPT_DEFAULTS: dict[tuple[str, str, str], str] = {
         "Recording.generate_content_async",
         "stream",
     ): _ADK_OVERRIDE,
+    (
+        "examples.walkthrough_offline",
+        "ScriptedModel.generate_content_async",
+        "stream",
+    ): _ADK_OVERRIDE,
     ("evals.harness.modes", "SignedFactsLlm.generate_content_async", "stream"): (
         _ADK_OVERRIDE
     ),

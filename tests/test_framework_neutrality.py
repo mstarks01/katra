@@ -136,6 +136,10 @@ DECLARED: dict[str, str] = {
         " run in its `__main__` block the way a caller does. Not a code path"
         " any job takes."
     ),
+    "examples/walkthrough_offline.py": (
+        "An example job, which selects one framework and scripts the answers of"
+        " its lane and its critic. Not a code path any job takes."
+    ),
     "evals/calibration_labels/build_pairs.py": (
         "This code is that framework's. Labelled candidate pairs exist only for"
         " a package whose claim set is open prose, because only a labelled pair"

@@ -265,6 +265,11 @@ def derive_preparation(
 ) -> Preparation:
     """Run each framework's precondition, then derive what its lane agents read.
 
+    It returns one :class:`Preparation` and has no effect:
+    :func:`~katra.graph.prepare_analysis` writes it, moves the deadline and
+    routes. A framework whose precondition does not hold has its answer in the
+    result, and no lanes.
+
     The caller checks two things first: that ``options`` satisfies each selected
     framework (:func:`~katra.graph.prepare_analysis` refuses the rest), and that
     ``record`` is the assertion catalog resolved over this same ``valid_model``,
