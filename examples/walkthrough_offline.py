@@ -31,15 +31,15 @@ from katra.execution import GraphExecutor, GraphRun
 from katra.graph_state import (
     CRITIC_ROLE,
     MERGE_ROLE,
-    PARKED_ACCEPTED,
     PARKED_DRAFTS,
     PARKED_PRECONDITION,
-    PARKED_REVIEWED,
+    RECRITIC_ROLE,
+    REREVIEW_ROLE,
     ROUTER_ROLE,
     STATE_EXTRACTED_MODEL,
     STATE_FIRST_PASS,
     STATE_FRAMEWORK_OPTIONS,
-    STATE_MODEL_REPAIR,
+    STATE_VALID_MODEL,
     STATE_VALIDATION_ISSUES,
     FrameworkNodes,
 )
@@ -52,10 +52,12 @@ TEXT = (
     " Both run in the company network."
 )
 STRIDE = FrameworkNodes("stride")
+#: The one line of the trace that the parallel lanes share.
+LANES = "analyze_stride_*"
 SPOOFING = next(lane.node_name for lane in STRIDE.lanes if lane.lane == "spoofing")
 
 # Any configured pair builds the graph, because no adapter is made for it. The
-# two optional passes are off, so the trace holds the stages every job has.
+# capability reader and the assertion pass are off, to keep the trace short.
 SETTINGS = {
     "KATRA_MODEL_BASE_VENDOR": "openai",
     "KATRA_MODEL_BASE_MODEL": "gpt-4.1-mini",
@@ -162,7 +164,7 @@ DRAFT = {
 RULING = {"id": "S-01", "verdict": {}, "confidence": "high"}
 
 #: What each model node answers. Each other lane drafts nothing.
-ANSWERS: Mapping[str, dict[str, Any]] = {
+ANSWERS: dict[str, dict[str, Any]] = {
     graph.EXTRACT_NODE: EXTRACTED,
     graph.REPAIR_NODE: REPAIRED,
     SPOOFING: {"claims": [DRAFT]},
@@ -179,6 +181,7 @@ class ScriptedModel(BaseLlm):
         self, llm_request: LlmRequest, stream: bool = False
     ) -> AsyncGenerator[LlmResponse, None]:
         part = types.Part(text=self.reply)
+        # The graph library warns on stderr about each answer with no usage.
         yield LlmResponse(
             content=types.Content(role="model", parts=[part]),
             usage_metadata=types.GenerateContentResponseUsageMetadata(
@@ -202,65 +205,63 @@ def scripted_pipeline() -> graph.Pipeline:
 
 # --- The trace ---------------------------------------------------------------
 
-#: The function of each stage that code decides.
-OWNERS: Mapping[str, Callable[..., Any]] = {
+#: Who owns each stage: the function of a stage that code decides, or the prompt
+#: of a stage that a model answers.
+OWNERS: Mapping[str, Callable[..., Any] | str] = {
+    graph.EXTRACT_NODE: "prompts/extract.md",
     graph.VALIDATE_NODE: graph.validate_extraction,
+    graph.REPAIR_NODE: "prompts/repair.md",
     graph.REVALIDATE_NODE: graph.validate_extraction,
     graph.PREPARE_NODE: graph.prepare_analysis,
+    LANES: "prompts/analyze.md",
     STRIDE.node(MERGE_ROLE): graph.merge_drafts,
-    STRIDE.node(ROUTER_ROLE): graph.route_review,
-    graph.ASSEMBLE_NODE: graph.assemble_report,
-}
-#: The prompt of each stage that a model answers.
-PROMPTS: Mapping[str, str] = {
-    graph.EXTRACT_NODE: "prompts/extract.md",
-    graph.REPAIR_NODE: "prompts/repair.md",
-    SPOOFING: "prompts/analyze.md",
     STRIDE.node(CRITIC_ROLE): "prompts/critic.md",
+    STRIDE.node(ROUTER_ROLE): graph.route_review,
+    STRIDE.node(RECRITIC_ROLE): "prompts/recritic.md",
+    STRIDE.node(REREVIEW_ROLE): graph.route_review,
+    graph.ASSEMBLE_NODE: graph.assemble_report,
 }
 
 
 def gave(run: GraphRun) -> dict[str, str]:
-    """What each stage gave, read from the state that the run left."""
+    """What the stages gave, each one read from the state that the run left."""
     state = run.final_state
-    first = STATE_FIRST_PASS.required(state)["data_flows"][0]["destination"]
-    answered = STATE_EXTRACTED_MODEL.required(state)["data_flows"][0]["destination"]
+
+    def sign_in(model: dict[str, Any]) -> str:
+        return f"the sign-in flow goes to {model['data_flows'][0]['destination']}"
+
     issues = graph.rejection_issues(state[STATE_VALIDATION_ISSUES])
-    repair = STATE_MODEL_REPAIR.required(state)
+    proposed = sum(
+        len(batch["claims"]) for batch in run.proposals_of("stride").values()
+    )
     drafts = STRIDE.parked(PARKED_DRAFTS).required(state)
-    reviewed = STRIDE.parked(PARKED_REVIEWED).required(state)
-    accepted = STRIDE.parked(PARKED_ACCEPTED).required(state)
-    precondition = STRIDE.parked(PARKED_PRECONDITION).required(state)
     return {
-        graph.EXTRACT_NODE: f"a model whose sign-in flow goes to {first}",
-        graph.VALIDATE_NODE: f"refused: {'; '.join(issue.message for issue in issues)}",
-        graph.REPAIR_NODE: f"the refused flow again, to {answered}",
-        graph.REVALIDATE_NODE: f"passed; the repair could change {repair['implicated']}",
-        graph.PREPARE_NODE: f"STRIDE precondition: {precondition}, so its lanes run",
-        SPOOFING: f"a threat; {len(STRIDE.lanes) - 1} more lanes ran beside it",
-        STRIDE.node(
-            MERGE_ROLE
-        ): f"drafts: {', '.join(draft['id'] for draft in drafts)}",
-        STRIDE.node(
-            CRITIC_ROLE
-        ): f"rulings: {', '.join(ruling['id'] for ruling in reviewed['claims'])}",
-        STRIDE.node(ROUTER_ROLE): "accepted" if accepted else "asks the critic again",
-        graph.ASSEMBLE_NODE: "the report",
+        graph.EXTRACT_NODE: sign_in(STATE_FIRST_PASS.required(state)),
+        graph.VALIDATE_NODE: "; ".join(issue.message for issue in issues),
+        graph.REPAIR_NODE: sign_in(STATE_EXTRACTED_MODEL.required(state)),
+        graph.REVALIDATE_NODE: sign_in(STATE_VALID_MODEL.required(state)),
+        graph.PREPARE_NODE: "the STRIDE precondition is "
+        + STRIDE.parked(PARKED_PRECONDITION).required(state),
+        LANES: f"proposals: {proposed}",
+        STRIDE.node(MERGE_ROLE): "drafts: "
+        + ", ".join(draft["id"] for draft in drafts),
     }
 
 
 def print_trace(run: GraphRun) -> None:
+    """Each stage that ran, in order. The parallel lanes share one line."""
+    lanes = {lane.node_name for lane in STRIDE.lanes}
+    ran = [LANES if entry.node in lanes else entry.node for entry in run.node_runs]
     results = gave(run)
-    for node in (entry.node for entry in run.node_runs):
-        if node not in results:
-            continue
-        owner = OWNERS.get(node)
+    for stage in dict.fromkeys(ran):
+        owner = OWNERS.get(stage, "the graph library")
         place = (
-            f"scripted model, {PROMPTS[node]}"
-            if owner is None
-            else f"{owner.__module__}.{owner.__qualname__}"
+            owner if isinstance(owner, str) else f"{owner.__module__}.{owner.__name__}"
         )
-        print(f"{node}\n    owner: {place}\n    gave:  {results[node]}")
+        count = f" ({ran.count(stage)} lanes)" if stage == LANES else ""
+        print(f"{stage}{count}: {place}")
+        if stage in results:
+            print(f"    {results[stage]}")
 
 
 def print_report(report: Report) -> None:

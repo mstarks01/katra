@@ -178,10 +178,10 @@ def fan_in(
     unit a row of an applied Control names, which the package keeps from the
     deferred set (:func:`~katra.job_controls.covered_units`).
 
-    Raises :class:`DraftJoinError` when a lane emitted more than
-    :data:`~katra.claims.MAX_CLAIMS_PER_BATCH` proposals. This is
-    where that bound lives, because the model-facing schema cannot carry it
-    without costing a vendor (#942).
+    Raises :class:`DraftJoinError` for each rule that the class names. The bound
+    of :data:`~katra.claims.MAX_CLAIMS_PER_BATCH` proposals for each lane lives
+    here, because the model-facing schema cannot carry it without costing a
+    vendor (#942).
     """
     # The emission bound, checked first and raising alone, as the validity
     # gate's element cap does: a batch too large to read cannot be made

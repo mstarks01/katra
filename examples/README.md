@@ -34,29 +34,32 @@ KATRA_OFFLINE=1 uv run --locked python examples/walkthrough_offline.py
 ```
 
 It prints each stage that ran, the function or the prompt that owns the stage,
-and what the stage gave. The first scripted answer sends the sign-in flow to an
-element that does not exist. The validity gate refuses it, `repair` answers one
-time, and the report holds the corrected flow.
+and what some of the stages gave. The first scripted answer sends the sign-in
+flow to an element that does not exist. The validity gate refuses it, `repair`
+answers one time, and the report holds the corrected flow.
 
 The scripted answers say nothing about a live model. This is a way to read the
 graph and not a way to embed it: for that, copy `embed.py`.
 
 **The reading map.** `katra.graph.build_pipeline` defines the topology, and this
-table follows one path through it. Where a stage of code names two functions,
-the first one reads and writes the session, and the second one computes and has
-no effect.
+table follows a job through it. Where a stage of code names two places, the
+first one reads and writes the session, and the second one computes and has no
+effect.
 
 | Stage | Read next | Input and result | Effects |
 | --- | --- | --- | --- |
-| `extract` | `prompts/extract.md`, `katra.graph.extract_callback` | The rendered sources, to a model of the system | One model call, or more for a large text or a diagram |
-| `validate`, `revalidate` | `katra.graph.validate_extraction`, `katra.extraction_gate.judge_extraction` | The answer, to a passed model or a refused one with its issues | Keeps the first answer, writes the session and routes |
-| `repair` | `prompts/repair.md` | The refused model and its issues, to the named elements again | One model call. Runs only after a refusal, and at most one time |
-| `prepare` | `katra.graph.prepare_analysis`, `katra.preparation.derive_preparation` | The valid model, to what each lane reads | Moves the deadline of the job, writes the session and routes each framework |
-| `analyze_…` | `prompts/analyze.md`, `katra.graph.lane_callback` | What one lane reads, to proposed claims | The model calls of the lanes, in parallel. A framework whose precondition does not hold skips its lanes, and so does its critic |
+| `extract` | `prompts/extract.md`, `katra.graph.extract_callback` | The rendered sources, to a model of the system | One model call, or more for a large text or a diagram, whose merged model it writes to the session |
+| `validate`, `revalidate` | `katra.graph.validate_extraction`, `katra.extraction_gate.judge_extraction` | The answer, to a passed model or a refused one with its issues | Writes the session and routes. `validate` also keeps the first answer |
+| `repair` | `prompts/repair.md` | The refused model and its issues, to the named elements again, or to the whole model where an issue names no element | One model call. Runs only after the first refusal |
+| `reject` | `katra.graph.reject_model` | The issues of the second refusal | Runs only after `revalidate` refuses. Writes the rejection, and the job ends with no report |
+| `prepare` | `katra.graph.prepare_analysis`, `katra.preparation.derive_preparation` | The valid model, to what each lane reads | Moves the deadline of the job, writes the session and routes each framework. A framework whose precondition does not hold skips its lanes and its critic |
+| `analyze_…` | `prompts/analyze.md`, `katra.graph.lane_callback` | What one lane reads, to proposed claims | The model calls of the lanes, in parallel. A lane in batches writes the proposals that it dropped |
 | `merge_…` | `katra.graph.merge_drafts`, `katra.fan_in.fan_in` | The proposals of each lane, to checked drafts | Writes the session and routes. With no draft, no critic runs |
-| `critic_…` | `prompts/critic.md`, `katra.graph.critic_callback` | The drafts, to one ruling for each | One model call for each batch of drafts |
-| `router_…` | `katra.graph.route_review`, `katra.critic_round.CriticRound` | The rulings, to accepted or asked again | Writes the session and routes. A critic is asked again at most one time |
-| `assemble` | `katra.graph.assemble_report` | The parked results of each framework, to the report body | Writes the session one time, after the last framework ends |
+| `critic_…` | `prompts/critic.md`, `katra.graph.critic_callback` | The drafts, to one ruling for each | One model call for each batch of drafts. Writes a mark for a ruling on a draft of another batch |
+| `router_…`, `rereview_…` | `katra.graph.route_review`, `katra.critic_round.CriticRound` | The rulings, to accepted or not | Writes the session and routes |
+| `recritic_…` | `prompts/recritic.md`, `katra.graph.recritic_callback` | The rulings that did not reconcile, to new ones | Model calls. Runs only after the first look refuses |
+| `critic_failed_…` | `katra.graph.fail_review` | The rulings of the second look | Runs only after the second look refuses. Raises, and the job fails |
+| `assemble` | `katra.graph.assemble_report` | The parked results of each framework, to the report body | Writes the report body, after the last framework ends |
 
 Two passes are off in the walkthrough, to keep it short: the capability reader
 and the assertion pass. [Architecture](../docs/Architecture.md#the-pipeline)

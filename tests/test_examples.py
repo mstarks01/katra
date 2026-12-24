@@ -17,6 +17,7 @@ from __future__ import annotations
 import asyncio
 import importlib
 import importlib.util
+import inspect
 import re
 import subprocess
 import sys
@@ -167,8 +168,12 @@ WALKTHROUGH = "walkthrough_offline"
 _WITH_NO_NETWORK = """
 import runpy, sys
 
+REFUSED = {
+    "connect", "getaddrinfo", "gethostbyaddr", "gethostbyname", "sendmsg", "sendto"
+}
+
 def refuse(event, args):
-    if event in ("socket.connect", "socket.getaddrinfo", "socket.sendto"):
+    if event.startswith("socket.") and event.split(".")[1] in REFUSED:
         raise RuntimeError(f"the walkthrough used the network: {event} {args}")
 
 sys.addaudithook(refuse)
@@ -190,45 +195,64 @@ def test_the_offline_walkthrough_repairs_the_fault_and_reports_the_corrected_flo
     )
     assert run.returncode == 0, run.stderr
     trace, report = run.stdout.split("Report: ")
-    stages = re.findall(r"^(\w+)$", trace, re.MULTILINE)
-    assert stages == [
+    assert trace.startswith(
+        "The model answers are scripted. They say nothing about a live model.\n"
+    )
+    assert re.findall(r"^(\S+)(?: \(6 lanes\))?: ", trace, re.MULTILINE) == [
         "extract",
         "validate",
         "repair",
         "revalidate",
         "prepare",
-        "analyze_stride_spoofing",
+        "analyze_stride_*",
+        "join_stride",
         "merge_stride",
         "critic_stride",
         "router_stride",
         "assemble",
     ]
-    assert "refused: flow destination 'process:login-service'" in trace
-    assert "scripted" in trace
+    assert "    flow destination 'process:login-service' does not reference" in trace
     assert report.splitlines() == [
         "the sign-in flow goes to process:web-shop",
         "S-01 [confirmed] A stolen password opens a customer account",
     ]
 
 
-def test_each_stage_of_the_walkthrough_runs_the_function_it_names(monkeypatch):
-    """The trace names the function that ran, and each prompt it names is a
-    file of the repository."""
+def test_each_stage_of_the_walkthrough_names_its_owner(monkeypatch, capsys):
+    """The trace pairs each node with the function that the node called, and
+    each model node with the prompt that its instruction holds. A critic that
+    drops a ruling is asked again, and the trace shows both extra stages."""
     walkthrough = load(WALKTHROUGH)
-    owners = {owner.__name__: owner for owner in walkthrough.OWNERS.values()}
-    ran = set()
+    stride, ruling = walkthrough.STRIDE, {"claims": [walkthrough.RULING]}
+    monkeypatch.setitem(walkthrough.ANSWERS, stride.node("critic"), {"claims": []})
+    monkeypatch.setitem(walkthrough.ANSWERS, stride.node("recritic"), ruling)
+    functions = {
+        stage: owner for stage, owner in walkthrough.OWNERS.items() if callable(owner)
+    }
+    called = {}
 
-    def recorded(name, *args, **kwargs):
-        ran.add(name)
-        return owners[name](*args, **kwargs)
+    def recorded(owner, *args, **kwargs):
+        context = inspect.signature(owner).bind(*args, **kwargs).arguments["ctx"]
+        called[context.node.name] = owner
+        return owner(*args, **kwargs)
 
-    for name, owner in owners.items():
-        monkeypatch.setattr(graph, name, wraps(owner)(partial(recorded, name)))
+    for owner in set(functions.values()):
+        monkeypatch.setattr(
+            graph, owner.__name__, wraps(owner)(partial(recorded, owner))
+        )
     asyncio.run(walkthrough.main())
 
-    assert ran == set(owners)
-    for prompt in walkthrough.PROMPTS.values():
-        assert (REPO_ROOT / prompt).is_file(), prompt
+    assert called == functions
+    trace = capsys.readouterr().out
+    assert "\nrecritic_stride: " in trace
+    assert "\nrereview_stride: " in trace
+
+    agents = walkthrough.scripted_pipeline().model_agents()
+    for stage, prompt in walkthrough.OWNERS.items():
+        if stage not in functions:
+            node = walkthrough.SPOOFING if stage == walkthrough.LANES else stage
+            opening = (REPO_ROOT / prompt).read_text(encoding="utf-8").splitlines()[0]
+            assert opening in agents[node].instruction.splitlines(), stage
 
 
 def test_each_function_of_the_reading_map_resolves():

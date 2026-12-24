@@ -1366,10 +1366,10 @@ def merge_drafts(
     """Park one framework's fan-in and route on what is left for the critic.
 
     It raises before the first write where a lane wrote nothing
-    (:class:`SilentNodeError`) or wrote too many proposals
-    (:class:`~katra.fan_in.DraftJoinError`). Drafts for more critic calls than
-    the job reserved raise after the writes
-    (:class:`~katra.critic_round.CriticBatchLimit`).
+    (:class:`SilentNodeError`) or where the output of the lanes fails a check of
+    the fan-in (:class:`~katra.fan_in.DraftJoinError`). Drafts for more critic
+    calls than the job reserved raise after the drafts are parked and before the
+    view of the critic is (:class:`~katra.critic_round.CriticBatchLimit`).
 
     **One of these per selected framework.** The merge itself is
     :func:`~katra.fan_in.fan_in`, which takes the lane batches as
@@ -1642,9 +1642,9 @@ def assemble_report(
 ) -> dict[str, Any]:
     """Build the report body deterministically from every critic's rulings.
 
-    It writes one :class:`Analysis` to the session, on the trigger that finds
-    each selected framework finished. Each other trigger writes nothing and
-    returns the frameworks that still run. It raises
+    It writes one :class:`Analysis` to the session, and returns its counts. A
+    trigger that finds a framework still running, or the report already
+    written, writes nothing and says so in its output. It raises
     :class:`MissingFrameworkOptions` where the driver seeded no options for a
     framework that needs them, and the critic's error where the rulings do not
     reconcile with the drafts.
