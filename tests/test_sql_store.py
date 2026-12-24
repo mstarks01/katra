@@ -15,6 +15,7 @@ import hashlib
 import json
 import logging
 import os
+import queue
 import re
 import sqlite3
 import stat
@@ -31,6 +32,7 @@ from alembic.migration import MigrationContext
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, Select, create_engine, event, insert, text
 from sqlalchemy.dialects import postgresql
+from sqlalchemy.exc import DatabaseError
 
 from katra import jobs as jobs_module
 from katra import store_backends
@@ -75,6 +77,7 @@ from katra.sql_store import (
     RevisionNotHeld,
     SqlJobStore,
     _require_wal_mode,
+    _stop_worker,
     database_url,
     engine_for,
     usage_rows,
@@ -1494,6 +1497,62 @@ def test_a_cancel_inside_a_sqlite_query_leaves_no_close_waiting(env):
     runner.start()
     runner.join(HANG_SECONDS)
     assert not runner.is_alive(), "asyncio.run waits on a close that never ends"
+
+
+def test_a_stop_of_a_refused_connection_outlives_its_loop(env, monkeypatch):
+    """The worker thread of a connection that the store refuses closes the
+    SQLite connection and ends with no error, also where the event loop closes
+    before it. An app that stops at its startup closes its loop at once."""
+    Path(database_of(env)).write_bytes(b"not a database" * 100)
+    engine = engine_for(env)
+    loop_closed, closed = threading.Event(), threading.Event()
+    workers: list[threading.Thread] = []
+    raised: list[BaseException | None] = []
+    monkeypatch.setattr(
+        threading, "excepthook", lambda failed: raised.append(failed.exc_value)
+    )
+
+    class LateClose(sqlite3.Connection):
+        """A SQLite connection whose close waits until the loop is closed."""
+
+        def close(self) -> None:
+            workers.append(threading.current_thread())
+            loop_closed.wait(HANG_SECONDS)
+            super().close()
+            closed.set()
+
+    @event.listens_for(engine.sync_engine, "do_connect")
+    def _late(_dialect, _record, _args, params):
+        params["factory"] = LateClose
+
+    async def scenario():
+        with pytest.raises(DatabaseError, match="not a database"):
+            async with engine.connect():
+                pass
+
+    asyncio.run(scenario())
+    loop_closed.set()
+    assert closed.wait(HANG_SECONDS), "the SQLite connection stays open"
+    [worker] = workers
+    worker.join(HANG_SECONDS)
+    assert not worker.is_alive()
+    assert raised == []
+
+
+def test_the_thread_that_stops_a_connection_is_a_daemon():
+    """A garbage collection can stop a connection while its thread holds a
+    lock that the start of a non-daemon thread takes, and that start would
+    then wait for ever. So the stop runs on a daemon thread, also where the
+    caller is no daemon."""
+    stops: queue.SimpleQueue[threading.Thread] = queue.SimpleQueue()
+    broken = Mock()
+    broken.driver_connection.stop = lambda: stops.put(threading.current_thread())
+    caller = threading.Thread(target=_stop_worker, args=(broken,), daemon=False)
+    caller.start()
+    caller.join(HANG_SECONDS)
+    stopper = stops.get(timeout=HANG_SECONDS)
+    assert stopper is not caller
+    assert stopper.daemon
 
 
 async def journal_mode(engine) -> str:
