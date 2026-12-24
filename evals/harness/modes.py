@@ -1472,7 +1472,7 @@ async def run_extraction(case: GoldenCase, pipeline: Pipeline) -> ExtractionResu
     # state the executor seeded rather than rebuilt from ``case.sources``, so
     # the gate sees the labels the run actually carried.
     return extraction_result(
-        case.id, graph_run, state[STATE_EXTRACTED_MODEL], graph_run.node_runs
+        case.id, graph_run, STATE_EXTRACTED_MODEL.required(state), graph_run.node_runs
     )
 
 
@@ -1485,12 +1485,12 @@ def extraction_result(
 ) -> ExtractionResult:
     """One emission of ``extract`` through the gate production applies to it."""
     state = graph_run.final_state
-    merged = state.get(STATE_MERGED_MODEL)
+    merged = STATE_MERGED_MODEL.of(state)
     model, issues = gate_extraction(
         raw,
         merged,
-        sources=seeded_source_texts(state.get(STATE_SOURCE_TEXTS)),
-        diagrams=diagram_readings(state.get(STATE_DIAGRAM_READINGS)),
+        sources=seeded_source_texts(STATE_SOURCE_TEXTS.of(state)),
+        diagrams=diagram_readings(STATE_DIAGRAM_READINGS.of(state)),
         archived=False,
     )
     return ExtractionResult(
@@ -1516,8 +1516,14 @@ def _first_pass(case: GoldenCase, graph_run: GraphRun) -> ExtractionResult | Non
     state = graph_run.final_state
     if STATE_FIRST_PASS not in state:
         return None
-    repair = state[STATE_EXTRACTED_MODEL] if STATE_REPAIR_BASELINE in state else None
-    return extraction_result(case.id, graph_run, state[STATE_FIRST_PASS], (), repair)
+    repair = (
+        STATE_EXTRACTED_MODEL.required(state)
+        if STATE_REPAIR_BASELINE in state
+        else None
+    )
+    return extraction_result(
+        case.id, graph_run, STATE_FIRST_PASS.required(state), (), repair
+    )
 
 
 #: The graph state a head-only run keeps beside its catalog, by the key the node
@@ -1701,17 +1707,18 @@ async def run_assertions(case: GoldenCase, pipeline: Pipeline) -> AssertionResul
     state = graph_run.final_state
     if STATE_ASSERTION_PROPOSAL not in state:
         raise EvalRunError(f"{case.id}: assert produced no assertions")
+    proposal = STATE_ASSERTION_PROPOSAL.required(state)
     # Resolved and gated through :meth:`AssertionRecord.of`, the call that
     # production's ``prepare`` node makes, so a sweep grades the catalog a job
     # would have read.
     record = AssertionRecord.of(
-        CatalogProposal.model_validate(state[STATE_ASSERTION_PROPOSAL]),
+        CatalogProposal.model_validate(proposal),
         case.model,
-        seeded_source_texts(state.get(STATE_SOURCE_TEXTS)),
+        seeded_source_texts(STATE_SOURCE_TEXTS.of(state)),
     )
     return AssertionResult(
         case_id=case.id,
-        proposal=state[STATE_ASSERTION_PROPOSAL],
+        proposal=proposal,
         record=record,
         node_runs=tuple(graph_run.node_runs),
     )
@@ -1754,16 +1761,16 @@ async def run_heads(case: GoldenCase, pipeline: Pipeline) -> AssertionResult:
             graph_run.node_runs,
             assertion=AssertionResult(
                 case_id=case.id,
-                proposal=state.get(STATE_ASSERTION_PROPOSAL, {}),
+                proposal=STATE_ASSERTION_PROPOSAL.of(state) or {},
                 record=AssertionRecord(proposed=0, catalog=AssertionCatalog()),
                 node_runs=tuple(graph_run.node_runs),
                 stages=stages,
             ),
         )
-    record = AssertionRecord.model_validate(state[STATE_ASSERTION_CATALOG])
+    record = AssertionRecord.model_validate(STATE_ASSERTION_CATALOG.required(state))
     return AssertionResult(
         case_id=case.id,
-        proposal=state.get(STATE_ASSERTION_PROPOSAL, {}),
+        proposal=STATE_ASSERTION_PROPOSAL.of(state) or {},
         record=record,
         node_runs=tuple(graph_run.node_runs),
         stages=stages,

@@ -63,6 +63,7 @@ from katra.graph import (
 from katra.graph_state import (
     LANE_ARTIFACTS,
     LANE_SHARED_KEYS,
+    PARKED_DRAFTS,
     STATE_DIAGRAM_READINGS,
     STATE_EXTRACT_PLAN,
     STATE_INPUT_TEXT,
@@ -397,8 +398,8 @@ async def measured_input(
         check_text_bytes(sources)
     seed = await seed_off_the_loop(sources, None, owner_id=owner_id)
     input_bytes = len(seed[STATE_INPUT_TEXT].encode())
-    readings = diagram_readings(seed[STATE_DIAGRAM_READINGS])
-    plan = seed[STATE_EXTRACT_PLAN]
+    readings = diagram_readings(STATE_DIAGRAM_READINGS.required(seed))
+    plan = STATE_EXTRACT_PLAN.required(seed)
     bounds.check(sources, readings, input_bytes, limits=limits)
     batch_bytes = check_diagram_size(sources, readings, input_bytes, bounds, plan)
     batched = bounds.batches_extract()
@@ -545,13 +546,15 @@ class GraphRun:
         graph that never reached this framework's fan-in, which is the
         driver's defect rather than an empty analysis.
         """
-        key = FrameworkNodes(framework).key("drafts")
+        key = FrameworkNodes(framework).parked(PARKED_DRAFTS)
         if key not in self.final_state:
             raise GraphProducedNothing(
                 f"graph produced a {framework} analysis with no drafts"
             )
         record = package_for(framework).record
-        return [record.model_validate(draft) for draft in self.final_state[key]]
+        return [
+            record.model_validate(draft) for draft in key.required(self.final_state)
+        ]
 
     def proposals_of(self, framework: FrameworkName) -> dict[str, Any]:
         """Each lane's emission as its node dumped it, before the fan-in.
@@ -567,7 +570,7 @@ class GraphRun:
         the ``cause`` ``other-target-batch``.
         """
         return {
-            lane.lane: self.final_state[lane.drafts_key]
+            lane.lane: lane.drafts_key.required(self.final_state)
             for lane in FrameworkNodes(framework).lanes
             if lane.drafts_key in self.final_state
         }

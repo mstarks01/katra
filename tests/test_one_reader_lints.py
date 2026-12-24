@@ -2044,12 +2044,14 @@ def _names_the_key(node: ast.AST, constant: str, text: str) -> bool:
 def _key_read(node: ast.AST) -> ast.expr | None:
     """The key at which ``node`` reads a mapping: a subscript, a ``get``, a
     ``pop`` or a ``getenv`` with the key as its first argument, or
-    ``key.of(state)``, the typed read of a structured state key."""
+    ``key.of(state)`` or ``key.required(state)``, the typed reads of a
+    structured state key."""
     if isinstance(node, ast.Subscript):
         return node.slice if isinstance(node.ctx, ast.Load) else None
     if not isinstance(node, ast.Call):
         return None
-    if _calls(node, "of") and isinstance(node.func, ast.Attribute):
+    typed = _calls(node, "of") or _calls(node, "required")
+    if typed and isinstance(node.func, ast.Attribute):
         return node.func.value
     if any(_calls(node, call) for call in ("get", "pop", "getenv")) and node.args:
         return node.args[0]
