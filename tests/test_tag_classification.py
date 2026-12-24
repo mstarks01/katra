@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from katra.graph import after_gate
+from katra.extraction_gate import after_gate
 from katra.tag_classification import with_tag_classification
 from katra.validation import validate
 from tests.factories import valid_model

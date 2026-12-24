@@ -34,8 +34,8 @@ from katra.capability_reader import (
 )
 from katra.charges import reported_charge_of
 from katra.execution import seed_state
+from katra.extraction_gate import after_gate
 from katra.frameworks.asvs.applicability import applicability_for
-from katra.graph import after_gate
 from katra.graph_state import STATE_INPUT_TEXT
 from katra.markdown_loader import MarkdownLoader
 from katra.offline import refuse_live_inference

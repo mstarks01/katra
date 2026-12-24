@@ -1561,6 +1561,35 @@ def test_the_first_gate_keeps_the_emission_and_the_repair_does_not_write_over_it
     assert ctx.state[graph_state.STATE_FIRST_PASS] == broken
 
 
+def test_a_gate_that_raises_leaves_the_first_pass(monkeypatch):
+    """The emission of a failed job is the one most worth a read."""
+
+    def raises(*args, **kwargs):
+        raise RuntimeError("the gate broke")
+
+    monkeypatch.setattr(graph, "judge_extraction", raises)
+    emitted = emitted_model(valid_model().model_dump(mode="json"))
+    ctx = FakeContext()
+
+    with pytest.raises(RuntimeError, match="the gate broke"):
+        graph.validate_extraction(ctx, KEYS, emitted, source_texts={})
+
+    assert ctx.state == {graph_state.STATE_FIRST_PASS: emitted}
+
+
+def test_the_record_of_a_refused_repair_is_parked():
+    broken = emitted_model(valid_model().model_dump(mode="json"))
+    broken["data_flows"][0]["destination"] = "process:does-not-exist"
+    ctx = FakeContext()
+    graph.validate_extraction(ctx, KEYS, broken, source_texts={})
+    assert graph_state.STATE_MODEL_REPAIR not in ctx.state
+
+    event = graph.validate_extraction(ctx, KEYS, broken, source_texts={})
+
+    assert event.actions.route == graph.ROUTE_INVALID
+    assert ctx.state[graph_state.STATE_MODEL_REPAIR]["scope"] == "elements"
+
+
 def test_a_valid_first_pass_is_kept_the_same_way():
     """One key whichever route the gate took, so a driver has one place to read."""
     emitted = emitted_model(valid_model().model_dump(mode="json"))

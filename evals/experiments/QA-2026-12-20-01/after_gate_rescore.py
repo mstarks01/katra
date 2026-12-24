@@ -14,7 +14,7 @@ from evals.harness.artifact import load_artifact
 from evals.harness.bundle import extractions_from_reports
 from evals.harness.modes import score_extraction
 from evals.harness.reference import development_cases, load_corpus
-from katra.graph import after_gate
+from katra.extraction_gate import after_gate
 
 
 def wrong_checks(case, result):

@@ -53,7 +53,7 @@ which AWS documents for some services and not all.
 
 **Code writes a default after the validity gate,** into the model the
 questions, the catalog and the analysis read, and never into what extraction
-emitted (`graph.validate_extraction`). It fills only an attribute whose control
+emitted (`extraction_gate.after_gate`). It fills only an attribute whose control
 state is unverified, so a stated value, "none" included, always wins. Each
 value takes an Assumption whose basis is the vendor's statement and its link. A
 name that marks a look-alike — S3-compatible, an emulator, MinIO, LocalStack,

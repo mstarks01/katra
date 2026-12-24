@@ -149,8 +149,6 @@ from katra.assertions import (
 from katra.basis import (
     UnbasedAttribute,
     UnbasedControl,
-    read_attributes,
-    unbased_controls,
 )
 from katra.batch_calls import (
     answer_of,
@@ -169,7 +167,6 @@ from katra.candidates import (
 from katra.capabilities import CAPABILITIES
 from katra.capability_reader import (
     CapabilityReading,
-    stated_keys,
     with_stated_capabilities,
 )
 from katra.claims import (
@@ -201,10 +198,9 @@ from katra.critic_round import (
 )
 from katra.diagrams import DiagramReading, DiagramStructure
 from katra.errors import error_place
-from katra.extraction_gate import gate_extraction
+from katra.extraction_gate import RefusedExtraction, judge_extraction
 from katra.fact_answers import STORED, FactAnswer
 from katra.fan_in import fan_in, returned_to_deferred
-from katra.field_capabilities import with_field_capabilities
 from katra.frameworks import (
     DISCLAIMER_DOC,
     PACKAGES,
@@ -276,7 +272,6 @@ from katra.graph_state import (
     GraphKeys,
     Lane,
     NodeRole,
-    RepairBaseline,
     Retrieved,
     SessionState,
     StateKey,
@@ -295,7 +290,6 @@ from katra.node_requests import node_instruction
 from katra.preparation import (
     derive_preparation,
     render_model,
-    without_code_records,
 )
 from katra.prompt_bounds import NodePrompt, PromptBounds
 from katra.prompt_cache import remember_stable_prefix, stable_prefix
@@ -312,7 +306,6 @@ from katra.prompts import (
     lane_closing,
     render_capabilities,
 )
-from katra.protocol_defaults import with_protocol_defaults
 from katra.readings import TypedDfd
 from katra.report import (
     AnalysisContext,
@@ -344,7 +337,6 @@ from katra.system_model import (
     LIVE_CONTEXT,
     ZONED_GROUPS,
     BoundaryCrossing,
-    DroppedCitation,
     EmittedSystemModel,
     SystemModel,
     cited_model,
@@ -352,18 +344,12 @@ from katra.system_model import (
     emitted_model,
     normalize_element_ids,
 )
-from katra.tag_classification import with_tag_classification
 from katra.target_batches import (
     batch_requests,
     joined_proposals,
 )
 from katra.validation import (
     ValidationIssue,
-    citation_faults,
-    overlay_repair,
-    parse_and_validate,
-    repair_scope,
-    shown_citations,
 )
 
 if TYPE_CHECKING:
@@ -1014,20 +1000,6 @@ def _node(func: Callable[..., Any], name: str) -> FunctionNode:
     return FunctionNode(func=offloaded, name=name)
 
 
-def after_gate(model: SystemModel) -> SystemModel:
-    """The model the analysis reads: the one the gate passed, with what its
-    own fields prove written where the sources are silent.
-
-    **The one composition of the writers after the gate.** What a stated
-    protocol guarantees by definition (ADR 0082), the tier a store's asset
-    tags settle (:mod:`katra.tag_classification`), then each capability a
-    closed field proves (ADR 0085). None writes into what extraction read.
-    """
-    return with_field_capabilities(
-        with_tag_classification(with_protocol_defaults(model))
-    )
-
-
 def diagram_readings(
     stored: Mapping[str, Any] | None,
 ) -> dict[str, DiagramReading]:
@@ -1045,23 +1017,12 @@ def validate_extraction(
     extracted_model: dict | None,
     source_texts: dict | None,
 ) -> Event:
-    """Run the mechanical validity gate and route on the result.
+    """Run the mechanical validity gate, park what it found and route on it.
 
-    Element IDs are derived here rather than demanded of the model (ticket
-    037), so ``repair``'s one pass never goes to reconcile an ID with its
-    own name.
-
-    On failure, parks the rejected model and the issues where the repair
-    prompt's ``{previous_model}`` and ``{validation_issues}`` placeholders
-    read them. What is parked is the *normalized* model whenever there is one,
-    because that is the artifact the issues were computed against — handing
-    repair the pre-normalization IDs would cite elements it cannot find.
-    Both validate nodes run this same function — what differs is where their
-    ``invalid`` edge points.
-
-    The gate is :func:`~katra.extraction_gate.gate_extraction`, which is also
-    what the eval harness calls, so no run is graded against a gate production
-    never applied.
+    :func:`~katra.extraction_gate.judge_extraction` computes the result from
+    the answer. This node holds the effects: it reads the session, keeps the
+    first pass, writes the result and routes. Both validate nodes run this same
+    function — what differs is where their ``invalid`` edge points.
 
     ``extracted_model`` is ``None`` when the extraction wrote nothing. The
     node function defaults it, so that a silent extraction is named rather
@@ -1087,121 +1048,41 @@ def validate_extraction(
     merged = STATE_MERGED_MODEL.of(state) if baseline is None else None
     if baseline is None:
         # The first gate, on every route out of it: what arrived is kept
-        # before ``repair`` can write over the key it arrived in.
+        # before ``repair`` can write over the key it arrived in, and before
+        # the gate, so that a gate that raises leaves it too.
         state.put(STATE_FIRST_PASS, extracted_model if merged is None else merged)
-    diagrams = diagram_readings(STATE_DIAGRAM_READINGS.of(state))
-    model, issues = gate_extraction(
+    judged = judge_extraction(
         extracted_model,
         merged,
+        baseline,
         sources=sources,
-        diagrams=diagrams,
-        archived=False,
+        diagrams=diagram_readings(STATE_DIAGRAM_READINGS.of(state)),
     )
-    # The second pass, over what ``repair`` returned: every element the
-    # issues did not name is put back as it was, then the whole is validated
-    # again, so a "while I'm here" edit never reaches the report and the
-    # repair prompt's rule is enforced rather than asked for. Only a parsed
-    # model can be overlaid; a repair that fails the schema outright is parked
-    # as-is and takes the invalid edge, which from here is the rejection.
-    if baseline is not None and model is not None:
-        repair = ModelRepair(scope=baseline["scope"], implicated=baseline["implicated"])
-        # One overlay, on either scope: the elements the issues did not name,
-        # the citations the repair did not read, and what code wrote come back
-        # as the first gate held them.
-        overlaid, restored = overlay_repair(
-            baseline["model"],
-            model.model_dump(mode="json"),
-            repair.scope,
-            repair.implicated,
-            baseline["shown"],
-            {
-                element_id: [DroppedCitation.model_validate(fault) for fault in faults]
-                for element_id, faults in baseline["refused"].items()
-            },
-        )
-        if repair.scope == "elements":
-            repair = repair.model_copy(update={"restored": restored})
-        model, issues = parse_and_validate(
-            overlaid,
-            normalize_ids=True,
-            sources=sources,
-            diagrams=diagrams,
-        )
-        state.put(STATE_MODEL_REPAIR, repair.model_dump(mode="json"))
-    if issues or model is None:
-        parked = extracted_model if model is None else model.model_dump(mode="json")
-        # Fenced for the same reason as the agents' copy: this is the model
-        # built from caller words, handed straight back to a model. A parsed
-        # model is shown without ``excerpt_repairs``, which the repair schema
-        # does not carry: the gate's own record, kept on the baseline for the
-        # overlay.
-        # An element with several citations shows the one that an issue
-        # names, and the overlay puts the others back.
-        quoted = shown_citations(issues)
-        view = (
-            parked
-            if model is None
-            else without_code_records(parked) | emitted_model(parked, quoted)
-        )
-        state.prompt(STATE_PREVIOUS_MODEL, render_fenced(view))
-        state.prompt(
-            STATE_VALIDATION_ISSUES,
-            render_fenced(
-                [
-                    issue.model_dump(mode="json", exclude={"citation"})
-                    for issue in issues
-                ]
-            ),
-        )
-        scope, implicated = repair_scope(issues, parked)
-        state.put(
-            STATE_REPAIR_BASELINE,
-            RepairBaseline(
-                model=parked,
-                scope=scope,
-                implicated=implicated,
-                shown=quoted,
-                refused={
-                    element_id: [fault.model_dump(mode="json") for fault in faults]
-                    for element_id, faults in citation_faults(issues, parked).items()
-                },
-            ),
-        )
-        # The scope decides what ``repair`` emits: the listed elements, or the
-        # whole model. Fenced, because the IDs are built from caller words.
-        state.prompt(
-            STATE_REPAIR_SCOPE,
-            f"`{scope}`"
-            + (f"\n\n{render_fenced(implicated)}" if scope == "elements" else ""),
-        )
-        return _routed(ROUTE_INVALID, {"issue_count": len(issues)})
-
-    # A mark and never a route, read after the gate has passed the model and
-    # before any writer after the gate: a control the source does not echo
-    # rides to the report beside its attribute. See :mod:`katra.basis` for
-    # why token overlap cannot gate.
+    if judged.repair is not None:
+        state.put(STATE_MODEL_REPAIR, judged.repair.model_dump(mode="json"))
+    if isinstance(judged, RefusedExtraction):
+        state.prompt(STATE_PREVIOUS_MODEL, judged.previous_model)
+        state.prompt(STATE_VALIDATION_ISSUES, judged.validation_issues)
+        state.put(STATE_REPAIR_BASELINE, judged.baseline)
+        state.prompt(STATE_REPAIR_SCOPE, judged.repair_scope)
+        return _routed(ROUTE_INVALID, {"issue_count": judged.issue_count})
     state.put(
         STATE_UNBASED_CONTROLS,
-        [flag.model_dump(mode="json") for flag in unbased_controls(model, sources)],
+        [flag.model_dump(mode="json") for flag in judged.unbased_controls],
     )
-    attribute_flags, attributes_read = read_attributes(model, sources)
     state.put(
         STATE_UNBASED_ATTRIBUTES,
-        [flag.model_dump(mode="json") for flag in attribute_flags],
+        [flag.model_dump(mode="json") for flag in judged.unbased_attributes],
     )
     # Counts only: the rate of the mark in honest reports is measured from
     # this line, and a value or an element name is the submitter's text.
     logger.info(
         "stated-attribute source check read %d values and marked %d",
-        attributes_read,
-        len(attribute_flags),
+        judged.attributes_read,
+        len(judged.unbased_attributes),
     )
-    model = after_gate(model)
-    state.put(STATE_VALID_MODEL, model.model_dump(mode="json"))
-    state.prompt(
-        STATE_CAPABILITY_TABLE,
-        render_capabilities(CAPABILITIES.keys() - stated_keys(model)),
-    )
+    state.put(STATE_VALID_MODEL, judged.model.model_dump(mode="json"))
+    state.prompt(STATE_CAPABILITY_TABLE, judged.capability_table)
     return _routed(ROUTE_VALID, {"issue_count": 0})
 
 

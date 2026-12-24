@@ -25,7 +25,7 @@ from evals.harness.instruments import (
     usage_by_node,
 )
 from evals.harness.paths import REPO_ROOT
-from katra import diagram_model, execution, graph, graph_state
+from katra import diagram_model, execution, extraction_gate, graph, graph_state
 from katra.binding import fit_output_caps
 from katra.deployment import Deployment
 from katra.diagrams import DiagramRefusal
@@ -1053,7 +1053,7 @@ def test_a_deadline_in_a_node_body_returns_the_node_token(monkeypatch):
     started = threading.Event()
     release = threading.Event()
     ended = threading.Event()
-    after_gate = graph.after_gate
+    after_gate = extraction_gate.after_gate
 
     def held_body(model):
         started.set()
@@ -1061,7 +1061,7 @@ def test_a_deadline_in_a_node_body_returns_the_node_token(monkeypatch):
         ended.set()
         return after_gate(model)
 
-    monkeypatch.setattr(graph, "after_gate", held_body)
+    monkeypatch.setattr(extraction_gate, "after_gate", held_body)
     pipeline, _ = scripted_pipeline(happy_replies())
 
     async def scenario():
