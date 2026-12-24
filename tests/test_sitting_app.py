@@ -1718,10 +1718,12 @@ class TestAnOldChangeOfADraft:
         """The first request stops between its read and its write. The record
         waits for that write, and is refused where the write changed answers."""
         session, app, marks = self.opened(tree)
-        held = session.draft(CASE)
-        held.opened_digests = dict.fromkeys(held.opened_digests, "0" * 64)
-        sittings.save_draft(session.drafts, "ada", held)
-        app.get(f"/api/part-two?case={CASE}")
+        if path == "/api/part-one":
+            # A part one whose files moved is a read that writes its pins.
+            held = session.draft(CASE)
+            held.opened_digests = dict.fromkeys(held.opened_digests, "0" * 64)
+            sittings.save_draft(session.drafts, "ada", held)
+            app.get(f"/api/part-two?case={CASE}")
         read, go = threading.Event(), threading.Event()
         real = session.draft
 
