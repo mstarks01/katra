@@ -3248,6 +3248,12 @@ def test_only_the_definition_in_its_own_module_is_left_out(constant: str, module
 
 #: Each rule a docstring calls "the one reader" of, by the rule's name.
 ONE_READERS: dict[str, _OneReader] = {
+    "the refusal of an acceptance of $0": _OneReader(
+        _compares_an_accepted_amount_with_zero,
+        ("evals/harness/consent.py", "_above_zero"),
+        {},
+        "evals/",
+    ),
     "the severity bands from the most severe": _OneReader(
         lambda node: (
             _calls(node, "get_args")
@@ -3256,12 +3262,6 @@ ONE_READERS: dict[str, _OneReader] = {
         ("src/katra/claims.py", MODULE_OWNER),
         {},
         ("src/", "webapp/", "evals/"),
-    ),
-    "the refusal of an acceptance of $0": _OneReader(
-        _compares_an_accepted_amount_with_zero,
-        ("evals/harness/consent.py", "_above_zero"),
-        {},
-        "evals/",
     ),
     "the file of one audit": _OneReader(
         _names_the_file_of_an_audit,
