@@ -59,9 +59,11 @@ def derive(
     )
 
 
-def test_the_module_reaches_no_session_deadline_or_graph():
-    """The effects of ``prepare`` stay in ``katra.graph`` (ADR 0178)."""
-    path = REPO_ROOT / "src" / "katra" / "preparation.py"
+@pytest.mark.parametrize("module", ["preparation", "extraction_gate"])
+def test_the_module_reaches_no_session_deadline_or_graph(module: str):
+    """The effects of ``prepare`` and of the validate nodes stay in
+    ``katra.graph`` (ADR 0178)."""
+    path = REPO_ROOT / "src" / "katra" / f"{module}.py"
     imported = {
         name
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))

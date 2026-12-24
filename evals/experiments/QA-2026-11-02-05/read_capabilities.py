@@ -41,9 +41,10 @@ from katra.capability_reader import (
 )
 from katra.deployment import Deployment
 from katra.execution import seed_state
+from katra.extraction_gate import after_gate
 from katra.frameworks.asvs.applicability import applicability_for
 from katra.frameworks.asvs.catalog import ASVS_LEVELS
-from katra.graph import CAPABILITIES_NODE, after_gate
+from katra.graph import CAPABILITIES_NODE
 from katra.markdown_loader import MarkdownLoader
 from katra.node_requests import node_request
 from katra.prompts import compose_capabilities_prompt

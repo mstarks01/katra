@@ -1259,11 +1259,13 @@ def _raw_states(source: str) -> list[str]:
     ]
 
 
-@pytest.mark.parametrize("module", ["graph", "graph_state", "preparation"])
+@pytest.mark.parametrize(
+    "module", ["graph", "graph_state", "preparation", "extraction_gate"]
+)
 def test_no_node_writes_session_state_directly(module: str):
     """Each function node and each callback of ``katra.graph`` writes the
     session state through the ``SessionState`` of ``katra.graph_state``, and
-    no other code of the three modules takes a raw state. ADK hands each node a
+    no other code of these modules takes a raw state. ADK hands each node a
     context whose ``state`` takes any key, so a raw state skips the check of
     the key and of the type of its value."""
     source = (REPO_ROOT / "src" / "katra" / f"{module}.py").read_text(encoding="utf-8")
@@ -1296,7 +1298,7 @@ def _declared_state(source: str) -> list[str]:
     return found
 
 
-@pytest.mark.parametrize("module", ["graph", "preparation"])
+@pytest.mark.parametrize("module", ["graph", "preparation", "extraction_gate"])
 def test_the_graph_declares_no_state_key_and_no_role(module: str):
     """``katra.graph_state`` declares each of them, and the tests of the key
     families and of the roles read that module alone."""
@@ -1574,6 +1576,35 @@ def test_the_first_gate_keeps_the_emission_and_the_repair_does_not_write_over_it
 
     assert event.actions.route == graph.ROUTE_VALID
     assert ctx.state[graph_state.STATE_FIRST_PASS] == broken
+
+
+def test_a_gate_that_raises_leaves_the_first_pass(monkeypatch):
+    """The emission of a failed job is the one most worth a read."""
+
+    def raises(*args, **kwargs):
+        raise RuntimeError("the gate broke")
+
+    monkeypatch.setattr(graph, "judge_extraction", raises)
+    emitted = emitted_model(valid_model().model_dump(mode="json"))
+    ctx = FakeContext()
+
+    with pytest.raises(RuntimeError, match="the gate broke"):
+        graph.validate_extraction(ctx, KEYS, emitted, source_texts={})
+
+    assert ctx.state == {graph_state.STATE_FIRST_PASS: emitted}
+
+
+def test_the_record_of_a_refused_repair_is_parked():
+    broken = emitted_model(valid_model().model_dump(mode="json"))
+    broken["data_flows"][0]["destination"] = "process:does-not-exist"
+    ctx = FakeContext()
+    graph.validate_extraction(ctx, KEYS, broken, source_texts={})
+    assert graph_state.STATE_MODEL_REPAIR not in ctx.state
+
+    event = graph.validate_extraction(ctx, KEYS, broken, source_texts={})
+
+    assert event.actions.route == graph.ROUTE_INVALID
+    assert ctx.state[graph_state.STATE_MODEL_REPAIR]["scope"] == "elements"
 
 
 def test_a_valid_first_pass_is_kept_the_same_way():

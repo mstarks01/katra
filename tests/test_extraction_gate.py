@@ -1,4 +1,4 @@
-"""The first gate of an extraction: a model's answer against a validated
+"""The gates of an extraction: a model's answer against a validated
 **System Model** (:mod:`katra.extraction_gate`)."""
 
 from __future__ import annotations
@@ -10,7 +10,14 @@ import pytest
 from pydantic import ValidationError
 
 from evals.harness.paths import CORPUS_DIR
-from katra.extraction_gate import parse_extraction
+from katra.extraction_gate import (
+    PassedExtraction,
+    RefusedExtraction,
+    judge_extraction,
+    parse_extraction,
+)
+from katra.graph_state import RepairBaseline
+from katra.report import ModelRepair
 from katra.system_model import (
     UNKNOWN,
     EmittedSystemModel,
@@ -239,3 +246,57 @@ def test_the_id_fence_refuses_a_trailing_newline():
             exposure=UNKNOWN,
             interface_kind=UNKNOWN,
         )
+
+
+def judged(
+    payload: dict, baseline: RepairBaseline | None = None
+) -> PassedExtraction | RefusedExtraction:
+    return judge_extraction(payload, None, baseline, sources={}, diagrams={})
+
+
+def with_a_flow_to_nowhere() -> dict:
+    payload = answer()
+    payload["data_flows"][0]["destination"] = "process:does-not-exist"
+    return payload
+
+
+def refused_flow() -> RefusedExtraction:
+    refused = judged(with_a_flow_to_nowhere())
+    assert isinstance(refused, RefusedExtraction)
+    return refused
+
+
+def test_a_passed_answer_carries_no_repair():
+    passed = judged(answer())
+
+    assert isinstance(passed, PassedExtraction)
+    assert passed.repair is None
+
+
+def test_a_repair_that_the_gate_refuses_keeps_its_record():
+    """The record says what the repair changed, whichever way the gate ruled."""
+    first = refused_flow()
+    assert first.repair is None
+    still_broken = with_a_flow_to_nowhere()
+    still_broken["processes"][0]["technology"] = "rewritten"
+
+    second = judged(still_broken, first.baseline)
+
+    assert isinstance(second, RefusedExtraction)
+    assert second.repair == ModelRepair(
+        scope="elements",
+        implicated=first.baseline["implicated"],
+        restored=["process:web-app"],
+    )
+
+
+def test_a_repair_that_does_not_parse_is_refused_as_it_stands():
+    """There is no model to lay over the first one, so there is no record."""
+    unparsed = {"processes": "not a list"}
+
+    refused = judged(unparsed, refused_flow().baseline)
+
+    assert isinstance(refused, RefusedExtraction)
+    assert refused.repair is None
+    assert refused.baseline["model"] == unparsed
+    assert refused.repair_scope == "`whole`"

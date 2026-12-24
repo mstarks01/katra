@@ -56,6 +56,13 @@ new parked value still edits three places: its key in `katra.graph_state`, its
 field in `Preparation` and its write in `prepare_analysis`. That a test needs
 no session is a result, not the reason.
 
+**The validity gate has the same division.** `judge_extraction` in
+`katra.extraction_gate` computes what the gate makes of an answer, and
+`validate_extraction` keeps the first pass, writes the session and routes. The
+first pass is written before the gate runs, so a gate that raises leaves the
+emission in the session. `katra.extraction_gate` also imports nothing from
+`katra.graph`.
+
 **A structured state key carries the type of its value**
 (`katra.graph_state.StateKey`), so `mypy` refuses a write of another type. The
 key is a string and the session stays a flat mapping. `Preparation` has typed

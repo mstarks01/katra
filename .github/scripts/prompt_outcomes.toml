@@ -304,6 +304,11 @@ prompts = ["prompts/repair.md", "prompts/recritic.md"]
 reason = "the repair and re-ask routes"
 
 [[reader]]
+module = "src/katra/extraction_gate.py"
+prompts = ["prompts/repair.md", "prompts/capabilities.md"]
+reason = "the refused model, the issues and the scope that the repair reads, and the capability table"
+
+[[reader]]
 module = "src/katra/preparation.py"
 prompts = [
     "prompts/analyze.md",

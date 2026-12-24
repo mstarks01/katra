@@ -18,7 +18,7 @@ import pytest
 from fastapi.testclient import TestClient
 from starlette.requests import ClientDisconnect
 
-from katra import graph
+from katra import extraction_gate, graph
 from katra.api import MAX_EVENT_STREAMS_PER_ACCOUNT
 from katra.assertions import AssertionRecord
 from katra.frameworks import PACKAGES
@@ -110,7 +110,9 @@ class TestThePausedRun:
         outcome = asyncio.run(adk_runner(pipeline).run(record, on_node))
 
         assert isinstance(outcome, PipelineAwaiting)
-        assert outcome.checkpoint.system_model == graph.after_gate(valid_model())
+        assert outcome.checkpoint.system_model == extraction_gate.after_gate(
+            valid_model()
+        )
         assert graph.ASSERT_NODE in visited
         assert graph.PREPARE_NODE not in visited
         assert outcome.nodes
@@ -131,7 +133,9 @@ class TestThePausedRun:
         outcome = asyncio.run(adk_runner(pipeline).run(record, on_node))
 
         assert isinstance(outcome, PipelineAwaiting)
-        assert outcome.checkpoint.system_model == graph.after_gate(valid_model())
+        assert outcome.checkpoint.system_model == extraction_gate.after_gate(
+            valid_model()
+        )
         assert outcome.checkpoint.assertions is None
         assert graph.PAUSE_NODE in visited
         assert graph.ASSERT_NODE not in visited
