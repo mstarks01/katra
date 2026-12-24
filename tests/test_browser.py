@@ -9941,7 +9941,7 @@ def test_a_case_opened_during_a_change_of_the_stage_saves(sitting_page, press):
     _press_case(page, case)
     page.wait_for_timeout(200)
     held[0].continue_()
-    _open_case(page, case)
+    page.wait_for_selector("#two", state="visible")
     with page.expect_response("**/api/draft") as saved:
         page.fill("#notes", "typed")
     assert saved.value.ok, saved.value.text()
@@ -10041,7 +10041,8 @@ def test_a_record_clears_the_sentence_of_a_failed_save(sitting_page):
     page.route("**/api/draft", lambda route: route.abort(), times=1)
     page.fill("#notes", "A")
     page.wait_for_selector(_NOT_SAVED)
-    page.click("#finish")
+    # With no blur of the box, whose event also clears the sentence.
+    page.evaluate("document.getElementById('finish').click()")
     page.wait_for_selector("#done", state="visible")
     assert page.inner_text("#saveStatus") == ""
     assert session.draft(case).notes == "A"
