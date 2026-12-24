@@ -1265,7 +1265,14 @@ def asvs_draft(**overrides: Any) -> DraftRequirementRuling:
         exclude={"category", "verb", "attacker_position", "severity", "mitigations"}
     )
     return DraftRequirementRuling.model_validate(
-        {**threat, "id": "v5.0.0-6.2.1", "chapter": "authentication", **overrides}
+        {
+            **threat,
+            "framework": "asvs",
+            "framework_version": PACKAGES["asvs"].version,
+            "id": "v5.0.0-6.2.1",
+            "chapter": "authentication",
+            **overrides,
+        }
     )
 
 

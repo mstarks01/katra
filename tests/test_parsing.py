@@ -14,6 +14,7 @@ from katra.parsing import (
     ascii_int,
     is_version,
     member,
+    natural_order,
     non_negative,
     signer,
     strings,
@@ -109,3 +110,18 @@ def test_a_table_entry_reads_the_table_or_raises_like_a_subscript():
     assert table_entry({"a": 1}, "a") == 1
     with pytest.raises(KeyError, match="'c'"):
         table_entry({"a": 1}, "c")
+
+
+@pytest.mark.parametrize(
+    "ordered",
+    [
+        ["V2.1.1", "V6.2.9", "V6.2.10", "V10.1.1"],
+        ["v5.0.0-2.1.1", "v5.0.0-10.1.1"],
+        ["S-02", "S-10", "S-99", "S-100", "T-01"],
+        # A word or a superscript where another identifier holds a number.
+        ["V1", "V1.2", "V1.x", "V1.²", "V2"],
+    ],
+)
+def test_natural_order_reads_each_number_as_a_number(ordered):
+    reverse = ordered[::-1]
+    assert sorted(reverse, key=natural_order) == ordered

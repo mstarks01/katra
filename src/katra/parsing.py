@@ -32,7 +32,7 @@ shape of a SHA-256 digest that a model field holds. :func:`member` asks
 which member of a closed set a string is, so a caller gets the set's
 ``Literal`` back without a cast, and :func:`table_entry` reads a closed table by
 that member. :func:`leading_word` asks which word of a closed set a value opens
-with.
+with. :func:`natural_order` asks where an identifier sorts among others.
 """
 
 from __future__ import annotations
@@ -46,6 +46,7 @@ from typing import Annotated, TypeGuard, TypeVar
 from pydantic import BeforeValidator, Field
 
 _ASCII_DIGITS = re.compile(r"[0-9]+")
+_TEXT_THEN_NUMBER = re.compile(r"([^0-9]*)([0-9]*)")
 
 _Member = TypeVar("_Member")
 _Value = TypeVar("_Value")
@@ -65,6 +66,20 @@ def ascii_int(value: str, *, max_digits: int) -> int | None:
     if len(value) > max_digits or _ASCII_DIGITS.fullmatch(value) is None:
         return None
     return int(value)
+
+
+def natural_order(identifier: str) -> list[tuple[str, int]]:
+    """``identifier`` as a sort key, so ``V6.2.10`` follows ``V6.2.9``.
+
+    The key pairs each run of text with the number after it, so a text never
+    compares with a number, whatever shape a framework gives its identifiers.
+    The caller bounds the length, because ``int`` refuses a string past 4300
+    digits.
+    """
+    return [
+        (text, int(number or 0))
+        for text, number in _TEXT_THEN_NUMBER.findall(identifier)
+    ]
 
 
 def non_negative(value: object) -> TypeGuard[int | float]:

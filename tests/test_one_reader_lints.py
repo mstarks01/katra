@@ -3254,6 +3254,15 @@ ONE_READERS: dict[str, _OneReader] = {
         {},
         "evals/",
     ),
+    "the severity bands from the most severe": _OneReader(
+        lambda node: (
+            _calls(node, "get_args")
+            and any(_is_name(arg, "SeverityLevel") for arg in node.args)
+        ),
+        ("src/katra/claims.py", MODULE_OWNER),
+        {},
+        ("src/", "webapp/", "evals/"),
+    ),
     "the file of one audit": _OneReader(
         _names_the_file_of_an_audit,
         ("evals/harness/audit.py", "_audit_file"),

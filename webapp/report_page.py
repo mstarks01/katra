@@ -35,11 +35,11 @@ from katra.brand import Brand
 from katra.characters import visible_values
 from katra.claims import (
     SETTLED_UNRECONCILED_KINDS,
+    SEVERITY_ORDER,
     UNIT_VERDICT_WORDS,
     VERDICT_LABELS,
     UnknownKey,
 )
-from katra.critic import SEVERITY_ORDER
 from katra.element_hues import element_hues
 from katra.fact_answers import (
     FactAnswer,
@@ -70,6 +70,7 @@ from katra.jobs import JobRecord
 from katra.links import ControlLines, LinkAnswer, components, fold_principal
 from katra.mermaid import styled_mermaid
 from katra.open_facts import gaps, reference_labels
+from katra.parsing import natural_order
 from katra.questions import question_fallback
 from katra.report_changes import report_changes
 from katra.report_conditions import conditions, corrected_findings
@@ -110,23 +111,6 @@ VIEWER = Path(__file__).resolve().parent / "report_view.html"
 _REPORT_GRANTS = Grants(script=True, style=True, connect=True)
 
 
-def _unit_order(unit: str) -> tuple[int | str, ...]:
-    """A unit identifier as a sort key, so ``V6.2.10`` follows ``V6.2.9``.
-
-    Numeric where a part is a number and textual where it is not, because the
-    shape of a unit belongs to the framework rather than to this page: ASVS's
-    ``V<chapter>.<section>.<requirement>`` sorts into the standard's own order,
-    and a package numbering its units another way still sorts stably.
-
-    ``isdecimal`` rather than ``isdigit``: ``int`` accepts exactly the decimal
-    digits, and ``isdigit`` also says yes to a superscript, which ``int``
-    refuses. A unit read from a file is the shape nobody listed.
-    """
-    return tuple(
-        int(part) if part.isdecimal() else part for part in unit.lstrip("Vv").split(".")
-    )
-
-
 def unit_rows(report: Report) -> dict[str, list[dict[str, str]]]:
     """Per framework, the units its block answers for, with each one's own text.
 
@@ -153,7 +137,7 @@ def unit_rows(report: Report) -> dict[str, list[dict[str, str]]]:
             if (unit := record.unit_of(claim))
         }
         units = sorted(
-            {entry.unit for entry in block.scope} | set(by_unit), key=_unit_order
+            {entry.unit for entry in block.scope} | set(by_unit), key=natural_order
         )
         rows[block.framework] = [
             {
