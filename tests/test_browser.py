@@ -9994,6 +9994,7 @@ def test_a_record_that_lost_its_answer_is_recorded_again(sitting_page):
     assert landed > before
     page.click("#finish")
     page.wait_for_selector("#done", state="visible")
+    assert page.inner_text("#saveStatus") == ""
     kept = session.draft(case)
     assert (kept.state, kept.revision) == ("finished", landed + 1)
 
@@ -10007,7 +10008,83 @@ def test_a_reset_that_lost_its_answer_resets_again(sitting_page):
     assert session.draft(case).marks == {}
     _reset(page, case)
     page.wait_for_selector("#saveStatus:has-text('Answers reset')")
+    assert page.inner_text("#saveStatus") == "Answers reset"
     assert session.draft(case).marks == {}
+
+
+def test_a_change_back_after_a_lost_save_is_saved(sitting_page):
+    """The draft can hold the lost text, so the text from before it counts as
+    an edit."""
+    page, session, (case, other) = sitting_page
+    _open_case(page, case)
+    _lose_the_answer(page, "/api/draft")
+    page.fill("#notes", "A")
+    page.wait_for_selector(_NOT_SAVED)
+    page.fill("#notes", "")
+    _press_case(page, other)
+    page.wait_for_function("id => current === id", arg=other)
+    assert session.draft(case).notes == ""
+
+
+def test_a_mark_changed_back_after_a_lost_save_is_saved(sitting_page):
+    page, session, (case, other) = sitting_page
+    _open_case(page, case)
+    before = session.draft(case).marks
+    _lose_the_answer(page, "/api/draft")
+    page.select_option("select[data-finding] >> nth=0", "unsure")
+    page.wait_for_selector(_NOT_SAVED)
+    assert session.draft(case).marks != before
+    page.select_option("select[data-finding] >> nth=0", "agree")
+    _press_case(page, other)
+    page.wait_for_function("id => current === id", arg=other)
+    assert session.draft(case).marks == before
+
+
+def test_a_change_back_during_a_record_is_saved(sitting_page):
+    page, session, (case, other) = sitting_page
+    _open_case(page, case)
+    held = _hold(page, "**/api/finish")
+    page.evaluate("() => { el('notes').value = 'A'; el('finish').click(); }")
+    _wait_for(page, held)
+    page.fill("#notes", "")
+    _press_case(page, other)
+    page.wait_for_timeout(300)
+    assert page.evaluate("current") == case
+    held[0].continue_()
+    page.wait_for_function("id => current === id", arg=other)
+    kept = session.draft(case)
+    assert (kept.state, kept.notes) == ("finished", "")
+
+
+def test_a_failed_save_that_did_not_land_is_sent_again(sitting_page):
+    page, session, (case, other) = sitting_page
+    _open_case(page, case)
+    page.route("**/api/draft", lambda route: route.abort(), times=1)
+    page.fill("#notes", "A")
+    page.wait_for_selector(_NOT_SAVED)
+    _press_case(page, other)
+    page.wait_for_function("id => current === id", arg=other)
+    assert session.draft(case).notes == "A"
+
+
+def test_a_save_shows_a_record_whose_answer_was_lost(sitting_page):
+    page, session, (case, _) = sitting_page
+    _open_case(page, case)
+    _reset(page, case)
+    page.wait_for_selector("#finish:has-text('Record review')")
+    for select in page.locator("select[data-finding]").all():
+        select.select_option("agree")
+    _lose_the_answer(page, "/api/finish")
+    page.click("#finish")
+    page.wait_for_selector("#saveStatus:has-text('Record the review again')")
+    assert session.draft(case).state == "finished"
+    page.fill("#notes", "after the record")
+    page.wait_for_selector("#finish:has-text('Save changes')")
+    page.wait_for_function(
+        """(id) => document.querySelector(`#cases li[data-case="${id}"]`)
+          .title.startsWith("Reviewed")""",
+        arg=case,
+    )
 
 
 def test_a_lost_answer_hides_no_write_of_another_tab(sitting_page):

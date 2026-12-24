@@ -58,44 +58,61 @@ async function answerOf(request, fallback, again = TRY_AGAIN) {
 const fieldsNow = () => ({
   marks: marksNow(), missing: lines("missing"), notes: el("notes").value,
 });
-// The fields as one text, to compare two sets of them. A write that names no
-// fields clears them.
-const textOf = ({marks = {}, missing = [], notes = ""}) => JSON.stringify([marks, missing, notes]);
+// The fields as one text, to compare two sets of them.
+const textOf = ({marks, missing, notes}) => JSON.stringify([marks, missing, notes]);
 
-// The last write of each case, and the revision of its draft that this page
-// holds. The writes of one case go one at a time: each waits for the answer of
-// the one before it, and sends the revision that this answer gave. `lost` holds
-// the fields of each write whose answer did not arrive. The service can have
-// taken such a write, so a `stale` refusal that shows those fields is no
-// conflict: the page takes that revision and sends the write again.
-const writes = new Map();
-const revisions = new Map();
-const lost = new Map();
+// The text that each write leaves in the draft. A path with no row changes no
+// field.
+const LEAVES = {
+  "/api/draft": textOf,
+  "/api/finish": textOf,
+  "/api/reset": () => textOf({marks: {}, missing: [], notes: ""}),
+};
 
-// Send one write of a case. `body` gives the fields when the write goes, so a
-// write that waited sends what the page holds then. The answer carries those
-// fields in `sent`.
+// What this page knows of the draft of each case:
+//   revision  the revision that the next write sends
+//   texts     each text that the draft can hold. A write adds its own when it
+//             goes. An answer that lands leaves that one, a refusal takes it
+//             away, and a lost answer leaves them all.
+//   refusal   the answer of the app that refused the last write, or null
+//   last      the last write. The writes of one case go one at a time.
+const drafts = new Map();
+
+function draftOf(id) {
+  if (!drafts.has(id)) drafts.set(id, {revision: 0, texts: [], refusal: null, last: null});
+  return drafts.get(id);
+}
+
+// Send one write of a case, once the write before it has its answer. `body`
+// gives the fields when the write goes, so a write that waited sends what the
+// page holds then. After a lost answer, a `stale` refusal can come from the
+// page's own write: where the draft holds a text that this page knows, the page
+// takes its revision and sends the write again.
 function write(id, path, body, ...words) {
-  const before = writes.get(id);
+  const held = draftOf(id);
+  const before = held.last;
   const send = async () => {
-    const fields = body(revisions.get(id));
+    const fields = body(held.revision);
+    const known = held.texts;
+    const left = path in LEAVES ? [LEAVES[path](fields)] : [];
+    held.texts = [...known, ...left];
     const answer = await answerOf(post(path, {case: id, ...fields}), ...words);
-    return {...answer, sent: textOf(fields)};
-  };
-  const written = (async () => {
-    await before;
-    let answer = await send();
-    if (answer.stale && lost.get(id)?.includes(textOf(answer.held))) {
-      revisions.set(id, answer.held.revision);
-      answer = await send();
-    }
-    if (answer.body) revisions.set(id, answer.body.revision);
-    if (answer.body || answer.byApp) lost.delete(id);
-    else lost.set(id, [...(lost.get(id) || []), answer.sent]);
+    if (answer.body) held.revision = answer.body.revision;
+    if (answer.body) held.texts = left.length ? left : known;
+    if (answer.byApp) held.texts = known;
+    held.refusal = answer.byApp ? answer : null;
     return answer;
+  };
+  held.last = (async () => {
+    await before;
+    const answer = await send();
+    const lost = held.texts.length > 1;
+    if (!answer.stale || !lost || !held.texts.includes(textOf(answer.held))) return answer;
+    held.revision = answer.held.revision;
+    held.texts = [textOf(answer.held)];
+    return send();
   })();
-  writes.set(id, written);
-  return written;
+  return held.last;
 }
 
 // Every field in part two saves on a short delay, and the walk flushes before
@@ -105,51 +122,50 @@ function queueSave() {
   queued = setTimeout(saveDraft, 600);
 }
 
-// `kept` is the text of the fields that the draft holds, as this page last read
-// or wrote them, or null where the stage shows no part two. `refusal` is the
-// answer of the app that refused the last write of the stage, or null. After a
-// `stale` one no save goes until the reader opens a case again, so the refusal
-// and the text of the reader stay on the page.
-let kept = null;
-let refusal = null;
+// The draft that the stage shows, or null where the stage shows no part two.
+let draft = null;
 let saving = null;
-let unsaved = "";
 
-const edited = () => kept !== null && textOf(fieldsNow()) !== kept;
+// The stage holds an edit where the draft can hold another text than the page.
+const edited = () => draft !== null && draft.texts.some(text => text !== textOf(fieldsNow()));
+
+// The fields of the stage are the ones that the draft holds.
+function loaded(id) {
+  draft = draftOf(id);
+  draft.texts = [textOf(fieldsNow())];
+  draft.refusal = null;
+}
+
+const NOT_SAVED = "Your draft did not save. ";
 
 // Resolves to whether the stage holds nothing unsaved. The saves go one at a
 // time, and an edit made during a save goes in the next one. A save that fails
 // says so beside the record button and keeps the edit for the next save. The
-// next write that lands takes the sentence away.
+// next save that lands takes the sentence away. After a `stale` refusal no save
+// goes until the reader opens a case again, so the refusal and the text of the
+// reader stay on the page.
 function saveDraft() {
   clearTimeout(queued);
   if (saving) return saving;
   if (!edited()) return Promise.resolve(true);
-  if (refusal?.stale) return Promise.resolve(false);
+  if (draft.refusal?.stale) return Promise.resolve(false);
   saving = sendSaves(current).finally(() => { saving = null; });
   return saving;
 }
 
 async function sendSaves(id) {
   while (edited()) {
-    const answer = await write(
+    const {body: d, problem} = await write(
       id, "/api/draft", revision => ({revision, ...fieldsNow()}), TRY_AGAIN);
-    settle(answer);
-    if (answer.problem) {
-      el("saveStatus").textContent = unsaved = "Your draft did not save. " + answer.problem;
-      return false;
+    if (problem) { el("saveStatus").textContent = NOT_SAVED + problem; return false; }
+    if (el("saveStatus").textContent.startsWith(NOT_SAVED)) el("saveStatus").textContent = "";
+    // A record or a reset whose answer was lost shows here first.
+    if (recorded() !== (d.state === "finished")) {
+      finishedNow(!recorded());
+      loadRail();
     }
   }
   return true;
-}
-
-// Take what the answer to a write of the stage says about its draft.
-function settle(answer) {
-  refusal = answer.byApp ? answer : null;
-  if (answer.problem) return;
-  kept = answer.sent;
-  if (el("saveStatus").textContent === unsaved) el("saveStatus").textContent = "";
-  unsaved = "";
 }
 
 // --- The rail --------------------------------------------------------------
@@ -334,9 +350,9 @@ function warn(files) {
 let pressed = 0;
 async function takeTurn() {
   const press = ++pressed;
-  const clear = await saveDraft() || (refusal && await leaveUnsaved());
+  const clear = await saveDraft() || (draft?.refusal && await leaveUnsaved());
   if (!clear || press !== pressed) return null;
-  kept = refusal = null;
+  draft = null;
   return ++turn;
 }
 
@@ -364,15 +380,14 @@ async function openCase(id) {
   reveal("case");
   updateWalk(id);
   // A write of this case still in flight changes what the case holds.
-  await writes.get(id);
+  await drafts.get(id)?.last;
   if (mine !== turn) return;
   const {body: d, problem} = await answerOf(
     fetch("/api/part-one?case=" + encodeURIComponent(id), {headers: headers}),
     CASE_NOT_LOADED, OPEN_AGAIN);
   if (mine !== turn) return;
   if (problem) { el("partOne").textContent = problem; return; }
-  revisions.set(id, d.revision);
-  lost.delete(id);
+  draftOf(id).revision = d.revision;
   el("caseTitle").textContent = d.title;
   layout(el("partOne"), d.blocks);
   warn(d.moved);
@@ -389,7 +404,7 @@ async function openCase(id) {
   await showSets(id, mine);
   if (mine !== turn) return;
   setMarks(d.marks);
-  kept = textOf(fieldsNow());
+  loaded(id);
 }
 
 async function openReadOnly(id) {
@@ -674,7 +689,10 @@ function gate() {
 
 function finishedNow(done) {
   el("finish").textContent = done ? SAVE_CHANGES : RECORD_REVIEW;
+  if (!done) hide("done");
 }
+
+const recorded = () => el("finish").textContent === SAVE_CHANGES;
 
 el("own").addEventListener("input", gate);
 
@@ -690,14 +708,14 @@ el("lock").addEventListener("click", async () => {
   await loadRail();
   await showSets(id, mine);
   if (movedOn(id, mine)) return;
-  kept = textOf(fieldsNow());
+  loaded(id);
   el("two").scrollIntoView({behavior: "smooth"});
 });
 
 for (const event of ["input", "change"]) {
   el("two").addEventListener(event, () => {
     updateMarkCounts();
-    if (refusal?.stale) return;
+    if (draft?.refusal?.stale) return;
     queueSave();
     if (edited()) el("saveStatus").textContent = "";
   });
@@ -706,7 +724,7 @@ for (const event of ["input", "change"]) {
 el("finish").addEventListener("click", async () => {
   const id = current;
   const mine = turn;
-  const was = el("finish").textContent === SAVE_CHANGES;
+  const was = recorded();
   const atPress = fieldsNow();
   finishing = true;
   updateMarkCounts();
@@ -723,8 +741,8 @@ el("finish").addEventListener("click", async () => {
   }
   const {body: d, problem} = answer;
   if (movedOn(id, mine)) { if (!problem) await loadRail(); return; }
-  settle(answer);
-  if (problem) { el("saveStatus").textContent = problem; return; }
+  el("saveStatus").textContent = problem || "";
+  if (problem) return;
   warn(d.moved);
   el("summary").textContent = markSummary();
   el("doneTitle").textContent = was ? "Changes saved" : "Recorded";
@@ -744,15 +762,16 @@ el("resetReview").addEventListener("click", async () => {
     action: "Reset the answers",
   });
   if (!sure) return;
-  const answer = await write(id, "/api/reset", revision => ({revision}), "Not reset. Try again.");
-  const {problem} = answer;
+  // The reader gave these answers up, so they hold no press of another case.
+  if (!edited()) draft = null;
+  const {problem} = await write(
+    id, "/api/reset", revision => ({revision}), "Not reset. Try again.");
   if (movedOn(id, mine)) { if (!problem) await loadRail(); return; }
-  settle(answer);
+  draft = draftOf(id);
   if (problem) { el("saveStatus").textContent = problem; return; }
   for (const s of allSelects()) s.value = "";
   el("missing").value = "";
   el("notes").value = "";
-  hide("done");
   finishedNow(false);
   updateMarkCounts();
   el("saveStatus").textContent = "Answers reset";
