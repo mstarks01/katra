@@ -45,6 +45,7 @@ from katra.install_paths import DEFAULT_IMAGE_DECODER_DIR
 
 __all__ = [
     "DECODER",
+    "DECODER_FORMAT_WORDS",
     "DECODE_TIMEOUT_SECONDS",
     "IMAGE_EXTENSIONS",
     "LARGEST_SENT",
@@ -97,6 +98,10 @@ IMAGE_EXTENSIONS = (
     ".heic",
     ".heif",
 )
+
+#: The names of the six formats of the decoder, as a page and a refusal say
+#: them.
+DECODER_FORMAT_WORDS = "PNG, JPEG, WebP, GIF, BMP or TIFF"
 
 #: The longest that a decode may take, in seconds, about eight times the
 #: slowest decode measured in the sandbox: a 50-megapixel PNG of random
@@ -436,7 +441,7 @@ def _refusal(stderr: bytes) -> ImageRefusal:
         match cause:
             case "format":
                 return ImageRefusal(
-                    "The file is not a PNG, JPEG, WebP, GIF, BMP or TIFF image.",
+                    f"The file is not a {DECODER_FORMAT_WORDS} image.",
                     "format",
                 )
             case "too_large":

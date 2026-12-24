@@ -58,7 +58,7 @@ from katra.store_backends import audited_delete
 from katra.system_model import ELEMENT_TYPE_NOUNS
 from webapp.cell import Cell
 from webapp.files_page import file_refusals
-from webapp.image_files import form_image_fields, upload_accept
+from webapp.image_files import form_image_fields, upload_items
 from webapp.job_refusals import NOT_STARTED, WorkspaceFull, refusal_message
 from webapp.login import shown
 from webapp.page import (
@@ -580,7 +580,7 @@ def add_form_routes(app: FastAPI, cell: Cell, workspace: Workspace) -> None:
                             current.max_owner_files,
                         )
                     ),
-                    upload_accept=upload_accept(current),
+                    upload_items=upload_items(current),
                     diagram_images=script_json(form_image_fields(current)),
                     page_labels=script_json(PAGE_SOURCE_LABELS),
                     element_type_nouns=script_json(dict(ELEMENT_TYPE_NOUNS)),

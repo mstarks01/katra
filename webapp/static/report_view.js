@@ -1452,33 +1452,8 @@
   for (const format of ["md", "json", "csv"]) {
     el(`export-${format}`).href = `/report/${encodeURIComponent(R.job.id)}/export.${format}`;
   }
-  // The download icon opens a menu of the three formats, as the + of the
-  // analysis form opens its menu: arrows move, Escape and a click outside close.
-  const downloadButton = el("export-download");
-  const downloadMenu = el("export-menu");
-  const downloadItems = [...downloadMenu.querySelectorAll("[role=menuitem]")];
-  const showDownloads = (open) => {
-    downloadMenu.hidden = !open;
-    downloadButton.setAttribute("aria-expanded", String(open));
-    if (open) downloadItems[0].focus();
-  };
-  downloadButton.addEventListener("click", () => showDownloads(downloadMenu.hidden));
-  downloadMenu.addEventListener("keydown", (event) => {
-    const at = downloadItems.indexOf(document.activeElement);
-    if (event.key === "Escape") {
-      showDownloads(false);
-      downloadButton.focus();
-    } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      event.preventDefault();
-      const step = event.key === "ArrowDown" ? 1 : -1;
-      downloadItems[(at + step + downloadItems.length) % downloadItems.length].focus();
-    }
-  });
-  downloadItems.forEach((item) => item.addEventListener("click", () => showDownloads(false)));
-  document.addEventListener("click", (event) => {
-    const inside = downloadButton.contains(event.target) || downloadMenu.contains(event.target);
-    if (!downloadMenu.hidden && !inside) showDownloads(false);
-  });
+  // The download icon opens a menu of the three formats.
+  popupMenu(el("export-download"), el("export-menu"));
 
   // ---- About the analysis -----------------------------------------------------
   // A Source that a model read from an image says so beside its label, with

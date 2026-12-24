@@ -434,7 +434,12 @@ transcripts and Mermaid diagrams that you add to any of your analyses
 - **Search and filters.** As on the Analyses page, a search box filters the
   list by name, and two selects filter it by kind and by format. The selects
   list the values of the format table.
-- **Upload a file.** The page reads the file in the browser with the checks of
+- **Upload a file.** The button opens a menu with one item for each kind of
+  file: "Transcript", "Mermaid diagram" and, where the service reads images,
+  "Diagram image". Each item shows its extensions or its formats below its
+  name, and opens the file chooser with only those extensions. The server
+  still finds the format of the file from its extension. The page reads the
+  file in the browser with the checks of
   the direct upload, then a dialog asks for the name and the kind. The name
   starts as the file name. A plain text file is a "Transcript" or a
   "Description", and a Mermaid file is always a "Diagram". `POST
@@ -509,8 +514,10 @@ transcripts and Mermaid diagrams that you add to any of your analyses
   discard it or delete the image. The delete of an image deletes its readings
   (ADR 0164).
 
-The plus button in the description box opens a menu with two items. "Upload
-from computer" reads a file from your computer. "Select from Files" opens a
+The plus button in the description box opens a menu. The menu has the items
+of the upload menu of the Files page, and "Select from Files" below a line.
+Each item of a kind of file opens the file chooser with only the extensions of
+that kind. "Select from Files" opens a
 dialog with a checklist of your files and a "Manage files" link. The box shows
 each chosen file as a chip with a Remove button. The submission sends the
 chosen IDs in `owner_files`, and the server copies each file's text into the
@@ -526,7 +533,7 @@ kind of each copied file, and the label of each diagram reading with the words
 
 One list under the description box holds each diagram of the analysis: the
 Mermaid upload, each image of the direct upload, and each image from Files.
-"Upload from computer" takes several images at once, where the model of
+"Diagram image" takes several images at once, where the model of
 `read_image` reads images. Each image is 10 MB or less
 (`MAX_IMAGE_BYTES`), and the list holds at most `max_sources` sources with the
 other sources of the form.

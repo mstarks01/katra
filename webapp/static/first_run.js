@@ -256,39 +256,12 @@
     drawChosen();
   });
 
-  // The plus button opens a menu of the two ways to add a file. A click
-  // outside it or Escape closes it, and the focus returns to the button.
-  const uploadButton = document.getElementById("upload");
+  // The plus button opens a menu of each kind of file and of Select from
+  // Files.
   const uploadMenu = document.getElementById("upload-menu");
-  const menuItems = [...uploadMenu.querySelectorAll("[role=menuitem]")];
-  const showMenu = (open) => {
-    uploadMenu.hidden = !open;
-    uploadButton.setAttribute("aria-expanded", String(open));
-    if (open) menuItems[0].focus();
-  };
-  uploadButton.addEventListener("click", () => showMenu(uploadMenu.hidden));
-  uploadMenu.addEventListener("keydown", (event) => {
-    const at = menuItems.indexOf(document.activeElement);
-    if (event.key === "Escape") {
-      showMenu(false);
-      uploadButton.focus();
-    } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      event.preventDefault();
-      const step = event.key === "ArrowDown" ? 1 : -1;
-      menuItems[(at + step + menuItems.length) % menuItems.length].focus();
-    }
-  });
-  document.addEventListener("click", (event) => {
-    if (!uploadMenu.hidden && !uploadMenu.parentElement.contains(event.target)) showMenu(false);
-  });
-  document.getElementById("upload-computer").addEventListener("click", () => {
-    showMenu(false);
-    uploadFile.click();
-  });
-  document.getElementById("upload-files").addEventListener("click", () => {
-    showMenu(false);
-    openFiles();
-  });
+  popupMenu(document.getElementById("upload"), uploadMenu);
+  textFile.offerKinds(uploadMenu, uploadFile);
+  document.getElementById("upload-files").addEventListener("click", openFiles);
 
   box.addEventListener("input", updateDescriptionRemaining);
   updateDescriptionRemaining();
