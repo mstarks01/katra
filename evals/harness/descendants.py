@@ -59,6 +59,8 @@ from katra.frameworks.stride.record import (
 )
 from katra.graph import held_assertions
 from katra.graph_state import (
+    PARKED_RULED_IN,
+    PARKED_RULED_OUT,
     STATE_SOURCE_TEXTS,
     STATE_VALID_MODEL,
     FrameworkNodes,
@@ -160,11 +162,11 @@ def lane_drafts(
     merged = fan_in(
         {lane: batch},
         nodes.package,
-        SystemModel.model_validate(cited_model(state[STATE_VALID_MODEL])),
-        seeded_source_texts(state.get(STATE_SOURCE_TEXTS)),
-        state.get(nodes.key("ruled_out")) or {},
+        SystemModel.model_validate(cited_model(STATE_VALID_MODEL.required(state))),
+        seeded_source_texts(STATE_SOURCE_TEXTS.of(state)),
+        nodes.parked(PARKED_RULED_OUT).of(state) or {},
         assertions=held_assertions(session),
-        ruled_in=state.get(nodes.key("ruled_in")) or {},
+        ruled_in=nodes.parked(PARKED_RULED_IN).of(state) or {},
     )
     return [draft for draft in merged.drafts if isinstance(draft, DraftThreat)]
 
@@ -177,7 +179,7 @@ def lane_must_finds(
     The drafts are :func:`lane_drafts`. The critic does not run, so this is
     the most the lane's drafts could keep.
     """
-    model = SystemModel.model_validate(cited_model(state[STATE_VALID_MODEL]))
+    model = SystemModel.model_validate(cited_model(STATE_VALID_MODEL.required(state)))
     references = case.stride_claims()
     return tuple(
         sorted(

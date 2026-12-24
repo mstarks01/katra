@@ -1220,6 +1220,21 @@ class TestSessionState:
 
         assert graph_state.STATE_ANALYSIS.of(state) is None
 
+    def test_a_required_key_that_no_node_wrote_raises(self):
+        """``required`` keeps a missing key apart from an empty value."""
+        key = graph_state.STATE_VALID_MODEL
+
+        assert key.required({key: {}}) == {}
+        with pytest.raises(KeyError, match="valid_model"):
+            key.required({})
+
+    def test_a_read_as_another_type_fails_the_type_check(self) -> None:
+        """``mypy`` refuses each ignored line, as it does for ``put``."""
+        state: dict[str, Any] = {graph_state.STATE_VALID_MODEL: {}}
+
+        _held: str | None = graph_state.STATE_VALID_MODEL.of(state)  # type: ignore[assignment]
+        _needed: str = graph_state.STATE_VALID_MODEL.required(state)  # type: ignore[assignment]
+
 
 def _raw_states(source: str) -> list[str]:
     """Each place in ``source`` outside ``SessionState`` that takes the

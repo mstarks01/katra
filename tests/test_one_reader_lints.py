@@ -26,6 +26,7 @@ from evals.harness.critic_replay import UNRULED
 from evals.harness.critic_yield import FATES, OMITTED
 from evals.harness.paths import REPO_ROOT
 from evals.harness.prices import UnitPrices
+from katra import graph_state
 from katra.analysis import CONTROL_ATTRIBUTES
 from katra.authorization import PERMISSIONS
 from katra.brand import BRAND_NAME_VAR, LOGO_ROW
@@ -2044,12 +2045,14 @@ def _names_the_key(node: ast.AST, constant: str, text: str) -> bool:
 def _key_read(node: ast.AST) -> ast.expr | None:
     """The key at which ``node`` reads a mapping: a subscript, a ``get``, a
     ``pop`` or a ``getenv`` with the key as its first argument, or
-    ``key.of(state)``, the typed read of a structured state key."""
+    ``key.of(state)`` or ``key.required(state)``, the typed reads of a
+    structured state key."""
     if isinstance(node, ast.Subscript):
         return node.slice if isinstance(node.ctx, ast.Load) else None
     if not isinstance(node, ast.Call):
         return None
-    if _calls(node, "of") and isinstance(node.func, ast.Attribute):
+    typed = _calls(node, "of") or _calls(node, "required")
+    if typed and isinstance(node.func, ast.Attribute):
         return node.func.value
     if any(_calls(node, call) for call in ("get", "pop", "getenv")) and node.args:
         return node.args[0]
@@ -5572,6 +5575,7 @@ def test_only_the_page_words_spell_the_note_of_a_reading():
         ("os.getenv(BRAND_NAME_VAR)", True),
         ("BRAND_NAME_VAR.of(state)", True),
         ("brand.BRAND_NAME_VAR.of(state)", True),
+        ("BRAND_NAME_VAR.required(state)", True),
         ("KATRA_OTHER.of(BRAND_NAME_VAR)", False),
         ('env.get("KATRA_OTHER", BRAND_NAME_VAR)', False),
         ('env[BRAND_NAME_VAR] = "Acme"', False),
@@ -5579,8 +5583,8 @@ def test_only_the_page_words_spell_the_note_of_a_reading():
 )
 def test_the_key_lint_reads_each_spelling(expression: str, found: bool):
     """The lint finds the key as the constant, as an attribute of its module
-    and as its text, in a mapping, in ``getenv`` or in ``key.of(state)``. It
-    finds no other key and no write."""
+    and as its text, in a mapping, in ``getenv``, in ``key.of(state)`` or in
+    ``key.required(state)``. It finds no other key and no write."""
     reads = partial(_reads_the_key, constant="BRAND_NAME_VAR", text=BRAND_NAME_VAR)
     assert any(map(reads, ast.walk(ast.parse(expression)))) is found
 
@@ -5880,3 +5884,71 @@ def test_each_corpus_option_defaults_to_the_corpus_of_the_checkout():
     """A command that names no corpus reads the corpus of this checkout, from
     any working directory."""
     assert _sites(_names_another_corpus) == []
+
+
+#: The name of each structured state key and of each structured artifact.
+STRUCTURED_KEYS = frozenset(
+    name
+    for name, value in vars(graph_state).items()
+    if isinstance(value, graph_state.StateKey)
+)
+
+
+def _is_structured_key(node: ast.expr) -> bool:
+    """Whether ``node`` is a structured state key: a constant of
+    ``katra.graph_state``, a key property of a lane, or a call of ``parked``."""
+    name = ast.unparse(node).rpartition(".")[2]
+    return _calls(node, "parked") or (
+        name in {*STRUCTURED_KEYS, "drafts_key", "strays_key"}
+    )
+
+
+def _reads_past_the_type(node: ast.AST) -> bool:
+    """Whether ``node`` reads a structured state key past its type: an untyped
+    read by the key (:func:`_key_read`), or a call of ``key`` with a structured
+    artifact, which makes a key with no type."""
+    if _calls(node, "of") or _calls(node, "required"):
+        return False
+    if _calls(node, "key"):
+        return any(
+            _is_structured_key(artifact)
+            or isinstance(artifact, ast.Constant)
+            and artifact.value in graph_state.FRAMEWORK_STRUCTURED_ARTIFACTS
+            for artifact in node.args
+        )
+    key = _key_read(node)
+    return key is not None and _is_structured_key(key)
+
+
+@pytest.mark.per_file
+def test_each_read_of_a_structured_state_key_has_its_type():
+    """A read that names a structured state key goes through ``StateKey.of`` or
+    ``StateKey.required``, so ``mypy`` checks the type of the value. The lint
+    does not see a key written as text, a key held in a local name or a loop
+    variable, or a ``setdefault``."""
+    assert _sites(_reads_past_the_type) == []
+
+
+@pytest.mark.parametrize(
+    ("code", "raw"),
+    [
+        ("state[STATE_VALID_MODEL]", True),
+        ("run.final_state[graph_state.STATE_VALID_MODEL]", True),
+        ("state.get(STATE_VALID_MODEL, {})", True),
+        ("state[lane.drafts_key]", True),
+        ("state.get(nodes.parked(PARKED_MARKS))", True),
+        ('key = nodes.key("drafts")', True),
+        ("state[nodes.key(PARKED_DRAFTS)]", True),
+        ("state[nodes.key(graph_state.PARKED_DRAFTS)]", True),
+        ("state[STATE_VALID_MODEL] = value", False),
+        ("STATE_VALID_MODEL in state", False),
+        ("STATE_VALID_MODEL.of(state)", False),
+        ("STATE_VALID_MODEL.required(state)", False),
+        ("state[STATE_SYSTEM_MODEL]", False),
+        ('nodes.key("draft_view")', False),
+    ],
+)
+def test_the_typed_read_lint_finds_each_form(code: str, raw: bool):
+    """The lint finds a subscript, a ``get`` and an untyped key. It passes a
+    store, a test for presence, a typed read and a read of a rendered key."""
+    assert any(map(_reads_past_the_type, ast.walk(ast.parse(code)))) is raw
