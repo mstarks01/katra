@@ -32,6 +32,7 @@ same reason, so a lint cannot rewrite an artifact an ADR points at.
 | `structured-output-shapes.md` + `probe_structured_output_shapes.py` | #942 | 2026-09-14 | `litellm==1.97.0`, repo `bf5fc4d`, Google AI Studio via OpenRouter |
 | `system-model-bottleneck.md` + `evals/harness/bottleneck.py` | #1033 | 2026-09-18 | repo `756b065`, the archived arm sweep of #1003 |
 | `undecidable-crossings.md` + `undecidable-crossings.csv` | #1052 | 2026-09-18 | repo `2e08836`, the thirteen signed corpus cases |
+| `framework-relationships.md` + five `probe_framework_*.py` + five `framework-relationships-*.json` | #2913 | 2026-12-24 | repo `7cf2bf8`, OpenCRE live API, D3FEND 1.0.0 to 1.6.0, NIST SP 800-53 Rev 5.2.0 in OSCAL 1.2.3, CTID mappings for ATT&CK 16.1, Vertex AI `gemini-3.8-flash` |
 
 ## The one staleness you must know about
 

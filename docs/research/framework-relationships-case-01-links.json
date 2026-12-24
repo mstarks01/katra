@@ -1,0 +1,26 @@
+{
+ "case": "01-payments-checkout",
+ "signed": false,
+ "note": "The author of the record wrote these links before the chain runs. No person signed them. `threat` is the position of the claim in claims/stride.json; `category` and `verb` let a reader check the position. `requirements` holds ASVS 5.0.0 requirement IDs.",
+ "threats": [
+  {"threat": 0, "category": "spoofing", "verb": "replay", "requirements": ["7.4.1", "3.3.1"]},
+  {"threat": 1, "category": "spoofing", "verb": "forge", "requirements": []},
+  {"threat": 2, "category": "spoofing", "verb": "use-credential", "requirements": ["13.2.2", "13.3.1"]},
+  {"threat": 3, "category": "tampering", "verb": "alter-in-transit", "requirements": ["12.3.3"]},
+  {"threat": 4, "category": "tampering", "verb": "alter", "requirements": ["13.2.2"]},
+  {"threat": 5, "category": "tampering", "verb": "replay", "requirements": []},
+  {"threat": 6, "category": "tampering", "verb": "delete", "requirements": ["13.2.2"]},
+  {"threat": 7, "category": "repudiation", "verb": "unattributable", "requirements": ["16.2.1"]},
+  {"threat": 8, "category": "repudiation", "verb": "unattributable", "requirements": []},
+  {"threat": 9, "category": "repudiation", "verb": "unattributable", "requirements": ["16.2.1"]},
+  {"threat": 10, "category": "information-disclosure", "verb": "read", "requirements": ["11.3.2"]},
+  {"threat": 11, "category": "information-disclosure", "verb": "intercept", "requirements": ["12.3.3"]},
+  {"threat": 12, "category": "information-disclosure", "verb": "intercept", "requirements": []},
+  {"threat": 13, "category": "information-disclosure", "verb": "recover-credential", "requirements": ["13.3.1"]},
+  {"threat": 14, "category": "denial-of-service", "verb": "flood", "requirements": []},
+  {"threat": 15, "category": "denial-of-service", "verb": "flood", "requirements": []},
+  {"threat": 16, "category": "spoofing", "verb": "guess-credential", "requirements": ["6.3.1"]},
+  {"threat": 17, "category": "tampering", "verb": "inject", "requirements": ["8.2.1"]},
+  {"threat": 18, "category": "elevation-of-privilege", "verb": "escalate", "requirements": ["8.2.2"]}
+ ]
+}
