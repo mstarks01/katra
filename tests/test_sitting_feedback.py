@@ -76,6 +76,7 @@ def record_one(client: TestClient) -> None:
             "/api/finish",
             json={
                 "case": CASE,
+                "revision": 0,
                 # Every finding: a record that leaves one unanswered is refused.
                 "marks": {
                     target["fingerprint"]: "agree"
@@ -162,7 +163,11 @@ def test_reset_keeps_the_independent_list_locked(tmp_path: Path):
     client, session = client_for(tree)
     record_one(client)
 
-    reset = client.post("/api/reset", json={"case": CASE})
+    recorded = session.draft(CASE)
+    assert recorded is not None
+    reset = client.post(
+        "/api/reset", json={"case": CASE, "revision": recorded.revision}
+    )
     assert reset.status_code == 200
     held = session.draft(CASE)
     assert held is not None
@@ -390,6 +395,32 @@ def test_a_draft_that_will_not_delete_is_named_in_the_answer(
     assert response.status_code == 200
     assert response.json()["warnings"] == [f"{CASE}: {CASE}: the store is read-only"]
     assert "d.warnings" in client_script("sitting.js"), "the page says it"
+
+
+def test_an_edit_made_while_the_pull_request_opens_keeps_its_draft(
+    tmp_path: Path, monkeypatch
+):
+    """The pull request carries the answers it took. A later answer is in no
+    record, so its draft stays and the reader is told."""
+    client, session = client_for(tree_for(tmp_path))
+    record_one(client)
+    monkeypatch.setattr("evals.harness.submit.gh_login", lambda root: "ada")
+
+    def opened_slowly(root, envelope):
+        held = session.draft(CASE)
+        body = {"case": CASE, "revision": held.revision, "marks": held.marks}
+        saved = client.post("/api/draft", json=body | {"notes": "a later note"})
+        assert saved.status_code == 200
+        return "url"
+
+    monkeypatch.setattr("evals.review_submission.open_pull_request", opened_slowly)
+    response = client.post("/api/contribute", json={"reviewer": "anonymous"})
+
+    [warning] = response.json()["warnings"]
+    assert warning.startswith(f"{CASE}: your answers changed")
+    held = session.draft(CASE)
+    assert held is not None
+    assert held.notes == "a later note"
 
 
 def test_review_states_hand_the_page_a_state_and_a_label(tmp_path: Path):

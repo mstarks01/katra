@@ -40,7 +40,8 @@ from __future__ import annotations
 
 import secrets
 import sys
-from collections.abc import Iterable, Mapping
+import threading
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Annotated, Any
@@ -85,6 +86,13 @@ class Which(BaseModel):
     case: CaseId
 
 
+class Change(Which):
+    """A change to the answers of a draft, made from the ``revision`` the page
+    holds."""
+
+    revision: int = Field(ge=0)
+
+
 class OwnList(BaseModel):
     model_config = ConfigDict(extra="forbid")
     case: CaseId
@@ -96,14 +104,29 @@ class OwnList(BaseModel):
 NOTES_MAX_CHARS = 4000
 
 
-class Progress(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    case: CaseId
+class Progress(Change):
     marks: dict[envelopes.Key, sittings.Mark] = Field(
         default_factory=dict, max_length=200
     )
     missing: list[Line] = Field(default_factory=list, max_length=200)
     notes: str = Field(default="", max_length=NOTES_MAX_CHARS)
+
+
+#: The refusal of a write that is older than the draft. The page shows it.
+STALE_DETAIL = (
+    "This case changed after this page opened it, in another tab or window."
+    " Copy your text from this page, then open the case again."
+)
+
+
+class StaleDraft(Exception):
+    """A page sent a change from a revision that the draft no longer has."""
+
+
+async def _stale_draft(request: Request, exc: StaleDraft) -> JSONResponse:
+    """The ``409`` of a :class:`StaleDraft`. ``stale`` tells the page to stop
+    its saves, which no other refusal does."""
+    return JSONResponse({"detail": STALE_DETAIL, "stale": True}, status_code=409)
 
 
 @dataclass
@@ -118,6 +141,11 @@ class Session:
     token: str = field(default_factory=lambda: secrets.token_urlsafe(24))
     start_key: str = field(default_factory=start_key)
     dropped: set[str] = field(default_factory=set)
+    #: Held from the read of a draft to its write. The routes run on threads,
+    #: so without it a write can put back what another write just replaced.
+    #: It covers this process. A second process over the same store is held
+    #: only by the revision, which misses a write between a read and its write.
+    draft_lock: threading.Lock = field(default_factory=threading.Lock)
 
     @property
     def store(self) -> sittings.Store:
@@ -222,6 +250,7 @@ def create_app(session: Session, page: str, script: str) -> FastAPI:
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=LOOPBACK_HOSTS)
     app.add_middleware(SecurityHeaders, hsts=None)
     app.exception_handler(RequestValidationError)(_invalid_request)
+    app.exception_handler(StaleDraft)(_stale_draft)
 
     @app.get("/", response_class=HTMLResponse)
     def index(request: Request) -> HTMLResponse:
@@ -270,17 +299,18 @@ def create_app(session: Session, page: str, script: str) -> FastAPI:
         refuse_cross_origin(request)
         require_token(request, session)
         prepared = open_case(session, case)
-        held = held_draft(session, case)
-        work = held or sittings.Draft(case=prepared.case_id)
-        covered = review_submissions.current_reviews(session.root)
-        moved = _moved(session, prepared, held)
-        # The page draws a mark by its finding's current key, so a draft key
-        # under an older rule is sent as the key the merge reads it as.
-        try:
-            marks = sittings.current_marks(prepared, work.marks)
-        except sittings.SittingError as exc:
-            raise HTTPException(status_code=409, detail=str(exc)) from exc
-        _served(session, prepared, held, prepared.shared_files)
+        with session.draft_lock:
+            held = held_draft(session, case)
+            work = held or sittings.Draft(case=prepared.case_id)
+            covered = review_submissions.current_reviews(session.root)
+            moved = _moved(session, prepared, held)
+            # The page draws a mark by its finding's current key, so a draft key
+            # under an older rule is sent as the key the merge reads it as.
+            try:
+                marks = sittings.current_marks(prepared, work.marks)
+            except sittings.SittingError as exc:
+                raise HTTPException(status_code=409, detail=str(exc)) from exc
+            _served(session, prepared, held, prepared.shared_files)
         return JSONResponse(
             {
                 "case": prepared.case_id,
@@ -295,6 +325,7 @@ def create_app(session: Session, page: str, script: str) -> FastAPI:
                 "waiting": review_submissions.waiting(
                     session.root, prepared.case_id, covered
                 ),
+                "revision": work.revision,
                 "marks": marks,
                 "missing": work.missing,
                 "notes": work.notes,
@@ -307,48 +338,51 @@ def create_app(session: Session, page: str, script: str) -> FastAPI:
         refuse_cross_origin(request)
         require_token(request, session)
         prepared = open_case(session, body.case)
-        if held_draft(session, body.case) is not None:
-            raise HTTPException(
-                status_code=409,
-                detail="that case already has your own list, and the recorded"
-                " sets are open on it; a list written now would be evidence of"
-                " an order that did not happen",
-            )
-        written = [item.strip() for item in body.items if item.strip()]
-        typed = sum(len(item) for item in written)
-        if not own_list_is_written(written):
-            raise HTTPException(
-                status_code=400,
-                detail=f"your own list is {typed} characters and the sets open"
-                f" at {MIN_OWN_LIST}; write what you think could go wrong"
-                " first, because the sitting measures your list against theirs",
-            )
-        save_draft(
-            session,
-            sittings.Draft(
+        with session.draft_lock:
+            if held_draft(session, body.case) is not None:
+                raise HTTPException(
+                    status_code=409,
+                    detail="that case already has your own list, and the recorded"
+                    " sets are open on it; a list written now would be evidence of"
+                    " an order that did not happen",
+                )
+            written = [item.strip() for item in body.items if item.strip()]
+            typed = sum(len(item) for item in written)
+            if not own_list_is_written(written):
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"your own list is {typed} characters and the sets open"
+                    f" at {MIN_OWN_LIST}; write what you think could go wrong"
+                    " first, because the sitting measures your list against theirs",
+                )
+            draft = sittings.Draft(
                 case=prepared.case_id,
                 own_list=written,
                 opened_digests=dict(prepared.digests),
-            ),
-        )
-        return JSONResponse({"case": body.case})
+            )
+            save_draft(session, draft)
+        return JSONResponse({"case": body.case, "revision": draft.revision})
 
     @app.post("/api/draft")
     def save_progress(request: Request, body: Progress) -> JSONResponse:
         refuse_cross_origin(request)
         require_token(request, session)
         open_case(session, body.case)
-        held = held_draft(session, body.case)
-        if held is None:
-            raise HTTPException(
-                status_code=409,
-                detail="no draft holds that case; write your own list first",
+        with session.draft_lock:
+            held = held_draft(session, body.case)
+            if held is None:
+                raise HTTPException(
+                    status_code=409,
+                    detail="no draft holds that case; write your own list first",
+                )
+            check_revision(held, body)
+            held.marks = dict(body.marks)
+            held.missing = list(body.missing)
+            held.notes = body.notes
+            save_draft(session, held, sittings.save_change)
+            return JSONResponse(
+                {"case": body.case, "state": held.state, "revision": held.revision}
             )
-        held.marks = dict(body.marks)
-        held.missing = list(body.missing)
-        held.notes = body.notes
-        save_draft(session, held)
-        return JSONResponse({"case": body.case, "state": held.state})
 
     @app.get("/api/part-two")
     def part_two(request: Request, case: CaseId) -> JSONResponse:
@@ -356,15 +390,18 @@ def create_app(session: Session, page: str, script: str) -> FastAPI:
         refuse_cross_origin(request)
         require_token(request, session)
         prepared = open_case(session, case)
-        held = held_draft(session, case)
-        if held is None:
-            raise HTTPException(
-                status_code=409,
-                detail="write your own list first; the recorded sets are not"
-                " served until it is in, because the document prints your list"
-                " above them and a later reader takes that order on trust",
+        with session.draft_lock:
+            held = held_draft(session, case)
+            if held is None:
+                raise HTTPException(
+                    status_code=409,
+                    detail="write your own list first; the recorded sets are not"
+                    " served until it is in, because the document prints your list"
+                    " above them and a later reader takes that order on trust",
+                )
+            _served(
+                session, prepared, held, sittings.claim_files(prepared.part_two_blocks)
             )
-        _served(session, prepared, held, sittings.claim_files(prepared.part_two_blocks))
         return JSONResponse(
             {
                 "case": prepared.case_id,
@@ -387,23 +424,26 @@ def create_app(session: Session, page: str, script: str) -> FastAPI:
         refuse_cross_origin(request)
         require_token(request, session)
         prepared = open_case(session, body.case)
-        held = held_draft(session, body.case)
-        if held is None:
-            raise HTTPException(status_code=409, detail="no own list was written")
-        # A record signs the bytes the reader was served. A file that moved
-        # since is one nobody has read in this form, and a record carrying its
-        # old digest is refused the day it merges — so refuse it here, where
-        # the remedy is one reload rather than a lost sitting.
-        if moved := _moved(session, prepared, held):
-            raise HTTPException(
-                status_code=409,
-                detail=f"{', '.join(moved)} changed since this case was served;"
-                " reload the case, read what moved, and record again",
-            )
-        _record(session, prepared, held, body.marks, body.missing, body.notes)
+        with session.draft_lock:
+            held = held_draft(session, body.case)
+            if held is None:
+                raise HTTPException(status_code=409, detail="no own list was written")
+            check_revision(held, body)
+            # A record signs the bytes the reader was served. A file that moved
+            # since is one nobody has read in this form, and a record carrying its
+            # old digest is refused the day it merges — so refuse it here, where
+            # the remedy is one reload rather than a lost sitting.
+            if moved := _moved(session, prepared, held):
+                raise HTTPException(
+                    status_code=409,
+                    detail=f"{', '.join(moved)} changed since this case was served;"
+                    " reload the case, read what moved, and record again",
+                )
+            _record(session, prepared, held, body.marks, body.missing, body.notes)
         return JSONResponse(
             {
                 "case": prepared.case_id,
+                "revision": held.revision,
                 "moved": [],
                 "ready": len(session.carried()),
             }
@@ -433,17 +473,23 @@ def create_app(session: Session, page: str, script: str) -> FastAPI:
         refuse_cross_origin(request)
         require_token(request, session)
         prepared = open_case(session, body.case)
-        held = held_draft(session, body.case)
-        if held is None or held.state != "finished":
-            raise HTTPException(
-                status_code=409,
-                detail="that case is not recorded, so this press does not carry it",
-            )
-        try:
-            sittings.withdraw(session.store, prepared, held)
-        except (sittings.SittingError, sittings.DraftError, OSError, ValueError) as exc:
-            raise HTTPException(status_code=409, detail=str(exc)) from exc
-        session.dropped.add(prepared.case_id)
+        with session.draft_lock:
+            held = held_draft(session, body.case)
+            if held is None or held.state != "finished":
+                raise HTTPException(
+                    status_code=409,
+                    detail="that case is not recorded, so this press does not carry it",
+                )
+            try:
+                sittings.withdraw(session.store, prepared, held)
+            except (
+                sittings.SittingError,
+                sittings.DraftError,
+                OSError,
+                ValueError,
+            ) as exc:
+                raise HTTPException(status_code=409, detail=str(exc)) from exc
+            session.dropped.add(prepared.case_id)
         return JSONResponse({"case": prepared.case_id, "state": held.state})
 
     @app.post("/api/put-back")
@@ -451,12 +497,13 @@ def create_app(session: Session, page: str, script: str) -> FastAPI:
         refuse_cross_origin(request)
         require_token(request, session)
         prepared = open_case(session, body.case)
-        held = held_draft(session, body.case)
-        if body.case not in session.dropped or held is None or held.state != "open":
-            raise HTTPException(
-                status_code=409, detail="that case is not held back from this press"
-            )
-        _record(session, prepared, held, held.marks, held.missing, held.notes)
+        with session.draft_lock:
+            held = held_draft(session, body.case)
+            if body.case not in session.dropped or held is None or held.state != "open":
+                raise HTTPException(
+                    status_code=409, detail="that case is not held back from this press"
+                )
+            _record(session, prepared, held, held.marks, held.missing, held.notes)
         return JSONResponse({"case": prepared.case_id, "state": held.state})
 
     return app
@@ -583,9 +630,19 @@ def _served(
     save_draft(session, draft)
 
 
-def save_draft(session: Session, draft: sittings.Draft) -> None:
+def check_revision(held: sittings.Draft, change: Change) -> None:
+    """Refuse a change made from a revision that ``held`` no longer has."""
+    if change.revision != held.revision:
+        raise StaleDraft
+
+
+def save_draft(
+    session: Session,
+    draft: sittings.Draft,
+    save: Callable[[Path, str, sittings.Draft], Path] = sittings.save_draft,
+) -> None:
     try:
-        sittings.save_draft(session.drafts, session.submitted_by, draft)
+        save(session.drafts, session.submitted_by, draft)
     except (sittings.DraftError, OSError) as exc:
         raise HTTPException(
             status_code=409, detail=f"the draft did not save — {exc}"

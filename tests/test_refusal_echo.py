@@ -395,7 +395,7 @@ def test_a_sitting_422_stops_at_marks_for_a_key_that_is_not_text(tmp_path):
 
     response = app.post(
         "/api/finish",
-        content=b'{"case": "%s", "marks": %s}' % (CASE.encode(), marks),
+        content=b'{"case": "%s", "revision": 0, "marks": %s}' % (CASE.encode(), marks),
         headers={"Content-Type": "application/json"},
     )
 
