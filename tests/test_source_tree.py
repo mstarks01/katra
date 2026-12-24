@@ -502,7 +502,7 @@ DATA_WALKS: dict[str, str] = {
             "tests/test_offline_sitting.py:TestThePageCarriesTheWholeMethod.test_every_case_rides_in_one_file",
             "tests/test_sitting.py:snapshot",
             "tests/test_sitting_app.py:TestDroppingACase.snapshot",
-            "tests/test_sitting_app.py:TestTheDraftStore.test_two_tabs_saving_one_draft_lose_no_save",
+            "tests/test_sitting_app.py:TestTheDraftStore.test_writes_at_once_leave_one_readable_draft",
             "tests/test_sitting_app.py:TestTheRail.test_a_drifted_digest_puts_the_case_back_on_the_rail",
             "tests/test_sitting_app.py:TestTheRailAndTheGateAgree.test_neither_end_reads_the_case_directory",
             "tests/test_sitting_app.py:TestTheWalkStaysBlind.claims",

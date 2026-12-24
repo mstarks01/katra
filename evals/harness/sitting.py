@@ -221,6 +221,10 @@ class Draft(BaseModel):
     missing: list[str] = Field(default_factory=list)
     notes: str = ""
     opened_digests: dict[str, str] = Field(default_factory=dict)
+    #: Rises with each change to the answers or the state
+    #: (:func:`save_change`). A page sends the revision it holds, so a surface
+    #: refuses a write that is older than the draft.
+    revision: int = Field(default=0, ge=0)
 
 
 @dataclass(frozen=True)
@@ -292,6 +296,14 @@ def save_draft(root: Path, login: str, draft: Draft) -> Path:
         scratch.unlink(missing_ok=True)
         raise
     return path
+
+
+def save_change(root: Path, login: str, draft: Draft) -> Path:
+    """Save a change to the answers or the state of ``draft``, and raise its
+    revision. A write that only pins digests goes through :func:`save_draft`,
+    because it makes no page's answers old."""
+    draft.revision += 1
+    return save_draft(root, login, draft)
 
 
 def load_draft(root: Path, login: str, case_id: str) -> Draft | None:
@@ -1208,7 +1220,7 @@ def finish(
     draft.missing = list(missing)
     draft.notes = notes
     draft.state = "finished"
-    save_draft(store.drafts, store.submitted_by, draft)
+    save_change(store.drafts, store.submitted_by, draft)
     return draft
 
 
@@ -1222,5 +1234,5 @@ def withdraw(store: Store, prepared: Prepared, draft: Draft) -> Draft:
     :func:`finish` writes the same record again from the same draft.
     """
     draft.state = "open"
-    save_draft(store.drafts, store.submitted_by, draft)
+    save_change(store.drafts, store.submitted_by, draft)
     return draft

@@ -9246,13 +9246,14 @@ def sitting_page(browser, tmp_path, request, monkeypatch):
         for case in (CASE, OTHER) if request.param == "recorded" else ():
             opened.evaluate(
                 """async ([id, own]) => {
-                  await post("/api/own-list", {case: id, items: own});
+                  const {revision} = await post("/api/own-list", {case: id, items: own})
+                    .then((r) => r.json());
                   const two = await fetch("/api/part-two?case=" + id, {headers})
                     .then((r) => r.json());
                   const marks = Object.fromEntries(
                     two.marks.map((t) => [t.fingerprint, "agree"]));
                   await post("/api/finish",
-                    {case: id, marks, missing: [], notes: ""});
+                    {case: id, revision, marks, missing: [], notes: ""});
                 }""",
                 [case, OWN_LIST],
             )
@@ -9638,6 +9639,7 @@ def test_the_last_case_pressed_owns_the_stage(sitting_page):
         "**/api/draft",
         lambda route: held.append(route) if not held else route.fallback(),
     )
+    page.fill("#notes", "an edit")
     _press_case(page, other)
     _wait_for(page, held)
     _press_case(page, case)
@@ -9650,7 +9652,8 @@ def test_the_last_case_pressed_owns_the_stage(sitting_page):
 
 def test_a_record_pressed_while_the_next_case_opens_leaves_it(sitting_page):
     """A press of a case saves the draft before the stage changes. A record
-    pressed in that time belongs to the case that the stage shows then."""
+    pressed in that time waits for the save, and records the case that the
+    stage shows then."""
     page, _, (case, other) = sitting_page
     _open_case(page, case)
     drafts: list = []
@@ -9659,11 +9662,16 @@ def test_a_record_pressed_while_the_next_case_opens_leaves_it(sitting_page):
         lambda route: drafts.append(route) if not drafts else route.fallback(),
     )
     finishes = _hold(page, "**/api/finish")
+    page.fill("#notes", "an edit")
     _press_case(page, other)
     _wait_for(page, drafts)
     page.click("#finish")
-    _wait_for(page, finishes)
+    page.wait_for_timeout(200)
+    assert finishes == []
     drafts[0].continue_()
+    _wait_for(page, finishes)
+    sent = finishes[0].request.post_data_json
+    assert (sent["case"], sent["notes"]) == (case, "an edit")
     page.wait_for_function("id => current === id", arg=other)
     with page.expect_response("**/api/rail"):
         finishes[0].continue_()
@@ -9671,30 +9679,30 @@ def test_a_record_pressed_while_the_next_case_opens_leaves_it(sitting_page):
     assert page.is_hidden("#done")
 
 
-def test_a_record_keeps_its_stage_when_the_draft_saves_of_two_presses_fail(
+def test_a_record_keeps_its_stage_when_the_draft_save_of_two_presses_fails(
     sitting_page,
 ):
-    """A press of a case whose draft save does not arrive leaves the stage on
-    its case, so a record that answers then draws there."""
+    """The save of an edit made during a record waits for the record, and two
+    presses share it. It does not arrive, so the stage keeps its case."""
     page, _, (case, other) = sitting_page
     _open_case(page, case)
     finishes = _hold(page, "**/api/finish")
     page.click("#finish")
     _wait_for(page, finishes)
     drafts = _hold(page, "**/api/draft")
+    page.fill("#notes", "an edit")
     _press_case(page, other)
     _press_case(page, other)
-    for _ in range(250):
-        if len(drafts) == 2:
-            break
-        page.wait_for_timeout(20)
-    assert len(drafts) == 2
-    for draft in drafts:
-        with page.expect_event("requestfailed"):
-            draft.abort()
+    page.wait_for_timeout(200)
+    assert drafts == []
     with page.expect_response("**/api/rail"):
         finishes[0].continue_()
     page.wait_for_selector("#done", state="visible")
+    _wait_for(page, drafts)
+    with page.expect_event("requestfailed"):
+        drafts[0].abort()
+    page.wait_for_selector(_NOT_SAVED)
+    assert len(drafts) == 1
     assert page.evaluate("current") == case
 
 
@@ -9719,6 +9727,7 @@ def test_a_press_whose_draft_save_fails_stays_on_the_case_and_says_so(
     page, _, (case, other) = sitting_page
     _open_case(page, case)
     page.route("**/api/draft", fail)
+    page.fill("#notes", "an edit")
     _press_case(page, other)
     page.wait_for_selector(_NOT_SAVED)
     assert "Try again." in page.inner_text("#saveStatus")
@@ -9750,10 +9759,373 @@ def test_the_guide_opens_and_says_that_the_draft_did_not_save(sitting_page, fail
     page, _, (case, _) = sitting_page
     _open_case(page, case)
     page.route("**/api/draft", fail)
+    page.fill("#notes", "an edit")
     page.click("#helpToggle")
     page.wait_for_selector(_NOT_SAVED)
     page.wait_for_selector("#guide", state="visible")
     assert page.evaluate("current") == case
+
+
+def _hold_first(page, path: str) -> list:
+    """Hold the first request to ``path``, and let the others go."""
+    held: list = []
+    page.route(path, lambda route: held.append(route) if not held else route.fallback())
+    return held
+
+
+def test_the_newest_edit_survives_a_late_save_and_a_move(sitting_page):
+    """An edit made while a save is in flight goes in the next save, so the
+    late save never lands on it. The move to another case waits for both."""
+    page, session, (case, other) = sitting_page
+    _open_case(page, case)
+    held = _hold_first(page, "**/api/draft")
+    page.fill("#notes", "edit A")
+    _wait_for(page, held)
+    page.fill("#notes", "edit B")
+    _press_case(page, other)
+    page.wait_for_timeout(800)
+    assert page.evaluate("current") == case
+    held[0].continue_()
+    page.wait_for_function("id => current === id", arg=other)
+    assert session.draft(case).notes == "edit B"
+    _open_case(page, case)
+    assert page.input_value("#notes") == "edit B"
+
+
+def test_a_record_waits_for_the_save_in_flight(sitting_page):
+    page, session, (case, _) = sitting_page
+    _open_case(page, case)
+    held = _hold_first(page, "**/api/draft")
+    page.fill("#notes", "edit A")
+    _wait_for(page, held)
+    page.fill("#notes", "edit B")
+    page.click("#finish")
+    with page.expect_response("**/api/finish") as recorded:
+        held[0].continue_()
+    assert recorded.value.ok, recorded.value.text()
+    page.wait_for_selector("#done", state="visible")
+    page.wait_for_timeout(800)
+    kept = session.draft(case)
+    assert (kept.state, kept.notes) == ("finished", "edit B")
+    assert page.inner_text("#saveStatus") == ""
+
+
+def test_a_reset_waits_for_the_save_in_flight(sitting_page):
+    page, session, (case, _) = sitting_page
+    _open_case(page, case)
+    held = _hold_first(page, "**/api/draft")
+    page.fill("#notes", "edit A")
+    _wait_for(page, held)
+    _reset(page, case)
+    with page.expect_response("**/api/reset") as reset:
+        held[0].continue_()
+    assert reset.value.ok, reset.value.text()
+    page.wait_for_selector("#saveStatus:has-text('Answers reset')")
+    kept = session.draft(case)
+    assert (kept.state, kept.marks, kept.notes) == ("open", {}, "")
+
+
+def test_a_case_opened_again_waits_for_its_record(sitting_page):
+    """The record raises the revision, so a case opened again before its
+    answer would hold an old one and lose the next save."""
+    page, session, (case, other) = sitting_page
+    _open_case(page, case)
+    held = _hold(page, "**/api/finish")
+    page.click("#finish")
+    _wait_for(page, held)
+    _open_case(page, other)
+    _press_case(page, case)
+    page.wait_for_timeout(300)
+    assert page.is_hidden("#two")
+    held[0].continue_()
+    _open_case(page, case)
+    with page.expect_response("**/api/draft") as saved:
+        page.fill("#notes", "after the record")
+    assert saved.value.ok, saved.value.text()
+    assert session.draft(case).notes == "after the record"
+
+
+def _older_tab(page, case: str) -> None:
+    """Open ``case`` on ``page``, and make it the older tab."""
+    _open_case(page, case)
+    _save_in_a_newer_tab(page, case)
+
+
+def _save_in_a_newer_tab(page, case: str) -> None:
+    newer = page.context.new_page()
+    newer.goto(page.url)
+    newer.wait_for_selector("#cases li button")
+    _open_case(newer, case)
+    with newer.expect_response("**/api/draft") as saved:
+        newer.fill("#notes", "the newer tab")
+    assert saved.value.ok
+
+
+def test_the_older_tab_is_refused_and_keeps_its_text(sitting_page):
+    page, session, (case, other) = sitting_page
+    _older_tab(page, case)
+    sent = []
+    page.on(
+        "request", lambda r: sent.append(r) if r.url.endswith("/api/draft") else None
+    )
+    page.fill("#notes", "the older tab")
+    page.wait_for_selector("#saveStatus:has-text('Copy your text')")
+    page.fill("#notes", "the older tab, longer")
+    page.wait_for_timeout(800)
+    assert len(sent) == 1
+    assert "Copy your text" in page.inner_text("#saveStatus")
+    assert page.input_value("#notes") == "the older tab, longer"
+    assert session.draft(case).notes == "the newer tab"
+
+    _press_case(page, other)
+    confirmation(page).get_by_role("button", name="Cancel").click()
+    assert page.evaluate("current") == case
+    assert page.input_value("#notes") == "the older tab, longer"
+    assert len(sent) == 1
+
+    _press_case(page, case)
+    confirmation(page).get_by_role("button", name="Leave without them").click()
+    page.wait_for_function(
+        "() => document.getElementById('notes').value === 'the newer tab'"
+    )
+    _open_case(page, case)
+    with page.expect_response("**/api/draft") as saved:
+        page.fill("#notes", "both texts")
+    assert saved.value.ok, saved.value.text()
+    assert session.draft(case).notes == "both texts"
+
+
+@pytest.mark.parametrize("press", ["#finish", "#resetReview"])
+def test_an_older_tab_records_and_resets_nothing(sitting_page, press):
+    page, session, (case, other) = sitting_page
+    _older_tab(page, case)
+    kept = session.draft(case)
+    if press == "#finish":
+        page.click(press)
+    else:
+        _reset(page, case)
+    page.wait_for_selector("#saveStatus:has-text('Copy your text')")
+    assert session.draft(case) == kept
+    _open_case(page, other)
+
+
+def test_an_older_tab_with_no_edit_moves_on(sitting_page):
+    """A saved text is no edit, also after its box sends ``change`` on the way
+    out of it."""
+    page, _, (case, other) = sitting_page
+    _open_case(page, case)
+    page.click("#notes")
+    with page.expect_response("**/api/draft"):
+        page.keyboard.type("saved")
+    _save_in_a_newer_tab(page, case)
+    _open_case(page, other)
+
+
+def test_a_filter_of_the_findings_saves_nothing(sitting_page):
+    page, session, (case, _) = sitting_page
+    _open_case(page, case)
+    kept = session.draft(case)
+    page.locator("#frameworkPicker input").first.click()
+    page.wait_for_timeout(800)
+    assert session.draft(case) == kept
+
+
+@pytest.mark.parametrize("press", ["Drop", "Put back"])
+def test_a_case_opened_during_a_change_of_the_stage_saves(sitting_page, press):
+    page, session, (case, _) = sitting_page
+    _open_submit(page)
+    button = page.locator("#submitStage button", has_text=press)
+    if press == "Put back":
+        _drop(page, case)
+        button.wait_for()
+    held = _hold(page, f"**/api/{press.lower().replace(' ', '-')}")
+    button.first.click()
+    _wait_for(page, held)
+    _press_case(page, case)
+    page.wait_for_timeout(200)
+    held[0].continue_()
+    page.wait_for_selector("#two", state="visible")
+    with page.expect_response("**/api/draft") as saved:
+        page.fill("#notes", "typed")
+    assert saved.value.ok, saved.value.text()
+    assert session.draft(case).notes == "typed"
+
+
+def _lose_the_answer(page, path: str) -> None:
+    """Let the first request to ``path`` land, and lose its answer."""
+    page.evaluate(
+        """(lost) => {
+          const real = window.fetch;
+          window.fetch = async (url, sent) => {
+            const answer = await real(url, sent);
+            if (url !== lost) return answer;
+            window.fetch = real;
+            throw new TypeError("the answer did not arrive");
+          };
+        }""",
+        path,
+    )
+
+
+def test_a_save_that_lost_its_answer_is_no_conflict(sitting_page):
+    page, session, (case, _) = sitting_page
+    _open_case(page, case)
+    _lose_the_answer(page, "/api/draft")
+    page.fill("#notes", "A")
+    page.wait_for_selector(_NOT_SAVED)
+    assert session.draft(case).notes == "A"
+    page.fill("#notes", "AB")
+    page.wait_for_function(
+        "() => document.getElementById('saveStatus').textContent === ''"
+    )
+    page.wait_for_timeout(800)
+    assert page.inner_text("#saveStatus") == ""
+    assert session.draft(case).notes == "AB"
+
+
+def test_a_record_that_lost_its_answer_is_recorded_again(sitting_page):
+    page, session, (case, _) = sitting_page
+    _open_case(page, case)
+    before = session.draft(case).revision
+    _lose_the_answer(page, "/api/finish")
+    page.click("#finish")
+    page.wait_for_selector("#saveStatus:has-text('Record the review again')")
+    landed = session.draft(case).revision
+    assert landed > before
+    page.click("#finish")
+    page.wait_for_selector("#done", state="visible")
+    assert page.inner_text("#saveStatus") == ""
+    kept = session.draft(case)
+    assert (kept.state, kept.revision) == ("finished", landed + 1)
+
+
+def test_a_reset_that_lost_its_answer_resets_again(sitting_page):
+    page, session, (case, _) = sitting_page
+    _open_case(page, case)
+    _lose_the_answer(page, "/api/reset")
+    _reset(page, case)
+    page.wait_for_selector("#saveStatus:has-text('interrupted')")
+    assert session.draft(case).marks == {}
+    _reset(page, case)
+    page.wait_for_selector("#saveStatus:has-text('Answers reset')")
+    assert page.inner_text("#saveStatus") == "Answers reset"
+    assert session.draft(case).marks == {}
+
+
+def test_a_change_back_after_a_lost_save_is_saved(sitting_page):
+    """The draft can hold the lost text, so the text from before it counts as
+    an edit."""
+    page, session, (case, other) = sitting_page
+    _open_case(page, case)
+    _lose_the_answer(page, "/api/draft")
+    page.fill("#notes", "A")
+    page.wait_for_selector(_NOT_SAVED)
+    page.fill("#notes", "")
+    _press_case(page, other)
+    page.wait_for_function("id => current === id", arg=other)
+    assert session.draft(case).notes == ""
+
+
+def test_a_mark_changed_back_after_a_lost_save_is_saved(sitting_page):
+    page, session, (case, other) = sitting_page
+    _open_case(page, case)
+    before = session.draft(case).marks
+    _lose_the_answer(page, "/api/draft")
+    page.select_option("select[data-finding] >> nth=0", "unsure")
+    page.wait_for_selector(_NOT_SAVED)
+    assert session.draft(case).marks != before
+    page.select_option("select[data-finding] >> nth=0", "agree")
+    _press_case(page, other)
+    page.wait_for_function("id => current === id", arg=other)
+    assert session.draft(case).marks == before
+
+
+def test_a_change_back_during_a_record_is_saved(sitting_page):
+    page, session, (case, other) = sitting_page
+    _open_case(page, case)
+    held = _hold(page, "**/api/finish")
+    page.evaluate("() => { el('notes').value = 'A'; el('finish').click(); }")
+    _wait_for(page, held)
+    page.fill("#notes", "")
+    _press_case(page, other)
+    page.wait_for_timeout(300)
+    assert page.evaluate("current") == case
+    held[0].continue_()
+    page.wait_for_function("id => current === id", arg=other)
+    kept = session.draft(case)
+    assert (kept.state, kept.notes) == ("finished", "")
+
+
+def test_a_failed_save_that_did_not_land_is_sent_again(sitting_page):
+    page, session, (case, other) = sitting_page
+    _open_case(page, case)
+    page.route("**/api/draft", lambda route: route.abort(), times=1)
+    page.fill("#notes", "A")
+    page.wait_for_selector(_NOT_SAVED)
+    _press_case(page, other)
+    page.wait_for_function("id => current === id", arg=other)
+    assert session.draft(case).notes == "A"
+
+
+def test_a_save_shows_a_record_whose_answer_was_lost(sitting_page):
+    page, session, (case, _) = sitting_page
+    _open_case(page, case)
+    _reset(page, case)
+    page.wait_for_selector("#finish:has-text('Record review')")
+    for select in page.locator("select[data-finding]").all():
+        select.select_option("agree")
+    _lose_the_answer(page, "/api/finish")
+    page.click("#finish")
+    page.wait_for_selector("#saveStatus:has-text('Record the review again')")
+    assert session.draft(case).state == "finished"
+    page.fill("#notes", "after the record")
+    page.wait_for_selector("#finish:has-text('Save changes')")
+    page.wait_for_function(
+        """(id) => document.querySelector(`#cases li[data-case="${id}"]`)
+          .title.startsWith("Reviewed")""",
+        arg=case,
+    )
+
+
+def test_a_lost_answer_hides_no_write_of_another_tab(sitting_page):
+    page, session, (case, _) = sitting_page
+    _open_case(page, case)
+    _lose_the_answer(page, "/api/draft")
+    page.fill("#notes", "A")
+    page.wait_for_selector(_NOT_SAVED)
+    _save_in_a_newer_tab(page, case)
+    page.fill("#notes", "AB")
+    page.wait_for_selector("#saveStatus:has-text('Copy your text')")
+    assert session.draft(case).notes == "the newer tab"
+
+
+def test_a_case_whose_draft_is_gone_lets_the_reader_leave(sitting_page):
+    from evals.harness import sitting as sittings
+
+    page, session, (case, other) = sitting_page
+    _open_case(page, case)
+    sittings.discard_draft(session.drafts, session.submitted_by, case)
+    page.fill("#notes", "typed")
+    page.wait_for_selector("#saveStatus:has-text('no draft holds that case')")
+    _press_case(page, other)
+    confirmation(page).get_by_role("button", name="Cancel").click()
+    assert page.input_value("#notes") == "typed"
+    _press_case(page, other)
+    confirmation(page).get_by_role("button", name="Leave without them").click()
+    page.wait_for_function("id => current === id", arg=other)
+
+
+def test_a_record_clears_the_sentence_of_a_failed_save(sitting_page):
+    page, session, (case, _) = sitting_page
+    _open_case(page, case)
+    page.route("**/api/draft", lambda route: route.abort(), times=1)
+    page.fill("#notes", "A")
+    page.wait_for_selector(_NOT_SAVED)
+    # With no blur of the box, whose event also clears the sentence.
+    page.evaluate("document.getElementById('finish').click()")
+    page.wait_for_selector("#done", state="visible")
+    assert page.inner_text("#saveStatus") == ""
+    assert session.draft(case).notes == "A"
 
 
 def test_a_drop_keeps_the_author_the_reader_typed(sitting_page):

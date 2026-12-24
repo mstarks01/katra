@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import re
 import sys
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Literal, NamedTuple, get_args
 
@@ -120,6 +121,17 @@ def _choice_author(session: Session, body: ContributionChoice) -> str:
     return _author(body.author or _gh_login(session.root))
 
 
+def _case_answers(held: sittings.Draft) -> envelopes.CaseAnswers:
+    """The answers of a draft, as a submission carries them."""
+    return envelopes.CaseAnswers(
+        own_list=held.own_list,
+        marks=held.marks,
+        missing=held.missing,
+        notes=held.notes,
+        opened_digests=held.opened_digests,
+    )
+
+
 def _review_envelope(
     session: Session,
     author: str,
@@ -145,13 +157,7 @@ def _review_envelope(
         # envelope refuses. The envelope's rules decide, and the refusal names
         # the case rather than failing the request.
         try:
-            cases[row.case_id] = envelopes.CaseAnswers(
-                own_list=held.own_list,
-                marks=held.marks,
-                missing=held.missing,
-                notes=held.notes,
-                opened_digests=held.opened_digests,
-            )
+            cases[row.case_id] = _case_answers(held)
         except ValidationError as exc:
             raise HTTPException(
                 status_code=409,
@@ -203,16 +209,31 @@ def _preview(session: Session, envelope: envelopes.Envelope) -> dict[str, str]:
     }
 
 
-def _clean_local_record(session: Session, cases: list[str]) -> list[str]:
-    """Return the local repository to its pre-review state after a direct PR."""
+def _clean_local_record(
+    session: Session, cases: Mapping[str, envelopes.CaseAnswers]
+) -> list[str]:
+    """Return the local repository to its pre-review state after a direct PR.
+
+    ``cases`` is what the pull request carries. A draft that changed while the
+    pull request opened holds answers that no record has, so it stays."""
     warnings: list[str] = []
-    for case_id in cases:
+    for case_id, carried in cases.items():
         try:
             prepared = session.prepare(case_id)
-            held = session.draft(case_id)
-            if held is not None and held.state == "finished":
-                sittings.withdraw(session.store, prepared, held)
-            sittings.discard_draft(session.drafts, session.submitted_by, case_id)
+            with session.draft_lock:
+                held = session.draft(case_id)
+                if held is not None and _case_answers(held) != carried:
+                    warnings.append(
+                        f"{case_id}: your answers changed after the pull request"
+                        " took them, so the draft stays"
+                    )
+                    continue
+                if held is not None and held.state == "finished":
+                    sittings.withdraw(session.store, prepared, held)
+                sittings.discard_draft(session.drafts, session.submitted_by, case_id)
+        except ValidationError as exc:
+            # Its own text quotes the draft, and this line reaches a response.
+            warnings.append(f"{case_id}: {sittings.first_problem(exc)}")
         except (sittings.SittingError, sittings.DraftError, OSError, ValueError) as exc:
             warnings.append(f"{case_id}: {exc}")
     session.refresh()
@@ -459,31 +480,26 @@ def create_app(session: Session) -> FastAPI:
         return JSONResponse(_read_only_payload(session, case))
 
     @app.post("/api/reset")
-    def reset_review(request: Request, body: base.Which) -> JSONResponse:
+    def reset_review(request: Request, body: base.Change) -> JSONResponse:
         base.refuse_cross_origin(request)
         base.require_token(request, session)
         prepared = base.open_case(session, body.case)
-        held = base.held_draft(session, body.case)
-        if held is None:
-            raise HTTPException(
-                status_code=409, detail="that case has no review to reset"
-            )
-        if held.state == "finished":
-            try:
-                held = sittings.withdraw(session.store, prepared, held)
-            except (
-                sittings.SittingError,
-                sittings.DraftError,
-                OSError,
-                ValueError,
-            ) as exc:
-                raise HTTPException(status_code=409, detail=str(exc)) from exc
-        held.marks = {}
-        held.missing = []
-        held.notes = ""
-        base.save_draft(session, held)
-        session.dropped.discard(prepared.case_id)
-        return JSONResponse({"case": prepared.case_id, "state": "open"})
+        with session.draft_lock:
+            held = base.held_draft(session, body.case)
+            if held is None:
+                raise HTTPException(
+                    status_code=409, detail="that case has no review to reset"
+                )
+            base.check_revision(held, body)
+            held.state = "open"
+            held.marks = {}
+            held.missing = []
+            held.notes = ""
+            base.save_draft(session, held, sittings.save_change)
+            session.dropped.discard(prepared.case_id)
+        return JSONResponse(
+            {"case": prepared.case_id, "state": "open", "revision": held.revision}
+        )
 
     @app.get("/api/contribution-status")
     def contribution_status(request: Request) -> JSONResponse:
@@ -523,8 +539,7 @@ def create_app(session: Session) -> FastAPI:
             url = review_submissions.open_pull_request(session.root, envelope)
         except review_submissions.ReviewSubmissionError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
-        cases = list(envelope.cases)
-        warnings = _clean_local_record(session, cases)
+        warnings = _clean_local_record(session, envelope.cases)
         return JSONResponse(
             {
                 "mode": mode,

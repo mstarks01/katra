@@ -17,6 +17,8 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import threading
+from concurrent.futures import ThreadPoolExecutor, wait
 from dataclasses import dataclass
 from pathlib import Path
 from unittest.mock import Mock
@@ -33,6 +35,7 @@ from evals.harness.paths import CORPUS_DIR, REPO_ROOT
 from evals.harness.reference import CorpusError, load_case
 from katra.actions import ACTION_VERBS, family_of
 from katra.frameworks import framework_display_name
+from tests.factories import HANG_SECONDS
 from webapp.page import client_script
 from webapp.sitting import _PAGE, build_session, create_app
 from webapp.sitting import main as app_main
@@ -159,17 +162,23 @@ API_REQUESTS: dict[str, ApiRequest] = {
     ),
     "/api/draft": ApiRequest(
         "post",
-        json={"case": CASE, "marks": {}, "missing": [], "notes": ""},
+        json={"case": CASE, "revision": 0, "marks": {}, "missing": [], "notes": ""},
         writes=True,
     ),
     "/api/finish": ApiRequest(
         "post",
-        json={"case": CASE, "marks": {}, "missing": [], "notes": "not mine"},
+        json={
+            "case": CASE,
+            "revision": 0,
+            "marks": {},
+            "missing": [],
+            "notes": "not mine",
+        },
         writes=True,
     ),
     "/api/drop": ApiRequest("post", json={"case": CASE}, writes=True),
     "/api/put-back": ApiRequest("post", json={"case": CASE}, writes=True),
-    "/api/reset": ApiRequest("post", json={"case": CASE}, writes=True),
+    "/api/reset": ApiRequest("post", json={"case": CASE, "revision": 0}, writes=True),
     "/api/contribution-preview": ApiRequest("post", json={}, writes=True),
     "/api/contribute": ApiRequest("post", json={}, writes=True),
 }
@@ -184,12 +193,19 @@ def store_bytes(root: Path) -> dict[str, bytes]:
     }
 
 
+#: The routes that refuse a change made from an old revision of the draft.
+REVISED = ("/api/draft", "/api/finish", "/api/reset")
+
+
 class Browser(TestClient):
     """A client carrying what a browser reading this page carries.
 
     Both controls, because both writing endpoints take both: the origin
     header a browser sets, and the per-process token the page holds. A test
     that wants one of them missing builds its own client and says so.
+
+    A change that names no revision goes with the one the store holds, as a
+    page that just opened the case sends it.
     """
 
     def __init__(self, session) -> None:
@@ -199,6 +215,15 @@ class Browser(TestClient):
             headers={**SAME_ORIGIN, "X-Sitting-Token": session.token},
         )
         self._start_key = session.start_key
+        self._session = session
+
+    def post(self, url, **kwargs):
+        body = kwargs.get("json")
+        if url in REVISED and body is not None and "revision" not in body:
+            held = self._session.draft(body["case"])
+            revision = held.revision if held else 0
+            kwargs["json"] = {"revision": revision, **body}
+        return super().post(url, **kwargs)
 
     def index(self):
         """The page, at the URL that the app prints."""
@@ -1073,7 +1098,13 @@ class TestEveryEndpointResolvesItsCase:
             ("/api/own-list", {"case": "99-not-a-case", "items": OWN_LIST}),
             (
                 "/api/finish",
-                {"case": "99-not-a-case", "marks": {}, "missing": [], "notes": ""},
+                {
+                    "case": "99-not-a-case",
+                    "revision": 0,
+                    "marks": {},
+                    "missing": [],
+                    "notes": "",
+                },
             ),
         ):
             assert app.post(path, json=body).status_code == 403
@@ -1427,6 +1458,7 @@ class TestTheDraftSurvivesTheProcess:
             "missing",
             "notes",
             "opened_digests",
+            "revision",
         }
         assert held["case"] == CASE
         assert held["state"] == "open"
@@ -1569,6 +1601,159 @@ class TestTheDraftSurvivesTheProcess:
         page = browser(session_for(tree, "ada")).index().text
         assert "/api/draft" in page, "the page saves what the reader writes"
         assert "const answers" not in page
+
+
+class TestAnOldChangeOfADraft:
+    """A change made from a revision that the draft no longer has is refused,
+    and the draft keeps what the newer change wrote."""
+
+    def opened(self, tree):
+        session = session_for(tree, "ada")
+        app = browser(session)
+        app.post("/api/own-list", json={"case": CASE, "items": OWN_LIST})
+        return session, app, every_mark(app)
+
+    def body(self, notes, marks, **more):
+        return {"case": CASE, "marks": marks, "missing": [], "notes": notes} | more
+
+    def held(self, tree):
+        return draft_file(tree, CASE).read_bytes()
+
+    def test_an_older_save_after_a_newer_one_changes_nothing(self, tree):
+        _, app, marks = self.opened(tree)
+        opened = app.get(f"/api/part-one?case={CASE}").json()["revision"]
+        newer = app.post("/api/draft", json=self.body("newer", marks, revision=opened))
+        assert newer.json()["revision"] > opened
+        kept = self.held(tree)
+
+        older = app.post("/api/draft", json=self.body("older", {}, revision=opened))
+
+        assert older.status_code == 409
+        assert older.json()["stale"] is True
+        assert "Copy your text" in older.json()["detail"]
+        assert self.held(tree) == kept
+
+    @pytest.mark.parametrize("path", REVISED)
+    def test_an_old_change_leaves_a_recorded_case_recorded(self, tree, path):
+        session, app, marks = self.opened(tree)
+        old = session.draft(CASE).revision
+        recorded = app.post("/api/finish", json=self.body("final", marks))
+        assert recorded.json()["revision"] == session.draft(CASE).revision
+        kept = self.held(tree)
+
+        body = (
+            {"case": CASE, "revision": old}
+            if path == "/api/reset"
+            else self.body("late", marks, revision=old)
+        )
+        late = app.post(path, json=body)
+
+        assert (late.status_code, late.json()["stale"]) == (409, True)
+        assert self.held(tree) == kept
+
+    @pytest.mark.parametrize("path", ["/api/drop", "/api/reset"])
+    def test_a_change_from_the_stage_makes_an_open_page_old(self, tree, path):
+        session, app, marks = self.opened(tree)
+        app.post("/api/finish", json=self.body("final", marks))
+        old = session.draft(CASE).revision
+        body = {"case": CASE} | ({"revision": old} if path == "/api/reset" else {})
+        assert app.post(path, json=body).status_code == 200
+
+        late = app.post("/api/draft", json=self.body("late", marks, revision=old))
+
+        assert late.json()["stale"] is True
+
+    def test_put_back_makes_an_open_page_old(self, tree):
+        session, app, marks = self.opened(tree)
+        app.post("/api/finish", json=self.body("final", marks))
+        app.post("/api/drop", json={"case": CASE})
+        old = session.draft(CASE).revision
+        assert app.post("/api/put-back", json={"case": CASE}).status_code == 200
+
+        late = app.post("/api/draft", json=self.body("late", marks, revision=old))
+
+        assert late.json()["stale"] is True
+        assert session.draft(CASE).state == "finished"
+
+    @pytest.mark.parametrize("path", ["part-one", "part-two"])
+    def test_a_read_that_pins_a_moved_file_leaves_the_revision(self, tree, path):
+        """Another tab that opens the case pins its files again. That changes
+        no answer, so the save of this page still lands."""
+        session, app, marks = self.opened(tree)
+        held = session.draft(CASE)
+        held.opened_digests = {name: "0" * 64 for name in held.opened_digests}
+        sittings.save_draft(session.drafts, "ada", held)
+        assert app.get(f"/api/{path}?case={CASE}").status_code == 200
+        pinned = session.draft(CASE)
+        assert pinned.opened_digests != held.opened_digests
+
+        saved = app.post(
+            "/api/draft", json=self.body("mine", marks, revision=held.revision)
+        )
+
+        assert saved.status_code == 200
+
+    def test_a_draft_file_with_no_revision_opens_and_saves(self, tree):
+        _, app, marks = self.opened(tree)
+        path = draft_file(tree, CASE)
+        held = json.loads(path.read_text("utf-8"))
+        del held["revision"]
+        path.write_text(json.dumps(held), encoding="utf-8")
+
+        revision = app.get(f"/api/part-one?case={CASE}").json()["revision"]
+
+        body = self.body("mine", marks, revision=revision)
+        assert app.post("/api/draft", json=body).status_code == 200
+
+    @pytest.mark.parametrize(
+        ("path", "status", "state", "notes"),
+        [
+            ("/api/draft", 409, "open", "autosave"),
+            ("/api/part-one", 200, "finished", "final"),
+        ],
+    )
+    def test_a_write_that_read_the_draft_first_never_undoes_a_record(
+        self, tree, path, status, state, notes
+    ):
+        """The first request stops between its read and its write. The record
+        waits for that write, and is refused where the write changed answers."""
+        session, app, marks = self.opened(tree)
+        if path == "/api/part-one":
+            # A part one whose files moved is a read that writes its pins.
+            held = session.draft(CASE)
+            held.opened_digests = dict.fromkeys(held.opened_digests, "0" * 64)
+            sittings.save_draft(session.drafts, "ada", held)
+            app.get(f"/api/part-two?case={CASE}")
+        read, go = threading.Event(), threading.Event()
+        real = session.draft
+
+        def paused(case):
+            draft = real(case)
+            if not read.is_set():
+                read.set()
+                assert go.wait(HANG_SECONDS)
+            return draft
+
+        def first():
+            if path == "/api/part-one":
+                return app.get(f"{path}?case={CASE}")
+            return app.post(path, json=self.body("autosave", marks, revision=0))
+
+        def record():
+            return app.post("/api/finish", json=self.body("final", marks, revision=0))
+
+        session.draft = paused
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            slow = pool.submit(first)
+            assert read.wait(HANG_SECONDS)
+            recorded = pool.submit(record)
+            wait([recorded], timeout=1)
+            go.set()
+            assert slow.result(HANG_SECONDS).status_code == 200
+            answer = recorded.result(HANG_SECONDS)
+
+        final = real(CASE)
+        assert (answer.status_code, final.state, final.notes) == (status, state, notes)
 
 
 class TestReRecordingACase:
@@ -1897,11 +2082,9 @@ class TestTheDraftStore:
         assert path.stat().st_mode & 0o777 == 0o600
         assert (root / "ada").stat().st_mode & 0o777 == 0o700
 
-    def test_two_tabs_saving_one_draft_lose_no_save(self, tmp_path):
-        """Each save writes through a scratch name of its own, so two tabs
-        that save one draft at once lose no save and leave one file."""
-        from concurrent.futures import ThreadPoolExecutor
-
+    def test_writes_at_once_leave_one_readable_draft(self, tmp_path):
+        """Each save writes through a scratch name of its own, so writes at
+        once all succeed and leave one file that reads."""
         root = self.store(tmp_path)
 
         def save(n):
@@ -2147,6 +2330,7 @@ class TestDroppingACase:
         assert app.post("/api/drop", json={"case": CASE}).json() == {
             "case": CASE,
             "state": "open",
+            "revision": 2,
         }
         rows = {row["case"]: row for row in app.get("/api/rail").json()["cases"]}
         assert rows[CASE]["state"] == "draft"
@@ -2179,6 +2363,7 @@ class TestDroppingACase:
         assert app.post("/api/put-back", json={"case": CASE}).json() == {
             "case": CASE,
             "state": "finished",
+            "revision": 3,
         }
         assert self.snapshot(tree) == before, "the same record, from the draft"
         stage = app.get("/api/stage").json()
