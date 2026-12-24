@@ -4188,23 +4188,29 @@ def test_a_printed_report_is_the_complete_export(page):
 
 def test_a_printed_report_keeps_a_gap_below_its_title(page):
     """In a print, the first line of a report of one framework starts 20 px
-    below the title. The heading of a report of two frameworks starts 44 px
+    below the title. The heading of a report of each framework starts 44 px
     below it, as its own margin sets."""
-    gap = """() => document.querySelector('#analyses > :first-child :first-child')
-        .getBoundingClientRect().top
-        - document.getElementById('sysname').getBoundingClientRect().bottom"""
-    open_frameworks(page)
-    page.check('input[name="framework"][value="stride"]')
-    close_frameworks(page)
-    for headings, expected in ((0, 20), (2, 44)):
+
+    def printed_gap() -> tuple[int, float]:
+        """The count of framework headings of a new report, and the gap of
+        its print between the title and the first line."""
         pause(page)
         page.click("#continue")
         page.wait_for_url("**/report/**")
-        assert page.locator("#analyses h2").count() == headings
         page.emulate_media(media="print")
-        assert page.evaluate(gap) == expected
-        page.emulate_media(media="screen")
-        page.goto("/")
+        return page.locator("#analyses h2").count(), page.evaluate(
+            """() => document.querySelector('#analyses > :first-child :first-child')
+                .getBoundingClientRect().top
+                - document.getElementById('sysname').getBoundingClientRect().bottom"""
+        )
+
+    open_frameworks(page)
+    page.check('input[name="framework"][value="stride"]')
+    close_frameworks(page)
+    assert printed_gap() == (0, 20)
+    page.emulate_media(media="screen")
+    page.goto("/")
+    assert printed_gap() == (len(PACKAGES), 44)
 
 
 def test_a_finding_s_question_saves_reloads_and_updates_the_report(page):
