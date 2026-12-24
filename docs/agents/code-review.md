@@ -180,6 +180,8 @@ overrides it:
 | Message Chains | local | a caller that walks a long chain of attributes |
 | Middle Man | local | a function or class that only passes a call on |
 | Refused Bequest | seam | a subclass that does not fit what its base says |
+| Mixed Effects | local | a function that computes a result and also has effects, where the two change for different reasons (`docs/agents/module-shape.md`) |
+| Lost Type | local | a value that code made with a known type, and that the next step reads as `Any` or `dict[str, Any]` |
 
 **Each smell has one owner.** The review fix owns a local smell: fix it and
 sweep for it like any other finding. The architecture review
