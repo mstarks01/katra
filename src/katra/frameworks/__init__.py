@@ -470,7 +470,8 @@ class FrameworkPackage:
         highest band ranks equal in a job that selects two.
     ``rank``
         How important one of this package's claims is, as a
-        :class:`~katra.bands.Band` of ``bands``. A report's
+        :class:`~katra.bands.Band` of ``bands``. A report
+        lists the claims of the highest band first, and its
         follow-up asks first for the facts that the highest band of
         conditional findings waits on. How important a claim is, is judgement
         about a framework's own method, so a package declares it.

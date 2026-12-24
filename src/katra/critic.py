@@ -40,7 +40,7 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Collection, Iterable, Mapping, Sequence
-from typing import Any, NamedTuple, get_args
+from typing import Any, NamedTuple
 
 from katra.assertions import AssertionCatalog
 from katra.characters import REFUSED_CHARACTER_KINDS, quotable
@@ -53,7 +53,6 @@ from katra.claims import (
     RepairedQuote,
     RuledClaim,
     Ruling,
-    SeverityLevel,
     UnknownKey,
     UnknownRef,
     UnreconciledRuling,
@@ -62,31 +61,14 @@ from katra.claims import (
     rests_on,
 )
 from katra.evidence import ground_gloss, held_value
-from katra.frameworks import FrameworkSchemas
+from katra.frameworks import FrameworkSchemas, package_for
 from katra.free_text import free_text_fault, free_text_faults
 from katra.open_facts import element_names, place_words, places_words
+from katra.parsing import natural_order
 from katra.question_kinds import parse_question_kind
 from katra.question_lines import PLACEHOLDER, SYSTEM_WORDS, QuestionLine
 from katra.references import snap
 from katra.system_model import ModelIndex, SystemModel, attribute_names
-
-# Most severe first — the order a graded framework's ``claims`` array carries.
-# The service holds the order because it holds
-# :data:`~katra.claims.SeverityLevel`; whether a framework grades at all
-# is its record's business, and one that does not is ordered by ID alone.
-#
-# Read off that type rather than listed again, so a band added there is ordered
-# the day it lands. The reversal is the whole difference: the type is declared
-# least severe first and a claims array reads most severe first.
-#
-# **The reversal is why the type's order is load bearing.** A band appended to
-# :data:`~katra.claims.SeverityLevel` as the *least* severe reverses
-# into the first rank here, and :func:`_claim_order` then sorts it above
-# ``critical``. That is a wrong order rather than a raised error, and no reader
-# here can see it. ``tests/test_critic.py`` pins the order and the vocabulary it
-# covers, because neither side checks the other: which word outranks which is
-# the material, and it lives in no table.
-SEVERITY_ORDER: tuple[SeverityLevel, ...] = tuple(reversed(get_args(SeverityLevel)))
 
 
 class CriticOutputError(ValueError):
@@ -1081,18 +1063,10 @@ def assemble_claims(
     return AssembledClaims(sorted(actionable, key=_claim_order), rejected)
 
 
-def _claim_order(claim: RuledClaim) -> tuple[int, str]:
-    """Most severe first where the framework grades harm, then by ID.
-
-    ``severity`` is read off the record rather than declared, the same way
-    :meth:`~katra.frameworks.FrameworkPackage.carries_severity` reads
-    it: a framework that grades nothing has every claim on one rank and falls
-    through to the ID, which is a stable order rather than the critic's emission
-    order.
-    """
-    severity = getattr(claim, "severity", None)
-    rank = SEVERITY_ORDER.index(severity.level) if severity is not None else 0
-    return rank, claim.id
+def _claim_order(claim: RuledClaim) -> tuple[int, list[tuple[str, int]]]:
+    """The highest band first, as the claim's own package ranks it, then by ID."""
+    band = package_for(claim.framework).rank(claim)
+    return -band.order, natural_order(claim.id)
 
 
 #: Draft fields no critic rules on, so no critic is shown them. **Empty**, and

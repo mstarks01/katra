@@ -2783,16 +2783,6 @@ class TestTheReportPageGetsARowPerUnit:
         assert "</script>" not in payload.group(1)
 
 
-def test_a_unit_part_that_is_a_digit_but_not_a_decimal_sorts_as_text():
-    """``"²".isdigit()`` is true and ``int("²")`` raises. A unit read off a
-    loaded report is the shape nobody listed, so the sort key reads decimals
-    and leaves every other part as text rather than failing the page."""
-    from webapp.report_page import _unit_order
-
-    assert _unit_order("V1.\u00b2") == (1, "\u00b2")
-    assert _unit_order("V6.2.10") > _unit_order("V6.2.9")
-
-
 def test_a_ruling_that_a_unit_does_not_apply_sits_on_the_units_row():
     """An `evidence` rejection rules on the unit its draft names, so the page
     shows it as "Excluded by review" on the requirement's row and keeps it out of

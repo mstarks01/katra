@@ -874,7 +874,7 @@ def test_the_page_reads_the_service_s_severity_order():
     The page holds no order of its own, so a level the service adds lands in
     the summary and the finding rows. ``SEVERITY_LABELS`` labels each level.
     """
-    from katra.critic import SEVERITY_ORDER
+    from katra.claims import SEVERITY_ORDER
     from tests.test_webapp import _island, viewer_javascript
 
     assert _island(page(), "severity_order") == list(SEVERITY_ORDER)
