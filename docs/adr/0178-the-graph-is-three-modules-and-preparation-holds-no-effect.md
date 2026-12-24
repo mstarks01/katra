@@ -60,7 +60,8 @@ no session is a result, not the reason.
 `katra.extraction_gate` computes what the gate makes of an answer, and
 `validate_extraction` keeps the first pass, writes the session and routes. The
 first pass is written before the gate runs, so a gate that raises leaves the
-emission in the session.
+emission in the session. `katra.extraction_gate` also imports nothing from
+`katra.graph`.
 
 **A structured state key carries the type of its value**
 (`katra.graph_state.StateKey`), so `mypy` refuses a write of another type. The
