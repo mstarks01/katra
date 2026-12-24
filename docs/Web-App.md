@@ -529,6 +529,10 @@ that you open again lists "Files used" from its own Sources: the label and the
 kind of each copied file, and the label of each diagram reading with the words
 "Read from an image". A later edit or delete in Files changes nothing there.
 
+The menu of the plus button, the upload menu of the Files page and the
+download menu of the report each open below their button. A menu opens above
+its button when the window has no room for it below and more room above.
+
 ### Diagrams on the form
 
 One list under the description box holds each diagram of the analysis: the

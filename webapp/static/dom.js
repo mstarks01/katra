@@ -62,13 +62,22 @@ const { el, show, showTable, h, svg, button, popupMenu } = (() => {
     // or closes it, and an open menu puts the focus on its first item. The
     // arrow keys move the focus between its items. Escape closes it and gives
     // the focus back to `opener`. A click on an item, or outside the button
-    // and the menu, closes it.
+    // and the menu, closes it. The menu opens above `opener`, with the class
+    // `above`, when the window has no room for it below and more room above.
     popupMenu: (opener, menu) => {
       const items = [...menu.querySelectorAll("[role=menuitem]")];
       const open = (shown) => {
         menu.hidden = !shown;
         opener.setAttribute("aria-expanded", String(shown));
-        if (shown) items[0].focus();
+        if (!shown) return;
+        // The menu hangs from its positioned parent. The sum of its margins
+        // is the same above and below.
+        const { top, bottom } = menu.offsetParent.getBoundingClientRect();
+        const { marginTop, marginBottom } = getComputedStyle(menu);
+        const height = menu.offsetHeight + parseFloat(marginTop) + parseFloat(marginBottom);
+        const below = window.innerHeight - bottom;
+        menu.classList.toggle("above", below < height && top > below);
+        items[0].focus();
       };
       opener.addEventListener("click", () => open(menu.hidden));
       menu.addEventListener("keydown", (event) => {
