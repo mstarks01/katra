@@ -6670,7 +6670,7 @@ def _stride_table() -> dict:
     """The table of element categories of the STRIDE package, as the server
     sends it."""
     from katra.frameworks import PACKAGES
-    from webapp.workspace import categories_json
+    from webapp.analysis_form import categories_json
 
     table = PACKAGES["stride"].element_categories
     assert table is not None

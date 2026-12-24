@@ -408,7 +408,7 @@ def test_a_run_that_names_an_earlier_run_is_refused_what_it_cannot_read(tiers):
 
 
 def test_load_example_serves_the_same_file_the_examples_run(client):
-    from webapp.workspace import SAMPLE
+    from webapp.analysis_form import SAMPLE
 
     response = client.get("/example")
     assert response.status_code == 200
@@ -663,7 +663,7 @@ def test_a_framework_box_carries_the_category_table_of_its_package(client):
     """The form's box of a package with element categories carries the
     package's table in ``data-element-categories``, and no other box does."""
     from katra.frameworks import PACKAGES
-    from webapp.workspace import categories_json
+    from webapp.analysis_form import categories_json
 
     marked = {
         name: json.loads(html.unescape(value))
@@ -866,7 +866,7 @@ def test_a_refused_selection_leaves_the_gate_open_for_the_next_submitter(client)
 
 def test_an_option_that_is_not_a_closed_set_fails_loudly(client):
     """A control that cannot be filled in is a defect, not a blank field."""
-    from webapp.workspace import option_control
+    from webapp.analysis_form import option_control
 
     with pytest.raises(RuntimeError, match="closed set"):
         option_control("stride", "budget", int)
@@ -1957,7 +1957,7 @@ PAGE_SCRIPTS = {
         "review_queue.js",
         "review_finding.js",
     ),
-    "webapp/workspace.py": (
+    "webapp/analysis_form.py": (
         "dom.js",
         "sidebar.js",
         "service_answer.js",
@@ -2663,7 +2663,7 @@ def test_the_shared_modules_load_before_the_page_script_that_draws_the_list():
     """
     served = [
         re.findall(r'"(\w+\.js)"', block)
-        for module in ("report_page.py", "workspace.py")
+        for module in ("report_page.py", "analysis_form.py")
         for block in re.findall(
             r"client_scripts\(([^)]*)\)",
             (REPO_ROOT / "webapp" / module).read_text(encoding="utf-8"),
