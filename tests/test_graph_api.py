@@ -695,9 +695,23 @@ def test_two_predicates_behind_one_attribute_are_two_observations(graph):
     )
 
 
-@pytest.mark.parametrize("graph", graphs("an unresolved mention as an end"))
-def test_a_subject_that_is_not_an_element_projects_into_no_attribute(graph):
-    assert [found.attribute for found in graph.observations()] == [None, None]
+def test_the_prefix_of_the_subject_id_decides_the_attribute():
+    """A subject ID whose prefix names no element type projects into no
+    attribute. A ``flow:`` subject that the model does not hold projects into
+    the attribute of a Data Flow."""
+    inferred = {"basis": "inferred", "support": [], "explanation": "a test row"}
+    catalog = _catalog(
+        row(CLERK, "authentication-mechanism", "OAuth bearer token", **inferred),
+        row(
+            "flow:nowhere", "authentication-mechanism", "OAuth bearer token", **inferred
+        ),
+    )
+
+    for graph in _both(valid_model(), catalog):
+        assert [found.attribute for found in graph.observations()] == [
+            None,
+            "authentication",
+        ]
 
 
 def test_an_element_type_without_the_attribute_takes_no_projection():

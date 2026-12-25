@@ -20,10 +20,11 @@ The specification uses these terms for an observation:
   ``supported``.
 - An observation **states the control missing** where its value is ``absent``,
   or the value that says the control is not there (ADR 0180, section 8, rule 1).
-- An observation **projects into** the attribute that its predicate
-  projects into, where the element type that the prefix of its subject ID
-  names has that attribute. Else it projects into no attribute. A subject
-  that is not an element projects into no attribute.
+- An observation **projects into** the attribute of its predicate, where the
+  element type that the prefix of its subject ID names has that attribute.
+  Else it projects into no attribute. The rule reads only the prefix, so a
+  subject ID whose prefix names no element type, such as ``principal:clerk``,
+  projects into no attribute.
 - An observation **states the control present** where it states a value and
   does not state the control missing. For a part of a Question Kind that
   protects on "yes", only the value of the "yes" answer states it present

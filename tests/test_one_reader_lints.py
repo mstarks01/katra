@@ -4664,12 +4664,11 @@ ONE_READERS: dict[str, _OneReader] = {
     "which control a row is about": _OneReader(
         lambda node: (
             isinstance(node, ast.DictComp)
-            and (
-                _calls(node.key, "assertion_id")
-                or (isinstance(node.key, ast.Attribute) and node.key.attr == "id")
-            )
+            and (_calls(node.key, "assertion_id") or _loads_attribute(node.key, "id"))
             and (
                 _calls_each(node, "parse_predicate")
+                or _calls_each(node, "projection_fields")
+                or _loads_attribute(node.value, "attribute")
                 or any(_loads(part, "REGISTRY") for part in ast.walk(node))
             )
         ),
