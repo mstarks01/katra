@@ -15,7 +15,8 @@
 - **Relates to**: [ADR 0095](0095-a-stored-part-that-does-not-parse-makes-a-job-unreadable.md),
   under which a job that the service cannot parse is unreadable;
   [ADR 0037](0037-a-flow-identity-carries-its-endpoint-types.md), whose
-  decoders of each flow ID version are open point 3 below
+  decoder of each flow ID version stays for the records under `evals/`,
+  because rule 13 covers a stored job and its assertion catalog only
 - **Evidence**: the comments on #2913:
   [experiments A and A2](https://github.com/mstarks01/katra/issues/2913#issuecomment-8046413637),
   [test 21](https://github.com/mstarks01/katra/issues/2913#issuecomment-8047311894),
@@ -114,16 +115,24 @@ Two triggers reopen the question:
 | Kind | Modules on `main` |
 | --- | --- |
 | The record modules | `katra.system_model`, `katra.assertions` |
-| The gate | `katra.validation` |
+| The validity gate | `katra.validation`, `katra.extraction_gate` |
 | The writers | `katra.fact_writes`, `katra.merge`, `katra.graph`, `katra.diagram_model`, `katra.field_capabilities`, `katra.readings` |
 | The readers that the adapter calls | `katra.analysis`, `katra.evidence` |
 | The adapter | katra.graph_api, which #2924 builds |
 
+- **`katra.extraction_gate` is a part of the validity gate**, by the
+  maintainer's ruling of 2026-12-25. The gate runs before the service accepts
+  a model. The typed graph API reads only a valid, stored record, so it cannot
+  serve a module that decides whether the record is valid.
 - **Each other module that reads the records is on a list of modules that
   migrate.** A module outside the boundary and not on the list fails the lint.
 - **The list can only become shorter.** An entry that no longer reads the
   records fails the lint, so its removal is a part of the change that moves
   it.
+- **The boundary changes only by an ADR that amends this ADR**, by the
+  maintainer's ruling of 2026-12-25. A reason in a pull request is not
+  sufficient. A new module in the boundary is one more module that knows the
+  stored shape, and that is a decision about the architecture.
 - **A module reads the records** where it imports a name from a record module
   that is not vocabulary, or where it reads an attribute that only the records
   hold. A closed set or a sentinel, such as `PredicateName`, `SubjectType` or
@@ -146,6 +155,13 @@ The present code holds this rule:
 - [Report Schema](../Report-Schema.md) states that the service has no
   compatibility adapter.
 
+**This rule covers a stored job and its assertion catalog only**, by the
+maintainer's ruling of 2026-12-25. A person can run a stored job again. ADR
+0037 stays as it is: the decoder of each flow ID version stays in the tree for
+the records under `evals/`. A Baseline, a signed reference claim and a review
+submission hold paid runs and the marks of a person, and nobody can make them
+again at no cost.
+
 ## Consequences
 
 - **No output of a job changes under this ADR or under #2924.** #2924 adds
@@ -153,10 +169,10 @@ The present code holds this rule:
   Candidate rules, with byte-identical Candidates on the parity inputs.
 - **A move costs time on each read.** In experiment 32 the STRIDE Candidate
   rules took about 45% more time on the API, or about 0.7 ms for one job.
-- **The list starts long.** On `main`, 51 modules outside the boundary read
-  the records, with 420 reads. Experiment 32 read the 50 modules that stay
-  after the move of the STRIDE rules: 11 of them need only the members that
-  the STRIDE rules need.
+- **The list starts long.** On `main`, 50 modules outside the boundary read
+  the records, with 417 reads. Experiment 32 read the modules on its list
+  after the move of the STRIDE rules: 11 of 50 need only the members that the
+  STRIDE rules need.
 - **The ruling on a superseded observation depends on this ADR.** The ADR of
   #2921 keeps a superseded row in the record. That is safe only where the API
   is the one reader of the rows, so the change follows the migration of each
@@ -164,51 +180,3 @@ The present code holds this rule:
 - **"Graph" has two meanings in the tree.** `katra.graph` and a **Graph Run**
   name the pipeline of nodes (ADR 0178). The typed graph is the interface of
   the system model. A text names the typed graph with the word "typed".
-
-## Open points
-
-Each point needs the maintainer's ruling before this ADR is accepted.
-
-### 1. Is `katra.extraction_gate` in the boundary?
-
-`katra.extraction_gate` computes what the gate makes of an answer of
-`extract` or `repair` (`judge_extraction`). ADR 0178 names it as a part of
-the division of the validity gate. It reads a model before the gate passes
-it. The measurement of experiment 32 put it on the list of modules that
-migrate.
-
-- **Option A:** it is a part of the gate, and it is in the boundary.
-- **Option B:** it is on the list, and it moves to the API.
-
-**Recommendation: option A.** The API reads the stored record of a job, and
-that record holds a valid model only. `katra.extraction_gate` works on an
-answer before it is valid, so the API cannot serve it.
-
-### 2. How does the boundary change?
-
-The list can only become shorter, but nothing stops a change that adds a
-module to the boundary.
-
-- **Option A:** the boundary changes only by an ADR that amends this one.
-- **Option B:** a pull request can add a module to the boundary, with the
-  reason in its body.
-
-**Recommendation: option A.** An addition to the boundary is a new direct
-reader of the records. Option B makes the lint easy to pass without a move
-to the API.
-
-### 3. Does rule 13 change ADR 0037?
-
-ADR 0037 rule 4 keeps the decoder of each flow ID version in the tree
-(`FLOW_ID_RULES` in `katra.system_model`). The records under `evals/`, such
-as the blessed models and the vote ledger, spell flow IDs. Rule 13 says that
-backward compatibility is not necessary for a job.
-
-- **Option A:** rule 13 covers a stored job and its assertion catalog. ADR
-  0037 stays as it is.
-- **Option B:** rule 13 also removes the duty of ADR 0037 to keep each
-  decoder, and this ADR amends ADR 0037.
-
-**Recommendation: option A.** The records under `evals/` are tracked data
-that the repository keeps readable. Rule 13 makes compatibility not
-necessary. It does not forbid a decoder.
