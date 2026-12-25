@@ -178,23 +178,23 @@ threshold. Rule 6 gives the rule for an empty place.
 partner of the other.** The best partner has the largest share of common
 elements (the Jaccard of the two places). Between two partners with the same
 share, the best partner has the closest mechanism (the Jaccard of the two
-mechanisms). An accepted pair leaves the set. The function then repeats, until
-no pair is left to accept.
+mechanisms). An accepted pair has the type `one-to-one`, and it leaves the set.
+The function then repeats, until no pair is left to accept.
 
 **The function returns the weaker candidates beside each accepted pair.** A
 reader can then see that the function made a choice.
 
 ### 5. Each group that remains has a type
 
-**The groups that remain are formed from the occurrences that no accepted pair
-holds.** The function gives each such group a type, from its count of earlier
-and later occurrences, where each place in the group is stated:
+**A group that remains is a connected component of the compatibility relation
+over the occurrences that no accepted pair holds.** The function gives each
+such group a type, from its count of earlier and later occurrences, where each
+place in the group is stated:
 
 | Earlier | Later | Type |
 | ---: | ---: | --- |
 | 1 | 0 | `gone` |
 | 0 | 1 | `new` |
-| 1 | 1 | `one-to-one` |
 | 1 | 2 or more | `split` |
 | 2 or more | 1 | `merge` |
 | 2 or more | 2 or more | `ambiguous` |
@@ -230,15 +230,18 @@ other run does not.
 same form as the other four values. This is the one change to a page under this
 ADR.
 
-**Each row compares the verdict of a later finding with the verdict of its
-single best earlier partner.**
+**A row of an accepted pair compares the verdict of the later finding with the
+verdict of its single best earlier partner.**
 
-- A one-to-one pair and an accepted pair give one row.
-- A split gives one row for each later finding.
-- A merge gives one row for the later finding.
-- Such a row is `changed` only where the verdict differs, and `unchanged`
-  where the verdict is the same. So `changed` keeps its one meaning: the
-  verdict moved.
+- An accepted pair (`one-to-one`) gives one row.
+- A split gives one row for each later finding. A split has one earlier
+  finding, so the verdict before of each row is the verdict of that finding.
+- A row of an accepted pair or of a split is `changed` only where the verdict
+  differs, and `unchanged` where the verdict is the same.
+- A merge gives one row for the later finding. The row is `unchanged` where
+  each earlier verdict equals the later verdict, and `changed` in each other
+  case. The row holds no single verdict before.
+- So `changed` keeps its one meaning: a verdict moved.
 - An ambiguous group gives one row for each later finding, with the value
   `ambiguous`, with no verdict before and with no verdict after.
 - `new` and `gone` keep their present meaning.
@@ -264,10 +267,14 @@ the first stage.
 **The scorer of a catalog package calls the function with the equality of the
 unit** (rule 3).
 
+**For a scorer, the references are the earlier side and the drafts are the
+later side.**
+
 **A scorer counts each reference by its group:**
 
 - A reference in a one-to-one pair counts as found.
-- A reference in a split counts as found.
+- A reference in a split counts as found, and each draft of the split counts as
+  one finding for precision.
 - In a merge, each reference counts as found, and the draft counts once in the
   count of findings that precision uses.
 - A reference in an ambiguous group counts as missed.
@@ -311,7 +318,7 @@ next one starts:**
 1. the pure function, with tests that permute its inputs;
 2. `report_changes`;
 3. the ledger and the review queue;
-4. the scorers, after the offline re-score of rule 12;
+4. the scorers, after the offline re-scores of rule 12;
 5. the new fingerprint version, with a preview of which votes move and a check
    of the aliases of the sittings;
 6. `docs/agents/claim-identity.md` and the docstrings of
@@ -321,14 +328,27 @@ The reason for this order: the new fingerprint comes last. If the fingerprint
 drops the place before the ledger compares the place beside the key, the
 ledger joins two occurrences of one unit at two places into one finding.
 
-### 12. An offline re-score before the scorer change
+### 12. Offline re-scores before the scorer changes
 
-**An offline re-score of the four sealed Baselines runs before the scorer
-change merges.** Each match that moves is a row of the experiment ledger. No
+**An offline re-score of the four sealed Baselines runs before the change to
+the scorer of a package with an open claim set merges.**
+
+**A second offline re-score runs for the scorer of a catalog package, over the
+tracked inputs of that package, before the change to that scorer merges.**
+Where no tracked input can be scored, that scorer change merges with its tests
+only, and its effect is not measured.
+
+For each re-score: each match that moves is a row of the experiment ledger. No
 published figure changes. A large move comes back to the maintainer as a new
 decision before the scorer change merges.
 
-No point of this ADR stays open.
+Today no tracked file holds a Report or a draft of the catalog package. The 54
+tracked Reports under `evals/` are the 52 Reports of the four Baselines and the
+two Reports of `evals/experiments/QA-2026-10-11-01`, and each holds STRIDE
+only. The 214 files under `evals/emissions/` that name the catalog package are
+sweep artifacts: they hold the scores of a sweep and no Claim. The corpus holds
+the 151 ASVS reference claims, which are one side of a score only. So on
+today's tree the second re-score has no input, and the fallback applies.
 
 ## What ruling 1 costs
 
@@ -360,7 +380,7 @@ Baseline holds the votes and the code at the seal
 ([`evals/baselines/README.md`](../../evals/baselines/README.md)). A re-score that
 reads another rule measures the rule change, not a change of quality. The
 single best partner of rule 4 can change which pairs the STRIDE scorer takes,
-and how many. Rule 12 says how the re-score runs.
+and how many. Rule 12 says how the re-scores run.
 
 ## Considered options
 
@@ -378,9 +398,8 @@ and how many. Rule 12 says how the re-score runs.
 - **A maximum match with a tie-break.** Rejected: it gives one result in each
   order only through the tie-break, and it fell back to a claim ID 322 times
   over the local STRIDE runs of experiment 33, which are not in git.
-- **Each connected component of the compatibility graph is one
-  correspondence.** Rejected: it reported up to 74% of a coarse proxy as
-  ambiguous in experiment 33.
+- **Connected components with no single-best step first.** Rejected: it
+  reported up to 74% of a coarse proxy as ambiguous in experiment 33.
 - **A pair needs the best score at both ends, and each other group is
   ambiguous.** Rejected: it reports each split and each merge as ambiguous.
 - **An empty place corresponds to each place of its unit.** Rejected: it can
