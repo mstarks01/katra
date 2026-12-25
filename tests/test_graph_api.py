@@ -214,8 +214,12 @@ def answers(graph: SystemGraph, model: SystemModel, catalog: AssertionCatalog | 
         "nodes": graph.nodes(),
         "relationships": graph.relationships(),
         "projections": graph.projections(),
+        "crossings": graph.crossings(),
+        "through paths": graph.through_paths(),
     }
     for element in model.elements():
+        found[element.id, "assets"] = graph.assets(element.id)
+        found[element.id, "reaches"] = graph.reachable_from(element.id)
         for name in type(element).model_fields:
             try:
                 found[element.id, name] = graph.attribute(element.id, name)

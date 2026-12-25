@@ -26,6 +26,7 @@ from dataclasses import dataclass, replace
 from pydantic import BaseModel, ConfigDict, Field
 
 from katra.assertions import AssertionCatalog, PredicateName
+from katra.graph_api import RecordGraph, SystemGraph
 from katra.system_model import SystemModel
 
 __all__ = [
@@ -128,12 +129,17 @@ class Rule:
     ``find`` yields :data:`Match` values rather than :class:`Candidate` ones,
     so a rule cannot file under a lane that is not its own — the ID and the
     lane are stamped by :meth:`fire`, from the rule's own fields.
+
+    A rule has one of two finders. ``find`` reads the System Model and the
+    assertion catalog. ``find_on_graph`` reads the typed graph
+    (:mod:`katra.graph_api`) only.
     """
 
     rule_id: str
     lane: str
     question: str
-    find: Callable[[SystemModel, AssertionCatalog], Iterator[Match]]
+    find: Callable[[SystemModel, AssertionCatalog], Iterator[Match]] | None = None
+    find_on_graph: Callable[[SystemGraph], Iterator[Match]] | None = None
     #: What an answer about a fact the rule reads informs, as the early list
     #: shows it to the owner (:func:`with_rule_tables`). ``question`` is what the
     #: lane reads.
@@ -143,8 +149,26 @@ class Rule:
     #: on a row of one; the early list reads this to rank a question kind.
     informed_by: frozenset[PredicateName] = frozenset()
 
-    def fire(self, model: SystemModel, catalog: AssertionCatalog) -> list[Candidate]:
-        """Every candidate this rule produces for this model, in model order."""
+    def __post_init__(self) -> None:
+        if (self.find is None) == (self.find_on_graph is None):
+            raise ValueError(f"rule {self.rule_id!r} needs exactly one finder")
+
+    def fire(
+        self,
+        model: SystemModel,
+        catalog: AssertionCatalog,
+        graph: SystemGraph | None = None,
+    ) -> list[Candidate]:
+        """Every candidate this rule produces for this model, in model order.
+
+        ``graph`` is the typed graph of ``model`` and ``catalog``
+        (:func:`_graph_of`), where the caller built it already.
+        """
+        if self.find is not None:
+            found = self.find(model, catalog)
+        else:
+            assert self.find_on_graph is not None
+            found = self.find_on_graph(graph or _graph_of(model, catalog))
         return [
             Candidate(
                 rule_id=self.rule_id,
@@ -152,8 +176,18 @@ class Rule:
                 element_ids=element_ids,
                 facts=facts,
             )
-            for element_ids, facts in self.find(model, catalog)
+            for element_ids, facts in found
         ]
+
+
+def _graph_of(model: SystemModel, catalog: AssertionCatalog) -> SystemGraph:
+    """The typed graph that a rule reads: ``model`` as it is, and ``catalog``.
+
+    A caller gives the model that the lanes read, which
+    :func:`~katra.evidence.prepared_view` gave already. So the graph takes it
+    as the prepared model, and the projection does not run again.
+    """
+    return RecordGraph(model, catalog, prepared=model)
 
 
 def generate_candidates(
@@ -182,14 +216,21 @@ def generate_candidates(
     are, to a rule — and no rule carries a branch for it.
     """
     held = catalog if catalog is not None else AssertionCatalog()
-    return {lane: _candidate_set(lane, model, rules, held) for lane in lanes}
+    graph = _graph_of(model, held)
+    return {lane: _candidate_set(lane, model, rules, held, graph) for lane in lanes}
 
 
 def _candidate_set(
-    lane: str, model: SystemModel, rules: Sequence[Rule], catalog: AssertionCatalog
+    lane: str,
+    model: SystemModel,
+    rules: Sequence[Rule],
+    catalog: AssertionCatalog,
+    graph: SystemGraph,
 ) -> CandidateSet:
     in_lane = [rule for rule in rules if rule.lane == lane]
-    fired = [candidate for rule in in_lane for candidate in rule.fire(model, catalog)]
+    fired = [
+        candidate for rule in in_lane for candidate in rule.fire(model, catalog, graph)
+    ]
     return CandidateSet(
         lane=lane,
         questions={

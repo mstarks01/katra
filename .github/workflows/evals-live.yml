@@ -110,7 +110,6 @@ on:
       - "!src/katra/fixes.py"
       - "!src/katra/gcp_identity.py"
       - "!src/katra/gcs_objects.py"
-      - "!src/katra/graph_api.py"
       - "!src/katra/host_needs.py"
       - "!src/katra/identity_sources.py"
       - "!src/katra/image_reading.py"

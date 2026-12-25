@@ -35,12 +35,14 @@ from katra.assertions import (
 from katra.graph_api import (
     RELATIONSHIPS,
     AttributeValue,
+    Crossing,
     End,
     FactGroup,
     Node,
     ProjectionRecord,
     ProjectionStatus,
     Relationship,
+    ThroughPath,
 )
 from katra.parsing import member
 from katra.system_model import (
@@ -56,6 +58,9 @@ from katra.validation import validate
 #: The two sentinels of the record.
 UNKNOWN = "unknown"
 ABSENT = "absent"
+
+#: The node types of the elements that have a zone.
+ZONED = ("entity", "process", "store")
 
 #: The control attributes, which hold a control and not text.
 CONTROLS = frozenset({"authentication", "encryption_in_transit", "encryption_at_rest"})
@@ -130,7 +135,8 @@ class MemoryRow:
 
 @dataclass(frozen=True)
 class MemoryElement:
-    """One element: its text and control attributes as one line each."""
+    """One element: its text and control attributes as one line each, and its
+    asset tags as the model holds them."""
 
     id: str
     type: str
@@ -138,6 +144,7 @@ class MemoryElement:
     fields: Mapping[str, str]
     source: str = ""
     destination: str = ""
+    assets: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -377,6 +384,9 @@ class MemoryGraph:
         changed = {key: text for key, text in written.items() if text != extracted[key]}
         codes = self.record.gate(changed, assumed) if active else ()
         fields = extracted if codes else written
+        self._assumptions = self.record.assumptions | frozenset(
+            () if codes else assumed
+        )
         records = []
         for want in wanted:
             status: ProjectionStatus = (
@@ -496,7 +506,7 @@ class MemoryGraph:
             value=text,
             reading=_reading(text),
             extracted=element.fields[attribute],
-            projection=next(
+            find_projection=lambda: next(
                 (
                     record
                     for record in self._records
@@ -508,6 +518,71 @@ class MemoryGraph:
 
     def projections(self) -> tuple[ProjectionRecord, ...]:
         return self._records
+
+    def assets(self, element_id: str) -> tuple[str, ...]:
+        return tuple(sorted(set(self._elements[element_id].assets)))
+
+    def _flows(self) -> list[MemoryElement]:
+        return [element for element in self.record.elements if element.type == "flow"]
+
+    def _crossing(self, flow: MemoryElement) -> Crossing | None:
+        source = self._fields[(flow.source, "trust_zone")]
+        destination = self._fields[(flow.destination, "trust_zone")]
+        decided = UNKNOWN not in (source, destination)
+        if decided and source == destination:
+            return None
+        return Crossing(
+            flow_id=flow.id,
+            source_zone=source,
+            destination_zone=destination,
+            decided=decided,
+            source_assumed=(flow.source, "trust_zone") in self._assumptions,
+            destination_assumed=(flow.destination, "trust_zone") in self._assumptions,
+        )
+
+    def crossings(self) -> tuple[Crossing, ...]:
+        found = (self._crossing(flow) for flow in self._flows())
+        return tuple(crossing for crossing in found if crossing is not None)
+
+    def through_paths(self) -> tuple[ThroughPath, ...]:
+        crossings = {crossing.flow_id: crossing for crossing in self.crossings()}
+        paths: list[ThroughPath] = []
+        for element in self.record.elements:
+            if element.type not in ZONED:
+                continue
+            if self._fields[(element.id, "trust_zone")] != UNKNOWN:
+                continue
+            first_in: dict[str, Crossing] = {}
+            first_out: dict[str, Crossing] = {}
+            for flow in self._flows():
+                if flow.destination == element.id:
+                    into = crossings[flow.id]
+                    first_in.setdefault(into.source_zone, into)
+                if flow.source == element.id:
+                    out = crossings[flow.id]
+                    first_out.setdefault(out.destination_zone, out)
+            paths.extend(
+                ThroughPath(element.id, into, out)
+                for zone_in, into in first_in.items()
+                for zone_out, out in first_out.items()
+                if UNKNOWN not in (zone_in, zone_out) and zone_in != zone_out
+            )
+        return tuple(paths)
+
+    def reachable_from(self, element_id: str) -> tuple[str, ...]:
+        reached: list[str] = []
+        level = [element_id]
+        while level:
+            following = []
+            for current in level:
+                for flow in self._flows():
+                    if flow.source != current or flow.destination == element_id:
+                        continue
+                    if flow.destination not in reached:
+                        reached.append(flow.destination)
+                        following.append(flow.destination)
+            level = following
+        return tuple(reached)
 
 
 # The copy of the stored records. It reads the records and decides nothing.
@@ -582,7 +657,14 @@ def memory_record(model: SystemModel, catalog: AssertionCatalog | None) -> Memor
             else ("", "")
         )
         elements.append(
-            MemoryElement(element.id, element.id_prefix, element.name, fields, *ends)
+            MemoryElement(
+                element.id,
+                element.id_prefix,
+                element.name,
+                fields,
+                *ends,
+                assets=tuple(element.assets),
+            )
         )
     rows = tuple(
         MemoryRow(

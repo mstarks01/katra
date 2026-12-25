@@ -125,17 +125,42 @@ the result.
 predicate that have one ID. :data:`RELATIONSHIPS` gives the participant roles
 of each predicate, the place of its second end, and whether the second end is
 a part of its ID.
+
+**The structure of the Data Flows** reads the effective value of each
+``trust_zone``:
+
+1. A Data Flow is a **Boundary Crossing** where the zone of one of its two ends
+   is ``unknown``, or where the two zones differ. The crossing is **decided**
+   where neither zone is ``unknown``. An end is **assumed** where an
+   Assumption on ``trust_zone`` names it.
+2. A **Through Path** goes through an external entity, a process or a data
+   store whose zone is ``unknown``. Each zone other than ``unknown`` that a
+   Data Flow comes in from pairs with each different zone other than
+   ``unknown`` that a Data Flow goes out to. The first Data Flow in and the
+   first Data Flow out in model order stand for the pair. The paths are in
+   the order of the elements, then of the zone in, then of the zone out, each
+   zone in the order of its first Data Flow.
+3. An element **reaches** each element that a chain of Data Flows goes to
+   from it, and never itself.
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field, fields
 from functools import cached_property
 from types import MappingProxyType
 from typing import Literal, Protocol
 
-from katra.analysis import ControlState, held_state, held_text
+from katra.analysis import (
+    ControlState,
+    comparable_asset_tags,
+    crossings_by_flow,
+    held_state,
+    held_text,
+    reachable_from,
+    through_paths,
+)
 from katra.assertions import (
     PROJECTION_EFFECT,
     REGISTRY,
@@ -160,13 +185,13 @@ from katra.assertions import (
     projection_issues,
     settled,
 )
-from katra.evidence import prepared_view
 from katra.parsing import member, table_entry
-from katra.system_model import Element, SystemModel
+from katra.system_model import BoundaryCrossing, DataFlow, Element, SystemModel
 
 __all__ = [
     "RELATIONSHIPS",
     "AttributeValue",
+    "Crossing",
     "End",
     "FactGroup",
     "Node",
@@ -178,6 +203,7 @@ __all__ = [
     "Relationship",
     "RelationshipShape",
     "SystemGraph",
+    "ThroughPath",
 ]
 
 #: The participant role of an end of a relationship (ADR 0181).
@@ -307,6 +333,10 @@ class FactGroup:
         """The effective value: each settled observation, in record order."""
         return tuple(entry for entry in self.observations if entry.settled)
 
+    def holding(self, value: str) -> tuple[Observation, ...]:
+        """Each settled observation whose value is ``value``, at any scope."""
+        return tuple(entry for entry in self.settled if entry.value == value)
+
 
 @dataclass(frozen=True)
 class ProjectionRecord:
@@ -326,7 +356,7 @@ class ProjectionRecord:
     gate_codes: tuple[str, ...]
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, eq=False)
 class AttributeValue:
     """The effective value of one attribute of one element.
 
@@ -335,8 +365,12 @@ class AttributeValue:
     ``stated``, ``absent`` or ``unverified`` by the state of a control or by
     the first word of text (``unknown`` or blank: ``unverified``; ``none``:
     ``absent``). ``extracted`` is the observation of the attribute fact: the
-    value that extraction wrote, as one line. ``projection`` is the projection
-    into the attribute, or ``None``.
+    value that extraction wrote, as one line. :attr:`projection` is the
+    projection into the attribute, or ``None``.
+
+    ``find_projection`` gives the projection. The graph calls it only when a
+    reader asks for the projection, so a reader of the value does not run the
+    gate. Two values are equal where each field and the projection are equal.
     """
 
     element_id: str
@@ -344,7 +378,23 @@ class AttributeValue:
     value: str
     reading: ControlState
     extracted: str
-    projection: ProjectionRecord | None
+    find_projection: Callable[[], ProjectionRecord | None] = field(
+        repr=False, compare=False
+    )
+
+    @property
+    def projection(self) -> ProjectionRecord | None:
+        """The projection into the attribute, or ``None``."""
+        return self.find_projection()
+
+    def _compared(self) -> tuple[object, ...]:
+        held = (getattr(self, one.name) for one in fields(self) if one.compare)
+        return (*held, self.projection)
+
+    def __eq__(self, other: object) -> bool:
+        if not isinstance(other, AttributeValue):
+            return NotImplemented
+        return self._compared() == other._compared()
 
 
 @dataclass(frozen=True)
@@ -387,6 +437,50 @@ class Relationship:
     observations: tuple[str, ...]
 
 
+@dataclass(frozen=True)
+class Crossing:
+    """One **Boundary Crossing**: a Data Flow whose two ends the model does not
+    place in one zone.
+
+    ``source_zone`` and ``destination_zone`` are the zones of the two ends.
+    ``decided`` is ``False`` where one of them is ``unknown``.
+    ``source_assumed`` and ``destination_assumed`` say whether an Assumption
+    on ``trust_zone`` names that end.
+    """
+
+    flow_id: str
+    source_zone: str
+    destination_zone: str
+    decided: bool
+    source_assumed: bool
+    destination_assumed: bool
+
+
+@dataclass(frozen=True)
+class ThroughPath:
+    """One **Through Path**: a Data Flow in to ``through`` from one zone, and a
+    Data Flow out of it to a different zone.
+
+    ``in_crossing`` is the crossing of the Data Flow in, and ``out_crossing``
+    the crossing of the Data Flow out. Each one is undecided, because the zone
+    of ``through`` is ``unknown``.
+    """
+
+    through: str
+    in_crossing: Crossing
+    out_crossing: Crossing
+
+    @property
+    def from_zone(self) -> str:
+        """The zone of the source of the Data Flow in."""
+        return self.in_crossing.source_zone
+
+    @property
+    def to_zone(self) -> str:
+        """The zone of the destination of the Data Flow out."""
+        return self.out_crossing.destination_zone
+
+
 class SystemGraph(Protocol):
     """The typed graph of one job."""
 
@@ -418,6 +512,30 @@ class SystemGraph(Protocol):
         """Each projection, sorted by element and then attribute."""
         ...
 
+    def assets(self, element_id: str) -> tuple[str, ...]:
+        """The asset tags of an element, sorted, each one once.
+
+        Raises ``KeyError`` for an element that the model does not hold.
+        """
+        ...
+
+    def crossings(self) -> tuple[Crossing, ...]:
+        """Each Boundary Crossing, in the order of its Data Flow."""
+        ...
+
+    def through_paths(self) -> tuple[ThroughPath, ...]:
+        """Each Through Path, in the order of the rules of this module."""
+        ...
+
+    def reachable_from(self, element_id: str) -> tuple[str, ...]:
+        """Each element that ``element_id`` reaches, each one once, breadth first.
+
+        First come the destinations of the Data Flows out of ``element_id``, in
+        model order. Then come the destinations of the Data Flows out of each
+        of those, in the same order, and so on.
+        """
+        ...
+
 
 def _scope(entry: Assertion) -> tuple[tuple[QualifierKind, str], ...]:
     return tuple((qualifier.kind, qualifier.value) for qualifier in entry.scope)
@@ -427,6 +545,18 @@ def _relationship_id(entry: Assertion, shape: RelationshipShape) -> str:
     parts = identity_parts(entry)
     held = f"relationship:{parts.predicate}~{parts.subject}~{parts.scope}"
     return f"{held}~{parts.value}" if shape.end_in_id else held
+
+
+def _crossing(found: BoundaryCrossing, flow: DataFlow) -> Crossing:
+    assumed = set(found.assumed_endpoints)
+    return Crossing(
+        flow_id=found.flow_id,
+        source_zone=found.source_zone,
+        destination_zone=found.destination_zone,
+        decided=found.decided,
+        source_assumed=flow.source in assumed,
+        destination_assumed=flow.destination in assumed,
+    )
 
 
 def _second_ends(entry: Assertion, shape: RelationshipShape) -> tuple[End, ...]:
@@ -447,13 +577,28 @@ class RecordGraph:
     """The typed graph of the System Model and the assertion catalog of a job.
 
     ``model`` is the model that passed the validity gate, and ``catalog`` is
-    its catalog, or ``None`` where the job ran no assertion pass.
+    its catalog, or ``None`` where the job ran no assertion pass. ``prepared``
+    is the model that :func:`~katra.evidence.prepared_view` gives for the two.
+    A caller that holds it already gives it, so the projection runs once for
+    the job.
     """
 
-    def __init__(self, model: SystemModel, catalog: AssertionCatalog | None) -> None:
+    def __init__(
+        self,
+        model: SystemModel,
+        catalog: AssertionCatalog | None,
+        *,
+        prepared: SystemModel | None = None,
+    ) -> None:
         self._extracted = model
         self._catalog = AssertionCatalog() if catalog is None else catalog
-        self._model = prepared_view(model, self._catalog)[0]
+        if prepared is None:
+            # Imported here: katra.evidence imports the Framework Packages,
+            # and their Candidate rules import this module.
+            from katra.evidence import prepared_view
+
+            prepared = prepared_view(model, self._catalog)[0]
+        self._model = prepared
 
     @cached_property
     def _elements(self) -> dict[str, Element]:
@@ -462,6 +607,56 @@ class RecordGraph:
     @cached_property
     def _extracted_elements(self) -> dict[str, Element]:
         return {element.id: element for element in self._extracted.elements()}
+
+    @cached_property
+    def _crossings(self) -> dict[str, Crossing]:
+        flows = {flow.id: flow for flow in self._model.data_flows}
+        return {
+            flow_id: _crossing(found, flows[flow_id])
+            for flow_id, found in crossings_by_flow(self._model).items()
+        }
+
+    @cached_property
+    def _relationships(self) -> tuple[Relationship, ...]:
+        flows = tuple(
+            Relationship(
+                id=flow.id,
+                type="data-flow",
+                ends=(
+                    End("source", flow.source, None),
+                    End("destination", flow.destination, None),
+                ),
+                scope=(),
+                observations=(),
+            )
+            for flow in self._model.data_flows
+        )
+        held: dict[str, tuple[PredicateName, Assertion, list[End], list[str]]] = {}
+        for entry in self._catalog.entries:
+            name = member(entry.predicate, RELATIONSHIPS)
+            if name is None:
+                continue
+            shape = RELATIONSHIPS[name]
+            ends = _second_ends(entry, shape)
+            if not ends:
+                continue
+            _, _, found, rows = held.setdefault(
+                _relationship_id(entry, shape),
+                (name, entry, [End(shape.subject_role, entry.subject, None)], []),
+            )
+            found.extend(end for end in ends if end not in found)
+            rows.append(assertion_id(entry))
+        rows_of = tuple(
+            Relationship(
+                id=identity,
+                type=name,
+                ends=tuple(found),
+                scope=_scope(first),
+                observations=tuple(rows),
+            )
+            for identity, (name, first, found, rows) in held.items()
+        )
+        return flows + rows_of
 
     @cached_property
     def _settled(self) -> frozenset[int]:
@@ -527,45 +722,7 @@ class RecordGraph:
         return elements + subjects
 
     def relationships(self) -> tuple[Relationship, ...]:
-        flows = tuple(
-            Relationship(
-                id=flow.id,
-                type="data-flow",
-                ends=(
-                    End("source", flow.source, None),
-                    End("destination", flow.destination, None),
-                ),
-                scope=(),
-                observations=(),
-            )
-            for flow in self._model.data_flows
-        )
-        held: dict[str, tuple[PredicateName, Assertion, list[End], list[str]]] = {}
-        for entry in self._catalog.entries:
-            name = member(entry.predicate, RELATIONSHIPS)
-            if name is None:
-                continue
-            shape = RELATIONSHIPS[name]
-            ends = _second_ends(entry, shape)
-            if not ends:
-                continue
-            _, _, found, rows = held.setdefault(
-                _relationship_id(entry, shape),
-                (name, entry, [End(shape.subject_role, entry.subject, None)], []),
-            )
-            found.extend(end for end in ends if end not in found)
-            rows.append(assertion_id(entry))
-        rows_of = tuple(
-            Relationship(
-                id=identity,
-                type=name,
-                ends=tuple(found),
-                scope=_scope(first),
-                observations=tuple(rows),
-            )
-            for identity, (name, first, found, rows) in held.items()
-        )
-        return flows + rows_of
+        return self._relationships
 
     def facts(self, subject: str, predicate: str) -> FactGroup:
         found = self._answers(subject, predicate)
@@ -586,8 +743,27 @@ class RecordGraph:
             extracted=held_text(
                 getattr(self._extracted_elements[element_id], attribute)
             ),
-            projection=self._projections.get((element_id, attribute)),
+            find_projection=lambda: self._projections.get((element_id, attribute)),
         )
 
     def projections(self) -> tuple[ProjectionRecord, ...]:
         return tuple(self._projections.values())
+
+    def assets(self, element_id: str) -> tuple[str, ...]:
+        return comparable_asset_tags(self._elements[element_id].assets)
+
+    def crossings(self) -> tuple[Crossing, ...]:
+        return tuple(self._crossings.values())
+
+    def through_paths(self) -> tuple[ThroughPath, ...]:
+        return tuple(
+            ThroughPath(
+                path.through,
+                self._crossings[path.in_flow.id],
+                self._crossings[path.out_flow.id],
+            )
+            for path in through_paths(self._model)
+        )
+
+    def reachable_from(self, element_id: str) -> tuple[str, ...]:
+        return tuple(reachable_from(self._model, element_id))

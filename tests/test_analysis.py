@@ -248,16 +248,7 @@ class TestStructuralFacts:
 
     def test_sensitive_assets_drops_a_tag_this_rule_did_not_admit(self):
         """A tag outside ``SENSITIVE_ASSET_TAGS`` is not read as a loss (#877)."""
-        element = Process(
-            id="process:p",
-            name="P",
-            technology="x",
-            trust_zone="boundary:z",
-            exposure="internal",
-            interface_kind="non-web",
-            assets=["pii", "cardholder-data"],
-        )
-        assert sensitive_assets(element) == ("pii",)
+        assert sensitive_assets(["pii", "cardholder-data", "pii"]) == ("pii",)
 
 
 def test_every_helper_is_stable_across_calls(chain):

@@ -89,6 +89,7 @@ __all__ = [
     "states_a_protocol",
     "through_paths",
     "unknown_controls",
+    "zone_facts",
     "zone_kinds",
 ]
 
@@ -239,7 +240,7 @@ def reachable_from(model: SystemModel, element_id: str) -> list[str]:
 
     Breadth-first, so the order is by distance and then by model order — a
     stable order that also reads as "what is one hop away, then two". The
-    start element appears only if a cycle leads back to it.
+    start element is not in the result, also where a cycle leads back to it.
     """
     seen: set[str] = set()
     order: list[str] = []
@@ -257,12 +258,10 @@ def reachable_from(model: SystemModel, element_id: str) -> list[str]:
     return order
 
 
-def sensitive_assets(element: Element) -> tuple[str, ...]:
-    """The element's asset tags whose disclosure is itself a loss, in
+def sensitive_assets(tags: Iterable[str]) -> tuple[str, ...]:
+    """The asset tags of ``tags`` whose disclosure is itself a loss, in
     :func:`comparable_asset_tags` form."""
-    return comparable_asset_tags(
-        tag for tag in element.assets if tag in SENSITIVE_ASSET_TAGS
-    )
+    return comparable_asset_tags(tag for tag in tags if tag in SENSITIVE_ASSET_TAGS)
 
 
 def comparable_asset_tags(tags: Iterable[str]) -> tuple[str, ...]:
@@ -320,15 +319,38 @@ def crossing_facts(crossing: BoundaryCrossing, flow: DataFlow) -> dict[str, str 
     fact can carry.
     """
     assumed = set(crossing.assumed_endpoints)
+    return zone_facts(
+        crossing.source_zone,
+        crossing.destination_zone,
+        source_assumed=flow.source in assumed,
+        destination_assumed=flow.destination in assumed,
+        decided=crossing.decided,
+    )
+
+
+def zone_facts(
+    source_zone: str,
+    destination_zone: str,
+    *,
+    source_assumed: bool,
+    destination_assumed: bool,
+    decided: bool,
+) -> dict[str, str | bool]:
+    """The facts of :func:`crossing_facts`, from the zones of the two ends.
+
+    The one spelling of those facts. A rule that reads a crossing of the
+    typed graph (:class:`~katra.graph_api.Crossing`) calls it with the fields
+    of that crossing.
+    """
     return {
-        "source_zone": crossing.source_zone,
-        "destination_zone": crossing.destination_zone,
-        "source_zone_assumed": flow.source in assumed,
-        "destination_zone_assumed": flow.destination in assumed,
+        "source_zone": source_zone,
+        "destination_zone": destination_zone,
+        "source_zone_assumed": source_assumed,
+        "destination_zone_assumed": destination_assumed,
         # False says the model could not compare the two zones at all, so the
         # lead is eligibility for analysis and nothing more. A reader that
         # weighs it as a crossing has accepted a fact nobody stated.
-        "crossing_decided": crossing.decided,
+        "crossing_decided": decided,
     }
 
 

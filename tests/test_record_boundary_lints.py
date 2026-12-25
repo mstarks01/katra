@@ -123,7 +123,6 @@ MIGRATING = frozenset(
         "katra.frameworks.asvs.rules",
         "katra.frameworks.stride",
         "katra.frameworks.stride.record",
-        "katra.frameworks.stride.rules",
         "katra.job_controls",
         "katra.job_deadline",
         "katra.jobs",
@@ -219,6 +218,12 @@ def test_each_migrating_module_still_reads_the_records() -> None:
     assert not moved, (
         f"these modules read no record; remove them from MIGRATING: {moved}"
     )
+
+
+def test_the_list_of_modules_that_migrate_does_not_grow() -> None:
+    """The list holds 49 modules at most. ADR 0179 rules that the list only
+    becomes shorter, so a change that moves a module lowers this bound."""
+    assert len(MIGRATING) <= 49
 
 
 def test_the_boundary_and_the_list_name_modules_apart() -> None:
