@@ -129,7 +129,7 @@ from katra.system_model import (
     make_element_id,
     slug_or_none,
 )
-from katra.validation import placed_zones, validate
+from katra.validation import ValidationIssue, placed_zones, validate
 
 __all__ = [
     "ABSENT",
@@ -216,6 +216,7 @@ __all__ = [
     "project",
     "projected_attribute",
     "projection_fields",
+    "projection_issues",
     "qualified",
     "quarantine",
     "referent_type",
@@ -4360,14 +4361,7 @@ def apply_projection(
     ADR 0041's guard (:func:`_unchecked_over_lead`) holds back an unchecked row
     that would close a lead.
     """
-    applied = tuple(
-        projection
-        for projection in project(catalog)
-        if PROJECTION_EFFECT[projection.reason] != "leave"
-    )
-    if not applied:
-        return model, ()
-    updated = _projected_model(model, catalog, applied)
+    updated, applied, issues = _gated(model, catalog)
     # **Fail closed on the model, not on the rows.** A projected ``trust_zone``
     # is a reference, and a row naming a zone this model does not hold would
     # leave a dangling endpoint that ``boundary_crossings`` refuses — after
@@ -4376,9 +4370,37 @@ def apply_projection(
     # whole: the graph keeps what extraction wrote and the rows stay in the
     # catalog, which is the state this function exists to improve on rather
     # than a state it may leave worse.
-    if validate(updated):
+    if issues:
         return model, ()
     return updated, applied
+
+
+def projection_issues(
+    model: SystemModel, catalog: AssertionCatalog
+) -> tuple[ValidationIssue, ...]:
+    """The issues that the validity gate finds in ``model`` with each projection
+    of :func:`apply_projection` written in.
+
+    Where this holds an issue, :func:`apply_projection` applies no projection.
+    An issue that ``model`` holds before the projection counts too.
+    """
+    return _gated(model, catalog)[2]
+
+
+def _gated(
+    model: SystemModel, catalog: AssertionCatalog
+) -> tuple[SystemModel, tuple[Projection, ...], tuple[ValidationIssue, ...]]:
+    """The model with each projection that :data:`PROJECTION_EFFECT` applies
+    written in, those projections, and the issues of the gate on that model."""
+    applied = tuple(
+        projection
+        for projection in project(catalog)
+        if PROJECTION_EFFECT[projection.reason] != "leave"
+    )
+    if not applied:
+        return model, (), ()
+    updated = _projected_model(model, catalog, applied)
+    return updated, applied, tuple(validate(updated))
 
 
 def _projected_model(

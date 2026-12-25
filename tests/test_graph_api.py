@@ -1,0 +1,419 @@
+"""The typed graph API (ADR 0179): the adapter over the records, held against the
+second implementation of ``tests/graph_memory.py`` and against the readers of
+the records."""
+
+from __future__ import annotations
+
+from functools import cache
+
+import pytest
+
+from evals.harness.paths import CORPUS_DIR
+from evals.harness.reference import load_corpus
+from evals.reference_facts import facts_path, load_facts, reference_catalog
+from katra.analysis import held_text
+from katra.assertions import (
+    REGISTRY,
+    Assertion,
+    AssertionCatalog,
+    Qualifier,
+    Subject,
+    SubjectType,
+    support_span,
+)
+from katra.evidence import prepared_view
+from katra.execution import source_texts
+from katra.graph_api import RELATIONSHIPS, End, RecordGraph, SystemGraph
+from katra.sources import ANSWERS_LABEL
+from katra.system_model import Assumption, SystemModel
+from tests.factories import valid_model
+from tests.graph_memory import MemoryGraph, memory_record
+
+LOGIN = "flow:entity:customer>process:web-app>login"
+WEB_APP = "process:web-app"
+TOKEN = "credential:session-token"
+CLERK = "principal:clerk"
+
+
+@cache
+def corpus_inputs() -> dict[str, tuple[SystemModel, AssertionCatalog | None]]:
+    """Each corpus case without a catalog, and each case with its reference
+    catalog where it has one."""
+    found: dict[str, tuple[SystemModel, AssertionCatalog | None]] = {}
+    for case in load_corpus(CORPUS_DIR):
+        found[f"{case.id}:no-catalog"] = (case.model, None)
+        if facts_path(CORPUS_DIR / case.id).is_file():
+            found[f"{case.id}:catalog"] = (
+                case.model,
+                reference_catalog(
+                    load_facts(CORPUS_DIR / case.id),
+                    case.model,
+                    source_texts(case.sources),
+                ),
+            )
+    return found
+
+
+#: The subject type of each element type.
+SUBJECT_TYPES: dict[str, SubjectType] = {
+    "entity": "component",
+    "process": "component",
+    "store": "component",
+    "flow": "interaction",
+    "boundary": "zone",
+}
+
+
+def _subjects(*extra: Subject) -> list[Subject]:
+    """A subject for each element of the shared valid model, then ``extra``."""
+    held = [
+        Subject(
+            id=element.id, type=SUBJECT_TYPES[element.id_prefix], label=element.name
+        )
+        for element in valid_model().elements()
+    ]
+    return [*held, *extra]
+
+
+def row(subject: str, predicate: str, value: str, **fields: object) -> Assertion:
+    """A row of the assertion pass, stated and with no span, unless ``fields``
+    says otherwise."""
+    base: dict[str, object] = {"basis": "stated", "origin": "assertion-pass"}
+    if value == "unknown":
+        base["reason"] = "silent"
+    return Assertion.model_validate(
+        {"subject": subject, "predicate": predicate, "value": value} | base | fields
+    )
+
+
+def answer(subject: str, predicate: str, value: str) -> Assertion:
+    """A row of a submitter's answer, with its span of the answers Source."""
+    text = f"- {predicate}: {value}"
+    return row(
+        subject,
+        predicate,
+        value,
+        origin="answer",
+        support=[support_span(value, ANSWERS_LABEL, text)],
+    )
+
+
+CREDENTIAL = Subject(id=TOKEN, type="credential", label="session token")
+PRINCIPAL = Subject(id=CLERK, type="principal", label="clerk")
+
+#: The hand-made catalogs over the shared valid model, by the shape each holds.
+FIXTURES: dict[str, list[Assertion]] = {
+    "conflicting Sources on a Data Flow": [
+        row(LOGIN, "transport-encryption", "TLS 1.2"),
+        row(LOGIN, "transport-encryption", "TLS 1.3"),
+    ],
+    "an answer that adjudicates a conflict": [
+        row(LOGIN, "transport-encryption", "TLS 1.2"),
+        row(LOGIN, "transport-encryption", "TLS 1.3"),
+        answer(LOGIN, "transport-encryption", "TLS 1.3"),
+    ],
+    "two predicates on one attribute": [
+        row(LOGIN, "authentication-mechanism", "OAuth bearer token"),
+        row(LOGIN, "credential-presented", TOKEN),
+    ],
+    "a cross conflict": [
+        row(LOGIN, "authentication-mechanism", "absent"),
+        row(LOGIN, "credential-presented", TOKEN),
+    ],
+    "a scoped fact": [
+        row(
+            LOGIN,
+            "transport-encryption",
+            "TLS 1.3",
+            scope=[Qualifier(kind="environment", value="production")],
+        ),
+    ],
+    "an unresolved mention as an end": [
+        row(
+            CLERK,
+            "authorization-grant",
+            "may read invoices",
+            scope=[
+                Qualifier(kind="resource", value="the invoice tables"),
+                Qualifier(kind="operation", value="read"),
+            ],
+        ),
+        row(TOKEN, "credential-custody", "a vault on the build host"),
+    ],
+    "a rejected projection beside an accepted answer": [
+        row(WEB_APP, "internet-exposure", "internal"),
+        row(WEB_APP, "internet-exposure", "internet-facing"),
+        answer(LOGIN, "transport-encryption", "TLS 1.3"),
+    ],
+    "an unknown with its reason": [
+        row(LOGIN, "transport-encryption", "unknown", reason="hedged"),
+    ],
+    "a gate issue before the projection": [
+        row(LOGIN, "transport-encryption", "TLS 1.3"),
+    ],
+    "an unchecked row over a lead": [
+        row(WEB_APP, "network-membership", "boundary:internet"),
+        row("store:orders-db", "storage-encryption", "AES-256", basis="inferred"),
+    ],
+}
+
+
+def fixture(name: str) -> tuple[SystemModel, AssertionCatalog]:
+    model = valid_model()
+    if name == "a gate issue before the projection":
+        model.assumptions.append(
+            Assumption(
+                assumption="the orders store encrypts at rest",
+                element_id="store:orders-db",
+                attribute="encryption_at_rest",
+                basis="inferred",
+            )
+        )
+    return model, AssertionCatalog(
+        subjects=_subjects(CREDENTIAL, PRINCIPAL), entries=FIXTURES[name]
+    )
+
+
+def answers(graph: SystemGraph, model: SystemModel, catalog: AssertionCatalog | None):
+    """What each member gives on each element attribute and each catalog place."""
+    found: dict[object, object] = {
+        "nodes": graph.nodes(),
+        "relationships": graph.relationships(),
+        "projections": graph.projections(),
+    }
+    for element in model.elements():
+        for name in type(element).model_fields:
+            try:
+                found[element.id, name] = graph.attribute(element.id, name)
+            except TypeError:
+                continue
+    for entry in [] if catalog is None else catalog.entries:
+        found[entry.subject, entry.predicate] = graph.facts(
+            entry.subject, entry.predicate
+        )
+    return found
+
+
+def graphs(name: str) -> tuple[RecordGraph, MemoryGraph]:
+    model, catalog = fixture(name)
+    return RecordGraph(model, catalog), MemoryGraph(memory_record(model, catalog))
+
+
+class TestTheTwoImplementationsAgree:
+    @pytest.mark.parametrize("name", sorted(corpus_inputs()))
+    def test_on_each_corpus_case(self, name):
+        model, catalog = corpus_inputs()[name]
+
+        assert answers(RecordGraph(model, catalog), model, catalog) == answers(
+            MemoryGraph(memory_record(model, catalog)), model, catalog
+        )
+
+    @pytest.mark.parametrize("name", sorted(FIXTURES))
+    def test_on_each_fixture(self, name):
+        model, catalog = fixture(name)
+
+        assert answers(RecordGraph(model, catalog), model, catalog) == answers(
+            MemoryGraph(memory_record(model, catalog)), model, catalog
+        )
+
+
+@pytest.mark.parametrize("name", sorted(corpus_inputs()))
+def test_the_effective_value_of_each_attribute_is_what_prepared_view_gives(name):
+    model, catalog = corpus_inputs()[name]
+    projected = model if catalog is None else prepared_view(model, catalog)[0]
+    graph = RecordGraph(model, catalog)
+
+    for element in projected.elements():
+        for attribute in type(element).model_fields:
+            try:
+                expected = held_text(getattr(element, attribute))
+            except TypeError:
+                continue
+            assert graph.attribute(element.id, attribute).value == expected
+
+
+@pytest.mark.parametrize("graph", graphs("conflicting Sources on a Data Flow"))
+def test_two_sources_that_disagree_are_each_disputed(graph):
+    found = graph.facts(LOGIN, "transport-encryption")
+
+    assert found.state == "conflicting"
+    assert [entry.disputed for entry in found.observations] == [True, True]
+    assert graph.attribute(LOGIN, "encryption_in_transit").projection.reason == (
+        "several-values"
+    )
+
+
+@pytest.mark.parametrize("graph", graphs("an answer that adjudicates a conflict"))
+def test_an_answer_settles_the_rows_that_agree_with_it(graph):
+    found = graph.facts(LOGIN, "transport-encryption")
+
+    assert [(entry.value, entry.settled) for entry in found.observations] == [
+        ("TLS 1.2", False),
+        ("TLS 1.3", True),
+        ("TLS 1.3", True),
+    ]
+    assert graph.attribute(LOGIN, "encryption_in_transit").value == "TLS 1.3"
+
+
+@pytest.mark.parametrize("graph", graphs("two predicates on one attribute"))
+def test_two_predicates_on_one_attribute_each_read_alone(graph):
+    mechanism = graph.facts(LOGIN, "authentication-mechanism")
+    credential = graph.facts(LOGIN, "credential-presented")
+
+    assert [entry.value for entry in mechanism.settled] == ["OAuth bearer token"]
+    assert [entry.value for entry in credential.settled] == [TOKEN]
+    assert graph.attribute(LOGIN, "authentication").projection.reason == "compatible"
+
+
+@pytest.mark.parametrize("graph", graphs("a cross conflict"))
+def test_a_cross_conflict_disputes_both_predicates(graph):
+    assert graph.facts(LOGIN, "authentication-mechanism").state == "conflicting"
+    assert graph.facts(LOGIN, "credential-presented").state == "conflicting"
+    assert graph.attribute(LOGIN, "authentication").projection.reason == (
+        "cross-conflict"
+    )
+
+
+@pytest.mark.parametrize("graph", graphs("a scoped fact"))
+def test_a_scoped_fact_keeps_its_scope_and_qualifies_the_attribute(graph):
+    (found,) = graph.facts(LOGIN, "transport-encryption").observations
+    attribute = graph.attribute(LOGIN, "encryption_in_transit")
+
+    assert found.scope == (("environment", "production"),)
+    assert attribute.value == (
+        "unknown; stated only for part of what this carries:"
+        " TLS 1.3 (environment production)"
+    )
+    assert attribute.reading == "unverified"
+
+
+@pytest.mark.parametrize("graph", graphs("an unresolved mention as an end"))
+def test_a_mention_keeps_its_wording_and_names_no_node(graph):
+    grant, custody = graph.relationships()[-2:]
+
+    assert [end.wording for end in grant.ends] == [None, "the invoice tables"]
+    assert grant.ends == (
+        End("holder", CLERK, None),
+        End("resource", None, "the invoice tables"),
+    )
+    assert custody.ends == (
+        End("kept-credential", TOKEN, None),
+        End("place", None, "a vault on the build host"),
+    )
+
+
+@pytest.mark.parametrize(
+    "graph", graphs("a rejected projection beside an accepted answer")
+)
+def test_a_rejected_projection_shows_its_codes_and_the_answer_stays_readable(graph):
+    """The #2918 shape: a qualified ``exposure`` on an attribute with an
+    Assumption fails the gate, so each projection is rejected."""
+    exposure = graph.attribute(WEB_APP, "exposure")
+    encryption = graph.attribute(LOGIN, "encryption_in_transit")
+
+    assert exposure.value == "internet-facing"
+    assert exposure.projection.status == "rejected"
+    assert "assumption-on-unknown" in exposure.projection.gate_codes
+    assert encryption.projection.status == "rejected"
+    assert encryption.value == encryption.extracted
+    assert [
+        entry.value for entry in graph.facts(LOGIN, "transport-encryption").settled
+    ] == ["TLS 1.3"]
+
+
+@pytest.mark.parametrize("graph", graphs("a gate issue before the projection"))
+def test_a_gate_issue_before_the_projection_rejects_each_projection(graph):
+    """ADR 0180, section 8, rule 6: the model held the issue before."""
+    encryption = graph.attribute(LOGIN, "encryption_in_transit")
+
+    assert encryption.projection.status == "rejected"
+    assert encryption.projection.gate_codes == ("assumption-on-unknown",)
+    assert encryption.value == encryption.extracted
+
+
+@pytest.mark.parametrize("graph", graphs("an unknown with its reason"))
+def test_an_unknown_keeps_its_reason(graph):
+    (found,) = graph.facts(LOGIN, "transport-encryption").observations
+
+    assert (found.value, found.reason, found.settled) == ("unknown", "hedged", False)
+    assert graph.attribute(LOGIN, "encryption_in_transit").projection.status == (
+        "applied"
+    )
+
+
+@pytest.mark.parametrize("graph", graphs("an unchecked row over a lead"))
+def test_an_unchecked_row_does_not_close_a_lead(graph):
+    """ADR 0041: an unchecked row writes a qualified ``unknown`` over an
+    attribute that does not read ``stated``."""
+    stored = graph.attribute("store:orders-db", "encryption_at_rest")
+
+    assert stored.value == (
+        "unknown; the sources state this and no reviewer has checked it: AES-256"
+    )
+
+
+def test_a_data_flow_is_a_relationship_and_the_subject_of_a_fact():
+    graph = RecordGraph(*fixture("conflicting Sources on a Data Flow"))
+    flow = graph.relationships()[0]
+
+    assert (flow.id, flow.type, [end.role for end in flow.ends]) == (
+        LOGIN,
+        "data-flow",
+        ["source", "destination"],
+    )
+    assert len(graph.facts(flow.id, "transport-encryption").observations) == 2
+
+
+def test_an_answer_that_corrects_the_second_end_keeps_the_relationship_id():
+    """A one-valued reference holds only its subject in the ID (ADR 0181)."""
+    model, catalog = fixture("an unchecked row over a lead")
+    catalog.entries.append(
+        answer(WEB_APP, "network-membership", "boundary:internal-network")
+    )
+    (placed,) = [
+        found
+        for found in RecordGraph(model, catalog).relationships()
+        if found.type == "network-membership"
+    ]
+
+    assert [end.node for end in placed.ends] == [
+        WEB_APP,
+        "boundary:internet",
+        "boundary:internal-network",
+    ]
+    assert len(placed.observations) == 2
+
+
+def test_two_presented_credentials_are_two_relationships():
+    """A many-valued reference holds its value in the ID (ADR 0181)."""
+    second = Subject(
+        id="credential:client-certificate", type="credential", label="cert"
+    )
+    catalog = AssertionCatalog(
+        subjects=_subjects(CREDENTIAL, second),
+        entries=[
+            row(LOGIN, "credential-presented", TOKEN),
+            row(LOGIN, "credential-presented", second.id),
+        ],
+    )
+    presented = [
+        found
+        for found in RecordGraph(valid_model(), catalog).relationships()
+        if found.type == "credential-presented"
+    ]
+
+    assert len({found.id for found in presented}) == 2
+
+
+def test_each_declared_identity_agrees_with_the_value_kind_and_the_multiplicity():
+    """ADR 0181: the value is in the ID only for a reference with several values,
+    and each reference predicate is a relationship predicate."""
+    references = {name for name, held in REGISTRY.items() if held.value == "reference"}
+
+    assert references <= set(RELATIONSHIPS)
+    for name, shape in RELATIONSHIPS.items():
+        held = REGISTRY[name]
+        assert shape.end_in_id == (
+            held.value == "reference" and held.multiplicity == "many"
+        ), name
+        assert (shape.end == "resource") == ("resource" in held.requires), name
