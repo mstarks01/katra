@@ -346,13 +346,17 @@ def test_each_schema_name_is_in_its_record_module() -> None:
     assert SCHEMA_NAMES.keys() <= RECORD_MODULES and not absent, absent
 
 
-def _classes(hint: object) -> Iterator[type]:
-    """Each class that the type hint ``hint`` names, at each depth."""
-    if isinstance(hint, type):
-        yield hint
+def _hint_parts(hint: object) -> Iterator[object]:
+    """The type hint ``hint`` and each part of it, at each depth."""
+    yield hint
     members = hint if isinstance(hint, list) else get_args(hint)
     for member in members:
-        yield from _classes(member)
+        yield from _hint_parts(member)
+
+
+def _classes(hint: object) -> Iterator[type]:
+    """Each class that the type hint ``hint`` names, at each depth."""
+    return (part for part in _hint_parts(hint) if isinstance(part, type))
 
 
 @cache
@@ -375,24 +379,25 @@ def _record_types() -> tuple[type, ...]:
     return tuple(found)
 
 
-#: The annotations that can hold a record and name no record type.
-_WIDE: tuple[object, ...] = (Any, object, BaseModel)
+#: The annotations that can hold any value, a record too, and name no record
+#: type.
+_ANNOTATIONS_THAT_HOLD_ANY_VALUE: tuple[object, ...] = (Any, object, BaseModel)
 
 
-def _wide(hint: object) -> bool:
-    """Whether the type hint ``hint`` is wide, at each depth: ``Any``,
+def _holds_any_value(hint: object) -> bool:
+    """Whether a part of the type hint ``hint``, at each depth, is ``Any``,
     ``object``, ``BaseModel`` or a type variable."""
-    members = hint if isinstance(hint, list) else get_args(hint)
-    return (
-        isinstance(hint, TypeVar)
-        or any(hint is wide for wide in _WIDE)
-        or any(_wide(member) for member in members)
+    return any(
+        isinstance(part, TypeVar)
+        or any(part is held for held in _ANNOTATIONS_THAT_HOLD_ANY_VALUE)
+        for part in _hint_parts(hint)
     )
 
 
 def _can_hold_a_record(hints: Mapping[str, object]) -> bool:
     return any(
-        _wide(hint) or any(issubclass(held, _record_types()) for held in _classes(hint))
+        _holds_any_value(hint)
+        or any(issubclass(held, _record_types()) for held in _classes(hint))
         for hint in hints.values()
     )
 
@@ -401,13 +406,13 @@ def _takes_or_returns_a_record(value: object) -> bool:
     """Whether ``value`` takes a record of a job as an argument or returns one.
 
     A callable does where the annotation of a parameter or of its return names
-    a record type or is wide (:func:`_wide`), where a parameter or its return
-    has no annotation, or where its signature cannot be read. It reads the
-    function inside a wrapper. A class does where it is a record type, or
-    where the annotation of a field names one or is wide. A dataclass instance
-    or a model instance does where its class does. Another constant does where
-    it is a record, or where a member of it, at each depth, takes or returns
-    one.
+    a record type or can hold any value (:func:`_holds_any_value`), where a
+    parameter or its return has no annotation, or where its signature cannot
+    be read. It reads the function inside a wrapper. A class does where it is
+    a record type, or where the annotation of a field names one or can hold
+    any value. A dataclass instance or a model instance does where its class
+    does. Another constant does where it is a record, or where a member of it,
+    at each depth, takes or returns one.
     """
     if isinstance(value, type):
         return issubclass(value, _record_types()) or _can_hold_a_record(
@@ -486,7 +491,7 @@ def test_a_model_instance_is_read_by_its_class() -> None:
     assert _takes_or_returns_a_record(_Box(model=SystemModel()))
 
 
-def test_a_wide_annotation_fails_the_rule() -> None:
+def test_an_annotation_that_can_hold_any_value_fails_the_rule() -> None:
     """An annotation that can hold a record without its name fails."""
     assert _takes_or_returns_a_record(_takes_any)
     assert _takes_or_returns_a_record(_takes_an_object)

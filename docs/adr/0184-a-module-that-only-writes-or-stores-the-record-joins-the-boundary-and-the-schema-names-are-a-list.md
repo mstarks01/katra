@@ -29,11 +29,11 @@ later. The API stores nothing (ADR 0179, section 1), and it reads only a
 valid, stored record (ADR 0179, section 4). So a module that writes the
 record, or holds the stored record, cannot move behind the API.
 
-The lint of the boundary counts a read where a module imports a name of a
-record module that is not a closed set or a sentinel. So it counts names that
-read no record of a job: a length bound, a rule of the grammar of an ID, or a
-row of the predicate registry. A module whose only reads are such names stays
-on the list, and no move can take it off.
+ADR 0179, section 4, counts a read where a module imports a name of a record
+module that is not a closed set or a sentinel. By that rule, a name that reads
+no record of a job is a read too: a length bound, a rule of the grammar of an
+ID, or a row of the predicate registry. A module whose only reads are such
+names stays on the list, and no move can take it off.
 
 Today on `main`:
 
@@ -210,11 +210,11 @@ which are vocabulary by their type.
 - No output of a job changes. No file under `src/katra` changes, except
   `__init__.py`.
 - The list of modules that migrate loses ten modules: the three of section 1,
-  the five whose only imports from a record module are schema names
-  (`katra.api`, `katra.answer_shares`, `katra.controls`,
+  the five whose imports from a record module are only vocabulary and schema
+  names (`katra.api`, `katra.answer_shares`, `katra.controls`,
   `katra.frameworks.stride.record` and `katra.question_kinds`),
-  `katra.prompts`, whose reads are schema names and the read of section 3,
-  and the package root `katra`.
+  `katra.prompts`, whose imports are schema names and whose one attribute
+  read is the read of section 3, and the package root `katra`.
 - Three names that a module imports fail the rule of section 2 and are not on
   the list: `attribute_names` and `derive_element_id`, which take an
   **Element**, and `normalize_element_ids`, which takes and returns a
