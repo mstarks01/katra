@@ -379,24 +379,23 @@ def _record_types() -> tuple[type, ...]:
     return tuple(found)
 
 
-#: The annotations that can hold any value, a record too, and name no record
-#: type.
-_ANNOTATIONS_THAT_HOLD_ANY_VALUE: tuple[object, ...] = (Any, object, BaseModel)
+#: The annotations that can hold a record and name no record type.
+_ANNOTATIONS_THAT_CAN_HOLD_A_RECORD: tuple[object, ...] = (Any, object, BaseModel)
 
 
-def _holds_any_value(hint: object) -> bool:
+def _can_hold_any_record(hint: object) -> bool:
     """Whether a part of the type hint ``hint``, at each depth, is ``Any``,
     ``object``, ``BaseModel`` or a type variable."""
     return any(
         isinstance(part, TypeVar)
-        or any(part is held for held in _ANNOTATIONS_THAT_HOLD_ANY_VALUE)
+        or any(part is held for held in _ANNOTATIONS_THAT_CAN_HOLD_A_RECORD)
         for part in _hint_parts(hint)
     )
 
 
 def _can_hold_a_record(hints: Mapping[str, object]) -> bool:
     return any(
-        _holds_any_value(hint)
+        _can_hold_any_record(hint)
         or any(issubclass(held, _record_types()) for held in _classes(hint))
         for hint in hints.values()
     )
@@ -406,13 +405,14 @@ def _takes_or_returns_a_record(value: object) -> bool:
     """Whether ``value`` takes a record of a job as an argument or returns one.
 
     A callable does where the annotation of a parameter or of its return names
-    a record type or can hold any value (:func:`_holds_any_value`), where a
-    parameter or its return has no annotation, or where its signature cannot
-    be read. It reads the function inside a wrapper. A class does where it is
-    a record type, or where the annotation of a field names one or can hold
-    any value. A dataclass instance or a model instance does where its class
-    does. Another constant does where it is a record, or where a member of it,
-    at each depth, takes or returns one.
+    a record type or can hold a record without its name
+    (:func:`_can_hold_any_record`), where a parameter or its return has no
+    annotation, or where its signature cannot be read. It reads the function
+    inside a wrapper. A class does where it is a record type, or where the
+    annotation of a field names one or can hold a record without its name. A
+    dataclass instance or a model instance does where its class does. Another
+    constant does where it is a record, or where a member of it, at each
+    depth, takes or returns one.
     """
     if isinstance(value, type):
         return issubclass(value, _record_types()) or _can_hold_a_record(
@@ -491,7 +491,7 @@ def test_a_model_instance_is_read_by_its_class() -> None:
     assert _takes_or_returns_a_record(_Box(model=SystemModel()))
 
 
-def test_an_annotation_that_can_hold_any_value_fails_the_rule() -> None:
+def test_an_annotation_that_can_hold_a_record_fails_the_rule() -> None:
     """An annotation that can hold a record without its name fails."""
     assert _takes_or_returns_a_record(_takes_any)
     assert _takes_or_returns_a_record(_takes_an_object)
