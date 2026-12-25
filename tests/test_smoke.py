@@ -174,6 +174,13 @@ class TestACleanRun:
         for check in checks_for(smoke_report(), DEPLOYMENT):
             assert check.detail.strip()
 
+    def test_the_extraction_check_counts_the_elements_and_the_crossings(self):
+        """The check counts each element and each Boundary Crossing of the
+        typed graph of the report."""
+        detail = result_for(smoke_report())[EXTRACTION].detail
+
+        assert detail == "elements: 7, boundary crossings: 1"
+
     def test_the_result_is_exercised_and_does_not_fail(self):
         result = SmokeResult(tiers={}, checks=checks_for(smoke_report(), DEPLOYMENT))
         assert result.exercised

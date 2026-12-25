@@ -51,6 +51,7 @@ from katra.fact_answers import (
 )
 from katra.fixes import fixes_by_framework
 from katra.frameworks import PACKAGES, package_for
+from katra.graph_api import RecordGraph
 from katra.job_answers import (
     Answerable,
     NoSuchJob,
@@ -207,6 +208,7 @@ def render_report(
     :func:`~webapp.page.render` rather than serving a report of nothing.
     """
     asked = state.questions.to_json()
+    graph = RecordGraph.of_projected(report.system_model, report.assertion_catalog)
     return render(
         VIEWER.read_text(encoding="utf-8"),
         _REPORT_GRANTS,
@@ -293,8 +295,8 @@ def render_report(
         report_words=_page_json(island_tables(REPORT_WORDS)),
         element_type_nouns=_page_json(dict(ELEMENT_TYPE_NOUNS)),
         assumed_zones=_page_json(sorted(report.system_model.assumed_zone_elements())),
-        mermaid=_page_json(styled_mermaid(report.system_model)),
-        element_hues=_page_json(element_hues(report.system_model)),
+        mermaid=_page_json(styled_mermaid(graph)),
+        element_hues=_page_json(element_hues(graph)),
         lanes=_page_json(
             {name: package.id_rule.lane_field for name, package in PACKAGES.items()}
         ),

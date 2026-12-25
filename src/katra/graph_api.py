@@ -620,6 +620,25 @@ class RecordGraph:
         self._catalog = AssertionCatalog() if catalog is None else catalog
         self._model = prepared
 
+    @classmethod
+    def of_projected(
+        cls, model: SystemModel, catalog: AssertionCatalog | None
+    ) -> RecordGraph:
+        """The typed graph of a model that ``catalog`` is projected into
+        already, such as the model of a Report.
+
+        The graph reads ``model`` as the extracted model too. So two members do
+        not give the values that extraction wrote:
+
+        - ``AttributeValue.extracted`` is the value of ``model``, the same as
+          ``value``.
+        - Each record of :meth:`projections` holds the element, the attribute,
+          the value, the reason and the observations of the projection of the
+          job. Its status and its gate codes are what rule 9 of the projection
+          gives with ``model`` in place of the extracted model.
+        """
+        return cls(model, catalog, prepared=model)
+
     @cached_property
     def _elements(self) -> dict[str, Element]:
         return {element.id: element for element in self._model.elements()}

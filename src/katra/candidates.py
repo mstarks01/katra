@@ -262,14 +262,12 @@ def _graph_of(model: SystemModel, catalog: AssertionCatalog) -> SystemGraph:
     """The typed graph that a rule reads: ``model`` as it is, and ``catalog``.
 
     A caller gives the model that the lanes read, which
-    :func:`~katra.evidence.prepared_view` gave already. So the graph takes it
-    as the prepared model, and the projection does not run again. The caller
-    that merges the drafts holds no other model, so the graph takes ``model``
-    as the extracted model too. So ``AttributeValue.extracted`` and the
-    projections of this graph read the prepared model, and they are not the
-    values that extraction wrote. No rule reads them.
+    :func:`~katra.evidence.prepared_view` gave already. So the graph is
+    :meth:`~katra.graph_api.RecordGraph.of_projected`, and the projection does
+    not run again. No rule reads the two members that do not give the values
+    that extraction wrote.
     """
-    return RecordGraph(model, catalog, prepared=model)
+    return RecordGraph.of_projected(model, catalog)
 
 
 def generate_candidates(

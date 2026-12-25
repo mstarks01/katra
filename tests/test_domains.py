@@ -9,6 +9,7 @@ from katra.domains import (
     pack_evidence,
     select_domain_packs,
 )
+from katra.graph_api import RecordGraph
 from katra.system_model import (
     DataFlow,
     DataStore,
@@ -73,11 +74,13 @@ def flow(label, **overrides):
 class TestDetection:
     def test_http_terms_select_the_api_pack(self):
         model = model_with(processes=[process("a"), process("b")], flows=[flow("call")])
-        assert "http-api" in select_domain_packs(model)
+        assert "http-api" in select_domain_packs(RecordGraph.of_projected(model, None))
 
     def test_database_technology_selects_the_database_pack(self):
         model = model_with(stores=[store("orders", "Cloud SQL Postgres")])
-        assert select_domain_packs(model) == ("databases",)
+        assert select_domain_packs(RecordGraph.of_projected(model, None)) == (
+            "databases",
+        )
 
     def test_oauth_in_authentication_selects_the_identity_pack(self):
         model = model_with(
@@ -92,23 +95,29 @@ class TestDetection:
                 )
             ],
         )
-        assert "oauth-oidc" in select_domain_packs(model)
+        assert "oauth-oidc" in select_domain_packs(
+            RecordGraph.of_projected(model, None)
+        )
 
     def test_a_tenant_boundary_selects_multi_tenancy_without_the_word(self):
         """The model states multi-tenancy in its own vocabulary; prose is optional."""
         model = model_with(
             boundaries=[TrustBoundary(id="boundary:t", name="Cust A", kind="tenant")]
         )
-        assert select_domain_packs(model) == ("multi-tenant-saas",)
+        assert select_domain_packs(RecordGraph.of_projected(model, None)) == (
+            "multi-tenant-saas",
+        )
 
     def test_terms_match_on_word_boundaries(self):
         """``sso`` must not fire on ``lasso``, or selection is noise."""
         model = model_with(processes=[process("lasso", technology="lasso runtime")])
-        assert "oauth-oidc" not in select_domain_packs(model)
+        assert "oauth-oidc" not in select_domain_packs(
+            RecordGraph.of_projected(model, None)
+        )
 
     def test_an_unremarkable_model_earns_nothing(self):
         model = model_with(processes=[process("batch", technology="a shell script")])
-        assert select_domain_packs(model) == ()
+        assert select_domain_packs(RecordGraph.of_projected(model, None)) == ()
 
 
 class TestSelection:
@@ -126,15 +135,19 @@ class TestSelection:
             ],
             boundaries=[TrustBoundary(id="boundary:t", name="T", kind="tenant")],
         )
-        assert len(pack_evidence(model)) > MAX_PACKS
-        assert len(select_domain_packs(model)) == MAX_PACKS
+        assert len(pack_evidence(RecordGraph.of_projected(model, None))) > MAX_PACKS
+        assert (
+            len(select_domain_packs(RecordGraph.of_projected(model, None))) == MAX_PACKS
+        )
 
     def test_the_best_evidenced_packs_win(self):
         model = model_with(
             stores=[store(f"s{n}", "Postgres") for n in range(3)],
             processes=[process("api", technology="FastAPI")],
         )
-        assert select_domain_packs(model)[0] == "databases"
+        assert (
+            select_domain_packs(RecordGraph.of_projected(model, None))[0] == "databases"
+        )
 
     def test_ties_break_on_declaration_order(self):
         model = model_with(
@@ -142,7 +155,7 @@ class TestSelection:
             stores=[store("cache", "Redis")],
         )
         order = list(DETECTORS)
-        selected = select_domain_packs(model)
+        selected = select_domain_packs(RecordGraph.of_projected(model, None))
         assert [order.index(pack) for pack in selected] == sorted(
             order.index(pack) for pack in selected
         )
@@ -152,7 +165,9 @@ class TestSelection:
             processes=[process("api", technology="FastAPI over HTTPS")],
             stores=[store("orders", "Postgres")],
         )
-        assert select_domain_packs(model) == select_domain_packs(model)
+        assert select_domain_packs(
+            RecordGraph.of_projected(model, None)
+        ) == select_domain_packs(RecordGraph.of_projected(model, None))
 
 
 @pytest.mark.parametrize("pack", sorted(DETECTORS))

@@ -26,6 +26,7 @@ from katra.evidence import (
     render_element_roster,
 )
 from katra.frameworks import PreconditionResult, run_precondition
+from katra.graph_api import RecordGraph
 from katra.graph_state import (
     STATE_BOUNDARY_CROSSINGS,
     STATE_DOMAIN_SKILLS,
@@ -334,7 +335,7 @@ def derive_preparation(
         if projected:
             valid_model = projected_model = model.model_dump(mode="json")
     crossings = model.boundary_crossings()
-    packs = select_domain_packs(model)
+    packs = select_domain_packs(RecordGraph(unprojected, held, prepared=model))
     rendered = {
         STATE_SYSTEM_MODEL: render_model(valid_model),
         STATE_BOUNDARY_CROSSINGS: render_crossings(crossings),

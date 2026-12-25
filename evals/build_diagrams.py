@@ -31,6 +31,7 @@ from evals.harness.reference import (
     development_cases,
     load_corpus,
 )
+from katra.graph_api import RecordGraph
 from katra.mermaid import model_mermaid
 
 DIAGRAMS = EVALS_ROOT / "diagrams"
@@ -39,7 +40,7 @@ DIAGRAMS = EVALS_ROOT / "diagrams"
 def diagrams(corpus_dir: Path = CORPUS_DIR) -> dict[str, str]:
     """The Mermaid text of each case a diagnosis may read, by case ID."""
     return {
-        case.meta.id: model_mermaid(case.model)
+        case.meta.id: model_mermaid(RecordGraph.of_projected(case.model, None))
         for case in development_cases(load_corpus(corpus_dir))
     }
 

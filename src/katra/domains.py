@@ -30,9 +30,11 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable
+from typing import get_args
 
-from katra.analysis import held_text
-from katra.system_model import Element, SystemModel
+from katra.analysis import text_attributes
+from katra.graph_api import Node, SystemGraph
+from katra.system_model import ElementPrefix
 
 __all__ = ["DETECTORS", "MAX_PACKS", "pack_evidence", "select_domain_packs"]
 
@@ -112,21 +114,24 @@ _TERM_PATTERNS: dict[str, re.Pattern[str]] = {
 }
 
 
-def pack_evidence(model: SystemModel) -> dict[str, int]:
+def pack_evidence(graph: SystemGraph) -> dict[str, int]:
     """Each pack's match count: how many elements carry one of its terms.
 
     Counted per element rather than per term occurrence, so a single verbose
     ``technology`` string cannot outweigh a technology that four elements
     actually use. Packs with no match are absent rather than present at zero.
     """
+    elements = [node for node in graph.nodes() if node.type in get_args(ElementPrefix)]
+    scanned = [_scanned(graph, node) for node in elements]
     counts = {
-        pack: sum(
-            1 for element in model.elements() if pattern.search(_scanned(element))
-        )
+        pack: sum(1 for text in scanned if pattern.search(text))
         for pack, pattern in _TERM_PATTERNS.items()
     }
     tenant_boundaries = sum(
-        1 for boundary in model.trust_boundaries if boundary.kind == "tenant"
+        1
+        for node in elements
+        if node.type == "boundary"
+        and graph.attribute(node.id, "kind").value == "tenant"
     )
     # A ``kind: tenant`` boundary is the model *stating* multi-tenancy in its
     # own vocabulary rather than mentioning the word, so it counts like an
@@ -135,7 +140,7 @@ def pack_evidence(model: SystemModel) -> dict[str, int]:
     return {pack: count for pack, count in counts.items() if count}
 
 
-def select_domain_packs(model: SystemModel) -> tuple[str, ...]:
+def select_domain_packs(graph: SystemGraph) -> tuple[str, ...]:
     """The packs this model earns, most-evidenced first, capped at :data:`MAX_PACKS`.
 
     Ties break on :data:`DETECTORS` order, which is fixed in source, so two
@@ -143,17 +148,18 @@ def select_domain_packs(model: SystemModel) -> tuple[str, ...]:
     composed instruction is byte-identical.
     """
     order = list(DETECTORS)
-    evidence = pack_evidence(model)
+    evidence = pack_evidence(graph)
     ranked = sorted(evidence, key=lambda pack: (-evidence[pack], order.index(pack)))
     return tuple(ranked[:MAX_PACKS])
 
 
-def _scanned(element: Element) -> str:
+def _scanned(graph: SystemGraph, node: Node) -> str:
     """The element's technology-naming fields, joined for one regex pass."""
-    return " ".join(_field_values(element))
+    return " ".join(_field_values(graph, node))
 
 
-def _field_values(element: Element) -> Iterable[str]:
+def _field_values(graph: SystemGraph, node: Node) -> Iterable[str]:
+    held = text_attributes(node.type)
     for field in _SCANNED_FIELDS:
-        if field in type(element).model_fields:
-            yield held_text(getattr(element, field))
+        if field in held:
+            yield graph.attribute(node.id, field).value

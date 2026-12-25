@@ -34,6 +34,7 @@ from katra.diagrams import (
     reader_fault,
 )
 from katra.execution import seed_state
+from katra.graph_api import RecordGraph
 from katra.graph_state import STATE_DIAGRAM_READINGS, STATE_INPUT_TEXT
 from katra.mermaid import model_mermaid
 from katra.readings import dfd_text
@@ -244,7 +245,7 @@ class TestTheReader:
         model = valid_model().model_copy(deep=True)
         name = 'Say "hi" #1 & 5% <b> `x` | y'
         model.external_entities[0].name = name
-        reading = read_diagram(model_mermaid(model))
+        reading = read_diagram(model_mermaid(RecordGraph.of_projected(model, None)))
         assert isinstance(reading, DiagramStructure)
         assert names(reading)[0] == name
 

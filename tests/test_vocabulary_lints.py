@@ -135,6 +135,10 @@ PARTIAL: dict[tuple[str, str], str] = {
         " authorization-grant and credential-custody; another predicate states"
         " a fact of its subject and connects it to nothing"
     ),
+    ("katra.mermaid", "_NODE_SHAPES"): (
+        "the node types of the elements that a diagram draws as a node; a data"
+        " flow is an edge and a trust boundary is a subgraph"
+    ),
     ("katra.host_needs", "DECODER_BUILD_NEEDS"): (
         "the needs of a build of the image decoder; the kernel is a need of"
         " each decoder, and Node and npm are needs of the diagram reader"

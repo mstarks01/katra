@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Callable
 from functools import cache
 from pathlib import Path
 from typing import Any
@@ -180,13 +181,10 @@ def test_the_candidates_of_each_parity_input_hold_their_digest(entry):
     )
 
 
-def write_digests(path: Path, package: FrameworkPackage) -> None:
-    """Write the digest of the Candidates of today's rules of ``package`` on
-    each input of the fixture at ``path``."""
-    held = [
-        entry | {"digest": candidates(*record(entry), package)}
-        for entry in read_inputs(path)
-    ]
+def write_digests(path: Path, digest_of: Callable[[Record], str]) -> None:
+    """Write the digest that ``digest_of`` gives on each input of the fixture
+    at ``path``."""
+    held = [entry | {"digest": digest_of(record(entry))} for entry in read_inputs(path)]
     rows = ",\n".join(json.dumps(entry, separators=(",", ":")) for entry in held)
     path.write_text('{"inputs": [\n' + rows + "\n]}\n")
 
@@ -212,6 +210,19 @@ def test_the_graph_reads_of_the_rules_equal_the_readers_of_the_records(name):
             assert verified(graph.attribute(element.id, attribute)) is not (
                 is_unverified(getattr(element, attribute))
             )
+
+
+#: The other fixtures that hold the parity inputs of this fixture.
+SHARED_INPUTS = ("asvs-rule-parity.json", "diagram-parity.json")
+
+
+@pytest.mark.parametrize("name", SHARED_INPUTS)
+def test_each_fixture_of_the_parity_inputs_holds_these_inputs(name):
+    held = read_inputs(PARITY.parent / name)
+
+    assert [{**entry, "digest": ""} for entry in held] == [
+        {**entry, "digest": ""} for entry in parity()
+    ]
 
 
 def test_the_parity_inputs_hold_each_kind():
@@ -257,4 +268,4 @@ if __name__ == "__main__":
 
     if sys.argv[1:] != ["--write"]:
         raise SystemExit("usage: python -m tests.test_stride_rule_parity --write")
-    write_digests(PARITY, STRIDE)
+    write_digests(PARITY, lambda held: candidates(*held, STRIDE))
