@@ -279,6 +279,7 @@ COVERED_FIELDS = (
 COVERED_ASKED = ("protects", "values")
 #: The fields of a predicate that a page or a prompt shows, and no row reads.
 WORDING_FIELDS = ("meaning", "question")
+#: The parts of ``Predicate.asked`` that a page shows, and no row reads.
 WORDING_ASKED = ("question", "statement")
 #: The version of the registry and the digest of its covered content.
 PINNED_VERSION = 9
@@ -295,8 +296,9 @@ def registry_digest(registry: Mapping[PredicateName, Predicate] = REGISTRY) -> s
     content = {
         name: {field: getattr(predicate, field) for field in COVERED_FIELDS}
         | {
-            "asked": predicate.asked
-            and {part: getattr(predicate.asked, part) for part in COVERED_ASKED}
+            "asked": None
+            if predicate.asked is None
+            else {part: getattr(predicate.asked, part) for part in COVERED_ASKED}
         }
         for name, predicate in registry.items()
     }

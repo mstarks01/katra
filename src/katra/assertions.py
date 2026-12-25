@@ -233,7 +233,7 @@ __all__ = [
 ]
 
 #: The registry's version. It keys every assertion identity, so a step re-keys
-#: the whole catalog by recomputation rather than by a migration.
+#: the whole catalog by recomputation, and not by a migration.
 #:
 #: Step it when a covered part of :data:`REGISTRY` changes, because each one
 #: changes what a row means. The covered parts are the key of each predicate,
