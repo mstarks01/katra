@@ -26,8 +26,8 @@
   where a present child makes its parent present for each package: a child
   does so only where a package that the job selects reads it;
   [ADR 0047](0047-the-critic-asks-a-kind-of-question-about-an-element.md),
-  whose critic gets each Question Kind of the table: a critic gets the kinds
-  that its own package reads. Each change takes effect when a third package
+  whose critic gets each Question Kind of the table: a critic gets each
+  Question Kind that has a part that its own package reads. Each change takes effect when a third package
   exists.
 - **Relates to**: [ADR 0179](0179-the-typed-graph-is-the-canonical-interface-of-the-system-model.md),
   whose typed graph API is the interface that a consumer reads;
@@ -69,7 +69,7 @@ placeholder text and did not select it. On `main`, that package changed 63
 surfaces of each job. Among them are the prompt and the schema of the
 assertion pass, and the table and the schema of the capability reader. The
 prompts and the schemas of the critic and of the re-ask changed too, and so
-did the instruction digest and each execution fingerprint. With rows of the predicates that its code edit adds in the catalog, each of 6 STRIDE lane
+did the instruction digest and each execution fingerprint. With rows of its added predicates in the catalog, each of 6 STRIDE lane
 prompts and 17 ASVS lane prompts also changed.
 
 Today no present output depends on this. STRIDE and ASVS together read 55 of
@@ -231,7 +231,7 @@ input of a model.
 selection.** A row outside that selection is set aside and kept, never
 deleted. Today a resumed job and an amended job take the selection of the job
 that they continue (`parent.whole_frameworks()` in `job_answers.py`), so no
-resume on `main` changes the selection. A new job can carry the answers of an
+resume and no amendment on `main` changes the selection. A new job can carry the answers of an
 earlier job (`carried_from` in `job_answers.py`, ADR 0079), and the new job
 can have another selection.
 
@@ -394,8 +394,7 @@ exists.
 | The enum of the capability reader | `capability_reader.CapabilityRow.capability` lists each key of `CAPABILITIES`, 166 keys | The active Capability keys |
 | The prompts and the schemas of the critic and of the re-ask | Each of the 15 kinds (rule 8) | The kinds of the critic's package |
 | The instruction digest | `graph.instruction_digest` expands the capability table with `render_capabilities(CAPABILITIES.keys())`, each of 166 keys, and hashes no schema | The active Capability keys, and each output schema (rule 9) |
-| The checks of the gate | `assertions.parse_predicate` checks a row against the whole `REGISTRY` (`unknown-predicate`); `capabilities.parse_capability_key` checks a key against the whole `CAPABILITIES` in `validation.py`, in the re-ask check of `capability_reader.py` and in
-`capability_reader.with_stated_capabilities`, which drops such a row | The active vocabulary |
+| The checks of the gate | `assertions.parse_predicate` checks a row against the whole `REGISTRY` (`unknown-predicate`); `capabilities.parse_capability_key` checks a key against the whole `CAPABILITIES` in `validation.py`, in the re-ask check of `capability_reader.py` and in `capability_reader.with_stated_capabilities`, which drops such a row | The active vocabulary |
 | The resolution of a parent Capability | `capabilities.resolve` reads each key of `CAPABILITIES` | The active Capability keys (rule 6) |
 | The readers of a predicate | `frameworks.validate_package` refuses a `predicate_readers` table that omits a predicate of `unprojected_predicates()`, so a predicate that a code edit adds forces an edit to each other package | A class for each predicate (rule 3) |
 | The rows that the service needs before a job can select a package | `early_questions.QUESTION_PRIOR` from `question_prior.json`, and `VERSION_FOR` and `IDENTIFIER_OF` in `evals/harness/fingerprint.py`, each keyed by `FrameworkName` | A package states each such row in its code edit |
