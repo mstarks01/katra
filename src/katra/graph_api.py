@@ -26,6 +26,11 @@ The specification uses these terms for an observation:
   (rule 2).
 - An observation **drives the value** where its origin is ``answer``, it
   states a value, and it has no scope (rule 4).
+- An observation is **superseded** where an answer superseded its row (ADR
+  0180, section 5). A superseded observation takes no part in the settle
+  rules, in a projection or in :meth:`SystemGraph.facts`: each rule below
+  reads only the other observations. It is never settled and never disputed.
+  :meth:`SystemGraph.observations` gives it with its mark.
 
 **A fact settles by these rules.** The rows of one subject, one predicate and
 one scope are a **group**.
@@ -308,7 +313,8 @@ class Observation:
 
     ``id`` is the assertion ID. ``scope`` holds each qualifier as its kind and
     its value, in the order of the row. ``reason`` is the reason of an
-    ``unknown`` value, else ``None``.
+    ``unknown`` value, else ``None``. ``superseded`` says whether an answer
+    superseded the row, as the specification in the module docstring states.
     """
 
     id: str
@@ -322,18 +328,19 @@ class Observation:
     reason: UnknownReason | None
     settled: bool
     disputed: bool
+    superseded: bool
 
 
 @dataclass(frozen=True)
 class FactGroup:
     """The facts of one subject under one predicate, at each scope.
 
-    ``observations`` holds each row of the subject and the predicate, in
-    record order. The predicate is the original predicate, so two predicates
-    that project into one attribute give two groups. ``state`` is
-    ``answered`` where an observation is settled, else ``conflicting`` where
-    one is disputed, else ``unknown`` where an observation exists, else
-    ``unasked``.
+    ``observations`` holds each row of the subject and the predicate that no
+    answer superseded, in record order. The predicate is the original
+    predicate, so two predicates that project into one attribute give two
+    groups. ``state`` is ``answered`` where an observation is settled, else
+    ``conflicting`` where one is disputed, else ``unknown`` where an
+    observation exists, else ``unasked``.
     """
 
     subject: str
@@ -521,8 +528,8 @@ class SystemGraph(Protocol):
 
     def observations(self, assertion: str) -> tuple[Observation, ...]:
         """Each observation whose assertion ID is ``assertion``, in record
-        order, with the result of the settle rules. An ID that no row has gives
-        nothing."""
+        order, with the result of the settle rules, a superseded observation
+        too. An ID that no row has gives nothing."""
         ...
 
     def attribute(self, element_id: str, attribute: str) -> AttributeValue:
@@ -733,6 +740,7 @@ class RecordGraph:
             reason=entry.reason,
             settled=id(entry) in self._settled,
             disputed=id(entry) in self._disputed,
+            superseded=entry.superseded,
         )
 
     def nodes(self) -> tuple[Node, ...]:

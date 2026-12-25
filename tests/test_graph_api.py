@@ -22,11 +22,14 @@ from katra.assertions import (
     assertion_id,
     catalog_issues,
     graph_subject_type,
+    place_identity,
     support_span,
 )
 from katra.claims import Ground
 from katra.evidence import (
+    evidence_catalog,
     ground_gloss,
+    ground_issues,
     ground_places,
     lead_topics,
     prepared_view,
@@ -38,7 +41,7 @@ from katra.sources import ANSWERS_LABEL
 from katra.system_model import Assumption, ModelIndex, SystemModel, control_from_text
 from katra.validation import ValidationIssue, validate
 from tests import graph_memory
-from tests.factories import valid_model
+from tests.factories import sample_draft, valid_model
 from tests.graph_memory import MemoryGraph, memory_record
 
 LOGIN = "flow:entity:customer>process:web-app>login"
@@ -116,15 +119,18 @@ ANSWERS_TEXT = (
 )
 
 
-def answer(subject: str, predicate: str, value: str, quote: str = "") -> Assertion:
-    """A row of a submitter's answer, with its span of the answers Source."""
+def answer(
+    subject: str, predicate: str, value: str, quote: str = "", **fields: object
+) -> Assertion:
+    """A row of a submitter's answer, with its span of the answers Source.
+    ``fields`` replaces any other field."""
     return row(
         subject,
         predicate,
         value,
         origin="answer",
         support=[support_span(quote or value, ANSWERS_LABEL, ANSWERS_TEXT)],
-    )
+    ).model_copy(update=fields)
 
 
 CREDENTIAL = Subject(id=TOKEN, type="credential", label="session token")
@@ -232,6 +238,19 @@ ANSWERED_ZONE = answer(WEB_APP, "network-membership", ZONE, quote="internal netw
 SHARED_ID = "two observations of one assertion"
 FIXTURES[SHARED_ID] = [SPOKEN, WRITTEN, INFERRED_ZONE, ANSWERED_ZONE]
 
+#: A row of a Source that an answer superseded, the answer that disagrees with
+#: it at its place, and a row of a Source beside it that no answer superseded.
+SUPERSEDED = row(LOGIN, "transport-encryption", "TLS 1.2", superseded=True)
+OVERRULING = answer(LOGIN, "transport-encryption", "TLS 1.3")
+STANDING = row(LOGIN, "transport-encryption", "TLS 1.3")
+FIXTURES["a superseded row beside its answer"] = [SUPERSEDED, OVERRULING]
+
+#: The fixture with a mark that no answer row can have set. The validity gate
+#: refuses it (``superseded-without-answer``), so the tests build it without
+#: the gate.
+UNANSWERED_MARK = "a superseded row beside a row of a Source"
+FIXTURES[UNANSWERED_MARK] = [SUPERSEDED, STANDING]
+
 
 def fixture(name: str) -> tuple[SystemModel, AssertionCatalog]:
     model = valid_model()
@@ -282,7 +301,9 @@ def graphs(name: str) -> tuple[RecordGraph, MemoryGraph]:
     return record_graph(model, catalog), MemoryGraph(memory_record(model, catalog))
 
 
-@pytest.mark.parametrize("name", sorted(set(FIXTURES) - {INVALID_MODEL, SHARED_ID}))
+@pytest.mark.parametrize(
+    "name", sorted(set(FIXTURES) - {INVALID_MODEL, SHARED_ID, UNANSWERED_MARK})
+)
 def test_each_fixture_is_a_record_that_the_gates_accept(name):
     """The two implementations read a record that production can hold."""
     model, catalog = fixture(name)
@@ -650,3 +671,147 @@ def test_a_projection_reads_each_row_of_one_assertion():
         if (found.element_id, found.attribute) == (WEB_APP, "trust_zone")
     )
     assert assumed.basis.count(assertion_id(ANSWERED_ZONE)) == 1
+
+
+def _catalog(*entries: Assertion) -> AssertionCatalog:
+    """A catalog of ``entries`` over the shared valid model."""
+    return AssertionCatalog(
+        subjects=_subjects(CREDENTIAL, PRINCIPAL), entries=list(entries)
+    )
+
+
+def _unmarked(entry: Assertion) -> Assertion:
+    return entry.model_copy(update={"superseded": False})
+
+
+def test_the_mark_is_out_of_the_json_form_at_its_default_and_out_of_the_identity():
+    """A catalog with no marked row keeps its bytes, and the mark changes no
+    assertion ID and no place."""
+    plain = _unmarked(SUPERSEDED)
+
+    assert "superseded" not in plain.model_dump()
+    assert SUPERSEDED.model_dump()["superseded"] is True
+    assert Assertion.model_validate_json(SUPERSEDED.model_dump_json()) == SUPERSEDED
+    assert assertion_id(SUPERSEDED) == assertion_id(plain)
+    assert place_identity(SUPERSEDED) == place_identity(plain)
+
+
+def test_a_superseded_row_settles_nothing_and_takes_no_part_in_a_conflict():
+    """ADR 0180, section 5: a superseded row settles nothing. Without the
+    mark, the two rows dispute each other."""
+    catalog = _catalog(SUPERSEDED, STANDING)
+
+    assert assertions.settled(catalog) == (STANDING,)
+    assert assertions.disputed(catalog) == ()
+    assert assertions.conflicts(catalog) == ()
+    assert assertions.answers_of(catalog)(LOGIN, "transport-encryption").rows == (
+        STANDING,
+    )
+    assert assertions.disputed(_catalog(_unmarked(SUPERSEDED), STANDING)) == (
+        _unmarked(SUPERSEDED),
+        STANDING,
+    )
+
+
+def test_a_superseded_row_takes_no_part_in_a_projection():
+    """The projection reads only the rows that no answer superseded."""
+    (found,) = assertions.project(_catalog(SUPERSEDED, STANDING))
+
+    assert (found.reason, found.value, found.rows) == (
+        "stated",
+        "TLS 1.3",
+        (assertion_id(STANDING),),
+    )
+
+
+def test_a_superseded_row_contradicts_no_attribute_and_writes_none():
+    """The login states TLS 1.3. A row that states the transport absent
+    contradicts it, unless an answer superseded the row."""
+    model = valid_model()
+    marked = row(
+        LOGIN,
+        "transport-encryption",
+        "absent",
+        quote="no login check",
+        superseded=True,
+    )
+
+    assert assertions.contradictions(_catalog(_unmarked(marked)), model)
+    assert assertions.contradictions(_catalog(marked), model) == ()
+    assert assertions.project(_catalog(marked)) == ()
+    assert assertions.apply_projection(model, _catalog(marked)) == (model, ())
+
+
+def test_a_superseded_row_is_no_evidence_and_a_ground_on_it_is_refused():
+    """No lane can cite a superseded row (ADR 0180, section 5)."""
+    model = valid_model()
+    grant = FIXTURES["an unresolved mention as an end"][0]
+    marked = grant.model_copy(update={"superseded": True})
+    ref = assertion_id(grant)
+    claim = sample_draft(grounds=[Ground(kind="assertion", assertion=ref)])
+
+    assert ref in evidence_catalog(model, _catalog(grant))
+    assert not ground_issues([claim], model, _catalog(grant))
+    assert ref not in evidence_catalog(model, _catalog(marked))
+    assert ref not in prepared_view(model, _catalog(marked))[2]
+    assert ground_issues([claim], model, _catalog(marked))
+
+
+@pytest.mark.parametrize(
+    "entries",
+    [
+        pytest.param([SUPERSEDED, STANDING], id="no answer"),
+        pytest.param(
+            [
+                SUPERSEDED,
+                answer(LOGIN, "transport-encryption", "TLS 1.2", quote="transport"),
+            ],
+            id="an answer that agrees",
+        ),
+        pytest.param(
+            [
+                SUPERSEDED,
+                answer(
+                    LOGIN,
+                    "transport-encryption",
+                    "TLS 1.3",
+                    scope=[Qualifier(kind="environment", value="production")],
+                ),
+            ],
+            id="an answer at another scope",
+        ),
+        pytest.param(
+            [OVERRULING.model_copy(update={"superseded": True})],
+            id="a marked answer",
+        ),
+    ],
+)
+def test_the_gate_refuses_a_mark_that_no_answer_at_its_place_can_have_set(entries):
+    """An answer supersedes a row of a Source at its place that disagrees with
+    it. The gate refuses each other mark."""
+    sources = {NOTES: NOTES_TEXT, ANSWERS_LABEL: ANSWERS_TEXT}
+    catalog = _catalog(*entries)
+
+    codes = {
+        issue.code
+        for issue in catalog_issues(
+            catalog, model=valid_model(), sources=sources, sections=()
+        )
+    }
+
+    assert "superseded-without-answer" in codes
+
+
+@pytest.mark.parametrize("graph", graphs("a superseded row beside its answer"))
+def test_the_graph_gives_the_mark_and_the_facts_leave_the_row_out(graph):
+    """A marked observation takes no part in the settle rules or the
+    projection, and :meth:`SystemGraph.observations` gives it with its mark."""
+    (found,) = graph.observations(assertion_id(SUPERSEDED))
+    (held,) = graph.observations(assertion_id(OVERRULING))
+
+    assert (found.superseded, found.settled, found.disputed) == (True, False, False)
+    assert (held.superseded, held.settled) == (False, True)
+    assert graph.facts(LOGIN, "transport-encryption").observations == (held,)
+    assert graph.attribute(LOGIN, "encryption_in_transit").projection.observations == (
+        assertion_id(OVERRULING),
+    )

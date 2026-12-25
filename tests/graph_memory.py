@@ -132,6 +132,7 @@ class MemoryRow:
     reason: UnknownReason | None
     quotes: tuple[str, ...]
     form: str
+    superseded: bool
 
 
 @dataclass(frozen=True)
@@ -188,6 +189,7 @@ class MemoryGraph:
         self.record = record
         self._elements = {element.id: element for element in record.elements}
         self._labels = {identity: label for identity, _, label in record.subjects}
+        self._rows = tuple(row for row in record.rows if not row.superseded)
         self._settle()
         self._fields, self._records, self._assumptions = self._project()
 
@@ -227,7 +229,7 @@ class MemoryGraph:
 
     def _settle(self) -> None:
         groups: dict[tuple[str, str, str], list[MemoryRow]] = {}
-        for row in self.record.rows:
+        for row in self._rows:
             if self._states(row):
                 groups.setdefault(self._key(row), []).append(row)
         conflicting = {
@@ -258,7 +260,7 @@ class MemoryGraph:
         self._disputed: set[int] = set()
         for index, row in enumerate(self.record.rows):
             key = self._key(row)
-            if not self._states(row):
+            if row.superseded or not self._states(row):
                 continue
             answer = adjudicating.get(key)
             if key not in conflicting or (
@@ -307,7 +309,7 @@ class MemoryGraph:
     def _wanted(self) -> list[_Wanted]:
         subjects = {identity for identity, _, _ in self.record.subjects}
         grouped: dict[tuple[str, ProjectedField], list[MemoryRow]] = {}
-        for row in self.record.rows:
+        for row in self._rows:
             known = self.record.predicates.get(row.predicate)
             element = self._elements.get(row.subject)
             if known is None or element is None or row.subject not in subjects:
@@ -512,6 +514,7 @@ class MemoryGraph:
             reason=row.reason,
             settled=index in self._settled,
             disputed=index in self._disputed,
+            superseded=row.superseded,
         )
 
     def facts(self, subject: str, predicate: str) -> FactGroup:
@@ -519,6 +522,7 @@ class MemoryGraph:
             self._observation(index)
             for index, row in enumerate(self.record.rows)
             if (row.subject, row.predicate) == (subject, predicate)
+            and not row.superseded
         )
         if any(entry.settled for entry in observations):
             state: CatalogStatus = "answered"
@@ -720,6 +724,7 @@ def memory_record(model: SystemModel, catalog: AssertionCatalog | None) -> Memor
             reason=entry.reason,
             quotes=tuple(span.quote for span in entry.support),
             form=entry.model_dump_json(),
+            superseded=entry.superseded,
         )
         for entry in held.entries
     )
