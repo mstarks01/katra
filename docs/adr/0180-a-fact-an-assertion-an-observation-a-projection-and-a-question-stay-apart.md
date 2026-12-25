@@ -289,8 +289,9 @@ what the finding rests on reads the grounds.
 one reader of the critic's `related_unknowns`. An open ground and a fact that
 the Claim waits on go through `open_facts.routed`, with the routes of
 `open_facts.fact_routes`, to the fact that a question asks. A settled ground
-stays as `Claim.grounds` names it. The card, the reach of a correction and the
-follow-up read only the open grounds.
+stays as `Claim.grounds` names it. From the record, the follow-up and the reach
+of a correction read only the open grounds, and the card reads no ground. The
+reach of a correction also reads each ground in `Claim.grounds`.
 
 Claim identity keeps its present projection. A Claim's identity reads its
 grounds through `row_controls` and does not change with this rule.
