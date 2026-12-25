@@ -331,7 +331,8 @@ def crossing_facts(crossing: BoundaryCrossing, flow: DataFlow) -> dict[str, str 
 
 def assumed_ends(crossing: BoundaryCrossing, flow: DataFlow) -> tuple[bool, bool]:
     """Whether the service assumed the zone of the source of ``flow``, and of its
-    destination, in that order: the one reader of an assumed end."""
+    destination, in that order. :func:`crossing_facts` and the typed graph
+    (:class:`~katra.graph_api.Crossing`) read an assumed end through it."""
     assumed = set(crossing.assumed_endpoints)
     return flow.source in assumed, flow.destination in assumed
 
