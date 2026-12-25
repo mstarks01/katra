@@ -178,7 +178,9 @@ threshold. Rule 6 gives the rule for an empty place.
 partner of the other.** The best partner has the largest share of common
 elements (the Jaccard of the two places). Between two partners with the same
 share, the best partner has the closest mechanism (the Jaccard of the two
-mechanisms). An accepted pair has the type `one-to-one`, and it leaves the set.
+mechanisms). An occurrence with an empty place and two or more candidates
+takes no part in this step (rule 6). The share of common elements is not read
+for an empty place: rule 6 decides each such occurrence. An accepted pair has the type `one-to-one`, and it leaves the set.
 The function then repeats, until no pair is left to accept.
 
 **The function returns the weaker candidates beside each accepted pair.** A
@@ -305,6 +307,7 @@ later side.**
 - In a merge, each reference counts as found, and the draft counts once in the
   count of findings that precision uses.
 - A reference in an ambiguous group counts as missed.
+- A reference that is still `gone` after the second stage counts as missed.
 
 **The scorer reports the number of ambiguous references beside recall.**
 
@@ -316,6 +319,8 @@ later side.**
   through the correspondence function (rule 9).
 - A draft that is left alone as `new` keeps the present path of an unmatched
   draft.
+- A draft of an accepted pair, a split or a merge is a matched draft, and it
+  takes no status from the path of an unmatched draft.
 
 Today `score_case` in `evals/harness/scorer.py` takes the must-find
 references first in each `_assign` call, and `applicability.score_case`
