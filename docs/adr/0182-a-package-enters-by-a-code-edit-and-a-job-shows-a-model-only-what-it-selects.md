@@ -176,10 +176,10 @@ a declaration.
 **The declared class is the one place that says whether a package reads a
 predicate.** `INFORMED_BY` stays as the table that says which rule a predicate
 informs, because a class for each predicate cannot carry a link from a rule to
-a predicate. Today three places declare a read:
+a predicate. Three tables of a package link a predicate to its code:
 
-- `PREDICATE_READERS` gives a rule ID or a `NoRule` reason (ADR 0042), and a
-  `NoRule` reason counts as a read.
+- `PREDICATE_READERS` gives the rule ID of each rule that reads a predicate
+  (ADR 0042).
 - The `INFORMED_BY` table of a package gives each rule's `informed_by`: the
   predicates whose fact bears on the rule's finding. The early list ranks a
   Question Kind from it.
@@ -195,15 +195,17 @@ and this ADR does not.
 
 Today:
 
-- `FrameworkPackage.predicate_readers` names, for each predicate of
-  `unprojected_predicates()`, the **Candidate** rule that reads it or a
-  `NoRule` reason. ASVS gives one reason for each of the 48 predicates.
+- `FrameworkPackage.predicate_classes` gives a class for each predicate of
+  `unprojected_predicates()`, and `FrameworkPackage.predicate_readers` names
+  each **Candidate** rule that reads one of them. ASVS names no rule.
 - `Claim.capability_keys()` of a package's record gives the Capability keys
   that its applicability rules read. ASVS reads 163 keys, and their parents
   make 166. STRIDE reads none.
 - A predicate that projects into an attribute of an **Element** reaches each
   package through the **System Model**.
-- No code derives the readers of a predicate or of a Capability key.
+- `frameworks.readers_of_predicates` and `frameworks.readers_of_capabilities`
+  derive the readers of a predicate and of a Capability key. Only tests read
+  them.
 
 ### 4. A package that a job does not select changes nothing that the job shows to a model
 
@@ -419,7 +421,7 @@ exists.
 | The instruction digest | `graph.instruction_digest` expands the capability table with `render_capabilities(CAPABILITIES.keys())`, each of 166 keys, and hashes no schema | The active Capability keys, and each output schema (rule 9) |
 | The checks of the gate | `assertions.parse_predicate` checks a row against the whole `REGISTRY` (`unknown-predicate`); `capabilities.parse_capability_key` checks a key against the whole `CAPABILITIES` in `validation.py`, in the re-ask check of `capability_reader.py` and in `capability_reader.with_stated_capabilities`, which drops such a row; `critic.review_issues` checks `UnknownRef.question` against each kind of `QUESTION_KINDS` | The active vocabulary, and for a critic the kinds of its own package |
 | The resolution of a parent Capability | `capabilities.resolve` reads each key of `CAPABILITIES` | The active Capability keys (rule 6) |
-| The readers of a predicate | `frameworks.validate_package` refuses a `predicate_readers` table that omits a predicate of `unprojected_predicates()`, so a predicate that a code edit adds forces an edit to each other package | A class for each predicate (rule 3) |
+| The readers of a predicate | `frameworks.validate_package` refuses a `predicate_classes` table that omits a predicate of `unprojected_predicates()`, so a predicate that a code edit adds forces an edit to each other package. `frameworks.readers_of_predicates` derives the readers from the classes | A class for each predicate (rule 3) |
 | The rows that the service needs before a job can select a package | `early_questions.QUESTION_PRIOR` from `question_prior.json`, and `VERSION_FOR` and `IDENTIFIER_OF` in `evals/harness/fingerprint.py`, each keyed by `FrameworkName` | A package states each such row in its code edit |
 | The Evidence Catalog | No package filter (ADR 0010) | Rule 7 |
 | The shared limits | `widest_fan_out` and `widest_llm_calls` read each package | No change (rule 5) |

@@ -177,8 +177,9 @@ reads a **Capability** (`reads_capabilities`, ADR 0086).
 
 ### 1.4 What a package reads from the assertion layer
 
-48 predicates copy into no field. For each of them, each **Framework Package** names the
-**Candidate** rule that reads it, or gives a reason (`predicate_readers`, ADR 0042).
+48 predicates copy into no field. Each **Framework Package** gives each of them a read
+class (`predicate_classes`, ADR 0182), and names the **Candidate** rule that reads it,
+where one does (`predicate_readers`, ADR 0042).
 
 | Package | Predicates that a rule reads, of 48 |
 | --- | ---: |

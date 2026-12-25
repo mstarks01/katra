@@ -112,6 +112,16 @@ _PINNED = (
 #: as a property of the name, never as a ticket number. Delete the name and its
 #: tests instead when the reason is only that the tests exist.
 TEST_ONLY: dict[str, str] = {
+    "readers_of_predicates": (
+        "the packages that read each predicate with no graph field, derived"
+        " from the declared read classes, which the vocabulary of a job reads"
+        " once a third package exists (ADR 0182)"
+    ),
+    "readers_of_capabilities": (
+        "the packages that read each Capability key, derived from the keys"
+        " that each record reads, which the vocabulary of a job reads once a"
+        " third package exists (ADR 0182)"
+    ),
     "AWAITING_ROUTES": (
         "the recent-login permissions that no route checks; the"
         " route table test reads it, and a route that checks one removes it"

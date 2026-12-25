@@ -22,7 +22,7 @@ from typing import get_args
 
 from katra import actions, assertions, capabilities, model_gate, report, system_model
 from katra.critic_round import MAX_CRITIC_BATCHES
-from katra.frameworks import PACKAGES, NoRule, lane_calls, reads_capabilities
+from katra.frameworks import PACKAGES, lane_calls, reads_capabilities
 from katra.frameworks.stride import record as stride_record
 
 CORPUS = Path("evals/corpus")
@@ -131,8 +131,7 @@ def packages() -> None:
     print("attacker positions:", get_args(stride_record.AttackerPosition))
     print("critic batches at most:", MAX_CRITIC_BATCHES)
     for name, package in PACKAGES.items():
-        readers = package.predicate_readers
-        ruled = [p for p, reader in readers.items() if not isinstance(reader, NoRule)]
+        ruled = list(package.predicate_readers)
         lanes = len(package.lanes)
         calls = lanes * lane_calls(package) + 2 * MAX_CRITIC_BATCHES
         verb = package.record.model_fields["verb"]
@@ -147,7 +146,7 @@ def packages() -> None:
         )
         print(
             f"  predicates with no field that a rule reads: {len(ruled)}"
-            f" of {len(readers)}"
+            f" of {len(package.predicate_classes)}"
         )
         print(f"  verb required: {verb.is_required()}")
 

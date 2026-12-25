@@ -13,6 +13,7 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Mapping
 from dataclasses import replace
+from types import MappingProxyType
 from typing import Any, ClassVar
 
 import pytest
@@ -23,7 +24,14 @@ from katra.capabilities import CapabilityNeed
 from katra.claims import UnknownRef
 from katra.early_questions import QUESTION_PRIOR, PriorRow
 from katra.fact_answers import FactAnswer
-from katra.frameworks import PACKAGES, Unit, check_unit
+from katra.frameworks import (
+    PACKAGES,
+    ReadClass,
+    Unit,
+    check_unit,
+    readers_of_capabilities,
+    readers_of_predicates,
+)
 from katra.frameworks.asvs.record import DraftRequirementRuling
 from katra.system_model import SystemModel
 from tests.factories import carrying, valid_model
@@ -83,6 +91,14 @@ def _operations_facts(model: SystemModel) -> tuple[UnknownRef, ...]:
     )
 
 
+#: The package has no use for one predicate, and gives each other one the class
+#: of the package it copies.
+UNUSED = "tenant-ownership"
+THIRD_CLASSES: Mapping[str, ReadClass] = MappingProxyType(
+    {**PACKAGES["asvs"].predicate_classes, UNUSED: "unused"}
+)
+
+
 @pytest.fixture
 def third(monkeypatch):
     package = replace(
@@ -94,6 +110,7 @@ def third(monkeypatch):
         precondition_facts=_operations_facts,
         units=THIRD_UNITS,
         control_unit_of=lambda claim: THIRD_UNITS[1].id,
+        predicate_classes=THIRD_CLASSES,
     )
     carrying(monkeypatch, package)
     # The planner's modules read the registry by the name they imported.
@@ -229,3 +246,14 @@ def test_a_third_package_offers_its_own_units_to_the_unit_check(third):
         check_unit(THIRD, unit.id)
     with pytest.raises(ValueError, match="'V2.1'"):
         check_unit(THIRD, "V2.1")
+
+
+def test_a_package_reads_each_predicate_but_the_one_it_has_no_use_for(third):
+    readers = readers_of_predicates()
+    assert readers[UNUSED] == {"stride", "asvs"}
+    assert {name for name, held in readers.items() if THIRD not in held} == {UNUSED}
+
+
+def test_a_package_reads_each_capability_that_its_rules_read(third):
+    """The record reads the keys of the package it copies, and each parent."""
+    assert set(readers_of_capabilities()["oauth"]) == {"asvs", THIRD}

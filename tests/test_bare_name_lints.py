@@ -56,6 +56,10 @@ KEPT: Mapping[str, str] = {
         "the rule table of each Framework Package, one per package in PACKAGES,"
         " which the registry reads"
     ),
+    "PREDICATE_CLASSES": (
+        "the table of each Framework Package that gives each predicate its read"
+        " class, one per package in PACKAGES"
+    ),
     "PREDICATE_READERS": (
         "the table of each Framework Package that pairs a predicate with its"
         " reader, one per package in PACKAGES"

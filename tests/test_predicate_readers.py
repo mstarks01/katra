@@ -1,16 +1,18 @@
-"""Every assertion predicate with no graph field has a stated reader (#1242).
+"""Each package declares how it reads each predicate with no graph field.
 
-A fact of such a predicate reaches a lane only as an evidence row, so each
-**Framework Package** states which candidate rule turns it into a lead, or why
-none does. Three halves: the gate refuses a table that does not answer for the
-registry; a rule the table names really fires on the predicate it is named
-against; and each new rule's edges, where a lead that fires on the wrong row
-means nothing.
+A fact of such a predicate reaches a lane only as an evidence row. Each
+**Framework Package** declares a read class for each one (ADR 0182, rule 3),
+and names the candidate rule that turns a row into a lead where one does. The
+parts: the gate refuses a table that does not answer for the registry; the
+classes agree with the code of each package; the derived readers come from the
+classes; a rule that the table names fires on its predicate; and the edges of
+each rule, where a lead that fires on the wrong row means nothing.
 """
 
 from __future__ import annotations
 
 import dataclasses
+from collections import Counter
 from types import MappingProxyType
 
 import pytest
@@ -24,10 +26,14 @@ from katra.assertions import (
     SupportSpan,
 )
 from katra.candidates import generate_candidates
+from katra.capabilities import CAPABILITIES
+from katra.claims import FrameworkName
 from katra.frameworks import (
     PACKAGES,
     FrameworkPackageError,
-    NoRule,
+    ReadClass,
+    readers_of_capabilities,
+    readers_of_predicates,
     unprojected_predicates,
     validate_package,
 )
@@ -116,42 +122,138 @@ def named_readers():
         pytest.param(package, predicate, reader, id=f"{name}-{predicate}")
         for name, package in PACKAGES.items()
         for predicate, reader in package.predicate_readers.items()
-        if isinstance(reader, str)
     ]
 
 
 # --- The gate -----------------------------------------------------------------
 
 
-def test_every_package_answers_for_every_predicate_with_no_graph_field():
+def test_every_package_classes_every_predicate_with_no_graph_field():
     for package in PACKAGES.values():
-        assert set(package.predicate_readers) == unprojected_predicates()
+        assert set(package.predicate_classes) == unprojected_predicates()
 
 
-def with_readers(**changes):
-    readers = dict(STRIDE.predicate_readers)
-    for predicate, reader in changes.items():
-        if reader is None:
-            del readers[predicate.replace("_", "-")]
-        else:
-            readers[predicate.replace("_", "-")] = reader
-    return dataclasses.replace(STRIDE, predicate_readers=MappingProxyType(readers))
+def with_tables(*, classes=None, readers=None):
+    """STRIDE with entries of its class and reader tables set or removed.
+
+    A key spells a predicate with underscores, and ``None`` removes the entry.
+    """
+
+    def changed(table, changes):
+        held = dict(table)
+        for key, value in (changes or {}).items():
+            predicate = key.replace("_", "-")
+            if value is None:
+                del held[predicate]
+            else:
+                held[predicate] = value
+        return MappingProxyType(held)
+
+    return dataclasses.replace(
+        STRIDE,
+        predicate_classes=changed(STRIDE.predicate_classes, classes),
+        predicate_readers=changed(STRIDE.predicate_readers, readers),
+    )
 
 
 @pytest.mark.parametrize(
     ("package", "message"),
     [
-        (with_readers(credential_sharing=None), "omits predicates"),
-        (with_readers(transport_encryption=NoRule("x")), "projected or not"),
-        (with_readers(credential_sharing="no-such-rule"), "does not declare"),
-        (with_readers(credential_sharing=NoRule(" ")), "gives no reason"),
+        (with_tables(classes={"credential_sharing": None}), "omits predicates"),
+        (
+            with_tables(classes={"transport_encryption": "evidence"}),
+            "classes predicates that are projected",
+        ),
+        (with_tables(classes={"credential_sharing": "read"}), "not a read class"),
+        (
+            with_tables(
+                readers={"transport_encryption": "spoofing-standing-credential"}
+            ),
+            "names predicates that are projected",
+        ),
+        (
+            with_tables(readers={"credential_sharing": "no-such-rule"}),
+            "does not declare",
+        ),
     ],
-    ids=["omitted", "projected", "unknown-rule", "blank-reason"],
+    ids=[
+        "omitted",
+        "projected-class",
+        "unknown-class",
+        "projected-rule",
+        "unknown-rule",
+    ],
 )
 def test_the_gate_refuses_a_table_that_does_not_answer(package, message):
     with pytest.raises(FrameworkPackageError) as caught:
         validate_package(package, STRIDE_ROOT)
     assert message in str(caught.value)
+
+
+# --- The classes agree with the code of each package ----------------------------
+
+#: The count of each read class in each package (ADR 0182, rule 3).
+CLASS_COUNTS: dict[FrameworkName, dict[ReadClass, int]] = {
+    "stride": {"required": 43, "evidence": 5, "unused": 0},
+    "asvs": {"required": 27, "evidence": 21, "unused": 0},
+}
+
+
+def test_the_class_counts_of_each_package():
+    assert CLASS_COUNTS.keys() == PACKAGES.keys()
+    for name, package in PACKAGES.items():
+        counted = Counter(package.predicate_classes.values())
+        assert {kind: counted[kind] for kind in CLASS_COUNTS[name]} == CLASS_COUNTS[
+            name
+        ], name
+
+
+@pytest.mark.parametrize("name", sorted(PACKAGES))
+def test_a_predicate_that_a_rule_is_informed_by_is_required(name):
+    """The code that ranks questions reads each such predicate.
+
+    A projected predicate in ``informed_by`` has no class, so the check leaves
+    it out.
+    """
+    package = PACKAGES[name]
+    informed = set().union(*(rule.informed_by for rule in package.rules))
+    not_required = sorted(
+        predicate
+        for predicate in informed & unprojected_predicates()
+        if package.predicate_classes[predicate] != "required"
+    )
+    assert not_required == []
+
+
+@pytest.mark.parametrize("name", sorted(PACKAGES))
+def test_a_predicate_that_a_rule_reads_is_required(name):
+    package = PACKAGES[name]
+    not_required = sorted(
+        predicate
+        for predicate in package.predicate_readers
+        if package.predicate_classes[predicate] != "required"
+    )
+    assert not_required == []
+
+
+# --- The derived readers ---------------------------------------------------------
+
+
+def test_each_package_reads_each_predicate_with_no_graph_field():
+    assert readers_of_predicates() == {
+        predicate: frozenset(PACKAGES) for predicate in unprojected_predicates()
+    }
+
+
+#: Whether the applicability rules of each package read **Capabilities**.
+READS_CAPABILITIES: dict[FrameworkName, bool] = {"stride": False, "asvs": True}
+
+
+def test_a_package_whose_rules_read_capabilities_reads_each_key():
+    """A key reaches its readers with each of its parents."""
+    assert READS_CAPABILITIES.keys() == PACKAGES.keys()
+    readers = frozenset(name for name, reads in READS_CAPABILITIES.items() if reads)
+    assert readers_of_capabilities() == {key: readers for key in CAPABILITIES}
 
 
 # --- A named rule fires on the predicate it is named against -----------------

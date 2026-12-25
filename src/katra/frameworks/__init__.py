@@ -41,6 +41,7 @@ from pydantic import BaseModel
 from katra.assertions import REGISTRY, projection_fields
 from katra.bands import Band
 from katra.candidates import Rule
+from katra.capabilities import CAPABILITIES, CapabilityKey, lineage
 from katra.claims import (
     Claim,
     FrameworkAnalysis,
@@ -69,17 +70,17 @@ __all__ = [
     "OUTPUT_DOC",
     "PACKAGES",
     "PRECONDITION_RESULTS",
+    "READ_CLASSES",
     "SCHEMAS",
     "ElementCategories",
     "FrameworkPackage",
     "FrameworkPackageError",
     "FrameworkSchemas",
     "KnowledgeTables",
-    "NoRule",
     "PreconditionError",
     "PreconditionFacts",
     "PreconditionResult",
-    "PredicateReader",
+    "ReadClass",
     "TargetBatches",
     "ThreatCategory",
     "TypeCategories",
@@ -91,6 +92,8 @@ __all__ = [
     "lane_calls",
     "lane_of",
     "package_for",
+    "readers_of_capabilities",
+    "readers_of_predicates",
     "run_precondition",
     "schemas_for",
     "selectable_without_options",
@@ -235,20 +238,21 @@ class KnowledgeTables:
         )
 
 
-@dataclass(frozen=True)
-class NoRule:
-    """Why no candidate rule of a package reads an assertion predicate.
+#: How one package reads one predicate with no graph field (ADR 0182, rule 3).
+#:
+#: - ``required``: code of the package uses the predicate, in a rule, in an
+#:   applicability rule or where it ranks questions (``informed_by``).
+#: - ``evidence``: only a model reads the predicate, through a lane of the
+#:   package.
+#: - ``unused``: the package has no use for the predicate.
+#:
+#: ``required`` and ``evidence`` are a read, and ``unused`` is not. A person
+#: reviews each ``unused``, for one package at a time, because the code shows
+#: what a rule reads and not what a lane needs.
+ReadClass = Literal["required", "evidence", "unused"]
 
-    State the reason as a property of the framework or of the predicate, never
-    as a name, so it still answers for a package or a predicate added later.
-    """
-
-    reason: str
-
-
-#: One predicate's reader in one package: the ID of the candidate rule that
-#: reads it, or why no rule does.
-PredicateReader = str | NoRule
+#: The three classes, as a value the package gate can check a table against.
+READ_CLASSES: tuple[ReadClass, ...] = get_args(ReadClass)
 
 
 def unprojected_predicates() -> frozenset[str]:
@@ -455,14 +459,21 @@ class FrameworkPackage:
         here because their retrieval key does: selection is a set intersection
         over *this package's* fired rules, so a document the service stored
         would have no service-side caller.
-    ``predicate_readers``
+    ``predicate_classes``
         For every assertion predicate that copies into no graph field, the
-        candidate rule of this package that reads it, or a :class:`NoRule`
-        with the reason. Such a fact reaches a lane only as an evidence row, so
-        this table is what states whether anything turns it into a lead. The
-        gate refuses a table that omits a predicate or names a rule this
-        package does not declare, so a predicate added to the registry fails
-        every package until each one answers for it.
+        :data:`ReadClass` of this package. The package reads such a predicate
+        where its class is not ``unused``, and :func:`readers_of_predicates`
+        derives the readers of each predicate from this table. The gate
+        refuses a table that omits a predicate, so a predicate added to the
+        registry fails every package until each one answers for it. A
+        projected predicate reaches each package through the **System
+        Model**, so it has no class.
+    ``predicate_readers``
+        For each predicate with no graph field that a candidate rule of this
+        package reads, the ID of that rule. Such a fact reaches a lane only as
+        an evidence row, so this table states what turns it into a lead. The
+        gate refuses a table that names a projected predicate or a rule this
+        package does not declare.
     ``bands``
         The labels of this package's bands, the highest first. A package that
         grades nothing declares one. Each band's order is its position from
@@ -530,7 +541,8 @@ class FrameworkPackage:
     precondition: Precondition
     precondition_facts: PreconditionFacts
     knowledge: KnowledgeTables
-    predicate_readers: Mapping[str, PredicateReader]
+    predicate_classes: Mapping[str, ReadClass]
+    predicate_readers: Mapping[str, str]
     bands: tuple[str, ...]
     rank: Callable[[Claim], Band]
     units: tuple[Unit, ...]
@@ -884,6 +896,45 @@ def reads_capabilities(selection: Iterable[FrameworkName]) -> bool:
     reads none, so a pass that states capabilities serves it nothing.
     """
     return any(PACKAGES[name].record.capability_keys() for name in selection)
+
+
+def readers_of_predicates() -> Mapping[str, frozenset[FrameworkName]]:
+    """Each predicate with no graph field, and the packages that read it.
+
+    A package reads a predicate where its :data:`ReadClass` is not ``unused``.
+    """
+    return MappingProxyType(
+        {
+            predicate: frozenset(
+                name
+                for name, package in PACKAGES.items()
+                if package.predicate_classes[predicate] != "unused"
+            )
+            for predicate in sorted(unprojected_predicates())
+        }
+    )
+
+
+def readers_of_capabilities() -> Mapping[CapabilityKey, frozenset[FrameworkName]]:
+    """Each **Capability** key, and the packages that read it.
+
+    A package reads each key of its record's
+    :meth:`~katra.claims.Claim.capability_keys`, and each parent of one.
+    """
+    read = {
+        name: {
+            found
+            for key in package.record.capability_keys()
+            for found in (key, *lineage(key))
+        }
+        for name, package in PACKAGES.items()
+    }
+    return MappingProxyType(
+        {
+            key: frozenset(name for name, keys in read.items() if key in keys)
+            for key in CAPABILITIES
+        }
+    )
 
 
 def _target_batches(package: FrameworkPackage) -> TargetBatches | None:
@@ -1250,38 +1301,44 @@ def _knowledge_issues(package: FrameworkPackage) -> list[str]:
 
 
 def _predicate_reader_issues(package: FrameworkPackage) -> list[str]:
-    """Every predicate with no graph field has a reader, and every named rule exists."""
+    """Every predicate with no graph field has a class, and every named rule exists."""
     issues: list[str] = []
-    declared = set(package.predicate_readers)
+    classed = set(package.predicate_classes)
     expected = unprojected_predicates()
-    if missing := sorted(expected - declared):
+    if missing := sorted(expected - classed):
         issues.append(
-            "predicate_readers omits predicates with no graph field: "
+            "predicate_classes omits predicates with no graph field: "
             + ", ".join(missing)
         )
-    if extra := sorted(declared - expected):
+    if extra := sorted(classed - expected):
+        issues.append(
+            "predicate_classes classes predicates that are projected or not"
+            " registered: " + ", ".join(extra)
+        )
+    unknown_classes = sorted(
+        predicate
+        for predicate, read in package.predicate_classes.items()
+        if read not in READ_CLASSES
+    )
+    if unknown_classes:
+        issues.append(
+            "predicate_classes gives a value that is not a read class for: "
+            + ", ".join(unknown_classes)
+        )
+    if extra := sorted(set(package.predicate_readers) - expected):
         issues.append(
             "predicate_readers names predicates that are projected or not"
             " registered: " + ", ".join(extra)
         )
     known = {rule.rule_id for rule in package.rules}
     unknown = sorted(
-        reader
-        for reader in package.predicate_readers.values()
-        if isinstance(reader, str) and reader not in known
+        reader for reader in package.predicate_readers.values() if reader not in known
     )
     if unknown:
         issues.append(
             "predicate_readers names rules this package does not declare: "
             + ", ".join(unknown)
         )
-    blank = sorted(
-        predicate
-        for predicate, reader in package.predicate_readers.items()
-        if isinstance(reader, NoRule) and not reader.reason.strip()
-    )
-    if blank:
-        issues.append("predicate_readers gives no reason for: " + ", ".join(blank))
     return issues
 
 

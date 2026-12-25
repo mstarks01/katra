@@ -4350,7 +4350,12 @@ ONE_READERS: dict[str, _OneReader] = {
     "whether a selection reads capabilities": _OneReader(
         lambda node: _calls(node, "capability_keys"),
         ("src/katra/frameworks/__init__.py", "reads_capabilities"),
-        {},
+        {
+            ("src/katra/frameworks/__init__.py", "readers_of_capabilities"): (
+                "it lists the packages that read each key, and answers no"
+                " question about a selection"
+            ),
+        },
         "",
     ),
     "a requirement's decision": _OneReader(
