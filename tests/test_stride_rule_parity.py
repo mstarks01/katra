@@ -9,7 +9,12 @@ an index into the list of the case for an item that the case holds, and the
 item itself for each other item.
 
 The digest is the SHA-256 of the JSON form of the Candidate sets of each lane,
-as ``preparation`` fires them on the prepared model.
+as ``preparation`` fires them on the prepared model. A change to a rule, to a
+corpus model or to the reference facts of a case changes a digest on purpose.
+After such a change, read the new Candidates, then write each digest again
+with ``python -m tests.test_stride_rule_parity --write``. A change that adds,
+removes or reorders an item of a corpus case changes what an index of a change
+names, so the digest of each such input of the answer path fails too.
 """
 
 from __future__ import annotations
@@ -25,6 +30,7 @@ import pytest
 from evals.harness.paths import CORPUS_DIR
 from evals.harness.reference import load_corpus
 from evals.reference_facts import facts_path, load_facts, reference_catalog
+from katra.analysis import internet_exposed_elements, is_unverified, zone_kinds
 from katra.assertions import (
     REGISTRY,
     UNIVERSAL_TERMS,
@@ -36,6 +42,7 @@ from katra.candidates import CandidateSet, Match, generate_candidates
 from katra.evidence import prepared_view
 from katra.execution import source_texts
 from katra.frameworks import PACKAGES
+from katra.frameworks.stride import rules
 from katra.graph_api import RecordGraph, SystemGraph
 from katra.parsing import table_entry
 from katra.system_model import SystemModel
@@ -43,6 +50,11 @@ from tests.graph_memory import MemoryGraph, memory_record
 from tests.test_graph_api import FIXTURES, fixture
 
 STRIDE = PACKAGES["stride"]
+
+#: The attributes that hold a control.
+CONTROL_FIELDS = frozenset(
+    {"authentication", "encryption_in_transit", "encryption_at_rest"}
+)
 PARITY = Path(__file__).parent / "fixtures" / "stride-rule-parity.json"
 
 Record = tuple[SystemModel, AssertionCatalog | None]
@@ -154,7 +166,40 @@ def _name(entry: dict[str, Any]) -> str:
 
 @pytest.mark.parametrize("entry", parity(), ids=_name)
 def test_the_candidates_of_each_parity_input_hold_their_digest(entry):
-    assert candidates(*record(entry)) == entry["digest"]
+    assert candidates(*record(entry)) == entry["digest"], (
+        "the Candidates of this input changed; read them, then run"
+        " python -m tests.test_stride_rule_parity --write"
+    )
+
+
+def write_digests() -> None:
+    """Write the digest of the Candidates of today's rules on each input."""
+    held = [entry | {"digest": candidates(*record(entry))} for entry in parity()]
+    rows = ",\n".join(json.dumps(entry, separators=(",", ":")) for entry in held)
+    PARITY.write_text('{"inputs": [\n' + rows + "\n]}\n")
+
+
+@pytest.mark.parametrize("name", sorted(corpus_records()))
+def test_the_graph_reads_of_the_rules_equal_the_readers_of_the_records(name):
+    """The exposed processes, the zone kinds and each unverified control that
+    the rules read through the typed graph equal what the readers of
+    :mod:`katra.analysis` give on the prepared model."""
+    model, catalog = corpus_records()[name]
+    prepared = model if catalog is None else prepared_view(model, catalog)[0]
+    graph = RecordGraph(model, catalog, prepared=prepared)
+
+    assert list(rules._exposed_processes(graph)) == [
+        process.id for process in internet_exposed_elements(prepared)
+    ]
+    assert {
+        zone: graph.attribute(zone, "kind").value
+        for zone in rules._nodes(graph, "boundary")
+    } == zone_kinds(prepared)
+    for element in prepared.elements():
+        for attribute in CONTROL_FIELDS & set(type(element).model_fields):
+            assert rules._verified(graph.attribute(element.id, attribute)) is not (
+                is_unverified(getattr(element, attribute))
+            )
 
 
 def test_the_parity_inputs_hold_each_kind():
@@ -193,3 +238,11 @@ def test_the_rules_find_the_same_on_the_second_implementation_of_each_case(name)
     assert _fired(RecordGraph(model, catalog)) == _fired(
         MemoryGraph(memory_record(model, catalog))
     )
+
+
+if __name__ == "__main__":
+    import sys
+
+    if sys.argv[1:] != ["--write"]:
+        raise SystemExit("usage: python -m tests.test_stride_rule_parity --write")
+    write_digests()

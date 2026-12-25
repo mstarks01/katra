@@ -51,7 +51,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator, Mapping
 from itertools import islice
 from types import MappingProxyType
-from typing import NamedTuple
+from typing import NamedTuple, get_args
 
 from katra.analysis import sensitive_assets, zone_facts
 from katra.assertions import ABSENT, PredicateName
@@ -66,7 +66,7 @@ from katra.graph_api import (
     SystemGraph,
 )
 from katra.model_size import MAX_ELEMENTS
-from katra.system_model import BoundaryKind
+from katra.system_model import BoundaryKind, ElementPrefix
 
 __all__ = [
     "ENTERED_ZONE_KINDS",
@@ -108,7 +108,7 @@ MAX_PATH_LEADS = MAX_ELEMENTS
 _clip = clip_fact
 
 #: The node type of each of the five element types.
-_ELEMENT_TYPES = frozenset({"entity", "process", "store", "flow", "boundary"})
+_ELEMENT_TYPES: frozenset[ElementPrefix] = frozenset(get_args(ElementPrefix))
 
 
 class _Flow(NamedTuple):
@@ -238,8 +238,9 @@ def _second_factor_stated_absent(graph: SystemGraph) -> Iterator[Match]:
     MFA becoming a control — and it is a spoofing lead rather than a report of
     a contradiction, because the two facts agree: there is one factor.
 
-    It asks :func:`~katra.assertions.answers_of` rather than walking the
-    rows, so which rows count is ``settled``'s rule and not a second one here.
+    It asks the typed graph for the settled observations of the fact
+    (:meth:`~katra.graph_api.FactGroup.holding`) rather than walking the rows,
+    so which rows count is ``settled``'s rule and not a second one here.
     An absence is a positive claim about the world, so ``basis`` rides in the
     facts: what the source stated and what this service inferred are different
     leads, and the agent sees which it has.

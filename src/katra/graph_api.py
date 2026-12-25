@@ -154,6 +154,7 @@ from typing import Literal, Protocol
 
 from katra.analysis import (
     ControlState,
+    assumed_ends,
     comparable_asset_tags,
     crossings_by_flow,
     held_state,
@@ -396,6 +397,9 @@ class AttributeValue:
             return NotImplemented
         return self._compared() == other._compared()
 
+    def __hash__(self) -> int:
+        return hash(self._compared())
+
 
 @dataclass(frozen=True)
 class End:
@@ -524,7 +528,8 @@ class SystemGraph(Protocol):
         ...
 
     def through_paths(self) -> tuple[ThroughPath, ...]:
-        """Each Through Path, in the order of the rules of this module."""
+        """Each Through Path, in the order that rule 2 of the structure of the
+        Data Flows in the module docstring states."""
         ...
 
     def reachable_from(self, element_id: str) -> tuple[str, ...]:
@@ -548,14 +553,14 @@ def _relationship_id(entry: Assertion, shape: RelationshipShape) -> str:
 
 
 def _crossing(found: BoundaryCrossing, flow: DataFlow) -> Crossing:
-    assumed = set(found.assumed_endpoints)
+    source_assumed, destination_assumed = assumed_ends(found, flow)
     return Crossing(
         flow_id=found.flow_id,
         source_zone=found.source_zone,
         destination_zone=found.destination_zone,
         decided=found.decided,
-        source_assumed=flow.source in assumed,
-        destination_assumed=flow.destination in assumed,
+        source_assumed=source_assumed,
+        destination_assumed=destination_assumed,
     )
 
 

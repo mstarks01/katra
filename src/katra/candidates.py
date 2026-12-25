@@ -168,7 +168,9 @@ class Rule:
             found = self.find(model, catalog)
         else:
             assert self.find_on_graph is not None
-            found = self.find_on_graph(graph or _graph_of(model, catalog))
+            found = self.find_on_graph(
+                graph if graph is not None else _graph_of(model, catalog)
+            )
         return [
             Candidate(
                 rule_id=self.rule_id,
@@ -185,7 +187,11 @@ def _graph_of(model: SystemModel, catalog: AssertionCatalog) -> SystemGraph:
 
     A caller gives the model that the lanes read, which
     :func:`~katra.evidence.prepared_view` gave already. So the graph takes it
-    as the prepared model, and the projection does not run again.
+    as the prepared model, and the projection does not run again. The caller
+    that merges the drafts holds no other model, so the graph takes ``model``
+    as the extracted model too. So ``AttributeValue.extracted`` and the
+    projections of this graph read the prepared model, and they are not the
+    values that extraction wrote. No rule reads them.
     """
     return RecordGraph(model, catalog, prepared=model)
 

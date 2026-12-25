@@ -49,6 +49,7 @@ from katra.system_model import (
     Assumption,
     DataFlow,
     ElementControl,
+    ElementPrefix,
     SystemModel,
     control_from_text,
     control_text,
@@ -60,7 +61,7 @@ UNKNOWN = "unknown"
 ABSENT = "absent"
 
 #: The node types of the elements that have a zone.
-ZONED = ("entity", "process", "store")
+ZONED: tuple[ElementPrefix, ...] = ("entity", "process", "store")
 
 #: The control attributes, which hold a control and not text.
 CONTROLS = frozenset({"authentication", "encryption_in_transit", "encryption_at_rest"})
@@ -188,7 +189,7 @@ class MemoryGraph:
         self._elements = {element.id: element for element in record.elements}
         self._labels = {identity: label for identity, _, label in record.subjects}
         self._settle()
-        self._fields, self._records = self._project()
+        self._fields, self._records, self._assumptions = self._project()
 
     # The settle rules.
 
@@ -351,7 +352,11 @@ class MemoryGraph:
 
     def _project(
         self,
-    ) -> tuple[dict[tuple[str, str], str], tuple[ProjectionRecord, ...]]:
+    ) -> tuple[
+        dict[tuple[str, str], str],
+        tuple[ProjectionRecord, ...],
+        frozenset[tuple[str, str]],
+    ]:
         extracted = {
             (element.id, name): text
             for element in self.record.elements
@@ -384,9 +389,7 @@ class MemoryGraph:
         changed = {key: text for key, text in written.items() if text != extracted[key]}
         codes = self.record.gate(changed, assumed) if active else ()
         fields = extracted if codes else written
-        self._assumptions = self.record.assumptions | frozenset(
-            () if codes else assumed
-        )
+        assumptions = self.record.assumptions | frozenset(() if codes else assumed)
         records = []
         for want in wanted:
             status: ProjectionStatus = (
@@ -407,7 +410,7 @@ class MemoryGraph:
                     gate_codes=codes if status == "rejected" else (),
                 )
             )
-        return fields, tuple(records)
+        return fields, tuple(records), assumptions
 
     # The members.
 

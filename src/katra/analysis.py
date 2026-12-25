@@ -69,6 +69,7 @@ __all__ = [
     "ModelText",
     "ThroughPath",
     "UnknownControl",
+    "assumed_ends",
     "comparable_asset_tags",
     "control_reading",
     "control_state",
@@ -318,14 +319,21 @@ def crossing_facts(crossing: BoundaryCrossing, flow: DataFlow) -> dict[str, str 
     which is which, so the pair of flags says the same thing in the shape a
     fact can carry.
     """
-    assumed = set(crossing.assumed_endpoints)
+    source_assumed, destination_assumed = assumed_ends(crossing, flow)
     return zone_facts(
         crossing.source_zone,
         crossing.destination_zone,
-        source_assumed=flow.source in assumed,
-        destination_assumed=flow.destination in assumed,
+        source_assumed=source_assumed,
+        destination_assumed=destination_assumed,
         decided=crossing.decided,
     )
+
+
+def assumed_ends(crossing: BoundaryCrossing, flow: DataFlow) -> tuple[bool, bool]:
+    """Whether the service assumed the zone of the source of ``flow``, and of its
+    destination, in that order: the one reader of an assumed end."""
+    assumed = set(crossing.assumed_endpoints)
+    return flow.source in assumed, flow.destination in assumed
 
 
 def zone_facts(
@@ -458,8 +466,10 @@ def zone_kinds(model: SystemModel) -> dict[str, str]:
 
     A zoned element's ``trust_zone`` is a boundary ID by the validity gate's
     rule, or the unknown sentinel for a component the sources place nowhere
-    (ADR 0039 rule 1). So this is the one lookup that turns "these zones
-    differ" into "this crossing is a *privilege* transition", and an unplaced
+    (ADR 0039 rule 1). So this is the lookup over the System Model that turns
+    "these zones differ" into "this crossing is a *privilege* transition". The
+    STRIDE rules read the same kinds through the typed graph, and a test holds
+    the two equal. An unplaced
     endpoint reaches it as a key the map does not hold. A caller reads the kind
     of a placed endpoint's zone only, and reads ``BoundaryCrossing.decided``
     before it claims anything about the other end.

@@ -221,9 +221,9 @@ def test_each_migrating_module_still_reads_the_records() -> None:
 
 
 def test_the_list_of_modules_that_migrate_does_not_grow() -> None:
-    """The list holds 49 modules at most. ADR 0179 rules that the list only
-    becomes shorter, so a change that moves a module lowers this bound."""
-    assert len(MIGRATING) <= 49
+    """The list holds 49 modules. ADR 0179 rules that the list only becomes
+    shorter, so a change that moves a module lowers this number."""
+    assert len(MIGRATING) == 49
 
 
 def test_the_boundary_and_the_list_name_modules_apart() -> None:
