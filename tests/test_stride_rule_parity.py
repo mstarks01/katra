@@ -46,15 +46,10 @@ from katra.frameworks.stride import rules
 from katra.graph_api import RecordGraph, SystemGraph
 from katra.parsing import table_entry
 from katra.system_model import SystemModel
-from tests.graph_memory import MemoryGraph, memory_record
+from tests.graph_memory import CONTROLS, MemoryGraph, memory_record
 from tests.test_graph_api import FIXTURES, fixture, record_graph
 
 STRIDE = PACKAGES["stride"]
-
-#: The attributes that hold a control.
-CONTROL_FIELDS = frozenset(
-    {"authentication", "encryption_in_transit", "encryption_at_rest"}
-)
 PARITY = Path(__file__).parent / "fixtures" / "stride-rule-parity.json"
 
 Record = tuple[SystemModel, AssertionCatalog | None]
@@ -196,7 +191,7 @@ def test_the_graph_reads_of_the_rules_equal_the_readers_of_the_records(name):
         for zone in rules._nodes(graph, "boundary")
     } == zone_kinds(prepared)
     for element in prepared.elements():
-        for attribute in CONTROL_FIELDS & set(type(element).model_fields):
+        for attribute in CONTROLS & set(type(element).model_fields):
             assert rules._verified(graph.attribute(element.id, attribute)) is not (
                 is_unverified(getattr(element, attribute))
             )

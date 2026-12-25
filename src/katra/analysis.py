@@ -468,9 +468,10 @@ def zone_kinds(model: SystemModel) -> dict[str, str]:
     rule, or the unknown sentinel for a component the sources place nowhere
     (ADR 0039 rule 1). So this is the lookup over the System Model that turns
     "these zones differ" into "this crossing is a *privilege* transition". The
-    STRIDE rules read the same kinds through the typed graph, and a test holds
-    the two equal. An unplaced
-    endpoint reaches it as a key the map does not hold. A caller reads the kind
+    STRIDE rules read the same kinds through the typed graph, and
+    ``test_stride_rule_parity.py::test_the_graph_reads_of_the_rules_equal_the_readers_of_the_records``
+    holds the two equal. An unplaced endpoint reaches it as a key the map does
+    not hold. A caller reads the kind
     of a placed endpoint's zone only, and reads ``BoundaryCrossing.decided``
     before it claims anything about the other end.
     """

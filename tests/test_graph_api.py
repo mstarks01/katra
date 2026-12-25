@@ -272,7 +272,8 @@ class TestTheTwoImplementationsAgree:
 
 
 @pytest.mark.parametrize("name", sorted(corpus_inputs()))
-def test_the_effective_value_of_each_attribute_is_what_prepared_view_gives(name):
+def test_the_effective_value_of_each_attribute_is_the_prepared_model(name):
+    """The adapter reads each attribute of the prepared model that it is given."""
     model, catalog = corpus_inputs()[name]
     projected = model if catalog is None else prepared_view(model, catalog)[0]
     graph = record_graph(model, catalog)
