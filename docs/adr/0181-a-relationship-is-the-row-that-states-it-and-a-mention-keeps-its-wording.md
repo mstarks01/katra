@@ -146,9 +146,10 @@ maintainer's ruling of 2026-12-25. The reasons:
 - A change of multiplicity does not give the stored rows a new key.
 
 **Each declaration gives the same ID as the rule above.** A test holds each
-declaration in agreement with the value kind and the multiplicity beside it. The
-build of the stored addition adds the declarations. Until then, the table below
-is a rule of this ADR only.
+declaration of the table below in agreement with the value kind and the
+multiplicity beside it. A later predicate that declares another identity changes
+that test in the same change. The build of the stored addition adds the
+declarations. Until then, the table below is a rule of this ADR only.
 
 Each predicate below admits each of the five qualifier kinds of
 `QualifierKind`: `principal`, `operation`, `resource`, `environment` and
