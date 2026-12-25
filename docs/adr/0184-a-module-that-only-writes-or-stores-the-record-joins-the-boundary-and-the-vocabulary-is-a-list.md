@@ -54,8 +54,7 @@ Today on `main`:
 - `jobs.Checkpoint` holds the record of a paused run in its fields
   `system_model: SystemModel` and `assertions: AssertionRecord | None`. Its
   property `assertion_catalog` gives back the catalog of the stored record
-  through `catalog_of`. The ticket names `JobRecord` for the two fields, but
-  they are fields of `Checkpoint`. `JobRecord` holds a `Checkpoint` in its field
+  through `catalog_of`. `JobRecord` holds a `Checkpoint` in its field
   `checkpoint`, and in `resumption.checkpoint`. `readable` holds the rule of
   ADR 0179, section 5.
 - `capability_reader.stated_keys` reads `model.capabilities` and returns a
@@ -74,9 +73,9 @@ Today on `main`:
   `_contradiction_issues`), its property `assertion_coverage` calls
   `catalog_coverage`, and `assertion_disclosure` counts the rows of the
   catalog for the disclaimer.
-- `src/katra/__init__.py` re-exports 22 names of `katra.system_model`, and not
-  20 as the ticket says. The lint counts 20 of them as reads. No caller in
-  `src`, `tests`, `evals`, `webapp` or `examples` imports one of them from
+- `src/katra/__init__.py` re-exports two names of `katra.system_model`,
+  `CORE_ASSET_TAGS` and `UNKNOWN`. No caller in `src`, `tests`, `evals`,
+  `webapp` or `examples` imports another name of `katra.system_model` from
   `katra`.
 
 ## Decision
@@ -126,8 +125,9 @@ behind it. The table of ADR 0179, section 4, gains one kind:
   model to `job_controls.applied_controls`. A function in the body of a
   function that returns a whole record passes with it.
 
-What each of the four reads for another use, from the code on `main`. These
-are facts for the ticket of each module, and not decisions:
+The table gives what each of the four reads for another use, from the code on
+`main`. These facts serve the ticket of each module, and they are not
+decisions.
 
 | Module | The part that reads | Its callers | Why the typed graph API cannot serve it today |
 | --- | --- | --- | --- |
@@ -149,17 +149,20 @@ sentinel stays vocabulary by its type, as ADR 0179 says.
   depth.
   - A function passes where each parameter and its return have an annotation,
     and no annotation names a record type. A function with no annotation on a
-    parameter or on its return fails. The test reads the function inside a
+    parameter or on its return fails. An annotation of `Any`, `object`,
+    `BaseModel` or a type variable, at each depth, fails, because it can hold
+    a record. The test reads the function inside a
     wrapper, such as one that `functools.cache` wraps. A callable whose
     signature the test cannot read fails.
   - A class passes where it is not a record type and no annotation of its
-    fields names a record type. So `Predicate` and `OwnerQuestion` pass.
+    fields names a record type or is one of the annotations that fail a
+    function. So `Predicate` and `OwnerQuestion` pass.
   - A constant passes where it is not an instance of a record type. A
     mapping passes where each key and each value passes, and a tuple, a list
     or a set passes where each member passes, at each depth. A dataclass
-    instance passes where its class passes. So `REGISTRY`, whose values are
-    `Predicate` rows, passes, and an `int` such as `ELEMENT_ID_MAX_CHARS`
-    passes.
+    instance or a model instance passes where its class passes. So
+    `REGISTRY`, whose values are `Predicate` rows, passes, and an `int` such as
+    `ELEMENT_ID_MAX_CHARS` passes.
 - **A test holds that each listed name exists in its record module.**
 - **The rule on vocabulary in ADR 0179, section 4, reads:** a closed set or a
   sentinel, such as `PredicateName`, `SubjectType` or `UNKNOWN`, is vocabulary
@@ -178,10 +181,8 @@ same attribute in that module counts.
 ### 4. The package root re-exports no reader of the records
 
 **`src/katra/__init__.py` re-exports no name of `katra.system_model` that the
-lint counted as a read before this ADR.** No caller imports one of the 20 names
-from `katra`, so all 20 re-exports go. Under the list of section 2, 16 of them
-are reads. The root keeps `CORE_ASSET_TAGS` and `UNKNOWN`, which are
-vocabulary by their type.
+lint counts as a read.** It re-exports only `CORE_ASSET_TAGS` and `UNKNOWN`,
+which are vocabulary by their type.
 
 ## Considered options
 

@@ -27,7 +27,7 @@ from collections import Counter
 from collections.abc import Iterator, Mapping
 from functools import cache
 from pathlib import Path
-from typing import Literal, get_args, get_origin, get_type_hints
+from typing import Any, Literal, TypeVar, get_args, get_origin, get_type_hints
 
 import pytest
 from pydantic import BaseModel
@@ -374,11 +374,25 @@ def _record_types() -> tuple[type, ...]:
     return tuple(found)
 
 
-def _names_a_record(hints: Mapping[str, object]) -> bool:
+#: The annotations that can hold a record and name no record type.
+_WIDE: tuple[object, ...] = (Any, object, BaseModel)
+
+
+def _wide(hint: object) -> bool:
+    """Whether the type hint ``hint`` is wide, at each depth: ``Any``,
+    ``object``, ``BaseModel`` or a type variable."""
+    members = hint if isinstance(hint, list) else get_args(hint)
+    return (
+        isinstance(hint, TypeVar)
+        or any(hint is wide for wide in _WIDE)
+        or any(_wide(member) for member in members)
+    )
+
+
+def _can_hold_a_record(hints: Mapping[str, object]) -> bool:
     return any(
-        issubclass(held, _record_types())
+        _wide(hint) or any(issubclass(held, _record_types()) for held in _classes(hint))
         for hint in hints.values()
-        for held in _classes(hint)
     )
 
 
@@ -386,17 +400,20 @@ def _takes_or_returns_a_record(value: object) -> bool:
     """Whether ``value`` takes a record of a job as an argument or returns one.
 
     A callable does where the annotation of a parameter or of its return names
-    a record type, where a parameter or its return has no annotation, or where
-    its signature cannot be read. It reads the function inside a wrapper. A
-    class does where it is a record type, or where the annotation of a field
-    names one. A dataclass instance does where its class does. Another
-    constant does where it is a record, or where a member of it, at each
-    depth, takes or returns one.
+    a record type or is wide (:func:`_wide`), where a parameter or its return
+    has no annotation, or where its signature cannot be read. It reads the
+    function inside a wrapper. A class does where it is a record type, or
+    where the annotation of a field names one or is wide. A dataclass instance
+    or a model instance does where its class does. Another constant does where
+    it is a record, or where a member of it, at each depth, takes or returns
+    one.
     """
     if isinstance(value, type):
-        return issubclass(value, _record_types()) or _names_a_record(
+        return issubclass(value, _record_types()) or _can_hold_a_record(
             get_type_hints(value)
         )
+    if dataclasses.is_dataclass(value) or isinstance(value, BaseModel):
+        return _takes_or_returns_a_record(type(value))
     if callable(value):
         function = inspect.unwrap(value)
         try:
@@ -404,9 +421,7 @@ def _takes_or_returns_a_record(value: object) -> bool:
             parameters = inspect.signature(function).parameters
         except (TypeError, ValueError):
             return True
-        return bool({*parameters, "return"} - hints.keys()) or _names_a_record(hints)
-    if dataclasses.is_dataclass(value):
-        return _takes_or_returns_a_record(type(value))
+        return bool({*parameters, "return"} - hints.keys()) or _can_hold_a_record(hints)
     if isinstance(value, Mapping):
         members = [*value.keys(), *value.values()]
     elif isinstance(value, tuple | list | set | frozenset):
@@ -439,6 +454,43 @@ def test_the_rule_refuses_a_reader_of_a_record() -> None:
     assert _takes_or_returns_a_record(lambda value: value)
     assert _takes_or_returns_a_record(cache(model.attribute_names))
     assert not _takes_or_returns_a_record(model.make_element_id)
+
+
+class _Box(BaseModel):
+    """A model that is not a record and holds one."""
+
+    model: SystemModel
+
+
+_Held = TypeVar("_Held")
+
+
+def _takes_any(value: Any) -> str:
+    return str(value)
+
+
+def _takes_an_object(value: object) -> str:
+    return str(value)
+
+
+def _takes_a_model(value: BaseModel) -> str:
+    return str(value)
+
+
+def _takes_a_type_variable(value: _Held) -> _Held:
+    return value
+
+
+def test_a_model_instance_is_read_by_its_class() -> None:
+    assert _takes_or_returns_a_record(_Box(model=SystemModel()))
+
+
+def test_a_wide_annotation_fails_the_rule() -> None:
+    """An annotation that can hold a record without its name fails."""
+    assert _takes_or_returns_a_record(_takes_any)
+    assert _takes_or_returns_a_record(_takes_an_object)
+    assert _takes_or_returns_a_record(_takes_a_model)
+    assert _takes_or_returns_a_record(_takes_a_type_variable)
 
 
 def _annotation(node: ast.AST) -> ast.expr | None:
