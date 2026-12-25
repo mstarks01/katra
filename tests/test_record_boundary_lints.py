@@ -1,4 +1,5 @@
-"""The boundary of the stored record of a job (ADR 0179, section 4).
+"""The boundary of the stored record of a job (ADR 0179, section 4, as ADR
+0184 amends it).
 
 A consumer reads the System Model and the assertion catalog through
 :mod:`katra.graph_api`. Only a module of :data:`BOUNDARY` reads the two
@@ -8,24 +9,30 @@ changes only by an ADR that amends ADR 0179.
 
 A module **reads the records** where it imports a name from a record module
 that is not vocabulary, or where it reads an attribute of
-:data:`RECORD_ATTRIBUTES`. Vocabulary is a closed set or a sentinel: a
-``Literal`` type, a text constant, or a tuple or a frozenset of text. The
-attribute rule reads the name only, so a read of the same name on another
-object counts too.
+:data:`RECORD_ATTRIBUTES`. Vocabulary is a closed set or a sentinel (a
+``Literal`` type, a text constant, or a tuple or a frozenset of text), or a
+name of :data:`VOCABULARY`. The attribute rule reads the name only, so a read
+of the same name on another object counts too, except each read of
+:data:`OTHER_OBJECTS`. An import from the package root ``katra`` of a record
+module counts as a read.
 """
 
 from __future__ import annotations
 
 import ast
+import dataclasses
 import importlib
+import inspect
 from collections import Counter
+from collections.abc import Iterator, Mapping
 from functools import cache
 from pathlib import Path
-from typing import Literal, get_origin
+from typing import Literal, get_args, get_origin, get_type_hints
 
 import pytest
+from pydantic import BaseModel
 
-from katra.assertions import AssertionCatalog
+from katra.assertions import AssertionCatalog, AssertionRecord
 from katra.system_model import ELEMENT_CLASSES, SystemModel
 from tests.source_tree import (
     PYTHON,
@@ -70,36 +77,99 @@ RECORD_ATTRIBUTES = frozenset(
     }
 )
 
-#: The modules that read the records by design (ADR 0179, section 4): the
-#: record modules, the validity gate, the writers, the readers that the
-#: adapter calls, and the adapter.
+#: The modules that read the records by design (ADR 0179, section 4, and ADR
+#: 0184): the record modules, the validity gate, the writers, the stores, the
+#: readers that the adapter calls, and the adapter.
 BOUNDARY = frozenset(
     {
-        "katra.system_model",
+        "katra.analysis",
         "katra.assertions",
-        "katra.validation",
+        "katra.diagram_model",
+        "katra.evidence",
         "katra.extraction_gate",
         "katra.fact_writes",
-        "katra.merge",
-        "katra.graph",
-        "katra.diagram_model",
         "katra.field_capabilities",
-        "katra.readings",
-        "katra.analysis",
-        "katra.evidence",
+        "katra.graph",
         "katra.graph_api",
+        "katra.jobs",
+        "katra.merge",
+        "katra.pipeline",
+        "katra.readings",
+        "katra.system_model",
+        "katra.tag_classification",
+        "katra.validation",
     }
 )
+
+#: The modules of :data:`BOUNDARY` that only write the record or store it
+#: (ADR 0184), each with the functions or the class that do it.
+WRITERS_AND_STORES: dict[str, tuple[str, ...]] = {
+    "katra.jobs": ("Checkpoint",),
+    "katra.pipeline": ("_paused", "_seeded_state", "answered_state"),
+    "katra.tag_classification": ("with_tag_classification",),
+}
+
+#: The names of a whole record. A function whose return annotation names one
+#: writes the record, or gives back the record that its object stores.
+WHOLE_RECORDS = frozenset({"AssertionCatalog", "AssertionRecord", "SystemModel"})
+
+#: The names of a record module that are vocabulary of the schema and not a
+#: read (ADR 0184). A listed name takes no record of a job as an argument and
+#: returns none.
+VOCABULARY: dict[str, frozenset[str]] = {
+    "katra.assertions": frozenset(
+        {
+            "CROSS_CONFLICTS",
+            "EXTRACTED",
+            "OwnerQuestion",
+            "PROJECTION_VERSION",
+            "Predicate",
+            "REGISTRY",
+            "SUBJECT_PREFIXES",
+            "parse_predicate",
+            "projected_attribute",
+            "projection_fields",
+            "referent_type",
+        }
+    ),
+    "katra.system_model": frozenset(
+        {
+            "ATTRIBUTE_NAME_MAX_CHARS",
+            "CONTROL_VALUE_MAX_CHARS",
+            "ELEMENT_ID_MAX_CHARS",
+            "ELEMENT_TYPE_NOUNS",
+            "EXCERPT_MAX_CHARS",
+            "FlowIdError",
+            "PLAIN_ID_RE",
+            "all_attribute_names",
+            "element_prefix",
+            "flow_id_version",
+            "id_prefix",
+            "is_zone",
+            "make_element_id",
+            "make_flow_id",
+            "mentioned_ids",
+            "parse_flow_id",
+        }
+    ),
+}
+
+#: Each read of an attribute of :data:`RECORD_ATTRIBUTES` that reads another
+#: object, by module and attribute, with the object. The lint does not count
+#: one read of each entry.
+OTHER_OBJECTS: dict[tuple[str, str], str] = {
+    ("katra.prompts", ".subjects"): (
+        "render_predicates reads Predicate.subjects, the subject types of a"
+        " registry row"
+    ),
+}
 
 #: The modules that read the records and move to the typed graph API.
 MIGRATING = frozenset(
     {
-        "katra",
         "katra.answer_effects",
         "katra.answer_forms",
-        "katra.answer_shares",
         "katra.answer_state",
-        "katra.api",
         "katra.assertion_use",
         "katra.basis",
         "katra.candidates",
@@ -107,7 +177,6 @@ MIGRATING = frozenset(
         "katra.carried_renames",
         "katra.claim_identity",
         "katra.claims",
-        "katra.controls",
         "katra.coverage",
         "katra.critic",
         "katra.critic_round",
@@ -120,24 +189,18 @@ MIGRATING = frozenset(
         "katra.frameworks.asvs.record",
         "katra.frameworks.asvs.rules",
         "katra.frameworks.stride",
-        "katra.frameworks.stride.record",
         "katra.job_controls",
         "katra.job_deadline",
-        "katra.jobs",
         "katra.links",
         "katra.open_facts",
-        "katra.pipeline",
         "katra.preparation",
-        "katra.prompts",
         "katra.protocol_defaults",
-        "katra.question_kinds",
         "katra.questions",
         "katra.reading_origins",
         "katra.report",
         "katra.report_changes",
         "katra.report_conditions",
         "katra.report_marks",
-        "katra.tag_classification",
         "katra.target_batches",
     }
 )
@@ -156,7 +219,7 @@ def _service_files() -> list[Path]:
     return declared_subset(source_files(*PYTHON), NOT_THE_SERVICE)
 
 
-def _vocabulary(module: str, name: str) -> bool:
+def _closed_set(module: str, name: str) -> bool:
     """Whether ``name`` of the record module ``module`` is a closed set or a
     sentinel."""
     value = getattr(importlib.import_module(module), name)
@@ -167,35 +230,48 @@ def _vocabulary(module: str, name: str) -> bool:
     )
 
 
+def _vocabulary(module: str, name: str) -> bool:
+    """Whether ``name`` of the record module ``module`` is vocabulary."""
+    return name in VOCABULARY.get(module, frozenset()) or _closed_set(module, name)
+
+
+def _reads(path: Path) -> Counter[str]:
+    """Each read of the records in ``path``, before :data:`OTHER_OBJECTS`."""
+    reads: Counter[str] = Counter()
+    for node in ast.walk(parse(path)):
+        if isinstance(node, ast.ImportFrom) and node.module == "katra":
+            reads.update(
+                f"import {alias.name}"
+                for alias in node.names
+                if f"katra.{alias.name}" in RECORD_MODULES
+            )
+        elif isinstance(node, ast.ImportFrom) and node.module in RECORD_MODULES:
+            reads.update(
+                f"import {alias.name}"
+                for alias in node.names
+                if not _vocabulary(node.module, alias.name)
+            )
+        elif isinstance(node, ast.Import):
+            reads.update(
+                f"import {alias.name}"
+                for alias in node.names
+                if alias.name in RECORD_MODULES
+            )
+        elif isinstance(node, ast.Attribute) and node.attr in RECORD_ATTRIBUTES:
+            reads[f".{node.attr}"] += 1
+    return reads
+
+
 @cache
 def record_reads() -> dict[str, Counter[str]]:
     """Each module of ``src/katra`` that reads the records, with its reads."""
     found: dict[str, Counter[str]] = {}
     for path in _service_files():
-        reads: Counter[str] = Counter()
-        for node in ast.walk(parse(path)):
-            if isinstance(node, ast.ImportFrom) and node.module == "katra":
-                reads.update(
-                    f"import {alias.name}"
-                    for alias in node.names
-                    if f"katra.{alias.name}" in RECORD_MODULES
-                )
-            elif isinstance(node, ast.ImportFrom) and node.module in RECORD_MODULES:
-                reads.update(
-                    f"import {alias.name}"
-                    for alias in node.names
-                    if not _vocabulary(node.module, alias.name)
-                )
-            elif isinstance(node, ast.Import):
-                reads.update(
-                    f"import {alias.name}"
-                    for alias in node.names
-                    if alias.name in RECORD_MODULES
-                )
-            elif isinstance(node, ast.Attribute) and node.attr in RECORD_ATTRIBUTES:
-                reads[f".{node.attr}"] += 1
+        module = module_name(path)
+        other = Counter(read for held, read in OTHER_OBJECTS if held == module)
+        reads = _reads(path) - other
         if reads:
-            found[module_name(path)] = reads
+            found[module] = reads
     return found
 
 
@@ -217,9 +293,9 @@ def test_each_migrating_module_still_reads_the_records() -> None:
 
 
 def test_the_list_of_modules_that_migrate_does_not_grow() -> None:
-    """The list holds 45 modules. ADR 0179 rules that the list only becomes
+    """The list holds 35 modules. ADR 0179 rules that the list only becomes
     shorter, so a change that moves a module lowers this number."""
-    assert len(MIGRATING) == 45
+    assert len(MIGRATING) == 35
 
 
 def test_the_boundary_and_the_list_name_modules_apart() -> None:
@@ -237,9 +313,225 @@ def test_each_record_attribute_is_an_attribute_of_a_record() -> None:
     assert RECORD_ATTRIBUTES <= held, sorted(RECORD_ATTRIBUTES - held)
 
 
-def test_a_closed_set_is_vocabulary_and_a_table_is_a_read() -> None:
+def test_a_closed_set_and_a_listed_name_are_vocabulary_and_a_reader_is_not() -> None:
     assert _vocabulary("katra.assertions", "PredicateName")
     assert _vocabulary("katra.system_model", "UNKNOWN")
     assert _vocabulary("katra.assertions", "GRAPH_BOUND")
-    assert not _vocabulary("katra.assertions", "REGISTRY")
+    assert _vocabulary("katra.assertions", "REGISTRY")
+    assert not _vocabulary("katra.system_model", "attribute_names")
     assert not _vocabulary("katra.assertions", "settled")
+
+
+def test_each_read_of_another_object_is_in_its_module() -> None:
+    """Each entry of :data:`OTHER_OBJECTS` names a read that its module makes."""
+    raw = {module_name(path): _reads(path) for path in _service_files()}
+    absent = [
+        (module, read)
+        for module, read in OTHER_OBJECTS
+        if not raw.get(module, Counter())[read]
+    ]
+
+    assert not absent, absent
+
+
+def test_each_vocabulary_name_is_in_its_record_module() -> None:
+    absent = [
+        f"{module}.{name}"
+        for module, names in VOCABULARY.items()
+        for name in sorted(names)
+        if not hasattr(importlib.import_module(module), name)
+    ]
+
+    assert VOCABULARY.keys() <= RECORD_MODULES and not absent, absent
+
+
+def _classes(hint: object) -> Iterator[type]:
+    """Each class that the type hint ``hint`` names, at each depth."""
+    if isinstance(hint, type):
+        yield hint
+    members = hint if isinstance(hint, list) else get_args(hint)
+    for member in members:
+        yield from _classes(member)
+
+
+@cache
+def _record_types() -> tuple[type, ...]:
+    """Each model class of a record of a job: the System Model, the assertion
+    record, and each model class that a field of one of them holds, at each
+    depth."""
+    found: set[type] = set()
+    todo: list[type[BaseModel]] = [SystemModel, AssertionRecord]
+    while todo:
+        record = todo.pop()
+        if record not in found:
+            found.add(record)
+            todo += [
+                held
+                for field in record.model_fields.values()
+                for held in _classes(field.annotation)
+                if issubclass(held, BaseModel)
+            ]
+    return tuple(found)
+
+
+def _names_a_record(hints: Mapping[str, object]) -> bool:
+    return any(
+        issubclass(held, _record_types())
+        for hint in hints.values()
+        for held in _classes(hint)
+    )
+
+
+def _takes_or_returns_a_record(value: object) -> bool:
+    """Whether ``value`` takes a record of a job as an argument or returns one.
+
+    A callable does where the annotation of a parameter or of its return names
+    a record type, where a parameter or its return has no annotation, or where
+    its signature cannot be read. It reads the function inside a wrapper. A
+    class does where it is a record type, or where the annotation of a field
+    names one. A dataclass instance does where its class does. Another
+    constant does where it is a record, or where a member of it, at each
+    depth, takes or returns one.
+    """
+    if isinstance(value, type):
+        return issubclass(value, _record_types()) or _names_a_record(
+            get_type_hints(value)
+        )
+    if callable(value):
+        function = inspect.unwrap(value)
+        try:
+            hints = get_type_hints(function)
+            parameters = inspect.signature(function).parameters
+        except (TypeError, ValueError):
+            return True
+        return bool({*parameters, "return"} - hints.keys()) or _names_a_record(hints)
+    if dataclasses.is_dataclass(value):
+        return _takes_or_returns_a_record(type(value))
+    if isinstance(value, Mapping):
+        members = [*value.keys(), *value.values()]
+    elif isinstance(value, tuple | list | set | frozenset):
+        members = list(value)
+    else:
+        return isinstance(value, _record_types())
+    return any(_takes_or_returns_a_record(member) for member in members)
+
+
+def test_no_vocabulary_name_takes_or_returns_a_record() -> None:
+    """A name is vocabulary only where it takes no record of a job as an
+    argument and returns none (ADR 0184)."""
+    reads = [
+        f"{module}.{name}"
+        for module, names in VOCABULARY.items()
+        for name in sorted(names)
+        if _takes_or_returns_a_record(getattr(importlib.import_module(module), name))
+    ]
+
+    assert not reads, reads
+
+
+def test_the_rule_refuses_a_reader_of_a_record() -> None:
+    model = importlib.import_module("katra.system_model")
+
+    assert _takes_or_returns_a_record(model.attribute_names)
+    assert _takes_or_returns_a_record(model.normalize_element_ids)
+    assert _takes_or_returns_a_record(model.Assumption)
+    assert _takes_or_returns_a_record((SystemModel(),))
+    assert _takes_or_returns_a_record(lambda value: value)
+    assert _takes_or_returns_a_record(cache(model.attribute_names))
+    assert not _takes_or_returns_a_record(model.make_element_id)
+
+
+def _annotation(node: ast.AST) -> ast.expr | None:
+    """The annotation that ``node`` holds itself, or ``None``."""
+    if isinstance(node, ast.AnnAssign | ast.arg):
+        return node.annotation
+    if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+        return node.returns
+    return None
+
+
+def _returns_a_whole_record(node: ast.AST) -> bool:
+    return (
+        isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
+        and node.returns is not None
+        and any(
+            isinstance(name, ast.Name) and name.id in WHOLE_RECORDS
+            for name in ast.walk(node.returns)
+        )
+    )
+
+
+def _unheld_reads(path: Path) -> list[str]:
+    """Each use of a record in ``path`` that neither writes the record nor
+    stores it.
+
+    A use is each occurrence of a name that the module imports with ``from``
+    from a record module and that is not vocabulary, or of an attribute of
+    :data:`RECORD_ATTRIBUTES`. A use is held where it sits in a type
+    annotation, or in the body of a function whose return annotation names a
+    name of :data:`WHOLE_RECORDS`.
+    """
+    tree = parse(path)
+    names = {
+        alias.asname or alias.name
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ImportFrom) and node.module in RECORD_MODULES
+        for alias in node.names
+        if not _vocabulary(node.module, alias.name)
+    }
+    parts = [
+        node if _returns_a_whole_record(node) else _annotation(node)
+        for node in ast.walk(tree)
+    ]
+    held = {id(inner) for part in parts if part for inner in ast.walk(part)}
+    uses = [
+        (node, node.id if isinstance(node, ast.Name) else node.attr)
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Name | ast.Attribute) and id(node) not in held
+    ]
+    return [
+        f"line {node.lineno}: {name}"
+        for node, name in uses
+        if name in (names if isinstance(node, ast.Name) else RECORD_ATTRIBUTES)
+    ]
+
+
+def _module_path(module: str) -> Path:
+    return next(path for path in _service_files() if module_name(path) == module)
+
+
+def test_each_writer_and_store_only_writes_the_record_or_stores_it() -> None:
+    """ADR 0184: each use of a record in a module of
+    :data:`WRITERS_AND_STORES` sits in a type annotation or in a function that
+    returns a whole record."""
+    found = {
+        module: reads
+        for module in WRITERS_AND_STORES
+        if (reads := _unheld_reads(_module_path(module)))
+    }
+
+    assert not found, found
+
+
+def test_each_writer_and_store_names_its_site() -> None:
+    absent = [
+        f"{module}.{site}"
+        for module, sites in WRITERS_AND_STORES.items()
+        for site in sites
+        if not hasattr(importlib.import_module(module), site)
+    ]
+
+    assert WRITERS_AND_STORES.keys() <= BOUNDARY and not absent, absent
+
+
+def test_a_reader_in_a_module_is_not_held(tmp_path: Path) -> None:
+    source = tmp_path / "reader.py"
+    source.write_text(
+        "from katra.system_model import SystemModel\n"
+        "def written(model: SystemModel) -> SystemModel:\n"
+        "    return model.model_copy(update={'assumptions': model.assumptions})\n"
+        "def count(model: SystemModel) -> int:\n"
+        "    return len(model.data_flows)\n"
+    )
+
+    assert _unheld_reads(source) == ["line 5: data_flows"]
