@@ -64,6 +64,9 @@ test 24).
 element to a person, as the **Link Question** suggests one today. A suggestion
 is never a resolution.
 
+**A Candidate rule can read the resolution of a mention, and never its
+wording.**
+
 A resolution states these parts:
 
 | Part | What it states |
@@ -82,15 +85,15 @@ names the store that holds them, with the extent `part`.
 ### A relationship
 
 **Each relationship has these parts:** a stable ID inside a job, typed
-participants with participant roles, a direction where one applies, a **Scope**,
-qualifiers and provenance. A participant can be unresolved: it is then a
-mention with its wording.
+participants with participant roles, a direction where one applies, a
+**Scope** and its qualifiers where the predicate has one, and provenance. A
+participant can be unresolved: it is then a mention with its wording.
 
-**The authoritative record of a relationship is the catalog row that states
-it.** A grant row with its scope is such a row today. A consumer never rebuilds
-a relationship from two records that can each be edited. So code derives the
-ends, their participant roles and the ID from the row, and no second record
-holds them.
+**The authoritative record of a relationship is the record that states it:
+the catalog row, or the Data Flow.** A grant row with its scope is such a row
+today. A consumer never rebuilds a relationship from two records that can each
+be edited. So code derives the ends, their participant roles and the ID from
+the record, and no second record holds them.
 
 **Code computes the ID from the predicate, the participants in the identity and
 the scope of that row.** The ID does not hold a value that only describes the
@@ -111,9 +114,10 @@ The participants in the identity depend on the multiplicity:
   its multiplicity. The value of a grant is a description. The second end of a
   grant is its `resource` qualifier, and so it is a part of the scope.
 
-**A row whose value is `unknown` or `absent` names no second participant.**
-It is an observation of the fact of its subject, its predicate and its
-scope, and it states no end.
+**A row of a reference predicate whose value is `unknown` or `absent` names no
+second participant.** It is an observation of the fact of its subject, its
+predicate and its scope, and it states no end. A grant keeps its second end,
+the `resource` qualifier, in its scope.
 
 **The ID is not stored.** A reader computes it from the row, as a reader
 computes an assertion ID.
@@ -183,8 +187,8 @@ holds its two ends with their participant roles, the source and the destination,
 and its label. The label is a part of its identity: it names the interaction, so
 two interactions between one pair of elements are two flows. A fact about a flow
 has the flow as its subject, with the subject type `interaction`. The corpus
-holds 96 rows about a flow. Read the label with `flow_label`, never by a split
-of the ID.
+holds 96 rows about a flow. A Data Flow has no scope and no qualifiers. Read
+the label with `flow_label`, never by a split of the ID.
 
 **These parts exist today:**
 
@@ -198,11 +202,15 @@ of the ID.
 about a relationship or a resolved end.** It has four parts:
 
 - `relationship` as a member of `SubjectType`;
-- a field on a statement that names the row that the statement is about;
+- a field on each statement of the model output that names, by its index, the
+  row that the statement is about, such as an `about` field on
+  `AssertionProposal`;
 - a list of resolution records on the catalog;
 - the declaration of identity on each relationship predicate.
 
-The gate then refuses a subject or a resolution that no held row states.
+The resolver computes the relationship ID from the named row, and writes it as
+the subject of the stored row. No stored field holds an assertion ID. The gate
+refuses a subject or a resolution that no held row states.
 Nothing changes on `main` before that.
 
 **Before the stored addition, the typed graph API exposes four things for each
