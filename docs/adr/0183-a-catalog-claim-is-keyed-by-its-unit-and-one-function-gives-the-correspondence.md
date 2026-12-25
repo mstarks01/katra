@@ -155,7 +155,8 @@ scorers and the ledger call it.
 - **The function owns each step after compatibility:** the score, the single
   best partner, the types and the ambiguous case. No caller applies one of
   these steps itself.
-- **List position, a claim ID and a status never choose a match.** The inputs
+- **List position, a claim ID and a status never choose a match inside the
+  function.** The inputs
   are two sets of occurrences. A claim ID is a label in the output only. In a
   package with an open claim set it is a counter that is not stable between
   runs, and in a catalog package it names the unit that the key holds. A
@@ -186,8 +187,8 @@ elements (the Jaccard of the two places). Between two partners with the same
 share, the best partner has the closest mechanism (the Jaccard of the two
 mechanisms). The Jaccard of two empty sets is 1. So on a tie of place, a
 reference claim, which has no control, has a draft with no control and the
-same channels as its closer mechanism. An occurrence with an empty place takes no part in this step,
-and the share of common elements is not read for it: rule 6 decides it. So a
+same channels as its closer mechanism. An occurrence with an empty place takes
+no part in this step, and the share of common elements is not read for it: rule 6 decides it. So a
 stated place wins over an empty place. An accepted pair has the type
 `one-to-one`, and it leaves the set. The function then repeats, until no pair
 is left to accept.
@@ -218,10 +219,10 @@ one side** (rule 6).
 each shape that the rules do not name, so each group has a type.
 
 **An occurrence that is left alone is `gone` or `new`, whatever its place,
-also where its candidates are in accepted pairs.** So the ambiguous sentences of
-rules 5 and 6 apply only to a group of two or more occurrences. A weaker
-candidate that is left alone is such an occurrence, and the accepted pair
-still lists it as a weaker candidate.
+also where its candidates are in accepted pairs.** So the ambiguous
+sentences of rules 5 and 6 apply only to a group of two or more occurrences.
+A weaker candidate that is left alone is such an occurrence, and the accepted
+pair still lists it as a weaker candidate.
 
 **An ambiguous correspondence stays visible, and never depends on order** (rule
 12 of the statement of record). The function reports each ambiguous group with
@@ -331,6 +332,12 @@ the first stage stays ambiguous.
 
 **The scorer of a catalog package calls the function once, with the equality
 of the unit** (rule 3). It has no second stage.
+
+**The function serves the applicability figure of a catalog scorer.** The
+disposition and yield rows keep their join by requirement, because a block
+and a case each hold one item for each requirement. Today
+`applicability.score_case` builds the three rows with `score_applicability`,
+`score_dispositions` and `score_yield`.
 
 **The scorer of a catalog package keeps its deferral path beside the
 function.** A scope entry with the state `needs-other-evidence` still counts
