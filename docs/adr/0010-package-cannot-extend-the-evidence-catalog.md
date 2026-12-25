@@ -14,7 +14,7 @@
   grounds stay required for every framework, so none is exempt.
 - **Amended by**: [ADR 0036](0036-a-settled-assertion-is-evidence-a-lane-may-cite.md),
   which widens the first test; and by [ADR 0182](0182-a-package-enters-by-a-code-edit-and-a-job-shows-a-model-only-what-it-selects.md), under
-  which a lane gets an assertion row only where a package that the job selects
+  which a lane gets an **Assertion** only where a package that the job selects
   reads its predicate. The rule takes effect when a third package exists, and
   `main` has no such filter today
 
