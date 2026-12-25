@@ -124,7 +124,7 @@ Today no loader for a
 versioned data file of concepts exists, and `check_unit` in `katra.frameworks`
 reads `PACKAGES` only.
 
-### 3. A package declares a class for each predicate, and the service derives the readers
+### 3. A package declares a class for each unprojected predicate, and the service derives the readers
 
 **A package declares a class for each predicate: `required`, `evidence` or
 `unused`, in a field that code reads**, by the maintainer's ruling of
@@ -161,7 +161,7 @@ case. Over the 48 predicates of `unprojected_predicates()`:
 The ASVS prior names no **Question Kind**, so its `INFORMED_BY` rows move no
 early question today (`MOVES_THE_EARLY_ORDER` in
 `tests/test_rule_informed_by.py`). The ruling counts them as `required`.
-The vocabulary of each present job is the whole registry, and no
+The vocabulary of each present job is the whole installed vocabulary, and no
 output and no fingerprint moves from this rule.
 
 **A predicate becomes `unused` only by a change that a person reviews, for
@@ -234,8 +234,10 @@ Question Kinds of a critic and its re-ask, which rule 8 sets.
 **The gate checks model output against the active vocabulary.** The gate
 refuses a row that names a value outside it, also where a vendor drops an enum
 from the schema. The gate checks a critic's `UnknownRef.question` against the
-Question Kinds that the critic got, which are the kinds of its own package, by
-the maintainer's ruling of 2026-12-25. The stored schemas stay wide, because a stored record is not an
+Question Kinds that the critic got, by the maintainer's ruling of 2026-12-25.
+Those are the kinds of its own package. Today `critic.review_issues` checks
+the field with `parse_question_kind` against each of the 15 kinds of
+`QUESTION_KINDS`. The stored schemas stay wide, because a stored record is not an
 input of a model.
 
 **A job that resumes with another selection checks its rows against its own
@@ -262,11 +264,11 @@ packages alone (tests 26 and 27). Rule 10 lists each other gap.
 ### 5. The shared limits stay for the deployment
 
 **The widest fan-out, the deadline waves and the retry capacity stay for the
-deployment**, by the maintainer's ruling of 2026-12-25. Rule 4 does not cover
-them, because they are not an input of a model. An installed package can
-change a shared limit for a job that does not select it. The reason: they
+deployment**, by the maintainer's ruling of 2026-12-25. The reason: they
 protect the machine and the rate limits of a vendor, and they change no input
-of a model and no finding.
+of a model and no finding. Rule 4 does not cover them, because they are not an
+input of a model. An installed package can change a shared limit for a job
+that does not select it.
 
 Today:
 
@@ -415,7 +417,7 @@ exists.
 | The enum of the capability reader | `capability_reader.CapabilityRow.capability` lists each key of `CAPABILITIES`, 166 keys | The active Capability keys |
 | The prompts and the schemas of the critic and of the re-ask | Each of the 15 kinds (rule 8) | The kinds of the critic's package |
 | The instruction digest | `graph.instruction_digest` expands the capability table with `render_capabilities(CAPABILITIES.keys())`, each of 166 keys, and hashes no schema | The active Capability keys, and each output schema (rule 9) |
-| The checks of the gate | `assertions.parse_predicate` checks a row against the whole `REGISTRY` (`unknown-predicate`); `capabilities.parse_capability_key` checks a key against the whole `CAPABILITIES` in `validation.py`, in the re-ask check of `capability_reader.py` and in `capability_reader.with_stated_capabilities`, which drops such a row | The active vocabulary |
+| The checks of the gate | `assertions.parse_predicate` checks a row against the whole `REGISTRY` (`unknown-predicate`); `capabilities.parse_capability_key` checks a key against the whole `CAPABILITIES` in `validation.py`, in the re-ask check of `capability_reader.py` and in `capability_reader.with_stated_capabilities`, which drops such a row; `critic.review_issues` checks `UnknownRef.question` against each kind of `QUESTION_KINDS` | The active vocabulary, and for a critic the kinds of its own package |
 | The resolution of a parent Capability | `capabilities.resolve` reads each key of `CAPABILITIES` | The active Capability keys (rule 6) |
 | The readers of a predicate | `frameworks.validate_package` refuses a `predicate_readers` table that omits a predicate of `unprojected_predicates()`, so a predicate that a code edit adds forces an edit to each other package | A class for each predicate (rule 3) |
 | The rows that the service needs before a job can select a package | `early_questions.QUESTION_PRIOR` from `question_prior.json`, and `VERSION_FOR` and `IDENTIFIER_OF` in `evals/harness/fingerprint.py`, each keyed by `FrameworkName` | A package states each such row in its code edit |
