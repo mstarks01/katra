@@ -119,6 +119,7 @@ from katra.assertions import (
     hidden_qualifications,
     offered,
     projected_attribute,
+    rows_by_assertion,
     states_missing,
 )
 from katra.claims import (
@@ -222,8 +223,8 @@ def ground_places(
 
     **The one reader of "which part of the model is this fact about".** An
     attribute or a crossing names its element or flow
-    (:attr:`~katra.claims.Ground.place`). An assertion names a row,
-    and the row answers: its subject where the subject is a graph element, and
+    (:attr:`~katra.claims.Ground.place`). An assertion names its rows,
+    and each row answers: its subject where the subject is a graph element, and
     its value where the value names one, as a zone does. A row about a
     principal or a credential, a quote and an absence name no element, so they
     return none and no scope rule can read them.
@@ -232,14 +233,13 @@ def ground_places(
         return frozenset({ground.place}) if ground.place else frozenset()
     if assertions is None:
         return frozenset()
-    rows = {assertion_id(row): row for row in assertions.entries}
-    row = rows.get(ground.assertion)
-    if row is None:
-        return frozenset()
+    rows = rows_by_assertion(assertions).get(ground.assertion, ())
     bound = {
         subject.id for subject in assertions.subjects if subject.type in GRAPH_BOUND
     }
-    return frozenset(ref for ref in (row.subject, row.value) if ref in bound)
+    return frozenset(
+        ref for row in rows for ref in (row.subject, row.value) if ref in bound
+    )
 
 
 def evidence_catalog(
@@ -399,23 +399,21 @@ def lead_topics(
     for an assertion row — never by its reference, so a stated absence that
     becomes an open question on the same attribute is still a lead a lane can
     raise, and a lead with nothing left on its topic is one it cannot. The
-    falsification instrument asks it.
+    falsification instrument asks it. An assertion with several rows is a lead
+    where one of its rows is.
     """
-    rows = (
-        {}
-        if assertions is None
-        else {assertion_id(entry): entry for entry in assertions.entries}
-    )
+    rows = {} if assertions is None else rows_by_assertion(assertions)
     found = set()
     for ref, ground in evidence.items():
         if ground.kind in ATTRIBUTE_GROUNDS:
             found.add(f"{ground.element_id}.{ground.attribute}")
-        elif ref in rows and (
-            ground.kind == "unknown-assertion"
-            or (ground.kind == "assertion" and states_missing(rows[ref]))
-        ):
-            row = rows[ref]
-            found.add(f"{row.subject}.{row.predicate}")
+            continue
+        found.update(
+            f"{row.subject}.{row.predicate}"
+            for row in rows.get(ref, ())
+            if ground.kind == "unknown-assertion"
+            or (ground.kind == "assertion" and states_missing(row))
+        )
     return frozenset(found)
 
 
@@ -669,17 +667,14 @@ def render_catalog(
     their gloss: an identity names a subject, a predicate and a digest, and
     the agent needs the words. Required whenever the catalog holds one, and
     a row with no catalog behind it fails here rather than rendering a bare
-    identity nobody could select on.
+    identity nobody could select on. An assertion with several rows shows
+    each row with its origin (:func:`ground_gloss`).
 
     ``model`` is the model the catalog came from, read for the value a field
     the rows hold open still states (:func:`_held_open_value`).
     """
     index = ModelIndex.of(model)
-    rows_by_id = (
-        {}
-        if assertions is None
-        else {assertion_id(row): row for row in assertions.entries}
-    )
+    rows_by_id = {} if assertions is None else rows_by_assertion(assertions)
     subjects = (
         {}
         if assertions is None
@@ -728,14 +723,13 @@ def ground_gloss(
     :func:`render_catalog` does: a bare identity says nothing, and answering
     with one would be the failure this exists to prevent.
 
+    An assertion with several rows reads as the gloss of each row in record
+    order, each with its origin in parentheses, joined by ``; ``.
+
     ``index`` indexes the model the catalog came from. A caller that glosses
     several grounds builds it once.
     """
-    rows = (
-        {}
-        if assertions is None
-        else {assertion_id(row): row for row in assertions.entries}
-    )
+    rows = {} if assertions is None else rows_by_assertion(assertions)
     subjects = (
         {}
         if assertions is None
@@ -826,7 +820,7 @@ def _element_gloss(element: Element) -> str:
 
 def _gloss(
     ground: Ground,
-    rows: Mapping[str, Assertion],
+    rows: Mapping[str, tuple[Assertion, ...]],
     subjects: Mapping[str, Subject],
     held: str | None,
 ) -> str:
@@ -856,13 +850,25 @@ def _gloss(
     ``held`` is the value an ``unknown-attribute`` entry's field still states
     (:func:`_held_open_value`). The entry then names that value and says the
     sources leave it open, because *never stated* would deny the model.
+
+    ``rows`` holds each row of each assertion ID. An assertion with one row
+    reads as the gloss of that row. An assertion with several rows reads as
+    the gloss of each row in record order, each with its origin in
+    parentheses, joined by ``; `` (ADR 0180, sections 1 and 2).
     """
     if ground.kind == "derived-fact":
         return "crosses a trust boundary"
     if ground.kind == "absent-attribute":
         return f"`{ground.attribute}` stated absent"
     if ground.kind in ASSERTION_GROUNDS:
-        return ASSERTION_GLOSSES[ground.kind](rows[ground.assertion], subjects)
+        gloss = ASSERTION_GLOSSES[ground.kind]
+        match rows[ground.assertion]:
+            case (row,):
+                return gloss(row, subjects)
+            case several:
+                return "; ".join(
+                    f"{gloss(row, subjects)} ({row.origin})" for row in several
+                )
     if held is not None:
         return f"`{ground.attribute}` reads `{held}`, but the sources leave it open"
     return f"`{ground.attribute}` never stated"

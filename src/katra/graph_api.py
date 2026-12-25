@@ -10,8 +10,8 @@ nothing and calls the readers of :mod:`katra.assertions` and
 gives. A second implementation must give the same answer from them alone.
 ``tests/graph_memory.py`` is that second implementation, and
 ``tests/test_graph_api.py`` holds the two against each other. The words
-**Fact**, **Observation**, **Projection**, **Relationship** and **Mention**
-have the meanings of ``GLOSSARY.md``.
+**Fact**, **Assertion**, **Observation**, **Projection**, **Relationship** and
+**Mention** have the meanings of ``GLOSSARY.md``.
 
 The specification uses these terms for an observation:
 
@@ -46,6 +46,11 @@ one scope are a **group**.
    not disagree with that answer.
 5. An observation is **disputed** where it states a value, its group
    conflicts, and no answer adjudicates its group.
+
+**An Assertion** is one value of a fact that one or more rows state, and its
+assertion ID names it. Two rows with one ID are two observations of one
+assertion (ADR 0180, section 2). :meth:`SystemGraph.observations` gives each
+observation of one assertion ID, in record order.
 
 **A projection reads by these rules.** :meth:`SystemGraph.projections` gives
 the result.
@@ -190,6 +195,7 @@ from katra.assertions import (
     identity_parts,
     project,
     projection_rejections,
+    rows_by_assertion,
     settled,
 )
 from katra.parsing import member, table_entry
@@ -513,6 +519,12 @@ class SystemGraph(Protocol):
         the result of the settle rules."""
         ...
 
+    def observations(self, assertion: str) -> tuple[Observation, ...]:
+        """Each observation whose assertion ID is ``assertion``, in record
+        order, with the result of the settle rules. An ID that no row has gives
+        nothing."""
+        ...
+
     def attribute(self, element_id: str, attribute: str) -> AttributeValue:
         """The effective value of an attribute that holds text or a control.
 
@@ -675,6 +687,10 @@ class RecordGraph:
         return frozenset(map(id, disputed(self._catalog)))
 
     @cached_property
+    def _by_assertion(self) -> dict[str, tuple[Assertion, ...]]:
+        return rows_by_assertion(self._catalog)
+
+    @cached_property
     def _answers(self) -> AnswerAt:
         return answers_of(self._catalog)
 
@@ -739,6 +755,9 @@ class RecordGraph:
         return FactGroup(
             subject, predicate, tuple(map(self._observation, found.rows)), found.status
         )
+
+    def observations(self, assertion: str) -> tuple[Observation, ...]:
+        return tuple(map(self._observation, self._by_assertion.get(assertion, ())))
 
     def attribute(self, element_id: str, attribute: str) -> AttributeValue:
         element = self._elements[element_id]

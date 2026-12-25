@@ -220,6 +220,7 @@ __all__ = [
     "qualified",
     "quarantine",
     "referent_type",
+    "rows_by_assertion",
     "settled",
     "snap_subject",
     "span_source",
@@ -1845,6 +1846,20 @@ def assertion_id(assertion: Assertion) -> str:
     """
     parts = identity_parts(assertion)
     return f"assertion:{parts.predicate}~{parts.subject}~{parts.scope}~{parts.value}"
+
+
+def rows_by_assertion(
+    catalog: AssertionCatalog,
+) -> dict[str, tuple[Assertion, ...]]:
+    """Each row of ``catalog`` under its assertion ID, in record order.
+
+    Two rows of two origins can state one assertion (ADR 0180, section 2), so
+    a reader that keys rows by assertion ID keeps each row of the ID.
+    """
+    grouped: dict[str, list[Assertion]] = {}
+    for entry in catalog.entries:
+        grouped.setdefault(assertion_id(entry), []).append(entry)
+    return {identity: tuple(rows) for identity, rows in grouped.items()}
 
 
 def place_identity(assertion: Assertion) -> str:
@@ -4022,10 +4037,12 @@ def contradictions(
     two such rows of any other two predicates (``several-predicates``) are
     neither contradicted nor disputed. A scoped
     row states a narrower fact than the attribute and is not compared. A row
-    that holds :data:`UNKNOWN` states nothing to contradict.
+    that holds :data:`UNKNOWN` states nothing to contradict. Each row of each
+    assertion ID behind the projection is compared, so an answer drives the
+    value where a row of a Source shares its ID.
     """
     carried = {element.id: element for element in model.elements()}
-    entries = {assertion_id(entry): entry for entry in catalog.entries}
+    grouped = rows_by_assertion(catalog)
     subjects = {subject.id: subject for subject in catalog.subjects}
     found = []
     for projection in project(catalog):
@@ -4035,7 +4052,7 @@ def contradictions(
         held = getattr(element, projection.attribute, "")
         stating = [
             entry
-            for entry in _value_rows([entries[ref] for ref in projection.rows])
+            for entry in _value_rows(_rows_behind(projection, grouped))
             if not entry.scope
         ]
         values = tuple(
@@ -4418,6 +4435,17 @@ def projection_rejections(
     return rejected
 
 
+def _rows_behind(
+    projection: Projection, grouped: Mapping[str, tuple[Assertion, ...]]
+) -> list[Assertion]:
+    """Each row behind ``projection``: each row of each of its assertion IDs.
+
+    ``projection.rows`` names an ID once for each row, so each ID counts once
+    here.
+    """
+    return [entry for ref in dict.fromkeys(projection.rows) for entry in grouped[ref]]
+
+
 def _active(catalog: AssertionCatalog) -> tuple[Projection, ...]:
     """Each projection whose effect (:data:`PROJECTION_EFFECT`) writes the
     attribute."""
@@ -4433,23 +4461,27 @@ def _projected_model(
     catalog: AssertionCatalog,
     applied: tuple[Projection, ...],
 ) -> SystemModel:
-    """``model`` with each applied projection written in, before the gate sees it."""
+    """``model`` with each applied projection written in, before the gate sees it.
+
+    The guard, the qualified ``unknown`` and the Assumption read each row of
+    each assertion ID behind the projection.
+    """
     updated = model.model_copy(deep=True)
     elements = {element.id: element for element in updated.elements()}
-    rows = {assertion_id(entry): entry for entry in catalog.entries}
+    grouped = rows_by_assertion(catalog)
     subjects = {subject.id: subject for subject in catalog.subjects}
     for projection in applied:
         element = elements.get(projection.element_id)
         if element is None or not hasattr(element, projection.attribute):
             continue
+        behind = _rows_behind(projection, grouped)
         if PROJECTION_EFFECT[projection.reason] == "qualify":
             setattr(
                 element,
                 projection.attribute,
-                qualified(projection, [rows[ref] for ref in projection.rows], subjects),
+                qualified(projection, behind, subjects),
             )
             continue
-        behind = [rows[ref] for ref in projection.rows if ref in rows]
         held = getattr(element, projection.attribute)
         if _unchecked_over_lead(projection, held, behind):
             # A stated absence stays: the row states the opposite, so it is an
@@ -4472,13 +4504,15 @@ def _projected_model(
             and entry.attribute == projection.attribute
             for entry in updated.assumptions
         ):
+            named = ", ".join(sorted(set(projection.rows)))
             updated.assumptions.append(
                 Assumption(
                     assumption=f"{projection.attribute} is {projection.value}",
                     element_id=projection.element_id,
                     attribute=projection.attribute,
-                    basis="inferred by the assertion pass from the sources"
-                    f" ({', '.join(sorted(projection.rows))})"[:ASSUMPTION_MAX_CHARS],
+                    basis=f"inferred by the assertion pass from the sources ({named})"[
+                        :ASSUMPTION_MAX_CHARS
+                    ],
                 )
             )
     return updated

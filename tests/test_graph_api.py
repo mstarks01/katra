@@ -24,11 +24,18 @@ from katra.assertions import (
     graph_subject_type,
     support_span,
 )
-from katra.evidence import prepared_view
+from katra.claims import Ground
+from katra.evidence import (
+    ground_gloss,
+    ground_places,
+    lead_topics,
+    prepared_view,
+    render_catalog,
+)
 from katra.execution import source_texts
 from katra.graph_api import RELATIONSHIPS, End, RecordGraph, SystemGraph
 from katra.sources import ANSWERS_LABEL
-from katra.system_model import Assumption, SystemModel
+from katra.system_model import Assumption, ModelIndex, SystemModel, control_from_text
 from katra.validation import ValidationIssue, validate
 from tests import graph_memory
 from tests.factories import valid_model
@@ -203,6 +210,28 @@ FIXTURES: dict[str, list[Assertion]] = {
 #: The fixture whose model holds an issue of the gate on purpose.
 INVALID_MODEL = "a gate issue before the projection"
 
+#: A row of a submitter's answer and a row of the assertion pass with one
+#: assertion ID, at two places. At the Data Flow the answer comes first, and at
+#: the process the answer comes last.
+SPOKEN = answer(LOGIN, "transport-encryption", "tls 1.3", quote="TLS 1.3")
+WRITTEN = row(LOGIN, "transport-encryption", "TLS 1.3")
+ZONE = "boundary:internal-network"
+INFERRED_ZONE = row(
+    WEB_APP,
+    "network-membership",
+    ZONE,
+    basis="inferred",
+    support=[],
+    premises=[assertion_id(WRITTEN)],
+    explanation="the login uses TLS inside the network",
+)
+ANSWERED_ZONE = answer(WEB_APP, "network-membership", ZONE, quote="internal network")
+
+#: The fixture with two observations of one assertion. The validity gate
+#: refuses it (``duplicate-assertion``), so the tests build it without the gate.
+SHARED_ID = "two observations of one assertion"
+FIXTURES[SHARED_ID] = [SPOKEN, WRITTEN, INFERRED_ZONE, ANSWERED_ZONE]
+
 
 def fixture(name: str) -> tuple[SystemModel, AssertionCatalog]:
     model = valid_model()
@@ -241,6 +270,10 @@ def answers(graph: SystemGraph, model: SystemModel, catalog: AssertionCatalog | 
         found[entry.subject, entry.predicate] = graph.facts(
             entry.subject, entry.predicate
         )
+        found["observations", assertion_id(entry)] = graph.observations(
+            assertion_id(entry)
+        )
+    found["observations", "assertion:none"] = graph.observations("assertion:none")
     return found
 
 
@@ -249,7 +282,7 @@ def graphs(name: str) -> tuple[RecordGraph, MemoryGraph]:
     return record_graph(model, catalog), MemoryGraph(memory_record(model, catalog))
 
 
-@pytest.mark.parametrize("name", sorted(set(FIXTURES) - {INVALID_MODEL}))
+@pytest.mark.parametrize("name", sorted(set(FIXTURES) - {INVALID_MODEL, SHARED_ID}))
 def test_each_fixture_is_a_record_that_the_gates_accept(name):
     """The two implementations read a record that production can hold."""
     model, catalog = fixture(name)
@@ -536,3 +569,84 @@ def test_each_declared_identity_agrees_with_the_value_kind_and_the_multiplicity(
             held.value == "reference" and held.multiplicity == "many"
         ), name
         assert (shape.end == "resource") == ("resource" in held.requires), name
+
+
+def test_the_gate_refuses_two_rows_with_one_assertion_id():
+    model, catalog = fixture(SHARED_ID)
+    sources = {NOTES: NOTES_TEXT, ANSWERS_LABEL: ANSWERS_TEXT}
+
+    codes = {
+        issue.code
+        for issue in catalog_issues(catalog, model=model, sources=sources, sections=())
+    }
+
+    assert "duplicate-assertion" in codes
+
+
+@pytest.mark.parametrize("graph", graphs(SHARED_ID))
+def test_each_observation_of_one_assertion_comes_in_record_order(graph):
+    assert [
+        (found.origin, found.value)
+        for found in graph.observations(assertion_id(WRITTEN))
+    ] == [("answer", "tls 1.3"), ("assertion-pass", "TLS 1.3")]
+    assert graph.observations("assertion:none") == ()
+
+
+def _reversed(catalog: AssertionCatalog) -> AssertionCatalog:
+    return catalog.model_copy(update={"entries": catalog.entries[::-1]})
+
+
+def test_a_place_and_a_topic_read_each_row_of_one_assertion():
+    """Each row of one assertion ID has the subject, the predicate and the
+    value of the ID, so the places and the topic do not depend on the order."""
+    _, catalog = fixture(SHARED_ID)
+    ground = Ground(kind="unknown-assertion", assertion=assertion_id(WRITTEN))
+    evidence = {ground.assertion: ground}
+
+    for held in (catalog, _reversed(catalog)):
+        assert ground_places(ground, held) == frozenset({LOGIN})
+        assert lead_topics(evidence, held) == frozenset(
+            {f"{LOGIN}.transport-encryption"}
+        )
+
+
+def test_a_cited_assertion_shows_each_observation_with_its_origin():
+    """ADR 0180, section 1: a citation resolves to the assertion."""
+    model, catalog = fixture(SHARED_ID)
+    ground = Ground(kind="assertion", assertion=assertion_id(WRITTEN))
+    about = f"on `{LOGIN}` — unchecked"
+
+    gloss = ground_gloss(ground, catalog, ModelIndex.of(model))
+
+    assert gloss == (
+        f"`transport-encryption` stated `tls 1.3` {about} (answer);"
+        f" `transport-encryption` stated `TLS 1.3` {about} (assertion-pass)"
+    )
+    assert gloss in render_catalog({ground.assertion: ground}, catalog, model)
+
+
+def test_a_contradiction_reads_each_row_of_one_assertion():
+    """The answer drives the value, whichever row of the ID comes last."""
+    model, catalog = fixture(SHARED_ID)
+    (login,) = (flow for flow in model.data_flows if flow.id == LOGIN)
+    login.encryption_in_transit = control_from_text("none")
+
+    for held in (catalog, _reversed(catalog)):
+        (found,) = assertions.contradictions(held, model)
+        assert found.values == ("tls 1.3",)
+
+
+def test_a_projection_reads_each_row_of_one_assertion():
+    """An inferred row adds the Assumption, though an answer of the same
+    assertion ID comes after it (rule 8 of the projection). The basis of the
+    Assumption names the ID once."""
+    model, catalog = fixture(SHARED_ID)
+
+    projected, _ = assertions.apply_projection(model, catalog)
+
+    (assumed,) = (
+        found
+        for found in projected.assumptions
+        if (found.element_id, found.attribute) == (WEB_APP, "trust_zone")
+    )
+    assert assumed.basis.count(assertion_id(ANSWERED_ZONE)) == 1
