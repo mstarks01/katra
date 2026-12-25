@@ -21,9 +21,9 @@
   [ADR 0075](0075-the-assertion-pass-runs-by-default.md), which runs the
   assertion pass by default;
   [ADR 0117](0117-each-question-kind-facet-is-a-predicate.md), whose
-  Question Kind is one form of a question; the ADR of
-  [#2920](https://github.com/mstarks01/katra/issues/2920), the typed graph
-  API, which is the one reader that this decision needs; and
+  Question Kind is one form of a question;
+  [ADR 0179](0179-the-typed-graph-is-the-canonical-interface-of-the-system-model.md),
+  whose typed graph API is the one reader that this decision needs; and
   [#2918](https://github.com/mstarks01/katra/issues/2918), the projected
   model that the gate refuses
 - **Evidence**: [test 21](https://github.com/mstarks01/katra/issues/2913#issuecomment-8047311894),
@@ -75,7 +75,7 @@ this rule adds no mechanism.
 | **Question** | The group of facts that one answer can settle, with the direction of each effect | A Question Kind and its parts (`QUESTION_KINDS`); an Early Question and a Fact Question, each keyed by an `UnknownKey`; a Link Question, keyed by the folded wording of a principal |
 
 The assertion ID stays the identity of a citation. A citation names an
-assertion, and the typed graph API (#2920) gives each observation behind it.
+assertion, and the typed graph API (ADR 0179) gives each observation behind it.
 
 The value that extraction wrote to an attribute is an observation of its own
 **field fact**. It is not an observation of a predicate. Where two predicates
@@ -226,19 +226,19 @@ attribute answer removes each unscoped row behind the attribute
   and the attribute reads the opposite.
 
 The state comparison reads no multiplicity, so case 2 has no reader on `main`.
-This ADR states the rule. The work of the typed graph API (#2920) builds its
+This ADR states the rule. The work of the typed graph API (ADR 0179) builds its
 one reader, from these parts.
 
-**When the code changes.** Only together with the typed graph API (#2920),
+**When the code changes.** Only together with the typed graph API (ADR 0179),
 which is the one reader that skips a superseded row. Before that, nothing
 changes on `main`, and the present removal stays.
 
-**Today.** An attribute answer writes the attribute (`fact_writes.answered_model`)
-and removes each unscoped row that reaches the attribute (`fact_rows`). An
-assertion answer removes each row at its place that is open, is set aside, has
-the identity of the answer, or disagrees with it (`fact_writes._settled_by`).
-A `superseded-by-answer` issue keeps the ID of each removed row, and not its
-value.
+**Today.** An attribute answer writes the attribute
+(`fact_writes.answered_model`) and removes each unscoped row that reaches
+the attribute (`fact_rows`). An assertion answer removes each row at its
+place that is open, is set aside, has the identity of the answer, or
+disagrees with it (`fact_writes._settled_by`). A `superseded-by-answer` issue
+keeps the ID of each removed row, and not its value.
 
 ### 6. The origin of a field value and the state of a question
 
@@ -374,7 +374,7 @@ ADR do not depend on its answer.
 ## Consequences
 
 - No code changes with this ADR. Each change that it asks for lands with the
-  typed graph API (#2920) or after it.
+  typed graph API (ADR 0179) or after it.
 - Six consumers move behind the API before a superseded row stays:
   `row_controls`, `fixes.missing_rows`, the source conflicts of
   `early_questions`, `fact_routes`, `fact_writes` and the Candidate rules of
