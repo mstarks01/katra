@@ -2546,6 +2546,15 @@ def _folds_each_fragment(node: ast.AST) -> bool:
     )
 
 
+def _gates_a_projected_model(node: ast.AST) -> bool:
+    """A call of ``validate`` on a model that ``_projected_model`` gives."""
+    return (
+        _calls(node, "validate")
+        and bool(node.args)
+        and _calls(node.args[0], "_projected_model")
+    )
+
+
 @dataclasses.dataclass(frozen=True)
 class _OneReader:
     """A rule that one function reads.
@@ -4987,6 +4996,12 @@ ONE_READERS: dict[str, _OneReader] = {
         ("evals/harness/flow_ids.py", "current_flow_ids"),
         {},
         "",
+    ),
+    "which projections fail the validity gate (#2918)": _OneReader(
+        _gates_a_projected_model,
+        ("src/katra/assertions.py", "projection_rejections"),
+        {},
+        "src/",
     ),
 }
 
