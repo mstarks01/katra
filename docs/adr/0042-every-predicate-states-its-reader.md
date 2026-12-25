@@ -9,6 +9,9 @@
   [ADR 0011](0011-package-text-follows-its-retrieval-key.md), which added the
   ninth package member by the same reasoning as this tenth one
 - **Evidence**: the signed corpus facts and sweep B, in the issue
+- **Amended by**: [ADR 0181](0181-a-relationship-is-the-row-that-states-it-and-a-mention-keeps-its-wording.md),
+  under which a rule can read the resolution of the resource of an
+  `authorization-grant`, and never its wording
 
 ## Context
 
