@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+from typing import get_args
+
 import pytest
 
 from katra.capabilities import (
     ALWAYS,
     CAPABILITIES,
     CapabilityFact,
+    CapabilityKey,
     Presence,
     evaluate,
     expression_issues,
@@ -129,6 +132,10 @@ def test_a_present_parent_says_nothing_about_a_child():
 def test_resolve_answers_for_every_capability():
     assert set(resolve({})) == set(CAPABILITIES)
     assert all(fact.state == "unknown" for fact in resolve({}).values())
+
+
+def test_the_key_type_holds_every_row():
+    assert set(get_args(CapabilityKey)) == set(CAPABILITIES)
 
 
 def test_every_parent_is_a_capability_and_no_lineage_loops():

@@ -24,7 +24,7 @@ from katra.jobs import Checkpoint
 from katra.links import with_link_answers
 from katra.open_facts import element_names, label_of
 from katra.prompts import compose_critic_prompt, compose_recritic_prompt
-from katra.question_kinds import QUESTION_KINDS, KindAnswer
+from katra.question_kinds import QUESTION_KINDS, KindAnswer, QuestionKindName
 from katra.questions import question_fallback
 from katra.sources import Source
 from katra.system_model import UNKNOWN
@@ -40,6 +40,9 @@ class TestTheTable:
     def test_a_kind_is_a_slug_with_one_element_slot(self, name):
         assert re.fullmatch(r"[a-z]+(-[a-z]+)*", name)
         assert QUESTION_KINDS[name].template.count("{element}") == 1
+
+    def test_the_name_type_holds_every_row(self):
+        assert set(get_args(QuestionKindName)) == set(QUESTION_KINDS)
 
     def test_the_maintainer_reviewed_every_row_and_the_table_says_so(self):
         """Provenance in a field the code reads, never in a sentence."""
