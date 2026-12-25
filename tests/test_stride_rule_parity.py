@@ -38,7 +38,13 @@ from katra.assertions import (
     AssertionCatalog,
     projected_attribute,
 )
-from katra.candidates import CandidateSet, Match, generate_candidates
+from katra.candidates import (
+    CandidateSet,
+    Match,
+    generate_candidates,
+    graph_nodes,
+    verified,
+)
 from katra.evidence import prepared_view
 from katra.execution import source_texts
 from katra.frameworks import PACKAGES, FrameworkPackage
@@ -159,9 +165,7 @@ def candidates(
     """The digest of the Candidates of ``package`` on the prepared model, as
     ``preparation`` fires the rules."""
     prepared = model if catalog is None else prepared_view(model, catalog)[0]
-    return digest(
-        generate_candidates(prepared, package.lanes, package.rules, catalog)
-    )
+    return digest(generate_candidates(prepared, package.lanes, package.rules, catalog))
 
 
 def name_of(entry: dict[str, Any]) -> str:
@@ -201,11 +205,11 @@ def test_the_graph_reads_of_the_rules_equal_the_readers_of_the_records(name):
     ]
     assert {
         zone: graph.attribute(zone, "kind").value
-        for zone in rules._nodes(graph, "boundary")
+        for zone in graph_nodes(graph, "boundary")
     } == zone_kinds(prepared)
     for element in prepared.elements():
         for attribute in CONTROLS & set(type(element).model_fields):
-            assert rules._verified(graph.attribute(element.id, attribute)) is not (
+            assert verified(graph.attribute(element.id, attribute)) is not (
                 is_unverified(getattr(element, attribute))
             )
 

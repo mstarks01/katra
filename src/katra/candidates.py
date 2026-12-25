@@ -22,23 +22,37 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
+from typing import NamedTuple, get_args
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from katra.analysis import zone_facts
 from katra.assertions import AssertionCatalog, PredicateName
-from katra.graph_api import RecordGraph, SystemGraph
-from katra.system_model import SystemModel
+from katra.graph_api import (
+    AttributeValue,
+    Crossing,
+    RecordGraph,
+    Relationship,
+    SystemGraph,
+)
+from katra.system_model import ElementPrefix, SystemModel
 
 __all__ = [
     "MAX_FACT_CHARS",
     "Candidate",
     "CandidateSet",
     "Fact",
+    "GraphFlow",
     "Match",
     "Rule",
     "clip_fact",
     "generate_candidates",
+    "graph_crossing_facts",
+    "graph_elements",
+    "graph_flows",
+    "graph_nodes",
     "leads",
+    "verified",
     "with_rule_tables",
 ]
 
@@ -55,6 +69,61 @@ Match = tuple[tuple[str, ...], dict[str, Fact]]
 def clip_fact(value: str) -> str:
     """A caller-authored attribute value, cut to what a fact may carry."""
     return value[:MAX_FACT_CHARS]
+
+
+#: The node type of each of the five element types.
+_ELEMENT_TYPES: tuple[ElementPrefix, ...] = get_args(ElementPrefix)
+
+
+class GraphFlow(NamedTuple):
+    """One Data Flow of the typed graph: its Element ID and its two ends."""
+
+    id: str
+    source: str
+    destination: str
+
+
+def graph_flows(graph: SystemGraph) -> tuple[GraphFlow, ...]:
+    """Each Data Flow of ``graph``, in model order."""
+    return tuple(
+        _flow(found) for found in graph.relationships() if found.type == "data-flow"
+    )
+
+
+def _flow(found: Relationship) -> GraphFlow:
+    source, destination = (end.node for end in found.ends)
+    if source is None or destination is None:
+        raise ValueError(f"the data flow {found.id!r} has an end with no node")
+    return GraphFlow(found.id, source, destination)
+
+
+def graph_nodes(graph: SystemGraph, node_type: str) -> tuple[str, ...]:
+    """The ID of each node of ``node_type``, in the order of the graph."""
+    return tuple(node.id for node in graph.nodes() if node.type == node_type)
+
+
+def graph_elements(graph: SystemGraph) -> tuple[str, ...]:
+    """The Element ID of each element, in model order."""
+    return tuple(node.id for node in graph.nodes() if node.type in _ELEMENT_TYPES)
+
+
+def graph_crossing_facts(crossing: Crossing) -> dict[str, str | bool]:
+    """What every rule keyed on a crossing says about it
+    (:func:`~katra.analysis.zone_facts`)."""
+    return zone_facts(
+        crossing.source_zone,
+        crossing.destination_zone,
+        source_assumed=crossing.source_assumed,
+        destination_assumed=crossing.destination_assumed,
+        decided=crossing.decided,
+    )
+
+
+def verified(control: AttributeValue) -> bool:
+    """Whether a control reads ``stated``. A control that is unverified or
+    stated absent is a lead: both mean that the model carries no verified
+    control, and the facts tell the two apart."""
+    return control.reading == "stated"
 
 
 class Candidate(BaseModel):

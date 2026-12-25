@@ -51,17 +51,29 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator, Mapping
 from itertools import islice
 from types import MappingProxyType
-from typing import NamedTuple, get_args
+from typing import NamedTuple
 
 from katra import graph_api
-from katra.analysis import sensitive_assets, zone_facts
+from katra.analysis import sensitive_assets
 from katra.assertions import ABSENT, PredicateName
-from katra.candidates import Fact, Match, Rule, clip_fact, with_rule_tables
+from katra.candidates import (
+    Fact,
+    GraphFlow,
+    Match,
+    Rule,
+    clip_fact,
+    graph_crossing_facts,
+    graph_elements,
+    graph_flows,
+    graph_nodes,
+    verified,
+    with_rule_tables,
+)
 from katra.frameworks import NoRule, PredicateReader
 from katra.frameworks.stride.record import StrideCategory
-from katra.graph_api import AttributeValue, Crossing, Relationship, SystemGraph
+from katra.graph_api import AttributeValue, Crossing, SystemGraph
 from katra.model_size import MAX_ELEMENTS
-from katra.system_model import BoundaryKind, ElementPrefix
+from katra.system_model import BoundaryKind
 
 __all__ = [
     "ENTERED_ZONE_KINDS",
@@ -102,69 +114,15 @@ MAX_PATH_LEADS = MAX_ELEMENTS
 
 _clip = clip_fact
 
-#: The node type of each of the five element types.
-_ELEMENT_TYPES: tuple[ElementPrefix, ...] = get_args(ElementPrefix)
 
-
-class _Flow(NamedTuple):
-    """One Data Flow of the typed graph: its Element ID and its two ends."""
-
-    id: str
-    source: str
-    destination: str
-
-
-def _flows(graph: SystemGraph) -> tuple[_Flow, ...]:
-    """Each Data Flow, in model order."""
-    return tuple(
-        _flow(found) for found in graph.relationships() if found.type == "data-flow"
-    )
-
-
-def _flow(found: Relationship) -> _Flow:
-    source, destination = (end.node for end in found.ends)
-    if source is None or destination is None:
-        raise ValueError(f"the data flow {found.id!r} has an end with no node")
-    return _Flow(found.id, source, destination)
-
-
-def _inbound(graph: SystemGraph, element_id: str) -> tuple[_Flow, ...]:
+def _inbound(graph: SystemGraph, element_id: str) -> tuple[GraphFlow, ...]:
     """Each Data Flow into ``element_id``, in model order."""
-    return tuple(flow for flow in _flows(graph) if flow.destination == element_id)
-
-
-def _nodes(graph: SystemGraph, node_type: str) -> tuple[str, ...]:
-    """The ID of each node of ``node_type``, in the order of the graph."""
-    return tuple(node.id for node in graph.nodes() if node.type == node_type)
-
-
-def _elements(graph: SystemGraph) -> tuple[str, ...]:
-    """The Element ID of each element, in model order."""
-    return tuple(node.id for node in graph.nodes() if node.type in _ELEMENT_TYPES)
+    return tuple(flow for flow in graph_flows(graph) if flow.destination == element_id)
 
 
 def _crossings(graph: SystemGraph) -> dict[str, Crossing]:
     """Each Boundary Crossing, by the ID of its Data Flow."""
     return {crossing.flow_id: crossing for crossing in graph.crossings()}
-
-
-def _crossing_facts(crossing: Crossing) -> dict[str, str | bool]:
-    """What every rule keyed on a crossing says about it
-    (:func:`~katra.analysis.zone_facts`)."""
-    return zone_facts(
-        crossing.source_zone,
-        crossing.destination_zone,
-        source_assumed=crossing.source_assumed,
-        destination_assumed=crossing.destination_assumed,
-        decided=crossing.decided,
-    )
-
-
-def _verified(control: AttributeValue) -> bool:
-    """Whether a control reads ``stated``. A control that is unverified or
-    stated absent is a lead: both mean that the model carries no verified
-    control, and the facts tell the two apart."""
-    return control.reading == "stated"
 
 
 def _auth_facts(authentication: AttributeValue) -> dict[str, Fact]:
@@ -182,7 +140,7 @@ def _exposed_processes(graph: SystemGraph) -> tuple[str, ...]:
     """
     return tuple(
         process
-        for process in _nodes(graph, "process")
+        for process in graph_nodes(graph, "process")
         if graph.attribute(process, "exposure").value == "internet-facing"
     )
 
@@ -192,15 +150,15 @@ def _exposed_processes(graph: SystemGraph) -> tuple[str, ...]:
 
 def _unverified_boundary_auth(graph: SystemGraph) -> Iterator[Match]:
     crossings = _crossings(graph)
-    for flow in _flows(graph):
+    for flow in graph_flows(graph):
         authentication = graph.attribute(flow.id, "authentication")
-        if flow.id not in crossings or _verified(authentication):
+        if flow.id not in crossings or verified(authentication):
             continue
         yield (
             (flow.id, flow.source, flow.destination),
             {
                 **_auth_facts(authentication),
-                **_crossing_facts(crossings[flow.id]),
+                **graph_crossing_facts(crossings[flow.id]),
             },
         )
 
@@ -208,12 +166,12 @@ def _unverified_boundary_auth(graph: SystemGraph) -> Iterator[Match]:
 def _unverified_external_caller(graph: SystemGraph) -> Iterator[Match]:
     external = {
         entity
-        for entity in _nodes(graph, "entity")
+        for entity in graph_nodes(graph, "entity")
         if graph.attribute(entity, "kind").value == "external-system"
     }
-    for flow in _flows(graph):
+    for flow in graph_flows(graph):
         authentication = graph.attribute(flow.id, "authentication")
-        if flow.source not in external or _verified(authentication):
+        if flow.source not in external or verified(authentication):
             continue
         yield (
             (flow.id, flow.source),
@@ -249,7 +207,7 @@ def _second_factor_stated_absent(graph: SystemGraph) -> Iterator[Match]:
     service infer. The lead then lands on every flow out of
     that element, because that is where a single factor is presented.
     """
-    for flow in _flows(graph):
+    for flow in graph_flows(graph):
         stated_on = graph.facts(flow.id, "mfa-requirement").holding(ABSENT)
         held = stated_on or _principal_absence(graph, flow.source)
         if not held:
@@ -278,7 +236,7 @@ def _principals_of(graph: SystemGraph, element_id: str) -> tuple[str, ...]:
     """
     return tuple(
         principal
-        for principal in _nodes(graph, "principal")
+        for principal in graph_nodes(graph, "principal")
         if element_id
         in {entry.value for entry in graph.facts(principal, "represented-by").settled}
     )
@@ -295,7 +253,7 @@ def _principal_absence(
     )
 
 
-def _presented_on(graph: SystemGraph, flow: _Flow) -> frozenset[str]:
+def _presented_on(graph: SystemGraph, flow: GraphFlow) -> frozenset[str]:
     """The credentials the sources say this flow presents.
 
     Read from ``credential-presented`` on the flow itself, and on each
@@ -314,13 +272,13 @@ def _presented_on(graph: SystemGraph, flow: _Flow) -> frozenset[str]:
 
 def _credential_rows(
     graph: SystemGraph, weak: tuple[tuple[str, str], ...]
-) -> Iterator[tuple[_Flow, tuple[graph_api.Observation, ...]]]:
+) -> Iterator[tuple[GraphFlow, tuple[graph_api.Observation, ...]]]:
     """Each flow that presents a credential, with the rows that hold ``weak``.
 
     ``weak`` pairs a credential predicate with the value that makes it a lead.
     A flow that presents no such credential is not yielded.
     """
-    for flow in _flows(graph):
+    for flow in graph_flows(graph):
         rows = tuple(
             row
             for credential in sorted(_presented_on(graph, flow))
@@ -351,7 +309,7 @@ def _stated_on_flow(predicate: str) -> Callable[[SystemGraph], Iterator[Match]]:
     """
 
     def find(graph: SystemGraph) -> Iterator[Match]:
-        for flow in _flows(graph):
+        for flow in graph_flows(graph):
             rows = graph.facts(flow.id, predicate).holding(ABSENT)
             if rows:
                 yield (flow.id, flow.source, flow.destination), _stated(rows)
@@ -378,9 +336,9 @@ def _standing_credential(graph: SystemGraph) -> Iterator[Match]:
 
 def _unprotected_transit_crossing(graph: SystemGraph) -> Iterator[Match]:
     crossings = _crossings(graph)
-    for flow in _flows(graph):
+    for flow in graph_flows(graph):
         encryption = graph.attribute(flow.id, "encryption_in_transit")
-        if flow.id not in crossings or _verified(encryption):
+        if flow.id not in crossings or verified(encryption):
             continue
         yield (
             (flow.id, flow.source, flow.destination),
@@ -388,7 +346,7 @@ def _unprotected_transit_crossing(graph: SystemGraph) -> Iterator[Match]:
                 "encryption_in_transit": _clip(encryption.value),
                 "encryption_state": encryption.reading,
                 "protocol": _clip(graph.attribute(flow.id, "protocol").value),
-                **_crossing_facts(crossings[flow.id]),
+                **graph_crossing_facts(crossings[flow.id]),
             },
         )
 
@@ -422,10 +380,10 @@ def _unverified_write_to_store(graph: SystemGraph) -> Iterator[Match]:
     structured fact, in the order #671 finding 11 asks for: facts first, then
     the rules that read them.
     """
-    stores = set(_nodes(graph, "store"))
-    for flow in _flows(graph):
+    stores = set(graph_nodes(graph, "store"))
+    for flow in graph_flows(graph):
         authentication = graph.attribute(flow.id, "authentication")
-        if flow.destination not in stores or _verified(authentication):
+        if flow.destination not in stores or verified(authentication):
             continue
         operations = graph.attribute(flow.id, "operations").value
         if operations == "read":
@@ -447,9 +405,9 @@ def _unverified_write_to_store(graph: SystemGraph) -> Iterator[Match]:
 
 def _unattributable_action(graph: SystemGraph) -> Iterator[Match]:
     """Unverified callers writing into an element that holds a graded asset."""
-    for flow in _flows(graph):
+    for flow in graph_flows(graph):
         authentication = graph.attribute(flow.id, "authentication")
-        if _verified(authentication):
+        if verified(authentication):
             continue
         assets = sensitive_assets(graph.assets(flow.destination))
         if not assets:
@@ -474,7 +432,7 @@ def _record_names_intermediary(graph: SystemGraph) -> Iterator[Match]:
     component and every flow into it, because the principal the record loses
     is at the far end of one of those flows.
     """
-    for element in _elements(graph):
+    for element in graph_elements(graph):
         rows = tuple(
             row
             for value in ("intermediary", ABSENT)
@@ -500,9 +458,9 @@ def _unprotected_sensitive_transit(graph: SystemGraph) -> Iterator[Match]:
     it moves, and a submitter who tags the store and not the flow has still said
     it.
     """
-    for flow in _flows(graph):
+    for flow in graph_flows(graph):
         encryption = graph.attribute(flow.id, "encryption_in_transit")
-        if _verified(encryption):
+        if verified(encryption):
             continue
         carriers = (flow.id, flow.source, flow.destination)
         assets = sorted(
@@ -527,9 +485,9 @@ def _unprotected_sensitive_transit(graph: SystemGraph) -> Iterator[Match]:
 
 
 def _store_at_rest_unverified(graph: SystemGraph) -> Iterator[Match]:
-    for store in _nodes(graph, "store"):
+    for store in graph_nodes(graph, "store"):
         encryption = graph.attribute(store, "encryption_at_rest")
-        if _verified(encryption):
+        if verified(encryption):
             continue
         yield (
             (store,),
@@ -568,7 +526,7 @@ def _store_readers(graph: SystemGraph) -> Iterator[Match]:
     :func:`_unverified_write_to_store` skips a read. Each caller appears once,
     at the strongest status its flows support (#2105).
     """
-    for store in _nodes(graph, "store"):
+    for store in graph_nodes(graph, "store"):
         assets = sensitive_assets(graph.assets(store))
         if not assets:
             continue
@@ -623,7 +581,7 @@ def _shared_dependency(graph: SystemGraph) -> Iterator[Match]:
     holds (#877); what stops here is a guess being handed to the agent as a
     lead.
     """
-    for element in _elements(graph):
+    for element in graph_elements(graph):
         flows = _inbound(graph, element)
         callers = {flow.source for flow in flows}
         if len(callers) < SHARED_DEPENDENCY_MIN:
@@ -650,7 +608,8 @@ def _privilege_zone_crossing(graph: SystemGraph) -> Iterator[Match]:
     nothing that a second candidate would have told it.
     """
     kinds = {
-        zone: graph.attribute(zone, "kind").value for zone in _nodes(graph, "boundary")
+        zone: graph.attribute(zone, "kind").value
+        for zone in graph_nodes(graph, "boundary")
     }
     for crossing in graph.crossings():
         # This rule fires on what the zones *are*, so it reads the kind of the
@@ -677,7 +636,7 @@ def _privilege_zone_crossing(graph: SystemGraph) -> Iterator[Match]:
                 "source_zone_kind": source_kind,
                 "destination_zone_kind": destination_kind,
                 **_auth_facts(graph.attribute(crossing.flow_id, "authentication")),
-                **_crossing_facts(crossing),
+                **graph_crossing_facts(crossing),
             },
         )
 
@@ -691,7 +650,7 @@ def _inbound_from_exposed_process(graph: SystemGraph) -> Iterator[Match]:
     """
     exposed = set(_exposed_processes(graph))
     crossings = _crossings(graph)
-    for flow in _flows(graph):
+    for flow in graph_flows(graph):
         if flow.source not in exposed or flow.id not in crossings:
             continue
         yield (
@@ -699,7 +658,7 @@ def _inbound_from_exposed_process(graph: SystemGraph) -> Iterator[Match]:
             {
                 "source_exposure": "internet-facing",
                 **_auth_facts(graph.attribute(flow.id, "authentication")),
-                **_crossing_facts(crossings[flow.id]),
+                **graph_crossing_facts(crossings[flow.id]),
             },
         )
 

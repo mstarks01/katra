@@ -87,6 +87,7 @@ from tests.factories import (
     stand_in_engine,
     valid_model,
 )
+from tests.test_graph_api import record_graph
 
 ASVS = PACKAGES["asvs"]
 STRIDE = PACKAGES["stride"]
@@ -1395,9 +1396,9 @@ class TestNothingIsRuledOutByVocabulary:
 
         (upload,) = [t for t in PRESENCE_TESTS if t.predicate == "file-upload"]
         model = stored_model(CORPUS_DIR / "01-payments-checkout" / "model.json")
-        assert not list(rules._hits(model, upload))
+        assert not list(rules._hits(record_graph(model, None), upload))
         model.processes[0].description += " Suppliers upload compliance documents."
-        assert list(rules._hits(model, upload))
+        assert list(rules._hits(record_graph(model, None), upload))
 
 
 class TestTheTermScreenKeepsEveryHit:
@@ -1431,6 +1432,7 @@ class TestTheTermScreenKeepsEveryHit:
                     ]
                 }
             )
+            graph = record_graph(model, None)
             for test in rules.PRESENCE_TESTS:
                 every_term = []
                 for element in model.elements():
@@ -1448,7 +1450,7 @@ class TestTheTermScreenKeepsEveryHit:
 
                 screened = [
                     (ids[0], fact["attribute"], fact["term"])
-                    for ids, fact in rules._hits(model, test)
+                    for ids, fact in rules._hits(graph, test)
                 ]
                 assert screened == every_term, test.rule_id
 
