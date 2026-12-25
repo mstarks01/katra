@@ -353,10 +353,11 @@ class TestSubjectIdentity:
     def test_every_subject_type_declares_its_prefixes(self):
         assert set(SUBJECT_PREFIXES) == set(get_args(SubjectType))
 
-    def test_every_prefix_is_the_prefix_of_an_element_id(self):
+    def test_every_prefix_fits_the_plain_element_id_pattern(self):
         """A subject ID is a prefix, a colon and a slug.
 
-        A prefix is legal when it and one slug form a plain Element ID.
+        A prefix is legal when it and one slug match the pattern of a plain
+        Element ID.
         """
         for subject_type, prefixes in SUBJECT_PREFIXES.items():
             for prefix in prefixes:
