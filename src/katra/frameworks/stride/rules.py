@@ -64,15 +64,19 @@ from katra.candidates import (
     Rule,
     clip_fact,
     graph_crossing_facts,
-    graph_elements,
     graph_flows,
-    graph_nodes,
     verified,
     with_rule_tables,
 )
 from katra.frameworks import ReadClass
 from katra.frameworks.stride.record import StrideCategory
-from katra.graph_api import AttributeValue, Crossing, SystemGraph
+from katra.graph_api import (
+    AttributeValue,
+    Crossing,
+    SystemGraph,
+    graph_elements,
+    graph_nodes,
+)
 from katra.model_size import MAX_ELEMENTS
 from katra.system_model import BoundaryKind
 

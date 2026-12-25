@@ -105,12 +105,12 @@ from katra.links import (
     refuse_answers_source,
     refuse_service_fields,
 )
-from katra.mermaid import reading_mermaid
 from katra.objects import CorruptObject
 from katra.owner_slots import OwnerSlots
 from katra.pipeline import entry_of
 from katra.prompt_bounds import InputRefused
 from katra.questions import question_fallback
+from katra.readings import reading_mermaid
 from katra.report import Report
 from katra.report_conditions import corrected_findings
 from katra.selection import NotCarried, Requested, resolve_names, resolve_selection
@@ -971,7 +971,7 @@ class JobAnswers:
         ``reading_ids`` names (ADRs 0162, 0164).
 
         The server writes each Source from the row: the label the store
-        gives, the Mermaid text that :func:`~katra.mermaid.reading_mermaid`
+        gives, the Mermaid text that :func:`~katra.readings.reading_mermaid`
         writes from the typed DFD, and the typed DFD as the Source's field.
         A name that ``taken`` or an earlier reading holds gets a number
         (:func:`~katra.sources.numbered_label`), in the order of

@@ -22,7 +22,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
-from typing import NamedTuple, get_args
+from typing import NamedTuple
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -31,12 +31,11 @@ from katra.assertions import AssertionCatalog, PredicateName
 from katra.graph_api import (
     AttributeValue,
     Crossing,
-    Node,
     RecordGraph,
     Relationship,
     SystemGraph,
 )
-from katra.system_model import ElementPrefix, SystemModel
+from katra.system_model import SystemModel
 
 __all__ = [
     "MAX_FACT_CHARS",
@@ -49,10 +48,7 @@ __all__ = [
     "clip_fact",
     "generate_candidates",
     "graph_crossing_facts",
-    "graph_element_nodes",
-    "graph_elements",
     "graph_flows",
-    "graph_nodes",
     "leads",
     "verified",
     "with_rule_tables",
@@ -71,10 +67,6 @@ Match = tuple[tuple[str, ...], dict[str, Fact]]
 def clip_fact(value: str) -> str:
     """A caller-authored attribute value, cut to what a fact may carry."""
     return value[:MAX_FACT_CHARS]
-
-
-#: The node type of each of the five element types.
-_ELEMENT_TYPES: tuple[ElementPrefix, ...] = get_args(ElementPrefix)
 
 
 class GraphFlow(NamedTuple):
@@ -97,21 +89,6 @@ def _flow(found: Relationship) -> GraphFlow:
     if source is None or destination is None:
         raise ValueError(f"the data flow {found.id!r} has an end with no node")
     return GraphFlow(found.id, source, destination)
-
-
-def graph_nodes(graph: SystemGraph, node_type: str) -> tuple[str, ...]:
-    """The ID of each node of ``node_type``, in the order of the graph."""
-    return tuple(node.id for node in graph.nodes() if node.type == node_type)
-
-
-def graph_element_nodes(graph: SystemGraph) -> tuple[Node, ...]:
-    """The node of each element, in model order."""
-    return tuple(node for node in graph.nodes() if node.type in _ELEMENT_TYPES)
-
-
-def graph_elements(graph: SystemGraph) -> tuple[str, ...]:
-    """The Element ID of each element, in model order."""
-    return tuple(node.id for node in graph_element_nodes(graph))
 
 
 def graph_crossing_facts(crossing: Crossing) -> dict[str, str | bool]:

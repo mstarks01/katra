@@ -121,7 +121,6 @@ from katra.jobs import (
 )
 from katra.links import LinkAnswer
 from katra.markdown_loader import MarkdownLoader
-from katra.mermaid import reading_mermaid
 from katra.model_tiers import (
     ModelTierConfig,
     charges_env_var_for,
@@ -139,7 +138,13 @@ from katra.provider import (
     ProviderCallFailed,
     ProviderExecutor,
 )
-from katra.readings import ImageFacts, ReadingRow, ReadingState, TypedDfd
+from katra.readings import (
+    ImageFacts,
+    ReadingRow,
+    ReadingState,
+    TypedDfd,
+    reading_mermaid,
+)
 from katra.report import (
     FrameworkSelection,
     InputRef,

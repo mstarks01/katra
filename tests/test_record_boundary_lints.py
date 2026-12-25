@@ -125,7 +125,6 @@ MIGRATING = frozenset(
         "katra.job_deadline",
         "katra.jobs",
         "katra.links",
-        "katra.mermaid",
         "katra.open_facts",
         "katra.pipeline",
         "katra.preparation",
@@ -218,9 +217,9 @@ def test_each_migrating_module_still_reads_the_records() -> None:
 
 
 def test_the_list_of_modules_that_migrate_does_not_grow() -> None:
-    """The list holds 46 modules. ADR 0179 rules that the list only becomes
+    """The list holds 45 modules. ADR 0179 rules that the list only becomes
     shorter, so a change that moves a module lowers this number."""
-    assert len(MIGRATING) == 46
+    assert len(MIGRATING) == 45
 
 
 def test_the_boundary_and_the_list_name_modules_apart() -> None:

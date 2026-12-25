@@ -18,7 +18,7 @@ from katra.brand import DEFAULT_BRAND
 from katra.claims import UnknownRef
 from katra.fact_answers import FactAnswer
 from katra.frameworks import framework_display_name
-from katra.mermaid import reading_mermaid
+from katra.readings import reading_mermaid
 from katra.report import InputRef
 from katra.sources import Source
 from katra.system_model import ElementControl

@@ -48,7 +48,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
-from typing import Any, get_args
+from typing import Any
 
 from katra.claims import FrameworkName
 from katra.config_files import read_secret
@@ -58,7 +58,7 @@ from katra.errors import ConfigError
 from katra.file_writes import replace_file
 from katra.frameworks import selectable_without_options
 from katra.graph import EXTRACT_NODE
-from katra.graph_api import RecordGraph
+from katra.graph_api import RecordGraph, graph_element_nodes
 from katra.graph_state import CRITIC_ROLE, RECRITIC_ROLE, FrameworkNodes
 from katra.identity import execution_fingerprint
 from katra.jobs import PipelineCompleted, PipelineRejected
@@ -70,7 +70,6 @@ from katra.report import (
 )
 from katra.sampling import TierSampling
 from katra.sources import Source
-from katra.system_model import ElementPrefix
 from katra.vendors import ProviderAuthError, vendor_for
 
 # The fixture, and it is part of the contract rather than a sample: every
@@ -370,7 +369,7 @@ def _check_extraction(report: Report, deployment: Deployment) -> Check:
     if not any(run.node == EXTRACT_NODE for run in report.nodes):
         return Check(EXTRACTION, CheckResult.FAILED, "extract did not run")
     graph = RecordGraph.of_projected(report.system_model, report.assertion_catalog)
-    elements = [node for node in graph.nodes() if node.type in get_args(ElementPrefix)]
+    elements = graph_element_nodes(graph)
     if not elements:
         return Check(
             EXTRACTION, CheckResult.FAILED, "extract returned a model with no elements"

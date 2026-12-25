@@ -31,6 +31,10 @@ The draft marks each end that these rules pointed or left open, and each
 element that they added, so the review page can list them. :func:`confirmed`
 drops the marks.
 
+:func:`reading_mermaid` writes a confirmed reading as the Mermaid text of its
+Source, with the parts of :mod:`katra.mermaid_labels`. :func:`shaped_node`
+draws an element in the shape of its type, for the model diagram too.
+
 The module imports no module that imports :mod:`katra.sources`, because a
 :class:`~katra.sources.Source` carries a :class:`SourceReading`.
 """
@@ -50,6 +54,12 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validat
 
 from katra.characters import as_plain_name, plain_name, without_emoji
 from katra.images import Size
+from katra.mermaid_labels import (
+    SHAPE_CONVENTION,
+    flowchart_head,
+    mermaid_label,
+    with_detail,
+)
 from katra.model_size import (
     ATTRIBUTE_VALUE_MAX_CHARS,
     DATA_DESCRIPTION_MAX_CHARS,
@@ -95,7 +105,10 @@ __all__ = [
     "json_row",
     "json_table",
     "new_reading_id",
+    "reading_mermaid",
+    "reading_nodes",
     "require_confirmable",
+    "shaped_node",
 ]
 
 #: The type of an element that the image shows.
@@ -872,3 +885,75 @@ class ReadingRow(_Shape):
             confirmed_by=self.confirmed_by,
             confirmed_at=self.confirmed_at,
         )
+
+
+#: What a reading's shape line adds: the shape of an element of no stated type.
+_UNKNOWN_SHAPE = " id{{name}} has no stated type."
+
+#: The shape of each element type, around a quoted label.
+_SHAPES: dict[ElementType, str] = {
+    "external_entity": "[{}]",
+    "process": "({})",
+    "data_store": "[({})]",
+    "unknown": "{{{{{}}}}}",
+}
+
+#: The link of each direction of a reading's flow.
+_LINKS: dict[Direction, str] = {"one_way": "-->", "two_ways": "<-->", "none": "---"}
+
+
+def shaped_node(node_id: str, element_type: ElementType, text: str) -> str:
+    """One node of a diagram: ``text`` as a label in the shape of
+    ``element_type``."""
+    return node_id + _SHAPES[element_type].format(mermaid_label(text))
+
+
+def reading_nodes(dfd: TypedDfd) -> dict[str, str]:
+    """Each element of a reading, by its name, as its node in
+    :func:`reading_mermaid`'s text: the line that a row about the element
+    quotes."""
+    return {
+        element.name: shaped_node(
+            f"n{at}", element.type, with_detail(element.name, element.technology)
+        )
+        for at, element in enumerate(dfd.elements)
+    }
+
+
+def reading_mermaid(dfd: TypedDfd) -> str:
+    """A confirmed reading's typed DFD as Mermaid ``flowchart`` text: the
+    one text of a Source from a reading.
+
+    The text has the shapes, labels, subgraphs and position IDs of
+    :func:`~katra.mermaid.model_mermaid` (ADR 0162). A reading also states
+    facts that a System Model does not: an element of no stated type is a
+    hexagon, which the shape line names, a node's label adds its technology,
+    and an edge's arrowheads state its direction. The text has no link style,
+    because code derives no crossing from a reading.
+
+    Raises :class:`ValueError` for a reading that :func:`require_confirmable`
+    refuses.
+    """
+    require_confirmable(dfd)
+    ids = {element.name: f"n{at}" for at, element in enumerate(dfd.elements)}
+    nodes = reading_nodes(dfd)
+    lines = flowchart_head(
+        SHAPE_CONVENTION + _UNKNOWN_SHAPE,
+        [
+            (
+                at,
+                zone.name,
+                [nodes[e.name] for e in dfd.elements if e.trust_boundary == zone.name],
+            )
+            for at, zone in enumerate(dfd.trust_boundaries)
+        ],
+        [nodes[e.name] for e in dfd.elements if e.trust_boundary is None],
+    )
+    for flow in dfd.data_flows:
+        text = with_detail(flow.data, flow.protocol).strip()
+        label = f"|{mermaid_label(text)}|" if text else ""
+        lines.append(
+            f"    {ids[flow.source.name]} {_LINKS[flow.direction]}{label}"
+            f" {ids[flow.destination.name]}"
+        )
+    return "\n".join(lines) + "\n"

@@ -56,9 +56,8 @@ from katra.jobs import (
     WorkStore,
 )
 from katra.links import LinkAnswer
-from katra.mermaid import reading_mermaid
 from katra.owner_files import OwnerFile
-from katra.readings import DIRECT_READING_LIFETIME
+from katra.readings import DIRECT_READING_LIFETIME, reading_mermaid
 from katra.report import FrameworkSelection
 from katra.selection import SelectionError
 from katra.sources import ANSWERS_LABEL, Source, SourceLimits

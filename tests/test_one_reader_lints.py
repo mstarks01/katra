@@ -3254,6 +3254,18 @@ def test_only_the_definition_in_its_own_module_is_left_out(constant: str, module
     assert _defined(copy, constant, module) == ()
 
 
+def _filters_node_types(node: ast.AST, sets: frozenset[str]) -> bool:
+    """Whether ``node`` tests the ``type`` of a node for membership of one of
+    ``sets``, by the source text of the set."""
+    return (
+        isinstance(node, ast.Compare)
+        and len(node.ops) == 1
+        and isinstance(node.ops[0], ast.In)
+        and _loads_attribute(node.left, "type")
+        and ast.unparse(node.comparators[0]) in sets
+    )
+
+
 #: Each rule a docstring calls "the one reader" of, by the rule's name.
 ONE_READERS: dict[str, _OneReader] = {
     "the refusal of an acceptance of $0": _OneReader(
@@ -3844,7 +3856,7 @@ ONE_READERS: dict[str, _OneReader] = {
         lambda node: _loads_attribute(node, "trust_boundary"),
         ("src/katra/validation.py", "drawn_elements"),
         {
-            ("src/katra/mermaid.py", "reading_mermaid"): (
+            ("src/katra/readings.py", "reading_mermaid"): (
                 "draws each element in the subgraph of its own zone name, and"
                 " reads no model"
             ),
@@ -5026,6 +5038,20 @@ ONE_READERS: dict[str, _OneReader] = {
     "which projections fail the validity gate (#2918)": _OneReader(
         _gates_a_projected_model,
         ("src/katra/assertions.py", "projection_rejections"),
+        {},
+        "src/",
+    ),
+    "which node of the typed graph is an element (#2938)": _OneReader(
+        lambda node: _filters_node_types(
+            node, frozenset({"_ELEMENT_TYPES", "get_args(ElementPrefix)"})
+        ),
+        ("src/katra/graph_api.py", "graph_element_nodes"),
+        {},
+        "src/",
+    ),
+    "which node of the typed graph is an endpoint (#2938)": _OneReader(
+        lambda node: _filters_node_types(node, frozenset({"ENDPOINT_PREFIXES"})),
+        ("src/katra/graph_api.py", "graph_endpoint_nodes"),
         {},
         "src/",
     ),

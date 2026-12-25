@@ -73,15 +73,13 @@ from katra.candidates import (
     Rule,
     clip_fact,
     graph_crossing_facts,
-    graph_element_nodes,
     graph_flows,
-    graph_nodes,
     verified,
     with_rule_tables,
 )
 from katra.claims import UnknownRef
 from katra.frameworks import PreconditionResult, ReadClass
-from katra.graph_api import SystemGraph
+from katra.graph_api import SystemGraph, graph_element_nodes, graph_nodes
 from katra.protocol_defaults import NEGATED
 from katra.system_model import SystemModel
 
