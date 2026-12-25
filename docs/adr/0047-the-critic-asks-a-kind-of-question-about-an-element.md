@@ -5,6 +5,9 @@
 - **Effort**: [#1225](https://github.com/mstarks01/katra/issues/1225)
 - **Relates to**: [ADR 0046](0046-every-open-fact-is-asked-and-code-writes-the-answer.md),
   whose critic section this makes consistent
+- **Amended by**: [ADR 0182](0182-a-package-enters-by-a-code-edit-and-a-job-shows-a-model-only-what-it-selects.md),
+  under which a critic gets each Question Kind that has a part that its own
+  package reads. The rule takes effect when a third package exists
 - **Evidence**: `QA-2026-09-26-03-E7` and `-E8` in `evals/experiments/`
 
 ## Context

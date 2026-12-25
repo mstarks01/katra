@@ -7,7 +7,10 @@
   [ADR 0085](0085-a-closed-field-of-the-model-proves-a-capability-present.md),
   where code also states one from a closed field
 - **Amended by**: [ADR 0087](0087-the-capability-reader-runs-by-default.md),
-  which turns the reader on by default after the gate passed
+  which turns the reader on by default after the gate passed; and by
+  [ADR 0182](0182-a-package-enters-by-a-code-edit-and-a-job-shows-a-model-only-what-it-selects.md), under which the
+  reader's table and enum hold the Capability keys of the job's selection and
+  not each key of the table. The rule takes effect when a third package exists
 - **Relates to**: [ADR 0084](0084-one-choice-answers-no-to-every-capability-question-left.md),
   after which a capability question costs a choice mostly where its answer
   is "yes"

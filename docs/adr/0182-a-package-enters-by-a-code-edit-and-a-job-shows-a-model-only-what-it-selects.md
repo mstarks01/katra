@@ -1,0 +1,492 @@
+# 182. A package enters by a code edit, and a job shows a model only what it selects
+
+- **Status**: accepted
+- **Date**: 2026-12-25
+- **Effort**: [#2923](https://github.com/mstarks01/katra/issues/2923), a part of
+  [#2913](https://github.com/mstarks01/katra/issues/2913). It records rules 7, 8
+  and 11 of the
+  [second statement of record](https://github.com/mstarks01/katra/issues/2913#issuecomment-8053677107),
+  the [ruling on decision 4](https://github.com/mstarks01/katra/issues/2913#issuecomment-8049488427),
+  the [ruling on decision 6](https://github.com/mstarks01/katra/issues/2913#issuecomment-8049274326),
+  the [ruled text of rule 8](https://github.com/mstarks01/katra/issues/2913#issuecomment-8050975446),
+  the [ruling on the Evidence Catalog](https://github.com/mstarks01/katra/issues/2913#issuecomment-8053839094)
+  and the maintainer's rulings of 2026-12-25 on refinements 4 to 7 of the
+  [answer to the final review](https://github.com/mstarks01/katra/issues/2913#issuecomment-8054321508).
+- **Amends**: [ADR 0010](0010-package-cannot-extend-the-evidence-catalog.md),
+  whose second test gives each entry to each lane of each framework: a lane
+  gets an **Assertion** only where a selected package reads its predicate,
+  from the day a third package exists;
+  [ADR 0042](0042-every-predicate-states-its-reader.md), whose table of
+  predicate readers becomes a declared class for each predicate, from which
+  the service derives the readers of a predicate and the vocabulary of a job;
+  [ADR 0086](0086-a-separate-reader-states-the-capabilities-a-source-states.md),
+  whose reader table and enum come from the vocabulary of the job and not from
+  the whole capability table;
+  [ADR 0051](0051-a-requirement-applies-by-a-rule-over-capabilities.md),
+  where a present child makes its parent present for each package: a child
+  does so only where a package that the job selects reads it;
+  [ADR 0047](0047-the-critic-asks-a-kind-of-question-about-an-element.md),
+  whose critic gets each Question Kind of the table: a critic gets each
+  Question Kind that has a part that its own package reads;
+  [ADR 0079](0079-a-new-analysis-can-carry-an-earlier-job-s-answers.md), whose
+  new job takes each carried answer that its questions ask: a carried answer
+  outside the selection of the new job is set aside and kept. Each change
+  takes effect when a third package exists.
+- **Relates to**: [ADR 0179](0179-the-typed-graph-is-the-canonical-interface-of-the-system-model.md),
+  whose typed graph API is the interface that a consumer reads;
+  [ADR 0180](0180-a-fact-an-assertion-an-observation-a-projection-and-a-question-stay-apart.md),
+  whose **Fact** has the three parts that rule 6 names;
+  [ADR 0181](0181-a-relationship-is-the-row-that-states-it-and-a-mention-keeps-its-wording.md),
+  whose `relationship` subject type a later code edit adds to the closed
+  `SubjectType`;
+  [ADR 0063](0063-a-conjunction-names-one-party-through-its-parent.md), on
+  a parent Capability;
+  [ADR 0117](0117-each-question-kind-facet-is-a-predicate.md), on the parts of
+  a Question Kind;
+  [ADR 0074](0074-each-framework-has-its-own-question-limit.md), whose
+  questions already follow the selection;
+  [ADR 0095](0095-a-stored-part-that-does-not-parse-makes-a-job-unreadable.md),
+  on the closed sets of a stored record, which stay wide.
+- **Evidence**: the comments on #2913:
+  [test 20](https://github.com/mstarks01/katra/issues/2913#issuecomment-8046792715),
+  [test 26](https://github.com/mstarks01/katra/issues/2913#issuecomment-8049409066),
+  [test 27](https://github.com/mstarks01/katra/issues/2913#issuecomment-8050473807),
+  [experiment 30](https://github.com/mstarks01/katra/issues/2913#issuecomment-8053657869),
+  [experiment 31](https://github.com/mstarks01/katra/issues/2913#issuecomment-8053346558),
+  the [final architecture review](https://github.com/mstarks01/katra/issues/2913#issuecomment-8054174979)
+  and the [answer to it](https://github.com/mstarks01/katra/issues/2913#issuecomment-8054321508).
+  No person signed a measurement, and no model ran.
+
+## Context
+
+`PACKAGES` in `katra.frameworks` holds two **Framework Packages**. A developer
+adds a package in one reviewed change. The change edits closed sets and tables
+in core files: `FrameworkName`, `PACKAGES`, `SCHEMAS`, `CONTENT_LICENSE`,
+`PredicateName` with `REGISTRY`, `SubjectType`, `CapabilityKey` with
+`CAPABILITIES`, `QuestionKindName` with `QUESTION_KINDS`, and the rows that
+the service needs before a job can select the package.
+
+Many inputs of a model come from the whole of each table, and not from the
+packages that a job selects. Experiment 31 added a third package with
+placeholder text and did not select it. On `main`, that package changed 63
+surfaces of each job. Among them are the prompt and the schema of the
+assertion pass, and the table and the schema of the capability reader. The
+prompts and the schemas of the critic and of the re-ask changed too, and so
+did the instruction digest and each execution fingerprint. With rows of its added predicates in the catalog, each of 6 STRIDE lane
+prompts and 17 ASVS lane prompts also changed.
+
+Today no present output depends on this. STRIDE and ASVS together read 55 of
+55 predicates and 166 of 166 Capability keys, so a table for one selection is
+equal to the whole table.
+
+**No rule of this ADR changes the code now.** Each rule says what `main` does
+today. Each rule takes effect with the code for a third package, except where
+a rule says otherwise.
+
+## Decision
+
+### 1. A Framework Package stays a manual, reviewed code edit
+
+A developer adds a package and edits the closed sets in one reviewed change.
+The reason: experiment 30 compared the manual edit with central declarations
+and with generated code, and each alternative lost a check that `main` has.
+
+The sets that feed an identity stay closed. Each set has its reason:
+
+| Set | Why it stays closed |
+| --- | --- |
+| `FrameworkName` (`katra.claims`) | Each **Claim** and each **Report** holds the name, and 308 annotation sites let `mypy` check it. |
+| `PredicateName` with `REGISTRY` (`katra.assertions`) | A predicate is a part of `assertion_id` and of the output schema of the assertion pass (`CatalogProposal`). |
+| `SubjectType` (`katra.assertions`) | A subject type is a part of each assertion ID, and two pydantic fields enforce it when a record loads. |
+
+Experiment 30 found three sites of the manual edit where a mistake made
+nothing fail. Three lints of #2919 now hold them:
+
+- `tests/test_capabilities.py::test_the_key_type_holds_every_row` and
+  `tests/test_question_kinds.py::TestTheTable::test_the_name_type_holds_every_row`
+  hold `CapabilityKey` and `QuestionKindName` to their tables;
+- `tests/test_assertions.py::TestTheRegistryAnswersItsVocabularies::test_a_change_of_the_content_steps_the_version`
+  holds a digest of `REGISTRY` to `REGISTRY_VERSION`;
+- `tests/test_assertions.py::TestSubjectIdentity::test_every_prefix_fits_the_plain_element_id_pattern`
+  holds each subject prefix to the pattern of an **Element ID**.
+
+### 2. Data needs no core edit
+
+Data is a file with a lint, and it adds no package and no edit to a closed
+set. Data is one of three things:
+
+- a versioned data file of concepts and their relationships;
+- a table that maps one set of names to another;
+- a table from which code computes a projection or a recommendation for a
+  **Claim**.
+
+Today no loader for a
+versioned data file of concepts exists, and `check_unit` in `katra.frameworks`
+reads `PACKAGES` only.
+
+### 3. A package declares a class for each unprojected predicate, and the service derives the readers
+
+**A package declares a class for each predicate: `required`, `evidence` or
+`unused`, in a field that code reads**, by the maintainer's ruling of
+2026-12-25. The class covers only the 48 predicates of
+`unprojected_predicates()`, which project into no attribute. A predicate that
+projects into an attribute of an **Element** reaches each package through the
+**System Model**, so it has no class.
+
+| Class | Meaning | A read |
+| --- | --- | --- |
+| `required` | Code of the package uses the predicate: in a rule, in an applicability rule, or where it ranks questions. | Yes |
+| `evidence` | Only a model reads the predicate, through a lane of the package. | Yes |
+| `unused` | The package has no use for the predicate. | No |
+
+**A predicate that `INFORMED_BY` names for a rule is `required`**, by the
+maintainer's ruling of 2026-12-25, because the code that ranks questions
+reads it.
+Both `required` and `evidence` count as a read. So the line between the two
+changes no filter and no fingerprint.
+
+A package also declares the **Capabilities** that it reads. A shared
+definition does not name its readers. The service derives the readers of each
+predicate and of each Capability key from the declarations.
+
+**Each present package starts with no `unused` predicate.** A predicate is
+`required` where code of the package uses it, and `evidence` in each other
+case. Over the 48 predicates of `unprojected_predicates()`:
+
+| Package | `required` | `evidence` | `unused` |
+| --- | ---: | ---: | ---: |
+| STRIDE | 43: 10 that a rule ID in `PREDICATE_READERS` reads, 32 that `INFORMED_BY` names, and `represented-by`, which rule code reads | 5: `administrative-authority`, `authorization-grant`, `credential-custody`, `credential-lifetime` and `tenant-ownership` | 0 |
+| ASVS | 27, each named in `INFORMED_BY`. Its applicability rules read Capabilities and no predicate. | 21 | 0 |
+
+The ASVS prior names no **Question Kind**, so its `INFORMED_BY` rows move no
+early question today (`MOVES_THE_EARLY_ORDER` in
+`tests/test_rule_informed_by.py`). The ruling counts them as `required`.
+The vocabulary of each present job is the whole installed vocabulary, and no
+output and no fingerprint moves from this rule.
+
+**A predicate becomes `unused` only by a change that a person reviews, for
+one package at a time.** The reason: the code shows what a rule reads, and it
+does not show what a lane needs. A classification from the code alone marks
+the 21 ASVS `evidence` predicates `unused`, because no code of that package
+reads them. The second factor requirement (`mfa-requirement`) and credential
+rotation (`credential-rotation`) are among the 21, and a lane that rules an
+authentication requirement can need each of them. That count is evidence, not
+a declaration.
+
+**The declared class is the one place that says whether a package reads a
+predicate.** `INFORMED_BY` stays as the table that says which rule a predicate
+informs, because a class for each predicate cannot carry a link from a rule to
+a predicate. Today three places declare a read:
+
+- `PREDICATE_READERS` gives a rule ID or a `NoRule` reason (ADR 0042), and a
+  `NoRule` reason counts as a read.
+- The `INFORMED_BY` table of a package gives each rule's `informed_by`: the
+  predicates whose fact bears on the rule's finding. The early list ranks a
+  Question Kind from it.
+- STRIDE rule code reads `represented-by` directly.
+
+**A test holds the class and `INFORMED_BY` together**, because two tables then
+state one fact in part (`docs/agents/one-rule-one-reader.md`). For each
+package, each unprojected predicate that its `INFORMED_BY` names has a class
+that is not `unused`, and that class is `required`. `INFORMED_BY` also names
+projected predicates, such as `internet-exposure`, and the test does not apply
+to them. The code of the field brings the test,
+and this ADR does not.
+
+Today:
+
+- `FrameworkPackage.predicate_readers` names, for each predicate of
+  `unprojected_predicates()`, the **Candidate** rule that reads it or a
+  `NoRule` reason. ASVS gives one reason for each of the 48 predicates.
+- `Claim.capability_keys()` of a package's record gives the Capability keys
+  that its applicability rules read. ASVS reads 163 keys, and their parents
+  make 166. STRIDE reads none.
+- A predicate that projects into an attribute of an **Element** reaches each
+  package through the **System Model**.
+- No code derives the readers of a predicate or of a Capability key.
+
+### 4. A package that a job does not select changes nothing that the job shows to a model
+
+For fixed inputs, a fixed selection and fixed shared definitions, a package
+that is installed and not selected leaves each of these unchanged:
+
+- the prompts;
+- the schemas that a model is given;
+- the inputs of each rule;
+- the evidence that a lane can cite;
+- the questions;
+- the fingerprint of the run.
+
+**The service keeps two vocabularies and the effective facts apart**, by the
+maintainer's ruling of 2026-12-25. A vocabulary holds only values of closed
+sets:
+
+| Part | What it holds | Who reads it |
+| --- | --- | --- |
+| Installed vocabulary | Each value of each closed set that the build carries | Storage: the schemas of the **System Model**, the assertion catalog and the **Report** |
+| Active vocabulary | What the selected packages declare: each predicate that they read and each predicate that projects into an attribute, the subject types of those predicates, the Capability keys that they read with each parent, the Question Kinds of rule 8, and each other dependency that they declare | Each schema that a model is given, and the checks of the gate |
+| Effective facts | The facts that one job establishes | The lanes, the rules and the questions of that job |
+
+**Each schema that a model is given comes from the active vocabulary.** This
+covers the assertion pass, the capability reader, the critic and the re-ask.
+The one part that does not come from the whole active vocabulary is the
+Question Kinds of a critic and its re-ask, which rule 8 sets.
+**The gate checks model output against the active vocabulary.** The gate
+refuses a row that names a value outside it, also where a vendor drops an enum
+from the schema. The gate checks a critic's `UnknownRef.question` against the
+Question Kinds that the critic got, by the maintainer's ruling of 2026-12-25.
+Those are the kinds of its own package. Today `critic.review_issues` checks
+the field with `parse_question_kind` against each of the 15 kinds of
+`QUESTION_KINDS`. The stored schemas stay wide, because a stored record is not an
+input of a model.
+
+**A job that resumes with another selection checks its rows against its own
+selection.** A row outside that selection is set aside and kept, never
+deleted. **The same rule applies to the answers that a new job carries from an
+earlier job** (ADR 0079), by the maintainer's ruling of 2026-12-25. An answer
+outside the selection of the new job is set aside and kept. It reaches no
+prompt, no rule and no question of that job.
+
+Today:
+
+- A resumed job and an amended job take the selection of the job that they
+  continue (`parent.whole_frameworks()` in `job_answers.py`). So no resume and
+  no amendment on `main` changes the selection.
+- A new job can carry the answers of an earlier job (`carried_from` in
+  `job_answers.py`), and the new job can have another selection.
+  `carried_from` does not compare the packages of the two jobs.
+
+**A job that selects two packages keeps the evidence that the two share.**
+
+Today only the questions follow this rule: they come from the selected
+packages alone (tests 26 and 27). Rule 10 lists each other gap.
+
+### 5. The shared limits stay for the deployment
+
+**The widest fan-out, the deadline waves and the retry capacity stay for the
+deployment**, by the maintainer's ruling of 2026-12-25. The reason: they
+protect the machine and the rate limits of a vendor, and they change no input
+of a model and no finding. Rule 4 does not cover them, because they are not an
+input of a model. An installed package can change a shared limit for a job
+that does not select it.
+
+Today:
+
+- `frameworks.widest_fan_out` sums the lanes of each package in `PACKAGES`:
+  23, from 6 STRIDE lanes and 17 ASVS lanes.
+- `batch_calls.job_places` gives each job that many places for its lane calls
+  and its batch calls, and `job_deadline.waves` divides the calls of a stage
+  by that number.
+- `binding._RETRY_CAPACITY` is `budgets.widest_llm_calls`, 309: one retry for
+  each call of a job that selects each package. One retry budget serves each
+  binding of the process.
+- `config/resilience.toml` sizes its bounds against `widest_fan_out`.
+
+So a third package changes the places and the deadline of a job that does not
+select it. This rule accepts that.
+
+### 6. A Capability key belongs to no package
+
+A **Capability** is a fact about the application. By the ruling on decision
+6, its key has the shape of each other fact. ADR 0180 names the three parts of
+a **Fact**: a **Subject**, an original **Predicate** or an attribute of an
+**Element**, and a **Scope**. Today `CapabilityKey` is a closed `Literal` of
+166 plain keys, and no subject type of `SubjectType` names the whole
+application. A registry entry holds what
+the key cannot: its parent, where it is a part of another Capability, and its
+reviewed wording. A package that needs a Capability that does not exist adds a
+key in its code edit.
+
+**A child makes a shared parent present only where the child has evidence and
+a package that the job selects reads the child**, by the maintainer's ruling of 2026-12-25. The
+record names the child. A package that is installed and not selected
+establishes nothing, so a statement of a key outside the active vocabulary
+makes no parent present.
+
+The maintainer accepts the consequence. The result of a package that reads
+the parent can differ between a job that selects it alone and a joint job.
+That difference is information about the application. In experiment 31, a
+present child of a third package made its core parent present, and ASVS level
+3 went from 47 applicable requirements to 49.
+
+Today:
+
+- `CAPABILITIES` in `katra.capabilities` names no framework, so two packages
+  can read one key.
+- `capabilities.resolve` fills each unknown key from its links: an absent
+  ancestor makes it absent, and a present descendant makes it present. The
+  implied fact carries the quotes of the child, and `CapabilityFact.derived_from`
+  names the child. Each present statement has a quote or a basis that the gate
+  checked (ADR 0085, ADR 0086). `resolve` reads each key of `CAPABILITIES`,
+  whatever the selection.
+- Two present tests conflict with this rule. The part "Two tests that
+  conflict" names them.
+
+### 7. The Evidence Catalog is filtered to the packages that the job selects
+
+A lane can cite an **Assertion** of the assertion catalog where one or more
+packages that the job selects read its predicate. An Assertion whose predicate
+no selected package reads is not in the **Evidence Catalog** of that job. This amends test 2 of ADR 0010, which
+gives each entry to each lane of each framework. The other parts of the
+catalog do not change: each unknown or absent attribute and each decided
+**Boundary Crossing** stay in it for each lane.
+
+**This ADR records the change to ADR 0010 now. The rule takes effect when a
+third package exists. `main` has no filter today.** With rule 3, each present
+package reads each predicate, so the filter removes nothing for STRIDE and
+ASVS.
+
+The filter applies in each place that builds the catalog for a lane or checks
+a citation against it, so that the set an agent chose from and the set its
+choice resolves against stay one set. On `main` these are the calls of
+`evidence.evidence_catalog` in `preparation.derive_preparation`,
+`evidence.prepared_view`, `evidence.ground_issues` and `fan_in.fan_in`.
+
+The case against, on record: ADR 0010 says that a fact is about the submitted
+Sources and not about a method. In a job with one package, the filter hides a
+fact that no rule of that package reads, also where a lane could use it. The
+class `evidence` of rule 3 keeps such a fact, and only a reviewed `unused`
+removes it.
+
+### 8. A critic gets the Question Kinds of its own package
+
+**A critic gets each Question Kind that has a part that its own package
+reads**, by the maintainer's ruling of 2026-12-25. This applies to its prompt
+and its schema, and to the re-ask. With rule 3, each present package reads a
+part of each of the 15 kinds, so each present critic keeps each present kind,
+and nothing changes today.
+
+The cost: in a joint job, a critic that needs a fact of a kind that only
+another package reads falls back to a free-text subject. The share of
+free-text subjects measures that cost. In a framework with **Question Lines**,
+the critic asks its Question Line before it writes a free-text subject
+(ADR 0047).
+
+Today `prompts.compose_critic_prompt` and `compose_recritic_prompt` append
+`render_question_kinds()`, which lists each of the 15 kinds of
+`QUESTION_KINDS`. `UnknownRef.question` lists each kind, and
+`UnknownRef.facets` lists each of the 30 IDs of `ALL_FACET_IDS`.
+
+### 9. The instruction digest covers each schema that a model is given
+
+The instruction digest (`graph.instruction_digest`) is one of the seven parts
+of an **Execution Identity**, under the key `instructions` in
+`identity.execution_identity`. The execution fingerprint
+(`identity.execution_fingerprint`) hashes that identity.
+
+**The instruction digest also covers each output schema that a model is
+given**, by the maintainer's ruling of 2026-12-25. The reason: an Execution
+Identity holds each thing that decided what a node could answer, and a schema
+is one of them. The code for this lands together with the vocabulary of a
+job, so that each execution fingerprint moves once.
+
+Each **Blessed** fingerprint then no longer matches, and each job reads
+`uncertified` until a sanctioned sweep blesses the new ones. That sweep is a
+paid run, and it needs an explicit amount from the maintainer at that time.
+
+**No Baseline identity moves.** The digest is not a part of the identity of a
+**Baseline**. `BaselineIdentity` in `evals/harness/baseline.py` holds seven
+parts: the repository commit, the corpus digest, the models, the sampling,
+the frameworks, the upstream provider of each aggregator tier, and the
+upstream pins.
+
+Today the digest covers the composed instruction of each LLM node of the
+built graph, the batch size and the batch instructions of a node that runs in
+batches, and each row of the capability table. It covers no output schema, so
+on `main` an enum that grows moves no fingerprint. These things compare a
+fingerprint:
+
+- the blessed manifest of a deployment, which `certification.certify` reads
+  for the **Certification** of each job and of each sweep that the eval CLI
+  checks, and which `evals/harness/certify.py` writes after a sanctioned
+  sweep;
+- the check of the **Provider Smoke** run (`smoke._fingerprint_mismatches`);
+- each eval artifact, whose node runs carry the fingerprint and the inputs
+  that compute it again.
+
+### 10. What `main` does today against rule 4
+
+Experiment 31 found each gap below. Each needs its code when a third package
+exists.
+
+| Surface | Today on `main` | After this ADR |
+| --- | --- | --- |
+| The table of the assertion pass | `prompts.render_predicates` renders each predicate of `assertions.EXTRACTED`, 27 rows | The extracted predicates of the active vocabulary |
+| The enums of the assertion pass | `AssertionProposal.predicate` lists each predicate of `EXTRACTED`; `AssertionProposal.subject_type` is `SubjectType`, 6 types | The active vocabulary |
+| The table of the capability reader | `extraction_gate.judge_extraction` renders `render_capabilities(CAPABILITIES.keys() - stated_keys(model))` | The active Capability keys that no statement answers |
+| The enum of the capability reader | `capability_reader.CapabilityRow.capability` lists each key of `CAPABILITIES`, 166 keys | The active Capability keys |
+| The prompts and the schemas of the critic and of the re-ask | Each of the 15 kinds (rule 8) | The kinds of the critic's package |
+| The instruction digest | `graph.instruction_digest` expands the capability table with `render_capabilities(CAPABILITIES.keys())`, each of 166 keys, and hashes no schema | The active Capability keys, and each output schema (rule 9) |
+| The checks of the gate | `assertions.parse_predicate` checks a row against the whole `REGISTRY` (`unknown-predicate`); `capabilities.parse_capability_key` checks a key against the whole `CAPABILITIES` in `validation.py`, in the re-ask check of `capability_reader.py` and in `capability_reader.with_stated_capabilities`, which drops such a row; `critic.review_issues` checks `UnknownRef.question` against each kind of `QUESTION_KINDS` | The active vocabulary, and for a critic the kinds of its own package |
+| The resolution of a parent Capability | `capabilities.resolve` reads each key of `CAPABILITIES` | The active Capability keys (rule 6) |
+| The readers of a predicate | `frameworks.validate_package` refuses a `predicate_readers` table that omits a predicate of `unprojected_predicates()`, so a predicate that a code edit adds forces an edit to each other package | A class for each predicate (rule 3) |
+| The rows that the service needs before a job can select a package | `early_questions.QUESTION_PRIOR` from `question_prior.json`, and `VERSION_FOR` and `IDENTIFIER_OF` in `evals/harness/fingerprint.py`, each keyed by `FrameworkName` | A package states each such row in its code edit |
+| The Evidence Catalog | No package filter (ADR 0010) | Rule 7 |
+| The shared limits | `widest_fan_out` and `widest_llm_calls` read each package | No change (rule 5) |
+
+## Two tests that conflict
+
+Do not change them with this ADR. Change each when the code of its rule is
+built.
+
+- `tests/test_asvs_applicability.py::test_every_capability_has_a_reader_in_the_table`
+  conflicts with rule 6. It requires that the keys that ASVS applicability names, with their parents,
+  equal `CAPABILITIES`. A key that only another package reads fails it. After
+  this ADR it must hold that each key that a package declares is in
+  `CAPABILITIES`, and that each key of `CAPABILITIES` has one or more readers
+  in `PACKAGES`, with the parent rule.
+- `tests/test_rule_informed_by.py::test_every_part_informs_a_stride_rule`
+  conflicts with rule 8. It requires that each part of each Question Kind is in the `informed_by` of a
+  STRIDE rule. A kind that only another package reads fails it. After this ADR
+  it must hold that each part of each Question Kind is in the `informed_by` of
+  a rule of one or more packages in `PACKAGES`.
+
+## Considered options
+
+- **A `NoRule` reason counts as a read, as today.** Rejected: the reason says
+  why no rule fires, and not whether a lane needs the fact, so the filter and
+  the vocabulary isolate nothing.
+- **Only a rule ID counts as a read.** Rejected: STRIDE then reads 10 of the
+  48 unprojected predicates and ASVS reads none, so a lane loses rows that
+  only a lane uses.
+- **A predicate that only ranks questions is `evidence`.** Rejected: code
+  uses it, so `evidence` then has two meanings.
+- **Classify each present predicate from the code alone.** Rejected: the code
+  shows what a rule reads, and not what a lane needs.
+- **The gate checks against the installed vocabulary, and the filter removes
+  the extra rows.** Rejected: a row of an unselected package then enters the
+  record of the job.
+- **Schemas stay out of the fingerprint.** Rejected: a schema edit then gives
+  a node another answer under the same fingerprint.
+- **A new eighth part of the Execution Identity for schemas.** Rejected: it
+  moves each fingerprint as the digest does, and also gives each stored
+  identity of the old version another shape.
+- **A parent made present by another package's child is a leak.** Rejected:
+  a Capability is a fact about the application, and two packages in one job
+  could then read it in two states.
+- **The shared limits follow the selection.** Rejected: each present job of
+  one package then changes its places and its deadline now, and one retry
+  budget for the process cannot follow one job.
+- **A critic gets the Question Kinds of the job.** Rejected: the instruction
+  of a critic then depends on the other packages of the job.
+- **The Evidence Catalog is filtered to the package of the lane.** Rejected:
+  a joint job then loses the evidence that its packages share.
+
+## Consequences
+
+- No code changes with this ADR. Each rule takes effect with the code for a
+  third package, and the present output of each job stays as it is.
+- When the vocabulary code lands, each execution fingerprint moves once
+  (rule 9). Each Blessed fingerprint then needs a sanctioned sweep, which
+  needs an amount from the maintainer. No Baseline identity moves.
+- ADR 0010 keeps its three tests for a new part of the catalog. From the day
+  a third package exists, its second test no longer gives each Assertion to
+  each lane.
+- Through a parent Capability, a third package can make the result of
+  another package in a joint job differ from its result alone (rule 6).
+- A third package can change the time limits of a job that does not select it
+  (rule 5).
+- A new package states, in its one code edit, each row that the service needs
+  before a job can select it.
+- A package that reads a key that does not exist adds the key to
+  `CAPABILITIES` in its code edit, and the key belongs to no package.

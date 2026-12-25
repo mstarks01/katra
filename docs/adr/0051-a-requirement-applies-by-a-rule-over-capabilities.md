@@ -12,8 +12,11 @@
   under which a closed field of the model also states a capability present;
   by [ADR 0086](0086-a-separate-reader-states-the-capabilities-a-source-states.md),
   under which a separate reader also states the capabilities a source states;
-  and by [ADR 0075](0075-the-assertion-pass-runs-by-default.md), under which
-  the assertion pass runs by default
+  by [ADR 0075](0075-the-assertion-pass-runs-by-default.md), under which
+  the assertion pass runs by default; and by [ADR 0182](0182-a-package-enters-by-a-code-edit-and-a-job-shows-a-model-only-what-it-selects.md),
+  under which a present child makes its parent present only where a package
+  that the job selects reads the child. The rule takes effect when a third
+  package exists
 - **Relates to**: [ADR 0027](0027-vocabulary-raises-a-lead-and-rules-nothing-out.md), whose
   rule that silence is not absence this keeps, and
   [ADR 0048](0048-a-paused-job-ranks-its-open-facts-before-any-finding.md),
