@@ -95,4 +95,4 @@ if __name__ == "__main__":
 
     if sys.argv[1:] != ["--write"]:
         raise SystemExit("usage: python -m tests.test_asvs_rule_parity --write")
-    write_digests(PARITY, ASVS)
+    write_digests(PARITY, lambda held: candidates(*held, ASVS))

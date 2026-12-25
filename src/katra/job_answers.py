@@ -471,11 +471,7 @@ class Answerable:
                 # element, so the graph of the extracted model with no
                 # catalog serves.
                 "element_hues": element_hues(
-                    RecordGraph(
-                        self.checkpoint.system_model,
-                        None,
-                        prepared=self.checkpoint.system_model,
-                    )
+                    RecordGraph.of_projected(self.checkpoint.system_model, None)
                 ),
             }
             | self._controls(state)

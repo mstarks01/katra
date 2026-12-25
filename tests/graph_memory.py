@@ -195,9 +195,20 @@ class MemoryGraph:
     def of_projected(
         cls, model: SystemModel, catalog: AssertionCatalog | None
     ) -> MemoryGraph:
-        """The graph of a model that ``catalog`` is projected into already: the
-        projected model is the extracted model of the record."""
-        return cls(memory_record(model, catalog))
+        """The graph of a model that ``catalog`` is projected into already.
+
+        Each attribute keeps the value of ``model``, and the graph writes no
+        projection into it. The projections keep the status that the gate
+        gives over ``model``.
+        """
+        graph = cls(memory_record(model, catalog))
+        graph._fields = {
+            (element.id, name): text
+            for element in graph.record.elements
+            for name, text in element.fields.items()
+        }
+        graph._assumptions = graph.record.assumptions
+        return graph
 
     # The settle rules.
 

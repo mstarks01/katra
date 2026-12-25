@@ -39,7 +39,7 @@ from katra.characters import visible
 from katra.element_hues import FILL, LINE, element_hues, hsl_hex
 from katra.parsing import table_entry
 from katra.readings import Direction, ElementType, TypedDfd, require_confirmable
-from katra.system_model import UNKNOWN, ElementPrefix
+from katra.system_model import ENDPOINT_PREFIXES, UNKNOWN, ElementPrefix
 
 if TYPE_CHECKING:
     from katra.graph_api import Node, Relationship, SystemGraph
@@ -129,7 +129,7 @@ def _flowchart(
 
 def _drawn(graph: SystemGraph) -> list[Node]:
     """The node of each element that the diagram draws, in model order."""
-    return [node for node in graph.nodes() if node.type in _NODE_SHAPES]
+    return [node for node in graph.nodes() if node.type in ENDPOINT_PREFIXES]
 
 
 def _ends(flow: Relationship) -> tuple[str, str]:

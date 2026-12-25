@@ -40,7 +40,7 @@ DIAGRAMS = EVALS_ROOT / "diagrams"
 def diagrams(corpus_dir: Path = CORPUS_DIR) -> dict[str, str]:
     """The Mermaid text of each case a diagnosis may read, by case ID."""
     return {
-        case.meta.id: model_mermaid(RecordGraph(case.model, None, prepared=case.model))
+        case.meta.id: model_mermaid(RecordGraph.of_projected(case.model, None))
         for case in development_cases(load_corpus(corpus_dir))
     }
 

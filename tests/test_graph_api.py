@@ -348,11 +348,10 @@ class TestTheGraphOfAProjectedModel:
         ) == answers(MemoryGraph.of_projected(projected, catalog), projected, catalog)
 
     @pytest.mark.parametrize("name", sorted(corpus_inputs()))
-    def test_the_extracted_value_is_the_value(self, name):
+    @pytest.mark.parametrize("graph_of", [RecordGraph, MemoryGraph])
+    def test_the_extracted_value_is_the_value(self, name, graph_of):
         projected, catalog = _projected(name)
-        found = answers(
-            RecordGraph.of_projected(projected, catalog), projected, catalog
-        )
+        found = answers(graph_of.of_projected(projected, catalog), projected, catalog)
 
         values = [held for held in found.values() if isinstance(held, AttributeValue)]
         assert values

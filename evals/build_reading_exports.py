@@ -98,7 +98,7 @@ def _arguments(case: GoldenCase) -> list[object]:
     model = case.model
     return [
         model.model_dump(mode="json"),
-        dict(element_hues(RecordGraph(model, None, prepared=model))),
+        dict(element_hues(RecordGraph.of_projected(model, None))),
         [
             {"flow_id": flow_id, "decided": crossing.decided}
             for flow_id, crossing in crossings_by_flow(model).items()

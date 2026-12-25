@@ -37,8 +37,8 @@ from tests.test_stride_rule_parity import (
     name_of,
     read_inputs,
     record,
+    write_digests,
 )
-from tests.test_stride_rule_parity import parity as stride_inputs
 
 PARITY = Path(__file__).parent / "fixtures" / "diagram-parity.json"
 
@@ -108,6 +108,4 @@ if __name__ == "__main__":
 
     if sys.argv[1:] != ["--write"]:
         raise SystemExit("usage: python -m tests.test_diagram_parity --write")
-    held = [entry | {"digest": digest(*record(entry))} for entry in stride_inputs()]
-    rows = ",\n".join(json.dumps(entry, separators=(",", ":")) for entry in held)
-    PARITY.write_text('{"inputs": [\n' + rows + "\n]}\n")
+    write_digests(PARITY, lambda held: digest(*held))

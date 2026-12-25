@@ -15,7 +15,7 @@ import colorsys
 from math import gcd
 from typing import TYPE_CHECKING
 
-from katra.system_model import ElementPrefix
+from katra.system_model import ENDPOINT_PREFIXES
 
 if TYPE_CHECKING:
     from katra.graph_api import SystemGraph
@@ -32,9 +32,6 @@ FIRST_HUE = 210
 #: numbers, and a test checks that the two agree.
 FILL = (25, 96)
 LINE = (25, 55)
-#: The node types of the elements that take a hue: each element that a trust
-#: zone holds.
-_ZONED: tuple[ElementPrefix, ...] = ("entity", "process", "store")
 
 
 def element_hues(graph: SystemGraph) -> dict[str, int]:
@@ -45,7 +42,7 @@ def element_hues(graph: SystemGraph) -> dict[str, int]:
     its two endpoints. The step is prime to the number of elements, so each
     element takes a slot of its own.
     """
-    elements = [node.id for node in graph.nodes() if node.type in _ZONED]
+    elements = [node.id for node in graph.nodes() if node.type in ENDPOINT_PREFIXES]
     count = len(elements)
     step = max(1, round(count * GOLDEN_FRACTION))
     while gcd(step, count) != 1:
