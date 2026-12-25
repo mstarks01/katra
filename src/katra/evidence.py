@@ -121,6 +121,7 @@ from katra.assertions import (
     projected_attribute,
     rows_by_assertion,
     states_missing,
+    unsuperseded,
 )
 from katra.claims import (
     ASSERTION_GROUNDS,
@@ -280,7 +281,9 @@ def evidence_catalog(
     ``unknown-attribute`` entry. ``None`` is a job that
     ran no such pass, and its catalog holds only the first two enumerations;
     an empty catalog is a pass that settled nothing, which offers the same rows
-    and says so on the report.
+    and says so on the report. A row that an answer superseded is never an
+    entry (:func:`~katra.assertions.unsuperseded`), so no lane can cite it,
+    and :func:`ground_issues` refuses a ground that cites it.
 
     Only the *type-specific* attributes are eligible
     (:func:`~katra.system_model.attribute_names`). ``notes`` holding
@@ -298,6 +301,7 @@ def evidence_catalog(
     dangling flow endpoint would offer agents evidence about a system nobody
     described.
     """
+    assertions = None if assertions is None else unsuperseded(assertions)
     # A field the rows hold open is no stated absence: the rows behind it state
     # the opposite, or its qualification is hidden. A field that hides its
     # qualification is offered as the applied projection would show it.
@@ -484,6 +488,8 @@ def ground_issues(
     catalog". The element and the attribute are checked before the state so a
     ground naming a field the element's type does not carry is told so, and
     one naming a real field is told what the model says about it instead.
+    A ground that cites a row that an answer superseded is not in the
+    catalog, so it is refused.
     """
     catalog = evidence_catalog(model, assertions)
     by_id = {element.id: element for element in model.elements()}

@@ -4265,6 +4265,21 @@ ONE_READERS: dict[str, _OneReader] = {
         {},
         "",
     ),
+    "which catalog rows an answer superseded": _OneReader(
+        lambda node: _loads_attribute(node, "superseded"),
+        ("src/katra/assertions.py", "unsuperseded"),
+        {
+            ("src/katra/assertions.py", "_supersession_issues"): (
+                "it refuses a mark that no answer can have set, and skips no row"
+            ),
+            ("src/katra/graph_api.py", "_observation"): (
+                "it copies the mark into the observation that the typed graph"
+                " gives, and skips no row"
+            ),
+        },
+        # The eval harness reads a field of an experiment with this name.
+        "src/",
+    ),
     "whether a catalog row is an answer": _OneReader(
         _compares_an_origin,
         ("src/katra/assertions.py", "writes_an_answer"),

@@ -927,6 +927,14 @@ REFUSALS: dict[str, tuple[str, AssertionCatalog, dict]] = {
         catalog([stated(support=span_for("Shoppers sign in") * (MAX_SPANS + 1))]),
         {"sources": SOURCES},
     ),
+    "superseded-without-answer": (
+        (
+            "only an answer at the place of a row of a Source supersedes it, so"
+            " a mark that no answer can have set hides a fact of the Source"
+        ),
+        catalog([stated(superseded=True)]),
+        {"sources": SOURCES},
+    ),
 }
 
 
