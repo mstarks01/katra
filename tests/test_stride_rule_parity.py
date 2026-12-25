@@ -41,7 +41,7 @@ from katra.assertions import (
 from katra.candidates import CandidateSet, Match, generate_candidates
 from katra.evidence import prepared_view
 from katra.execution import source_texts
-from katra.frameworks import PACKAGES
+from katra.frameworks import PACKAGES, FrameworkPackage
 from katra.frameworks.stride import rules
 from katra.graph_api import RecordGraph, SystemGraph
 from katra.parsing import table_entry
@@ -119,10 +119,15 @@ def corpus_records() -> dict[str, Record]:
     return found
 
 
+def read_inputs(path: Path) -> list[dict[str, Any]]:
+    """The parity inputs of the fixture at ``path``, each with its digest."""
+    held: list[dict[str, Any]] = json.loads(path.read_text())["inputs"]
+    return held
+
+
 @cache
 def parity() -> list[dict[str, Any]]:
-    held: list[dict[str, Any]] = json.loads(PARITY.read_text())["inputs"]
-    return held
+    return read_inputs(PARITY)
 
 
 def record(entry: dict[str, Any]) -> Record:
@@ -148,30 +153,38 @@ def digest(found: dict[str, CandidateSet]) -> str:
     return hashlib.sha256(text.encode()).hexdigest()
 
 
-def candidates(model: SystemModel, catalog: AssertionCatalog | None) -> str:
-    """The digest of the Candidates on the prepared model, as ``preparation``
-    fires the rules."""
+def candidates(
+    model: SystemModel, catalog: AssertionCatalog | None, package: FrameworkPackage
+) -> str:
+    """The digest of the Candidates of ``package`` on the prepared model, as
+    ``preparation`` fires the rules."""
     prepared = model if catalog is None else prepared_view(model, catalog)[0]
-    return digest(generate_candidates(prepared, STRIDE.lanes, STRIDE.rules, catalog))
+    return digest(
+        generate_candidates(prepared, package.lanes, package.rules, catalog)
+    )
 
 
-def _name(entry: dict[str, Any]) -> str:
+def name_of(entry: dict[str, Any]) -> str:
     return f"{entry['kind']}|{entry['case']}|{entry['n']}"
 
 
-@pytest.mark.parametrize("entry", parity(), ids=_name)
+@pytest.mark.parametrize("entry", parity(), ids=name_of)
 def test_the_candidates_of_each_parity_input_hold_their_digest(entry):
-    assert candidates(*record(entry)) == entry["digest"], (
+    assert candidates(*record(entry), STRIDE) == entry["digest"], (
         "the Candidates of this input changed; read them, then run"
         " python -m tests.test_stride_rule_parity --write"
     )
 
 
-def write_digests() -> None:
-    """Write the digest of the Candidates of today's rules on each input."""
-    held = [entry | {"digest": candidates(*record(entry))} for entry in parity()]
+def write_digests(path: Path, package: FrameworkPackage) -> None:
+    """Write the digest of the Candidates of today's rules of ``package`` on
+    each input of the fixture at ``path``."""
+    held = [
+        entry | {"digest": candidates(*record(entry), package)}
+        for entry in read_inputs(path)
+    ]
     rows = ",\n".join(json.dumps(entry, separators=(",", ":")) for entry in held)
-    PARITY.write_text('{"inputs": [\n' + rows + "\n]}\n")
+    path.write_text('{"inputs": [\n' + rows + "\n]}\n")
 
 
 @pytest.mark.parametrize("name", sorted(corpus_records()))
@@ -204,11 +217,11 @@ def test_the_parity_inputs_hold_each_kind():
     assert {"write:discard_row_answer", "write:discard_part_row"} <= kinds
 
 
-def _fired(graph: SystemGraph) -> list[list[Match]]:
-    """What each STRIDE rule finds on ``graph``, in rule order."""
+def fired(graph: SystemGraph, package: FrameworkPackage) -> list[list[Match]]:
+    """What each rule of ``package`` finds on ``graph``, in rule order."""
     return [
         list(rule.find_on_graph(graph))
-        for rule in STRIDE.rules
+        for rule in package.rules
         if rule.find_on_graph is not None
     ]
 
@@ -221,8 +234,8 @@ def test_each_stride_rule_reads_the_typed_graph():
 def test_the_rules_find_the_same_on_the_second_implementation(name):
     model, catalog = fixture(name)
 
-    assert _fired(record_graph(model, catalog)) == _fired(
-        MemoryGraph(memory_record(model, catalog))
+    assert fired(record_graph(model, catalog), STRIDE) == fired(
+        MemoryGraph(memory_record(model, catalog)), STRIDE
     )
 
 
@@ -230,8 +243,8 @@ def test_the_rules_find_the_same_on_the_second_implementation(name):
 def test_the_rules_find_the_same_on_the_second_implementation_of_each_case(name):
     model, catalog = corpus_records()[name]
 
-    assert _fired(record_graph(model, catalog)) == _fired(
-        MemoryGraph(memory_record(model, catalog))
+    assert fired(record_graph(model, catalog), STRIDE) == fired(
+        MemoryGraph(memory_record(model, catalog)), STRIDE
     )
 
 
@@ -240,4 +253,4 @@ if __name__ == "__main__":
 
     if sys.argv[1:] != ["--write"]:
         raise SystemExit("usage: python -m tests.test_stride_rule_parity --write")
-    write_digests()
+    write_digests(PARITY, STRIDE)
