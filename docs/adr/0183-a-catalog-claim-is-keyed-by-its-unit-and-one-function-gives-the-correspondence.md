@@ -161,6 +161,8 @@ scorers and the ledger call it.
   runs, and in a catalog package it names the unit that the key holds. A
   verdict status (`VerdictStatus`) and a `direction` (ADR 0028) are output
   values only.
+- **A status never chooses a pair inside the function.** A caller can limit
+  its input to the Claims that its figure counts, and it states that limit.
 - **The function gives the same result under each permutation of each input.**
 
 Today `distinct_mechanisms` compares the controls of two mechanisms, and their
@@ -183,8 +185,8 @@ partner of the other.** The best partner has the largest share of common
 elements (the Jaccard of the two places). Between two partners with the same
 share, the best partner has the closest mechanism (the Jaccard of the two
 mechanisms). The Jaccard of two empty sets is 1. So on a tie of place, a
-reference claim, which has no control, has a draft with no control as its
-closer mechanism. An occurrence with an empty place takes no part in this step,
+reference claim, which has no control, has a draft with no control and the
+same channels as its closer mechanism. An occurrence with an empty place takes no part in this step,
 and the share of common elements is not read for it: rule 6 decides it. So a
 stated place wins over an empty place. An accepted pair has the type
 `one-to-one`, and it leaves the set. The function then repeats, until no pair
@@ -216,7 +218,7 @@ one side** (rule 6).
 each shape that the rules do not name, so each group has a type.
 
 **An occurrence that is left alone is `gone` or `new`, whatever its place,
-also where its candidates are in accepted pairs.** So the ambiguous rules of
+also where its candidates are in accepted pairs.** So the ambiguous sentences of
 rules 5 and 6 apply only to a group of two or more occurrences. A weaker
 candidate that is left alone is such an occurrence, and the accepted pair
 still lists it as a weaker candidate.
@@ -241,8 +243,8 @@ holds an empty place with two or more occurrences on one side is
 **With two or more candidates, the group is ambiguous.** The function reports
 the group as ambiguous, and it pairs none of its findings.
 
-**For this rule, the function counts each candidate over the whole other
-assessment, before any accepted pair leaves the set.** The function counts
+**For this rule, the function counts the candidates over the whole
+assessments, before any accepted pair leaves the set.** The function counts
 the candidates of an empty place over the whole other assessment, and the
 other candidates of its one candidate over the whole assessment of the empty
 place. The single-best step of rule 4 counts again over what is left after
@@ -337,12 +339,25 @@ its unit as applied. The function pairs only the Claims.
 **For a scorer, the references are the earlier side and the drafts are the
 later side.**
 
-**A scorer gives the function each Claim, whatever its verdict.** A reference
-in an accepted pair, a split or a merge counts as found only where a Claim of
-that group has a verdict that the figure of the scorer counts. So no verdict
-enters the function (rule 3).
+**A scorer gives the function only the Claims that its figure counts, as both
+scorers do today** (rule 3):
 
-**A scorer counts each reference by its group, under that verdict rule:**
+- The scorer of a catalog package gives each Claim whose verdict is in
+  `APPLIES`.
+- The scorer of a package with an open claim set gives the array that it reads
+  today, `block.claims` (`bundle.stride_threats`).
+- The pass over the drafts before the critic gives each merged draft
+  (`critic_yield.score_case_with_yield` with `merged_drafts`). A draft has no
+  verdict, and the figure of that pass counts each draft.
+
+A Claim that the scorer leaves out is not an occurrence of the call. So a
+reference whose only match is a rejected Claim is `gone`, and the deferral
+path of a catalog scorer applies to it as today.
+
+**The cost: the data that the function returns does not show a pair of a
+reference and a Claim that the caller left out.**
+
+**A scorer counts each reference by its group:**
 
 - A reference in a one-to-one pair counts as found.
 - A reference in a split counts as found, and each draft of the split counts as
@@ -531,6 +546,8 @@ and how many. Rule 12 of this ADR says how the re-scores run.
   merge reads `changed` only where a verdict moved, and a `changed` merge row
   has words of its own.
 - No coverage, no verdict and no active set moves from a correspondence.
+- The data that the function returns does not show a pair of a reference and
+  a Claim that a scorer left out of its input (rule 8).
 
 ## Framework parity
 
