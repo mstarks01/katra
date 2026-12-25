@@ -232,11 +232,18 @@ __all__ = [
     "writes_an_answer",
 ]
 
-#: The registry's version. It keys every assertion identity, so a bump re-keys
-#: the whole catalog by recomputation rather than by a migration. Bumped
-#: whenever a predicate is added, removed, re-spelled, or has its value
-#: vocabulary, scope requirement or multiplicity changed — each of those
-#: changes what a row means, and a reader comparing two runs has to know.
+#: The registry's version. It keys every assertion identity, so a step re-keys
+#: the whole catalog by recomputation rather than by a migration.
+#:
+#: Step it when a covered part of :data:`REGISTRY` changes, because each one
+#: changes what a row means. The covered parts are the key of each predicate,
+#: its ``subjects``, ``value``, ``terms``, ``refers_to``, ``requires``,
+#: ``stated_only``, ``multiplicity``, ``projects_into`` and ``extracted``, and
+#: the ``protects`` and ``values`` of its ``asked``. The wording needs no step:
+#: ``meaning``, ``question``, and the ``question`` and ``statement`` of
+#: ``asked``. ``tests/test_assertions.py`` pins a digest of the covered parts
+#: beside this number, and fails when the digest changes and the number does
+#: not.
 #:
 #: Predicates whose meaning is easy to misread:
 #:
