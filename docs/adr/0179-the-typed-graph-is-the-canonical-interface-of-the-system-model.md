@@ -1,6 +1,6 @@
 # 179. The typed graph is the canonical interface of the system model
 
-- **Status**: proposed
+- **Status**: accepted
 - **Date**: 2026-12-25
 - **Effort**: [#2920](https://github.com/mstarks01/katra/issues/2920), a part of
   [#2913](https://github.com/mstarks01/katra/issues/2913). It records rules 1, 2
