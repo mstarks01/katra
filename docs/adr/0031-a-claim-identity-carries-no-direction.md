@@ -11,6 +11,10 @@
   designed the identity rule, and
   [`docs/agents/claim-identity.md`](../agents/claim-identity.md), which holds
   the rule and now holds these numbers.
+- **Amended by**:
+  [ADR 0183](0183-a-catalog-claim-is-keyed-by-its-unit-and-one-function-gives-the-correspondence.md),
+  under which a catalog Claim is keyed by its unit, its fingerprint holds no
+  place, and a correspondence compares the place beside the key
 
 ## Context
 

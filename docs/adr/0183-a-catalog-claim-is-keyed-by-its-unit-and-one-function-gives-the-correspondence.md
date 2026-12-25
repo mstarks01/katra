@@ -1,6 +1,6 @@
 # 183. A catalog Claim is keyed by its unit, and one function gives the correspondence of two assessments
 
-- **Status**: proposed
+- **Status**: accepted
 - **Date**: 2026-12-25
 - **Effort**: [#2917](https://github.com/mstarks01/katra/issues/2917), a part of
   [#2913](https://github.com/mstarks01/katra/issues/2913). It records rules 10
