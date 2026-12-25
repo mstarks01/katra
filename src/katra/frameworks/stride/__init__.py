@@ -41,7 +41,7 @@ from katra.frameworks.stride.record import (
     DraftThreat,
     StrideCategory,
 )
-from katra.frameworks.stride.rules import PREDICATE_READERS, RULES
+from katra.frameworks.stride.rules import PREDICATE_CLASSES, PREDICATE_READERS, RULES
 from katra.system_model import (
     ELEMENT_TYPE_NOUNS,
     ElementPrefix,
@@ -308,6 +308,7 @@ STRIDE = FrameworkPackage(
     knowledge=KnowledgeTables(
         notes=MappingProxyType(NOTES), cases=MappingProxyType(CASES)
     ),
+    predicate_classes=PREDICATE_CLASSES,
     predicate_readers=PREDICATE_READERS,
     bands=SEVERITY_ORDER,
     rank=_rank,

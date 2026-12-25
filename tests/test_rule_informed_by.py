@@ -1,7 +1,7 @@
 """Each lane names the predicates whose facts inform its rules (ADR 0117).
 
 A rule names a predicate in one of two ways: its package's
-``PREDICATE_READERS`` names the rule that fires on a row of it, or the rule's
+``predicate_readers`` names the rule that fires on a row of it, or the rule's
 ``informed_by`` names a predicate whose answer bears on the rule's finding.
 The early list ranks a question kind by the second (:func:`reads`).
 """
@@ -22,8 +22,9 @@ PARTS = frozenset(
     predicate for kind in QUESTION_KINDS.values() for _, predicate in kind.parts
 )
 
-#: Each predicate with no graph field that no rule of any package names. Each
-#: package's ``PREDICATE_READERS`` gives the reason.
+#: Each predicate with no graph field that no rule of any package names. A
+#: package gives each one the class ``evidence``, or ``required`` where code
+#: outside its rule tables reads it.
 UNREAD = frozenset(
     {
         "administrative-authority",
@@ -50,8 +51,7 @@ def lane_predicates(name: FrameworkName) -> dict[str, set[str]]:
     for rule in package.rules:
         named[rule.lane] |= rule.informed_by
     for predicate, reader in package.predicate_readers.items():
-        if isinstance(reader, str):
-            named[lane_of[reader]].add(predicate)
+        named[lane_of[reader]].add(predicate)
     return named
 
 
@@ -69,7 +69,7 @@ def test_a_rule_names_only_registered_predicates(name):
 def test_every_part_informs_a_stride_rule():
     """The STRIDE table holds every part, so each kind can rank in its lanes.
 
-    Only ``informed_by`` ranks a kind, so a ``PREDICATE_READERS`` rule does
+    Only ``informed_by`` ranks a kind, so a ``predicate_readers`` rule does
     not count here."""
     named = set().union(*(rule.informed_by for rule in PACKAGES["stride"].rules))
     assert sorted(PARTS - named) == []

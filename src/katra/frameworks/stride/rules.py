@@ -29,7 +29,8 @@ engine, because the thing a maintainer needs to do most often is read one rule a
 decide whether it is right, and a table of plain functions is the
 representation that makes that cheapest. Adding a rule means writing a function
 and appending to :data:`RULES`. A rule that reads an assertion predicate is also
-named against it in :data:`PREDICATE_READERS`.
+named against it in :data:`PREDICATE_READERS`, and the predicate is
+``required`` in :data:`PREDICATE_CLASSES`.
 
 Each rule reads the typed graph (:mod:`katra.graph_api`) only, and never the
 System Model or the assertion catalog. So the graph gives one interpretation of
@@ -69,7 +70,7 @@ from katra.candidates import (
     verified,
     with_rule_tables,
 )
-from katra.frameworks import NoRule, PredicateReader
+from katra.frameworks import ReadClass
 from katra.frameworks.stride.record import StrideCategory
 from katra.graph_api import AttributeValue, Crossing, SystemGraph
 from katra.model_size import MAX_ELEMENTS
@@ -79,6 +80,7 @@ __all__ = [
     "ENTERED_ZONE_KINDS",
     "LEFT_ZONE_KINDS",
     "MAX_PATH_LEADS",
+    "PREDICATE_CLASSES",
     "PREDICATE_READERS",
     "RULES",
     "SHARED_DEPENDENCY_MIN",
@@ -1183,21 +1185,10 @@ INFORMED_BY: Mapping[str, frozenset[PredicateName]] = MappingProxyType(
 RULES: tuple[Rule, ...] = with_rule_tables(_RULES, EFFECTS, INFORMED_BY)
 
 
-#: Why no rule here fires on a part of a question kind (ADR 0117). An owner's
-#: answer, a Control or, for a part it extracts, the assertion pass writes such
-#: a row, and the lane reads it as evidence. Each rule that the fact informs
-#: names the part in :data:`INFORMED_BY`.
-_QUESTION_KIND_PART = NoRule(
-    "an owner's answer, a Control or, for a part it extracts, the assertion"
-    " pass writes the row, and the lane reads it as evidence; each rule the"
-    " fact informs names it in INFORMED_BY"
-)
-
-
-#: Every assertion predicate with no graph field, and the rule here that reads
-#: it or why none does. A fact of these kinds reaches a lane as an evidence row
-#: whatever this table says; an entry decides only whether it is also a lead.
-PREDICATE_READERS: Mapping[str, PredicateReader] = MappingProxyType(
+#: Each assertion predicate with no graph field that a rule here reads, and
+#: that rule, which turns a row of it into a lead. A fact of these kinds reaches
+#: a lane as an evidence row whatever this table says.
+PREDICATE_READERS: Mapping[str, str] = MappingProxyType(
     {
         "mfa-requirement": "spoofing-second-factor-stated-absent",
         "origin-verification": "spoofing-origin-stated-unverified",
@@ -1211,63 +1202,68 @@ PREDICATE_READERS: Mapping[str, PredicateReader] = MappingProxyType(
         "credential-rotation": "spoofing-standing-credential",
         "credential-expiry": "spoofing-standing-credential",
         "credential-revocation": "spoofing-standing-credential",
-        "credential-lifetime": NoRule(
-            "the value is free text, and a rule reads structure, never prose;"
-            " whether a window is long is the lane's judgement"
-        ),
-        "credential-custody": NoRule(
-            "the value is free text naming where a credential is kept, and a"
-            " rule reads structure, never prose"
-        ),
-        "authorization-grant": NoRule(
-            "the resource a grant covers is often something the graph has no"
-            " element for, so a rule cannot place it; the lane reads the row"
-            " (QA-2026-09-22-02)"
-        ),
-        "administrative-authority": NoRule(
-            "it states which component a principal administers, which is a"
-            " role and not a weakness, so there is nothing for a lead to ask"
-        ),
-        "tenant-ownership": NoRule(
-            "it states which party controls a component, which is an owner"
-            " and not a weakness; a crossing into a tenant zone already leads"
-            " the elevation lane"
-        ),
-        "represented-by": NoRule(
-            "it identifies the element a principal is, and the rules read it"
-            " to place every other fact about that principal"
-        ),
-        "capacity-limits-rate": _QUESTION_KIND_PART,
-        "capacity-limits-size": _QUESTION_KIND_PART,
-        "capacity-limits-concurrency": _QUESTION_KIND_PART,
-        "capacity-limits-quota": _QUESTION_KIND_PART,
-        "audit-evidence-record-protected": _QUESTION_KIND_PART,
-        "authorization-scope-checks-each-request": _QUESTION_KIND_PART,
-        "authorization-scope-least-privilege": _QUESTION_KIND_PART,
-        "authorization-scope-checks-ownership": _QUESTION_KIND_PART,
-        "stored-copy-integrity": _QUESTION_KIND_PART,
-        "stored-copy-access-encrypted": _QUESTION_KIND_PART,
-        "stored-copy-access-restricted": _QUESTION_KIND_PART,
-        "reachability-named-callers": _QUESTION_KIND_PART,
-        "provenance-sender": _QUESTION_KIND_PART,
-        "provenance-integrity": _QUESTION_KIND_PART,
-        "code-execution": _QUESTION_KIND_PART,
-        "physical-access": _QUESTION_KIND_PART,
-        "content-validation-validates": _QUESTION_KIND_PART,
-        "content-validation-encodes": _QUESTION_KIND_PART,
-        "destination": _QUESTION_KIND_PART,
-        "security-configuration-cookies": _QUESTION_KIND_PART,
-        "security-configuration-headers": _QUESTION_KIND_PART,
-        "security-configuration-cross-origin": _QUESTION_KIND_PART,
-        "security-configuration-secret-store": _QUESTION_KIND_PART,
-        "failure-handling-fails-closed": _QUESTION_KIND_PART,
-        "failure-handling-alerts": _QUESTION_KIND_PART,
-        "failure-handling-recovers": _QUESTION_KIND_PART,
-        "update-process-scheduled": _QUESTION_KIND_PART,
-        "update-process-vulnerability-alerts": _QUESTION_KIND_PART,
-        "update-process-tested": _QUESTION_KIND_PART,
-        "data-exposure-minimal-fields": _QUESTION_KIND_PART,
-        "data-exposure-clean-logs": _QUESTION_KIND_PART,
-        "data-exposure-restricted-readers": _QUESTION_KIND_PART,
+    }
+)
+
+#: How this framework reads each predicate with no graph field (ADR 0182,
+#: rule 3), each written out rather than generated, so a predicate added to the
+#: registry fails the package gate until somebody classes it here.
+PREDICATE_CLASSES: Mapping[str, ReadClass] = MappingProxyType(
+    {
+        # A rule of PREDICATE_READERS reads it.
+        "mfa-requirement": "required",
+        "origin-verification": "required",
+        "signature-verification": "required",
+        "destination-verification": "required",
+        "credential-sharing": "required",
+        "record-attribution": "required",
+        "content-validation": "required",
+        "credential-rotation": "required",
+        "credential-expiry": "required",
+        "credential-revocation": "required",
+        # The rules read it to place each other fact about a principal.
+        "represented-by": "required",
+        # A rule names it in INFORMED_BY, and the early list ranks its
+        # question kind from it.
+        "capacity-limits-rate": "required",
+        "capacity-limits-size": "required",
+        "capacity-limits-concurrency": "required",
+        "capacity-limits-quota": "required",
+        "audit-evidence-record-protected": "required",
+        "authorization-scope-checks-each-request": "required",
+        "authorization-scope-least-privilege": "required",
+        "authorization-scope-checks-ownership": "required",
+        "stored-copy-integrity": "required",
+        "stored-copy-access-encrypted": "required",
+        "stored-copy-access-restricted": "required",
+        "reachability-named-callers": "required",
+        "provenance-sender": "required",
+        "provenance-integrity": "required",
+        "code-execution": "required",
+        "physical-access": "required",
+        "content-validation-validates": "required",
+        "content-validation-encodes": "required",
+        "destination": "required",
+        "security-configuration-cookies": "required",
+        "security-configuration-headers": "required",
+        "security-configuration-cross-origin": "required",
+        "security-configuration-secret-store": "required",
+        "failure-handling-fails-closed": "required",
+        "failure-handling-alerts": "required",
+        "failure-handling-recovers": "required",
+        "update-process-scheduled": "required",
+        "update-process-vulnerability-alerts": "required",
+        "update-process-tested": "required",
+        "data-exposure-minimal-fields": "required",
+        "data-exposure-clean-logs": "required",
+        "data-exposure-restricted-readers": "required",
+        # Its value is free text, or it names a role, an owner or a resource
+        # that the graph often has no element for, and a rule reads structure,
+        # never prose. Only the lane reads the row.
+        "credential-lifetime": "evidence",
+        "credential-custody": "evidence",
+        "authorization-grant": "evidence",
+        "administrative-authority": "evidence",
+        "tenant-ownership": "evidence",
     }
 )

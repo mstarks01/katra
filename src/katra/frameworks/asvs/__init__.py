@@ -55,6 +55,7 @@ from katra.frameworks.asvs.record import (
     requirement_of,
 )
 from katra.frameworks.asvs.rules import (
+    PREDICATE_CLASSES,
     PREDICATE_READERS,
     RULES,
     asvs_precondition,
@@ -243,6 +244,7 @@ ASVS = FrameworkPackage(
     knowledge=KnowledgeTables(
         notes=MappingProxyType(NOTES), cases=MappingProxyType(CASES)
     ),
+    predicate_classes=PREDICATE_CLASSES,
     predicate_readers=PREDICATE_READERS,
     bands=REQUIREMENT_BANDS,
     rank=_rank,

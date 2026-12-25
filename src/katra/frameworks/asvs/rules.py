@@ -80,12 +80,13 @@ from katra.candidates import (
     with_rule_tables,
 )
 from katra.claims import UnknownRef
-from katra.frameworks import NoRule, PreconditionResult, PredicateReader
+from katra.frameworks import PreconditionResult, ReadClass
 from katra.graph_api import SystemGraph
 from katra.protocol_defaults import NEGATED
 from katra.system_model import SystemModel
 
 __all__ = [
+    "PREDICATE_CLASSES",
     "PREDICATE_READERS",
     "PRESENCE_TESTS",
     "RULES",
@@ -1128,71 +1129,67 @@ def asvs_precondition_facts(model: SystemModel) -> tuple[UnknownRef, ...]:
     )
 
 
-#: Why no ASVS candidate rule fires on an assertion predicate. The rules here
-#: find where a requirement applies, by a technology or a structure the graph
-#: shows, and a requirement is a control the lane checks rather than a weakness
-#: it is led to. So a stated fact changes how a lane rules a requirement, never
-#: which requirements it is shown, and the lane reads the settled row as
-#: evidence. Each rule that a fact informs names its predicate in
-#: :data:`INFORMED_BY`.
-_RULED_AS_EVIDENCE = NoRule(
-    "a candidate rule of this framework selects requirements by what the graph"
-    " shows is present; a stated fact bears on how a lane rules a requirement,"
-    " and the lane reads the settled row as evidence"
-)
-
-#: Every predicate with no graph field, each written out rather than generated,
-#: so a predicate added to the registry fails the package gate until somebody
-#: decides whether this framework needs a rule for it.
-PREDICATE_READERS: Mapping[str, PredicateReader] = MappingProxyType(
+#: How this framework reads each predicate with no graph field (ADR 0182,
+#: rule 3), each written out rather than generated, so a predicate added to the
+#: registry fails the package gate until somebody classes it here. The rules
+#: here find where a requirement applies, by a technology or a structure that
+#: the graph shows, so a stated fact changes how a lane rules a requirement and
+#: never which requirements it is shown. A predicate that a rule names in
+#: :data:`INFORMED_BY` is ``required``, because the early list ranks questions
+#: from it. Only the lane reads each other one.
+PREDICATE_CLASSES: Mapping[str, ReadClass] = MappingProxyType(
     {
-        "administrative-authority": _RULED_AS_EVIDENCE,
-        "audit-evidence-record-protected": _RULED_AS_EVIDENCE,
-        "authorization-grant": _RULED_AS_EVIDENCE,
-        "authorization-scope-checks-each-request": _RULED_AS_EVIDENCE,
-        "authorization-scope-checks-ownership": _RULED_AS_EVIDENCE,
-        "authorization-scope-least-privilege": _RULED_AS_EVIDENCE,
-        "capacity-limits-concurrency": _RULED_AS_EVIDENCE,
-        "capacity-limits-quota": _RULED_AS_EVIDENCE,
-        "capacity-limits-rate": _RULED_AS_EVIDENCE,
-        "capacity-limits-size": _RULED_AS_EVIDENCE,
-        "code-execution": _RULED_AS_EVIDENCE,
-        "content-validation": _RULED_AS_EVIDENCE,
-        "content-validation-encodes": _RULED_AS_EVIDENCE,
-        "content-validation-validates": _RULED_AS_EVIDENCE,
-        "credential-custody": _RULED_AS_EVIDENCE,
-        "credential-expiry": _RULED_AS_EVIDENCE,
-        "credential-lifetime": _RULED_AS_EVIDENCE,
-        "credential-revocation": _RULED_AS_EVIDENCE,
-        "credential-rotation": _RULED_AS_EVIDENCE,
-        "credential-sharing": _RULED_AS_EVIDENCE,
-        "data-exposure-clean-logs": _RULED_AS_EVIDENCE,
-        "data-exposure-minimal-fields": _RULED_AS_EVIDENCE,
-        "data-exposure-restricted-readers": _RULED_AS_EVIDENCE,
-        "destination": _RULED_AS_EVIDENCE,
-        "destination-verification": _RULED_AS_EVIDENCE,
-        "failure-handling-alerts": _RULED_AS_EVIDENCE,
-        "failure-handling-fails-closed": _RULED_AS_EVIDENCE,
-        "failure-handling-recovers": _RULED_AS_EVIDENCE,
-        "mfa-requirement": _RULED_AS_EVIDENCE,
-        "origin-verification": _RULED_AS_EVIDENCE,
-        "physical-access": _RULED_AS_EVIDENCE,
-        "provenance-integrity": _RULED_AS_EVIDENCE,
-        "provenance-sender": _RULED_AS_EVIDENCE,
-        "reachability-named-callers": _RULED_AS_EVIDENCE,
-        "record-attribution": _RULED_AS_EVIDENCE,
-        "represented-by": _RULED_AS_EVIDENCE,
-        "security-configuration-cookies": _RULED_AS_EVIDENCE,
-        "security-configuration-cross-origin": _RULED_AS_EVIDENCE,
-        "security-configuration-headers": _RULED_AS_EVIDENCE,
-        "security-configuration-secret-store": _RULED_AS_EVIDENCE,
-        "signature-verification": _RULED_AS_EVIDENCE,
-        "stored-copy-access-encrypted": _RULED_AS_EVIDENCE,
-        "stored-copy-access-restricted": _RULED_AS_EVIDENCE,
-        "stored-copy-integrity": _RULED_AS_EVIDENCE,
-        "tenant-ownership": _RULED_AS_EVIDENCE,
-        "update-process-scheduled": _RULED_AS_EVIDENCE,
-        "update-process-tested": _RULED_AS_EVIDENCE,
-        "update-process-vulnerability-alerts": _RULED_AS_EVIDENCE,
+        "administrative-authority": "evidence",
+        "audit-evidence-record-protected": "required",
+        "authorization-grant": "evidence",
+        "authorization-scope-checks-each-request": "required",
+        "authorization-scope-checks-ownership": "required",
+        "authorization-scope-least-privilege": "required",
+        "capacity-limits-concurrency": "evidence",
+        "capacity-limits-quota": "required",
+        "capacity-limits-rate": "required",
+        "capacity-limits-size": "required",
+        "code-execution": "required",
+        "content-validation": "evidence",
+        "content-validation-encodes": "required",
+        "content-validation-validates": "required",
+        "credential-custody": "evidence",
+        "credential-expiry": "evidence",
+        "credential-lifetime": "evidence",
+        "credential-revocation": "evidence",
+        "credential-rotation": "evidence",
+        "credential-sharing": "evidence",
+        "data-exposure-clean-logs": "required",
+        "data-exposure-minimal-fields": "required",
+        "data-exposure-restricted-readers": "required",
+        "destination": "required",
+        "destination-verification": "evidence",
+        "failure-handling-alerts": "required",
+        "failure-handling-fails-closed": "evidence",
+        "failure-handling-recovers": "evidence",
+        "mfa-requirement": "evidence",
+        "origin-verification": "evidence",
+        "physical-access": "evidence",
+        "provenance-integrity": "required",
+        "provenance-sender": "required",
+        "reachability-named-callers": "evidence",
+        "record-attribution": "required",
+        "represented-by": "evidence",
+        "security-configuration-cookies": "required",
+        "security-configuration-cross-origin": "required",
+        "security-configuration-headers": "required",
+        "security-configuration-secret-store": "required",
+        "signature-verification": "evidence",
+        "stored-copy-access-encrypted": "required",
+        "stored-copy-access-restricted": "required",
+        "stored-copy-integrity": "evidence",
+        "tenant-ownership": "evidence",
+        "update-process-scheduled": "required",
+        "update-process-tested": "required",
+        "update-process-vulnerability-alerts": "required",
     }
 )
+
+#: The rule here that turns a row of a predicate with no graph field into a
+#: lead. No rule of this framework reads such a predicate.
+PREDICATE_READERS: Mapping[str, str] = MappingProxyType({})
