@@ -216,10 +216,10 @@ each of its candidates. It pairs none of them.
 
 ### 6. A finding with an empty place
 
-**A finding with an empty place corresponds to its one candidate.** The finding
-has one candidate where the other assessment holds exactly one finding of that
-unit. This rule accepts the pair only where the one candidate has no other
-candidate. The two are then an accepted pair of the type `one-to-one`.
+**A finding with an empty place corresponds to its one candidate, only where
+that candidate has no other candidate.** The finding has one candidate where
+the other assessment holds exactly one finding of that unit. The two are then
+an accepted pair of the type `one-to-one`.
 
 **In each other case, the group takes its type from rule 5, and a group that
 holds an empty place with two or more occurrences on one side is
