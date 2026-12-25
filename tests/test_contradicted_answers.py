@@ -390,7 +390,7 @@ def test_every_row_at_a_routed_attribute_asks_one_fact():
 
 
 def test_a_hidden_qualification_asks_one_fact(refused_projection):
-    """Where the gate refuses the projected model, a scoped row qualifies a
+    """Where the gate refuses the projection, a scoped row qualifies a
     field that still states a value; an unknown row there and the field
     itself are one fact, asked once as the attribute."""
     silent = MECHANISM.model_copy(

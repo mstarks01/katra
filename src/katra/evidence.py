@@ -62,7 +62,8 @@ sources were asked about the fact and left it open, or where another row
 disputes it. Such a row is in the table where it reaches no graph field, or
 where its projection qualifies the field and the field states a value
 (:func:`~katra.assertions.hidden_qualifications`): the validity gate refused
-the projected model, so the field keeps what extraction wrote. Otherwise the
+the projection (:func:`~katra.assertions.projection_rejections`), so the field
+keeps what extraction wrote. Otherwise the
 field it reaches shows what
 :data:`~katra.assertions.PROJECTION_EFFECT` writes for the rows
 under it. A row the graph attribute contradicts is open too, and it is in the
@@ -337,7 +338,7 @@ def evidence_catalog(
         # and the field still states a value. An applied projection shows a disputed
         # attribute as a qualified unknown, which the attribute enumeration
         # above offers, but a principal's second factor has no attribute to
-        # qualify. Where the validity gate refuses the projected model, the
+        # qualify. Where the validity gate refuses the projection, the
         # field keeps what extraction wrote, so the attribute enumeration offers
         # the field as an unknown and this offer names each open row under it.
         hidden_question_rows = {

@@ -364,12 +364,12 @@ class MemoryGraph:
         }
         wanted = self._wanted()
         active = [want for want in wanted if EFFECT[want.reason] != "leave"]
-        written = dict(extracted)
-        assumed: dict[tuple[str, str], str] = {}
+        writes: dict[tuple[str, str], str] = {}
+        assumes: dict[tuple[str, str], str] = {}
         for want in active:
             key = (want.element_id, want.attribute)
             if EFFECT[want.reason] == "qualify":
-                written[key] = self._qualified(want)
+                writes[key] = self._qualified(want)
                 continue
             before = _reading(extracted[key])
             guarded = (
@@ -380,23 +380,49 @@ class MemoryGraph:
             )
             if guarded:
                 if before != "absent":
-                    written[key] = self._qualified(want, UNCHECKED)
+                    writes[key] = self._qualified(want, UNCHECKED)
                 continue
-            written[key] = want.value
+            writes[key] = want.value
             inferred = any(row.basis == "inferred" for row in want.rows)
             if inferred and key not in self.record.assumptions:
-                assumed[key] = want.value
-        changed = {key: text for key, text in written.items() if text != extracted[key]}
-        codes = self.record.gate(changed, assumed) if active else ()
-        fields = extracted if codes else written
-        assumptions = self.record.assumptions | frozenset(() if codes else assumed)
+                assumes[key] = want.value
+
+        def gate(keys: list[tuple[str, str]]) -> tuple[str, ...]:
+            return self.record.gate(
+                {
+                    key: writes[key]
+                    for key in keys
+                    if key in writes and writes[key] != extracted[key]
+                },
+                {key: assumes[key] for key in keys if key in assumes},
+            )
+
+        keys: list[tuple[str, str]] = [
+            (want.element_id, want.attribute) for want in active
+        ]
+        held = gate([]) if keys else ()
+        codes = (
+            dict.fromkeys(keys, held)
+            if held
+            else {key: found for key in keys if (found := gate([key]))}
+        )
+        kept = [key for key in keys if key not in codes]
+        together = gate(kept) if kept else ()
+        if together:
+            codes = {key: codes.get(key, together) for key in keys}
+        applied = [key for key in keys if key not in codes]
+        fields = extracted | {key: writes[key] for key in applied if key in writes}
+        assumptions = self.record.assumptions | frozenset(
+            key for key in applied if key in assumes
+        )
         records = []
         for want in wanted:
+            key = (want.element_id, want.attribute)
             status: ProjectionStatus = (
                 "held-back"
                 if EFFECT[want.reason] == "leave"
                 else "rejected"
-                if codes
+                if key in codes
                 else "applied"
             )
             records.append(
@@ -407,7 +433,7 @@ class MemoryGraph:
                     reason=want.reason,
                     status=status,
                     observations=tuple(sorted(row.id for row in want.rows)),
-                    gate_codes=codes if status == "rejected" else (),
+                    gate_codes=codes.get(key, ()),
                 )
             )
         return fields, tuple(records), assumptions

@@ -335,25 +335,32 @@ graph API states them.
    control with that text as its detail. Code cuts the text at the bound of the
    attribute. Function: `assertions.qualified`, with `QUALIFIED_SPELLING` and
    `_QUALIFIED_BECAUSE`.
-6. **A gate issue that exists before a projection discards the projection too.**
-   `apply_projection` puts the projected model through `validate`, and any issue
-   discards each projection, also an issue that the model held before the
-   projection. Production gives `prepare` only a model that passed the gate, so
-   production cannot reach this case. Function: `assertions.apply_projection`.
+6. **Where the model holds a gate issue before any projection, the gate
+   refuses each projection.**
+   Where the model fails `validate` before any projection, no projection
+   applies. Production gives `prepare` only a model that passed the gate, so
+   production cannot reach this case. Function:
+   `assertions.projection_rejections`, read by `apply_projection`.
 
 Two more conditions of a projection are not in this list. The ADR 0041 guard
 (`_unchecked_over_lead`) keeps an unchecked row from a change of a lead into a
-control, and ADR 0041 states it. The discard of each projection where the gate
-refuses the projected model (`apply_projection`) exists only in code, and
-section 9 leaves it open.
+control, and ADR 0041 states it. Section 9 states the rule of the gate over
+the projections.
 
-### 9. A projected model that the gate refuses: not decided here
+### 9. The gate refuses only the projections that fail
 
-Where the projected model fails the gate, `apply_projection` returns the model
-that extraction wrote and applies no projection, accepted answers included. This
-ADR does not decide what the service must do instead. It is the open question of
-[#2918](https://github.com/mstarks01/katra/issues/2918). The rules of this ADR
-do not depend on its answer.
+This section answers
+[#2918](https://github.com/mstarks01/katra/issues/2918). The validity gate
+reads the model with each projection alone written in. A projection fails where
+the gate finds an issue there. The projection that fails is not written, and its
+attribute keeps what extraction wrote. Each other projection applies, and an
+accepted answer applies too. Then the gate reads the model with each projection
+that passed. Where it finds an issue there, no projection applies. Section 8, rule 6
+holds for a model that fails the gate before any projection. Function:
+`assertions.projection_rejections`, read by `apply_projection` and by the typed
+graph API, which reports each projection that fails as `rejected` with its gate
+codes. A projected `trust_zone` that names an absent zone fails alone, so it
+never reaches `boundary_crossings`.
 
 ## Considered options
 

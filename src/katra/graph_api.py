@@ -114,12 +114,18 @@ the result.
 8. A ``write`` that the guard lets through, with an observation of the basis
    ``inferred``, adds an Assumption on the attribute where the model holds
    none.
-9. **The gate** (rule 6). The validity gate reads the model with each
-   ``write`` and ``qualify`` projection written in. Where it finds an issue,
-   also one that the model held before, each such projection is ``rejected``
-   with the codes of the issues, and the attribute keeps what extraction
-   wrote. Else each one is ``applied``. #2918 holds the open question of this
-   rule.
+9. **The gate** (rule 6). Each ``write`` and ``qualify`` projection is
+   ``applied`` or ``rejected``. A ``rejected`` projection carries the codes of
+   its issues, and its attribute keeps what extraction wrote.
+
+   - Where the model holds an issue before any projection, each projection
+     is ``rejected`` with the codes of those issues.
+   - Else the validity gate reads the model with one projection alone written
+     in, for each projection. A projection is ``rejected`` where the gate
+     finds an issue there, with the codes of those issues.
+   - Then the gate reads the model with each projection that passed written
+     in. Where it finds an issue there, each of those projections is
+     ``rejected`` with the codes of those issues too.
 
 **A relationship** (ADR 0181) is a Data Flow, or the rows of one relationship
 predicate that have one ID. :data:`RELATIONSHIPS` gives the participant roles
@@ -183,7 +189,7 @@ from katra.assertions import (
     disputed,
     identity_parts,
     project,
-    projection_issues,
+    projection_rejections,
     settled,
 )
 from katra.parsing import member, table_entry
@@ -674,25 +680,27 @@ class RecordGraph:
 
     @cached_property
     def _projections(self) -> dict[tuple[str, str], ProjectionRecord]:
-        issues = projection_issues(self._extracted, self._catalog)
-        codes = tuple(sorted({issue.code for issue in issues}))
+        rejected = projection_rejections(self._extracted, self._catalog)
         records: dict[tuple[str, str], ProjectionRecord] = {}
         for projection in project(self._catalog):
+            key = (projection.element_id, projection.attribute)
             status: ProjectionStatus = (
                 "held-back"
                 if PROJECTION_EFFECT[projection.reason] == "leave"
                 else "rejected"
-                if codes
+                if key in rejected
                 else "applied"
             )
-            records[projection.element_id, projection.attribute] = ProjectionRecord(
+            records[key] = ProjectionRecord(
                 element_id=projection.element_id,
                 attribute=projection.attribute,
                 value=projection.value,
                 reason=projection.reason,
                 status=status,
                 observations=projection.rows,
-                gate_codes=codes if status == "rejected" else (),
+                gate_codes=tuple(
+                    sorted({issue.code for issue in rejected.get(key, ())})
+                ),
             )
         return records
 
