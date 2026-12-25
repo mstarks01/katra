@@ -335,7 +335,7 @@ graph API states them.
    control with that text as its detail. Code cuts the text at the bound of the
    attribute. Function: `assertions.qualified`, with `QUALIFIED_SPELLING` and
    `_QUALIFIED_BECAUSE`.
-6. **A gate issue that exists before a projection discards each projection.**
+6. **A gate issue that exists before a projection refuses each projection.**
    Where the model fails `validate` before any projection, no projection
    applies. Production gives `prepare` only a model that passed the gate, so
    production cannot reach this case. Function:
@@ -346,14 +346,14 @@ Two more conditions of a projection are not in this list. The ADR 0041 guard
 control, and ADR 0041 states it. Section 9 states the rule of the gate over
 the projections.
 
-### 9. The gate discards only the projections that fail
+### 9. The gate refuses only the projections that fail
 
 This section answers
 [#2918](https://github.com/mstarks01/katra/issues/2918). The validity gate
 reads the model with each projection alone written in. A projection fails where
 the gate finds an issue there. The projection that fails is not written, and its
-attribute keeps what extraction wrote. Each other projection applies, an
-accepted answer too. Then the gate reads the model with each projection that
+attribute keeps what extraction wrote. Each other projection applies, and an
+accepted answer applies too. Then the gate reads the model with each projection that
 passed. Where it finds an issue there, no projection applies. Section 8, rule 6
 holds for a model that fails the gate before any projection. Function:
 `assertions.projection_rejections`, read by `apply_projection` and by the typed

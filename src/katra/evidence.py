@@ -62,7 +62,8 @@ sources were asked about the fact and left it open, or where another row
 disputes it. Such a row is in the table where it reaches no graph field, or
 where its projection qualifies the field and the field states a value
 (:func:`~katra.assertions.hidden_qualifications`): the validity gate refused
-the projected model, so the field keeps what extraction wrote. Otherwise the
+the projection (:func:`~katra.assertions.projection_rejections`), so the field
+keeps what extraction wrote. Otherwise the
 field it reaches shows what
 :data:`~katra.assertions.PROJECTION_EFFECT` writes for the rows
 under it. A row the graph attribute contradicts is open too, and it is in the

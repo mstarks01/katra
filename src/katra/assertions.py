@@ -319,7 +319,7 @@ REGISTRY_VERSION = 9
 #: in one state; and an unscoped row beside a scoped one. The record compares
 #: the rows with the model before the projection, so it names each of them;
 #: against the projected model, the last three remain only where the validity
-#: gate refuses it. An issue names a row that states the value. A record of
+#: gate refuses the projection. An issue names a row that states the value. A record of
 #: version 7 keeps its own issues, and the issue re-check on load declines for
 #: it. The ground check on load is not versioned: a claim of such a record on
 #: an ``absent-attribute`` in :func:`held_open_attributes`, or on a row the
@@ -4363,7 +4363,7 @@ def apply_projection(
 
     **A projection that the validity gate refuses is not written**
     (:func:`projection_rejections`), and its attribute keeps what extraction
-    wrote. Each other projection applies, an accepted answer too.
+    wrote. Each other projection applies, and an accepted answer applies too.
     """
     rejected = projection_rejections(model, catalog)
     applied = tuple(
@@ -4390,9 +4390,9 @@ def projection_rejections(
     - **Fail closed on each projection.** The gate reads ``model`` with the
       projection alone written in. A projected ``trust_zone`` is a reference,
       and a row that names a zone this model does not hold would leave an
-      endpoint that ``boundary_crossings`` refuses. Each rule of the gate reads
-      one attribute of one element, and a projection writes one attribute and
-      its Assumption, so the gate refuses the projection that adds the issue.
+      endpoint that ``boundary_crossings`` refuses. A projection writes one
+      attribute and its Assumption, so the gate refuses the projection that
+      adds the issue. The last step holds a rule that reads two attributes.
     - **An issue that ``model`` holds refuses each projection** (ADR 0180,
       section 8, rule 6). Production gives ``prepare`` only a model that
       passed the gate, so production cannot reach this case.

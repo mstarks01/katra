@@ -407,7 +407,7 @@ class MemoryGraph:
             else {key: found for key in keys if (found := gate([key]))}
         )
         kept = [key for key in keys if key not in codes]
-        together = gate(kept) if kept and not held else ()
+        together = gate(kept) if kept else ()
         if together:
             codes = {key: codes.get(key, together) for key in keys}
         applied = [key for key in keys if key not in codes]
