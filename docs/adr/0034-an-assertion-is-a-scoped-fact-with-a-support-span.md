@@ -19,7 +19,10 @@
   derived-never-declared rule this copies.
 - **Amended by**: [ADR 0041](0041-an-unchecked-assertion-informs-and-a-rejected-one-supports-nothing.md),
   under which an unchecked assertion informs and a rejected one supports
-  nothing (projection version 5)
+  nothing (projection version 5); and
+  [ADR 0179](0179-the-typed-graph-is-the-canonical-interface-of-the-system-model.md),
+  under which a new consumer reads the typed graph API and not the catalog or
+  the element attributes
 
 ## Context
 

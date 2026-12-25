@@ -8,6 +8,10 @@
   [#776](https://github.com/mstarks01/katra/issues/776#issuecomment-8005080863)
 - **Relates to**: [ADR 0174](0174-a-large-text-job-is-extracted-in-sections-and-merged-by-code.md),
   which sets the deadline of a job again in `prepare`
+- **Amended by**: [ADR 0179](0179-the-typed-graph-is-the-canonical-interface-of-the-system-model.md),
+  under which `katra.preparation` reads the records and is on the list of
+  modules that migrate to the typed graph API, and `katra.graph` stays inside
+  the boundary as a writer
 
 ## Context
 
