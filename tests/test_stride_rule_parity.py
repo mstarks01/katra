@@ -43,14 +43,13 @@ from katra.candidates import (
     CandidateSet,
     Match,
     generate_candidates,
-    graph_nodes,
     verified,
 )
 from katra.evidence import prepared_view
 from katra.execution import source_texts
 from katra.frameworks import PACKAGES, FrameworkPackage
 from katra.frameworks.stride import rules
-from katra.graph_api import RecordGraph, SystemGraph
+from katra.graph_api import RecordGraph, SystemGraph, graph_nodes
 from katra.parsing import table_entry
 from katra.system_model import SystemModel
 from tests.graph_memory import CONTROLS, MemoryGraph, memory_record

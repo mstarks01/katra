@@ -30,11 +30,9 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable
-from typing import get_args
 
 from katra.analysis import text_attributes
-from katra.graph_api import Node, SystemGraph
-from katra.system_model import ElementPrefix
+from katra.graph_api import Node, SystemGraph, graph_element_nodes
 
 __all__ = ["DETECTORS", "MAX_PACKS", "pack_evidence", "select_domain_packs"]
 
@@ -121,7 +119,7 @@ def pack_evidence(graph: SystemGraph) -> dict[str, int]:
     ``technology`` string cannot outweigh a technology that four elements
     actually use. Packs with no match are absent rather than present at zero.
     """
-    elements = [node for node in graph.nodes() if node.type in get_args(ElementPrefix)]
+    elements = graph_element_nodes(graph)
     scanned = [_scanned(graph, node) for node in elements]
     counts = {
         pack: sum(1 for text in scanned if pattern.search(text))

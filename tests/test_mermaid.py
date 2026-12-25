@@ -10,8 +10,9 @@ import pytest
 from katra.brand import DEFAULT_BRAND
 from katra.diagrams import read_diagram
 from katra.graph_api import RecordGraph
-from katra.mermaid import model_mermaid, reading_mermaid, styled_mermaid
-from katra.readings import DfdEnd, TypedDfd
+from katra.mermaid import model_mermaid, styled_mermaid
+from katra.mermaid_labels import UNKNOWN_DETAIL
+from katra.readings import DfdEnd, TypedDfd, reading_mermaid
 from katra.system_model import UNKNOWN, SystemModel
 from tests.factories import (
     dfd_element,
@@ -157,6 +158,13 @@ def test_a_reading_is_written_with_the_one_convention():
         '    n1 <-->|"rows"| n2\n'
         "    n3 --- n1\n"
     )
+
+
+def test_each_diagram_leaves_out_the_unknown_sentinel_of_the_model():
+    """:data:`~katra.mermaid_labels.UNKNOWN_DETAIL` is the ``unknown`` sentinel
+    of the System Model, so a model diagram and a reading diagram leave out the
+    same details."""
+    assert UNKNOWN_DETAIL == UNKNOWN
 
 
 def test_a_reading_with_an_open_end_has_no_text():

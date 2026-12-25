@@ -94,9 +94,8 @@ from katra.grounding import (
     verify_quote,
 )
 from katra.merge import Voice, same_voice
-from katra.mermaid import reading_nodes
 from katra.parsing import Sha256Hex, member, table_entry
-from katra.readings import TypedDfd
+from katra.readings import TypedDfd, reading_nodes
 from katra.references import canonical
 from katra.sections import PlanSection, SectionVoice, plan_sections, section_voices
 from katra.sources import (
@@ -3545,7 +3544,7 @@ def _reading_rows(
     with the two subjects it names (ADR 0162).
 
     The row quotes the element's line in the reading's Mermaid text
-    (:func:`~katra.mermaid.reading_nodes`), cut to the longest quote a span
+    (:func:`~katra.readings.reading_nodes`), cut to the longest quote a span
     takes. Its value is the model's trust boundary of the zone's name
     (:func:`~katra.validation.placed_zones`). An element or a zone whose name
     :class:`Subject` refuses gets no row.

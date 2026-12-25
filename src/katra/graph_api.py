@@ -168,7 +168,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, fields
 from functools import cached_property
 from types import MappingProxyType
-from typing import Literal, Protocol
+from typing import Literal, Protocol, get_args
 
 from katra.analysis import (
     ControlState,
@@ -206,7 +206,13 @@ from katra.assertions import (
     settled,
 )
 from katra.parsing import member, table_entry
-from katra.system_model import BoundaryCrossing, DataFlow, Element, SystemModel
+from katra.system_model import (
+    BoundaryCrossing,
+    DataFlow,
+    Element,
+    ElementPrefix,
+    SystemModel,
+)
 
 __all__ = [
     "RELATIONSHIPS",
@@ -224,6 +230,9 @@ __all__ = [
     "RelationshipShape",
     "SystemGraph",
     "ThroughPath",
+    "graph_element_nodes",
+    "graph_elements",
+    "graph_nodes",
 ]
 
 #: The participant role of an end of a relationship (ADR 0181).
@@ -571,6 +580,25 @@ class SystemGraph(Protocol):
         of those, in the same order, and so on.
         """
         ...
+
+
+#: The node type of each of the five element types.
+_ELEMENT_TYPES: tuple[ElementPrefix, ...] = get_args(ElementPrefix)
+
+
+def graph_nodes(graph: SystemGraph, node_type: str) -> tuple[str, ...]:
+    """The ID of each node of ``node_type``, in the order of the graph."""
+    return tuple(node.id for node in graph.nodes() if node.type == node_type)
+
+
+def graph_element_nodes(graph: SystemGraph) -> tuple[Node, ...]:
+    """The node of each element, in model order."""
+    return tuple(node for node in graph.nodes() if node.type in _ELEMENT_TYPES)
+
+
+def graph_elements(graph: SystemGraph) -> tuple[str, ...]:
+    """The Element ID of each element, in model order."""
+    return tuple(node.id for node in graph_element_nodes(graph))
 
 
 def _scope(entry: Assertion) -> tuple[tuple[QualifierKind, str], ...]:

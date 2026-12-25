@@ -3844,7 +3844,7 @@ ONE_READERS: dict[str, _OneReader] = {
         lambda node: _loads_attribute(node, "trust_boundary"),
         ("src/katra/validation.py", "drawn_elements"),
         {
-            ("src/katra/mermaid.py", "reading_mermaid"): (
+            ("src/katra/readings.py", "reading_mermaid"): (
                 "draws each element in the subgraph of its own zone name, and"
                 " reads no model"
             ),
