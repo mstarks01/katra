@@ -2547,11 +2547,10 @@ def _folds_each_fragment(node: ast.AST) -> bool:
 
 
 def _gates_a_projected_model(node: ast.AST) -> bool:
-    """A call of ``validate`` on a model that ``_projected_model`` gives."""
-    return (
-        _calls(node, "validate")
-        and bool(node.args)
-        and _calls(node.args[0], "_projected_model")
+    """A function that calls ``validate`` and ``_projected_model``: it puts a
+    projected model through the validity gate."""
+    return isinstance(node, ast.FunctionDef) and _calls_each(
+        node, "validate", "_projected_model"
     )
 
 
