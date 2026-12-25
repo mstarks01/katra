@@ -85,8 +85,8 @@ question. The ADR of #2922 defines a relationship and a mention.
   test tree holds its own settle logic, written from the specification, and
   the tests hold the two against each other.
 - **This ADR does not decide what occurs where the projected model fails
-  the gate.** #2918 holds that decision. The API shows a rejected projection with its gate
-  codes, and the accepted answer stays readable.
+  the gate.** #2918 holds that decision. The API shows a rejected projection
+  with its gate codes, and the accepted answer stays readable.
 
 ### 3. A native graph store is not a goal
 
