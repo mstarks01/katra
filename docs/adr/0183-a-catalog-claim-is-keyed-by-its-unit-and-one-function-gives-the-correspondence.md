@@ -206,6 +206,9 @@ place in the group is stated:
 two or more candidates, or where the group holds two or more occurrences on
 one side** (rule 6).
 
+**A group that no rule above types is `ambiguous`.** This is the default for
+each shape that the rules do not name, so each group has a type.
+
 **An occurrence that is left alone is `gone` or `new`, whatever its place.**
 A weaker candidate that is left alone is such an occurrence, and the accepted
 pair still lists it as a weaker candidate.
@@ -218,8 +221,10 @@ each of its candidates. It pairs none of them.
 
 **A finding with an empty place corresponds to its one candidate, only where
 that candidate has no other candidate.** The finding has one candidate where
-the other assessment holds exactly one finding of that unit. The two are then
-an accepted pair of the type `one-to-one`.
+the other assessment holds exactly one finding that is compatible with it
+(rule 4). For an empty place, compatible means that the key relation holds and
+that the mechanisms are not distinct: this rule takes the place of the place
+test. The two are then an accepted pair of the type `one-to-one`.
 
 **In each other case, the group takes its type from rule 5, and a group that
 holds an empty place with two or more occurrences on one side is
@@ -228,16 +233,19 @@ holds an empty place with two or more occurrences on one side is
 **With two or more candidates, the group is ambiguous.** The function reports
 the group as ambiguous, and it pairs none of its findings.
 
-**The function counts the candidates of an empty place over the whole other
-assessment, before any accepted pair leaves the set.**
+**The function counts the candidates of each occurrence over the whole other
+assessment, before any accepted pair leaves the set.** This holds for the
+candidates of an empty place, and for the other candidates of its one
+candidate.
 
-Three short cases, each for one unit with mechanisms that are not distinct:
+Four short cases, each for one unit with mechanisms that are not distinct:
 
 | Earlier | Later | Result |
 | --- | --- | --- |
 | E1 with an empty place, E2 at {a} | L1 at {a} | L1 has a second candidate, E2, so this rule does not accept E1–L1. E2 and L1 are an accepted pair by their stated place (rule 4), and E1 is left alone as `gone`. |
 | E1 and E3, each with an empty place | L1 | L1 has two candidates, so this rule accepts no pair. The group of E1, E3 and L1 holds an empty place with two occurrences on one side, so it is `ambiguous`. |
 | E1 with an empty place | L1 with an empty place, L2 at {a} | E1 has two candidates, L1 and L2, so the group of E1, L1 and L2 is `ambiguous`. |
+| E1 with an empty place, E2 at {a,b} | L1 at {a}, L2 at {a,b} | E2 and L2 are an accepted pair (rule 4). L1 also has the candidate E2, so this rule does not accept E1–L1. No other rule types the group of E1 and L1, so it is `ambiguous` (rule 5). |
 
 A longer example, for one unit with mechanisms that are not distinct: the
 earlier assessment holds E1 with an empty place and E2 at {a}, and the later
@@ -371,7 +379,8 @@ same result before and after each design that it compared.
 **The code comes in a sequence of pull requests. Each one merges before the
 next one starts:**
 
-1. the pure function, with tests that permute its inputs;
+1. the pure function, with tests that permute its inputs, and a test that
+   each occurrence is in exactly one accepted pair or in one typed group;
 2. `report_changes`;
 3. the ledger and the review queue;
 4. the scorers, after the offline re-scores of rule 12;
