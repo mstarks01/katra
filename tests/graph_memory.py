@@ -498,21 +498,25 @@ class MemoryGraph:
             for identity, (name, first, found, ids) in held.items()
         )
 
+    def _observation(self, index: int) -> graph_api.Observation:
+        row = self.record.rows[index]
+        return graph_api.Observation(
+            id=row.id,
+            subject=row.subject,
+            predicate=row.predicate,
+            scope=row.scope,
+            value=row.value,
+            basis=row.basis,
+            origin=row.origin,
+            assessment=row.assessment,
+            reason=row.reason,
+            settled=index in self._settled,
+            disputed=index in self._disputed,
+        )
+
     def facts(self, subject: str, predicate: str) -> FactGroup:
         observations = tuple(
-            graph_api.Observation(
-                id=row.id,
-                subject=row.subject,
-                predicate=row.predicate,
-                scope=row.scope,
-                value=row.value,
-                basis=row.basis,
-                origin=row.origin,
-                assessment=row.assessment,
-                reason=row.reason,
-                settled=index in self._settled,
-                disputed=index in self._disputed,
-            )
+            self._observation(index)
             for index, row in enumerate(self.record.rows)
             if (row.subject, row.predicate) == (subject, predicate)
         )
@@ -523,6 +527,13 @@ class MemoryGraph:
         else:
             state = "unknown" if observations else "unasked"
         return FactGroup(subject, predicate, observations, state)
+
+    def observations(self, assertion: str) -> tuple[graph_api.Observation, ...]:
+        return tuple(
+            self._observation(index)
+            for index, row in enumerate(self.record.rows)
+            if row.id == assertion
+        )
 
     def attribute(self, element_id: str, attribute: str) -> AttributeValue:
         element = self._elements[element_id]
