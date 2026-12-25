@@ -349,9 +349,9 @@ def key_info() -> dict[str, str]:
 
 @pytest.fixture
 def refused_projection(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The projection that ``prepared_view`` runs is refused whole.
+    """The projection that ``prepared_view`` runs applies nothing.
 
-    It stands for the validity gate refusing the projected model, where
+    It stands for the validity gate refusing each projection, where
     :func:`~katra.assertions.apply_projection` returns the model
     unchanged with nothing applied, so a graph attribute keeps what extraction
     wrote beside the rows authoritative for it. A caller that imports

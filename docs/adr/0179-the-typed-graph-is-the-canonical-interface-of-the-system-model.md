@@ -84,9 +84,9 @@ question. The ADR of #2922 defines a relationship and a mention.
   `prepared_view`. It does not copy a rule. A second implementation in the
   test tree holds its own settle logic, written from the specification, and
   the tests hold the two against each other.
-- **This ADR does not decide what occurs where the projected model fails
-  the gate.** #2918 holds that decision. The API shows a rejected projection
-  with its gate codes, and the accepted answer stays readable.
+- **The gate discards only the projections that fail** (ADR 0180, section
+  9). The API shows each rejected projection with its gate codes, and each
+  other projection applies, an accepted answer too.
 
 ### 3. A native graph store is not a goal
 

@@ -114,6 +114,7 @@ from katra.system_model import (
     all_attribute_names,
     control_text,
 )
+from katra.validation import validate
 
 SOURCE_LABEL = "System description"
 
@@ -3246,8 +3247,10 @@ class TestTheProjectionBecomesTheGraphsValue:
 
         assert updated.assumptions == []
 
-    def test_a_projection_the_gate_would_refuse_is_discarded_whole(self):
-        """Fail closed: a zone reference naming no boundary would dangle."""
+    def test_a_projection_the_gate_refuses_leaves_only_its_own_attribute(self):
+        """Fail closed on the one projection: a zone reference that names no
+        boundary would dangle, so the zone keeps what extraction wrote. The
+        accepted answer beside it applies."""
         held = catalog(
             [
                 Assertion(
@@ -3257,14 +3260,29 @@ class TestTheProjectionBecomesTheGraphsValue:
                     basis="stated",
                     origin="assertion-pass",
                     support=span_for("sign in with email and password"),
-                )
+                ),
+                Assertion(
+                    subject=FLOW,
+                    predicate="authentication-mechanism",
+                    value=ABSENT,
+                    basis="stated",
+                    origin="answer",
+                    support=[support_span(ABSENT, ANSWERS_LABEL, f"- login: {ABSENT}")],
+                ),
             ],
-            rows=(("process:storefront-api", "component", "storefront API"),),
+            rows=(
+                (FLOW, "interaction", "place order"),
+                ("process:storefront-api", "component", "storefront API"),
+            ),
         )
         updated, applied = apply_projection(self.model(), held)
 
         assert updated.processes[0].trust_zone == "boundary:app"
-        assert applied == ()
+        assert control_text(self._flow(updated).authentication) == ABSENT_WORD
+        assert [(entry.element_id, entry.attribute) for entry in applied] == [
+            (FLOW, "authentication")
+        ]
+        assert validate(updated) == []
 
 
 def test_every_projection_reason_has_an_effect():
@@ -3558,7 +3576,7 @@ class TestTheImplementationAudit:
         assert offered(held, updated) == ()
 
     def test_a_projected_row_the_graph_does_not_hold_is_cited(self):
-        """A projection discarded whole leaves its rows with no other reader."""
+        """A projection the gate refuses leaves its rows with no other reader."""
         held = catalog([stated()])
 
         assert offered(held, self.model()) == (stated(),)

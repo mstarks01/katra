@@ -216,7 +216,7 @@ __all__ = [
     "project",
     "projected_attribute",
     "projection_fields",
-    "projection_issues",
+    "projection_rejections",
     "qualified",
     "quarantine",
     "referent_type",
@@ -4360,47 +4360,71 @@ def apply_projection(
 
     ADR 0041's guard (:func:`_unchecked_over_lead`) holds back an unchecked row
     that would close a lead.
+
+    **A projection that the validity gate refuses is not written**
+    (:func:`projection_rejections`), and its attribute keeps what extraction
+    wrote. Each other projection applies, an accepted answer too.
     """
-    updated, applied, issues = _gated(model, catalog)
-    # **Fail closed on the model, not on the rows.** A projected ``trust_zone``
-    # is a reference, and a row naming a zone this model does not hold would
-    # leave a dangling endpoint that ``boundary_crossings`` refuses — after
-    # every consumer downstream has been handed the model. So the result is put
-    # back through the shared gate, and a model the gate refuses is discarded
-    # whole: the graph keeps what extraction wrote and the rows stay in the
-    # catalog, which is the state this function exists to improve on rather
-    # than a state it may leave worse.
-    if issues:
-        return model, ()
-    return updated, applied
-
-
-def projection_issues(
-    model: SystemModel, catalog: AssertionCatalog
-) -> tuple[ValidationIssue, ...]:
-    """The issues that the validity gate finds in ``model`` with each projection
-    of :func:`apply_projection` written in.
-
-    Where this holds an issue, :func:`apply_projection` applies no projection.
-    An issue that ``model`` holds before the projection counts too.
-    """
-    return _gated(model, catalog)[2]
-
-
-def _gated(
-    model: SystemModel, catalog: AssertionCatalog
-) -> tuple[SystemModel, tuple[Projection, ...], tuple[ValidationIssue, ...]]:
-    """The model with each projection that :data:`PROJECTION_EFFECT` applies
-    written in, those projections, and the issues of the gate on that model."""
+    rejected = projection_rejections(model, catalog)
     applied = tuple(
+        projection
+        for projection in _active(catalog)
+        if (projection.element_id, projection.attribute) not in rejected
+    )
+    if not applied:
+        return model, ()
+    return _projected_model(model, catalog, applied), applied
+
+
+def projection_rejections(
+    model: SystemModel, catalog: AssertionCatalog
+) -> dict[tuple[str, ProjectedField], tuple[ValidationIssue, ...]]:
+    """The issues of the validity gate for each projection that the gate
+    refuses, keyed by the element and the attribute of the projection.
+
+    **The one reader of "which projections fail".** :func:`apply_projection`
+    writes each other projection, and the typed graph API reports these as
+    ``rejected``. Only a projection whose effect writes the attribute
+    (:data:`PROJECTION_EFFECT`) can fail.
+
+    - **Fail closed on each projection.** The gate reads ``model`` with the
+      projection alone written in. A projected ``trust_zone`` is a reference,
+      and a row that names a zone this model does not hold would leave an
+      endpoint that ``boundary_crossings`` refuses. Each rule of the gate reads
+      one attribute of one element, and a projection writes one attribute and
+      its Assumption, so the gate refuses the projection that adds the issue.
+    - **An issue that ``model`` holds refuses each projection** (ADR 0180,
+      section 8, rule 6). Production gives ``prepare`` only a model that
+      passed the gate, so production cannot reach this case.
+    - **The gate reads the projections that pass, together.** Where it finds
+      an issue there, it refuses each of them too, with those issues.
+    """
+    active = {(found.element_id, found.attribute): found for found in _active(catalog)}
+    if not active:
+        return {}
+    held = tuple(validate(model))
+    if held:
+        return dict.fromkeys(active, held)
+    rejected = {
+        key: issues
+        for key, found in active.items()
+        if (issues := tuple(validate(_projected_model(model, catalog, (found,)))))
+    }
+    kept = tuple(found for key, found in active.items() if key not in rejected)
+    together = tuple(validate(_projected_model(model, catalog, kept))) if kept else ()
+    if together:
+        return {key: rejected.get(key, together) for key in active}
+    return rejected
+
+
+def _active(catalog: AssertionCatalog) -> tuple[Projection, ...]:
+    """Each projection whose effect (:data:`PROJECTION_EFFECT`) writes the
+    attribute."""
+    return tuple(
         projection
         for projection in project(catalog)
         if PROJECTION_EFFECT[projection.reason] != "leave"
     )
-    if not applied:
-        return model, (), ()
-    updated = _projected_model(model, catalog, applied)
-    return updated, applied, tuple(validate(updated))
 
 
 def _projected_model(
@@ -4468,9 +4492,10 @@ def hidden_qualifications(
 
     A qualifying projection writes a qualified ``unknown`` (:func:`qualified`),
     and that field is the question its open rows raise. Where the field reads
-    as stated or absent instead, the validity gate refused the projected model
-    and the field keeps what extraction wrote, so the evidence catalog offers
-    the open rows behind the projection, if any, as questions. A field that reads
+    as stated or absent instead, the validity gate refused the projection
+    (:func:`projection_rejections`) and the field keeps what extraction wrote,
+    so the evidence catalog offers the open rows behind the projection, if
+    any, as questions. A field that reads
     ``unknown`` carries the question, whoever wrote it. A projection that
     writes a value settles the field from its stated rows, so a silent row
     beside them is no question; one that leaves the field changes nothing.
@@ -4627,7 +4652,7 @@ def offered(catalog: AssertionCatalog, model: SystemModel) -> tuple[Assertion, .
     model in front of the reader holds that value. Everything else a settled
     row says would otherwise reach no reader — a fact about a principal, a
     mechanism on a Process, a scoped control, one of two compatible values, or
-    a row whose projection :func:`apply_projection` discarded. A
+    a row whose projection the validity gate refused. A
     :func:`contradicted` row is not offered: the graph states the opposite of
     what the row states, so it is an open question against this model.
 

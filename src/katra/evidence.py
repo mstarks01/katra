@@ -337,7 +337,7 @@ def evidence_catalog(
         # and the field still states a value. An applied projection shows a disputed
         # attribute as a qualified unknown, which the attribute enumeration
         # above offers, but a principal's second factor has no attribute to
-        # qualify. Where the validity gate refuses the projected model, the
+        # qualify. Where the validity gate refuses the projection, the
         # field keeps what extraction wrote, so the attribute enumeration offers
         # the field as an unknown and this offer names each open row under it.
         hidden_question_rows = {

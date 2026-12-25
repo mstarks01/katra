@@ -11,6 +11,7 @@ import pytest
 from evals.harness.paths import CORPUS_DIR
 from evals.harness.reference import load_corpus
 from evals.reference_facts import facts_path, load_facts, reference_catalog
+from katra import assertions
 from katra.analysis import held_text
 from katra.assertions import (
     REGISTRY,
@@ -28,7 +29,8 @@ from katra.execution import source_texts
 from katra.graph_api import RELATIONSHIPS, End, RecordGraph, SystemGraph
 from katra.sources import ANSWERS_LABEL
 from katra.system_model import Assumption, SystemModel
-from katra.validation import validate
+from katra.validation import ValidationIssue, validate
+from tests import graph_memory
 from tests.factories import valid_model
 from tests.graph_memory import MemoryGraph, memory_record
 
@@ -166,7 +168,11 @@ FIXTURES: dict[str, list[Assertion]] = {
     "a rejected projection beside an accepted answer": [
         row(WEB_APP, "internet-exposure", "internal"),
         row(WEB_APP, "internet-exposure", "internet-facing"),
-        answer(LOGIN, "transport-encryption", "TLS 1.3"),
+        answer(LOGIN, "authentication-mechanism", "mutual TLS"),
+    ],
+    "two projections that pass alone": [
+        row(WEB_APP, "internet-exposure", "internal"),
+        answer(LOGIN, "authentication-mechanism", "mutual TLS"),
     ],
     "an unknown with its reason": [
         row(
@@ -360,20 +366,62 @@ def test_a_mention_keeps_its_wording_and_names_no_node(graph):
 @pytest.mark.parametrize(
     "graph", graphs("a rejected projection beside an accepted answer")
 )
-def test_a_rejected_projection_shows_its_codes_and_the_answer_stays_readable(graph):
-    """The #2918 shape: a qualified ``exposure`` on an attribute with an
-    Assumption fails the gate, so each projection is rejected."""
+def test_a_rejected_projection_shows_its_codes_and_the_answer_applies(graph):
+    """A qualified ``exposure`` on an attribute with an Assumption fails the
+    gate, so only that projection is rejected. The accepted answer applies."""
     exposure = graph.attribute(WEB_APP, "exposure")
-    encryption = graph.attribute(LOGIN, "encryption_in_transit")
+    authentication = graph.attribute(LOGIN, "authentication")
 
     assert exposure.value == "internet-facing"
     assert exposure.projection.status == "rejected"
-    assert "assumption-on-unknown" in exposure.projection.gate_codes
-    assert encryption.projection.status == "rejected"
-    assert encryption.value == encryption.extracted
+    assert exposure.projection.gate_codes == ("assumption-on-unknown",)
+    assert authentication.projection.status == "applied"
+    assert authentication.projection.gate_codes == ()
+    assert (authentication.extracted, authentication.value) == (
+        "session cookie",
+        "mutual TLS",
+    )
     assert [
-        entry.value for entry in graph.facts(LOGIN, "transport-encryption").settled
-    ] == ["TLS 1.3"]
+        entry.value for entry in graph.facts(LOGIN, "authentication-mechanism").settled
+    ] == ["mutual TLS"]
+
+
+def _refuses_the_two_together(model: SystemModel) -> list[ValidationIssue]:
+    """The validity gate, with one more issue where ``exposure`` reads
+    ``internal`` and the login takes mutual TLS."""
+    found = validate(model)
+    exposure = {process.id: process.exposure for process in model.processes}
+    authentication = {flow.id: flow.authentication for flow in model.data_flows}
+    together = exposure[WEB_APP] == "internal" and (
+        held_text(authentication[LOGIN]) == "mutual TLS"
+    )
+    if together:
+        found.append(
+            ValidationIssue(code="invalid-reference", message="the two together")
+        )
+    return found
+
+
+def test_projections_that_pass_alone_and_fail_together_are_each_rejected(
+    monkeypatch,
+):
+    """The gate reads the projections that pass alone, together. An issue
+    there rejects each of them, so the model keeps what extraction wrote."""
+    monkeypatch.setattr(assertions, "validate", _refuses_the_two_together)
+    monkeypatch.setattr(graph_memory, "validate", _refuses_the_two_together)
+
+    for graph in graphs("two projections that pass alone"):
+        for element_id, attribute in ((WEB_APP, "exposure"), (LOGIN, "authentication")):
+            found = graph.attribute(element_id, attribute)
+            assert found.projection.status == "rejected"
+            assert found.projection.gate_codes == ("invalid-reference",)
+            assert found.value == found.extracted
+
+
+@pytest.mark.parametrize("graph", graphs("two projections that pass alone"))
+def test_projections_that_pass_alone_and_together_each_apply(graph):
+    assert graph.attribute(WEB_APP, "exposure").value == "internal"
+    assert graph.attribute(LOGIN, "authentication").value == "mutual TLS"
 
 
 @pytest.mark.parametrize("graph", graphs("a gate issue before the projection"))
