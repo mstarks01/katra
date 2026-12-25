@@ -15,6 +15,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Literal
 
+from katra import graph_api
 from katra.assertions import (
     CROSS_CONFLICTS,
     REGISTRY,
@@ -37,7 +38,6 @@ from katra.graph_api import (
     End,
     FactGroup,
     Node,
-    Observation,
     ProjectionRecord,
     ProjectionStatus,
     Relationship,
@@ -461,7 +461,7 @@ class MemoryGraph:
 
     def facts(self, subject: str, predicate: str) -> FactGroup:
         observations = tuple(
-            Observation(
+            graph_api.Observation(
                 id=row.id,
                 subject=row.subject,
                 predicate=row.predicate,
