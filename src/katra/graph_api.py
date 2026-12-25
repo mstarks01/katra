@@ -30,7 +30,9 @@ The specification uses these terms for an observation:
   0180, section 5). A superseded observation takes no part in the settle
   rules, in a projection or in :meth:`SystemGraph.facts`: each rule below
   reads only the other observations. It is never settled and never disputed.
-  :meth:`SystemGraph.observations` gives it with its mark.
+  :meth:`SystemGraph.observations` gives it with its mark, and
+  :meth:`SystemGraph.relationships` keeps its row, as it keeps each row of a
+  relationship predicate.
 
 **A fact settles by these rules.** The rows of one subject, one predicate and
 one scope are a **group**.

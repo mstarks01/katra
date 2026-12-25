@@ -124,13 +124,14 @@ def answer(
 ) -> Assertion:
     """A row of a submitter's answer, with its span of the answers Source.
     ``fields`` replaces any other field."""
-    return row(
+    held = row(
         subject,
         predicate,
         value,
         origin="answer",
         support=[support_span(quote or value, ANSWERS_LABEL, ANSWERS_TEXT)],
-    ).model_copy(update=fields)
+    )
+    return Assertion.model_validate(held.model_dump() | fields)
 
 
 CREDENTIAL = Subject(id=TOKEN, type="credential", label="session token")
@@ -742,6 +743,22 @@ def test_a_superseded_row_contradicts_no_attribute_and_writes_none():
     assert assertions.apply_projection(model, _catalog(marked)) == (model, ())
 
 
+def test_a_superseded_row_takes_no_part_in_the_gate_of_a_projection_or_coverage():
+    """A marked row that names a zone the model does not hold reaches no
+    projection, so the gate refuses none, and it counts in no coverage."""
+    model = valid_model()
+    marked = row(
+        WEB_APP, "network-membership", ZONE, quote="internal", superseded=True
+    ).model_copy(update={"value": "boundary:nowhere"})
+    held = _catalog(marked)
+
+    assert assertions.projection_rejections(model, _catalog(_unmarked(marked)))
+    assert assertions.projection_rejections(model, held) == {}
+    assert assertions.catalog_coverage(held, model) == assertions.catalog_coverage(
+        _catalog(), model
+    )
+
+
 def test_a_superseded_row_is_no_evidence_and_a_ground_on_it_is_refused():
     """No lane can cite a superseded row (ADR 0180, section 5)."""
     model = valid_model()
@@ -781,8 +798,15 @@ def test_a_superseded_row_is_no_evidence_and_a_ground_on_it_is_refused():
             id="an answer at another scope",
         ),
         pytest.param(
-            [OVERRULING.model_copy(update={"superseded": True})],
-            id="a marked answer",
+            [
+                OVERRULING.model_copy(update={"superseded": True}),
+                answer(LOGIN, "transport-encryption", "TLS 1.2", quote="transport"),
+            ],
+            id="a marked answer beside an answer that disagrees",
+        ),
+        pytest.param(
+            [SUPERSEDED, OVERRULING, _unmarked(SUPERSEDED)],
+            id="an unmarked row of the same assertion ID",
         ),
     ],
 )

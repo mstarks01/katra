@@ -1431,9 +1431,8 @@ CatalogIssueCode = Literal[
     # row's own fact, which the row disputed; see
     # :func:`~katra.fact_writes.fact_rows`.
     "superseded-by-answer",
-    # A row that carries the mark of a superseded row, where no answer row at
-    # its place disagrees with it, so no answer can have set the mark; see
-    # :func:`_supersession_issues`.
+    # A row that carries the mark of a superseded row, where the rule of an
+    # answer to a row does not give the mark; see :func:`_supersession_issues`.
     "superseded-without-answer",
     # A row that the resolver of a job in sections removes before the gate
     # (ADR 0174), which :meth:`AssertionRecord.refusals` counts as lost: a
@@ -2723,15 +2722,21 @@ def catalog_issues(
 def _supersession_issues(
     rows: tuple[tuple[Assertion, str], ...],
 ) -> list[CatalogIssue]:
-    """Each mark of a superseded row that no answer can have set.
+    """Each mark that the rule of an answer to a row does not give.
 
-    An answer supersedes a row of a Source at its place, the same subject,
-    predicate and scope (:func:`place_identity`), where the two disagree
-    (:func:`disagree`). So the gate refuses the mark on an answer row, and on
-    a row that no unmarked answer row at its place disagrees with.
+    By that rule (ADR 0180, section 5), an answer supersedes each row of a
+    Source at its place, the same subject, predicate and scope
+    (:func:`place_identity`), that disagrees with it (:func:`disagree`). So
+    the gate refuses the mark on an answer row, and on a row that no unmarked
+    answer row at its place disagrees with. The rows of one assertion ID hold
+    one value, so an answer supersedes all of them or none: the gate refuses
+    a mark beside an unmarked row of the same ID.
     """
     answers: defaultdict[str, list[Assertion]] = defaultdict(list)
-    for entry, _ in rows:
+    unmarked = set()
+    for entry, identity in rows:
+        if not entry.superseded:
+            unmarked.add(identity)
         if writes_an_answer(entry) and not entry.superseded:
             answers[place_identity(entry)].append(entry)
     return [
@@ -2745,6 +2750,7 @@ def _supersession_issues(
         if entry.superseded
         and (
             writes_an_answer(entry)
+            or identity in unmarked
             or not any(
                 disagree(answer, entry)
                 for answer in answers.get(place_identity(entry), ())
@@ -4292,9 +4298,11 @@ class CatalogCoverage:
 def catalog_coverage(catalog: AssertionCatalog, model: SystemModel) -> CatalogCoverage:
     """How much of what this model's attributes could hold the catalog reached.
 
-    A row that an answer superseded counts nowhere (:func:`unsuperseded`).
+    The counts read :func:`settled`, :func:`contradicted` and :func:`project`,
+    so a row that an answer superseded counts in none of them. The gate
+    refuses the mark on an ``unknown`` row, because such a row disagrees with
+    no answer.
     """
-    catalog = unsuperseded(catalog)
     fields = set(projection_fields().values())
     reachable = sum(
         1
@@ -4516,9 +4524,9 @@ def projection_rejections(
     - **The gate reads the projections that pass, together.** Where it finds
       an issue there, it refuses each of them too, with those issues.
 
-    A row that an answer superseded takes no part (:func:`unsuperseded`).
+    The projections come from :func:`project`, so a row that an answer
+    superseded takes no part.
     """
-    catalog = unsuperseded(catalog)
     active = {(found.element_id, found.attribute): found for found in _active(catalog)}
     if not active:
         return {}
