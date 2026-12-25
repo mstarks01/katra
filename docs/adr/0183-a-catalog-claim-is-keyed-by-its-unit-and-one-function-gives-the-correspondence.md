@@ -18,8 +18,8 @@
   order: the correspondence function is the one rule that pairs two findings,
   and no order chooses.
 - **Relates to**: [ADR 0028](0028-a-draft-states-its-direction.md), whose
-  `direction` and the critic's verdict are a status, which no step of the
-  correspondence reads;
+  `direction` is the word of the lane and whose verdict is the word of the
+  critic: no step of the correspondence reads either;
   [ADR 0061](0061-two-sibling-flows-are-two-places.md),
   [ADR 0062](0062-a-cited-row-is-part-of-a-claims-mechanism.md) and
   [ADR 0099](0099-a-flow-is-a-sibling-only-in-its-own-graph.md), whose
@@ -29,7 +29,8 @@
   [ADR 0172](0172-a-ticked-control-row-is-true-and-code-decides-coverage.md),
   whose coverage does not change;
   [ADR 0179](0179-the-typed-graph-is-the-canonical-interface-of-the-system-model.md),
-  under which a Baseline and the marks of a **Case Sitting** stay readable.
+  under which a Baseline, a signed reference claim and the votes of a
+  **Review Sitting** stay readable.
 - **Evidence**: the comments on #2913:
   [test 23](https://github.com/mstarks01/katra/issues/2913#issuecomment-8047111473)
   and [experiment 33](https://github.com/mstarks01/katra/issues/2913#issuecomment-8052156309),
@@ -52,7 +53,7 @@ fields:
 | Reader | What it reads for a Claim with no verb | Who calls it |
 | --- | --- | --- |
 | `finding_key` in `katra.claim_identity` | the framework and the unit (`unit_of`) | `katra.report_changes`, and through it `webapp/report_page.py` |
-| `fingerprint` and `key_claim` in `evals/harness/fingerprint.py`, version 5 | the framework, the lane, the folded targets, the scope and the catalog identifier | the review queue (`queue.py`), the sitting (`sitting.py`) and the writing instrument (`writing.py`). The STRIDE scorer (`scorer.py`) calls it for an unmatched STRIDE draft only. |
+| `fingerprint` and `key_claim` in `evals/harness/fingerprint.py`, version 5 | the framework, the lane, the folded targets, the scope and the catalog identifier | the review queue (`queue.py`), the sitting (`sitting.py`), the writing instrument (`writing.py`) and the ledger (`ledger.py`: the check of a stored vote, and `rekey`). The STRIDE scorer (`scorer.py`) calls it for an unmatched STRIDE draft only. |
 
 `VERSION_FOR` gives version 5 to the catalog package and version 6 to the
 package with an open claim set. Each version hashes the folded targets, so the
@@ -84,11 +85,11 @@ one stored pair of local runs of case 01, one order of two Claims gives
 
 | Code | How it pairs two findings |
 | --- | --- |
-| `score_case` in `evals/harness/scorer.py` (STRIDE) | The matcher (`SubsetVerbIdentity`: one lane, `endpoint_subset`, one action) rules on each pair of a reference and a draft. `_assign` calls `matching.maximum_match` with the must-find references first and then by reference index. The count is the maximum in each order. Where more than one maximum match exists, that order and the order of the drafts choose the pairs. |
-| `score_case` in `evals/harness/applicability.py` (ASVS, through `PACKAGE_SCORERS`) | It compares sets of requirement IDs (`applied_requirements`). It reads no place and pairs no two Claims. |
+| `score_case` in `evals/harness/scorer.py` (STRIDE) | The matcher (`SubsetVerbIdentity`: one lane, `endpoint_subset`, one action) rules on each pair of a reference and a draft. It pairs in two stages. `_assign` first pairs over the own readings of each reference claim, and then over the ruled readings for the references that remain, so a ruled reading never moves a pair of the first stage. Each `_assign` call gives `matching.maximum_match` the must-find references first and then the reference index. Each call gives the maximum count in each order. Where more than one maximum match exists, that order and the order of the drafts choose the pairs. |
+| `score_case` in `evals/harness/applicability.py` (ASVS, through `PACKAGE_SCORERS`) | `score_applicability` compares sets of requirement IDs (`applied_requirements`). `score_dispositions` joins each reference record to the Claim of its requirement. Neither reads a place, and neither pairs two Claims of two runs. |
 | `Ledger.verdicts_for` in `evals/harness/ledger.py` | A vote answers a finding where the fingerprints are equal and the mechanisms are not distinct. Where two live votes of one voter apply, the later vote answers. The scorer, the writing instrument, the queue and the agreement standings call it. |
 | `Ledger.current` | A later vote of one voter replaces an earlier vote on the same fingerprint, unless the two mechanisms are distinct. The append-only file gives the order. |
-| `identity_of` in `evals/harness/ledger.py` | A finding joins the first finding under its fingerprint whose mechanism it overlaps, in the order of the call. `Ledger.pool_members` and the queue call it. |
+| `identity_of` in `evals/harness/ledger.py` | A finding joins the first finding under its fingerprint whose mechanism it overlaps, in the order of the call. `Ledger.pool_members`, `Ledger.double_voted` and the queue call it. |
 | `current_marks` in `evals/harness/sitting.py` | A mark answers the finding whose key is equal to the mark key, or whose older key (`MarkTarget.aliases`) is equal to it. |
 
 ### What the evidence shows
@@ -149,9 +150,11 @@ scorers and the ledger call it.
   best partner, the types and the ambiguous case. No caller applies one of
   these steps itself.
 - **List position, a claim ID and a status never choose a match.** The inputs
-  are two sets of occurrences. A claim ID is a label in the output only, because
-  it is a counter that is not stable between runs. A status, such as a verdict
-  or a `direction` (ADR 0028), is an output value only.
+  are two sets of occurrences. A claim ID is a label in the output only. In a
+  package with an open claim set it is a counter that is not stable between
+  runs, and in a catalog package it repeats the unit that the key holds. A
+  verdict status (`VerdictStatus`) and a `direction` (ADR 0028) are output
+  values only.
 - **The function gives the same result under each permutation of each input.**
 
 ### 4. Compatibility and the choice of a pair
@@ -186,7 +189,7 @@ earlier and later occurrences:
 | 2 or more | 2 or more | `ambiguous` |
 
 **An ambiguous correspondence stays visible, and never depends on order** (rule
-12). The function reports each ambiguous group with each of its candidates. It
+12 of the statement of record). The function reports each ambiguous group with each of its candidates. It
 pairs none of them.
 
 ### 6. A finding with an empty place
@@ -307,7 +310,8 @@ and how many. Rule 11 says how the re-score runs.
 
 ## Considered options
 
-- **Keep equality of place at version 5.** Rejected: it contradicts rule 12,
+- **Keep equality of place at version 5.** Rejected: it contradicts rule 12 of the
+  statement of record,
   and it splits 755 of 1,763 run-to-run pairs of one requirement (test 23,
   local).
 - **Put the overlap of place into the key.** Rejected: overlap is not
@@ -335,11 +339,15 @@ and how many. Rule 11 says how the re-score runs.
 - No code changes with this ADR. Rule 10 gives the order of the code.
 - The place of a catalog Claim stays on each stored vote in `Components`, and
   it leaves the hash.
-- `docs/agents/claim-identity.md`, the `key_claim` docstring and the module
-  docstring of `evals/harness/fingerprint.py` state that a catalog Claim is
-  keyed by the identifier and the place it was ruled in. The `key_claim`
-  docstring also calls the scope a half of a place. Step 6 of rule 10 corrects
-  each of them: a place is the elements only.
+- These texts state that a catalog Claim is keyed by the identifier and the
+  place it was ruled in, or call the scope a half of a place: the table and
+  the part "Framework parity" of `docs/agents/claim-identity.md`, and in
+  `evals/harness/fingerprint.py` the module docstring, the comment on
+  `VERSION_FOR`, the comment on `Components.scope` and the `key_claim`
+  docstring. Step 6 of rule 10 corrects each of them: the place of a Claim is
+  its elements only.
+- The place of a Claim is not the place of an assertion row
+  (`assertions.place_identity`, ADR 0180), which holds a scope.
 - A reader of `report_changes` sees an ambiguous group. A split and a merge
   read as `changed`.
 - No coverage, no verdict and no active set moves from a correspondence.
