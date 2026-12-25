@@ -335,7 +335,8 @@ graph API states them.
    control with that text as its detail. Code cuts the text at the bound of the
    attribute. Function: `assertions.qualified`, with `QUALIFIED_SPELLING` and
    `_QUALIFIED_BECAUSE`.
-6. **A gate issue that exists before a projection refuses each projection.**
+6. **Where the model holds a gate issue before any projection, the gate
+   refuses each projection.**
    Where the model fails `validate` before any projection, no projection
    applies. Production gives `prepare` only a model that passed the gate, so
    production cannot reach this case. Function:
@@ -353,8 +354,8 @@ This section answers
 reads the model with each projection alone written in. A projection fails where
 the gate finds an issue there. The projection that fails is not written, and its
 attribute keeps what extraction wrote. Each other projection applies, and an
-accepted answer applies too. Then the gate reads the model with each projection that
-passed. Where it finds an issue there, no projection applies. Section 8, rule 6
+accepted answer applies too. Then the gate reads the model with each projection
+that passed. Where it finds an issue there, no projection applies. Section 8, rule 6
 holds for a model that fails the gate before any projection. Function:
 `assertions.projection_rejections`, read by `apply_projection` and by the typed
 graph API, which reports each projection that fails as `rejected` with its gate

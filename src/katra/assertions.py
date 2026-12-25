@@ -319,12 +319,12 @@ REGISTRY_VERSION = 9
 #: in one state; and an unscoped row beside a scoped one. The record compares
 #: the rows with the model before the projection, so it names each of them;
 #: against the projected model, the last three remain only where the validity
-#: gate refuses the projection. An issue names a row that states the value. A record of
-#: version 7 keeps its own issues, and the issue re-check on load declines for
-#: it. The ground check on load is not versioned: a claim of such a record on
-#: an ``absent-attribute`` in :func:`held_open_attributes`, or on a row the
-#: evidence catalog offers as an open question, fails the load, as a hard
-#: cutover.
+#: gate refuses the projection. An issue names a row that states the value. A
+#: record of version 7 keeps its own issues, and the issue re-check on load
+#: declines for it. The ground check on load is not versioned: a claim of
+#: such a record on an ``absent-attribute`` in :func:`held_open_attributes`,
+#: or on a row the evidence catalog offers as an open question, fails the
+#: load, as a hard cutover.
 #:
 #: Version 9: the unchecked guard leaves a stated absence (#2307 N3). Over an
 #: attribute nobody stated, it writes a qualified ``unknown``. Over a stated
@@ -4393,9 +4393,10 @@ def projection_rejections(
       endpoint that ``boundary_crossings`` refuses. A projection writes one
       attribute and its Assumption, so the gate refuses the projection that
       adds the issue. The last step holds a rule that reads two attributes.
-    - **An issue that ``model`` holds refuses each projection** (ADR 0180,
-      section 8, rule 6). Production gives ``prepare`` only a model that
-      passed the gate, so production cannot reach this case.
+    - **Where ``model`` holds a gate issue before any projection, the gate
+      refuses each projection** (ADR 0180, section 8, rule 6). Production
+      gives ``prepare`` only a model that passed the gate, so production
+      cannot reach this case.
     - **The gate reads the projections that pass, together.** Where it finds
       an issue there, it refuses each of them too, with those issues.
     """
