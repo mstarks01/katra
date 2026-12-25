@@ -228,7 +228,7 @@ INFERRED_ZONE = row(
 ANSWERED_ZONE = answer(WEB_APP, "network-membership", ZONE, quote="internal network")
 
 #: The fixture with two observations of one assertion. The validity gate
-#: refuses it (``duplicate-assertion``), so it stands for a record past the gate.
+#: refuses it (``duplicate-assertion``), so the tests build it without the gate.
 SHARED_ID = "two observations of one assertion"
 FIXTURES[SHARED_ID] = [SPOKEN, WRITTEN, INFERRED_ZONE, ANSWERED_ZONE]
 
@@ -638,11 +638,15 @@ def test_a_contradiction_reads_each_row_of_one_assertion():
 
 def test_a_projection_reads_each_row_of_one_assertion():
     """An inferred row adds the Assumption, though an answer of the same
-    assertion ID comes after it (rule 8 of the projection)."""
+    assertion ID comes after it (rule 8 of the projection). The basis of the
+    Assumption names the ID once."""
     model, catalog = fixture(SHARED_ID)
 
     projected, _ = assertions.apply_projection(model, catalog)
 
-    assert (WEB_APP, "trust_zone") in {
-        (found.element_id, found.attribute) for found in projected.assumptions
-    }
+    (assumed,) = (
+        found
+        for found in projected.assumptions
+        if (found.element_id, found.attribute) == (WEB_APP, "trust_zone")
+    )
+    assert assumed.basis.count(assertion_id(ANSWERED_ZONE)) == 1

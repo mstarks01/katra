@@ -4504,13 +4504,15 @@ def _projected_model(
             and entry.attribute == projection.attribute
             for entry in updated.assumptions
         ):
+            named = ", ".join(sorted(set(projection.rows)))
             updated.assumptions.append(
                 Assumption(
                     assumption=f"{projection.attribute} is {projection.value}",
                     element_id=projection.element_id,
                     attribute=projection.attribute,
-                    basis="inferred by the assertion pass from the sources"
-                    f" ({', '.join(sorted(projection.rows))})"[:ASSUMPTION_MAX_CHARS],
+                    basis=f"inferred by the assertion pass from the sources ({named})"[
+                        :ASSUMPTION_MAX_CHARS
+                    ],
                 )
             )
     return updated
