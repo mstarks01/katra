@@ -15,9 +15,9 @@ from katra.analysis import (
     CONTROL_ATTRIBUTES,
     TEXT_ATTRIBUTES,
     WHOLE_WORD,
+    assumed_ends,
     control_state,
     cross_boundary_flows,
-    crossing_facts,
     crossings_by_flow,
     held_text,
     inbound_flows,
@@ -31,6 +31,7 @@ from katra.analysis import (
     unknown_controls,
     zone_kinds,
 )
+from katra.candidates import graph_crossing_facts
 from katra.system_model import (
     CORE_ASSET_TAGS,
     UNKNOWN,
@@ -46,6 +47,7 @@ from katra.system_model import (
     make_flow_id,
 )
 from tests.factories import FIREWALL, drawn_model, valid_model
+from tests.test_graph_api import record_graph
 
 
 def flow(source, destination, label, **overrides):
@@ -398,29 +400,20 @@ class TestACrossingSaysWhichZoneWasAssumed:
         )
 
     def test_a_crossing_both_sources_state_is_flagged_neither_side(self) -> None:
-        facts = crossing_facts(
-            self.crossing("boundary:x", "boundary:y", ()), self.flow()
-        )
+        held = self.crossing("boundary:x", "boundary:y", ())
 
-        assert facts["source_zone_assumed"] is False
-        assert facts["destination_zone_assumed"] is False
+        assert assumed_ends(held, self.flow()) == (False, False)
 
     def test_each_side_is_named_by_the_endpoint_it_belongs_to(self) -> None:
         """One assumed endpoint says which side, which a count could not."""
         held = self.crossing("boundary:x", "boundary:y", ("store:b",))
 
-        facts = crossing_facts(held, self.flow())
-
-        assert facts["source_zone_assumed"] is False
-        assert facts["destination_zone_assumed"] is True
+        assert assumed_ends(held, self.flow()) == (False, True)
 
     def test_both_sides_are_named(self) -> None:
         held = self.crossing("boundary:x", "boundary:y", ("process:a", "store:b"))
 
-        facts = crossing_facts(held, self.flow())
-
-        assert facts["source_zone_assumed"] is True
-        assert facts["destination_zone_assumed"] is True
+        assert assumed_ends(held, self.flow()) == (True, True)
 
 
 class TestACrossingHasThreeOutcomes:
@@ -451,12 +444,9 @@ class TestACrossingHasThreeOutcomes:
     def test_an_undecidable_crossing_says_so_to_every_rule(self) -> None:
         """The flag rides in the facts, so no rule re-derives it from the zones."""
         model = self.unplaced(valid_model(), "process:web-app")
-        crossings = crossings_by_flow(model)
-        flows = {flow.id: flow for flow in model.data_flows}
-
         decided = {
-            crossing_facts(crossing, flows[flow_id])["crossing_decided"]
-            for flow_id, crossing in crossings.items()
+            graph_crossing_facts(crossing)["crossing_decided"]
+            for crossing in record_graph(model, None).crossings()
         }
 
         assert False in decided

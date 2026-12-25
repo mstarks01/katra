@@ -39,14 +39,17 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable, Iterator, Mapping
+from functools import cache
 from types import MappingProxyType
 from typing import Literal, NamedTuple, get_args
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from katra.parsing import table_entry
 from katra.system_model import (
     ATTRIBUTE_NAME_MAX_CHARS,
     CONTROL_VALUE_MAX_CHARS,
+    ELEMENT_CLASSES,
     ELEMENT_ID_MAX_CHARS,
     UNKNOWN,
     AssetTag,
@@ -74,13 +77,13 @@ __all__ = [
     "control_reading",
     "control_state",
     "cross_boundary_flows",
-    "crossing_facts",
     "crossings_by_flow",
     "held_state",
     "held_text",
     "inbound_flows",
     "internet_exposed_elements",
     "is_unverified",
+    "joined_text",
     "matches_term",
     "model_text",
     "names_term",
@@ -88,6 +91,7 @@ __all__ = [
     "reachable_from",
     "sensitive_assets",
     "states_a_protocol",
+    "text_attributes",
     "through_paths",
     "unknown_controls",
     "zone_facts",
@@ -305,34 +309,10 @@ def crossings_by_flow(model: SystemModel) -> Mapping[str, BoundaryCrossing]:
     )
 
 
-def crossing_facts(crossing: BoundaryCrossing, flow: DataFlow) -> dict[str, str | bool]:
-    """What every rule keyed on a crossing says about it, in one spelling.
-
-    **Stated as a property of a crossing rather than of a package**: a crossing
-    is derived from two zones and either may be an inference, so any rule that
-    fires *because* of one must give its reader both zones and say which of
-    them the service assumed. Every package reads the same System Model, so a
-    package written tomorrow gets the same three facts by calling this.
-
-    Scalars, because a :data:`~katra.candidates.Fact` is one. The
-    crossing names its assumed endpoints by **Element ID** and the flow names
-    which is which, so the pair of flags says the same thing in the shape a
-    fact can carry.
-    """
-    source_assumed, destination_assumed = assumed_ends(crossing, flow)
-    return zone_facts(
-        crossing.source_zone,
-        crossing.destination_zone,
-        source_assumed=source_assumed,
-        destination_assumed=destination_assumed,
-        decided=crossing.decided,
-    )
-
-
 def assumed_ends(crossing: BoundaryCrossing, flow: DataFlow) -> tuple[bool, bool]:
     """Whether the service assumed the zone of the source of ``flow``, and of its
-    destination, in that order. :func:`crossing_facts` and the typed graph
-    (:class:`~katra.graph_api.Crossing`) read an assumed end through it."""
+    destination, in that order. The typed graph
+    (:class:`~katra.graph_api.Crossing`) reads an assumed end through it."""
     assumed = set(crossing.assumed_endpoints)
     return flow.source in assumed, flow.destination in assumed
 
@@ -345,11 +325,16 @@ def zone_facts(
     destination_assumed: bool,
     decided: bool,
 ) -> dict[str, str | bool]:
-    """The facts of :func:`crossing_facts`, from the zones of the two ends.
+    """What every rule keyed on a crossing says about it, from the zones of
+    the two ends.
 
-    The one spelling of those facts. A rule that reads a crossing of the
-    typed graph (:class:`~katra.graph_api.Crossing`) calls it with the fields
-    of that crossing.
+    **Stated as a property of a crossing rather than of a package**: a crossing
+    is derived from two zones and either may be an inference, so any rule that
+    fires because of one gives its reader both zones and says which of them
+    the service assumed. Scalars, because a :data:`~katra.candidates.Fact` is
+    one. The one spelling of those facts:
+    :func:`~katra.candidates.graph_crossing_facts` calls it with the fields of
+    a crossing of the typed graph (:class:`~katra.graph_api.Crossing`).
     """
     return {
         "source_zone": source_zone,
@@ -542,15 +527,31 @@ class ModelText(NamedTuple):
     joined: str
 
 
+@cache
+def text_attributes(element_type: str) -> tuple[str, ...]:
+    """The :data:`TEXT_ATTRIBUTES` that an element type has, in that order.
+
+    ``element_type`` is the ID prefix of the type, which is the node type of
+    an element in the typed graph. Raises ``KeyError`` for another type.
+    """
+    fields = table_entry(ELEMENT_CLASSES, element_type).model_fields
+    return tuple(attribute for attribute in TEXT_ATTRIBUTES if attribute in fields)
+
+
+def joined_text(values: Iterable[str]) -> ModelText:
+    """The text :func:`names_term` searches, from the text attribute values of
+    each element, in model order."""
+    lowered = tuple(value.lower() for value in values)
+    return ModelText(lowered, "\n".join(lowered))
+
+
 def model_text(model: SystemModel) -> ModelText:
     """The text :func:`names_term` searches, read from ``model`` once."""
-    values = tuple(
-        held_text(getattr(element, attribute)).lower()
+    return joined_text(
+        held_text(getattr(element, attribute))
         for element in model.elements()
-        for attribute in TEXT_ATTRIBUTES
-        if attribute in type(element).model_fields
+        for attribute in text_attributes(element.id_prefix)
     )
-    return ModelText(values, "\n".join(values))
 
 
 def names_term(text: ModelText, term: str) -> bool:

@@ -20,6 +20,12 @@ Each rule reads free text by string match, because no attribute in the **System
 Model** is a closed enum an ASVS predicate can test. #162 ruled that controls
 stay string attributes, so this is the mechanism the model offers.
 
+Each rule reads the typed graph (:mod:`katra.graph_api`) only, and never the
+System Model or the assertion catalog. A rule reads the text of an attribute
+as :meth:`~katra.graph_api.SystemGraph.attribute` gives it. The precondition
+hooks :func:`asvs_precondition` and :func:`asvs_precondition_facts` read the
+System Model, because the type ``Precondition`` of a package hook takes one.
+
 A **Candidate** is a lead rather than a gate, and it decides no applicability.
 Whether one requirement applies is the rule in
 :mod:`katra.frameworks.asvs.applicability`, which reads typed
@@ -50,24 +56,34 @@ from __future__ import annotations
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
+from weakref import WeakKeyDictionary
 
 from katra.analysis import (
     TEXT_ATTRIBUTES,
+    ModelText,
     comparable_asset_tags,
-    control_reading,
-    crossing_facts,
-    held_text,
-    is_unverified,
+    joined_text,
     matches_term,
-    model_text,
     names_term,
+    text_attributes,
 )
-from katra.assertions import AssertionCatalog, PredicateName
-from katra.candidates import Match, Rule, clip_fact, with_rule_tables
+from katra.assertions import PredicateName
+from katra.candidates import (
+    Match,
+    Rule,
+    clip_fact,
+    graph_crossing_facts,
+    graph_element_nodes,
+    graph_flows,
+    graph_nodes,
+    verified,
+    with_rule_tables,
+)
 from katra.claims import UnknownRef
 from katra.frameworks import NoRule, PreconditionResult, PredicateReader
+from katra.graph_api import SystemGraph
 from katra.protocol_defaults import NEGATED
-from katra.system_model import SystemModel, control_text
+from katra.system_model import SystemModel
 
 __all__ = [
     "PREDICATE_READERS",
@@ -101,7 +117,27 @@ class PresenceTest:
         return f"{self.lane}-{self.predicate}"
 
 
-def _hits(model: SystemModel, test: PresenceTest) -> Iterator[Match]:
+#: The text of each graph that a rule read, while the graph lives.
+_TEXTS: WeakKeyDictionary[SystemGraph, ModelText] = WeakKeyDictionary()
+
+
+def _graph_text(graph: SystemGraph) -> ModelText:
+    """The text of each :data:`TEXT_ATTRIBUTES` value of each element, as
+    :func:`~katra.analysis.model_text` reads it from a model.
+
+    Each presence test of one job reads this text, so the text of a graph is
+    read once. A graph does not change, and the entry goes with the graph.
+    """
+    if graph not in _TEXTS:
+        _TEXTS[graph] = joined_text(
+            graph.attribute(node.id, attribute).value
+            for node in graph_element_nodes(graph)
+            for attribute in text_attributes(node.type)
+        )
+    return _TEXTS[graph]
+
+
+def _hits(graph: SystemGraph, test: PresenceTest) -> Iterator[Match]:
     """Every element whose text answers this presence test, in model order.
 
     One match per element rather than one per term: a store named
@@ -113,21 +149,22 @@ def _hits(model: SystemModel, test: PresenceTest) -> Iterator[Match]:
     That holds while ``test.attributes`` is a subset of
     :data:`TEXT_ATTRIBUTES`, which ``tests/test_asvs.py`` checks.
     """
-    text = model_text(model)
+    text = _graph_text(graph)
     terms = [term for term in test.terms if names_term(text, term)]
     if not terms:
         return
-    for element in model.elements():
+    for node in graph_element_nodes(graph):
+        held = text_attributes(node.type)
         for attribute in test.attributes:
-            if attribute not in type(element).model_fields:
+            if attribute not in held:
                 continue
-            value = held_text(getattr(element, attribute))
+            value = graph.attribute(node.id, attribute).value
             lowered = value.lower()
             term = next((term for term in terms if matches_term(term, lowered)), "")
             if not term:
                 continue
             yield (
-                (element.id,),
+                (node.id,),
                 {"attribute": attribute, "value": clip_fact(value), "term": term},
             )
             break
@@ -136,14 +173,14 @@ def _hits(model: SystemModel, test: PresenceTest) -> Iterator[Match]:
 def _rule_of(test: PresenceTest) -> Rule:
     """One presence test as the neutral :class:`~katra.candidates.Rule`."""
 
-    def find(model: SystemModel, catalog: AssertionCatalog) -> Iterator[Match]:
-        return _hits(model, test)
+    def find_on_graph(graph: SystemGraph) -> Iterator[Match]:
+        return _hits(graph, test)
 
     return Rule(
         rule_id=test.rule_id,
         lane=test.lane,
         question=test.question,
-        find=find,
+        find_on_graph=find_on_graph,
     )
 
 
@@ -645,18 +682,19 @@ AUDIT_TERMS = (
 )
 
 
-def _mentions_a_record(model: SystemModel) -> bool:
+def _mentions_a_record(graph: SystemGraph) -> bool:
     """Whether any element's text says it holds a log, an audit trail or a receipt."""
     return any(
-        matches_term(term, f"{element.name} {element.description}".lower())
-        for element in model.elements()
+        matches_term(
+            term,
+            f"{node.label} {graph.attribute(node.id, 'description').value}".lower(),
+        )
+        for node in graph_element_nodes(graph)
         for term in AUDIT_TERMS
     )
 
 
-def _write_with_no_record(
-    model: SystemModel, catalog: AssertionCatalog
-) -> Iterator[Match]:
+def _write_with_no_record(graph: SystemGraph) -> Iterator[Match]:
     """A process writing an audited asset into a store, in a model naming no record.
 
     The V16 finding the corpus writes is that the record names the service and
@@ -664,70 +702,68 @@ def _write_with_no_record(
     it: a submitter writes "the receipt records that the order service wrote
     it", never the word "log".
     """
-    stores = {store.id: store for store in model.data_stores}
-    mentions = _mentions_a_record(model)
-    for flow in model.data_flows:
-        store = stores.get(flow.destination)
-        if store is None or not AUDITED_ASSET_TAGS & set(store.assets):
+    stores = set(graph_nodes(graph, "store"))
+    mentions = _mentions_a_record(graph)
+    for flow in graph_flows(graph):
+        if flow.destination not in stores:
+            continue
+        audited = AUDITED_ASSET_TAGS & set(graph.assets(flow.destination))
+        if not audited:
             continue
         yield (
-            (flow.source, store.id, flow.id),
+            (flow.source, flow.destination, flow.id),
             {
-                "assets": ", ".join(
-                    comparable_asset_tags(AUDITED_ASSET_TAGS & set(store.assets))
+                "assets": ", ".join(comparable_asset_tags(audited)),
+                "authentication": clip_fact(
+                    graph.attribute(flow.id, "authentication").value
                 ),
-                "authentication": clip_fact(control_text(flow.authentication)),
                 "record_named_anywhere": mentions,
             },
         )
 
 
-def _crossing_from_an_entity(
-    model: SystemModel, catalog: AssertionCatalog
-) -> Iterator[Match]:
+def _crossing_from_an_entity(graph: SystemGraph) -> Iterator[Match]:
     """A boundary crossing whose source is an external entity.
 
     The V2 requirements ask which side enforces validation of what a caller
     submits, and the crossing from a zone the system does not control is the
     fact that makes them apply.
     """
-    entities = {entity.id: entity for entity in model.external_entities}
-    flows = {flow.id: flow for flow in model.data_flows}
-    for crossing in model.boundary_crossings():
+    entities = set(graph_nodes(graph, "entity"))
+    flows = {flow.id: flow for flow in graph_flows(graph)}
+    for crossing in graph.crossings():
         flow = flows[crossing.flow_id]
-        entity = entities.get(flow.source)
-        if entity is None:
+        if flow.source not in entities:
             continue
         yield (
-            (flow.id, entity.id, flow.destination),
+            (flow.id, flow.source, flow.destination),
             {
-                "source_kind": entity.kind,
-                "data_description": clip_fact(flow.data_description),
-                **crossing_facts(crossing, flow),
+                "source_kind": graph.attribute(flow.source, "kind").value,
+                "data_description": clip_fact(
+                    graph.attribute(flow.id, "data_description").value
+                ),
+                **graph_crossing_facts(crossing),
             },
         )
 
 
-def _unverified_transit(
-    model: SystemModel, catalog: AssertionCatalog
-) -> Iterator[Match]:
+def _unverified_transit(graph: SystemGraph) -> Iterator[Match]:
     """A flow whose transport protection the input never settled or ruled out.
 
     The transport term test reads ``protocol``, so a flow that says gRPC and
     nothing about encryption raises no lead in the chapter that asks about
     exactly that.
     """
-    for flow in model.data_flows:
-        if not is_unverified(flow.encryption_in_transit):
+    for flow in graph_flows(graph):
+        encryption = graph.attribute(flow.id, "encryption_in_transit")
+        if verified(encryption):
             continue
         yield (
             (flow.id, flow.source, flow.destination),
             {
-                "protocol": clip_fact(flow.protocol),
-                "encryption_in_transit": clip_fact(
-                    control_text(flow.encryption_in_transit)
-                ),
-                "encryption_state": control_reading(flow.encryption_in_transit),
+                "protocol": clip_fact(graph.attribute(flow.id, "protocol").value),
+                "encryption_in_transit": clip_fact(encryption.value),
+                "encryption_state": encryption.reading,
             },
         )
 
@@ -740,7 +776,7 @@ STRUCTURAL_RULES: tuple[Rule, ...] = (
             "Nothing states what protects this channel. Which requirement of"
             " the chapter does the input leave open, and which does it settle?"
         ),
-        find=_unverified_transit,
+        find_on_graph=_unverified_transit,
     ),
     _rule_of(SHARED_ACCOUNT_TEST),
     _rule_of(CLASSIFIED_STORE_TEST),
@@ -752,7 +788,7 @@ STRUCTURAL_RULES: tuple[Rule, ...] = (
             " What records the write, and does the record name the actor or"
             " only the service?"
         ),
-        find=_write_with_no_record,
+        find_on_graph=_write_with_no_record,
     ),
     Rule(
         rule_id="validation-and-business-logic-crossing-from-an-entity",
@@ -761,7 +797,7 @@ STRUCTURAL_RULES: tuple[Rule, ...] = (
             "A party outside the system's control submits this flow across a"
             " boundary. Which side validates what it carries, and what says so?"
         ),
-        find=_crossing_from_an_entity,
+        find_on_graph=_crossing_from_an_entity,
     ),
 )
 

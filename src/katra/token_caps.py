@@ -56,7 +56,7 @@ TOKEN_CAPS: dict[str, int] = {
     # readers and nothing else: an undecidable crossing confers eligibility for
     # analysis and establishes nothing, so a lane agent rests the claim on a
     # fact the model states and a critic refuses the crossing as a premise. The
-    # catalog omits such a crossing and ``crossing_facts`` marks it; each
+    # catalog omits such a crossing and ``zone_facts`` marks it; each
     # prompt tells its reader what the ``decided`` field it reads means.
     #
     # ``critic`` also says how to rule with the three evidence keys the view
