@@ -748,8 +748,12 @@ def test_a_superseded_row_takes_no_part_in_the_gate_of_a_projection_or_coverage(
     projection, so the gate refuses none, and it counts in no coverage."""
     model = valid_model()
     marked = row(
-        WEB_APP, "network-membership", ZONE, quote="internal", superseded=True
-    ).model_copy(update={"value": "boundary:nowhere"})
+        WEB_APP,
+        "network-membership",
+        "boundary:nowhere",
+        quote="internal",
+        superseded=True,
+    )
     held = _catalog(marked)
 
     assert assertions.projection_rejections(model, _catalog(_unmarked(marked)))

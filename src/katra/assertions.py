@@ -4525,7 +4525,10 @@ def projection_rejections(
       an issue there, it refuses each of them too, with those issues.
 
     The projections come from :func:`project`, so a row that an answer
-    superseded takes no part.
+    superseded takes no part. The projected model reads each row of each
+    assertion ID behind a projection, and the gate refuses a mark beside an
+    unmarked row of the same ID (:func:`_supersession_issues`), so on a
+    catalog that the gate accepts no marked row is among them.
     """
     active = {(found.element_id, found.attribute): found for found in _active(catalog)}
     if not active:
