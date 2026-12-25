@@ -11,7 +11,11 @@
 - **Evidence**: the signed corpus facts and sweep B, in the issue
 - **Amended by**: [ADR 0181](0181-a-relationship-is-the-row-that-states-it-and-a-mention-keeps-its-wording.md),
   under which a rule can read the resolution of the resource of an
-  `authorization-grant`, and never its wording
+  `authorization-grant`, and never its wording; and by
+  [ADR 0182](0182-a-package-enters-by-a-code-edit-and-a-job-shows-a-model-only-what-it-selects.md), under which a package declares each
+  predicate as `required`, `evidence` or `unused`, and the service derives the
+  readers of a predicate from that class. The class is built with the code for
+  a third package
 
 ## Context
 
