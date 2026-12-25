@@ -108,11 +108,6 @@ _PINNED = (
     " regenerated on every pull request rather than asserted in prose"
 )
 
-#: The reason of each part of the typed graph API in :data:`TEST_ONLY`.
-_TYPED_GRAPH = (
-    "a part of the typed graph API of ADR 0179, which no module of the service reads"
-)
-
 #: Names only a test reaches, kept on purpose, one reason each. State the reason
 #: as a property of the name, never as a ticket number. Delete the name and its
 #: tests instead when the reason is only that the tests exist.
@@ -218,18 +213,6 @@ TEST_ONLY: dict[str, str] = {
         "the verb vocabulary as prompt text, which the prompt lint compares"
         " line by line with the copy in frameworks/stride/output.md"
     ),
-    "AttributeValue": _TYPED_GRAPH,
-    "End": _TYPED_GRAPH,
-    "FactGroup": _TYPED_GRAPH,
-    "Node": _TYPED_GRAPH,
-    "ProjectionRecord": _TYPED_GRAPH,
-    "ProjectionStatus": _TYPED_GRAPH,
-    "RELATIONSHIPS": _TYPED_GRAPH,
-    "RecordGraph": _TYPED_GRAPH,
-    "Relationship": _TYPED_GRAPH,
-    "SystemGraph": _TYPED_GRAPH,
-    "_relationship_id": _TYPED_GRAPH,
-    "_second_ends": _TYPED_GRAPH,
 }
 
 

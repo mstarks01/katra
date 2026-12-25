@@ -274,8 +274,14 @@ class TestEveryCrossingKeyedRuleNamesItsInference:
             model = stored_model(path)
             for name, package in PACKAGES.items():
                 for rule in package.rules:
-                    for elements, facts in rule.find(model, AssertionCatalog()):
-                        yield path.parent.name, name, rule.rule_id, elements, facts
+                    for found in rule.fire(model, AssertionCatalog()):
+                        yield (
+                            path.parent.name,
+                            name,
+                            rule.rule_id,
+                            found.element_ids,
+                            found.facts,
+                        )
 
     def test_a_lead_that_names_a_zone_says_whether_it_was_assumed(self) -> None:
         short = [

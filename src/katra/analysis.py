@@ -69,6 +69,7 @@ __all__ = [
     "ModelText",
     "ThroughPath",
     "UnknownControl",
+    "assumed_ends",
     "comparable_asset_tags",
     "control_reading",
     "control_state",
@@ -89,6 +90,7 @@ __all__ = [
     "states_a_protocol",
     "through_paths",
     "unknown_controls",
+    "zone_facts",
     "zone_kinds",
 ]
 
@@ -239,7 +241,7 @@ def reachable_from(model: SystemModel, element_id: str) -> list[str]:
 
     Breadth-first, so the order is by distance and then by model order — a
     stable order that also reads as "what is one hop away, then two". The
-    start element appears only if a cycle leads back to it.
+    start element is not in the result, also where a cycle leads back to it.
     """
     seen: set[str] = set()
     order: list[str] = []
@@ -257,12 +259,10 @@ def reachable_from(model: SystemModel, element_id: str) -> list[str]:
     return order
 
 
-def sensitive_assets(element: Element) -> tuple[str, ...]:
-    """The element's asset tags whose disclosure is itself a loss, in
+def sensitive_assets(tags: Iterable[str]) -> tuple[str, ...]:
+    """The asset tags of ``tags`` whose disclosure is itself a loss, in
     :func:`comparable_asset_tags` form."""
-    return comparable_asset_tags(
-        tag for tag in element.assets if tag in SENSITIVE_ASSET_TAGS
-    )
+    return comparable_asset_tags(tag for tag in tags if tag in SENSITIVE_ASSET_TAGS)
 
 
 def comparable_asset_tags(tags: Iterable[str]) -> tuple[str, ...]:
@@ -319,16 +319,47 @@ def crossing_facts(crossing: BoundaryCrossing, flow: DataFlow) -> dict[str, str 
     which is which, so the pair of flags says the same thing in the shape a
     fact can carry.
     """
+    source_assumed, destination_assumed = assumed_ends(crossing, flow)
+    return zone_facts(
+        crossing.source_zone,
+        crossing.destination_zone,
+        source_assumed=source_assumed,
+        destination_assumed=destination_assumed,
+        decided=crossing.decided,
+    )
+
+
+def assumed_ends(crossing: BoundaryCrossing, flow: DataFlow) -> tuple[bool, bool]:
+    """Whether the service assumed the zone of the source of ``flow``, and of its
+    destination, in that order. :func:`crossing_facts` and the typed graph
+    (:class:`~katra.graph_api.Crossing`) read an assumed end through it."""
     assumed = set(crossing.assumed_endpoints)
+    return flow.source in assumed, flow.destination in assumed
+
+
+def zone_facts(
+    source_zone: str,
+    destination_zone: str,
+    *,
+    source_assumed: bool,
+    destination_assumed: bool,
+    decided: bool,
+) -> dict[str, str | bool]:
+    """The facts of :func:`crossing_facts`, from the zones of the two ends.
+
+    The one spelling of those facts. A rule that reads a crossing of the
+    typed graph (:class:`~katra.graph_api.Crossing`) calls it with the fields
+    of that crossing.
+    """
     return {
-        "source_zone": crossing.source_zone,
-        "destination_zone": crossing.destination_zone,
-        "source_zone_assumed": flow.source in assumed,
-        "destination_zone_assumed": flow.destination in assumed,
+        "source_zone": source_zone,
+        "destination_zone": destination_zone,
+        "source_zone_assumed": source_assumed,
+        "destination_zone_assumed": destination_assumed,
         # False says the model could not compare the two zones at all, so the
         # lead is eligibility for analysis and nothing more. A reader that
         # weighs it as a crossing has accepted a fact nobody stated.
-        "crossing_decided": crossing.decided,
+        "crossing_decided": decided,
     }
 
 
@@ -436,9 +467,12 @@ def zone_kinds(model: SystemModel) -> dict[str, str]:
 
     A zoned element's ``trust_zone`` is a boundary ID by the validity gate's
     rule, or the unknown sentinel for a component the sources place nowhere
-    (ADR 0039 rule 1). So this is the one lookup that turns "these zones
-    differ" into "this crossing is a *privilege* transition", and an unplaced
-    endpoint reaches it as a key the map does not hold. A caller reads the kind
+    (ADR 0039 rule 1). So this is the lookup over the System Model that turns
+    "these zones differ" into "this crossing is a *privilege* transition". The
+    STRIDE rules read the same kinds through the typed graph, and
+    ``test_stride_rule_parity.py::test_the_graph_reads_of_the_rules_equal_the_readers_of_the_records``
+    holds the two equal. An unplaced endpoint reaches it as a key the map does
+    not hold. A caller reads the kind
     of a placed endpoint's zone only, and reads ``BoundaryCrossing.decided``
     before it claims anything about the other end.
     """
