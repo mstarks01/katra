@@ -4676,17 +4676,9 @@ ONE_READERS: dict[str, _OneReader] = {
         "",
     ),
     "why a finding is still conditional": _OneReader(
-        lambda node: _calls(node, "waits_on"),
+        lambda node: _calls(node, "fact_record"),
         ("src/katra/report_conditions.py", "conditions"),
         {
-            ("evals/harness/filler.py", "rows"): (
-                "it counts the attributes an archived finding waits on, and"
-                " writes no condition"
-            ),
-            ("evals/harness/question_prior.py", "report_findings"): (
-                "it counts the facts an archived finding waits on for the"
-                " early-question prior, and writes no condition"
-            ),
             ("src/katra/report_conditions.py", "rests_on"): (
                 "it asks whether a claim rests on a corrected fact, and writes"
                 " no condition"
@@ -4694,6 +4686,21 @@ ONE_READERS: dict[str, _OneReader] = {
             ("src/katra/questions.py", "follow_up_needs"): (
                 "it lists the open facts a draft waits on as questions to ask,"
                 " and writes no condition"
+            ),
+        },
+        "",
+    ),
+    "the facts a finding waits on": _OneReader(
+        lambda node: _calls(node, "waits_on"),
+        ("src/katra/fact_answers.py", "fact_record"),
+        {
+            ("evals/harness/filler.py", "rows"): (
+                "it counts the attributes an archived finding waits on, and"
+                " joins no ground"
+            ),
+            ("evals/harness/question_prior.py", "report_findings"): (
+                "it counts the facts an archived finding waits on for the"
+                " early-question prior, and joins no ground"
             ),
         },
         "",
@@ -5284,6 +5291,19 @@ def test_each_reader_of_waiting_facts_reads_them_as_asked():
         ("src/katra/report_conditions.py", "conditions"),
         ("src/katra/report_conditions.py", "corrected_findings"),
     ]
+
+
+def test_only_the_record_of_facts_joins_the_grounds_with_the_waited_facts():
+    """``fact_answers.fact_record`` is the one reader that joins the grounds of
+    a Claim with the facts that it waits on (ADR 0180, section 7). Every other
+    function that reads :meth:`~katra.claims.RuledClaim.waits_on` reads no
+    ground: it calls no ``unknown_grounds`` and reads no ``grounds``."""
+    grounds = {
+        *_sites(lambda node: _calls(node, "unknown_grounds")),
+        *_sites(lambda node: _loads_attribute(node, "grounds")),
+    }
+    joins = set(_sites(lambda node: _calls(node, "waits_on"))) & grounds
+    assert joins == {("src/katra/fact_answers.py", "fact_record")}
 
 
 def _conflicts_of_a_built_catalog(node: ast.AST) -> bool:

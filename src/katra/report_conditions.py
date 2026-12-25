@@ -8,10 +8,9 @@ each finding that rests on a corrected fact (ADR 0054). Both are read here.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import Any
 
 from katra.assertions import AssertionCatalog, assertion_id
-from katra.claims import FrameworkAnalysis, UnknownKey
+from katra.claims import FrameworkAnalysis, RuledClaim, UnknownKey
 from katra.fact_answers import (
     FactAnswer,
     FactStatus,
@@ -21,8 +20,8 @@ from katra.fact_answers import (
     control_line,
     fact_kind,
     fact_line,
+    fact_record,
     fact_status,
-    needs_of,
     quotes_answer,
     stated_spans,
 )
@@ -32,7 +31,6 @@ from katra.open_facts import (
     element_names,
     fact_routes,
     label_of,
-    routed,
 )
 from katra.sources import ANSWERS_LABEL
 from katra.system_model import SystemModel
@@ -65,10 +63,11 @@ def conditions(
 
     The card shows the facts the finding waits on
     (:meth:`~katra.claims.RuledClaim.waits_on`), which the
-    follow-up's counts and order read too. A ground the critic dismissed is
-    not one (ADR 0094). ``catalog`` words an assertion, and a reference to a
-    row the graph contradicts or another row disputes reads as the fact it is
-    asked as (:func:`~katra.open_facts.fact_routes`).
+    follow-up's counts and order read too. It reads them from the record of
+    facts of the Claim (:func:`~katra.fact_answers.fact_record`). A ground the
+    critic dismissed is not one (ADR 0094). ``catalog`` words an assertion,
+    and a reference to a row the graph contradicts or another row disputes
+    reads as the fact it is asked as (:func:`~katra.open_facts.fact_routes`).
     """
     names = element_names(model)
     routes = fact_routes(catalog, model)
@@ -83,9 +82,9 @@ def conditions(
         for claim in block.all_claims():
             if claim.verdict.status != "needs-info":
                 continue
-            cites = routed(claim.waits_on(), routes)
-            refs = {ref.key: ref for ref in cites}
-            wanted = needs_of(cites)
+            record = fact_record(claim, routes)
+            refs = {ref.key: ref for ref in record.of("related-unknown")}
+            wanted = record.needs()
             found[f"{block.framework}/{claim.id}"] = [
                 (key, label_of(ref, names, model, catalog), status(key, wanted[key]))
                 for key, ref in refs.items()
@@ -123,7 +122,8 @@ def corrected_findings(
     every line holds, such as ``".`` or the Control's name, rests on no
     corrected fact. A fact is named as it is asked
     (:func:`~katra.open_facts.fact_routes`), against ``model`` and
-    ``catalog``.
+    ``catalog``. A finding names the grounds and the facts it waits on in its
+    record of facts (:func:`~katra.fact_answers.fact_record`).
     """
     routes = fact_routes(catalog, model)
     before = {fact.key: fact for fact in earlier}
@@ -142,10 +142,10 @@ def corrected_findings(
     answer_row_ids = _answer_row_ids(catalog, lines)
     attributes = {attribute_place(key) for key in keys if fact_kind(key) == "attribute"}
 
-    def rests_on(claim: Any) -> bool:
+    def rests_on(claim: RuledClaim) -> bool:
+        record = fact_record(claim, routes)
         cited = {
-            ref.key
-            for ref in routed([*claim.unknown_grounds(), *claim.waits_on()], routes)
+            ref.key for role in ("ground", "related-unknown") for ref in record.of(role)
         }
         if cited & keys:
             return True

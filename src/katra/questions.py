@@ -38,8 +38,8 @@ from katra.fact_answers import (
     asked_facets,
     covers,
     fact_kind,
+    fact_record,
     needed_facets,
-    needs_of,
 )
 from katra.frameworks import PACKAGES
 from katra.open_facts import (
@@ -49,7 +49,6 @@ from katra.open_facts import (
     label_of,
     open_attribute,
     prepared_model,
-    routed,
 )
 from katra.system_model import SystemModel
 
@@ -248,9 +247,10 @@ def follow_up_needs(
 ) -> FollowUpNeeds:
     """Every open fact each draft waits on, as :func:`fact_questions` reads them.
 
-    A fact ``earlier`` answers in full is not open. A finding waits on the
-    facts :meth:`~katra.claims.RuledClaim.waits_on` reads, which
-    are the facts its card in
+    A fact ``earlier`` answers in full is not open. Each draft's facts come
+    from its record of facts (:func:`~katra.fact_answers.fact_record`). A
+    finding waits on the facts :meth:`~katra.claims.RuledClaim.waits_on`
+    reads, which are the facts its card in
     :func:`~katra.report_conditions.conditions` shows. A ground the
     critic dismissed is not one (ADR 0094): it is only ``evidence``, which
     sets a question's basis and places it among the facts no waiting finding
@@ -283,8 +283,9 @@ def follow_up_needs(
         for claim in (*block.claims, *block.rejected_claims):
             finding = (block.framework, claim.id)
             bands[finding] = rank(claim)
-            waited = routed(claim.waits_on(), routes)
-            wanted = needs_of(waited)
+            record = fact_record(claim, routes)
+            waited = record.of("related-unknown")
+            wanted = record.needs()
             covered = {
                 key for key, need in wanted.items() if covers(said.get(key), need)
             }
@@ -300,7 +301,7 @@ def follow_up_needs(
                 conditional.add(finding)
             grounds = [
                 ref
-                for ref in routed(claim.unknown_grounds(), routes)
+                for ref in record.of("ground")
                 if _open(ref, prepared, catalog) and ref.key not in done
             ]
             evidence[finding] = frozenset(ref.key for ref in grounds)
