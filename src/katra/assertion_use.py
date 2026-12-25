@@ -17,6 +17,7 @@ from dataclasses import asdict, dataclass
 
 from katra.claims import ASSERTION_GROUNDS, FrameworkName
 from katra.graph import ASSERT_NODE
+from katra.graph_api import RecordGraph
 from katra.links import link_questions
 from katra.report import Report
 
@@ -64,7 +65,11 @@ def assertion_use(report: Report) -> AssertionUse | None:
         run.reported_charge_usd for run in runs if run.reported_charge_usd is not None
     ]
     return AssertionUse(
-        rows=len(report.assertions.catalog.entries),
+        rows=len(
+            RecordGraph.of_projected(
+                report.system_model, report.assertion_catalog
+            ).observations()
+        ),
         refused=report.assertions.refused_rows(),
         open_links=len(link_questions(report.assertions.catalog, report.system_model)),
         assert_ms=sum(run.duration_ms for run in runs),

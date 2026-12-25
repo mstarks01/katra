@@ -4655,8 +4655,8 @@ ONE_READERS: dict[str, _OneReader] = {
         ("src/katra/claim_identity.py", "report_rows"),
         {
             ("src/katra/fixes.py", "missing_rows"): (
-                "it holds a catalog and no Report, so it reads the row controls"
-                " of the catalog itself"
+                "it holds a typed graph and no Report, so it reads the row"
+                " controls of the graph itself"
             ),
         },
         "",
@@ -4664,7 +4664,10 @@ ONE_READERS: dict[str, _OneReader] = {
     "which control a row is about": _OneReader(
         lambda node: (
             isinstance(node, ast.DictComp)
-            and _calls(node.key, "assertion_id")
+            and (
+                _calls(node.key, "assertion_id")
+                or (isinstance(node.key, ast.Attribute) and node.key.attr == "id")
+            )
             and (
                 _calls_each(node, "parse_predicate")
                 or any(_loads(part, "REGISTRY") for part in ast.walk(node))

@@ -427,7 +427,7 @@ one requirement in one place, and one vote answering for both.
 
 | Module | What it owns |
 |---|---|
-| `src/katra/claim_identity.py` | The service's half: `finding_key`, the endpoint fold `endpoint_targets`, the sibling flows, a claim's mechanism, `distinct_mechanisms`, and the row controls of a catalog (`row_controls`) and of a **Report** (`report_rows`). Each caller passes the flow map of the graph its claims were reached in. |
+| `src/katra/claim_identity.py` | The service's half: `finding_key`, the endpoint fold `endpoint_targets`, the sibling flows, a claim's mechanism, `distinct_mechanisms`, and the row controls of the typed graph of a job (`row_controls`) and of a **Report** (`report_rows`). Each caller passes the flow map of the graph its claims were reached in. |
 | `evals/harness/verbs.py` | The closed vocabulary, the equivalence table, the two it cannot separate. |
 | `evals/harness/fingerprint.py` | `Components`, the versioned hash, and the version read back off the value. |
 | `evals/harness/identity.py` | `endpoint_subset`, `SubsetVerbIdentity`, and the `Matcher` protocol one scoreboard scores every rule through. |

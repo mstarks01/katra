@@ -18,16 +18,12 @@ from collections import Counter
 from collections.abc import Iterable, Mapping
 from types import MappingProxyType
 
-from katra.assertions import (
-    AssertionCatalog,
-    assertion_id,
-    parse_predicate,
-    projection_fields,
-)
+from katra.assertions import parse_predicate, projection_fields
 from katra.claims import ASSERTION_GROUNDS, ATTRIBUTE_GROUNDS, Claim
 from katra.frameworks import lane_of
+from katra.graph_api import RecordGraph, SystemGraph
 from katra.report import Report
-from katra.system_model import DataFlow, is_zone
+from katra.system_model import ElementPrefix, is_zone
 
 
 def endpoint_targets(
@@ -63,28 +59,31 @@ def endpoint_targets(
 FindingKey = tuple[object, ...]
 
 
-#: No catalog: the rows a job without an assertion pass carries.
+#: No row: the rows of a job that holds no observation, such as a job without
+#: an assertion pass.
 NO_ROWS: Mapping[str, str] = MappingProxyType({})
 
+#: The element type prefix of a Data Flow, which a channel carries.
+_FLOW: ElementPrefix = "flow"
 
-def row_controls(assertions: AssertionCatalog | None) -> Mapping[str, str]:
-    """Each settled row's ID against the control it names, built once per job.
 
-    The control is the attribute the row's predicate projects into, so a row
-    and an attribute ground about one control read alike, or the predicate's
-    own name where it projects into nothing. Looked up by the row's exact ID,
-    which a reader never splits.
+def row_controls(graph: SystemGraph) -> Mapping[str, str]:
+    """Each row's ID against the control it names, built once per job.
+
+    The rows are the observations of the typed graph, a superseded one too.
+    The control is the attribute that the original predicate of the row
+    projects into on any element type, so a row and an attribute ground about
+    one control read alike, or the predicate's own name where it projects into
+    nothing. Looked up by the row's exact ID, which a reader never splits. The
+    rows of one ID share their predicate, so they name one control.
     """
-    if assertions is None:
-        return NO_ROWS
     fields = projection_fields()
-    return MappingProxyType(
-        {
-            assertion_id(entry): fields.get(entry.predicate) or entry.predicate
-            for entry in assertions.entries
-            if parse_predicate(entry.predicate) is not None
-        }
-    )
+    found = {
+        observation.id: fields.get(observation.predicate) or observation.predicate
+        for observation in graph.observations()
+        if parse_predicate(observation.predicate) is not None
+    }
+    return MappingProxyType(found) if found else NO_ROWS
 
 
 def report_rows(report: Report) -> Mapping[str, str]:
@@ -93,7 +92,9 @@ def report_rows(report: Report) -> Mapping[str, str]:
     **The one reader of a Report's rows.** A report whose job ran no assertion
     pass carries no catalog, so it reads no row.
     """
-    return row_controls(report.assertion_catalog)
+    return row_controls(
+        RecordGraph.of_projected(report.system_model, report.assertion_catalog)
+    )
 
 
 def grounded_mechanism(claim: Claim, rows: Mapping[str, str]) -> frozenset[str]:
@@ -172,7 +173,7 @@ def distinct_mechanisms(first: Iterable[str], second: Iterable[str]) -> bool:
     ``QA-2026-10-03-02-E7``).
     """
     one, other = frozenset(first), frozenset(second)
-    prefix = f"{DataFlow.id_prefix}:"
+    prefix = f"{_FLOW}:"
     channels = (
         frozenset(m for m in one if m.startswith(prefix)),
         frozenset(m for m in other if m.startswith(prefix)),

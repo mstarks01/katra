@@ -25,6 +25,7 @@ from katra.assertions import (
     place_identity,
     support_span,
 )
+from katra.claim_identity import row_controls
 from katra.claims import Ground
 from katra.evidence import (
     evidence_catalog,
@@ -300,6 +301,7 @@ def answers(graph: SystemGraph, model: SystemModel, catalog: AssertionCatalog | 
             assertion_id(entry)
         )
     found["observations", "assertion:none"] = graph.observations("assertion:none")
+    found["observations"] = graph.observations()
     return found
 
 
@@ -663,6 +665,75 @@ def test_each_observation_of_one_assertion_comes_in_record_order(graph):
         for found in graph.observations(assertion_id(WRITTEN))
     ] == [("answer", "tls 1.3"), ("assertion-pass", "TLS 1.3")]
     assert graph.observations("assertion:none") == ()
+
+
+@pytest.mark.parametrize("name", [SHARED_ID, "a superseded row beside its answer"])
+def test_each_observation_of_the_job_comes_in_record_order(name):
+    """The form with no assertion ID gives each row, a superseded row and each
+    row of one ID too."""
+    _, catalog = fixture(name)
+
+    for graph in graphs(name):
+        assert [found.id for found in graph.observations()] == [
+            assertion_id(entry) for entry in catalog.entries
+        ]
+
+
+@pytest.mark.parametrize("graph", graphs("two predicates on one attribute"))
+def test_two_predicates_behind_one_attribute_are_two_observations(graph):
+    """Experiment 28: each predicate behind ``authentication`` stays its own
+    observation, and each projects into the attribute. The row controls keep
+    the present mapping of each row to the attribute."""
+    found = graph.observations()
+
+    assert [(each.predicate, each.attribute) for each in found] == [
+        ("authentication-mechanism", "authentication"),
+        ("credential-presented", "authentication"),
+    ]
+    assert row_controls(graph) == dict.fromkeys(
+        (each.id for each in found), "authentication"
+    )
+
+
+@pytest.mark.parametrize("graph", graphs("an unresolved mention as an end"))
+def test_a_subject_that_is_not_an_element_projects_into_no_attribute(graph):
+    assert [found.attribute for found in graph.observations()] == [None, None]
+
+
+def test_an_element_type_without_the_attribute_takes_no_projection():
+    """``authentication-mechanism`` projects into ``authentication`` on a Data
+    Flow, and into nothing on a process."""
+    model = valid_model()
+    catalog = _catalog(row(WEB_APP, "authentication-mechanism", "OAuth bearer token"))
+
+    for graph in _both(model, catalog):
+        (found,) = graph.observations()
+        assert found.attribute is None
+
+
+def test_an_observation_states_the_control_missing_by_its_predicate():
+    """``absent`` states the control missing, and so does the "no" of a part
+    that protects on "yes"."""
+    model = valid_model()
+    catalog = _catalog(
+        row(LOGIN, "authentication-mechanism", "absent", quote="no login check"),
+        row(LOGIN, "transport-encryption", "TLS 1.3"),
+        row(
+            WEB_APP,
+            "capacity-limits-rate",
+            "no",
+            basis="inferred",
+            support=[],
+            explanation="nothing limits the request rate",
+        ),
+    )
+
+    for graph in _both(model, catalog):
+        assert [found.states_missing for found in graph.observations()] == [
+            True,
+            False,
+            True,
+        ]
 
 
 def _reversed(catalog: AssertionCatalog) -> AssertionCatalog:

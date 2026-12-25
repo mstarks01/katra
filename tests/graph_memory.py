@@ -46,6 +46,7 @@ from katra.graph_api import (
 )
 from katra.parsing import member
 from katra.system_model import (
+    ELEMENT_CLASSES,
     Assumption,
     DataFlow,
     ElementControl,
@@ -159,6 +160,8 @@ class MemoryRecord:
     predicates: Mapping[str, MemoryPredicate]
     cross_pairs: tuple[tuple[str, str], ...]
     assumptions: frozenset[tuple[str, str]]
+    #: The attributes of each element type, by the prefix of an Element ID.
+    attributes: Mapping[str, frozenset[str]]
     gate: Gate = field(compare=False)
 
 
@@ -224,6 +227,13 @@ class MemoryGraph:
     def _missing(self, row: MemoryRow) -> bool:
         known = self.record.predicates.get(row.predicate)
         return row.value in (ABSENT, known.missing if known else ABSENT)
+
+    def _attribute(self, row: MemoryRow) -> ProjectedField | None:
+        known = self.record.predicates.get(row.predicate)
+        held = self.record.attributes.get(row.subject.partition(":")[0], frozenset())
+        if known is None or known.projects_into not in held:
+            return None
+        return known.projects_into or None
 
     def _present(self, row: MemoryRow) -> bool:
         if row.value == UNKNOWN or self._missing(row):
@@ -534,6 +544,8 @@ class MemoryGraph:
             settled=index in self._settled,
             disputed=index in self._disputed,
             superseded=row.superseded,
+            attribute=self._attribute(row),
+            states_missing=self._missing(row),
         )
 
     def facts(self, subject: str, predicate: str) -> FactGroup:
@@ -551,11 +563,13 @@ class MemoryGraph:
             state = "unknown" if observations else "unasked"
         return FactGroup(subject, predicate, observations, state)
 
-    def observations(self, assertion: str) -> tuple[graph_api.Observation, ...]:
+    def observations(
+        self, assertion: str | None = None
+    ) -> tuple[graph_api.Observation, ...]:
         return tuple(
             self._observation(index)
             for index, row in enumerate(self.record.rows)
-            if row.id == assertion
+            if assertion is None or row.id == assertion
         )
 
     def attribute(self, element_id: str, attribute: str) -> AttributeValue:
@@ -759,5 +773,9 @@ def memory_record(model: SystemModel, catalog: AssertionCatalog | None) -> Memor
             (assumption.element_id, assumption.attribute)
             for assumption in model.assumptions
         ),
+        attributes={
+            prefix: frozenset(element_class.model_fields)
+            for prefix, element_class in ELEMENT_CLASSES.items()
+        },
         gate=_gate(model),
     )

@@ -9,7 +9,7 @@ each missing control once, with the confirmed findings that rest on it.
 **Deterministic, and derived from the report alone.** No model is asked. A
 control is missing where a finding cites an ``absent-attribute`` ground, or an
 ``assertion`` ground whose row states the control missing
-(:func:`~katra.assertions.states_missing`).
+(:attr:`~katra.graph_api.Observation.states_missing`).
 A row's control is read through :func:`~katra.claim_identity.row_controls`,
 the one reader of which control a row is about. A finding that rests only on a
 quote names no control, so it stays outside every group.
@@ -26,15 +26,10 @@ from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
-from katra.assertions import (
-    REGISTRY,
-    AssertionCatalog,
-    assertion_id,
-    parse_predicate,
-    states_missing,
-)
+from katra.assertions import REGISTRY, parse_predicate
 from katra.claim_identity import row_controls
 from katra.claims import Claim, FrameworkAnalysis
+from katra.graph_api import SystemGraph
 from katra.open_facts import attribute_words, element_names, place_words
 from katra.system_model import SystemModel
 
@@ -63,15 +58,18 @@ class Fix:
         }
 
 
-def missing_rows(assertions: AssertionCatalog | None) -> Mapping[str, MissingControl]:
-    """Each row that states a control missing, by its ID: its subject and control."""
-    if assertions is None:
-        return {}
-    controls = row_controls(assertions)
+def missing_rows(graph: SystemGraph) -> Mapping[str, MissingControl]:
+    """Each row that states a control missing, by its ID: its subject and control.
+
+    The rows are the observations of the typed graph, a superseded one too.
+    The rows of one ID share their subject and their predicate, so an ID is
+    here where one of its rows states the control missing.
+    """
+    controls = row_controls(graph)
     return {
-        row_id: (entry.subject, controls[row_id])
-        for entry in assertions.entries
-        if states_missing(entry) and (row_id := assertion_id(entry)) in controls
+        observation.id: (observation.subject, controls[observation.id])
+        for observation in graph.observations()
+        if observation.states_missing and observation.id in controls
     }
 
 
@@ -108,12 +106,13 @@ def control_label(
 
 
 def fixes(
-    block: FrameworkAnalysis,
-    model: SystemModel,
-    assertions: AssertionCatalog | None,
+    block: FrameworkAnalysis, model: SystemModel, graph: SystemGraph
 ) -> tuple[Fix, ...]:
-    """Every missing control two or more confirmed findings rest on, most first."""
-    rows = missing_rows(assertions)
+    """Every missing control two or more confirmed findings rest on, most first.
+
+    ``graph`` is the typed graph of the job of ``model``.
+    """
+    rows = missing_rows(graph)
     rests: dict[MissingControl, list[str]] = defaultdict(list)
     needs: dict[str, frozenset[MissingControl]] = {}
     for claim in block.claims:
@@ -149,10 +148,10 @@ def fixes(
 def fixes_by_framework(
     analyses: Sequence[FrameworkAnalysis],
     model: SystemModel,
-    assertions: AssertionCatalog | None,
+    graph: SystemGraph,
 ) -> dict[str, list[dict[str, object]]]:
     """:func:`fixes` for each block, as the JSON a page is handed."""
     return {
-        block.framework: [fix.to_json() for fix in fixes(block, model, assertions)]
+        block.framework: [fix.to_json() for fix in fixes(block, model, graph)]
         for block in analyses
     }
