@@ -383,7 +383,7 @@ def _record_types() -> tuple[type, ...]:
 _ANNOTATIONS_THAT_CAN_HOLD_A_RECORD: tuple[object, ...] = (Any, object, BaseModel)
 
 
-def _can_hold_any_record(hint: object) -> bool:
+def _can_hold_a_record_without_its_name(hint: object) -> bool:
     """Whether a part of the type hint ``hint``, at each depth, is ``Any``,
     ``object``, ``BaseModel`` or a type variable."""
     return any(
@@ -395,7 +395,7 @@ def _can_hold_any_record(hint: object) -> bool:
 
 def _can_hold_a_record(hints: Mapping[str, object]) -> bool:
     return any(
-        _can_hold_any_record(hint)
+        _can_hold_a_record_without_its_name(hint)
         or any(issubclass(held, _record_types()) for held in _classes(hint))
         for hint in hints.values()
     )
@@ -406,13 +406,13 @@ def _takes_or_returns_a_record(value: object) -> bool:
 
     A callable does where the annotation of a parameter or of its return names
     a record type or can hold a record without its name
-    (:func:`_can_hold_any_record`), where a parameter or its return has no
-    annotation, or where its signature cannot be read. It reads the function
-    inside a wrapper. A class does where it is a record type, or where the
-    annotation of a field names one or can hold a record without its name. A
-    dataclass instance or a model instance does where its class does. Another
-    constant does where it is a record, or where a member of it, at each
-    depth, takes or returns one.
+    (:func:`_can_hold_a_record_without_its_name`), where a parameter or its
+    return has no annotation, or where its signature cannot be read. It reads
+    the function inside a wrapper. A class does where it is a record type, or
+    where the annotation of a field names one or can hold a record without its
+    name. A dataclass instance or a model instance does where its class does.
+    Another constant does where it is a record, or where a member of it, at
+    each depth, takes or returns one.
     """
     if isinstance(value, type):
         return issubclass(value, _record_types()) or _can_hold_a_record(
