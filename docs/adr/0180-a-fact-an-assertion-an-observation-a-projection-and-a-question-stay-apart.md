@@ -1,6 +1,6 @@
 # 180. A fact, an assertion, an observation, a projection and a question stay apart
 
-- **Status**: proposed
+- **Status**: accepted
 - **Date**: 2026-12-25
 - **Effort**: [#2921](https://github.com/mstarks01/katra/issues/2921), part of
   [#2913](https://github.com/mstarks01/katra/issues/2913). It records rules 3
