@@ -40,8 +40,8 @@ STRIDE Candidate rules alone make 57 reads of the records.
 
 The two records agree on each write path of the service. Test 21 drove each
 answer through the functions that production calls, over three corpus
-cases, and the readers agreed after each admitted write. The one gap is a rule in `apply_projection`, which
-is #2918.
+cases, and the readers agreed after each admitted write. The one gap is a
+rule in `apply_projection`, and #2918 holds it.
 
 ## Decision
 
@@ -66,7 +66,7 @@ not the code.
 For a fact, the API gives:
 
 - its effective value, and the observations behind it;
-- each competing observation;
+- each observation that competes with the effective value;
 - each projection, with its status: applied, held back, or rejected with the
   codes of the gate;
 - its scope;
@@ -84,8 +84,8 @@ question. The ADR of #2922 defines a relationship and a mention.
   `prepared_view`. It does not copy a rule. A second implementation in the
   test tree holds its own settle logic, written from the specification, and
   the tests hold the two against each other.
-- **What occurs where the projected model fails the gate is not decided
-  here.** It is #2918. The API shows a rejected projection with its gate
+- **This ADR does not decide what occurs where the projected model fails
+  the gate.** #2918 holds that decision. The API shows a rejected projection with its gate
   codes, and the accepted answer stays readable.
 
 ### 3. A native graph store is not a goal
@@ -104,7 +104,7 @@ store.** Test 27 found no gain on each of three measures:
 Two triggers reopen the question:
 
 1. A second defect of the class "a derived copy is out of date" occurs after
-   #2918 is corrected.
+   the fix of #2918 merges.
 2. A package needs facts about relationships or mentions at so many places
    that a second record of each relationship becomes a cost.
 
@@ -153,14 +153,14 @@ The present code holds this rule:
   registry version with `wrong-registry-version`, and `quarantine` keeps none
   of its rows.
 - [Report Schema](../Report-Schema.md) states that the service has no
-  compatibility adapter.
+  compatibility adapter for a report or for the assertion layer.
 
 **This rule covers a stored job and its assertion catalog only**, by the
 maintainer's ruling of 2026-12-25. A person can run a stored job again. ADR
 0037 stays as it is: the decoder of each flow ID version stays in the tree for
-the records under `evals/`. A Baseline, a signed reference claim and a review
-submission hold paid runs and the marks of a person, and nobody can make them
-again at no cost.
+the records under `evals/`. A Baseline, a signed reference claim and the votes
+of a **Review Sitting** hold paid runs and the marks of a person, and nobody
+can make them again at no cost.
 
 ## Consequences
 
