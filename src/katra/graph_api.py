@@ -207,6 +207,7 @@ from katra.assertions import (
 )
 from katra.parsing import member, table_entry
 from katra.system_model import (
+    ENDPOINT_PREFIXES,
     BoundaryCrossing,
     DataFlow,
     Element,
@@ -232,6 +233,7 @@ __all__ = [
     "ThroughPath",
     "graph_element_nodes",
     "graph_elements",
+    "graph_endpoint_nodes",
     "graph_nodes",
 ]
 
@@ -587,13 +589,19 @@ _ELEMENT_TYPES: tuple[ElementPrefix, ...] = get_args(ElementPrefix)
 
 
 def graph_nodes(graph: SystemGraph, node_type: str) -> tuple[str, ...]:
-    """The ID of each node of ``node_type``, in the order of the graph."""
+    """The ID of each node of ``node_type``, in model order."""
     return tuple(node.id for node in graph.nodes() if node.type == node_type)
 
 
 def graph_element_nodes(graph: SystemGraph) -> tuple[Node, ...]:
     """The node of each element, in model order."""
     return tuple(node for node in graph.nodes() if node.type in _ELEMENT_TYPES)
+
+
+def graph_endpoint_nodes(graph: SystemGraph) -> tuple[Node, ...]:
+    """The node of each element that a Data Flow can run between, in model
+    order: each external entity, process and data store."""
+    return tuple(node for node in graph.nodes() if node.type in ENDPOINT_PREFIXES)
 
 
 def graph_elements(graph: SystemGraph) -> tuple[str, ...]:

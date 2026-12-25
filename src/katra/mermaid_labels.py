@@ -38,10 +38,10 @@ SHAPE_CONVENTION = (
     " id[(name)] a data store."
 )
 
-#: The detail that a label leaves out, beside an empty one: the ``unknown``
-#: sentinel of :data:`katra.system_model.UNKNOWN`. The module cannot import
-#: that sentinel, because :mod:`katra.system_model` imports a module that
-#: imports :mod:`katra.readings`.
+#: The detail value that :func:`with_detail` leaves out, in addition to the
+#: empty string: the ``unknown`` sentinel of :data:`katra.system_model.UNKNOWN`.
+#: The module cannot import that sentinel, because :mod:`katra.system_model`
+#: imports a module that imports :mod:`katra.readings`.
 UNKNOWN_DETAIL = "unknown"
 
 

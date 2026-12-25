@@ -16,8 +16,8 @@ convention, so the text opens with
 :data:`~katra.mermaid_labels.SHAPE_CONVENTION`.
 ``evals/diagrams/`` holds this text for the corpus cases, as extraction input.
 
-**A reading is written with the same convention** (ADR 0162):
-:func:`~katra.readings.reading_mermaid` draws it with the parts of
+**:mod:`katra.readings` writes a reading with the same convention** (ADR
+0162): :func:`~katra.readings.reading_mermaid` draws it with the parts of
 :mod:`katra.mermaid_labels` and with :func:`~katra.readings.shaped_node`.
 
 **Every name is submitted text**, and :mod:`katra.mermaid_labels` quotes it.
@@ -26,9 +26,9 @@ convention, so the text opens with
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import TYPE_CHECKING
 
 from katra.element_hues import FILL, LINE, element_hues, hsl_hex
+from katra.graph_api import Relationship, SystemGraph, graph_endpoint_nodes
 from katra.mermaid_labels import (
     SHAPE_CONVENTION,
     flowchart_head,
@@ -37,10 +37,7 @@ from katra.mermaid_labels import (
 )
 from katra.parsing import table_entry
 from katra.readings import ElementType, shaped_node
-from katra.system_model import ENDPOINT_PREFIXES, ElementPrefix
-
-if TYPE_CHECKING:
-    from katra.graph_api import Node, Relationship, SystemGraph
+from katra.system_model import ElementPrefix
 
 __all__ = ["model_mermaid", "styled_mermaid"]
 
@@ -61,11 +58,6 @@ _CROSSING_STYLE = {
 }
 
 
-def _drawn(graph: SystemGraph) -> list[Node]:
-    """The node of each element that the diagram draws, in model order."""
-    return [node for node in graph.nodes() if node.type in ENDPOINT_PREFIXES]
-
-
 def _ends(flow: Relationship) -> tuple[str, str]:
     """The source and the destination of a Data Flow. Each end of a Data Flow
     of the typed graph is a node."""
@@ -76,13 +68,13 @@ def _ends(flow: Relationship) -> tuple[str, str]:
 
 def _node_ids(graph: SystemGraph) -> dict[str, str]:
     """The Mermaid node ID of each element: its position, never its name."""
-    return {node.id: f"n{at}" for at, node in enumerate(_drawn(graph))}
+    return {node.id: f"n{at}" for at, node in enumerate(graph_endpoint_nodes(graph))}
 
 
 def model_mermaid(graph: SystemGraph) -> str:
     """The model of ``graph`` as Mermaid ``flowchart`` text, or ``""`` for a
     model with no element to draw."""
-    drawn = _drawn(graph)
+    drawn = graph_endpoint_nodes(graph)
     if not drawn:
         return ""
     ids = _node_ids(graph)

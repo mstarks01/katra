@@ -13,12 +13,8 @@ from __future__ import annotations
 
 import colorsys
 from math import gcd
-from typing import TYPE_CHECKING
 
-from katra.system_model import ENDPOINT_PREFIXES
-
-if TYPE_CHECKING:
-    from katra.graph_api import SystemGraph
+from katra.graph_api import SystemGraph, graph_endpoint_nodes
 
 __all__ = ["FILL", "LINE", "element_hues", "hsl_hex"]
 
@@ -42,7 +38,7 @@ def element_hues(graph: SystemGraph) -> dict[str, int]:
     its two endpoints. The step is prime to the number of elements, so each
     element takes a slot of its own.
     """
-    elements = [node.id for node in graph.nodes() if node.type in ENDPOINT_PREFIXES]
+    elements = [node.id for node in graph_endpoint_nodes(graph)]
     count = len(elements)
     step = max(1, round(count * GOLDEN_FRACTION))
     while gcd(step, count) != 1:
