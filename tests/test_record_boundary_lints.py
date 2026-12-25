@@ -8,10 +8,10 @@ records directly. Each other module of ``src/katra`` that reads them is in
 changes only by an ADR that amends ADR 0179.
 
 A module **reads the records** where it imports a name from a record module
-that is not vocabulary, or where it reads an attribute of
-:data:`RECORD_ATTRIBUTES`. Vocabulary is a closed set or a sentinel (a
-``Literal`` type, a text constant, or a tuple or a frozenset of text), or a
-name of :data:`VOCABULARY`. The attribute rule reads the name only, so a read
+that is not vocabulary and not a schema name, or where it reads an attribute
+of :data:`RECORD_ATTRIBUTES`. Vocabulary is a closed set or a sentinel (a
+``Literal`` type, a text constant, or a tuple or a frozenset of text). A
+schema name is a name of :data:`SCHEMA_NAMES`. The attribute rule reads the name only, so a read
 of the same name on another object counts too, except each read of
 :data:`OTHER_OBJECTS`. An import from the package root ``katra`` of a record
 module counts as a read.
@@ -113,10 +113,10 @@ WRITERS_AND_STORES: dict[str, tuple[str, ...]] = {
 #: writes the record, or gives back the record that its object stores.
 WHOLE_RECORDS = frozenset({"AssertionCatalog", "AssertionRecord", "SystemModel"})
 
-#: The names of a record module that are vocabulary of the schema and not a
-#: read (ADR 0184). A listed name takes no record of a job as an argument and
-#: returns none.
-VOCABULARY: dict[str, frozenset[str]] = {
+#: The schema names: the names of a record module that are not a read (ADR
+#: 0184). A schema name takes no record of a job as an argument and returns
+#: none.
+SCHEMA_NAMES: dict[str, frozenset[str]] = {
     "katra.assertions": frozenset(
         {
             "CROSS_CONFLICTS",
@@ -230,9 +230,10 @@ def _closed_set(module: str, name: str) -> bool:
     )
 
 
-def _vocabulary(module: str, name: str) -> bool:
-    """Whether ``name`` of the record module ``module`` is vocabulary."""
-    return name in VOCABULARY.get(module, frozenset()) or _closed_set(module, name)
+def _not_a_read(module: str, name: str) -> bool:
+    """Whether ``name`` of the record module ``module`` is vocabulary or a
+    schema name, and so not a read."""
+    return name in SCHEMA_NAMES.get(module, frozenset()) or _closed_set(module, name)
 
 
 def _reads(path: Path) -> Counter[str]:
@@ -249,7 +250,7 @@ def _reads(path: Path) -> Counter[str]:
             reads.update(
                 f"import {alias.name}"
                 for alias in node.names
-                if not _vocabulary(node.module, alias.name)
+                if not _not_a_read(node.module, alias.name)
             )
         elif isinstance(node, ast.Import):
             reads.update(
@@ -313,13 +314,13 @@ def test_each_record_attribute_is_an_attribute_of_a_record() -> None:
     assert RECORD_ATTRIBUTES <= held, sorted(RECORD_ATTRIBUTES - held)
 
 
-def test_a_closed_set_and_a_listed_name_are_vocabulary_and_a_reader_is_not() -> None:
-    assert _vocabulary("katra.assertions", "PredicateName")
-    assert _vocabulary("katra.system_model", "UNKNOWN")
-    assert _vocabulary("katra.assertions", "GRAPH_BOUND")
-    assert _vocabulary("katra.assertions", "REGISTRY")
-    assert not _vocabulary("katra.system_model", "attribute_names")
-    assert not _vocabulary("katra.assertions", "settled")
+def test_a_closed_set_and_a_schema_name_are_not_a_read_and_a_reader_is() -> None:
+    assert _not_a_read("katra.assertions", "PredicateName")
+    assert _not_a_read("katra.system_model", "UNKNOWN")
+    assert _not_a_read("katra.assertions", "GRAPH_BOUND")
+    assert _not_a_read("katra.assertions", "REGISTRY")
+    assert not _not_a_read("katra.system_model", "attribute_names")
+    assert not _not_a_read("katra.assertions", "settled")
 
 
 def test_each_read_of_another_object_is_in_its_module() -> None:
@@ -334,15 +335,15 @@ def test_each_read_of_another_object_is_in_its_module() -> None:
     assert not absent, absent
 
 
-def test_each_vocabulary_name_is_in_its_record_module() -> None:
+def test_each_schema_name_is_in_its_record_module() -> None:
     absent = [
         f"{module}.{name}"
-        for module, names in VOCABULARY.items()
+        for module, names in SCHEMA_NAMES.items()
         for name in sorted(names)
         if not hasattr(importlib.import_module(module), name)
     ]
 
-    assert VOCABULARY.keys() <= RECORD_MODULES and not absent, absent
+    assert SCHEMA_NAMES.keys() <= RECORD_MODULES and not absent, absent
 
 
 def _classes(hint: object) -> Iterator[type]:
@@ -431,12 +432,12 @@ def _takes_or_returns_a_record(value: object) -> bool:
     return any(_takes_or_returns_a_record(member) for member in members)
 
 
-def test_no_vocabulary_name_takes_or_returns_a_record() -> None:
-    """A name is vocabulary only where it takes no record of a job as an
+def test_no_schema_name_takes_or_returns_a_record() -> None:
+    """A name is a schema name only where it takes no record of a job as an
     argument and returns none (ADR 0184)."""
     reads = [
         f"{module}.{name}"
-        for module, names in VOCABULARY.items()
+        for module, names in SCHEMA_NAMES.items()
         for name in sorted(names)
         if _takes_or_returns_a_record(getattr(importlib.import_module(module), name))
     ]
@@ -518,10 +519,10 @@ def _unheld_reads(path: Path) -> list[str]:
     stores it.
 
     A use is each occurrence of a name that the module imports with ``from``
-    from a record module and that is not vocabulary, or of an attribute of
-    :data:`RECORD_ATTRIBUTES`. A use is held where it sits in a type
-    annotation, or in the body of a function whose return annotation names a
-    name of :data:`WHOLE_RECORDS`.
+    from a record module and that is not vocabulary and not a schema name, or
+    of an attribute of :data:`RECORD_ATTRIBUTES`. A use is held where it sits
+    in a type annotation, or in the body of a function whose return annotation
+    names a name of :data:`WHOLE_RECORDS`.
     """
     tree = parse(path)
     names = {
@@ -529,7 +530,7 @@ def _unheld_reads(path: Path) -> list[str]:
         for node in ast.walk(tree)
         if isinstance(node, ast.ImportFrom) and node.module in RECORD_MODULES
         for alias in node.names
-        if not _vocabulary(node.module, alias.name)
+        if not _not_a_read(node.module, alias.name)
     }
     parts = [
         node if _returns_a_whole_record(node) else _annotation(node)

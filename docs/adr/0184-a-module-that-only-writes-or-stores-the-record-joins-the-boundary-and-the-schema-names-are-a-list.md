@@ -1,17 +1,17 @@
-# 184. A module that only writes or stores the record joins the boundary, and the vocabulary is a list
+# 184. A module that only writes or stores the record joins the boundary, and the schema names are a list
 
 - **Status**: accepted
 - **Date**: 2026-12-25
 - **Effort**: [#2940](https://github.com/mstarks01/katra/issues/2940), a part of
   [#2913](https://github.com/mstarks01/katra/issues/2913). It records the
   maintainer's two rulings of 2026-12-25 on the writers and the stores
-  outside the boundary, and on the vocabulary of the schema, and the
+  outside the boundary, and on the schema names, and the
   maintainer's rulings of 2026-12-25 on the two open points of
   [PR #2944](https://github.com/mstarks01/katra/pull/2944).
 - **Amends**: [ADR 0179](0179-the-typed-graph-is-the-canonical-interface-of-the-system-model.md),
   section 4: the table of the boundary gains a kind for the modules that only
-  write the record or store it, and the rule on vocabulary gains a list of
-  names
+  write the record or store it, and the rule on what is not a read gains a
+  list of schema names
 - **Relates to**: [ADR 0095](0095-a-stored-part-that-does-not-parse-makes-a-job-unreadable.md),
   whose rule `readable` in `katra.jobs` holds;
   [ADR 0178](0178-the-graph-is-three-modules-and-preparation-holds-no-effect.md),
@@ -108,7 +108,7 @@ behind it. The table of ADR 0179, section 4, gains one kind:
   function or its class.
 - **The test checks the place of each use of a record.** A use is each
   occurrence of a name that the module imports with `from` from a record
-  module and that is not vocabulary, or of an attribute of
+  module and that is neither vocabulary nor a schema name, or of an attribute of
   `RECORD_ATTRIBUTES`. A use passes where it is in a type annotation, or in
   the body of a function whose return annotation names `SystemModel`,
   `AssertionCatalog` or `AssertionRecord`. Each other use fails.
@@ -136,10 +136,10 @@ decisions.
 | `katra.links` | `link_questions`, `components`, and `check_answers` with `_refuse_disagreeing_facts` and `_disagreeing_keys` | `answer_state` and `assertion_use`; `_link_rows` also calls `components` | `link_questions`, `components` and `check_answers` read a stored record. But `_disagreeing_keys` reads the catalog that `apply_answers` builds in memory, and `_link_rows` calls `components` on the catalog of a run. Neither catalog is stored. |
 | `katra.report` | `assertion_coverage`, which calls `catalog_coverage`, and `assertion_disclosure`, which counts the rows of the catalog; the load checks, which are a part of the validity gate | no module of the service reads `assertion_coverage`; `graph` calls `assertion_disclosure` through `disclaimer_for` | `graph` calls `disclaimer_for` while it builds a report that is not yet stored. The load checks hold six uses that the use check refuses (`_check_self_contained`, `_envelope_issues` and `_contradiction_issues`), and they return `Self` or `list[str]`. |
 
-### 2. The vocabulary of the schema is a list of names
+### 2. The schema names are a list
 
-**The lint holds an explicit list of the names of the schema vocabulary,
-`VOCABULARY`.** An import of a listed name is not a read. A closed set or a
+**The lint holds an explicit list of the schema names, `SCHEMA_NAMES`.** An
+import of a schema name is not a read. A closed set or a
 sentinel stays vocabulary by its type, as ADR 0179 says.
 
 - **A name can be on the list only when it takes no record of a job as an
@@ -164,10 +164,11 @@ sentinel stays vocabulary by its type, as ADR 0179 says.
     `REGISTRY`, whose values are `Predicate` rows, passes, and an `int` such as
     `ELEMENT_ID_MAX_CHARS` passes.
 - **A test holds that each listed name exists in its record module.**
-- **The rule on vocabulary in ADR 0179, section 4, reads:** a closed set or a
-  sentinel, such as `PredicateName`, `SubjectType` or `UNKNOWN`, is vocabulary
-  and not a read, and so is each name of the list of the lint. A name is on the
-  list only where it takes no record of a job as an argument and returns none.
+- **The rule in ADR 0179, section 4, on what is not a read, reads:** a closed
+  set or a sentinel, such as `PredicateName`, `SubjectType` or `UNKNOWN`, is
+  vocabulary and not a read. A schema name of the list of the lint is not a
+  read either. A name is on the list only where it takes no record of a job as
+  an argument and returns none.
 
 ### 3. A read of a record attribute on another object is listed
 
@@ -200,7 +201,7 @@ which are vocabulary by their type.
 - **Keep a type rule only, and widen it to an `int` and a mapping of text.**
   Rejected: a type rule cannot tell a registry of rows from a table of
   records, and a function such as `make_element_id` has no type that a rule
-  can read as vocabulary.
+  can read as a name that is not a read.
 - **Take `subjects` out of `RECORD_ATTRIBUTES`.** Rejected: a later read of
   `AssertionCatalog.subjects` then passes in each module.
 
@@ -209,15 +210,16 @@ which are vocabulary by their type.
 - No output of a job changes. No file under `src/katra` changes, except
   `__init__.py`.
 - The list of modules that migrate loses ten modules: the three of section 1,
-  the five whose only reads are vocabulary (`katra.api`, `katra.answer_shares`,
-  `katra.controls`, `katra.frameworks.stride.record` and
-  `katra.question_kinds`), `katra.prompts`, whose reads are vocabulary and the
-  read of section 3, and the package root `katra`.
+  the five whose only imports from a record module are schema names
+  (`katra.api`, `katra.answer_shares`, `katra.controls`,
+  `katra.frameworks.stride.record` and `katra.question_kinds`),
+  `katra.prompts`, whose reads are schema names and the read of section 3,
+  and the package root `katra`.
 - Three names that a module imports fail the rule of section 2 and are not on
   the list: `attribute_names` and `derive_element_id`, which take an
   **Element**, and `normalize_element_ids`, which takes and returns a
   `SystemModel`. Each module that imports one of them has other reads, so no
   module stays on the list because of them alone.
-- A new name on the vocabulary list is a change of the lint, and the test of
+- A new schema name on the list is a change of the lint, and the test of
   section 2 holds it. A new module of the writers and the stores is a change of
   the boundary, and it needs an ADR that amends ADR 0179.
