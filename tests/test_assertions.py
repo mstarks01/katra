@@ -9,10 +9,11 @@ one it deliberately does not.
 """
 
 import dataclasses
+import hashlib
 import itertools
 import json
 import re
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from typing import Any, get_args
 from unittest.mock import Mock
 
@@ -50,6 +51,9 @@ from katra.assertions import (
     CatalogIssue,
     CatalogIssueCode,
     CatalogProposal,
+    OwnerQuestion,
+    Predicate,
+    PredicateName,
     Projection,
     ProjectionReason,
     Qualifier,
@@ -258,6 +262,50 @@ def codes(issues):
     return sorted(issue.code for issue in issues)
 
 
+#: The fields of a predicate that decide what a row means. A change of one
+#: needs a step of ``REGISTRY_VERSION``.
+COVERED_FIELDS = (
+    "subjects",
+    "value",
+    "terms",
+    "refers_to",
+    "requires",
+    "stated_only",
+    "multiplicity",
+    "projects_into",
+    "extracted",
+)
+#: The parts of ``Predicate.asked`` that decide what a row means.
+COVERED_ASKED = ("protects", "values")
+#: The fields of a predicate that a page or a prompt shows, and no row reads.
+WORDING_FIELDS = ("meaning", "question")
+#: The parts of ``Predicate.asked`` that a page shows, and no row reads.
+WORDING_ASKED = ("question", "statement")
+#: The version of the registry and the digest of its covered content.
+PINNED_VERSION = 9
+PINNED_DIGEST = "a608698994dc23f6b81149940420eff64c95d4006117c71b3d0658c390038a4b"
+
+
+def _plain(value):
+    """A set as a sorted list, and a read-only mapping as a dict, for JSON."""
+    return sorted(value) if isinstance(value, frozenset) else dict(value)
+
+
+def registry_digest(registry: Mapping[PredicateName, Predicate] = REGISTRY) -> str:
+    """The sha256 of the key and the covered fields of each predicate."""
+    content = {
+        name: {field: getattr(predicate, field) for field in COVERED_FIELDS}
+        | {
+            "asked": None
+            if predicate.asked is None
+            else {part: getattr(predicate.asked, part) for part in COVERED_ASKED}
+        }
+        for name, predicate in registry.items()
+    }
+    text = json.dumps(content, sort_keys=True, default=_plain)
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
 class TestTheRegistryAnswersItsVocabularies:
     """Each entry is held to the enums and to the element schema it names."""
 
@@ -347,6 +395,53 @@ class TestTheRegistryAnswersItsVocabularies:
         tiers = set(re.findall(r"^- `([a-z]+)` —", section, flags=re.MULTILINE))
 
         assert tiers - {UNKNOWN} == REGISTRY["data-classification"].terms
+
+    def test_a_change_of_the_content_steps_the_version(self):
+        """A stored catalog of other content must not pass the version check.
+
+        The pin holds the version and the digest of the covered content.
+        """
+        digest = registry_digest()
+        assert digest == PINNED_DIGEST or REGISTRY_VERSION != PINNED_VERSION, (
+            "The content of REGISTRY changed and REGISTRY_VERSION did not."
+            f" Step REGISTRY_VERSION, and pin the new version and {digest}."
+        )
+        assert (REGISTRY_VERSION, digest) == (PINNED_VERSION, PINNED_DIGEST), (
+            f"Pin the version {REGISTRY_VERSION} and the digest {digest}."
+        )
+
+    def test_each_field_is_covered_or_wording(self):
+        """A new field of a predicate or of its question needs a decision."""
+        decide = "Put each new field in the covered list or in the wording list."
+        assert {field.name for field in dataclasses.fields(Predicate)} == {
+            *COVERED_FIELDS,
+            *WORDING_FIELDS,
+            "asked",
+        }, decide
+        assert {field.name for field in dataclasses.fields(OwnerQuestion)} == {
+            *COVERED_ASKED,
+            *WORDING_ASKED,
+        }, decide
+
+    def test_the_digest_reads_the_content_and_not_the_wording(self):
+        name, predicate = next(
+            (name, predicate)
+            for name, predicate in REGISTRY.items()
+            if predicate.asked is not None
+        )
+
+        def digest_with(**changes):
+            changed = dataclasses.replace(predicate, **changes)
+            return registry_digest({**REGISTRY, name: changed})
+
+        asked = predicate.asked
+        reworded = dataclasses.replace(asked, question="?", statement="?")
+        revalued = dataclasses.replace(asked, values={})
+        assert digest_with(meaning="?", question="?", asked=reworded) == (
+            registry_digest()
+        )
+        assert digest_with(asked=revalued) != registry_digest()
+        assert digest_with(extracted=not predicate.extracted) != registry_digest()
 
 
 class TestSubjectIdentity:
