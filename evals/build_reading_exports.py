@@ -50,6 +50,7 @@ from evals.harness.reference import (
 )
 from katra.analysis import crossings_by_flow
 from katra.element_hues import element_hues
+from katra.graph_api import RecordGraph
 from katra.system_model import ELEMENT_TYPE_NOUNS
 from webapp.page import WORKSPACE_STYLE, client_scripts
 
@@ -97,7 +98,7 @@ def _arguments(case: GoldenCase) -> list[object]:
     model = case.model
     return [
         model.model_dump(mode="json"),
-        dict(element_hues(model)),
+        dict(element_hues(RecordGraph(model, None, prepared=model))),
         [
             {"flow_id": flow_id, "decided": crossing.decided}
             for flow_id, crossing in crossings_by_flow(model).items()

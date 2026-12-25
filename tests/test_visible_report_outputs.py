@@ -14,6 +14,7 @@ from katra import Report
 from katra.brand import DEFAULT_BRAND
 from katra.claims import Ground
 from katra.fact_answers import FactAnswer
+from katra.graph_api import RecordGraph
 from katra.jobs import JobRecord
 from katra.mermaid import model_mermaid
 from katra.sources import Source
@@ -128,7 +129,7 @@ def test_the_json_export_keeps_each_character_as_data(spoofed):
 
 
 def test_the_mermaid_download_shows_each_character():
-    text = model_mermaid(_spoofed_report().system_model)
+    text = model_mermaid(RecordGraph.of_projected(_spoofed_report().system_model, None))
     assert _RLO not in text
     assert _TAG_A not in text
     assert "Cust#60;U+202E#62;omer#60;U+200B#62;#60;U+E0041#62;" in text

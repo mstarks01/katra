@@ -9,6 +9,7 @@ import pytest
 
 from katra.brand import DEFAULT_BRAND
 from katra.diagrams import read_diagram
+from katra.graph_api import RecordGraph
 from katra.mermaid import model_mermaid, reading_mermaid, styled_mermaid
 from katra.readings import DfdEnd, TypedDfd
 from katra.system_model import UNKNOWN, SystemModel
@@ -30,7 +31,7 @@ HOSTILE = (
 
 
 def test_each_zone_is_a_subgraph_and_each_kind_its_shape():
-    assert model_mermaid(valid_model()) == (
+    assert model_mermaid(RecordGraph.of_projected(valid_model(), None)) == (
         "flowchart LR\n"
         "    %% Shapes: id[name] is an external entity, id(name) a process,"
         " id[(name)] a data store.\n"
@@ -50,7 +51,7 @@ def test_each_zone_is_a_subgraph_and_each_kind_its_shape():
 def test_an_unplaced_element_sits_outside_every_zone_and_its_flow_may_cross():
     model = valid_model().model_copy(deep=True)
     model.data_stores[0].trust_zone = UNKNOWN
-    text = model_mermaid(model)
+    text = model_mermaid(RecordGraph.of_projected(model, None))
     assert '\n    n2[("Orders DB")]\n' in text
     assert "    linkStyle 1 stroke-dasharray:3 3\n" in text
 
@@ -58,11 +59,13 @@ def test_an_unplaced_element_sits_outside_every_zone_and_its_flow_may_cross():
 def test_a_flow_with_no_stated_protocol_shows_its_name_alone():
     model = valid_model().model_copy(deep=True)
     model.data_flows[0].protocol = UNKNOWN
-    assert '    n0 -->|"Login"| n1\n' in model_mermaid(model)
+    assert '    n0 -->|"Login"| n1\n' in model_mermaid(
+        RecordGraph.of_projected(model, None)
+    )
 
 
 def test_a_model_with_no_element_writes_nothing():
-    assert model_mermaid(SystemModel()) == ""
+    assert model_mermaid(RecordGraph.of_projected(SystemModel(), None)) == ""
 
 
 def test_a_submitted_name_stays_inside_its_label():
@@ -72,14 +75,16 @@ def test_a_submitted_name_stays_inside_its_label():
     model.external_entities[0].name = HOSTILE
     model.trust_boundaries[0].name = HOSTILE
     model.data_flows[0].name = HOSTILE
-    text = model_mermaid(model)
+    text = model_mermaid(RecordGraph.of_projected(model, None))
     labels = re.findall(r'"([^"]*)"', text)
     hostile = [label for label in labels if "end#34;" in label]
     assert len(hostile) == 3
     for label in hostile:
         assert not set(label) & set("<>`|&%"), label
         assert "#35;quot;" in label
-    assert len(text.splitlines()) == len(model_mermaid(valid_model()).splitlines())
+    assert len(text.splitlines()) == len(
+        model_mermaid(RecordGraph.of_projected(valid_model(), None)).splitlines()
+    )
 
 
 def test_the_report_page_carries_the_mermaid_text():
@@ -96,7 +101,9 @@ def test_the_report_page_carries_the_mermaid_text():
             brand=DEFAULT_BRAND,
         ).html,
     )
-    assert json.loads(carried) == styled_mermaid(report.system_model)
+    assert json.loads(carried) == styled_mermaid(
+        RecordGraph.of_projected(report.system_model, report.assertion_catalog)
+    )
 
 
 def test_the_diagram_links_to_its_mermaid_text():

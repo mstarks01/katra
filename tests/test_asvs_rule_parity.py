@@ -32,7 +32,6 @@ from tests.test_stride_rule_parity import (
     record,
     write_digests,
 )
-from tests.test_stride_rule_parity import parity as stride_inputs
 
 ASVS = PACKAGES["asvs"]
 PARITY = Path(__file__).parent / "fixtures" / "asvs-rule-parity.json"
@@ -49,12 +48,6 @@ def test_the_asvs_candidates_of_each_parity_input_hold_their_digest(entry):
         "the ASVS Candidates of this input changed; read them, then run"
         " python -m tests.test_asvs_rule_parity --write"
     )
-
-
-def test_the_asvs_parity_inputs_are_the_stride_parity_inputs():
-    assert [{**entry, "digest": ""} for entry in parity()] == [
-        {**entry, "digest": ""} for entry in stride_inputs()
-    ]
 
 
 def test_each_asvs_rule_reads_the_typed_graph():

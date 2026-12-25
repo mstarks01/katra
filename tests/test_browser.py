@@ -37,6 +37,7 @@ from katra.assertions import ABSENT, Assertion, AssertionCatalog, Subject
 from katra.basis import unbased_attributes
 from katra.brand import DEFAULT_BRAND, DEFAULT_NAME
 from katra.frameworks import PACKAGES
+from katra.graph_api import RecordGraph
 from katra.images import IMAGE_EXTENSIONS, Size, png_size
 from katra.jobs import Checkpoint, PipelineAwaiting, PipelineCompleted
 from katra.owner_files import IMAGE_FORMAT, NOT_UTF_8
@@ -4624,7 +4625,9 @@ def test_the_diagram_link_downloads_the_model_as_mermaid(browser):
 
     assert errors == []
     assert saved.suggested_filename == "system-model.mmd"
-    assert text == styled_mermaid(report.system_model)
+    assert text == styled_mermaid(
+        RecordGraph.of_projected(report.system_model, report.assertion_catalog)
+    )
 
 
 def test_the_diagram_draws_each_element_in_its_zone_and_each_flow_once(browser):

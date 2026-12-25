@@ -191,6 +191,14 @@ class MemoryGraph:
         self._settle()
         self._fields, self._records, self._assumptions = self._project()
 
+    @classmethod
+    def of_projected(
+        cls, model: SystemModel, catalog: AssertionCatalog | None
+    ) -> MemoryGraph:
+        """The graph of a model that ``catalog`` is projected into already: the
+        projected model is the extracted model of the record."""
+        return cls(memory_record(model, catalog))
+
     # The settle rules.
 
     def _states(self, row: MemoryRow) -> bool:

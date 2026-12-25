@@ -214,6 +214,19 @@ def test_the_graph_reads_of_the_rules_equal_the_readers_of_the_records(name):
             )
 
 
+#: The other fixtures that hold the parity inputs of this fixture.
+SHARED_INPUTS = ("asvs-rule-parity.json", "diagram-parity.json")
+
+
+@pytest.mark.parametrize("name", SHARED_INPUTS)
+def test_each_fixture_of_the_parity_inputs_holds_these_inputs(name):
+    held = read_inputs(PARITY.parent / name)
+
+    assert [{**entry, "digest": ""} for entry in held] == [
+        {**entry, "digest": ""} for entry in parity()
+    ]
+
+
 def test_the_parity_inputs_hold_each_kind():
     kinds = {entry["kind"] for entry in parity()}
 

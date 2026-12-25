@@ -69,6 +69,7 @@ from katra.execution import measured_input
 from katra.fact_answers import FactAnswer
 from katra.fact_writes import LineageConflict
 from katra.graph import ASSERT_NODE, EXTRACT_NODE, Entry
+from katra.graph_api import RecordGraph
 from katra.job_controls import (
     CONTROL_GONE,
     ControlScopeEntry,
@@ -466,7 +467,16 @@ class Answerable:
                 if state.waiting
                 else [],
                 # Each element's hue, so a question row shows the element's tag.
-                "element_hues": element_hues(self.checkpoint.system_model),
+                # A hue reads the elements alone, and a projection adds no
+                # element, so the graph of the extracted model with no
+                # catalog serves.
+                "element_hues": element_hues(
+                    RecordGraph(
+                        self.checkpoint.system_model,
+                        None,
+                        prepared=self.checkpoint.system_model,
+                    )
+                ),
             }
             | self._controls(state)
         )

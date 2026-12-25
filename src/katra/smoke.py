@@ -50,6 +50,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
+from katra.candidates import graph_elements
 from katra.claims import FrameworkName
 from katra.config_files import read_secret
 from katra.deployment import Deployment
@@ -58,6 +59,7 @@ from katra.errors import ConfigError
 from katra.file_writes import replace_file
 from katra.frameworks import selectable_without_options
 from katra.graph import EXTRACT_NODE
+from katra.graph_api import RecordGraph
 from katra.graph_state import CRITIC_ROLE, RECRITIC_ROLE, FrameworkNodes
 from katra.identity import execution_fingerprint
 from katra.jobs import PipelineCompleted, PipelineRejected
@@ -362,11 +364,13 @@ def _check_extraction(report: Report, deployment: Deployment) -> Check:
     Reached at all only on a completed run, since a model the gate rejects comes
     back as a rejection rather than a report — so what is left to assert is that
     the model is not vacuous. An extraction with no elements would pass every
-    schema check and describe nothing.
+    schema check and describe nothing. The check counts the elements and the
+    Boundary Crossings of the typed graph of the report.
     """
     if not any(run.node == EXTRACT_NODE for run in report.nodes):
         return Check(EXTRACTION, CheckResult.FAILED, "extract did not run")
-    elements = list(report.system_model.elements())
+    graph = RecordGraph.of_projected(report.system_model, report.assertion_catalog)
+    elements = graph_elements(graph)
     if not elements:
         return Check(
             EXTRACTION, CheckResult.FAILED, "extract returned a model with no elements"
@@ -374,8 +378,7 @@ def _check_extraction(report: Report, deployment: Deployment) -> Check:
     return Check(
         EXTRACTION,
         CheckResult.PASSED,
-        f"elements: {len(elements)},"
-        f" boundary crossings: {len(report.boundary_crossings)}",
+        f"elements: {len(elements)}, boundary crossings: {len(graph.crossings())}",
     )
 
 

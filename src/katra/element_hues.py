@@ -13,8 +13,12 @@ from __future__ import annotations
 
 import colorsys
 from math import gcd
+from typing import TYPE_CHECKING
 
-from katra.system_model import SystemModel
+from katra.system_model import ElementPrefix
+
+if TYPE_CHECKING:
+    from katra.graph_api import SystemGraph
 
 __all__ = ["FILL", "LINE", "element_hues", "hsl_hex"]
 
@@ -28,23 +32,26 @@ FIRST_HUE = 210
 #: numbers, and a test checks that the two agree.
 FILL = (25, 96)
 LINE = (25, 55)
+#: The node types of the elements that take a hue: each element that a trust
+#: zone holds.
+_ZONED: tuple[ElementPrefix, ...] = ("entity", "process", "store")
 
 
-def element_hues(model: SystemModel) -> dict[str, int]:
-    """The hue of each element of ``model``, in degrees, by element ID.
+def element_hues(graph: SystemGraph) -> dict[str, int]:
+    """The hue of each element of ``graph``, in degrees, by element ID.
 
     The report's tags, its diagram and its Mermaid download read this map. A
     trust zone and a flow take none: a zone is drawn as a frame, and a flow as
     its two endpoints. The step is prime to the number of elements, so each
     element takes a slot of its own.
     """
-    elements = model.zoned_elements()
+    elements = [node.id for node in graph.nodes() if node.type in _ZONED]
     count = len(elements)
     step = max(1, round(count * GOLDEN_FRACTION))
     while gcd(step, count) != 1:
         step += 1
     return {
-        element.id: round(FIRST_HUE + 360 * (at * step % count) / count) % 360
+        element: round(FIRST_HUE + 360 * (at * step % count) / count) % 360
         for at, element in enumerate(elements)
     }
 

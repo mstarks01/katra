@@ -8,6 +8,7 @@ from itertools import pairwise
 from pathlib import Path
 
 from katra.element_hues import FILL, LINE, element_hues, hsl_hex
+from katra.graph_api import RecordGraph
 from katra.mermaid import model_mermaid, styled_mermaid
 from katra.sources import Source
 from tests.factories import valid_model
@@ -15,14 +16,14 @@ from tests.factories import valid_model
 
 def test_each_element_takes_a_hue_and_a_zone_or_flow_takes_none():
     model = valid_model()
-    hues = element_hues(model)
+    hues = element_hues(RecordGraph.of_projected(model, None))
     assert list(hues) == [element.id for element in model.zoned_elements()]
     assert not {zone.id for zone in model.trust_boundaries} & set(hues)
     assert not {flow.id for flow in model.data_flows} & set(hues)
 
 
 def test_two_elements_next_in_the_list_take_far_hues():
-    hues = list(element_hues(valid_model()).values())
+    hues = list(element_hues(RecordGraph.of_projected(valid_model(), None)).values())
     for first, second in pairwise(hues):
         assert min(abs(first - second), 360 - abs(first - second)) >= 90
 
@@ -34,7 +35,11 @@ def test_no_two_elements_of_a_large_model_share_a_hue():
         for n in range(40)
     ]
     hues = sorted(
-        element_hues(model.model_copy(update={"data_stores": stores})).values()
+        element_hues(
+            RecordGraph.of_projected(
+                model.model_copy(update={"data_stores": stores}), None
+            )
+        ).values()
     )
     gaps = [later - earlier for earlier, later in pairwise([*hues, hues[0] + 360])]
     assert len(set(hues)) == len(hues)
@@ -73,10 +78,10 @@ def test_the_system_dark_theme_and_the_toggle_state_one_dark_tag():
 
 def test_the_download_styles_each_element_in_its_colour():
     model = valid_model()
-    plain = model_mermaid(model)
-    styled = styled_mermaid(model)
+    plain = model_mermaid(RecordGraph.of_projected(model, None))
+    styled = styled_mermaid(RecordGraph.of_projected(model, None))
     assert styled.startswith(plain)
-    hues = element_hues(model)
+    hues = element_hues(RecordGraph.of_projected(model, None))
     assert styled[len(plain) :].splitlines() == [
         f"    style n{at} fill:{hsl_hex(hues[element.id], *FILL)},"
         f"stroke:{hsl_hex(hues[element.id], *LINE)}"

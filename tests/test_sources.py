@@ -19,6 +19,7 @@ from pydantic import ValidationError
 
 from evals.harness.paths import REPO_ROOT
 from katra.diagrams import DiagramRefusal
+from katra.graph_api import RecordGraph
 from katra.markdown_loader import MarkdownLoader
 from katra.mermaid import model_mermaid
 from katra.prompts import compose_extract_prompt, compose_repair_prompt
@@ -373,7 +374,11 @@ class TestTheDiagramType:
         Source(kind="diagram", label=path.stem, text=path.read_text(encoding="utf-8"))
 
     def test_the_export_of_a_model_passes(self):
-        Source(kind="diagram", label="Model", text=model_mermaid(valid_model()))
+        Source(
+            kind="diagram",
+            label="Model",
+            text=model_mermaid(RecordGraph.of_projected(valid_model(), None)),
+        )
 
 
 class TestASourceFromAReading:

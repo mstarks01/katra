@@ -33,7 +33,13 @@ from katra.evidence import (
     render_catalog,
 )
 from katra.execution import source_texts
-from katra.graph_api import RELATIONSHIPS, End, RecordGraph, SystemGraph
+from katra.graph_api import (
+    RELATIONSHIPS,
+    AttributeValue,
+    End,
+    RecordGraph,
+    SystemGraph,
+)
 from katra.sources import ANSWERS_LABEL
 from katra.system_model import Assumption, ModelIndex, SystemModel, control_from_text
 from katra.validation import ValidationIssue, validate
@@ -324,6 +330,52 @@ def test_the_effective_value_of_each_attribute_is_the_prepared_model(name):
             except TypeError:
                 continue
             assert graph.attribute(element.id, attribute).value == expected
+
+
+def _projected(name: str) -> tuple[SystemModel, AssertionCatalog | None]:
+    model, catalog = corpus_inputs()[name]
+    held = AssertionCatalog() if catalog is None else catalog
+    return prepared_view(model, held)[0], catalog
+
+
+class TestTheGraphOfAProjectedModel:
+    @pytest.mark.parametrize("name", sorted(corpus_inputs()))
+    def test_the_two_implementations_agree(self, name):
+        projected, catalog = _projected(name)
+
+        assert answers(
+            RecordGraph.of_projected(projected, catalog), projected, catalog
+        ) == answers(MemoryGraph.of_projected(projected, catalog), projected, catalog)
+
+    @pytest.mark.parametrize("name", sorted(corpus_inputs()))
+    def test_the_extracted_value_is_the_value(self, name):
+        projected, catalog = _projected(name)
+        found = answers(
+            RecordGraph.of_projected(projected, catalog), projected, catalog
+        )
+
+        values = [held for held in found.values() if isinstance(held, AttributeValue)]
+        assert values
+        assert all(held.extracted == held.value for held in values)
+
+    @pytest.mark.parametrize("name", sorted(corpus_inputs()))
+    def test_each_projection_is_the_projection_of_the_job(self, name):
+        """The element, the attribute, the value, the reason and the
+        observations of each projection are those of the graph of the
+        extracted model."""
+        model, catalog = corpus_inputs()[name]
+        projected, _ = _projected(name)
+
+        def held(graph: SystemGraph) -> list[tuple[object, ...]]:
+            return [
+                (each.element_id, each.attribute, each.value, each.reason)
+                + (each.observations,)
+                for each in graph.projections()
+            ]
+
+        assert held(RecordGraph.of_projected(projected, catalog)) == held(
+            record_graph(model, catalog)
+        )
 
 
 @pytest.mark.parametrize("graph", graphs("conflicting Sources on a Data Flow"))
