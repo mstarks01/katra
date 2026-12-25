@@ -202,7 +202,8 @@ place in the group is stated:
 **A group that holds an empty place with two or more candidates is
 `ambiguous`** (rule 6).
 
-**A weaker candidate that is left alone is `new` or `gone`.** The accepted
+**An occurrence that is left alone is `gone` or `new`, whatever its place.**
+A weaker candidate that is left alone is such an occurrence, and the accepted
 pair still lists it as a weaker candidate.
 
 **An ambiguous correspondence stays visible, and never depends on order** (rule
@@ -213,7 +214,7 @@ each of its candidates. It pairs none of them.
 
 **A finding with an empty place corresponds to its one candidate.** The finding
 has one candidate where the other assessment holds exactly one finding of that
-unit.
+unit. The two are an accepted pair of the type `one-to-one`.
 
 **With two or more candidates, the group is ambiguous.** The function reports
 the group as ambiguous, and it pairs none of its findings.
