@@ -7,8 +7,8 @@
   and 12 of the
   [second statement of record](https://github.com/mstarks01/katra/issues/2913#issuecomment-8053677107),
   the [amendment to rule 12](https://github.com/mstarks01/katra/issues/2913#issuecomment-8050905304),
-  and the maintainer's three rulings of 2026-12-25 on proposals 14, 15 and 16
-  of that statement.
+  and the maintainer's rulings of 2026-12-25 on proposals 14, 15 and 16 of
+  that statement and on each open point of the draft of this ADR.
 - **Amends**: [ADR 0031](0031-a-claim-identity-carries-no-direction.md), whose
   part "Framework parity" gives a catalog Claim its identity from the
   requirement and the place it was ruled in: the identity holds the unit and no
@@ -112,44 +112,88 @@ one stored pair of local runs of case 01, one order of two Claims gives
 
 ## Decision
 
+The maintainer ruled each rule below on 2026-12-25, except where a rule names
+the statement of record.
+
 ### 1. An occurrence and a correspondence are two things
 
 **For a Claim of a catalog package, the unit is the key.** An **Occurrence** is
 one Claim in one assessment: its key, its place and its mechanism. A
 **Correspondence** is a relation between the occurrences of two assessments. An
 occurrence in one assessment is separate from a correspondence between two
-assessments.
+assessments (rule 12 of the statement of record).
 
 **Overlap of place is evidence for a correspondence, and not the identity.**
+The place of a Claim is its folded elements only.
 
 ### 2. The fingerprint of a catalog Claim holds no place
 
-**The fingerprint of a catalog Claim holds no place**, by the maintainer's
-ruling of 2026-12-25. The place of such a Claim reaches a reader only through
-the correspondence.
+**The fingerprint of a catalog Claim holds no place.** It holds the framework,
+the lane, the catalog identifier and the scope. The scope stays, because it
+names the **System Model** that the Claim was reached in: without it, the
+Claims of two corpus cases about one requirement get one key. The place of a
+catalog Claim reaches a reader only through the correspondence.
 
 The fingerprint of a package with an open claim set does not change. Its key
 holds its place, and this ADR does not change that key.
 
 ### 3. One pure function computes the correspondence
 
-**One pure function computes the correspondence**, by the maintainer's ruling
-of 2026-12-25. `report_changes`, the scorers and the ledger call it.
+**One pure function computes the correspondence.** `report_changes`, the
+scorers and the ledger call it.
 
+- **Each caller gives the function its compatibility relation.** The relation
+  says which two occurrences can correspond. `report_changes` and the ledger
+  give the equality of the key. A scorer gives the matcher of its package.
+- **The function owns each step after compatibility:** the score, the single
+  best partner, the types and the ambiguous case. No caller applies one of
+  these steps itself.
 - **List position, a claim ID and a status never choose a match.** The inputs
   are two sets of occurrences. A claim ID is a label in the output only, because
   it is a counter that is not stable between runs. A status, such as a verdict
   or a `direction` (ADR 0028), is an output value only.
-- **An ambiguous correspondence stays visible, and never depends on order.**
-  The function reports each ambiguous group with each of its candidates. It
-  pairs none of them.
 - **The function gives the same result under each permutation of each input.**
 
-### 4. A finding with an empty place
+### 4. Compatibility and the choice of a pair
 
-**A finding with an empty place corresponds to its one candidate**, by the
-maintainer's ruling of 2026-12-25. The finding has one candidate where the
-other assessment holds exactly one finding of that unit.
+**Two occurrences can correspond where the key is the same, the mechanisms are
+not distinct (ADR 0060), and, for a catalog key, the places share one or more
+elements.** This is design (v) of experiment 33, with any overlap as the
+threshold. Rule 6 gives the rule for an empty place.
+
+**The function accepts a pair only where each occurrence is the single best
+partner of the other.** The best partner has the largest share of common
+elements (the Jaccard of the two places). Between two partners with the same
+share, the best partner has the closest mechanism (the Jaccard of the two
+mechanisms). The function accepts each such pair, and repeats until no pair is
+left to accept.
+
+**The function returns the weaker candidates beside each accepted pair.** A
+reader can then see that the function made a choice.
+
+### 5. Each group that remains has a type
+
+**The function gives each group that remains a type**, from its count of
+earlier and later occurrences:
+
+| Earlier | Later | Type |
+| ---: | ---: | --- |
+| 1 | 0 | `gone` |
+| 0 | 1 | `new` |
+| 1 | 1 | `one-to-one` |
+| 1 | 2 or more | `split` |
+| 2 or more | 1 | `merge` |
+| 2 or more | 2 or more | `ambiguous` |
+
+**An ambiguous correspondence stays visible, and never depends on order** (rule
+12). The function reports each ambiguous group with each of its candidates. It
+pairs none of them.
+
+### 6. A finding with an empty place
+
+**A finding with an empty place corresponds to its one candidate.** The finding
+has one candidate where the other assessment holds exactly one finding of that
+unit.
 
 **With two or more candidates, the group is ambiguous.** The function reports
 the group as ambiguous, and it pairs none of its findings.
@@ -160,32 +204,74 @@ from a place that nobody stated. A rule that pairs an empty place only with
 another empty place loses each pair where one run names the element and the
 other run does not.
 
-### 5. A correspondence never decides coverage
+### 7. What `report_changes` shows
+
+**`report_changes` gets a fifth value, `ambiguous`.** The page shows it in the
+same form as the other four values. This is the one change to a page under this
+ADR.
+
+**A split and a merge show under the present value `changed`.** The other
+values do not change.
+
+Today `Change` in `katra.report_changes` is
+`Literal["new", "unchanged", "changed", "gone"]`, and `CHANGE_LINES` in
+`webapp/page_words.py` gives the words of each value.
+
+### 8. The time order of the ledger serves a correction only
+
+**The time order of the ledger stays only for a correction.** A later vote of
+one voter replaces the earlier vote of that voter on the same finding.
+
+**Which finding a vote answers goes through the correspondence function.**
+Where that correspondence is ambiguous, the finding is ambiguous, and no vote
+answers for it.
+
+Today `Ledger.verdicts_for` lets the later of two live votes of one voter
+answer, and `identity_of` joins a finding to the first finding under its
+fingerprint whose mechanism it overlaps.
+
+### 9. A correspondence never decides coverage
 
 **A correspondence of two findings between assessments never implies that a
-Control covers each affected place.** Coverage keeps its exact check of the
-unit and its present scope policy (ADR 0172). `katra.job_controls.covering_rows`
-stays the one reader of coverage.
+Control covers each affected place** (rule 10 of the statement of record).
+Coverage keeps its exact check of the unit and its present scope policy (ADR
+0172). `katra.job_controls.covering_rows` stays the one reader of coverage.
 
 A link to a catalog never moves a finding out of the active set. The
 correspondence gives no value to a verdict, to a status or to the active set of
 findings. Experiment 33 found that `covering_rows` and `mitigated` give the
 same result before and after each design that it compared.
 
-### 6. What this ADR does not decide
+### 10. The order of the code changes
 
-This ADR does not decide these points. #2917 holds them until the maintainer
-rules on each:
+**The code comes in a sequence of pull requests. Each one merges before the
+next one starts:**
 
-- how much overlap of place makes two occurrences compatible, and how the
-  function chooses among compatible pairs;
-- the rule for a split and the rule for a merge, which the amendment to rule
-  12 requires before a fingerprint changes;
-- how the function applies to a package whose key holds its place, and to a
-  scorer that compares a draft with a reference claim;
-- whether the scope stays in the fingerprint of a catalog Claim;
-- whether a re-score of the sealed Baselines follows the change;
-- the order of the code changes.
+1. the pure function, with tests that permute its inputs;
+2. `report_changes`;
+3. the ledger and the review queue;
+4. the scorers, after the offline re-score of rule 11;
+5. the new fingerprint version, with a preview of which votes move and a check
+   of the aliases of the sittings;
+6. `docs/agents/claim-identity.md` and the docstrings of
+   `evals/harness/fingerprint.py`.
+
+The reason for this order: the new fingerprint comes last. If the fingerprint
+drops the place before the ledger compares the place beside the key, the
+ledger joins two occurrences of one unit at two places into one finding.
+
+### 11. An offline re-score before the scorer change
+
+**An offline re-score of the four sealed Baselines runs before the scorer
+change merges.** Each match that moves is a row of the experiment ledger. No
+published figure changes. A large move comes back to the maintainer as a new
+decision before the scorer change merges.
+
+### 12. What this ADR does not decide
+
+**How a scorer counts a reference in a `split`, a `merge` or an `ambiguous`
+group.** The rules above give the types, and say nothing about recall. #2917
+holds the point until the maintainer rules on it, before step 4 of rule 10.
 
 ## What ruling 1 costs
 
@@ -215,9 +301,9 @@ figure of a sealed Baseline.
 **Ledger** of today over the saved reports of a sweep. A figure of a sealed
 Baseline holds the votes and the code at the seal
 ([`evals/baselines/README.md`](../../evals/baselines/README.md)). A re-score that
-reads another rule measures the rule change, not a change of quality. Ruling 2
-can change which pairs the STRIDE scorer takes where more than one maximum
-match exists. This ADR does not decide whether a re-score follows.
+reads another rule measures the rule change, not a change of quality. The
+single best partner of rule 4 can change which pairs the STRIDE scorer takes,
+and how many. Rule 11 says how the re-score runs.
 
 ## Considered options
 
@@ -226,12 +312,19 @@ match exists. This ADR does not decide whether a re-score follows.
   local).
 - **Put the overlap of place into the key.** Rejected: overlap is not
   transitive, so no key and no fingerprint can hold it.
+- **Drop the scope with the place.** Rejected: the scope names the System
+  Model, and not a place in it.
 - **Keep the first match in report order.** Rejected: the result depends on
   order, and an ambiguous case stays hidden. 985 of 1,000 shuffles of the
   synthetic cases of experiment 33 gave another result.
 - **A maximum match with a tie-break.** Rejected: it gives one result in each
   order only through the tie-break, and it fell back to a claim ID 322 times
   over the local STRIDE runs of experiment 33, which are not in git.
+- **Each connected component of the compatibility graph is one
+  correspondence.** Rejected: it reported up to 74% of a coarse proxy as
+  ambiguous in experiment 33.
+- **A pair needs the best score at both ends, and each other group is
+  ambiguous.** Rejected: it reports each split and each merge as ambiguous.
 - **An empty place corresponds to each place of its unit.** Rejected: it can
   make a split from a place that nobody stated.
 - **An empty place corresponds only to another empty place.** Rejected: it
@@ -239,15 +332,16 @@ match exists. This ADR does not decide whether a re-score follows.
 
 ## Consequences
 
-- No code changes with this ADR. The function, the new fingerprint version and
-  each caller come with the code of #2917.
-- `report_changes` can show a correspondence that names two or more earlier
-  findings, and an ambiguous group with its candidates.
+- No code changes with this ADR. Rule 10 gives the order of the code.
 - The place of a catalog Claim stays on each stored vote in `Components`, and
   it leaves the hash.
-- `docs/agents/claim-identity.md` and `evals/harness/fingerprint.py` state that
-  a catalog Claim is keyed by the identifier and the place it was ruled in. The
-  code of #2917 changes both.
+- `docs/agents/claim-identity.md`, the `key_claim` docstring and the module
+  docstring of `evals/harness/fingerprint.py` state that a catalog Claim is
+  keyed by the identifier and the place it was ruled in. The `key_claim`
+  docstring also calls the scope a half of a place. Step 6 of rule 10 corrects
+  each of them: a place is the elements only.
+- A reader of `report_changes` sees an ambiguous group. A split and a merge
+  read as `changed`.
 - No coverage, no verdict and no active set moves from a correspondence.
 
 ## Framework parity
@@ -257,11 +351,12 @@ Each rule is a property of a package, and not of its name:
 - **A package whose Claims carry a catalog identifier** keys a Claim by its
   unit. Its fingerprint holds no place, and the correspondence compares the
   place beside the key. ASVS is such a package today.
-- **A package whose key composes a lane, a verb and a place** keeps its key and
-  its fingerprint. Its place is in the key. `report_changes` calls the
-  correspondence function for its findings too. The mechanism beside its key
-  (ADR 0060) does not change. Part 6 leaves open how the function compares the
-  findings of such a package. STRIDE is such a package today.
+- **A package whose key holds its place compares no place beside the key.** It
+  keeps its key and its fingerprint. `report_changes` calls the correspondence
+  function for its findings too, and the mechanism beside its key (ADR 0060)
+  stays its part of compatibility. STRIDE is such a package today.
+- **A scorer gives the matcher of its package** as the compatibility relation,
+  so each package keeps its own rule for a draft against a reference claim.
 
 ## Licensing
 
