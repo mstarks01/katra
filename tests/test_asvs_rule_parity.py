@@ -12,6 +12,7 @@ facts of a case, read the new Candidates, then write each digest again with
 
 from __future__ import annotations
 
+import gc
 from functools import cache
 from pathlib import Path
 from typing import Any
@@ -19,6 +20,7 @@ from typing import Any
 import pytest
 
 from katra.frameworks import PACKAGES
+from katra.frameworks.asvs import rules
 from tests.graph_memory import MemoryGraph, memory_record
 from tests.test_graph_api import FIXTURES, fixture, record_graph
 from tests.test_stride_rule_parity import (
@@ -77,6 +79,22 @@ def test_the_asvs_rules_find_the_same_on_the_second_implementation_of_each_case(
     assert fired(record_graph(model, catalog), ASVS) == fired(
         MemoryGraph(memory_record(model, catalog)), ASVS
     )
+
+
+def test_the_text_of_a_graph_goes_with_the_graph():
+    """The presence tests keep the text of a graph only while the graph lives."""
+    model, catalog = fixture(min(FIXTURES))
+    graph = record_graph(model, catalog)
+    for rule in ASVS.rules:
+        list(rule.find_on_graph(graph))
+    gc.collect()
+    held = len(rules._TEXTS)
+
+    del graph
+    gc.collect()
+
+    assert held >= 1
+    assert len(rules._TEXTS) == held - 1
 
 
 if __name__ == "__main__":

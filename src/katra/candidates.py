@@ -31,6 +31,7 @@ from katra.assertions import AssertionCatalog, PredicateName
 from katra.graph_api import (
     AttributeValue,
     Crossing,
+    Node,
     RecordGraph,
     Relationship,
     SystemGraph,
@@ -48,6 +49,7 @@ __all__ = [
     "clip_fact",
     "generate_candidates",
     "graph_crossing_facts",
+    "graph_element_nodes",
     "graph_elements",
     "graph_flows",
     "graph_nodes",
@@ -102,9 +104,14 @@ def graph_nodes(graph: SystemGraph, node_type: str) -> tuple[str, ...]:
     return tuple(node.id for node in graph.nodes() if node.type == node_type)
 
 
+def graph_element_nodes(graph: SystemGraph) -> tuple[Node, ...]:
+    """The node of each element, in model order."""
+    return tuple(node for node in graph.nodes() if node.type in _ELEMENT_TYPES)
+
+
 def graph_elements(graph: SystemGraph) -> tuple[str, ...]:
     """The Element ID of each element, in model order."""
-    return tuple(node.id for node in graph.nodes() if node.type in _ELEMENT_TYPES)
+    return tuple(node.id for node in graph_element_nodes(graph))
 
 
 def graph_crossing_facts(crossing: Crossing) -> dict[str, str | bool]:

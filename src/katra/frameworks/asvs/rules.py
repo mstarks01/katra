@@ -73,7 +73,7 @@ from katra.candidates import (
     Rule,
     clip_fact,
     graph_crossing_facts,
-    graph_elements,
+    graph_element_nodes,
     graph_flows,
     graph_nodes,
     verified,
@@ -117,12 +117,6 @@ class PresenceTest:
         return f"{self.lane}-{self.predicate}"
 
 
-def _element_types(graph: SystemGraph) -> tuple[tuple[str, str], ...]:
-    """The Element ID and the node type of each element, in model order."""
-    elements = set(graph_elements(graph))
-    return tuple((node.id, node.type) for node in graph.nodes() if node.id in elements)
-
-
 #: The text of each graph that a rule read, while the graph lives.
 _TEXTS: WeakKeyDictionary[SystemGraph, ModelText] = WeakKeyDictionary()
 
@@ -136,9 +130,9 @@ def _graph_text(graph: SystemGraph) -> ModelText:
     """
     if graph not in _TEXTS:
         _TEXTS[graph] = joined_text(
-            graph.attribute(element, attribute).value
-            for element, node_type in _element_types(graph)
-            for attribute in text_attributes(node_type)
+            graph.attribute(node.id, attribute).value
+            for node in graph_element_nodes(graph)
+            for attribute in text_attributes(node.type)
         )
     return _TEXTS[graph]
 
@@ -159,18 +153,18 @@ def _hits(graph: SystemGraph, test: PresenceTest) -> Iterator[Match]:
     terms = [term for term in test.terms if names_term(text, term)]
     if not terms:
         return
-    for element, node_type in _element_types(graph):
-        held = text_attributes(node_type)
+    for node in graph_element_nodes(graph):
+        held = text_attributes(node.type)
         for attribute in test.attributes:
             if attribute not in held:
                 continue
-            value = graph.attribute(element, attribute).value
+            value = graph.attribute(node.id, attribute).value
             lowered = value.lower()
             term = next((term for term in terms if matches_term(term, lowered)), "")
             if not term:
                 continue
             yield (
-                (element,),
+                (node.id,),
                 {"attribute": attribute, "value": clip_fact(value), "term": term},
             )
             break
@@ -690,14 +684,12 @@ AUDIT_TERMS = (
 
 def _mentions_a_record(graph: SystemGraph) -> bool:
     """Whether any element's text says it holds a log, an audit trail or a receipt."""
-    elements = set(graph_elements(graph))
     return any(
         matches_term(
             term,
             f"{node.label} {graph.attribute(node.id, 'description').value}".lower(),
         )
-        for node in graph.nodes()
-        if node.id in elements
+        for node in graph_element_nodes(graph)
         for term in AUDIT_TERMS
     )
 
