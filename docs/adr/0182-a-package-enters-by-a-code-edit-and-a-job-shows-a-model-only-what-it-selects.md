@@ -27,12 +27,15 @@
   does so only where a package that the job selects reads it;
   [ADR 0047](0047-the-critic-asks-a-kind-of-question-about-an-element.md),
   whose critic gets each Question Kind of the table: a critic gets each
-  Question Kind that has a part that its own package reads. Each change takes effect when a third package
-  exists.
+  Question Kind that has a part that its own package reads;
+  [ADR 0079](0079-a-new-analysis-can-carry-an-earlier-job-s-answers.md), whose
+  new job takes each carried answer that its questions ask: a carried answer
+  outside the selection of the new job is set aside and kept. Each change
+  takes effect when a third package exists.
 - **Relates to**: [ADR 0179](0179-the-typed-graph-is-the-canonical-interface-of-the-system-model.md),
   whose typed graph API is the interface that a consumer reads;
   [ADR 0180](0180-a-fact-an-assertion-an-observation-a-projection-and-a-question-stay-apart.md),
-  whose **Fact** gives the shape of a Capability key;
+  whose **Fact** has the three parts that rule 6 names;
   [ADR 0181](0181-a-relationship-is-the-row-that-states-it-and-a-mention-keeps-its-wording.md),
   whose `relationship` subject type a later code edit adds to the closed
   `SubjectType`;
@@ -123,9 +126,12 @@ reads `PACKAGES` only.
 
 ### 3. A package declares a class for each predicate, and the service derives the readers
 
-**A package declares each predicate that it reads as `required`, `evidence`
-or `unused`, in a field that code reads**, by the maintainer's ruling of
-2026-12-25.
+**A package declares a class for each predicate: `required`, `evidence` or
+`unused`, in a field that code reads**, by the maintainer's ruling of
+2026-12-25. The class covers only the 48 predicates of
+`unprojected_predicates()`, which project into no attribute. A predicate that
+projects into an attribute of an **Element** reaches each package through the
+**System Model**, so it has no class.
 
 | Class | Meaning | A read |
 | --- | --- | --- |
@@ -181,8 +187,10 @@ a predicate. Today three places declare a read:
 
 **A test holds the class and `INFORMED_BY` together**, because two tables then
 state one fact in part (`docs/agents/one-rule-one-reader.md`). For each
-package, each predicate that its `INFORMED_BY` names has a class that is not
-`unused`, and that class is `required`. The code of the field brings the test,
+package, each unprojected predicate that its `INFORMED_BY` names has a class
+that is not `unused`, and that class is `required`. `INFORMED_BY` also names
+projected predicates, such as `internet-exposure`, and the test does not apply
+to them. The code of the field brings the test,
 and this ADR does not.
 
 Today:
@@ -209,13 +217,14 @@ that is installed and not selected leaves each of these unchanged:
 - the questions;
 - the fingerprint of the run.
 
-**The service keeps three vocabularies apart**, by the maintainer's ruling of
-2026-12-25:
+**The service keeps two vocabularies and the effective facts apart**, by the
+maintainer's ruling of 2026-12-25. A vocabulary holds only values of closed
+sets:
 
-| Vocabulary | What it holds | Who reads it |
+| Part | What it holds | Who reads it |
 | --- | --- | --- |
-| Installed | Each value of each closed set that the build carries | Storage: the schemas of the **System Model**, the assertion catalog and the **Report** |
-| Active | What the selected packages declare: each predicate that they read and each predicate that projects into an attribute, the subject types of those predicates, the Capability keys that they read with each parent, the Question Kinds of rule 8, and each other dependency that they declare | Each schema that a model is given, and the checks of the gate |
+| Installed vocabulary | Each value of each closed set that the build carries | Storage: the schemas of the **System Model**, the assertion catalog and the **Report** |
+| Active vocabulary | What the selected packages declare: each predicate that they read and each predicate that projects into an attribute, the subject types of those predicates, the Capability keys that they read with each parent, the Question Kinds of rule 8, and each other dependency that they declare | Each schema that a model is given, and the checks of the gate |
 | Effective facts | The facts that one job establishes | The lanes, the rules and the questions of that job |
 
 **Each schema that a model is given comes from the active vocabulary.** This
@@ -224,16 +233,26 @@ The one part that does not come from the whole active vocabulary is the
 Question Kinds of a critic and its re-ask, which rule 8 sets.
 **The gate checks model output against the active vocabulary.** The gate
 refuses a row that names a value outside it, also where a vendor drops an enum
-from the schema. The stored schemas stay wide, because a stored record is not an
+from the schema. The gate checks a critic's `UnknownRef.question` against the
+Question Kinds that the critic got, which are the kinds of its own package, by
+the maintainer's ruling of 2026-12-25. The stored schemas stay wide, because a stored record is not an
 input of a model.
 
 **A job that resumes with another selection checks its rows against its own
 selection.** A row outside that selection is set aside and kept, never
-deleted. Today a resumed job and an amended job take the selection of the job
-that they continue (`parent.whole_frameworks()` in `job_answers.py`), so no
-resume and no amendment on `main` changes the selection. A new job can carry the answers of an
-earlier job (`carried_from` in `job_answers.py`, ADR 0079), and the new job
-can have another selection.
+deleted. **The same rule applies to the answers that a new job carries from an
+earlier job** (ADR 0079), by the maintainer's ruling of 2026-12-25. An answer
+outside the selection of the new job is set aside and kept. It reaches no
+prompt, no rule and no question of that job.
+
+Today:
+
+- A resumed job and an amended job take the selection of the job that they
+  continue (`parent.whole_frameworks()` in `job_answers.py`). So no resume and
+  no amendment on `main` changes the selection.
+- A new job can carry the answers of an earlier job (`carried_from` in
+  `job_answers.py`), and the new job can have another selection.
+  `carried_from` does not compare the packages of the two jobs.
 
 **A job that selects two packages keeps the evidence that the two share.**
 
@@ -243,9 +262,11 @@ packages alone (tests 26 and 27). Rule 10 lists each other gap.
 ### 5. The shared limits stay for the deployment
 
 **The widest fan-out, the deadline waves and the retry capacity stay for the
-deployment**, by the maintainer's ruling of 2026-12-25. They are the one
-exception to rule 4. The reason: they protect the machine and the rate limits
-of a vendor, and they change no input of a model and no finding.
+deployment**, by the maintainer's ruling of 2026-12-25. Rule 4 does not cover
+them, because they are not an input of a model. An installed package can
+change a shared limit for a job that does not select it. The reason: they
+protect the machine and the rate limits of a vendor, and they change no input
+of a model and no finding.
 
 Today:
 
