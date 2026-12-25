@@ -178,10 +178,11 @@ threshold. Rule 6 gives the rule for an empty place.
 partner of the other.** The best partner has the largest share of common
 elements (the Jaccard of the two places). Between two partners with the same
 share, the best partner has the closest mechanism (the Jaccard of the two
-mechanisms). An occurrence with an empty place and two or more candidates
-takes no part in this step (rule 6). The share of common elements is not read
-for an empty place: rule 6 decides each such occurrence. An accepted pair has the type `one-to-one`, and it leaves the set.
-The function then repeats, until no pair is left to accept.
+mechanisms). An occurrence with an empty place takes no part in this step,
+and the share of common elements is not read for it: rule 6 decides it. So a
+stated place wins over an empty place. An accepted pair has the type
+`one-to-one`, and it leaves the set. The function then repeats, until no pair
+is left to accept.
 
 **The function returns the weaker candidates beside each accepted pair.** A
 reader can then see that the function made a choice.
@@ -201,8 +202,9 @@ place in the group is stated:
 | 2 or more | 1 | `merge` |
 | 2 or more | 2 or more | `ambiguous` |
 
-**A group that holds an empty place with two or more candidates is
-`ambiguous`** (rule 6).
+**A group that holds an empty place is `ambiguous` where the empty place has
+two or more candidates, or where the group holds two or more occurrences on
+one side** (rule 6).
 
 **An occurrence that is left alone is `gone` or `new`, whatever its place.**
 A weaker candidate that is left alone is such an occurrence, and the accepted
@@ -216,7 +218,12 @@ each of its candidates. It pairs none of them.
 
 **A finding with an empty place corresponds to its one candidate.** The finding
 has one candidate where the other assessment holds exactly one finding of that
-unit. The two are an accepted pair of the type `one-to-one`.
+unit. This rule accepts the pair only where the one candidate has no other
+candidate. The two are then an accepted pair of the type `one-to-one`.
+
+**In each other case, the group takes its type from rule 5, and a group that
+holds an empty place with two or more occurrences on one side is
+`ambiguous`.** A stated place is stronger evidence than an empty place.
 
 **With two or more candidates, the group is ambiguous.** The function reports
 the group as ambiguous, and it pairs none of its findings.
@@ -224,8 +231,16 @@ the group as ambiguous, and it pairs none of its findings.
 **The function counts the candidates of an empty place over the whole other
 assessment, before any accepted pair leaves the set.**
 
-An example, for one unit with mechanisms that are not distinct: the earlier
-assessment holds E1 with an empty place and E2 at {a}, and the later
+Three short cases, each for one unit with mechanisms that are not distinct:
+
+| Earlier | Later | Result |
+| --- | --- | --- |
+| E1 with an empty place, E2 at {a} | L1 at {a} | L1 has a second candidate, E2, so this rule does not accept E1–L1. E2 and L1 are an accepted pair by their stated place (rule 4), and E1 is left alone as `gone`. |
+| E1 and E3, each with an empty place | L1 | L1 has two candidates, so this rule accepts no pair. The group of E1, E3 and L1 holds an empty place with two occurrences on one side, so it is `ambiguous`. |
+| E1 with an empty place | L1 with an empty place, L2 at {a} | E1 has two candidates, L1 and L2, so the group of E1, L1 and L2 is `ambiguous`. |
+
+A longer example, for one unit with mechanisms that are not distinct: the
+earlier assessment holds E1 with an empty place and E2 at {a}, and the later
 assessment holds L1 at {a} and L2 at {b}.
 
 - E1 is compatible with L1 and with L2 (rule 6). E2 is compatible with L1,
