@@ -11,10 +11,10 @@ A module **reads the records** where it imports a name from a record module
 that is not vocabulary and not a schema name, or where it reads an attribute
 of :data:`RECORD_ATTRIBUTES`. Vocabulary is a closed set or a sentinel (a
 ``Literal`` type, a text constant, or a tuple or a frozenset of text). A
-schema name is a name of :data:`SCHEMA_NAMES`. The attribute rule reads the name only, so a read
-of the same name on another object counts too, except each read of
-:data:`OTHER_OBJECTS`. An import from the package root ``katra`` of a record
-module counts as a read.
+schema name is a name of :data:`SCHEMA_NAMES`. The attribute rule reads the
+name only, so a read of the same name on another object counts too, except
+each read of :data:`OTHER_OBJECTS`. An import from the package root
+``katra`` of a record module counts as a read.
 """
 
 from __future__ import annotations
