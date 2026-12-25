@@ -219,6 +219,24 @@ unit. The two are an accepted pair of the type `one-to-one`.
 **With two or more candidates, the group is ambiguous.** The function reports
 the group as ambiguous, and it pairs none of its findings.
 
+**The function counts the candidates of an empty place over the whole other
+assessment, before any accepted pair leaves the set.**
+
+An example, for one unit with mechanisms that are not distinct: the earlier
+assessment holds E1 with an empty place and E2 at {a}, and the later
+assessment holds L1 at {a} and L2 at {b}.
+
+- E1 is compatible with L1 and with L2 (rule 6). E2 is compatible with L1,
+  and not with L2, because {a} and {b} share no element.
+- E2 and L1 are each the single best partner of the other, so they are an
+  accepted pair of the type `one-to-one` (rule 4).
+- E1 has two candidates, L1 and L2, so E1 is ambiguous.
+- The group that remains is the connected component of E1 and L2 (rule 5). It
+  holds an empty place with two candidates, so its type is `ambiguous`. L2 is
+  in that group, and it is not `new`.
+- The function reports the ambiguous group with E1, L2 and the candidates of
+  E1: L1 and L2.
+
 The reason: a catalog Claim with no element is an ordinary case (ADR 0097). A
 rule that pairs an empty place with each place of its unit can make a split
 from a place that nobody stated. A rule that pairs an empty place only with
@@ -228,8 +246,12 @@ other run does not.
 ### 7. What `report_changes` shows
 
 **`report_changes` gets a fifth value, `ambiguous`.** The page shows it in the
-same form as the other four values. This is the one change to a page under this
-ADR.
+same form as the other four values.
+
+**The page changes in two places under this ADR:** the value `ambiguous`, and
+the words of a merge row that reads `changed`. Such a row holds no single
+verdict before, so it gets a line of its own, such as "merged; {after}". The
+code step gives the exact words.
 
 **A row of an accepted pair compares the verdict of the later finding with the
 verdict of its single best earlier partner.**
@@ -241,7 +263,8 @@ verdict of its single best earlier partner.**
   differs, and `unchanged` where the verdict is the same.
 - A merge gives one row for the later finding. The row is `unchanged` where
   each earlier verdict equals the later verdict, and `changed` in each other
-  case. The row holds no single verdict before.
+  case. The row holds no single verdict before, and a `changed` merge row
+  shows the merge line.
 - So `changed` keeps its one meaning: a verdict moved.
 - An ambiguous group gives one row for each later finding, with the value
   `ambiguous`, with no verdict before and with no verdict after.
@@ -252,16 +275,19 @@ of `report_changes` does not show it.
 
 Today `Change` in `katra.report_changes` is
 `Literal["new", "unchanged", "changed", "gone"]`, and `CHANGE_LINES` in
-`webapp/page_words.py` gives the words of each value. `FindingChange` holds one
-claim ID, one verdict before and one verdict after.
+`webapp/page_words.py` gives the words of each value. `CHANGE_LINES["changed"]`
+is `"{before} → {after}"`, and `change_line` fills it only with the verdicts
+that are not `None`. `FindingChange` holds one claim ID, one verdict before and
+one verdict after.
 
 ### 8. How a scorer pairs and counts
 
 **The scorer of a package with an open claim set keeps its two stages, as two
 calls of the function.** The first call reads the own readings of each
-reference claim. The second call reads the ruled readings over the references
-and the drafts that the first call left. A ruled reading never moves a pair of
-the first stage.
+reference claim. The second call reads the ruled readings over only the
+references and the drafts that the first call left alone, as `gone` or `new`.
+A ruled reading never moves a pair of the first stage. An ambiguous group of
+the first stage stays ambiguous.
 
 **The must-find order goes**, because the single best partner has no order.
 
@@ -281,6 +307,15 @@ later side.**
 - A reference in an ambiguous group counts as missed.
 
 **The scorer reports the number of ambiguous references beside recall.**
+
+**A scorer gives each draft its status by its group:**
+
+- Each draft of an ambiguous group counts as one finding for precision. Its
+  status comes from the votes of the ledger, by the path of an unmatched draft
+  today (`_status_of_unmatched`, `Ledger.verdicts_for`), and that path goes
+  through the correspondence function (rule 9).
+- A draft that is left alone as `new` keeps the present path of an unmatched
+  draft.
 
 Today `score_case` in `evals/harness/scorer.py` takes the must-find
 references first in each `_assign` call, and `applicability.score_case`
@@ -423,7 +458,8 @@ and how many. Rule 12 says how the re-scores run.
 - The place of a Claim is not the place of an assertion row
   (`assertions.place_identity`, ADR 0180), which holds a scope.
 - A reader of `report_changes` sees an ambiguous group. A row of a split or a
-  merge reads `changed` only where the verdict moved.
+  merge reads `changed` only where a verdict moved, and a `changed` merge row
+  has words of its own.
 - No coverage, no verdict and no active set moves from a correspondence.
 
 ## Framework parity
