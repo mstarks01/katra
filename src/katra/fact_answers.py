@@ -41,6 +41,7 @@ sources (the maintainer's decision of 2026-09-25 on #1225).
 from __future__ import annotations
 
 from collections.abc import Collection, Iterable, Mapping, Sequence
+from dataclasses import dataclass
 from functools import lru_cache
 from types import MappingProxyType
 from typing import Annotated, Any, Literal
@@ -75,6 +76,7 @@ from katra.characters import (
 )
 from katra.claims import (
     UNKNOWN_KEY_FIELDS,
+    RuledClaim,
     Spelling,
     UnknownKey,
     UnknownRef,
@@ -101,7 +103,10 @@ __all__ = [
     "STORED",
     "FactAnswer",
     "FactKind",
+    "FactRecord",
+    "FactRole",
     "FactStatus",
+    "RecordedFact",
     "SkipKey",
     "answer_facets",
     "answer_quotes",
@@ -117,6 +122,7 @@ __all__ = [
     "fact_kind",
     "fact_label",
     "fact_line",
+    "fact_record",
     "fact_status",
     "facts_named",
     "key_ref",
@@ -725,6 +731,68 @@ def routed_facts(
     each fact once.
     """
     return facts_named(routed(refs, routes))
+
+
+#: Why a fact is in the record of facts of a Claim (ADR 0180, section 7): a
+#: fact that the Lane Agent cited, a fact that the critic named, or a part of
+#: a Question Kind that a fact of the critic names.
+FactRole = Literal["ground", "related-unknown", "part"]
+
+
+@dataclass(frozen=True)
+class RecordedFact:
+    """One fact of a record, as the question that asks it, with its role."""
+
+    role: FactRole
+    ref: UnknownRef
+
+
+@dataclass(frozen=True)
+class FactRecord:
+    """Each fact that one ruled Claim rests on or waits on (:func:`fact_record`)."""
+
+    facts: tuple[RecordedFact, ...]
+
+    def of(self, role: FactRole) -> list[UnknownRef]:
+        """The facts of ``role``, in the order of the record."""
+        return [fact.ref for fact in self.facts if fact.role == role]
+
+    def needs(self) -> dict[UnknownKey, tuple[str, ...]]:
+        """Each fact that the Claim waits on, with the facets of its parts:
+        the facets that the finding needs of it (:func:`needs_of`)."""
+        held: dict[UnknownKey, list[str]] = {
+            ref.key: [] for ref in self.of("related-unknown")
+        }
+        for ref in self.of("part"):
+            held.setdefault(ref.key, []).extend(ref.facets)
+        return {key: tuple(facets) for key, facets in held.items()}
+
+
+def fact_record(claim: RuledClaim, routes: Mapping[str, UnknownRef]) -> FactRecord:
+    """The record of facts of ``claim``: each open fact that its grounds cite
+    (:meth:`~katra.claims.Claim.unknown_grounds`), each fact that it waits on
+    (:meth:`~katra.claims.RuledClaim.waits_on`), and each part of a Question
+    Kind that it waits on (:func:`needs_of`).
+
+    **The one reader that joins the grounds of a Claim with the facts that it
+    waits on.** Each reference to an open row reads as the fact that a question
+    asks (:func:`~katra.open_facts.routed`, with the ``routes`` of
+    :func:`~katra.open_facts.fact_routes`).
+    """
+    grounds = routed(claim.unknown_grounds(), routes)
+    related = routed(claim.waits_on(), routes)
+    parts = [
+        key_ref(key).model_copy(update={"facets": [facet]})
+        for key, facets in needs_of(related).items()
+        for facet in facets
+    ]
+    return FactRecord(
+        (
+            *(RecordedFact("ground", ref) for ref in grounds),
+            *(RecordedFact("related-unknown", ref) for ref in related),
+            *(RecordedFact("part", ref) for ref in parts),
+        )
+    )
 
 
 def asked_facets(
