@@ -99,6 +99,7 @@ from katra.system_model import (
     ABSENT_WORD,
     CONTROL_VALUE_MAX_CHARS,
     EXCERPT_MAX_CHARS,
+    PLAIN_ID_RE,
     UNKNOWN,
     CapabilityStatement,
     DataFlow,
@@ -351,6 +352,16 @@ class TestTheRegistryAnswersItsVocabularies:
 class TestSubjectIdentity:
     def test_every_subject_type_declares_its_prefixes(self):
         assert set(SUBJECT_PREFIXES) == set(get_args(SubjectType))
+
+    def test_every_prefix_fits_the_plain_element_id_pattern(self):
+        """A subject ID is a prefix, a colon and a slug.
+
+        A prefix is legal when it and one slug match the pattern of a plain
+        Element ID.
+        """
+        for subject_type, prefixes in SUBJECT_PREFIXES.items():
+            for prefix in prefixes:
+                assert PLAIN_ID_RE.fullmatch(f"{prefix}:a"), (subject_type, prefix)
 
     def test_the_graph_bound_types_are_the_three_the_schema_names(self):
         assert GRAPH_BOUND == {"component", "interaction", "zone"}
