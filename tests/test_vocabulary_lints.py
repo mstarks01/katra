@@ -130,6 +130,11 @@ PARTIAL: dict[tuple[str, str], str] = {
         " privilege, so elevation of privilege is not one, and a path gives"
         " denial of service no resource that the flows do not already show"
     ),
+    ("katra.graph_api", "RELATIONSHIPS"): (
+        "the relationship predicates of ADR 0181: each reference predicate,"
+        " authorization-grant and credential-custody; another predicate states"
+        " a fact of its subject and connects it to nothing"
+    ),
     ("katra.host_needs", "DECODER_BUILD_NEEDS"): (
         "the needs of a build of the image decoder; the kernel is a need of"
         " each decoder, and Node and npm are needs of the diagram reader"
