@@ -26,14 +26,15 @@
 - **Evidence**: [experiment A and its follow-up A2](https://github.com/mstarks01/katra/issues/2913#issuecomment-8046413637),
   [test 24](https://github.com/mstarks01/katra/issues/2913#issuecomment-8047656239),
   [test 27](https://github.com/mstarks01/katra/issues/2913#issuecomment-8050473807),
-  [experiment 29](https://github.com/mstarks01/katra/issues/2913#issuecomment-8052989535)
+  [experiment 29](https://github.com/mstarks01/katra/issues/2913#issuecomment-8052989535),
+  each a comment on #2913. No person signed a measurement.
 
 ## Context
 
 A **System Model** and an assertion catalog state relationships between things.
 A **Data Flow** connects two elements. A catalog row of a reference-valued
-**Predicate** connects its **Subject** to the subject that its value names, such
-as a component and its trust boundary in `network-membership`. An
+**Predicate** connects its **Subject** to the subject that its value names. An
+example is a component and its trust boundary in `network-membership`. An
 `authorization-grant` row connects a `principal` subject to a resource. A
 `credential-custody` row connects a credential to the place where it is kept.
 
@@ -44,7 +45,7 @@ match turns access to three tables into access to the whole data store
 (experiment A).
 
 An assertion ID holds the value of its row. So the ID changes where an answer
-changes the value, and each fact that names the ID then names nothing
+changes the value, and the gate then refuses each fact about the grant
 (experiment 29).
 
 ## Decision
@@ -56,8 +57,8 @@ that a **Source** names in words, such as the resource of a grant.
 
 **A resolution is its own record beside the row.** Code never writes an element
 ID over the wording. A write over the wording changes the assertion ID of the
-row, and a resolution record beside the row changes no ID (experiments A and
-A2, test 24).
+row. A resolution record beside the row changes no ID (experiments A and A2,
+test 24).
 
 **No code resolves a mention by a name match.** A name match can suggest an
 element to a person, as the **Link Question** suggests one today. A suggestion
@@ -87,25 +88,28 @@ mention with its wording.
 
 **The authoritative record of a relationship is the catalog row that states
 it.** A grant row with its scope is such a row today. A consumer never rebuilds
-a relationship from two records that can each be edited. So the ends, their
-participant roles and the ID are derived from the row, and no second record
+a relationship from two records that can each be edited. So code derives the
+ends, their participant roles and the ID from the row, and no second record
 holds them.
 
-**The ID is computed from the predicate, the participants in the identity and
+**Code computes the ID from the predicate, the participants in the identity and
 the scope of that row.** The ID does not hold a value that only describes the
-relationship. The reason: an answer that corrects a description must not
-change the ID, and the assertion ID failed in experiment 29 for this cause.
+relationship. The reason: an answer that corrects a description must not change
+the ID, and the assertion ID failed in experiment 29 for this cause.
 
 The participants in the identity depend on the multiplicity:
 
-- **A predicate with several values** has the subject and the value in its
-  ID. Two values at one scope are two relationships, such as two credentials
-  that one flow presents.
-- **A predicate with one value** has only the subject in its ID. The second
-  end, which the value names, is a participant but not a part of the ID. One
-  row holds the value at each subject and scope, so the subject and the scope
-  identify the relationship. An answer that fills or corrects that end keeps
-  the ID.
+- **A reference predicate with several values** has the subject and the value
+  in its ID. Two values at one scope are two relationships, such as two
+  credentials that one flow presents.
+- **A reference predicate with one value** has only the subject in its ID. The
+  second end, which the value names, is a participant but not a part of the
+  ID. One row holds the value at each subject and scope, so the subject and the
+  scope identify the relationship. An answer that fills or corrects that end
+  keeps the ID.
+- **A predicate with a text value** has only the subject in its ID, whatever
+  its multiplicity. The value of a grant is a description. The second end of a
+  grant is its `resource` qualifier, and so it is a part of the scope.
 
 **A row whose value is `unknown` or `absent` names no second participant.**
 It is an observation of the fact of its subject, its predicate and its
@@ -124,16 +128,16 @@ key, as it does for an assertion ID.
 the qualifiers that are a part of its identity, its descriptive fields and its
 multiplicity**, by the maintainer's ruling of 2026-12-25. The reasons:
 
-- The identity of a predicate is stated where a reader looks for it. It is not
-  inferred from a setting that means something else.
+- The predicate states its identity where a reader looks for it. No code
+  infers the identity from a setting that means something else.
 - A later predicate can state that a qualifier only describes the
   relationship, or that a value in words is a part of its identity.
 - A change of multiplicity does not give the stored rows a new key.
 
-**Each declaration gives the ID that the rule above gives today.** A test holds
-each declaration in agreement with the multiplicity beside it. The declaration
-is built with the stored addition. Until then, the table below is a rule of
-this ADR only.
+**Each declaration gives the same ID as the rule above.** A test holds each
+declaration in agreement with the multiplicity beside it. The build of the
+stored addition adds the declarations. Until then, the table below is a rule
+of this ADR only.
 
 Each predicate below admits each of the five qualifier kinds of
 `QualifierKind`: `principal`, `operation`, `resource`, `environment` and
@@ -142,24 +146,24 @@ of a row is a part of the identity.
 
 | Predicate | Rows in the corpus | Subject: participant role | Value: participant role | Qualifiers in the corpus | In the ID | Descriptive | Multiplicity |
 | --- | ---: | --- | --- | --- | --- | --- | --- |
-| `credential-presented` | 7 | `interaction` or `principal`: presenter | `credential`: presented credential, a participant | none | presenter, credential, scope | none | many |
+| `credential-presented` | 7 | `interaction` or `principal`: presenter | `credential`: presented credential, a participant | none | presenter, presented credential, scope | none | many |
 | `network-membership` | 136 | `component`: placed component | `zone`: trust boundary, a participant | none | placed component, scope | none | one |
-| `administrative-authority` | 0 | `principal`: subject that administers | `component`: administered component, a participant | none | subject, component, scope | none | many |
+| `administrative-authority` | 0 | `principal`: subject that administers | `component`: administered component, a participant | none | subject that administers, administered component, scope | none | many |
 | `tenant-ownership` | 6 | `component` or `zone`: controlled thing | `principal`: controller, a participant | none | controlled thing, scope | none | one |
 | `represented-by` | 0 | `principal`: represented subject | `component`: element that stands for it, a participant | none | represented subject, scope | none | one |
 | `authorization-grant` | 24 | `principal`: holder | text: what the holder may do, a description | `resource` 24, `operation` 24 | holder, resource, operation, each other qualifier | the value | many |
-| `credential-custody` | 6 | `credential`: kept credential | text: place, a participant in words | none | credential, scope | none | one |
+| `credential-custody` | 6 | `credential`: kept credential | text: place, a participant in words | none | kept credential, scope | none | one |
 
 The resource of a grant is a participant that a `resource` qualifier names in
 words. The place of a custody row is a participant that the value names in
 words.
 
 **The corpus count.** The count reads the rows of these predicates in the 18
-cases that have a `facts.json`, resolved by `reference_catalog`, and reads each
-ID part with `identity_parts`. It compares 487 pairs of rows: two rows of one
-predicate in one case. No pair shares an ID. A variant that puts the second
-end of each predicate in the ID also gives no shared ID, because no subject of
-the corpus holds two values of a one-valued predicate at one scope.
+cases that have a `facts.json`. `reference_catalog` resolves the rows, and
+`identity_parts` gives each ID part. The count compares 487 pairs of rows: two
+rows of one predicate in one case. No pair shares an ID. A variant puts the
+second end of each predicate in the ID. It also gives no shared ID, because no
+subject of the corpus holds two values of a one-valued predicate at one scope.
 
 ### A fact about a relationship
 
@@ -168,8 +172,9 @@ state a fact about a grant itself, such as who approved it.
 
 **A Ground that cites a row names an assertion, and a fact names a
 relationship.** A **Ground** cites a row by its assertion ID (ADR 0180), and
-that ID holds the value. A fact about a relationship names the relationship ID. So a fact about a grant stays
-valid where an answer changes the description of the grant.
+that ID holds the value. A fact about a relationship names the relationship
+ID. So a fact about a grant stays valid where an answer changes the description
+of the grant.
 
 ### What exists today, and what is built later
 
@@ -178,8 +183,8 @@ holds its two ends with their participant roles, the source and the destination,
 and its label. The label is a part of its identity: it names the interaction, so
 two interactions between one pair of elements are two flows. A fact about a flow
 has the flow as its subject, with the subject type `interaction`. The corpus
-holds 96 rows about a flow.
-Read the label with `flow_label`, never by a split of the ID.
+holds 96 rows about a flow. Read the label with `flow_label`, never by a split
+of the ID.
 
 **These parts exist today:**
 
@@ -189,8 +194,8 @@ Read the label with `flow_label`, never by a split of the ID.
 - the resource of a grant, as the wording of its `resource` qualifier;
 - the place of a custody row, as the wording of its value.
 
-**The stored addition is built when the first consumer needs a fact about a
-relationship or a resolved end.** It has four parts:
+**The build of the stored addition starts when the first consumer needs a fact
+about a relationship or a resolved end.** It has four parts:
 
 - `relationship` as a member of `SubjectType`;
 - a field on a statement that names the row that the statement is about;
@@ -201,10 +206,15 @@ The gate then refuses a subject or a resolution that no held row states.
 Nothing changes on `main` before that.
 
 **Before the stored addition, the typed graph API exposes four things for each
-relationship:** the ID, the ends with their participant roles, the scope, and
-each unresolved end with its wording. The API of ADR 0179 computes them from the
-row, so the API needs no stored field.
+relationship:**
 
+- the ID;
+- the ends with their participant roles;
+- the scope;
+- each unresolved end with its wording.
+
+The API of ADR 0179 computes them from the row, so the API needs no stored
+field.
 
 ## Considered options
 
@@ -231,8 +241,8 @@ row, so the API needs no stored field.
 - A fact about a relationship survives an answer that changes a descriptive
   value. A **Ground** that cites the row does not, because it names the
   assertion, whose ID holds the value.
-- Two grants that differ only by a condition, such as a grant to read during
-  business hours and a grant to read under emergency approval, stay two
+- Two grants can differ only by a condition, such as a grant to read during
+  business hours and a grant to read under emergency approval. They stay two
   relationships only where the condition is in a `condition` qualifier.
   `QualifierKind` holds that kind. The prompt of the assertion pass does not
   name it today, and no row of the corpus uses it. With the condition in the
