@@ -172,20 +172,62 @@ OAuth, because `authentication-mechanism` has the multiplicity "many". An
 answer that repeats the value of a row of a Source does not supersede it. The
 answer and the row are two observations of one assertion (section 2).
 
-**An attribute answer and the rows behind the attribute.** An answer to an
-attribute supersedes a row behind that attribute where one of the two states
-presence and the other states absence, by the maintainer's ruling of
-2026-12-25. Two statements of presence both stay where the predicate holds
-several values. The comparison is by state: `analysis.held_state` reads the
-answer, and the value of the row as the attribute spells it, as `stated`,
-`absent` or `unverified`. `unverified` is neither side, so an answer
-`unknown` supersedes no row. This is the opposite-state comparison that
-`assertions.contradictions` uses today between an attribute and its rows, and
-`contradictions` is the present reader of the rule. This ADR adds no second
-rule. Two examples:
+**An attribute answer and the rows behind the attribute.** By the
+maintainer's rulings of 2026-12-25, an answer to an attribute supersedes a row
+behind that attribute in two cases:
 
-- An answer "authentication: none" supersedes a row that states OAuth.
-- An answer "mutual TLS" stays beside a row that states OAuth.
+1. One of the two states presence and the other states absence.
+2. The predicate of the row holds one value, both state presence, the two
+   values differ, and the value is a reference or a fixed term, so that code
+   can compare the two exactly.
+
+It supersedes no row in the other cases:
+
+- Both state presence, and the predicate holds several values.
+- The predicate holds one value in free text. Both rows stay, and a person
+  sees both in the report with their origins. The reason: two spellings of
+  one value, such as "TLS 1.2" and "TLSv1.2", give a false conflict, and a
+  rule that compares free text supersedes a row that agrees with the answer.
+
+Examples:
+
+- An answer "authentication: none" supersedes a row that states OAuth (case 1).
+- An answer "mutual TLS" stays beside a row that states OAuth, because
+  `authentication-mechanism` holds several values.
+- An answer `trust_zone: boundary:dmz` supersedes a `network-membership` row
+  that names another zone, because an element is in one trust boundary
+  (case 2).
+- An answer "TLS 1.2" stays beside a `transport-encryption` row "TLS 1.3",
+  because the value is free text.
+
+**The present scope of case 2.** Three predicates that project into an
+attribute hold one value with a reference or a fixed term in `REGISTRY`:
+`network-membership` (a reference, into `trust_zone`), `internet-exposure`
+(the terms `internet-facing` and `internal`, into `exposure`) and
+`data-classification` (the terms `public`, `internal` and `confidential`, into
+`data_classification`). `credential-presented` holds a reference but several
+values, so case 2 does not reach it. `authentication-mechanism`,
+`transport-encryption` and `storage-encryption` hold free text. For
+`exposure` with `internet-exposure`, the equivalence of section 4 governs: the
+answer is an observation of the predicate fact too, so `disagree` supersedes a
+row with the other term, and case 2 gives the same result.
+
+**What `main` does today.** No code applies this rule yet, because an
+attribute answer removes each unscoped row behind the attribute
+(`fact_rows`). The parts of a reader exist:
+
+- The state of each side: `analysis.held_state` reads the attribute, and
+  `assertions._value_state` reads the value of a row as `_graph_spelling`
+  spells it (a row that states absence becomes `none`). Each side reads
+  `stated`, `absent` or `unverified`, and `unverified` is neither side.
+- The opposite-state comparison: `assertions.contradictions` compares an
+  attribute with a group of rows, not with each row. It reports a pair only
+  where all unscoped rows that state the value (`_value_rows`) read one state
+  and the attribute reads the opposite.
+
+The state comparison reads no multiplicity, so case 2 has no reader on `main`.
+This ADR states the rule. The work of the typed graph API (#2920) builds its
+one reader, from these parts.
 
 **When the code changes.** Only together with the typed graph API (#2920),
 which is the one reader that skips a superseded row. Before that, nothing
@@ -317,6 +359,10 @@ ADR do not depend on its answer.
   Source, also a settled one (40 answers over the corpus, experiment 28).
 - **An attribute answer supersedes no row.** Rejected: a row that states the
   opposite of the answer could reach a lane.
+- **Presence against absence only.** Rejected: an answered trust boundary
+  stays beside a row that names another one.
+- **Any different value of a predicate of one value, free text included.**
+  Rejected: two spellings of one value give a false conflict.
 - **A table of the effect of each field and predicate pair.** Rejected: the
   registry already holds the link, and the table states it a second time.
 - **A table of the reverse direction of each pair.** Rejected: one list of
@@ -341,11 +387,12 @@ ADR do not depend on its answer.
 - A job with no assertion catalog can ask a second question about the same
   thing after a part answer. A catalog of answer rows for a job whose
   assertion pass is off is a change of storage, and it is not decided here.
-- The comparison of an attribute answer with a row knows presence and
-  absence only. A free-text answer that code cannot read as presence or
-  absence supersedes no row, and the row of the Source then stays beside the
-  answer. The maintainer accepts this as the smaller error, because a person
-  sees both in the report.
+- For a predicate that holds one value in free text, two different stated
+  values both stay beside each other: the answer and the row of the Source.
+  The maintainer accepts this as the smaller error, because a person sees both
+  in the report. The admission check (`control_answer_issue`) refuses a
+  control answer that does not say its state, so each control answer reads as
+  `stated`, `absent` or `unknown`.
 - A person can mean "only mutual TLS". An OAuth row then stays beside the
   answer as a fact of a Source.
 - A second implementation of the settle logic reads section 8, not the code.
