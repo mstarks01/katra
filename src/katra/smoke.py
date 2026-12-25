@@ -48,9 +48,8 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
-from typing import Any
+from typing import Any, get_args
 
-from katra.candidates import graph_elements
 from katra.claims import FrameworkName
 from katra.config_files import read_secret
 from katra.deployment import Deployment
@@ -71,6 +70,7 @@ from katra.report import (
 )
 from katra.sampling import TierSampling
 from katra.sources import Source
+from katra.system_model import ElementPrefix
 from katra.vendors import ProviderAuthError, vendor_for
 
 # The fixture, and it is part of the contract rather than a sample: every
@@ -370,7 +370,7 @@ def _check_extraction(report: Report, deployment: Deployment) -> Check:
     if not any(run.node == EXTRACT_NODE for run in report.nodes):
         return Check(EXTRACTION, CheckResult.FAILED, "extract did not run")
     graph = RecordGraph.of_projected(report.system_model, report.assertion_catalog)
-    elements = graph_elements(graph)
+    elements = [node for node in graph.nodes() if node.type in get_args(ElementPrefix)]
     if not elements:
         return Check(
             EXTRACTION, CheckResult.FAILED, "extract returned a model with no elements"

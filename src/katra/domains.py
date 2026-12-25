@@ -30,10 +30,11 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable
+from typing import get_args
 
 from katra.analysis import text_attributes
-from katra.candidates import graph_element_nodes, graph_nodes
 from katra.graph_api import Node, SystemGraph
+from katra.system_model import ElementPrefix
 
 __all__ = ["DETECTORS", "MAX_PACKS", "pack_evidence", "select_domain_packs"]
 
@@ -120,15 +121,17 @@ def pack_evidence(graph: SystemGraph) -> dict[str, int]:
     ``technology`` string cannot outweigh a technology that four elements
     actually use. Packs with no match are absent rather than present at zero.
     """
-    scanned = [_scanned(graph, node) for node in graph_element_nodes(graph)]
+    elements = [node for node in graph.nodes() if node.type in get_args(ElementPrefix)]
+    scanned = [_scanned(graph, node) for node in elements]
     counts = {
         pack: sum(1 for text in scanned if pattern.search(text))
         for pack, pattern in _TERM_PATTERNS.items()
     }
     tenant_boundaries = sum(
         1
-        for boundary in graph_nodes(graph, "boundary")
-        if graph.attribute(boundary, "kind").value == "tenant"
+        for node in elements
+        if node.type == "boundary"
+        and graph.attribute(node.id, "kind").value == "tenant"
     )
     # A ``kind: tenant`` boundary is the model *stating* multi-tenancy in its
     # own vocabulary rather than mentioning the word, so it counts like an
