@@ -84,10 +84,15 @@ names the store that holds them, with the extent `part`.
 
 ### A relationship
 
-**Each relationship has these parts:** a stable ID inside a job, typed
-participants with participant roles, a direction where one applies, a
-**Scope** and its qualifiers where the predicate has one, and provenance. A
-participant can be unresolved: it is then a mention with its wording.
+**Each relationship has these parts:**
+
+- a stable ID inside a job;
+- typed participants with participant roles;
+- a direction, where one applies;
+- a **Scope** and its qualifiers, where the predicate has one;
+- provenance.
+
+A participant can be unresolved: it is then a mention with its wording.
 
 **The authoritative record of a relationship is the record that states it:
 the catalog row, or the Data Flow.** A grant row with its scope is such a row
@@ -95,12 +100,14 @@ today. A consumer never rebuilds a relationship from two records that can each
 be edited. So code derives the ends, their participant roles and the ID from
 the record, and no second record holds them.
 
-**Code computes the ID from the predicate, the participants in the identity and
-the scope of that row.** The ID does not hold a value that only describes the
-relationship. The reason: an answer that corrects a description must not change
-the ID, and the assertion ID failed in experiment 29 for this cause.
+**Code computes the ID of a catalog row from the predicate, the participants in
+the identity and the scope of that row.** The ID does not hold a value that only
+describes the relationship. The reason: an answer that corrects a description
+must not change the ID, and the assertion ID failed in experiment 29 for this
+cause.
 
-The participants in the identity depend on the multiplicity:
+The participants in the identity depend on the value kind and the
+multiplicity:
 
 - **A reference predicate with several values** has the subject and the value
   in its ID. Two values at one scope are two relationships, such as two
@@ -114,8 +121,8 @@ The participants in the identity depend on the multiplicity:
   its multiplicity. The value of a grant is a description. The second end of a
   grant is its `resource` qualifier, and so it is a part of the scope.
 
-**A row of a reference predicate whose value is `unknown` or `absent` names no
-second participant.** It is an observation of the fact of its subject, its
+**A row whose value names its second participant names none when the value is
+`unknown` or `absent`.** It is an observation of the fact of its subject, its
 predicate and its scope, and it states no end. A grant keeps its second end,
 the `resource` qualifier, in its scope.
 
@@ -128,9 +135,9 @@ key, as it does for an assertion ID.
 
 ### Each relationship predicate declares its identity
 
-**Each relationship predicate declares its participant roles, the scope and
-the qualifiers that are a part of its identity, its descriptive fields and its
-multiplicity**, by the maintainer's ruling of 2026-12-25. The reasons:
+**Each relationship predicate declares its participant roles, the scope, which
+holds the qualifiers, its descriptive fields and its multiplicity**, by the
+maintainer's ruling of 2026-12-25. The reasons:
 
 - The predicate states its identity where a reader looks for it. No code
   infers the identity from a setting that means something else.
@@ -139,9 +146,9 @@ multiplicity**, by the maintainer's ruling of 2026-12-25. The reasons:
 - A change of multiplicity does not give the stored rows a new key.
 
 **Each declaration gives the same ID as the rule above.** A test holds each
-declaration in agreement with the multiplicity beside it. The build of the
-stored addition adds the declarations. Until then, the table below is a rule
-of this ADR only.
+declaration in agreement with the value kind and the multiplicity beside it. The
+build of the stored addition adds the declarations. Until then, the table below
+is a rule of this ADR only.
 
 Each predicate below admits each of the five qualifier kinds of
 `QualifierKind`: `principal`, `operation`, `resource`, `environment` and
@@ -155,7 +162,7 @@ of a row is a part of the identity.
 | `administrative-authority` | 0 | `principal`: subject that administers | `component`: administered component, a participant | none | subject that administers, administered component, scope | none | many |
 | `tenant-ownership` | 6 | `component` or `zone`: controlled thing | `principal`: controller, a participant | none | controlled thing, scope | none | one |
 | `represented-by` | 0 | `principal`: represented subject | `component`: element that stands for it, a participant | none | represented subject, scope | none | one |
-| `authorization-grant` | 24 | `principal`: holder | text: what the holder may do, a description | `resource` 24, `operation` 24 | holder, resource, operation, each other qualifier | the value | many |
+| `authorization-grant` | 24 | `principal`: holder | text: what the holder may do, a description | `resource` 24, `operation` 24 | holder, scope (with `resource` and `operation`) | the value | many |
 | `credential-custody` | 6 | `credential`: kept credential | text: place, a participant in words | none | kept credential, scope | none | one |
 
 The resource of a grant is a participant that a `resource` qualifier names in
@@ -209,9 +216,9 @@ about a relationship or a resolved end.** It has four parts:
 - the declaration of identity on each relationship predicate.
 
 The resolver computes the relationship ID from the named row, and writes it as
-the subject of the stored row. No stored field holds an assertion ID. The gate
-refuses a subject or a resolution that no held row states.
-Nothing changes on `main` before that.
+the subject of the stored row. The new field and the subject of the stored row
+hold no assertion ID. The gate refuses a subject or a resolution that no held
+row states. Nothing changes on `main` before that.
 
 **Before the stored addition, the typed graph API exposes four things for each
 relationship:**
