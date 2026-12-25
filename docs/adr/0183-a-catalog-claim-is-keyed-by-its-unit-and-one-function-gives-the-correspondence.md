@@ -160,9 +160,11 @@ scorers and the ledger call it.
   values only.
 - **The function gives the same result under each permutation of each input.**
 
-Today `distinct_mechanisms` is true only where both mechanisms name something
-and do not overlap (`_apart` in `katra.claim_identity`). So an empty
-mechanism, such as the mechanism of a reference claim, which has no grounds,
+Today `distinct_mechanisms` compares the controls of two mechanisms, and their
+sibling channels, as two separate sets. It is true only where, for the
+controls or for the channels, both sides name something and do not overlap
+(`_apart` in `katra.claim_identity`). So an empty mechanism, such as the
+mechanism of a reference claim, which has no grounds,
 is not distinct from each other mechanism.
 
 ### 4. Compatibility and the choice of a pair
@@ -413,8 +415,8 @@ Each rule is a property of a package, and not of its name:
   place beside the key. ASVS is such a package today.
 - **A package whose key holds its place compares no place beside the key.** It
   keeps its key and its fingerprint. `report_changes` calls the correspondence
-  function for its findings too, and the mechanism beside its key (ADR 0060)
-  stays its part of compatibility. STRIDE is such a package today.
+  function for its findings too. The function applies the mechanism test of
+  ADR 0060 beside its key (rule 3). STRIDE is such a package today.
 - **A scorer gives the matcher of its package** as the key relation, so each
   package keeps its own rule for a draft against a reference claim. For a
   catalog package, the matcher is the equality of the unit.
