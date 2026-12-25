@@ -14,8 +14,8 @@
   `authorization-grant`, and never its wording; and by
   [ADR 0182](0182-a-package-enters-by-a-code-edit-and-a-job-shows-a-model-only-what-it-selects.md), under which a package declares each
   predicate as `required`, `evidence` or `unused`, and the service derives the
-  readers of a predicate from that class. The code for a third package brings
-  the class
+  readers of a predicate from that class. `predicate_readers` keeps only its
+  rule IDs
 
 ## Context
 

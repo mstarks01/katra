@@ -1135,8 +1135,8 @@ def asvs_precondition_facts(model: SystemModel) -> tuple[UnknownRef, ...]:
 #: here find where a requirement applies, by a technology or a structure that
 #: the graph shows, so a stated fact changes how a lane rules a requirement and
 #: never which requirements it is shown. A predicate that a rule names in
-#: :data:`INFORMED_BY` is ``required``, because the early list ranks questions
-#: from it. Only the lane reads each other one.
+#: :data:`INFORMED_BY` is ``required``, because the code that ranks questions
+#: reads it. Only the lane reads each other one.
 PREDICATE_CLASSES: Mapping[str, ReadClass] = MappingProxyType(
     {
         "administrative-authority": "evidence",
