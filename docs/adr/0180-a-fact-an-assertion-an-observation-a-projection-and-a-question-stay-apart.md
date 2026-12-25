@@ -1,0 +1,434 @@
+# 180. A fact, an assertion, an observation, a projection and a question stay apart
+
+- **Status**: accepted
+- **Date**: 2026-12-25
+- **Effort**: [#2921](https://github.com/mstarks01/katra/issues/2921), part of
+  [#2913](https://github.com/mstarks01/katra/issues/2913). It records rules 3
+  and 4 of the
+  [second statement of record](https://github.com/mstarks01/katra/issues/2913#issuecomment-8053677107),
+  the [amendment to rule 3](https://github.com/mstarks01/katra/issues/2913#issuecomment-8050956521),
+  the
+  [ruling on superseded observations](https://github.com/mstarks01/katra/issues/2913#issuecomment-8053773993),
+  and the maintainer's rulings of 2026-12-25 on the six points of this ADR
+- **Amends**: [ADR 0034](0034-an-assertion-is-a-scoped-fact-with-a-support-span.md),
+  on what its objects and its rule 4 call one assertion;
+  [ADR 0046](0046-every-open-fact-is-asked-and-code-writes-the-answer.md),
+  where an answer replaces a row and a note says who gave a value; and
+  [ADR 0163](0163-an-answer-is-the-adjudication-of-a-conflict.md), where an
+  answer removes each row of a `CROSS_CONFLICTS` pair that disagrees with it
+- **Relates to**: [ADR 0041](0041-an-unchecked-assertion-informs-and-a-rejected-one-supports-nothing.md),
+  whose guard this names as a condition of a projection;
+  [ADR 0075](0075-the-assertion-pass-runs-by-default.md), which runs the
+  assertion pass by default;
+  [ADR 0117](0117-each-question-kind-facet-is-a-predicate.md), whose
+  Question Kind is one form of a question;
+  [ADR 0125](0125-a-control-fills-only-an-open-fact.md), whose rung of an
+  answer gives the origin of an attribute value;
+  [ADR 0179](0179-the-typed-graph-is-the-canonical-interface-of-the-system-model.md),
+  whose typed graph API is the one reader that this decision needs; and
+  [#2918](https://github.com/mstarks01/katra/issues/2918), the projected
+  model that the gate refuses
+- **Evidence**: [test 19](https://github.com/mstarks01/katra/issues/2913#issuecomment-8046743495),
+  [test 21](https://github.com/mstarks01/katra/issues/2913#issuecomment-8047311894),
+  [test 22](https://github.com/mstarks01/katra/issues/2913#issuecomment-8047142013),
+  [test 24](https://github.com/mstarks01/katra/issues/2913#issuecomment-8047656239),
+  [test 27](https://github.com/mstarks01/katra/issues/2913#issuecomment-8050473807),
+  [experiment 28](https://github.com/mstarks01/katra/issues/2913#issuecomment-8052731775)
+  and [experiment 32](https://github.com/mstarks01/katra/issues/2913#issuecomment-8053224100),
+  each a comment on #2913. No person signed a measurement.
+
+## Context
+
+The System Model and the assertion catalog hold one fact in two places: an
+attribute of an element, and the rows of the catalog that reach it. Code keeps
+the two in agreement on each write path that test 21 ran. Two parts of that code
+have no rule in an ADR or in the glossary:
+
+- **What an answer settles.** An answer to the attribute `authentication`
+  removes each unscoped row of both predicates that project into it,
+  `authentication-mechanism` and `credential-presented`
+  (`fact_writes.fact_rows`). Over the corpus, 40 answers remove a row of a
+  Source in this way (experiment 28). No table says that an answer to the
+  attribute settles each predicate.
+- **How a value settles.** Experiment 32 wrote a second implementation of the
+  settle logic from the ADRs. It needed rules that exist only in code: the value
+  that says a control is not there, the text of a qualified `unknown`, and the
+  effect of the gate on the projected model.
+
+Six consumers read a row by the attribute that its predicate projects into, and
+so lose the original predicate (experiment 28). Two of them are
+`claim_identity.row_controls`, which maps each row to the projected attribute,
+and `open_facts.fact_routes`, which sends each unscoped row to the question of
+its attribute.
+
+## Decision
+
+### 1. Five things stay apart
+
+The graph contract keeps a fact, an assertion, an observation, a projection and
+a question apart. Each exists in the code today under another name, so this rule
+adds no mechanism.
+
+| Concept | What it is | Where it exists today |
+| --- | --- | --- |
+| **Fact** | A subject, an original predicate or an attribute of an element, and a scope | The place of a catalog row: its subject, predicate and scope (`assertions.place_identity`, which spells `identity_parts` with the value `unknown`). An attribute of an element: its attribute fact. |
+| **Assertion** | One value of a fact that one or more catalog rows state. The assertion ID names it. | The ID that `assertions.assertion_id` computes from the predicate, the subject, the scope and the canonical value |
+| **Observation** | One value that one origin states, with its support and its assessment. A fact can have several. | One row of the catalog (`assertions.Assertion`, whose `origin` names its writer). The value that extraction wrote to an attribute, which has no assertion ID. |
+| **Projection** | Which attribute an observation informs, and under what condition | `Predicate.projects_into` in `REGISTRY`, read through `projected_attribute`; `PROJECTION_EFFECT`; `project` and `apply_projection` |
+| **Question** | The group of facts that one answer can settle, with the direction of each effect | A Question Kind and its parts (`QUESTION_KINDS`); an Early Question and a Fact Question, each keyed by an `UnknownKey`; a Link Question, keyed by the folded wording of a principal |
+
+The assertion level applies to catalog rows only, by the maintainer's ruling of
+2026-12-25. The value that extraction wrote to an attribute is an observation of
+the **attribute fact** of that attribute, and it has no assertion ID. A
+**Ground** cites a row by its assertion ID, as an `assertion` or an
+`unknown-assertion` ground. It cites an attribute by its element and its
+attribute, as an `unknown-attribute` or an `absent-attribute` ground, as it does
+today. In both cases the typed graph API (ADR 0179) returns each observation
+with its origin.
+
+The attribute fact is not a fact of a predicate. Where two predicates project
+into one attribute, no rule can choose the predicate that owns the extracted
+value, and an observation of both predicates states a value that no Source
+stated (experiment 28).
+
+### 2. Two observations can state one assertion
+
+Two rows with one assertion ID are two observations of one assertion where their
+origins differ. The gate refuses two rows with one assertion ID only where they
+have one origin. The resolver merges two Sources of one writer that state one
+value into one row with two spans, as it does today. An answer row cannot take
+that path, because the `Assertion` model refuses an answer row with a span of
+another Source, and a row of a Source with a span of the answers Source.
+
+The reason is the rule of section 5. With a kept, superseded row, an answer that
+repeats its value gives two rows with one ID. Today `catalog_issues` then
+reports `duplicate-assertion`, and `quarantine` removes each row whose ID a
+refusal names. Both rows have that ID, so both leave the catalog, and the
+catalog loses the answer too. The state is common: an answer to a conflict
+question usually picks the value of one Source. Today `fact_writes._settled_by`
+removes the row of that Source, so the gate never sees two rows (test 21).
+
+This takes effect together with the typed graph API, which is the one reader
+that groups the observations behind an assertion. Until then the gate keeps its
+present check, and the writer keeps its present removal. 12 sites in 6 modules
+build a mapping keyed by assertion ID, and each one keeps one row of two. Each
+moves behind the API, or groups the rows, first.
+
+### 3. The key of a fact uses the original predicate
+
+The key of a fact holds the original predicate, never the attribute that the
+predicate projects into. Two predicates that project into one attribute are two
+facts. Today, only `authentication` has two: `authentication-mechanism` and
+`credential-presented`. Each other attribute that a predicate projects into has
+one predicate.
+
+A consumer that groups facts by attribute can still read each original predicate
+and each observation behind the group. `assertion_id` and `place_identity`
+already hold the predicate. The six consumers that read a row by its projected
+attribute move behind the typed graph API, and the API gives them the predicate.
+
+### 4. An answer settles another fact only where a pair is listed as equivalent
+
+The attribute is a way to send an answer to its fact. An answer to one fact
+settles another fact only where the two are listed as equivalent, and the
+direction of the effect is written down. No code assumes that a projection runs
+in reverse, or that one settled part settles its group.
+
+**The group of an attribute question comes from the registry.** The group is the
+attribute fact and each predicate fact that projects into the attribute, read
+from `projects_into`. By default, an answer settles the attribute only. A table
+row exists only for a pair that is listed as equivalent. The reason: the
+registry already holds the link, and a full table states it a second time.
+
+**The reverse direction is forbidden unless a pair is listed as equivalent.** A
+projection runs from a predicate fact to its attribute fact. The reverse runs
+only for a listed pair. The list holds one pair: the attribute `exposure` with
+the predicate `internet-exposure`. The list holds a pair only where the two
+share one set of terms, and code checks that: the terms of the predicate in
+`REGISTRY` and the values of the attribute in the System Model schema are one
+set. The list does not hold `authentication` with its two predicates, because a
+mechanism text and a credential reference are not the terms of one attribute.
+The reason: a pair that someone omits costs one repeated question, and a wrong
+pair costs a fact that the answer did not state.
+
+Today the tables that state an effect between facts are `projects_into` with
+`PROJECTION_EFFECT`, `CROSS_CONFLICTS` and `FIELD_CAPABILITIES`. The removal of
+predicate rows by an attribute answer in `fact_rows` has no table, and it goes
+with the typed graph API.
+
+Test 24 measured the one direction that the writers apply today. An answer "yes"
+to the part `internet` of `reachability` settles `exposure` in 24 of 24 cases
+with a catalog. An answer to `exposure` never settles the part.
+
+### 5. An answer does not delete an observation of a Source
+
+An answer adds an observation and adjudicates. Where an answer supersedes a row
+of a Source, the row stays in the record with its value and a mark that an
+answer superseded it. A superseded row settles nothing, and no lane can cite it.
+An answer that repeats the value of a row of a Source does not supersede it: the
+answer and the row are two observations of one assertion (section 2).
+
+Which rows an answer supersedes depends on the kind of answer, by the
+maintainer's rulings of 2026-12-25. An answer to a row has one rule, and an
+answer to an attribute has another.
+
+**An answer to a row.** An assertion answer is at the place of its row: the same
+predicate, subject and scope. It adjudicates, as ADR 0163 states, and it
+supersedes each row at its place that disagrees with it (`assertions.disagree`),
+free text included. The reason: the person saw the value of the row and answered
+that exact place, so the answer replaces the row explicitly. Example: an answer
+"TLS 1.2" to the question about a `transport-encryption` row "TLS 1.3"
+supersedes that row.
+
+**An answer to an attribute.** A person gives an attribute answer without sight
+of the rows behind the attribute, so its rule is narrower. It supersedes a row
+behind the attribute in two cases only:
+
+1. One of the two states presence and the other states absence.
+2. The predicate of the row holds one value, both state presence, the two values
+   differ, and the value is a reference or a fixed term, so that code can
+   compare the two exactly.
+
+It supersedes no row in the other cases:
+
+- Both state presence, and the predicate holds several values.
+- The predicate holds one value in free text. Both rows stay, and a person sees
+  both in the report with their origins. The reason: two spellings of one value,
+  such as "TLS 1.2" and "TLSv1.2", give a false conflict, and a rule that
+  compares free text supersedes a row that agrees with the answer.
+
+Examples:
+
+- An answer "authentication: none" supersedes a row that states OAuth (case 1).
+  So a row that states the opposite of the answer never reaches a lane (tests 19
+  and 21).
+- An answer "mutual TLS" stays beside a row that states OAuth, because
+  `authentication-mechanism` holds several values.
+- An answer `trust_zone: boundary:dmz` supersedes a `network-membership` row
+  that names another trust boundary, because an element is in one trust boundary
+  (case 2).
+- An answer "TLS 1.2" stays beside a `transport-encryption` row "TLS 1.3",
+  because the value is free text.
+
+**The present scope of case 2.** Three predicates that project into an attribute
+hold one value with a reference or a fixed term in `REGISTRY`:
+`network-membership` (a reference, into `trust_zone`), `internet-exposure` (the
+terms `internet-facing` and `internal`, into `exposure`) and
+`data-classification` (the terms `public`, `internal` and `confidential`, into
+`data_classification`). `credential-presented` holds a reference but several
+values, so case 2 does not reach it. `authentication-mechanism`,
+`transport-encryption` and `storage-encryption` hold free text. For `exposure`
+with `internet-exposure`, the equivalence of section 4 governs: the answer is an
+observation of the predicate fact too, so `disagree` supersedes a row with the
+other term, and case 2 gives the same result.
+
+**What `main` does today.** No code applies this rule yet, because an attribute
+answer removes each unscoped row behind the attribute (`fact_rows`). The parts
+of a reader exist:
+
+- The state of each side: `analysis.held_state` reads the attribute, and
+  `assertions._value_state` reads the value of a row as `_graph_spelling` spells
+  it (a row that states absence becomes `none`). Each side reads `stated`,
+  `absent` or `unverified`, and `unverified` is neither side.
+- The opposite-state comparison: `assertions.contradictions` compares an
+  attribute with a group of rows, not with each row. It reports a pair only
+  where all unscoped rows that state the value (`_value_rows`) read one state
+  and the attribute reads the opposite.
+
+The state comparison reads no multiplicity, so case 2 has no reader on `main`.
+This ADR states the rule. The work of the typed graph API (ADR 0179) builds its
+one reader, from these parts.
+
+**When the code changes.** Only together with the typed graph API (ADR 0179),
+which is the one reader that skips a superseded row. Before that, nothing
+changes on `main`, and the present removal stays.
+
+**Today.** An attribute answer writes the attribute
+(`fact_writes.answered_model`) and removes each unscoped row that reaches the
+attribute (`fact_rows`). An assertion answer removes each row at its place that
+is open, is set aside, has the identity of the answer, or disagrees with it
+(`fact_writes._settled_by`). A `superseded-by-answer` issue keeps the ID of each
+removed row, and not its value.
+
+### 6. The origin of an attribute value and the state of a question
+
+**The origin of an attribute value is derived.** The typed graph API derives it
+from `AnswerState.fact_origin` (the one reader of the rung of an answer, [ADR
+0125](0125-a-control-fills-only-an-open-fact.md)), the projections that
+`apply_projection` applied, and the Assumptions. The record stores nothing new.
+The reason: a second stored copy is a second reader of one rule. Today only the
+prose of an element's note says that a submitter gave a value
+(`answered_model`), and no code reads the note.
+
+**A question has a state apart from its fact.** The typed graph API keeps the
+state of a question (listed, answered, skipped, "I don't know") apart from the
+state of a fact (settled or open). An "I don't know" answer and the
+`interface_kind` precondition remove a question from the questions that the
+**Question Set** lists, while its fact stays open. Today the answers that the
+**Answer State** holds give the state of a question, and no fact record holds "I
+don't know".
+
+**A part answer in a job with no catalog projects into no attribute.** In a job
+with no assertion catalog, an accepted part answer stays only in the answers
+that the **Answer State** holds. It reaches the lanes as its line of the answers
+Source, and it projects into no attribute. So such a job can ask a second
+question about the same thing: an answer `internet: yes` to `reachability`
+leaves `exposure` open in 3 of 3 pairs with no catalog, against 24 of 24 settled
+with a catalog (test 24). ADR 0075 runs the assertion pass by default, so a job
+with no catalog comes from a deployment that turns the pass off.
+
+### 7. A Claim has one record of facts
+
+For each Claim, code resolves one record of facts: its grounds, and the facts
+that it waits on. Each fact keeps the reason that it is in the record: a ground,
+a related unknown, or a part that the finding waits on. A reader that needs only
+what the finding rests on reads the grounds.
+
+The two inputs exist today. `Claim.grounds` holds what the Lane Agent cited.
+`RuledClaim.waits_on` is the one reader of the critic's `related_unknowns`.
+`open_facts.routed`, with the routes of `open_facts.fact_routes`, sends each
+reference to a row to the fact that a question asks. No code joins them in one
+record yet.
+
+Claim identity keeps its present projection. A Claim's identity reads its
+grounds through `row_controls` and does not change with this rule.
+
+Test 22 measured the record. With both inputs, 21 of 21 questions of one job
+share a fact key with a suggested control of the Claim that waits, against 5 of
+21 with the grounds alone. Over 52 local Reports with an assertion record, the
+share went from 43.6% to 66.7%. The rise comes mostly from the construction: a
+Fact Question with the basis `critic` reads `related_unknowns` too.
+
+### 8. The settle rules that exist only in code
+
+This section states each rule in this repository's words, with the function on
+`main` that holds it. Test 27 and experiment 32 found that only code holds them.
+A second implementation of the settle logic follows these rules, and the typed
+graph API states them.
+
+1. **The value that says a control is not there depends on the predicate.** For
+   most predicates it is `absent`. For a part of a Question Kind that protects
+   on "yes", it is the value that the "no" answer of that part writes: a
+   capacity part's `no` says that no limit exists. A part that protects on "no"
+   names no control. Function: `assertions.missing_value`, read through
+   `states_missing`.
+2. **For a part that protects on "yes", only the "yes" value says that the
+   control is there.** Another stated value, such as `not applicable`, says
+   neither, so it takes no side in a cross conflict. Function:
+   `assertions.states_present`.
+3. **A conflict inside one group and a cross conflict are two records.** At one
+   subject and scope, a disagreement between rows of one predicate and a
+   disagreement between the two predicates of a `CROSS_CONFLICTS` pair are each
+   reported, each under its own predicate. An answer adjudicates both. Function:
+   `assertions.conflicts`, over `_disagreements` and `_cross_conflicts`.
+4. **Where an answer can set the value, only the answers state it.** An answer
+   that can set the value is valued, admissible and unscoped (`_drives_value`).
+   Under one attribute, the rows that state the value are then the answers
+   alone, for the projection and for the contradiction check. The other rows
+   stay in the catalog as the facts that they state, and take no part in the
+   comparison. Where no such answer exists, each valued row counts. Function:
+   `assertions._value_rows`, read by `project` and `contradictions`.
+5. **The text of a qualified `unknown`.** An attribute that holds a closed term
+   or an Element ID (`exposure`, `trust_zone`) takes the bare `unknown`. A prose
+   attribute takes `unknown; `, then the reason of the projection, then each
+   admissible row's value with its scope. A control attribute takes an `unknown`
+   control with that text as its detail. Code cuts the text at the bound of the
+   attribute. Function: `assertions.qualified`, with `QUALIFIED_SPELLING` and
+   `_QUALIFIED_BECAUSE`.
+6. **A gate issue that exists before a projection discards the projection too.**
+   `apply_projection` puts the projected model through `validate`, and any issue
+   discards each projection, also an issue that the model held before the
+   projection. Production gives `prepare` only a model that passed the gate, so
+   production cannot reach this case. Function: `assertions.apply_projection`.
+
+Two more conditions of a projection are not in this list. The ADR 0041 guard
+(`_unchecked_over_lead`) keeps an unchecked row from a change of a lead into a
+control, and ADR 0041 states it. The discard of each projection where the gate
+refuses the projected model (`apply_projection`) exists only in code, and
+section 9 leaves it open.
+
+### 9. A projected model that the gate refuses: not decided here
+
+Where the projected model fails the gate, `apply_projection` returns the model
+that extraction wrote and applies no projection, accepted answers included. This
+ADR does not decide what the service must do instead. It is the open question of
+[#2918](https://github.com/mstarks01/katra/issues/2918). The rules of this ADR
+do not depend on its answer.
+
+## Considered options
+
+- **Two levels, where the writer never keeps two rows with one assertion ID.**
+  Rejected: an answer that agrees with a Source removes the provenance of the
+  Source, or writes no answer row, and then an answer to a conflict question has
+  no row that adjudicates (ADR 0163).
+- **Two levels, with the origin as a part of the assertion ID.** Rejected: a
+  citation then names a writer and not a value, each Evidence Reference to an
+  answer row changes, and each stored catalog with an answer row re-keys.
+- **An attribute answer supersedes each row behind the attribute.** Rejected:
+  this is the present behaviour, and it supersedes rows that can be true beside
+  the answer, against the rule of section 5. It removes compatible facts of a
+  Source, also a settled one (40 answers over the corpus, experiment 28).
+- **An attribute answer supersedes no row.** Rejected: a row that states the
+  opposite of the answer could reach a lane.
+- **The narrow rule of an attribute answer for an answer to a row too.**
+  Rejected: the person saw the row and answered its place, so the answer
+  replaces the row explicitly.
+- **Presence against absence only, for an attribute answer.** Rejected: an
+  answered trust boundary stays beside a row that names another one.
+- **Any different value of a predicate of one value, free text included.**
+  Rejected: two spellings of one value give a false conflict.
+- **A table of the effect of each attribute and predicate pair.** Rejected: the
+  registry already holds the link, and the table states it a second time.
+- **A table of the reverse direction of each pair.** Rejected: one list of
+  equivalent pairs, with the default "forbidden", holds the same rule with one
+  row.
+- **A stored record of the origin of an attribute value.** Rejected: code
+  already reads the origin from the **Answer State**, the projections and the
+  Assumptions.
+
+## Consequences
+
+- No code changes with this ADR. Each change that it asks for lands with the
+  typed graph API (ADR 0179) or after it.
+- Six consumers move behind the API before a superseded row stays:
+  `row_controls`, `fixes.missing_rows`, the source conflicts of
+  `early_questions`, `fact_routes`, `fact_writes` and the Candidate rules of
+  both packages (experiment 28). The 12 sites that key a mapping by assertion ID
+  move or group their rows too.
+- A lint checks that each listed equivalent pair shares one set of terms.
+- A model that a Report embeds, or a model that is exported alone, holds no
+  origin of an attribute value. A Report can show the origin through the API
+  when it is built.
+- A job with no assertion catalog can ask a second question about the same thing
+  after a part answer. A catalog of answer rows for a job whose assertion pass
+  is off is a change of storage, and this ADR does not decide it.
+- Where two spellings state one value, such as "TLS 1.2" and "TLSv1.2", an
+  answer to a row supersedes the row, although the row agrees with the answer.
+  The record loses nothing, because the superseded row stays in it with its
+  value.
+- For a predicate that holds one value in free text, an attribute answer and a
+  row of the Source with another stated value both stay beside each other. The
+  maintainer accepts this as the smaller error, because a person sees both in
+  the report. The admission check (`control_answer_issue`) refuses a control
+  answer that does not say its state, so each control answer reads as `stated`,
+  `absent` or `unknown`.
+- A person can mean "only mutual TLS". An OAuth row then stays beside the answer
+  as a fact of a Source.
+- A second implementation of the settle logic reads section 8, not the code.
+  Experiment 32 needed four rounds of corrections to agree with the code without
+  it.
+- The page text in `docs/Web-App.md` says that an answer removes catalog facts.
+  It changes with the code, not with this ADR.
+
+**The case against, on record.** The removal of rows by an attribute answer is
+deliberate, and a mark is a state that each reader must respect. A reader that
+misses the mark brings back the fault that the removal prevents. The corpus
+holds no flow where the two authentication predicates meet (0 merges in test
+24), so the case of two predicates rests on fixtures.
+
+**What reopens this decision:**
+
+- A predicate whose original value a consumer cannot read through the API.
+- A second defect where an answer and a Source row disagree and no reader
+  reports it, after #2918 is closed.
+- A listed pair whose answer settles a fact that the person did not state.

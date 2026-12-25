@@ -10,6 +10,9 @@
   whose Early Questions this ranks;
   [ADR 0162](0162-a-confirmed-image-reading-is-a-typed-field-of-its-source.md),
   whose zone conflicts this asks about
+- **Amended by**: [ADR 0180](0180-a-fact-an-assertion-an-observation-a-projection-and-a-question-stay-apart.md),
+  under which an answer marks a row of a `CROSS_CONFLICTS` pair that disagrees
+  with it as superseded, and does not remove it
 
 ## Context
 
