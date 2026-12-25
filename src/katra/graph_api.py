@@ -20,6 +20,11 @@ The specification uses these terms for an observation:
   ``supported``.
 - An observation **states the control missing** where its value is ``absent``,
   or the value that says the control is not there (ADR 0180, section 8, rule 1).
+- An observation **projects into** the attribute of its predicate, where the
+  element type that the prefix of its subject ID names has that attribute.
+  Else it projects into no attribute. The rule reads only the prefix, so a
+  subject ID whose prefix names no element type, such as ``principal:clerk``,
+  projects into no attribute.
 - An observation **states the control present** where it states a value and
   does not state the control missing. For a part of a Question Kind that
   protects on "yes", only the value of the "yes" answer states it present
@@ -57,7 +62,8 @@ one scope are a **group**.
 **An Assertion** is one value of a fact that one or more rows state, and its
 assertion ID names it. Two rows with one ID are two observations of one
 assertion (ADR 0180, section 2). :meth:`SystemGraph.observations` gives each
-observation of one assertion ID, in record order.
+observation of one assertion ID, or each observation of the job, in record
+order.
 
 **A projection reads by these rules.** :meth:`SystemGraph.projections` gives
 the result.
@@ -201,9 +207,11 @@ from katra.assertions import (
     disputed,
     identity_parts,
     project,
+    projected_attribute,
     projection_rejections,
     rows_by_assertion,
     settled,
+    states_missing,
 )
 from katra.parsing import member, table_entry
 from katra.system_model import (
@@ -327,7 +335,10 @@ class Observation:
     ``id`` is the assertion ID. ``scope`` holds each qualifier as its kind and
     its value, in the order of the row. ``reason`` is the reason of an
     ``unknown`` value, else ``None``. ``superseded`` says whether an answer
-    superseded the row, as the specification in the module docstring states.
+    superseded the row. ``attribute`` is the attribute that the observation
+    projects into, or ``None``. ``states_missing`` says whether the
+    observation states the control missing. The specification in the module
+    docstring states each term.
     """
 
     id: str
@@ -342,6 +353,8 @@ class Observation:
     settled: bool
     disputed: bool
     superseded: bool
+    attribute: ProjectedField | None
+    states_missing: bool
 
 
 @dataclass(frozen=True)
@@ -539,10 +552,11 @@ class SystemGraph(Protocol):
         the result of the settle rules."""
         ...
 
-    def observations(self, assertion: str) -> tuple[Observation, ...]:
-        """Each observation whose assertion ID is ``assertion``, in record
-        order, with the result of the settle rules, a superseded observation
-        too. An ID that no row has gives nothing."""
+    def observations(self, assertion: str | None = None) -> tuple[Observation, ...]:
+        """Each observation whose assertion ID is ``assertion``, or each
+        observation of the job where ``assertion`` is ``None``. Each comes in
+        record order, with the result of the settle rules, a superseded
+        observation too. An ID that no row has gives nothing."""
         ...
 
     def attribute(self, element_id: str, attribute: str) -> AttributeValue:
@@ -798,6 +812,8 @@ class RecordGraph:
             settled=id(entry) in self._settled,
             disputed=id(entry) in self._disputed,
             superseded=entry.superseded,
+            attribute=projected_attribute(entry.predicate, entry.subject) or None,
+            states_missing=states_missing(entry),
         )
 
     def nodes(self) -> tuple[Node, ...]:
@@ -821,8 +837,13 @@ class RecordGraph:
             subject, predicate, tuple(map(self._observation, found.rows)), found.status
         )
 
-    def observations(self, assertion: str) -> tuple[Observation, ...]:
-        return tuple(map(self._observation, self._by_assertion.get(assertion, ())))
+    def observations(self, assertion: str | None = None) -> tuple[Observation, ...]:
+        rows = (
+            self._catalog.entries
+            if assertion is None
+            else self._by_assertion.get(assertion, ())
+        )
+        return tuple(map(self._observation, rows))
 
     def attribute(self, element_id: str, attribute: str) -> AttributeValue:
         element = self._elements[element_id]

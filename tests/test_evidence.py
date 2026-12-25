@@ -54,6 +54,7 @@ from katra.frameworks.stride.record import (
     ThreatProposal,
     ThreatProposals,
 )
+from katra.graph_api import RecordGraph
 from katra.system_model import (
     UNKNOWN,
     DataStore,
@@ -1496,7 +1497,7 @@ class TestACitedRowIsPartOfAClaimsMechanism:
             element_id="store:orders-db",
             attribute="encryption_at_rest",
         )
-        rows = row_controls(held)
+        rows = row_controls(RecordGraph.of_projected(valid_model(), held))
 
         on_row = grounded_mechanism(sample_draft("S-01", grounds=[stated]), rows)
         on_attribute = grounded_mechanism(
@@ -1516,15 +1517,16 @@ class TestACitedRowIsPartOfAClaimsMechanism:
             value=ABSENT,
         )
 
-        assert set(row_controls(assertions(exposed, subjects=(LOGIN,))).values()) == {
-            "encryption_in_transit"
-        }
+        held = assertions(exposed, subjects=(LOGIN,))
+        graph = RecordGraph.of_projected(valid_model(), held)
+
+        assert set(row_controls(graph).values()) == {"encryption_in_transit"}
 
     def test_a_job_with_no_catalog_reads_no_row(self):
         """The layer off: no row is cited and the mechanism is the attributes."""
         from katra.claim_identity import NO_ROWS, row_controls
 
-        assert row_controls(None) is NO_ROWS
+        assert row_controls(RecordGraph.of_projected(valid_model(), None)) is NO_ROWS
 
     def test_a_report_reads_the_rows_of_its_own_catalog(self):
         """A Report with no assertion record reads no row, and one with a
@@ -1540,5 +1542,7 @@ class TestACitedRowIsPartOfAClaimsMechanism:
         )
 
         assert report_rows(report) is NO_ROWS
-        assert report_rows(recorded) == row_controls(held)
+        assert report_rows(recorded) == row_controls(
+            RecordGraph.of_projected(recorded.system_model, held)
+        )
         assert report_rows(recorded) == {assertion_id(row()): "mfa-requirement"}

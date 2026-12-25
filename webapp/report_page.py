@@ -241,11 +241,7 @@ def render_report(
         report_marks=_page_json(_marks_payload(report)),
         units=_page_json(unit_rows(report)),
         fixes=_page_json(
-            fixes_by_framework(
-                report.analyses,
-                report.system_model,
-                report.assertion_catalog,
-            )
+            fixes_by_framework(report.analyses, report.system_model, graph)
         ),
         fact_questions=script_json(asked["fact_questions"]),
         question_fallback=_page_json(question_fallback(report.analyses).to_json()),

@@ -26,6 +26,7 @@ from katra.fixes import (
     missing_controls,
     missing_rows,
 )
+from katra.graph_api import RecordGraph
 from tests.factories import sample_threat, valid_model
 
 REPORTS = sorted(REPO_ROOT.glob("evals/baselines/6bff717-*/*.reports/*.report.json"))
@@ -41,11 +42,16 @@ def report(request):
     return _archived(request.param)
 
 
+def _graph(report):
+    """The typed graph of a job with no catalog, as the archived reports hold."""
+    return RecordGraph.of_projected(report.system_model, None)
+
+
 def _fixes(report):
     return [
         fix
         for block in report.analyses
-        for fix in fixes(block, report.system_model, assertions=None)
+        for fix in fixes(block, report.system_model, _graph(report))
     ]
 
 
@@ -57,7 +63,7 @@ def test_each_confirmed_finding_is_placed_at_most_once(report):
     for block in report.analyses:
         placed = [
             i
-            for fix in fixes(block, report.system_model, assertions=None)
+            for fix in fixes(block, report.system_model, _graph(report))
             for i in fix.placed
         ]
         confirmed = {c.id for c in block.claims if c.verdict.status == "confirmed"}
@@ -75,7 +81,7 @@ def test_a_group_is_a_control_two_findings_rest_on(report):
 def test_the_order_puts_the_control_most_findings_rest_on_first(report):
     for block in report.analyses:
         counts = [
-            len(fix.rests) for fix in fixes(block, report.system_model, assertions=None)
+            len(fix.rests) for fix in fixes(block, report.system_model, _graph(report))
         ]
         assert counts == sorted(counts, reverse=True)
 
@@ -108,7 +114,7 @@ def test_a_row_stating_a_control_absent_is_a_missing_control():
         subjects=[Subject(id=flow, type="interaction", label="login")],
         entries=[row],
     )
-    rows = missing_rows(catalog)
+    rows = missing_rows(RecordGraph.of_projected(valid_model(), catalog))
     assert rows == {assertion_id(row): (flow, "authentication")}
     by_row = sample_threat(
         grounds=[Ground(kind="assertion", assertion=assertion_id(row))]
@@ -138,7 +144,7 @@ def test_a_capacity_parts_no_is_a_missing_control():
         subjects=[Subject(id=process, type="component", label="web app")],
         entries=[row],
     )
-    assert missing_rows(catalog) == {
+    assert missing_rows(RecordGraph.of_projected(model, catalog)) == {
         assertion_id(row): (process, "capacity-limits-rate")
     }
     label = control_label(
@@ -162,7 +168,7 @@ def test_an_unknown_control_is_not_a_missing_one():
 
 
 def test_the_page_payload_is_json_per_framework(report):
-    payload = fixes_by_framework(report.analyses, report.system_model, assertions=None)
+    payload = fixes_by_framework(report.analyses, report.system_model, _graph(report))
     assert set(payload) == {block.framework for block in report.analyses}
     for entries in payload.values():
         for entry in entries:
