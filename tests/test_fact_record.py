@@ -1,8 +1,9 @@
 """A Claim has one record of facts (ADR 0180, section 7).
 
 ``fact_record`` resolves each fact that a ruled Claim rests on or waits on,
-with the role of the fact in the record. Each reader that joins the grounds of
-a Claim with the facts that it waits on reads this record.
+with the role of the fact in the record, and holds each settled ground. Each
+reader that joins the grounds of a Claim with the facts that it waits on reads
+this record.
 """
 
 from __future__ import annotations
@@ -39,6 +40,47 @@ def _claim():
             related_unknowns=[ACTOR, FLOW],
         ),
     )
+
+
+SETTLED = Ground(
+    kind="absent-attribute",
+    element_id="store:orders-db",
+    attribute="authentication",
+)
+
+
+def test_each_ground_of_a_claim_is_open_or_settled():
+    """An open ground is a fact of the role ``ground``, as the question that
+    asks it. A settled ground is in ``settled``, as ``Claim.grounds`` names
+    it. A related unknown is a ``related-unknown``."""
+    claim = sample_threat(
+        grounds=[
+            SETTLED,
+            Ground(
+                kind="unknown-attribute",
+                element_id=GROUND.element_id,
+                attribute=GROUND.attribute,
+            ),
+        ],
+        verdict=Verdict(
+            status="needs-info",
+            reason="The sources do not state this.",
+            related_unknowns=[FLOW],
+        ),
+    )
+    record = fact_record(claim, {})
+    assert record.settled == (SETTLED,)
+    assert record.of("ground") == [GROUND]
+    assert record.of("related-unknown") == [FLOW]
+
+
+def test_a_claim_with_no_open_fact_holds_each_ground_as_settled():
+    """A Claim whose grounds cite no open fact holds each of its grounds, in
+    the order of the Claim, and no fact."""
+    claim = sample_threat()
+    record = fact_record(claim, {})
+    assert record.settled == tuple(claim.grounds)
+    assert record.facts == ()
 
 
 def _roles(record: FactRecord) -> list[tuple[FactRole, tuple[object, ...], list[str]]]:
@@ -101,6 +143,9 @@ def test_each_role_has_a_reader():
     record = fact_record(_claim(), {})
     assert set(ROLE_READERS) == set(get_args(FactRole))
     for role, reader in ROLE_READERS.items():
-        left = FactRecord(tuple(fact for fact in record.facts if fact.role != role))
+        left = FactRecord(
+            tuple(fact for fact in record.facts if fact.role != role),
+            record.settled,
+        )
         assert reader(left) != reader(record), role
     assert record.needs() == {ACTOR.key: ("records-actor",), FLOW.key: ()}

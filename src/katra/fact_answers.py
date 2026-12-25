@@ -75,7 +75,9 @@ from katra.characters import (
     quotable,
 )
 from katra.claims import (
+    CONDITIONAL_GROUNDS,
     UNKNOWN_KEY_FIELDS,
+    Ground,
     RuledClaim,
     Spelling,
     UnknownKey,
@@ -749,9 +751,14 @@ class RecordedFact:
 
 @dataclass(frozen=True)
 class FactRecord:
-    """Each fact that one ruled Claim rests on or waits on (:func:`fact_record`)."""
+    """Each fact that one ruled Claim rests on or waits on, and each ground of
+    the Claim that cites no open fact (:func:`fact_record`)."""
 
     facts: tuple[RecordedFact, ...]
+    #: Each ground outside :data:`~katra.claims.CONDITIONAL_GROUNDS`, in the
+    #: order of :attr:`~katra.claims.Claim.grounds`. An open ground is a fact
+    #: of the role ``ground``.
+    settled: tuple[Ground, ...]
 
     def of(self, role: FactRole) -> list[UnknownRef]:
         """The facts of ``role``, in the order of the record."""
@@ -771,8 +778,8 @@ class FactRecord:
 def fact_record(claim: RuledClaim, routes: Mapping[str, UnknownRef]) -> FactRecord:
     """The record of facts of ``claim``: each open fact that its grounds cite
     (:meth:`~katra.claims.Claim.unknown_grounds`), each fact that it waits on
-    (:meth:`~katra.claims.RuledClaim.waits_on`), and each part of a Question
-    Kind that it waits on (:func:`needs_of`).
+    (:meth:`~katra.claims.RuledClaim.waits_on`), each part of a Question
+    Kind that it waits on (:func:`needs_of`), and each settled ground.
 
     **The one reader that joins the grounds of a Claim with the facts that it
     waits on.** Each reference to an open row reads as the fact that a question
@@ -791,7 +798,10 @@ def fact_record(claim: RuledClaim, routes: Mapping[str, UnknownRef]) -> FactReco
             *(RecordedFact("ground", ref) for ref in grounds),
             *(RecordedFact("related-unknown", ref) for ref in related),
             *(RecordedFact("part", ref) for ref in parts),
-        )
+        ),
+        tuple(
+            ground for ground in claim.grounds if ground.kind not in CONDITIONAL_GROUNDS
+        ),
     )
 
 

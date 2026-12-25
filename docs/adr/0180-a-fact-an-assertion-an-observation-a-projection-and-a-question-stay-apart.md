@@ -284,11 +284,14 @@ that it waits on. Each fact keeps the reason that it is in the record: a ground,
 a related unknown, or a part that the finding waits on. A reader that needs only
 what the finding rests on reads the grounds.
 
-The two inputs exist today. `Claim.grounds` holds what the Lane Agent cited.
-`RuledClaim.waits_on` is the one reader of the critic's `related_unknowns`.
-`open_facts.routed`, with the routes of `open_facts.fact_routes`, sends each
-reference to a row to the fact that a question asks. No code joins them in one
-record yet.
+**Today.** `fact_answers.fact_record` gives the record from two inputs.
+`Claim.grounds` holds what the Lane Agent cited. `RuledClaim.waits_on` is the
+one reader of the critic's `related_unknowns`. An open ground and a fact that
+the Claim waits on go through `open_facts.routed`, with the routes of
+`open_facts.fact_routes`, to the fact that a question asks. A settled ground
+stays as `Claim.grounds` names it. From the record, the follow-up and the reach
+of a correction read only the open grounds, and the card reads no ground. The
+reach of a correction also reads each ground in `Claim.grounds`.
 
 Claim identity keeps its present projection. A Claim's identity reads its
 grounds through `row_controls` and does not change with this rule.
