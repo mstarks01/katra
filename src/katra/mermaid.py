@@ -16,8 +16,8 @@ convention, so the text opens with
 :data:`~katra.mermaid_labels.SHAPE_CONVENTION`.
 ``evals/diagrams/`` holds this text for the corpus cases, as extraction input.
 
-**:mod:`katra.readings` writes a reading with the same convention** (ADR
-0162): :func:`~katra.readings.reading_mermaid` draws it with the parts of
+**The module katra.readings writes a reading with the same convention**
+(ADR 0162): :func:`~katra.readings.reading_mermaid` draws it with the parts of
 :mod:`katra.mermaid_labels` and with :func:`~katra.readings.shaped_node`.
 
 **Every name is submitted text**, and :mod:`katra.mermaid_labels` quotes it.

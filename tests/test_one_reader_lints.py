@@ -3254,7 +3254,6 @@ def test_only_the_definition_in_its_own_module_is_left_out(constant: str, module
     assert _defined(copy, constant, module) == ()
 
 
-#: Each rule a docstring calls "the one reader" of, by the rule's name.
 def _filters_node_types(node: ast.AST, sets: frozenset[str]) -> bool:
     """Whether ``node`` tests the ``type`` of a node for membership of one of
     ``sets``, by the source text of the set."""
@@ -3267,6 +3266,7 @@ def _filters_node_types(node: ast.AST, sets: frozenset[str]) -> bool:
     )
 
 
+#: Each rule a docstring calls "the one reader" of, by the rule's name.
 ONE_READERS: dict[str, _OneReader] = {
     "the refusal of an acceptance of $0": _OneReader(
         _compares_an_accepted_amount_with_zero,
