@@ -4696,11 +4696,11 @@ ONE_READERS: dict[str, _OneReader] = {
         {
             ("evals/harness/filler.py", "rows"): (
                 "it counts the attributes an archived finding waits on, and"
-                " writes no condition"
+                " joins no ground"
             ),
             ("evals/harness/question_prior.py", "report_findings"): (
                 "it counts the facts an archived finding waits on for the"
-                " early-question prior, and writes no condition"
+                " early-question prior, and joins no ground"
             ),
         },
         "",

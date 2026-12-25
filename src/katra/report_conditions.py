@@ -8,10 +8,9 @@ each finding that rests on a corrected fact (ADR 0054). Both are read here.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import Any
 
 from katra.assertions import AssertionCatalog, assertion_id
-from katra.claims import FrameworkAnalysis, UnknownKey
+from katra.claims import FrameworkAnalysis, RuledClaim, UnknownKey
 from katra.fact_answers import (
     FactAnswer,
     FactStatus,
@@ -143,7 +142,7 @@ def corrected_findings(
     answer_row_ids = _answer_row_ids(catalog, lines)
     attributes = {attribute_place(key) for key in keys if fact_kind(key) == "attribute"}
 
-    def rests_on(claim: Any) -> bool:
+    def rests_on(claim: RuledClaim) -> bool:
         record = fact_record(claim, routes)
         cited = {
             ref.key for role in ("ground", "related-unknown") for ref in record.of(role)
