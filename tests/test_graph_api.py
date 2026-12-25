@@ -18,7 +18,9 @@ from katra.assertions import (
     AssertionCatalog,
     Qualifier,
     Subject,
-    SubjectType,
+    assertion_id,
+    catalog_issues,
+    graph_subject_type,
     support_span,
 )
 from katra.evidence import prepared_view
@@ -26,6 +28,7 @@ from katra.execution import source_texts
 from katra.graph_api import RELATIONSHIPS, End, RecordGraph, SystemGraph
 from katra.sources import ANSWERS_LABEL
 from katra.system_model import Assumption, SystemModel
+from katra.validation import validate
 from tests.factories import valid_model
 from tests.graph_memory import MemoryGraph, memory_record
 
@@ -54,31 +57,37 @@ def corpus_inputs() -> dict[str, tuple[SystemModel, AssertionCatalog | None]]:
     return found
 
 
-#: The subject type of each element type.
-SUBJECT_TYPES: dict[str, SubjectType] = {
-    "entity": "component",
-    "process": "component",
-    "store": "component",
-    "flow": "interaction",
-    "boundary": "zone",
-}
-
-
 def _subjects(*extra: Subject) -> list[Subject]:
     """A subject for each element of the shared valid model, then ``extra``."""
-    held = [
-        Subject(
-            id=element.id, type=SUBJECT_TYPES[element.id_prefix], label=element.name
-        )
-        for element in valid_model().elements()
-    ]
+    held = []
+    for element in valid_model().elements():
+        subject_type = graph_subject_type(element.id)
+        assert subject_type is not None
+        held.append(Subject(id=element.id, type=subject_type, label=element.name))
     return [*held, *extra]
 
 
-def row(subject: str, predicate: str, value: str, **fields: object) -> Assertion:
-    """A row of the assertion pass, stated and with no span, unless ``fields``
-    says otherwise."""
-    base: dict[str, object] = {"basis": "stated", "origin": "assertion-pass"}
+#: The label and the text of the Source that the rows of the fixtures quote.
+NOTES = "Design notes"
+NOTES_TEXT = (
+    "The login uses TLS 1.2. The login uses TLS 1.3. The login takes an OAuth"
+    " bearer token or a session token, and no login check. The web app is"
+    " internal, and it is internet-facing. The clerk may read invoices. The"
+    " token sits in a vault on the build host. We are not sure about the"
+    " transport. The web app runs on the internet."
+)
+
+
+def row(
+    subject: str, predicate: str, value: str, quote: str = "", **fields: object
+) -> Assertion:
+    """A stated row of the assertion pass with a span of ``quote``, or of the
+    value where ``quote`` is empty. ``fields`` replaces any field."""
+    base: dict[str, object] = {
+        "basis": "stated",
+        "origin": "assertion-pass",
+        "support": [support_span(quote or value, NOTES, NOTES_TEXT)],
+    }
     if value == "unknown":
         base["reason"] = "silent"
     return Assertion.model_validate(
@@ -86,20 +95,28 @@ def row(subject: str, predicate: str, value: str, **fields: object) -> Assertion
     )
 
 
-def answer(subject: str, predicate: str, value: str) -> Assertion:
+#: The text of the answers Source that the answer rows of the fixtures quote.
+ANSWERS_TEXT = (
+    "- authentication: mutual TLS\n- transport: TLS 1.3\n- zone: internal network"
+)
+
+
+def answer(subject: str, predicate: str, value: str, quote: str = "") -> Assertion:
     """A row of a submitter's answer, with its span of the answers Source."""
-    text = f"- {predicate}: {value}"
     return row(
         subject,
         predicate,
         value,
         origin="answer",
-        support=[support_span(value, ANSWERS_LABEL, text)],
+        support=[support_span(quote or value, ANSWERS_LABEL, ANSWERS_TEXT)],
     )
 
 
 CREDENTIAL = Subject(id=TOKEN, type="credential", label="session token")
 PRINCIPAL = Subject(id=CLERK, type="principal", label="clerk")
+PLACED = row(
+    WEB_APP, "network-membership", "boundary:internet", quote="runs on the internet"
+)
 
 #: The hand-made catalogs over the shared valid model, by the shape each holds.
 FIXTURES: dict[str, list[Assertion]] = {
@@ -108,17 +125,17 @@ FIXTURES: dict[str, list[Assertion]] = {
         row(LOGIN, "transport-encryption", "TLS 1.3"),
     ],
     "an answer that adjudicates a conflict": [
-        row(LOGIN, "transport-encryption", "TLS 1.2"),
-        row(LOGIN, "transport-encryption", "TLS 1.3"),
-        answer(LOGIN, "transport-encryption", "TLS 1.3"),
+        row(LOGIN, "authentication-mechanism", "OAuth bearer token"),
+        row(LOGIN, "authentication-mechanism", "absent", quote="no login check"),
+        answer(LOGIN, "authentication-mechanism", "mutual TLS"),
     ],
     "two predicates on one attribute": [
         row(LOGIN, "authentication-mechanism", "OAuth bearer token"),
-        row(LOGIN, "credential-presented", TOKEN),
+        row(LOGIN, "credential-presented", TOKEN, quote="session token"),
     ],
     "a cross conflict": [
-        row(LOGIN, "authentication-mechanism", "absent"),
-        row(LOGIN, "credential-presented", TOKEN),
+        row(LOGIN, "authentication-mechanism", "absent", quote="no login check"),
+        row(LOGIN, "credential-presented", TOKEN, quote="session token"),
     ],
     "a scoped fact": [
         row(
@@ -146,21 +163,38 @@ FIXTURES: dict[str, list[Assertion]] = {
         answer(LOGIN, "transport-encryption", "TLS 1.3"),
     ],
     "an unknown with its reason": [
-        row(LOGIN, "transport-encryption", "unknown", reason="hedged"),
+        row(
+            LOGIN,
+            "transport-encryption",
+            "unknown",
+            quote="We are not sure about the transport",
+            reason="hedged",
+        ),
     ],
     "a gate issue before the projection": [
         row(LOGIN, "transport-encryption", "TLS 1.3"),
     ],
     "an unchecked row over a lead": [
-        row(WEB_APP, "network-membership", "boundary:internet"),
-        row("store:orders-db", "storage-encryption", "AES-256", basis="inferred"),
+        PLACED,
+        row(
+            "store:orders-db",
+            "storage-encryption",
+            "AES-256",
+            basis="inferred",
+            support=[],
+            premises=[assertion_id(PLACED)],
+            explanation="the store sits in a placed zone",
+        ),
     ],
 }
+
+#: The fixture whose model holds an issue of the gate on purpose.
+INVALID_MODEL = "a gate issue before the projection"
 
 
 def fixture(name: str) -> tuple[SystemModel, AssertionCatalog]:
     model = valid_model()
-    if name == "a gate issue before the projection":
+    if name == INVALID_MODEL:
         model.assumptions.append(
             Assumption(
                 assumption="the orders store encrypts at rest",
@@ -197,6 +231,16 @@ def answers(graph: SystemGraph, model: SystemModel, catalog: AssertionCatalog | 
 def graphs(name: str) -> tuple[RecordGraph, MemoryGraph]:
     model, catalog = fixture(name)
     return RecordGraph(model, catalog), MemoryGraph(memory_record(model, catalog))
+
+
+@pytest.mark.parametrize("name", sorted(set(FIXTURES) - {INVALID_MODEL}))
+def test_each_fixture_is_a_record_that_the_gates_accept(name):
+    """The two implementations read a record that production can hold."""
+    model, catalog = fixture(name)
+    sources = {NOTES: NOTES_TEXT, ANSWERS_LABEL: ANSWERS_TEXT}
+
+    assert not catalog_issues(catalog, model=model, sources=sources, sections=())
+    assert not validate(model)
 
 
 class TestTheTwoImplementationsAgree:
@@ -245,14 +289,14 @@ def test_two_sources_that_disagree_are_each_disputed(graph):
 
 @pytest.mark.parametrize("graph", graphs("an answer that adjudicates a conflict"))
 def test_an_answer_settles_the_rows_that_agree_with_it(graph):
-    found = graph.facts(LOGIN, "transport-encryption")
+    found = graph.facts(LOGIN, "authentication-mechanism")
 
     assert [(entry.value, entry.settled) for entry in found.observations] == [
-        ("TLS 1.2", False),
-        ("TLS 1.3", True),
-        ("TLS 1.3", True),
+        ("OAuth bearer token", True),
+        ("absent", False),
+        ("mutual TLS", True),
     ]
-    assert graph.attribute(LOGIN, "encryption_in_transit").value == "TLS 1.3"
+    assert graph.attribute(LOGIN, "authentication").value == "mutual TLS"
 
 
 @pytest.mark.parametrize("graph", graphs("two predicates on one attribute"))
@@ -364,16 +408,28 @@ def test_a_data_flow_is_a_relationship_and_the_subject_of_a_fact():
     assert len(graph.facts(flow.id, "transport-encryption").observations) == 2
 
 
-def test_an_answer_that_corrects_the_second_end_keeps_the_relationship_id():
-    """A one-valued reference holds only its subject in the ID (ADR 0181)."""
+def _both(model: SystemModel, catalog: AssertionCatalog) -> list[SystemGraph]:
+    return [RecordGraph(model, catalog), MemoryGraph(memory_record(model, catalog))]
+
+
+def _corrected() -> tuple[SystemModel, AssertionCatalog]:
     model, catalog = fixture("an unchecked row over a lead")
     catalog.entries.append(
-        answer(WEB_APP, "network-membership", "boundary:internal-network")
+        answer(
+            WEB_APP,
+            "network-membership",
+            "boundary:internal-network",
+            quote="internal network",
+        )
     )
+    return model, catalog
+
+
+@pytest.mark.parametrize("graph", _both(*_corrected()))
+def test_an_answer_that_corrects_the_second_end_keeps_the_relationship_id(graph):
+    """A one-valued reference holds only its subject in the ID (ADR 0181)."""
     (placed,) = [
-        found
-        for found in RecordGraph(model, catalog).relationships()
-        if found.type == "network-membership"
+        found for found in graph.relationships() if found.type == "network-membership"
     ]
 
     assert [end.node for end in placed.ends] == [
@@ -384,22 +440,26 @@ def test_an_answer_that_corrects_the_second_end_keeps_the_relationship_id():
     assert len(placed.observations) == 2
 
 
-def test_two_presented_credentials_are_two_relationships():
+SECOND = Subject(id="credential:bearer-token", type="credential", label="bearer token")
+
+
+@pytest.mark.parametrize(
+    "graph",
+    _both(
+        valid_model(),
+        AssertionCatalog(
+            subjects=_subjects(CREDENTIAL, SECOND),
+            entries=[
+                row(LOGIN, "credential-presented", TOKEN, quote="session token"),
+                row(LOGIN, "credential-presented", SECOND.id, quote="bearer token"),
+            ],
+        ),
+    ),
+)
+def test_two_presented_credentials_are_two_relationships(graph):
     """A many-valued reference holds its value in the ID (ADR 0181)."""
-    second = Subject(
-        id="credential:client-certificate", type="credential", label="cert"
-    )
-    catalog = AssertionCatalog(
-        subjects=_subjects(CREDENTIAL, second),
-        entries=[
-            row(LOGIN, "credential-presented", TOKEN),
-            row(LOGIN, "credential-presented", second.id),
-        ],
-    )
     presented = [
-        found
-        for found in RecordGraph(valid_model(), catalog).relationships()
-        if found.type == "credential-presented"
+        found for found in graph.relationships() if found.type == "credential-presented"
     ]
 
     assert len({found.id for found in presented}) == 2

@@ -108,15 +108,14 @@ _PINNED = (
     " regenerated on every pull request rather than asserted in prose"
 )
 
+#: The reason of each part of the typed graph API in :data:`TEST_ONLY`.
+_TYPED_GRAPH = (
+    "a part of the typed graph API of ADR 0179, which no module of the service reads"
+)
+
 #: Names only a test reaches, kept on purpose, one reason each. State the reason
 #: as a property of the name, never as a ticket number. Delete the name and its
 #: tests instead when the reason is only that the tests exist.
-#: The reason of each part of the typed graph API in :data:`TEST_ONLY`.
-_TYPED_GRAPH = (
-    "a part of the typed graph API of ADR 0179, which no consumer reads"
-    " until #2925 moves the STRIDE Candidate rules onto it"
-)
-
 TEST_ONLY: dict[str, str] = {
     "AWAITING_ROUTES": (
         "the recent-login permissions that no route checks; the"
@@ -174,7 +173,8 @@ TEST_ONLY: dict[str, str] = {
         " name one action by two verbs"
     ),
     "CRITERIA": (
-        "the falsification criteria of #926, the registry that the test holds"
+        "the falsification criteria of the assertion layer, the registry that the"
+        " test holds"
         " PROBES and UNPROBED of evals.harness.falsify against"
     ),
     "COMPOSED_ANALYZE_CAP": (

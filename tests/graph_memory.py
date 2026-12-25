@@ -2,10 +2,10 @@
 in :mod:`katra.graph_api`.
 
 :class:`MemoryGraph` reads plain data and holds its own settle logic and its
-own projection logic. It calls no reader of :mod:`katra.assertions`. Only
-:func:`memory_record` reads the stored records: it copies their data, the
-facts of the registry and the validity gate into a :class:`MemoryRecord`, and
-it decides nothing.
+own projection logic. It calls no settle reader or projection reader of
+:mod:`katra.assertions`. Only :func:`memory_record` reads the stored records:
+it copies their data, their assertion IDs, the facts of the registry and the
+validity gate into a :class:`MemoryRecord`, and it decides nothing.
 """
 
 from __future__ import annotations
@@ -19,11 +19,17 @@ from katra.assertions import (
     CROSS_CONFLICTS,
     REGISTRY,
     AssertionCatalog,
+    Assessment,
+    Basis,
+    CatalogStatus,
+    Origin,
     PredicateName,
+    ProjectedField,
+    ProjectionReason,
     QualifierKind,
+    UnknownReason,
     assertion_id,
     identity_parts,
-    missing_value,
 )
 from katra.graph_api import (
     RELATIONSHIPS,
@@ -58,7 +64,7 @@ CONTROLS = frozenset({"authentication", "encryption_in_transit", "encryption_at_
 BARE = frozenset({"exposure", "trust_zone"})
 
 #: The effect of each reason of a projection.
-EFFECT: Mapping[str, Literal["write", "qualify", "leave"]] = {
+EFFECT: Mapping[ProjectionReason, Literal["write", "qualify", "leave"]] = {
     "stated": "write",
     "absent": "write",
     "unknown": "leave",
@@ -98,7 +104,7 @@ class MemoryPredicate:
 
     one: bool
     reference: bool
-    projects_into: str
+    projects_into: ProjectedField | Literal[""]
     missing: str
     present: str | None
 
@@ -114,10 +120,10 @@ class MemoryRow:
     scope: tuple[tuple[QualifierKind, str], ...]
     scope_key: str
     value: str
-    basis: str
-    origin: str
-    assessment: str
-    reason: str | None
+    basis: Basis
+    origin: Origin
+    assessment: Assessment
+    reason: UnknownReason | None
     quotes: tuple[str, ...]
     form: str
 
@@ -161,9 +167,9 @@ def _cut(text: str) -> str:
 @dataclass(frozen=True)
 class _Wanted:
     element_id: str
-    attribute: str
+    attribute: ProjectedField
     value: str
-    reason: str
+    reason: ProjectionReason
     rows: tuple[MemoryRow, ...]
 
 
@@ -263,7 +269,7 @@ class MemoryGraph:
             return self._labels[row.value]
         return row.value
 
-    def _reason(self, rows: list[MemoryRow]) -> str:
+    def _reason(self, rows: list[MemoryRow]) -> ProjectionReason:
         valued = [row for row in rows if row.value != UNKNOWN]
         stating = [row for row in rows if self._states(row)]
         value_rows = [row for row in stating if self._drives(row)] or stating
@@ -292,7 +298,7 @@ class MemoryGraph:
 
     def _wanted(self) -> list[_Wanted]:
         subjects = {identity for identity, _, _ in self.record.subjects}
-        grouped: dict[tuple[str, str], list[MemoryRow]] = {}
+        grouped: dict[tuple[str, ProjectedField], list[MemoryRow]] = {}
         for row in self.record.rows:
             known = self.record.predicates.get(row.predicate)
             element = self._elements.get(row.subject)
@@ -454,27 +460,30 @@ class MemoryGraph:
         )
 
     def facts(self, subject: str, predicate: str) -> FactGroup:
-        return FactGroup(
-            subject,
-            predicate,
-            tuple(
-                Observation(
-                    id=row.id,
-                    subject=row.subject,
-                    predicate=row.predicate,
-                    scope=row.scope,
-                    value=row.value,
-                    basis=row.basis,
-                    origin=row.origin,
-                    assessment=row.assessment,
-                    reason=row.reason,
-                    settled=index in self._settled,
-                    disputed=index in self._disputed,
-                )
-                for index, row in enumerate(self.record.rows)
-                if (row.subject, row.predicate) == (subject, predicate)
-            ),
+        observations = tuple(
+            Observation(
+                id=row.id,
+                subject=row.subject,
+                predicate=row.predicate,
+                scope=row.scope,
+                value=row.value,
+                basis=row.basis,
+                origin=row.origin,
+                assessment=row.assessment,
+                reason=row.reason,
+                settled=index in self._settled,
+                disputed=index in self._disputed,
+            )
+            for index, row in enumerate(self.record.rows)
+            if (row.subject, row.predicate) == (subject, predicate)
         )
+        if any(entry.settled for entry in observations):
+            state: CatalogStatus = "answered"
+        elif any(entry.disputed for entry in observations):
+            state = "conflicting"
+        else:
+            state = "unknown" if observations else "unasked"
+        return FactGroup(subject, predicate, observations, state)
 
     def attribute(self, element_id: str, attribute: str) -> AttributeValue:
         element = self._elements[element_id]
@@ -518,7 +527,11 @@ def _predicates() -> dict[str, MemoryPredicate]:
             one=predicate.multiplicity == "one",
             reference=predicate.value == "reference",
             projects_into=predicate.projects_into,
-            missing=missing_value(predicate),
+            missing=(
+                asked.values.get("no", ABSENT)
+                if asked is not None and asked.protects == "yes"
+                else ABSENT
+            ),
             present=(
                 asked.values.get("yes")
                 if asked is not None and asked.protects == "yes"

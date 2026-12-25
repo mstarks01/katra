@@ -101,9 +101,9 @@ the result.
    appears once, and ``; `` joins them. The control attributes are
    ``authentication``, ``encryption_in_transit`` and ``encryption_at_rest``.
    A control attribute holds an ``unknown`` control whose detail is that
-   text, cut to 200 characters. A text attribute holds ``unknown; `` and that
-   text, cut to 200 characters. A cut text ends in an ellipsis at character
-   200.
+   text, and the code cuts that text to 200 characters. A text attribute
+   holds ``unknown; ``, then that text, and the code cuts the whole string to
+   200 characters. A cut string ends in an ellipsis at character 200.
 7. **The ADR 0041 guard.** A ``write`` whose value reads ``stated`` writes a
    qualified ``unknown`` with the reason of
    :data:`~katra.assertions.UNCHECKED_BECAUSE` in its place, where no
@@ -143,9 +143,15 @@ from katra.assertions import (
     AnswerAt,
     Assertion,
     AssertionCatalog,
+    Assessment,
+    Basis,
     CatalogStatus,
+    Origin,
     PredicateName,
+    ProjectedField,
+    ProjectionReason,
     QualifierKind,
+    UnknownReason,
     answers_of,
     assertion_id,
     disputed,
@@ -271,10 +277,10 @@ class Observation:
     predicate: str
     scope: tuple[tuple[QualifierKind, str], ...]
     value: str
-    basis: str
-    origin: str
-    assessment: str
-    reason: str | None
+    basis: Basis
+    origin: Origin
+    assessment: Assessment
+    reason: UnknownReason | None
     settled: bool
     disputed: bool
 
@@ -285,28 +291,21 @@ class FactGroup:
 
     ``observations`` holds each row of the subject and the predicate, in
     record order. The predicate is the original predicate, so two predicates
-    that project into one attribute give two groups.
+    that project into one attribute give two groups. ``state`` is
+    ``answered`` where an observation is settled, else ``conflicting`` where
+    one is disputed, else ``unknown`` where an observation exists, else
+    ``unasked``.
     """
 
     subject: str
     predicate: str
     observations: tuple[Observation, ...]
+    state: CatalogStatus
 
     @property
     def settled(self) -> tuple[Observation, ...]:
         """The effective value: each settled observation, in record order."""
         return tuple(entry for entry in self.observations if entry.settled)
-
-    @property
-    def state(self) -> CatalogStatus:
-        """``answered`` where an observation is settled, else ``conflicting``
-        where one is disputed, else ``unknown`` where an observation exists,
-        else ``unasked``."""
-        if self.settled:
-            return "answered"
-        if any(entry.disputed for entry in self.observations):
-            return "conflicting"
-        return "unknown" if self.observations else "unasked"
 
 
 @dataclass(frozen=True)
@@ -319,9 +318,9 @@ class ProjectionRecord:
     """
 
     element_id: str
-    attribute: str
+    attribute: ProjectedField
     value: str
-    reason: str
+    reason: ProjectionReason
     status: ProjectionStatus
     observations: tuple[str, ...]
     gate_codes: tuple[str, ...]
@@ -409,8 +408,9 @@ class SystemGraph(Protocol):
     def attribute(self, element_id: str, attribute: str) -> AttributeValue:
         """The effective value of an attribute that holds text or a control.
 
-        Raises ``KeyError`` for an element that the model does not hold, and
-        ``TypeError`` for an attribute that holds neither text nor a control.
+        Raises ``KeyError`` for an element that the model does not hold. Raises
+        ``TypeError`` for an attribute that the element type does not have,
+        and for an attribute that holds neither text nor a control.
         """
         ...
 
@@ -453,7 +453,7 @@ class RecordGraph:
     def __init__(self, model: SystemModel, catalog: AssertionCatalog | None) -> None:
         self._extracted = model
         self._catalog = AssertionCatalog() if catalog is None else catalog
-        self._model, self._applied, _ = prepared_view(model, self._catalog)
+        self._model = prepared_view(model, self._catalog)[0]
 
     @cached_property
     def _elements(self) -> dict[str, Element]:
@@ -476,45 +476,28 @@ class RecordGraph:
         return answers_of(self._catalog)
 
     @cached_property
-    def _projections(self) -> tuple[ProjectionRecord, ...]:
-        found = project(self._catalog)
-        applied = set(self._applied)
-        rejected = not applied and any(
-            PROJECTION_EFFECT[projection.reason] != "leave" for projection in found
-        )
-        codes = (
-            tuple(
-                sorted(
-                    {
-                        issue.code
-                        for issue in projection_issues(self._extracted, self._catalog)
-                    }
-                )
-            )
-            if rejected
-            else ()
-        )
-        records = []
-        for projection in found:
+    def _projections(self) -> dict[tuple[str, str], ProjectionRecord]:
+        issues = projection_issues(self._extracted, self._catalog)
+        codes = tuple(sorted({issue.code for issue in issues}))
+        records: dict[tuple[str, str], ProjectionRecord] = {}
+        for projection in project(self._catalog):
             status: ProjectionStatus = (
                 "held-back"
                 if PROJECTION_EFFECT[projection.reason] == "leave"
-                else "applied"
-                if projection in applied
                 else "rejected"
+                if codes
+                else "applied"
             )
-            records.append(
-                ProjectionRecord(
-                    element_id=projection.element_id,
-                    attribute=projection.attribute,
-                    value=projection.value,
-                    reason=projection.reason,
-                    status=status,
-                    observations=projection.rows,
-                    gate_codes=codes if status == "rejected" else (),
-                )
+            records[projection.element_id, projection.attribute] = ProjectionRecord(
+                element_id=projection.element_id,
+                attribute=projection.attribute,
+                value=projection.value,
+                reason=projection.reason,
+                status=status,
+                observations=projection.rows,
+                gate_codes=codes if status == "rejected" else (),
             )
-        return tuple(records)
+        return records
 
     def _observation(self, entry: Assertion) -> Observation:
         return Observation(
@@ -585,11 +568,16 @@ class RecordGraph:
         return flows + rows_of
 
     def facts(self, subject: str, predicate: str) -> FactGroup:
-        rows = self._answers(subject, predicate).rows
-        return FactGroup(subject, predicate, tuple(map(self._observation, rows)))
+        found = self._answers(subject, predicate)
+        return FactGroup(
+            subject, predicate, tuple(map(self._observation, found.rows)), found.status
+        )
 
     def attribute(self, element_id: str, attribute: str) -> AttributeValue:
-        held = getattr(self._elements[element_id], attribute)
+        element = self._elements[element_id]
+        if attribute not in type(element).model_fields:
+            raise TypeError(f"{element_id} has no attribute {attribute!r}")
+        held = getattr(element, attribute)
         return AttributeValue(
             element_id=element_id,
             attribute=attribute,
@@ -598,15 +586,8 @@ class RecordGraph:
             extracted=held_text(
                 getattr(self._extracted_elements[element_id], attribute)
             ),
-            projection=next(
-                (
-                    record
-                    for record in self._projections
-                    if (record.element_id, record.attribute) == (element_id, attribute)
-                ),
-                None,
-            ),
+            projection=self._projections.get((element_id, attribute)),
         )
 
     def projections(self) -> tuple[ProjectionRecord, ...]:
-        return self._projections
+        return tuple(self._projections.values())

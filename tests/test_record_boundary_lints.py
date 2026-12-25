@@ -3,9 +3,8 @@
 A consumer reads the System Model and the assertion catalog through
 :mod:`katra.graph_api`. Only a module of :data:`BOUNDARY` reads the two
 records directly. Each other module of ``src/katra`` that reads them is in
-:data:`MIGRATING`, and an entry that no longer reads them fails, so the list
-can only become shorter. The boundary changes only by an ADR that amends
-ADR 0179.
+:data:`MIGRATING`, and an entry that no longer reads them fails. The boundary
+changes only by an ADR that amends ADR 0179.
 
 A module **reads the records** where it imports a name from a record module
 that is not vocabulary, or where it reads an attribute of
@@ -180,7 +179,13 @@ def record_reads() -> dict[str, Counter[str]]:
     for path in _service_files():
         reads: Counter[str] = Counter()
         for node in ast.walk(parse(path)):
-            if isinstance(node, ast.ImportFrom) and node.module in RECORD_MODULES:
+            if isinstance(node, ast.ImportFrom) and node.module == "katra":
+                reads.update(
+                    f"import {alias.name}"
+                    for alias in node.names
+                    if f"katra.{alias.name}" in RECORD_MODULES
+                )
+            elif isinstance(node, ast.ImportFrom) and node.module in RECORD_MODULES:
                 reads.update(
                     f"import {alias.name}"
                     for alias in node.names
