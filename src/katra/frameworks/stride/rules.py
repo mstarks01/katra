@@ -53,18 +53,13 @@ from itertools import islice
 from types import MappingProxyType
 from typing import NamedTuple, get_args
 
+from katra import graph_api
 from katra.analysis import sensitive_assets, zone_facts
 from katra.assertions import ABSENT, PredicateName
 from katra.candidates import Fact, Match, Rule, clip_fact, with_rule_tables
 from katra.frameworks import NoRule, PredicateReader
 from katra.frameworks.stride.record import StrideCategory
-from katra.graph_api import (
-    AttributeValue,
-    Crossing,
-    Observation,
-    Relationship,
-    SystemGraph,
-)
+from katra.graph_api import AttributeValue, Crossing, Relationship, SystemGraph
 from katra.model_size import MAX_ELEMENTS
 from katra.system_model import BoundaryKind, ElementPrefix
 
@@ -108,7 +103,7 @@ MAX_PATH_LEADS = MAX_ELEMENTS
 _clip = clip_fact
 
 #: The node type of each of the five element types.
-_ELEMENT_TYPES: frozenset[ElementPrefix] = frozenset(get_args(ElementPrefix))
+_ELEMENT_TYPES: tuple[ElementPrefix, ...] = get_args(ElementPrefix)
 
 
 class _Flow(NamedTuple):
@@ -289,7 +284,9 @@ def _principals_of(graph: SystemGraph, element_id: str) -> tuple[str, ...]:
     )
 
 
-def _principal_absence(graph: SystemGraph, element_id: str) -> tuple[Observation, ...]:
+def _principal_absence(
+    graph: SystemGraph, element_id: str
+) -> tuple[graph_api.Observation, ...]:
     """Rows saying a principal this element stands for needs no second factor."""
     return tuple(
         row
@@ -317,7 +314,7 @@ def _presented_on(graph: SystemGraph, flow: _Flow) -> frozenset[str]:
 
 def _credential_rows(
     graph: SystemGraph, weak: tuple[tuple[str, str], ...]
-) -> Iterator[tuple[_Flow, tuple[Observation, ...]]]:
+) -> Iterator[tuple[_Flow, tuple[graph_api.Observation, ...]]]:
     """Each flow that presents a credential, with the rows that hold ``weak``.
 
     ``weak`` pairs a credential predicate with the value that makes it a lead.
@@ -334,7 +331,7 @@ def _credential_rows(
             yield flow, rows
 
 
-def _stated(rows: tuple[Observation, ...]) -> dict[str, Fact]:
+def _stated(rows: tuple[graph_api.Observation, ...]) -> dict[str, Fact]:
     """What a lead from catalog rows tells the agent: each fact and its basis."""
     return {
         "stated": _clip(

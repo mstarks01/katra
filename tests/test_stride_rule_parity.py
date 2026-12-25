@@ -47,7 +47,7 @@ from katra.graph_api import RecordGraph, SystemGraph
 from katra.parsing import table_entry
 from katra.system_model import SystemModel
 from tests.graph_memory import MemoryGraph, memory_record
-from tests.test_graph_api import FIXTURES, fixture
+from tests.test_graph_api import FIXTURES, fixture, record_graph
 
 STRIDE = PACKAGES["stride"]
 
@@ -226,7 +226,7 @@ def test_each_stride_rule_reads_the_typed_graph():
 def test_the_rules_find_the_same_on_the_second_implementation(name):
     model, catalog = fixture(name)
 
-    assert _fired(RecordGraph(model, catalog)) == _fired(
+    assert _fired(record_graph(model, catalog)) == _fired(
         MemoryGraph(memory_record(model, catalog))
     )
 
@@ -235,7 +235,7 @@ def test_the_rules_find_the_same_on_the_second_implementation(name):
 def test_the_rules_find_the_same_on_the_second_implementation_of_each_case(name):
     model, catalog = corpus_records()[name]
 
-    assert _fired(RecordGraph(model, catalog)) == _fired(
+    assert _fired(record_graph(model, catalog)) == _fired(
         MemoryGraph(memory_record(model, catalog))
     )
 

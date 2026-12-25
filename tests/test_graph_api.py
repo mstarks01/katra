@@ -57,6 +57,12 @@ def corpus_inputs() -> dict[str, tuple[SystemModel, AssertionCatalog | None]]:
     return found
 
 
+def record_graph(model: SystemModel, catalog: AssertionCatalog | None) -> RecordGraph:
+    """The adapter over a record, with the prepared model of ``prepared_view``."""
+    held = AssertionCatalog() if catalog is None else catalog
+    return RecordGraph(model, catalog, prepared=prepared_view(model, held)[0])
+
+
 def _subjects(*extra: Subject) -> list[Subject]:
     """A subject for each element of the shared valid model, then ``extra``."""
     held = []
@@ -234,7 +240,7 @@ def answers(graph: SystemGraph, model: SystemModel, catalog: AssertionCatalog | 
 
 def graphs(name: str) -> tuple[RecordGraph, MemoryGraph]:
     model, catalog = fixture(name)
-    return RecordGraph(model, catalog), MemoryGraph(memory_record(model, catalog))
+    return record_graph(model, catalog), MemoryGraph(memory_record(model, catalog))
 
 
 @pytest.mark.parametrize("name", sorted(set(FIXTURES) - {INVALID_MODEL}))
@@ -252,7 +258,7 @@ class TestTheTwoImplementationsAgree:
     def test_on_each_corpus_case(self, name):
         model, catalog = corpus_inputs()[name]
 
-        assert answers(RecordGraph(model, catalog), model, catalog) == answers(
+        assert answers(record_graph(model, catalog), model, catalog) == answers(
             MemoryGraph(memory_record(model, catalog)), model, catalog
         )
 
@@ -260,7 +266,7 @@ class TestTheTwoImplementationsAgree:
     def test_on_each_fixture(self, name):
         model, catalog = fixture(name)
 
-        assert answers(RecordGraph(model, catalog), model, catalog) == answers(
+        assert answers(record_graph(model, catalog), model, catalog) == answers(
             MemoryGraph(memory_record(model, catalog)), model, catalog
         )
 
@@ -269,7 +275,7 @@ class TestTheTwoImplementationsAgree:
 def test_the_effective_value_of_each_attribute_is_what_prepared_view_gives(name):
     model, catalog = corpus_inputs()[name]
     projected = model if catalog is None else prepared_view(model, catalog)[0]
-    graph = RecordGraph(model, catalog)
+    graph = record_graph(model, catalog)
 
     for element in projected.elements():
         for attribute in type(element).model_fields:
@@ -401,7 +407,7 @@ def test_an_unchecked_row_does_not_close_a_lead(graph):
 
 
 def test_a_data_flow_is_a_relationship_and_the_subject_of_a_fact():
-    graph = RecordGraph(*fixture("conflicting Sources on a Data Flow"))
+    graph = record_graph(*fixture("conflicting Sources on a Data Flow"))
     flow = graph.relationships()[0]
 
     assert (flow.id, flow.type, [end.role for end in flow.ends]) == (
@@ -413,7 +419,7 @@ def test_a_data_flow_is_a_relationship_and_the_subject_of_a_fact():
 
 
 def _both(model: SystemModel, catalog: AssertionCatalog) -> list[SystemGraph]:
-    return [RecordGraph(model, catalog), MemoryGraph(memory_record(model, catalog))]
+    return [record_graph(model, catalog), MemoryGraph(memory_record(model, catalog))]
 
 
 def _corrected() -> tuple[SystemModel, AssertionCatalog]:

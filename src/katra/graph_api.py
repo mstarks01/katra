@@ -336,7 +336,11 @@ class FactGroup:
 
     def holding(self, value: str) -> tuple[Observation, ...]:
         """Each settled observation whose value is ``value``, at any scope."""
-        return tuple(entry for entry in self.settled if entry.value == value)
+        return tuple(
+            entry
+            for entry in self.observations
+            if entry.settled and entry.value == value
+        )
 
 
 @dataclass(frozen=True)
@@ -584,8 +588,7 @@ class RecordGraph:
     ``model`` is the model that passed the validity gate, and ``catalog`` is
     its catalog, or ``None`` where the job ran no assertion pass. ``prepared``
     is the model that :func:`~katra.evidence.prepared_view` gives for the two.
-    A caller that holds it already gives it, so the projection runs once for
-    the job.
+    The caller gives it, so the projection runs once for the job.
     """
 
     def __init__(
@@ -593,16 +596,10 @@ class RecordGraph:
         model: SystemModel,
         catalog: AssertionCatalog | None,
         *,
-        prepared: SystemModel | None = None,
+        prepared: SystemModel,
     ) -> None:
         self._extracted = model
         self._catalog = AssertionCatalog() if catalog is None else catalog
-        if prepared is None:
-            # Imported here: katra.evidence imports the Framework Packages,
-            # and their Candidate rules import this module.
-            from katra.evidence import prepared_view
-
-            prepared = prepared_view(model, self._catalog)[0]
         self._model = prepared
 
     @cached_property
