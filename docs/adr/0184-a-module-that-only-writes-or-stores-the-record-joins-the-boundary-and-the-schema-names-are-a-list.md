@@ -238,9 +238,9 @@ that only hands the record to them cannot move behind the API.
   `ELEMENT_CLASS_NAMES` of `katra.system_model`.
 - **`katra.answer_state` stays on the list of modules that migrate**, by the
   maintainer's ruling of 2026-12-26. It hands
-  the model or the catalog to `katra.links`, `katra.carried_renames` and
-  `katra.answer_effects`, which are on that list. The lint states this reason
-  in `HELD_ON_MIGRATING`.
+  the model or the catalog to `katra.links` and `katra.answer_effects`, which
+  are on that list. It hands `katra.carried_renames` the typed graph and no
+  record. The lint states this reason in `HELD_ON_MIGRATING`.
 - **`katra.answer_effects` stays on the list of modules that migrate**, by
   the maintainer's ruling of 2026-12-26. `capability_effects` writes one
   statement onto a copy of the model and reads the copy. The typed graph API

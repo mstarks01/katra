@@ -502,7 +502,9 @@ class TestEvidenceCatalog:
 
         assert assertion_id(row()) in catalog
         assert assertion_id(admins) in catalog
-        rendered = render_catalog(catalog, assertions(row(), admins), valid_model())
+        rendered = render_catalog(
+            catalog, RecordGraph.of_projected(valid_model(), assertions(row(), admins))
+        )
         assert "where principal is administrators" in rendered
 
     def test_an_assertion_row_leaves_the_models_own_rows_untouched(self):
@@ -543,14 +545,18 @@ class TestRenderCatalog:
 
     def test_every_entry_appears_as_its_own_row(self):
         catalog = evidence_catalog(valid_model())
-        rendered = render_catalog(catalog, assertions=None, model=valid_model())
+        rendered = render_catalog(
+            catalog, RecordGraph.of_projected(valid_model(), None)
+        )
 
         for ref in catalog:
             assert f"| `{ref}` |" in rendered
 
     def test_the_refs_read_back_are_the_catalog_keys(self):
         catalog = evidence_catalog(valid_model(), assertions(row()))
-        rendered = render_catalog(catalog, assertions(row()), valid_model())
+        rendered = render_catalog(
+            catalog, RecordGraph.of_projected(valid_model(), assertions(row()))
+        )
 
         assert catalog_refs(rendered) == set(catalog)
         assert assertion_id(row()) in catalog_refs(rendered)
@@ -564,11 +570,14 @@ class TestRenderCatalog:
             attribute="encryption_at_rest",
         )
 
-        assert catalog_refs(render_catalog({ref: ground}, None, valid_model())) == {ref}
+        assert catalog_refs(
+            render_catalog({ref: ground}, RecordGraph.of_projected(valid_model(), None))
+        ) == {ref}
 
     def test_it_is_not_a_list_an_agent_could_pattern_complete(self):
         rendered = render_catalog(
-            evidence_catalog(valid_model()), assertions=None, model=valid_model()
+            evidence_catalog(valid_model()),
+            RecordGraph.of_projected(valid_model(), None),
         )
 
         assert not rendered.lstrip().startswith("[")
@@ -580,7 +589,7 @@ class TestRenderCatalog:
         catalog = evidence_catalog(valid_model())
 
         assert f"{len(catalog)} facts" in render_catalog(
-            catalog, assertions=None, model=valid_model()
+            catalog, RecordGraph.of_projected(valid_model(), None)
         )
 
     def test_the_kinds_of_fact_read_differently(self):
@@ -608,8 +617,7 @@ class TestRenderCatalog:
                     kind="derived-fact", flow_id="flow:process:a>process:b>call"
                 ),
             },
-            assertions=None,
-            model=valid_model(),
+            RecordGraph.of_projected(valid_model(), None),
         )
 
         assert "`encryption_at_rest` never stated" in rendered
@@ -639,7 +647,8 @@ class TestRenderCatalog:
         )
         held = assertions(inferred, owned, kept)
         rendered = render_catalog(
-            evidence_catalog(valid_model(), held), held, valid_model()
+            evidence_catalog(valid_model(), held),
+            RecordGraph.of_projected(valid_model(), held),
         )
 
         assert (
@@ -661,11 +670,11 @@ class TestRenderCatalog:
         catalog = evidence_catalog(valid_model(), assertions(row()))
 
         with pytest.raises(KeyError):
-            render_catalog(catalog, assertions=None, model=valid_model())
+            render_catalog(catalog, RecordGraph.of_projected(valid_model(), None))
 
     def test_an_empty_catalog_renders_no_rows(self):
         """A model with every control stated and no crossing is legal, if rare."""
-        rendered = render_catalog({}, assertions=None, model=valid_model())
+        rendered = render_catalog({}, RecordGraph.of_projected(valid_model(), None))
 
         assert "0 facts" in rendered
         assert "| `" not in rendered
@@ -675,17 +684,15 @@ class TestRenderCatalog:
         catalog = evidence_catalog(valid_model())
 
         assert render_catalog(
-            catalog, assertions=None, model=valid_model()
-        ) == render_catalog(
-            catalog,
-            assertions=None,
-            model=valid_model(),
-        )
+            catalog, RecordGraph.of_projected(valid_model(), None)
+        ) == render_catalog(catalog, RecordGraph.of_projected(valid_model(), None))
 
     def test_row_order_is_the_catalogs_own(self):
         """Which is the model's, so a diff between runs means the model moved."""
         catalog = evidence_catalog(valid_model())
-        rendered = render_catalog(catalog, assertions=None, model=valid_model())
+        rendered = render_catalog(
+            catalog, RecordGraph.of_projected(valid_model(), None)
+        )
         positions = [rendered.index(f"| `{ref}` |") for ref in catalog]
 
         assert positions == sorted(positions)
@@ -742,8 +749,7 @@ class TestTheCriticReadsTheRowItIsAskedToRuleOn:
 
         assert view["assertion_facts"][0]["says"] in render_catalog(
             evidence_catalog(valid_model(), held),
-            held,
-            valid_model(),
+            RecordGraph.of_projected(valid_model(), held),
         )
         assert view["assertion_facts"][0]["says"] == ground_gloss(
             ground, RecordGraph.of_projected(valid_model(), held)
@@ -767,7 +773,9 @@ class TestTheCriticReadsTheRowItIsAskedToRuleOn:
 
         (fact,) = view["assertion_facts"]
         assert fact["says"].endswith(" — checked by alice")
-        assert fact["says"] in render_catalog(catalog, held, valid_model())
+        assert fact["says"] in render_catalog(
+            catalog, RecordGraph.of_projected(valid_model(), held)
+        )
 
     def test_a_job_that_ran_no_catalog_carries_no_key(self):
         (view,) = critic_view(
@@ -1161,7 +1169,7 @@ class TestTheElementRoster:
 
     def test_every_element_appears_exactly_once(self):
         model = valid_model()
-        roster = render_element_roster(model)
+        roster = render_element_roster(RecordGraph.of_projected(model, None))
 
         for element in model.elements():
             assert roster.count(f"| `{element.id}` |") == 1
@@ -1169,7 +1177,7 @@ class TestTheElementRoster:
     def test_it_says_the_set_is_closed(self):
         """The sentence that makes it a roster rather than an excerpt."""
         model = valid_model()
-        roster = render_element_roster(model)
+        roster = render_element_roster(RecordGraph.of_projected(model, None))
 
         assert f"{len(list(model.elements()))} elements" in roster
         assert "this table is all of them" in roster
@@ -1177,7 +1185,7 @@ class TestTheElementRoster:
     def test_a_flow_reads_as_its_endpoints_not_a_zone(self):
         """A flow has no `trust_zone`, and endpoints are what distinguishes two."""
         model = valid_model()
-        roster = render_element_roster(model)
+        roster = render_element_roster(RecordGraph.of_projected(model, None))
         flow = model.data_flows[0]
 
         row = next(
@@ -1192,7 +1200,7 @@ class TestTheElementRoster:
         in the job-varying half.
         """
         model = valid_model()
-        roster = render_element_roster(model)
+        roster = render_element_roster(RecordGraph.of_projected(model, None))
 
         for store in model.data_stores:
             assert store.data_classification not in roster
@@ -1201,7 +1209,9 @@ class TestTheElementRoster:
         """One System Model renders one table, so a rerun is byte-identical."""
         model = valid_model()
 
-        assert render_element_roster(model) == render_element_roster(model)
+        assert render_element_roster(
+            RecordGraph.of_projected(model, None)
+        ) == render_element_roster(RecordGraph.of_projected(model, None))
 
 
 class TestAnAbsenceIsAGround:
@@ -1486,7 +1496,8 @@ def test_a_written_value_stays_inside_its_cell():
     hostile = row(value="required", scope=[Qualifier(kind="principal", value=HOSTILE)])
     held = assertions(hostile)
     rendered = render_catalog(
-        evidence_catalog(valid_model(), held), held, valid_model()
+        evidence_catalog(valid_model(), held),
+        RecordGraph.of_projected(valid_model(), held),
     )
     table = rendered.split("\n\n", 1)[1].splitlines()
     assert all(line.startswith("| ") and line.endswith(" |") for line in table)

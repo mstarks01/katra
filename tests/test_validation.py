@@ -7,6 +7,7 @@ import pytest
 from katra.diagrams import Arrow
 from katra.early_questions import element_type
 from katra.evidence import _element_gloss
+from katra.graph_api import RecordGraph, graph_element_nodes
 from katra.links import components
 from katra.model_size import MAX_ELEMENTS
 from katra.preparation import render_model
@@ -748,9 +749,11 @@ class TestTheElementTypeHasOneRule:
         zoned = [element.id for element in model.zoned_elements()]
 
         assert list(components(model)) == zoned
-        for element in model.elements():
+        graph = RecordGraph.of_projected(model, None)
+        nodes = graph_element_nodes(graph)
+        for element, node in zip(model.elements(), nodes, strict=True):
             assert element_type(element.id_prefix) == type(element).__name__
-            assert _element_gloss(element).startswith(
+            assert _element_gloss(node, graph).startswith(
                 ("flow,", "trust boundary", f"{element.id_prefix} in ")
             )
         prefix_disagrees = {

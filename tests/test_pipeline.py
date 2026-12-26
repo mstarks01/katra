@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from collections import Counter
 from collections.abc import AsyncGenerator, Sequence
 from itertools import permutations
 
@@ -19,7 +20,7 @@ from fastapi.testclient import TestClient
 from google.adk.models import LlmResponse
 
 from evals.harness.paths import REPO_ROOT
-from katra import graph, graph_state
+from katra import assertions, evidence, graph, graph_api, graph_state
 from katra.api import create_app
 from katra.assertions import (
     ABSENT,
@@ -231,6 +232,51 @@ def test_a_stated_absence_reaches_the_report_as_a_fact_a_claim_rests_on():
     assert [dropped.claim_id for dropped in block(outcome.report).dropped_claims] == [
         "S-01"
     ]
+
+
+def test_one_job_projects_its_catalog_once(monkeypatch):
+    """The projection of the catalog runs once for one job of the Graph Run.
+
+    ``prepare`` projects the catalog and writes the projected model to the
+    session. Each later node builds its typed graph over that model, and the
+    graph runs the gate of the projection only for a reader that asks for a
+    projection.
+    """
+    calls: Counter[str] = Counter()
+
+    def counted(module, name: str) -> None:
+        real = getattr(module, name)
+
+        def call(*args, **kwargs):
+            calls[name] += 1
+            return real(*args, **kwargs)
+
+        monkeypatch.setattr(module, name, call)
+
+    counted(evidence, "apply_projection")
+    counted(assertions, "projection_rejections")
+    counted(graph_api, "projection_rejections")
+    replies = happy_replies() | {
+        graph.ASSERT_NODE: CatalogProposal(
+            assertions=[
+                AssertionProposal(
+                    subject_type="component",
+                    subject="store:orders-db",
+                    predicate="storage-encryption",
+                    value="aes-256",
+                    basis="inferred",
+                    explanation="the description names the cipher",
+                )
+            ]
+        ).model_dump_json(),
+    }
+    pipeline, _ = build(replies, assertions=True)
+    outcome, _ = run(pipeline, job())
+
+    assert isinstance(outcome, PipelineCompleted)
+    assert outcome.report.assertions is not None
+    assert len(outcome.report.assertions.catalog.entries) == 1
+    assert calls == {"apply_projection": 1, "projection_rejections": 1}
 
 
 def test_a_draft_resting_on_an_unknown_still_reaches_the_critic():

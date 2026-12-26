@@ -802,7 +802,9 @@ class TestAnAbsenceUnderAHiddenQualification:
         catalog = assertions(rejected, subjects=(self.STORE,))
         model = _with_encryption("none")
 
-        rendered = render_catalog(evidence_catalog(model, catalog), catalog, model)
+        rendered = render_catalog(
+            evidence_catalog(model, catalog), RecordGraph.of_projected(model, catalog)
+        )
         graph = RecordGraph.of_projected(model, catalog)
         label = reference_labels(graph)[self.UNKNOWN_REF]
 
@@ -826,7 +828,9 @@ class TestAnAbsenceUnderAHiddenQualification:
             unverified=(),
             graph=RecordGraph.of_projected(model, catalog),
         )
-        rendered = render_catalog(evidence_catalog(model, catalog), catalog, model)
+        rendered = render_catalog(
+            evidence_catalog(model, catalog), RecordGraph.of_projected(model, catalog)
+        )
 
         (fact,) = view["held_open_facts"]
         assert fact["says"] == ground_gloss(

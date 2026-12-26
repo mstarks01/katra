@@ -142,17 +142,15 @@ from katra.frameworks import FrameworkPackage, agent_writes_key, schemas_for
 from katra.graph_api import (
     AttributeValue,
     Node,
-    RecordGraph,
     SystemGraph,
+    graph_element_nodes,
     graph_elements,
     graph_text,
 )
 from katra.system_model import (
     UNKNOWN,
-    DataFlow,
     Element,
     SystemModel,
-    TrustBoundary,
     attribute_names,
 )
 
@@ -732,11 +730,7 @@ def _cell(value: str) -> str:
     return " ".join(value.splitlines()).replace("|", "\\|")
 
 
-def render_catalog(
-    catalog: Mapping[str, Ground],
-    assertions: AssertionCatalog | None,
-    model: SystemModel,
-) -> str:
+def render_catalog(catalog: Mapping[str, Ground], graph: SystemGraph) -> str:
     """The catalog as a table an agent selects from rather than a list it reads.
 
     **Shape is the point, and it is a fix rather than a decoration.** Rendered
@@ -756,19 +750,15 @@ def render_catalog(
     Order is the catalog's own, which is the model's, so the same System Model
     renders the same table on every run.
 
-    ``assertions`` is the catalog the assertion rows came out of, read for
-    their gloss: an identity names a subject, a predicate and a digest, and
-    the agent needs the words. Required whenever the catalog holds one, and
-    a row with no catalog behind it fails here rather than rendering a bare
-    identity nobody could select on. An assertion with several rows shows
-    each row with its origin (:func:`ground_gloss`).
-
-    ``model`` is the model the catalog came from, read for the value a field
-    the rows hold open still states (:func:`held_value`). The typed graph of
-    the model and the catalog gives each row and each subject, as it gives
-    them to :func:`ground_gloss`.
+    ``graph`` is the typed graph of the model and the assertion catalog that
+    the entries came from. It gives each row and each subject of an entry, as
+    it gives them to :func:`ground_gloss`: an identity names a subject, a
+    predicate and a digest, and the agent needs the words. A row that the
+    graph does not hold fails here, and the table does not show a bare
+    identity that no agent can select. An assertion with several rows shows each row
+    with its origin. The graph also gives the value that a field the rows hold
+    open still states (:func:`held_value`).
     """
-    graph = RecordGraph.of_projected(model, assertions)
     subjects = _subjects(graph)
     rows = "\n".join(
         f"| `{_cell(ref)}` |"
@@ -857,7 +847,7 @@ def _held_open_value(found: AttributeValue) -> str | None:
     return None if found.reading == "unverified" else found.value
 
 
-def render_element_roster(model: SystemModel) -> str:
+def render_element_roster(graph: SystemGraph) -> str:
     """Every element ID a claim may name, as a table to select from.
 
     **Rendered as a table, for the reason :func:`render_catalog` gives:**
@@ -877,9 +867,9 @@ def render_element_roster(model: SystemModel) -> str:
 
     Order is the model's own, so one System Model renders one table every run.
     """
-    elements = list(model.elements())
+    elements = graph_element_nodes(graph)
     rows = "\n".join(
-        f"| `{_cell(element.id)}` | {_cell(_element_gloss(element))} |"
+        f"| `{_cell(element.id)}` | {_cell(_element_gloss(element, graph))} |"
         for element in elements
     )
     return (
@@ -890,18 +880,20 @@ def render_element_roster(model: SystemModel) -> str:
     )
 
 
-def _element_gloss(element: Element) -> str:
+def _element_gloss(element: Node, graph: SystemGraph) -> str:
     """One element's type and where it sits, in the fewest words that identify it.
 
     A flow reads as its endpoints rather than its zone: a flow has no
     ``trust_zone`` of its own, and its endpoints are the thing an agent is
     choosing between when two flows share a source.
     """
-    if isinstance(element, DataFlow):
-        return f"flow, `{element.source}` to `{element.destination}`"
-    if isinstance(element, TrustBoundary):
+    if (ends := graph.flow_ends(element.id)) is not None:
+        source, destination = ends
+        return f"flow, `{source}` to `{destination}`"
+    if element.type == "boundary":
         return "trust boundary"
-    return f"{element.id_prefix} in `{element.trust_zone}`"
+    zone = graph.attribute(element.id, "trust_zone").value
+    return f"{element.type} in `{zone}`"
 
 
 def _gloss(

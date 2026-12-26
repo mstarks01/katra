@@ -69,6 +69,7 @@ from katra.frameworks.stride.record import (
     LANES_OF_VERB,
     STRIDE_CATEGORIES,
 )
+from katra.graph_api import RecordGraph
 from katra.grounding import verify_quote
 from katra.markdown_loader import MarkdownLoader, split_sections
 from katra.prompts import (
@@ -652,7 +653,9 @@ def test_the_exemplar_catalog_is_rendered_the_way_a_real_one_is(name):
             element, attribute = ref.split(":", 1)[1].rsplit(":", 1)
             entries[ref] = Ground(kind=kind, element_id=element, attribute=attribute)
     assert (
-        render_catalog(entries, assertions=None, model=fixture_model(name)).strip()
+        render_catalog(
+            entries, RecordGraph.of_projected(fixture_model(name), None)
+        ).strip()
         in system
     )
 

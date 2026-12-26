@@ -13,6 +13,8 @@ from evals.harness.paths import REPO_ROOT
 from katra.assertions import AssertionProposal, AssertionRecord, CatalogProposal
 from katra.claims import FrameworkName
 from katra.frameworks.stride.record import STRIDE_CATEGORIES
+from katra.graph import preparation_inputs
+from katra.graph_api import RecordGraph
 from katra.graph_state import (
     STATE_BOUNDARY_CROSSINGS,
     STATE_DOMAIN_SKILLS,
@@ -21,8 +23,9 @@ from katra.graph_state import (
     Lane,
 )
 from katra.markdown_loader import MarkdownLoader
-from katra.preparation import Preparation, derive_preparation
-from katra.system_model import UNKNOWN, SystemModel, control_from_text
+from katra.preparation import Preparation, derive_preparation, render_crossings
+from katra.sources import render_fenced
+from katra.system_model import UNKNOWN, Assumption, SystemModel, control_from_text
 from tests.factories import DEFAULT_FRAMEWORKS, repo_package_loaders, valid_model
 
 BOTH: tuple[FrameworkName, ...] = ("asvs", "stride")
@@ -49,9 +52,9 @@ def derive(
     options: Mapping[str, Any] | None = None,
 ) -> Preparation:
     """The preparation of ``model`` with no assertion pass."""
+    inputs, _ = preparation_inputs(model.model_dump(mode="json"), None)
     return derive_preparation(
-        model.model_dump(mode="json"),
-        None,
+        inputs,
         options or {},
         frameworks,
         MarkdownLoader(REPO_ROOT / "domains"),
@@ -91,15 +94,17 @@ def test_the_derivation_leaves_its_input_unchanged(projected: bool):
     given = (model.model_dump(mode="json"), record, copy.deepcopy(ASVS_OPTIONS))
     before = copy.deepcopy(given)
 
-    prepared = derive_preparation(
-        *given,
+    inputs, projected_model = preparation_inputs(given[0], given[1])
+    derive_preparation(
+        inputs,
+        given[2],
         BOTH,
         MarkdownLoader(REPO_ROOT / "domains"),
         repo_package_loaders(BOTH),
     )
 
     assert given == before
-    assert (prepared.projected_model is not None) is projected
+    assert (projected_model is not None) is projected
 
 
 def test_prepare_derives_crossings_rather_than_trusting_them():
@@ -118,6 +123,42 @@ def test_prepare_derives_crossings_rather_than_trusting_them():
         in prepared.rendered[STATE_BOUNDARY_CROSSINGS]
     )
     assert "process:web-app" in prepared.rendered[STATE_SYSTEM_MODEL]
+
+
+@pytest.mark.parametrize(
+    ("assumed", "placed"),
+    [
+        ((), True),
+        (("entity:customer",), True),
+        (("process:web-app",), True),
+        (("entity:customer", "process:web-app"), True),
+        (("process:web-app",), False),
+    ],
+)
+def test_each_crossing_reads_as_the_json_form_of_a_boundary_crossing(
+    assumed: tuple[str, ...], placed: bool
+):
+    """The crossing block of the typed graph is the JSON form of each
+    Boundary Crossing of the model: its zones, ``decided`` and each end whose
+    zone an Assumption names."""
+    model = valid_model()
+    model.assumptions += [
+        Assumption(
+            assumption="the zone is inferred",
+            element_id=element_id,
+            attribute="trust_zone",
+            basis="the sources name no zone",
+        )
+        for element_id in assumed
+    ]
+    if not placed:
+        model.data_stores[0].trust_zone = UNKNOWN
+    crossings = model.boundary_crossings()
+    assert any(crossing.assumed_endpoints for crossing in crossings) == bool(assumed)
+
+    assert render_crossings(RecordGraph.of_projected(model, None)) == render_fenced(
+        [crossing.model_dump(mode="json") for crossing in crossings]
+    )
 
 
 def test_prepare_marks_an_undecidable_crossing_in_the_block_the_agents_read():
