@@ -49,7 +49,7 @@ from typing import TYPE_CHECKING, Any
 from evals.harness.content import prose as prose_digest
 from evals.harness.fingerprint import identifier_of, key_claim, lane_field
 from evals.harness.identity import CaseFlows
-from evals.harness.ledger import STYLE_REASONS, Ledger
+from evals.harness.ledger import STYLE_REASONS, Ledger, occurrence
 from evals.harness.rates import ratio, rounded_figure, shown_figure
 from evals.harness.reference import GoldenCase
 from katra.claim_identity import mechanism_of, report_rows
@@ -115,29 +115,38 @@ def measure_case(
     :func:`~evals.harness.fingerprint.lane_field` names which — because the
     lane is half of the key and a package with no entry there would key every
     finding of one place alike.
+
+    The claims of the block are one assessment of
+    :meth:`~evals.harness.ledger.Ledger.verdicts_for`.
     """
     lane_of = lane_field(framework)
-    live = votes.current()
+    held = list(claims)
+    keyed = [
+        occurrence(
+            str(position),
+            *key_claim(
+                framework,
+                case_id,
+                getattr(claim, lane_of),
+                tuple(claim.affected_element_ids),
+                flows,
+                verb=claim.verb,
+                identifier=identifier_of(framework, claim.id),
+                mechanism=mechanism_of(claim, flows, rows),
+            ),
+        )
+        for position, claim in enumerate(held)
+    ]
+    answers = votes.verdicts_for(keyed)
     produced = 0
     answered = 0
     objections = 0
     carried = 0
     reasons: Counter[str] = Counter()
 
-    for claim in claims:
+    for position, claim in enumerate(held):
         produced += 1
-        value, _ = key_claim(
-            framework,
-            case_id,
-            getattr(claim, lane_of),
-            tuple(claim.affected_element_ids),
-            flows,
-            verb=claim.verb,
-            identifier=identifier_of(framework, claim.id),
-        )
-        current = list(
-            votes.verdicts_for(value, mechanism_of(claim, flows, rows), live).values()
-        )
+        current = list(answers.get(str(position), {}).values())
         if not current:
             continue
         words = prose_digest(claim)

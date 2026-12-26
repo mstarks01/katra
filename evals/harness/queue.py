@@ -39,7 +39,6 @@ ranked by the reference pool would cause; see the note below the rows.
 from __future__ import annotations
 
 import argparse
-from collections import Counter
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -49,7 +48,7 @@ from evals.harness import content as digests
 from evals.harness import ledger
 from evals.harness.fingerprint import Components, key_claim
 from evals.harness.identity import NO_FLOWS, CaseFlows, channels
-from evals.harness.ledger import FindingIdentity, Ledger, github_login, identity_of
+from evals.harness.ledger import Ledger, finding_groups, github_login, occurrence
 from katra.claim_identity import (
     grounded_mechanism,
 )
@@ -247,9 +246,9 @@ def answered(
     *,
     voter: str,
     sitting: str,
-    contents: Mapping[FindingIdentity, str],
-) -> frozenset[FindingIdentity]:
-    """The items this queue skips, and the two answers that do not count.
+    items: Sequence[QueueItem],
+) -> frozenset[str]:
+    """The keys of the items this queue skips, and the two answers that do not count.
 
     ``needs-evidence`` is not an answer about the finding. The reviewer said
     they could not judge it from what they were shown, and the button says
@@ -262,11 +261,11 @@ def answered(
     what the reviewer was asking for.
 
     An answer on a **re-argued** claim does not count either, and that is
-    :func:`restated`. ``contents`` maps each item's :data:`FindingIdentity` to the
-    structural digest of what this queue would show for it, and a named
-    reviewer's own vote skips the item only when the two agree. Which vote
-    answers an item is :meth:`~evals.harness.ledger.Ledger.verdicts_for`'s
-    rule (ADR 0060).
+    :func:`restated`. A named reviewer's own vote skips an item only where the
+    structural digest of the vote agrees with the digest of the item. Which
+    vote answers an item is
+    :meth:`~evals.harness.ledger.Ledger.verdicts_for`'s rule, over ``items``
+    as one assessment (rule 9 of ADR 0183).
 
     Only ``voter``'s own votes count, so another reviewer's answer never takes
     an item out of this queue. A ``voter`` that
@@ -281,27 +280,22 @@ def answered(
     needs one reader.
     """
     github_login(voter)
-    live = ledger.current()
-    skipped = set()
-    for identity, content in contents.items():
-        vote = ledger.verdicts_for(*identity, live).get(voter)
-        if (
-            vote is not None
-            and (vote.verdict != "needs-evidence" or vote.sitting == sitting)
-            and vote.answers_for(content)
-        ):
-            skipped.add(identity)
-    return frozenset(skipped)
+    return frozenset(
+        item.key
+        for item, vote in _own_votes(ledger, voter, items)
+        if (vote.verdict != "needs-evidence" or vote.sitting == sitting)
+        and vote.answers_for(item.content)
+    )
 
 
 def restated(
     ledger: Ledger,
     *,
     voter: str,
-    contents: Mapping[FindingIdentity, str],
-) -> dict[FindingIdentity, str]:
-    """Each fingerprint this reviewer answered on a claim that has moved since,
-    with what they said.
+    items: Sequence[QueueItem],
+) -> dict[str, str]:
+    """The key of each item this reviewer answered on a claim that has moved
+    since, with what they said.
 
     What :func:`answered` no longer skips, said positively, so the queue can
     print the reason beside the item rather than calling a re-argued finding
@@ -312,11 +306,24 @@ def restated(
     :func:`answered` gives.
     """
     return {
-        identity: _said(vote)
-        for identity, content in contents.items()
-        if (vote := ledger.verdicts_for(*identity).get(voter)) is not None
-        and not vote.answers_for(content)
+        item.key: _said(vote)
+        for item, vote in _own_votes(ledger, voter, items)
+        if not vote.answers_for(item.content)
     }
+
+
+def _own_votes(
+    ledger: Ledger, voter: str, items: Sequence[QueueItem]
+) -> Iterator[tuple[QueueItem, ledger.Vote]]:
+    """Each item that a live vote of ``voter`` answers, with that vote."""
+    live = tuple(vote for vote in ledger.current() if vote.voter == voter)
+    answers = ledger.verdicts_for(
+        (occurrence(item.key, item.fingerprint, item.components) for item in items),
+        live,
+    )
+    for item in items:
+        if (vote := answers.get(item.key, {}).get(voter)) is not None:
+            yield item, vote
 
 
 def _said(vote: ledger.Vote) -> str:
@@ -339,51 +346,80 @@ def build_queue(
     ``sitting`` is this session's id, which decides how long a ``needs-evidence``
     answer holds -- see :func:`answered`.
 
-    Deduplicated by :data:`FindingIdentity`, keeping the first occurrence. Two runs
-    producing one finding is the normal case and is one question, not two;
-    two mechanisms under one fingerprint are two questions (ADR 0060).
-    :func:`_keyed` is where a finding gets its fingerprint, under its own
-    framework's rule.
+    One question per finding of :func:`~evals.harness.ledger.finding_groups`,
+    over ``findings`` as one side: two findings under one fingerprint whose
+    mechanisms are not distinct are one question, and two mechanisms under
+    one fingerprint are two questions (ADR 0060). The item shows the first
+    finding of its group in the order of ``findings``. That order chooses
+    only the words on the page, never a group. :func:`_keyed` is where a
+    finding gets its fingerprint, under its own framework's rule.
 
     Keyed first and filtered second, because "already answered" reads the
     claim this queue would show: :func:`answered` cannot decide a fingerprint
     until the structural digest beside it exists.
     """
-    groups: dict[str, list[tuple[str, ...]]] = {}
-    keyed = [
-        (identity_of(value, components.mechanism, groups), components, finding)
-        for value, components, finding in _keyed(findings, flows_by_case)
-    ]
-    # First occurrence wins here for the same reason it wins below: two runs
-    # producing one finding are one question, and the queue shows the first
-    # run's version of it.
-    contents: dict[FindingIdentity, str] = {}
-    for identity, _, finding in keyed:
-        contents.setdefault(identity, finding.content)
-    skip = answered(ledger, voter=voter, sitting=sitting, contents=contents)
-    reargued = restated(ledger, voter=voter, contents=contents)
-
-    items: dict[FindingIdentity, QueueItem] = {}
-    for identity, components, finding in keyed:
-        if identity in skip or identity in items:
-            continue
-        weight, why = priority_of(finding, restated=identity in reargued)
-        items[identity] = QueueItem(
-            fingerprint=identity[0],
+    shown = [
+        QueueItem(
+            fingerprint=value,
             components=components,
             finding=finding,
-            priority=weight,
-            why=why,
-            previously=reargued.get(identity, ""),
+            priority=0,
+            why="",
+        )
+        for (_, _, (value, components, finding)), *_ in _groups(
+            [list(_keyed(findings, flows_by_case))]
+        )
+    ]
+    skip = answered(ledger, voter=voter, sitting=sitting, items=shown)
+    reargued = restated(ledger, voter=voter, items=shown)
+
+    items = []
+    for item in shown:
+        if item.key in skip:
+            continue
+        weight, why = priority_of(item.finding, restated=item.key in reargued)
+        items.append(
+            replace(
+                item, priority=weight, why=why, previously=reargued.get(item.key, "")
+            )
         )
 
     # Sorted by weight, then by case and title, so a queue is stable across
     # rebuilds. A reviewer who steps away mid-sitting comes back to the same
     # order rather than to a reshuffled one.
     return sorted(
-        items.values(),
+        items,
         key=lambda item: (-item.priority, item.finding.case, item.finding.title),
     )
+
+
+#: One keyed finding: its fingerprint, its components and the finding.
+Keyed = tuple[str, Components, "Finding"]
+
+#: One member of a group: its run index, its position in the run and the
+#: keyed finding.
+Member = tuple[int, int, Keyed]
+
+
+def _groups(runs: Sequence[Sequence[Keyed]]) -> list[list[Member]]:
+    """The findings of :func:`~evals.harness.ledger.finding_groups`, one run a side.
+
+    The members of each group, and the groups by their first member, come in
+    the order of the runs and of each run. That order chooses which finding a
+    page shows, never a group.
+    """
+    sides = [
+        [
+            occurrence(str(position), value, components)
+            for position, (value, components, _) in enumerate(run)
+        ]
+        for run in runs
+    ]
+    groups = [
+        sorted((index, int(label), runs[index][int(label)]) for index, label in group)
+        for group in finding_groups(sides)
+    ]
+    return sorted(groups, key=lambda members: members[0][:2])
 
 
 def _keyed(
@@ -457,7 +493,12 @@ def merge_runs(
     runs: Sequence[Sequence[Finding]],
     flows_by_case: Mapping[str, CaseFlows],
 ) -> list[Finding]:
-    """One finding per identity, carrying how many runs produced it.
+    """One finding per group over the runs, with the count of runs that hold it.
+
+    Each run is one side of :func:`~evals.harness.ledger.finding_groups`, so
+    two runs are joined through the correspondence function (rule 9 of ADR
+    0183). The finding shows the first finding of its group, in the order of
+    the runs.
 
     The reading :attr:`QueueItem.volatile` rests on, and the reason the review
     app takes several artifacts rather than one: a finding every sweep of one
@@ -466,23 +507,18 @@ def merge_runs(
     artifact every count is 1 of 1 and nothing is volatile, which is the honest
     reading of one run rather than a missing measurement.
 
-    **A run that names one identity twice counts once.** The denominator is
+    **A run that holds one finding twice counts once.** The denominator is
     runs, so a lane repeating itself inside one report is a different question
     from a sweep disagreeing with itself.
     """
-    produced_in: Counter[FindingIdentity] = Counter()
-    first: dict[FindingIdentity, Finding] = {}
-    groups: dict[str, list[tuple[str, ...]]] = {}
-    for findings in runs:
-        in_run: dict[FindingIdentity, Finding] = {}
-        for value, components, finding in _keyed(findings, flows_by_case):
-            in_run.setdefault(identity_of(value, components.mechanism, groups), finding)
-        produced_in.update(in_run.keys())
-        for identity, finding in in_run.items():
-            first.setdefault(identity, finding)
+    keyed = [list(_keyed(findings, flows_by_case)) for findings in runs]
     return [
-        replace(finding, seen_in=produced_in[identity], runs=len(runs))
-        for identity, finding in first.items()
+        replace(
+            members[0][2][2],
+            seen_in=len({index for index, _, _ in members}),
+            runs=len(runs),
+        )
+        for members in _groups(keyed)
     ]
 
 

@@ -654,3 +654,30 @@ def test_a_voters_later_vote_decides_whether_an_item_is_answered():
     )
 
     assert len(build_queue([known], FLOWS, ledger, voter="sam", sitting="now")) == 1
+
+
+def test_no_order_of_the_findings_chooses_the_questions():
+    """A finding that overlaps two distinct findings joins both into one question.
+
+    One run holds three findings under one fingerprint: one on
+    ``authentication``, one on ``encryption_in_transit`` and one that names no
+    control. Each order of the run and each order of two runs gives one
+    question.
+    """
+    from dataclasses import replace
+    from itertools import permutations
+
+    run = [
+        replace(finding(title="Caller"), mechanism=("authentication",)),
+        replace(finding(title="Either"), mechanism=()),
+        replace(finding(title="Server"), mechanism=("encryption_in_transit",)),
+    ]
+    for order in permutations(run):
+        assert (
+            len(build_queue(list(order), FLOWS, Ledger(), voter=VOTER, sitting=SITTING))
+            == 1
+        )
+        assert [
+            item.seen_in
+            for item in merge_runs([list(order)[:1], list(order)[1:]], FLOWS)
+        ] == [2]

@@ -195,11 +195,6 @@ class VoteBody(BaseModel):
     note: str = Field(default="", max_length=1000)
 
 
-def _identity(item: review_queue.QueueItem) -> review_queue.FindingIdentity:
-    """The question an item is, as the queue keys it."""
-    return item.fingerprint, item.components.mechanism
-
-
 @dataclass
 class Session:
     """One sitting: who is reviewing, over which findings, against which ledger."""
@@ -238,11 +233,10 @@ class Session:
         against the words this sitting is showing rather than against whatever
         a later sweep produces.
         """
-        contents = {_identity(item): item.content for item in self.items}
         skip = review_queue.answered(
-            ledger, voter=self.voter, sitting=self.sitting, contents=contents
+            ledger, voter=self.voter, sitting=self.sitting, items=self.items
         )
-        return [item for item in self.items if _identity(item) not in skip]
+        return [item for item in self.items if item.key not in skip]
 
     def find(self, value: str) -> review_queue.QueueItem:
         """The item a vote names, or a refusal.

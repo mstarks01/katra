@@ -412,9 +412,35 @@ one voter replaces the earlier vote of that voter on the same finding.
 Where that correspondence is ambiguous, the finding is ambiguous, and no vote
 answers for it.
 
-Today `Ledger.verdicts_for` lets the later of two live votes of one voter
-answer, and `identity_of` joins a finding to the first finding under its
-fingerprint whose mechanism it overlaps.
+The maintainer ruled the rest of this rule on 2026-12-26
+([#2963](https://github.com/mstarks01/katra/issues/2963)):
+
+- **Each voter is one assessment.** The code calls the function once for each
+  voter. The vote of one voter never takes a finding from the vote of another
+  voter.
+- **A vote answers each finding of a split.** Where one vote corresponds to two
+  or more findings, the vote answers each of them.
+- **In a merge, the later vote answers.** Where two live votes of one voter
+  correspond to one finding, the later vote answers.
+- **The correction goes through the function.** The ledger compares each new
+  vote with the live votes of the same voter, in the order of the file. A
+  vote that corresponds to an earlier vote replaces it.
+- **A duplicate inside one assessment stays outside the function.** Two
+  occurrences of one assessment join where their keys are equal and their
+  mechanisms are not distinct (ADR 0060). A group is a connected component of
+  those joins.
+- **A group over more than two assessments comes from pairwise calls.** The
+  pool of the voters, the count of findings that two voters both voted on and
+  the review queue over two or more runs call the function for each pair of
+  sides. A one-to-one pair, a split and a merge join their occurrences, and a
+  group is a connected component of the joins. An ambiguous correspondence
+  joins nothing.
+- **A mark of a Case Sitting is not a vote of this rule.** A mark names one
+  reference claim in one assessment, and its aliases are a re-key (step 5 of
+  rule 11).
+
+`Ledger.current` and `Ledger.verdicts_for` apply the first four rulings.
+`ledger.finding_groups` applies the fifth and the sixth ruling.
 
 ### 10. A correspondence never decides coverage
 

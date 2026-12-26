@@ -251,9 +251,18 @@ should be a reviewed diff with an author and a date. The split means two
 voters' PRs never conflict with each other.
 
 **Never edit a line, and never delete one.** A reviewer who changes their mind
-appends a new vote, and the latest vote for a `(fingerprint, voter)` pair is the
-live one. That is what lets a number computed last month be recomputed to the
-same digit today, by ignoring the events after it.
+appends a new vote. A later vote of one voter replaces each earlier live vote
+of that voter that it corresponds to (rule 9 of ADR 0183), and the order of
+the file is the order of the votes. That is what lets a number computed last
+month be recomputed to the same digit today, by ignoring the events after it.
+
+**The correspondence function decides which finding a vote answers.** For
+each voter, `Ledger.verdicts_for` gives the live votes of that voter and the
+findings of one assessment to `katra.correspondence.correspond`, under the
+equality of the fingerprint. A vote answers each finding of its one-to-one
+pair, of its split and of its merge, and in a merge the later vote answers. A
+finding of an ambiguous group gets no vote. The vote of one voter never takes
+a finding from the vote of another voter.
 
 **A row says what it judged, not only which finding.** Beside the fingerprint it
 carries two digests of the claim the reviewer was shown (ADR 0029):
