@@ -17,6 +17,7 @@ import pytest
 from evals.harness import fingerprint as fingerprint_module
 from evals.harness.fingerprint import (
     EXTRA_COMPONENT,
+    HASHES_PLACE,
     IDENTIFIER_OF,
     SUPPORTED_VERSIONS,
     VERSION_FOR,
@@ -26,6 +27,7 @@ from evals.harness.fingerprint import (
     fingerprint,
     fingerprint_version,
     identifier_of,
+    key_claim,
     lane_field,
     version_for,
 )
@@ -129,6 +131,7 @@ def test_every_supported_version_declares_what_it_reads():
     places or in neither.
     """
     assert set(EXTRA_COMPONENT) == set(SUPPORTED_VERSIONS)
+    assert set(HASHES_PLACE) == set(SUPPORTED_VERSIONS)
 
 
 @pytest.mark.parametrize("version", SUPPORTED_VERSIONS)
@@ -206,7 +209,7 @@ def test_each_package_names_its_lane_in_its_own_terms():
 def test_the_declared_versions_follow_from_what_a_claim_carries():
     """STRIDE composes an identity; ASVS's claims name one in a catalog."""
     assert version_for("stride") == 6
-    assert version_for("asvs") == 5
+    assert version_for("asvs") == 7
 
 
 class TestTwoSystemsAreTwoPlaces:
@@ -309,6 +312,99 @@ class TestACatalogIdentifierIsHalfTheKey:
         )
 
         assert Components.from_json(components.to_json()) == components
+
+
+
+class TestACatalogClaimIsKeyedByItsUnit:
+    """Version 7: the framework, the lane, the identifier and the scope.
+
+    The fingerprint of a catalog Claim holds no place (rule 2 of ADR 0183).
+    The correspondence compares the place beside the key, so ``Components``
+    keeps the targets.
+    """
+
+    UNIT = ("asvs", "authentication")
+
+    def test_two_places_of_one_unit_have_one_key(self):
+        here = Components(
+            *self.UNIT, ("process:web-app",), identifier="V6.2.1", scope="01"
+        )
+        there = replace(here, targets=("store:users",))
+
+        assert fingerprint(here, version=7) == fingerprint(there, version=7)
+        assert fingerprint(here, version=5) != fingerprint(there, version=5)
+
+    def test_two_scopes_of_one_unit_have_two_keys(self):
+        """The scope names the System Model that the Claim was reached in."""
+        first = Components(
+            *self.UNIT, ("process:web-app",), identifier="V6.2.1", scope="01"
+        )
+        second = replace(first, scope="12-overclaiming-supplier-portal")
+
+        assert fingerprint(first, version=7) != fingerprint(second, version=7)
+
+    def test_two_units_have_two_keys(self):
+        first = Components(*self.UNIT, (), identifier="V6.2.1", scope="01")
+
+        assert fingerprint(first, version=7) != fingerprint(
+            replace(first, identifier="V6.2.2"), version=7
+        )
+
+    def test_the_components_keep_the_place(self):
+        """The correspondence reads the place from the stored components."""
+        _, components = key_claim(
+            "asvs", "01", "authentication", ["process:web-app"], FLOWS, None, "V6.2.1"
+        )
+
+        assert components.targets == ("process:web-app",)
+
+
+def test_the_two_readers_of_a_catalog_key_agree():
+    """``finding_key`` and ``key_claim`` key a catalog Claim by its unit.
+
+    Two catalog Claims have one fingerprint exactly where they have one
+    ``finding_key``, one lane and one scope. The place is in neither key.
+    """
+    from itertools import product
+
+    from katra.claim_identity import finding_key
+    from tests.test_asvs import sample_asvs_claim
+
+    claims = [
+        sample_asvs_claim(claim_id, chapter).model_copy(
+            update={"affected_element_ids": list(place)}
+        )
+        for (claim_id, chapter), place in product(
+            [
+                ("v5.0.0-6.2.1", "authentication"),
+                ("v5.0.0-6.2.2", "authentication"),
+                ("v5.0.0-7.2.4", "session-management"),
+            ],
+            [(), ("process:web-app",), ("entity:customer",)],
+        )
+    ]
+    keyed = [
+        (claim, scope, key_claim(
+            "asvs",
+            scope,
+            claim.chapter,
+            claim.affected_element_ids,
+            FLOWS,
+            None,
+            identifier_of("asvs", claim.id),
+        )[0])
+        for claim, scope in product(claims, ["01", "02"])
+    ]
+
+    for (one, one_scope, one_key), (other, other_scope, other_key) in product(
+        keyed, repeat=2
+    ):
+        same = (
+            finding_key(one, FLOWS) == finding_key(other, FLOWS)
+            and one.chapter == other.chapter
+            and one_scope == other_scope
+        )
+        assert (one_key == other_key) == same, (one.id, other.id)
 
 
 def test_the_version_is_readable_off_the_value():

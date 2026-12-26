@@ -68,8 +68,8 @@ def test_rekey_moves_every_key_and_keeps_every_vote(tmp_path):
 def test_rekey_refuses_a_move_the_components_cannot_satisfy(tmp_path, capsys):
     """Fail-closed, so a partial re-key is impossible."""
     led = tmp_path / "votes"
-    # Version 4 keys this row by its verb, and ASVS keys at version 5, which
-    # reads a catalog identifier the row does not carry.
+    # Version 4 keys this row by its verb, and ASVS keys at a version that
+    # reads a catalog identifier, which the row does not carry.
     append_vote(
         cast_sample_vote(
             Components("asvs", "authentication", ("process:a",), verb="read"),

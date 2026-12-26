@@ -15,12 +15,13 @@ that a new scorer silently re-scores everything, with no way to recompute the
 earlier numbers. This module answers it by making the re-score explicit, total and
 free.
 
-Every version reads the framework, the lane, the endpoint-resolved **Element**
-IDs and the **scope** a claim was reached in. An element ID is unique inside one
-**System Model** and says nothing across two: ``store:landing-bucket`` is a slug
-two corpus cases both derive, and without the scope case 03's disclosure claim
-about partner extracts keys identically to case 12's about a supplier extract.
-Each version refuses an empty scope.
+Every version reads the framework, the lane and the **scope** a claim was
+reached in. Versions 4, 5 and 6 also read the endpoint-resolved **Element**
+IDs (:data:`HASHES_PLACE`). An element ID is unique inside one **System Model**
+and says nothing across two: ``store:landing-bucket`` is a slug two corpus
+cases both derive, and without the scope case 03's disclosure claim about
+partner extracts keys identically to case 12's about a supplier extract. Each
+version refuses an empty scope.
 
 Version 4 reads the action verb as written beside the place, because place
 alone has a measured drawback. ``tests/test_evals_identity.py``'s ``endpoint subset``
@@ -34,10 +35,8 @@ It takes the false splits from 12 to 15 over 169 labelled pairs, which is the
 whole price. Scored against the recorded labels, the verb rule agrees on 244/261.
 Element agreement alone agrees on 169/261.
 
-Version 5 reads a catalog identifier instead of an action. A package whose
-claims name a requirement in a published catalog is already identified, so the
-rule that keys it is place plus that identifier: ASVS's ``V6.2.1``, in the
-chapter it was ruled in, over the elements it names.
+Version 5 reads a catalog identifier instead of an action, beside the
+elements the claim names: ASVS's ``V6.2.1``, in the chapter it was ruled in.
 
 Version 6 reads the action through :data:`~evals.harness.verbs.EQUIVALENT`,
 so two verbs the labels cannot separate key alike. Version 4 hashes the verb
@@ -46,6 +45,12 @@ as written, so it keys ``forge`` and ``inject`` apart while the matcher's
 ``forge`` claim misses an ``inject`` one the scorer matched. The version is in
 the value, so a ledger row keyed at 4 re-keys to 6 by recomputation and never
 compares across the table change by accident.
+
+Version 7 reads the catalog identifier and no element (rule 2 of ADR 0183).
+A package whose claims name a requirement in a published catalog is already
+identified, so a catalog Claim is keyed by its unit. The place of a catalog
+Claim moves between runs, so the place stays in :class:`Components`, and
+:func:`~katra.correspondence.correspond` compares it beside the key.
 
 Every version stays computable, and that is not a compatibility shim. Which rule
 keys a package is :data:`VERSION_FOR`, and the entries follow from what a
@@ -80,14 +85,14 @@ from katra.sources import text_digest
 #: are: an open claim set has no identifier behind it, so the action is half of
 #: what makes two claims one finding and the rule must read it. A claim carrying
 #: a catalog requirement identifier is identified by that identifier, composes
-#: no verb, and is keyed by place plus the identifier.
+#: no verb, and is keyed by the identifier with no place.
 #:
 #: So a package added to ``PACKAGES`` and missing here raises at the first
 #: finding it produces, which is the question its author should answer: does
 #: this package's claim carry its own identity, or compose one?
 VERSION_FOR: dict[FrameworkName, int] = {
     "stride": 6,
-    "asvs": 5,
+    "asvs": 7,
 }
 
 #: How a package's claim names its catalog identifier, read off the claim ID.
@@ -107,10 +112,10 @@ IDENTIFIER_OF: dict[FrameworkName, Callable[[str], str] | None] = {
 #: Every version this module can compute. A key missing here raises rather than
 #: falling back — a fingerprint quietly computed under the wrong rule is a vote
 #: silently attached to the wrong finding.
-SUPPORTED_VERSIONS = (4, 5, 6)
+SUPPORTED_VERSIONS = (4, 5, 6, 7)
 
-#: Which component each version reads on top of the framework, lane, targets and
-#: scope every version hashes.
+#: Which component each version reads on top of the framework, lane and scope
+#: every version hashes.
 #:
 #: **Keyed, never branched.** An ``if version == 4`` beside an ``if version ==
 #: 5`` at every site that composed a claim would be three copies of one table,
@@ -127,6 +132,19 @@ EXTRA_COMPONENT: dict[int, str] = {
     4: "verb",
     5: "identifier",
     6: "action",
+    7: "identifier",
+}
+
+#: Does the version hash the folded targets? **Keyed, never branched**, and
+#: checked against :data:`SUPPORTED_VERSIONS` by
+#: ``tests/test_evals_fingerprint.py``. A version that hashes no targets still
+#: keeps them in :class:`Components`, because the correspondence reads the
+#: place from them.
+HASHES_PLACE: dict[int, bool] = {
+    4: True,
+    5: True,
+    6: True,
+    7: False,
 }
 
 
@@ -139,9 +157,9 @@ class Components:
     """What a fingerprint is computed from, kept beside every vote.
 
     Stored rather than derived so that a version bump re-keys the ledger by
-    recomputation. ``verb`` is optional because version 5 reads an identifier
-    instead; asking for version 4 or 6 without it is an error rather than a
-    fingerprint over a silent empty string.
+    recomputation. ``verb`` is optional because versions 5 and 7 read an
+    identifier instead; asking for version 4 or 6 without it is an error rather
+    than a fingerprint over a silent empty string.
 
     ``targets`` arrives already endpoint-resolved — the caller holds the
     **Data Flow** map, and a component that re-resolved on every hash would make
@@ -154,13 +172,13 @@ class Components:
     verb: str | None = None
     #: The catalog identifier this claim names, for a package whose claims carry
     #: one. ``None`` for a package that composes an identity instead, and
-    #: version 5 refuses to hash without it.
+    #: versions 5 and 7 refuse to hash without it.
     identifier: str | None = None
     #: Which system this claim was reached in — the case ID, everywhere a claim
-    #: is keyed today. The other half of a place: an **Element ID** is unique
-    #: inside one **System Model** and two models may derive one slug, so
-    #: without this a claim about one system keys identically to a claim about
-    #: another. Every version refuses an empty one.
+    #: is keyed today. It names the **System Model**, and not a place in it: an
+    #: **Element ID** is unique inside one System Model and two models may
+    #: derive one slug, so without this a claim about one system keys
+    #: identically to a claim about another. Every version refuses an empty one.
     scope: str = ""
     #: The controls the claim's grounds say are unstated or missing, sorted,
     #: from :func:`~katra.claim_identity.grounded_mechanism`. **Not part of
@@ -262,7 +280,7 @@ def version_for(framework: FrameworkName) -> int:
         raise FingerprintError(
             f"no fingerprint version is declared for {framework!r};"
             " add it to VERSION_FOR — 4 if its claims compose an identity from"
-            " an action and a place, 5 if they name a catalog requirement"
+            " an action and a place, 7 if they name a catalog requirement"
         ) from None
 
 
@@ -315,7 +333,8 @@ def fingerprint(components: Components, version: int) -> str:
             f"version {version!r} is not one this build computes"
             f" ({', '.join(str(known) for known in SUPPORTED_VERSIONS)})"
         )
-    parts = [components.framework, components.lane, *sorted(components.targets)]
+    place = sorted(components.targets) if HASHES_PLACE[version] else []
+    parts = [components.framework, components.lane, *place]
     if not components.scope:
         raise FingerprintError(
             f"version {version} reads the scope a claim was reached in and"
@@ -366,9 +385,9 @@ def key_claim(
     here reaches each of them, and none counts a finding under one key while
     another asks about it under a second key.
 
-    ``scope`` is positional and second, beside the framework, because it is the
-    half of a place an **Element ID** does not carry and a caller that omitted
-    it would key two systems' claims alike. Every caller holds a case ID at the
+    ``scope`` is positional and second, beside the framework, because it names
+    the **System Model** that an **Element ID** does not carry, and a caller
+    that omitted it would key two systems' claims alike. Every caller holds a case ID at the
     point it keys, so there is nothing to default to.
 
     **Offer everything the claim carries.** ``verb`` and ``identifier`` are

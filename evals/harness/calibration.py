@@ -91,7 +91,6 @@ from evals.harness.identity import (
     IdentityError,
     Matcher,
     direction_state,
-    endpoint_form,
     endpoint_subset,
     flow_directions,
 )
@@ -519,23 +518,19 @@ def _stride_collides(left: Any, right: Any, flows: CaseFlows) -> bool:
 
 
 def _asvs_collides(left: Any, right: Any, flows: CaseFlows) -> bool:
-    """One requirement ruled in one place: what the fingerprint keys.
+    """One requirement ruled in one lane: what the fingerprint keys.
 
     No verb, because a claim naming a catalog requirement composes none —
     :data:`~evals.harness.fingerprint.VERSION_FOR` keys this package at a
-    version reading the identifier where STRIDE's reads the action. Both read
-    the scope, and it is not compared here because a collision is only ever
-    asked within one case.
+    version reading the identifier where STRIDE's reads the action. That
+    version hashes no place (ADR 0183), so the place is not compared. Both
+    read the scope, and it is not compared here because a collision is only
+    ever asked within one case.
     The comparison is exactly the components that version hashes, so a
-    ``True`` here is a fingerprint collision and one vote answering for two
+    ``True`` here is a fingerprint collision and one mark answering for two
     findings.
     """
-    return (
-        left.lane == right.lane
-        and left.identifier == right.identifier
-        and endpoint_form(left.affected_element_ids, flows)
-        == endpoint_form(right.affected_element_ids, flows)
-    )
+    return left.lane == right.lane and left.identifier == right.identifier
 
 
 #: What identity evidence each package needs. **Keyed, never branched**, and

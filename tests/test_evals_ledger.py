@@ -707,6 +707,40 @@ def test_a_rekey_moves_each_row_under_its_own_frameworks_rule(tmp_path):
     )
 
 
+
+def test_two_places_of_one_catalog_unit_share_a_key_and_no_vote():
+    """A catalog key holds no place, and the correspondence keeps the places apart.
+
+    Two findings of one requirement at two disjoint places have one
+    fingerprint. A vote on the finding at one place answers that finding only.
+    """
+    here = _components_for("asvs")
+    there = replace(here, targets=("store:b",))
+    vote = cast(
+        here,
+        CASE,
+        "up",
+        "ada",
+        content=SAMPLE_CONTENT,
+        prose=SAMPLE_PROSE,
+        reason=None,
+        claim_text="",
+        config="",
+        note="",
+        sitting="",
+    )
+    version = version_for("asvs")
+
+    assert fingerprint(here, version=version) == fingerprint(there, version=version)
+    answered = Ledger([vote]).verdicts_for(
+        [
+            occurrence("here", vote.fingerprint, here),
+            occurrence("there", vote.fingerprint, there),
+        ]
+    )
+    assert answered == {"here": {"ada": vote}}
+
+
 class TestTheScopeIsTheCase:
     """A row states its system twice, so the two spellings are held together.
 
