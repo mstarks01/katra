@@ -29,7 +29,6 @@ from katra.early_questions import (
 from katra.fact_answers import FactAnswer, key_ref
 from katra.fact_writes import check_fact_answers
 from katra.frameworks import PACKAGES
-from katra.graph_api import RecordGraph
 from katra.open_facts import element_names, group_of, subject_labels
 from katra.question_kinds import QUESTION_KINDS
 from katra.system_model import (
@@ -43,6 +42,7 @@ from katra.system_model import (
 )
 from tests.factories import WEB_OWNER, valid_model
 from tests.test_job_store import completed
+from tests.test_open_facts import _graph
 from tests.test_pause import waiting
 from tests.test_webapp_questions import (  # noqa: F401
     seeded_client,
@@ -52,11 +52,6 @@ from tests.test_webapp_questions import (  # noqa: F401
 
 STORE = "store:orders-db"
 PROCESS = "process:web-app"
-
-
-def _graph(catalog):
-    """The typed graph of the shared valid model and ``catalog``."""
-    return RecordGraph.of_projected(valid_model(), catalog)
 
 
 def _words(catalog):
