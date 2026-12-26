@@ -390,11 +390,11 @@ def _correspondence(
     """
     flows = CaseFlows.of_graph(ModelIndex.of(case.model).flow_endpoints)
     claims = [
-        claim
+        (claim, unit)
         for claim in block.all_claims()
         if claim.verdict.status in APPLIES
         and claim.rules_on_unit()
-        and requirement_of(claim.id)
+        and (unit := requirement_of(claim.id))
     ]
     groups = correspond(
         (
@@ -409,11 +409,11 @@ def _correspondence(
         (
             Occurrence(
                 label=str(index),
-                key=requirement_of(claim.id),
+                key=unit,
                 place=endpoint_form(claim.affected_element_ids, flows),
                 mechanism=mechanism_of(claim, flows, NO_ROWS),
             )
-            for index, claim in enumerate(claims)
+            for index, (claim, unit) in enumerate(claims)
         ),
         operator.eq,
     )
@@ -428,9 +428,7 @@ def _correspondence(
         elif group.kind == "ambiguous":
             ambiguous |= units
         elif group.kind == "new":
-            new |= {
-                requirement_of(claims[int(label)].id) or "" for label in group.later
-            }
+            new |= {claims[int(label)][1] for label in group.later}
     expected = {reference.requirement for reference in positives}
     return paired, ambiguous, new & expected
 
@@ -993,8 +991,12 @@ def pooled_rows(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     must_find_missed = sum(len(row["must_find_missed"]) for row in rows)
     read = [row for row in rows if row["reference_set"] == "exhaustive"]
     read_matched = sum(len(row["matched"]) for row in read)
-    # An artifact scored before the correspondence holds no ``unpaired`` cell.
-    applied = sum(len(row.get(cell, ())) for row in read for cell in APPLIED_CELLS)
+    # A sealed artifact holds no ``unpaired`` cell.
+    applied = sum(
+        len(row.get(cell, ()) if cell == "unpaired" else row[cell])
+        for row in read
+        for cell in APPLIED_CELLS
+    )
     return {
         "cases": len(rows),
         "expected": expected,

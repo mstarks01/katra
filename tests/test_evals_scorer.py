@@ -2,12 +2,14 @@
 
 Matching goes through a scripted stand-in so a test states an outcome
 directly, and the vote status of the unmatched comes from an in-memory vote
-ledger. Under test: the lane prefilter, the one-to-one assignment, the
-vote-status lookup, the severity arithmetic — the halves that must never drift.
+ledger. Under test: the lane prefilter, the correspondence of the references
+and the threats, the vote-status lookup, the severity arithmetic — the halves
+that must never drift.
 """
 
 from __future__ import annotations
 
+import itertools
 from dataclasses import replace
 from types import MappingProxyType
 
@@ -166,7 +168,7 @@ def test_two_threats_at_one_place_on_one_reference_are_a_split(case, no_votes):
     assert score.unlisted == ()
 
 
-def test_must_find_references_win_assignment_ties(case, no_votes):
+def test_a_threat_at_the_place_of_a_must_find_reference_finds_it(case, no_votes):
     must_find = next(ref for ref in case.claims_for("stride") if ref.must_find)
     expected = next(
         ref
@@ -1035,11 +1037,8 @@ def test_the_score_is_the_same_under_each_permutation(case, no_votes):
     """Rule 3: no order of the references or of the threats chooses a pair.
 
     Two threats at the place of reference 10 are a split, and a third is the
-    single best partner of reference 0. An assignment in list order gave
-    reference 10 the first threat and left the second unmatched.
+    single best partner of reference 0.
     """
-    import itertools
-
     produced = [
         _at(1, ("store:orders-db",), "First", "storage-copy", "information-disclosure"),
         _at(

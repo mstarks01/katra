@@ -359,7 +359,9 @@ class KilledDraft:
     category: StrideCategory
     claim: str
     outcome: ScoredOutcome
-    reference_index: int | None
+    #: The references that the draft matched: one, or each reference of a
+    #: merge (ADR 0183, rule 8). Empty for a draft that matched none.
+    reference_indices: frozenset[int]
     #: What the block did with the draft: ``rejected``, or a fate with no
     #: verdict (:data:`NO_VERDICT_FATES`), which no population rate or yield
     #: rate counts.
@@ -372,6 +374,11 @@ class KilledDraft:
     #: :data:`UNSTATED` and the second under its fate, so neither is folded
     #: into a step the critic never named.
     cause: RejectionStep | None
+
+    @property
+    def reference_index(self) -> int | None:
+        """The lowest index of :attr:`reference_indices`, for the run record."""
+        return min(self.reference_indices, default=None)
 
     def to_json(self) -> dict[str, Any]:
         return {
@@ -439,9 +446,8 @@ class CriticYield:
 
     def _lost(self, draft: KilledDraft) -> bool:
         """Whether ``draft`` had matched a reference that no surviving claim took."""
-        return (
-            _matched(draft.outcome)
-            and draft.reference_index not in self.matched_after_indices
+        return _matched(draft.outcome) and not (
+            draft.reference_indices <= self.matched_after_indices
         )
 
     @property
@@ -625,7 +631,7 @@ def _yield(
             category=draft.category,
             claim=candidate_claim(draft),
             outcome=outcomes[draft.id][0],
-            reference_index=outcomes[draft.id][1],
+            reference_indices=outcomes[draft.id][1],
             fate=fates[draft.id],
             cause=steps.get(draft.id),
         )
@@ -639,41 +645,51 @@ def _yield(
         killed=killed,
         rejected_before=pre.status_counts["rejected"],
         rejected_after=post.status_counts["rejected"],
-        matched_before=len(pre.matched),
-        matched_after=len(post.matched),
+        matched_before=len(pre.found),
+        matched_after=len(post.found),
         must_find_before=pre.must_find_matched,
         must_find_after=post.must_find_matched,
         must_find_total=pre.must_find_total,
         populations=CriticPopulations(
             dict(Counter((outcomes[draft.id][0], fates[draft.id]) for draft in drafts))
         ),
-        matched_after_indices=frozenset(pair.reference_index for pair in post.matched),
+        matched_after_indices=post.found,
     )
 
 
-def _scored_outcomes(score: CaseScore) -> dict[str, tuple[ScoredOutcome, int | None]]:
+def _scored_outcomes(
+    score: CaseScore,
+) -> dict[str, tuple[ScoredOutcome, frozenset[int]]]:
     """Every produced threat's scored outcome in one pass, keyed by threat ID.
 
     Threat IDs are unique within a run — :func:`~katra.critic.
     join_drafts` fails closed if two category agents reuse one — so a dict is a safe
     index. The scorer's outcomes are mutually exclusive by construction: a
     threat is matched, or a lane error, or unlisted with exactly one
-    standing. ``unscored`` should be unreachable, and is here so that
-    a future scorer path which stops covering the produced set surfaces as a
-    visible label in the artifact rather than a ``KeyError`` mid-sweep.
+    standing. A threat of a merge holds each of its references, and it is
+    ``matched-must-find`` where one of them is must-find. ``unscored``
+    should be unreachable, and is here so that a future scorer path which
+    stops covering the produced set surfaces as a visible label in the
+    artifact rather than a ``KeyError`` mid-sweep.
     """
-    records: dict[str, tuple[ScoredOutcome, int | None]] = {}
-    for pair in score.matched:
+    records: dict[str, tuple[ScoredOutcome, frozenset[int]]] = {}
+    for threat_id in {pair.threat_id for pair in score.matched}:
+        pairs = [pair for pair in score.matched if pair.threat_id == threat_id]
         matched: ScoredOutcome = (
-            "matched-must-find" if pair.must_find else "matched-expected"
+            "matched-must-find"
+            if any(pair.must_find for pair in pairs)
+            else "matched-expected"
         )
-        records[pair.threat_id] = (matched, pair.reference_index)
+        records[threat_id] = (
+            matched,
+            frozenset(pair.reference_index for pair in pairs),
+        )
     for error in score.lane_errors:
-        records[error.threat_id] = ("lane-error", error.reference_index)
+        records[error.threat_id] = ("lane-error", frozenset({error.reference_index}))
     for entry in score.unlisted:
-        records[entry.threat_id] = (entry.status, None)
+        records[entry.threat_id] = (entry.status, frozenset())
     for threat_id in score.produced_ids:
-        records.setdefault(threat_id, ("unscored", None))
+        records.setdefault(threat_id, ("unscored", frozenset()))
     return records
 
 

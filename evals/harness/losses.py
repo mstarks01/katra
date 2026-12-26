@@ -290,8 +290,8 @@ def _backing(score: CaseScore, produced: Sequence[DraftThreat]) -> AssertionBack
     pairs = [pair for pair in score.matched if pair.threat_id in resting]
     return AssertionBacking(
         resting=len(resting),
-        matched=len(pairs),
-        must_find=sum(1 for pair in pairs if pair.must_find),
+        matched=len({pair.threat_id for pair in pairs}),
+        must_find=len({pair.threat_id for pair in pairs if pair.must_find}),
     )
 
 

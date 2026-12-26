@@ -530,7 +530,7 @@ def test_a_kill_another_draft_made_good_is_gross_but_not_lost(case):
     assert result.matched_killed == 1
     assert result.matched_lost == 0
     assert result.must_find_lost == 0
-    assert result.matched_after == 1
+    assert (result.matched_before, result.matched_after) == (1, 1)
 
 
 def test_a_kill_nothing_made_good_is_lost(case):
@@ -844,3 +844,50 @@ def test_a_returned_draft_is_a_kill_counted_under_its_fate(case):
 @pytest.mark.parametrize("rate", [Rate(0, 0), Rate(3, 7)])
 def test_a_written_rate_reads_back_as_the_same_rate(rate):
     assert Rate.from_json(rate.to_json()) == rate
+
+
+def test_a_killed_merge_is_lost_where_a_survivor_takes_one_of_its_references(case):
+    """A draft of a merge holds each of its references (ADR 0183, rule 8).
+
+    The draft ties for references 0 and 1 and the critic kills it. The draft
+    that survives takes reference 1 only, so reference 0 is lost.
+    """
+    references = case.stride_claims()
+    both = draft_threat(
+        1,
+        "spoofing",
+        "Both",
+        element_ids=(
+            "entity:shopper",
+            "entity:card-processor",
+            "process:storefront-api",
+        ),
+        attacker_position="outside",
+    )
+    one = draft_threat(
+        2,
+        "spoofing",
+        "One",
+        element_ids=references[1].affected_element_ids,
+        attacker_position="outside",
+    )
+    matcher = ScriptedMatcher(
+        [
+            (references[0].claim, "Both"),
+            (references[1].claim, "Both"),
+            (references[1].claim, "One"),
+        ]
+    )
+    result = score_case_with_yield(
+        case,
+        [both],
+        [critiqued(one)],
+        matcher,
+        Ledger(),
+        rows=NO_ROWS,
+        block=_ruled_block(case, [one], [both]),
+    ).critic_yield
+
+    assert result.matched_before == 2
+    assert result.killed[0].reference_index == 0
+    assert (result.matched_killed, result.matched_lost) == (1, 1)

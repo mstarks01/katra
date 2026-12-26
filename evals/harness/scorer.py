@@ -555,7 +555,7 @@ def score_case(
     new = sorted(_labels(groups, "new", earlier=False))
 
     lane_errors = _find_lane_errors(
-        case, produced, matcher, rulings, flows, threats, (gone, new)
+        case, produced, matcher, rulings, flows, threats, gone, new
     )
     misfiled = {error.threat_id for error in lane_errors}
     # A threat of an ambiguous group and a threat left alone as ``new`` each
@@ -585,10 +585,10 @@ def score_case(
 
 
 #: The pairs of the matcher: a reference index and a position in ``produced``.
-_Ruled = frozenset[tuple[int, int]]
+_Relation = frozenset[tuple[int, int]]
 
 
-def _relation(positions: Mapping[int, Sequence[int]]) -> _Ruled:
+def _relation(positions: Mapping[int, Sequence[int]]) -> _Relation:
     """The pairs of a map of reference index -> positions."""
     return frozenset(
         (index, position) for index, found in positions.items() for position in found
@@ -638,8 +638,8 @@ def _correspond_twice(
     flows: CaseFlows,
     references: Iterable[int],
     threats: Mapping[int, Occurrence[int]],
-    own: _Ruled,
-    ruled: _Ruled,
+    own: _Relation,
+    ruled: _Relation,
 ) -> frozenset[Correspondence]:
     """The correspondence of the references and the threats, in two calls.
 
@@ -686,7 +686,7 @@ def _labels(
 def _found_pairs(groups: Iterable[Correspondence]) -> Iterator[tuple[int, int]]:
     """Each reference and threat of a one-to-one pair, a split or a merge.
 
-    A split or a merge holds one side of one occurrence, so each of its
+    A split or a merge holds one occurrence on one side, so each of its
     occurrences on the other side is compatible with that occurrence.
     """
     for group in groups:
@@ -848,7 +848,8 @@ def _find_lane_errors(
     rulings: list[PairRuling],
     flows: CaseFlows,
     threats: Mapping[int, Occurrence[int]],
-    left: tuple[Sequence[int], Sequence[int]],
+    gone: Sequence[int],
+    new: Sequence[int],
 ) -> tuple[LaneError, ...]:
     """The cross-lane pass, over the references left ``gone`` and the threats
     left ``new`` only.
@@ -863,7 +864,6 @@ def _find_lane_errors(
     lane error.
     """
     references = case.stride_claims()
-    gone, new = left
     own: set[tuple[int, int]] = set()
     ruled: set[tuple[int, int]] = set()
     rationales: dict[tuple[int, int], str] = {}
