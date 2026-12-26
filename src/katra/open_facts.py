@@ -36,6 +36,7 @@ from katra.graph_api import (
     AttributeValue,
     GraphFlow,
     SystemGraph,
+    graph_element_names,
     graph_element_nodes,
     graph_flows,
 )
@@ -81,7 +82,7 @@ def element_names(graph: SystemGraph) -> Mapping[str, str]:
     Read by :mod:`katra.questions` too, so a question and its open
     fact name an element alike.
     """
-    names = {node.id: node.label for node in graph_element_nodes(graph)}
+    names = graph_element_names(graph)
     for flow in graph_flows(graph):
         source = names.get(flow.source, flow.source)
         destination = names.get(flow.destination, flow.destination)

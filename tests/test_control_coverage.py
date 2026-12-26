@@ -43,6 +43,7 @@ from katra.job_controls import (
     refuse_disagreement,
     row_names,
     row_outcome,
+    scope_graph,
     with_own_answers,
 )
 from katra.question_kinds import QUESTION_KINDS
@@ -313,7 +314,9 @@ class TestTheRowOutcome:
         )
 
     def _section(self, copy: CopiedControl, block):
-        [entry] = controls_section([copy], None, None, valid_model(), [block])
+        [entry] = controls_section(
+            [copy], None, None, scope_graph(valid_model()), [block]
+        )
         return {row.unit: row for row in entry.rows}
 
     def test_the_section_lists_the_findings_a_row_covers(self):
@@ -682,7 +685,7 @@ def test_the_section_reads_each_row_of_a_block_once_at_the_limits(monkeypatch):
         job_controls, "_block_index", lambda one: built.append(one) or index(one)
     )
 
-    section = controls_section(copies, None, None, valid_model(), [block])
+    section = controls_section(copies, None, None, scope_graph(valid_model()), [block])
 
     assert built == [block]
     assert sum(len(entry.rows) for entry in section) == len(ids) * len(lanes)
@@ -707,7 +710,7 @@ def test_the_page_and_the_exports_name_a_covering_row_alike():
             )
         ],
     )
-    section = controls_section([copy], None, None, valid_model(), [block])
+    section = controls_section([copy], None, None, scope_graph(valid_model()), [block])
     exported = mitigating_controls(block, section)
     stride = PACKAGES["stride"].display_name
     assert exported == {

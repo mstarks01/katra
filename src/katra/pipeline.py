@@ -51,7 +51,6 @@ from katra.graph import (
     Rejected,
     paused_at,
 )
-from katra.graph_api import RecordGraph
 from katra.graph_state import (
     STATE_APPLIED_CONTROLS,
     STATE_ASSERTION_CATALOG,
@@ -67,6 +66,7 @@ from katra.job_controls import (
     AppliedControl,
     applied_controls,
     control_lines,
+    scope_graph,
 )
 from katra.jobs import (
     Checkpoint,
@@ -302,7 +302,7 @@ def _seeded_state(job: JobRecord) -> dict[str, Any]:
             else applied_controls(
                 job.controls,
                 job.control_scopes,
-                RecordGraph.of_projected(held.system_model, None),
+                scope_graph(held.system_model),
             )
         ),
     )

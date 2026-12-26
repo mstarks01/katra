@@ -45,7 +45,6 @@ __all__ = [
     "answer_choices",
     "answer_form",
     "answer_limit",
-    "attribute_choices",
 ]
 
 
@@ -56,27 +55,23 @@ ChoiceAttribute = Literal["data_classification", "trust_zone"]
 #: The answers an attribute takes, where they are not free text. Keyed by
 #: attribute, so an attribute with a closed set it does not name here falls
 #: back to its own annotation rather than to free text.
-#: A graph of ``None`` is no model yet, and a zone then takes no choice.
 _ATTRIBUTE_CHOICES: Mapping[
-    ChoiceAttribute, Callable[[SystemGraph | None], tuple[str, ...]]
+    ChoiceAttribute, Callable[[SystemGraph], tuple[str, ...]]
 ] = MappingProxyType(
     {
         "data_classification": lambda graph: tuple(
             sorted(REGISTRY["data-classification"].terms)
         ),
-        "trust_zone": lambda graph: (
-            () if graph is None else graph_nodes(graph, "boundary")
-        ),
+        "trust_zone": lambda graph: graph_nodes(graph, "boundary"),
     }
 )
 
 
-def attribute_choices(
-    element_type: ElementPrefix, attribute: str, graph: SystemGraph | None
+def _attribute_choices(
+    element_type: ElementPrefix, attribute: str, graph: SystemGraph
 ) -> tuple[str, ...]:
     """The values an answer to ``attribute`` of an element of ``element_type``
-    may take, or empty for free text. ``graph`` is ``None`` where the page
-    has no model yet, as the Controls page has none."""
+    may take, or empty for free text."""
     special = member(attribute, _ATTRIBUTE_CHOICES)
     if special is None:
         return attribute_terms(element_type, attribute)
@@ -102,7 +97,7 @@ def answer_choices(key: UnknownKey, graph: SystemGraph) -> tuple[str, ...]:
         element_type = _element_type(graph, ref.element_id)
         if element_type is None:
             return ()
-        return attribute_choices(element_type, ref.attribute, graph)
+        return _attribute_choices(element_type, ref.attribute, graph)
     if ref.kind == "assertion":
         row = answered_row(graph.observations(), ref.assertion)
         if row is None:

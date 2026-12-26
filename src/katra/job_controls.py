@@ -70,7 +70,7 @@ from katra.frameworks import (
 from katra.graph_api import (
     RecordGraph,
     SystemGraph,
-    graph_element_nodes,
+    graph_element_names,
     graph_elements,
     graph_endpoint_nodes,
 )
@@ -333,9 +333,12 @@ def zone_covers(graph: SystemGraph, boundary_id: str) -> tuple[CoveredElement, .
     return tuple(covers)
 
 
-def _names(graph: SystemGraph) -> dict[str, str]:
-    """The name of each element of the model of ``graph``, by its ID."""
-    return {node.id: node.label for node in graph_element_nodes(graph)}
+def scope_graph(model: SystemModel) -> SystemGraph:
+    """The typed graph that a scope of a Control reads: the model as given,
+    with no catalog. The match, the zone candidates, the resolutions and the
+    section of a report each read it, so a scope that the owner ticks is the
+    scope that the run resolves."""
+    return RecordGraph.of_projected(model, None)
 
 
 def _holds_nothing(covers: Sequence[CoveredElement]) -> bool:
@@ -504,7 +507,7 @@ def control_offer(
     rows with their version check and the name a page shows for the framework
     of each row. :func:`zone_offer` lists the candidates of each zone that an
     offer names."""
-    names = _names(graph)
+    names = graph_element_names(graph)
     offer: list[dict[str, object]] = []
     for copy, resolution in zip(
         copies, resolutions(copies, scopes, graph), strict=True
@@ -542,7 +545,7 @@ def zone_offer(
     """The candidates of each zone that ``offer`` (:func:`control_offer`)
     matched or gives as a choice, by zone ID, so the owner can tick them.
     Many Controls can name one zone, and its candidates are listed once."""
-    names = _names(graph)
+    names = graph_element_names(graph)
     named = [
         place["id"]
         for entry in offer
@@ -811,9 +814,7 @@ def control_facts(
     met before.
     """
     graph = RecordGraph.of_extracted(model, catalog)
-    # A scope matches the elements and the zones of the model as given, with
-    # no catalog, as each other reader of the scopes reads them.
-    given = RecordGraph.of_projected(model, None)
+    given = scope_graph(model)
 
     found: dict[tuple[str, str], ControlFact | None] = {}
     written = []
@@ -977,8 +978,9 @@ def refuse_disagreement(
             if not _disagree(earlier, fact):
                 continue
             ref = key_ref(fact.key)
-            element = model.get(ref.element_id)
-            place = ref.element_id if element is None else element.name
+            place = graph_element_names(scope_graph(model)).get(
+                ref.element_id, ref.element_id
+            )
             subject = ref.attribute or ref.question
             raise ValueError(
                 f"The Controls “{writer.name}” and “{entry.name}” write “{subject}”"
@@ -1240,17 +1242,17 @@ def controls_section(
     copies: Sequence[CopiedControl],
     scopes: Sequence[ControlResolution] | None,
     facts: Sequence[ControlFacts] | None,
-    model: SystemModel,
+    graph: SystemGraph,
     blocks: Sequence[FrameworkAnalysis],
 ) -> list[SectionEntry]:
     """The report's Controls section: each copy of the job, what it resolved
     to, each fact it wrote with the state the job row keeps, and each row
     with its outcome and the findings it covers, as ``blocks`` hold them
     (ADRs 0125 and 0172). Nothing here recomputes a fact's state from the
-    model, or a row's coverage from the claims."""
+    model, or a row's coverage from the claims. ``graph`` is the
+    :func:`scope_graph` of the model of the report."""
     written = {entry.control: entry for entry in facts or ()}
-    graph = RecordGraph.of_projected(model, None)
-    names = _names(graph)
+    names = graph_element_names(graph)
     # Each framework the analysis ran, with its block. The block holds the
     # version the framework ran at: a later build can carry another.
     blocks_run = {block.framework: _block_index(block) for block in blocks}

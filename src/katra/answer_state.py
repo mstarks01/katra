@@ -100,7 +100,7 @@ from katra.fact_answers import (
 )
 from katra.fact_writes import answered_model, check_fact_answers, check_take_back
 from katra.frameworks import PACKAGES, PreconditionResult
-from katra.graph_api import RecordGraph, SystemGraph, graph_element_nodes
+from katra.graph_api import RecordGraph, SystemGraph, graph_element_names
 from katra.job_controls import (
     ControlFacts,
     ControlResolution,
@@ -549,7 +549,7 @@ class QuestionSet:
         # The names and the quotes read the elements, which a projection does
         # not change, so the graph of the model as given serves.
         graph = RecordGraph.of_projected(self.model, self.catalog)
-        names = {node.id: node.label for node in graph_element_nodes(graph)}
+        names = graph_element_names(graph)
         early = partial(self._early_row, graph, names)
         link = partial(self._link_row, names)
 
