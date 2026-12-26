@@ -707,7 +707,6 @@ def test_a_rekey_moves_each_row_under_its_own_frameworks_rule(tmp_path):
     )
 
 
-
 def test_two_places_of_one_catalog_unit_share_a_key_and_no_vote():
     """A catalog key holds no place, and the correspondence keeps the places apart.
 

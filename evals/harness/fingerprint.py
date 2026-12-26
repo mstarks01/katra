@@ -387,8 +387,8 @@ def key_claim(
 
     ``scope`` is positional and second, beside the framework, because it names
     the **System Model** that an **Element ID** does not carry, and a caller
-    that omitted it would key two systems' claims alike. Every caller holds a case ID at the
-    point it keys, so there is nothing to default to.
+    that omitted it would key two systems' claims alike. Every caller holds a
+    case ID at the point it keys, so there is nothing to default to.
 
     **Offer everything the claim carries.** ``verb`` and ``identifier`` are
     both taken and :data:`EXTRA_COMPONENT` drops whichever the version does not

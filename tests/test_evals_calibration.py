@@ -401,7 +401,6 @@ def test_the_merge_direction_refuses_a_package_with_no_contract():
         measure_merges(corpus, "nomogram", flows_by_case(corpus))
 
 
-
 def test_the_catalog_collision_rule_is_the_fingerprint():
     """Two ASVS reference claims collide exactly where they have one key."""
     from itertools import product

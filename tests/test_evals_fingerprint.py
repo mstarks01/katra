@@ -314,7 +314,6 @@ class TestACatalogIdentifierIsHalfTheKey:
         assert Components.from_json(components.to_json()) == components
 
 
-
 class TestACatalogClaimIsKeyedByItsUnit:
     """Version 7: the framework, the lane, the identifier and the scope.
 
@@ -384,15 +383,19 @@ def test_the_two_readers_of_a_catalog_key_agree():
         )
     ]
     keyed = [
-        (claim, scope, key_claim(
-            "asvs",
+        (
+            claim,
             scope,
-            claim.chapter,
-            claim.affected_element_ids,
-            FLOWS,
-            None,
-            identifier_of("asvs", claim.id),
-        )[0])
+            key_claim(
+                "asvs",
+                scope,
+                claim.chapter,
+                claim.affected_element_ids,
+                FLOWS,
+                None,
+                identifier_of("asvs", claim.id),
+            )[0],
+        )
         for claim, scope in product(claims, ["01", "02"])
     ]
 
