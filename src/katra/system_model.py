@@ -1029,6 +1029,14 @@ ELEMENT_CLASSES: Mapping[ElementPrefix, type[Element]] = MappingProxyType(
     {element_type.id_prefix: element_type for element_type in get_args(Element)}
 )
 
+#: The class name of the element class that each ID prefix names.
+ELEMENT_CLASS_NAMES: Mapping[ElementPrefix, str] = MappingProxyType(
+    {
+        prefix: element_class.__name__
+        for prefix, element_class in ELEMENT_CLASSES.items()
+    }
+)
+
 
 def attribute_terms(element_type: ElementPrefix, attribute: str) -> tuple[str, ...]:
     """The values that ``attribute`` of an element of ``element_type`` takes

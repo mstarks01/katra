@@ -89,7 +89,9 @@ def count(samples: Iterable[Sample]) -> dict[str, dict[str, float]]:
     cited: Counter[tuple[str, str]] = Counter()
     elements: Counter[str] = Counter()
     for _, model, findings in samples:
-        types = {element.id: element_type(element) for element in model.elements()}
+        types = {
+            element.id: element_type(element.id_prefix) for element in model.elements()
+        }
         elements.update(types.values())
         for refs in findings:
             for ref in refs:

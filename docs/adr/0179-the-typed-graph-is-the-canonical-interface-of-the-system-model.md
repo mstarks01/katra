@@ -19,7 +19,8 @@
   because rule 13 covers a stored job and its assertion catalog only
 - **Amended by**: [ADR 0184](0184-a-module-that-only-writes-or-stores-the-record-joins-the-boundary-and-the-schema-names-are-a-list.md),
   on section 4: a module that only writes the record or stores it joins the
-  boundary, and the schema names that are not a read are a list
+  boundary, the schema names that are not a read are a list, and a module
+  that only hands the record on to the boundary is on a list of carriers
 - **Evidence**: the comments on #2913:
   [experiments A and A2](https://github.com/mstarks01/katra/issues/2913#issuecomment-8046413637),
   [test 21](https://github.com/mstarks01/katra/issues/2913#issuecomment-8047311894),

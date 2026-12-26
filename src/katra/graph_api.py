@@ -332,6 +332,7 @@ __all__ = [
     "graph_flows",
     "graph_nodes",
     "graph_text",
+    "record_texts",
 ]
 
 #: The participant role of an end of a relationship (ADR 0181).
@@ -961,6 +962,17 @@ def _conflict_record(found: Conflict, rows: list[Assertion]) -> ConflictRecord:
         scope_key=found.scope,
         values=found.values,
         observations=tuple(map(assertion_id, rows)),
+    )
+
+
+def record_texts(
+    model: SystemModel, catalog: AssertionCatalog | None
+) -> tuple[str, str]:
+    """The two texts of the record of a job, for a cache key: the JSON of
+    ``model``, and the JSON of ``catalog``, or an empty text where the job has
+    no catalog."""
+    return model.model_dump_json(), (
+        "" if catalog is None else catalog.model_dump_json()
     )
 
 

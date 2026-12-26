@@ -80,7 +80,7 @@ from collections.abc import Collection, Container, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 from types import MappingProxyType
-from typing import Any, get_args
+from typing import Any, cast
 
 from katra import graph_api
 from katra.answer_forms import AnswerForm, answer_form
@@ -113,7 +113,12 @@ from katra.frameworks import (
     framework_display_name,
     run_precondition,
 )
-from katra.graph_api import RecordGraph, SystemGraph
+from katra.graph_api import (
+    RecordGraph,
+    SystemGraph,
+    graph_element_nodes,
+    record_texts,
+)
 from katra.memo import Memo, remembered
 from katra.open_facts import (
     element_names,
@@ -125,7 +130,12 @@ from katra.open_facts import (
 )
 from katra.parsing import non_negative, table_entry
 from katra.question_kinds import QUESTION_KINDS, parse_question_kind
-from katra.system_model import ZONE_ATTRIBUTE, Element, SystemModel
+from katra.system_model import (
+    ELEMENT_CLASS_NAMES,
+    ZONE_ATTRIBUTE,
+    ElementPrefix,
+    SystemModel,
+)
 
 __all__ = [
     "CONFLICT_LEAD",
@@ -270,7 +280,7 @@ class PriorRow:
 
 
 #: The element types a prior row may key its rates by.
-_ELEMENT_TYPES = frozenset(kind.__name__ for kind in get_args(Element))
+_ELEMENT_TYPES = frozenset(ELEMENT_CLASS_NAMES.values())
 
 
 class PriorError(ValueError):
@@ -333,9 +343,10 @@ def load_prior(path: Path = QUESTION_PRIOR_PATH) -> Mapping[FrameworkName, Prior
 QUESTION_PRIOR = load_prior()
 
 
-def element_type(element: Element) -> str:
-    """The type an element's prior is keyed by: its class name, never its ID."""
-    return type(element).__name__
+def element_type(prefix: ElementPrefix) -> str:
+    """The name of the element class for the ID prefix ``prefix``. The prior
+    keys its rates by this name, never by an ID."""
+    return ELEMENT_CLASS_NAMES[prefix]
 
 
 @dataclass(frozen=True)
@@ -431,12 +442,12 @@ class EarlyQuestion:
         }
 
 
-def _open_key(graph: SystemGraph, element: Element, field: str) -> UnknownKey | None:
+def _open_key(graph: SystemGraph, element_id: str, field: str) -> UnknownKey | None:
     """The fact this field asks about this element, or ``None`` where it is not open."""
     if parse_question_kind(field) is not None:
-        return UnknownRef(element_id=element.id, question=field).key
-    if open_attribute(graph, element.id, field):
-        return UnknownRef(element_id=element.id, attribute=field).key
+        return UnknownRef(element_id=element_id, question=field).key
+    if open_attribute(graph, element_id, field):
+        return UnknownRef(element_id=element_id, attribute=field).key
     return None
 
 
@@ -478,8 +489,7 @@ def early_questions(
     return remembered(
         _lists,
         (
-            model.model_dump_json(),
-            "" if catalog is None else catalog.model_dump_json(),
+            *record_texts(model, catalog),
             json.dumps(frameworks, sort_keys=True, default=str),
             json.dumps(sorted(assume)),
             json.dumps(sorted(readings)),
@@ -542,8 +552,7 @@ def _early_questions(
     from a confirmed reading, whose quotes a conflict shows as the reading's
     (:func:`source_conflicts`).
     """
-    extracted, model = model, prepared_model(model, catalog)
-    graph = RecordGraph(extracted, catalog, prepared=model)
+    graph = RecordGraph(model, catalog, prepared=prepared_model(model, catalog))
     gates = framework_gates(graph, frameworks)
     runnable = {
         name: frameworks[name]
@@ -579,13 +588,15 @@ def _early_questions(
             for candidate in found.candidates:
                 for element_id in set(candidate.element_ids):
                     named.setdefault(element_id, []).append(candidate)
-        for element in model.elements():
-            rates = prior[name].rates.get(element_type(element), {})
+        for node in graph_element_nodes(graph):
+            # An element node gives the ID prefix of its element as its type.
+            prefix = cast(ElementPrefix, node.type)
+            rates = prior[name].rates.get(element_type(prefix), {})
             for field, rate in rates.items():
-                key = _open_key(graph, element, field)
+                key = _open_key(graph, node.id, field)
                 if key is None or key in decided:
                     continue
-                on_element = named.get(element.id, [])
+                on_element = named.get(node.id, [])
                 reading = [
                     one
                     for one in on_element

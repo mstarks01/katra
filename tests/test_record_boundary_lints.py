@@ -3,9 +3,11 @@
 
 A consumer reads the System Model and the assertion catalog through
 :mod:`katra.graph_api`. Only a module of :data:`BOUNDARY` reads the two
-records directly. Each other module of ``src/katra`` that reads them is in
-:data:`MIGRATING`, and an entry that no longer reads them fails. The boundary
-changes only by an ADR that amends ADR 0179.
+records directly. A **Carrier** of :data:`CARRIERS` takes them and only
+hands them on to a module of the boundary (ADR 0184, section 5). Each other
+module of ``src/katra`` that reads them is in :data:`MIGRATING`, and an entry
+that no longer reads them fails. The boundary changes only by an ADR that
+amends ADR 0179.
 
 A module **reads the records** where it imports a name from a record module
 that is not vocabulary and not a schema name, or where it reads an attribute
@@ -37,6 +39,7 @@ from katra.system_model import ELEMENT_CLASSES, SystemModel
 from tests.source_tree import (
     PYTHON,
     declared_subset,
+    imports,
     module_name,
     parse,
     source_files,
@@ -138,6 +141,7 @@ SCHEMA_NAMES: dict[str, frozenset[str]] = {
         {
             "ATTRIBUTE_NAME_MAX_CHARS",
             "CONTROL_VALUE_MAX_CHARS",
+            "ELEMENT_CLASS_NAMES",
             "ELEMENT_ID_MAX_CHARS",
             "ELEMENT_TYPE_NOUNS",
             "EXCERPT_MAX_CHARS",
@@ -186,8 +190,6 @@ MIGRATING = frozenset(
         "katra.answer_state",
         "katra.capability_reader",
         "katra.carried_renames",
-        "katra.early_questions",
-        "katra.job_controls",
         "katra.links",
         "katra.preparation",
         "katra.protocol_defaults",
@@ -195,6 +197,25 @@ MIGRATING = frozenset(
         "katra.report",
     }
 )
+
+#: The modules of :data:`MIGRATING` that the moves to the typed graph API do
+#: not take off the list, each with the reason.
+HELD_ON_MIGRATING: dict[str, str] = {
+    "katra.answer_effects": (
+        "capability_effects writes one statement onto a copy of the model and"
+        " reads the copy; the typed graph API gives no read of a supposed"
+        " answer before a consumer needs one"
+    ),
+    "katra.answer_state": (
+        "it hands the model or the catalog to katra.links, katra.carried_renames"
+        " and katra.answer_effects, which are on the list, so it is no carrier"
+    ),
+}
+
+#: The carriers (ADR 0184, section 5): the modules outside the boundary that
+#: receive the record of a job and only hand it on to a module of
+#: :data:`BOUNDARY` or to a function of their own.
+CARRIERS = frozenset({"katra.early_questions", "katra.job_controls"})
 
 
 #: The parts of :data:`~tests.source_tree.PYTHON` that are not the service.
@@ -268,7 +289,7 @@ def record_reads() -> dict[str, Counter[str]]:
 
 
 def test_no_module_outside_the_boundary_reads_the_records() -> None:
-    outside = sorted(set(record_reads()) - BOUNDARY - MIGRATING)
+    outside = sorted(set(record_reads()) - BOUNDARY - MIGRATING - CARRIERS)
 
     assert not outside, (
         "these modules read the System Model or the assertion catalog directly;"
@@ -277,23 +298,35 @@ def test_no_module_outside_the_boundary_reads_the_records() -> None:
 
 
 def test_each_migrating_module_still_reads_the_records() -> None:
-    moved = sorted(MIGRATING - set(record_reads()))
+    moved = sorted((MIGRATING | CARRIERS) - set(record_reads()))
 
     assert not moved, (
-        f"these modules read no record; remove them from MIGRATING: {moved}"
+        "these modules take no record; remove them from MIGRATING or from"
+        f" CARRIERS: {moved}"
     )
 
 
 def test_the_list_of_modules_that_migrate_does_not_grow() -> None:
-    """The list holds 11 modules. ADR 0179 rules that the list only becomes
+    """The list holds 9 modules. ADR 0179 rules that the list only becomes
     shorter, so a change that moves a module lowers this number."""
-    assert len(MIGRATING) == 11
+    assert len(MIGRATING) == 9
 
 
-def test_the_boundary_and_the_list_name_modules_apart() -> None:
+def test_the_list_of_carriers_holds_its_modules() -> None:
+    """The list holds 2 modules. A change of the list changes this number."""
+    assert len(CARRIERS) == 2
+
+
+def test_the_boundary_and_the_lists_name_modules_apart() -> None:
     held = {module_name(path) for path in _service_files()}
+    lists = (BOUNDARY, MIGRATING, CARRIERS)
 
-    assert BOUNDARY <= held and not BOUNDARY & MIGRATING
+    assert all(listed <= held for listed in lists)
+    assert sum(map(len, lists)) == len(BOUNDARY | MIGRATING | CARRIERS)
+
+
+def test_each_module_held_on_the_list_is_on_it() -> None:
+    assert HELD_ON_MIGRATING.keys() <= MIGRATING
 
 
 def test_each_record_attribute_is_an_attribute_of_a_record() -> None:
@@ -499,6 +532,18 @@ def _annotation(node: ast.AST) -> ast.expr | None:
     return None
 
 
+def _record_names(tree: ast.Module) -> set[str]:
+    """Each local name that ``tree`` imports with ``from`` from a record module
+    and that is neither vocabulary nor a schema name."""
+    return {
+        alias.asname or alias.name
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ImportFrom) and node.module in RECORD_MODULES
+        for alias in node.names
+        if not _not_a_read(node.module, alias.name)
+    }
+
+
 def _returns_a_whole_record(node: ast.AST) -> bool:
     return (
         isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
@@ -521,13 +566,7 @@ def _unheld_reads(path: Path) -> list[str]:
     names a name of :data:`WHOLE_RECORDS`.
     """
     tree = parse(path)
-    names = {
-        alias.asname or alias.name
-        for node in ast.walk(tree)
-        if isinstance(node, ast.ImportFrom) and node.module in RECORD_MODULES
-        for alias in node.names
-        if not _not_a_read(node.module, alias.name)
-    }
+    names = _record_names(tree)
     parts = [
         node if _returns_a_whole_record(node) else _annotation(node)
         for node in ast.walk(tree)
@@ -584,3 +623,276 @@ def test_a_reader_in_a_module_is_not_held(tmp_path: Path) -> None:
     )
 
     assert _unheld_reads(source) == ["line 5: data_flows"]
+
+
+def _in_boundary(target: str) -> bool:
+    """Whether the dotted name ``target`` is a module of :data:`BOUNDARY` or a
+    name in one."""
+    return any(
+        target == module or target.startswith(f"{module}.") for module in BOUNDARY
+    )
+
+
+def _callee_root(call: ast.Call) -> ast.Name | None:
+    """The name that the function of ``call`` starts from, such as
+    ``RecordGraph`` in ``RecordGraph.of_extracted(...)``."""
+    function = call.func
+    while isinstance(function, ast.Attribute):
+        function = function.value
+    return function if isinstance(function, ast.Name) else None
+
+
+def _record_values(
+    function: ast.FunctionDef | ast.AsyncFunctionDef, names: set[str]
+) -> set[str]:
+    """Each parameter of ``function`` and each annotated local name in its body
+    whose annotation names a name of ``names``."""
+    arguments = function.args
+    bound = [
+        *arguments.posonlyargs,
+        *arguments.args,
+        *arguments.kwonlyargs,
+        *filter(None, (arguments.vararg, arguments.kwarg)),
+    ]
+    held = [(arg.arg, arg.annotation) for arg in bound]
+    held += [
+        (node.target.id, node.annotation)
+        for node in ast.walk(function)
+        if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name)
+    ]
+    return {
+        name
+        for name, annotation in held
+        if annotation is not None and _annotation_names(annotation) & names
+    }
+
+
+def _annotation_names(annotation: ast.expr) -> set[str]:
+    """Each name that ``annotation`` holds, at each depth, also in a string
+    annotation. A string that is no expression, such as a value of
+    ``Annotated``, names nothing."""
+    found = {part.id for part in ast.walk(annotation) if isinstance(part, ast.Name)}
+    for part in ast.walk(annotation):
+        if isinstance(part, ast.Constant) and isinstance(part.value, str):
+            try:
+                quoted = ast.parse(part.value, mode="eval").body
+            except SyntaxError:
+                continue
+            found |= _annotation_names(quoted)
+    return found
+
+
+def _whole_record_imports(tree: ast.Module) -> set[str]:
+    """Each import in ``tree`` of a record module whole, and each read of a
+    record module as an attribute of the package root ``katra``, by its line."""
+    roots = {name for name, target in imports(tree).items() if target == "katra"}
+    found = {
+        f"line {node.lineno}: import katra.{node.attr}"
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Attribute)
+        and isinstance(node.value, ast.Name)
+        and node.value.id in roots
+        and f"katra.{node.attr}" in RECORD_MODULES
+    }
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            held = [alias.name for alias in node.names]
+        elif isinstance(node, ast.ImportFrom) and node.module == "katra":
+            held = [f"katra.{alias.name}" for alias in node.names]
+        else:
+            continue
+        found |= {
+            f"line {node.lineno}: import {module}"
+            for module in held
+            if module in RECORD_MODULES
+        }
+    return found
+
+
+def _carrier_faults(path: Path) -> list[str]:
+    """Each use of a record in ``path`` that a carrier cannot make (ADR 0184,
+    section 5).
+
+    A carrier names a name of :func:`_record_names` only in an import or in a
+    type annotation, and it imports no record module whole. A **record value**
+    is a parameter or an annotated local name whose annotation names one, also
+    in a string annotation. A carrier uses a record value only as an
+    argument, by position or by keyword, of a call whose function is a name
+    that the module imports from a module of :data:`BOUNDARY`, an attribute of
+    such a name, or a function at the top level of the module. Each other use
+    of a record value fails: an attribute, a method call, a comparison, a
+    return, a store, or an argument to another function. A class field whose
+    annotation names a record name fails, and a read of an attribute of
+    :data:`RECORD_ATTRIBUTES` fails.
+    """
+    tree = parse(path)
+    names = _record_names(tree)
+    bound = imports(tree)
+    own = {
+        node.name
+        for node in tree.body
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
+    }
+    annotated = {
+        id(inner)
+        for node in ast.walk(tree)
+        if (part := _annotation(node)) is not None
+        for inner in ast.walk(part)
+    }
+    handed: set[int] = set()
+    for call in ast.walk(tree):
+        if not isinstance(call, ast.Call) or (root := _callee_root(call)) is None:
+            continue
+        if (root.id in own and call.func is root) or _in_boundary(
+            bound.get(root.id, "")
+        ):
+            handed |= {
+                id(arg) for arg in (*call.args, *(k.value for k in call.keywords))
+            }
+    faults = {
+        f"line {node.lineno}: {name}"
+        for node in ast.walk(tree)
+        for name in (
+            node.attr if isinstance(node, ast.Attribute) else None,
+            node.id if isinstance(node, ast.Name) else None,
+        )
+        if (name in RECORD_ATTRIBUTES and isinstance(node, ast.Attribute))
+        or (name in names and isinstance(node, ast.Name) and id(node) not in annotated)
+    }
+    faults |= {
+        f"line {node.lineno}: field {node.target.id}"
+        for cls in ast.walk(tree)
+        if isinstance(cls, ast.ClassDef)
+        for node in cls.body
+        if isinstance(node, ast.AnnAssign)
+        and isinstance(node.target, ast.Name)
+        and _annotation_names(node.annotation) & names
+    }
+    faults |= _whole_record_imports(tree)
+    for function in ast.walk(tree):
+        if not isinstance(function, ast.FunctionDef | ast.AsyncFunctionDef):
+            continue
+        values = _record_values(function, names)
+        faults |= {
+            f"line {node.lineno}: value {node.id}"
+            for node in ast.walk(function)
+            if isinstance(node, ast.Name)
+            and node.id in values
+            and id(node) not in handed
+        }
+    return sorted(faults)
+
+
+def test_each_carrier_only_hands_the_record_on() -> None:
+    """ADR 0184, section 5: a carrier reads no field of the record. It hands
+    each record value only to a module of :data:`BOUNDARY` or to a function of
+    its own (:func:`_carrier_faults`)."""
+    found = {
+        module: faults
+        for module in sorted(CARRIERS)
+        if (faults := _carrier_faults(_module_path(module)))
+    }
+
+    assert not found, found
+
+
+_CARRIER = """\
+from katra.assertions import AssertionCatalog
+from katra.graph_api import RecordGraph
+from katra.system_model import SystemModel
+from katra import evidence
+
+
+def graph(model: SystemModel, catalog: AssertionCatalog | None) -> RecordGraph:
+    return RecordGraph.of_extracted(model, catalog)
+
+
+def prepared(model: SystemModel, catalog: AssertionCatalog | None) -> object:
+    return graph(model, catalog=catalog), evidence.prepared_model(model, catalog)
+"""
+
+
+def test_a_carrier_that_only_hands_the_record_on_passes(tmp_path: Path) -> None:
+    source = tmp_path / "carrier.py"
+    source.write_text(_CARRIER)
+
+    assert _carrier_faults(source) == []
+
+
+@pytest.mark.parametrize(
+    ("added", "fault"),
+    [
+        ("    return len(model.data_flows)", "line 16: data_flows"),
+        ("    return model.model_dump_json()", "line 16: value model"),
+        ("    return model", "line 16: value model"),
+        ("    return catalog is None", "line 16: value catalog"),
+        ("    return isinstance(model, SystemModel)", "line 16: SystemModel"),
+        (
+            "    from katra import links\n    return links.link_questions(catalog, model)",
+            "line 17: value catalog",
+        ),
+        ("    return str(model)", "line 16: value model"),
+        ("    held: SystemModel = model\n    return held", "line 16: value model"),
+    ],
+)
+def test_a_carrier_with_one_read_fails(tmp_path: Path, added: str, fault: str) -> None:
+    """Each fixture adds one read of a record to a carrier that passes."""
+    source = tmp_path / "reader.py"
+    source.write_text(
+        f"{_CARRIER}\n\n"
+        "def read(model: SystemModel, catalog: AssertionCatalog | None) -> object:\n"
+        f"{added}\n"
+    )
+
+    assert fault in _carrier_faults(source)
+
+
+def test_a_carrier_keeps_no_record_in_a_field(tmp_path: Path) -> None:
+    source = tmp_path / "store.py"
+    source.write_text(f"{_CARRIER}\n\nclass Held:\n    model: SystemModel\n")
+
+    assert _carrier_faults(source) == ["line 16: field model"]
+
+
+@pytest.mark.parametrize(
+    ("imported", "fault"),
+    [
+        ("from katra import system_model", "line 13: import katra.system_model"),
+        (
+            "import katra.system_model as model_types",
+            "line 13: import katra.system_model",
+        ),
+        ("import katra\nkatra.system_model", "line 14: import katra.system_model"),
+    ],
+)
+def test_a_carrier_that_imports_a_record_module_whole_fails(
+    tmp_path: Path, imported: str, fault: str
+) -> None:
+    source = tmp_path / "whole.py"
+    source.write_text(f"{_CARRIER}{imported}\n")
+
+    assert _carrier_faults(source) == [fault]
+
+
+def test_a_string_annotation_names_a_record_value(tmp_path: Path) -> None:
+    source = tmp_path / "quoted.py"
+    source.write_text(
+        f"{_CARRIER}\n\n"
+        "def read(model: 'SystemModel | None') -> str:\n"
+        "    return model.model_dump_json()\n"
+    )
+
+    assert _carrier_faults(source) == ["line 16: value model"]
+
+
+def test_a_string_in_an_annotation_that_is_no_expression_names_nothing(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "described.py"
+    source.write_text(
+        f"{_CARRIER}\n\n"
+        "def read(kind: 'Literal[\"no fault\"]', note: 'Annotated[str, \"a line.\"]') -> None:\n"
+        "    return None\n"
+    )
+
+    assert _carrier_faults(source) == []

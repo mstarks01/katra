@@ -7,17 +7,20 @@
   maintainer's two rulings of 2026-12-25 on the writers and the stores
   outside the boundary, and on the schema names, and the
   maintainer's rulings of 2026-12-25 on the two open points of
-  [PR #2944](https://github.com/mstarks01/katra/pull/2944).
+  [PR #2944](https://github.com/mstarks01/katra/pull/2944). Section 5 records
+  the maintainer's rulings of 2026-12-26 on the carriers, from
+  [#2977](https://github.com/mstarks01/katra/issues/2977).
 - **Amends**: [ADR 0179](0179-the-typed-graph-is-the-canonical-interface-of-the-system-model.md),
   section 4: the table of the boundary gains a kind for the modules that only
-  write the record or store it, and the rule on what is not a read gains a
-  list of schema names
+  write the record or store it, the rule on what is not a read gains a
+  list of schema names, and a module outside the boundary that only hands the
+  record on is on a list of carriers
 - **Relates to**: [ADR 0095](0095-a-stored-part-that-does-not-parse-makes-a-job-unreadable.md),
   whose rule `readable` in `katra.jobs` holds;
   [ADR 0178](0178-the-graph-is-three-modules-and-preparation-holds-no-effect.md),
   whose `katra.graph` stays in the boundary as a writer
-- **Evidence**: `record_reads()` and the use check of
-  `tests/test_record_boundary_lints.py`, run on `main` at the head of this
+- **Evidence**: `record_reads()`, the use check and the carrier check of
+  `tests/test_record_boundary_lints.py`, run on `main` at the head of each
   change. No person signed a measurement.
 
 ## Context
@@ -185,6 +188,65 @@ same attribute in that module counts.
 lint counts as a read.** It re-exports only `CORE_ASSET_TAGS` and `UNKNOWN`,
 which are vocabulary by their type.
 
+### 5. A carrier only hands the record on
+
+**The lint holds a list of carriers, `CARRIERS`, and a test holds that a
+carrier reads no field of the record**, by the maintainer's ruling of
+2026-12-26. A **Carrier** is a module outside the boundary that receives the
+record of a job and only hands it on. The typed graph API stores nothing, so
+it cannot give a writer or a check of the validity gate the record. A module
+that only hands the record to them cannot move behind the API.
+
+- **The rule for a carrier is strict**, by the maintainer's ruling of
+  2026-12-26. A carrier hands the record only to a module of the boundary, or
+  to a function of its own module that the same rule checks.
+- **The carrier check (`_carrier_faults`) reads the place of each use of a
+  record:**
+  - A carrier names a record name (a name of a record module that is neither
+    vocabulary nor a schema name) only in an import or in a type annotation.
+  - A carrier imports no record module whole, such as
+    `from katra import system_model`. It reads no record module as an
+    attribute of the package root, such as `katra.system_model`.
+  - A record value is a parameter or an annotated local name whose annotation
+    names a record name, also in a string annotation.
+  - A carrier uses a record value only as an argument, by position or by
+    keyword, of a call to one of these: a name that the module imports from a
+    module of the boundary, an attribute of such a name, or a function at the
+    top level of the module.
+  - Each other use of a record value fails: an attribute, a method call, a
+    comparison, a return, a store, or an argument to another function.
+  - A class field whose annotation names a record name fails. A read of an
+    attribute of `RECORD_ATTRIBUTES` fails.
+- **The check cannot see a record value that has no annotation**, such as
+  the result of a call that the carrier stores in a name with no annotation,
+  or a parameter that `Any` or `object` annotates. It does not see a record
+  that a carrier reads from another object, such as the field `system_model`
+  of a `Checkpoint`. It does not see what a module of the boundary does with
+  the record.
+- **Two modules are carriers**, by the maintainer's ruling of 2026-12-26:
+
+| Module | What it hands the record to |
+| --- | --- |
+| `katra.job_controls` | `RecordGraph`, `fact_writes.check_fact_answers`, and its own `scope_graph` |
+| `katra.early_questions` | `RecordGraph`, `evidence.prepared_model`, `graph_api.record_texts`, and its own `_early_questions` |
+
+- **`katra.early_questions` keys its cache on the text of the record through
+  `graph_api.record_texts`.** The function gives the JSON of the model and of
+  the catalog, so each key of the cache and each hit stays the same. The
+  module reads the elements of the prior through the typed graph, in model
+  order, and the name of each element class through the schema name
+  `ELEMENT_CLASS_NAMES` of `katra.system_model`.
+- **`katra.answer_state` stays on the list of modules that migrate**, by the
+  maintainer's ruling of 2026-12-26. It hands
+  the model or the catalog to `katra.links`, `katra.carried_renames` and
+  `katra.answer_effects`, which are on that list. The lint states this reason
+  in `HELD_ON_MIGRATING`.
+- **`katra.answer_effects` stays on the list of modules that migrate**, by
+  the maintainer's ruling of 2026-12-26. `capability_effects` writes one
+  statement onto a copy of the model and reads the copy. The typed graph API
+  gets no read of a supposed answer before a consumer needs one. The lint
+  states this reason in `HELD_ON_MIGRATING`.
+
 ## Considered options
 
 - **Put all seven modules of the ruling in the boundary, with a table of the
@@ -204,6 +266,17 @@ which are vocabulary by their type.
   can read as a name that is not a read.
 - **Take `subjects` out of `RECORD_ATTRIBUTES`.** Rejected: a later read of
   `AssertionCatalog.subjects` then passes in each module.
+- **Keep each carrier on the list of modules that migrate, as an accepted
+  exception.** Rejected by the maintainer's ruling of 2026-12-26: nobody can
+  then tell a real read from a module that only hands the record on.
+- **Let the writers and the checks of the validity gate take a typed graph.**
+  Rejected by the same ruling: the API then gives a path back to the stored
+  record.
+- **Let a carrier also hand the record to a module of the list of modules
+  that migrate.** Rejected by the maintainer's ruling of 2026-12-26, which
+  keeps the rule strict. That option lets a carrier give the record to a
+  module that reads it. Only that option makes `katra.answer_state` a
+  carrier.
 
 ## Consequences
 
@@ -223,3 +296,7 @@ which are vocabulary by their type.
 - A new schema name on the list is a change of the lint, and the test of
   section 2 holds it. A new module of the writers and the stores is a change of
   the boundary, and it needs an ADR that amends ADR 0179.
+- Section 5 changes no output of a job and no hit of the cache of the early
+  list. It takes two modules off the list of modules that migrate, and it adds
+  one schema name, `ELEMENT_CLASS_NAMES`.
+- A carrier that gains a read of the record fails the carrier check.

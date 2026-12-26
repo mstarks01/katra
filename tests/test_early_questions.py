@@ -89,7 +89,9 @@ class TestThePriorTable:
         assert set(QUESTION_PRIOR) == set(PACKAGES)
 
     def test_every_rate_names_an_element_type_and_an_attribute_or_a_kind(self):
-        types = {element_type(element) for element in valid_model().elements()}
+        types = {
+            element_type(element.id_prefix) for element in valid_model().elements()
+        }
         attributes = {
             name
             for element in valid_model().elements()
