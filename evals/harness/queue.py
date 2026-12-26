@@ -62,8 +62,9 @@ from katra.claims import Claim, FrameworkName
 from katra.correspondence import Occurrence
 from katra.sources import text_digest
 
-#: One finding in one run: the index of the run and the occurrence.
-Sighting = tuple[int, Occurrence[str]]
+#: One finding in one run: the index of the run, the occurrence and the
+#: structural digest of the finding.
+Sighting = tuple[int, Occurrence[str], str]
 
 
 @dataclass(frozen=True)
@@ -299,9 +300,9 @@ def answered(
     github_login(voter)
     return frozenset(
         item.key
-        for item, vote in _own_votes(ledger, voter, items)
+        for item, vote, contents in _own_votes(ledger, voter, items)
         if (vote.verdict != "needs-evidence" or vote.sitting == sitting)
-        and vote.answers_for(item.content)
+        and any(vote.answers_for(content) for content in contents)
     )
 
 
@@ -324,39 +325,44 @@ def restated(
     """
     return {
         item.key: _said(vote)
-        for item, vote in _own_votes(ledger, voter, items)
-        if not vote.answers_for(item.content)
+        for item, vote, contents in _own_votes(ledger, voter, items)
+        if not any(vote.answers_for(content) for content in contents)
     }
 
 
 def _own_votes(
     ledger: Ledger, voter: str, items: Sequence[QueueItem]
-) -> Iterator[tuple[QueueItem, Vote]]:
-    """Each item that a live vote of ``voter`` answers, with that vote.
+) -> Iterator[tuple[QueueItem, Vote, frozenset[str]]]:
+    """Each item that a live vote of ``voter`` answers, with that vote and the
+    structural digests of the sightings that it answers.
 
     Each run is one assessment of
     :meth:`~evals.harness.ledger.Ledger.verdicts_for`, over the sightings of
     the items. A vote that answers a sighting of an item answers the item.
     Where two votes answer one item, the later vote answers (rule 9 of ADR
-    0183).
+    0183). A caller compares the vote with the digests of the sightings that
+    the vote answers, so the finding that the page shows never decides it.
     """
     live = tuple(vote for vote in ledger.current() if vote.voter == voter)
     later = {id(vote): position for position, vote in enumerate(live)}
     runs: dict[int, list[Occurrence[str]]] = {}
-    owner: dict[tuple[int, str], str] = {}
+    owner: dict[tuple[int, str], tuple[str, str]] = {}
     for item in items:
-        for run, seen in item.sightings:
+        for run, seen, content in item.sightings:
             runs.setdefault(run, []).append(seen)
-            owner[(run, seen.label)] = item.key
-    found: dict[str, Vote] = {}
+            owner[(run, seen.label)] = (item.key, content)
+    found: dict[str, tuple[Vote, set[str]]] = {}
     for run, seen_in_run in runs.items():
         for label, held in ledger.verdicts_for(seen_in_run, live).items():
-            key, vote = owner[(run, label)], held[voter]
-            if key not in found or later[id(vote)] > later[id(found[key])]:
-                found[key] = vote
+            (key, content), vote = owner[(run, label)], held[voter]
+            if key not in found or later[id(vote)] > later[id(found[key][0])]:
+                found[key] = (vote, {content})
+            elif found[key][0] is vote:
+                found[key][1].add(content)
     for item in items:
         if item.key in found:
-            yield item, found[item.key]
+            vote, contents = found[item.key]
+            yield item, vote, frozenset(contents)
 
 
 def _said(vote: ledger.Vote) -> str:
@@ -445,7 +451,7 @@ def _sightings(members: Iterable[_Member]) -> Iterator[Sighting]:
     """
     for _, position, (value, components, finding) in members:
         yield from finding.sightings or (
-            (0, occurrence(f"q:{position}", value, components)),
+            (0, occurrence(f"q:{position}", value, components), finding.content),
         )
 
 
@@ -566,8 +572,12 @@ def merge_runs(
             seen_in=len({index for index, _, _ in members}),
             runs=len(runs),
             sightings=tuple(
-                (index, occurrence(f"{index}:{position}", value, components))
-                for index, position, (value, components, _) in members
+                (
+                    index,
+                    occurrence(f"{index}:{position}", value, components),
+                    finding.content,
+                )
+                for index, position, (value, components, finding) in members
             ),
         )
         for members in _groups(keyed)
