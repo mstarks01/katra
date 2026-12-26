@@ -575,6 +575,8 @@ def _disagreeing_keys(
     by_subject: defaultdict[str, list[tuple[Assertion, list[UnknownKey]]]] = (
         defaultdict(list)
     )
+    # The observations read the catalog alone, so the graph of the model as
+    # given serves, whether or not the catalog is projected into it.
     observations = RecordGraph.of_projected(model, written).observations()
     for entry, observation in zip(written.entries, observations, strict=True):
         if entry.predicate not in _PAIRED_PREDICATES:

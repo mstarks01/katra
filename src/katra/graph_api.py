@@ -184,8 +184,9 @@ this order. A reference that comes again keeps its first place.
    of the value ``unknown`` in record order, and then for each disputed
    observation in record order, where the observation projects into no
    attribute, or its assertion ID is behind a projection that hides its
-   qualification. Then the same for each contradicted observation in record
-   order.
+   qualification. Then the assertion ID with an ``unknown-assertion`` ground
+   for each contradicted observation in record order, with no other
+   condition.
 
 A superseded observation is in no part of the catalog.
 
@@ -393,8 +394,9 @@ class Observation:
     value, else ``None``. ``superseded`` says whether an answer superseded the
     row. ``attribute`` is the attribute that the observation projects into, or
     ``None``. ``states_missing`` says whether the observation states the
-    control missing. ``contradicted`` says whether the model contradicts the
-    observation. The specification in the module docstring states each term.
+    control missing. The specification in the module docstring states each
+    term. Each field reads the row alone, so an observation does not depend on
+    the model.
     """
 
     id: str
@@ -414,7 +416,6 @@ class Observation:
     superseded: bool
     attribute: ProjectedField | None
     states_missing: bool
-    contradicted: bool
 
 
 @dataclass(frozen=True)
@@ -622,12 +623,22 @@ class SystemGraph(Protocol):
 
     def capability_states(self) -> Mapping[str, Presence]:
         """The state of each capability that a capability statement of the
-        model names: ``present`` or ``absent`` where all its statements state
-        that one state, else ``unknown``."""
+        prepared model names: ``present`` or ``absent`` where all its
+        statements state that one state, else ``unknown``.
+
+        The statements are those of the extracted model. Where a projection
+        applies, :func:`~katra.field_capabilities.with_field_capabilities`
+        writes the field statements again from the effective values, as the
+        validity gate reads the model with the projections written in.
+        """
         ...
 
     def held_open_attributes(self) -> frozenset[tuple[str, str]]:
         """Each element ID and attribute that is held open."""
+        ...
+
+    def contradicted(self) -> frozenset[str]:
+        """The assertion ID of each contradicted observation."""
         ...
 
     def evidence(self) -> Mapping[str, Ground]:
@@ -906,10 +917,6 @@ class RecordGraph:
         return held_open_attributes(self._catalog, self._model)
 
     @cached_property
-    def _contradicted(self) -> frozenset[int]:
-        return frozenset(map(id, contradicted(self._catalog, self._model)))
-
-    @cached_property
     def _answers(self) -> AnswerAt:
         return answers_of(self._catalog)
 
@@ -958,7 +965,6 @@ class RecordGraph:
             superseded=entry.superseded,
             attribute=projected_attribute(entry.predicate, entry.subject) or None,
             states_missing=states_missing(entry),
-            contradicted=id(entry) in self._contradicted,
         )
 
     def nodes(self) -> tuple[Node, ...]:
@@ -990,6 +996,11 @@ class RecordGraph:
 
     def held_open_attributes(self) -> frozenset[tuple[str, str]]:
         return self._held_open
+
+    def contradicted(self) -> frozenset[str]:
+        return frozenset(
+            assertion_id(entry) for entry in contradicted(self._catalog, self._model)
+        )
 
     def evidence(self) -> Mapping[str, Ground]:
         # katra.evidence imports the framework packages, whose Candidate rules

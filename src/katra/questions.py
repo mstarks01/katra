@@ -397,6 +397,8 @@ def fact_questions(
     needs = follow_up_needs(analyses, model, catalog, earlier)
     waiting = needs.waiting
     bands = needs.bands
+    # The labels read the names, the Data Flows and the observations, which
+    # a projection does not change, so the graph of the model as given serves.
     graph = RecordGraph.of_projected(model, catalog)
     names = element_names(graph)
     asked: list[FactQuestion] = []

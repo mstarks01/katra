@@ -568,6 +568,14 @@ class MemoryGraph:
             for capability, held in states.items()
         }
 
+    def contradicted(self) -> frozenset[str]:
+        ids = self._contradicted_ids()
+        return frozenset(
+            row.id
+            for index, row in enumerate(self.record.rows)
+            if index in self._settled and row.id in ids
+        )
+
     def held_open_attributes(self) -> frozenset[tuple[str, str]]:
         return frozenset(
             (want.element_id, want.attribute)
@@ -710,7 +718,6 @@ class MemoryGraph:
             superseded=row.superseded,
             attribute=self._attribute(row),
             states_missing=self._missing(row),
-            contradicted=index in self._settled and row.id in self._contradicted_ids(),
         )
 
     def facts(self, subject: str, predicate: str) -> FactGroup:

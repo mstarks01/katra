@@ -304,6 +304,7 @@ def answers(graph: SystemGraph, model: SystemModel, catalog: AssertionCatalog | 
         "assumed zones": graph.assumed_zones(),
         "capability states": graph.capability_states(),
         "held open": graph.held_open_attributes(),
+        "contradicted": graph.contradicted(),
         "evidence": list(graph.evidence().items()),
     }
     for element in model.elements():
@@ -592,7 +593,8 @@ def test_a_row_that_the_model_contradicts_holds_its_attribute_open(graph):
     (found,) = graph.observations()
     catalog = graph.evidence()
 
-    assert (found.settled, found.contradicted) == (True, True)
+    assert found.settled
+    assert graph.contradicted() == {found.id}
     assert graph.held_open_attributes() == {(STORE_ORDER, "encryption_in_transit")}
     assert catalog[found.id] == Ground(kind="unknown-assertion", assertion=found.id)
     assert f"absent:{STORE_ORDER}:encryption_in_transit" not in catalog

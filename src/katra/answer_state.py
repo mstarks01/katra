@@ -596,6 +596,8 @@ class QuestionSet:
         """
         if key not in self.asked and key not in {q.key for q, _ in self.answered_early}:
             return None
+        # The labels read the names, the Data Flows and the observations, which
+        # a projection does not change, so the graph of the model as given serves.
         return fact_label(key, RecordGraph.of_projected(self.model, self.catalog))
 
     @property
@@ -796,6 +798,8 @@ class QuestionSet:
         shown: dict[SkipKey, str] = {
             question.key: question.principal for question in self.links
         }
+        # The labels read the names, the Data Flows and the observations, which
+        # a projection does not change, so the graph of the model as given serves.
         graph = RecordGraph.of_projected(self.model, self.catalog)
         shown |= {key: fact_label(key, graph) for key in presented}
         for at, key in enumerate(skips):

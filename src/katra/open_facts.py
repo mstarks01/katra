@@ -444,7 +444,7 @@ def open_attribute(graph: SystemGraph, element_id: str, attribute: str) -> bool:
 def fact_routes(graph: SystemGraph) -> Mapping[str, UnknownRef]:
     """The fact each open row a finding may name is asked as, by row identity.
 
-    A row the model contradicts (:attr:`~katra.graph_api.Observation.contradicted`)
+    A row the model contradicts (:meth:`~katra.graph_api.SystemGraph.contradicted`)
     or another row disputes (:attr:`~katra.graph_api.Observation.disputed`)
     states a value, so its own identity names no row an answer could write
     over. Where an unscoped row reaches a graph field, the question is that
@@ -525,7 +525,7 @@ def source_states(graph: SystemGraph) -> Callable[[str, PredicateName], bool]:
     **The subject rule.** The writer of an answer's rows asks it, and so does
     the tripwire that measures stated parts. Only a settled, unscoped
     observation about the element itself counts, and only one the model does
-    not contradict (:attr:`~katra.graph_api.Observation.contradicted`). So a
+    not contradict (:meth:`~katra.graph_api.SystemGraph.contradicted`). So a
     flow's row never answers a question about an element, a scoped row
     answers nothing wider, and a row the model contradicts is no statement.
     A row an answer wrote is not the sources'. A superseded row is in no fact
@@ -538,10 +538,12 @@ def source_states(graph: SystemGraph) -> Callable[[str, PredicateName], bool]:
     replace theirs.
     """
 
+    contradicted = graph.contradicted()
+
     def states(element_id: str, predicate: PredicateName) -> bool:
         held = graph.facts(element_id, predicate)
         if any(
-            not row.scope and not writes_an_answer(row) and not row.contradicted
+            not row.scope and not writes_an_answer(row) and row.id not in contradicted
             for row in held.settled
         ):
             return True

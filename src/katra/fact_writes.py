@@ -499,6 +499,8 @@ def fact_rows(
                 support=[span],
             ),
         )
+    # The observations read the catalog alone, so the graph of the model as
+    # given serves, whether or not the catalog is projected into it.
     observations = RecordGraph.of_projected(model, catalog).observations()
     # Each observation is one row, in record order, so the row that an answer
     # writes over is the row at the place of its observation.
