@@ -20,6 +20,7 @@ from katra.claims import ProposedVerdict, UnknownRef
 from katra.critic import review_issues, snap_rulings
 from katra.fact_answers import STORED, FactAnswer
 from katra.fact_writes import check_fact_answers
+from katra.graph_api import RecordGraph
 from katra.jobs import Checkpoint
 from katra.links import with_link_answers
 from katra.open_facts import element_names, label_of
@@ -90,7 +91,7 @@ def test_a_kind_is_its_own_spelling_and_not_an_attribute():
 
 def test_the_label_is_the_kind_s_question_about_the_element_s_name():
     ref = UnknownRef(element_id=STORE, question="stored-copy-access")
-    label = label_of(ref, element_names(valid_model()))
+    label = label_of(ref, element_names(RecordGraph.of_projected(valid_model(), None)))
     assert label == QUESTION_KINDS["stored-copy-access"].template.format(
         element="Orders DB"
     )
@@ -363,8 +364,10 @@ def test_a_gate_asks_a_question_that_names_a_closed_attribute_too(monkeypatch):
     package = replace(PACKAGES["asvs"], precondition_facts=lambda model: (ref,))
     monkeypatch.setattr(early_questions, "PACKAGES", {"asvs": package})
 
+    model = valid_model()
+    graph = RecordGraph.of_projected(model, None)
     asked = early_questions._gate_questions(
-        valid_model(), {"asvs": "undecidable"}, None, {}, {}
+        model, {"asvs": "undecidable"}, None, graph, {}, {}
     )
 
     assert [(q.key, q.kind) for q in asked] == [(ref.key, "question")]
@@ -377,17 +380,19 @@ def test_a_question_left_out_is_not_settled_by_a_closed_attribute():
     from katra.early_questions import _question
 
     model = valid_model()
+    graph = RecordGraph.of_projected(model, None)
     question = _question(
         _QUESTION_OVER_CLOSED_ATTRIBUTE.key,
         model,
         None,
+        graph,
         {},
         reasons=(),
         frameworks=("stride",),
         conflict=None,
     )
 
-    reason = _left_out(question, {"stride": "satisfied"}, {}, model, None)
+    reason = _left_out(question, {"stride": "satisfied"}, {}, graph)
 
     assert reason == "no-longer-needed-by-selected-units"
 

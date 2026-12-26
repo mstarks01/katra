@@ -11,7 +11,8 @@ kind the sources state (:func:`source_states`).
 
 **Deterministic, and derived from the report alone.** No model is asked, and
 nothing here is stored on the report: it is computed wherever a reader needs
-it, so it cannot drift from the verdicts it describes.
+it, so it cannot drift from the verdicts it describes. Each reader here reads
+the record of a job through the typed graph API (:mod:`katra.graph_api`).
 """
 
 from __future__ import annotations
@@ -20,39 +21,31 @@ from collections import defaultdict
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
-from katra.analysis import ControlAttribute, held_state, held_text
+from katra.analysis import ControlAttribute
 from katra.assertions import (
     REGISTRY,
-    Assertion,
-    AssertionCatalog,
     PredicateName,
-    answers_of,
-    assertion_id,
-    disputed,
-    held_open_attributes,
-    identity_parts,
     parse_predicate,
-    place_identity,
     projected_attribute,
     read_assertion_id,
-    uncontradicted,
     writes_an_answer,
 )
 from katra.capabilities import CAPABILITIES, parse_capability_key
-from katra.claims import AttributeGround, UnknownRef
-from katra.evidence import evidence_catalog, held_value, prepared_view
+from katra.claims import AttributeGround, Ground, UnknownRef
+from katra.graph_api import (
+    AttributeValue,
+    GraphFlow,
+    SystemGraph,
+    graph_element_nodes,
+    graph_flows,
+)
 from katra.parsing import table_entry
 from katra.question_kinds import QUESTION_KINDS, parse_question_kind
 from katra.system_model import (
     ELEMENT_TYPE_NOUNS,
     UNKNOWN,
     ZONE_ATTRIBUTE,
-    DataFlow,
-    ElementControl,
-    ModelIndex,
-    SystemModel,
     assumable_attribute_names,
-    attribute_names,
 )
 
 #: The one group every capability question is shown in.
@@ -82,18 +75,24 @@ def attribute_words(attribute: str) -> str:
     return attribute.replace("_", " ").replace("-", " ")
 
 
-def element_names(model: SystemModel) -> Mapping[str, str]:
+def element_names(graph: SystemGraph) -> Mapping[str, str]:
     """Each element's display name; a flow reads as its two endpoints.
 
     Read by :mod:`katra.questions` too, so a question and its open
     fact name an element alike.
     """
-    names = {element.id: element.name for element in model.elements()}
-    for flow in model.data_flows:
+    names = {node.id: node.label for node in graph_element_nodes(graph)}
+    for flow in graph_flows(graph):
         source = names.get(flow.source, flow.source)
         destination = names.get(flow.destination, flow.destination)
         names[flow.id] = f"{source} → {destination}"
     return names
+
+
+def _flow(element_id: str, graph: SystemGraph | None) -> GraphFlow | None:
+    """The Data Flow of ``graph`` whose Element ID is ``element_id``, or ``None``."""
+    flows = () if graph is None else graph_flows(graph)
+    return next((flow for flow in flows if flow.id == element_id), None)
 
 
 #: How a reader sees each attribute state the evidence catalog offers.
@@ -103,16 +102,14 @@ _GROUND_STATE: dict[AttributeGround, str] = {
 }
 
 
-def reference_labels(
-    model: SystemModel, assertions: AssertionCatalog | None
-) -> Mapping[str, str]:
+def reference_labels(graph: SystemGraph) -> Mapping[str, str]:
     """A display label for each element ID, each evidence reference, and each
     other name a model writes in backticks.
 
-    The references are the keys of
-    :func:`~katra.evidence.evidence_catalog`, the one writer of
-    their spelling, so a page that looks a cited reference up here never
-    parses one. An attribute reads as ``element: attribute, state`` and a
+    The references are the keys of the Evidence Catalog
+    (:meth:`~katra.graph_api.SystemGraph.evidence`), whose writer is the one
+    writer of their spelling, so a page that looks a cited reference up here
+    never parses one. An attribute reads as ``element: attribute, state`` and a
     crossing as ``flow crosses a trust boundary``. An open assertion row reads
     as the question it asks (:func:`assertion_label`), and a stated one as its
     subject, the predicate's meaning and its value.
@@ -121,22 +118,21 @@ def reference_labels(
     ``attribute: value`` in backticks. Each of these gets its words too, for
     each element and value in the model, so the page parses none of them.
     """
-    names = element_names(model)
+    names = element_names(graph)
     labels = dict(names)
     labels.update(ASSET_WORDS)
     labels.update({name: attribute_words(name) for name in assumable_attribute_names()})
-    for element in model.elements():
-        for name in attribute_names(element):
+    for node in graph_element_nodes(graph):
+        for name in graph.attribute_names(node.id):
             words = attribute_words(name)
-            labels[f"{element.id}.{name}"] = f"{names[element.id]}: {words}"
-            value = held_text(getattr(element, name))
+            labels[f"{node.id}.{name}"] = f"{names[node.id]}: {words}"
+            value = graph.attribute(node.id, name).value
             labels[f"{name}: {value}"] = f"{words}: {value}"
-    index = ModelIndex.of(model)
-    for ref, ground in evidence_catalog(model, assertions).items():
+    for ref, ground in graph.evidence().items():
         if ground.kind in _GROUND_STATE:
             where = names.get(ground.element_id, ground.element_id)
             attribute = attribute_words(ground.attribute)
-            held = held_value(ground, index)
+            held = _held_open_value(ground, graph)
             state = (
                 _GROUND_STATE[ground.kind]
                 if held is None
@@ -147,40 +143,53 @@ def reference_labels(
             where = names.get(ground.flow_id, ground.flow_id)
             labels[ref] = f"{where} crosses a trust boundary"
         elif ground.kind == "unknown-assertion":
-            labels[ref] = assertion_label(ref, names, assertions)
-        elif ground.kind == "assertion" and assertions is not None:
-            labels[ref] = _assertion_statement(ref, names, assertions)
+            labels[ref] = assertion_label(ref, names, graph)
+        elif ground.kind == "assertion":
+            labels[ref] = _assertion_statement(ref, names, graph)
     return labels
 
 
+def _held_open_value(ground: Ground, graph: SystemGraph) -> str | None:
+    """The value that an ``unknown-attribute`` entry's field still states in
+    ``graph``, or ``None`` for any other entry and for a field that reads
+    unverified, as :func:`~katra.evidence.held_value` reads it from a model.
+    ``tests/test_open_facts.py`` holds the two readers against each other."""
+    if ground.kind != "unknown-attribute":
+        return None
+    found = graph.attribute(ground.element_id, ground.attribute)
+    return None if found.reading == "unverified" else found.value
+
+
 def _assertion_statement(
-    identity: str, names: Mapping[str, str], catalog: AssertionCatalog
+    identity: str, names: Mapping[str, str], graph: SystemGraph
 ) -> str:
     """A stated assertion row as words: its subject, its meaning and its value
-    (:func:`value_label`)."""
-    subjects = subject_labels(catalog)
-    row = next(entry for entry in catalog.entries if assertion_id(entry) == identity)
+    (:func:`value_label`). The first observation of the assertion ID gives
+    them, and each observation of one ID has one subject, predicate and
+    value."""
+    subjects = subject_labels(graph)
+    row = graph.observations(identity)[0]
     predicate = table_entry(REGISTRY, row.predicate)
     subject = subjects.get(row.subject) or names.get(row.subject, row.subject)
-    value = value_label(row, names, subjects)
+    value = value_label(row.predicate, row.value, names, subjects)
     return f"{subject}: {predicate.meaning} \u2014 {value}"
 
 
-def subject_labels(catalog: AssertionCatalog) -> dict[str, str]:
-    """Each subject of ``catalog``, by its ID, as its label."""
-    return {subject.id: subject.label for subject in catalog.subjects}
+def subject_labels(graph: SystemGraph) -> dict[str, str]:
+    """Each catalog subject of ``graph``, by its ID, as its label."""
+    return {node.id: node.label for node in graph.subject_nodes()}
 
 
 def value_label(
-    row: Assertion, names: Mapping[str, str], subjects: Mapping[str, str]
+    predicate: str, value: str, names: Mapping[str, str], subjects: Mapping[str, str]
 ) -> str:
-    """A row's value as words. A reference value names a subject, so it reads
-    as that subject's label in ``subjects``, or as the element's name in
-    ``names``; any other value reads as itself. A stated row's words and the
-    lines of a conflict between Sources both read it."""
-    if table_entry(REGISTRY, row.predicate).value != "reference":
-        return row.value
-    return subjects.get(row.value) or names.get(row.value, row.value)
+    """A row's value of ``predicate`` as words. A reference value names a
+    subject, so it reads as that subject's label in ``subjects``, or as the
+    element's name in ``names``; any other value reads as itself. A stated
+    row's words and the lines of a conflict between Sources both read it."""
+    if table_entry(REGISTRY, predicate).value != "reference":
+        return value
+    return subjects.get(value) or names.get(value, value)
 
 
 #: The question an attribute asks where the plain form reads badly: of one
@@ -209,7 +218,7 @@ def _attribute_questions(attribute: str) -> tuple[str, str]:
     )
 
 
-def flow_words(flow: DataFlow, names: Mapping[str, str]) -> str:
+def flow_words(flow: GraphFlow, names: Mapping[str, str]) -> str:
     """How a **Data Flow** reads as a place: the connection its source initiates.
 
     The one wording of a flow as a place; :func:`place_words` calls this.
@@ -222,7 +231,7 @@ def flow_words(flow: DataFlow, names: Mapping[str, str]) -> str:
 
 
 def place_words(
-    element_id: str, names: Mapping[str, str], model: SystemModel | None
+    element_id: str, names: Mapping[str, str], graph: SystemGraph | None
 ) -> str:
     """How one element reads as a place: a flow as its connection
     (:func:`flow_words`), and any other element by its name.
@@ -230,69 +239,67 @@ def place_words(
     The one wording of an element as a place; every label that names one
     calls this.
     """
-    element = model.get(element_id) if model is not None else None
-    if isinstance(element, DataFlow):
-        return flow_words(element, names)
+    flow = _flow(element_id, graph)
+    if flow is not None:
+        return flow_words(flow, names)
     return names.get(element_id, element_id)
 
 
 def places_words(
-    element_ids: Sequence[str], names: Mapping[str, str], model: SystemModel | None
+    element_ids: Sequence[str], names: Mapping[str, str], graph: SystemGraph | None
 ) -> str:
     """How elements read as one place, in their order: each as
     :func:`place_words` words it, joined as "A and B" or "A, B and C"."""
-    words = [place_words(element_id, names, model) for element_id in element_ids]
+    words = [place_words(element_id, names, graph) for element_id in element_ids]
     if len(words) < 2:
         return "".join(words)
     return f"{', '.join(words[:-1])} and {words[-1]}"
 
 
 def assertion_label(
-    identity: str, names: Mapping[str, str], catalog: AssertionCatalog | None
+    identity: str, names: Mapping[str, str], graph: SystemGraph | None
 ) -> str:
-    """The question an assertion reference asks, worded from the catalog.
+    """The question an assertion reference asks, worded from the observations.
 
     The label is the predicate's question about the subject's label, with the
     scope after it. It reads only the predicate, the subject and the scope, so
-    each row that shares these three parts gives one label, whatever its value.
-    A reference the catalog does not hold gets :data:`UNWORDED_ASSERTION`,
-    never the reference itself.
+    each observation that shares these three parts gives one label, whatever
+    its value. The first such observation in record order, a superseded one
+    too, gives the label. A reference that no observation holds gets
+    :data:`UNWORDED_ASSERTION`, never the reference itself.
     """
     asked = read_assertion_id(identity)
-    if catalog is None or asked is None:
+    if graph is None or asked is None:
         return UNWORDED_ASSERTION
-    subjects = subject_labels(catalog)
-    for entry in catalog.entries:
+    subjects = subject_labels(graph)
+    for entry in graph.observations():
         name = parse_predicate(entry.predicate)
         if name is None:
             continue
-        if identity_parts(entry)[:3] != asked[:3]:
+        if (entry.predicate, entry.subject, entry.scope_key) != asked[:3]:
             continue
         subject = subjects.get(entry.subject) or names.get(entry.subject, entry.subject)
         question = REGISTRY[name].question.format(subject=subject)
         if not entry.scope:
             return question
-        scope = "; ".join(f"{each.kind}: {each.value}" for each in entry.scope)
+        scope = "; ".join(f"{kind}: {value}" for kind, value in entry.scope)
         return f"{question} ({scope})"
     return UNWORDED_ASSERTION
 
 
 def label_of(
-    ref: UnknownRef,
-    names: Mapping[str, str],
-    model: SystemModel | None = None,
-    catalog: AssertionCatalog | None = None,
+    ref: UnknownRef, names: Mapping[str, str], graph: SystemGraph | None = None
 ) -> str:
     """What a reader sees for one open fact: the question it asks.
 
     Every surface words a fact through this, so the form page, the report page
     and a refusal ask it alike. It reads the kind through
     :attr:`~katra.claims.UnknownRef.kind`. An assertion is worded
-    from ``catalog`` (:func:`assertion_label`).
+    from the observations of ``graph`` (:func:`assertion_label`).
     """
-    where = place_words(ref.element_id, names, model)
-    flow = model.get(ref.element_id) if model is not None else None
-    if isinstance(flow, DataFlow):
+    where = place_words(ref.element_id, names, graph)
+    flow = _flow(ref.element_id, graph)
+    if flow is not None:
         source = names.get(flow.source, flow.source)
         destination = names.get(flow.destination, flow.destination)
         if ref.kind == "attribute":
@@ -322,7 +329,7 @@ def label_of(
                 return ref.question
             return QUESTION_KINDS[name].template.format(element=where)
         case "assertion":
-            return assertion_label(ref.assertion, names, catalog)
+            return assertion_label(ref.assertion, names, graph)
         case "attribute":
             return _attribute_questions(ref.attribute)[0].format(element=where)
         case "subject":
@@ -389,18 +396,18 @@ class Gap:
         }
 
 
-def gaps(model: SystemModel, catalog: AssertionCatalog | None) -> tuple[Gap, ...]:
+def gaps(graph: SystemGraph) -> tuple[Gap, ...]:
     """Every attribute the model leaves open, on the most elements first.
 
-    Read from the ``unknown-attribute`` entries of
-    :func:`~katra.evidence.evidence_catalog`, the one reader of
-    which attributes a model leaves open. ``catalog`` is the job's assertion
-    catalog, so a field that hides its qualification is a gap too. Each
-    element carries the key of its open fact, so a page can link it to the
-    question that asks it.
+    Read from the ``unknown-attribute`` entries of the Evidence Catalog
+    (:meth:`~katra.graph_api.SystemGraph.evidence`), the one reader of which
+    attributes a model leaves open. The catalog reads the observations of the
+    job, so a field that hides its qualification is a gap too. Each element
+    carries the key of its open fact, so a page can link it to the question
+    that asks it.
     """
     unstated: dict[str, list[str]] = defaultdict(list)
-    for ground in evidence_catalog(model, catalog).values():
+    for ground in graph.evidence().values():
         if ground.kind == "unknown-attribute":
             unstated[ground.attribute].append(ground.element_id)
     order = sorted(
@@ -409,84 +416,87 @@ def gaps(model: SystemModel, catalog: AssertionCatalog | None) -> tuple[Gap, ...
     return tuple(Gap(attribute, tuple(unstated[attribute])) for attribute in order)
 
 
-def open_attribute(
-    model: SystemModel,
-    element_id: str,
-    attribute: str,
-    catalog: AssertionCatalog | None,
-) -> bool:
+def open_attribute(graph: SystemGraph, element_id: str, attribute: str) -> bool:
     """True where this attribute is a fact the model leaves open.
 
     **The one reader of "may this attribute be asked, and answered".** Open is
-    unverified by :func:`~katra.analysis.held_state`, a zone
-    the service inferred, or an attribute the assertion rows hold open
-    against ``model`` (:func:`~katra.assertions.held_open_attributes`),
-    whose value the evidence catalog does not offer as a fact. The early
-    list, the report list, the answer check, a Control's fact and
-    :func:`source_states` all ask it.
+    an effective value that reads ``unverified``, a zone that an Assumption
+    names (:meth:`~katra.graph_api.SystemGraph.assumed_zones`), or an
+    attribute that the observations hold open
+    (:meth:`~katra.graph_api.SystemGraph.held_open_attributes`), whose value
+    the evidence catalog does not offer as a fact. An element that ``graph``
+    does not hold has no open attribute. The early list, the report list, the
+    answer check, a Control's fact and :func:`source_states` all ask it.
     """
-    element = model.get(element_id)
-    value = getattr(element, attribute, None)
-    # ``assets`` holds a list, which is never open by this rule.
-    unverified = isinstance(value, str | ElementControl) and (
-        held_state(value) == "unverified"
-    )
-    assumed = (
-        attribute == ZONE_ATTRIBUTE and element_id in model.assumed_zone_elements()
-    )
-    held_open = catalog is not None and (element_id, attribute) in (
-        held_open_attributes(catalog, model)
-    )
-    return element is not None and (unverified or assumed or held_open)
+    try:
+        found: AttributeValue | None = graph.attribute(element_id, attribute)
+    except KeyError:
+        return False
+    except TypeError:
+        # ``assets`` holds a list, which is never open by this rule.
+        found = None
+    unverified = found is not None and found.reading == "unverified"
+    assumed = attribute == ZONE_ATTRIBUTE and element_id in graph.assumed_zones()
+    held_open = (element_id, attribute) in graph.held_open_attributes()
+    return unverified or assumed or held_open
 
 
-def fact_routes(
-    catalog: AssertionCatalog | None, model: SystemModel
-) -> Mapping[str, UnknownRef]:
+def fact_routes(graph: SystemGraph) -> Mapping[str, UnknownRef]:
     """The fact each open row a finding may name is asked as, by row identity.
 
-    A row the graph contradicts (:func:`~katra.assertions.contradicted`)
-    or another row disputes (:func:`~katra.assertions.disputed`)
+    A row the model contradicts (:attr:`~katra.graph_api.Observation.contradicted`)
+    or another row disputes (:attr:`~katra.graph_api.Observation.disputed`)
     states a value, so its own identity names no row an answer could write
     over. Where an unscoped row reaches a graph field, the question is that
     attribute's, and the attribute path writes the answer; every other
     unscoped row that reaches the same attribute, an unknown row among them,
     asks that one fact too. So does every unscoped row at an attribute the
-    rows hold open (:func:`~katra.assertions.held_open_attributes`), or at an
-    attribute the model leaves open where an unscoped unknown row reaches it.
-    Each such attribute takes an answer as an attribute
+    rows hold open (:meth:`~katra.graph_api.SystemGraph.held_open_attributes`),
+    or at an attribute the model leaves open where an unscoped unknown row
+    reaches it. Each such attribute takes an answer as an attribute
     (:func:`open_attribute`). Where a row reaches no field, or states a
     narrower scope than the attribute, the question is its place's
-    (:func:`~katra.assertions.place_identity`), which names the answer's row
+    (:attr:`~katra.graph_api.Observation.place`), which names the answer's row
     in every later run too (the maintainer's ruling of 2026-11-18 on #2270).
-    ``model`` is read as the lanes read it (:func:`prepared_model`).
+
+    The rows are the observations of ``graph``. A disputed observation is
+    never superseded, so the first step reads no superseded row, and the
+    other steps read each observation, a superseded one too. The routes are
+    keyed by assertion ID: the observations of one ID share their subject,
+    their predicate and their scope, so they take one route. The attribute is
+    the one that the original predicate of the row projects into, so the rows
+    of two predicates behind one attribute take the route of that attribute.
+    ``graph`` reads the model as the lanes read it
+    (:meth:`~katra.graph_api.RecordGraph.of_extracted`).
     """
-    if catalog is None:
-        return {}
-    prepared = prepared_model(model, catalog)
     routes: dict[str, UnknownRef] = {}
-    fields = set(held_open_attributes(catalog, prepared))
-    for row in disputed(catalog):
-        attribute = projected_attribute(row.predicate, row.subject)
-        if attribute and not row.scope:
-            fields.add((row.subject, attribute))
+    fields = set(graph.held_open_attributes())
+    observations = graph.observations()
+    for row in observations:
+        if not row.disputed:
+            continue
+        if row.attribute and not row.scope:
+            fields.add((row.subject, row.attribute))
         else:
-            routes[assertion_id(row)] = UnknownRef(assertion=place_identity(row))
+            routes[row.id] = UnknownRef(assertion=row.place)
     # An unknown row at a field the model leaves open asks that field's one
     # fact, as a finding on the field does (#2307 A1).
     fields.update(
-        (entry.subject, attribute)
-        for entry in catalog.entries
+        (entry.subject, entry.attribute)
+        for entry in observations
         if entry.value == UNKNOWN
         and not entry.scope
-        and (attribute := projected_attribute(entry.predicate, entry.subject))
-        and open_attribute(prepared, entry.subject, attribute, catalog)
+        and entry.attribute
+        and open_attribute(graph, entry.subject, entry.attribute)
     )
-    for entry in catalog.entries:
-        attribute = projected_attribute(entry.predicate, entry.subject)
-        if not entry.scope and (entry.subject, attribute) in fields:
-            routes[assertion_id(entry)] = UnknownRef(
-                element_id=entry.subject, attribute=attribute
+    for entry in observations:
+        if (
+            entry.attribute
+            and not entry.scope
+            and (entry.subject, entry.attribute) in fields
+        ):
+            routes[entry.id] = UnknownRef(
+                element_id=entry.subject, attribute=entry.attribute
             )
     return routes
 
@@ -504,78 +514,54 @@ def routed(
     ]
 
 
-def source_states(
-    model: SystemModel, catalog: AssertionCatalog | None
-) -> Callable[[str, PredicateName], bool]:
+def source_states(graph: SystemGraph) -> Callable[[str, PredicateName], bool]:
     """Whether the sources settle a predicate about an element (ADR 0117).
 
-    Returns the check for ``model`` and ``catalog``, which reads the projected
-    model, the uncontradicted rows and the rows of each place
-    (:func:`~katra.assertions.answers_of`) once. So a writer that asks it of
-    every part of every answer projects the model and reads the catalog once.
+    Returns the check for ``graph``, which reads the model as the lanes read
+    it (:meth:`~katra.graph_api.RecordGraph.of_extracted`). The graph reads
+    the projected model and the observations of each fact once, so a writer
+    that asks it of every part of every answer projects the model once.
 
     **The subject rule.** The writer of an answer's rows asks it, and so does
-    the tripwire that measures stated parts. Only a settled, unscoped row about
-    the element itself counts, and only one the graph does not contradict
-    (:func:`~katra.assertions.uncontradicted`, against ``model`` as
-    the lanes read it, :func:`prepared_model`). So a flow's row never answers a
-    question about an element, a scoped row answers nothing wider, and a row
-    the graph contradicts is no statement. A row an answer wrote is not the
-    sources'. A predicate that projects into an attribute is stated too where
-    the attribute is not open (:func:`open_attribute`, which reads the rows
-    that hold it open) and no answer wrote a row of it here. Any answer row counts
-    here, not only one that makes the projected value: the question is whether
-    the submitter already spoke to this fact, so a later answer may replace
-    theirs.
+    the tripwire that measures stated parts. Only a settled, unscoped
+    observation about the element itself counts, and only one the model does
+    not contradict (:attr:`~katra.graph_api.Observation.contradicted`). So a
+    flow's row never answers a question about an element, a scoped row
+    answers nothing wider, and a row the model contradicts is no statement.
+    A row an answer wrote is not the sources'. A superseded row is in no fact
+    (:meth:`~katra.graph_api.SystemGraph.facts`), so it counts for nothing. A
+    predicate that projects into an attribute is stated too where the
+    attribute is not open (:func:`open_attribute`, which reads the rows that
+    hold it open) and no answer wrote a row of it here. Any answer row counts
+    here, not only one that makes the projected value: the question is
+    whether the submitter already spoke to this fact, so a later answer may
+    replace theirs.
     """
-    answer_at = answers_of(catalog or AssertionCatalog())
-    prepared = prepared_model(model, catalog)
-    facts = (
-        set()
-        if catalog is None
-        else {assertion_id(row) for row in uncontradicted(catalog, prepared)}
-    )
 
     def states(element_id: str, predicate: PredicateName) -> bool:
-        held = answer_at(element_id, predicate)
+        held = graph.facts(element_id, predicate)
         if any(
-            not row.scope and not writes_an_answer(row) and assertion_id(row) in facts
+            not row.scope and not writes_an_answer(row) and not row.contradicted
             for row in held.settled
         ):
             return True
         attribute = projected_attribute(predicate, element_id)
-        answer_wrote = any(writes_an_answer(row) for row in held.rows)
+        answer_wrote = any(writes_an_answer(row) for row in held.observations)
         return (
             bool(attribute)
             and not answer_wrote
-            and not open_attribute(prepared, element_id, attribute, catalog)
+            and not open_attribute(graph, element_id, attribute)
         )
 
     return states
 
 
-def stated_capability(model: SystemModel, capability: str) -> str | None:
-    """The state ``model`` gives the capability, or ``None`` where the
+def stated_capability(graph: SystemGraph, capability: str) -> str | None:
+    """The state ``graph`` gives the capability, or ``None`` where the
     capability is open: no statement names it, or the statements disagree.
 
     The answer check and a Control's fact both ask it, so a Control writes a
     capability exactly where an answer may.
     """
-    known = model.capability_facts().get(capability)
-    if known is None or known.state == UNKNOWN:
-        return None
-    return known.state
-
-
-def prepared_model(model: SystemModel, catalog: AssertionCatalog | None) -> SystemModel:
-    """The model with the catalog's projection applied, as the lanes read it.
-
-    **The model every question reader asks :func:`open_attribute` of.** A
-    paused job's checkpoint holds the model before ``prepare`` projects the
-    catalog, so a fact the catalog states can still read ``unknown`` there.
-    Asked of that model, the early list would offer the fact and the check
-    would admit an answer that then supersedes what the sources stated. A
-    report's model is projected already, and projecting it again changes
-    nothing.
-    """
-    return model if catalog is None else prepared_view(model, catalog)[0]
+    state = graph.capability_states().get(capability)
+    return None if state is None or state == UNKNOWN else state

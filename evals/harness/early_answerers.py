@@ -63,10 +63,10 @@ from katra.answer_state import Answers, AnswerState, SavedAnswers
 from katra.capabilities import Presence, lineage
 from katra.claims import FrameworkName, UnknownKey
 from katra.early_questions import EarlyQuestion
+from katra.evidence import prepared_model
 from katra.fact_answers import FactAnswer, SkipKey, key_ref
 from katra.fact_writes import answered_model
 from katra.frameworks import PACKAGES
-from katra.open_facts import prepared_model
 from katra.report import Report
 from katra.system_model import SystemModel
 

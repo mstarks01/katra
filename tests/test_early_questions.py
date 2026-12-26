@@ -29,7 +29,8 @@ from katra.early_questions import (
 from katra.fact_answers import FactAnswer, key_ref
 from katra.fact_writes import check_fact_answers
 from katra.frameworks import PACKAGES
-from katra.open_facts import group_of
+from katra.graph_api import RecordGraph
+from katra.open_facts import element_names, group_of, subject_labels
 from katra.question_kinds import QUESTION_KINDS
 from katra.system_model import (
     UNKNOWN,
@@ -51,6 +52,12 @@ from tests.test_webapp_questions import (  # noqa: F401
 
 STORE = "store:orders-db"
 PROCESS = "process:web-app"
+
+
+def _words(catalog):
+    """The element names and the subject labels that a conflict reads."""
+    graph = RecordGraph.of_projected(valid_model(), catalog)
+    return element_names(graph), subject_labels(graph)
 
 
 def prior_of(rates) -> dict[str, PriorRow]:
@@ -840,7 +847,6 @@ class TestAConflictIsAskedFirst:
         place of its quote, whatever Source a pass row quotes."""
         from katra.assertions import AssertionProposal, QuoteProposal
         from katra.early_questions import source_conflicts
-        from katra.open_facts import element_names
         from tests.test_reading_rows import ORDERS_DB, record
 
         def classified(value, label, quote):
@@ -858,9 +864,7 @@ class TestAConflictIsAskedFirst:
             classified("public", "Description", ORDERS_DB),
         ).catalog
         key = UnknownRef(element_id=STORE, attribute="data_classification").key
-        found = source_conflicts(catalog, element_names(valid_model()), {"Whiteboard"})[
-            key
-        ]
+        found = source_conflicts(catalog, *_words(catalog), {"Whiteboard"})[key]
 
         assert said(found) == [
             ("confidential", [("Whiteboard", 'n2[("Orders DB")]')]),
@@ -870,7 +874,6 @@ class TestAConflictIsAskedFirst:
     def test_each_reading_that_agrees_shows_the_reading_words(self):
         from katra.assertions import AssertionRecord, CatalogProposal
         from katra.early_questions import source_conflicts
-        from katra.open_facts import element_names
         from tests.factories import reading_source
         from tests.test_reading_rows import DESCRIPTION, WEB_APP, membership
 
@@ -884,9 +887,9 @@ class TestAConflictIsAskedFirst:
             readings={each.label: each.reading.dfd for each in drawn if each.reading},
         ).catalog
         key = UnknownRef(element_id=PROCESS, attribute=ZONE_ATTRIBUTE).key
-        found = source_conflicts(
-            catalog, element_names(valid_model()), {"Whiteboard", "Photo"}
-        )[key]
+        found = source_conflicts(catalog, *_words(catalog), {"Whiteboard", "Photo"})[
+            key
+        ]
 
         assert said(found) == [
             ("Internal Network", [("Photo", None), ("Whiteboard", None)]),
@@ -924,7 +927,8 @@ class TestAConflictIsAskedFirst:
         from katra.early_questions import source_conflicts
         from tests.test_assertions import SOURCE_LABEL
 
-        (found,) = source_conflicts(self.cross(ABSENT), {}, ()).values()
+        catalog = self.cross(ABSENT)
+        (found,) = source_conflicts(catalog, {}, _words(catalog)[1], ()).values()
 
         assert value_ids(found) == (ABSENT, "credential:session-cookie")
         assert said(found) == [
@@ -938,7 +942,8 @@ class TestAConflictIsAskedFirst:
         from katra.assertions import ABSENT
         from katra.early_questions import source_conflicts
 
-        (found,) = source_conflicts(self.cross(ABSENT, "password"), {}, ()).values()
+        catalog = self.cross(ABSENT, "password")
+        (found,) = source_conflicts(catalog, {}, _words(catalog)[1], ()).values()
 
         assert value_ids(found) == (ABSENT, "credential:session-cookie", "password")
         assert [label for label, _ in said(found)] == [

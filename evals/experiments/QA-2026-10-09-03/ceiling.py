@@ -12,8 +12,8 @@ from pathlib import Path
 from evals.harness.reference import MUST_FIND, development_cases, load_corpus
 from evals.reference_facts import FACTS_FILE, load_facts, reference_catalog
 from katra.candidates import generate_candidates
+from katra.evidence import prepared_model
 from katra.frameworks import package_for
-from katra.open_facts import prepared_model
 
 CORPUS = Path("evals/corpus")
 

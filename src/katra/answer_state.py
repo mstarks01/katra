@@ -83,6 +83,7 @@ from katra.early_questions import (
     uncompared,
     waiting_parts,
 )
+from katra.evidence import prepared_model
 from katra.fact_answers import (
     MAX_DETAIL_CHARS,
     MAX_FACT_ANSWERS,
@@ -99,6 +100,7 @@ from katra.fact_answers import (
 )
 from katra.fact_writes import answered_model, check_fact_answers, check_take_back
 from katra.frameworks import PACKAGES, PreconditionResult
+from katra.graph_api import RecordGraph, SystemGraph
 from katra.job_controls import (
     ControlFacts,
     ControlResolution,
@@ -126,7 +128,6 @@ from katra.open_facts import (
     element_names,
     group_of,
     open_attribute,
-    prepared_model,
 )
 from katra.questions import FactQuestion, fact_questions
 from katra.readings import TypedDfd
@@ -595,7 +596,7 @@ class QuestionSet:
         """
         if key not in self.asked and key not in {q.key for q, _ in self.answered_early}:
             return None
-        return fact_label(key, self.model, self.catalog)
+        return fact_label(key, RecordGraph.of_projected(self.model, self.catalog))
 
     @property
     def done(self) -> bool:
@@ -795,7 +796,8 @@ class QuestionSet:
         shown: dict[SkipKey, str] = {
             question.key: question.principal for question in self.links
         }
-        shown |= {key: fact_label(key, self.model, self.catalog) for key in presented}
+        graph = RecordGraph.of_projected(self.model, self.catalog)
+        shown |= {key: fact_label(key, graph) for key in presented}
         for at, key in enumerate(skips):
             if key not in shown:
                 raise ValueError(
@@ -937,6 +939,7 @@ def question_set(
     aside: frozenset[SkipKey] = frozenset(skipped)
     gates = framework_gates(view, frameworks, catalog)
     prepared = prepared_model(view, catalog)
+    graph = RecordGraph(view, catalog, prepared=prepared)
     runnable = {
         name: frameworks[name] for name, state in gates.items() if state == "satisfied"
     }
@@ -950,7 +953,7 @@ def question_set(
     moot: list[tuple[EarlyQuestion, Reason]] = []
     facts = resolve(prepared.capability_facts())
     for question in waiting_on.values():
-        reason = _left_out(question, gates, facts, prepared, catalog)
+        reason = _left_out(question, gates, facts, graph)
         (held if reason == "gate-undecided" else moot).append((question, reason))
     # What each undecidable framework would ask once its gate is satisfied:
     # listed as waiting on the gate, so a page can say how much a gate answer
@@ -1052,8 +1055,7 @@ def _left_out(
     question: EarlyQuestion,
     gates: Mapping[FrameworkName, PreconditionResult],
     facts: Mapping[str, CapabilityFact],
-    prepared: SystemModel,
-    catalog: AssertionCatalog | None,
+    graph: SystemGraph,
 ) -> Reason:
     """Why a question the pause first listed is open and no longer listed.
 
@@ -1081,7 +1083,7 @@ def _left_out(
             return "no-longer-needed-by-selected-units"
         return "parent-absent" if fact.derived_from else "fact-settled"
     if ref.kind == "attribute" and not open_attribute(
-        prepared, ref.element_id, ref.attribute, catalog
+        graph, ref.element_id, ref.attribute
     ):
         return "fact-settled"
     return "no-longer-needed-by-selected-units"
@@ -1610,7 +1612,8 @@ class Carried:
 
         Each dropped fact carries its :meth:`reason`.
         """
-        names = element_names(model)
+        graph = RecordGraph.of_projected(model, None)
+        names = element_names(graph)
 
         def element(element_id: str) -> dict[str, str]:
             return {"element": element_id, "name": names.get(element_id, element_id)}
@@ -1622,7 +1625,7 @@ class Carried:
             ],
             "carried_dropped": [
                 {
-                    "label": fact_label(fact.key, model),
+                    "label": fact_label(fact.key, graph),
                     "reason": self.reason(fact),
                 }
                 | fact.model_dump(mode="json")

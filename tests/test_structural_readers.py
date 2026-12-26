@@ -61,6 +61,7 @@ from katra.frameworks import PACKAGES, FrameworkPackage, package_for
 from katra.frameworks.asvs import ASVS
 from katra.frameworks.asvs.record import AsvsAnalysis, RequirementRuling
 from katra.frameworks.stride.record import Threat
+from katra.graph_api import RecordGraph
 from katra.open_facts import fact_routes
 from katra.report import Report
 from tests.factories import sample_analysis, sample_report
@@ -188,7 +189,8 @@ def test_the_check_reads_the_same_with_raw_or_routed_unknowns():
     raw = report_issues(report)
 
     verdict.related_unknowns = routed_facts(
-        verdict.related_unknowns, fact_routes(held, report.system_model)
+        verdict.related_unknowns,
+        fact_routes(RecordGraph.of_extracted(report.system_model, held)),
     )
 
     assert any(ref.names_an_element for ref in verdict.related_unknowns)

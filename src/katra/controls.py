@@ -38,11 +38,11 @@ from katra.characters import plain_name
 from katra.claims import FrameworkName
 from katra.fact_answers import (
     FactAnswer,
-    answered_control,
     control_answer_issue,
     key_ref,
     read_back,
 )
+from katra.fact_writes import answered_control
 from katra.frameworks import check_unit
 from katra.open_facts import attribute_words
 from katra.question_kinds import QUESTION_KINDS, parse_question_kind
@@ -192,7 +192,7 @@ def states_a_protection(fact: FactAnswer) -> bool:
 
     **The one rule of a protective answer.** An attribute takes its
     statement's value, or, where the owner writes how, a value that
-    :func:`~katra.fact_answers.answered_control` reads as stated and
+    :func:`~katra.fact_writes.answered_control` reads as stated and
     that :func:`~katra.fact_answers.control_answer_issue` does not refuse. A
     ``choice`` kind takes the answer it protects on, and a ``facets`` kind
     takes, for each facet it names, the answer that facet protects on. A

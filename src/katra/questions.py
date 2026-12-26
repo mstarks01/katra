@@ -42,13 +42,13 @@ from katra.fact_answers import (
     needed_facets,
 )
 from katra.frameworks import PACKAGES
+from katra.graph_api import RecordGraph, SystemGraph
 from katra.open_facts import (
     element_names,
     fact_routes,
     group_of,
     label_of,
     open_attribute,
-    prepared_model,
 )
 from katra.system_model import SystemModel
 
@@ -272,8 +272,8 @@ def follow_up_needs(
     named: dict[FindingRef, frozenset[UnknownKey]] = {}
     refs: dict[UnknownKey, UnknownRef] = {}
     conditional: set[FindingRef] = set()
-    prepared = prepared_model(model, catalog)
-    routes = fact_routes(catalog, prepared)
+    graph = RecordGraph.of_extracted(model, catalog)
+    routes = fact_routes(graph)
     done = answered_keys(earlier)
     said = {answer.key: answer for answer in earlier}
     bands: dict[FindingRef, Band] = {}
@@ -302,13 +302,13 @@ def follow_up_needs(
             grounds = [
                 ref
                 for ref in record.of("ground")
-                if _open(ref, prepared, catalog) and ref.key not in done
+                if _open(ref, graph) and ref.key not in done
             ]
             evidence[finding] = frozenset(ref.key for ref in grounds)
             verdict = [
                 ref
                 for ref in waited
-                if _open(ref, prepared, catalog) and ref.key not in done | covered
+                if _open(ref, graph) and ref.key not in done | covered
             ]
             named[finding] = frozenset(ref.key for ref in verdict)
             for ref in (*grounds, *verdict):
@@ -397,7 +397,8 @@ def fact_questions(
     needs = follow_up_needs(analyses, model, catalog, earlier)
     waiting = needs.waiting
     bands = needs.bands
-    names = element_names(model)
+    graph = RecordGraph.of_projected(model, catalog)
+    names = element_names(graph)
     asked: list[FactQuestion] = []
     answered: set[UnknownKey] = set()
     for basis, key in follow_up_order(needs):
@@ -406,7 +407,7 @@ def fact_questions(
         )
         answered.add(key)
         ref = needs.refs[key]
-        label = label_of(ref, names, model, catalog)
+        label = label_of(ref, names, graph)
         group, heading = group_of(ref)
         asked.append(
             FactQuestion(
@@ -444,13 +445,10 @@ def fact_questions(
     return tuple(asked)
 
 
-def _open(
-    ref: UnknownRef, model: SystemModel, catalog: AssertionCatalog | None
-) -> bool:
+def _open(ref: UnknownRef, graph: SystemGraph) -> bool:
     """False for an attribute the model states; every other fact is open."""
-    element_id, attribute = ref.element_id, ref.attribute
     return fact_kind(ref.key) != "attribute" or open_attribute(
-        model, element_id, attribute, catalog
+        graph, ref.element_id, ref.attribute
     )
 
 

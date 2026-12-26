@@ -456,8 +456,10 @@ class Answerable:
                         self.analyses,
                         record.answers.facts,
                         record.corrections,
-                        self.checkpoint.system_model,
-                        self.checkpoint.assertion_catalog,
+                        RecordGraph.of_extracted(
+                            self.checkpoint.system_model,
+                            self.checkpoint.assertion_catalog,
+                        ),
                         control_lines(state.control_facts),
                     )
                 ),

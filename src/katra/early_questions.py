@@ -102,6 +102,7 @@ from katra.claims import (
     UnknownKey,
     UnknownRef,
 )
+from katra.evidence import prepared_model
 from katra.fact_answers import (
     FactKind,
     asked_facets,
@@ -114,13 +115,13 @@ from katra.frameworks import (
     framework_display_name,
     run_precondition,
 )
+from katra.graph_api import RecordGraph, SystemGraph
 from katra.memo import Memo, remembered
 from katra.open_facts import (
     element_names,
     group_of,
     label_of,
     open_attribute,
-    prepared_model,
     subject_labels,
     value_label,
 )
@@ -432,16 +433,11 @@ class EarlyQuestion:
         }
 
 
-def _open_key(
-    model: SystemModel,
-    catalog: AssertionCatalog | None,
-    element: Element,
-    field: str,
-) -> UnknownKey | None:
+def _open_key(graph: SystemGraph, element: Element, field: str) -> UnknownKey | None:
     """The fact this field asks about this element, or ``None`` where it is not open."""
     if parse_question_kind(field) is not None:
         return UnknownRef(element_id=element.id, question=field).key
-    if open_attribute(model, element.id, field, catalog):
+    if open_attribute(graph, element.id, field):
         return UnknownRef(element_id=element.id, attribute=field).key
     return None
 
@@ -556,16 +552,17 @@ def _early_questions(
     from a confirmed reading, whose quotes a conflict shows as the reading's
     (:func:`source_conflicts`).
     """
-    model = prepared_model(model, catalog)
+    extracted, model = model, prepared_model(model, catalog)
+    graph = RecordGraph(extracted, catalog, prepared=model)
     gates = _gates(model, frameworks)
     runnable = {
         name: frameworks[name]
         for name, state in gates.items()
         if state == "satisfied" or (state == "undecidable" and name in assume)
     }
-    names = element_names(model)
-    disagreements = source_conflicts(catalog, names, readings)
-    deciding = _gate_questions(model, gates, catalog, names, disagreements)
+    names = element_names(graph)
+    disagreements = source_conflicts(catalog, names, subject_labels(graph), readings)
+    deciding = _gate_questions(model, gates, catalog, graph, names, disagreements)
     decided = {question.key for question in deciding}
     score: dict[UnknownKey, float] = {}
     relevance: dict[UnknownKey, float] = {}
@@ -578,9 +575,7 @@ def _early_questions(
         for key in disagreements
         if runnable
         and key not in decided
-        and open_attribute(
-            model, key_ref(key).element_id, key_ref(key).attribute, catalog
-        )
+        and open_attribute(graph, key_ref(key).element_id, key_ref(key).attribute)
     ]
     for name in runnable:
         package = PACKAGES[name]
@@ -597,7 +592,7 @@ def _early_questions(
         for element in model.elements():
             rates = prior[name].rates.get(element_type(element), {})
             for field, rate in rates.items():
-                key = _open_key(model, catalog, element, field)
+                key = _open_key(graph, element, field)
                 if key is None or key in decided:
                     continue
                 on_element = named.get(element.id, [])
@@ -626,6 +621,7 @@ def _early_questions(
             key,
             model,
             catalog,
+            graph,
             names,
             reasons=tuple(reasons[key]) or (_unread_reason(key, names),),
             frameworks=tuple(helps[key]),
@@ -674,6 +670,7 @@ def _question(
     key: UnknownKey,
     model: SystemModel,
     catalog: AssertionCatalog | None,
+    graph: SystemGraph,
     names: Mapping[str, str],
     *,
     reasons: tuple[str, ...],
@@ -696,7 +693,7 @@ def _question(
     return EarlyQuestion(
         key=key,
         kind=fact_kind(key),
-        label=label_of(ref, names, model),
+        label=label_of(ref, names, graph),
         reasons=reasons,
         frameworks=frameworks,
         form=form,
@@ -713,6 +710,7 @@ def _question(
 def source_conflicts(
     catalog: AssertionCatalog | None,
     names: Mapping[str, str],
+    subjects: Mapping[str, str],
     readings: Collection[str],
 ) -> dict[UnknownKey, SourceConflict]:
     """The values the Sources state for each attribute where they disagree,
@@ -726,12 +724,13 @@ def source_conflicts(
     other disputed value there. The values of the first conflict by that
     reader's order come first, in the order it sorts them; each other value
     follows in catalog order. A field with fewer than two values gets none.
-    ``readings`` holds the label of each Source from a confirmed reading.
-    Empty where there is no catalog. The catalog is read once for the list.
+    ``subjects`` holds the label of each catalog subject
+    (:func:`~katra.open_facts.subject_labels`), and ``readings`` the label of
+    each Source from a confirmed reading. Empty where there is no catalog. The
+    catalog is read once for the list.
     """
     if catalog is None:
         return {}
-    subjects = subject_labels(catalog)
     stated: dict[tuple[str, str], dict[str, list[Assertion]]] = {}
     for entry in disputed(catalog):
         attribute = projected_attribute(entry.predicate, entry.subject)
@@ -791,7 +790,8 @@ def _conflict_of(
             for entry in rows[value]
             for span in entry.support
         )
-        label = visible(value_label(rows[value][0], names, subjects))
+        first = rows[value][0]
+        label = visible(value_label(first.predicate, first.value, names, subjects))
         return ConflictValue(value=value, label=label, said=said)
 
     return SourceConflict(
@@ -835,6 +835,7 @@ def _gate_questions(
     model: SystemModel,
     gates: Mapping[FrameworkName, PreconditionResult],
     catalog: AssertionCatalog | None,
+    graph: SystemGraph,
     names: Mapping[str, str],
     disagreements: Mapping[UnknownKey, SourceConflict],
 ) -> tuple[EarlyQuestion, ...]:
@@ -852,7 +853,7 @@ def _gate_questions(
             continue
         for ref in PACKAGES[name].precondition_facts(model):
             if ref.kind == "attribute" and not open_attribute(
-                model, ref.element_id, ref.attribute, catalog
+                graph, ref.element_id, ref.attribute
             ):
                 continue
             deciding.setdefault(ref.key, []).append(name)
@@ -861,6 +862,7 @@ def _gate_questions(
             key,
             model,
             catalog,
+            graph,
             names,
             reasons=tuple(
                 GATE_REASON.format(framework=framework_display_name(name))

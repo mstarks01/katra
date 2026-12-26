@@ -15,8 +15,10 @@ from evals.harness.paths import REPO_ROOT
 from katra.answer_state import passes_floor
 from katra.assertions import EXTRACTED, AssertionCatalog
 from katra.early_questions import early_questions
+from katra.evidence import prepared_model
 from katra.fact_answers import key_ref
-from katra.open_facts import prepared_model, source_states
+from katra.graph_api import RecordGraph
+from katra.open_facts import source_states
 from katra.question_kinds import (
     QUESTION_KINDS,
     QuestionKindName,
@@ -47,7 +49,7 @@ def _stated_parts(
     0117, so a part whose predicate the assertion pass extracts counts here
     from the run that turns it on.
     """
-    states = source_states(model, catalog)
+    states = source_states(RecordGraph.of_extracted(model, catalog))
     return sum(
         states(element_id, predicate) for _, predicate in QUESTION_KINDS[name].parts
     )

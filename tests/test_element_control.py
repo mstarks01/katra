@@ -11,10 +11,8 @@ from pydantic import ValidationError
 
 from katra.analysis import control_reading, held_state, held_text
 from katra.extraction_gate import parse_extraction
-from katra.fact_answers import (
-    answered_control,
-    control_answer_issue,
-)
+from katra.fact_answers import control_answer_issue
+from katra.fact_writes import answered_control
 from katra.system_model import (
     LIVE_CONTEXT,
     DataFlow,

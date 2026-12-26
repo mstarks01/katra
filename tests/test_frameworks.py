@@ -31,6 +31,7 @@ from katra.frameworks import (
     run_precondition,
     validate_package,
 )
+from katra.graph_api import RecordGraph
 from katra.markdown_loader import MarkdownLoader, MarkdownNotFoundError
 from tests.factories import package_answering, package_whose_precondition, valid_model
 
@@ -254,7 +255,9 @@ def test_every_undecidable_precondition_offers_an_answer_that_decides_it(name):
         offered = tuple(
             ref
             for ref in package.precondition_facts(model)
-            if open_attribute(model, ref.element_id, ref.attribute, None)
+            if open_attribute(
+                RecordGraph.of_projected(model, None), ref.element_id, ref.attribute
+            )
         )
         if _only_a_submission_decides(model, offered):
             continue

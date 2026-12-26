@@ -20,7 +20,7 @@ from census import FRAMEWORK, count, signed_rows
 from evals.harness.lane_replay import prepare_today, with_system_model
 from evals.harness.provenance import REPO_ROOT
 from evals.harness.reference import DEFAULT_CORPUS, load_case
-from katra.open_facts import prepared_model
+from katra.evidence import prepared_model
 from katra.system_model import ElementControl
 
 CASE = "01-payments-checkout"

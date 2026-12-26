@@ -129,7 +129,9 @@ SCHEMA_NAMES: dict[str, frozenset[str]] = {
             "parse_predicate",
             "projected_attribute",
             "projection_fields",
+            "read_assertion_id",
             "referent_type",
+            "writes_an_answer",
         }
     ),
     "katra.system_model": frozenset(
@@ -142,6 +144,7 @@ SCHEMA_NAMES: dict[str, frozenset[str]] = {
             "FlowIdError",
             "PLAIN_ID_RE",
             "all_attribute_names",
+            "assumable_attribute_names",
             "element_prefix",
             "flow_id_version",
             "id_prefix",
@@ -180,9 +183,7 @@ MIGRATING = frozenset(
         "katra.critic_round",
         "katra.detected_facts",
         "katra.early_questions",
-        "katra.fact_answers",
         "katra.fan_in",
-        "katra.fixes",
         "katra.frameworks",
         "katra.frameworks.asvs.record",
         "katra.frameworks.asvs.rules",
@@ -190,14 +191,12 @@ MIGRATING = frozenset(
         "katra.job_controls",
         "katra.job_deadline",
         "katra.links",
-        "katra.open_facts",
         "katra.preparation",
         "katra.protocol_defaults",
         "katra.questions",
         "katra.reading_origins",
         "katra.report",
         "katra.report_changes",
-        "katra.report_conditions",
         "katra.report_marks",
         "katra.target_batches",
     }
@@ -292,9 +291,9 @@ def test_each_migrating_module_still_reads_the_records() -> None:
 
 
 def test_the_list_of_modules_that_migrate_does_not_grow() -> None:
-    """The list holds 33 modules. ADR 0179 rules that the list only becomes
+    """The list holds 29 modules. ADR 0179 rules that the list only becomes
     shorter, so a change that moves a module lowers this number."""
-    assert len(MIGRATING) == 33
+    assert len(MIGRATING) == 29
 
 
 def test_the_boundary_and_the_list_name_modules_apart() -> None:

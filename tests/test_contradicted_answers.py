@@ -29,6 +29,7 @@ from katra.assertions import (
 from katra.claims import FrameworkAnalysis, UnknownRef, Verdict
 from katra.fact_answers import FactAnswer
 from katra.fact_writes import check_fact_answers, fact_rows
+from katra.graph_api import RecordGraph
 from katra.jobs import Checkpoint
 from katra.open_facts import open_attribute, source_states
 from katra.questions import choices_of, fact_questions
@@ -136,7 +137,11 @@ class TestAContradictedRow:
 
     def test_the_card_names_the_same_fact(self):
         cards = conditions(
-            waiting_on(self.REF), model_with("none"), (), (), (), compatible()
+            waiting_on(self.REF),
+            RecordGraph.of_extracted(model_with("none"), compatible()),
+            (),
+            (),
+            (),
         )
 
         assert [key for key, _, _ in cards["stride/S-01"]] == [ATTRIBUTE_KEY]
@@ -156,7 +161,9 @@ class TestAContradictedRow:
     def test_the_sources_do_not_state_the_fact(self):
         """A contradicted row is no statement of the sources, so a Control or
         a question-kind answer may write it (ADR 0125)."""
-        states = source_states(model_with("none"), compatible())
+        states = source_states(
+            RecordGraph.of_extracted(model_with("none"), compatible())
+        )
         assert not states(LOGIN, "authentication-mechanism")
 
     def test_a_correction_reaches_the_finding(self):
@@ -166,8 +173,7 @@ class TestAContradictedRow:
             waiting_on(self.REF),
             [ANSWER],
             [corrected],
-            model_with("none"),
-            compatible(),
+            RecordGraph.of_extracted(model_with("none"), compatible()),
             (),
         )
 
@@ -216,7 +222,11 @@ class TestAnUnknownRowAtAnUnknownField:
 
     def test_the_card_names_the_attribute(self):
         cards = conditions(
-            waiting_on(self.REF), model_with("unknown"), (), (), (), self.catalog()
+            waiting_on(self.REF),
+            RecordGraph.of_extracted(model_with("unknown"), self.catalog()),
+            (),
+            (),
+            (),
         )
 
         assert [key for key, _, _ in cards["stride/S-01"]] == [ATTRIBUTE_KEY]
@@ -275,9 +285,8 @@ class TestTheAnswerSurvivesAResumedRun:
         holds it open, so it takes no question."""
         _, second = self.runs()
 
-        assert not open_attribute(
-            second.system_model, LOGIN, "authentication", second.assertions.catalog
-        )
+        graph = RecordGraph.of_projected(second.system_model, second.assertions.catalog)
+        assert not open_attribute(graph, LOGIN, "authentication")
 
 
 class TestADisputedRowWithNoGraphField:

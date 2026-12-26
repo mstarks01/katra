@@ -23,6 +23,7 @@ from katra.fact_answers import (
     needs_of,
 )
 from katra.fact_writes import answered_model
+from katra.graph_api import RecordGraph
 from katra.prompts import render_question_kinds
 from katra.questions import fact_questions, follow_up_needs
 from katra.report_conditions import conditions
@@ -112,7 +113,8 @@ class TestTheFollowUp:
         answer = FactAnswer(
             key=KEY, facets={"records-actor": "yes", "record-protected": "unknown"}
         )
-        found = conditions(_analyses(), valid_model(), [answer], [KEY], (), None)
+        graph = RecordGraph.of_extracted(valid_model(), None)
+        found = conditions(_analyses(), graph, [answer], [KEY], ())
         assert [status for _, _, status in found["stride/S-01"]] == ["answered"]
         assert [status for _, _, status in found["stride/S-02"]] == ["partial"]
 

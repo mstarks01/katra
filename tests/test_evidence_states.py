@@ -39,6 +39,7 @@ from katra.evidence import (
 from katra.fan_in import DraftJoinError, JoinedDrafts, join_drafts
 from katra.frameworks import schemas_for
 from katra.frameworks.stride import STRIDE
+from katra.graph_api import RecordGraph
 from katra.open_facts import reference_labels
 from katra.sources import ANSWERS_LABEL
 from katra.system_model import (
@@ -800,7 +801,8 @@ class TestAnAbsenceUnderAHiddenQualification:
         model = _with_encryption("none")
 
         rendered = render_catalog(evidence_catalog(model, catalog), catalog, model)
-        label = reference_labels(model, catalog)[self.UNKNOWN_REF]
+        graph = RecordGraph.of_projected(model, catalog)
+        label = reference_labels(graph)[self.UNKNOWN_REF]
 
         expected = "`encryption_at_rest` reads `none`, but the sources leave it open"
         assert f"| `{self.UNKNOWN_REF}` | {expected} |" in rendered

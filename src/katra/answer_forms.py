@@ -32,6 +32,7 @@ from katra.fact_answers import (
     fact_line,
     key_ref,
 )
+from katra.graph_api import RecordGraph
 from katra.parsing import member
 from katra.question_kinds import QUESTION_KINDS, Facet, parse_question_kind
 from katra.system_model import (
@@ -116,7 +117,8 @@ def answer_choices(
             return ()
         return attribute_choices(type(element), ref.attribute, model)
     if ref.kind == "assertion" and catalog is not None:
-        row = answered_row(catalog, ref.assertion)
+        observations = RecordGraph.of_projected(model, catalog).observations()
+        row = answered_row(observations, ref.assertion)
         if row is None:
             return ()
         registered = parse_predicate(row.predicate)
