@@ -479,22 +479,6 @@ class Ground:
 | `assertion` | `assertion` | the sources state this fact, and the model does not carry it in a field: it has no field for it, or the row is scoped, one of two compatible values, or a row whose value the model does not hold, unless the model's attribute states the opposite of the rows that state its value and no submitter's answer makes that value |
 | `unknown-assertion` | `assertion` | an open row: the sources left it open, or another row disputes it, where the model has no field for it or where its projection qualifies the field and the field still states a value; or the model's attribute states the opposite of the rows that state its value, and no submitter's answer makes that value |
 
-**What the assertion pass reached.** A reader of `assertions` has no way to tell
-a system with few stated facts from a pass that asked few questions, and the two
-look identical. `Report.assertion_coverage` answers it, derived from the rows and
-the model rather than stored beside them: `reachable` is the element attributes
-some predicate could speak to on *this* model, `settled` is how many the catalog
-answers and the model does not contradict (a contradicted value that a
-submitter's answer makes still counts), `open` counts the questions the
-sources raised and left unanswered and the settled rows the model
-contradicts (a disputed row is in neither count), and
-`own_subjects` counts the facts about a principal or a credential that the graph
-has no place for at all. `None` on a job that ran no pass.
-
-It is a count and not a score. Absence from the catalog is never an absent
-control — it is a predicate nobody asked about — and this is what lets a reader
-see how much was asked.
-
 An `assertion` ground is a reference on the same terms as a `derived-fact`: it
 names a row in `assertions.catalog` by the row's computed identity, and the
 row's subject, predicate, value, basis, scope and support spans are read there.

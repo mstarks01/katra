@@ -54,7 +54,8 @@ from katra.frameworks.stride.record import (
     ThreatRulings,
     build_stride_summary,
 )
-from katra.report import DEFAULT_DISCLAIMER, InputRef, Report, disclaimer_for
+from katra.graph import disclaimer_for
+from katra.report import DEFAULT_DISCLAIMER, InputRef, Report
 from katra.sampling import TierSampling
 from katra.sources import Source
 from katra.system_model import all_attribute_names, attribute_names

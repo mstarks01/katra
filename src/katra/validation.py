@@ -19,12 +19,23 @@ Errors are structured (:class:`ValidationIssue`) so the repair pass can feed
 them back to the extraction agent verbatim. Category agents only ever see models for
 which :func:`validate` returns an empty list. On any failure the gate reports
 and denies — never silently auto-repairs.
+
+The module also holds the load checks of a Report
+(:func:`self_contained_issues`), which are a part of the validity gate (ADR
+0184).
 """
 
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+from collections.abc import (
+    Callable,
+    Collection,
+    Iterable,
+    Iterator,
+    Mapping,
+    Sequence,
+)
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Literal, NamedTuple, TypeVar, get_args
 
@@ -78,6 +89,7 @@ from katra.system_model import (
     ElementSourceField,
     ExcerptRepair,
     ExternalEntity,
+    ModelIndex,
     Process,
     SourceField,
     SystemModel,
@@ -96,9 +108,12 @@ from katra.system_model import (
 )
 
 if TYPE_CHECKING:
-    # Type-only: katra.basis reads the typed graph, whose imports reach this
-    # module.
+    # Type-only: each of these modules imports this module, directly or
+    # through its own imports.
+    from katra.assertions import AssertionCatalog
     from katra.basis import UnbasedAttribute, UnbasedControl
+    from katra.report import Report
+    from katra.report_marks import SourceFacts
 
 #: Every way an extraction is refused.
 IssueCode = Literal[
@@ -1782,3 +1797,193 @@ def attribute_flag_stated(flag: UnbasedAttribute, model: SystemModel) -> bool:
     held = model.attribute_value(flag.element_id, flag.attribute)
     assumed = (flag.element_id, flag.attribute) in model.assumed_attributes()
     return held == flag.value and not assumed
+
+
+def self_contained_issues(report: Report) -> list[str]:
+    """Each way the envelope and the blocks of ``report`` disagree with its
+    embedded model and catalog: the load checks of a Report.
+
+    The load checks are a part of the validity gate (ADR 0184). They read a
+    record that the service did not yet accept, so they read the records and
+    not the typed graph.
+    """
+    issues = _envelope_issues(report)
+    known_ids = [element.id for element in report.system_model.elements()]
+    for block in report.analyses:
+        issues += block.block_issues(known_ids)
+    issues += _model_issues(report)
+    return issues
+
+
+def _model_issues(report: Report) -> list[str]:
+    """Every ground resolves in the embedded model's own evidence catalog.
+
+    Asked here rather than per block because the reader needs the model
+    and not its ID set, and one model serves every block. The reader is
+    the one the fan-in already runs
+    (:func:`~katra.evidence.ground_issues`), so a loaded report
+    is held to what the service that wrote it was held to — an unknown on
+    an attribute the model states, or a crossing the model never derives,
+    does not ride in through a file.
+    """
+    # katra.evidence imports katra.assertions, which imports this module.
+    from katra.evidence import ground_issues
+
+    claims = [claim for block in report.analyses for claim in block.all_claims()]
+    return (
+        ground_issues(
+            claims,
+            report.system_model,
+            report.assertion_catalog,
+        )
+        + _contradiction_issues(report)
+        + _claim_sources_issues(report)
+    )
+
+
+def _claim_sources_issues(report: Report) -> list[str]:
+    """Each block's ``claim_sources`` are the ones its claims' grounds
+    give (:func:`~katra.report_marks.claim_sources_of`). A block that
+    carries none is not checked: no assembly built it."""
+    # katra.report_marks imports this module.
+    from katra.report_marks import claim_sources_of
+
+    facts = _record_source_facts(report.system_model, report.assertion_catalog)
+    return [
+        f"the {block.framework} block's claim_sources do not match the"
+        " Sources its claims' grounds name"
+        for block in report.analyses
+        if block.claim_sources is not None
+        and block.claim_sources != claim_sources_of(block.all_claims(), facts)
+    ]
+
+
+def _contradiction_issues(report: Report) -> list[str]:
+    """A loaded report still names every graph contradiction it carries.
+
+    The same rule ``_model_issues`` applies to grounds: the service that
+    wrote the report recorded these, and re-deriving them here is what
+    stops a report whose ``authentication`` says one thing and whose rows
+    say the opposite from riding in through a file with the finding
+    stripped out.
+
+    **``projection_version`` is what makes this safe to re-derive.**
+    :func:`~katra.assertions.contradictions` recomputes the
+    projection with *this* service's rules, so a record written under
+    another version would be re-read under rules it never ran, and every
+    difference that caused would be reported as a contradiction the writer
+    hid. So this check declines for a foreign record: its own issues
+    stand as written. The ground check on load is not version-gated; it
+    reads every record's grounds against today's evidence catalog.
+    """
+    # katra.assertions imports this module.
+    from katra.assertions import PROJECTION_VERSION, contradiction_issues
+
+    if report.assertions is None:
+        return []
+    if report.assertions.projection_version != PROJECTION_VERSION:
+        return []
+    found = {
+        issue.message
+        for issue in contradiction_issues(
+            report.assertions.catalog, report.system_model
+        )
+    }
+    recorded = {
+        issue.message
+        for issue in report.assertions.issues
+        if issue.code == "graph-contradiction"
+    }
+    return [
+        f"the embedded assertions do not name a contradiction this service"
+        f" derives: {message}"
+        for message in sorted(found - recorded)
+    ]
+
+
+def _envelope_issues(report: Report) -> list[str]:
+    issues = []
+    if report.boundary_crossings != report.system_model.boundary_crossings():
+        issues.append(
+            "boundary_crossings do not match the crossings derived from"
+            " the embedded system model"
+        )
+    issues += [
+        f"unbased control {flag.attribute!r} on {flag.element_id!r} names a"
+        " value the embedded system model does not state"
+        for flag in report.unbased_controls or ()
+        if not control_flag_stated(flag, report.system_model)
+    ]
+    issues += [
+        f"unbased attribute {flag.attribute!r} on {flag.element_id!r} names a"
+        " value the embedded system model does not state, or one it assumes"
+        for flag in report.unbased_attributes or ()
+        if not attribute_flag_stated(flag, report.system_model)
+    ]
+    known = {element.id for element in report.system_model.elements()}
+    issues += [
+        f"analyst_added names {element_id!r}, which is not an element of"
+        " the embedded system model"
+        for element_id in report.analyst_added
+        if element_id not in known
+    ]
+    element_count = len(report.system_model.elements())
+    if report.elements_analyzed != element_count:
+        issues.append(
+            f"elements_analyzed={report.elements_analyzed} does not match the"
+            f" embedded system model's {element_count} elements"
+        )
+    return issues + _selection_issues(report)
+
+
+def _selection_issues(report: Report) -> list[str]:
+    """The blocks are the job's frameworks, in order, once each.
+
+    This is the envelope's version of "no partial report": a framework that
+    produced nothing cannot be dropped quietly, because a caller who named
+    two and reads one has no field that says which half is missing. Order is
+    checked as well as membership, since ``analyses`` is a list precisely so
+    that a dropped entry is visible.
+    """
+    asked = [selection.name for selection in report.job.frameworks]
+    answered = [block.framework for block in report.analyses]
+    if answered == asked:
+        return []
+    return [f"analyses answer {answered!r}, but the job selected {asked!r}"]
+
+
+def _record_source_facts(
+    model: SystemModel, catalog: AssertionCatalog | None
+) -> SourceFacts:
+    """What :func:`~katra.report_marks.claim_sources_of` reads, from the
+    records of a Report.
+
+    The load check is a part of the validity gate, so it reads the records
+    and not the typed graph (ADR 0184). ``tests/test_report_marks.py`` holds
+    these facts against the facts of the typed graph.
+    """
+    # katra.assertions, katra.evidence and katra.report_marks import this
+    # module.
+    from katra.assertions import rows_by_assertion
+    from katra.evidence import ground_places
+    from katra.report_marks import SourceFacts
+
+    index = ModelIndex.of(model)
+    rows = {} if catalog is None else rows_by_assertion(catalog)
+
+    def cited(place: str) -> Iterator[str]:
+        element = index.get(place)
+        if element is not None:
+            yield from (
+                citation.label for citation in element.citations if citation.label
+            )
+
+    def supported(assertion: str) -> Iterator[str]:
+        for row in rows.get(assertion, ()):
+            yield from (span.source_label for span in row.support)
+
+    return SourceFacts(
+        cited=cited,
+        supported=supported,
+        places=lambda ground: ground_places(ground, catalog),
+    )

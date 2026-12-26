@@ -102,8 +102,6 @@ field then keeps what extraction wrote; that field is not offered as an
 maintainer's ruling of 2026-11-18 on #2270). The catalog offers that field
 as an `unknown-attribute`, as the applied projection would show it, whatever
 rows stand under it (#2307).
-`assertions.catalog_coverage` counts a contradicted row as open and its
-attribute as not settled.
 
 **3. The reference is the identity.** ADR 0034 rule 4 made an assertion's ID
 a pure function of its four identifying parts, recomputed by every reader.

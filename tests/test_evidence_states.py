@@ -18,11 +18,11 @@ from katra.assertions import (
     Subject,
     apply_projection,
     assertion_id,
-    catalog_coverage,
     contradicted,
     contradictions,
     project,
     support_span,
+    uncontradicted,
 )
 from katra.claims import Ground, ProposedVerdict, Ruling, UnknownRef, Verdict
 from katra.critic import assemble_claims, critic_view
@@ -579,34 +579,35 @@ class TestADisputedPairUnderARefusedProjection:
         assert control_text(store.encryption_at_rest).startswith(UNKNOWN)
 
 
-class TestCoverageOfAContradictedAttribute:
-    """Coverage reads the rule the evidence catalog reads: a row the projected
-    graph contradicts is open, and its attribute is not settled (the
-    maintainer's ruling of 2026-11-18)."""
+class TestAContradictedRowIsOpen:
+    """A row the projected graph contradicts is open, and it is no fact
+    against the model (the maintainer's ruling of 2026-11-18).
+    :func:`~katra.assertions.contradicted` holds the rule, and the evidence
+    catalog and the typed graph read it."""
 
     STORE = TestARowTheGraphContradicts.STORE
     STORED = TestARowTheGraphContradicts.STORED
 
-    def test_a_contradicted_row_counts_as_open(self):
+    def test_a_contradicted_row_is_open(self):
         catalog = assertions(self.STORED, subjects=(self.STORE,))
-        coverage = catalog_coverage(catalog, _with_encryption("AES-256"))
 
-        assert (coverage.settled, coverage.open) == (0, 1)
+        model = _with_encryption("AES-256")
 
-    def test_an_agreeing_row_counts_as_settled(self):
+        assert contradicted(catalog, model) == (self.STORED,)
+        assert uncontradicted(catalog, model) == ()
+
+    def test_an_agreeing_row_is_not_contradicted(self):
         """The neighbour: the graph holds the absence the row states."""
         catalog = assertions(self.STORED, subjects=(self.STORE,))
-        coverage = catalog_coverage(catalog, _with_encryption("none"))
 
-        assert (coverage.settled, coverage.open) == (1, 0)
+        assert uncontradicted(catalog, _with_encryption("none")) == (self.STORED,)
 
-    def test_an_answer_the_graph_contradicts_counts_as_settled(self):
+    def test_an_answer_the_graph_contradicts_is_not_open(self):
         """An answer settles the fact even against the sources (#1225)."""
         answer = _as_answer(self.STORED, "Orders database: not encrypted.")
         catalog = assertions(answer, subjects=(self.STORE,))
-        coverage = catalog_coverage(catalog, _with_encryption("AES-256"))
 
-        assert (coverage.settled, coverage.open) == (1, 0)
+        assert uncontradicted(catalog, _with_encryption("AES-256")) == (answer,)
 
 
 def test_a_claim_on_a_contradicted_absence_is_told_why():

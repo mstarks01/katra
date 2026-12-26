@@ -84,9 +84,10 @@ def _block_issues(block: FrameworkAnalysis, known_ids: set[str]) -> list[str]:
         # states a question about a fact the System Model has no slot for, so it
         # carries no ``element_id`` and there is nothing here to resolve.
         #
-        # This re-derives `Report._reference_issues` one seam later, so it has
-        # to read both spellings exactly as that check does. The scripted critic
-        # never emits a subject, so a sweep does not exercise the difference;
+        # This re-derives `FrameworkAnalysis._reference_issues` one seam later,
+        # so it has to read both spellings exactly as that check does. The
+        # scripted critic never emits a subject, so a sweep does not exercise
+        # the difference;
         # `tests/test_structural_readers.py` holds the two readers against each
         # other over every fault either one names.
         issues += [

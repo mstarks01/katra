@@ -74,11 +74,10 @@ Today on `main`:
   model to make the link questions and to check the answers.
   `answer_state` and `assertion_use` call them. `apply_answers` writes the
   `represented-by` rows through `_link_rows`.
-- `report.Report` holds `system_model` and `assertions`. Its checks on load
-  read the record again (`_check_self_contained`, `_envelope_issues`,
-  `_contradiction_issues`), its property `assertion_coverage` calls
-  `catalog_coverage`, and `assertion_disclosure` counts the rows of the
-  catalog for the disclaimer.
+- `report.Report` holds `system_model` and `assertions`. Its validator calls
+  `validation.self_contained_issues`, which holds the checks on load.
+  `graph.assertion_disclosure` counts the rows of the catalog for the
+  disclaimer.
 - `src/katra/__init__.py` re-exports two names of `katra.system_model`,
   `CORE_ASSET_TAGS` and `UNKNOWN`. No caller in `src`, `tests`, `evals`,
   `webapp` or `examples` imports another name of `katra.system_model` from
@@ -94,7 +93,7 @@ behind it. The table of ADR 0179, section 4, gains one kind:
 
 | Kind | Modules on `main` | The function or the field |
 | --- | --- | --- |
-| The writers and the stores | `katra.tag_classification`, `katra.pipeline`, `katra.jobs`, `katra.capability_reader`, `katra.protocol_defaults`, `katra.answer_state` | `with_tag_classification`; `answered_state`, `_seeded_state` and `_paused`; the fields `system_model` and `assertions` of `Checkpoint`; `with_stated_capabilities`; `with_protocol_defaults`; the fields `model` and `catalog` of `QuestionSet` |
+| The writers and the stores | `katra.tag_classification`, `katra.pipeline`, `katra.jobs`, `katra.capability_reader`, `katra.protocol_defaults`, `katra.report`, `katra.answer_state` | `with_tag_classification`; `answered_state`, `_seeded_state` and `_paused`; the fields `system_model` and `assertions` of `Checkpoint`; `with_stated_capabilities`; `with_protocol_defaults`; the fields `system_model` and `assertions` of `Report`; the fields `model` and `catalog` of `QuestionSet` |
 
 - **The ruling named seven modules, and three join.** The test that the
   ruling gives found that four of the seven also read the record for another
@@ -103,7 +102,8 @@ behind it. The table of ADR 0179, section 4, gains one kind:
   list. So the sentence "only writes or stores" stays true for each module of
   this kind. By the standing instruction of the maintainer of 2026-12-26,
   `katra.capability_reader` and `katra.protocol_defaults` are now writers of
-  the boundary, and `katra.links` and `katra.report` stay on the list.
+  the boundary, `katra.report` is a store of the boundary, and `katra.links`
+  stays on the list.
 - **`katra.capability_reader` joins the boundary as a writer**, by the
   standing instruction of the maintainer of 2026-12-26. The writer
   `with_stated_capabilities` reads the keys of `SystemModel.capability_facts`
@@ -121,6 +121,13 @@ behind it. The table of ADR 0179, section 4, gains one kind:
 - **The load checks of `katra.report` are a part of the validity gate**, by
   the maintainer's ruling of 2026-12-25. They check a record that the service
   did not yet accept, so the API cannot serve them.
+- **`katra.report` joins the boundary as a store of `Report`**, by the
+  standing instruction of the maintainer of 2026-12-26. The load checks and
+  `_record_source_facts` are in `katra.validation`. The validator of `Report` calls
+  `validation.self_contained_issues`. `assertion_disclosure` and
+  `disclaimer_for` are in `katra.graph`, their one caller. `Report` has no
+  property that reads the coverage of the catalog.
+  `test_each_writer_and_store_only_writes_the_record_or_stores_it` holds it.
 - **`katra.pipeline` stays in the boundary**, by the maintainer's ruling of
   2026-12-25. It reads no part of the record itself. `katra.job_controls`,
   which reads the model that `katra.pipeline` gives it, stays on the list of
@@ -156,7 +163,7 @@ decisions.
 | `katra.capability_reader` | No part. The writer `with_stated_capabilities` reads the keys of `SystemModel.capability_facts` in its own body. | `extraction_gate.judge_extraction` reads the same keys | No read to serve: the module is a writer of the boundary. |
 | `katra.protocol_defaults` | No part. `states_protocol` and `states_inherently` read the protocol text that the caller gives, and `SystemModel.stated_protocol_flows` reads the flows. | `field_capabilities.with_field_capabilities` and `with_protocol_defaults` | No read to serve: the module is a writer of the boundary. |
 | `katra.links` | `link_questions`, `components`, and `check_answers` with `_refuse_disagreeing_facts` and `_disagreeing_keys` | `answer_state` and `assertion_use`; `_link_rows` also calls `components` | `link_questions`, `components` and `check_answers` read a stored record. But `_disagreeing_keys` reads the catalog that `apply_answers` builds in memory, and `_link_rows` calls `components` on the catalog of a run. Neither catalog is stored. |
-| `katra.report` | `assertion_coverage`, which calls `catalog_coverage`, and `assertion_disclosure`, which counts the rows of the catalog; the load checks, which are a part of the validity gate | no module of the service reads `assertion_coverage`; `graph` calls `assertion_disclosure` through `disclaimer_for` | `graph` calls `disclaimer_for` while it builds a report that is not yet stored. The load checks hold six uses that the use check refuses (`_check_self_contained`, `_envelope_issues` and `_contradiction_issues`), and they return `Self` or `list[str]`. |
+| `katra.report` | No part. The load checks are in `katra.validation`, and `assertion_disclosure` and `disclaimer_for` are in `katra.graph`. | `Report._check_self_contained` calls `validation.self_contained_issues`; `graph` calls `disclaimer_for` | No read to serve: the module is a store of the boundary. |
 
 ### 2. The schema names are a list
 
@@ -306,8 +313,14 @@ that only hands the record to them cannot move behind the API.
 
 ## Consequences
 
-- No output of a job changes. No file under `src/katra` changes, except
-  `__init__.py`.
+- The rulings of 2026-12-25 change no output of a job, and no file under
+  `src/katra` except `__init__.py`.
+- The standing instruction of 2026-12-26 on the four modules
+  ([#2992](https://github.com/mstarks01/katra/issues/2992)) changes no
+  output of a job. The load checks of a Report are in `katra.validation`, and
+  the disclosure of the assertions is in `katra.graph`. The service has no
+  coverage figure of the assertion pass. The list of modules that migrate
+  holds `katra.answer_effects` and `katra.links`.
 - The list of modules that migrate loses ten modules: the three of section 1,
   the five whose imports from a record module are only vocabulary and schema
   names (`katra.api`, `katra.answer_shares`, `katra.controls`,

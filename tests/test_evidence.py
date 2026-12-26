@@ -23,7 +23,6 @@ from katra.assertions import (
     Subject,
     apply_projection,
     assertion_id,
-    catalog_coverage,
 )
 from katra.claims import (
     ASSERTION_GROUNDS,
@@ -1349,73 +1348,6 @@ class TestWhichGroundsMakeAClaimConditional:
         assert CONDITIONAL_GROUNDS == {"unknown-attribute", "unknown-assertion"}
 
 
-class TestWhatTheAssertionPassReached:
-    """Coverage as a derived count, because a short catalog and a quiet system
-    look identical without one.
-
-    ADR 0034 rejected storing this. It is computed from the rows and the model,
-    so it cannot drift from what it summarises.
-    """
-
-    def test_a_job_that_ran_no_pass_reports_nothing(self):
-        """`None` is every job on a deployment that has not set the flag."""
-        assert sample_report().assertion_coverage is None
-
-    def test_the_denominator_is_what_this_model_could_hold(self):
-        """Not what the corpus holds, and not what the pass happened to ask.
-
-        The count is every (subject, predicate) slot this model admits, so a
-        predicate added for a subject type it carries raises it. That is the
-        denominator doing its job: a new question the layer can ask is one more
-        thing a quiet catalog has left unanswered.
-        """
-        held = catalog_coverage(AssertionCatalog(), valid_model())
-
-        assert held.reachable == 10 and held.settled == 0
-
-    def test_a_settled_row_counts_against_that_denominator(self):
-        """A row on a flow, under a predicate that has a graph field."""
-        mechanism = row(
-            subject=LOGIN_FLOW, predicate="authentication-mechanism", value="mTLS"
-        )
-        flow = Subject(id=LOGIN_FLOW, type="interaction", label="login")
-        held = catalog_coverage(assertions(mechanism, subjects=(flow,)), valid_model())
-
-        assert held.settled == 1
-
-    def test_an_open_question_is_counted_and_never_settles_an_attribute(self):
-        """Coverage stated as rows: the sources raised it and left it open."""
-        held = catalog_coverage(
-            assertions(row(value=UNKNOWN, reason="silent", explanation="")),
-            valid_model(),
-        )
-
-        assert held.open == 1 and held.settled == 0
-
-    def test_a_fact_about_a_principal_is_counted_apart(self):
-        """The part of the catalog a reader can find nowhere else."""
-        held = AssertionCatalog(
-            subjects=[
-                Subject(
-                    id="principal:shoppers", type="principal", label="shopper accounts"
-                )
-            ],
-            entries=[
-                Assertion(
-                    subject="principal:shoppers",
-                    predicate="mfa-requirement",
-                    value=ABSENT,
-                    basis="inferred",
-                    origin="assertion-pass",
-                    explanation="the description names password login only",
-                )
-            ],
-        )
-        counted = catalog_coverage(held, valid_model())
-
-        assert counted.own_subjects == 1 and counted.settled == 0
-
-
 def test_every_assertion_ground_kind_has_a_gloss():
     """The table against the set that names its keys.
 
@@ -1561,7 +1493,6 @@ class TestACitedRowIsPartOfAClaimsMechanism:
         record reads its catalog's rows."""
         from katra.assertions import AssertionRecord
         from katra.claim_identity import NO_ROWS, report_rows, row_controls
-        from tests.factories import sample_report
 
         held = assertions(row())
         report = sample_report([])

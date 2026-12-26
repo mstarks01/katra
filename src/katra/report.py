@@ -12,8 +12,9 @@ The shapes inside a block — the neutral :class:`~katra.claims.Claim`,
 its grounds, the proposal and ruling wrappers, the marks and the block itself —
 live in :mod:`katra.claims`. This module holds the envelope and what
 only the envelope describes: the job, the input, the node runs, the execution
-envelope and the sampling record. It imports the framework registry and the
-evidence resolver at the top, because nothing below them imports it back.
+envelope and the sampling record. It imports the framework registry at the
+top, because nothing below it imports it back. The load checks of a Report are
+in :mod:`katra.validation` (:func:`~katra.validation.self_contained_issues`).
 
 The report embeds the full validated System Model plus derived boundary
 crossings once, so it is self-contained: every element reference in every block
@@ -22,7 +23,7 @@ resolves inside one payload.
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Sequence
+from collections.abc import Sequence
 from datetime import datetime
 from typing import Annotated, Any, Literal, Self
 
@@ -37,39 +38,23 @@ from pydantic import (
     model_validator,
 )
 
-from katra.assertions import (
-    PROJECTION_VERSION,
-    REJECTING,
-    AssertionCatalog,
-    AssertionRecord,
-    CatalogCoverage,
-    catalog_coverage,
-    catalog_of,
-    contradiction_issues,
-    rows_by_assertion,
-)
+from katra.assertions import AssertionCatalog, AssertionRecord, catalog_of
 from katra.basis import UnbasedAttribute, UnbasedControl
 from katra.charges import MAX_CALL_CHARGE_USD, UPSTREAM_MAX_CHARS
 from katra.claims import FrameworkAnalysis, FrameworkName, SharedElementName
-from katra.evidence import ground_issues, ground_places
 from katra.frameworks import block_type_for
 from katra.ladder import MAX_REASKS, SchemaPath, SchemaRefusal
 from katra.model_tiers import ReviewIndependence
 from katra.parsing import Sha256Hex
 from katra.readings import ImageFacts
-from katra.report_marks import SourceFacts, claim_sources_of
 from katra.sources import (
     MAX_LABEL_CHARS,
     Source,
     clean_system_name,
     text_digest,
 )
-from katra.system_model import (
-    BoundaryCrossing,
-    ModelIndex,
-    SystemModel,
-)
-from katra.validation import RepairScope, attribute_flag_stated, control_flag_stated
+from katra.system_model import BoundaryCrossing, SystemModel
+from katra.validation import RepairScope, self_contained_issues
 from katra.vendors import ServedTrust, vendor_for_route
 
 # The payload schema readers key on. The section "How ``schema_version``
@@ -286,36 +271,6 @@ SCHEMA_VERSION = "4.9"
 DEFAULT_DISCLAIMER = (
     "AI-generated security analysis. Not reviewed by a human security analyst."
 )
-
-
-def assertion_disclosure(record: AssertionRecord) -> str:
-    """What the report must tell a reader about the facts analysis rested on.
-
-    **Required by #926's contract, and not sufficient for it** (the owner's
-    decision of 2026-09-23). An unchecked assertion informs conditional
-    analysis only. A reader who does not know how many of the report's facts
-    anybody checked cannot weigh a finding that rests on one. The guarantees
-    themselves are enforced in the projection and the evidence catalog; this
-    sentence says they applied.
-    """
-    entries = record.catalog.entries
-    checked = sum(1 for entry in entries if entry.assessment == "supported")
-    rejected = sum(1 for entry in entries if entry.assessment in REJECTING)
-    unchecked = len(entries) - checked - rejected
-    return (
-        f"Source-backed assertions: {len(entries)}; {checked} checked by a"
-        f" reviewer, {rejected} rejected by a reviewer and used for nothing,"
-        f" {unchecked} unchecked. An unchecked assertion informs conditional"
-        " findings only and never closes an open question; a quoted source is"
-        " not proof of what the deployed system does."
-    )
-
-
-def disclaimer_for(record: AssertionRecord | None) -> str:
-    """The envelope's disclaimer, with the assertion disclosure where one ran."""
-    if record is None:
-        return DEFAULT_DISCLAIMER
-    return f"{DEFAULT_DISCLAIMER} {assertion_disclosure(record)}"
 
 
 # One value in a report's per-binding sampling clear block. Wide on purpose: it is
@@ -1004,187 +959,15 @@ class Report(BaseModel):
 
     @model_validator(mode="after")
     def _check_self_contained(self) -> Self:
-        issues = self._envelope_issues()
-        known_ids = [element.id for element in self.system_model.elements()]
-        for block in self.analyses:
-            issues += block.block_issues(known_ids)
-        issues += self._model_issues()
+        """Refuse a Report whose envelope or blocks disagree with its embedded
+        model and catalog (:func:`~katra.validation.self_contained_issues`)."""
+        issues = self_contained_issues(self)
         if issues:
             raise ValueError("; ".join(issues))
         return self
-
-    def _model_issues(self) -> list[str]:
-        """Every ground resolves in the embedded model's own evidence catalog.
-
-        Asked here rather than per block because the reader needs the model
-        and not its ID set, and one model serves every block. The reader is
-        the one the fan-in already runs
-        (:func:`~katra.evidence.ground_issues`), so a loaded report
-        is held to what the service that wrote it was held to — an unknown on
-        an attribute the model states, or a crossing the model never derives,
-        does not ride in through a file.
-        """
-        claims = [claim for block in self.analyses for claim in block.all_claims()]
-        return (
-            ground_issues(
-                claims,
-                self.system_model,
-                self.assertion_catalog,
-            )
-            + self._contradiction_issues()
-            + self._claim_sources_issues()
-        )
-
-    def _claim_sources_issues(self) -> list[str]:
-        """Each block's ``claim_sources`` are the ones its claims' grounds
-        give (:func:`~katra.report_marks.claim_sources_of`). A block that
-        carries none is not checked: no assembly built it."""
-        facts = _record_source_facts(self.system_model, self.assertion_catalog)
-        return [
-            f"the {block.framework} block's claim_sources do not match the"
-            " Sources its claims' grounds name"
-            for block in self.analyses
-            if block.claim_sources is not None
-            and block.claim_sources != claim_sources_of(block.all_claims(), facts)
-        ]
 
     @property
     def assertion_catalog(self) -> AssertionCatalog | None:
         """The catalog the job's assertion pass built, or ``None`` where the
         job ran no pass."""
         return catalog_of(self.assertions)
-
-    @property
-    def assertion_coverage(self) -> CatalogCoverage | None:
-        """How much of this model the job's assertion pass reached, or ``None``.
-
-        ``None`` on a job that ran no pass, which is every job on a deployment
-        that sets ``KATRA_ASSERTIONS`` off. A reader that sees a number
-        here can tell a system with few stated facts from a pass that asked
-        few questions, and those look identical without it.
-
-        Derived on demand rather than stored beside the rows, on ADR 0034's
-        rule against a second reader of one fact.
-        """
-        if self.assertions is None:
-            return None
-        return catalog_coverage(self.assertions.catalog, self.system_model)
-
-    def _contradiction_issues(self) -> list[str]:
-        """A loaded report still names every graph contradiction it carries.
-
-        The same rule ``_model_issues`` applies to grounds: the service that
-        wrote the report recorded these, and re-deriving them here is what
-        stops a report whose ``authentication`` says one thing and whose rows
-        say the opposite from riding in through a file with the finding
-        stripped out.
-
-        **``projection_version`` is what makes this safe to re-derive.**
-        :func:`~katra.assertions.contradictions` recomputes the
-        projection with *this* service's rules, so a record written under
-        another version would be re-read under rules it never ran, and every
-        difference that caused would be reported as a contradiction the writer
-        hid. So this check declines for a foreign record: its own issues
-        stand as written. The ground check on load is not version-gated; it
-        reads every record's grounds against today's evidence catalog.
-        """
-        if self.assertions is None:
-            return []
-        if self.assertions.projection_version != PROJECTION_VERSION:
-            return []
-        found = {
-            issue.message
-            for issue in contradiction_issues(
-                self.assertions.catalog, self.system_model
-            )
-        }
-        recorded = {
-            issue.message
-            for issue in self.assertions.issues
-            if issue.code == "graph-contradiction"
-        }
-        return [
-            f"the embedded assertions do not name a contradiction this service"
-            f" derives: {message}"
-            for message in sorted(found - recorded)
-        ]
-
-    def _envelope_issues(self) -> list[str]:
-        issues = []
-        if self.boundary_crossings != self.system_model.boundary_crossings():
-            issues.append(
-                "boundary_crossings do not match the crossings derived from"
-                " the embedded system model"
-            )
-        issues += [
-            f"unbased control {flag.attribute!r} on {flag.element_id!r} names a"
-            " value the embedded system model does not state"
-            for flag in self.unbased_controls or ()
-            if not control_flag_stated(flag, self.system_model)
-        ]
-        issues += [
-            f"unbased attribute {flag.attribute!r} on {flag.element_id!r} names a"
-            " value the embedded system model does not state, or one it assumes"
-            for flag in self.unbased_attributes or ()
-            if not attribute_flag_stated(flag, self.system_model)
-        ]
-        known = {element.id for element in self.system_model.elements()}
-        issues += [
-            f"analyst_added names {element_id!r}, which is not an element of"
-            " the embedded system model"
-            for element_id in self.analyst_added
-            if element_id not in known
-        ]
-        element_count = len(self.system_model.elements())
-        if self.elements_analyzed != element_count:
-            issues.append(
-                f"elements_analyzed={self.elements_analyzed} does not match the"
-                f" embedded system model's {element_count} elements"
-            )
-        return issues + self._selection_issues()
-
-    def _selection_issues(self) -> list[str]:
-        """The blocks are the job's frameworks, in order, once each.
-
-        This is the envelope's version of "no partial report": a framework that
-        produced nothing cannot be dropped quietly, because a caller who named
-        two and reads one has no field that says which half is missing. Order is
-        checked as well as membership, since ``analyses`` is a list precisely so
-        that a dropped entry is visible.
-        """
-        asked = [selection.name for selection in self.job.frameworks]
-        answered = [block.framework for block in self.analyses]
-        if answered == asked:
-            return []
-        return [f"analyses answer {answered!r}, but the job selected {asked!r}"]
-
-
-def _record_source_facts(
-    model: SystemModel, catalog: AssertionCatalog | None
-) -> SourceFacts:
-    """What :func:`~katra.report_marks.claim_sources_of` reads, from the
-    records of a Report.
-
-    The load check is a part of the validity gate, so it reads the records
-    and not the typed graph (ADR 0184). ``tests/test_report_marks.py`` holds
-    these facts against the facts of the typed graph.
-    """
-    index = ModelIndex.of(model)
-    rows = {} if catalog is None else rows_by_assertion(catalog)
-
-    def cited(place: str) -> Iterator[str]:
-        element = index.get(place)
-        if element is not None:
-            yield from (
-                citation.label for citation in element.citations if citation.label
-            )
-
-    def supported(assertion: str) -> Iterator[str]:
-        for row in rows.get(assertion, ()):
-            yield from (span.source_label for span in row.support)
-
-    return SourceFacts(
-        cited=cited,
-        supported=supported,
-        places=lambda ground: ground_places(ground, catalog),
-    )

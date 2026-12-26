@@ -10,7 +10,7 @@ silently weaken if somebody relaxed ``Report`` is not a gate.
 Two readers of one rule eventually answer it differently, and each one's own
 test agrees with it, so neither notices. ``evals/harness/structural.py`` names
 the risk where it takes it: its reference check "re-derives
-``Report._reference_issues`` one seam later, so it has to read both spellings
+``FrameworkAnalysis._reference_issues`` one seam later, so it has to read both spellings
 exactly as that check does". A sweep does not exercise the difference, because
 the scripted critic never emits the second spelling. This file does.
 

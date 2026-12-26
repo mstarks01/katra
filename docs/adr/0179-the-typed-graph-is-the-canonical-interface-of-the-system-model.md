@@ -27,7 +27,7 @@
   `katra.preparation` is not on the list of modules that migrate;
   [#2992](https://github.com/mstarks01/katra/issues/2992), by the standing
   instruction of the maintainer of 2026-12-26, under which
-  `katra.capability_reader`, `katra.protocol_defaults` and
+  `katra.capability_reader`, `katra.protocol_defaults`, `katra.report` and
   `katra.answer_state` join the boundary as writers and stores (ADR 0184,
   sections 1 and 5)
 - **Evidence**: the comments on #2913:

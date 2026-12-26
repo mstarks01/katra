@@ -4359,10 +4359,6 @@ ONE_READERS: dict[str, _OneReader] = {
         lambda node: _loads(node, "SETTLING_REASONS"),
         ("src/katra/assertions.py", "offered"),
         {
-            ("src/katra/assertions.py", "catalog_coverage"): (
-                "it counts the attributes that the catalog settles for a"
-                " coverage figure, and chooses no row"
-            ),
             ("evals/harness/delivery.py", "trace_fact"): (
                 "it asks whether the signed rows settle a graph field, to say"
                 " whether a lane can read a place fact there, and chooses no"
@@ -5273,10 +5269,6 @@ def test_the_rows_that_make_a_value_have_one_reader():
 SETTLED_CALLERS: dict[tuple[str, str], str] = {
     ("src/katra/assertions.py", "answers_of"): (
         "the typed query over the catalog, which holds no model"
-    ),
-    ("src/katra/assertions.py", "catalog_coverage"): (
-        "counts subjects that are not graph-bound, which no graph attribute"
-        " can contradict"
     ),
     ("src/katra/assertions.py", "contradicted"): (
         "builds the model-aware rule from the catalog rule"

@@ -24,7 +24,6 @@ from katra.jobs import Checkpoint, JobRecord, PipelineCompleted, Resumption
 from katra.model_size import MAX_ELEMENTS
 from katra.pipeline import _seeded_state
 from katra.readings import ElementType, TypedDfd
-from katra.report import _record_source_facts
 from katra.report_marks import (
     ADDED_BY_ANALYST,
     UNBASED_ATTRIBUTE,
@@ -40,6 +39,7 @@ from katra.report_marks import (
 )
 from katra.sources import ANSWERS_LABEL, DEFAULT_DESCRIPTION_LABEL, Source, text_digest
 from katra.system_model import cited_report
+from katra.validation import _record_source_facts
 from tests.factories import (
     DESCRIPTION_TEXT,
     claims_json,

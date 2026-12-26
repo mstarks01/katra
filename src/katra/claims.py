@@ -3357,7 +3357,8 @@ class FrameworkAnalysis(BaseModel):
         needs-info on ``notes`` or ``description`` from before it did, so the
         deeper rule here would refuse the archive. A claim's ``grounds`` are
         not here either: they resolve against the model rather than its ID
-        set, and the envelope asks that in :meth:`~katra.report.Report._model_issues`.
+        set, and the envelope asks that in
+        :func:`~katra.validation.self_contained_issues`.
         """
         known = set(known_element_ids)
         issues = []
