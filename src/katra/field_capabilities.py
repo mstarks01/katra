@@ -31,7 +31,6 @@ from katra.analysis import SENSITIVE_ASSET_TAGS, control_reading
 from katra.protocol_defaults import (
     QUIC_NAMES,
     TLS_NAMES,
-    stated_protocol_flows,
     states_inherently,
     states_protocol,
 )
@@ -87,7 +86,7 @@ class _ModelIndex:
         stores = tuple(model.data_stores)
         return cls(
             flows=tuple(model.data_flows),
-            stated=tuple(stated_protocol_flows(model)),
+            stated=tuple(model.stated_protocol_flows()),
             processes=processes,
             stores=stores,
             own=frozenset(e.id for e in (*processes, *stores)),
@@ -112,7 +111,10 @@ class _ModelIndex:
 def _tls(index: _ModelIndex) -> Iterator[DataFlow]:
     """Stated TLS-family flows with one end that is the application's own."""
     for flow in index.stated:
-        if states_inherently(flow, TLS_FAMILY) and index.ends(flow) & index.own:
+        if (
+            states_inherently(flow.protocol, TLS_FAMILY)
+            and index.ends(flow) & index.own
+        ):
             yield flow
 
 
@@ -145,18 +147,18 @@ def _person_to_web(index: _ModelIndex) -> Iterator[DataFlow]:
 
 
 def _internal_tls(index: _ModelIndex) -> Iterator[DataFlow]:
-    return _internal(index, lambda flow: states_inherently(flow, TLS_FAMILY))
+    return _internal(index, lambda flow: states_inherently(flow.protocol, TLS_FAMILY))
 
 
 def _internal_http(index: _ModelIndex) -> Iterator[DataFlow]:
-    return _internal(index, lambda flow: states_protocol(flow, HTTP_FAMILY))
+    return _internal(index, lambda flow: states_protocol(flow.protocol, HTTP_FAMILY))
 
 
 def _internal_service(index: _ModelIndex) -> Iterator[DataFlow]:
     """A process and a data store that talk over a TLS-family or HTTP-family
     protocol."""
     network = (*TLS_FAMILY, *HTTP_FAMILY)
-    for flow in _internal(index, lambda flow: states_protocol(flow, network)):
+    for flow in _internal(index, lambda flow: states_protocol(flow.protocol, network)):
         ends = index.ends(flow)
         if ends & index.process_ids and ends & index.store_ids:
             yield flow
@@ -175,7 +177,7 @@ def _flows_naming(
 
     def proof(index: _ModelIndex) -> Iterator[DataFlow]:
         for flow in index.stated:
-            if states_protocol(flow, names) and ends(index, flow):
+            if states_protocol(flow.protocol, names) and ends(index, flow):
                 yield flow
 
     return proof

@@ -4132,7 +4132,7 @@ ONE_READERS: dict[str, _OneReader] = {
     ),
     "whether a flow's protocol is a basis": _OneReader(
         _apart_from(_finds_a_stated_protocol, _names_the_stated_attributes),
-        ("src/katra/protocol_defaults.py", "stated_protocol_flows"),
+        ("src/katra/system_model.py", "stated_protocol_flows"),
         {},
         "",
     ),

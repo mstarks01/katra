@@ -98,15 +98,6 @@ class CapabilityReading(BaseModel):
     capabilities: list[CapabilityRow] = Field(default_factory=list)
 
 
-def stated_keys(model: SystemModel) -> frozenset[str]:
-    """Each capability a statement in ``model`` already names.
-
-    The reader is not asked about these, and a row it writes on one is
-    dropped, so both read this one set.
-    """
-    return frozenset(statement.capability for statement in model.capabilities)
-
-
 def with_stated_capabilities(
     model: SystemModel, reading: CapabilityReading, sources: Mapping[str, str]
 ) -> SystemModel:
@@ -118,7 +109,7 @@ def with_stated_capabilities(
     other submitted source does. Where exactly one does, that source is the
     label (:func:`~katra.grounding.holding_label`).
     """
-    named = set(stated_keys(model))
+    named = set(model.capability_facts())
     folded = {
         label: normalize(text)
         for label, text in sources.items()

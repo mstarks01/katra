@@ -9,7 +9,10 @@
   maintainer's rulings of 2026-12-25 on the two open points of
   [PR #2944](https://github.com/mstarks01/katra/pull/2944). Section 5 records
   the maintainer's rulings of 2026-12-26 on the carriers, from
-  [#2977](https://github.com/mstarks01/katra/issues/2977).
+  [#2977](https://github.com/mstarks01/katra/issues/2977). Sections 1 and 5
+  record the standing instruction of the maintainer of 2026-12-26 on the
+  modules that leave the list, from
+  [#2992](https://github.com/mstarks01/katra/issues/2992).
 - **Amends**: [ADR 0179](0179-the-typed-graph-is-the-canonical-interface-of-the-system-model.md),
   section 4: the table of the boundary gains a kind for the modules that only
   write the record or store it, the rule on what is not a read gains a
@@ -60,13 +63,13 @@ Today on `main`:
   through `catalog_of`. `JobRecord` holds a `Checkpoint` in its field
   `checkpoint`, and in `resumption.checkpoint`. `readable` holds the rule of
   ADR 0179, section 5.
-- `capability_reader.stated_keys` reads `model.capabilities` and returns a
-  set of keys. `extraction_gate` and the writer `with_stated_capabilities`
-  call it.
-- `protocol_defaults.stated_protocol_flows`, `states_protocol` and
-  `states_inherently` read the flows and their protocol and return flows or a
-  truth value. `field_capabilities` calls each of them, and the writer
-  `with_protocol_defaults` calls them through `_flows`.
+- The writer `capability_reader.with_stated_capabilities` and
+  `extraction_gate.judge_extraction` read the keys of
+  `SystemModel.capability_facts`.
+- `protocol_defaults.states_protocol` and `states_inherently` read the
+  protocol text that a caller gives. `SystemModel.stated_protocol_flows`
+  gives the flows whose protocol the sources state. `field_capabilities` and
+  the writer `with_protocol_defaults` call them.
 - `links.link_questions` and `links.check_answers` read the catalog and the
   model to make the link questions and to check the answers.
   `answer_state` and `assertion_use` call them. `apply_answers` writes the
@@ -91,14 +94,30 @@ behind it. The table of ADR 0179, section 4, gains one kind:
 
 | Kind | Modules on `main` | The function or the field |
 | --- | --- | --- |
-| The writers and the stores | `katra.tag_classification`, `katra.pipeline`, `katra.jobs` | `with_tag_classification`; `answered_state`, `_seeded_state` and `_paused`; the fields `system_model` and `assertions` of `Checkpoint` |
+| The writers and the stores | `katra.tag_classification`, `katra.pipeline`, `katra.jobs`, `katra.capability_reader`, `katra.protocol_defaults`, `katra.answer_state` | `with_tag_classification`; `answered_state`, `_seeded_state` and `_paused`; the fields `system_model` and `assertions` of `Checkpoint`; `with_stated_capabilities`; `with_protocol_defaults`; the fields `model` and `catalog` of `QuestionSet` |
 
 - **The ruling named seven modules, and three join.** The test that the
   ruling gives found that four of the seven also read the record for another
   use. By the maintainer's ruling of 2026-12-25, each of the four stays on the
   list of modules that migrate. Its own ticket decides how it leaves the
   list. So the sentence "only writes or stores" stays true for each module of
-  this kind.
+  this kind. By the standing instruction of the maintainer of 2026-12-26,
+  `katra.capability_reader` and `katra.protocol_defaults` are now writers of
+  the boundary, and `katra.links` and `katra.report` stay on the list.
+- **`katra.capability_reader` joins the boundary as a writer**, by the
+  standing instruction of the maintainer of 2026-12-26. The writer
+  `with_stated_capabilities` reads the keys of `SystemModel.capability_facts`
+  in its own body, and `extraction_gate.judge_extraction` reads the same
+  keys. `test_each_writer_and_store_only_writes_the_record_or_stores_it` holds
+  it.
+- **`katra.protocol_defaults` joins the boundary as a writer**, by the
+  standing instruction of the maintainer of 2026-12-26. `states_protocol` and
+  `states_inherently` take the protocol text of a flow, and each caller gives
+  `flow.protocol`. The method `SystemModel.stated_protocol_flows` is the one
+  reader of whether the protocol of a flow is a basis, and the one-reader lint
+  of that rule names it. The writer `with_protocol_defaults` reads the flows
+  in its own body. `test_each_writer_and_store_only_writes_the_record_or_stores_it`
+  holds it.
 - **The load checks of `katra.report` are a part of the validity gate**, by
   the maintainer's ruling of 2026-12-25. They check a record that the service
   did not yet accept, so the API cannot serve them.
@@ -128,14 +147,14 @@ behind it. The table of ADR 0179, section 4, gains one kind:
   model to `job_controls.applied_controls`. A function in the body of a
   function that returns a whole record passes with it.
 
-The table gives what each of the four reads for another use, from the code on
-`main`. These facts serve the ticket of each module, and they are not
+The table gives, for each of the four, what it reads for another use in the
+current code. These facts serve the ticket of each module, and they are not
 decisions.
 
 | Module | The part that reads | Its callers | Why the typed graph API cannot serve it today |
 | --- | --- | --- | --- |
-| `katra.capability_reader` | `stated_keys`, which reads `model.capabilities` | `extraction_gate.judge_extraction` and `with_stated_capabilities` | `judge_extraction` calls it inside the validity gate, and `with_stated_capabilities` runs on a model that is not yet stored. `SystemGraph` has no member that gives `model.capabilities`. |
-| `katra.protocol_defaults` | `stated_protocol_flows`, `states_protocol` and `states_inherently`, which read the flows and their protocol | `field_capabilities.with_field_capabilities`, which `extraction_gate.after_gate` and `evidence.prepared_view` call; `with_protocol_defaults`, through `_flows` | `RecordGraph` takes its `prepared` input from `prepared_view`, which calls these readers. `after_gate` runs on a model that is not yet stored. |
+| `katra.capability_reader` | No part. The writer `with_stated_capabilities` reads the keys of `SystemModel.capability_facts` in its own body. | `extraction_gate.judge_extraction` reads the same keys | No read to serve: the module is a writer of the boundary. |
+| `katra.protocol_defaults` | No part. `states_protocol` and `states_inherently` read the protocol text that the caller gives, and `SystemModel.stated_protocol_flows` reads the flows. | `field_capabilities.with_field_capabilities` and `with_protocol_defaults` | No read to serve: the module is a writer of the boundary. |
 | `katra.links` | `link_questions`, `components`, and `check_answers` with `_refuse_disagreeing_facts` and `_disagreeing_keys` | `answer_state` and `assertion_use`; `_link_rows` also calls `components` | `link_questions`, `components` and `check_answers` read a stored record. But `_disagreeing_keys` reads the catalog that `apply_answers` builds in memory, and `_link_rows` calls `components` on the catalog of a run. Neither catalog is stored. |
 | `katra.report` | `assertion_coverage`, which calls `catalog_coverage`, and `assertion_disclosure`, which counts the rows of the catalog; the load checks, which are a part of the validity gate | no module of the service reads `assertion_coverage`; `graph` calls `assertion_disclosure` through `disclaimer_for` | `graph` calls `disclaimer_for` while it builds a report that is not yet stored. The load checks hold six uses that the use check refuses (`_check_self_contained`, `_envelope_issues` and `_contradiction_issues`), and they return `Self` or `list[str]`. |
 
@@ -236,11 +255,18 @@ that only hands the record to them cannot move behind the API.
   module reads the elements of the prior through the typed graph, in model
   order, and the name of each element class through the schema name
   `ELEMENT_CLASS_NAMES` of `katra.system_model`.
-- **`katra.answer_state` stays on the list of modules that migrate**, by the
-  maintainer's ruling of 2026-12-26. It hands
-  the model or the catalog to `katra.links` and `katra.answer_effects`, which
-  are on that list. It hands `katra.carried_renames` the typed graph and no
-  record. The lint states this reason in `HELD_ON_MIGRATING`.
+- **`katra.answer_state` is a store of the boundary, and no carrier**, by the
+  standing instruction of the maintainer of 2026-12-26. `QuestionSet` stores
+  the model and the catalog in its fields `model` and `catalog`. The carrier
+  check refuses the module for three reasons. It stores the record in those
+  fields. It compares `catalog is None`. It hands the record to `QuestionSet`
+  and to `early_questions`. The module has no read that the use check of a store
+  refuses, and `test_each_writer_and_store_only_writes_the_record_or_stores_it`
+  holds it. It hands the model or the catalog to `katra.links` and
+  `katra.answer_effects`, which are on the list of modules that migrate. The
+  check does not see what `katra.links` and `katra.answer_effects` do with the
+  record that the store hands them. In the same way, it does not see what
+  `katra.job_controls` does with the model that `katra.pipeline` hands it.
 - **`katra.answer_effects` stays on the list of modules that migrate**, by
   the maintainer's ruling of 2026-12-26. `capability_effects` writes one
   statement onto a copy of the model and reads the copy. The typed graph API

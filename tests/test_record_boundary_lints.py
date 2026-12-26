@@ -86,7 +86,9 @@ RECORD_ATTRIBUTES = frozenset(
 BOUNDARY = frozenset(
     {
         "katra.analysis",
+        "katra.answer_state",
         "katra.assertions",
+        "katra.capability_reader",
         "katra.diagram_model",
         "katra.evidence",
         "katra.extraction_gate",
@@ -97,6 +99,7 @@ BOUNDARY = frozenset(
         "katra.jobs",
         "katra.merge",
         "katra.pipeline",
+        "katra.protocol_defaults",
         "katra.readings",
         "katra.system_model",
         "katra.tag_classification",
@@ -107,8 +110,11 @@ BOUNDARY = frozenset(
 #: The modules of :data:`BOUNDARY` that only write the record or store it
 #: (ADR 0184), each with the functions or the class that do it.
 WRITERS_AND_STORES: dict[str, tuple[str, ...]] = {
+    "katra.answer_state": ("QuestionSet",),
+    "katra.capability_reader": ("with_stated_capabilities",),
     "katra.jobs": ("Checkpoint",),
     "katra.pipeline": ("_paused", "_seeded_state", "answered_state"),
+    "katra.protocol_defaults": ("with_protocol_defaults",),
     "katra.tag_classification": ("with_tag_classification",),
 }
 
@@ -196,10 +202,7 @@ OTHER_OBJECTS: dict[tuple[str, str], str] = {
 MIGRATING = frozenset(
     {
         "katra.answer_effects",
-        "katra.answer_state",
-        "katra.capability_reader",
         "katra.links",
-        "katra.protocol_defaults",
         "katra.report",
     }
 )
@@ -211,10 +214,6 @@ HELD_ON_MIGRATING: dict[str, str] = {
         "capability_effects writes one statement onto a copy of the model and"
         " reads the copy; the typed graph API gives no read of a supposed"
         " answer before a consumer needs one"
-    ),
-    "katra.answer_state": (
-        "it hands the model or the catalog to katra.links and"
-        " katra.answer_effects, which are on the list, so it is no carrier"
     ),
 }
 
@@ -313,9 +312,9 @@ def test_each_migrating_module_still_reads_the_records() -> None:
 
 
 def test_the_list_of_modules_that_migrate_does_not_grow() -> None:
-    """The list holds 6 modules. ADR 0179 rules that the list only becomes
+    """The list holds 3 modules. ADR 0179 rules that the list only becomes
     shorter, so a change that moves a module lowers this number."""
-    assert len(MIGRATING) == 6
+    assert len(MIGRATING) == 3
 
 
 def test_the_list_of_carriers_holds_its_modules() -> None:
