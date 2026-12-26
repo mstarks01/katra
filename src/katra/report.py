@@ -260,7 +260,13 @@ from katra.vendors import ServedTrust, vendor_for_route
 # ``merge_answer_invalid``. The kind is only on the job record, so the
 # Report holds the fields and the values of 4.8, and the rule does not require
 # this version. A stored 4.8 job record gets 409 ``UnreadableSchema``.
-SCHEMA_VERSION = "4.9"
+#
+# Version 4.10: an answer keeps the row of a Source that it supersedes, with
+# the mark ``superseded``, and no assertion issue is ``superseded-by-answer``.
+# ``system_model`` carries ``answered``, each attribute that an answer
+# settled, which is left out where it is empty (ADR 0180, sections 5 and 6).
+# A stored 4.9 job record gets 409 ``UnreadableSchema``.
+SCHEMA_VERSION = "4.10"
 
 # The envelope's disclaimer, which is about the *service* rather than about any
 # one framework. It does not say "threat model": that is false of a report

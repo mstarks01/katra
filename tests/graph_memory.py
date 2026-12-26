@@ -185,6 +185,8 @@ class MemoryRecord:
     predicates: Mapping[str, MemoryPredicate]
     cross_pairs: tuple[tuple[str, str], ...]
     assumptions: frozenset[tuple[str, str]]
+    #: Each element and attribute that a submitter's answer settled.
+    answered: frozenset[tuple[str, str]]
     #: Each Assumption as its element, its attribute and its basis, in model
     #: order.
     assumption_rows: tuple[tuple[str, str, str], ...]
@@ -452,7 +454,12 @@ class MemoryGraph:
             for name, text in element.fields.items()
         }
         wanted = self._wanted()
-        active = [want for want in wanted if EFFECT[want.reason] != "leave"]
+        active = [
+            want
+            for want in wanted
+            if EFFECT[want.reason] != "leave"
+            and (want.element_id, want.attribute) not in self.record.answered
+        ]
         writes: dict[tuple[str, str], str] = {}
         assumes: dict[tuple[str, str], str] = {}
         bases: dict[tuple[str, str], str] = {}
@@ -511,7 +518,9 @@ class MemoryGraph:
         for want in wanted:
             key = (want.element_id, want.attribute)
             status: ProjectionStatus = (
-                "held-back"
+                "answered"
+                if key in self.record.answered
+                else "held-back"
                 if EFFECT[want.reason] == "leave"
                 else "rejected"
                 if key in codes
@@ -572,6 +581,7 @@ class MemoryGraph:
             want
             for want in self._wanted()
             if EFFECT[want.reason] == "qualify"
+            and (want.element_id, want.attribute) not in self.record.answered
             and _reading(self._fields[(want.element_id, want.attribute)])
             != "unverified"
         ]
@@ -1104,6 +1114,9 @@ def memory_record(model: SystemModel, catalog: AssertionCatalog | None) -> Memor
         assumption_rows=tuple(
             (assumption.element_id, assumption.attribute, assumption.basis)
             for assumption in model.assumptions
+        ),
+        answered=frozenset(
+            (entry.element_id, entry.attribute) for entry in model.answered
         ),
         attributes={
             prefix: frozenset(element_class.model_fields)

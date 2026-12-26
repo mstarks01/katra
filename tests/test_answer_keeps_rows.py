@@ -1,0 +1,275 @@
+"""An answer keeps the row of a Source that it supersedes (ADR 0180, section 5).
+
+The writer marks each row that an answer supersedes, and keeps each other row
+unmarked. The answered model names each attribute that an answer settled, so
+no projection writes it, and the gate accepts the mark on a row behind it.
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from katra.analysis import held_text
+from katra.answer_sets import AnswerSet
+from katra.assertions import (
+    ABSENT,
+    UNKNOWN,
+    Assertion,
+    AssertionCatalog,
+    Qualifier,
+    Subject,
+    assertion_id,
+    catalog_issues,
+    place_identity,
+    support_span,
+)
+from katra.evidence import prepared_view
+from katra.fact_answers import FactAnswer
+from katra.fact_writes import answered_model, fact_rows
+from katra.graph_api import RecordGraph
+from katra.sources import ANSWERS_LABEL
+from katra.system_model import AnsweredAttribute, answered_places
+from katra.validation import validate
+from tests.factories import valid_model
+from tests.test_answer_state import DB_KEY, ENCRYPTED, TLS_KEY, _copied, waiting
+
+LOGIN = "flow:entity:customer>process:web-app>login"
+WEB_APP = "process:web-app"
+INTERNAL = "boundary:internal-network"
+INTERNET = "boundary:internet"
+SUBJECTS = [
+    Subject(id=LOGIN, type="interaction", label="login"),
+    Subject(id=WEB_APP, type="component", label="web app"),
+    Subject(id=INTERNAL, type="zone", label="internal network"),
+    Subject(id=INTERNET, type="zone", label="internet"),
+]
+
+
+def source_row(subject: str, predicate: str, value: str) -> Assertion:
+    return Assertion(
+        subject=subject,
+        predicate=predicate,
+        value=value,
+        basis="inferred",
+        origin="assertion-pass",
+        explanation="the notes say so",
+    )
+
+
+OAUTH = source_row(LOGIN, "authentication-mechanism", "OAuth")
+TLS_13 = source_row(LOGIN, "transport-encryption", "TLS 1.3")
+MEMBER = source_row(WEB_APP, "network-membership", INTERNAL)
+BACKUPS = [Qualifier(kind="resource", value="backups")]
+#: Two rows of a Source that disagree at one scoped place, so a question asks
+#: the place.
+DISPUTED = [
+    TLS_13.model_copy(update={"scope": BACKUPS}),
+    TLS_13.model_copy(update={"scope": BACKUPS, "value": ABSENT}),
+]
+
+
+def place_answer(value: str) -> FactAnswer:
+    return FactAnswer(
+        key=("", "", place_identity(DISPUTED[0]), "", "", ""), value=value
+    )
+
+
+def attribute_answer(element_id: str, attribute: str, value: str) -> FactAnswer:
+    return FactAnswer(key=(element_id, attribute, "", "", "", ""), value=value)
+
+
+def span(value: str):
+    line = f"Answer: {value}."
+    return support_span(line, ANSWERS_LABEL, line)
+
+
+def written(rows, answers):
+    """The catalog that ``answers`` write over ``rows``, and the model they
+    answer."""
+    model = answered_model(valid_model(), answers)
+    catalog = AssertionCatalog(subjects=SUBJECTS, entries=list(rows))
+    held, issues = fact_rows(catalog, model, answers, [span(a.value) for a in answers])
+    assert issues == []
+    return held, model
+
+
+def marks(catalog) -> dict[str, bool]:
+    return {
+        assertion_id(entry): entry.superseded
+        for entry in catalog.entries
+        if entry.origin != "answer"
+    }
+
+
+def gate_codes(catalog, model) -> set[str]:
+    return {
+        issue.code
+        for issue in catalog_issues(catalog, model=model, sources={}, sections=())
+    }
+
+
+def effective(catalog, model, element_id: str, attribute: str) -> str:
+    prepared, _, _ = prepared_view(model, catalog)
+    return held_text(prepared.attribute_value(element_id, attribute))
+
+
+class TestTheExamplesOfTheAdr:
+    @pytest.mark.parametrize(
+        ("row", "element_id", "attribute", "value", "superseded"),
+        [
+            (OAUTH, LOGIN, "authentication", "none", True),
+            (OAUTH, LOGIN, "authentication", "mutual TLS", False),
+            (MEMBER, WEB_APP, "trust_zone", INTERNET, True),
+            (TLS_13, LOGIN, "encryption_in_transit", "TLS 1.2", False),
+        ],
+        ids=["none-over-oauth", "mutual-tls-beside-oauth", "zone", "tls-free-text"],
+    )
+    def test_an_attribute_answer(self, row, element_id, attribute, value, superseded):
+        answer = attribute_answer(element_id, attribute, value)
+
+        held, model = written([row], [answer])
+
+        assert marks(held) == {assertion_id(row): superseded}
+        assert "superseded-without-answer" not in gate_codes(held, model)
+        assert effective(held, model, element_id, attribute) == value
+
+    def test_an_answer_to_the_row_supersedes_its_free_text(self):
+        """The person saw the row and answered its place, here a place where
+        the sources disagree."""
+        held, model = written(DISPUTED, [place_answer("TLS 1.2")])
+
+        assert marks(held) == {assertion_id(row): True for row in DISPUTED}
+        assert "superseded-without-answer" not in gate_codes(held, model)
+
+
+class TestAnAnswerThatRepeatsARow:
+    def test_both_rows_stay_and_the_gate_accepts_them(self):
+        held, model = written(DISPUTED, [place_answer("TLS 1.3")])
+
+        assert [(e.value, e.origin, e.superseded) for e in held.entries] == [
+            ("TLS 1.3", "assertion-pass", False),
+            (ABSENT, "assertion-pass", True),
+            ("TLS 1.3", "answer", False),
+        ]
+        assert gate_codes(held, model) == set()
+        graph = RecordGraph.of_projected(model, held)
+        assert [
+            found.origin for found in graph.observations(assertion_id(DISPUTED[0]))
+        ] == ["assertion-pass", "answer"]
+
+
+class TestTheEquivalentPair:
+    def test_an_exposure_answer_supersedes_an_open_internet_exposure_row(self):
+        """The answer is at the place of the predicate fact too (the
+        maintainer's decision 3 of 2026-12-26 on #2990)."""
+        silent = source_row(WEB_APP, "internet-exposure", UNKNOWN).model_copy(
+            update={"reason": "silent"}
+        )
+        answer = attribute_answer(WEB_APP, "exposure", "internal")
+
+        held, model = written([silent], [answer])
+
+        assert marks(held) == {assertion_id(silent): True}
+        assert "superseded-without-answer" not in gate_codes(held, model)
+
+    def test_another_attribute_keeps_its_open_row(self):
+        silent = OAUTH.model_copy(update={"value": UNKNOWN, "reason": "silent"})
+        answer = attribute_answer(LOGIN, "authentication", "OAuth")
+
+        held, _ = written([silent], [answer])
+
+        assert marks(held) == {assertion_id(silent): False}
+
+
+class TestTheAnsweredField:
+    def test_the_answered_model_names_each_known_attribute_answer(self):
+        known = attribute_answer(LOGIN, "authentication", "mutual TLS")
+        unsure = attribute_answer(LOGIN, "encryption_in_transit", UNKNOWN)
+
+        model = answered_model(valid_model(), [known, unsure])
+
+        assert answered_places(model) == {(LOGIN, "authentication")}
+        assert answered_model(model, [known]).answered == model.answered
+
+    def test_a_model_with_no_answer_keeps_its_bytes(self):
+        model = valid_model()
+
+        assert "answered" not in model.model_dump(mode="json")
+        assert answered_model(model, []).model_dump_json() == model.model_dump_json()
+
+    @pytest.mark.parametrize(
+        ("element_id", "attribute"),
+        [("process:ghost", "exposure"), (WEB_APP, "authentication")],
+    )
+    def test_the_gate_refuses_a_pair_the_model_does_not_hold(
+        self, element_id, attribute
+    ):
+        model = valid_model().model_copy(
+            update={
+                "answered": [
+                    AnsweredAttribute(element_id=element_id, attribute=attribute)
+                ]
+            }
+        )
+
+        assert [(issue.code, issue.field) for issue in validate(model)] == [
+            ("invalid-reference", "answered")
+        ]
+
+    def test_the_typed_graph_gives_the_projection_the_status_answered(self):
+        answer = attribute_answer(LOGIN, "authentication", "mutual TLS")
+
+        held, model = written([OAUTH], [answer])
+
+        (found,) = [
+            projection
+            for projection in RecordGraph.of_projected(model, held).projections()
+            if projection.attribute == "authentication"
+        ]
+        assert found.status == "answered"
+
+
+class TestTheGate:
+    def test_a_mark_behind_an_attribute_that_no_answer_settled_is_refused(self):
+        marked = OAUTH.model_copy(update={"superseded": True})
+        catalog = AssertionCatalog(subjects=SUBJECTS, entries=[marked])
+
+        assert "superseded-without-answer" in gate_codes(catalog, valid_model())
+
+    def test_a_scoped_mark_behind_an_answered_attribute_is_refused(self):
+        """A scoped row is not behind the attribute."""
+        marked = OAUTH.model_copy(
+            update={
+                "superseded": True,
+                "scope": BACKUPS,
+            }
+        )
+        catalog = AssertionCatalog(subjects=SUBJECTS, entries=[marked])
+        model = answered_model(
+            valid_model(), [attribute_answer(LOGIN, "authentication", ABSENT)]
+        )
+
+        assert "superseded-without-answer" in gate_codes(catalog, model)
+
+
+#: An attribute answer that states no value.
+UNSURE = (LOGIN, "authentication", "", "", "", "")
+
+
+def test_the_field_names_each_attribute_whose_answer_has_a_rung():
+    """``answered`` and ``AnswerState.fact_origin`` state two facts: which
+    attribute an answer settled, and which rung each held answer comes from.
+    Each attribute that the field names has a rung, and each held attribute
+    answer that states a value is in the field."""
+    state = waiting(
+        controls=(_copied(ENCRYPTED),),
+        carried_in=AnswerSet(facts=(FactAnswer(key=TLS_KEY, value="TLS 1.3"),)),
+        answers=AnswerSet(facts=(FactAnswer(key=UNSURE, value=UNKNOWN),)),
+    )
+
+    model = answered_model(valid_model(), state.held.facts)
+
+    assert answered_places(model) == {DB_KEY[:2], TLS_KEY[:2]}
+    for element_id, attribute in answered_places(model):
+        assert state.fact_origin((element_id, attribute, "", "", "", "")) is not None
+    assert state.fact_origin(UNSURE) is not None

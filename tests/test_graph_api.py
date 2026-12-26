@@ -911,7 +911,9 @@ def test_each_declared_identity_agrees_with_the_value_kind_and_the_multiplicity(
         assert (shape.end == "resource") == ("resource" in held.requires), name
 
 
-def test_the_gate_refuses_two_rows_with_one_assertion_id():
+def test_the_gate_accepts_two_rows_of_two_origins_with_one_assertion_id():
+    """An answer row and a row of a Source that state one value are two
+    observations of one assertion (ADR 0180, section 2)."""
     model, catalog = fixture(SHARED_ID)
     sources = {NOTES: NOTES_TEXT, ANSWERS_LABEL: ANSWERS_TEXT}
 
@@ -920,7 +922,7 @@ def test_the_gate_refuses_two_rows_with_one_assertion_id():
         for issue in catalog_issues(catalog, model=model, sources=sources, sections=())
     }
 
-    assert "duplicate-assertion" in codes
+    assert "duplicate-assertion" not in codes
 
 
 @pytest.mark.parametrize("graph", graphs(SHARED_ID))

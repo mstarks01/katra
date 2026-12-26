@@ -67,6 +67,7 @@ from katra.readings import (
 from katra.references import canonical
 from katra.sources import ANSWERS_LABEL
 from katra.system_model import (
+    ANSWERED_FIELD,
     CITATIONS_FIELD,
     CONTROL_FIELDS,
     CONTROL_VALUE_MAX_CHARS,
@@ -96,6 +97,7 @@ from katra.system_model import (
     TrustBoundary,
     ZonedElement,
     assumable_attributes,
+    attribute_names,
     cited_model,
     derive_element_id,
     dumped_element,
@@ -385,6 +387,19 @@ def validate(
                 field=COVERING_ZONE_FIELD,
             )
         )
+    issues.extend(
+        ValidationIssue(
+            code="invalid-reference",
+            message=f"an answer settled {entry.attribute!r} of"
+            f" {entry.element_id!r}, and the model holds no such element or"
+            " attribute",
+            element_id=entry.element_id,
+            field=ANSWERED_FIELD,
+        )
+        for entry in model.answered
+        if entry.element_id not in by_id
+        or entry.attribute not in attribute_names(by_id[entry.element_id])
+    )
     for label, reading in diagrams.items():
         if isinstance(reading, DiagramStructure):
             issues.extend(_diagram_issues(model, label, reading))
