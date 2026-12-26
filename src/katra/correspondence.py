@@ -100,10 +100,28 @@ def _compatible(
     )
 
 
-def _jaccard(one: frozenset[str], other: frozenset[str]) -> Fraction:
+def _jaccard(one: frozenset[str], other: frozenset[str]) -> tuple[int, int]:
+    """The Jaccard of two sets, as its numerator and its denominator."""
     if not one and not other:
-        return Fraction(1)
-    return Fraction(len(one & other), len(one | other))
+        return (1, 1)
+    return (len(one & other), len(one | other))
+
+
+def _ranks(
+    shares: Mapping[Pair, tuple[tuple[int, int], tuple[int, int]]],
+) -> dict[Pair, int]:
+    """The rank of each pair by its share of place, then of mechanism.
+
+    Two shares of one value, such as 1/2 and 2/4, get one rank. The function
+    builds one :class:`~fractions.Fraction` for each distinct share, not for
+    each pair, so the single-best step compares integers.
+    """
+    value = {
+        share: (Fraction(*share[0]), Fraction(*share[1]))
+        for share in set(shares.values())
+    }
+    rank = {score: index for index, score in enumerate(sorted(set(value.values())))}
+    return {pair: rank[value[share]] for pair, share in shares.items()}
 
 
 #: One end of a pair: the side (0 earlier, 1 later) and the label.
@@ -130,10 +148,10 @@ def _candidates(
     ) | frozenset((one, other) for other in later for one in partners[(1, other)])
 
 
-def _single_best(scores: Mapping[Pair, tuple[Fraction, Fraction]]) -> set[Pair]:
+def _single_best(scores: Mapping[Pair, int]) -> set[Pair]:
     """Each pair whose two ends are each the single best partner of the other."""
     best: dict[tuple[int, str], list[Pair]] = {}
-    top: dict[tuple[int, str], tuple[Fraction, Fraction]] = {}
+    top: dict[tuple[int, str], int] = {}
     for pair, score in scores.items():
         for end in ((0, pair[0]), (1, pair[1])):
             if end not in top or score > top[end]:
@@ -223,14 +241,16 @@ def correspond(
             left[1].remove(other)
 
     # Rule 4: the single best partner over the stated places that are left.
-    scores = {
-        (one, other): (
-            _jaccard(before[one].place, after[other].place),
-            _jaccard(before[one].mechanism, after[other].mechanism),
-        )
-        for one, other in pairs
-        if before[one].place and after[other].place
-    }
+    scores = _ranks(
+        {
+            (one, other): (
+                _jaccard(before[one].place, after[other].place),
+                _jaccard(before[one].mechanism, after[other].mechanism),
+            )
+            for one, other in pairs
+            if before[one].place and after[other].place
+        }
+    )
     while True:
         current = _partners(p for p in pairs if p[0] in left[0] and p[1] in left[1])
         accepted = _single_best(

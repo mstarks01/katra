@@ -96,6 +96,16 @@ def test_the_best_partner_has_the_largest_share_of_common_elements() -> None:
     }
 
 
+def test_two_shares_of_one_value_tie() -> None:
+    """A share of 1 in 2 and a share of 2 in 4 are one share, so neither later
+    occurrence is the single best partner."""
+    earlier = [occ("E1", "a", "b")]
+    later = [occ("L1", "a"), occ("L2", "a", "b", "c", "d")]
+    assert run(earlier, later) == {
+        group("split", ("E1",), ("L1", "L2"), (("E1", "L1"), ("E1", "L2"))),
+    }
+
+
 def test_on_a_tie_of_place_the_closest_mechanism_is_the_best_partner() -> None:
     earlier = [occ("E1", "a", mechanism=("flow:f1",))]
     later = [

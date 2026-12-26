@@ -174,8 +174,8 @@ def test_each_key_of_the_source_notes_is_a_field_of_a_source():
 
 
 def test_a_change_line_carries_the_verdict_labels():
-    def change(kind, before, after):
-        return FindingChange("stride", "T1", "title", kind, before, after)
+    def change(kind, before, after, merged=False):
+        return FindingChange("stride", "T1", "title", kind, before, after, merged)
 
     assert page_words.change_line(change("new", None, "confirmed")) == "new"
     assert page_words.change_line(change("gone", "confirmed", None)) == (
@@ -184,6 +184,13 @@ def test_a_change_line_carries_the_verdict_labels():
     assert page_words.change_line(change("changed", "needs-info", "rejected")) == (
         "Needs info → Rejected"
     )
+    assert page_words.change_line(change("changed", None, "confirmed", True)) == (
+        "merged → Confirmed"
+    )
+    assert page_words.change_line(change("unchanged", None, "confirmed", True)) == (
+        "unchanged"
+    )
+    assert page_words.change_line(change("ambiguous", None, None)) == "match unclear"
 
 
 def test_the_report_page_carries_the_facet_answers():

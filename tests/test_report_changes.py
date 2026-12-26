@@ -8,11 +8,17 @@ Deterministic, credential-free, and free of provider calls.
 from __future__ import annotations
 
 import asyncio
+import itertools
 import json
 import re
+from collections import Counter
 
 import pytest
 
+from evals.harness.bundle import read_report
+from evals.harness.paths import REPO_ROOT
+from katra import report_changes as report_changes_module
+from katra.brand import DEFAULT_BRAND
 from katra.claim_identity import finding_key
 from katra.claims import MitigatingRow, UnknownRef, Verdict
 from katra.report_changes import report_changes
@@ -20,13 +26,16 @@ from katra.system_model import ModelIndex
 from tests import test_webapp
 from tests.factories import (
     WEB_OWNER,
+    report_state,
     sample_analysis,
     sample_report,
     sample_threat,
     valid_model,
 )
-from tests.test_asvs import sample_asvs_claim
+from tests.test_asvs import _block, sample_asvs_claim
+from tests.test_report_page import run_report_page
 from tests.test_webapp_questions import seeded_client
+from webapp.report_page import render_report
 
 #: The shipped tier config, as the webapp tests build it.
 tiers = test_webapp.tiers
@@ -237,3 +246,167 @@ def test_two_mechanisms_under_one_key_are_matched_apart():
         ("I-01", "unchanged", "confirmed", "confirmed"),
         ("I-01", "gone", "confirmed", None),
     }
+
+
+REJECTED = Verdict(status="rejected", reason="r", rejected_because="evidence")
+
+
+def _rows(before, after):
+    """The rows of the comparison, with the merge field, as a multiset."""
+    return Counter(
+        (c.claim_id, c.change, c.before, c.after, c.merged)
+        for c in report_changes(before, after)
+    )
+
+
+def test_a_split_gives_a_row_for_each_later_finding():
+    """Two later findings tie for the one earlier finding (ADR 0183, rule 7)."""
+    before = sample_report([sample_threat("S-01")])
+    after = sample_report(
+        [sample_threat("S-01")],
+        rejected_threats=[sample_threat("S-02", verdict=REJECTED)],
+    )
+
+    assert _rows(before, after) == Counter(
+        {
+            ("S-01", "unchanged", "confirmed", "confirmed", False): 1,
+            ("S-02", "changed", "confirmed", "rejected", False): 1,
+        }
+    )
+
+
+def test_a_merge_whose_verdicts_all_agree_is_unchanged():
+    before = sample_report([sample_threat("S-01"), sample_threat("S-02")])
+    after = sample_report([sample_threat("S-01")])
+
+    assert _rows(before, after) == Counter(
+        {("S-01", "unchanged", None, "confirmed", True): 1}
+    )
+
+
+def test_a_merge_whose_verdicts_differ_is_changed_with_no_verdict_before():
+    before = sample_report(
+        [sample_threat("S-01")],
+        rejected_threats=[sample_threat("S-02", verdict=REJECTED)],
+    )
+    after = sample_report([sample_threat("S-01")])
+
+    assert _rows(before, after) == Counter(
+        {("S-01", "changed", None, "confirmed", True): 1}
+    )
+
+
+def test_an_ambiguous_group_gives_a_row_for_each_later_finding():
+    """Two earlier and two later findings that tie pair none of them."""
+    before = sample_report([sample_threat("S-01"), sample_threat("S-02")])
+    after = sample_report([sample_threat("S-03"), sample_threat("S-04")])
+
+    assert _rows(before, after) == Counter(
+        {
+            ("S-03", "ambiguous", None, None, False): 1,
+            ("S-04", "ambiguous", None, None, False): 1,
+        }
+    )
+
+
+def _at(claim_id, *elements):
+    return sample_asvs_claim(claim_id).model_copy(
+        update={"affected_element_ids": list(elements)}
+    )
+
+
+def test_a_catalog_claim_at_another_place_is_another_finding():
+    """The key of a catalog Claim is its unit, and the places must share an
+    element."""
+    web, db = valid_model().processes[0].id, valid_model().data_stores[0].id
+    before = sample_report(analyses=[_block(1, [_at("v5.0.0-6.2.1", web)])])
+    moved = sample_report(analyses=[_block(1, [_at("v5.0.0-6.2.1", db)])])
+    wider = sample_report(analyses=[_block(1, [_at("v5.0.0-6.2.1", web, db)])])
+
+    assert _moves(before, moved) == {
+        ("v5.0.0-6.2.1", "new", None, "confirmed"),
+        ("v5.0.0-6.2.1", "gone", "confirmed", None),
+    }
+    assert _moves(before, wider) == {
+        ("v5.0.0-6.2.1", "unchanged", "confirmed", "confirmed")
+    }
+
+
+def test_two_frameworks_may_use_one_claim_id():
+    """A claim ID is unique only in its framework, so each block keeps its own
+    finding."""
+    asvs = _block(1, [sample_asvs_claim().model_copy(update={"id": "S-01"})])
+    report = sample_report().model_copy(
+        update={"analyses": [sample_analysis([sample_threat("S-01")]), asvs]}
+    )
+
+    assert {
+        (c.framework, c.claim_id, c.change) for c in report_changes(report, report)
+    } == {
+        ("stride", "S-01", "unchanged"),
+        ("asvs", "S-01", "unchanged"),
+    }
+
+
+def test_the_rows_are_the_same_in_each_order_of_the_claims():
+    """No list position chooses a match (ADR 0183, rule 3)."""
+    claims = [
+        sample_threat("S-01", verdict=NEEDS_INFO),
+        sample_threat("S-02"),
+        sample_threat("S-03", verb="impersonate"),
+    ]
+    after = sample_report(
+        [sample_threat("S-01"), sample_threat("S-02", verb="impersonate")]
+    )
+    found = {
+        frozenset(_rows(sample_report(list(order)), after).items())
+        for order in itertools.permutations(claims)
+    }
+
+    assert len(found) == 1
+
+
+def test_the_place_test_moves_no_row_of_a_key_that_holds_its_place(monkeypatch):
+    """A STRIDE key holds its endpoint targets, so two claims under one key
+    share each element, and one place for every claim gives the same rows."""
+    baselines = REPO_ROOT / "evals" / "baselines"
+    before, after = (
+        read_report(baselines / name / "01-payments-checkout.report.json")
+        for name in (
+            "6bff717-gpt-5.6-terra-24dda4db/mstarks01-e32ad9c5.reports",
+            "d3f1898-gpt-5.6-terra-29929443/mstarks01-92560eb2.reports",
+        )
+    )
+    placed = report_changes(before, after)
+    monkeypatch.setattr(
+        report_changes_module, "endpoint_targets", lambda *_: frozenset({"one"})
+    )
+
+    assert report_changes(before, after) == placed
+
+
+def test_the_report_page_shows_the_merge_and_the_ambiguous_lines():
+    before = sample_report(
+        [sample_threat("S-01"), sample_threat("S-02", verb="impersonate")],
+        rejected_threats=[
+            sample_threat("S-03", verdict=REJECTED),
+            sample_threat("S-04", verb="impersonate", verdict=REJECTED),
+        ],
+    )
+    after = sample_report(
+        [sample_threat("S-01"), sample_threat("S-05", verb="impersonate")],
+        rejected_threats=[sample_threat("S-06", verb="impersonate", verdict=REJECTED)],
+    )
+    html = render_report(
+        after,
+        report_state(after),
+        previous=before,
+        parent=None,
+        controls=(),
+        recent_login=None,
+        brand=DEFAULT_BRAND,
+    ).html
+
+    text = run_report_page(html)["analyses"]
+
+    assert "1 merged → Confirmed; 2 match unclear." in text
