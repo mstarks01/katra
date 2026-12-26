@@ -99,6 +99,7 @@ from typing import Any, NamedTuple
 from katra import graph_api
 from katra.analysis import (
     CONTROL_ATTRIBUTES,
+    ControlState,
     ModelText,
     held_state,
     model_text,
@@ -581,7 +582,7 @@ class _GroundFacts(NamedTuple):
 
     catalog: Mapping[str, Ground]
     attributes: Mapping[str, tuple[str, ...]]
-    state: Callable[[str, str], str]
+    state: Callable[[str, str], ControlState]
     text: ModelText
     held_open: frozenset[tuple[str, str]]
 

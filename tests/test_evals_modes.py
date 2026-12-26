@@ -117,15 +117,16 @@ def reaching_refs(case, element_ids) -> list[str]:
     kind of ground. Where nothing reaches every element the best partial reach
     is cited, and the drop of the rest is the point.
     """
-    from katra.system_model import ModelIndex
+    from katra.fan_in import _reach
+    from katra.graph_api import RecordGraph
 
     catalog = evidence_catalog(case.model)
-    index = ModelIndex.of(case.model)
+    graph = RecordGraph.of_projected(case.model, None)
     wanted = set(element_ids)
 
     def merit(ref: str) -> tuple[int, bool]:
         ground = catalog[ref]
-        reach = index.reach({ground.element_id or ground.flow_id})
+        reach = _reach(graph, {ground.element_id or ground.flow_id})
         return len(wanted & reach), not ref.startswith("unknown:")
 
     return [max(catalog, key=merit)]

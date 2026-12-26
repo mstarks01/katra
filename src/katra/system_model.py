@@ -1694,12 +1694,11 @@ class SystemModel(BaseModel):
 class ModelIndex:
     """The lookups a validated model answers repeatedly, computed once.
 
-    Three questions that the fan-in asks for each claim, and each one walks
-    the whole model to answer: which element carries this ID, which two elements does
-    this flow run between, and which flows touch this element. A model of 200
-    processes and 400 flows answered them 2,000 times in 0.104 s of a node
-    body's own CPU; over this index the same run costs 0.003 s.
-    ``evals/bench/deterministic.py index`` re-derives both.
+    Two questions that a caller asks many times, and each one walks the whole
+    model to answer: which element carries this ID, and which two elements
+    this flow runs between. The fan-in asks the same questions of the typed
+    graph (:meth:`~katra.graph_api.SystemGraph.flow_ends` and
+    :meth:`~katra.graph_api.SystemGraph.flows_at`).
 
     **Built by an explicit call rather than cached on the model.**
     :func:`normalize_element_ids` rewrites element IDs in place, so an index a
@@ -1716,54 +1715,22 @@ class ModelIndex:
     #: Each flow's ID against the two elements it runs between.
     flow_endpoints: Mapping[str, tuple[str, str]]
 
-    #: Each element's ID against every element and flow one hop from it. A
-    #: flow's own ID is absent here: :attr:`flow_endpoints` answers for a flow,
-    #: and one hop from a flow is exactly its two endpoints.
-    adjacent: Mapping[str, frozenset[str]]
-
     @classmethod
     def of(cls, model: SystemModel) -> ModelIndex:
         """Index one validated model. The model is read, never held."""
         endpoints = {
             flow.id: (flow.source, flow.destination) for flow in model.data_flows
         }
-        adjacent: dict[str, set[str]] = {}
-        for flow_id, (source, destination) in endpoints.items():
-            for endpoint in (source, destination):
-                adjacent.setdefault(endpoint, set()).update(
-                    (flow_id, source, destination)
-                )
         return cls(
             elements=MappingProxyType(
                 {element.id: element for element in model.elements()}
             ),
             flow_endpoints=MappingProxyType(endpoints),
-            adjacent=MappingProxyType(
-                {place: frozenset(reach) for place, reach in adjacent.items()}
-            ),
         )
 
     def get(self, element_id: str) -> Element | None:
         """Look up an element by ID, or ``None`` if absent."""
         return self.elements.get(element_id)
-
-    def reach(self, places: Collection[str]) -> frozenset[str]:
-        """``places`` plus every element one hop away in the graph.
-
-        A flow reaches its two endpoints. An element reaches the flows that
-        touch it and the elements at their far ends, and nothing further.
-        :func:`~katra.fan_in.within_bound` applies it
-        :data:`~katra.fan_in.BOUND_HOPS` times for the bound on a
-        claim's elements. A place the model does not contain reaches only itself.
-        """
-        reach = set(places)
-        for place in places:
-            endpoints = self.flow_endpoints.get(place)
-            if endpoints is None:
-                reach.update(self.adjacent.get(place, ()))
-            else:
-                reach.update(endpoints)
-        return frozenset(reach)
 
 
 # An element ID as it appears inside prose. Flows carry a second segment and

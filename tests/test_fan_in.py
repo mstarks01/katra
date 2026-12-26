@@ -1719,3 +1719,52 @@ def test_each_package_keeps_the_proposal_objects_it_was_given(framework):
 
     assert kept
     assert all(any(held is given for given in proposals) for held in kept)
+
+
+class TestTheReachOfOnePlace:
+    """One hop of the bound, over the lookups of the typed graph."""
+
+    def test_a_flow_reaches_its_two_endpoints(self):
+        model = valid_model()
+        flow = model.data_flows[0]
+
+        assert fan_in._reach(RecordGraph.of_projected(model, None), [flow.id]) == (
+            frozenset({flow.id, flow.source, flow.destination})
+        )
+
+    def test_an_element_reaches_the_flows_that_touch_it(self):
+        """One hop from an element is the flows on it and the elements at their
+        far ends, and never a second hop."""
+        model = valid_model()
+        place = model.data_flows[0].source
+
+        reach = fan_in._reach(RecordGraph.of_projected(model, None), [place])
+
+        touching = [
+            other
+            for other in model.data_flows
+            if place in (other.source, other.destination)
+        ]
+        assert reach == frozenset(
+            {place}
+            | {other.id for other in touching}
+            | {other.source for other in touching}
+            | {other.destination for other in touching}
+        )
+
+    def test_a_place_the_model_does_not_hold_reaches_only_itself(self):
+        graph = RecordGraph.of_projected(valid_model(), None)
+
+        assert fan_in._reach(graph, ["process:nonexistent"]) == frozenset(
+            {"process:nonexistent"}
+        )
+
+    def test_reach_is_the_union_over_the_places(self):
+        """One call over two places answers what two calls answer together."""
+        model = valid_model()
+        graph = RecordGraph.of_projected(model, None)
+        places = [element.id for element in model.zoned_elements()]
+
+        assert fan_in._reach(graph, places) == frozenset().union(
+            *(fan_in._reach(graph, [place]) for place in places)
+        )
