@@ -100,19 +100,16 @@ value into one row with two spans, as it does today. An answer row cannot take
 that path, because the `Assertion` model refuses an answer row with a span of
 another Source, and a row of a Source with a span of the answers Source.
 
-The reason is the rule of section 5. With a kept, superseded row, an answer that
-repeats its value gives two rows with one ID. Today `catalog_issues` then
-reports `duplicate-assertion`, and `quarantine` removes each row whose ID a
-refusal names. Both rows have that ID, so both leave the catalog, and the
-catalog loses the answer too. The state is common: an answer to a conflict
-question usually picks the value of one Source. Today `fact_writes._settled_by`
-removes the row of that Source, so the gate never sees two rows (test 21).
+The reason is the rule of section 5. With a kept row, an answer that repeats
+its value gives two rows with one ID. A gate that refused any two rows with one
+ID would report `duplicate-assertion`, and `quarantine` removes each row whose
+ID a refusal names. Both rows have that ID, so both would leave the catalog, and
+the catalog would lose the answer too. The state is common: an answer to a
+conflict question usually picks the value of one Source.
 
-This takes effect together with the typed graph API, which is the one reader
-that groups the observations behind an assertion. Until then the gate keeps its
-present check, and the writer keeps its present removal. 12 sites in 6 modules
-build a mapping keyed by assertion ID, and each one keeps one row of two. Each
-moves behind the API, or groups the rows, first.
+The check of the gate is `assertions._identity_issues`. A reader of the rows of
+one ID reads each row of the ID (`assertions.rows_by_assertion`), and the typed
+graph API gives each observation of the assertion.
 
 ### 3. The key of a fact uses the original predicate
 
@@ -152,9 +149,8 @@ The reason: a pair that someone omits costs one repeated question, and a wrong
 pair costs a fact that the answer did not state.
 
 Today the tables that state an effect between facts are `projects_into` with
-`PROJECTION_EFFECT`, `CROSS_CONFLICTS` and `FIELD_CAPABILITIES`. The removal of
-predicate rows by an attribute answer in `fact_rows` has no table, and it goes
-with the typed graph API.
+`PROJECTION_EFFECT`, `CROSS_CONFLICTS`, `FIELD_CAPABILITIES` and
+`EQUIVALENT_FACTS`.
 
 Test 24 measured the one direction that the writers apply today. An answer "yes"
 to the part `internet` of `reachability` settles `exposure` in 24 of 24 cases
@@ -222,9 +218,9 @@ with `internet-exposure`, the equivalence of section 4 governs: the answer is an
 observation of the predicate fact too, so `disagree` supersedes a row with the
 other term, and case 2 gives the same result.
 
-**What `main` does today.** No code applies this rule yet, because an attribute
-answer removes each unscoped row behind the attribute (`fact_rows`). The parts
-of a reader exist:
+**The reader.** `assertions.attribute_answer_supersedes` is the one reader of
+the two cases of an attribute answer. It reads these parts, and the
+multiplicity and the value kind of the predicate in `REGISTRY`:
 
 - The state of each side: `analysis.held_state` reads the attribute, and
   `assertions._value_state` reads the value of a row as `_graph_spelling` spells
@@ -235,30 +231,54 @@ of a reader exist:
   where all unscoped rows that state the value (`_value_rows`) read one state
   and the attribute reads the opposite.
 
-The state comparison reads no multiplicity, so case 2 has no reader on `main`.
-This ADR states the rule. The work of the typed graph API (ADR 0179) builds its
-one reader, from these parts.
+A scoped row is not behind the attribute, so an attribute answer supersedes no
+scoped row, by the maintainer's decision of 2026-12-26 on
+[#2990](https://github.com/mstarks01/katra/issues/2990). An answer to
+`exposure` supersedes an `internet-exposure` row that states no value, because
+the equivalence of section 4 puts the answer at the place of the predicate fact
+too, by the same decision.
 
-**When the code changes.** Only together with the typed graph API (ADR 0179),
-which is the one reader that skips a superseded row. Before that, nothing
-changes on `main`, and the present removal stays.
+**The writer.** An attribute answer writes the attribute
+(`fact_writes.answered_model`), and `fact_rows` marks each row of a Source that
+the reader names (`Assertion.superseded`). An assertion answer writes a row at
+its place, and `fact_rows` marks each row of a Source there that states no
+value or disagrees with the answer (`fact_writes._settled_by`). A row that has
+the identity of the answer stays unmarked.
 
-**Today.** An attribute answer writes the attribute
-(`fact_writes.answered_model`) and removes each unscoped row that reaches the
-attribute (`fact_rows`). An assertion answer removes each row at its place that
-is open, is set aside, has the identity of the answer, or disagrees with it
-(`fact_writes._settled_by`). A `superseded-by-answer` issue keeps the ID of each
-removed row, and not its value.
+**A row set aside that repeats the value of the answer stays unmarked, and the
+rows of one assertion ID are superseded all or none**, by the standing
+instruction of the maintainer of 2026-12-26. The reason: the rule "an answer
+also supersedes each row at its place that states no value" and the rule "an
+answer that repeats the value of a row does not supersede it" give two results
+for such a row, and the rows of one ID state one value. So where one row of an
+ID stays live, `fact_rows` marks no row of the ID, and the gate refuses a mark
+beside an unmarked row of the same ID. The gate accepts a mark only where an
+answer can have set it (`assertions._supersession_issues`). Each reader of the
+settled facts skips a marked row (`assertions.unsuperseded`).
 
 ### 6. The origin of an attribute value and the state of a question
 
 **The origin of an attribute value is derived.** The typed graph API derives it
 from `AnswerState.fact_origin` (the one reader of the rung of an answer, [ADR
 0125](0125-a-control-fills-only-an-open-fact.md)), the projections that
-`apply_projection` applied, and the Assumptions. The record stores nothing new.
-The reason: a second stored copy is a second reader of one rule. Today only the
-prose of an element's note says that a submitter gave a value
-(`answered_model`), and no code reads the note.
+`apply_projection` applied, and the Assumptions. The record stores no rung.
+The reason: a second stored copy is a second reader of one rule.
+
+**The System Model names each attribute that an answer settled**, by the
+maintainer's decision of 2026-12-26 on
+[#2990](https://github.com/mstarks01/katra/issues/2990). The field
+`SystemModel.answered` holds each pair of an element and an attribute, and no
+value. `fact_writes.answered_model` writes it, the gate checks that each pair
+names an element of the model and an attribute of its type, and
+`system_model.answered_places` is its one reader. No projection writes an
+attribute that the field names (`assertions._active`), so a row of a Source
+that stays live beside an attribute answer does not write over the answer. The
+gate accepts the mark on an unscoped row behind such an attribute. The typed
+graph API gives such a projection the status `answered`. The field states which
+attribute an answer settled, and `AnswerState.fact_origin` states the rung of
+each held answer; a test holds the two against each other. The note in the
+prose of an element says that a submitter gave a value, and no code reads the
+note.
 
 **A question has a state apart from its fact.** The typed graph API keeps the
 state of a question (listed, answered, skipped, "I don't know") apart from the
@@ -427,8 +447,8 @@ never reaches `boundary_crossings`.
 - A second implementation of the settle logic reads section 8, not the code.
   Experiment 32 needed four rounds of corrections to agree with the code without
   it.
-- The page text in `docs/Web-App.md` says that an answer removes catalog facts.
-  It changes with the code, not with this ADR.
+- The page text in `docs/Web-App.md` states which catalog facts an answer
+  supersedes, and that a superseded fact stays in the record.
 
 **The case against, on record.** The removal of rows by an attribute answer is
 deliberate, and a mark is a state that each reader must respect. A reader that

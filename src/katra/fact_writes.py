@@ -31,6 +31,7 @@ from katra.assertions import (
     CatalogIssue,
     SupportSpan,
     assertion_id,
+    attribute_answer_supersedes,
     disagree,
     graph_subject_type,
     place_identity,
@@ -65,6 +66,7 @@ from katra.open_facts import (
 from katra.question_kinds import parse_question_kind
 from katra.sources import ANSWERS_LABEL
 from katra.system_model import (
+    ANSWERED_FIELD,
     CONTROL_FIELDS,
     DESCRIPTION_MAX_CHARS,
     CapabilityStatement,
@@ -327,8 +329,10 @@ def answered_model(model: SystemModel, answers: Sequence[FactAnswer]) -> SystemM
 
     An attribute answer settles the attribute, so an
     :class:`~katra.system_model.Assumption` that named it as inferred
-    is removed. The note keeps who settled it. An ``unknown`` answer writes only
-    the note, so the attribute stays open.
+    is removed, and ``answered`` names the attribute, which the projection
+    then does not write (ADR 0180, section 6). The note says who settled it,
+    and no code reads the note. An ``unknown`` answer writes only the note, so
+    the attribute stays open.
 
     A capability answer replaces every statement about that capability with
     one that quotes the answer's line of the answers Source: "yes" is
@@ -367,6 +371,23 @@ def answered_model(model: SystemModel, answers: Sequence[FactAnswer]) -> SystemM
         assumption
         for assumption in data.get("assumptions", [])
         if (assumption["element_id"], assumption["attribute"]) not in answered
+    ]
+    # A resumed job's checkpoint already names the attributes an earlier run
+    # answered.
+    held = [
+        (entry["element_id"], entry["attribute"])
+        for entry in data.get(ANSWERED_FIELD, [])
+    ]
+    given = [
+        place
+        for answer in answers
+        if answer.kind == "attribute"
+        and answer.known
+        and (place := attribute_place(answer.key))[0] in by_id
+    ]
+    data[ANSWERED_FIELD] = [
+        {"element_id": element_id, "attribute": attribute}
+        for element_id, attribute in dict.fromkeys([*held, *given])
     ]
     data["capabilities"] = [
         statement.model_dump(mode="json")
@@ -412,42 +433,59 @@ def fact_rows(
     answers: Sequence[FactAnswer],
     spans: Sequence[SupportSpan],
 ) -> tuple[AssertionCatalog, list[CatalogIssue]]:
-    """The catalog with each answer written over the rows it settles.
+    """The catalog with each answer written in, and each row of a Source that
+    an answer supersedes marked (ADR 0180, section 5).
 
     ``spans`` are where each answer's line sits in the answers Source, in the
-    order of ``answers``. An assertion answer names a place and replaces the
-    open row there, and the stated row keeps the open row's subject, predicate
-    and scope, so it answers exactly what was asked. An answer to a place where
-    the sources disagree is a new row there. An answer an earlier run wrote is
-    written again over the row it wrote, so its quote reads this run's answers
-    Source. Each row written here has the origin ``answer``.
+    order of ``answers``. Each row written here has the origin ``answer``.
+    **An answer does not delete a row of a Source.** A row that an answer
+    supersedes stays with its value and the mark
+    :attr:`~katra.assertions.Assertion.superseded`. This run applies every
+    answer again, so it clears each mark that the catalog holds and sets its
+    own.
 
-    **An attribute answer removes every unscoped row that reaches its
-    attribute.** The answer settles the attribute, and such a row left beside it
-    would reach the lanes as the opposite fact. Each removed row is named by a
-    ``superseded-by-answer`` issue, which later runs keep. **A scoped row
-    stays**, because it states a narrower fact that the answer does not settle.
-    Where one stays, the answer is written as an unscoped row beside it, which
-    :func:`~katra.assertions.project` lets outrank it.
+    **An assertion answer names a place** and writes a new row there, with
+    the subject, the predicate and the scope of the row that it answers. An
+    answer an earlier run wrote is written again over the row it wrote, so
+    its quote reads this run's answers Source. The answer supersedes each row
+    of a Source at its place that states no value or disagrees with it
+    (:func:`_settled_by`). A row that repeats its value is a second
+    observation of one assertion, and stays unmarked. The rows of one
+    assertion ID are marked all or none: where one of them stays live, each
+    stays unmarked.
+
+    **An attribute answer** supersedes each row of a Source behind the
+    attribute that :func:`~katra.assertions.attribute_answer_supersedes`
+    names, and keeps each other row unmarked. The answered model
+    (:func:`answered_model`) names the attribute, so no projection writes it.
+    An answer row an earlier run wrote behind the attribute goes, because
+    this run writes the answer again. **A scoped row stays**, because it
+    states a narrower fact that the answer does not settle. Where one stays,
+    the answer is written as an unscoped row beside it.
 
     **A question-kind answer writes a row for each part it answers** (ADR
-    0117), about the element it asks of, through :func:`_part_rows`. **An
-    assertion answer or a part row removes each source row at its place, the
-    same subject, predicate and scope, that is open, is set aside, has the
-    answer's identity or disagrees with it**, so the answer settles the fact.
-    **A row an assertion answer or an attribute answer writes also removes
-    each source row of the other predicate of a**
+    0117), about the element it asks of, through :func:`_part_rows`. A part
+    row supersedes each row of a Source at its place that states no value or
+    disagrees with it. **A row an assertion answer or an attribute answer
+    writes also supersedes each row of a Source of the other predicate of a**
     :data:`~katra.assertions.CROSS_CONFLICTS` **pair that disagrees with it**,
-    about the same subject and scope. A part row removes none, and a part
+    about the same subject and scope. A part row supersedes none, and a part
     writes no row where a source row of its paired predicate disagrees, as it
     writes none where the sources state its own predicate (ADR 0125). A row
-    that can hold beside the answer stays, and so does a row of another scope.
-    A ``superseded-by-answer`` issue names each row that an assertion answer
-    or a part row removes and that holds a value. An assertion answer at an
-    attribute that an attribute answer settles writes nothing, and an
-    ``unmatched-answer`` issue names its place.
+    that can hold beside the answer stays unmarked, and so does a row of
+    another scope. An assertion answer at an attribute that an attribute
+    answer settles writes nothing, and an ``unmatched-answer`` issue names its
+    place.
     """
-    replaced: dict[str, Assertion] = {}
+    catalog = catalog.model_copy(
+        update={
+            "entries": [
+                entry.model_copy(update={"superseded": False})
+                for entry in catalog.entries
+            ]
+        }
+    )
+    replaced: dict[int, Assertion] = {}
     placed: dict[str, Assertion] = {}
     issues: list[CatalogIssue] = []
     attributes = {
@@ -455,25 +493,22 @@ def fact_rows(
         for answer, span in zip(answers, spans, strict=True)
         if answer.kind == "attribute" and answer.known
     }
+    subjects = {subject.id: subject for subject in catalog.subjects}
 
     def reached(entry: Assertion) -> tuple[str, str]:
         return entry.subject, projected_attribute(entry.predicate, entry.subject)
 
-    superseded = {
-        assertion_id(entry)
+    def behind_answer(entry: Assertion) -> bool:
+        return not entry.scope and reached(entry) in attributes
+
+    by_attribute = {
+        id(entry)
         for entry in catalog.entries
-        if reached(entry) in attributes and not entry.scope
-    }
-    issues.extend(
-        CatalogIssue(
-            code="superseded-by-answer",
-            message="an answer to this row's attribute replaced it",
-            subject=entry.subject,
-            assertion=assertion_id(entry),
+        if behind_answer(entry)
+        and attribute_answer_supersedes(
+            entry, reached(entry), attributes[reached(entry)][0].value, subjects
         )
-        for entry in catalog.entries
-        if assertion_id(entry) in superseded and not writes_an_answer(entry)
-    )
+    }
     scoped = sorted(
         (
             entry
@@ -520,8 +555,8 @@ def fact_rows(
                 )
             )
             continue
-        if row.value == UNKNOWN or writes_an_answer(row):
-            replaced[assertion_id(row)] = Assertion.model_validate(
+        if writes_an_answer(row):
+            replaced[id(row)] = Assertion.model_validate(
                 {
                     **dict(row),
                     "value": answer.value,
@@ -532,9 +567,8 @@ def fact_rows(
                 }
             )
             continue
-        # A side of a disagreement holds a source's value, so the answer is a
-        # new row at the place, and each side at the place goes below with an
-        # issue that names it.
+        # The row of a Source at the place stays, so the answer is a new row
+        # there, and the row is marked where the answer supersedes it.
         placed[assertion] = Assertion(
             subject=row.subject,
             predicate=row.predicate,
@@ -547,9 +581,6 @@ def fact_rows(
 
     # An attribute answer settles every unscoped row at its attribute, so an
     # assertion answer there writes nothing, and an issue names its place.
-    def at_answered_attribute(row: Assertion) -> bool:
-        return not row.scope and reached(row) in attributes
-
     issues.extend(
         CatalogIssue(
             code="unmatched-answer",
@@ -560,14 +591,12 @@ def fact_rows(
             {
                 place_identity(row)
                 for row in (*replaced.values(), *placed.values())
-                if at_answered_attribute(row)
+                if behind_answer(row)
             }
         )
     )
-    replaced = {
-        key: row for key, row in replaced.items() if not at_answered_attribute(row)
-    }
-    placed = {key: row for key, row in placed.items() if not at_answered_attribute(row)}
+    replaced = {key: row for key, row in replaced.items() if not behind_answer(row)}
+    placed = {key: row for key, row in placed.items() if not behind_answer(row)}
     answer_rows = (*replaced.values(), *placed.values())
     asked, parts = _part_rows(
         catalog, model, answers, spans, answer_rows, attributes.keys()
@@ -581,33 +610,35 @@ def fact_rows(
     for row in (*answer_rows, *written.values()):
         settling_rows[row.subject].append(row)
 
-    def answered_over(entry: Assertion) -> bool:
-        """An earlier run's part row, or a source row an answer settles now.
+    def rewritten_now(entry: Assertion) -> bool:
+        """An answer row of an earlier run that this run writes again or
+        drops: one behind an answered attribute, or a part row whose place
+        this run asks and does not write again."""
+        if not writes_an_answer(entry) or id(entry) in replaced:
+            return False
+        if behind_answer(entry):
+            return True
+        place = (entry.subject, entry.predicate)
+        return (
+            not entry.scope and place in asked and assertion_id(entry) not in rewritten
+        )
 
-        At the place an answer writes, its subject, predicate and scope
-        (:func:`~katra.assertions.place_identity`), a source row
-        goes where it is open, set aside, the answer's own identity, or where
-        it disagrees with the answer
-        (:func:`~katra.assertions.conflicts`). Elsewhere, a source row goes
-        where it disagrees with an assertion answer's or an attribute answer's
-        row of another predicate (:data:`~katra.assertions.CROSS_CONFLICTS`),
-        because such an answer settles its fact even against the sources. A
-        row that can hold beside the answer, such as another value of a
-        predicate of many, or a row of a narrower scope, stays
-        (:func:`_settled_by`). A row an attribute answer removes is that
-        step's.
+    def superseded(entry: Assertion) -> bool:
+        """A row of a Source that an answer of this run supersedes.
+
+        Behind an answered attribute, the attribute answer alone decides. At
+        the place an answer writes, its subject, predicate and scope
+        (:func:`~katra.assertions.place_identity`), the row is superseded
+        where it states no value or disagrees with the answer
+        (:func:`_settled_by`). Elsewhere, it is superseded where it disagrees
+        with an assertion answer's or an attribute answer's row of another
+        predicate (:data:`~katra.assertions.CROSS_CONFLICTS`), because such an
+        answer settles its fact even against the sources.
         """
-        if assertion_id(entry) in superseded:
-            return False
         if writes_an_answer(entry):
-            place = (entry.subject, entry.predicate)
-            return (
-                not entry.scope
-                and place in asked
-                and assertion_id(entry) not in rewritten
-            )
-        if assertion_id(entry) in replaced:
             return False
+        if behind_answer(entry):
+            return id(entry) in by_attribute
         written_row = written_here.get(place_identity(entry))
         if written_row is None:
             return any(
@@ -615,28 +646,19 @@ def fact_rows(
             )
         return _settled_by(entry, written_row)
 
-    issues.extend(
-        CatalogIssue(
-            code="superseded-by-answer",
-            message="an answer to this row's fact replaced it",
-            subject=entry.subject,
-            assertion=assertion_id(entry),
-        )
-        for entry in catalog.entries
-        if answered_over(entry)
-        and not writes_an_answer(entry)
-        and entry.value != UNKNOWN
-    )
-
+    staying = [entry for entry in catalog.entries if not rewritten_now(entry)]
+    # The rows of one assertion ID state one value, so an answer supersedes
+    # all of them or none: one row that stays live keeps the ID unmarked.
+    decided: defaultdict[str, list[bool]] = defaultdict(list)
+    for entry in staying:
+        decided[assertion_id(entry)].append(superseded(entry))
+    marked = {identity for identity, flags in decided.items() if all(flags)}
     entries = [
         *(
-            entry
-            for entry in (
-                replaced.get(assertion_id(entry), entry)
-                for entry in catalog.entries
-                if assertion_id(entry) not in superseded
-            )
-            if not answered_over(entry)
+            replaced.get(id(entry), entry).model_copy(update={"superseded": True})
+            if assertion_id(entry) in marked
+            else replaced.get(id(entry), entry)
+            for entry in staying
         ),
         *placed.values(),
         *written.values(),
@@ -660,17 +682,18 @@ def fact_rows(
 
 
 def _settled_by(entry: Assertion, answer_row: Assertion) -> bool:
-    """Whether the answer row at a source row's place settles it.
+    """Whether the answer row at a source row's place supersedes it.
 
-    The source row goes where it is open, set aside, the answer's own
-    identity, or where it disagrees with the answer
+    The answer supersedes a row that states no value
+    (:func:`~katra.assertions.states_value`): an open row, or a row a reviewer
+    set aside. It supersedes a row that disagrees with it
     (:func:`~katra.assertions.disagree`). A row that can hold beside the
-    answer, such as another value of a predicate of many, stays.
+    answer, such as another value of a predicate of many, stays, and so does a
+    row that repeats the answer's value, a row set aside among them: the two
+    are observations of one assertion (ADR 0180, section 2).
     """
-    return (
-        not states_value(entry)
-        or assertion_id(entry) == assertion_id(answer_row)
-        or disagree(entry, answer_row)
+    return assertion_id(entry) != assertion_id(answer_row) and (
+        not states_value(entry) or disagree(entry, answer_row)
     )
 
 
@@ -714,7 +737,16 @@ def _part_rows(
         entries_of[entry.subject].append(entry)
     asked: set[tuple[str, str]] = set()
     rows: dict[tuple[str, str], Assertion] = {}
-    stated = source_states(RecordGraph.of_extracted(model, catalog))
+    # An earlier run's answer row is written again here, so it settles no
+    # disagreement of the sources that this run's part must stand aside for.
+    sources = catalog.model_copy(
+        update={
+            "entries": [
+                entry for entry in catalog.entries if not writes_an_answer(entry)
+            ]
+        }
+    )
+    stated = source_states(RecordGraph.of_extracted(model, sources))
     for fact, span in zip(answers, spans, strict=True):
         element_id = key_ref(fact.key).element_id
         subject_type = graph_subject_type(element_id)

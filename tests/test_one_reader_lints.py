@@ -4315,8 +4315,27 @@ ONE_READERS: dict[str, _OneReader] = {
                 "it copies the mark into the observation that the typed graph"
                 " gives, and skips no row"
             ),
+            ("src/katra/open_facts.py", "fact_routes"): (
+                "it reads the mark of an observation, which the typed graph"
+                " gives, so a superseded unknown row opens no attribute; it"
+                " routes each row"
+            ),
         },
         # The eval harness reads a field of an experiment with this name.
+        "src/",
+    ),
+    "which attribute an answer settled": _OneReader(
+        lambda node: _loads_attribute(node, "answered"),
+        ("src/katra/system_model.py", "answered_places"),
+        {
+            ("src/katra/validation.py", "validate"): (
+                "it checks that each pair names an element of the model and an"
+                " attribute of its type, and decides nothing about a projection"
+            ),
+            ("src/katra/call_metrics.py", "_on_response"): (
+                "it calls a method of a clock with the same name, and reads no model"
+            ),
+        },
         "src/",
     ),
     "whether a catalog row is an answer": _OneReader(

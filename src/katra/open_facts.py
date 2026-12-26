@@ -451,8 +451,9 @@ def fact_routes(graph: SystemGraph) -> Mapping[str, UnknownRef]:
     in every later run too (the maintainer's ruling of 2026-11-18 on #2270).
 
     The rows are the observations of ``graph``. A disputed observation is
-    never superseded, so the first step reads no superseded row, and the
-    other steps read each observation, a superseded one too. The routes are
+    never superseded, so the first step reads no superseded row. A superseded
+    unknown row opens no attribute, because an answer settled its fact. The
+    last step routes each observation, a superseded one too. The routes are
     keyed by assertion ID: the observations of one ID share their subject,
     their predicate and their scope, so they take one route. The attribute is
     the one that the original predicate of the row projects into, so the rows
@@ -476,6 +477,7 @@ def fact_routes(graph: SystemGraph) -> Mapping[str, UnknownRef]:
         (entry.subject, entry.attribute)
         for entry in observations
         if entry.value == UNKNOWN
+        and not entry.superseded
         and not entry.scope
         and entry.attribute
         and open_attribute(graph, entry.subject, entry.attribute)

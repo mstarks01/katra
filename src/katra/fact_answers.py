@@ -554,23 +554,22 @@ def answered_row(
     ``observations`` are each observation of a job in record order
     (:meth:`~katra.graph_api.SystemGraph.observations`), a superseded one
     too. ``identity`` names a place (:attr:`~katra.graph_api.Observation.place`).
-    The row is the open row there, the stated row an earlier answer wrote
+    The row is the stated row an earlier answer wrote there, the open row
     there, or a side of a disagreement there: a row whose assertion ID is the
     ID of a disputed observation. A superseded row counts by the same rules.
     The stated row of an earlier answer is the row a resumed job's checkpoint
     holds, and a later run writes it again, so that its quote reads the
     answers Source this run composed. A row the sources settled is none of
-    these, so no answer names it. The open row or the earlier answer comes
-    before a side of a disagreement, so a later answer writes over the earlier
-    one whatever the catalog order.
+    these, so no answer names it. The earlier answer comes first, so a later
+    answer writes over it and not beside it, whatever the catalog order. The
+    open row comes before a side of a disagreement.
     """
     sides = {entry.id for entry in observations if entry.disputed}
     at_place = [entry for entry in observations if entry.place == identity]
-    written = [
-        entry for entry in at_place if entry.value == UNKNOWN or writes_an_answer(entry)
-    ]
+    earlier = [entry for entry in at_place if writes_an_answer(entry)]
+    unfilled = [entry for entry in at_place if entry.value == UNKNOWN]
     disagreeing = [entry for entry in at_place if entry.id in sides]
-    return next(iter([*written, *disagreeing]), None)
+    return next(iter([*earlier, *unfilled, *disagreeing]), None)
 
 
 def refuse_repeated_facts(facts: Sequence[FactAnswer]) -> None:

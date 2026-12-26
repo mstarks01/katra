@@ -124,7 +124,10 @@ the result.
 5. The effect of each reason is :data:`~katra.assertions.PROJECTION_EFFECT`:
    ``write`` writes the value, ``qualify`` writes a qualified ``unknown``,
    and ``leave`` writes nothing. A projection whose effect is ``leave`` is
-   ``held-back``.
+   ``held-back``. **A projection into an attribute that a submitter's answer
+   settled** (``SystemModel.answered``) is ``answered``, whatever its effect:
+   it writes nothing, the attribute keeps the answer, and the gate (rule 9)
+   does not read it.
 6. **A qualified ``unknown``** (rule 5). ``exposure`` and ``trust_zone`` take
    the bare ``unknown``. Each other attribute takes a reason, then ``: ``
    and the values, where the projection has values. The reason is the text
@@ -156,9 +159,10 @@ the result.
    (<IDs>)``, where ``<IDs>`` is each distinct assertion ID of the
    observations of the projection, sorted and joined by ``, ``. The code cuts
    the basis to 1000 characters.
-9. **The gate** (rule 6). Each ``write`` and ``qualify`` projection is
-   ``applied`` or ``rejected``. A ``rejected`` projection carries the codes of
-   its issues, and its attribute keeps what extraction wrote.
+9. **The gate** (rule 6). Each ``write`` and ``qualify`` projection that is
+   not ``answered`` is ``applied`` or ``rejected``. A ``rejected`` projection
+   carries the codes of its issues, and its attribute keeps what extraction
+   wrote.
 
    - Where the model holds an issue before any projection, each projection
      is ``rejected`` with the codes of those issues.
@@ -180,8 +184,9 @@ the result.
 3. An observation is **contradicted** where it is settled, its assertion ID is
    the ID of a stating row of a contradicted projection, and no stating row of
    that projection drives the value.
-4. A projection **hides its qualification** where its effect is ``qualify``
-   and the effective value of its attribute does not read ``unverified``.
+4. A projection **hides its qualification** where its effect is ``qualify``,
+   it is not ``answered``, and the effective value of its attribute does not
+   read ``unverified``.
 5. An attribute is **held open** where its projection is contradicted or hides
    its qualification.
 
@@ -302,6 +307,7 @@ from katra.system_model import (
     Element,
     ElementPrefix,
     SystemModel,
+    answered_places,
     attribute_names,
     quoted_citations,
 )
@@ -355,9 +361,10 @@ ParticipantRole = Literal[
     "place",
 ]
 
-#: What happened to a projection: written in, left by its reason, or refused
-#: by the validity gate.
-ProjectionStatus = Literal["applied", "held-back", "rejected"]
+#: What happened to a projection: written in, left by its reason, refused by
+#: the validity gate, or left because a submitter's answer settled the
+#: attribute.
+ProjectionStatus = Literal["applied", "held-back", "rejected", "answered"]
 
 
 @dataclass(frozen=True)
@@ -1124,11 +1131,14 @@ class RecordGraph:
     @cached_property
     def _projections(self) -> dict[tuple[str, str], ProjectionRecord]:
         rejected = projection_rejections(self._extracted, self._catalog)
+        answered = answered_places(self._extracted)
         records: dict[tuple[str, str], ProjectionRecord] = {}
         for projection in project(self._catalog):
             key = (projection.element_id, projection.attribute)
             status: ProjectionStatus = (
-                "held-back"
+                "answered"
+                if key in answered
+                else "held-back"
                 if PROJECTION_EFFECT[projection.reason] == "leave"
                 else "rejected"
                 if key in rejected

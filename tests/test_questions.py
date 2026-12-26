@@ -334,9 +334,10 @@ class TestTheChecks:
             key=("", "", assertion_id(OPEN_ROW), "", "", ""), value="absent"
         )
         written, _ = apply_answers(open_catalog(), valid_model(), [], [given])
-        (row,) = written.entries
+        (open_row, row) = written.entries
         assert (row.value, row.origin) == ("absent", "answer")
         assert writes_an_answer(row)
+        assert (open_row.value, open_row.superseded) == (UNKNOWN, True)
 
     def test_a_row_an_earlier_answer_settled_can_be_answered_again(self):
         first = FactAnswer(
@@ -393,7 +394,7 @@ def test_an_attribute_answer_is_noted_once_however_many_runs_carry_it():
     assert twice.data_flows[0].notes == once.data_flows[0].notes
 
 
-def test_an_assertion_answer_replaces_its_open_row_and_passes_the_gate():
+def test_an_assertion_answer_supersedes_its_open_row_and_passes_the_gate():
     subject = "principal:customer-accounts"
     open_row = Assertion(
         subject=subject,
@@ -422,8 +423,12 @@ def test_an_assertion_answer_replaces_its_open_row_and_passes_the_gate():
 
     assert issues == []
     assert record.issues == []
-    (row,) = record.catalog.entries
+    (kept, row) = record.catalog.entries
     assert (row.value, row.basis) == ("absent", "stated")
+    assert (kept, kept.superseded) == (
+        open_row.model_copy(update={"superseded": True}),
+        True,
+    )
 
 
 class TestTheResumedRunWithoutACatalog:
@@ -625,15 +630,16 @@ class TestASecondRun:
     def test_a_later_answer_keeps_the_earlier_answer_s_row(self):
         record = self.second_run([self.LATER]).assertions
 
-        (row,) = record.catalog.entries
+        (open_row, row) = record.catalog.entries
         assert (row.value, row.basis) == ("required", "stated")
+        assert open_row.superseded
         assert record.quarantined == []
         assert record.issues == []
 
     def test_the_earlier_row_quotes_this_run_s_answers_source(self):
         report = self.second_run([self.LATER])
         (source,) = [s for s in report.input.sources if s.label == ANSWERS_LABEL]
-        (row,) = report.assertions.catalog.entries
+        (row,) = [r for r in report.assertions.catalog.entries if writes_an_answer(r)]
 
         assert row.support[0].digest == source.sha256
 
@@ -647,7 +653,7 @@ class TestASecondRun:
             [self.FIRST.model_copy(update={"value": "absent"})]
         ).assertions
 
-        (row,) = record.catalog.entries
+        (row,) = [r for r in record.catalog.entries if writes_an_answer(r)]
         assert row.value == "absent"
 
 
@@ -763,15 +769,18 @@ class TestAnAttributeAnswerOverACatalogRow:
             resume(self.checkpoint(), given=[DESCRIPTION, PROOF])
         ) == ("none")
 
-    def test_the_answer_reaches_the_model_and_removes_the_row(self):
+    def test_the_answer_reaches_the_model_and_marks_the_row(self):
+        """The row states the opposite of the answer, so the answer supersedes
+        it, and the row stays with its value (ADR 0180, section 5)."""
         report = resume(self.checkpoint(), [self.TLS], given=[DESCRIPTION, PROOF])
 
         assert self.encryption(report) == "TLS 1.3"
-        assert report.assertions.catalog.entries == []
-        assert [i.code for i in report.assertions.issues] == ["superseded-by-answer"]
+        (row,) = report.assertions.catalog.entries
+        assert (row.value, row.superseded) == ("absent", True)
+        assert report.assertions.issues == []
         assert report.assertions.refused_rows() == 0
 
-    def test_a_later_run_keeps_the_answer_and_the_issue(self):
+    def test_a_later_run_keeps_the_answer_and_the_mark(self):
         first = resume(self.checkpoint(), [self.TLS], given=[DESCRIPTION, PROOF])
         second = resume(
             Checkpoint(system_model=first.system_model, assertions=first.assertions),
@@ -780,7 +789,8 @@ class TestAnAttributeAnswerOverACatalogRow:
         )
 
         assert self.encryption(second) == "TLS 1.3"
-        assert [i.code for i in second.assertions.issues] == ["superseded-by-answer"]
+        assert [row.superseded for row in second.assertions.catalog.entries] == [True]
+        assert second.assertions.issues == []
 
     def test_a_revised_answer_replaces_the_first(self):
         first = resume(self.checkpoint(), [self.TLS], given=[DESCRIPTION, PROOF])

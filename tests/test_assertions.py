@@ -1032,7 +1032,6 @@ class TestWhatTheGateRefuses:
             "unmatched-link",
             "unknown-link-element",
             "unmatched-answer",
-            "superseded-by-answer",
             "call-over-cap",
             "superseded-by-speaker",
             "catalog-cut",

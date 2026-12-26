@@ -171,35 +171,34 @@ class TestNoConflict:
 
 def test_an_attribute_answer_settles_against_the_paired_source_row():
     """The attribute step writes an absent mechanism row beside a scoped one;
-    the second factor the sources stated disagrees with it and goes."""
+    the second factor the sources stated disagrees with it, and the answer
+    marks it."""
     scoped = MECHANISM.model_copy(
         update={"scope": [Qualifier(kind="resource", value="backups")]}
     )
     answer = FactAnswer(key=(LOGIN, "authentication", "", "", "", ""), value="none")
 
-    written, issues = apply_answers(catalog(scoped, MFA), valid_model(), [], [answer])
+    written, _ = apply_answers(catalog(scoped, MFA), valid_model(), [], [answer])
 
     assert disputed(written) == ()
-    assert assertion_id(MFA) in {
-        issue.assertion for issue in issues if issue.code == "superseded-by-answer"
-    }
+    assert ids(entry for entry in written.entries if entry.superseded) == ids([MFA])
 
 
 def test_an_assertion_answer_settles_against_the_paired_source_row():
     """The submitter answers the open mechanism: no authentication. The
-    credential the sources named disagrees with it and goes."""
+    credential the sources named disagrees with it, and the answer marks it,
+    as it marks the open row."""
     open_row = MECHANISM.model_copy(update={"value": UNKNOWN, "reason": "silent"})
     place = place_identity(open_row)
     answer = FactAnswer(key=("", "", place, "", "", ""), value=ABSENT)
 
-    written, issues = apply_answers(
+    written, _ = apply_answers(
         catalog(open_row, CREDENTIAL), valid_model(), [], [answer]
     )
 
     assert disputed(written) == ()
-    assert assertion_id(CREDENTIAL) in {
-        issue.assertion for issue in issues if issue.code == "superseded-by-answer"
-    }
+    marked = ids(entry for entry in written.entries if entry.superseded)
+    assert marked == ids([open_row, CREDENTIAL])
     (row,) = [entry for entry in written.entries if entry.origin == "answer"]
     assert (row.predicate, row.value) == ("authentication-mechanism", ABSENT)
 

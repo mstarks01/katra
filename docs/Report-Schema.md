@@ -31,7 +31,7 @@ framework's own findings sit in its own block under `analyses`.
 
 ```python
 class Report:
-    schema_version: str  # "4.9"
+    schema_version: str  # "4.10"
     disclaimer: str  # the SERVICE's: AI-generated, not human-reviewed
     job: Job  # id, status="completed", timestamps, revise_rounds, frameworks
     input: InputRef  # system_name + one ref per submitted source
@@ -427,6 +427,11 @@ class DroppedCitation:
     label: str  # the Source it cited
     code: str  # the code of the issue that refused it
 ```
+
+`system_model.answered` lists each attribute that a submitter's answer settled,
+as an `element_id` and an `attribute`. The report leaves the list out where it
+is empty. The projection of the catalog writes no attribute that it names
+([ADR 0180](adr/0180-a-fact-an-assertion-an-observation-a-projection-and-a-question-stay-apart.md)).
 
 `system_model.covering_zone` is the ID of the zone that code wrote to cover
 the system, where no section of a merge states a zone, or `null`. That zone
@@ -1594,6 +1599,14 @@ version before it. Read it when you load an archived report.
   Not additive: a covered finding leaves `claims` and `rejected_claims`. A route
   that parses a stored 4.3 job record answers `409` (see
   [HTTP-API](HTTP-API.md#a-job-from-an-older-schema-version)).
+- **Version 4.10:** an answer keeps each catalog row of a Source that it
+  supersedes, with `superseded: true`, and no entry of `assertions.issues` is
+  `superseded-by-answer`. A row of an answer and a row of a Source can share
+  one assertion ID. `system_model.answered` lists each attribute that an
+  answer settled. Not additive: a row that an answer superseded stays in
+  `assertions.catalog.entries`, so a consumer that reads each row must skip a
+  row with `superseded: true`. A route that parses a stored 4.9 job record
+  answers `409` (see [HTTP-API](HTTP-API.md#a-job-from-an-older-schema-version)).
 - **Version 4.9:** a failed job whose answer of one section gave no model
   carries the kind `section_answer_invalid`, and no job carries the kind
   `merge_answer_invalid`. The kind is only on the job record, so the report

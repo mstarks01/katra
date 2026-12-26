@@ -94,9 +94,8 @@ def _crossing_json(graph: SystemGraph, found: Crossing) -> dict[str, Any]:
 
 
 def without_code_records(valid_model: dict) -> dict:
-    """``valid_model`` without the records that code writes about the
-    extraction and that no model reads
-    (:data:`~katra.system_model.CODE_RECORD_FIELDS`)."""
+    """``valid_model`` without the records that code writes and that no model
+    reads (:data:`~katra.system_model.CODE_RECORD_FIELDS`)."""
     return {
         key: value
         for key, value in valid_model.items()

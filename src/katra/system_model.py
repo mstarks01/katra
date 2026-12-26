@@ -26,7 +26,7 @@ from __future__ import annotations
 import copy
 import re
 from collections import Counter
-from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Annotated, Any, ClassVar, Literal, Self, get_args, get_origin
@@ -699,15 +699,17 @@ def quote_field(field: ElementSourceField) -> Any:
     return copy.deepcopy(Citation.model_fields[_CITATION_FIELDS[field]])
 
 
-#: The keys of a System Model that code writes about an extraction and that
-#: no model's answer holds (ADR 0174): the gate's excerpt repairs, the stubs
-#: that a merge dropped or stripped, and the zone that code wrote.
+#: The keys of a System Model that code writes and that no model's answer
+#: holds: the gate's excerpt repairs, the stubs that a merge dropped or
+#: stripped, and the zone that code wrote (ADR 0174), and each attribute that
+#: a submitter's answer settled (ADR 0180, section 6).
 CodeRecordField = Literal[
     "excerpt_repairs",
     "dropped_stubs",
     "stripped_stubs",
     "dropped_citations",
     "covering_zone",
+    "answered",
 ]
 CODE_RECORD_FIELDS: frozenset[CodeRecordField] = frozenset(get_args(CodeRecordField))
 COVERING_ZONE_FIELD: CodeRecordField = "covering_zone"
@@ -715,6 +717,7 @@ EXCERPT_REPAIRS_FIELD: CodeRecordField = "excerpt_repairs"
 DROPPED_STUBS_FIELD: CodeRecordField = "dropped_stubs"
 STRIPPED_STUBS_FIELD: CodeRecordField = "stripped_stubs"
 DROPPED_CITATIONS_FIELD: CodeRecordField = "dropped_citations"
+ANSWERED_FIELD: CodeRecordField = "answered"
 
 
 def cited_element(data: Any, *, answer: bool = False, label: str | None = None) -> Any:
@@ -1253,6 +1256,25 @@ class Assumption(BaseModel):
     basis: str = Field(min_length=1, max_length=ASSUMPTION_MAX_CHARS)
 
 
+class AnsweredAttribute(BaseModel):
+    """An attribute of an element that a submitter's answer settled.
+
+    :func:`~katra.fact_writes.answered_model` writes one for each answer that
+    states a value. The value is not carried: it is ``getattr(element,
+    attribute)``, as for an :class:`Assumption`. The gate resolves the pair
+    (:func:`~katra.validation.validate`).
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    element_id: str = Field(max_length=ELEMENT_ID_MAX_CHARS)
+    attribute: str = Field(min_length=1, max_length=ATTRIBUTE_NAME_MAX_CHARS)
+
+
+def _is_empty(value: Sequence[object]) -> bool:
+    return not value
+
+
 #: Who wrote a :class:`CapabilityStatement`: an ``answer``, the ``field`` rules
 #: of :mod:`katra.field_capabilities`, or the capability ``reader``.
 StatementOrigin = Literal["answer", "field", "reader"]
@@ -1532,6 +1554,12 @@ class SystemModel(BaseModel):
     #: section of a merge states a zone (ADR 0174), or ``None``. The zone
     #: cites no Source, because no Source states it.
     covering_zone: str | None = None
+    #: Each attribute that a submitter's answer settled, in the order of the
+    #: answers. Left out of a dump where it is empty, so a model with no
+    #: attribute answer keeps its bytes.
+    answered: list[AnsweredAttribute] = Field(
+        default_factory=list, exclude_if=_is_empty
+    )
 
     def elements(self) -> list[Element]:
         """All elements in a stable order: :data:`ELEMENT_GROUPS`, each in list
@@ -1830,6 +1858,16 @@ ZONED_GROUPS: tuple[ElementGroup, ...] = (
     "processes",
     "data_stores",
 )
+
+
+def answered_places(model: SystemModel) -> frozenset[tuple[str, str]]:
+    """Each ``(element_id, attribute)`` that a submitter's answer settled.
+
+    **The one reader of "an answer settled this attribute".** The projection
+    writes no such attribute, and the gate accepts the mark on a row behind
+    it (ADR 0180, sections 5 and 6).
+    """
+    return frozenset((entry.element_id, entry.attribute) for entry in model.answered)
 
 
 def dumped_elements(model: Mapping[str, Any]) -> Iterator[dict[str, Any]]:

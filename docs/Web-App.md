@@ -2490,20 +2490,28 @@ earlier save settled takes back the earlier answer, and the fact is open
 again. The follow-up of a report refuses it: send a value to change it.
 
 The service writes an attribute answer onto the model that the new job
-analyses, and the notes of the element say that you gave it. The answer
-removes each unscoped catalog fact about that attribute, and a
-`superseded-by-answer` issue names each removed fact. A fact that the sources
-state only for a scope, such as one environment, stays in the catalog beside
-your answer, and your answer settles the attribute. An inferred trust boundary
-that you answer loses its inferred mark. An assertion answer replaces the
-open fact at its place with a stated fact. An answer to a question kind writes
-a stated fact for each part that it answers, about that element, unless the
-sources state that part. An assertion answer, or a part, removes each catalog
-fact at its place (the same subject, fact and scope) that is open, set aside
-(`unsupported` or `unresolved`), states the same value as your answer, or
-disagrees with your answer. A `superseded-by-answer` issue names each removed
-fact that holds a value. A fact that can hold beside your answer, such as a
-second mechanism of one connection, stays. A subject answer reaches the
+analyses, and the notes of the element say that you gave it. The attribute
+keeps your answer: no catalog fact writes over it. **An answer does not delete
+a catalog fact.** Where your answer supersedes a fact of a Source, the fact
+stays in the catalog with its value and the mark `superseded`, and no
+analysis reads it as a live fact. An attribute answer supersedes an unscoped
+catalog fact about that attribute in two cases: one of the two says that the
+control is there and the other says that it is not, or the fact holds one
+value that is a reference or a fixed term, such as a trust boundary, and your
+answer gives another one. Each other fact stays beside your answer, such as a
+second mechanism of one connection, or a value in free text such as
+"TLS 1.3" beside your "TLS 1.2". The report shows both. An answer to
+`exposure` also supersedes an open fact about whether the internet can reach
+the element. A fact that the sources state only for a scope, such as one
+environment, stays in the catalog beside your answer, and your answer settles
+the attribute. An inferred trust boundary that you answer loses its inferred
+mark. An assertion answer writes a stated fact at its place. An answer to a
+question kind writes a stated fact for each part that it answers, about that
+element, unless the sources state that part. An assertion answer, or a part,
+supersedes each catalog fact at its place (the same subject, fact and scope)
+that is open, set aside (`unsupported` or `unresolved`), or disagrees with
+your answer. A fact that states the same value as your answer stays, and the
+two are two observations of one fact. A subject answer reaches the
 analysis as your words in the answers source. Your answer settles the fact,
 also where the sources said a different thing. Fact answers need no assertion
 catalog, so each deployment takes them.

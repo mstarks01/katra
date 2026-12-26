@@ -391,7 +391,25 @@ class TestTheSubjectRule:
         assert row(again, PROCESS, "internet-exposure").value == "internal"
 
 
+def live(catalog, subject, predicate):
+    """The value and the origin of each row at a place that no answer
+    superseded, sorted."""
+    return sorted(
+        (entry.value, entry.origin)
+        for entry in answers_of(catalog)(subject, predicate).rows
+    )
+
+
+def marked(catalog):
+    """The value of each row that an answer superseded, sorted."""
+    return sorted(entry.value for entry in catalog.entries if entry.superseded)
+
+
 class TestADisputedPlace:
+    """An answer at a disputed place keeps each row of a Source. It marks each
+    one that states no value or disagrees with it, and a row that repeats its
+    value is a second observation of one assertion."""
+
     def held(self, *entries):
         return AssertionCatalog(
             subjects=[Subject(id=PROCESS, type="component", label="Web app")],
@@ -405,10 +423,12 @@ class TestADisputedPlace:
         )
         fact = kind_answer(PROCESS, "audit-evidence", records_actor="yes")
         linked, issues = apply_answers(held, model, [], [fact])
-        (settled,) = answers_of(linked)(PROCESS, "record-attribution").settled
-        assert (settled.value, settled.origin) == ("principal", "answer")
-        assert len(answers_of(linked)(PROCESS, "record-attribution").rows) == 1
-        assert sorted(issue.code for issue in issues) == ["superseded-by-answer"] * 2
+        assert live(linked, PROCESS, "record-attribution") == [
+            ("principal", "answer"),
+            ("principal", "assertion-pass"),
+        ]
+        assert marked(linked) == ["intermediary"]
+        assert issues == []
 
     def test_a_resume_keeps_one_row_and_raises_nothing_new(self, model):
         held = self.held(
@@ -419,8 +439,7 @@ class TestADisputedPlace:
         first, _ = apply_answers(held, model, [], [fact])
         again, issues = apply_answers(first, model, [], [fact])
         assert issues == []
-        (only,) = answers_of(again)(PROCESS, "record-attribution").rows
-        assert (only.value, only.origin) == ("principal", "answer")
+        assert again == first
 
     def test_an_assertion_answer_settles_a_disputed_place(self, model):
         open_row = Assertion(
@@ -441,12 +460,15 @@ class TestADisputedPlace:
             key=UnknownRef(assertion=assertion_id(open_row)).key, value="principal"
         )
         linked, issues = apply_answers(held, model, [], [fact])
-        (only,) = answers_of(linked)(PROCESS, "record-attribution").rows
-        assert (only.value, only.origin) == ("principal", "answer")
-        assert [issue.code for issue in issues] == ["superseded-by-answer"] * 2
+        assert live(linked, PROCESS, "record-attribution") == [
+            ("principal", "answer"),
+            ("principal", "assertion-pass"),
+        ]
+        assert marked(linked) == ["intermediary", UNKNOWN]
+        assert issues == []
         again, issues = apply_answers(linked, model, [], [fact])
         assert issues == []
-        assert len(answers_of(again)(PROCESS, "record-attribution").rows) == 1
+        assert again == linked
 
     def test_an_assertion_answer_keeps_a_settled_row_of_many_values(self, model):
         principal = "principal:operators"
@@ -485,7 +507,7 @@ class TestADisputedPlace:
             ("authentication-mechanism", "mutual TLS", ABSENT),
         ],
     )
-    def test_an_assertion_answer_replaces_a_settled_row_it_disagrees_with(
+    def test_an_assertion_answer_supersedes_a_settled_row_it_disagrees_with(
         self, model, predicate, stated, given
     ):
         open_row = Assertion(
@@ -507,10 +529,11 @@ class TestADisputedPlace:
         linked, issues = apply_answers(held, model, [], [fact])
         (only,) = answers_of(linked)(LOGIN, predicate).settled
         assert (only.value, only.origin) == (given, "answer")
-        assert [issue.code for issue in issues] == ["superseded-by-answer"]
+        assert marked(linked) == sorted([stated, UNKNOWN])
+        assert issues == []
         again, issues = apply_answers(linked, model, [], [fact])
         assert issues == []
-        assert [r.value for r in answers_of(again)(LOGIN, predicate).rows] == [given]
+        assert again == linked
 
     def test_a_row_draws_one_issue_when_two_answers_reach_it(self, model):
         open_row = Assertion(
@@ -543,24 +566,29 @@ class TestADisputedPlace:
         named = [issue.assertion for issue in issues]
         assert len(named) == len(set(named))
 
-    def test_an_answer_removes_a_row_set_aside_that_disagrees(self, model):
+    def test_an_answer_supersedes_a_row_set_aside_that_disagrees(self, model):
         aside = inferred(PROCESS, "record-attribution", "intermediary").model_copy(
             update={"assessment": "unsupported", "assessor": "a reviewer"}
         )
         fact = kind_answer(PROCESS, "audit-evidence", records_actor="yes")
         linked, issues = apply_answers(self.held(aside), model, [], [fact])
-        (only,) = answers_of(linked)(PROCESS, "record-attribution").rows
-        assert (only.value, only.origin) == ("principal", "answer")
-        assert [issue.code for issue in issues] == ["superseded-by-answer"]
+        assert live(linked, PROCESS, "record-attribution") == [("principal", "answer")]
+        assert marked(linked) == ["intermediary"]
+        assert issues == []
 
-    def test_the_answer_settles_a_row_set_aside(self, model):
+    def test_a_row_set_aside_that_repeats_the_answer_stays_unmarked(self, model):
+        """The row and the answer have one assertion ID, and an answer
+        supersedes each row of one ID or none."""
         aside = inferred(PROCESS, "record-attribution", "principal").model_copy(
             update={"assessment": "unsupported", "assessor": "a reviewer"}
         )
         fact = kind_answer(PROCESS, "audit-evidence", records_actor="yes")
         catalog = written(model, [fact], self.held(aside))
-        (only,) = answers_of(catalog)(PROCESS, "record-attribution").rows
-        assert (only.value, only.origin) == ("principal", "answer")
+        assert live(catalog, PROCESS, "record-attribution") == [
+            ("principal", "answer"),
+            ("principal", "assertion-pass"),
+        ]
+        assert marked(catalog) == []
 
 
 class TestAnAttributeAnswerBesideAPart:

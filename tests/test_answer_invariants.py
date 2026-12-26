@@ -28,6 +28,7 @@ from katra.assertions import (
     Qualifier,
     Subject,
     assertion_id,
+    attribute_answer_supersedes,
     project,
     projected_attribute,
     support_span,
@@ -178,11 +179,20 @@ def reaching(report, attribute: str) -> list[Assertion]:
     ]
 
 
-def settled_by_the_answer(report, attribute: str, rows: list[Assertion]) -> None:
-    """Only the scoped rows and the answer's own unscoped row still reach it."""
+def settled_by_the_answer(
+    report, attribute: str, rows: list[Assertion], value: str
+) -> None:
+    """Each row of a Source still reaches the attribute. The answer marks
+    the unscoped rows that the rule of an attribute answer names, and no
+    other row, and its own row is unscoped."""
     reached = reaching(report, attribute)
-    kept = {assertion_id(entry) for entry in reached if not writes_an_answer(entry)}
-    assert kept == {assertion_id(entry) for entry in rows if entry.scope}
+    subjects = {subject.id: subject for subject in report.assertions.catalog.subjects}
+    sources = [entry for entry in reached if not writes_an_answer(entry)]
+    assert sorted(map(assertion_id, sources)) == sorted(map(assertion_id, rows))
+    for entry in sources:
+        assert entry.superseded == attribute_answer_supersedes(
+            entry, (FLOW, attribute), value, subjects
+        )
     assert not any(entry.scope for entry in reached if writes_an_answer(entry))
 
 
@@ -223,13 +233,10 @@ def test_an_answer_is_the_fact_every_reader_sees(reason, value_index):
     report = resume(checkpoint(rows), [given], given=SOURCES)
 
     assert effective(report, attribute) == given.value
-    settled_by_the_answer(report, attribute, rows)
-    superseded = [
-        issue
-        for issue in report.assertions.issues
-        if issue.code == "superseded-by-answer"
-    ]
-    assert len(superseded) == sum(1 for entry in rows if not entry.scope)
+    settled_by_the_answer(report, attribute, rows, given.value)
+    assert "superseded-without-answer" not in {
+        issue.code for issue in report.assertions.issues
+    }
 
 
 def test_an_answer_keeps_a_scoped_fact_beside_it():
@@ -249,7 +256,7 @@ def test_an_answer_keeps_a_scoped_fact_beside_it():
         if writes_an_answer(entry)
     ]
     assert (written.origin, written.scope) == ("answer", [])
-    assert "superseded-by-answer" not in {i.code for i in report.assertions.issues}
+    assert not staging.superseded
 
 
 @pytest.mark.parametrize("reason", sorted(SHAPES))
@@ -265,10 +272,10 @@ def test_the_answer_holds_in_a_later_run_and_a_revision_replaces_it(reason):
 
     assert effective(kept, attribute) == first_value
     assert effective(revised, attribute) == second_value
-    for later in (kept, revised):
-        settled_by_the_answer(later, attribute, rows)
+    for later, value in ((kept, first_value), (revised, second_value)):
+        settled_by_the_answer(later, attribute, rows, value)
         codes = {issue.code for issue in later.assertions.issues}
-        assert ("superseded-by-answer" in codes) == any(not r.scope for r in rows)
+        assert "superseded-without-answer" not in codes
 
 
 @pytest.mark.parametrize("reason", sorted(SHAPES))
@@ -280,7 +287,7 @@ def test_i_do_not_know_changes_nothing_the_catalog_says(reason):
 
     assert effective(report, attribute) == effective(silent, attribute)
     assert reaching(report, attribute) == reaching(silent, attribute)
-    assert "superseded-by-answer" not in {i.code for i in report.assertions.issues}
+    assert not any(entry.superseded for entry in reaching(report, attribute))
 
 
 # --- The pause reads the model the lanes will read ---------------------------

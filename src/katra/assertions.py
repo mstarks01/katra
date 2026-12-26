@@ -122,6 +122,7 @@ from katra.system_model import (
     SystemModel,
     TrustBoundary,
     ZonedElement,
+    answered_places,
     control_from_text,
     element_prefix,
     id_prefix,
@@ -1436,13 +1437,8 @@ CatalogIssueCode = Literal[
     "unknown-link-element",
     # A submitter's answer to an open row this catalog does not hold.
     "unmatched-answer",
-    # Not a refused row. An answer replaced this unscoped row: an answer to
-    # the graph attribute the row reached, or an answer that settles the
-    # row's own fact, which the row disputed; see
-    # :func:`~katra.fact_writes.fact_rows`.
-    "superseded-by-answer",
-    # A row that carries the mark of a superseded row, where the rule of an
-    # answer to a row does not give the mark; see :func:`_supersession_issues`.
+    # A row that carries the mark of a superseded row, where no answer can
+    # have set the mark; see :func:`_supersession_issues`.
     "superseded-without-answer",
     # A row that the resolver of a job in sections removes before the gate
     # (ADR 0174), which :meth:`AssertionRecord.refusals` counts as lost: a
@@ -1468,8 +1464,8 @@ SECTION_ISSUES: frozenset[CatalogIssueCode] = frozenset(
     {"call-over-cap", "superseded-by-speaker", "catalog-cut"}
 )
 
-#: Every code that refuses a row or a whole catalog: every code but three,
-#: the section issues and the answer issues.
+#: Every code that refuses a row or a whole catalog: every code but two, the
+#: section issues and the answer issues.
 #:
 #: :data:`CatalogIssueCode` holds what a report's ``assertions.issues`` can say.
 #: ``graph-contradiction`` is not a refusal: the row stands in the catalog, and
@@ -1477,15 +1473,13 @@ SECTION_ISSUES: frozenset[CatalogIssueCode] = frozenset(
 #: Where the projected model still states the opposite, the evidence catalog
 #: offers the row as an open question (:func:`contradicted`).
 #: ``support-truncated`` is not one either: the row stands on the spans it kept,
-#: and the finding is about the ones it did not. ``superseded-by-answer`` is
-#: not one: the submitter's answer settles the fact the row stated, so the row
-#: leaves the catalog, and the issue keeps which row it was. Spelled as a set
+#: and the finding is about the ones it did not. Spelled as a set
 #: rather than left to a reader to remember, because ``tests/test_assertions.py``
 #: holds the gate's fixture table to exactly these, and a new code that is a
 #: refusal must fail there rather than quietly join the exception.
 GATE_REFUSALS: frozenset[CatalogIssueCode] = (
     frozenset(get_args(CatalogIssueCode))
-    - {"graph-contradiction", "support-truncated", "superseded-by-answer"}
+    - {"graph-contradiction", "support-truncated"}
     - SECTION_ISSUES
     - ANSWER_ISSUES
 )
@@ -2739,46 +2733,61 @@ def catalog_issues(
         issues.extend(_entry_issues(entry, identity, by_id, checked))
     issues.extend(_identity_issues(rows, identities))
     issues.extend(_cycle_issues(rows, identities))
-    issues.extend(_supersession_issues(rows))
+    issues.extend(_supersession_issues(rows, model))
     return issues
 
 
 def _supersession_issues(
-    rows: tuple[tuple[Assertion, str], ...],
+    rows: tuple[tuple[Assertion, str], ...], model: SystemModel
 ) -> list[CatalogIssue]:
-    """Each mark that the rule of an answer to a row does not give.
+    """Each mark that no answer can have set (ADR 0180, section 5).
 
-    By that rule (ADR 0180, section 5), an answer supersedes each row of a
-    Source at its place, the same subject, predicate and scope
-    (:func:`place_identity`), that disagrees with it (:func:`disagree`). So
-    the gate refuses the mark on an answer row, and on a row that no unmarked
-    answer row at its place disagrees with. The rows of one assertion ID hold
-    one value, so an answer supersedes all of them or none: the gate refuses
-    a mark beside an unmarked row of the same ID.
+    The gate accepts the mark on a row of a Source in two cases:
+
+    - An unmarked answer row about its subject and scope supersedes it: the
+      answer is at the place of the row (:func:`place_identity`) and the row
+      states no value (:func:`states_value`), or the two rows disagree
+      (:func:`disagree`), at its place or across a :data:`CROSS_CONFLICTS`
+      pair.
+    - The row is unscoped and reaches an attribute that a submitter's answer
+      settled (:func:`~katra.system_model.answered_places`).
+
+    So the gate refuses the mark on an answer row, and on each other row. The
+    rows of one assertion ID hold one value, so an answer supersedes all of
+    them or none: the gate refuses a mark beside an unmarked row of the same
+    ID.
     """
-    answers: defaultdict[str, list[Assertion]] = defaultdict(list)
+    answers: defaultdict[tuple[str, str], list[Assertion]] = defaultdict(list)
     unmarked = set()
     for entry, identity in rows:
         if not entry.superseded:
             unmarked.add(identity)
         if writes_an_answer(entry) and not entry.superseded:
-            answers[place_identity(entry)].append(entry)
+            answers[entry.subject, _scope_key(entry.scope)].append(entry)
+    answered = answered_places(model)
+
+    def answered_over(entry: Assertion) -> bool:
+        attribute = projected_attribute(entry.predicate, entry.subject)
+        if attribute and not entry.scope and (entry.subject, attribute) in answered:
+            return True
+        # The answers about the subject and the scope of the row: one of its
+        # predicate is at its place.
+        return any(
+            disagree(answer, entry)
+            or (answer.predicate == entry.predicate and not states_value(entry))
+            for answer in answers.get((entry.subject, _scope_key(entry.scope)), ())
+        )
+
     return [
         CatalogIssue(
             code="superseded-without-answer",
-            message="no answer at the place of this row disagrees with it,"
-            " so no answer superseded it",
+            message="no answer supersedes this row, so no answer can have marked it",
             assertion=identity,
         )
         for entry, identity in rows
         if entry.superseded
         and (
-            writes_an_answer(entry)
-            or identity in unmarked
-            or not any(
-                disagree(answer, entry)
-                for answer in answers.get(place_identity(entry), ())
-            )
+            writes_an_answer(entry) or identity in unmarked or not answered_over(entry)
         )
     ]
 
@@ -3085,19 +3094,26 @@ def _span_issues(
 def _identity_issues(
     rows: tuple[tuple[Assertion, str], ...], identities: Collection[str]
 ) -> list[CatalogIssue]:
-    """Repeated identities, and premises that name no assertion here."""
+    """Repeated identities of one origin, and premises that name no assertion
+    here.
+
+    Two rows of two origins with one identity are two observations of one
+    assertion (ADR 0180, section 2), so only two rows of one origin repeat
+    an identity.
+    """
     issues = []
-    seen: set[str] = set()
+    seen: set[tuple[str, str]] = set()
     for entry, identity in rows:
-        if identity in seen:
+        if (identity, entry.origin) in seen:
             issues.append(
                 CatalogIssue(
                     code="duplicate-assertion",
-                    message="two rows share one identity; one row carries both spans",
+                    message="two rows of one origin share one identity; one row"
+                    " carries both spans",
                     assertion=identity,
                 )
             )
-        seen.add(identity)
+        seen.add((identity, entry.origin))
         issues.extend(
             CatalogIssue(
                 code="dangling-premise",
@@ -4437,12 +4453,16 @@ def apply_projection(
     wrote. Each other projection applies, and an accepted answer applies too.
 
     A row that an answer superseded takes no part (:func:`unsuperseded`).
+    **An attribute that a submitter's answer settled keeps the answer**
+    (:func:`~katra.system_model.answered_places`): no projection writes it,
+    also where a row of a Source stays live beside the answer (ADR 0180,
+    section 5).
     """
     catalog = unsuperseded(catalog)
     rejected = projection_rejections(model, catalog)
     applied = tuple(
         projection
-        for projection in _active(catalog)
+        for projection in _active(catalog, model)
         if (projection.element_id, projection.attribute) not in rejected
     )
     if not applied:
@@ -4480,7 +4500,9 @@ def projection_rejections(
     unmarked row of the same ID (:func:`_supersession_issues`), so on a
     catalog that the gate accepts no marked row is among them.
     """
-    active = {(found.element_id, found.attribute): found for found in _active(catalog)}
+    active = {
+        (found.element_id, found.attribute): found for found in _active(catalog, model)
+    }
     if not active:
         return {}
     held = tuple(validate(model))
@@ -4509,13 +4531,16 @@ def _rows_behind(
     return [entry for ref in dict.fromkeys(projection.rows) for entry in grouped[ref]]
 
 
-def _active(catalog: AssertionCatalog) -> tuple[Projection, ...]:
+def _active(catalog: AssertionCatalog, model: SystemModel) -> tuple[Projection, ...]:
     """Each projection whose effect (:data:`PROJECTION_EFFECT`) writes the
-    attribute."""
+    attribute, at an attribute that no answer of ``model`` settled
+    (:func:`~katra.system_model.answered_places`)."""
+    answered = answered_places(model)
     return tuple(
         projection
         for projection in project(catalog)
         if PROJECTION_EFFECT[projection.reason] != "leave"
+        and (projection.element_id, projection.attribute) not in answered
     )
 
 
@@ -4600,12 +4625,13 @@ def hidden_qualifications(
 
     Asked of the model rather than of whether a projection ran, as
     :func:`offered` is, so a report re-checked on load and the job that wrote
-    it agree.
+    it agree. An attribute that a submitter's answer settled hides nothing:
+    no projection writes it (:func:`_active`).
     """
     elements = {element.id: element for element in model.elements()}
     return tuple(
         projection
-        for projection in project(catalog)
+        for projection in _active(catalog, model)
         if PROJECTION_EFFECT[projection.reason] == "qualify"
         and (element := elements.get(projection.element_id)) is not None
         and held_state(getattr(element, projection.attribute, "")) != "unverified"
@@ -4747,7 +4773,10 @@ def attribute_answer_supersedes(
        compares the two exactly.
 
     A predicate of many values, and a value in free text, keep the row beside
-    the answer. ``unverified`` is neither side, so it supersedes nothing.
+    the answer. ``unverified`` is neither side, so it supersedes nothing,
+    except for a pair of :data:`EQUIVALENT_FACTS`: there the answer is at the
+    place of the predicate fact too, so it supersedes a row that states no
+    value (:func:`states_value`), as an answer to a row does.
     ``subjects`` spells a reference of the row, by the subjects of its catalog.
     """
     element_id, attribute = place
@@ -4758,6 +4787,8 @@ def attribute_answer_supersedes(
         or projected_attribute(entry.predicate, entry.subject) != attribute
     ):
         return False
+    if (attribute, entry.predicate) in EQUIVALENT_FACTS and not states_value(entry):
+        return True
     spelled = _graph_spelling(entry, subjects)
     states = {_value_state(attribute, spelled), _value_state(attribute, value)}
     if _opposed(states):
