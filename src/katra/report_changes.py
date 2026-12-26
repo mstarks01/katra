@@ -70,7 +70,7 @@ class FindingChange:
     #: whose match is ambiguous.
     after: VerdictStatus | None
     #: True where two or more earlier findings merge into this one.
-    merged: bool = False
+    merged: bool
 
     def to_json(self) -> dict[str, str | bool | None]:
         return {
@@ -84,6 +84,11 @@ class FindingChange:
         }
 
 
+def _label(claim: RuledClaim) -> str:
+    """The label of a claim: a claim ID is unique only in its framework."""
+    return f"{claim.framework}/{claim.id}"
+
+
 def _claims(report: Report) -> list[tuple[Occurrence[FindingKey], RuledClaim]]:
     """Each claim of ``report`` with its occurrence, in report order."""
     flows = ModelIndex.of(report.system_model).flow_endpoints
@@ -91,7 +96,7 @@ def _claims(report: Report) -> list[tuple[Occurrence[FindingKey], RuledClaim]]:
     return [
         (
             Occurrence(
-                label=claim.id,
+                label=_label(claim),
                 key=finding_key(claim, flows),
                 place=endpoint_targets(claim.affected_element_ids, flows),
                 mechanism=mechanism_of(claim, flows, rows),
@@ -147,16 +152,25 @@ def report_changes(before: Report, after: Report) -> tuple[FindingChange, ...]:
 
     The rows follow the order of the claims in each report. Which rows there
     are does not depend on that order. Raises :class:`ValueError` where two
-    claims of one report have one ID.
+    claims of one block have one ID.
     """
     earlier, later = _claims(before), _claims(after)
     groups = correspond((o for o, _ in earlier), (o for o, _ in later), operator.eq)
-    claims = ({c.id: c for _, c in earlier}, {c.id: c for _, c in later})
+    claims = (
+        {o.label: c for o, c in earlier},
+        {o.label: c for o, c in later},
+    )
     changes = [change for group in groups for change in _rows(group, *claims)]
-    rank = [{label: i for i, label in enumerate(side)} for side in claims[::-1]]
+    rank = [
+        {(c.framework, c.id): i for i, (_, c) in enumerate(side)}
+        for side in (later, earlier)
+    ]
     return tuple(
         sorted(
             changes,
-            key=lambda c: (c.change == "gone", rank[c.change == "gone"][c.claim_id]),
+            key=lambda c: (
+                c.change == "gone",
+                rank[c.change == "gone"][(c.framework, c.claim_id)],
+            ),
         )
     )

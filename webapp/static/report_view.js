@@ -508,7 +508,7 @@
     const moved = CHANGED.get(findingKey(t));
     if (moved && moved.change === "new") {
       body.append(h("div", { class: "meta" }, "New since the earlier report."));
-    } else if (moved && moved.change === "changed" && moved.before) {
+    } else if (moved && moved.change === "changed" && !moved.merged) {
       body.append(h("div", { class: "meta" }, `Was ${VERDICT[moved.before]} in the earlier report.`));
     } else if (moved && (moved.change === "changed" || moved.change === "ambiguous")) {
       // A merge holds no single verdict before, and an ambiguous match holds

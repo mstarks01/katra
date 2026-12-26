@@ -332,6 +332,22 @@ def test_a_catalog_claim_at_another_place_is_another_finding():
     }
 
 
+def test_two_frameworks_may_use_one_claim_id():
+    """A claim ID is unique only in its framework, so each block keeps its own
+    finding."""
+    asvs = _block(1, [sample_asvs_claim().model_copy(update={"id": "S-01"})])
+    report = sample_report().model_copy(
+        update={"analyses": [sample_analysis([sample_threat("S-01")]), asvs]}
+    )
+
+    assert {
+        (c.framework, c.claim_id, c.change) for c in report_changes(report, report)
+    } == {
+        ("stride", "S-01", "unchanged"),
+        ("asvs", "S-01", "unchanged"),
+    }
+
+
 def test_the_rows_are_the_same_in_each_order_of_the_claims():
     """No list position chooses a match (ADR 0183, rule 3)."""
     claims = [
