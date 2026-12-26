@@ -53,6 +53,7 @@ from katra.controls import (
     scope_phrase,
 )
 from katra.fact_answers import (
+    ControlLines,
     FactAnswer,
     fact_label,
     key_ref,
@@ -74,7 +75,6 @@ from katra.graph_api import (
     graph_elements,
     graph_endpoint_nodes,
 )
-from katra.links import ControlLines
 from katra.model_size import MAX_ELEMENTS
 from katra.open_facts import open_attribute
 from katra.system_model import (

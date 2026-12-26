@@ -889,6 +889,7 @@ def question_set(
     if not waiting:
         said = {answer.key: answer for answer in answered.facts}
         showed, set_aside = frozenset(shown), frozenset(skipped)
+        graph = RecordGraph.of_extracted(model, catalog)
         return QuestionSet(
             model=model,
             catalog=catalog,
@@ -899,11 +900,9 @@ def question_set(
                     question,
                     history=fact_status(question.key, said, showed, set_aside),
                 )
-                for question in fact_questions(
-                    analyses, RecordGraph.of_extracted(model, catalog), answered.facts
-                )
+                for question in fact_questions(analyses, graph, answered.facts)
             ),
-            links=link_questions(catalog, model),
+            links=link_questions(graph),
             final=False,
             shown=tuple(shown),
             answered_early=(),
@@ -926,7 +925,9 @@ def question_set(
     first = uncompared(
         early_questions(model, frameworks, catalog, readings=labels), placed
     )
-    asked_links = link_questions(catalog, model)
+    # The link questions read the catalog and the element IDs and names, so
+    # the graph of the model as given serves.
+    asked_links = link_questions(RecordGraph.of_projected(model, catalog))
     view = answered_model(model, answered.facts)
     if catalog is not None:
         catalog = apply_answers(catalog, view, answered.links, answered.facts)[0]
@@ -1009,7 +1010,7 @@ def question_set(
         if _open(question, aside | done) and not passes_floor(question, listed)
     )
     linked = {fold_principal(link.principal): link for link in answered.links}
-    open_links = link_questions(catalog, view)
+    open_links = link_questions(graph)
     return QuestionSet(
         model=view,
         catalog=catalog,

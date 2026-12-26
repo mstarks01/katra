@@ -898,7 +898,7 @@ class TestTheAdmissionCheck:
             support=[support_span("customer", DESCRIPTION.label, DESCRIPTION.text)],
         )
         catalog = open_catalog(stated)
-        assert link_questions(catalog, valid_model()) == ()
+        assert link_questions(RecordGraph.of_projected(valid_model(), catalog)) == ()
         questions = question_set(
             valid_model(),
             catalog,

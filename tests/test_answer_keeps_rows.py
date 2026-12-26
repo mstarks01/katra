@@ -93,7 +93,9 @@ def written(rows, answers):
     answer."""
     model = answered_model(valid_model(), answers)
     catalog = AssertionCatalog(subjects=SUBJECTS, entries=list(rows))
-    held, issues = fact_rows(catalog, model, answers, [span(a.value) for a in answers])
+    held, issues = fact_rows(
+        catalog, model, answers, [span(a.value) for a in answers], ()
+    )
     assert issues == []
     return held, model
 

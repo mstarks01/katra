@@ -10,7 +10,12 @@
   rules that read principal facts
 - **Evidence**: `QA-2026-09-26-03-E2` and `-E3` in `evals/experiments/`
 - **Amended by**: [#2435](https://github.com/mstarks01/katra/issues/2435),
-  by a ruling of the maintainer
+  by a ruling of the maintainer;
+  [ADR 0180](0180-a-fact-an-assertion-an-observation-a-projection-and-a-question-stay-apart.md),
+  section 5, by the standing instruction of the maintainer of 2026-12-26 on
+  [#2996](https://github.com/mstarks01/katra/issues/2996), under which a link
+  answer marks a `represented-by` row of a Source that it supersedes, and does
+  not remove it
 
 ## Context
 

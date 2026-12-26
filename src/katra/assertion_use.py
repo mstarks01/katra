@@ -61,14 +61,15 @@ def assertion_use(report: Report) -> AssertionUse | None:
     if report.assertions is None:
         return None
     catalog = report.assertions.catalog
+    graph = RecordGraph.of_projected(report.system_model, catalog)
     runs = [run for run in report.nodes if run.node == ASSERT_NODE]
     charges = [
         run.reported_charge_usd for run in runs if run.reported_charge_usd is not None
     ]
     return AssertionUse(
-        rows=len(RecordGraph.of_projected(report.system_model, catalog).observations()),
+        rows=len(graph.observations()),
         refused=report.assertions.refused_rows(),
-        open_links=len(link_questions(catalog, report.system_model)),
+        open_links=len(link_questions(graph)),
         assert_ms=sum(run.duration_ms for run in runs),
         assert_charge_usd=sum(charges) if charges else None,
         blocks=tuple(

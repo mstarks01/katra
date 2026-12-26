@@ -7,8 +7,7 @@ import pytest
 from katra.diagrams import Arrow
 from katra.early_questions import element_type
 from katra.evidence import _element_gloss
-from katra.graph_api import RecordGraph, graph_element_nodes
-from katra.links import components
+from katra.graph_api import RecordGraph, graph_element_nodes, graph_endpoint_nodes
 from katra.model_size import MAX_ELEMENTS
 from katra.preparation import render_model
 from katra.readings import Direction, ElementType
@@ -748,8 +747,8 @@ class TestTheElementTypeHasOneRule:
         assert model is not None
         zoned = [element.id for element in model.zoned_elements()]
 
-        assert list(components(model)) == zoned
         graph = RecordGraph.of_projected(model, None)
+        assert [node.id for node in graph_endpoint_nodes(graph)] == zoned
         nodes = graph_element_nodes(graph)
         for element, node in zip(model.elements(), nodes, strict=True):
             assert element_type(element.id_prefix) == type(element).__name__

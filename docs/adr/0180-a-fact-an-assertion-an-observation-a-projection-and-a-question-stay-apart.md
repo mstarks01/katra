@@ -13,9 +13,11 @@
 - **Amends**: [ADR 0034](0034-an-assertion-is-a-scoped-fact-with-a-support-span.md),
   on what its objects and its rule 4 call one assertion;
   [ADR 0046](0046-every-open-fact-is-asked-and-code-writes-the-answer.md),
-  where an answer replaces a row and a note says who gave a value; and
+  where an answer replaces a row and a note says who gave a value;
   [ADR 0163](0163-an-answer-is-the-adjudication-of-a-conflict.md), where an
-  answer removes each row of a `CROSS_CONFLICTS` pair that disagrees with it
+  answer removes each row of a `CROSS_CONFLICTS` pair that disagrees with it;
+  and [ADR 0043](0043-a-link-answer-is-closed-and-code-writes-it.md), where a
+  link answer replaces the `represented-by` row of the sources
 - **Relates to**: [ADR 0041](0041-an-unchecked-assertion-informs-and-a-rejected-one-supports-nothing.md),
   whose guard this names as a condition of a projection;
   [ADR 0075](0075-the-assertion-pass-runs-by-default.md), which runs the
@@ -244,6 +246,16 @@ the reader names (`Assertion.superseded`). An assertion answer writes a row at
 its place, and `fact_rows` marks each row of a Source there that states no
 value or disagrees with the answer (`fact_writes._settled_by`). A row that has
 the identity of the answer stays unmarked.
+
+**A link answer deletes no row of a Source**, by the standing instruction of
+the maintainer of 2026-12-26 on
+[#2996](https://github.com/mstarks01/katra/issues/2996). A link answer writes a
+`represented-by` row on each principal that it names (`links._link_rows`), and
+the rows of a Source there stay. `fact_rows` marks each of them that states no
+value or disagrees with the answer, all or none for each assertion ID. A row
+that names the element of the answer stays unmarked, and so does a row of
+another scope, because the answer is at the unscoped place. An answer row of an
+earlier run is written again in its place.
 
 **A row set aside that repeats the value of the answer stays unmarked, and the
 rows of one assertion ID are superseded all or none**, by the standing

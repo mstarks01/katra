@@ -1697,6 +1697,7 @@ def test_a_submitted_nonce_placeholder_is_not_substituted():
 
 def test_the_page_carries_the_link_questions_its_catalog_raises():
     """The questions are computed server-side and handed over, like the units."""
+    from katra.graph_api import RecordGraph
     from katra.links import link_questions
     from tests.factories import sample_report
 
@@ -1711,9 +1712,9 @@ def test_the_page_carries_the_link_questions_its_catalog_raises():
         brand=DEFAULT_BRAND,
     )
 
-    catalog = report.assertion_catalog
+    graph = RecordGraph.of_projected(report.system_model, report.assertion_catalog)
     assert _island(rendered.html, "link_questions") == [
-        question.to_json() for question in link_questions(catalog, report.system_model)
+        question.to_json() for question in link_questions(graph)
     ]
 
 

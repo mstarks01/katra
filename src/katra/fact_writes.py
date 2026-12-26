@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Collection, Sequence
+from itertools import combinations
 from typing import Literal, get_args
 
 from pydantic import ValidationError
@@ -24,11 +25,13 @@ from pydantic import ValidationError
 from katra.answer_forms import answer_choices, answer_limit
 from katra.assertions import (
     ABSENT,
+    CROSS_CONFLICTS,
     REGISTRY,
     UNKNOWN,
     Assertion,
     AssertionCatalog,
     CatalogIssue,
+    PredicateName,
     SupportSpan,
     assertion_id,
     attribute_answer_supersedes,
@@ -46,9 +49,12 @@ from katra.claims import UnknownKey
 from katra.evidence import prepared_model
 from katra.fact_answers import (
     FactAnswer,
+    Spans,
     answer_facets,
+    answer_quotes,
     answered_row,
     attribute_place,
+    composed_answers,
     control_answer_issue,
     detail_note,
     fact_label,
@@ -56,15 +62,17 @@ from katra.fact_answers import (
     key_ref,
     merged_facts,
     part_answers,
+    quotes_answer,
 )
 from katra.graph_api import RecordGraph
+from katra.grounding import normalize
 from katra.open_facts import (
     open_attribute,
     source_states,
     stated_capability,
 )
 from katra.question_kinds import parse_question_kind
-from katra.sources import ANSWERS_LABEL
+from katra.sources import ANSWERS_LABEL, text_digest
 from katra.system_model import (
     ANSWERED_FIELD,
     CONTROL_FIELDS,
@@ -80,11 +88,13 @@ from katra.validation import validate
 
 __all__ = [
     "LineageConflict",
+    "answer_spans",
     "answered_model",
     "capability_statements",
     "check_fact_answers",
     "check_take_back",
     "fact_rows",
+    "refuse_disagreeing_facts",
 ]
 
 
@@ -432,12 +442,16 @@ def fact_rows(
     model: SystemModel,
     answers: Sequence[FactAnswer],
     spans: Sequence[SupportSpan],
+    link_rows: Collection[Assertion],
 ) -> tuple[AssertionCatalog, list[CatalogIssue]]:
     """The catalog with each answer written in, and each row of a Source that
     an answer supersedes marked (ADR 0180, section 5).
 
     ``spans`` are where each answer's line sits in the answers Source, in the
-    order of ``answers``. Each row written here has the origin ``answer``.
+    order of ``answers``. ``link_rows`` are the ``represented-by`` rows that
+    the link answers of this run wrote into ``catalog``
+    (:func:`~katra.links.apply_answers`). Each row written here has the
+    origin ``answer``.
     **An answer does not delete a row of a Source.** A row that an answer
     supersedes stays with its value and the mark
     :attr:`~katra.assertions.Assertion.superseded`. This run applies every
@@ -462,6 +476,10 @@ def fact_rows(
     this run writes the answer again. **A scoped row stays**, because it
     states a narrower fact that the answer does not settle. Where one stays,
     the answer is written as an unscoped row beside it.
+
+    **A link row supersedes** each row of a Source at its place that states
+    no value or disagrees with it, as an assertion answer does. A row that
+    repeats its value stays unmarked.
 
     **A question-kind answer writes a row for each part it answers** (ADR
     0117), about the element it asks of, through :func:`_part_rows`. A part
@@ -602,7 +620,9 @@ def fact_rows(
         catalog, model, answers, spans, answer_rows, attributes.keys()
     )
     rewritten = {assertion_id(row) for row in answer_rows}
-    written_here = {place_identity(row): row for row in (*answer_rows, *parts.values())}
+    written_here = {
+        place_identity(row): row for row in (*link_rows, *answer_rows, *parts.values())
+    }
     # The rows an assertion answer or an attribute answer writes, for the
     # source rows of the paired predicate they settle (CROSS_CONFLICTS). A part
     # row settles none: a stated fact stands against it (ADR 0125).
@@ -695,6 +715,112 @@ def _settled_by(entry: Assertion, answer_row: Assertion) -> bool:
     return assertion_id(entry) != assertion_id(answer_row) and (
         not states_value(entry) or disagree(entry, answer_row)
     )
+
+
+def answer_spans(text: str, spans: Spans) -> list[SupportSpan]:
+    """The span of each line at ``spans`` in the answers Source ``text``
+    (:func:`~katra.fact_answers.composed_answers`)."""
+    digest = text_digest(text)
+    return [
+        SupportSpan(
+            source_label=ANSWERS_LABEL,
+            digest=digest,
+            start=start,
+            end=end,
+            quote=text[start:end],
+        )
+        for start, end in spans
+    ]
+
+
+def refuse_disagreeing_facts(
+    facts: Sequence[FactAnswer],
+    earlier: Sequence[FactAnswer],
+    model: SystemModel,
+    catalog: AssertionCatalog,
+) -> None:
+    """Refuse an answer whose row disagrees with a row another answer writes.
+
+    The run writes the answers :func:`~katra.fact_answers.merged_facts` makes
+    of the earlier answers and this submission's, so the check writes the same
+    answers once. Two of the rows disagree where
+    :func:`~katra.assertions.conflicts` finds a stated pair of predicates
+    (:data:`~katra.assertions.CROSS_CONFLICTS`) with one row stating a control
+    missing and the other stating it present. Each row is the answer's whose
+    line it quotes (:func:`~katra.fact_answers.quotes_answer`). The service
+    cannot know which of the two the submitter meant, as with two answers to
+    one fact (:func:`~katra.fact_answers.refuse_repeated_facts`). A pair that
+    the earlier answers alone already write is not this submission's to
+    refuse. :func:`~katra.links.check_answers` calls it last.
+    """
+    merged = merged_facts(earlier, facts)
+    new = _disagreeing_keys(catalog, model, merged) - _disagreeing_keys(
+        catalog, model, earlier
+    )
+    if not new:
+        return
+    position = {fact.key: at for at, fact in enumerate(facts)}
+
+    def order(key: UnknownKey) -> int:
+        return position.get(key, len(facts))
+
+    def named(key: UnknownKey) -> str:
+        return f"facts[{position[key]}]" if key in position else "an earlier answer"
+
+    one, other = min(
+        (sorted(pair, key=order) for pair in new),
+        key=lambda pair: [order(key) for key in pair],
+    )
+    raise ValueError(
+        f"{named(one)} and {named(other)} state facts that cannot both hold, so"
+        " the service cannot know which one is meant; change one of them"
+    )
+
+
+def _disagreeing_keys(
+    catalog: AssertionCatalog, model: SystemModel, answers: Sequence[FactAnswer]
+) -> set[frozenset[UnknownKey]]:
+    """Each pair of answers, by key, whose rows disagree when written together.
+
+    The check writes the answers as :func:`fact_rows` writes them in a run
+    that has no link answer. It folds each answer's line and each row's quotes
+    once, so the folds grow with the answers and the rows. The prefix
+    compares grow with the rows times the answers. Only two rows about one
+    subject can disagree (:func:`~katra.assertions.conflicts`), so the check
+    compares the rows of each subject only.
+    """
+    text, _, spans = composed_answers((), answers, ())
+    written, _ = fact_rows(catalog, model, answers, answer_spans(text, spans), ())
+    lines = {answer.key: normalize(fact_line(answer)) for answer in answers}
+    by_subject: defaultdict[str, list[tuple[Assertion, list[UnknownKey]]]] = (
+        defaultdict(list)
+    )
+    # The observations read the catalog alone, so the graph of the model as
+    # given serves, whether or not the catalog is projected into it.
+    observations = RecordGraph.of_projected(model, written).observations()
+    for entry, observation in zip(written.entries, observations, strict=True):
+        if entry.predicate not in _PAIRED_PREDICATES:
+            continue
+        quotes = answer_quotes(observation)
+        if keys := [
+            key for key, line in lines.items() if quotes_answer(quotes, [line])
+        ]:
+            by_subject[entry.subject].append((entry, keys))
+    return {
+        frozenset((one, other))
+        for rows in by_subject.values()
+        for (first, ones), (second, others) in combinations(rows, 2)
+        if disagree(first, second)
+        for one in ones
+        for other in others
+        if one != other
+    }
+
+
+#: Each predicate of a :data:`~katra.assertions.CROSS_CONFLICTS` pair.
+_PAIRED_PREDICATES: frozenset[PredicateName] = frozenset(
+    name for pair in CROSS_CONFLICTS for name in pair
+)
 
 
 def _part_rows(

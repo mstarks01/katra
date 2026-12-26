@@ -12,7 +12,8 @@
   [#2977](https://github.com/mstarks01/katra/issues/2977). Sections 1 and 5
   record the standing instruction of the maintainer of 2026-12-26 on the
   modules that leave the list, from
-  [#2992](https://github.com/mstarks01/katra/issues/2992).
+  [#2992](https://github.com/mstarks01/katra/issues/2992), and on
+  `katra.links`, from [#2996](https://github.com/mstarks01/katra/issues/2996).
 - **Amends**: [ADR 0179](0179-the-typed-graph-is-the-canonical-interface-of-the-system-model.md),
   section 4: the table of the boundary gains a kind for the modules that only
   write the record or store it, the rule on what is not a read gains a
@@ -93,7 +94,7 @@ behind it. The table of ADR 0179, section 4, gains one kind:
 
 | Kind | Modules on `main` | The function or the field |
 | --- | --- | --- |
-| The writers and the stores | `katra.tag_classification`, `katra.pipeline`, `katra.jobs`, `katra.capability_reader`, `katra.protocol_defaults`, `katra.report`, `katra.answer_state` | `with_tag_classification`; `answered_state`, `_seeded_state` and `_paused`; the fields `system_model` and `assertions` of `Checkpoint`; `with_stated_capabilities`; `with_protocol_defaults`; the fields `system_model` and `assertions` of `Report`; the fields `model` and `catalog` of `QuestionSet` |
+| The writers and the stores | `katra.tag_classification`, `katra.pipeline`, `katra.jobs`, `katra.capability_reader`, `katra.protocol_defaults`, `katra.report`, `katra.answer_state`, `katra.links` | `with_tag_classification`; `answered_state`, `_seeded_state` and `_paused`; the fields `system_model` and `assertions` of `Checkpoint`; `with_stated_capabilities`; `with_protocol_defaults`; the fields `system_model` and `assertions` of `Report`; the fields `model` and `catalog` of `QuestionSet`; `apply_answers` |
 
 - **The ruling named seven modules, and three join.** The test that the
   ruling gives found that four of the seven also read the record for another
@@ -102,8 +103,10 @@ behind it. The table of ADR 0179, section 4, gains one kind:
   list. So the sentence "only writes or stores" stays true for each module of
   this kind. By the standing instruction of the maintainer of 2026-12-26,
   `katra.capability_reader` and `katra.protocol_defaults` are now writers of
-  the boundary, `katra.report` is a store of the boundary, and `katra.links`
-  stays on the list.
+  the boundary, and `katra.report` is a store of the boundary. By the
+  standing instruction of the maintainer of 2026-12-26 on
+  [#2996](https://github.com/mstarks01/katra/issues/2996), `katra.links` is
+  now a writer of the boundary.
 - **`katra.capability_reader` joins the boundary as a writer**, by the
   standing instruction of the maintainer of 2026-12-26. The writer
   `with_stated_capabilities` reads the keys of `SystemModel.capability_facts`
@@ -118,6 +121,17 @@ behind it. The table of ADR 0179, section 4, gains one kind:
   of that rule names it. The writer `with_protocol_defaults` reads the flows
   in its own body. `test_each_writer_and_store_only_writes_the_record_or_stores_it`
   holds it.
+- **`katra.links` joins the boundary as a writer**, by the standing
+  instruction of the maintainer of 2026-12-26. `link_questions` takes a
+  `SystemGraph`, and reads the subjects, the facts and the observations of
+  `represented-by`, the endpoint nodes and the element names.
+  `refuse_disagreeing_facts` and `_disagreeing_keys` are in
+  `katra.fact_writes`, and `check_answers` calls the refusal last, so the
+  order of the refusals does not change. The writer `apply_answers` writes
+  the rows of the link answers through `_link_rows`, which reads the
+  components of the model in its own body. `fact_writes.fact_rows` marks
+  each row of a Source that a link answer supersedes.
+  `test_each_writer_and_store_only_writes_the_record_or_stores_it` holds it.
 - **The load checks of `katra.report` are a part of the validity gate**, by
   the maintainer's ruling of 2026-12-25. They check a record that the service
   did not yet accept, so the API cannot serve them.
@@ -162,7 +176,7 @@ decisions.
 | --- | --- | --- | --- |
 | `katra.capability_reader` | No part. The writer `with_stated_capabilities` reads the keys of `SystemModel.capability_facts` in its own body. | `extraction_gate.judge_extraction` reads the same keys | No read to serve: the module is a writer of the boundary. |
 | `katra.protocol_defaults` | No part. `states_protocol` and `states_inherently` read the protocol text that the caller gives, and `SystemModel.stated_protocol_flows` reads the flows. | `field_capabilities.with_field_capabilities` and `with_protocol_defaults` | No read to serve: the module is a writer of the boundary. |
-| `katra.links` | `link_questions`, `components`, and `check_answers` with `_refuse_disagreeing_facts` and `_disagreeing_keys` | `answer_state` and `assertion_use`; `_link_rows` also calls `components` | `link_questions`, `components` and `check_answers` read a stored record. But `_disagreeing_keys` reads the catalog that `apply_answers` builds in memory, and `_link_rows` calls `components` on the catalog of a run. Neither catalog is stored. |
+| `katra.links` | No part. `link_questions` reads the typed graph, and `refuse_disagreeing_facts` and `_disagreeing_keys` are in `katra.fact_writes`. The writer `apply_answers` reads the components of the model in `_link_rows`. | `answer_state` and `assertion_use` give `link_questions` a typed graph; `QuestionSet.admit` calls `check_answers` | No read to serve: the module is a writer of the boundary. |
 | `katra.report` | No part. The load checks are in `katra.validation`, and `assertion_disclosure` and `disclaimer_for` are in `katra.graph`. | `Report._check_self_contained` calls `validation.self_contained_issues`; `graph` calls `disclaimer_for` | No read to serve: the module is a store of the boundary. |
 
 ### 2. The schema names are a list
@@ -269,10 +283,10 @@ that only hands the record to them cannot move behind the API.
   fields. It compares `catalog is None`. It hands the record to `QuestionSet`
   and to `early_questions`. The module has no read that the use check of a store
   refuses, and `test_each_writer_and_store_only_writes_the_record_or_stores_it`
-  holds it. It hands the model or the catalog to `katra.links` and
-  `katra.answer_effects`, which are on the list of modules that migrate. The
-  check does not see what `katra.links` and `katra.answer_effects` do with the
-  record that the store hands them. In the same way, it does not see what
+  holds it. It hands the model or the catalog to `katra.links`, a writer of
+  the boundary, and to `katra.answer_effects`, which is on the list of modules
+  that migrate. The check does not see what `katra.answer_effects` does with
+  the record that the store hands it. In the same way, it does not see what
   `katra.job_controls` does with the model that `katra.pipeline` hands it.
 - **`katra.answer_effects` stays on the list of modules that migrate**, by
   the maintainer's ruling of 2026-12-26. `capability_effects` writes one
@@ -319,8 +333,15 @@ that only hands the record to them cannot move behind the API.
   ([#2992](https://github.com/mstarks01/katra/issues/2992)) changes no
   output of a job. The load checks of a Report are in `katra.validation`, and
   the disclosure of the assertions is in `katra.graph`. The service has no
-  coverage figure of the assertion pass. The list of modules that migrate
-  holds `katra.answer_effects` and `katra.links`.
+  coverage figure of the assertion pass.
+- The standing instruction of 2026-12-26 on `katra.links`
+  ([#2996](https://github.com/mstarks01/katra/issues/2996)) changes the
+  output of a job with a link answer. Each `represented-by` row of a Source
+  on a principal that the answer names stays in the catalog. `fact_rows`
+  marks each unscoped row of them that states no value or names another
+  element. A row that names the element of the answer, and a row of another
+  scope, stay live. A job with no link answer gives the same output. The
+  list of modules that migrate holds `katra.answer_effects` only.
 - The list of modules that migrate loses ten modules: the three of section 1,
   the five whose imports from a record module are only vocabulary and schema
   names (`katra.api`, `katra.answer_shares`, `katra.controls`,

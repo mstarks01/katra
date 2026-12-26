@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import pytest
 
-from katra import fact_answers, links
+from katra import fact_answers, fact_writes
 from katra.assertions import (
     ABSENT,
     UNKNOWN,
@@ -365,7 +365,7 @@ class TestTheWorkOfOneCheck:
             calls += 1
             return normalize(text)
 
-        for module in (links, fact_answers):
+        for module in (fact_writes, fact_answers):
             monkeypatch.setattr(module, "normalize", counted)
         check_answers(
             [],

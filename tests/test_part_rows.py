@@ -697,7 +697,7 @@ class TestTheWorkOverManyPlaces:
             def work():
                 for rule in STRIDE_RULES:
                     rule.fire(RecordGraph.of_projected(model, earlier))
-                link_questions(earlier, model)
+                link_questions(RecordGraph.of_projected(model, earlier))
 
             return self.conflict_reads(monkeypatch, work)
 

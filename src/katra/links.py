@@ -7,22 +7,25 @@ archive, 443 of 444 settled principal rows reached no element
 candidate rule and no scope check can place them. So a report asks the
 submitter, one principal at a time, and a later job takes the answers back.
 
-**The whole rule lives here, and nothing else reads it.** The questions, the
-fold that decides two spellings of a principal are one, the Source the answers
-become, and the rows an answer writes are four readers of one rule, so they are
-one module.
+**The link rule lives here.** This module asks the questions, folds two
+spellings of a principal into one, gives the line of each answer in the
+answers Source, and writes the row of each answer.
+:func:`~katra.fact_answers.composed_answers` writes the text of that Source,
+and :func:`~katra.fact_writes.fact_rows` marks each row that a link answer
+supersedes.
 
 **An answer is closed.** It names one component of the model, or
 :data:`NONE_OF_THESE`. No model reads it: code composes the answers into a
 Source so the gate can check the quote like any other, and code writes the
 ``represented-by`` row that quote supports. An answer to a question this
 service asked settles the fact (#1225, the maintainer's decision of
-2026-09-25), so the row replaces any ``represented-by`` row the ``assert`` node
-wrote for that principal.
+2026-09-25). The ``represented-by`` rows of a Source on that principal stay
+(ADR 0180, section 5): each one that states no value or disagrees with the
+answer is marked as superseded, and one that repeats the answer stays live.
 
-**A question is derived, never stored.** :func:`link_questions` reads a
-report's own catalog and model, as :mod:`katra.open_facts` does, so
-it cannot drift from the rows it asks about.
+**A question is derived, never stored.** :func:`link_questions` reads the
+typed graph of a report's own catalog and model, as :mod:`katra.open_facts`
+does, so it cannot drift from the rows it asks about.
 """
 
 from __future__ import annotations
@@ -31,42 +34,39 @@ import re
 from collections import Counter, defaultdict
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
-from itertools import combinations
 from types import MappingProxyType
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from katra.assertions import (
     ABSENT,
-    CROSS_CONFLICTS,
     SUBJECT_PREFIXES,
     Assertion,
     AssertionCatalog,
     CatalogIssue,
     CatalogIssueCode,
-    PredicateName,
     Subject,
     SupportSpan,
-    answers_of,
-    disagree,
-    settled,
     subjects_of,
+    writes_an_answer,
 )
 from katra.characters import plain_name
 from katra.claims import UnknownKey
 from katra.fact_answers import (
+    ControlLines,
     FactAnswer,
-    answer_quotes,
-    control_line,
-    fact_line,
+    composed_answers,
     merged_facts,
-    quotes_answer,
     refuse_repeated_facts,
 )
-from katra.fact_writes import check_fact_answers, fact_rows
-from katra.graph_api import RecordGraph
-from katra.grounding import normalize
-from katra.sources import ANSWERS_LABEL, Source, text_digest
+from katra.fact_writes import (
+    answer_spans,
+    check_fact_answers,
+    fact_rows,
+    refuse_disagreeing_facts,
+)
+from katra.graph_api import SystemGraph, graph_element_names, graph_endpoint_nodes
+from katra.sources import ANSWERS_LABEL, Source
 from katra.system_model import (
     ELEMENT_ID_MAX_CHARS,
     PLAIN_ID_RE,
@@ -85,6 +85,7 @@ __all__ = [
     "apply_answers",
     "check_answers",
     "fold_principal",
+    "link_options",
     "link_questions",
     "merged_facts",
     "merged_links",
@@ -160,44 +161,16 @@ def _line(link: LinkAnswer) -> str:
     return f'"{link.principal}" is {target}.'
 
 
-Spans = tuple[tuple[int, int], ...]
-
-#: Each fact a Control writes, with the Control's name (ADR 0125).
-ControlLines = Sequence[tuple[str, FactAnswer]]
-
-
 def _composed(
-    links: Sequence[LinkAnswer],
-    facts: Sequence[FactAnswer],
-    controls: ControlLines,
-) -> tuple[str, Spans, Spans]:
-    """The answers Source's text, and where each answer's line sits in it.
-
-    Each Control line follows the link lines. A fact of ``facts`` that a
-    Control line writes quotes that line and has no line of its own, so a
-    fact an own answer changed keeps the Control's line beside its own.
-    """
-    lines = [_line(link) for link in links]
-    named: defaultdict[UnknownKey, list[tuple[FactAnswer, int]]] = defaultdict(list)
-    for name, fact in controls:
-        named[fact.key].append((fact, len(lines)))
-        lines.append(control_line(name, fact))
-    quoted = []
-    for fact in facts:
-        line = next((at for written, at in named[fact.key] if written == fact), None)
-        if line is None:
-            line = len(lines)
-            lines.append(fact_line(fact))
-        quoted.append(line)
-    spans, at = [], 0
-    for text in lines:
-        spans.append((at, at + len(text)))
-        at += len(text) + 1
-    return (
-        "\n".join(lines),
-        tuple(spans[: len(links)]),
-        tuple(spans[line] for line in quoted),
+    links: Sequence[LinkAnswer], facts: Sequence[FactAnswer], controls: ControlLines
+) -> tuple[str, list[SupportSpan], list[SupportSpan]]:
+    """The answers Source's text, and the span of each link answer's line and
+    of each fact answer's line in it
+    (:func:`~katra.fact_answers.composed_answers`)."""
+    text, link_at, fact_at = composed_answers(
+        [_line(link) for link in links], facts, controls
     )
+    return text, answer_spans(text, link_at), answer_spans(text, fact_at)
 
 
 def _refuse_repeats(links: Sequence[LinkAnswer]) -> None:
@@ -274,7 +247,8 @@ def with_link_answers(
     """A job's sources, with its answers composed into one more.
 
     ``facts`` is every fact the run writes, and ``controls`` each fact a
-    Control writes with the Control's name (:func:`_composed`). A caller may
+    Control writes with the Control's name
+    (:func:`~katra.fact_answers.composed_answers`). A caller may
     not submit an ``answers`` Source of its own (:func:`refuse_answers_source`).
     """
     refuse_answers_source(sources)
@@ -333,43 +307,46 @@ class LinkQuestion:
         }
 
 
-def components(model: SystemModel) -> tuple[str, ...]:
-    """Every element ID a link answer may name, in model order."""
-    return tuple(element.id for element in model.zoned_elements())
+def link_options(graph: SystemGraph) -> tuple[str, ...]:
+    """Each element ID that a link answer may name, in model order: each
+    element that a Data Flow can run between
+    (:func:`~katra.graph_api.graph_endpoint_nodes`)."""
+    return tuple(node.id for node in graph_endpoint_nodes(graph))
 
 
-def link_questions(
-    catalog: AssertionCatalog | None, model: SystemModel
-) -> tuple[LinkQuestion, ...]:
+def link_questions(graph: SystemGraph) -> tuple[LinkQuestion, ...]:
     """Every principal with a settled fact and no link, the most rows first.
 
     A principal already answered, by a source or by an earlier answer, holds a
     settled ``represented-by`` row and is not asked again; "none of these"
-    settles one as ``absent``.
+    settles one as ``absent``. An answer may name each element of
+    :func:`link_options`. A job with no catalog has no subject, so it asks
+    nothing.
     """
-    if catalog is None:
-        return ()
     rows: dict[str, int] = defaultdict(int)
     first: dict[str, str] = {}
     linked: set[str] = set()
-    answer_at = answers_of(catalog)
-    settled_counts = Counter(row.subject for row in settled(catalog))
-    for subject in catalog.subjects:
+    settled_counts = Counter(
+        observation.subject
+        for observation in graph.observations()
+        if observation.settled
+    )
+    for subject in graph.subject_nodes():
         if subject.type != "principal":
             continue
         key = fold_principal(subject.label)
-        if answer_at(subject.id, "represented-by").settled:
+        if graph.facts(subject.id, "represented-by").settled:
             linked.add(key)
             continue
         facts = settled_counts[subject.id]
         if facts:
             rows[key] += facts
             first.setdefault(key, subject.label)
-    options = components(model)
+    options = link_options(graph)
     named: dict[str, list[str]] = defaultdict(list)
-    for element in model.elements():
-        if element.id in options:
-            named[fold_principal(element.name)].append(element.id)
+    for element_id, name in graph_element_names(graph).items():
+        if element_id in options:
+            named[fold_principal(name)].append(element_id)
     return tuple(
         LinkQuestion(
             key=key,
@@ -400,8 +377,8 @@ def apply_answers(
     has no row; both still quote their lines of the answers Source. A
     question-kind answer writes a row for each part it answers.
     """
-    linked, issues, spans = _linked(catalog, model, links, facts, controls)
-    answered, unmatched = fact_rows(linked, model, facts, spans)
+    linked, issues, link_rows, spans = _linked(catalog, model, links, facts, controls)
+    answered, unmatched = fact_rows(linked, model, facts, spans, link_rows)
     return answered, [*issues, *unmatched]
 
 
@@ -411,24 +388,13 @@ def _linked(
     links: Sequence[LinkAnswer],
     facts: Sequence[FactAnswer],
     controls: ControlLines,
-) -> tuple[AssertionCatalog, list[CatalogIssue], list[SupportSpan]]:
+) -> tuple[AssertionCatalog, list[CatalogIssue], list[Assertion], list[SupportSpan]]:
     """The link step of :func:`apply_answers`: the catalog with each link
-    answer written, the issues of the links, and the span of each fact
-    answer's line in the composed answers Source."""
-    text, link_spans, fact_spans = _composed(links, facts, controls)
-    digest = text_digest(text)
-    linked, issues = _link_rows(catalog, model, links, text, digest, link_spans)
-    spans = [
-        SupportSpan(
-            source_label=ANSWERS_LABEL,
-            digest=digest,
-            start=start,
-            end=end,
-            quote=text[start:end],
-        )
-        for start, end in fact_spans
-    ]
-    return linked, issues, spans
+    answer written, the issues of the links, the rows the links wrote, and
+    the span of each fact answer's line in the composed answers Source."""
+    _, link_spans, fact_spans = _composed(links, facts, controls)
+    linked, issues, link_rows = _link_rows(catalog, model, links, link_spans)
+    return linked, issues, link_rows, fact_spans
 
 
 #: Why a link answer places nothing, by the issue :func:`apply_answers` raises
@@ -474,7 +440,8 @@ def check_answers(
     ``represented-by`` row the sources stated. ``reopen`` lets an ``unknown``
     answer take back an earlier one
     (:func:`~katra.fact_writes.check_fact_answers`). Two fact answers whose
-    rows would disagree are refused (:func:`_refuse_disagreeing_facts`).
+    rows would disagree are refused
+    (:func:`~katra.fact_writes.refuse_disagreeing_facts`).
     """
     if links and catalog is None:
         raise NoCatalogError(
@@ -498,7 +465,7 @@ def check_answers(
         for at, link in enumerate(links):
             if issues := _link_issues(catalog, model, link):
                 raise ValueError(f"links[{at}]: {_LINK_REFUSALS[issues[0].code]}")
-        _refuse_disagreeing_facts(facts, earlier, model, catalog)
+        refuse_disagreeing_facts(facts, earlier, model, catalog)
 
 
 def _link_issues(
@@ -511,117 +478,32 @@ def _link_issues(
     then reads the catalog once for each link, and not the whole answer
     write.
     """
-    _, issues, _ = _linked(catalog, model, [link], [], ())
+    _, issues, _, _ = _linked(catalog, model, [link], [], ())
     return issues
-
-
-def _refuse_disagreeing_facts(
-    facts: Sequence[FactAnswer],
-    earlier: Sequence[FactAnswer],
-    model: SystemModel,
-    catalog: AssertionCatalog,
-) -> None:
-    """Refuse an answer whose row disagrees with a row another answer writes.
-
-    The run writes the answers :func:`~katra.fact_answers.merged_facts` makes
-    of the earlier answers and this submission's, so the check writes the same
-    answers once. Two of the rows disagree where
-    :func:`~katra.assertions.conflicts` finds a stated pair of predicates
-    (:data:`~katra.assertions.CROSS_CONFLICTS`) with one row stating a control
-    missing and the other stating it present. Each row is the answer's whose
-    line it quotes (:func:`~katra.fact_answers.quotes_answer`). The service
-    cannot know which of the two the submitter meant, as with two answers to
-    one fact (:func:`~katra.fact_answers.refuse_repeated_facts`). A pair that
-    the earlier answers alone already write is not this submission's to
-    refuse.
-    """
-    merged = merged_facts(earlier, facts)
-    new = _disagreeing_keys(catalog, model, merged) - _disagreeing_keys(
-        catalog, model, earlier
-    )
-    if not new:
-        return
-    position = {fact.key: at for at, fact in enumerate(facts)}
-
-    def order(key: UnknownKey) -> int:
-        return position.get(key, len(facts))
-
-    def named(key: UnknownKey) -> str:
-        return f"facts[{position[key]}]" if key in position else "an earlier answer"
-
-    one, other = min(
-        (sorted(pair, key=order) for pair in new),
-        key=lambda pair: [order(key) for key in pair],
-    )
-    raise ValueError(
-        f"{named(one)} and {named(other)} state facts that cannot both hold, so"
-        " the service cannot know which one is meant; change one of them"
-    )
-
-
-def _disagreeing_keys(
-    catalog: AssertionCatalog, model: SystemModel, answers: Sequence[FactAnswer]
-) -> set[frozenset[UnknownKey]]:
-    """Each pair of answers, by key, whose rows disagree when written together.
-
-    The check folds each answer's line and each row's quotes once, so the
-    folds grow with the answers and the rows. The prefix compares grow with
-    the rows times the answers. Only two rows about one subject can disagree
-    (:func:`~katra.assertions.conflicts`), so the check compares the rows of
-    each subject only.
-    """
-    written, _ = apply_answers(catalog, model, [], answers)
-    lines = {answer.key: normalize(fact_line(answer)) for answer in answers}
-    by_subject: defaultdict[str, list[tuple[Assertion, list[UnknownKey]]]] = (
-        defaultdict(list)
-    )
-    # The observations read the catalog alone, so the graph of the model as
-    # given serves, whether or not the catalog is projected into it.
-    observations = RecordGraph.of_projected(model, written).observations()
-    for entry, observation in zip(written.entries, observations, strict=True):
-        if entry.predicate not in _PAIRED_PREDICATES:
-            continue
-        quotes = answer_quotes(observation)
-        if keys := [
-            key for key, line in lines.items() if quotes_answer(quotes, [line])
-        ]:
-            by_subject[entry.subject].append((entry, keys))
-    return {
-        frozenset((one, other))
-        for rows in by_subject.values()
-        for (first, ones), (second, others) in combinations(rows, 2)
-        if disagree(first, second)
-        for one in ones
-        for other in others
-        if one != other
-    }
-
-
-#: Each predicate of a :data:`~katra.assertions.CROSS_CONFLICTS` pair.
-_PAIRED_PREDICATES: frozenset[PredicateName] = frozenset(
-    name for pair in CROSS_CONFLICTS for name in pair
-)
 
 
 def _link_rows(
     catalog: AssertionCatalog,
     model: SystemModel,
     links: Sequence[LinkAnswer],
-    text: str,
-    digest: str,
-    spans: Spans,
-) -> tuple[AssertionCatalog, list[CatalogIssue]]:
-    """The catalog with each link answer written as a stated ``represented-by`` row.
+    spans: Sequence[SupportSpan],
+) -> tuple[AssertionCatalog, list[CatalogIssue], list[Assertion]]:
+    """The catalog with each link answer written as a stated ``represented-by``
+    row, the issues of the links, and the rows written.
 
-    An answer reaches every principal subject whose name folds to its own, and
-    replaces any ``represented-by`` row already on it. An answer that reaches no
-    principal, or names a component this model does not hold, writes nothing
-    and comes back as an issue, so a reader sees why it did nothing. Each row
-    written here has the origin ``answer``.
+    An answer reaches every principal subject whose name folds to its own. An
+    answer that reaches no principal, or names a component this model does not hold,
+    writes nothing and comes back as an issue, so a reader sees why it did
+    nothing. Each row written here has the origin ``answer``. **The answer
+    deletes no row of a Source**: each ``represented-by`` row of a Source on
+    the principal stays, and :func:`~katra.fact_writes.fact_rows` marks it
+    where the answer supersedes it. An answer row of an earlier run on the
+    principal is written again at the place of the first one, and each other
+    answer row on that principal is deleted.
     """
     if not links:
-        return catalog, []
-    held = set(components(model))
+        return catalog, [], []
+    held = {element.id for element in model.zoned_elements()}
     subjects = list(catalog.subjects)
     known = {subject.id for subject in subjects}
     principals = defaultdict(list)
@@ -630,7 +512,7 @@ def _link_rows(
             principals[fold_principal(subject.label)].append(subject.id)
     issues: list[CatalogIssue] = []
     answered: dict[str, Assertion] = {}
-    for link, (start, end) in zip(links, spans, strict=True):
+    for link, span in zip(links, spans, strict=True):
         targets = principals.get(fold_principal(link.principal), [])
         if not targets:
             issues.append(
@@ -654,13 +536,6 @@ def _link_rows(
         if value != ABSENT and value not in known:
             subjects.append(Subject(id=value, type="component", label=value))
             known.add(value)
-        span = SupportSpan(
-            source_label=ANSWERS_LABEL,
-            digest=digest,
-            start=start,
-            end=end,
-            quote=text[start:end],
-        )
         for subject_id in targets:
             answered[subject_id] = Assertion(
                 subject=subject_id,
@@ -670,18 +545,25 @@ def _link_rows(
                 origin="answer",
                 support=[span],
             )
-    entries = [
-        *(
-            entry
-            for entry in catalog.entries
-            if not (entry.predicate == "represented-by" and entry.subject in answered)
-        ),
-        *answered.values(),
-    ]
+    entries: list[Assertion] = []
+    placed: set[str] = set()
+    for entry in catalog.entries:
+        earlier = (
+            entry.predicate == "represented-by"
+            and entry.subject in answered
+            and writes_an_answer(entry)
+        )
+        if not earlier:
+            entries.append(entry)
+        elif entry.subject not in placed:
+            entries.append(answered[entry.subject])
+            placed.add(entry.subject)
+    entries += [row for subject, row in answered.items() if subject not in placed]
     labels = {subject.id: subject for subject in subjects}
     return (
         catalog.model_copy(
             update={"subjects": subjects_of(entries, labels), "entries": entries}
         ),
         issues,
+        list(answered.values()),
     )

@@ -45,7 +45,10 @@ from katra.graph_api import (
     End,
     RecordGraph,
     SystemGraph,
+    graph_element_names,
+    graph_endpoint_nodes,
 )
+from katra.links import link_questions
 from katra.sources import ANSWERS_LABEL
 from katra.system_model import (
     Assumption,
@@ -1337,3 +1340,18 @@ def test_the_ground_checks_read_alike_from_the_records_and_the_graph(name):
     assert [graph_ground_places(ground, graph) for ground in grounds] == [
         ground_places(ground, catalog) for ground in grounds
     ]
+
+
+@pytest.mark.parametrize("name", sorted(corpus_inputs()))
+def test_the_questions_read_the_elements_of_the_extracted_model(name):
+    """The typed graph gives the element IDs and names of the extracted model,
+    in model order, so each link question offers each component of the model."""
+    model, held = corpus_inputs()[name]
+    graph = RecordGraph.of_extracted(model, held)
+    zoned = tuple(element.id for element in model.zoned_elements())
+
+    assert tuple(node.id for node in graph_endpoint_nodes(graph)) == zoned
+    assert graph_element_names(graph) == {
+        element.id: element.name for element in model.elements()
+    }
+    assert all(question.options == zoned for question in link_questions(graph))

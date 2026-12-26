@@ -11,6 +11,7 @@ from collections.abc import Sequence
 
 from katra.claims import FrameworkAnalysis, RuledClaim, UnknownKey
 from katra.fact_answers import (
+    ControlLines,
     FactAnswer,
     FactStatus,
     SkipKey,
@@ -26,7 +27,6 @@ from katra.fact_answers import (
 )
 from katra.graph_api import SystemGraph
 from katra.grounding import folded_fragments, lands_on, normalize
-from katra.links import ControlLines
 from katra.open_facts import (
     element_names,
     fact_routes,

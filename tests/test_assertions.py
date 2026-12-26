@@ -1766,7 +1766,7 @@ class TestResolvingAProposal:
         )
         assert codes(record.issues) == ["dangling-subject"]
         assert [s.id for s in record.catalog.subjects] == ["principal:shopper-accounts"]
-        answered, issues = fact_rows(record.catalog, model, [], [])
+        answered, issues = fact_rows(record.catalog, model, [], [], ())
         assert issues == []
         assert answered.subjects == record.catalog.subjects
 

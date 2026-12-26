@@ -40,6 +40,7 @@ sources (the maintainer's decision of 2026-09-25 on #1225).
 
 from __future__ import annotations
 
+from collections import defaultdict
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from functools import lru_cache
@@ -95,6 +96,7 @@ __all__ = [
     "MAX_FACT_ANSWERS",
     "MAX_HELD_FACTS",
     "STORED",
+    "ControlLines",
     "FactAnswer",
     "FactKind",
     "FactRecord",
@@ -102,12 +104,14 @@ __all__ = [
     "FactStatus",
     "RecordedFact",
     "SkipKey",
+    "Spans",
     "answer_facets",
     "answer_quotes",
     "answered_keys",
     "answered_row",
     "asked_facets",
     "attribute_place",
+    "composed_answers",
     "control_answer_issue",
     "control_line",
     "covers",
@@ -487,6 +491,47 @@ def control_line(name: str, fact: FactAnswer) -> str:
     """A fact a Control writes as its line of the answers Source, which names
     the Control (ADR 0125)."""
     return f'{fact_line(fact)} From the Control "{_phrase(name)}".'
+
+
+#: Each fact a Control writes, with the Control's name (ADR 0125).
+ControlLines = Sequence[tuple[str, FactAnswer]]
+
+#: The half-open offsets of each line of the answers Source.
+Spans = tuple[tuple[int, int], ...]
+
+
+def composed_answers(
+    links: Sequence[str], facts: Sequence[FactAnswer], controls: ControlLines
+) -> tuple[str, Spans, Spans]:
+    """The answers Source's text, and where each answer's line sits in it.
+
+    ``links`` is the line of each link answer, and the lines start with them.
+    Each Control line follows the link lines. A fact of ``facts`` that a
+    Control line writes quotes that line and has no line of its own, so a
+    fact an own answer changed keeps the Control's line beside its own. The
+    two spans are the spans of ``links`` and of ``facts``, in their order.
+    """
+    lines = list(links)
+    named: defaultdict[UnknownKey, list[tuple[FactAnswer, int]]] = defaultdict(list)
+    for name, fact in controls:
+        named[fact.key].append((fact, len(lines)))
+        lines.append(control_line(name, fact))
+    quoted = []
+    for fact in facts:
+        line = next((at for written, at in named[fact.key] if written == fact), None)
+        if line is None:
+            line = len(lines)
+            lines.append(fact_line(fact))
+        quoted.append(line)
+    spans, at = [], 0
+    for text in lines:
+        spans.append((at, at + len(text)))
+        at += len(text) + 1
+    return (
+        "\n".join(lines),
+        tuple(spans[: len(links)]),
+        tuple(spans[line] for line in quoted),
+    )
 
 
 def _phrase(value: str) -> str:
