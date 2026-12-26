@@ -245,7 +245,7 @@ PARTIAL: dict[tuple[str, str], str] = {
         "the recent-login permissions that no route checks, which"
         " leaves out each permission that a route checks"
     ),
-    ("katra.links", "_PAIRED_PREDICATES"): (
+    ("katra.fact_writes", "_PAIRED_PREDICATES"): (
         "the predicates of a stated pair whose rows can disagree across"
         " predicates, which leaves out every unpaired predicate"
     ),

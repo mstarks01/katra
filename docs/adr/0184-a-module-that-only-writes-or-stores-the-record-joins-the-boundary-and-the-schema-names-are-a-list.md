@@ -340,8 +340,8 @@ that only hands the record to them cannot move behind the API.
   on a principal that the answer names stays in the catalog. `fact_rows`
   marks each unscoped row of them that states no value or names another
   element. A row that names the element of the answer, and a row of another
-  scope, stay live. A job with no link answer gives the same output. The list of modules that migrate holds
-  `katra.answer_effects` only.
+  scope, stay live. A job with no link answer gives the same output. The
+  list of modules that migrate holds `katra.answer_effects` only.
 - The list of modules that migrate loses ten modules: the three of section 1,
   the five whose imports from a record module are only vocabulary and schema
   names (`katra.api`, `katra.answer_shares`, `katra.controls`,

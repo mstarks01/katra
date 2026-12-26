@@ -498,7 +498,8 @@ def _link_rows(
     deletes no row of a Source**: each ``represented-by`` row of a Source on
     the principal stays, and :func:`~katra.fact_writes.fact_rows` marks it
     where the answer supersedes it. An answer row of an earlier run on the
-    principal is written again in its place, and this deletes a second one.
+    principal is written again at the place of the first one, and each other
+    answer row on that principal is deleted.
     """
     if not links:
         return catalog, [], []

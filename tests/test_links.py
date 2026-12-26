@@ -446,6 +446,29 @@ class TestALinkAnswerKeepsTheRowsOfASource:
             ("process:web-app", "answer", False),
         ]
 
+    def test_a_second_earlier_answer_row_is_deleted(self, model):
+        """One answer row stays on the principal, at the place of the first."""
+        first = self.written(model, [CUSTOMER_ROW], "entity:customer")
+        (earlier,) = (entry for entry in first.entries if entry.origin == "answer")
+        held = AssertionCatalog(
+            subjects=first.subjects,
+            entries=[
+                *first.entries,
+                inferred(PRINCIPAL, "mfa-requirement", ABSENT),
+                earlier.model_copy(update={"value": "process:web-app"}),
+            ],
+        )
+        link = LinkAnswer(principal="customer accounts", element="process:web-app")
+
+        again, issues = apply_answers(held, model, [link], [])
+
+        assert issues == []
+        assert [(entry.predicate, entry.origin) for entry in again.entries] == [
+            ("represented-by", "assertion-pass"),
+            ("represented-by", "answer"),
+            ("mfa-requirement", "assertion-pass"),
+        ]
+
 
 class TestTheRuleTheLinkFeeds:
     """The reason a link exists: a principal's fact reaches a rule."""
