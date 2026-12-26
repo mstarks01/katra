@@ -5,9 +5,10 @@ A consumer reads the System Model and the assertion catalog through
 :mod:`katra.graph_api`. Only a module of :data:`BOUNDARY` reads the two
 records directly. A **Carrier** of :data:`CARRIERS` takes them and only
 hands them on to a module of the boundary (ADR 0184, section 5). Each other
-module of ``src/katra`` that reads them is in :data:`MIGRATING`, and an entry
-that no longer reads them fails. The boundary changes only by an ADR that
-amends ADR 0179.
+module of ``src/katra`` that reads them is in :data:`MIGRATING`. The list holds
+only a module that :data:`HELD_ON_MIGRATING` names with its reason, it can
+only become shorter, and an entry that reads no record fails. The boundary
+changes only by an ADR that amends ADR 0179.
 
 A module **reads the records** where it imports a name from a record module
 that is not vocabulary and not a schema name, or where it reads an attribute
@@ -202,11 +203,13 @@ OTHER_OBJECTS: dict[tuple[str, str], str] = {
     ),
 }
 
-#: The modules that read the records and move to the typed graph API.
+#: The modules outside the boundary that read the records and are not
+#: carriers. Each one is in :data:`HELD_ON_MIGRATING`, and the list can only
+#: become shorter (ADR 0179, section 4).
 MIGRATING = frozenset({"katra.answer_effects"})
 
-#: The modules of :data:`MIGRATING` that the moves to the typed graph API do
-#: not take off the list, each with the reason.
+#: Each module of :data:`MIGRATING`, with the reason that the typed graph API
+#: does not serve it.
 HELD_ON_MIGRATING: dict[str, str] = {
     "katra.answer_effects": (
         "capability_effects writes one statement onto a copy of the model and"
@@ -300,7 +303,7 @@ def test_no_module_outside_the_boundary_reads_the_records() -> None:
     )
 
 
-def test_each_migrating_module_still_reads_the_records() -> None:
+def test_each_listed_module_reads_the_records() -> None:
     moved = sorted((MIGRATING | CARRIERS) - set(record_reads()))
 
     assert not moved, (
@@ -328,8 +331,11 @@ def test_the_boundary_and_the_lists_name_modules_apart() -> None:
     assert sum(map(len, lists)) == len(BOUNDARY | MIGRATING | CARRIERS)
 
 
-def test_each_module_held_on_the_list_is_on_it() -> None:
-    assert HELD_ON_MIGRATING.keys() <= MIGRATING
+def test_each_module_on_the_list_is_held_with_its_reason() -> None:
+    """The list holds only a module that :data:`HELD_ON_MIGRATING` names, and
+    each one has a reason."""
+    assert HELD_ON_MIGRATING.keys() == MIGRATING
+    assert all(HELD_ON_MIGRATING.values())
 
 
 def test_each_record_attribute_is_an_attribute_of_a_record() -> None:

@@ -33,9 +33,10 @@ its own dependencies (#1291), and not through this prior.
 answered.** One rule, `open_facts.open_attribute`, decides when an attribute is
 open: it is unverified, or it is a zone that the service inferred. The early
 list, the report list and the answer check all read that rule, and all read
-it of `evidence.prepared_model`: the model with the catalog applied, as the
-lanes read it. A paused checkpoint holds the model before `prepare` applies the
-catalog, so without this a fact the catalog states still read as open at the
+it of the typed graph of `evidence.prepared_model`
+(`graph_api.RecordGraph.of_extracted`): the model with the catalog applied,
+as the lanes read it. A paused checkpoint holds the model before `prepare`
+applies the catalog, so without this a fact the catalog states still read as open at the
 pause. An answer to an
 attribute that the sources state is refused before admission. So a
 submission cannot overwrite a stated fact. The report list does not ask about

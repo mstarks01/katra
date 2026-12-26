@@ -63,6 +63,15 @@ so lose the original predicate (experiment 28). Two of them are
 and `open_facts.fact_routes`, which sends each unscoped row to the question of
 its attribute.
 
+> **Amended by [#2990](https://github.com/mstarks01/katra/issues/2990) and
+> [#2953](https://github.com/mstarks01/katra/issues/2953).** An answer to an
+> attribute removes no row. `fact_writes.fact_rows` marks each row of a Source
+> behind the attribute that `assertions.attribute_answer_supersedes` names, and
+> the row stays in the catalog with its value (section 5). The consumers of
+> experiment 28 read the observations of the typed graph, and each observation
+> keeps its original predicate. `row_controls` and `fact_routes` keep the map
+> of a row to its attribute.
+
 ## Decision
 
 ### 1. Five things stay apart

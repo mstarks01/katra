@@ -342,7 +342,8 @@ The filter applies in each place that builds the catalog for a lane or checks
 a citation against it, so that the set an agent chose from and the set its
 choice resolves against stay one set. On `main` these are the calls of
 `evidence.evidence_catalog` in `graph.preparation_inputs`,
-`evidence.prepared_view`, `evidence.ground_issues` and `fan_in.fan_in`.
+`evidence.prepared_view`, `evidence.ground_issues` and
+`graph_api.RecordGraph.evidence`, which `fan_in.fan_in` reads.
 
 The case against, on record: ADR 0010 says that a fact is about the submitted
 Sources and not about a method. In a job with one package, the filter hides a
@@ -445,9 +446,9 @@ built.
 
 ## Considered options
 
-- **A `NoRule` reason counts as a read, as today.** Rejected: the reason says
-  why no rule fires, and not whether a lane needs the fact, so the filter and
-  the vocabulary isolate nothing.
+- **A `NoRule` reason counts as a read, as in ADR 0042.** Rejected: the
+  reason says why no rule fires, and not whether a lane needs the fact, so the
+  filter and the vocabulary isolate nothing.
 - **Only a rule ID counts as a read.** Rejected: STRIDE then reads 10 of the
   48 unprojected predicates and ASVS reads none, so a lane loses rows that
   only a lane uses.

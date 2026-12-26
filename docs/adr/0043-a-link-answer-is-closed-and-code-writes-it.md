@@ -56,6 +56,14 @@ the quoted text is always the text code wrote. `none` writes the link as
 2026-09-25 on #1225 that an answer to the service's own question settles the
 fact.
 
+> **Amended by [ADR 0180](0180-a-fact-an-assertion-an-observation-a-projection-and-a-question-stay-apart.md),
+> section 5.** By the standing instruction of the maintainer of 2026-12-26 on
+> [#2996](https://github.com/mstarks01/katra/issues/2996), the answer removes
+> no `represented-by` row of a Source on the principal. `fact_writes.fact_rows`
+> marks each such row that states no value or disagrees with the answer, and
+> the row stays in the catalog with its value. A row that names the element of
+> the answer stays unmarked.
+
 **An answer matches a principal by name.** Subject IDs change between runs, and
 the name is what the question showed, so both sides are folded for case,
 plural and possessive. An answer that matches nothing, or names a component the

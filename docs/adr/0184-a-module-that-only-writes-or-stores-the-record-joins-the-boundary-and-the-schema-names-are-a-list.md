@@ -71,9 +71,9 @@ Today on `main`:
   protocol text that a caller gives. `SystemModel.stated_protocol_flows`
   gives the flows whose protocol the sources state. `field_capabilities` and
   the writer `with_protocol_defaults` call them.
-- `links.link_questions` and `links.check_answers` read the catalog and the
-  model to make the link questions and to check the answers.
-  `answer_state` and `assertion_use` call them. `apply_answers` writes the
+- `links.link_questions` takes a `SystemGraph` and makes the link questions
+  from it. `answer_state` and `assertion_use` call it. `QuestionSet.admit`
+  calls `links.check_answers`. The writer `apply_answers` writes the
   `represented-by` rows through `_link_rows`.
 - `report.Report` holds `system_model` and `assertions`. Its validator calls
   `validation.self_contained_issues`, which holds the checks on load.
@@ -102,11 +102,11 @@ behind it. The table of ADR 0179, section 4, gains one kind:
   list of modules that migrate. Its own ticket decides how it leaves the
   list. So the sentence "only writes or stores" stays true for each module of
   this kind. By the standing instruction of the maintainer of 2026-12-26,
-  `katra.capability_reader` and `katra.protocol_defaults` are now writers of
+  `katra.capability_reader` and `katra.protocol_defaults` are writers of
   the boundary, and `katra.report` is a store of the boundary. By the
   standing instruction of the maintainer of 2026-12-26 on
   [#2996](https://github.com/mstarks01/katra/issues/2996), `katra.links` is
-  now a writer of the boundary.
+  a writer of the boundary.
 - **`katra.capability_reader` joins the boundary as a writer**, by the
   standing instruction of the maintainer of 2026-12-26. The writer
   `with_stated_capabilities` reads the keys of `SystemModel.capability_facts`

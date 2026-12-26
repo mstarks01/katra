@@ -42,6 +42,14 @@ unregistered one, names a rule the package does not declare, or gives an empty
 reason. A new predicate therefore stops every package from starting until each
 one answers for it.
 
+> **Amended by [ADR 0182](0182-a-package-enters-by-a-code-edit-and-a-job-shows-a-model-only-what-it-selects.md),
+> rule 3.** `predicate_classes` gives each predicate with no graph field the
+> class `required`, `evidence` or `unused`, and the package gate refuses a
+> table that omits one. A value of `predicate_readers` is a rule ID that the
+> package declares, and the gate refuses a predicate that is projected or not
+> registered and a rule that the package does not declare. No value is a
+> `NoRule`.
+
 **A rule fires only on a stated value.** An `unknown` row is a question, and
 the lane already reads it as one. A rule that reads a credential places its
 lead on the flows that present the credential: through `credential-presented`
