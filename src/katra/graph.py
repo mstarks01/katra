@@ -140,6 +140,7 @@ from pydantic import TypeAdapter, ValidationError
 from katra import diagram_model, job_deadline, merge, sections
 from katra.assertions import (
     ANSWER_ISSUES,
+    REJECTING,
     AssertCall,
     AssertionCatalog,
     AssertionRecord,
@@ -312,6 +313,7 @@ from katra.prompts import (
 )
 from katra.readings import TypedDfd
 from katra.report import (
+    DEFAULT_DISCLAIMER,
     AnalysisContext,
     ExecutionEnvelope,
     InputRef,
@@ -319,7 +321,6 @@ from katra.report import (
     ModelRepair,
     NodeRun,
     Report,
-    disclaimer_for,
 )
 from katra.report_marks import analyst_added, claim_sources
 from katra.sampling import (
@@ -699,6 +700,36 @@ _SILENT_HINT = (
     " model_context_window_exceeded or pause_turn, as a normal stop. Run the"
     " job again, or use another model for this node's tier."
 )
+
+
+def assertion_disclosure(record: AssertionRecord) -> str:
+    """What the report must tell a reader about the facts analysis rested on.
+
+    **Required by #926's contract, and not sufficient for it** (the owner's
+    decision of 2026-09-23). An unchecked assertion informs conditional
+    analysis only. A reader who does not know how many of the report's facts
+    anybody checked cannot weigh a finding that rests on one. The guarantees
+    themselves are enforced in the projection and the evidence catalog; this
+    sentence says they applied.
+    """
+    entries = record.catalog.entries
+    checked = sum(1 for entry in entries if entry.assessment == "supported")
+    rejected = sum(1 for entry in entries if entry.assessment in REJECTING)
+    unchecked = len(entries) - checked - rejected
+    return (
+        f"Source-backed assertions: {len(entries)}; {checked} checked by a"
+        f" reviewer, {rejected} rejected by a reviewer and used for nothing,"
+        f" {unchecked} unchecked. An unchecked assertion informs conditional"
+        " findings only and never closes an open question; a quoted source is"
+        " not proof of what the deployed system does."
+    )
+
+
+def disclaimer_for(record: AssertionRecord | None) -> str:
+    """The envelope's disclaimer, with the assertion disclosure where one ran."""
+    if record is None:
+        return DEFAULT_DISCLAIMER
+    return f"{DEFAULT_DISCLAIMER} {assertion_disclosure(record)}"
 
 
 @dataclass(frozen=True)

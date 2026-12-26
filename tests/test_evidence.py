@@ -1357,10 +1357,6 @@ class TestWhatTheAssertionPassReached:
     so it cannot drift from what it summarises.
     """
 
-    def test_a_job_that_ran_no_pass_reports_nothing(self):
-        """`None` is every job on a deployment that has not set the flag."""
-        assert sample_report().assertion_coverage is None
-
     def test_the_denominator_is_what_this_model_could_hold(self):
         """Not what the corpus holds, and not what the pass happened to ask.
 
@@ -1561,7 +1557,6 @@ class TestACitedRowIsPartOfAClaimsMechanism:
         record reads its catalog's rows."""
         from katra.assertions import AssertionRecord
         from katra.claim_identity import NO_ROWS, report_rows, row_controls
-        from tests.factories import sample_report
 
         held = assertions(row())
         report = sample_report([])

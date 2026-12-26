@@ -101,6 +101,7 @@ BOUNDARY = frozenset(
         "katra.pipeline",
         "katra.protocol_defaults",
         "katra.readings",
+        "katra.report",
         "katra.system_model",
         "katra.tag_classification",
         "katra.validation",
@@ -115,6 +116,7 @@ WRITERS_AND_STORES: dict[str, tuple[str, ...]] = {
     "katra.jobs": ("Checkpoint",),
     "katra.pipeline": ("_paused", "_seeded_state", "answered_state"),
     "katra.protocol_defaults": ("with_protocol_defaults",),
+    "katra.report": ("Report",),
     "katra.tag_classification": ("with_tag_classification",),
 }
 
@@ -203,7 +205,6 @@ MIGRATING = frozenset(
     {
         "katra.answer_effects",
         "katra.links",
-        "katra.report",
     }
 )
 
@@ -312,9 +313,9 @@ def test_each_migrating_module_still_reads_the_records() -> None:
 
 
 def test_the_list_of_modules_that_migrate_does_not_grow() -> None:
-    """The list holds 3 modules. ADR 0179 rules that the list only becomes
+    """The list holds 2 modules. ADR 0179 rules that the list only becomes
     shorter, so a change that moves a module lowers this number."""
-    assert len(MIGRATING) == 3
+    assert len(MIGRATING) == 2
 
 
 def test_the_list_of_carriers_holds_its_modules() -> None:
