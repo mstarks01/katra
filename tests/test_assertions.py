@@ -508,7 +508,7 @@ class TestTheEquivalentPairsShareTheirTerms:
             ("exposure", "data-classification"),
         ],
     )
-    def test_a_pair_of_no_shared_term_fails(self, pair):
+    def test_a_pair_that_is_no_term_of_the_attribute_fails(self, pair):
         assert equivalence_faults((pair,))
 
 

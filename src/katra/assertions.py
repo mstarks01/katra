@@ -2405,12 +2405,9 @@ CROSS_CONFLICTS: tuple[tuple[PredicateName, PredicateName], ...] = (
 )
 
 #: Each attribute and predicate whose facts are equivalent (ADR 0180, section
-#: 4). An answer to the attribute settles the predicate fact too, and an
-#: answer to the predicate settles the attribute. A stated table: a pair that
-#: is not here settles in one direction only, from the predicate fact to its
-#: attribute fact. A pair is here only where the terms of the predicate and the
-#: values of the attribute are one set, and ``tests/test_assertions.py`` holds
-#: that.
+#: 4). The table states each pair, and code infers no pair from the registry.
+#: A pair is here only where the terms of the predicate and the values of the
+#: attribute are one set, and ``tests/test_assertions.py`` holds that.
 EQUIVALENT_FACTS: tuple[tuple[ProjectedField, PredicateName], ...] = (
     ("exposure", "internet-exposure"),
 )
@@ -4186,7 +4183,7 @@ def contradictions(
             dict.fromkeys(_graph_spelling(entry, subjects) for entry in stating)
         )
         states = {_value_state(projection.attribute, value) for value in values}
-        if len(states) == 1 and states | {held_state(held)} == {"stated", "absent"}:
+        if len(states) == 1 and _opposed(states | {held_state(held)}):
             found.append(
                 Contradiction(
                     element_id=projection.element_id,
@@ -4816,8 +4813,7 @@ def attribute_answer_supersedes(
     The row is an unscoped row of a Source about the element that reaches the
     attribute (:func:`projected_attribute`). A scoped row states a narrower
     fact, and an answer row is no observation of a Source, so neither is
-    superseded. Each
-    side reads ``stated``, ``absent`` or ``unverified``
+    superseded. Each side reads ``stated``, ``absent`` or ``unverified``
     (:func:`~katra.analysis.held_state`), the row as :func:`_graph_spelling`
     spells it. The answer supersedes the row in two cases only:
 
@@ -4840,15 +4836,21 @@ def attribute_answer_supersedes(
         return False
     spelled = _graph_spelling(entry, subjects)
     states = {_value_state(attribute, spelled), _value_state(attribute, value)}
-    if states == {"stated", "absent"}:
+    if _opposed(states):
         return True
     predicate = table_entry(REGISTRY, entry.predicate)
     return (
         states == {"stated"}
         and spelled != value
         and predicate.multiplicity == "one"
-        and predicate.value != "text"
+        and predicate.value in ("term", "reference")
     )
+
+
+def _opposed(states: Collection[ControlState]) -> bool:
+    """Whether ``states`` are one ``stated`` and one ``absent``: two sides that
+    state opposites. ``unverified`` is neither side."""
+    return set(states) == {"stated", "absent"}
 
 
 def projected_attribute(predicate: str, subject: str) -> ProjectedField | Literal[""]:

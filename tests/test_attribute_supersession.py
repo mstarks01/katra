@@ -94,6 +94,12 @@ class TestPresenceAndAbsence:
         assert not supersedes(row, "authentication", "none")
         assert not supersedes(row, "authentication", "OAuth")
 
+    def test_an_answer_that_states_no_value_takes_no_side(self):
+        assert not supersedes(OAUTH, "authentication", UNKNOWN)
+        assert not supersedes(
+            MECHANISM.model_copy(update={"value": ABSENT}), "authentication", UNKNOWN
+        )
+
 
 class TestOneValueOfAReferenceOrATerm:
     @pytest.mark.parametrize(
