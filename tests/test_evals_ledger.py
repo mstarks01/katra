@@ -76,6 +76,10 @@ def test_a_style_downvote_keeps_the_finding_and_spares_the_score():
         reason="poorly-written",
         content=SAMPLE_CONTENT,
         prose=SAMPLE_PROSE,
+        claim_text="",
+        config="",
+        note="",
+        sitting="",
     )
     assert style.joins_the_pool
     assert not style.counts_against_analysis
@@ -90,6 +94,10 @@ def test_a_substance_downvote_does_the_opposite():
         reason="not-a-threat",
         content=SAMPLE_CONTENT,
         prose=SAMPLE_PROSE,
+        claim_text="",
+        config="",
+        note="",
+        sitting="",
     )
     assert not substance.joins_the_pool
     assert substance.counts_against_analysis
@@ -104,6 +112,11 @@ def test_unsure_and_needs_evidence_move_nothing():
             "sam",
             content=SAMPLE_CONTENT,
             prose=SAMPLE_PROSE,
+            reason=None,
+            claim_text="",
+            config="",
+            note="",
+            sitting="",
         )
         assert not vote.joins_the_pool
         assert not vote.counts_against_analysis
@@ -111,7 +124,17 @@ def test_unsure_and_needs_evidence_move_nothing():
 
 def test_an_upvote_joins_the_pool():
     assert cast(
-        components(), "01", "up", "sam", content=SAMPLE_CONTENT, prose=SAMPLE_PROSE
+        components(),
+        "01",
+        "up",
+        "sam",
+        content=SAMPLE_CONTENT,
+        prose=SAMPLE_PROSE,
+        reason=None,
+        claim_text="",
+        config="",
+        note="",
+        sitting="",
     ).joins_the_pool
 
 
@@ -125,6 +148,11 @@ def test_a_downvote_without_a_reason_is_refused():
             "sam",
             content=SAMPLE_CONTENT,
             prose=SAMPLE_PROSE,
+            reason=None,
+            claim_text="",
+            config="",
+            note="",
+            sitting="",
         )
 
 
@@ -132,7 +160,17 @@ def test_an_anonymous_vote_is_refused():
     """This file is the supply chain of every published number."""
     with pytest.raises(LedgerError, match="never anonymous"):
         cast(
-            components(), "01", "up", "   ", content=SAMPLE_CONTENT, prose=SAMPLE_PROSE
+            components(),
+            "01",
+            "up",
+            "   ",
+            content=SAMPLE_CONTENT,
+            prose=SAMPLE_PROSE,
+            reason=None,
+            claim_text="",
+            config="",
+            note="",
+            sitting="",
         )
 
 
@@ -146,6 +184,10 @@ def test_an_invented_reason_is_refused():
             reason="i-just-dont-like-it",
             content=SAMPLE_CONTENT,
             prose=SAMPLE_PROSE,
+            claim_text="",
+            config="",
+            note="",
+            sitting="",
         )
 
 
@@ -169,7 +211,17 @@ def test_a_correction_is_a_new_event_and_the_old_one_survives(tmp_path):
     path = tmp_path / "votes"
     append_vote(
         cast(
-            components(), "01", "up", "sam", content=SAMPLE_CONTENT, prose=SAMPLE_PROSE
+            components(),
+            "01",
+            "up",
+            "sam",
+            content=SAMPLE_CONTENT,
+            prose=SAMPLE_PROSE,
+            reason=None,
+            claim_text="",
+            config="",
+            note="",
+            sitting="",
         ),
         path,
     )
@@ -182,6 +234,10 @@ def test_a_correction_is_a_new_event_and_the_old_one_survives(tmp_path):
             reason="not-a-threat",
             content=SAMPLE_CONTENT,
             prose=SAMPLE_PROSE,
+            claim_text="",
+            config="",
+            note="",
+            sitting="",
         ),
         path,
     )
@@ -204,6 +260,11 @@ def test_the_pool_is_derived_from_the_live_verdicts(tmp_path):
             "sam",
             content=SAMPLE_CONTENT,
             prose=SAMPLE_PROSE,
+            reason=None,
+            claim_text="",
+            config="",
+            note="",
+            sitting="",
         ),
         path,
     )
@@ -216,6 +277,10 @@ def test_the_pool_is_derived_from_the_live_verdicts(tmp_path):
             reason="too-vague",
             content=SAMPLE_CONTENT,
             prose=SAMPLE_PROSE,
+            claim_text="",
+            config="",
+            note="",
+            sitting="",
         ),
         path,
     )
@@ -228,6 +293,10 @@ def test_the_pool_is_derived_from_the_live_verdicts(tmp_path):
             reason="not-a-threat",
             content=SAMPLE_CONTENT,
             prose=SAMPLE_PROSE,
+            claim_text="",
+            config="",
+            note="",
+            sitting="",
         ),
         path,
     )
@@ -246,7 +315,17 @@ def test_a_retracted_upvote_leaves_the_pool(tmp_path):
     path = tmp_path / "votes"
     append_vote(
         cast(
-            components(), "01", "up", "sam", content=SAMPLE_CONTENT, prose=SAMPLE_PROSE
+            components(),
+            "01",
+            "up",
+            "sam",
+            content=SAMPLE_CONTENT,
+            prose=SAMPLE_PROSE,
+            reason=None,
+            claim_text="",
+            config="",
+            note="",
+            sitting="",
         ),
         path,
     )
@@ -261,6 +340,10 @@ def test_a_retracted_upvote_leaves_the_pool(tmp_path):
             reason="not-a-threat",
             content=SAMPLE_CONTENT,
             prose=SAMPLE_PROSE,
+            claim_text="",
+            config="",
+            note="",
+            sitting="",
         ),
         path,
     )
@@ -277,6 +360,11 @@ def test_double_voted_findings_are_the_agreement_sample(tmp_path):
             "sam",
             content=SAMPLE_CONTENT,
             prose=SAMPLE_PROSE,
+            reason=None,
+            claim_text="",
+            config="",
+            note="",
+            sitting="",
         ),
         path,
     )
@@ -289,6 +377,10 @@ def test_double_voted_findings_are_the_agreement_sample(tmp_path):
             reason="not-a-threat",
             content=SAMPLE_CONTENT,
             prose=SAMPLE_PROSE,
+            claim_text="",
+            config="",
+            note="",
+            sitting="",
         ),
         path,
     )
@@ -300,6 +392,11 @@ def test_double_voted_findings_are_the_agreement_sample(tmp_path):
             "sam",
             content=SAMPLE_CONTENT,
             prose=SAMPLE_PROSE,
+            reason=None,
+            claim_text="",
+            config="",
+            note="",
+            sitting="",
         ),
         path,
     )
@@ -330,6 +427,11 @@ def test_a_rekey_needs_no_revote(tmp_path):
             version=4,
             content=SAMPLE_CONTENT,
             prose=SAMPLE_PROSE,
+            reason=None,
+            claim_text="",
+            config="",
+            note="",
+            sitting="",
         ),
         path,
     )
@@ -361,7 +463,17 @@ def test_a_malformed_row_fails_closed_and_names_its_line(tmp_path):
     path = tmp_path / "votes"
     append_vote(
         cast(
-            components(), "01", "up", "sam", content=SAMPLE_CONTENT, prose=SAMPLE_PROSE
+            components(),
+            "01",
+            "up",
+            "sam",
+            content=SAMPLE_CONTENT,
+            prose=SAMPLE_PROSE,
+            reason=None,
+            claim_text="",
+            config="",
+            note="",
+            sitting="",
         ),
         path,
     )
@@ -384,7 +496,17 @@ def test_blank_lines_are_tolerated(tmp_path):
     path = tmp_path / "votes"
     path.mkdir()
     vote = cast(
-        components(), "01", "up", "sam", content=SAMPLE_CONTENT, prose=SAMPLE_PROSE
+        components(),
+        "01",
+        "up",
+        "sam",
+        content=SAMPLE_CONTENT,
+        prose=SAMPLE_PROSE,
+        reason=None,
+        claim_text="",
+        config="",
+        note="",
+        sitting="",
     )
     (path / "sam.jsonl").write_text(
         "\n" + json.dumps(vote.to_json(), sort_keys=True) + "\n\n", encoding="utf-8"
@@ -397,7 +519,17 @@ def test_a_row_in_the_wrong_voters_file_fails_closed(tmp_path):
     path = tmp_path / "votes"
     path.mkdir()
     vote = cast(
-        components(), "01", "up", "ada", content=SAMPLE_CONTENT, prose=SAMPLE_PROSE
+        components(),
+        "01",
+        "up",
+        "ada",
+        content=SAMPLE_CONTENT,
+        prose=SAMPLE_PROSE,
+        reason=None,
+        claim_text="",
+        config="",
+        note="",
+        sitting="",
     )
     (path / "sam.jsonl").write_text(
         json.dumps(vote.to_json(), sort_keys=True) + "\n", encoding="utf-8"
@@ -410,7 +542,17 @@ def test_a_single_file_ledger_is_refused(tmp_path):
     """The one-file shape is dropped, and reading it as empty would eat votes."""
     path = tmp_path / "votes.jsonl"
     vote = cast(
-        components(), "01", "up", "sam", content=SAMPLE_CONTENT, prose=SAMPLE_PROSE
+        components(),
+        "01",
+        "up",
+        "sam",
+        content=SAMPLE_CONTENT,
+        prose=SAMPLE_PROSE,
+        reason=None,
+        claim_text="",
+        config="",
+        note="",
+        sitting="",
     )
     path.write_text(json.dumps(vote.to_json(), sort_keys=True) + "\n", encoding="utf-8")
     with pytest.raises(LedgerError, match="not a shape this loader reads"):
@@ -422,13 +564,33 @@ def test_files_load_in_filename_order(tmp_path):
     path = tmp_path / "votes"
     append_vote(
         cast(
-            components(), "01", "up", "sam", content=SAMPLE_CONTENT, prose=SAMPLE_PROSE
+            components(),
+            "01",
+            "up",
+            "sam",
+            content=SAMPLE_CONTENT,
+            prose=SAMPLE_PROSE,
+            reason=None,
+            claim_text="",
+            config="",
+            note="",
+            sitting="",
         ),
         path,
     )
     append_vote(
         cast(
-            components(), "01", "up", "ada", content=SAMPLE_CONTENT, prose=SAMPLE_PROSE
+            components(),
+            "01",
+            "up",
+            "ada",
+            content=SAMPLE_CONTENT,
+            prose=SAMPLE_PROSE,
+            reason=None,
+            claim_text="",
+            config="",
+            note="",
+            sitting="",
         ),
         path,
     )
@@ -446,6 +608,11 @@ def test_a_voter_that_is_not_a_login_is_refused():
                 voter,
                 content=SAMPLE_CONTENT,
                 prose=SAMPLE_PROSE,
+                reason=None,
+                claim_text="",
+                config="",
+                note="",
+                sitting="",
             )
 
 
@@ -478,6 +645,11 @@ def test_every_package_keys_its_own_votes(tmp_path):
             "ada",
             content=SAMPLE_CONTENT,
             prose=SAMPLE_PROSE,
+            reason=None,
+            claim_text="",
+            config="",
+            note="",
+            sitting="",
         )
         assert recorded.fingerprint.startswith(f"v{version}:"), (
             f"{framework} keyed under the wrong rule"
@@ -503,6 +675,11 @@ def test_a_rekey_moves_each_row_under_its_own_frameworks_rule(tmp_path):
             "sam",
             content=SAMPLE_CONTENT,
             prose=SAMPLE_PROSE,
+            reason=None,
+            claim_text="",
+            config="",
+            note="",
+            sitting="",
         ),
         path,
     )
@@ -514,6 +691,11 @@ def test_a_rekey_moves_each_row_under_its_own_frameworks_rule(tmp_path):
             "sam",
             content=SAMPLE_CONTENT,
             prose=SAMPLE_PROSE,
+            reason=None,
+            claim_text="",
+            config="",
+            note="",
+            sitting="",
         ),
         path,
     )
@@ -542,6 +724,11 @@ class TestTheScopeIsTheCase:
             "ada",
             content=SAMPLE_CONTENT,
             prose=SAMPLE_PROSE,
+            reason=None,
+            claim_text="",
+            config="",
+            note="",
+            sitting="",
         )
 
         assert recorded.components.scope == "03-batch-data-pipeline"
@@ -554,6 +741,11 @@ class TestTheScopeIsTheCase:
             "ada",
             content=SAMPLE_CONTENT,
             prose=SAMPLE_PROSE,
+            reason=None,
+            claim_text="",
+            config="",
+            note="",
+            sitting="",
         )
         portal = cast(
             components(scope=""),
@@ -562,6 +754,11 @@ class TestTheScopeIsTheCase:
             "ada",
             content=SAMPLE_CONTENT,
             prose=SAMPLE_PROSE,
+            reason=None,
+            claim_text="",
+            config="",
+            note="",
+            sitting="",
         )
 
         assert pipeline.fingerprint != portal.fingerprint
@@ -574,6 +771,11 @@ class TestTheScopeIsTheCase:
             "ada",
             content=SAMPLE_CONTENT,
             prose=SAMPLE_PROSE,
+            reason=None,
+            claim_text="",
+            config="",
+            note="",
+            sitting="",
         )
         elsewhere = replace(honest.components, scope="12-overclaiming-portal")
 
@@ -610,6 +812,10 @@ class TestTheKeyIsComputedNeverStated:
             reason="not-a-threat",
             content=SAMPLE_CONTENT,
             prose=SAMPLE_PROSE,
+            claim_text="",
+            config="",
+            note="",
+            sitting="",
         )
 
         with pytest.raises(LedgerError, match="computed, never stated"):
@@ -625,6 +831,11 @@ class TestTheKeyIsComputedNeverStated:
             "ada",
             content=SAMPLE_CONTENT,
             prose=SAMPLE_PROSE,
+            reason=None,
+            claim_text="",
+            config="",
+            note="",
+            sitting="",
         )
 
         assert recorded.fingerprint.startswith(f"v{version_for('stride')}:")
@@ -671,6 +882,9 @@ class TestTheVoteRecordsWhatItJudged:
     def _vote(self, **kwargs):
         kwargs.setdefault("content", SAMPLE_CONTENT)
         kwargs.setdefault("prose", SAMPLE_PROSE)
+        kwargs.setdefault("reason", None)
+        for name in ("claim_text", "config", "note", "sitting"):
+            kwargs.setdefault(name, "")
         return cast(components(), CASE, "up", "sam", **kwargs)
 
     def test_a_substance_vote_answers_for_the_argument_it_judged(self):
@@ -784,6 +998,10 @@ def test_a_vote_on_a_distinct_mechanism_keeps_the_other_live(tmp_path):
                 reason="not-a-threat" if verdict == "down" else None,
                 content=SAMPLE_CONTENT,
                 prose=SAMPLE_PROSE,
+                claim_text="",
+                config="",
+                note="",
+                sitting="",
             ),
             path,
         )
@@ -808,7 +1026,17 @@ def test_a_vote_stored_without_a_mechanism_still_binds(tmp_path):
     path = tmp_path / "votes"
     append_vote(
         cast(
-            components(), "01", "up", "sam", content=SAMPLE_CONTENT, prose=SAMPLE_PROSE
+            components(),
+            "01",
+            "up",
+            "sam",
+            content=SAMPLE_CONTENT,
+            prose=SAMPLE_PROSE,
+            reason=None,
+            claim_text="",
+            config="",
+            note="",
+            sitting="",
         ),
         path,
     )
@@ -834,6 +1062,10 @@ def _two_findings_under_one_key(path, verdicts, voters):
                 reason="not-a-threat" if verdict == "down" else None,
                 content=SAMPLE_CONTENT,
                 prose=SAMPLE_PROSE,
+                claim_text="",
+                config="",
+                note="",
+                sitting="",
             ),
             path,
         )
@@ -873,6 +1105,11 @@ def test_a_rekey_preview_finds_the_pool_unmoved_across_a_version(tmp_path, capsy
             version=4,
             content=SAMPLE_CONTENT,
             prose=SAMPLE_PROSE,
+            reason=None,
+            claim_text="",
+            config="",
+            note="",
+            sitting="",
         ),
         path,
     )
@@ -902,6 +1139,11 @@ def test_a_rekey_preview_names_a_rule_that_splits_a_finding(tmp_path, capsys):
                 version=4,
                 content=SAMPLE_CONTENT,
                 prose=SAMPLE_PROSE,
+                reason=None,
+                claim_text="",
+                config="",
+                note="",
+                sitting="",
             ),
             path,
         )
@@ -939,6 +1181,10 @@ def _on(mechanism, verdict="up", voter="sam"):
         reason="not-a-threat" if verdict == "down" else None,
         content=SAMPLE_CONTENT,
         prose=SAMPLE_PROSE,
+        claim_text="",
+        config="",
+        note="",
+        sitting="",
     )
 
 
@@ -965,7 +1211,7 @@ class TestWhichFindingAVoteAnswers:
             for order in permutations(findings)
         }
         # "y" overlaps "x" and "z", and "x" and "z" are distinct: one group in
-        # each order, where the first finding in order would choose.
+        # each order.
         groups = {
             frozenset(frozenset(group) for group in finding_groups([list(order)]))
             for order in permutations(

@@ -435,13 +435,17 @@ def unreconciled(
 
 
 def cast_sample_vote(*args: object, **kwargs: object) -> Vote:
-    """:func:`evals.harness.ledger.cast` with the two digests defaulted.
+    """:func:`evals.harness.ledger.cast` with the digests and the notes defaulted.
 
     A test that does not care what was voted on names no digest. A test *about*
-    the digests passes them itself, or calls the ledger directly.
+    the digests passes them itself, or calls the ledger directly. A test that
+    names no reason, title, configuration, note or sitting records none.
     """
     kwargs.setdefault("content", SAMPLE_CONTENT)
     kwargs.setdefault("prose", SAMPLE_PROSE)
+    kwargs.setdefault("reason", None)
+    for name in ("claim_text", "config", "note", "sitting"):
+        kwargs.setdefault(name, "")
     return ledger.cast(*args, **kwargs)  # type: ignore[arg-type]
 
 

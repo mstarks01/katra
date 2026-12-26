@@ -444,11 +444,11 @@ def cast(
     *,
     content: str,
     prose: str,
-    reason: str | None = None,
-    claim_text: str = "",
-    config: str = "",
-    note: str = "",
-    sitting: str = "",
+    reason: str | None,
+    claim_text: str,
+    config: str,
+    note: str,
+    sitting: str,
     version: int | None = None,
 ) -> Vote:
     """Build one validated vote, stamping its fingerprint and the time.
@@ -465,7 +465,9 @@ def cast(
     that composed both separately would be the second reader of one fact, and
     the disagreement would be sixteen hex characters nobody could read.
 
-    ``content`` and ``prose`` are keyword-only and have no default. They are
+    ``content``, ``prose`` and the five fields after them are keyword-only and
+    have no default, so each caller states what the row records.
+    ``content`` and ``prose`` have no default for a second reason. They are
     the two digests of the claim the reviewer was shown, from
     :mod:`evals.harness.content`. A caller that could omit them would write a
     row that goes on answering for a claim nobody has read since — which is
@@ -528,12 +530,12 @@ def _joining(groups: Iterable[Correspondence]) -> Iterator[Correspondence]:
 
 
 #: One occurrence in :func:`finding_groups`: the index of its side and its label.
-Member = tuple[int, str]
+_Member = tuple[int, str]
 
 
 def finding_groups(
     sides: Sequence[Sequence[Occurrence[str]]],
-) -> list[frozenset[Member]]:
+) -> list[frozenset[_Member]]:
     """The findings over two or more assessments, as sets of occurrences.
 
     Inside one side, two occurrences join where their keys are equal and their
@@ -544,19 +546,19 @@ def finding_groups(
     occurrences. A finding is a connected component of the joins, so no order
     of a side or of the sides chooses a group (rule 9 of ADR 0183).
     """
-    parent: dict[Member, Member] = {
+    parent: dict[_Member, _Member] = {
         (index, item.label): (index, item.label)
         for index, side in enumerate(sides)
         for item in side
     }
 
-    def root(member: Member) -> Member:
+    def root(member: _Member) -> _Member:
         while parent[member] != member:
             parent[member] = parent[parent[member]]
             member = parent[member]
         return member
 
-    def join(members: Iterable[Member]) -> None:
+    def join(members: Iterable[_Member]) -> None:
         first, *rest = members
         for member in rest:
             parent[root(member)] = root(first)
@@ -573,7 +575,7 @@ def finding_groups(
                 [(first, label) for label in group.earlier]
                 + [(second, label) for label in group.later]
             )
-    found: dict[Member, set[Member]] = {}
+    found: dict[_Member, set[_Member]] = {}
     for member in parent:
         found.setdefault(root(member), set()).add(member)
     return [frozenset(group) for group in found.values()]
@@ -627,10 +629,10 @@ class Ledger:
         voter that it corresponds to.
         :func:`~katra.correspondence.correspond` compares each new vote with
         the live votes of its voter, under the equality of the fingerprint, and
-        a group of a type in :data:`JOINING` replaces its earlier votes. This
-        correction is the one use of the order of the file, and the file is
-        append-only, so its order is the order of the votes (rule 9 of ADR
-        0183).
+        a group of a type in :data:`JOINING` replaces its earlier votes. The
+        file is append-only, so its order is the order of the votes. That
+        order decides which vote corrects another, and which vote of a merge
+        answers in :meth:`verdicts_for` (rule 9 of ADR 0183).
         """
         live: dict[str, dict[str, Vote]] = {}
         for position, vote in enumerate(self.votes):

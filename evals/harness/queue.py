@@ -48,12 +48,22 @@ from evals.harness import content as digests
 from evals.harness import ledger
 from evals.harness.fingerprint import Components, key_claim
 from evals.harness.identity import NO_FLOWS, CaseFlows, channels
-from evals.harness.ledger import Ledger, finding_groups, github_login, occurrence
+from evals.harness.ledger import (
+    Ledger,
+    Vote,
+    finding_groups,
+    github_login,
+    occurrence,
+)
 from katra.claim_identity import (
     grounded_mechanism,
 )
 from katra.claims import Claim, FrameworkName
+from katra.correspondence import Occurrence
 from katra.sources import text_digest
+
+#: One finding in one run: the index of the run and the occurrence.
+Sighting = tuple[int, Occurrence[str]]
 
 
 @dataclass(frozen=True)
@@ -89,6 +99,10 @@ class Finding:
     #: from :func:`~katra.claim_identity.grounded_mechanism`. Two findings
     #: under one fingerprint are two questions where these are distinct.
     mechanism: tuple[str, ...] = ()
+    #: Each finding that :func:`merge_runs` joined into this one, as the index
+    #: of its run and its occurrence. :func:`answered` reads them, so the order
+    #: of the runs never decides whether a vote answers.
+    sightings: tuple[Sighting, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -105,6 +119,9 @@ class QueueItem:
     finding: Finding
     priority: int
     why: str
+    #: Each finding of the runs that this item asks about. A vote that answers
+    #: one of them answers the item (:func:`answered`).
+    sightings: tuple[Sighting, ...]
     #: This reviewer's own earlier answer, where the claim has been re-argued
     #: since they gave it. Empty otherwise, and empty in a queue built for
     #: nobody — another reviewer's answer is exactly what this queue may not
@@ -314,16 +331,32 @@ def restated(
 
 def _own_votes(
     ledger: Ledger, voter: str, items: Sequence[QueueItem]
-) -> Iterator[tuple[QueueItem, ledger.Vote]]:
-    """Each item that a live vote of ``voter`` answers, with that vote."""
+) -> Iterator[tuple[QueueItem, Vote]]:
+    """Each item that a live vote of ``voter`` answers, with that vote.
+
+    Each run is one assessment of
+    :meth:`~evals.harness.ledger.Ledger.verdicts_for`, over the sightings of
+    the items. A vote that answers a sighting of an item answers the item.
+    Where two votes answer one item, the later vote answers (rule 9 of ADR
+    0183).
+    """
     live = tuple(vote for vote in ledger.current() if vote.voter == voter)
-    answers = ledger.verdicts_for(
-        (occurrence(item.key, item.fingerprint, item.components) for item in items),
-        live,
-    )
+    later = {id(vote): position for position, vote in enumerate(live)}
+    runs: dict[int, list[Occurrence[str]]] = {}
+    owner: dict[tuple[int, str], str] = {}
     for item in items:
-        if (vote := answers.get(item.key, {}).get(voter)) is not None:
-            yield item, vote
+        for run, seen in item.sightings:
+            runs.setdefault(run, []).append(seen)
+            owner[(run, seen.label)] = item.key
+    found: dict[str, Vote] = {}
+    for run, seen_in_run in runs.items():
+        for label, held in ledger.verdicts_for(seen_in_run, live).items():
+            key, vote = owner[(run, label)], held[voter]
+            if key not in found or later[id(vote)] > later[id(found[key])]:
+                found[key] = vote
+    for item in items:
+        if item.key in found:
+            yield item, found[item.key]
 
 
 def _said(vote: ledger.Vote) -> str:
@@ -350,26 +383,29 @@ def build_queue(
     over ``findings`` as one side: two findings under one fingerprint whose
     mechanisms are not distinct are one question, and two mechanisms under
     one fingerprint are two questions (ADR 0060). The item shows the first
-    finding of its group in the order of ``findings``. That order chooses
-    only the words on the page, never a group. :func:`_keyed` is where a
-    finding gets its fingerprint, under its own framework's rule.
+    finding of its group in the order of ``findings``, and a vote on the item
+    stores the components of that finding. That order never chooses a group,
+    and never decides whether a vote answers the item: the item holds the
+    sightings of each finding of its group. :func:`_keyed` is where a finding
+    gets its fingerprint, under its own framework's rule.
 
     Keyed first and filtered second, because "already answered" reads the
     claim this queue would show: :func:`answered` cannot decide a fingerprint
     until the structural digest beside it exists.
     """
-    shown = [
-        QueueItem(
-            fingerprint=value,
-            components=components,
-            finding=finding,
-            priority=0,
-            why="",
+    shown = []
+    for members in _groups([list(_keyed(findings, flows_by_case))]):
+        _, _, (value, components, finding) = members[0]
+        shown.append(
+            QueueItem(
+                fingerprint=value,
+                components=components,
+                finding=finding,
+                priority=0,
+                why="",
+                sightings=tuple(_sightings(members)),
+            )
         )
-        for (_, _, (value, components, finding)), *_ in _groups(
-            [list(_keyed(findings, flows_by_case))]
-        )
-    ]
     skip = answered(ledger, voter=voter, sitting=sitting, items=shown)
     reargued = restated(ledger, voter=voter, items=shown)
 
@@ -394,14 +430,26 @@ def build_queue(
 
 
 #: One keyed finding: its fingerprint, its components and the finding.
-Keyed = tuple[str, Components, "Finding"]
+_Keyed = tuple[str, Components, "Finding"]
 
 #: One member of a group: its run index, its position in the run and the
 #: keyed finding.
-Member = tuple[int, int, Keyed]
+_Member = tuple[int, int, _Keyed]
 
 
-def _groups(runs: Sequence[Sequence[Keyed]]) -> list[list[Member]]:
+def _sightings(members: Iterable[_Member]) -> Iterator[Sighting]:
+    """The sightings of the findings of one group of :func:`build_queue`.
+
+    A finding from :func:`merge_runs` brings its own. Another finding is one
+    sighting of its own, in run 0.
+    """
+    for _, position, (value, components, finding) in members:
+        yield from finding.sightings or (
+            (0, occurrence(f"q:{position}", value, components)),
+        )
+
+
+def _groups(runs: Sequence[Sequence[_Keyed]]) -> list[list[_Member]]:
     """The findings of :func:`~evals.harness.ledger.finding_groups`, one run a side.
 
     The members of each group, and the groups by their first member, come in
@@ -517,6 +565,10 @@ def merge_runs(
             members[0][2][2],
             seen_in=len({index for index, _, _ in members}),
             runs=len(runs),
+            sightings=tuple(
+                (index, occurrence(f"{index}:{position}", value, components))
+                for index, position, (value, components, _) in members
+            ),
         )
         for members in _groups(keyed)
     ]

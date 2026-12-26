@@ -662,7 +662,7 @@ def test_no_order_of_the_findings_chooses_the_questions():
     One run holds three findings under one fingerprint: one on
     ``authentication``, one on ``encryption_in_transit`` and one that names no
     control. Each order of the run and each order of two runs gives one
-    question.
+    question. A vote on one of the three answers that question in each order.
     """
     from dataclasses import replace
     from itertools import permutations
@@ -672,12 +672,14 @@ def test_no_order_of_the_findings_chooses_the_questions():
         replace(finding(title="Either"), mechanism=()),
         replace(finding(title="Server"), mechanism=("encryption_in_transit",)),
     ]
+    voted = replace(value_of(run[2]), mechanism=run[2].mechanism)
+    ledger = Ledger(votes=[cast_sample_vote(voted, "01", "up", "sam")])
     for order in permutations(run):
+        one, rest = list(order)[:1], list(order)[1:]
+        assert len(build_queue(list(order), FLOWS, Ledger(), VOTER, SITTING)) == 1
+        assert [item.seen_in for item in merge_runs([one, rest], FLOWS)] == [2]
+        assert build_queue(list(order), FLOWS, ledger, "sam", SITTING) == []
         assert (
-            len(build_queue(list(order), FLOWS, Ledger(), voter=VOTER, sitting=SITTING))
-            == 1
+            build_queue(merge_runs([one, rest], FLOWS), FLOWS, ledger, "sam", SITTING)
+            == []
         )
-        assert [
-            item.seen_in
-            for item in merge_runs([list(order)[:1], list(order)[1:]], FLOWS)
-        ] == [2]

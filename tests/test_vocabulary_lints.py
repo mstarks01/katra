@@ -124,6 +124,10 @@ UNIONS = (UnionType, Union)
 #: suppression: the constant still has to stay a subset, which
 #: :func:`test_no_declaration_outlives_its_subset` checks.
 PARTIAL: dict[tuple[str, str], str] = {
+    ("evals.harness.ledger", "JOINING"): (
+        "the types of a correspondence in which the earlier occurrences answer"
+        " for the later ones; a group that pairs nothing joins nothing"
+    ),
     ("katra.frameworks.stride.rules", "_PATH_LANES"): (
         "the lanes whose threat can land on a path through an element in no"
         " trust boundary; a path gives reach, and reach alone is not a higher"
