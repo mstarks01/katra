@@ -62,6 +62,7 @@ from katra.system_model import (
 from tests.factories import (
     ScriptedLlm,
     adk_runner,
+    model_graph,
     sample_selection,
     scripted_usage,
     served_build,
@@ -515,8 +516,8 @@ def test_a_process_row_decides_the_asvs_precondition_where_no_edge_has_a_label()
 
     assert issues == []
     assert web is not None and silent is not None
-    assert asvs_precondition(web) == "satisfied"
-    assert asvs_precondition(silent) == "undecidable"
+    assert asvs_precondition(model_graph(web)) == "satisfied"
+    assert asvs_precondition(model_graph(silent)) == "undecidable"
 
 
 @pytest.mark.parametrize("other", ["Auth-v2", "Auth"])

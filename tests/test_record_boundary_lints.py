@@ -184,12 +184,8 @@ MIGRATING = frozenset(
         "katra.detected_facts",
         "katra.early_questions",
         "katra.fan_in",
-        "katra.frameworks",
         "katra.frameworks.asvs.record",
-        "katra.frameworks.asvs.rules",
-        "katra.frameworks.stride",
         "katra.job_controls",
-        "katra.job_deadline",
         "katra.links",
         "katra.preparation",
         "katra.protocol_defaults",
@@ -198,7 +194,6 @@ MIGRATING = frozenset(
         "katra.report",
         "katra.report_changes",
         "katra.report_marks",
-        "katra.target_batches",
     }
 )
 
@@ -291,9 +286,9 @@ def test_each_migrating_module_still_reads_the_records() -> None:
 
 
 def test_the_list_of_modules_that_migrate_does_not_grow() -> None:
-    """The list holds 29 modules. ADR 0179 rules that the list only becomes
+    """The list holds 24 modules. ADR 0179 rules that the list only becomes
     shorter, so a change that moves a module lowers this number."""
-    assert len(MIGRATING) == 29
+    assert len(MIGRATING) == 24
 
 
 def test_the_boundary_and_the_list_name_modules_apart() -> None:

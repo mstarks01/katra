@@ -40,7 +40,7 @@ from katra.system_model import (
     attribute_names,
     control_from_text,
 )
-from tests.factories import WEB_OWNER, valid_model
+from tests.factories import WEB_OWNER, model_graph, valid_model
 from tests.test_job_store import completed
 from tests.test_open_facts import _graph
 from tests.test_pause import waiting
@@ -628,7 +628,7 @@ class TestTheFrameworkGates:
         seeded = SystemModel.model_validate(
             answered_state(model, [], admitted.answers.facts)[STATE_VALID_MODEL]
         )
-        assert run_precondition(PACKAGES["asvs"], seeded) == state
+        assert run_precondition(PACKAGES["asvs"], model_graph(seeded)) == state
         assert dict(after.gates) == {"asvs": state}
         capabilities = [q for q in after.early if q.kind == "capability"]
         assert bool(capabilities) == (state == "satisfied")
@@ -709,7 +709,7 @@ class TestTheFrameworkGates:
         flows = model.model_copy(update={"processes": []})
         for flow in flows.data_flows:
             flow.protocol = "unknown"
-        assert asvs_precondition_facts(flows) == tuple(
+        assert asvs_precondition_facts(model_graph(flows)) == tuple(
             UnknownRef(element_id=flow.id, attribute="protocol")
             for flow in flows.data_flows
         )

@@ -29,11 +29,20 @@ from katra.frameworks import (
     TypeCategories,
     _readable,
     run_precondition,
+    target_batches,
     validate_package,
 )
-from katra.graph_api import RecordGraph
+from katra.graph_api import SystemGraph
 from katra.markdown_loader import MarkdownLoader, MarkdownNotFoundError
-from tests.factories import package_answering, package_whose_precondition, valid_model
+from tests.factories import (
+    model_graph,
+    package_answering,
+    package_whose_precondition,
+    valid_model,
+)
+from tests.graph_memory import MemoryGraph, memory_record
+from tests.test_graph_api import record_graph
+from tests.test_stride_rule_parity import corpus_records
 
 STRIDE_ROOT = REPO_ROOT / "frameworks" / "stride"
 
@@ -66,13 +75,16 @@ def test_a_precondition_that_is_not_callable_fails_the_gate():
 
 @pytest.mark.parametrize("result", PRECONDITION_RESULTS)
 def test_each_declared_state_passes_through(result):
-    assert run_precondition(package_answering(result), valid_model()) == result
+    assert (
+        run_precondition(package_answering(result), model_graph(valid_model()))
+        == result
+    )
 
 
 def test_a_state_the_contract_does_not_define_raises():
     """Named rather than guessed at: the message carries the package and the value."""
     with pytest.raises(PreconditionError) as caught:
-        run_precondition(package_answering("probably"), valid_model())
+        run_precondition(package_answering("probably"), model_graph(valid_model()))
 
     assert "'stride'" in str(caught.value)
     assert "'probably'" in str(caught.value)
@@ -88,20 +100,47 @@ def test_an_unrecognised_value_is_never_read_as_a_refusal(result):
     the ones that are merely falsy.
     """
     with pytest.raises(PreconditionError):
-        run_precondition(package_answering(result), valid_model())
+        run_precondition(package_answering(result), model_graph(valid_model()))
 
 
 def test_a_precondition_that_raises_is_wrapped_with_the_package_that_raised():
     """An unwrapped exception says nothing about whose code it came from."""
 
-    def explode(model):
+    def explode(graph):
         raise ZeroDivisionError("bad rule")
 
     with pytest.raises(PreconditionError) as caught:
-        run_precondition(package_whose_precondition(explode), valid_model())
+        run_precondition(
+            package_whose_precondition(explode), model_graph(valid_model())
+        )
 
     assert "'stride'" in str(caught.value)
     assert isinstance(caught.value.__cause__, ZeroDivisionError)
+
+
+def _hook_answers(graph: SystemGraph) -> dict[str, object]:
+    """What the precondition, its facts and the lane targets of each package
+    answer on ``graph``."""
+    return {
+        name: (
+            run_precondition(package, graph),
+            package.precondition_facts(graph),
+            [target_batches(package, graph, lane) for lane in package.lanes],
+        )
+        for name, package in PACKAGES.items()
+    }
+
+
+@pytest.mark.parametrize("name", sorted(corpus_records()))
+def test_each_package_hook_gives_the_same_answer_on_the_second_implementation(name):
+    """The precondition, its facts and the lane targets of each package read
+    the typed graph only, so the second implementation of the API gives the
+    same answers on each corpus case."""
+    model, catalog = corpus_records()[name]
+
+    assert _hook_answers(record_graph(model, catalog)) == _hook_answers(
+        MemoryGraph(memory_record(model, catalog))
+    )
 
 
 def test_a_precondition_error_is_a_package_error():
@@ -250,14 +289,13 @@ def test_every_undecidable_precondition_offers_an_answer_that_decides_it(name):
 
     package = PACKAGES[name]
     for label, model in _undecidable_models():
-        if run_precondition(package, model) != "undecidable":
+        graph = model_graph(model)
+        if run_precondition(package, graph) != "undecidable":
             continue
         offered = tuple(
             ref
-            for ref in package.precondition_facts(model)
-            if open_attribute(
-                RecordGraph.of_projected(model, None), ref.element_id, ref.attribute
-            )
+            for ref in package.precondition_facts(graph)
+            if open_attribute(graph, ref.element_id, ref.attribute)
         )
         if _only_a_submission_decides(model, offered):
             continue
@@ -270,7 +308,8 @@ def test_every_undecidable_precondition_offers_an_answer_that_decides_it(name):
                 value = choices[choice_at % len(choices)] if choices else "https"
                 facts.append(FactAnswer(key=ref.key, value=value))
             check_fact_answers(facts, model, None)
-            decided.add(run_precondition(package, answered_model(model, facts)))
+            answered = model_graph(answered_model(model, facts))
+            decided.add(run_precondition(package, answered))
         assert decided - {"undecidable"}, f"{name} stays undecidable on {label}"
 
 

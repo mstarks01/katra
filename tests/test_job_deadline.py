@@ -17,7 +17,7 @@ from katra.job_deadline import (
     waves,
 )
 from katra.sections import MAX_EXTRACT_SECTIONS, MAX_SECTION_REASKS
-from tests.factories import valid_model
+from tests.factories import model_graph, valid_model
 
 POLICY = DeadlinePolicy(900.0, 120.0)
 
@@ -74,7 +74,7 @@ def test_the_lane_waves_of_a_model_set_the_deadline_again():
     widest lane batches of its selection."""
     model = valid_model()
     calls = sum(
-        max(1, len(target_batches(PACKAGES["stride"], model, lane)))
+        max(1, len(target_batches(PACKAGES["stride"], model_graph(model), lane)))
         for lane in PACKAGES["stride"].lanes
     )
     admitted = JobDeadline.admitted(POLICY, 0, ["stride"])
@@ -84,7 +84,7 @@ def test_the_lane_waves_of_a_model_set_the_deadline_again():
         async with asyncio.timeout(admitted.seconds) as scope:
             start = asyncio.get_running_loop().time()
             with bound(admitted, scope, start, changed.append):
-                await asyncio.to_thread(reschedule, ["stride"], model)
+                await asyncio.to_thread(reschedule, ["stride"], model_graph(model))
                 await asyncio.sleep(0)
                 await asyncio.sleep(0)
             when = scope.when()
@@ -99,7 +99,7 @@ def test_the_lane_waves_of_a_model_set_the_deadline_again():
 
 
 def test_a_run_with_no_bound_deadline_changes_nothing():
-    reschedule(["stride"], valid_model())
+    reschedule(["stride"], model_graph(valid_model()))
 
 
 def test_a_change_after_a_stop_never_moves_the_deadline_later():

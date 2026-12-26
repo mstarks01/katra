@@ -33,8 +33,8 @@ from katra.frameworks import (
     target_batches,
     widest_fan_out,
 )
+from katra.graph_api import SystemGraph
 from katra.sections import PlanState, extract_phases, reserved_assert_calls
-from katra.system_model import SystemModel
 
 __all__ = [
     "DeadlinePolicy",
@@ -88,11 +88,12 @@ def _widest_lane_calls(frameworks: Sequence[FrameworkName]) -> int:
     )
 
 
-def _model_lane_calls(frameworks: Sequence[FrameworkName], model: SystemModel) -> int:
-    """The lane calls of ``frameworks`` on ``model``: each lane at its own
-    target batches, or one call (:func:`~katra.frameworks.target_batches`)."""
+def _model_lane_calls(frameworks: Sequence[FrameworkName], graph: SystemGraph) -> int:
+    """The lane calls of ``frameworks`` on the typed graph ``graph``: each
+    lane at its own target batches, or one call
+    (:func:`~katra.frameworks.target_batches`)."""
     return sum(
-        max(1, len(target_batches(PACKAGES[name], model, lane)))
+        max(1, len(target_batches(PACKAGES[name], graph, lane)))
         for name in frameworks
         for lane in PACKAGES[name].lanes
     )
@@ -217,9 +218,10 @@ def bound(
         _RUN.reset(run)
 
 
-def reschedule(frameworks: Sequence[FrameworkName], model: SystemModel) -> None:
-    """Set the deadline of the run once from the lane batches of ``model``.
-    A run with no bound deadline, such as an eval, changes nothing."""
+def reschedule(frameworks: Sequence[FrameworkName], graph: SystemGraph) -> None:
+    """Set the deadline of the run once from the lane batches of the typed
+    graph ``graph``. A run with no bound deadline, such as an eval, changes
+    nothing."""
     run = _RUN.get()
     if run is not None:
-        run.reschedule(_model_lane_calls(frameworks, model))
+        run.reschedule(_model_lane_calls(frameworks, graph))

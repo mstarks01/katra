@@ -42,11 +42,8 @@ from katra.frameworks.stride.record import (
     StrideCategory,
 )
 from katra.frameworks.stride.rules import PREDICATE_CLASSES, PREDICATE_READERS, RULES
-from katra.system_model import (
-    ELEMENT_TYPE_NOUNS,
-    ElementPrefix,
-    SystemModel,
-)
+from katra.graph_api import SystemGraph, graph_element_nodes
+from katra.system_model import ELEMENT_TYPE_NOUNS, ElementPrefix
 
 __all__ = ["CASES", "NOTES", "STRIDE", "StrideOptions"]
 
@@ -64,7 +61,7 @@ class StrideOptions(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
-def stride_precondition(model: SystemModel) -> PreconditionResult:
+def stride_precondition(graph: SystemGraph) -> PreconditionResult:
     """What STRIDE asks of a **Valid System Model**: nothing beyond validity.
 
     **Total, and declared rather than absent.** STRIDE-per-element applies to
@@ -74,13 +71,13 @@ def stride_precondition(model: SystemModel) -> PreconditionResult:
     one would be a package whose scope nothing states, and a framework that
     *does* scope itself would then be the odd case rather than the ordinary one.
     """
-    del model  # every valid model satisfies STRIDE
+    del graph  # every valid model satisfies STRIDE
     return "satisfied"
 
 
-def stride_precondition_facts(model: SystemModel) -> tuple[UnknownRef, ...]:
+def stride_precondition_facts(graph: SystemGraph) -> tuple[UnknownRef, ...]:
     """No fact decides STRIDE's precondition: it is total, so never undecidable."""
-    del model
+    del graph
     return ()
 
 
@@ -276,13 +273,11 @@ LANE_TARGET_TYPES: Mapping[StrideCategory, frozenset[ElementPrefix]] = MappingPr
 )
 
 
-def lane_targets(model: SystemModel, lane: str) -> tuple[str, ...]:
-    """The ID of each element and data flow of ``model`` that ``lane``
-    analyzes, in model order."""
+def lane_targets(graph: SystemGraph, lane: str) -> tuple[str, ...]:
+    """The ID of each element and data flow of the typed graph ``graph`` that
+    ``lane`` analyzes, in model order."""
     types = LANE_TARGET_TYPES[cast(StrideCategory, lane)]
-    return tuple(
-        element.id for element in model.elements() if element.id_prefix in types
-    )
+    return tuple(node.id for node in graph_element_nodes(graph) if node.type in types)
 
 
 STRIDE = FrameworkPackage(

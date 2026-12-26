@@ -27,9 +27,9 @@ from katra.candidates import CandidateSet
 from katra.claims import DroppedClaim
 from katra.critic_round import BatchRequest
 from katra.frameworks import FrameworkPackage, target_batches
+from katra.graph_api import SystemGraph
 from katra.references import canonical
 from katra.sources import render_fenced
-from katra.system_model import SystemModel
 
 #: What the user turn of one target batch call says about its batch. The part
 #: sits before the lane's closing part, which stays last.
@@ -53,21 +53,21 @@ def candidates_text(candidate_set: CandidateSet) -> str:
 
 def batch_requests(
     package: FrameworkPackage,
-    model: SystemModel,
+    graph: SystemGraph,
     lane: str,
     candidates_key: str,
     candidate_set: CandidateSet,
     turn: types.Content,
     closing: str | None,
 ) -> tuple[list[tuple[str, ...]], list[BatchRequest]]:
-    """The target batches of ``lane`` in ``model``, and what each call reads,
-    or neither where the lane has at most one target batch.
+    """The target batches of ``lane`` in the typed graph ``graph``, and what
+    each call reads, or neither where the lane has at most one target batch.
 
     ``candidates_key`` is the rendered state key of the lane's candidates, and
     ``turn`` the lane's user turn, with ``closing`` as its last part. The
     graph's lane callback and the lane replay send these requests.
     """
-    batches = target_batches(package, model, lane)
+    batches = target_batches(package, graph, lane)
     if len(batches) < 2:
         return [], []
     targets = tuple(target for batch in batches for target in batch)

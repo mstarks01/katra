@@ -84,6 +84,7 @@ from tests.factories import (
     StubPipelineRunner,
     asvs_claim_id,
     asvs_draft,
+    model_graph,
     stand_in_engine,
     valid_model,
 )
@@ -544,7 +545,7 @@ def test_the_precondition_answers_the_corpus_as_measured(case_id, expected):
     whose prose names a web application would be refused for saying nothing
     about transport, which is the wrong question asked of the wrong field.
     """
-    assert run_precondition(ASVS, corpus_model(case_id)) == expected
+    assert run_precondition(ASVS, model_graph(corpus_model(case_id))) == expected
 
 
 @pytest.mark.parametrize(
@@ -575,7 +576,10 @@ def test_the_processes_decide_whatever_the_flows_leave_unsaid(kinds, expected):
     ]
 
     answer = run_precondition(
-        ASVS, model.model_copy(update={"processes": processes, "data_flows": silent})
+        ASVS,
+        model_graph(
+            model.model_copy(update={"processes": processes, "data_flows": silent})
+        ),
     )
 
     assert answer == expected
@@ -596,7 +600,8 @@ def test_a_stated_web_protocol_satisfies_where_the_interfaces_left_it_open():
     web = [flow.model_copy(update={"protocol": "HTTPS"}) for flow in model.data_flows]
 
     answer = run_precondition(
-        ASVS, model.model_copy(update={"processes": silent, "data_flows": web})
+        ASVS,
+        model_graph(model.model_copy(update={"processes": silent, "data_flows": web})),
     )
 
     assert answer == "satisfied"
@@ -617,7 +622,8 @@ def test_one_process_that_never_said_is_enough_to_let_a_protocol_answer():
     web = [flow.model_copy(update={"protocol": "HTTPS"}) for flow in model.data_flows]
 
     answer = run_precondition(
-        ASVS, model.model_copy(update={"processes": mixed, "data_flows": web})
+        ASVS,
+        model_graph(model.model_copy(update={"processes": mixed, "data_flows": web})),
     )
 
     assert answer == "satisfied"
@@ -644,7 +650,8 @@ def test_a_stated_web_protocol_does_not_overrule_a_decided_model():
     web = [flow.model_copy(update={"protocol": "https"}) for flow in model.data_flows]
 
     answer = run_precondition(
-        ASVS, model.model_copy(update={"processes": non_web, "data_flows": web})
+        ASVS,
+        model_graph(model.model_copy(update={"processes": non_web, "data_flows": web})),
     )
 
     assert answer == "refuted"
@@ -678,7 +685,10 @@ def test_a_flow_that_never_said_no_longer_holds_a_decided_model_open():
     silent = [flow.model_copy(update={"protocol": ""}) for flow in model.data_flows]
 
     answer = run_precondition(
-        ASVS, model.model_copy(update={"processes": decided, "data_flows": silent})
+        ASVS,
+        model_graph(
+            model.model_copy(update={"processes": decided, "data_flows": silent})
+        ),
     )
 
     assert answer == "refuted"
@@ -725,7 +735,8 @@ def test_a_model_with_no_processes_is_answered_by_its_flows(protocols, expected)
     ]
 
     answer = run_precondition(
-        ASVS, model.model_copy(update={"processes": [], "data_flows": flows})
+        ASVS,
+        model_graph(model.model_copy(update={"processes": [], "data_flows": flows})),
     )
 
     assert answer == expected
@@ -753,7 +764,7 @@ def test_the_facts_name_each_flow_that_does_not_speak_web(protocols):
     ]
     open_model = model.model_copy(update={"processes": [], "data_flows": flows})
 
-    assert rules.asvs_precondition_facts(open_model) == tuple(
+    assert rules.asvs_precondition_facts(model_graph(open_model)) == tuple(
         UnknownRef(element_id=flow.id, attribute="protocol") for flow in flows
     )
 
@@ -797,7 +808,7 @@ def test_a_model_with_nothing_to_read_at_all_is_undecidable():
     model = valid_model()
 
     assert run_precondition(
-        ASVS, model.model_copy(update={"processes": [], "data_flows": []})
+        ASVS, model_graph(model.model_copy(update={"processes": [], "data_flows": []}))
     ) == ("undecidable")
 
 
@@ -1946,7 +1957,10 @@ def test_an_interface_kind_this_rule_never_saw_does_not_refuse_a_model():
     ]
 
     answer = run_precondition(
-        ASVS, model.model_copy(update={"processes": unseen, "data_flows": silent})
+        ASVS,
+        model_graph(
+            model.model_copy(update={"processes": unseen, "data_flows": silent})
+        ),
     )
 
     assert answer == "undecidable"
