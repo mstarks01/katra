@@ -68,8 +68,9 @@ conflict. :meth:`SystemGraph.conflicts` gives the records.
 2. Each pair of :data:`~katra.assertions.CROSS_CONFLICTS` that makes two groups
    conflict (rule 2) gives a record of the kind ``cross`` for each of the two
    groups, each under its own predicate. Its values are the values of the
-   observations of the first group that state the control missing, and of the
-   observations of the second group that state the control present.
+   observations of the group of the first predicate of the pair that state
+   the control missing, and of the observations of the group of the second
+   predicate of the pair that state the control present.
 3. A group that an answer adjudicates gives no record.
 4. Two records with one kind, subject, predicate, scope key and set of values
    are one record. A ``group`` record and a ``cross`` record stay two records,
@@ -969,13 +970,17 @@ class RecordGraph:
         return frozenset(map(id, settled(self._catalog)))
 
     @cached_property
+    def _disputed_rows(self) -> tuple[Assertion, ...]:
+        return disputed(self._catalog)
+
+    @cached_property
     def _disputed(self) -> frozenset[int]:
-        return frozenset(map(id, disputed(self._catalog)))
+        return frozenset(map(id, self._disputed_rows))
 
     @cached_property
     def _disputed_groups(self) -> dict[tuple[str, str, str], list[Assertion]]:
         groups: dict[tuple[str, str, str], list[Assertion]] = {}
-        for entry in disputed(self._catalog):
+        for entry in self._disputed_rows:
             key = (entry.subject, entry.predicate, identity_parts(entry).scope)
             groups.setdefault(key, []).append(entry)
         return groups

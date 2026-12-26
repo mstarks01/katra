@@ -722,10 +722,11 @@ def source_conflicts(
     that project into the attribute, so both sides of a
     :data:`~katra.assertions.CROSS_CONFLICTS` pair are listed, and so is each
     other disputed value there. Each value reads the original predicate of
-    its own observation. The values of the first conflict by that order come
-    first, in the order it sorts them; each other value follows in record
-    order. A field with fewer than two values gets none. ``subjects`` holds
-    the label of each catalog subject
+    its first observation. The values of the first conflict, in the order of
+    :meth:`~katra.graph_api.SystemGraph.conflicts`, come first, in the order
+    it sorts them; each other value follows in record order. A field with
+    fewer than two values gets none. ``subjects`` holds the label of each
+    catalog subject
     (:func:`~katra.open_facts.subject_labels`), and ``readings`` the label of
     each Source from a confirmed reading. Empty where the job has no rows.
     """
