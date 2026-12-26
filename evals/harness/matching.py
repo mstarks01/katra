@@ -1,5 +1,4 @@
-"""The maximum one-to-one match that the STRIDE scorer and the reading
-score call.
+"""The maximum one-to-one match that the reading score calls.
 
 A reference item and a produced item pair at most once. Each caller gives
 only its own order of the reference items.

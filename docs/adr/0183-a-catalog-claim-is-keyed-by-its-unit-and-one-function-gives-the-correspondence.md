@@ -593,8 +593,10 @@ Each rule is a property of a package, and not of its name:
 - **A package whose Claims carry a catalog identifier** keys a Claim by its
   unit. Its fingerprint holds no place, and the correspondence compares the
   place beside the key. ASVS is such a package today.
-- **A package whose key holds its place compares no place beside the key.** It
-  keeps its key and its fingerprint. `report_changes` calls the correspondence
+- **The place test adds nothing to an equal key, because the key holds the
+  place. The function still ranks two candidates by the overlap of their
+  places.** A package whose key holds its place keeps its key and its
+  fingerprint. `report_changes` calls the correspondence
   function for its findings too. The function applies the mechanism test of
   ADR 0060 beside its key (rule 3). STRIDE is such a package today.
 - **A scorer gives the matcher of its package** as the key relation, so each

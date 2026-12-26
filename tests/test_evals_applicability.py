@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 from pathlib import Path
-from types import SimpleNamespace
+from types import MappingProxyType, SimpleNamespace
 
 import pytest
 
@@ -1233,3 +1233,128 @@ def test_a_draft_with_no_verdict_is_not_in_the_rejection_rate(case, capsys):
     assert applicability.aggregate_yield([critic])["rejection_rate"] == 0.5
     render_yield([critic])
     assert "2 drafts have no archived verdict" in capsys.readouterr().out
+
+
+class TestTheCorrespondencePairsEachRecord:
+    """The applicability figure pairs records and Claims with the
+    correspondence function, under the equality of the unit (ADR 0183,
+    rule 8). Each record of case 01 names a place.
+    """
+
+    @staticmethod
+    def at(requirement, *element_ids):
+        return ruling(requirement).model_copy(
+            update={"affected_element_ids": list(element_ids)}
+        )
+
+    @staticmethod
+    def others(case, requirement):
+        return [
+            ruling(reference.requirement)
+            for reference in case.references["asvs"]
+            if reference.requirement != requirement
+        ]
+
+    def test_a_claim_that_shares_an_element_is_one_to_one(self, read_case):
+        claims = [
+            *self.others(read_case, "V11.3.2"),
+            self.at("V11.3.2", "store:orders-db"),
+        ]
+
+        score = score_applicability(read_case, Block(claims))
+
+        assert "V11.3.2" in score.matched
+        assert score.unpaired == ()
+        assert score.precision == 1.0
+
+    def test_a_claim_at_another_place_is_missed_and_counts_against_precision(
+        self, read_case
+    ):
+        claims = [
+            *self.others(read_case, "V11.3.2"),
+            self.at("V11.3.2", "process:storefront-api"),
+        ]
+
+        score = score_applicability(read_case, Block(claims))
+
+        assert "V11.3.2" in score.missed
+        assert score.unpaired == ("V11.3.2",)
+        assert score.over_applied == ()
+        assert score.precision == pytest.approx(
+            len(score.matched) / (len(score.matched) + 1)
+        )
+
+    def test_a_deferral_counts_a_record_left_gone(self, case):
+        claims = [
+            *self.others(case, "V11.3.2"),
+            self.at("V11.3.2", "process:storefront-api"),
+        ]
+
+        score = score_applicability(case, Block(claims, scope=[Scoped("V11.3.2")]))
+
+        assert score.matched_by_deferral == ("V11.3.2",)
+        assert score.unpaired == ()
+
+    def test_two_claims_of_one_unit_inside_its_place_are_a_split(self, case):
+        claims = [
+            *self.others(case, "V1.2.4"),
+            self.at("V1.2.4", "process:order-service"),
+            self.at("V1.2.4", "store:orders-db"),
+        ]
+
+        score = score_applicability(case, Block(claims))
+
+        assert "V1.2.4" in score.matched
+        assert score.ambiguous == ()
+
+    def test_a_record_with_no_place_and_two_claims_is_ambiguous(self, case):
+        """Rule 6: an empty place with two candidates pairs neither.
+
+        The record is missed and named as ambiguous, and a deferral of its
+        unit does not count it.
+        """
+        records = tuple(
+            reference.model_copy(update={"affected_element_ids": ()})
+            if reference.requirement == "V11.3.2"
+            else reference
+            for reference in case.references["asvs"]
+        )
+        placeless = replace(
+            case, references=MappingProxyType({**case.references, "asvs": records})
+        )
+        claims = [
+            *self.others(case, "V11.3.2"),
+            self.at("V11.3.2", "store:orders-db"),
+            self.at("V11.3.2", "process:storefront-api"),
+        ]
+
+        score = score_applicability(placeless, Block(claims, scope=[Scoped("V11.3.2")]))
+
+        assert score.ambiguous == ("V11.3.2",)
+        assert "V11.3.2" in score.missed
+        assert score.matched_by_deferral == ()
+        assert score.to_json()["ambiguous"] == ["V11.3.2"]
+
+    def test_the_score_is_the_same_under_each_permutation(self, read_case):
+        """Rule 3: no order of the records or of the Claims chooses a pair."""
+        claims = [
+            *self.others(read_case, "V11.3.2"),
+            self.at("V11.3.2", "process:storefront-api"),
+            self.at("V1.2.4", "store:orders-db"),
+        ]
+        records = read_case.references["asvs"]
+        rows = [
+            score_applicability(
+                replace(
+                    read_case,
+                    references=MappingProxyType(
+                        {**read_case.references, "asvs": ordered}
+                    ),
+                ),
+                Block(ordered_claims),
+            ).to_json()
+            for ordered in (records, tuple(reversed(records)))
+            for ordered_claims in (claims, list(reversed(claims)))
+        ]
+
+        assert all(row == rows[0] for row in rows)

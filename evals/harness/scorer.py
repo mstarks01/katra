@@ -11,9 +11,14 @@ It is mechanical everywhere, and a human answers the one question code cannot:
    one ruling per pair that is individually auditable in the run artifact. It
    refuses a pair it cannot read rather than guessing, so a reference claim
    without a verb fails the sweep loudly.
-3. One-to-one assignment, mechanical. This is deterministic maximum bipartite
-   matching, so each produced threat consumes at most one reference. Without it,
-   recall is inflatable and stops meaning anything.
+3. The correspondence, mechanical. :func:`~katra.correspondence.correspond`
+   pairs the references and the threats (ADR 0183). The matcher is its key
+   relation. The function accepts a pair only where each side is the single
+   best partner of the other, so no order chooses a pair. It runs twice: first
+   over the own reading of each reference, then over the ruled readings of the
+   references and the threats that the first call left alone. A reference in a
+   one-to-one pair, a split or a merge is found. A reference in an ambiguous
+   group is missed, and the score counts it apart.
 4. The vote status of the unmatched, voted. Unmatched is not a false positive.
    References are non-exhaustive by construction, so that rule would punish
    finding real threats and push every tuning cycle toward under-reporting. The
@@ -52,16 +57,22 @@ neither.
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Literal, get_args
 
 from evals.harness import audit
 from evals.harness.content import structural
 from evals.harness.fingerprint import Components, key_claim
-from evals.harness.identity import CaseFlows, ClaimPair, ClaimRuling, Matcher
-from evals.harness.ledger import Ledger, Vote, occurrence
-from evals.harness.matching import maximum_match
+from evals.harness.identity import (
+    CaseFlows,
+    ClaimPair,
+    ClaimRuling,
+    Matcher,
+    channels,
+    endpoint_form,
+)
+from evals.harness.ledger import JOINING, Ledger, Vote, occurrence
 from evals.harness.rates import (
     complete_mean,
     jaccard,
@@ -77,6 +88,12 @@ from katra.claim_identity import NO_ROWS, mechanism_of
 from katra.claims import (
     SeverityLevel,
     derive_severity_level,
+)
+from katra.correspondence import (
+    Correspondence,
+    CorrespondenceKind,
+    Occurrence,
+    correspond,
 )
 from katra.frameworks.stride.record import DraftThreat, StrideCategory
 from katra.system_model import ModelIndex
@@ -249,8 +266,14 @@ class CaseScore:
     produced_count: int
     reference_count: int
     must_find_total: int
+    #: One pair for each reference and each threat of a one-to-one pair, a
+    #: split or a merge. A split gives one pair for each of its threats, and a
+    #: merge one pair for each of its references.
     matched: tuple[MatchedPair, ...]
     missed: tuple[int, ...]
+    #: The references of an ambiguous group (rule 5 of ADR 0183). Each one is
+    #: in ``missed`` too: the correspondence pairs none of them.
+    ambiguous: tuple[int, ...]
     lane_errors: tuple[LaneError, ...]
     unlisted: tuple[UnlistedThreat, ...]
     #: Unmatched threats citing an element the blessed model does not hold.
@@ -267,8 +290,13 @@ class CaseScore:
     # --- Tier 2: the gate-in-waiting -------------------------------------
 
     @property
+    def found(self) -> frozenset[int]:
+        """The index of each reference that a pair of :attr:`matched` holds."""
+        return frozenset(pair.reference_index for pair in self.matched)
+
+    @property
     def must_find_matched(self) -> int:
-        return sum(1 for pair in self.matched if pair.must_find)
+        return len({pair.reference_index for pair in self.matched if pair.must_find})
 
     @property
     def must_find_coverage(self) -> float | None:
@@ -277,8 +305,10 @@ class CaseScore:
     @property
     def expected_coverage(self) -> float | None:
         expected_total = self.reference_count - self.must_find_total
-        matched = sum(1 for pair in self.matched if pair.tier == "expected")
-        return ratio(matched, expected_total)
+        matched = {
+            pair.reference_index for pair in self.matched if pair.tier == "expected"
+        }
+        return ratio(len(matched), expected_total)
 
     @property
     def reference_coverage(self) -> float | None:
@@ -298,7 +328,7 @@ class CaseScore:
         real threats found" over-claims in the direction nothing here can
         check. See https://github.com/mstarks01/katra/issues/890.
         """
-        return ratio(len(self.matched), self.reference_count)
+        return ratio(len(self.found), self.reference_count)
 
     # --- Tier 3: tracked, never absolute ---------------------------------
 
@@ -307,7 +337,8 @@ class CaseScore:
         """Of the produced threats that correspond to a reference at all, the
         fraction filed in the right lane. Categorization is a documented
         failure mode (arXiv:2505.04101) and otherwise invisible."""
-        return ratio(len(self.matched), len(self.matched) + len(self.lane_errors))
+        threats = len({pair.threat_id for pair in self.matched})
+        return ratio(threats, threats + len(self.lane_errors))
 
     @property
     def element_agreement(self) -> float | None:
@@ -415,8 +446,9 @@ class CaseScore:
             "counts": {
                 "produced": self.produced_count,
                 "references": self.reference_count,
-                "matched": len(self.matched),
+                "matched": len(self.found),
                 "missed": len(self.missed),
+                "ambiguous": len(self.ambiguous),
                 "must_find_total": self.must_find_total,
                 "must_find_matched": self.must_find_matched,
                 "foreign": len(self.foreign),
@@ -445,6 +477,7 @@ class CaseScore:
             "severity_confusion": self.severity_confusion,
             "matched": [pair.to_json() for pair in self.matched],
             "missed": list(self.missed),
+            "ambiguous": list(self.ambiguous),
             "lane_errors": [error.to_json() for error in self.lane_errors],
             "unlisted": [entry.to_json() for entry in self.unlisted],
             "foreign": list(self.foreign),
@@ -497,45 +530,39 @@ def score_case(
     ledger once, and a test hands in one it built in memory.
     """
     rulings: list[PairRuling] = []
-    own, ruled = _match_in_lane(case, produced, matcher, rulings)
-    references = case.stride_claims()
-    assignment = _assign(own, references)
-    # A ruled reading only adds: it may take a reference the claims' own
-    # readings left unmatched, with a threat they left free, and never moves a
-    # match the own readings made.
-    free = set(range(len(produced))) - set(assignment.values())
-    assignment |= _assign(
-        {
-            index: [position for position in positions if position in free]
-            for index, positions in ruled.items()
-            if index not in assignment
-        },
-        references,
+    own, ruled = (
+        _relation(positions)
+        for positions in _match_in_lane(case, produced, matcher, rulings)
     )
+    references = case.stride_claims()
+    flows = CaseFlows.of_graph(ModelIndex.of(case.model).flow_endpoints)
+    threats = _threat_occurrences(produced, flows, rows)
+    groups = _correspond_twice(case, flows, range(len(references)), threats, own, ruled)
 
     matched = tuple(
-        _matched_pair(reference_index, references[reference_index], produced[pos])
-        for reference_index, pos in sorted(assignment.items())
+        sorted(
+            (
+                _matched_pair(index, references[index], produced[position])
+                for index, position in _found_pairs(groups)
+            ),
+            key=lambda pair: (pair.reference_index, pair.threat_id),
+        )
     )
-    matched_threat_positions = set(assignment.values())
-    matched_reference_indices = set(assignment)
-    missed = tuple(
-        index
-        for index in range(len(references))
-        if index not in matched_reference_indices
-    )
-    unmatched_positions = [
-        position
-        for position in range(len(produced))
-        if position not in matched_threat_positions
-    ]
+    found = {pair.reference_index for pair in matched}
+    missed = tuple(index for index in range(len(references)) if index not in found)
+    ambiguous = tuple(sorted(_labels(groups, "ambiguous", earlier=True)))
+    gone = sorted(_labels(groups, "gone", earlier=True))
+    new = sorted(_labels(groups, "new", earlier=False))
 
     lane_errors = _find_lane_errors(
-        case, produced, matcher, rulings, unmatched_positions, missed
+        case, produced, matcher, rulings, flows, threats, (gone, new)
     )
     misfiled = {error.threat_id for error in lane_errors}
+    # A threat of an ambiguous group and a threat left alone as ``new`` each
+    # take the path of an unmatched threat (rule 8 of ADR 0183).
+    unmatched = sorted([*new, *_labels(groups, "ambiguous", earlier=False)])
     unlisted, foreign = _status_of_unmatched(
-        case, produced, votes, unmatched_positions, misfiled, rows
+        case, produced, votes, unmatched, misfiled, rows
     )
 
     return CaseScore(
@@ -548,12 +575,125 @@ def score_case(
         must_find_total=len(case.must_find_for("stride")),
         matched=matched,
         missed=missed,
+        ambiguous=ambiguous,
         lane_errors=lane_errors,
         unlisted=unlisted,
         foreign=foreign,
         rulings=tuple(rulings),
         severity_confusion=_severity_confusion(matched),
     )
+
+
+#: The pairs of the matcher: a reference index and a position in ``produced``.
+_Ruled = frozenset[tuple[int, int]]
+
+
+def _relation(positions: Mapping[int, Sequence[int]]) -> _Ruled:
+    """The pairs of a map of reference index -> positions."""
+    return frozenset(
+        (index, position) for index, found in positions.items() for position in found
+    )
+
+
+def _threat_occurrences(
+    produced: Sequence[DraftThreat], flows: CaseFlows, rows: Mapping[str, str]
+) -> dict[int, Occurrence[int]]:
+    """Each produced threat as an occurrence, keyed by its position."""
+    return {
+        position: Occurrence(
+            label=str(position),
+            key=position,
+            place=endpoint_form(threat.affected_element_ids, flows),
+            mechanism=mechanism_of(threat, flows, rows),
+        )
+        for position, threat in enumerate(produced)
+    }
+
+
+def _reference_occurrence(
+    case: GoldenCase, index: int, flows: CaseFlows, *, ruled: bool
+) -> Occurrence[int]:
+    """One reference as an occurrence: its own reading, or its ruled readings.
+
+    The place and the channels of the ruled readings are the union over each
+    ruled reading of the reference. A reference with no ruled reading has an
+    empty place there, and the matcher relates it to no threat.
+    """
+    readings = case.stride_readings(index)
+    element_ids = [
+        element_id
+        for _, ids in (readings[1:] if ruled else readings[:1])
+        for element_id in ids
+    ]
+    return Occurrence(
+        label=str(index),
+        key=index,
+        place=endpoint_form(element_ids, flows),
+        mechanism=channels(element_ids, flows),
+    )
+
+
+def _correspond_twice(
+    case: GoldenCase,
+    flows: CaseFlows,
+    references: Iterable[int],
+    threats: Mapping[int, Occurrence[int]],
+    own: _Ruled,
+    ruled: _Ruled,
+) -> frozenset[Correspondence]:
+    """The correspondence of the references and the threats, in two calls.
+
+    The first call reads the own reading of each reference. The second call
+    reads the ruled readings, over only the references and the threats that
+    the first call left alone as ``gone`` or ``new``. So a ruled reading never
+    moves a pair of the first call, and an ambiguous group of the first call
+    stays ambiguous (rule 8 of ADR 0183).
+    """
+    first = correspond(
+        (
+            _reference_occurrence(case, index, flows, ruled=False)
+            for index in references
+        ),
+        threats.values(),
+        lambda index, position: (index, position) in own,
+    )
+    second = correspond(
+        (
+            _reference_occurrence(case, index, flows, ruled=True)
+            for index in _labels(first, "gone", earlier=True)
+        ),
+        (threats[position] for position in _labels(first, "new", earlier=False)),
+        lambda index, position: (index, position) in ruled,
+    )
+    return (
+        frozenset(group for group in first if group.kind not in ("gone", "new"))
+        | second
+    )
+
+
+def _labels(
+    groups: Iterable[Correspondence], kind: CorrespondenceKind, *, earlier: bool
+) -> set[int]:
+    """The index of each occurrence of one side in the groups of one type."""
+    return {
+        int(label)
+        for group in groups
+        if group.kind == kind
+        for label in (group.earlier if earlier else group.later)
+    }
+
+
+def _found_pairs(groups: Iterable[Correspondence]) -> Iterator[tuple[int, int]]:
+    """Each reference and threat of a one-to-one pair, a split or a merge.
+
+    A split or a merge holds one side of one occurrence, so each of its
+    occurrences on the other side is compatible with that occurrence.
+    """
+    for group in groups:
+        if group.kind in JOINING:
+            for one in group.earlier:
+                for other in group.later:
+                    yield int(one), int(other)
 
 
 def _match_in_lane(
@@ -565,10 +705,9 @@ def _match_in_lane(
     """Step 1 and 2: same-lane pairs only, one ruled verdict each.
 
     Returns two maps of reference index -> the positions in ``produced`` the
-    rule called equivalent, which are the bipartite graphs step 3 assigns over:
-    the matches the claim's own reading makes, and the ones only a ruled
-    reading makes. They are kept apart so the second can never displace the
-    first.
+    rule called equivalent, which are the key relations of the two calls of
+    step 3: the matches the claim's own reading makes, and the ones only a
+    ruled reading makes.
 
     The pair carries both verbs, because the rule's verb half is what separates
     a read from a write against one store. A reference claim with no verb makes
@@ -678,24 +817,6 @@ def _rule(
     ), True
 
 
-def _assign(
-    candidates: dict[int, list[int]],
-    references: Sequence[ReferenceThreat],
-) -> dict[int, int]:
-    """Step 3: maximum one-to-one assignment, deterministically.
-
-    :func:`~evals.harness.matching.maximum_match` over the ruled adjacency.
-    The order puts the ``must-find`` references first. Where more than one
-    maximum match exists, the references that the gate reads then get their
-    match. The order does not change the count.
-    """
-    order = sorted(
-        range(len(references)),
-        key=lambda index: (not references[index].must_find, index),
-    )
-    return maximum_match(order, candidates)
-
-
 def _matched_pair(
     reference_index: int, reference: ReferenceThreat, threat: DraftThreat
 ) -> MatchedPair:
@@ -725,30 +846,35 @@ def _find_lane_errors(
     produced: Sequence[DraftThreat],
     matcher: Matcher,
     rulings: list[PairRuling],
-    unmatched_positions: Sequence[int],
-    missed: Sequence[int],
+    flows: CaseFlows,
+    threats: Mapping[int, Occurrence[int]],
+    left: tuple[Sequence[int], Sequence[int]],
 ) -> tuple[LaneError, ...]:
-    """The cross-lane pass, over what is unmatched on *both* sides only.
+    """The cross-lane pass, over the references left ``gone`` and the threats
+    left ``new`` only.
 
-    Bounded on purpose: a produced threat that already consumed a reference
-    cannot also be evidence of a lane error, and a reference that matched is
-    not missing.
+    Bounded on purpose: a produced threat that already corresponds to a
+    reference cannot also be evidence of a lane error, and a reference that
+    matched is not missing. A reference or a threat of an ambiguous group
+    corresponds in its own lane, so it is not in this pass either.
 
-    Every cross-lane pair is ruled, and :func:`_assign` takes the maximum
-    one-to-one assignment over the matches, so the count of lane errors does
-    not depend on the order of ``produced``. The threats are tried in ID
-    order, so a reordered run also assigns the same pairs.
+    Every cross-lane pair is ruled, and the two calls of the correspondence
+    that step 3 makes give the pairs, so no order of ``produced`` chooses a
+    lane error.
     """
     references = case.stride_claims()
-    candidates: dict[int, list[int]] = {}
+    gone, new = left
+    own: set[tuple[int, int]] = set()
+    ruled: set[tuple[int, int]] = set()
     rationales: dict[tuple[int, int], str] = {}
-    for position in sorted(unmatched_positions, key=lambda at: produced[at].id):
+    # The threats in ID order, so the rulings of the artifact keep one order.
+    for position in sorted(new, key=lambda at: produced[at].id):
         threat = produced[position]
-        for reference_index in missed:
+        for reference_index in gone:
             reference = references[reference_index]
             if reference.category == threat.category:
                 continue
-            ruling, _ = _rule(matcher, case, reference_index, threat)
+            ruling, by_ruling = _rule(matcher, case, reference_index, threat)
             rulings.append(
                 PairRuling(
                     reference_index=reference_index,
@@ -760,10 +886,17 @@ def _find_lane_errors(
                 )
             )
             if ruling.match:
-                candidates.setdefault(reference_index, []).append(position)
+                (ruled if by_ruling else own).add((reference_index, position))
                 rationales[reference_index, position] = ruling.rationale
 
-    assignment = _assign(candidates, references)
+    groups = _correspond_twice(
+        case,
+        flows,
+        gone,
+        {position: threats[position] for position in new},
+        frozenset(own),
+        frozenset(ruled),
+    )
     return tuple(
         LaneError(
             threat_id=produced[position].id,
@@ -773,7 +906,7 @@ def _find_lane_errors(
             rationale=rationales[reference_index, position],
         )
         for reference_index, position in sorted(
-            assignment.items(), key=lambda pair: produced[pair[1]].id
+            _found_pairs(groups), key=lambda pair: (produced[pair[1]].id, pair[0])
         )
     )
 
@@ -994,6 +1127,7 @@ def render(scores: Sequence[CaseScore]) -> None:
             f"{score.case_id:<26} must-find {score.must_find_matched}/"
             f"{score.must_find_total}"
             f"  coverage {shown_figure(score.reference_coverage, '.2f')}"
+            f" (ambiguous {len(score.ambiguous)})"
             f"  lane {shown_figure(score.lane_accuracy, '.2f')}"
             f"  element {shown_figure(score.element_agreement, '.2f')}"
             f"  rejected {shown_figure(score.rejected_rate, '.2f')}"
