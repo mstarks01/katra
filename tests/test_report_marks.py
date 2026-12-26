@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import logging
 from collections import Counter
+from functools import cache
 
 import pytest
 
@@ -14,26 +15,30 @@ from evals.harness.bundle import read_report
 from evals.harness.paths import CORPUS_DIR, REPO_ROOT
 from katra import Report, graph, graph_state, reading_origins
 from katra.api import MAX_SOURCES_PER_BODY
+from katra.assertions import assertion_id
 from katra.basis import unbased_attributes, unbased_controls
-from katra.claims import ClaimSources
+from katra.claims import ClaimSources, Ground
 from katra.graph_api import RecordGraph
 from katra.grounding import meaning_moved
 from katra.jobs import Checkpoint, JobRecord, PipelineCompleted, Resumption
 from katra.model_size import MAX_ELEMENTS
 from katra.pipeline import _seeded_state
 from katra.readings import ElementType, TypedDfd
+from katra.report import _record_source_facts
 from katra.report_marks import (
     ADDED_BY_ANALYST,
     UNBASED_ATTRIBUTE,
     UNBASED_CONTROL,
+    SourceFacts,
     analyst_added,
     claim_sources,
+    claim_sources_of,
     rest_only_lines,
     sources_line,
     unbased_attribute_line,
     unverified_line,
 )
-from katra.sources import DEFAULT_DESCRIPTION_LABEL, Source, text_digest
+from katra.sources import ANSWERS_LABEL, DEFAULT_DESCRIPTION_LABEL, Source, text_digest
 from katra.system_model import cited_report
 from tests.factories import (
     DESCRIPTION_TEXT,
@@ -41,12 +46,14 @@ from tests.factories import (
     dfd_element,
     dfd_flow,
     reading_source,
+    sample_draft,
     sample_proposal,
     sample_selection,
     valid_model,
     valid_reading,
 )
 from tests.factories import scripted_pipeline as build
+from tests.graph_memory import MemoryGraph
 from tests.test_framework_units import BASELINE_REPORTS
 from tests.test_pipeline import block, happy_replies, job, run
 from webapp.report_export import report_csv, report_markdown
@@ -54,6 +61,11 @@ from webapp.report_page import _marks_payload
 
 SPOOFING = graph_state.Lane("stride", "spoofing").node_name
 JOB_SOURCES = {DEFAULT_DESCRIPTION_LABEL: DESCRIPTION_TEXT}
+
+
+def graph_of_report(report: Report) -> RecordGraph:
+    """The typed graph of ``report``, as each view of it builds."""
+    return RecordGraph.of_projected(report.system_model, report.assertion_catalog)
 
 
 def report_of(replies: dict[str, str]) -> Report:
@@ -151,7 +163,7 @@ class TestAValueNoSourceStates:
             "element_id": flag.element_id,
             "attribute": "protocol",
             "line": unbased_attribute_line(flag),
-        } in _marks_payload(report)["unbased"]
+        } in _marks_payload(report, graph_of_report(report))["unbased"]
 
     def test_a_flag_on_a_value_the_model_does_not_state_fails_the_load(self):
         payload = report_of(happy_replies()).model_dump(mode="json")
@@ -252,6 +264,11 @@ def typed(dfd: TypedDfd, name: str, kind: ElementType) -> TypedDfd:
     )
 
 
+def added_in(model, readings: list[TypedDfd]) -> list[str]:
+    """The marks of :func:`analyst_added` on the typed graph of ``model``."""
+    return analyst_added(RecordGraph.of_projected(model, None), readings)
+
+
 LOGIN = "flow:entity:customer>process:web-app>login"
 STORE_ORDER = "flow:process:web-app>store:orders-db>store-order"
 
@@ -263,14 +280,14 @@ class TestTheItemsTheAnalystAdded:
 
     def test_an_added_element_marks_the_element_of_its_id(self):
         reading = added(valid_reading(), elements=("Web App",))
-        assert analyst_added(valid_model(), [reading]) == ["process:web-app"]
+        assert added_in(valid_model(), [reading]) == ["process:web-app"]
 
     def test_an_item_the_reading_read_marks_nothing(self):
-        assert analyst_added(valid_model(), [valid_reading()]) == []
+        assert added_in(valid_model(), [valid_reading()]) == []
 
     def test_an_added_trust_boundary_marks_the_boundary_of_its_id(self):
         reading = added(valid_reading(), boundaries=("Internet",))
-        assert analyst_added(valid_model(), [reading]) == ["boundary:internet"]
+        assert added_in(valid_model(), [reading]) == ["boundary:internet"]
 
     def test_the_match_calls_the_one_element_id_function(self, monkeypatch):
         called = []
@@ -282,7 +299,7 @@ class TestTheItemsTheAnalystAdded:
 
         monkeypatch.setattr(reading_origins, "derive_element_id", spy)
         reading = added(valid_reading(), elements=("Web App",))
-        assert analyst_added(valid_model(), [reading]) == ["process:web-app"]
+        assert added_in(valid_model(), [reading]) == ["process:web-app"]
         assert "Web App" in called
 
     def test_an_added_element_of_an_unknown_type_marks_nothing(self):
@@ -294,12 +311,12 @@ class TestTheItemsTheAnalystAdded:
             for each in reading.elements
         )
         reading = reading.model_copy(update={"elements": elements})
-        assert analyst_added(valid_model(), [reading]) == []
+        assert added_in(valid_model(), [reading]) == []
 
     def test_an_id_that_two_items_carry_marks_nothing(self):
         first = added(valid_reading(), elements=("Web App",))
-        assert analyst_added(valid_model(), [first, valid_reading()]) == []
-        assert analyst_added(valid_model(), [first, first]) == []
+        assert added_in(valid_model(), [first, valid_reading()]) == []
+        assert added_in(valid_model(), [first, first]) == []
 
     def test_a_read_item_of_another_type_and_one_name_blocks_the_mark(self):
         """The gate pairs a reading's element with a model element by its
@@ -308,7 +325,7 @@ class TestTheItemsTheAnalystAdded:
         added_app = added(valid_reading(), elements=("Web App",))
         for kind in ("unknown", "data_store"):
             read_app = typed(valid_reading(), "Web App", kind)
-            assert analyst_added(valid_model(), [read_app, added_app]) == []
+            assert added_in(valid_model(), [read_app, added_app]) == []
 
     def test_a_read_name_of_one_slug_in_the_same_reading_blocks_the_mark(self):
         reading = added(valid_reading(), elements=("Web App",))
@@ -317,22 +334,22 @@ class TestTheItemsTheAnalystAdded:
             reading.model_dump()
             | {"elements": [*reading.model_dump()["elements"], twin]}
         )
-        assert analyst_added(valid_model(), [reading]) == []
+        assert added_in(valid_model(), [reading]) == []
 
     def test_a_read_flow_with_an_unknown_end_blocks_the_mark(self):
         read_app = typed(valid_reading(), "Web App", "unknown")
         added_login = added(valid_reading(), flows=(0,))
-        assert analyst_added(valid_model(), [read_app, added_login]) == []
+        assert added_in(valid_model(), [read_app, added_login]) == []
 
     def test_an_added_flow_of_another_end_type_marks_nothing(self):
         """The reading's own Element IDs of the ends must be the data flow's
         ends, though the gate pairs an end of another type by its name."""
         reading = typed(added(valid_reading(), flows=(0,)), "Web App", "data_store")
-        assert analyst_added(valid_model(), [reading]) == []
+        assert added_in(valid_model(), [reading]) == []
 
     def test_an_added_flow_marks_the_flow_between_its_ends(self):
         reading = added(valid_reading(), flows=(0,))
-        assert analyst_added(valid_model(), [reading]) == [LOGIN]
+        assert added_in(valid_model(), [reading]) == [LOGIN]
 
     def test_a_one_way_flow_marks_no_flow_the_other_way(self):
         reading = added(valid_reading(), flows=(0,))
@@ -341,16 +358,16 @@ class TestTheItemsTheAnalystAdded:
             update={"source": login.destination, "destination": login.source}
         )
         reading = reading.model_copy(update={"data_flows": (turned, order)})
-        assert analyst_added(valid_model(), [reading]) == []
+        assert added_in(valid_model(), [reading]) == []
         both = turned.model_copy(update={"direction": "two_ways"})
         reading = reading.model_copy(update={"data_flows": (both, order)})
-        assert analyst_added(valid_model(), [reading]) == [LOGIN]
+        assert added_in(valid_model(), [reading]) == [LOGIN]
 
     def test_a_flow_that_two_reading_flows_match_marks_nothing(self):
         reading = added(valid_reading(), flows=(0,))
         [login, order] = reading.data_flows
         twice = reading.model_copy(update={"data_flows": (login, login, order)})
-        assert analyst_added(valid_model(), [twice]) == []
+        assert added_in(valid_model(), [twice]) == []
 
     def test_an_added_flow_that_two_report_flows_match_marks_neither(self):
         model = valid_model()
@@ -360,7 +377,7 @@ class TestTheItemsTheAnalystAdded:
         )
         model = model.model_copy(update={"data_flows": [login, second, order]})
         reading = added(valid_reading(), flows=(0,))
-        assert analyst_added(model, [reading]) == []
+        assert added_in(model, [reading]) == []
 
 
 def report_with_reading(dfd: TypedDfd) -> Report:
@@ -400,7 +417,7 @@ def test_the_mark_reads_each_reading_at_the_item_limits():
     assert full.items() == MAX_ELEMENTS - 1
     readings = [full] * (MAX_SOURCES_PER_BODY - 1)
     readings.append(added(valid_reading(), elements=("Web App",)))
-    assert analyst_added(valid_model(), readings) == ["process:web-app"]
+    assert added_in(valid_model(), readings) == ["process:web-app"]
 
 
 class TestTheReportMarksWhatTheAnalystAdded:
@@ -453,7 +470,8 @@ class TestTheReportMarksWhatTheAnalystAdded:
 
     def test_the_page_gets_the_words_of_the_mark(self):
         report = report_of(happy_replies())
-        assert _marks_payload(report)["analyst_added"] == ADDED_BY_ANALYST
+        payload = _marks_payload(report, graph_of_report(report))
+        assert payload["analyst_added"] == ADDED_BY_ANALYST
 
 
 class TestTheSourcesOfEachClaim:
@@ -499,8 +517,96 @@ class TestTheSourcesOfEachClaim:
         report = report_of(happy_replies())
         found = block(report)
         assert found.claim_sources == claim_sources(
-            found.all_claims(), report.system_model, report.assertion_catalog
+            found.all_claims(),
+            RecordGraph.of_projected(report.system_model, report.assertion_catalog),
         )
+
+
+def _ground_claims(model, catalog) -> list:
+    """One draft for each ground of the Evidence Catalog of ``model``, for
+    each probe ground of ``tests/test_graph_api.py``, and for a quote."""
+    from katra.evidence import evidence_catalog
+    from tests.test_graph_api import _probes
+
+    grounds = [
+        *evidence_catalog(model, catalog).values(),
+        *_probes(model),
+        Ground(kind="quote", text="a quote", source_label=DEFAULT_DESCRIPTION_LABEL),
+    ]
+    return [
+        sample_draft(f"S-{index:02d}", grounds=[ground])
+        for index, ground in enumerate(grounds, start=1)
+    ]
+
+
+@cache
+def _graph_inputs() -> dict[str, tuple]:
+    """Each projected corpus case of ``tests/test_graph_api.py``, and each
+    hand-made fixture there."""
+    from tests import test_graph_api as inputs
+
+    found = {name: inputs._projected(name) for name in inputs.corpus_inputs()}
+    return found | {name: inputs.fixture(name) for name in inputs.FIXTURES}
+
+
+class TestTheTwoReadersOfTheSourcesOfAClaim:
+    """The typed graph gives the Sources of a claim to each reader, and the
+    load check of a Report reads them from the records (ADR 0184). The two
+    give the same Sources."""
+
+    @pytest.mark.parametrize("name", sorted(_graph_inputs()))
+    @pytest.mark.parametrize("graph_of", [RecordGraph, MemoryGraph])
+    def test_the_records_and_each_graph_give_the_same_sources(self, name, graph_of):
+        model, catalog = _graph_inputs()[name]
+        claims = _ground_claims(model, catalog)
+
+        found = claim_sources(claims, graph_of.of_projected(model, catalog))
+
+        assert found == claim_sources_of(claims, _record_source_facts(model, catalog))
+        assert any(entry.quoted or entry.cited for entry in found)
+
+    def test_the_order_of_the_places_of_a_ground_does_not_change_the_sources(self):
+        """A ground can be about two places, such as the subject and the zone
+        of a ``network-membership`` row. The places are a set, so the rule
+        reads them in sorted order."""
+        claims = [
+            sample_draft(
+                "S-01", grounds=[Ground(kind="assertion", assertion="assertion:a")]
+            )
+        ]
+        labels = {"boundary:internet": ["Network notes"], "process:web-app": ["Notes"]}
+
+        def sources(order: list[str]) -> list[ClaimSources]:
+            facts = SourceFacts(
+                cited=lambda place: labels[place],
+                supported=lambda _: [],
+                places=lambda _: order,
+            )
+            return claim_sources_of(claims, facts)
+
+        [entry] = sources(["process:web-app", "boundary:internet"])
+        assert entry.cited == ["Network notes", "Notes"]
+        assert sources(["boundary:internet", "process:web-app"]) == [entry]
+
+    def test_an_assertion_ground_names_the_sources_of_each_row_of_its_id(self):
+        """Two rows can state one assertion (ADR 0180, section 2). The ground
+        names the Source of each row, in record order."""
+        from tests.test_graph_api import SHARED_ID, SPOKEN, fixture
+
+        model, catalog = fixture(SHARED_ID)
+        claims = [
+            sample_draft(
+                "S-01",
+                grounds=[Ground(kind="assertion", assertion=assertion_id(SPOKEN))],
+            )
+        ]
+        expected = [ANSWERS_LABEL, "Design notes"]
+
+        for graph_of in (RecordGraph, MemoryGraph):
+            [entry] = claim_sources(claims, graph_of.of_projected(model, catalog))
+            assert entry.quoted == expected
+        [entry] = claim_sources_of(claims, _record_source_facts(model, catalog))
+        assert entry.quoted == expected
 
 
 class TestAQuoteThatFailsItsCheck:

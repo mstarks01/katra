@@ -1347,7 +1347,7 @@ def _batch_of(payload: object) -> dict[str, Any]:
 
 
 def _model_marks(
-    model: SystemModel, readings: Mapping[str, DiagramReading]
+    model: SystemModel, graph: SystemGraph, readings: Mapping[str, DiagramReading]
 ) -> AnalysisMarks:
     """The marks that are about the model rather than about a threat.
 
@@ -1367,7 +1367,7 @@ def _model_marks(
             for slug, ids in model.shared_names().items()
         ],
         analyst_added=analyst_added(
-            model,
+            graph,
             [reading for reading in readings.values() if isinstance(reading, TypedDfd)],
         ),
     )
@@ -1751,14 +1751,16 @@ def assemble_report(
             disclaimers[name],
             options.get(name) or {},
         )
-        sources = claim_sources(block.all_claims(), model, catalog)
+        sources = claim_sources(block.all_claims(), graph)
         blocks.append(block.model_copy(update={"claim_sources": sources}))
     repair = STATE_MODEL_REPAIR.of(state)
     analysis = Analysis(
         system_model=model,
         boundary_crossings=model.boundary_crossings(),
         analyses=blocks,
-        marks=_model_marks(model, diagram_readings(STATE_DIAGRAM_READINGS.of(state))),
+        marks=_model_marks(
+            model, graph, diagram_readings(STATE_DIAGRAM_READINGS.of(state))
+        ),
         domain_packs=list(domain_packs or []),
         model_repair=None if repair is None else ModelRepair.model_validate(repair),
         assertions=assertions,

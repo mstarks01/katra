@@ -37,8 +37,7 @@ def endpoint_targets(
     about. The same fold ``evals/harness/identity.py`` applies when it scores,
     kept in step by ``tests/test_evals_identity.py``.
 
-    ``flows`` is each flow's ID against its two endpoints — a
-    :attr:`~katra.system_model.ModelIndex.flow_endpoints` — rather
+    ``flows`` is each flow's ID against its two endpoints, rather
     than the model, and the eval side's ``endpoint_form`` takes the same map.
     A caller folding many claims builds it once: derived per call, the fold
     would walk every flow in the model for every claim it was asked about.

@@ -167,6 +167,16 @@ OTHER_OBJECTS: dict[tuple[str, str], str] = {
         "render_predicates reads Predicate.subjects, the subject types of a"
         " registry row"
     ),
+    ("katra.report_marks", ".elements"): (
+        "analyst_added reads TypedDfd.elements, the elements of a confirmed reading"
+    ),
+    ("katra.report_marks", ".trust_boundaries"): (
+        "analyst_added reads TypedDfd.trust_boundaries, the trust boundaries of"
+        " a confirmed reading"
+    ),
+    ("katra.report_marks", ".data_flows"): (
+        "analyst_added reads TypedDfd.data_flows, the data flows of a confirmed reading"
+    ),
 }
 
 #: The modules that read the records and move to the typed graph API.
@@ -183,8 +193,6 @@ MIGRATING = frozenset(
         "katra.protocol_defaults",
         "katra.reading_origins",
         "katra.report",
-        "katra.report_changes",
-        "katra.report_marks",
     }
 )
 
@@ -277,9 +285,9 @@ def test_each_migrating_module_still_reads_the_records() -> None:
 
 
 def test_the_list_of_modules_that_migrate_does_not_grow() -> None:
-    """The list holds 13 modules. ADR 0179 rules that the list only becomes
+    """The list holds 11 modules. ADR 0179 rules that the list only becomes
     shorter, so a change that moves a module lowers this number."""
-    assert len(MIGRATING) == 13
+    assert len(MIGRATING) == 11
 
 
 def test_the_boundary_and_the_list_name_modules_apart() -> None:

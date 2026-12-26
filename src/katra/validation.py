@@ -26,7 +26,7 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, Literal, NamedTuple, get_args
+from typing import TYPE_CHECKING, Any, Literal, NamedTuple, TypeVar, get_args
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
@@ -624,6 +624,28 @@ class DrawnElement(NamedTuple):
     boundary: TrustBoundary | None
 
 
+_Named = TypeVar("_Named")
+
+
+def of_name(
+    items: Iterable[_Named], name: Callable[[_Named], str]
+) -> Callable[[str], list[_Named]]:
+    """A lookup of each of ``items`` whose name, from ``name``, is a given
+    name, in the order of ``items``.
+
+    Names are compared as :func:`~katra.system_model.normalize_name` spells
+    them, so a name with no slug names no item. :func:`drawn_elements` reads
+    the model's elements of a reading element's name through it, and
+    :func:`~katra.report_marks.analyst_added` reads the external entities,
+    processes and data stores of the typed graph through it.
+    """
+    by_slug: dict[str | None, list[_Named]] = {}
+    for item in items:
+        by_slug.setdefault(slug_or_none(name(item)), []).append(item)
+    by_slug.pop(None, None)
+    return lambda wanted: by_slug.get(slug_or_none(wanted), [])
+
+
 def drawn_elements(model: SystemModel, dfd: TypedDfd) -> list[DrawnElement]:
     """Each element of a confirmed reading, with the model's elements of its
     name, the one model element that it is, and the model's trust boundary of
@@ -643,17 +665,14 @@ def drawn_elements(model: SystemModel, dfd: TypedDfd) -> list[DrawnElement]:
     the reading's ``network-membership`` rows read it through
     :func:`placed_zones`.
     """
-    by_slug: dict[str | None, list[ZonedElement]] = {}
-    for element in model.zoned_elements():
-        by_slug.setdefault(slug_or_none(element.name), []).append(element)
-    by_slug.pop(None, None)
+    held_of = of_name(model.zoned_elements(), lambda element: element.name)
     boundaries: dict[str | None, TrustBoundary] = {
         slug_or_none(zone.name): zone for zone in model.trust_boundaries
     }
     boundaries.pop(None, None)
     found = []
     for drawn in dfd.elements:
-        held = by_slug.get(slug_or_none(drawn.name), [])
+        held = held_of(drawn.name)
         kind = READING_TYPE_CLASSES[drawn.type]
         of_type = [each for each in held if kind is not None and isinstance(each, kind)]
         candidates = of_type or held

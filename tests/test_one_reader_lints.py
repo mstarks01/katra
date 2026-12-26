@@ -3475,7 +3475,7 @@ ONE_READERS: dict[str, _OneReader] = {
     ),
     "the Sources a claim rests on (ADR 0157)": _OneReader(
         lambda node: _calls(node, "ClaimSources"),
-        ("src/katra/report_marks.py", "claim_sources"),
+        ("src/katra/report_marks.py", "claim_sources_of"),
         {},
         "",
     ),
