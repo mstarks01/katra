@@ -24,6 +24,7 @@ from evals.harness.run import main
 from katra import graph, graph_state
 from katra.assertions import AssertionCatalog, AssertionRecord
 from katra.claims import CLAIM_BOUND_MARKS, Severity, Verdict
+from katra.graph_api import RecordGraph
 from katra.report import Report
 from katra.report_marks import claim_sources
 from tests.factories import repo_package_loaders, valid_model
@@ -271,7 +272,8 @@ def _rewritten(archive, case, rewrite) -> None:  # noqa: F811
     block = block.model_copy(
         update={
             "claim_sources": claim_sources(
-                block.all_claims(), report.system_model, report.assertion_catalog
+                block.all_claims(),
+                RecordGraph.of_projected(report.system_model, report.assertion_catalog),
             )
         }
     )

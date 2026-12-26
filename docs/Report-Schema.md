@@ -915,7 +915,7 @@ The report page and the exports show it beside each claim as "Based on:
 <Source>", with "element cited from <Source>" for `cited`, and one line for
 each Source that some findings rest on alone. Neither is a warning. Each block
 carries it for `claims` and then `rejected_claims`, and the report checks it
-against its one reader (`katra.report_marks.claim_sources`) on load. It is
+against its one reader (`katra.report_marks.claim_sources_of`) on load. It is
 `null` on a block written before 4.2.
 
 ## `model_repair` — what the repair pass was allowed to change

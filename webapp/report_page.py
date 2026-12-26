@@ -309,11 +309,9 @@ def _marks_payload(report: Report) -> dict[str, object]:
     the mark of each stated control that no Source states, and the words of
     the mark on each element that the analyst added.
     """
+    graph = RecordGraph.of_projected(report.system_model, report.assertion_catalog)
     sources = {
-        block.framework: sources_by_claim(
-            block, report.system_model, report.assertion_catalog
-        )
-        for block in report.analyses
+        block.framework: sources_by_claim(block, graph) for block in report.analyses
     }
     return {
         "analyst_added": ADDED_BY_ANALYST,

@@ -36,8 +36,8 @@ from katra.claim_identity import (
 )
 from katra.claims import FrameworkName, RuledClaim, VerdictStatus
 from katra.correspondence import Correspondence, Occurrence, correspond
+from katra.graph_api import RecordGraph, graph_flows
 from katra.report import Report
-from katra.system_model import ModelIndex
 
 #: How one finding moved between the two reports.
 Change = Literal["new", "unchanged", "changed", "gone", "ambiguous"]
@@ -91,7 +91,8 @@ def _label(claim: RuledClaim) -> str:
 
 def _claims(report: Report) -> list[tuple[Occurrence[FindingKey], RuledClaim]]:
     """Each claim of ``report`` with its occurrence, in report order."""
-    flows = ModelIndex.of(report.system_model).flow_endpoints
+    graph = RecordGraph.of_projected(report.system_model, report.assertion_catalog)
+    flows = {flow.id: (flow.source, flow.destination) for flow in graph_flows(graph)}
     rows = report_rows(report)
     return [
         (

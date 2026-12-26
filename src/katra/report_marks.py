@@ -14,41 +14,47 @@ these words, so the three views of one report say the same thing.
 from __future__ import annotations
 
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass
+from typing import NamedTuple
 
-from katra.assertions import AssertionCatalog, assertion_id
 from katra.basis import UnbasedAttribute, UnbasedControl
 from katra.claims import (
     ASSERTION_GROUNDS,
     Claim,
     ClaimSources,
     FrameworkAnalysis,
+    Ground,
     UnverifiedGround,
 )
-from katra.evidence import ground_places
-from katra.reading_origins import reading_element_id
-from katra.readings import ItemOrigin, TypedDfd
-from katra.system_model import (
-    DataFlow,
-    Element,
-    ModelIndex,
-    SystemModel,
-    TrustBoundary,
+from katra.evidence import graph_ground_places
+from katra.graph_api import (
+    GraphFlow,
+    Node,
+    SystemGraph,
+    graph_element_nodes,
+    graph_elements,
+    graph_endpoint_nodes,
+    graph_flows,
 )
+from katra.reading_origins import reading_boundary_id, reading_element_id
+from katra.readings import ItemOrigin, TypedDfd
+from katra.system_model import ElementPrefix
 from katra.validation import (
     READING_ARROWS,
     READING_TYPE_CLASSES,
     arrow_pairs,
-    drawn_elements,
+    of_name,
 )
 
 __all__ = [
     "ADDED_BY_ANALYST",
     "UNBASED_ATTRIBUTE",
     "UNBASED_CONTROL",
+    "SourceFacts",
     "analyst_added",
     "claim_sources",
+    "claim_sources_of",
     "refused_count_line",
     "rest_only_lines",
     "sources_by_claim",
@@ -108,25 +114,37 @@ def refused_count_line(count: int) -> str:
     )
 
 
-def claim_sources(
-    claims: Iterable[Claim], model: SystemModel, assertions: AssertionCatalog | None
-) -> list[ClaimSources]:
+class SourceFacts(NamedTuple):
+    """What :func:`claim_sources_of` reads of one model and its catalog.
+
+    ``cited`` gives the label of each citation of an element that has a
+    label, in model order, or nothing for an ID that names no element.
+    ``supported`` gives the label of the Source of each support span of each
+    row of an assertion ID, in record order. ``places`` gives the graph
+    elements that one ground is about
+    (:func:`~katra.evidence.ground_places`).
+    """
+
+    cited: Callable[[str], Iterable[str]]
+    supported: Callable[[str], Iterable[str]]
+    places: Callable[[Ground], Iterable[str]]
+
+
+def claim_sources_of(claims: Iterable[Claim], facts: SourceFacts) -> list[ClaimSources]:
     """Which Sources each of ``claims`` rests on, as its grounds say.
 
     **The one reader of a claim's Sources.** A ``quote`` ground names its
-    Source, and an assertion ground names the Sources of its row's support
-    spans: both are ``quoted``. Every other ground that names a part of the
-    model (:func:`~katra.evidence.ground_places`) reaches the Source that
-    the part's excerpt quotes: that is ``cited``, less each Source already
-    ``quoted``. An ``absent-element`` ground names no part, so it adds no
-    Source. Each list keeps the order of first citation.
+    Source, and an assertion ground names the Sources of the support spans of
+    each row of its assertion ID: both are ``quoted``. Every other ground that
+    names a part of the model reaches the Source that the part's excerpt
+    quotes: that is ``cited``, less each Source already ``quoted``. An
+    ``absent-element`` ground names no part, so it adds no Source. Each list
+    keeps the order of first citation.
+
+    :func:`claim_sources` reads the facts from the typed graph. The load check
+    of a Report reads them from the records, because the typed graph cannot
+    serve the validity gate (ADR 0184).
     """
-    index = ModelIndex.of(model)
-    rows = (
-        {}
-        if assertions is None
-        else {assertion_id(row): row for row in assertions.entries}
-    )
     found = []
     for claim in claims:
         quoted: dict[str, None] = {}
@@ -134,22 +152,10 @@ def claim_sources(
         for ground in claim.grounds:
             if ground.kind == "quote":
                 quoted[ground.source_label] = None
-            if ground.kind in ASSERTION_GROUNDS and ground.assertion in rows:
-                quoted.update(
-                    dict.fromkeys(
-                        span.source_label for span in rows[ground.assertion].support
-                    )
-                )
-            for place in ground_places(ground, assertions):
-                element = index.get(place)
-                if element is not None:
-                    cited.update(
-                        dict.fromkeys(
-                            citation.label
-                            for citation in element.citations
-                            if citation.label
-                        )
-                    )
+            if ground.kind in ASSERTION_GROUNDS:
+                quoted.update(dict.fromkeys(facts.supported(ground.assertion)))
+            for place in facts.places(ground):
+                cited.update(dict.fromkeys(facts.cited(place)))
         found.append(
             ClaimSources(
                 claim_id=claim.id,
@@ -160,17 +166,39 @@ def claim_sources(
     return found
 
 
+def claim_sources(claims: Iterable[Claim], graph: SystemGraph) -> list[ClaimSources]:
+    """Which Sources each of ``claims`` rests on, by the rules of
+    :func:`claim_sources_of`, from the typed graph of the job."""
+    elements = frozenset(graph_elements(graph))
+
+    def cited(place: str) -> Iterator[str]:
+        if place in elements:
+            yield from (label for label, _ in graph.citations(place) if label)
+
+    def supported(assertion: str) -> Iterator[str]:
+        for row in graph.observations(assertion):
+            yield from (label for label, _ in row.support)
+
+    return claim_sources_of(
+        claims,
+        SourceFacts(
+            cited=cited,
+            supported=supported,
+            places=lambda ground: graph_ground_places(ground, graph),
+        ),
+    )
+
+
 def sources_by_claim(
-    block: FrameworkAnalysis,
-    model: SystemModel,
-    assertions: AssertionCatalog | None,
+    block: FrameworkAnalysis, graph: SystemGraph
 ) -> dict[str, ClaimSources]:
     """The Sources of each claim of ``block``, by claim ID: the ones the
     block carries, or, for a block written before schema 4.2, the ones
-    :func:`claim_sources` gives."""
+    :func:`claim_sources` gives from ``graph``, the typed graph of the
+    report."""
     found = block.claim_sources
     if found is None:
-        found = claim_sources(block.all_claims(), model, assertions)
+        found = claim_sources(block.all_claims(), graph)
     return {entry.claim_id: entry for entry in found}
 
 
@@ -213,6 +241,10 @@ ADDED_BY_ANALYST = "Added by the analyst"
 #: The Element IDs of a data flow's source and destination.
 _Ends = tuple[str, str]
 
+#: The node types of a trust boundary and of a data flow.
+_BOUNDARY: ElementPrefix = "boundary"
+_FLOW: ElementPrefix = "flow"
+
 
 @dataclass(frozen=True)
 class _ReadFlow:
@@ -225,9 +257,10 @@ class _ReadFlow:
     origin: ItemOrigin
 
 
-def analyst_added(model: SystemModel, readings: Iterable[TypedDfd]) -> list[str]:
-    """The ID of each element and data flow of ``model`` that the analyst
-    added to one of ``readings``, the job's confirmed readings (story 16).
+def analyst_added(graph: SystemGraph, readings: Iterable[TypedDfd]) -> list[str]:
+    """The ID of each element and data flow of ``graph``, the typed graph of
+    the job, that the analyst added to one of ``readings``, the job's
+    confirmed readings (story 16).
 
     The mark goes on an element where exactly one item of the readings
     carries its Element ID, from
@@ -238,24 +271,25 @@ def analyst_added(model: SystemModel, readings: Iterable[TypedDfd]) -> list[str]
     flow has the origin ``added``. A reading's flow states no label, so its
     two ends are all of its flow identity that a reading holds.
 
-    The mark reads each model element of a reading element's name, of any
-    type, from :func:`~katra.validation.drawn_elements`. So a read item
+    The mark reads each external entity, process and data store of a reading
+    element's name, of any type, as :func:`~katra.validation.drawn_elements`
+    reads them (:func:`~katra.validation.of_name`). So a read item
     of the type ``unknown``, or of another type, may be the element the
-    model holds. Such an item blocks the mark: an element gets none where a
+    graph holds. Such an item blocks the mark: an element gets none where a
     second item of the readings has its name, and a data flow gets none
     where a second flow of the readings can be it, or where its reading flow
-    can be a second data flow of the model. A missing mark is the safe
+    can be a second data flow of the graph. A missing mark is the safe
     error; a wrong mark is not. Code decides this, and no model.
     """
+    held_of = of_name(graph_endpoint_nodes(graph), lambda node: node.label)
     origins: defaultdict[str, list[ItemOrigin]] = defaultdict(list)
     named: Counter[str] = Counter()
     flows: defaultdict[_Ends, list[_ReadFlow]] = defaultdict(list)
     for dfd in readings:
         held: dict[str, list[str]] = {}
         ids: dict[str, str | None] = {}
-        for found in drawn_elements(model, dfd):
-            drawn = found.drawn
-            held[drawn.name] = [each.id for each in found.held]
+        for drawn in dfd.elements:
+            held[drawn.name] = [node.id for node in held_of(drawn.name)]
             named.update(held[drawn.name])
             element_id = reading_element_id(
                 READING_TYPE_CLASSES[drawn.type], drawn.name
@@ -264,7 +298,7 @@ def analyst_added(model: SystemModel, readings: Iterable[TypedDfd]) -> list[str]
             if element_id is not None:
                 origins[element_id].append(drawn.origin)
         for boundary in dfd.trust_boundaries:
-            boundary_id = reading_element_id(TrustBoundary, boundary.name)
+            boundary_id = reading_boundary_id(boundary.name)
             if boundary_id is not None:
                 origins[boundary_id].append(boundary.origin)
         for flow in dfd.data_flows:
@@ -285,28 +319,25 @@ def analyst_added(model: SystemModel, readings: Iterable[TypedDfd]) -> list[str]
             read = _ReadFlow(frozenset(can_be), frozenset(is_by_id), flow.origin)
             for each in read.can_be:
                 flows[each].append(read)
-    model_ends = Counter((flow.source, flow.destination) for flow in model.data_flows)
+    graph_ends = Counter((flow.source, flow.destination) for flow in graph_flows(graph))
 
-    def flow_added(flow: DataFlow) -> bool:
+    def flow_added(flow: GraphFlow) -> bool:
         ends = (flow.source, flow.destination)
         found = flows.get(ends, [])
         if len(found) != 1 or found[0].origin != "added":
             return False
         read = found[0]
         return (
-            ends in read.is_by_id and sum(model_ends[pair] for pair in read.can_be) == 1
+            ends in read.is_by_id and sum(graph_ends[pair] for pair in read.can_be) == 1
         )
 
-    def element_added(element: Element) -> bool:
-        blocked = not isinstance(element, TrustBoundary) and named[element.id] != 1
-        return not blocked and origins.get(element.id) == ["added"]
+    def element_added(node: Node) -> bool:
+        blocked = node.type != _BOUNDARY and named[node.id] != 1
+        return not blocked and origins.get(node.id) == ["added"]
 
+    added_flows = {flow.id for flow in graph_flows(graph) if flow_added(flow)}
     return [
-        element.id
-        for element in model.elements()
-        if (
-            flow_added(element)
-            if isinstance(element, DataFlow)
-            else element_added(element)
-        )
+        node.id
+        for node in graph_element_nodes(graph)
+        if (node.id in added_flows if node.type == _FLOW else element_added(node))
     ]

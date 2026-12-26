@@ -80,8 +80,9 @@ def _rejection_clause(verdict: Verdict) -> str:
 
 def _findings(report: Report, section: Sequence[SectionEntry]) -> list[str]:
     lines: list[str] = []
+    graph = RecordGraph.of_projected(report.system_model, report.assertion_catalog)
     for block in report.analyses:
-        sources = sources_by_claim(block, report.system_model, report.assertion_catalog)
+        sources = sources_by_claim(block, graph)
         refused = unverified_by_claim(block)
         lines += [
             "",
@@ -290,12 +291,13 @@ def report_csv(report: Report, section: Sequence[SectionEntry]) -> str:
     (:func:`~katra.job_controls.mitigating_controls`), and it is empty for a
     finding no row covers.
     """
-    names = element_names(RecordGraph.of_projected(report.system_model, None))
+    graph = RecordGraph.of_projected(report.system_model, report.assertion_catalog)
+    names = element_names(graph)
     out = io.StringIO()
     writer = csv.writer(out)
     writer.writerow(CSV_COLUMNS)
     for block in report.analyses:
-        sources = sources_by_claim(block, report.system_model, report.assertion_catalog)
+        sources = sources_by_claim(block, graph)
         refused = unverified_by_claim(block)
         covering = mitigating_controls(block, section)
         for claim in block.all_claims():

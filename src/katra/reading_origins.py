@@ -20,7 +20,7 @@ from katra.readings import DfdEnd, DfdFlow, DrawnKind, ItemOrigin, TypedDfd
 from katra.system_model import Element, Process, TrustBoundary, derive_element_id
 from katra.validation import ARROW_DIRECTIONS, READING_ARROWS, arrow_pairs
 
-__all__ = ["decided_origins", "reading_element_id"]
+__all__ = ["decided_origins", "reading_boundary_id", "reading_element_id"]
 
 
 def reading_element_id(kind: type[Element] | None, name: str) -> str | None:
@@ -34,6 +34,12 @@ def reading_element_id(kind: type[Element] | None, name: str) -> str | None:
         return derive_element_id(_blank(kind).model_copy(update={"name": name}))
     except ValueError:
         return None
+
+
+def reading_boundary_id(name: str) -> str | None:
+    """The Element ID of a reading's trust boundary of ``name``, by the rule
+    of :func:`reading_element_id`."""
+    return reading_element_id(TrustBoundary, name)
 
 
 @cache

@@ -22,7 +22,7 @@ resolves inside one payload.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from datetime import datetime
 from typing import Annotated, Any, Literal, Self
 
@@ -46,17 +46,18 @@ from katra.assertions import (
     catalog_coverage,
     catalog_of,
     contradiction_issues,
+    rows_by_assertion,
 )
 from katra.basis import UnbasedAttribute, UnbasedControl
 from katra.charges import MAX_CALL_CHARGE_USD, UPSTREAM_MAX_CHARS
 from katra.claims import FrameworkAnalysis, FrameworkName, SharedElementName
-from katra.evidence import ground_issues
+from katra.evidence import ground_issues, ground_places
 from katra.frameworks import block_type_for
 from katra.ladder import MAX_REASKS, SchemaPath, SchemaRefusal
 from katra.model_tiers import ReviewIndependence
 from katra.parsing import Sha256Hex
 from katra.readings import ImageFacts
-from katra.report_marks import claim_sources
+from katra.report_marks import SourceFacts, claim_sources_of
 from katra.sources import (
     MAX_LABEL_CHARS,
     Source,
@@ -65,6 +66,7 @@ from katra.sources import (
 )
 from katra.system_model import (
     BoundaryCrossing,
+    ModelIndex,
     SystemModel,
 )
 from katra.validation import RepairScope, attribute_flag_stated, control_flag_stated
@@ -1035,17 +1037,15 @@ class Report(BaseModel):
 
     def _claim_sources_issues(self) -> list[str]:
         """Each block's ``claim_sources`` are the ones its claims' grounds
-        give (:func:`~katra.report_marks.claim_sources`). A block that
+        give (:func:`~katra.report_marks.claim_sources_of`). A block that
         carries none is not checked: no assembly built it."""
+        facts = _record_source_facts(self.system_model, self.assertion_catalog)
         return [
             f"the {block.framework} block's claim_sources do not match the"
             " Sources its claims' grounds name"
             for block in self.analyses
             if block.claim_sources is not None
-            and block.claim_sources
-            != claim_sources(
-                block.all_claims(), self.system_model, self.assertion_catalog
-            )
+            and block.claim_sources != claim_sources_of(block.all_claims(), facts)
         ]
 
     @property
@@ -1157,3 +1157,34 @@ class Report(BaseModel):
         if answered == asked:
             return []
         return [f"analyses answer {answered!r}, but the job selected {asked!r}"]
+
+
+def _record_source_facts(
+    model: SystemModel, catalog: AssertionCatalog | None
+) -> SourceFacts:
+    """What :func:`~katra.report_marks.claim_sources_of` reads, from the
+    records of a Report.
+
+    The load check is a part of the validity gate, so it reads the records
+    and not the typed graph (ADR 0184). ``tests/test_report_marks.py`` holds
+    these facts against the facts of the typed graph.
+    """
+    index = ModelIndex.of(model)
+    rows = {} if catalog is None else rows_by_assertion(catalog)
+
+    def cited(place: str) -> Iterator[str]:
+        element = index.get(place)
+        if element is not None:
+            yield from (
+                citation.label for citation in element.citations if citation.label
+            )
+
+    def supported(assertion: str) -> Iterator[str]:
+        for row in rows.get(assertion, ()):
+            yield from (span.source_label for span in row.support)
+
+    return SourceFacts(
+        cited=cited,
+        supported=supported,
+        places=lambda ground: ground_places(ground, catalog),
+    )
