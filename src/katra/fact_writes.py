@@ -782,8 +782,8 @@ def _disagreeing_keys(
 ) -> set[frozenset[UnknownKey]]:
     """Each pair of answers, by key, whose rows disagree when written together.
 
-    The check writes the answers as a run with no link answer writes them
-    (:func:`fact_rows`). It folds each answer's line and each row's quotes
+    The check writes the answers as :func:`fact_rows` writes them in a run
+    that has no link answer. It folds each answer's line and each row's quotes
     once, so the folds grow with the answers and the rows. The prefix
     compares grow with the rows times the answers. Only two rows about one
     subject can disagree (:func:`~katra.assertions.conflicts`), so the check

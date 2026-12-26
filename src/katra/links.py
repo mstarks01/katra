@@ -7,9 +7,9 @@ archive, 443 of 444 settled principal rows reached no element
 candidate rule and no scope check can place them. So a report asks the
 submitter, one principal at a time, and a later job takes the answers back.
 
-**The link rule lives here.** The questions, the fold that decides two
-spellings of a principal are one, the Source the answers become, and the rows
-an answer writes are four readers of one rule, so they are one module.
+**The link rule lives here.** This module asks the questions, folds two
+spellings of a principal into one, gives the line of each answer in the
+answers Source, and writes the row of each answer.
 :func:`~katra.fact_answers.composed_answers` writes the text of that Source,
 and :func:`~katra.fact_writes.fact_rows` marks each row that a link answer
 supersedes.
@@ -85,6 +85,7 @@ __all__ = [
     "apply_answers",
     "check_answers",
     "fold_principal",
+    "link_options",
     "link_questions",
     "merged_facts",
     "merged_links",
@@ -306,14 +307,21 @@ class LinkQuestion:
         }
 
 
+def link_options(graph: SystemGraph) -> tuple[str, ...]:
+    """Each element ID that a link answer may name, in model order: each
+    element that a Data Flow can run between
+    (:func:`~katra.graph_api.graph_endpoint_nodes`)."""
+    return tuple(node.id for node in graph_endpoint_nodes(graph))
+
+
 def link_questions(graph: SystemGraph) -> tuple[LinkQuestion, ...]:
     """Every principal with a settled fact and no link, the most rows first.
 
     A principal already answered, by a source or by an earlier answer, holds a
     settled ``represented-by`` row and is not asked again; "none of these"
-    settles one as ``absent``. An answer may name each element that a Data
-    Flow can run between (:func:`~katra.graph_api.graph_endpoint_nodes`). A
-    job with no catalog has no subject, so it asks nothing.
+    settles one as ``absent``. An answer may name each element of
+    :func:`link_options`. A job with no catalog has no subject, so it asks
+    nothing.
     """
     rows: dict[str, int] = defaultdict(int)
     first: dict[str, str] = {}
@@ -334,7 +342,7 @@ def link_questions(graph: SystemGraph) -> tuple[LinkQuestion, ...]:
         if facts:
             rows[key] += facts
             first.setdefault(key, subject.label)
-    options = tuple(node.id for node in graph_endpoint_nodes(graph))
+    options = link_options(graph)
     named: dict[str, list[str]] = defaultdict(list)
     for element_id, name in graph_element_names(graph).items():
         if element_id in options:
@@ -486,11 +494,11 @@ def _link_rows(
     An answer reaches every principal subject whose name folds to its own. An
     answer that reaches no principal, or names a component this model does not hold,
     writes nothing and comes back as an issue, so a reader sees why it did
-    nothing. Each row written here has the origin ``answer``. **No row of a
-    Source goes**: each ``represented-by`` row of a Source on the principal
-    stays, and :func:`~katra.fact_writes.fact_rows` marks it where the answer
-    supersedes it. An answer row of an earlier run on the principal is
-    written again in its place, and a second one goes.
+    nothing. Each row written here has the origin ``answer``. **The answer
+    deletes no row of a Source**: each ``represented-by`` row of a Source on
+    the principal stays, and :func:`~katra.fact_writes.fact_rows` marks it
+    where the answer supersedes it. An answer row of an earlier run on the
+    principal is written again in its place, and this deletes a second one.
     """
     if not links:
         return catalog, [], []
