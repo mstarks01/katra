@@ -457,7 +457,7 @@ class TestTheRegistryAnswersItsVocabularies:
 
 
 def equivalence_faults(
-    pairs: tuple[tuple[str, str], ...],
+    pairs: tuple[tuple[str, PredicateName], ...],
     registry: Mapping[PredicateName, Predicate] = REGISTRY,
 ) -> list[str]:
     """Each listed pair whose predicate is not a term that projects into the
