@@ -290,8 +290,8 @@ from katra.model_tiers import (
 )
 from katra.node_requests import node_instruction
 from katra.preparation import (
-    CatalogInputs,
     PreparationInputs,
+    RecordInputs,
     derive_preparation,
     render_model,
 )
@@ -1227,7 +1227,7 @@ def preparation_inputs(
             valid_model=valid_model,
             graph=RecordGraph.of_projected(model, None),
             evidence=evidence_catalog(model),
-            catalog=None,
+            record=None,
         ), None
     held = record.catalog
     prepared, projected, evidence = prepared_view(model, held)
@@ -1236,7 +1236,7 @@ def preparation_inputs(
         valid_model=valid_model if projected_model is None else projected_model,
         graph=RecordGraph(model, held, prepared=prepared),
         evidence=evidence,
-        catalog=CatalogInputs(
+        record=RecordInputs(
             unprojected=RecordGraph.of_projected(model, None),
             rows=len(held.entries),
             refused=record.refused_rows(),

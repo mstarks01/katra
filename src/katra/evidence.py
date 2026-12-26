@@ -754,8 +754,8 @@ def render_catalog(catalog: Mapping[str, Ground], graph: SystemGraph) -> str:
     the entries came from. It gives each row and each subject of an entry, as
     it gives them to :func:`ground_gloss`: an identity names a subject, a
     predicate and a digest, and the agent needs the words. A row that the
-    graph does not hold fails here rather than rendering a bare identity
-    nobody could select on. An assertion with several rows shows each row
+    graph does not hold fails here, and the table does not show a bare
+    identity that no agent can select. An assertion with several rows shows each row
     with its origin. The graph also gives the value that a field the rows hold
     open still states (:func:`held_value`).
     """

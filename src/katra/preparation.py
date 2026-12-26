@@ -1,8 +1,9 @@
-"""What ``prepare`` gives the lane agents, computed from the validated model.
+"""What ``prepare`` gives the lane agents, computed from the typed graph of a job.
 
 :func:`derive_preparation` is a function of its arguments alone: it takes no
-session, sets no deadline and routes nothing. ``prepare`` in :mod:`katra.graph`
-holds those effects (ADR 0178). The text of the model and of its crossings is
+session, sets no deadline, routes nothing and reads no record of the job.
+``prepare`` in :mod:`katra.graph` holds those effects, and it projects the
+catalog into the model (ADR 0178). The text of the model and of its crossings is
 here too, because each other reader shows a model that same text.
 
 This module imports nothing from :mod:`katra.graph`.
@@ -77,7 +78,9 @@ def render_crossings(graph: SystemGraph) -> str:
 
 def _crossing_json(graph: SystemGraph, found: Crossing) -> dict[str, Any]:
     """One crossing of ``graph`` in the JSON form of a Boundary Crossing."""
-    ends = graph.flow_ends(found.flow_id) or ()
+    ends = graph.flow_ends(found.flow_id)
+    if ends is None:
+        raise KeyError(f"no Data Flow {found.flow_id!r} for its crossing")
     assumed = (found.source_assumed, found.destination_assumed)
     return {
         "flow_id": found.flow_id,
@@ -249,7 +252,7 @@ class PreparedLanes:
 
 
 @dataclass(frozen=True)
-class CatalogInputs:
+class RecordInputs:
     """What the preparation reads of the assertion record of a job."""
 
     #: The typed graph of the model that the validity gate passed, with no
@@ -279,7 +282,7 @@ class PreparationInputs:
     #: The Evidence Catalog of :attr:`graph`.
     evidence: Mapping[str, Ground]
     #: The parts of the assertion record, or ``None`` where no pass ran.
-    catalog: CatalogInputs | None
+    record: RecordInputs | None
 
 
 @dataclass(frozen=True)
@@ -332,9 +335,9 @@ def derive_preparation(
       each spells out the fact it stands for, and the fields behind it are the
       element and flow IDs of the model rendered directly above, so sending the
       resolved objects too would restate what the agent is about to read.
-      Derived here *and* again at the fan-in rather than passed between them,
-      so the set an agent chose from and the set its choice resolves against
-      cannot differ.
+      :func:`~katra.graph.preparation_inputs` derives it for this step, and
+      the fan-in derives it again, so the set an agent chose from and the set
+      its choice resolves against cannot differ.
     * **Candidates** (:mod:`katra.candidates`) — the structural
       conditions each lane's rules fire on, kept per ``(framework, lane)`` so
       an agent reads only its own. They are *leads*, and nothing downstream of
@@ -368,7 +371,7 @@ def derive_preparation(
     """
     graph = inputs.graph
     catalog = inputs.evidence
-    held = inputs.catalog
+    record = inputs.record
     packs = select_domain_packs(graph)
     rendered = {
         STATE_SYSTEM_MODEL: render_model(inputs.valid_model),
@@ -411,11 +414,11 @@ def derive_preparation(
             ),
             catalog_leads=(
                 None
-                if held is None
+                if record is None
                 else catalog_leads(
                     lane_inputs.candidates,
                     generate_candidates(
-                        held.unprojected,
+                        record.unprojected,
                         package.lanes,
                         package.rules,
                     ),
@@ -444,7 +447,7 @@ def derive_preparation(
                 len(each.retrieved["knowledge_docs"]) for each in lanes.values()
             ),
             "preconditions": preconditions,
-            "assertion_count": None if held is None else held.rows,
-            "assertions_refused": None if held is None else held.refused,
+            "assertion_count": None if record is None else record.rows,
+            "assertions_refused": None if record is None else record.refused,
         },
     )
