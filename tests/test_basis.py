@@ -23,6 +23,7 @@ from katra.basis import (
 )
 from katra.graph_api import RecordGraph
 from katra.system_model import ElementControl, SystemModel, cited_model
+from katra.validation import control_flag_stated
 
 # The figures published in the module docstring's table. Re-derived below, so
 # the prose and the code cannot drift apart.
@@ -103,6 +104,17 @@ def test_the_worked_example_is_flagged_on_every_invented_control():
     ]
     assert flagged[0].tokens == ("oauth", "2.0")
     assert flagged[0].source_label == "System description"
+
+
+def test_a_control_flag_holds_only_while_the_model_states_its_value():
+    stated = _model(authentication=ElementControl(state="stated", detail="OAuth 2.0"))
+    [flag] = unbased_controls(RecordGraph.of_projected(stated, None), WORKED_EXAMPLE)
+    changed = _model(authentication=ElementControl(state="stated", detail="mTLS"))
+    absent = _model(authentication=ElementControl(state="absent"))
+
+    assert control_flag_stated(flag, stated)
+    assert not control_flag_stated(flag, changed)
+    assert not control_flag_stated(flag, absent)
 
 
 def test_a_value_sharing_one_word_with_its_source_passes():

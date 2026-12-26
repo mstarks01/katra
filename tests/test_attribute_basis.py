@@ -156,6 +156,32 @@ def test_a_flag_holds_only_while_the_model_states_its_value_unassumed():
     assert not attribute_flag_stated(flag, _assumed(valid_model(), LOGIN, "protocol"))
 
 
+def test_the_check_and_the_gate_read_one_set_of_assumed_attributes():
+    """The check reads the Assumptions through the typed graph, and the gate
+    reads them from the model. Over Sources that echo no value, each flag
+    that the check gives holds at the gate, and each stated value that an
+    Assumption names gives no flag."""
+    for case_dir in verify_corpus.case_dirs():
+        case = load_case(case_dir)
+        model = case.model
+        for flow in model.data_flows[:1]:
+            model = _assumed(model, flow.id, "protocol")
+        graph = RecordGraph.of_projected(model, None)
+        silent = {
+            label: "zzz"
+            for element in model.elements()
+            for label, _ in graph.citations(element.id)
+        }
+        assumed = {
+            (entry.element_id, entry.attribute) for entry in graph.assumed_values()
+        }
+
+        assert assumed == model.assumed_attributes(), case_dir.name
+        for flag in unbased_attributes(graph, silent):
+            assert attribute_flag_stated(flag, model), (case_dir.name, flag)
+            assert (flag.element_id, flag.attribute) not in assumed
+
+
 def test_the_corpus_runs_clean_through_the_shipped_reader():
     """No blessed corpus value gets the mark: each value a person kept is
     stated in its Source, or an Assumption records it as inferred."""

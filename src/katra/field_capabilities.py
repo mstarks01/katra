@@ -102,7 +102,7 @@ class _ModelIndex:
             web_processes=frozenset(
                 p.id for p in processes if p.interface_kind == "web"
             ),
-            assumed=frozenset((a.element_id, a.attribute) for a in model.assumptions),
+            assumed=model.assumed_attributes(),
         )
 
     def ends(self, flow: DataFlow) -> frozenset[str]:

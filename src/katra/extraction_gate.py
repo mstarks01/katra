@@ -188,8 +188,9 @@ def judge_extraction(
     # A mark and never a route, read after the gate has passed the model and
     # before any writer after the gate: a control the source does not echo
     # rides to the report beside its attribute. See :mod:`katra.basis` for
-    # why token overlap cannot gate. The checks read the model that passed,
-    # with no catalog, so its typed graph serves.
+    # why token overlap cannot gate. The checks read the typed graph of the
+    # model that passed the gate, with no catalog. They mark values and
+    # decide no validity.
     passed = RecordGraph.of_projected(model, None)
     controls = unbased_controls(passed, sources)
     attributes, attributes_read = read_attributes(passed, sources)

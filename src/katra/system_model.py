@@ -1576,6 +1576,13 @@ class SystemModel(BaseModel):
             if assumption.attribute == ZONE_ATTRIBUTE
         )
 
+    def assumed_attributes(self) -> frozenset[tuple[str, str]]:
+        """Each element ID and attribute that an :class:`Assumption` names."""
+        return frozenset(
+            (assumption.element_id, assumption.attribute)
+            for assumption in self.assumptions
+        )
+
     def boundary_crossings(self) -> list[BoundaryCrossing]:
         """Derive boundary crossings mechanically. Requires a valid model.
 

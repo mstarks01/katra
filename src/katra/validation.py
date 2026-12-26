@@ -1761,8 +1761,5 @@ def attribute_flag_stated(flag: UnbasedAttribute, model: SystemModel) -> bool:
     check of a Report refuses a flag where it does not.
     """
     held = model.attribute_value(flag.element_id, flag.attribute)
-    assumed = any(
-        (entry.element_id, entry.attribute) == (flag.element_id, flag.attribute)
-        for entry in model.assumptions
-    )
+    assumed = (flag.element_id, flag.attribute) in model.assumed_attributes()
     return held == flag.value and not assumed

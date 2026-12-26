@@ -391,8 +391,8 @@ def control_measurability(
 ) -> Iterator[tuple[StatedControl, Measurability]]:
     """Every stated in-scope control, each with whether this can read it.
 
-    Walks elements in model order and attributes in
-    :data:`IN_SCOPE` order, so the output is stable and complete.
+    Walks elements in model order and attributes in :data:`IN_SCOPE` order,
+    so the output is stable and complete.
 
     **The one walk.** :func:`read_controls` scans its ``measurable`` half and
     counts all of it, so the rate and the denominator cannot be taken over two
@@ -564,9 +564,8 @@ def read_attributes(
 ) -> tuple[list[UnbasedAttribute], int]:
     """The flags, and how many stated values the check decided.
 
-    A value is read where :func:`~katra.analysis.held_state` reads it as
-    ``stated`` (so neither ``unknown`` nor ``none`` by its leading token), its
-    element cites a
+    A value is read where the typed graph reads it as ``stated`` (so neither
+    ``unknown`` nor ``none`` by its leading token), its element cites a
     source the job carried, it holds a content token, and no Assumption
     covers it. It is flagged where the cited source holds none of its tokens
     and none of their equivalent names (:data:`ATTRIBUTE_EQUIVALENTS`).
