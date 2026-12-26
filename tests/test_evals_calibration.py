@@ -30,7 +30,11 @@ from evals.harness.calibration import (
 )
 from evals.harness.identity import SubsetVerbIdentity
 from evals.harness.paths import CORPUS_DIR
-from evals.harness.reference import flows_by_case, load_corpus
+from evals.harness.reference import (
+    ReferenceRequirement,
+    flows_by_case,
+    load_corpus,
+)
 from katra.frameworks import PACKAGES
 from tests.eval_factories import LabelReplayMatcher
 
@@ -401,6 +405,49 @@ def test_the_merge_direction_refuses_a_package_with_no_contract():
         measure_merges(corpus, "nomogram", flows_by_case(corpus))
 
 
+def test_the_catalog_collision_rule_is_the_fingerprint():
+    """Two ASVS reference claims collide exactly where they have one key."""
+    from itertools import product
+
+    from evals.harness.fingerprint import key_claim
+
+    claims = [
+        ReferenceRequirement(
+            claim=f"{requirement} at {place}",
+            tier="must-find",
+            chapter=chapter,
+            requirement=requirement,
+            affected_element_ids=place,
+        )
+        for (chapter, requirement), place in product(
+            [
+                ("authentication", "V6.2.1"),
+                ("authentication", "V6.2.2"),
+                ("session-management", "V7.2.4"),
+            ],
+            [(), ("process:web-app",), ("store:users",)],
+        )
+    ]
+
+    def key(claim):
+        return key_claim(
+            "asvs",
+            "01",
+            claim.lane,
+            claim.affected_element_ids,
+            {},
+            None,
+            claim.identifier,
+        )[0]
+
+    collides = IDENTITY_VALIDATION["asvs"].collides
+    for left, right in product(claims, repeat=2):
+        assert collides(left, right, {}) == (key(left) == key(right)), (
+            left.claim,
+            right.claim,
+        )
+
+
 #: Each package's collision count over this corpus, asserted exactly rather
 #: than against a floor. A corpus case or a re-cut element set moves them, and
 #: the author who moves them has to say what the new number is.
@@ -409,7 +456,7 @@ def test_the_merge_direction_refuses_a_package_with_no_contract():
 #: first: 833 within-case pairs of reference requirements, of which 117 share a
 #: chapter, of which none shares a requirement identifier. That is the shape a
 #: catalog claim set should have, and a rise in the third column would mean two
-#: rulings on one requirement in one place — one vote answering for both.
+#: rulings on one requirement in one lane — one mark answering for both.
 PACKAGE_COLLISIONS = {
     "stride": {"comparable_pairs": 533, "collisions": 9},
     "asvs": {"comparable_pairs": 117, "collisions": 0},

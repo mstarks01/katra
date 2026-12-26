@@ -242,6 +242,42 @@ def test_a_sitting_keyed_under_an_older_version_still_covers_its_case(tmp_path):
     assert set(read) == set(envelope.cases[CASE].marks)
 
 
+def test_a_catalog_mark_at_version_5_still_names_its_reference_claim():
+    """Version 5 keyed a catalog Claim by its unit and its place. A merged
+    sitting keeps those keys, so each one reads to the target of its claim."""
+    from evals.harness.fingerprint import components_for, fingerprint
+    from katra.system_model import ModelIndex
+
+    case_id = "01-payments-checkout"
+    case = load_case(CORPUS_DIR / case_id)
+    flows = ModelIndex.of(case.model).flow_endpoints
+    prepared = sittings.prepare(CORPUS_DIR / case_id)
+    owner = {
+        claim: target.fingerprint
+        for target in prepared.mark_targets
+        for claim in target.claims
+    }
+    claims = case.claims_for("asvs")
+    assert claims, "the case carries ASVS reference claims"
+    for claim in claims:
+        old = fingerprint(
+            components_for(
+                "asvs",
+                claim.lane,
+                claim.affected_element_ids,
+                flows,
+                verb=None,
+                identifier=claim.identifier,
+                scope=case_id,
+            ),
+            version=5,
+        )
+        assert old != owner[claim.claim], "the current key is not version 5"
+        assert sittings.current_marks(prepared, {old: "agree"}) == {
+            owner[claim.claim]: "agree"
+        }, claim.claim
+
+
 def test_two_marks_the_current_rule_folds_into_one_finding_must_agree(tmp_path):
     from evals.harness.sitting import MarkTarget, SittingError
 
