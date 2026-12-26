@@ -18,17 +18,19 @@ what?**
 
 | Part | Where it comes from | Read by |
 |---|---|---|
-| framework | the block | v4, v5, v6 |
-| lane | the block, from the field its package's `id_rule` declares (`lane_field`) | v4, v5, v6 |
+| framework | the block | v4, v5, v6, v7 |
+| lane | the block, from the field its package's `id_rule` declares (`lane_field`) | v4, v5, v6, v7 |
 | targets | `affected_element_ids`, endpoint-resolved | v4, v5, v6 |
-| scope | the case ID, which names the **System Model** the claim was reached in | v4, v5, v6 |
+| scope | the case ID, which names the **System Model** the claim was reached in | v4, v5, v6, v7 |
 | action verb, as written | `katra.actions`, a closed set of 21 | v4 only |
-| catalog identifier | the claim ID, read by the package that owns the catalog (`IDENTIFIER_OF`) | v5 only |
+| catalog identifier | the claim ID, read by the package that owns the catalog (`IDENTIFIER_OF`) | v5, v7 |
 | action verb, read through `evals.harness.verbs.EQUIVALENT` | `katra.actions`, a closed set of 21 | v6 only |
 
 `SUPPORTED_VERSIONS` in `evals/harness/fingerprint.py` holds the versions the
-code computes, and `EXTRA_COMPONENT` holds the part each version reads beside
-the four parts that every version reads.
+code computes. `EXTRA_COMPONENT` holds the part each version reads beside the
+framework, the lane and the scope, which every version reads. `HASHES_PLACE`
+says which versions hash the targets. Version 7 hashes no targets, but
+`Components` keeps them, because the correspondence reads the place from them.
 
 `Claim` carries `verb` and `DraftThreat` requires it, so a finding out of a live
 run keys the same way a reference claim does. The vocabulary is **service-side**
@@ -38,7 +40,7 @@ needs — which verbs count as one action, and what the rule cannot separate.
 
 `evals/harness/fingerprint.py` hashes those into `v<version>:<16 hex>`.
 
-**Targets are endpoint-resolved before they are hashed.** A cited **Data Flow**
+**Targets are endpoint-resolved when the components are built.** A cited **Data Flow**
 becomes the two **Element**s it runs between, and a **Trust Boundary** is
 dropped. The corpus carries one finding cited as a flow by one writer and as the
 process at the end of that flow by another; without this they fingerprint
@@ -237,7 +239,7 @@ framework, checked against `PACKAGES` and declared in
 | Package | Version | Why |
 |---|---|---|
 | `stride` | 6 | an open claim set, so the action is half of what makes two claims one finding; read through the equivalence table, so two verbs the labels cannot separate are one key; with the scope |
-| `asvs` | 5 | its claims name a requirement in a catalog, so the identifier and the place it was ruled in are the key; with the scope |
+| `asvs` | 7 | its claims name a requirement in a catalog, so the identifier is the key, and the key holds no place; with the scope |
 
 Place alone keys nothing. Under a rule that reads only the place, two requirements ruled on one
 element in one chapter share a fingerprint, so one vote answers for both.
@@ -367,6 +369,28 @@ indistinguishable from an earned one.
 A hit is a ruling for the maintainer and never automatically a duplicate: the
 reader's reasoning may be about a mechanism the new claim does not use (#1135).
 
+### Two catalog Claims of one unit share one key
+
+The key of a catalog Claim holds no place. So two Claims of one requirement in
+one lane and one case have one key, at any two places. The collision count of
+`calibration.measure_merges` counts such a pair of reference claims, and
+`tests/test_evals_calibration.py` asserts the ASVS count exactly. Two parts of
+the code read such a pair as one finding:
+
+- **A Case Sitting reads two such reference claims as one mark target.**
+  `sitting.mark_targets` groups the reference claims of a case by their current
+  key, so one mark answers for both claims. `corpus-preflight` names an added
+  claim only where its key is absent at the base revision
+  (`preflight.inherited_rulings`). So where the case already holds a reference
+  claim of that requirement in that lane, `corpus-preflight` does not name the
+  second claim.
+- **Inside one assessment, two such Claims join with no place test.**
+  `ledger.finding_groups` joins two occurrences of one side where their keys
+  are equal and their mechanisms are not distinct, and it reads no place. A
+  **Report** holds no such pair: the fan-in keeps one draft for each claim ID
+  (`fan_in.drop_duplicate_ids`), and the claim ID of a catalog Claim names its
+  unit (`requirement_of`).
+
 ## What this buys, in reviewer minutes
 
 A vote is cast once and kept forever, because it hangs on a fingerprint rather
@@ -385,10 +409,17 @@ removing the judge from the metric path is a consequence, not the goal.
 The rule is one rule, instantiated per framework and keyed, never branched.
 
 A package whose claims name a catalog requirement is keyed by that requirement
-and the place it was ruled in, and the verb never composes. A package with an
-open claim set composes a key from lane, verb and targets. Both feed one ledger,
-one pool and one queue, because a vote records a fact about a system and not
-about a framework.
+in its lane, and the key holds no place. The verb never composes. A package
+with an open claim set composes a key from lane, verb and targets. Both feed one
+ledger, one pool and one queue, because a vote records a fact about a system and
+not about a framework.
+
+Both kinds of package give their findings to one function,
+`katra.correspondence.correspond`, which says which findings of two assessments
+are one finding (ADR 0183). For a catalog Claim, the function compares the
+place beside the key: two places correspond only where they share an element.
+A key that holds its place relates no two findings whose places share no
+element, so the place test changes no pair of such a key.
 
 `PACKAGE_SCORERS` in `evals/harness/instruments.py` is the table this follows,
 and it is checked against `PACKAGES`. A fingerprint rule keyed by framework must
@@ -403,7 +434,7 @@ from its claim type:
 | Claim type | Needs candidate pairs? | How a collision is decided |
 |---|---|---|
 | an open claim set in prose | yes — only a labelled pair says whether two spellings name one action | one lane, endpoint subset, one action |
-| a claim naming a catalog requirement | no — the identifier decides equivalence | one lane, one requirement, one place |
+| a claim naming a catalog requirement | no — the identifier decides equivalence | one lane, one requirement |
 
 The first column is settled design: `evals/BLESSING.md` step 5 records from #167
 that a package matching by requirement identifier reaches no claim-equivalence
@@ -424,7 +455,7 @@ no reviewer sees it go. So every package carries a collision rule, and
 ASVS's denominator is small because the chapter separates almost everything
 first: 833 within-case pairs, of which 117 share a chapter, of which none shares
 a requirement identifier. A rise in the second column would mean two rulings on
-one requirement in one place, and one vote answering for both.
+one requirement in one lane, and one vote answering for both.
 
 ## Where each piece lives
 
@@ -432,6 +463,7 @@ one requirement in one place, and one vote answering for both.
 |---|---|
 | `src/katra/claim_identity.py` | The service's half: `finding_key`, the endpoint fold `endpoint_targets`, the sibling flows, a claim's mechanism, `distinct_mechanisms`, and the row controls of the typed graph of a job (`row_controls`) and of a **Report** (`report_rows`). Each caller passes the flow map of the graph its claims were reached in. |
 | `evals/harness/verbs.py` | The closed vocabulary, the equivalence table, the two it cannot separate. |
+| `src/katra/correspondence.py` | `correspond`: which findings of two assessments are one finding, under the key relation of its caller (ADR 0183). |
 | `evals/harness/fingerprint.py` | `Components`, the versioned hash, and the version read back off the value. |
 | `evals/harness/identity.py` | `endpoint_subset`, `SubsetVerbIdentity`, and the `Matcher` protocol one scoreboard scores every rule through. |
 | `evals/harness/ledger.py` | The append-only vote record, the reason split, the pool, the re-key. |

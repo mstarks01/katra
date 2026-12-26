@@ -278,8 +278,8 @@ DECLARED: dict[str, str] = {
         " `version_for`, `lane_field` or `identifier_of` on its first"
         " finding. VERSION_FOR's entries follow from what a package's claims"
         " are rather than from preference: an open claim set composes an"
-        " identity from an action and a place (2), a claim carrying a catalog"
-        " identifier is keyed by that identifier and the place (3)."
+        " identity from an action and a place (6), a claim carrying a catalog"
+        " identifier is keyed by that identifier, with no place (7)."
         " IDENTIFIER_OF's entries follow from whether the package owns a"
         " catalog to read."
     ),

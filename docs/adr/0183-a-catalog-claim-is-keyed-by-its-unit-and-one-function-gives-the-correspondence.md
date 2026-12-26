@@ -48,27 +48,29 @@ its Claims (`IDENTIFIER_OF` in `evals/harness/fingerprint.py`), and its Claims
 carry no verb. A package with an open claim set composes its key from a lane, a
 verb and a place.
 
-Two readers compute the identity of a catalog Claim today. They read different
-fields:
+Two readers compute the identity of a catalog Claim today. Neither reads the
+place:
 
 | Reader | What it reads for a Claim with no verb | Who calls it |
 | --- | --- | --- |
 | `finding_key` in `katra.claim_identity` | the framework and the unit (`unit_of`) | `katra.report_changes`, and through it `webapp/report_page.py` |
-| `fingerprint` and `key_claim` in `evals/harness/fingerprint.py`, version 5 | the framework, the lane, the folded targets, the scope and the catalog identifier | the review queue (`queue.py`), the sitting (`sitting.py`), the writing instrument (`writing.py`) and the ledger (`ledger.py`: the check of a stored vote, and `rekey`). The STRIDE scorer (`scorer.py`) calls it for an unmatched STRIDE draft only. |
+| `fingerprint` and `key_claim` in `evals/harness/fingerprint.py`, version 7 | the framework, the lane, the scope and the catalog identifier | the review queue (`queue.py`), the sitting (`sitting.py`), the writing instrument (`writing.py`) and the ledger (`ledger.py`: the check of a stored vote, and `rekey`). The STRIDE scorer (`scorer.py`) calls it for an unmatched STRIDE draft only. |
 
-`VERSION_FOR` gives version 5 to the catalog package and version 6 to the
-package with an open claim set. Each version hashes the folded targets, so the
-eval reader compares the place of a catalog Claim by equality.
+`VERSION_FOR` gives version 7 to the catalog package and version 6 to the
+package with an open claim set. `HASHES_PLACE` says that version 7 hashes no
+folded targets. `Components` keeps the targets, and the correspondence
+function (`katra.correspondence.correspond`) compares the place of a catalog
+Claim beside the key.
 
 ### What `report_changes` does today
 
-`report_changes` matches each Claim of the later **Report** to the first Claim
-of the earlier Report that has the same `finding_key` and a mechanism that is
-not distinct (`distinct_mechanisms`, ADR 0060). Each earlier Claim answers for
-one later Claim. So the result depends on the order of the Claims in each array
-of a Report.
+`report_changes` gives each Claim of the two **Report**s to the correspondence
+function, under the equality of `finding_key`. The function adds the mechanism
+test (`distinct_mechanisms`, ADR 0060) and the place test, so no order of the
+Claims in an array of a Report chooses a row.
 
-Experiment 33 measured this:
+Experiment 33 measured a match that takes the first Claim of the earlier
+Report in report order:
 
 | Data | Ordered pairs of Reports | Keys whose result depends on order |
 | --- | ---: | ---: |
@@ -78,8 +80,8 @@ Experiment 33 measured this:
 
 A catalog package cannot tie today. The claim ID of an ASVS Claim names its
 unit: `requirement_of` reads `V1.2.5` from `v5.0.0-1.2.5`.
-`fan_in.drop_duplicate_ids` keeps one Claim for each ID. The order
-dependence comes from the mechanism beside the key of the open claim set. On
+`fan_in.drop_duplicate_ids` keeps one Claim for each ID. In experiment 33, the
+order dependence came from the mechanism beside the key of the open claim set. On
 one stored pair of local runs of case 01, one order of two Claims gives
 "unchanged, unchanged" and the other order gives "changed, changed".
 
@@ -290,8 +292,9 @@ same form as the other four values.
 
 **The page changes in two places under this ADR:** the value `ambiguous`, and
 the words of a merge row that reads `changed`. Such a row holds no single
-verdict before, so it gets a line of its own, such as "merged; {after}". The
-code step gives the exact words.
+verdict before, so it gets a line of its own, such as "merged; {after}".
+`CHANGE_LINES` and `MERGE_LINE` in `webapp/page_words.py` give the exact
+words.
 
 **A row of an accepted pair compares the verdict of the later finding with the
 verdict of its single best earlier partner.**
@@ -314,11 +317,14 @@ verdict of its single best earlier partner.**
 of `report_changes` does not show it.
 
 Today `Change` in `katra.report_changes` is
-`Literal["new", "unchanged", "changed", "gone"]`, and `CHANGE_LINES` in
-`webapp/page_words.py` gives the words of each value. `CHANGE_LINES["changed"]`
-is `"{before} → {after}"`, and `change_line` fills it only with the verdicts
-that are not `None`. `FindingChange` holds one claim ID, one verdict before and
-one verdict after.
+`Literal["new", "unchanged", "changed", "gone", "ambiguous"]`, and
+`CHANGE_LINES` in `webapp/page_words.py` gives the words of each value.
+`CHANGE_LINES["changed"]` is `"{before} → {after}"`, and
+`CHANGE_LINES["ambiguous"]` is `"match unclear"`. For a `changed` row whose
+`merged` is true, `change_line` gives `MERGE_LINE`, `"merged → {after}"`.
+`change_line` fills a line only with the verdicts that are not `None`.
+`FindingChange` holds one claim ID, one verdict before, one verdict after and
+`merged`.
 
 ### 8. How a scorer pairs and counts
 
@@ -519,10 +525,10 @@ today's tree the second re-score has no input, and the fallback applies.
 
 ## What rule 2 costs
 
-**The catalog package gets a new fingerprint version.** `fingerprint` hashes
-the folded targets for each version today, so the new version is the first
-version that hashes no targets. `Components` keeps its `targets` field. The
-correspondence reads the place from it.
+**The catalog package gets a new fingerprint version.** Version 7 is the
+first version that `fingerprint` computes with no folded targets
+(`HASHES_PLACE`). `Components` keeps its `targets` field. The correspondence
+reads the place from it.
 
 **Version 5 stays computable.** `_older_keys_of` in `evals/harness/sitting.py`
 computes each key that a reference claim had under each version of
@@ -577,18 +583,16 @@ and how many. Rule 12 of this ADR says how the re-scores run.
 
 ## Consequences
 
-- No code changes with this ADR. Rule 11 gives the order of the code.
+- `katra.correspondence.correspond` computes the correspondence.
+  `report_changes`, the ledger and the two scorers call it. Version 7 of the
+  fingerprint keys a catalog Claim.
 - The place of a catalog Claim stays on each stored vote in `Components`, and
   it leaves the hash.
-- These texts state that a catalog Claim is keyed by the identifier and the
-  place it was ruled in, or call the scope a half of a place: the table and
-  the part "Framework parity" of `docs/agents/claim-identity.md`, and in
-  `evals/harness/fingerprint.py` the module docstring, the comment on
-  `VERSION_FOR`, the comment on `Components.scope` and the `key_claim`
-  docstring. These texts state the same key: `evals/VOTING.md:413-418`, which
-  also names versions 2 and 3, the docstring at `tests/test_asvs.py:1272-1273`
-  and the message at `tests/test_framework_neutrality.py:281`. Step 6 of rule
-  11 corrects each of them: the place of a Claim is its elements only.
+- `docs/agents/claim-identity.md`, `evals/VOTING.md`, `evals/harness/fingerprint.py`
+  and the texts of `tests/test_asvs.py` and `tests/test_framework_neutrality.py`
+  state that the key of a catalog Claim holds no place. The scope names the
+  System Model, and not a place in it. The place of a Claim is its elements
+  only.
 - The place of a Claim is not the place of an assertion row
   (`assertions.place_identity`, ADR 0180), which holds a scope.
 - A reader of `report_changes` sees an ambiguous group. A row of a split or a
