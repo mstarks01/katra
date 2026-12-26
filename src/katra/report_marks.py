@@ -42,7 +42,6 @@ from katra.readings import ItemOrigin, TypedDfd
 from katra.system_model import ElementPrefix
 from katra.validation import (
     READING_ARROWS,
-    READING_TYPE_CLASSES,
     arrow_pairs,
     of_name,
 )
@@ -264,8 +263,8 @@ def analyst_added(graph: SystemGraph, readings: Iterable[TypedDfd]) -> list[str]
     confirmed readings (story 16).
 
     The mark goes on an element where exactly one item of the readings
-    carries its Element ID, from
-    :func:`~katra.system_model.derive_element_id`, and that item
+    carries its Element ID, which
+    :func:`~katra.reading_origins.reading_element_id` gives, and that item
     has the origin ``added``. It goes on a data flow where exactly one data
     flow of the readings runs between the Element IDs of its two ends, in
     the pairs that :func:`~katra.validation.arrow_pairs` gives, and that
@@ -292,9 +291,7 @@ def analyst_added(graph: SystemGraph, readings: Iterable[TypedDfd]) -> list[str]
         for drawn in dfd.elements:
             held[drawn.name] = [node.id for node in held_of(drawn.name)]
             named.update(held[drawn.name])
-            element_id = reading_element_id(
-                READING_TYPE_CLASSES[drawn.type], drawn.name
-            )
+            element_id = reading_element_id(drawn.type, drawn.name)
             ids[drawn.name] = element_id
             if element_id is not None:
                 origins[element_id].append(drawn.origin)

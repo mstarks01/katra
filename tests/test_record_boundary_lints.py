@@ -171,6 +171,15 @@ OTHER_OBJECTS: dict[tuple[str, str], str] = {
         "render_predicates reads Predicate.subjects, the subject types of a"
         " registry row"
     ),
+    ("katra.reading_origins", ".elements"): (
+        "_items reads TypedDfd.elements, the elements of a reading"
+    ),
+    ("katra.reading_origins", ".trust_boundaries"): (
+        "_items reads TypedDfd.trust_boundaries, the trust boundaries of a reading"
+    ),
+    ("katra.reading_origins", ".data_flows"): (
+        "_items reads TypedDfd.data_flows, the data flows of a reading"
+    ),
     ("katra.report_marks", ".elements"): (
         "analyst_added reads TypedDfd.elements, the elements of a confirmed reading"
     ),
@@ -189,11 +198,9 @@ MIGRATING = frozenset(
         "katra.answer_effects",
         "katra.answer_state",
         "katra.capability_reader",
-        "katra.carried_renames",
         "katra.links",
         "katra.preparation",
         "katra.protocol_defaults",
-        "katra.reading_origins",
         "katra.report",
     }
 )
@@ -207,8 +214,8 @@ HELD_ON_MIGRATING: dict[str, str] = {
         " answer before a consumer needs one"
     ),
     "katra.answer_state": (
-        "it hands the model or the catalog to katra.links, katra.carried_renames"
-        " and katra.answer_effects, which are on the list, so it is no carrier"
+        "it hands the model or the catalog to katra.links and"
+        " katra.answer_effects, which are on the list, so it is no carrier"
     ),
 }
 
@@ -307,9 +314,9 @@ def test_each_migrating_module_still_reads_the_records() -> None:
 
 
 def test_the_list_of_modules_that_migrate_does_not_grow() -> None:
-    """The list holds 9 modules. ADR 0179 rules that the list only becomes
+    """The list holds 7 modules. ADR 0179 rules that the list only becomes
     shorter, so a change that moves a module lowers this number."""
-    assert len(MIGRATING) == 9
+    assert len(MIGRATING) == 7
 
 
 def test_the_list_of_carriers_holds_its_modules() -> None:

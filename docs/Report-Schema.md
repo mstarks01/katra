@@ -836,7 +836,7 @@ and no model does.
   each of several flows that the analyst draws from it to those elements is
   `read`, and none gets a mark.
 - An element or a trust boundary gets the mark where exactly one item of the
-  job's confirmed readings carries its Element ID, from `derive_element_id`,
+  job's confirmed readings carries its Element ID, from `reading_element_id`,
   and that item has the `origin` `added`.
 - A data flow gets the mark where exactly one data flow of the readings runs
   between the Element IDs of its two ends, and that flow has the `origin`

@@ -289,15 +289,15 @@ class TestTheItemsTheAnalystAdded:
         reading = added(valid_reading(), boundaries=("Internet",))
         assert added_in(valid_model(), [reading]) == ["boundary:internet"]
 
-    def test_the_match_calls_the_one_element_id_function(self, monkeypatch):
+    def test_the_match_calls_the_element_id_function(self, monkeypatch):
         called = []
-        derive = reading_origins.derive_element_id
+        make = reading_origins.make_element_id
 
-        def spy(element):
-            called.append(element.name)
-            return derive(element)
+        def spy(prefix, name):
+            called.append(name)
+            return make(prefix, name)
 
-        monkeypatch.setattr(reading_origins, "derive_element_id", spy)
+        monkeypatch.setattr(reading_origins, "make_element_id", spy)
         reading = added(valid_reading(), elements=("Web App",))
         assert added_in(valid_model(), [reading]) == ["process:web-app"]
         assert "Web App" in called

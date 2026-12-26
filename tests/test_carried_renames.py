@@ -12,10 +12,18 @@ from evals.harness.early_rounds import paused_state
 from katra.answer_bodies import read_answers
 from katra.answer_sets import AnswerSet, SentAnswers
 from katra.answer_state import Answers
-from katra.carried_renames import ElementRename, renamed
+from katra.carried_renames import (
+    ElementRename,
+    check_renames,
+    missing_elements,
+    rename_choices,
+    renamed,
+)
 from katra.fact_answers import FactAnswer, key_ref
 from katra.fact_writes import capability_statements
+from katra.graph_api import RecordGraph
 from tests.factories import WEB_OWNER
+from tests.graph_memory import MemoryGraph, memory_record
 from tests.test_answer_shares import MODEL, STORE
 from tests.test_api import auth
 from tests.test_evals_early_answerers import _capability
@@ -118,6 +126,42 @@ class TestTheRename:
         own = FactAnswer(key=("store:orders-db", *ENCRYPTED.key[1:]), value="none")
         held = renamed(AnswerSet(facts=(ENCRYPTED, own)), (TO_STORE,))
         assert held.facts == (own,)
+
+
+def _renames_on(graph, carried: AnswerSet, renames: tuple[ElementRename, ...]):
+    refusal: str | None = None
+    try:
+        check_renames(renames, carried, graph)
+    except ValueError as error:
+        refusal = str(error)
+    return (
+        missing_elements(carried, graph),
+        rename_choices(carried, graph, ()),
+        rename_choices(carried, graph, renames),
+        refusal,
+    )
+
+
+@pytest.mark.parametrize(
+    "renames",
+    [
+        (TO_STORE,),
+        (ElementRename(earlier=OLD_STORE, element=STORE),),
+        (TO_STORE, TO_STORE),
+        (ElementRename(earlier=OLD_STORE, element="process:web-app"),),
+    ],
+)
+def test_the_renames_read_the_elements_of_the_typed_graph(renames):
+    """The missing elements, the choices and the refusal of a rename read the
+    elements of the typed graph only, so the second implementation of the
+    typed graph gives the same results as the adapter."""
+    carried = AnswerSet(facts=(ENCRYPTED, AUTHENTICATED))
+    adapter = _renames_on(RecordGraph.of_projected(MODEL, None), carried, renames)
+
+    assert adapter[0] == (OLD_STORE, OLD_FLOW)
+    assert adapter == _renames_on(
+        MemoryGraph(memory_record(MODEL, None)), carried, renames
+    )
 
 
 def test_the_body_reads_renames_and_left_out_keeps_them():
