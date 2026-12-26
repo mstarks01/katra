@@ -891,3 +891,47 @@ def test_a_killed_merge_is_lost_where_a_survivor_takes_one_of_its_references(cas
     assert result.matched_before == 2
     assert result.killed[0].reference_index == 0
     assert (result.matched_killed, result.matched_lost) == (1, 1)
+
+
+def test_a_killed_merge_loses_a_must_find_only_where_the_must_find_goes(case):
+    """A merge of a must-find and an expected reference is killed.
+
+    The draft that survives takes the must-find reference only, so the kill
+    loses a match and no must-find.
+    """
+    references = case.stride_claims()
+    expected = 16
+    assert references[0].must_find and not references[expected].must_find
+    both = draft_threat(
+        1,
+        "spoofing",
+        "Both",
+        element_ids=references[0].affected_element_ids,
+        attacker_position="outside",
+    )
+    one = draft_threat(
+        2,
+        "spoofing",
+        "One",
+        element_ids=references[0].affected_element_ids,
+        attacker_position="outside",
+    )
+    matcher = ScriptedMatcher(
+        [
+            (references[0].claim, "Both"),
+            (references[expected].claim, "Both"),
+            (references[0].claim, "One"),
+        ]
+    )
+    result = score_case_with_yield(
+        case,
+        [both],
+        [critiqued(one)],
+        matcher,
+        Ledger(),
+        rows=NO_ROWS,
+        block=_ruled_block(case, [one], [both]),
+    ).critic_yield
+
+    assert result.killed[0].outcome == "matched-must-find"
+    assert (result.matched_lost, result.must_find_lost) == (1, 0)
