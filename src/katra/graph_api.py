@@ -145,6 +145,51 @@ the result.
      in. Where it finds an issue there, each of those projections is
      ``rejected`` with the codes of those issues too.
 
+**The model against the rows** reads the effective value of each attribute.
+
+1. The **stating rows** of a projection are its value rows (rule 2 of the
+   projection) that have no scope.
+2. A projection is **contradicted** where the effective value of its
+   attribute reads ``stated`` or ``absent``, each stating row reads one state,
+   and that state is the other one. A stating row reads the state of its value
+   as rule 4 of the projection spells it, written into the attribute.
+3. An observation is **contradicted** where it is settled, its assertion ID is
+   the ID of a stating row of a contradicted projection, and no stating row of
+   that projection drives the value.
+4. A projection **hides its qualification** where its effect is ``qualify``
+   and the effective value of its attribute does not read ``unverified``.
+5. An attribute is **held open** where its projection is contradicted or hides
+   its qualification.
+
+**The Evidence Catalog** maps each Evidence Reference to its **Ground**, in
+this order. A reference that comes again keeps its first place.
+
+1. For each element in model order, and each attribute of
+   :meth:`SystemGraph.attribute_names` in that order: ``unknown:<element
+   ID>:<attribute>`` with an ``unknown-attribute`` ground, where the projection
+   into the attribute hides its qualification or the effective value reads
+   ``unverified``. Else ``absent:<element ID>:<attribute>`` with an
+   ``absent-attribute`` ground, where the effective value reads ``absent``,
+   the attribute is one of
+   :data:`~katra.analysis.CONTROL_ATTRIBUTES`, and the attribute is not held
+   open.
+2. ``crossing:<flow ID>`` with a ``derived-fact`` ground, for each decided
+   Boundary Crossing in the order of :meth:`SystemGraph.crossings`.
+3. The assertion ID with an ``assertion`` ground, for each settled
+   observation that is not contradicted, in record order, unless the graph
+   carries it. The graph carries an observation where the projection that it
+   reaches has the reason ``stated`` or ``absent``, and the effective value of
+   the attribute is the value of that projection, written into the attribute.
+4. The assertion ID with an ``unknown-assertion`` ground for each observation
+   of the value ``unknown`` in record order, and then for each disputed
+   observation in record order, where the observation projects into no
+   attribute, or its assertion ID is behind a projection that hides its
+   qualification. Then the assertion ID with an ``unknown-assertion`` ground
+   for each contradicted observation in record order, with no other
+   condition.
+
+A superseded observation is in no part of the catalog.
+
 **A relationship** (ADR 0181) is a Data Flow, or the rows of one relationship
 predicate that have one ID. :data:`RELATIONSHIPS` gives the participant roles
 of each predicate, the place of its second end, and whether the second end is
@@ -174,7 +219,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, fields
 from functools import cached_property
 from types import MappingProxyType
-from typing import Literal, Protocol, get_args
+from typing import Literal, NamedTuple, Protocol, get_args
 
 from katra.analysis import (
     ControlState,
@@ -204,8 +249,11 @@ from katra.assertions import (
     UnknownReason,
     answers_of,
     assertion_id,
+    contradicted,
     disputed,
+    held_open_attributes,
     identity_parts,
+    place_identity,
     project,
     projected_attribute,
     projection_rejections,
@@ -213,6 +261,8 @@ from katra.assertions import (
     settled,
     states_missing,
 )
+from katra.capabilities import Presence
+from katra.claims import Ground
 from katra.parsing import member, table_entry
 from katra.system_model import (
     ENDPOINT_PREFIXES,
@@ -221,6 +271,7 @@ from katra.system_model import (
     Element,
     ElementPrefix,
     SystemModel,
+    attribute_names,
 )
 
 __all__ = [
@@ -229,6 +280,7 @@ __all__ = [
     "Crossing",
     "End",
     "FactGroup",
+    "GraphFlow",
     "Node",
     "Observation",
     "ParticipantRole",
@@ -242,6 +294,7 @@ __all__ = [
     "graph_element_nodes",
     "graph_elements",
     "graph_endpoint_nodes",
+    "graph_flows",
     "graph_nodes",
 ]
 
@@ -332,19 +385,27 @@ class Node:
 class Observation:
     """One row of the catalog, with the result of the settle rules.
 
-    ``id`` is the assertion ID. ``scope`` holds each qualifier as its kind and
-    its value, in the order of the row. ``reason`` is the reason of an
-    ``unknown`` value, else ``None``. ``superseded`` says whether an answer
-    superseded the row. ``attribute`` is the attribute that the observation
-    projects into, or ``None``. ``states_missing`` says whether the
-    observation states the control missing. The specification in the module
-    docstring states each term.
+    ``id`` is the assertion ID. ``place`` is the assertion ID of the row with
+    the value ``unknown``: its subject, its predicate and its scope name the
+    place. ``scope`` holds each qualifier as its kind and its value, in the
+    order of the row, and ``scope_key`` is the scope key of the assertion ID.
+    ``support`` holds each span of the row as the label of its Source and its
+    quote, in the order of the row. ``reason`` is the reason of an ``unknown``
+    value, else ``None``. ``superseded`` says whether an answer superseded the
+    row. ``attribute`` is the attribute that the observation projects into, or
+    ``None``. ``states_missing`` says whether the observation states the
+    control missing. The specification in the module docstring states each
+    term. Each field reads the catalog alone, so an observation does not depend
+    on the model.
     """
 
     id: str
+    place: str
     subject: str
     predicate: str
     scope: tuple[tuple[QualifierKind, str], ...]
+    scope_key: str
+    support: tuple[tuple[str, str], ...]
     value: str
     basis: Basis
     origin: Origin
@@ -542,6 +603,49 @@ class SystemGraph(Protocol):
         catalog subject that is not an element, in catalog order."""
         ...
 
+    def subject_nodes(self) -> tuple[Node, ...]:
+        """Each catalog subject in catalog order, a subject whose ID is an
+        Element ID too. The label is the label of the subject."""
+        ...
+
+    def attribute_names(self, element_id: str) -> tuple[str, ...]:
+        """The attributes of the element type of an element, in the order of
+        the schema: the fields that the element type adds to the fields that
+        each element has.
+
+        Raises ``KeyError`` for an element that the model does not hold.
+        """
+        ...
+
+    def assumed_zones(self) -> frozenset[str]:
+        """Each element whose ``trust_zone`` an Assumption names."""
+        ...
+
+    def capability_states(self) -> Mapping[str, Presence]:
+        """The state of each capability that a capability statement of the
+        prepared model names: ``present`` or ``absent`` where all its
+        statements state that one state, else ``unknown``.
+
+        The statements are those of the extracted model. Where a projection
+        applies, :func:`~katra.field_capabilities.with_field_capabilities`
+        writes the field statements again from the effective values, as the
+        validity gate reads the model with the projections written in.
+        """
+        ...
+
+    def held_open_attributes(self) -> frozenset[tuple[str, str]]:
+        """Each element ID and attribute that is held open."""
+        ...
+
+    def contradicted(self) -> frozenset[str]:
+        """The assertion ID of each contradicted observation."""
+        ...
+
+    def evidence(self) -> Mapping[str, Ground]:
+        """The Evidence Catalog, in the order that the module docstring
+        states."""
+        ...
+
     def relationships(self) -> tuple[Relationship, ...]:
         """Each Data Flow in model order, then each relationship of the catalog
         in the order of its first row."""
@@ -618,6 +722,30 @@ def graph_endpoint_nodes(graph: SystemGraph) -> tuple[Node, ...]:
     return tuple(node for node in graph.nodes() if node.type in ENDPOINT_PREFIXES)
 
 
+class GraphFlow(NamedTuple):
+    """One Data Flow of the typed graph: its Element ID and its two ends."""
+
+    id: str
+    source: str
+    destination: str
+
+
+def graph_flows(graph: SystemGraph) -> tuple[GraphFlow, ...]:
+    """Each Data Flow of ``graph``, in model order."""
+    return tuple(
+        _graph_flow(found)
+        for found in graph.relationships()
+        if found.type == "data-flow"
+    )
+
+
+def _graph_flow(found: Relationship) -> GraphFlow:
+    source, destination = (end.node for end in found.ends)
+    if source is None or destination is None:
+        raise ValueError(f"the data flow {found.id!r} has an end with no node")
+    return GraphFlow(found.id, source, destination)
+
+
 def graph_elements(graph: SystemGraph) -> tuple[str, ...]:
     """The Element ID of each element, in model order."""
     return tuple(node.id for node in graph_element_nodes(graph))
@@ -678,6 +806,22 @@ class RecordGraph:
         self._extracted = model
         self._catalog = AssertionCatalog() if catalog is None else catalog
         self._model = prepared
+
+    @classmethod
+    def of_extracted(
+        cls, model: SystemModel, catalog: AssertionCatalog | None
+    ) -> RecordGraph:
+        """The typed graph of the model that extraction wrote and its catalog,
+        such as the model of a paused job's checkpoint.
+
+        The prepared model is the model that
+        :func:`~katra.evidence.prepared_model` gives.
+        """
+        # katra.evidence imports the framework packages, whose Candidate rules
+        # import this module.
+        from katra.evidence import prepared_model
+
+        return cls(model, catalog, prepared=prepared_model(model, catalog))
 
     @classmethod
     def of_projected(
@@ -769,6 +913,10 @@ class RecordGraph:
         return rows_by_assertion(self._catalog)
 
     @cached_property
+    def _held_open(self) -> frozenset[tuple[str, str]]:
+        return held_open_attributes(self._catalog, self._model)
+
+    @cached_property
     def _answers(self) -> AnswerAt:
         return answers_of(self._catalog)
 
@@ -801,9 +949,12 @@ class RecordGraph:
     def _observation(self, entry: Assertion) -> Observation:
         return Observation(
             id=assertion_id(entry),
+            place=place_identity(entry),
             subject=entry.subject,
             predicate=entry.predicate,
             scope=_scope(entry),
+            scope_key=identity_parts(entry).scope,
+            support=tuple((span.source_label, span.quote) for span in entry.support),
             value=entry.value,
             basis=entry.basis,
             origin=entry.origin,
@@ -827,6 +978,36 @@ class RecordGraph:
             if subject.id not in self._elements
         )
         return elements + subjects
+
+    def subject_nodes(self) -> tuple[Node, ...]:
+        return tuple(
+            Node(subject.id, subject.type, subject.label)
+            for subject in self._catalog.subjects
+        )
+
+    def attribute_names(self, element_id: str) -> tuple[str, ...]:
+        return attribute_names(self._elements[element_id])
+
+    def assumed_zones(self) -> frozenset[str]:
+        return self._model.assumed_zone_elements()
+
+    def capability_states(self) -> Mapping[str, Presence]:
+        return {key: fact.state for key, fact in self._model.capability_facts().items()}
+
+    def held_open_attributes(self) -> frozenset[tuple[str, str]]:
+        return self._held_open
+
+    def contradicted(self) -> frozenset[str]:
+        return frozenset(
+            assertion_id(entry) for entry in contradicted(self._catalog, self._model)
+        )
+
+    def evidence(self) -> Mapping[str, Ground]:
+        # katra.evidence imports the framework packages, whose Candidate rules
+        # import this module.
+        from katra.evidence import evidence_catalog
+
+        return evidence_catalog(self._model, self._catalog)
 
     def relationships(self) -> tuple[Relationship, ...]:
         return self._relationships

@@ -56,15 +56,11 @@ from pydantic import (
     model_validator,
 )
 
+from katra import graph_api
 from katra.assertions import (
     FACET_ANSWERS,
     UNKNOWN,
-    Assertion,
-    AssertionCatalog,
     PredicateName,
-    assertion_id,
-    disputed,
-    place_identity,
     writes_an_answer,
 )
 from katra.capabilities import CAPABILITIES
@@ -84,17 +80,13 @@ from katra.claims import (
     UnknownRef,
 )
 from katra.credentials import credential_hit
+from katra.graph_api import SystemGraph
 from katra.grounding import normalize
 from katra.open_facts import element_names, label_of, routed
 from katra.parsing import table_entry
 from katra.question_kinds import QUESTION_KINDS, Facet, parse_question_kind
 from katra.sources import ANSWERS_LABEL
-from katra.system_model import (
-    ABSENT_WORD,
-    ElementControl,
-    SystemModel,
-    control_from_text,
-)
+from katra.system_model import ABSENT_WORD
 from katra.validation import ambiguous_lead
 
 __all__ = [
@@ -112,7 +104,6 @@ __all__ = [
     "SkipKey",
     "answer_facets",
     "answer_quotes",
-    "answered_control",
     "answered_keys",
     "answered_row",
     "asked_facets",
@@ -193,16 +184,6 @@ CREDENTIAL_ANSWER = (
     "This answer looks like a credential. Do not put a secret in an answer."
     " Describe the control instead."
 )
-
-
-def answered_control(value: str) -> ElementControl:
-    """The control an answer to a control field states.
-
-    The HTTP API takes the answer as
-    one line: ``none`` where there is none, with an optional reason after it,
-    or the mechanism. :func:`~katra.system_model.control_from_text` reads it.
-    """
-    return control_from_text(value)
 
 
 def control_answer_issue(value: str) -> str | None:
@@ -416,15 +397,13 @@ def fact_kind(key: UnknownKey) -> FactKind:
     return key_ref(key).kind
 
 
-def fact_label(
-    key: UnknownKey, model: SystemModel, catalog: AssertionCatalog | None = None
-) -> str:
+def fact_label(key: UnknownKey, graph: SystemGraph) -> str:
     """What a person reads for one fact: the label its question shows.
 
     A refusal names a fact by this rather than by its six-part key, which
-    means nothing on a page. ``catalog`` words an assertion.
+    means nothing on a page. The observations of ``graph`` word an assertion.
     """
-    return label_of(key_ref(key), element_names(model), model, catalog)
+    return label_of(key_ref(key), element_names(graph), graph)
 
 
 #: How each sentence of an answer's line ends: the closing double quote of
@@ -477,16 +456,14 @@ def stated_spans(fact: FactAnswer) -> tuple[tuple[int, int], ...]:
     )
 
 
-def answer_quotes(entry: Assertion) -> tuple[str, ...]:
+def answer_quotes(entry: graph_api.Observation) -> tuple[str, ...]:
     """The quote of each span of ``entry`` on the answers Source, as
     :func:`~katra.grounding.normalize` folds it, or none where ``entry`` is
     no answer row. :func:`quotes_answer` reads them."""
     if not writes_an_answer(entry):
         return ()
     return tuple(
-        normalize(span.quote)
-        for span in entry.support
-        if span.source_label == ANSWERS_LABEL
+        normalize(quote) for label, quote in entry.support if label == ANSWERS_LABEL
     )
 
 
@@ -568,26 +545,31 @@ def part_answers(fact: FactAnswer) -> tuple[tuple[PredicateName, str], ...]:
     )
 
 
-def answered_row(catalog: AssertionCatalog, identity: str) -> Assertion | None:
+def answered_row(
+    observations: Sequence[graph_api.Observation], identity: str
+) -> graph_api.Observation | None:
     """The row an answer to the open place ``identity`` writes over, if any.
 
-    **The one reader of "which row does this answer settle".** ``identity``
-    names a place (:func:`~katra.assertions.place_identity`). The
-    row is the open row there, a side of a disagreement there
-    (:func:`~katra.assertions.disputed`), or the stated row an
-    earlier answer wrote there. The last is the row a resumed job's checkpoint
+    **The one reader of "which row does this answer settle".**
+    ``observations`` are each observation of a job in record order
+    (:meth:`~katra.graph_api.SystemGraph.observations`), a superseded one
+    too. ``identity`` names a place (:attr:`~katra.graph_api.Observation.place`).
+    The row is the open row there, the stated row an earlier answer wrote
+    there, or a side of a disagreement there: a row whose assertion ID is the
+    ID of a disputed observation. A superseded row counts by the same rules.
+    The stated row of an earlier answer is the row a resumed job's checkpoint
     holds, and a later run writes it again, so that its quote reads the
     answers Source this run composed. A row the sources settled is none of
     these, so no answer names it. The open row or the earlier answer comes
     before a side of a disagreement, so a later answer writes over the earlier
     one whatever the catalog order.
     """
-    sides = {assertion_id(entry) for entry in disputed(catalog)}
-    at_place = [entry for entry in catalog.entries if place_identity(entry) == identity]
+    sides = {entry.id for entry in observations if entry.disputed}
+    at_place = [entry for entry in observations if entry.place == identity]
     written = [
         entry for entry in at_place if entry.value == UNKNOWN or writes_an_answer(entry)
     ]
-    disagreeing = [entry for entry in at_place if assertion_id(entry) in sides]
+    disagreeing = [entry for entry in at_place if entry.id in sides]
     return next(iter([*written, *disagreeing]), None)
 
 

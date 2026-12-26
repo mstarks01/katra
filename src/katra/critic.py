@@ -63,6 +63,7 @@ from katra.claims import (
 from katra.evidence import ground_gloss, held_value
 from katra.frameworks import FrameworkSchemas, package_for
 from katra.free_text import free_text_fault, free_text_faults
+from katra.graph_api import RecordGraph, SystemGraph
 from katra.open_facts import element_names, place_words, places_words
 from katra.parsing import natural_order
 from katra.question_kinds import parse_question_kind
@@ -534,7 +535,7 @@ def _asks_the_line(ref: UnknownRef) -> bool:
 
 
 def _place_words(
-    element_id: str, names: Mapping[str, str], model: SystemModel, room: int
+    element_id: str, names: Mapping[str, str], graph: SystemGraph, room: int
 ) -> str:
     """How a question line names one element, in ``room`` characters or fewer.
 
@@ -543,7 +544,7 @@ def _place_words(
     ``subject`` field. Words that cannot sit in a quoted question, after the
     cut, read as the element's ID, cut the same way.
     """
-    words = _cut(place_words(element_id, names, model), room)
+    words = _cut(place_words(element_id, names, graph), room)
     if not quotable(words) or free_text_fault(words) is not None:
         words = _cut(element_id, room)
     return words
@@ -573,7 +574,7 @@ def _line_question(
     line: QuestionLine,
     targets: Sequence[str],
     names: Mapping[str, str],
-    model: SystemModel,
+    graph: SystemGraph,
 ) -> str | None:
     """The line's question about ``targets``, or ``None`` where it cannot ask.
 
@@ -589,12 +590,12 @@ def _line_question(
     if line.scope == "system":
         return line.worded()
     if len(targets) == 1:
-        return line.asked_of(_place_words(targets[0], names, model, room))
+        return line.asked_of(_place_words(targets[0], names, graph, room))
     if line.scope == "element":
         return None
     words = SYSTEM_WORDS
     if 1 < len(targets) <= MAX_LISTED_ELEMENTS:
-        listed = places_words(targets, names, model)
+        listed = places_words(targets, names, graph)
         if len(listed) <= room and quotable(listed) and free_text_fault(listed) is None:
             words = listed
     return line.asked_of(words)
@@ -618,7 +619,8 @@ def _asked_from_lines(
     bounded re-ask, and the ruling drops it. A draft with no line keeps its
     entries.
     """
-    names = element_names(system_model)
+    graph = RecordGraph.of_projected(system_model, None)
+    names = element_names(graph)
     element_ids = {element.id for element in system_model.elements()}
     lines = {draft.id: type(draft).question_line(draft) for draft in drafts}
     claimed = {draft.id: _claimed_elements(draft, element_ids) for draft in drafts}
@@ -642,7 +644,7 @@ def _asked_from_lines(
                 )
             else:
                 targets = (chosen,) if chosen else claimed[ruling.id]
-                asked = _line_question(line, targets, names, system_model)
+                asked = _line_question(line, targets, names, graph)
                 if asked is not None:
                     refs.append(UnknownRef(subject=asked))
                     continue

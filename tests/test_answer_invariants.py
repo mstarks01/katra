@@ -36,6 +36,7 @@ from katra.assertions import (
 from katra.early_questions import early_questions
 from katra.evidence import prepared_view
 from katra.fact_answers import FactAnswer
+from katra.graph_api import RecordGraph
 from katra.jobs import Checkpoint
 from katra.links import check_answers
 from katra.open_facts import open_attribute
@@ -336,8 +337,10 @@ def lanes_read_open(held, attribute):
     through ``prepared_model``, so the expectation does not follow the code it
     checks.
     """
-    prepared, _, _ = prepared_view(held.system_model, held.assertions.catalog)
-    return open_attribute(prepared, FLOW, attribute, held.assertions.catalog)
+    catalog = held.assertions.catalog
+    prepared, _, _ = prepared_view(held.system_model, catalog)
+    graph = RecordGraph(held.system_model, catalog, prepared=prepared)
+    return open_attribute(graph, FLOW, attribute)
 
 
 @pytest.mark.parametrize("stated_by_extraction", [False, True])

@@ -9,7 +9,6 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from katra.assertions import AssertionCatalog, assertion_id
 from katra.claims import FrameworkAnalysis, RuledClaim, UnknownKey
 from katra.fact_answers import (
     FactAnswer,
@@ -25,6 +24,7 @@ from katra.fact_answers import (
     quotes_answer,
     stated_spans,
 )
+from katra.graph_api import SystemGraph
 from katra.grounding import folded_fragments, lands_on, normalize
 from katra.links import ControlLines
 from katra.open_facts import (
@@ -33,7 +33,6 @@ from katra.open_facts import (
     label_of,
 )
 from katra.sources import ANSWERS_LABEL
-from katra.system_model import SystemModel
 
 __all__ = [
     "conditions",
@@ -43,11 +42,10 @@ __all__ = [
 
 def conditions(
     analyses: Sequence[FrameworkAnalysis],
-    model: SystemModel,
+    graph: SystemGraph,
     answered: Sequence[FactAnswer],
     shown: Sequence[UnknownKey],
     skipped: Sequence[SkipKey],
-    catalog: AssertionCatalog | None,
 ) -> dict[str, list[tuple[UnknownKey, str, FactStatus]]]:
     """Each conditional finding's open facts, as ``framework/claim``: key, label and
     status.
@@ -65,12 +63,14 @@ def conditions(
     (:meth:`~katra.claims.RuledClaim.waits_on`), which the
     follow-up's counts and order read too. It reads them from the record of
     facts of the Claim (:func:`~katra.fact_answers.fact_record`). A ground the
-    critic dismissed is not one (ADR 0094). ``catalog`` words an assertion,
-    and a reference to a row the graph contradicts or another row disputes
-    reads as the fact it is asked as (:func:`~katra.open_facts.fact_routes`).
+    critic dismissed is not one (ADR 0094). The observations of ``graph`` word
+    an assertion, and a reference to a row the model contradicts or another
+    row disputes reads as the fact it is asked as
+    (:func:`~katra.open_facts.fact_routes`). ``graph`` reads the model as the
+    lanes read it (:meth:`~katra.graph_api.RecordGraph.of_extracted`).
     """
-    names = element_names(model)
-    routes = fact_routes(catalog, model)
+    names = element_names(graph)
+    routes = fact_routes(graph)
     said = {answer.key: answer for answer in answered}
     showed, aside = set(shown), set(skipped)
 
@@ -86,7 +86,7 @@ def conditions(
             refs = {ref.key: ref for ref in record.of("related-unknown")}
             wanted = record.needs()
             found[f"{block.framework}/{claim.id}"] = [
-                (key, label_of(ref, names, model, catalog), status(key, wanted[key]))
+                (key, label_of(ref, names, graph), status(key, wanted[key]))
                 for key, ref in refs.items()
             ]
     return found
@@ -96,8 +96,7 @@ def corrected_findings(
     analyses: Sequence[FrameworkAnalysis],
     earlier: Sequence[FactAnswer],
     corrections: Sequence[FactAnswer],
-    model: SystemModel,
-    catalog: AssertionCatalog | None,
+    graph: SystemGraph,
     controls: ControlLines,
 ) -> tuple[str, ...]:
     """Every finding, as ``framework/claim``, that rests on a fact a correction changed.
@@ -121,11 +120,11 @@ def corrected_findings(
     :func:`~katra.fact_answers.stated_spans`). So a quote of the words that
     every line holds, such as ``".`` or the Control's name, rests on no
     corrected fact. A fact is named as it is asked
-    (:func:`~katra.open_facts.fact_routes`), against ``model`` and
-    ``catalog``. A finding names the grounds and the facts it waits on in its
-    record of facts (:func:`~katra.fact_answers.fact_record`).
+    (:func:`~katra.open_facts.fact_routes`), against ``graph``, which reads
+    the model as the lanes read it. A finding names the grounds and the facts
+    it waits on in its record of facts (:func:`~katra.fact_answers.fact_record`).
     """
-    routes = fact_routes(catalog, model)
+    routes = fact_routes(graph)
     before = {fact.key: fact for fact in earlier}
     answered = [before[fact.key] for fact in corrections if fact.key in before]
     lines = [normalize(fact_line(fact)) for fact in answered]
@@ -139,7 +138,7 @@ def corrected_findings(
             if fact.key in keys
         ),
     ]
-    answer_row_ids = _answer_row_ids(catalog, lines)
+    answer_row_ids = _answer_row_ids(graph, lines)
     attributes = {attribute_place(key) for key in keys if fact_kind(key) == "attribute"}
 
     def rests_on(claim: RuledClaim) -> bool:
@@ -168,16 +167,13 @@ def corrected_findings(
     )
 
 
-def _answer_row_ids(
-    catalog: AssertionCatalog | None, lines: Sequence[str]
-) -> frozenset[str]:
-    """The identity of each answer row in ``catalog`` that one of ``lines``
-    wrote (:func:`~katra.fact_answers.quotes_answer`). ``lines`` are normalized.
+def _answer_row_ids(graph: SystemGraph, lines: Sequence[str]) -> frozenset[str]:
+    """The assertion ID of each answer row of ``graph`` that one of ``lines``
+    wrote (:func:`~katra.fact_answers.quotes_answer`), a superseded row too.
+    ``lines`` are normalized.
     """
-    if catalog is None:
-        return frozenset()
     return frozenset(
-        assertion_id(entry)
-        for entry in catalog.entries
+        entry.id
+        for entry in graph.observations()
         if quotes_answer(answer_quotes(entry), lines)
     )

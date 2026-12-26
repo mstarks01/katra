@@ -18,6 +18,7 @@ from katra.assertions import (
 )
 from katra.claims import Ground, UnknownRef
 from katra.fact_answers import FactAnswer, control_line, fact_line, stated_spans
+from katra.graph_api import RecordGraph
 from katra.grounding import normalize, verify_quote
 from katra.jobs import Checkpoint, JobRecord, Resumption
 from katra.links import apply_answers
@@ -295,7 +296,11 @@ class TestWhichFindingsACorrectionReaches:
     def reached(self, threat, controls=()):
         report = sample_report([threat])
         return corrected_findings(
-            report.analyses, [ANSWER], [self.BACK], report.system_model, None, controls
+            report.analyses,
+            [ANSWER],
+            [self.BACK],
+            RecordGraph.of_extracted(report.system_model, None),
+            controls,
         )
 
     def test_a_finding_that_quotes_the_answer_s_line(self):
@@ -432,7 +437,11 @@ class TestACorrectionReachesTheRowItsAnswerWrote:
         ground = Ground(kind="assertion", assertion=assertion_id(row))
         analyses = [sample_analysis([sample_threat(grounds=[ground])])]
         return corrected_findings(
-            analyses, answers, corrections, valid_model(), catalog, controls
+            analyses,
+            answers,
+            corrections,
+            RecordGraph.of_extracted(valid_model(), catalog),
+            controls,
         )
 
     def test_an_assertion_answer_s_row(self):

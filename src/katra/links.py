@@ -64,6 +64,7 @@ from katra.fact_answers import (
     refuse_repeated_facts,
 )
 from katra.fact_writes import check_fact_answers, fact_rows
+from katra.graph_api import RecordGraph
 from katra.grounding import normalize
 from katra.sources import ANSWERS_LABEL, Source, text_digest
 from katra.system_model import (
@@ -574,10 +575,13 @@ def _disagreeing_keys(
     by_subject: defaultdict[str, list[tuple[Assertion, list[UnknownKey]]]] = (
         defaultdict(list)
     )
-    for entry in written.entries:
+    # The observations read the catalog alone, so the graph of the model as
+    # given serves, whether or not the catalog is projected into it.
+    observations = RecordGraph.of_projected(model, written).observations()
+    for entry, observation in zip(written.entries, observations, strict=True):
         if entry.predicate not in _PAIRED_PREDICATES:
             continue
-        quotes = answer_quotes(entry)
+        quotes = answer_quotes(observation)
         if keys := [
             key for key, line in lines.items() if quotes_answer(quotes, [line])
         ]:

@@ -22,7 +22,6 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
-from typing import NamedTuple
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -32,7 +31,6 @@ from katra.graph_api import (
     AttributeValue,
     Crossing,
     RecordGraph,
-    Relationship,
     SystemGraph,
 )
 from katra.system_model import SystemModel
@@ -42,13 +40,11 @@ __all__ = [
     "Candidate",
     "CandidateSet",
     "Fact",
-    "GraphFlow",
     "Match",
     "Rule",
     "clip_fact",
     "generate_candidates",
     "graph_crossing_facts",
-    "graph_flows",
     "leads",
     "verified",
     "with_rule_tables",
@@ -67,28 +63,6 @@ Match = tuple[tuple[str, ...], dict[str, Fact]]
 def clip_fact(value: str) -> str:
     """A caller-authored attribute value, cut to what a fact may carry."""
     return value[:MAX_FACT_CHARS]
-
-
-class GraphFlow(NamedTuple):
-    """One Data Flow of the typed graph: its Element ID and its two ends."""
-
-    id: str
-    source: str
-    destination: str
-
-
-def graph_flows(graph: SystemGraph) -> tuple[GraphFlow, ...]:
-    """Each Data Flow of ``graph``, in model order."""
-    return tuple(
-        _flow(found) for found in graph.relationships() if found.type == "data-flow"
-    )
-
-
-def _flow(found: Relationship) -> GraphFlow:
-    source, destination = (end.node for end in found.ends)
-    if source is None or destination is None:
-        raise ValueError(f"the data flow {found.id!r} has an end with no node")
-    return GraphFlow(found.id, source, destination)
 
 
 def graph_crossing_facts(crossing: Crossing) -> dict[str, str | bool]:

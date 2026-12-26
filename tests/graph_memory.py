@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 from typing import Literal
 
 from katra import graph_api
+from katra.analysis import CONTROL_ATTRIBUTES
 from katra.assertions import (
     CROSS_CONFLICTS,
     REGISTRY,
@@ -31,7 +32,11 @@ from katra.assertions import (
     UnknownReason,
     assertion_id,
     identity_parts,
+    place_identity,
 )
+from katra.capabilities import Presence
+from katra.claims import Ground
+from katra.field_capabilities import with_field_capabilities
 from katra.graph_api import (
     RELATIONSHIPS,
     AttributeValue,
@@ -52,6 +57,7 @@ from katra.system_model import (
     ElementControl,
     ElementPrefix,
     SystemModel,
+    attribute_names,
     control_from_text,
     control_text,
 )
@@ -104,6 +110,14 @@ Gate = Callable[
     [Mapping[tuple[str, str], str], Mapping[tuple[str, str], str]], tuple[str, ...]
 ]
 
+#: The capability statements of the model with the given attributes written
+#: and the given Assumptions added, after the field capabilities are written
+#: again (the reader of the field rules).
+FieldStatements = Callable[
+    [Mapping[tuple[str, str], str], Mapping[tuple[str, str], str]],
+    tuple[tuple[str, Presence], ...],
+]
+
 
 @dataclass(frozen=True)
 class MemoryPredicate:
@@ -122,6 +136,7 @@ class MemoryRow:
     orders the values of a qualified ``unknown``."""
 
     id: str
+    place: str
     subject: str
     predicate: str
     scope: tuple[tuple[QualifierKind, str], ...]
@@ -131,7 +146,7 @@ class MemoryRow:
     origin: Origin
     assessment: Assessment
     reason: UnknownReason | None
-    quotes: tuple[str, ...]
+    support: tuple[tuple[str, str], ...]
     form: str
     superseded: bool
 
@@ -148,6 +163,8 @@ class MemoryElement:
     source: str = ""
     destination: str = ""
     assets: tuple[str, ...] = ()
+    #: The attributes of the element type, in the order of the schema.
+    attribute_names: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -162,7 +179,11 @@ class MemoryRecord:
     assumptions: frozenset[tuple[str, str]]
     #: The attributes of each element type, by the prefix of an Element ID.
     attributes: Mapping[str, frozenset[str]]
+    #: Each capability statement as its capability and its state, in model order.
+    capabilities: tuple[tuple[str, Presence], ...]
     gate: Gate = field(compare=False)
+    #: The capability statements once a projection applies.
+    field_statements: FieldStatements = field(compare=False)
 
 
 def _reading(text: str) -> Literal["stated", "absent", "unverified"]:
@@ -194,7 +215,8 @@ class MemoryGraph:
         self._labels = {identity: label for identity, _, label in record.subjects}
         self._rows = tuple(row for row in record.rows if not row.superseded)
         self._settle()
-        self._fields, self._records, self._assumptions = self._project()
+        projected = self._project()
+        self._fields, self._records, self._assumptions, self._statements = projected
 
     @classmethod
     def of_projected(
@@ -213,6 +235,7 @@ class MemoryGraph:
             for name, text in element.fields.items()
         }
         graph._assumptions = graph.record.assumptions
+        graph._statements = graph.record.capabilities
         return graph
 
     # The settle rules.
@@ -243,6 +266,10 @@ class MemoryGraph:
 
     def _drives(self, row: MemoryRow) -> bool:
         return row.origin == "answer" and self._states(row) and not row.scope
+
+    def _value_rows(self, rows: tuple[MemoryRow, ...]) -> list[MemoryRow]:
+        stating = [row for row in rows if self._states(row)]
+        return [row for row in stating if self._drives(row)] or stating
 
     def _disagree(self, first: MemoryRow, second: MemoryRow) -> bool:
         if not (self._states(first) and self._states(second)):
@@ -310,8 +337,7 @@ class MemoryGraph:
 
     def _reason(self, rows: list[MemoryRow]) -> ProjectionReason:
         valued = [row for row in rows if row.value != UNKNOWN]
-        stating = [row for row in rows if self._states(row)]
-        value_rows = [row for row in stating if self._drives(row)] or stating
+        value_rows = self._value_rows(tuple(rows))
         crossed = any(self._key(row) in self._crossed for row in value_rows)
         if not valued:
             hedged = any(row.reason == "hedged" for row in rows)
@@ -348,8 +374,7 @@ class MemoryGraph:
         found = []
         for (element_id, attribute), rows in sorted(grouped.items()):
             reason = self._reason(rows)
-            stating = [row for row in rows if self._states(row)]
-            value_rows = [row for row in stating if self._drives(row)] or stating
+            value_rows = self._value_rows(tuple(rows))
             value = (
                 self._spelled(value_rows[0]) if EFFECT[reason] == "write" else UNKNOWN
             )
@@ -370,7 +395,7 @@ class MemoryGraph:
         for row in admitted:
             if row.value == UNKNOWN:
                 if row.reason == "hedged":
-                    stated.extend(f'"{quote}"' for quote in row.quotes)
+                    stated.extend(f'"{quote}"' for _, quote in row.support)
                 continue
             scope = ", ".join(f"{kind} {value}" for kind, value in row.scope)
             spelled = self._spelled(row)
@@ -387,6 +412,7 @@ class MemoryGraph:
         dict[tuple[str, str], str],
         tuple[ProjectionRecord, ...],
         frozenset[tuple[str, str]],
+        tuple[tuple[str, Presence], ...],
     ]:
         extracted = {
             (element.id, name): text
@@ -467,9 +493,152 @@ class MemoryGraph:
                     gate_codes=codes.get(key, ()),
                 )
             )
-        return fields, tuple(records), assumptions
+        statements = (
+            self.record.field_statements(
+                {key: writes[key] for key in applied if key in writes},
+                {key: assumes[key] for key in applied if key in assumes},
+            )
+            if applied
+            else self.record.capabilities
+        )
+        return fields, tuple(records), assumptions, statements
+
+    # The model against the rows.
+
+    def _written(self, attribute: str, value: str) -> str:
+        """``value`` as the attribute holds it, as one line."""
+        if attribute in CONTROLS:
+            return control_text(control_from_text(value))
+        return value
+
+    def _contradictions(self) -> list[tuple[_Wanted, list[MemoryRow]]]:
+        found = []
+        for want in self._wanted():
+            stating = [row for row in self._value_rows(want.rows) if not row.scope]
+            states = {
+                _reading(self._written(want.attribute, self._spelled(row)))
+                for row in stating
+            }
+            held = _reading(self._fields[(want.element_id, want.attribute)])
+            if len(states) == 1 and states | {held} == {"stated", "absent"}:
+                found.append((want, stating))
+        return found
+
+    def _contradicted_ids(self) -> frozenset[str]:
+        return frozenset(
+            row.id
+            for _, stating in self._contradictions()
+            if not any(map(self._drives, stating))
+            for row in stating
+        )
+
+    def _hiding(self) -> list[_Wanted]:
+        return [
+            want
+            for want in self._wanted()
+            if EFFECT[want.reason] == "qualify"
+            and _reading(self._fields[(want.element_id, want.attribute)])
+            != "unverified"
+        ]
 
     # The members.
+
+    def subject_nodes(self) -> tuple[Node, ...]:
+        return tuple(
+            Node(identity, kind, label)
+            for identity, kind, label in self.record.subjects
+        )
+
+    def attribute_names(self, element_id: str) -> tuple[str, ...]:
+        return self._elements[element_id].attribute_names
+
+    def assumed_zones(self) -> frozenset[str]:
+        return frozenset(
+            element_id
+            for element_id, attribute in self._assumptions
+            if attribute == "trust_zone"
+        )
+
+    def capability_states(self) -> Mapping[str, Presence]:
+        states: dict[str, set[Presence]] = {}
+        for capability, state in self._statements:
+            states.setdefault(capability, set()).add(state)
+        return {
+            capability: next(iter(held)) if len(held) == 1 else "unknown"
+            for capability, held in states.items()
+        }
+
+    def contradicted(self) -> frozenset[str]:
+        ids = self._contradicted_ids()
+        return frozenset(
+            row.id
+            for index, row in enumerate(self.record.rows)
+            if index in self._settled and row.id in ids
+        )
+
+    def held_open_attributes(self) -> frozenset[tuple[str, str]]:
+        return frozenset(
+            (want.element_id, want.attribute)
+            for want in (*(want for want, _ in self._contradictions()), *self._hiding())
+        )
+
+    def evidence(self) -> Mapping[str, Ground]:
+        hidden = {(want.element_id, want.attribute) for want in self._hiding()}
+        held_open = self.held_open_attributes()
+        found: dict[str, Ground] = {}
+        for element in self.record.elements:
+            for name in element.attribute_names:
+                key = (element.id, name)
+                reading = _reading(self._fields[key])
+                if key in hidden or reading == "unverified":
+                    found[f"unknown:{element.id}:{name}"] = Ground(
+                        kind="unknown-attribute", element_id=element.id, attribute=name
+                    )
+                elif (
+                    reading == "absent"
+                    and name in CONTROL_ATTRIBUTES
+                    and key not in held_open
+                ):
+                    found[f"absent:{element.id}:{name}"] = Ground(
+                        kind="absent-attribute", element_id=element.id, attribute=name
+                    )
+        for crossing in self.crossings():
+            if crossing.decided:
+                found[f"crossing:{crossing.flow_id}"] = Ground(
+                    kind="derived-fact", flow_id=crossing.flow_id
+                )
+        carried = {
+            row.id
+            for want in self._wanted()
+            if want.reason in ("stated", "absent")
+            and self._fields[(want.element_id, want.attribute)]
+            == self._written(want.attribute, want.value)
+            for row in want.rows
+        }
+        contradicted = self._contradicted_ids()
+        for index, row in enumerate(self.record.rows):
+            if index in self._settled and row.id not in contradicted | carried:
+                found.setdefault(row.id, Ground(kind="assertion", assertion=row.id))
+        hidden_rows = {row.id for want in self._hiding() for row in want.rows}
+        disputed = [
+            row for index, row in enumerate(self.record.rows) if index in self._disputed
+        ]
+        open_rows = [
+            row
+            for row in (
+                *(row for row in self._rows if row.value == UNKNOWN),
+                *disputed,
+            )
+            if self._attribute(row) is None or row.id in hidden_rows
+        ]
+        settled_contradicted = [
+            row
+            for index, row in enumerate(self.record.rows)
+            if index in self._settled and row.id in contradicted
+        ]
+        for row in (*open_rows, *settled_contradicted):
+            found.setdefault(row.id, Ground(kind="unknown-assertion", assertion=row.id))
+        return found
 
     def nodes(self) -> tuple[Node, ...]:
         return tuple(
@@ -533,9 +702,12 @@ class MemoryGraph:
         row = self.record.rows[index]
         return graph_api.Observation(
             id=row.id,
+            place=row.place,
             subject=row.subject,
             predicate=row.predicate,
             scope=row.scope,
+            scope_key=row.scope_key,
+            support=row.support,
             value=row.value,
             basis=row.basis,
             origin=row.origin,
@@ -693,29 +865,59 @@ def _predicates() -> dict[str, MemoryPredicate]:
     return found
 
 
+def _written_model(
+    model: SystemModel,
+    written: Mapping[tuple[str, str], str],
+    assumed: Mapping[tuple[str, str], str],
+) -> SystemModel:
+    """``model`` with the given attributes written, and with an Assumption on
+    each attribute of ``assumed``."""
+    updated = model.model_copy(deep=True)
+    elements = {element.id: element for element in updated.elements()}
+    for (element_id, attribute), text in written.items():
+        value = control_from_text(text) if attribute in CONTROLS else text
+        setattr(elements[element_id], attribute, value)
+    updated.assumptions.extend(
+        Assumption(
+            assumption=f"{attribute} is {value}",
+            element_id=element_id,
+            attribute=attribute,
+            basis="inferred by the assertion pass from the sources",
+        )
+        for (element_id, attribute), value in sorted(assumed.items())
+    )
+    return updated
+
+
 def _gate(model: SystemModel) -> Gate:
     """The validity gate over ``model`` with the given attributes written."""
 
     def gate(
         written: Mapping[tuple[str, str], str], assumed: Mapping[tuple[str, str], str]
     ) -> tuple[str, ...]:
-        updated = model.model_copy(deep=True)
-        elements = {element.id: element for element in updated.elements()}
-        for (element_id, attribute), text in written.items():
-            value = control_from_text(text) if attribute in CONTROLS else text
-            setattr(elements[element_id], attribute, value)
-        updated.assumptions.extend(
-            Assumption(
-                assumption=f"{attribute} is {value}",
-                element_id=element_id,
-                attribute=attribute,
-                basis="inferred by the assertion pass from the sources",
-            )
-            for (element_id, attribute), value in sorted(assumed.items())
-        )
+        updated = _written_model(model, written, assumed)
         return tuple(sorted({issue.code for issue in validate(updated)}))
 
     return gate
+
+
+def _field_statements(model: SystemModel) -> FieldStatements:
+    """The capability statements of ``model`` with the given attributes
+    written, after the field capabilities are written again."""
+
+    def statements(
+        written: Mapping[tuple[str, str], str], assumed: Mapping[tuple[str, str], str]
+    ) -> tuple[tuple[str, Presence], ...]:
+        updated = with_field_capabilities(_written_model(model, written, assumed))
+        return _statements(updated)
+
+    return statements
+
+
+def _statements(model: SystemModel) -> tuple[tuple[str, Presence], ...]:
+    return tuple(
+        (statement.capability, statement.state) for statement in model.capabilities
+    )
 
 
 def memory_record(model: SystemModel, catalog: AssertionCatalog | None) -> MemoryRecord:
@@ -741,11 +943,13 @@ def memory_record(model: SystemModel, catalog: AssertionCatalog | None) -> Memor
                 fields,
                 *ends,
                 assets=tuple(element.assets),
+                attribute_names=attribute_names(element),
             )
         )
     rows = tuple(
         MemoryRow(
             id=assertion_id(entry),
+            place=place_identity(entry),
             subject=entry.subject,
             predicate=entry.predicate,
             scope=tuple((qualifier.kind, qualifier.value) for qualifier in entry.scope),
@@ -755,7 +959,7 @@ def memory_record(model: SystemModel, catalog: AssertionCatalog | None) -> Memor
             origin=entry.origin,
             assessment=entry.assessment,
             reason=entry.reason,
-            quotes=tuple(span.quote for span in entry.support),
+            support=tuple((span.source_label, span.quote) for span in entry.support),
             form=entry.model_dump_json(),
             superseded=entry.superseded,
         )
@@ -777,5 +981,7 @@ def memory_record(model: SystemModel, catalog: AssertionCatalog | None) -> Memor
             prefix: frozenset(element_class.model_fields)
             for prefix, element_class in ELEMENT_CLASSES.items()
         },
+        capabilities=_statements(model),
+        field_statements=_field_statements(model),
         gate=_gate(model),
     )

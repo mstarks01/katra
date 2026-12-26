@@ -48,11 +48,7 @@ def _graph(report):
 
 
 def _fixes(report):
-    return [
-        fix
-        for block in report.analyses
-        for fix in fixes(block, report.system_model, _graph(report))
-    ]
+    return [fix for block in report.analyses for fix in fixes(block, _graph(report))]
 
 
 def test_the_archive_is_there_to_read():
@@ -61,11 +57,7 @@ def test_the_archive_is_there_to_read():
 
 def test_each_confirmed_finding_is_placed_at_most_once(report):
     for block in report.analyses:
-        placed = [
-            i
-            for fix in fixes(block, report.system_model, _graph(report))
-            for i in fix.placed
-        ]
+        placed = [i for fix in fixes(block, _graph(report)) for i in fix.placed]
         confirmed = {c.id for c in block.claims if c.verdict.status == "confirmed"}
         assert len(placed) == len(set(placed))
         assert set(placed) <= confirmed
@@ -80,9 +72,7 @@ def test_a_group_is_a_control_two_findings_rest_on(report):
 
 def test_the_order_puts_the_control_most_findings_rest_on_first(report):
     for block in report.analyses:
-        counts = [
-            len(fix.rests) for fix in fixes(block, report.system_model, _graph(report))
-        ]
+        counts = [len(fix.rests) for fix in fixes(block, _graph(report))]
         assert counts == sorted(counts, reverse=True)
 
 
@@ -148,7 +138,9 @@ def test_a_capacity_parts_no_is_a_missing_control():
         assertion_id(row): (process, "capacity-limits-rate")
     }
     label = control_label(
-        (process, "capacity-limits-rate"), {process: "web app"}, model
+        (process, "capacity-limits-rate"),
+        {process: "web app"},
+        RecordGraph.of_projected(model, catalog),
     )
     assert label == "web app: Limits the rate of requests."
 
@@ -168,7 +160,7 @@ def test_an_unknown_control_is_not_a_missing_one():
 
 
 def test_the_page_payload_is_json_per_framework(report):
-    payload = fixes_by_framework(report.analyses, report.system_model, _graph(report))
+    payload = fixes_by_framework(report.analyses, _graph(report))
     assert set(payload) == {block.framework for block in report.analyses}
     for entries in payload.values():
         for entry in entries:

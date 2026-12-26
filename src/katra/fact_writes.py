@@ -42,10 +42,10 @@ from katra.assertions import (
 )
 from katra.capabilities import lineage, parse_capability_key
 from katra.claims import UnknownKey
+from katra.evidence import prepared_model
 from katra.fact_answers import (
     FactAnswer,
     answer_facets,
-    answered_control,
     answered_row,
     attribute_place,
     control_answer_issue,
@@ -56,9 +56,9 @@ from katra.fact_answers import (
     merged_facts,
     part_answers,
 )
+from katra.graph_api import RecordGraph
 from katra.open_facts import (
     open_attribute,
-    prepared_model,
     source_states,
     stated_capability,
 )
@@ -68,8 +68,10 @@ from katra.system_model import (
     CONTROL_FIELDS,
     DESCRIPTION_MAX_CHARS,
     CapabilityStatement,
+    ElementControl,
     SystemModel,
     attribute_names,
+    control_from_text,
     dumped_elements,
 )
 from katra.validation import validate
@@ -106,6 +108,16 @@ class LineageConflict(ValueError):
         )
 
 
+def answered_control(value: str) -> ElementControl:
+    """The control an answer to a control field states.
+
+    The HTTP API takes the answer as
+    one line: ``none`` where there is none, with an optional reason after it,
+    or the mechanism. :func:`~katra.system_model.control_from_text` reads it.
+    """
+    return control_from_text(value)
+
+
 def check_fact_answers(
     answers: Sequence[FactAnswer],
     model: SystemModel,
@@ -135,6 +147,8 @@ def check_fact_answers(
     label only after the key is checked against the model.
     """
     prepared = prepared_model(model, catalog)
+    graph = RecordGraph(model, catalog, prepared=prepared)
+    observations = graph.observations()
     answered_before = {answer.key for answer in earlier}
     settled_before = _settled(earlier)
     for at, answer in enumerate(answers):
@@ -159,20 +173,20 @@ def check_fact_answers(
                     f"facts[{at}]: no attribute of that name on that element"
                 )
             if answer.key not in answered_before and not open_attribute(
-                prepared, element_id, attribute, catalog
+                graph, element_id, attribute
             ):
                 raise ValueError(
                     f"{attribute!r} on {element_id!r} is stated, so it takes no answer"
                 )
         elif kind == "assertion" and (
-            catalog is None or answered_row(catalog, assertion) is None
+            catalog is None or answered_row(observations, assertion) is None
         ):
             raise ValueError(f"facts[{at}]: no open assertion row by that ID")
         elif kind == "capability":
             if parse_capability_key(capability) is None:
                 raise ValueError(f"facts[{at}]: no capability by that name")
             if answer.key not in answered_before and stated_capability(
-                prepared, capability
+                graph, capability
             ):
                 raise ValueError(
                     f"the sources state {capability!r}, so it takes no answer"
@@ -182,9 +196,7 @@ def check_fact_answers(
             # Every other kind's key is checked above; a subject is the caller's
             # own text until the job is found to ask it.
             named = (
-                ""
-                if kind == "subject"
-                else f' to "{fact_label(answer.key, model, catalog)}"'
+                "" if kind == "subject" else f' to "{fact_label(answer.key, graph)}"'
             )
             raise ValueError(
                 f"facts[{at}]: an answer may hold {limit} characters; shorten the"
@@ -197,7 +209,7 @@ def check_fact_answers(
         choices = answer_choices(answer.key, model, catalog)
         if choices and answer.value not in choices:
             raise ValueError(
-                f'facts[{at}]: the answer to "{fact_label(answer.key, model, catalog)}" is'
+                f'facts[{at}]: the answer to "{fact_label(answer.key, graph)}" is'
                 f" not one of {', '.join(choices)}"
             )
     _check_attribute_values(answers, model)
@@ -487,11 +499,18 @@ def fact_rows(
                 support=[span],
             ),
         )
+    # The observations read the catalog alone, so the graph of the model as
+    # given serves, whether or not the catalog is projected into it.
+    observations = RecordGraph.of_projected(model, catalog).observations()
+    # Each observation is one row, in record order, so the row that an answer
+    # writes over is the row at the place of its observation.
+    rows_of = dict(zip(map(id, observations), catalog.entries, strict=True))
     for answer, span in zip(answers, spans, strict=True):
         if answer.kind != "assertion" or not answer.known:
             continue
         assertion = key_ref(answer.key).assertion
-        row = answered_row(catalog, assertion)
+        found = answered_row(observations, assertion)
+        row = None if found is None else rows_of[id(found)]
         if row is None:
             issues.append(
                 CatalogIssue(
@@ -695,7 +714,7 @@ def _part_rows(
         entries_of[entry.subject].append(entry)
     asked: set[tuple[str, str]] = set()
     rows: dict[tuple[str, str], Assertion] = {}
-    stated = source_states(model, catalog)
+    stated = source_states(RecordGraph.of_extracted(model, catalog))
     for fact, span in zip(answers, spans, strict=True):
         element_id = key_ref(fact.key).element_id
         subject_type = graph_subject_type(element_id)

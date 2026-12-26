@@ -59,12 +59,10 @@ from katra.analysis import sensitive_assets
 from katra.assertions import ABSENT, PredicateName
 from katra.candidates import (
     Fact,
-    GraphFlow,
     Match,
     Rule,
     clip_fact,
     graph_crossing_facts,
-    graph_flows,
     verified,
     with_rule_tables,
 )
@@ -73,8 +71,10 @@ from katra.frameworks.stride.record import StrideCategory
 from katra.graph_api import (
     AttributeValue,
     Crossing,
+    GraphFlow,
     SystemGraph,
     graph_elements,
+    graph_flows,
     graph_nodes,
 )
 from katra.model_size import MAX_ELEMENTS

@@ -548,7 +548,7 @@ def control_from_text(value: str) -> ElementControl:
     emission, a Baseline, a corpus case and a stored report hold (the archive reader,
     :func:`_control_field`), and the value of an answer to a control field,
     which the HTTP API takes as one line
-    (:func:`~katra.fact_answers.answered_control`).
+    (:func:`~katra.fact_writes.answered_control`).
     """
     state = first_word_state(value)
     if state == "stated":

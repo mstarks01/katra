@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from katra.graph_api import RecordGraph
 from katra.open_facts import attribute_words, element_names
 from katra.system_model import (
     UNKNOWN,
@@ -50,7 +51,7 @@ def detected_facts(model: SystemModel) -> list[dict[str, object]]:
     extraction or by code after the gate, and is empty where a source states
     it.
     """
-    names = dict(element_names(model))
+    names = dict(element_names(RecordGraph.of_projected(model, None)))
     basis = {(a.element_id, a.attribute): a.basis for a in model.assumptions}
     listed: list[dict[str, object]] = []
     for element in model.elements():

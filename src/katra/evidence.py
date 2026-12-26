@@ -378,7 +378,7 @@ def prepared_view(
 
     **The one reader of "what does analysis preparation make of this catalog".**
     ``prepare`` calls it, the question readers take their model from it through
-    :func:`~katra.open_facts.prepared_model`, and so does every instrument that
+    :func:`prepared_model`, and so does every instrument that
     asks what a catalog does to a job — ``run.py falsify``'s production path
     and the replay's offered count — so a guarantee tested through one is the
     guarantee the other runs. The projection is applied first because a zone
@@ -391,6 +391,21 @@ def prepared_view(
     if applied:
         projected = with_field_capabilities(projected)
     return projected, applied, evidence_catalog(projected, assertions)
+
+
+def prepared_model(model: SystemModel, catalog: AssertionCatalog | None) -> SystemModel:
+    """The model with the catalog's projection applied, as the lanes read it.
+
+    **The model every question reader asks**
+    :func:`~katra.open_facts.open_attribute` **of**, through
+    :meth:`~katra.graph_api.RecordGraph.of_extracted`. A paused job's
+    checkpoint holds the model before ``prepare`` projects the catalog, so a
+    fact the catalog states can still read ``unknown`` there. Asked of that
+    model, the early list would offer the fact and the check would admit an
+    answer that then supersedes what the sources stated. A report's model is
+    projected already, and projecting it again changes nothing.
+    """
+    return model if catalog is None else prepared_view(model, catalog)[0]
 
 
 def lead_topics(

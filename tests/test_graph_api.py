@@ -45,7 +45,14 @@ from katra.graph_api import (
     SystemGraph,
 )
 from katra.sources import ANSWERS_LABEL
-from katra.system_model import Assumption, ModelIndex, SystemModel, control_from_text
+from katra.system_model import (
+    Assumption,
+    CapabilityStatement,
+    ElementControl,
+    ModelIndex,
+    SystemModel,
+    control_from_text,
+)
 from katra.validation import ValidationIssue, validate
 from tests import graph_memory
 from tests.factories import sample_draft, valid_model
@@ -224,6 +231,12 @@ FIXTURES: dict[str, list[Assertion]] = {
 #: The fixture whose model holds an issue of the gate on purpose.
 INVALID_MODEL = "a gate issue before the projection"
 
+#: The fixture whose model states that a Data Flow has no encryption in
+#: transit, beside an unchecked row that states one.
+STORE_ORDER = "flow:process:web-app>store:orders-db>store-order"
+CONTRADICTED = "a row that the model contradicts"
+FIXTURES[CONTRADICTED] = [row(STORE_ORDER, "transport-encryption", "TLS 1.3")]
+
 #: A row of a submitter's answer and a row of the assertion pass with one
 #: assertion ID, at two places. At the Data Flow the answer comes first, and at
 #: the process the answer comes last.
@@ -271,6 +284,9 @@ def fixture(name: str) -> tuple[SystemModel, AssertionCatalog]:
                 basis="inferred",
             )
         )
+    if name == CONTRADICTED:
+        (flow,) = (flow for flow in model.data_flows if flow.id == STORE_ORDER)
+        flow.encryption_in_transit = ElementControl(state="absent")
     return model, AssertionCatalog(
         subjects=_subjects(CREDENTIAL, PRINCIPAL), entries=FIXTURES[name]
     )
@@ -284,9 +300,16 @@ def answers(graph: SystemGraph, model: SystemModel, catalog: AssertionCatalog | 
         "projections": graph.projections(),
         "crossings": graph.crossings(),
         "through paths": graph.through_paths(),
+        "subject nodes": graph.subject_nodes(),
+        "assumed zones": graph.assumed_zones(),
+        "capability states": graph.capability_states(),
+        "held open": graph.held_open_attributes(),
+        "contradicted": graph.contradicted(),
+        "evidence": list(graph.evidence().items()),
     }
     for element in model.elements():
         found[element.id, "assets"] = graph.assets(element.id)
+        found[element.id, "attribute names"] = graph.attribute_names(element.id)
         found[element.id, "reaches"] = graph.reachable_from(element.id)
         for name in type(element).model_fields:
             try:
@@ -560,6 +583,96 @@ def test_an_unchecked_row_does_not_close_a_lead(graph):
 
     assert stored.value == (
         "unknown; the sources state this and no reviewer has checked it: AES-256"
+    )
+
+
+@pytest.mark.parametrize("graph", graphs(CONTRADICTED))
+def test_a_row_that_the_model_contradicts_holds_its_attribute_open(graph):
+    """The model states the opposite of a settled row, so the row is an open
+    question and the stated absence is no fact."""
+    (found,) = graph.observations()
+    catalog = graph.evidence()
+
+    assert found.settled
+    assert graph.contradicted() == {found.id}
+    assert graph.held_open_attributes() == {(STORE_ORDER, "encryption_in_transit")}
+    assert catalog[found.id] == Ground(kind="unknown-assertion", assertion=found.id)
+    assert f"absent:{STORE_ORDER}:encryption_in_transit" not in catalog
+
+
+@pytest.mark.parametrize("graph", graphs("a scoped fact"))
+def test_an_observation_names_its_place_its_scope_key_and_its_support(graph):
+    (found,) = graph.observations()
+    (entry,) = fixture("a scoped fact")[1].entries
+
+    assert found.place == place_identity(entry)
+    assert found.place.split("~")[2] == found.scope_key != "any"
+    assert found.support == ((NOTES, "TLS 1.3"),)
+
+
+@pytest.mark.parametrize("graph", graphs("two predicates on one attribute"))
+def test_each_catalog_subject_is_a_subject_node_with_its_own_label(graph):
+    """A subject whose ID is an Element ID is a subject node too, with the
+    label of the subject and not the name of the element."""
+    labels = {node.id: node.label for node in graph.subject_nodes()}
+
+    assert labels[TOKEN] == "session token"
+    assert LOGIN in labels
+    assert TOKEN in {node.id for node in graph.nodes()}
+
+
+def _stated(capability: str, state: str) -> CapabilityStatement:
+    return CapabilityStatement.model_validate(
+        {
+            "capability": capability,
+            "state": state,
+            "source_excerpt": "stated by a test",
+            "source_label": "description",
+            "origin": "reader",
+        }
+    )
+
+
+def test_two_statements_that_disagree_leave_a_capability_unknown():
+    model = valid_model()
+    model.capabilities = [
+        _stated("oauth", "present"),
+        _stated("oauth", "absent"),
+        _stated("tls-use", "present"),
+        _stated("tls-use", "present"),
+    ]
+    for graph in (record_graph(model, None), MemoryGraph(memory_record(model, None))):
+        assert graph.capability_states() == {"oauth": "unknown", "tls-use": "present"}
+
+
+def test_an_assumption_on_a_zone_names_its_element():
+    model = valid_model()
+    model.assumptions.append(
+        Assumption(
+            assumption="the web app is internal",
+            element_id=WEB_APP,
+            attribute="trust_zone",
+            basis="inferred",
+        )
+    )
+    for graph in (record_graph(model, None), MemoryGraph(memory_record(model, None))):
+        assert graph.assumed_zones() == {WEB_APP}
+        assert graph.attribute_names(WEB_APP) == (
+            "technology",
+            "trust_zone",
+            "exposure",
+            "interface_kind",
+        )
+
+
+def test_the_graph_of_an_extracted_model_reads_the_prepared_model():
+    model, catalog = fixture("two projections that pass alone")
+
+    assert answers(RecordGraph.of_extracted(model, catalog), model, catalog) == (
+        answers(record_graph(model, catalog), model, catalog)
+    )
+    assert answers(RecordGraph.of_extracted(model, None), model, None) == (
+        answers(RecordGraph.of_projected(model, None), model, None)
     )
 
 

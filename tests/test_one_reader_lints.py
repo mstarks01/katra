@@ -2445,11 +2445,33 @@ def _ends_a_job(node: ast.AST) -> bool:
     )
 
 
-def _opens_an_attribute(node: ast.AST) -> bool:
-    """A function that asks both ways an attribute stays open."""
-    return isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and _calls_each(
-        node, "held_state", "assumed_zone_elements"
+def _folds_a_quote(node: ast.AST) -> bool:
+    """A fold of the quote of a span, or a fold of each span of the support of
+    an observation, which holds each span as its Source label and its quote."""
+    of_a_span = (
+        _calls(node, "normalize")
+        and bool(node.args)
+        and _loads_attribute(node.args[0], "quote")
     )
+    of_a_support = (
+        isinstance(node, ast.GeneratorExp | ast.ListComp | ast.SetComp)
+        and any(_loads_attribute(each.iter, "support") for each in node.generators)
+        and _calls(node.elt, "normalize")
+    )
+    return of_a_span or of_a_support
+
+
+def _opens_an_attribute(node: ast.AST) -> bool:
+    """A function that asks both ways an attribute stays open: the reading of
+    its value, and the zone an Assumption names, of a model or of the typed
+    graph."""
+    if not isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+        return False
+    of_a_model = _calls_each(node, "held_state", "assumed_zone_elements")
+    of_the_graph = _calls_each(node, "assumed_zones") and any(
+        _loads_attribute(part, "reading") for part in ast.walk(node)
+    )
+    return of_a_model or of_the_graph
 
 
 def _merges_the_shared_tier_nodes(node: ast.AST) -> bool:
@@ -4306,7 +4328,13 @@ ONE_READERS: dict[str, _OneReader] = {
     "which held-open value does this entry name": _OneReader(
         lambda node: _calls(node, "_held_open_value"),
         ("src/katra/evidence.py", "held_value"),
-        {},
+        {
+            ("src/katra/open_facts.py", "reference_labels"): (
+                "it reads the same rule from the effective value of the typed"
+                " graph, and tests/test_open_facts.py holds the two readers"
+                " against each other"
+            ),
+        },
         "",
     ),
     "which value says a control is not there": _OneReader(
@@ -4413,11 +4441,7 @@ ONE_READERS: dict[str, _OneReader] = {
         "",
     ),
     "the fold of an answer row's quotes": _OneReader(
-        lambda node: (
-            _calls(node, "normalize")
-            and bool(node.args)
-            and _loads_attribute(node.args[0], "quote")
-        ),
+        _folds_a_quote,
         ("src/katra/fact_answers.py", "answer_quotes"),
         {},
         "",
@@ -5215,9 +5239,11 @@ def test_the_attributes_the_rows_hold_open_have_one_reader():
     drops, ``open_attribute`` reads the same set as the attributes that take
     an answer, and ``fact_routes`` asks each row there as that attribute, so a
     field the catalog does not offer as a fact is one question a submitter
-    may answer."""
+    may answer. The typed graph gives the set to the two readers of
+    ``open_facts``."""
     assert _sites(lambda node: _calls(node, "held_open_attributes")) == [
         ("src/katra/evidence.py", "_held_open_attributes"),
+        ("src/katra/graph_api.py", "_held_open"),
         ("src/katra/open_facts.py", "fact_routes"),
         ("src/katra/open_facts.py", "open_attribute"),
     ]
@@ -5380,8 +5406,17 @@ def test_the_row_an_answer_settles_has_one_reader():
 
 
 def _compares_a_place(node: ast.AST) -> bool:
-    """Whether ``node`` compares a row's ``place_identity`` with something."""
-    return isinstance(node, ast.Compare) and any(
+    """Whether ``node`` compares a row's ``place_identity``, or the ``place`` of
+    an observation, with something other than a constant."""
+    if not isinstance(node, ast.Compare):
+        return False
+    sides = (node.left, *node.comparators)
+    of_an_observation = (
+        len(sides) == 2
+        and any(_loads_attribute(side, "place") for side in sides)
+        and not any(isinstance(side, ast.Constant) for side in sides)
+    )
+    return of_an_observation or any(
         _calls(part, "place_identity") for part in ast.walk(node)
     )
 

@@ -240,9 +240,7 @@ def render_report(
         ),
         report_marks=_page_json(_marks_payload(report)),
         units=_page_json(unit_rows(report)),
-        fixes=_page_json(
-            fixes_by_framework(report.analyses, report.system_model, graph)
-        ),
+        fixes=_page_json(fixes_by_framework(report.analyses, graph)),
         fact_questions=script_json(asked["fact_questions"]),
         question_fallback=_page_json(question_fallback(report.analyses).to_json()),
         link_questions=script_json(asked["link_questions"]),
@@ -296,18 +294,8 @@ def render_report(
         lanes=_page_json(
             {name: package.id_rule.lane_field for name, package in PACKAGES.items()}
         ),
-        gaps=_page_json(
-            [
-                gap.to_json()
-                for gap in gaps(report.system_model, report.assertion_catalog)
-            ]
-        ),
-        names=_page_json(
-            reference_labels(
-                report.system_model,
-                report.assertion_catalog,
-            )
-        ),
+        gaps=_page_json([gap.to_json() for gap in gaps(graph)]),
+        names=_page_json(reference_labels(graph)),
     )
 
 
@@ -386,11 +374,10 @@ def _provenance_payload(
             ]
             for finding, rows in conditions(
                 report.analyses,
-                report.system_model,
+                RecordGraph.of_extracted(report.system_model, report.assertion_catalog),
                 answered,
                 shown,
                 skipped,
-                report.assertion_catalog,
             ).items()
         },
     }
@@ -405,10 +392,11 @@ def _answer_payloads(
     """
     model = report.system_model
     catalog = report.assertion_catalog
+    graph = RecordGraph.of_projected(model, catalog)
     return [
         {
             "key": list(answer.key),
-            "label": fact_label(answer.key, model, catalog),
+            "label": fact_label(answer.key, graph),
             **answer_form(answer.key, model, catalog).to_json(),
             "asks": list(asked_facets(answer.key)),
             "answer": answer.model_dump(mode="json"),
@@ -445,8 +433,7 @@ def _corrections_payload(
                 report.analyses,
                 answered,
                 corrections,
-                report.system_model,
-                report.assertion_catalog,
+                RecordGraph.of_extracted(report.system_model, report.assertion_catalog),
                 controls,
             )
         ),

@@ -63,7 +63,7 @@ from collections import defaultdict
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from types import MappingProxyType
-from typing import Literal, NamedTuple, Self, get_args
+from typing import Literal, NamedTuple, Protocol, Self, get_args
 
 from pydantic import (
     BaseModel,
@@ -394,6 +394,15 @@ Assessment = Literal["unchecked", "supported", "unsupported", "unresolved"]
 #: ``reading`` is a ``network-membership`` row code writes for each zone that a
 #: confirmed reading places (ADR 0162).
 Origin = Literal["answer", "assertion-pass", "reading"]
+
+
+class Originated(Protocol):
+    """A catalog row, or an observation of the typed graph that a row gives:
+    each names the writer of its value in ``origin``."""
+
+    @property
+    def origin(self) -> Origin: ...
+
 
 #: Why a value is :data:`UNKNOWN`. ``silent`` is a source that does not answer,
 #: ``hedged`` is a speaker who voiced uncertainty, ``unmeasured`` is a predicate
@@ -2527,7 +2536,7 @@ def admissible(entry: Assertion) -> bool:
     )
 
 
-def writes_an_answer(entry: Assertion) -> bool:
+def writes_an_answer(entry: Originated) -> bool:
     """Whether this row writes a submitter's answer: its ``origin`` is ``answer``.
 
     **The one reader of "is this row an answer".** An answer to a question this

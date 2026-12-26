@@ -43,6 +43,7 @@ from katra.early_questions import (
 )
 from katra.fact_answers import routed_facts
 from katra.frameworks import PACKAGES
+from katra.graph_api import RecordGraph
 from katra.open_facts import fact_routes
 from katra.report import Report
 from katra.system_model import SystemModel
@@ -57,7 +58,9 @@ def report_findings(report: Report, framework: FrameworkName) -> list[list[Unkno
     A reference to a row the graph contradicts or another row disputes is the
     fact it is asked as (:func:`~katra.open_facts.fact_routes`).
     """
-    routes = fact_routes(report.assertion_catalog, report.system_model)
+    routes = fact_routes(
+        RecordGraph.of_extracted(report.system_model, report.assertion_catalog)
+    )
     return [
         routed_facts(waits, routes)
         for block in report.analyses
@@ -71,7 +74,9 @@ def replay_findings(path: Path, report: Report) -> list[list[UnknownRef]]:
     """Each ruling's open facts, as a critic replay of ``report``'s drafts
     wrote them, each routed as :func:`report_findings` routes it."""
     claims = json.loads(path.read_text(encoding="utf-8"))["claims"]
-    routes = fact_routes(report.assertion_catalog, report.system_model)
+    routes = fact_routes(
+        RecordGraph.of_extracted(report.system_model, report.assertion_catalog)
+    )
     return [
         routed_facts([UnknownRef.model_validate(ref) for ref in refs], routes)
         for claim in claims

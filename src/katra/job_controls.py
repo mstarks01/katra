@@ -34,7 +34,6 @@ from typing import Annotated, Any, Literal, NamedTuple, Self, TypeVar, cast, get
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from katra.analysis import held_text
 from katra.answer_sets import AnswerSet
 from katra.assertions import AssertionCatalog
 from katra.claims import (
@@ -68,9 +67,10 @@ from katra.frameworks import (
     framework_display_name,
     framework_names,
 )
+from katra.graph_api import RecordGraph, SystemGraph
 from katra.links import ControlLines
 from katra.model_size import MAX_ELEMENTS
-from katra.open_facts import open_attribute, prepared_model
+from katra.open_facts import open_attribute
 from katra.system_model import (
     ELEMENT_ID,
     ELEMENT_ID_MAX_CHARS,
@@ -770,15 +770,13 @@ def _placed(fact: FactAnswer, model: SystemModel, element_id: str) -> FactAnswer
     return fact.model_copy(update={"key": with_element(fact.key, element_id)})
 
 
-def _stated_value(
-    model: SystemModel, catalog: AssertionCatalog | None, fact: FactAnswer
-) -> str | None:
-    """The value ``model`` states for the fact, or ``None`` where it is open."""
+def _stated_value(graph: SystemGraph, fact: FactAnswer) -> str | None:
+    """The value ``graph`` states for the fact, or ``None`` where it is open."""
     ref = key_ref(fact.key)
     if fact.kind == "attribute":
-        if open_attribute(model, ref.element_id, ref.attribute, catalog):
+        if open_attribute(graph, ref.element_id, ref.attribute):
             return None
-        return held_text(model.attribute_value(ref.element_id, ref.attribute))
+        return graph.attribute(ref.element_id, ref.attribute).value
     return None
 
 
@@ -800,7 +798,7 @@ def control_facts(
     Controls that state them, and each reader below can skip a fact that it
     met before.
     """
-    prepared = prepared_model(model, catalog)
+    graph = RecordGraph.of_extracted(model, catalog)
 
     found: dict[tuple[str, str], ControlFact | None] = {}
     written = []
@@ -818,7 +816,7 @@ def control_facts(
                     found[place] = None
                     answer = _placed(fact, model, element_id)
                     if answer is not None:
-                        stated = _stated_value(prepared, catalog, answer)
+                        stated = _stated_value(graph, answer)
                         found[place] = ControlFact(
                             answer=answer,
                             state="written" if stated is None else "stated",
@@ -869,10 +867,11 @@ def fact_offer(
     fact once, and for each Control ID the index of each fact it states."""
     facts = _distinct(entries)
     at = {id(fact): index for index, fact in enumerate(facts)}
+    graph = RecordGraph.of_projected(model, None)
     return (
         [
             {
-                "label": fact_label(fact.answer.key, model),
+                "label": fact_label(fact.answer.key, graph),
                 "state": fact.state,
                 "meaning": FACT_MEANINGS[fact.state],
                 "stated": fact.stated,
@@ -1236,6 +1235,7 @@ def controls_section(
     (ADRs 0125 and 0172). Nothing here recomputes a fact's state from the
     model, or a row's coverage from the claims."""
     written = {entry.control: entry for entry in facts or ()}
+    graph = RecordGraph.of_projected(model, None)
     # Each framework the analysis ran, with its block. The block holds the
     # version the framework ran at: a later build can carry another.
     blocks_run = {block.framework: _block_index(block) for block in blocks}
@@ -1270,7 +1270,7 @@ def controls_section(
                 ],
                 facts=[
                     SectionFact(
-                        label=fact_label(fact.answer.key, model),
+                        label=fact_label(fact.answer.key, graph),
                         value=fact.answer.value,
                         state=fact.state,
                         meaning=FACT_MEANINGS[fact.state],

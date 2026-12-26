@@ -35,6 +35,7 @@ from katra.claims import (
     Verdict,
 )
 from katra.frameworks import framework_display_name, lane_of
+from katra.graph_api import RecordGraph
 from katra.job_controls import (
     MITIGATION_HEADING,
     SectionEntry,
@@ -138,7 +139,7 @@ def _model_marks(report: Report) -> list[str]:
     ]
     if not marks and not report.analyst_added:
         return []
-    names = element_names(report.system_model)
+    names = element_names(RecordGraph.of_projected(report.system_model, None))
     return [
         "",
         "## Marks on the system model",
@@ -289,7 +290,7 @@ def report_csv(report: Report, section: Sequence[SectionEntry]) -> str:
     (:func:`~katra.job_controls.mitigating_controls`), and it is empty for a
     finding no row covers.
     """
-    names = element_names(report.system_model)
+    names = element_names(RecordGraph.of_projected(report.system_model, None))
     out = io.StringIO()
     writer = csv.writer(out)
     writer.writerow(CSV_COLUMNS)

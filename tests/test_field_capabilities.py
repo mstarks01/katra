@@ -330,7 +330,7 @@ def test_a_projection_leaves_a_statement_of_another_origin_as_it_is():
 
 
 def test_a_second_projection_changes_nothing():
-    """A report's model is projected already (``open_facts.prepared_model``)."""
+    """A report's model is projected already (``evidence.prepared_model``)."""
     once, _, _ = prepared_view(
         with_field_capabilities(_model()), _exposed("internet-facing")
     )

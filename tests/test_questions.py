@@ -37,6 +37,7 @@ from katra.assertions import (
 from katra.claims import FrameworkAnalysis, Ground, UnknownRef, Verdict
 from katra.fact_answers import FactAnswer, fact_kind
 from katra.fact_writes import answered_model, check_fact_answers
+from katra.graph_api import RecordGraph
 from katra.jobs import (
     Checkpoint,
     JobRecord,
@@ -95,15 +96,14 @@ class TestTheRanking:
         Only a conditional finding is counted, and an attribute the model
         states is not an open fact.
         """
-        model = report.system_model
-        catalog = report.assertion_catalog
+        graph = RecordGraph.of_projected(report.system_model, report.assertion_catalog)
 
         def open_refs(refs):
             return [
                 ref
                 for ref in refs
                 if fact_kind(ref.key) != "attribute"
-                or open_attribute(model, ref.element_id, ref.attribute, catalog)
+                or open_attribute(graph, ref.element_id, ref.attribute)
             ]
 
         waiting = sum(
@@ -957,11 +957,10 @@ class TestAnAnswerBindsToAnOpenFact:
 
     def test_the_report_does_not_ask_what_it_refuses(self, report):
         """Every attribute question the report lists takes an answer."""
-        model = report.system_model
-        catalog = report.assertion_catalog
+        graph = RecordGraph.of_projected(report.system_model, report.assertion_catalog)
         for question in ask(report):
             if question.kind == "attribute":
-                assert open_attribute(model, question.key[0], question.key[1], catalog)
+                assert open_attribute(graph, question.key[0], question.key[1])
 
 
 class TestAnUnknownAnswer:
@@ -1099,7 +1098,8 @@ def test_a_dismissed_ground_is_asked_last_and_holds_up_no_finding():
     analyses = _dismissed_ground_analyses()
     model = valid_model()
 
-    card = conditions(analyses, model, [], [], (), None)["stride/S-01"]
+    graph = RecordGraph.of_extracted(model, None)
+    card = conditions(analyses, graph, [], [], ())["stride/S-01"]
     questions = fact_questions(analyses, model, None)
 
     assert [key for key, _, _ in card] == [NAMED.key]
@@ -1117,7 +1117,8 @@ def test_the_card_and_the_follow_up_name_the_same_facts(path):
     report = read_report(path)
     catalog = report.assertion_catalog
     questions = fact_questions(report.analyses, report.system_model, catalog)
-    cards = conditions(report.analyses, report.system_model, [], [], (), None)
+    graph = RecordGraph.of_extracted(report.system_model, None)
+    cards = conditions(report.analyses, graph, [], [], ())
     asked = {question.key for question in questions}
     for finding, rows in cards.items():
         named = {question.key for question in questions if finding in question.findings}
@@ -1323,7 +1324,11 @@ def test_a_fact_answered_in_part_is_not_read_as_dont_know(answer, status):
     given = FactAnswer.model_validate({"key": asked.key, **answer})
 
     found = conditions(
-        [sample_analysis([asking_threat(asked)])], model, [given], [], (), None
+        [sample_analysis([asking_threat(asked)])],
+        RecordGraph.of_extracted(model, None),
+        [given],
+        [],
+        (),
     )
 
     assert [row[2] for rows in found.values() for row in rows] == [status]

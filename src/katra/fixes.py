@@ -31,7 +31,6 @@ from katra.claim_identity import row_controls
 from katra.claims import Claim, FrameworkAnalysis
 from katra.graph_api import SystemGraph
 from katra.open_facts import attribute_words, element_names, place_words
-from katra.system_model import SystemModel
 
 #: A missing control: the subject it is missing on, and the control.
 MissingControl = tuple[str, str]
@@ -89,7 +88,7 @@ def missing_controls(
 
 
 def control_label(
-    key: MissingControl, names: Mapping[str, str], model: SystemModel
+    key: MissingControl, names: Mapping[str, str], graph: SystemGraph
 ) -> str:
     """The control to add, and where (:func:`~katra.open_facts.place_words`).
 
@@ -97,7 +96,7 @@ def control_label(
     its predicate name is no phrase.
     """
     subject, control = key
-    where = place_words(subject, names, model)
+    where = place_words(subject, names, graph)
     name = parse_predicate(control)
     asked = None if name is None else REGISTRY[name].asked
     if asked is not None:
@@ -105,12 +104,10 @@ def control_label(
     return f"Add {attribute_words(control)} to {where}"
 
 
-def fixes(
-    block: FrameworkAnalysis, model: SystemModel, graph: SystemGraph
-) -> tuple[Fix, ...]:
+def fixes(block: FrameworkAnalysis, graph: SystemGraph) -> tuple[Fix, ...]:
     """Every missing control two or more confirmed findings rest on, most first.
 
-    ``graph`` is the typed graph of the job of ``model``.
+    ``graph`` is the typed graph of the job of ``block``.
     """
     rows = missing_rows(graph)
     rests: dict[MissingControl, list[str]] = defaultdict(list)
@@ -121,8 +118,8 @@ def fixes(
         needs[claim.id] = missing_controls(claim, rows)
         for key in needs[claim.id]:
             rests[key].append(claim.id)
-    names = element_names(model)
-    labels = {key: control_label(key, names, model) for key in rests}
+    names = element_names(graph)
+    labels = {key: control_label(key, names, graph) for key in rests}
     order = sorted(
         (key for key, ids in rests.items() if len(ids) > 1),
         key=lambda key: (-len(rests[key]), labels[key]),
@@ -146,12 +143,10 @@ def fixes(
 
 
 def fixes_by_framework(
-    analyses: Sequence[FrameworkAnalysis],
-    model: SystemModel,
-    graph: SystemGraph,
+    analyses: Sequence[FrameworkAnalysis], graph: SystemGraph
 ) -> dict[str, list[dict[str, object]]]:
     """:func:`fixes` for each block, as the JSON a page is handed."""
     return {
-        block.framework: [fix.to_json() for fix in fixes(block, model, graph)]
+        block.framework: [fix.to_json() for fix in fixes(block, graph)]
         for block in analyses
     }

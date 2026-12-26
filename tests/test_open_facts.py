@@ -16,6 +16,7 @@ from evals.harness.paths import REPO_ROOT
 from katra.assertions import Subject
 from katra.claims import UnknownRef
 from katra.evidence import evidence_catalog
+from katra.graph_api import RecordGraph
 from katra.open_facts import (
     ASSET_WORDS,
     element_names,
@@ -48,7 +49,8 @@ def test_a_flow_reads_as_its_two_endpoints(report):
 
     names = {element.id: element.name for element in report.system_model.elements()}
     flows = {flow.id: flow for flow in report.system_model.data_flows}
-    cards = conditions(report.analyses, report.system_model, [], [], (), None)
+    graph = RecordGraph.of_extracted(report.system_model, None)
+    cards = conditions(report.analyses, graph, [], [], ())
     for card in cards.values():
         for key, label, _ in card:
             if key[0] in flows:
@@ -67,9 +69,10 @@ def test_a_flow_authentication_question_names_the_initiator():
 
     model = valid_model()
     flow = model.data_flows[0]
-    names = element_names(model)
+    graph = RecordGraph.of_projected(model, None)
+    names = element_names(graph)
     assert label_of(
-        UnknownRef(element_id=flow.id, attribute="authentication"), names, model
+        UnknownRef(element_id=flow.id, attribute="authentication"), names, graph
     ) == (
         f"When {names[flow.source]} initiates a connection to "
         f"{names[flow.destination]}, what authentication, if any, is used?"
@@ -101,7 +104,8 @@ def test_every_free_text_subject_is_its_own_fact(path):
             for ref in claim.verdict.related_unknowns
             if ref.subject and not ref.names_an_element and not ref.assertion
         }
-        cards = conditions(report.analyses, report.system_model, [], [], (), None)
+        graph = RecordGraph.of_extracted(report.system_model, None)
+        cards = conditions(report.analyses, graph, [], [], ())
         asked = {
             key[3]
             for claim in _needs_info(block)
@@ -118,10 +122,11 @@ def test_every_asset_tag_has_its_words():
 def test_an_attribute_a_model_names_reads_as_words():
     model = valid_model()
     flow = model.data_flows[0]
-    labels = reference_labels(model, assertions=None)
+    graph = RecordGraph.of_projected(model, None)
+    labels = reference_labels(graph)
     assert labels["encryption_in_transit"] == "encryption in transit"
     assert labels["pii"] == "personal data"
-    name = element_names(model)[flow.id]
+    name = element_names(graph)[flow.id]
     assert labels[f"{flow.id}.authentication"] == f"{name}: authentication"
     assert (
         labels[f"authentication: {control_text(flow.authentication)}"]
@@ -147,7 +152,9 @@ def test_every_other_backtick_span_in_the_archive_has_a_label():
     for path in REPORTS:
         report = read_report(path)
         catalog = report.assertion_catalog
-        labels = reference_labels(report.system_model, catalog)
+        labels = reference_labels(
+            RecordGraph.of_projected(report.system_model, catalog)
+        )
         for block in report.analyses:
             for claim in block.claims:
                 spans = span.findall(claim.model_dump_json())
@@ -156,6 +163,7 @@ def test_every_other_backtick_span_in_the_archive_has_a_label():
 
 
 def test_every_unstated_attribute_is_in_one_gap(report):
+    graph = RecordGraph.of_projected(report.system_model, report.assertion_catalog)
     unstated = {
         (ground.element_id, ground.attribute)
         for ground in evidence_catalog(
@@ -165,27 +173,24 @@ def test_every_unstated_attribute_is_in_one_gap(report):
     }
     listed = [
         (element_id, gap.attribute)
-        for gap in gaps(report.system_model, report.assertion_catalog)
+        for gap in gaps(graph)
         for element_id in gap.element_ids
     ]
     assert sorted(listed) == sorted(unstated)
-    counts = [
-        len(gap.element_ids)
-        for gap in gaps(report.system_model, report.assertion_catalog)
-    ]
+    counts = [len(gap.element_ids) for gap in gaps(graph)]
     assert counts == sorted(counts, reverse=True)
 
 
 def test_a_gap_names_each_element_by_its_open_fact_key():
-    (gap, *_) = gaps(valid_model(), None)
+    (gap, *_) = gaps(RecordGraph.of_projected(valid_model(), None))
     (element, *_) = gap.to_json()["elements"]
     ref = UnknownRef(element_id=element["id"], attribute=gap.attribute)
     assert element["key"] == list(ref.key)
 
 
-def test_a_field_that_hides_its_qualification_is_a_gap():
-    """A reviewer set aside the row that qualifies the store's field, so the
-    catalog offers the field as an unknown and the page lists it."""
+def _hidden_qualification():
+    """A store whose field reads ``none`` under a row that a reviewer set
+    aside, so the field hides its qualification."""
     store = "store:orders-db"
     rejected = row(
         subject=store,
@@ -200,11 +205,19 @@ def test_a_field_that_hides_its_qualification_is_a_gap():
     )
     model = valid_model()
     model.get(store).encryption_at_rest = control_from_text("none")
+    return model, catalog
+
+
+def test_a_field_that_hides_its_qualification_is_a_gap():
+    """A reviewer set aside the row that qualifies the store's field, so the
+    catalog offers the field as an unknown and the page lists it."""
+    store = "store:orders-db"
+    model, catalog = _hidden_qualification()
 
     def listed(held):
         return {
             (element_id, gap.attribute)
-            for gap in gaps(model, held)
+            for gap in gaps(RecordGraph.of_projected(model, held))
             for element_id in gap.element_ids
         }
 
@@ -240,6 +253,10 @@ def _grant_catalog():
     return AssertionCatalog(subjects=[subject], entries=[row]), row
 
 
+def _graph(catalog):
+    return RecordGraph.of_projected(valid_model(), catalog)
+
+
 def test_an_assertion_question_reads_as_its_predicate_question_never_its_reference():
     from katra.assertions import UNKNOWN, assertion_id
 
@@ -252,7 +269,7 @@ def test_an_assertion_question_reads_as_its_predicate_question_never_its_referen
         assertion_id(row),
         assertion_id(row.model_copy(update={"value": UNKNOWN})),
     ):
-        label = label_of(UnknownRef(assertion=identity), {}, None, catalog)
+        label = label_of(UnknownRef(assertion=identity), {}, _graph(catalog))
         assert label == expected
         assert "assertion:" not in label
 
@@ -262,7 +279,7 @@ def test_an_assertion_the_catalog_does_not_hold_has_no_reference_in_its_label():
 
     catalog, _ = _grant_catalog()
     identity = "assertion:authorization-grant~principal:customers~any~unknown"
-    assert label_of(UnknownRef(assertion=identity), {}, None, catalog) == (
+    assert label_of(UnknownRef(assertion=identity), {}, _graph(catalog)) == (
         UNWORDED_ASSERTION
     )
     assert label_of(UnknownRef(assertion=identity), {}) == UNWORDED_ASSERTION
@@ -274,7 +291,7 @@ def test_a_reference_of_another_shape_has_no_reference_in_its_label():
 
     catalog, _ = _grant_catalog()
     for identity in ("assertion:authorization-grant", "ground:anything"):
-        assert label_of(UnknownRef(assertion=identity), {}, None, catalog) == (
+        assert label_of(UnknownRef(assertion=identity), {}, _graph(catalog)) == (
             UNWORDED_ASSERTION
         )
 
@@ -307,7 +324,7 @@ def test_a_report_names_each_assertion_it_cites_in_words():
     catalog, row = _grant_catalog()
     open_row = row.model_copy(update={"value": UNKNOWN, "reason": "not-stated"})
     both = AssertionCatalog(subjects=catalog.subjects, entries=[row, open_row])
-    labels = reference_labels(valid_model(), both)
+    labels = reference_labels(_graph(both))
     stated, asked = labels.get(assertion_id(row)), labels.get(assertion_id(open_row))
     assert stated == (
         "Support administrators: what this principal may do, to which resource"
@@ -315,3 +332,60 @@ def test_a_report_names_each_assertion_it_cites_in_words():
     )
     assert asked is not None
     assert asked.startswith("What may Support administrators do")
+
+
+def test_two_predicates_behind_authentication_read_apart_and_take_its_route():
+    """The typed graph gives each original predicate behind
+    ``authentication`` apart, and each row takes the route of the attribute,
+    because the attribute sends an answer to its fact (ADR 0180, section 4)."""
+    from katra.fact_answers import key_ref
+    from katra.open_facts import fact_routes
+    from tests.test_evidence import COOKIE
+
+    login = valid_model().data_flows[0].id
+    catalog = assertions(
+        row(subject=login, predicate="authentication-mechanism", value="absent"),
+        row(subject=login, predicate="credential-presented", value=COOKIE.id),
+    )
+    graph = RecordGraph.of_extracted(valid_model(), catalog)
+    mechanism = graph.facts(login, "authentication-mechanism").observations
+    credential = graph.facts(login, "credential-presented").observations
+    routes = fact_routes(graph)
+
+    assert {row.predicate for row in mechanism} == {"authentication-mechanism"}
+    assert {row.predicate for row in credential} == {"credential-presented"}
+    assert {
+        (key_ref(routes[row.id].key).element_id, key_ref(routes[row.id].key).attribute)
+        for row in (*mechanism, *credential)
+    } == {(login, "authentication")}
+    assert all(row.disputed for row in (*mechanism, *credential))
+
+
+def _records():
+    """The record of each archived report, and of a field that hides its
+    qualification."""
+    for path in REPORTS:
+        report = read_report(path)
+        yield path.name[:2], (report.system_model, report.assertion_catalog)
+    yield "hidden", _hidden_qualification()
+
+
+@pytest.mark.parametrize(("name", "record"), list(_records()))
+def test_a_held_open_value_reads_alike_from_the_model_and_the_graph(name, record):
+    """The labels read the value that an open field still states from the
+    typed graph, and the evidence table reads it from the model
+    (:func:`~katra.evidence.held_value`). The two readers agree on each
+    entry."""
+    from katra.evidence import held_value
+    from katra.open_facts import _held_open_value
+    from katra.system_model import ModelIndex
+
+    model, catalog = record
+    graph = RecordGraph.of_projected(model, catalog)
+    index = ModelIndex.of(model)
+    grounds = evidence_catalog(model, catalog).values()
+
+    held = [held_value(ground, index) for ground in grounds]
+
+    assert [_held_open_value(ground, graph) for ground in grounds] == held
+    assert name != "hidden" or "none" in held

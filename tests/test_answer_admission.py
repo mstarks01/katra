@@ -33,6 +33,7 @@ from katra.fact_answers import (
     key_ref,
 )
 from katra.fact_writes import check_fact_answers
+from katra.graph_api import RecordGraph
 from katra.links import (
     LinkAnswer,
     NoCatalogError,
@@ -920,7 +921,8 @@ class TestTakingAnAnswerBack:
         assert admitted.answers.facts == (back,)
         after = _asked_after(admitted.answers.facts)
         element_id, attribute = question.key[:2]
-        assert open_attribute(after.model, element_id, attribute, after.catalog)
+        graph = RecordGraph.of_projected(after.model, after.catalog)
+        assert open_attribute(graph, element_id, attribute)
         assert [a for q, a in after.answered_early if q.key == question.key] == [back]
 
     def test_the_pause_takes_a_facet_answer_back(self):
@@ -1090,7 +1092,8 @@ class TestARefusalNamesItsFactByLabel:
         model = open_description()
         with pytest.raises(ValueError, match="may hold") as excinfo:
             check_fact_answers([widest(key, model, over=1)], model, None)
-        self.assert_readable(excinfo, fact_label(key, open_description()))
+        graph = RecordGraph.of_projected(open_description(), None)
+        self.assert_readable(excinfo, fact_label(key, graph))
 
     def test_a_skip_of_a_question_not_shown_and_of_an_answered_one(self):
         from katra.fact_answers import fact_label
@@ -1107,7 +1110,8 @@ class TestARefusalNamesItsFactByLabel:
                 save=True,
                 skips=[shown],
             )
-        self.assert_readable(excinfo, fact_label(shown, asked.model))
+        graph = RecordGraph.of_projected(asked.model, None)
+        self.assert_readable(excinfo, fact_label(shown, graph))
 
     def test_an_unasked_fact_is_named_by_its_position(self):
         """A key the job did not ask is the caller's, so the refusal repeats none of

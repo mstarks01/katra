@@ -58,6 +58,7 @@ from typing import Any
 
 from evals.harness.rates import Rate, ratio, rounded_figure, shown_figure
 from katra.fact_answers import routed_facts
+from katra.graph_api import RecordGraph
 from katra.open_facts import fact_routes
 from katra.report import Report
 from katra.system_model import attribute_names
@@ -110,7 +111,9 @@ def rows(reports: Iterable[Report]) -> tuple[FillerRow, ...]:
             element.id: set(attribute_names(element))
             for element in report.system_model.elements()
         }
-        routes = fact_routes(report.assertion_catalog, report.system_model)
+        routes = fact_routes(
+            RecordGraph.of_extracted(report.system_model, report.assertion_catalog)
+        )
         for block in report.analyses:
             name = block.framework
             seen = kinds.setdefault(name, Counter())
