@@ -12,8 +12,9 @@ The shapes inside a block — the neutral :class:`~katra.claims.Claim`,
 its grounds, the proposal and ruling wrappers, the marks and the block itself —
 live in :mod:`katra.claims`. This module holds the envelope and what
 only the envelope describes: the job, the input, the node runs, the execution
-envelope and the sampling record. It imports the framework registry and the
-evidence resolver at the top, because nothing below them imports it back.
+envelope and the sampling record. It imports the framework registry at the
+top, because nothing below it imports it back. The load checks of a Report are
+in :mod:`katra.validation` (:func:`~katra.validation.self_contained_issues`).
 
 The report embeds the full validated System Model plus derived boundary
 crossings once, so it is self-contained: every element reference in every block

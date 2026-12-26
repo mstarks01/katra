@@ -1146,9 +1146,9 @@ def test_a_superseded_row_contradicts_no_attribute_and_writes_none():
     assert assertions.apply_projection(model, _catalog(marked)) == (model, ())
 
 
-def test_a_superseded_row_takes_no_part_in_the_gate_of_a_projection_or_settles():
+def test_a_superseded_row_takes_no_part_in_the_gate_of_a_projection():
     """A marked row that names a zone the model does not hold reaches no
-    projection, so the gate refuses none, and it is no settled row."""
+    projection, so the gate refuses none."""
     model = valid_model()
     marked = row(
         WEB_APP,
@@ -1161,8 +1161,6 @@ def test_a_superseded_row_takes_no_part_in_the_gate_of_a_projection_or_settles()
 
     assert assertions.projection_rejections(model, _catalog(_unmarked(marked)))
     assert assertions.projection_rejections(model, held) == {}
-    assert assertions.settled(_catalog(_unmarked(marked)))
-    assert assertions.settled(held) == ()
 
 
 def test_a_superseded_row_is_no_evidence_and_a_ground_on_it_is_refused():

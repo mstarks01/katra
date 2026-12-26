@@ -22,6 +22,7 @@ from katra.assertions import (
     contradictions,
     project,
     support_span,
+    uncontradicted,
 )
 from katra.claims import Ground, ProposedVerdict, Ruling, UnknownRef, Verdict
 from katra.critic import assemble_claims, critic_view
@@ -590,20 +591,23 @@ class TestAContradictedRowIsOpen:
     def test_a_contradicted_row_is_open(self):
         catalog = assertions(self.STORED, subjects=(self.STORE,))
 
-        assert contradicted(catalog, _with_encryption("AES-256")) == (self.STORED,)
+        model = _with_encryption("AES-256")
+
+        assert contradicted(catalog, model) == (self.STORED,)
+        assert uncontradicted(catalog, model) == ()
 
     def test_an_agreeing_row_is_not_contradicted(self):
         """The neighbour: the graph holds the absence the row states."""
         catalog = assertions(self.STORED, subjects=(self.STORE,))
 
-        assert contradicted(catalog, _with_encryption("none")) == ()
+        assert uncontradicted(catalog, _with_encryption("none")) == (self.STORED,)
 
     def test_an_answer_the_graph_contradicts_is_not_open(self):
         """An answer settles the fact even against the sources (#1225)."""
         answer = _as_answer(self.STORED, "Orders database: not encrypted.")
         catalog = assertions(answer, subjects=(self.STORE,))
 
-        assert contradicted(catalog, _with_encryption("AES-256")) == ()
+        assert uncontradicted(catalog, _with_encryption("AES-256")) == (answer,)
 
 
 def test_a_claim_on_a_contradicted_absence_is_told_why():

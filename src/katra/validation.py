@@ -19,6 +19,10 @@ Errors are structured (:class:`ValidationIssue`) so the repair pass can feed
 them back to the extraction agent verbatim. Category agents only ever see models for
 which :func:`validate` returns an empty list. On any failure the gate reports
 and denies — never silently auto-repairs.
+
+The module also holds the load checks of a Report
+(:func:`self_contained_issues`), which are a part of the validity gate (ADR
+0184).
 """
 
 from __future__ import annotations
@@ -104,8 +108,8 @@ from katra.system_model import (
 )
 
 if TYPE_CHECKING:
-    # Type-only: katra.basis reads the typed graph, whose imports reach this
-    # module.
+    # Type-only: each of these modules imports this module, directly or
+    # through its own imports.
     from katra.assertions import AssertionCatalog
     from katra.basis import UnbasedAttribute, UnbasedControl
     from katra.report import Report

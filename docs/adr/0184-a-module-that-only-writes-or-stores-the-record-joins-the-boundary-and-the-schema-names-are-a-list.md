@@ -123,8 +123,7 @@ behind it. The table of ADR 0179, section 4, gains one kind:
   did not yet accept, so the API cannot serve them.
 - **`katra.report` joins the boundary as a store of `Report`**, by the
   standing instruction of the maintainer of 2026-12-26. The load checks and
-  `_record_source_facts` are in `katra.validation`, with their bodies, their
-  messages and their order unchanged. The validator of `Report` calls
+  `_record_source_facts` are in `katra.validation`. The validator of `Report` calls
   `validation.self_contained_issues`. `assertion_disclosure` and
   `disclaimer_for` are in `katra.graph`, their one caller. `Report` has no
   property that reads the coverage of the catalog.
@@ -314,8 +313,14 @@ that only hands the record to them cannot move behind the API.
 
 ## Consequences
 
-- No output of a job changes. No file under `src/katra` changes, except
-  `__init__.py`.
+- The rulings of 2026-12-25 change no output of a job, and no file under
+  `src/katra` except `__init__.py`.
+- The standing instruction of 2026-12-26 on the four modules
+  ([#2992](https://github.com/mstarks01/katra/issues/2992)) changes no
+  output of a job. The load checks of a Report are in `katra.validation`, and
+  the disclosure of the assertions is in `katra.graph`. The service has no
+  coverage figure of the assertion pass. The list of modules that migrate
+  holds `katra.answer_effects` and `katra.links`.
 - The list of modules that migrate loses ten modules: the three of section 1,
   the five whose imports from a record module are only vocabulary and schema
   names (`katra.api`, `katra.answer_shares`, `katra.controls`,
