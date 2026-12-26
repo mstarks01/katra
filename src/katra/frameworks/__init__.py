@@ -1027,11 +1027,11 @@ def run_precondition(
     """One package's precondition over the typed graph of one **Valid System
     Model**, checked.
 
-    **The check cannot run at declaration time.** A precondition reads a model,
-    so nothing knows what it returns until a model exists;
-    :func:`validate_package` checks only that the member is callable. Probing it
-    at construction with a synthetic model would run package code at startup and
-    prove nothing about a real input.
+    **The check cannot run at declaration time.** A precondition reads the
+    typed graph of a model, so nothing knows what it returns until a model
+    exists; :func:`validate_package` checks only that the member is callable.
+    Probing it at construction with a synthetic model would run package code at
+    startup and prove nothing about a real input.
 
     So this validates what it receives, and fails closed both ways. An
     unrecognised return names the package and the value it gave. An exception out

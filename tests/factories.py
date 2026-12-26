@@ -59,7 +59,6 @@ from pydantic import BaseModel, Field
 from katra import frameworks as framework_registry
 from katra.answer_sets import AnswerSet
 from katra.answer_state import AnswerState
-from katra.assertions import AssertionCatalog
 from katra.binding import NodeBinding
 from katra.budgets import BudgetPolicy
 from katra.certification import MANIFEST_VERSION, BlessedManifest
@@ -110,7 +109,6 @@ from katra.graph import (
     Pipeline,
     build_pipeline,
 )
-from katra.graph_api import RecordGraph
 from katra.identity import build_identity, execution_fingerprint
 from katra.images import Size
 from katra.jobs import (
@@ -1022,13 +1020,6 @@ def write_text(element: Element, attribute: str, text: str) -> None:
     """Write ``text`` into ``attribute``, as a control where the field is one."""
     value = control_from_text(text) if attribute in CONTROL_FIELDS else text
     setattr(element, attribute, value)
-
-
-def model_graph(
-    model: SystemModel, catalog: AssertionCatalog | None = None
-) -> RecordGraph:
-    """The typed graph that reads ``model`` as it is, with ``catalog``."""
-    return RecordGraph.of_projected(model, catalog)
 
 
 def valid_model(source_label: str = DEFAULT_DESCRIPTION_LABEL) -> SystemModel:

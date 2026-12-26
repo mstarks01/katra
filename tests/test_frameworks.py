@@ -32,10 +32,9 @@ from katra.frameworks import (
     target_batches,
     validate_package,
 )
-from katra.graph_api import SystemGraph
+from katra.graph_api import RecordGraph, SystemGraph
 from katra.markdown_loader import MarkdownLoader, MarkdownNotFoundError
 from tests.factories import (
-    model_graph,
     package_answering,
     package_whose_precondition,
     valid_model,
@@ -76,7 +75,9 @@ def test_a_precondition_that_is_not_callable_fails_the_gate():
 @pytest.mark.parametrize("result", PRECONDITION_RESULTS)
 def test_each_declared_state_passes_through(result):
     assert (
-        run_precondition(package_answering(result), model_graph(valid_model()))
+        run_precondition(
+            package_answering(result), RecordGraph.of_projected(valid_model(), None)
+        )
         == result
     )
 
@@ -84,7 +85,9 @@ def test_each_declared_state_passes_through(result):
 def test_a_state_the_contract_does_not_define_raises():
     """Named rather than guessed at: the message carries the package and the value."""
     with pytest.raises(PreconditionError) as caught:
-        run_precondition(package_answering("probably"), model_graph(valid_model()))
+        run_precondition(
+            package_answering("probably"), RecordGraph.of_projected(valid_model(), None)
+        )
 
     assert "'stride'" in str(caught.value)
     assert "'probably'" in str(caught.value)
@@ -100,7 +103,9 @@ def test_an_unrecognised_value_is_never_read_as_a_refusal(result):
     the ones that are merely falsy.
     """
     with pytest.raises(PreconditionError):
-        run_precondition(package_answering(result), model_graph(valid_model()))
+        run_precondition(
+            package_answering(result), RecordGraph.of_projected(valid_model(), None)
+        )
 
 
 def test_a_precondition_that_raises_is_wrapped_with_the_package_that_raised():
@@ -111,7 +116,8 @@ def test_a_precondition_that_raises_is_wrapped_with_the_package_that_raised():
 
     with pytest.raises(PreconditionError) as caught:
         run_precondition(
-            package_whose_precondition(explode), model_graph(valid_model())
+            package_whose_precondition(explode),
+            RecordGraph.of_projected(valid_model(), None),
         )
 
     assert "'stride'" in str(caught.value)
@@ -289,7 +295,7 @@ def test_every_undecidable_precondition_offers_an_answer_that_decides_it(name):
 
     package = PACKAGES[name]
     for label, model in _undecidable_models():
-        graph = model_graph(model)
+        graph = RecordGraph.of_projected(model, None)
         if run_precondition(package, graph) != "undecidable":
             continue
         offered = tuple(
@@ -308,7 +314,7 @@ def test_every_undecidable_precondition_offers_an_answer_that_decides_it(name):
                 value = choices[choice_at % len(choices)] if choices else "https"
                 facts.append(FactAnswer(key=ref.key, value=value))
             check_fact_answers(facts, model, None)
-            answered = model_graph(answered_model(model, facts))
+            answered = RecordGraph.of_projected(answered_model(model, facts), None)
             decided.add(run_precondition(package, answered))
         assert decided - {"undecidable"}, f"{name} stays undecidable on {label}"
 

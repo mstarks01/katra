@@ -2852,9 +2852,10 @@ def lane_callback(
 
     async def callback(callback_context: Any, llm_request: Any) -> LlmResponse:
         state = keys.state(callback_context)
+        # The lane targets read only the element nodes, so the graph reads no
+        # catalog.
         graph = RecordGraph.of_projected(
-            SystemModel.model_validate(STATE_VALID_MODEL.of(state)),
-            held_assertions(state),
+            SystemModel.model_validate(STATE_VALID_MODEL.of(state)), None
         )
         candidate_sets = nodes.parked(PARKED_CANDIDATE_SETS).of(state)
         assert candidate_sets is not None, "prepare parks it for each run route"

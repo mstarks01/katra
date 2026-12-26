@@ -8,6 +8,7 @@ from katra import job_deadline
 from katra.critic_round import MAX_CRITIC_BATCHES
 from katra.diagram_model import MAX_DIAGRAM_BATCHES
 from katra.frameworks import PACKAGES, lane_calls, target_batches, widest_fan_out
+from katra.graph_api import RecordGraph
 from katra.job_deadline import (
     DeadlinePolicy,
     JobDeadline,
@@ -17,7 +18,7 @@ from katra.job_deadline import (
     waves,
 )
 from katra.sections import MAX_EXTRACT_SECTIONS, MAX_SECTION_REASKS
-from tests.factories import model_graph, valid_model
+from tests.factories import valid_model
 
 POLICY = DeadlinePolicy(900.0, 120.0)
 
@@ -74,7 +75,14 @@ def test_the_lane_waves_of_a_model_set_the_deadline_again():
     widest lane batches of its selection."""
     model = valid_model()
     calls = sum(
-        max(1, len(target_batches(PACKAGES["stride"], model_graph(model), lane)))
+        max(
+            1,
+            len(
+                target_batches(
+                    PACKAGES["stride"], RecordGraph.of_projected(model, None), lane
+                )
+            ),
+        )
         for lane in PACKAGES["stride"].lanes
     )
     admitted = JobDeadline.admitted(POLICY, 0, ["stride"])
@@ -84,7 +92,9 @@ def test_the_lane_waves_of_a_model_set_the_deadline_again():
         async with asyncio.timeout(admitted.seconds) as scope:
             start = asyncio.get_running_loop().time()
             with bound(admitted, scope, start, changed.append):
-                await asyncio.to_thread(reschedule, ["stride"], model_graph(model))
+                await asyncio.to_thread(
+                    reschedule, ["stride"], RecordGraph.of_projected(model, None)
+                )
                 await asyncio.sleep(0)
                 await asyncio.sleep(0)
             when = scope.when()
@@ -99,7 +109,7 @@ def test_the_lane_waves_of_a_model_set_the_deadline_again():
 
 
 def test_a_run_with_no_bound_deadline_changes_nothing():
-    reschedule(["stride"], model_graph(valid_model()))
+    reschedule(["stride"], RecordGraph.of_projected(valid_model(), None))
 
 
 def test_a_change_after_a_stop_never_moves_the_deadline_later():

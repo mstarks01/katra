@@ -43,6 +43,7 @@ from katra.frameworks import (
 )
 from katra.frameworks.stride import LANE_TARGET_TYPES, lane_targets
 from katra.frameworks.stride.record import CATEGORY_LETTERS
+from katra.graph_api import RecordGraph
 from katra.jobs import JobFailure, PipelineCompleted, failure_of
 from katra.markdown_loader import MarkdownLoader
 from katra.model_size import MAX_ELEMENTS
@@ -62,7 +63,6 @@ from tests.factories import (
     ScriptedLlm,
     adk_runner,
     emitted,
-    model_graph,
     on_executed_adapter,
     on_ruling_by_id,
     sample_proposal,
@@ -88,7 +88,9 @@ STORE = "store:orders-db"
 def test_a_target_batch_holds_at_most_its_size_of_targets_in_model_order():
     batches = TargetBatches(size=2, targets=lambda graph, lane: ("a", "b", "c"))
 
-    assert batches.batches(model_graph(valid_model()), "spoofing") == [
+    assert batches.batches(
+        RecordGraph.of_projected(valid_model(), None), "spoofing"
+    ) == [
         ("a", "b"),
         ("c",),
     ]
@@ -118,9 +120,14 @@ def test_stride_lanes_analyze_the_types_that_the_reading_editor_names():
 def test_the_targets_of_a_lane_are_its_elements_and_flows_in_model_order():
     model = valid_model()
 
-    assert lane_targets(model_graph(model), "spoofing") == (CUSTOMER, WEB_APP)
-    assert lane_targets(model_graph(model), "elevation-of-privilege") == (WEB_APP,)
-    assert lane_targets(model_graph(model), "tampering") == (
+    assert lane_targets(RecordGraph.of_projected(model, None), "spoofing") == (
+        CUSTOMER,
+        WEB_APP,
+    )
+    assert lane_targets(
+        RecordGraph.of_projected(model, None), "elevation-of-privilege"
+    ) == (WEB_APP,)
+    assert lane_targets(RecordGraph.of_projected(model, None), "tampering") == (
         WEB_APP,
         STORE,
         *(flow.id for flow in model.data_flows),
@@ -134,7 +141,11 @@ def test_stride_cuts_its_lanes_and_asvs_does_not():
     assert lane_calls(STRIDE) == math.ceil(MAX_ELEMENTS / 15)
     assert lane_calls(PACKAGES["asvs"]) == 1
     assert (
-        target_batches(PACKAGES["asvs"], model_graph(valid_model()), "authentication")
+        target_batches(
+            PACKAGES["asvs"],
+            RecordGraph.of_projected(valid_model(), None),
+            "authentication",
+        )
         == []
     )
 
@@ -187,7 +198,7 @@ def test_each_candidate_of_the_lane_reaches_a_target_batch(monkeypatch):
 
     batches, requests = batch_requests(
         frameworks.PACKAGES["stride"],
-        model_graph(valid_model()),
+        RecordGraph.of_projected(valid_model(), None),
         "spoofing",
         key,
         CANDIDATES,
