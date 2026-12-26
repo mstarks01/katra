@@ -1303,8 +1303,8 @@ class TestThisPackageCarriesNoActionVerb:
 
     `Claim.verb` is optional and narrowed by the packages that need it. STRIDE
     narrows it to required, because an action is half of what makes two claims
-    of an open set the same finding. This package composes its identity from a
-    catalog requirement and the place it was ruled in, so a verb here is a field
+    of an open set the same finding. This package takes its identity from a
+    catalog requirement, with no verb and no place, so a verb here is a field
     nothing reads — and a live sweep found 42 of 960 claims carrying one anyway,
     30 of them in the OAuth lane. That is an agent answering STRIDE's question.
     """
