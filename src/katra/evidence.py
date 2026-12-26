@@ -96,6 +96,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from types import MappingProxyType
 from typing import Any, NamedTuple
 
+from katra import graph_api
 from katra.analysis import (
     CONTROL_ATTRIBUTES,
     ModelText,
@@ -140,7 +141,6 @@ from katra.frameworks import FrameworkPackage, agent_writes_key, schemas_for
 from katra.graph_api import (
     AttributeValue,
     Node,
-    Observation,
     RecordGraph,
     SystemGraph,
 )
@@ -893,7 +893,9 @@ def _gloss(
     return f"`{ground.attribute}` never stated"
 
 
-def _open_question_gloss(row: Observation, subjects: Mapping[str, Node]) -> str:
+def _open_question_gloss(
+    row: graph_api.Observation, subjects: Mapping[str, Node]
+) -> str:
     """One open row, in the words that say it is a question.
 
     It names the ``reason`` rather than the value, because the value is the
@@ -921,7 +923,7 @@ def _open_question_gloss(row: Observation, subjects: Mapping[str, Node]) -> str:
     )
 
 
-def _about(row: Observation, subjects: Mapping[str, Node]) -> str:
+def _about(row: graph_api.Observation, subjects: Mapping[str, Node]) -> str:
     """Which subject a row is about, spelled for the reader.
 
     One spelling for both glosses: an ID for a subject the graph holds, and a
@@ -934,7 +936,7 @@ def _about(row: Observation, subjects: Mapping[str, Node]) -> str:
     return f"for {subject.label} ({subject.type})"
 
 
-def _assertion_gloss(row: Observation, subjects: Mapping[str, Node]) -> str:
+def _assertion_gloss(row: graph_api.Observation, subjects: Mapping[str, Node]) -> str:
     """One settled assertion in the fewest words that say what it states."""
     about = _about(row, subjects)
     referent = subjects.get(row.value)
@@ -948,7 +950,7 @@ def _assertion_gloss(row: Observation, subjects: Mapping[str, Node]) -> str:
     return f"`{row.predicate}` {row.basis} {value} {about}{scope}{_reviewed(row)}"
 
 
-def _reviewed(row: Observation) -> str:
+def _reviewed(row: graph_api.Observation) -> str:
     """Whether anybody checked this row, in the words a lane reads.
 
     **An unchecked row informs a conditional finding and settles nothing
@@ -970,7 +972,7 @@ def _reviewed(row: Observation) -> str:
 #: sentence below and gloss a resolved row as an unstated attribute.
 #: ``tests/test_evidence.py`` compares the keys against the set.
 ASSERTION_GLOSSES: Mapping[
-    GroundKind, Callable[[Observation, Mapping[str, Node]], str]
+    GroundKind, Callable[[graph_api.Observation, Mapping[str, Node]], str]
 ] = MappingProxyType(
     {
         "assertion": _assertion_gloss,
