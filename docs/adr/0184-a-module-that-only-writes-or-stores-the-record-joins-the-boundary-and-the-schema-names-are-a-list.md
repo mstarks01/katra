@@ -205,7 +205,8 @@ that only hands the record to them cannot move behind the API.
   - A carrier names a record name (a name of a record module that is neither
     vocabulary nor a schema name) only in an import or in a type annotation.
   - A carrier imports no record module whole, such as
-    `from katra import system_model`.
+    `from katra import system_model`. It reads no record module as an
+    attribute of the package root, such as `katra.system_model`.
   - A record value is a parameter or an annotated local name whose annotation
     names a record name, also in a string annotation.
   - A carrier uses a record value only as an argument, by position or by

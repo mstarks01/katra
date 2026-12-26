@@ -669,17 +669,31 @@ def _record_values(
 
 def _annotation_names(annotation: ast.expr) -> set[str]:
     """Each name that ``annotation`` holds, at each depth, also in a string
-    annotation."""
+    annotation. A string that is no expression, such as a value of
+    ``Annotated``, names nothing."""
     found = {part.id for part in ast.walk(annotation) if isinstance(part, ast.Name)}
     for part in ast.walk(annotation):
         if isinstance(part, ast.Constant) and isinstance(part.value, str):
-            found |= _annotation_names(ast.parse(part.value, mode="eval").body)
+            try:
+                quoted = ast.parse(part.value, mode="eval").body
+            except SyntaxError:
+                continue
+            found |= _annotation_names(quoted)
     return found
 
 
 def _whole_record_imports(tree: ast.Module) -> set[str]:
-    """Each import in ``tree`` of a record module whole, by its line."""
-    found = set()
+    """Each import in ``tree`` of a record module whole, and each read of a
+    record module as an attribute of the package root ``katra``, by its line."""
+    roots = {name for name, target in imports(tree).items() if target == "katra"}
+    found = {
+        f"line {node.lineno}: import katra.{node.attr}"
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Attribute)
+        and isinstance(node.value, ast.Name)
+        and node.value.id in roots
+        and f"katra.{node.attr}" in RECORD_MODULES
+    }
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             held = [alias.name for alias in node.names]
@@ -841,16 +855,23 @@ def test_a_carrier_keeps_no_record_in_a_field(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    "imported",
-    ["from katra import system_model", "import katra.system_model as model_types"],
+    ("imported", "fault"),
+    [
+        ("from katra import system_model", "line 13: import katra.system_model"),
+        (
+            "import katra.system_model as model_types",
+            "line 13: import katra.system_model",
+        ),
+        ("import katra\nkatra.system_model", "line 14: import katra.system_model"),
+    ],
 )
 def test_a_carrier_that_imports_a_record_module_whole_fails(
-    tmp_path: Path, imported: str
+    tmp_path: Path, imported: str, fault: str
 ) -> None:
     source = tmp_path / "whole.py"
     source.write_text(f"{_CARRIER}{imported}\n")
 
-    assert _carrier_faults(source) == ["line 13: import katra.system_model"]
+    assert _carrier_faults(source) == [fault]
 
 
 def test_a_string_annotation_names_a_record_value(tmp_path: Path) -> None:
@@ -862,3 +883,16 @@ def test_a_string_annotation_names_a_record_value(tmp_path: Path) -> None:
     )
 
     assert _carrier_faults(source) == ["line 16: value model"]
+
+
+def test_a_string_in_an_annotation_that_is_no_expression_names_nothing(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "described.py"
+    source.write_text(
+        f"{_CARRIER}\n\n"
+        "def read(kind: 'Literal[\"no fault\"]', note: 'Annotated[str, \"a line.\"]') -> None:\n"
+        "    return None\n"
+    )
+
+    assert _carrier_faults(source) == []
