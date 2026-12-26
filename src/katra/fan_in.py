@@ -327,9 +327,9 @@ def fan_in(
     # The candidates are regenerated rather than read back from state: they are
     # a pure function of the same validated model, the same package rules and
     # the same catalog, so the two derivations cannot disagree. The typed graph
-    # holds the catalog too: a rule that reads a fact of the catalog would
-    # otherwise fire at the graph and not at the fan-in, and the coverage this
-    # builds would under-count exactly the lanes the assertion layer feeds.
+    # holds the catalog too, so a rule that reads a fact of the catalog fires
+    # here as it fired in ``prepare``. Without the catalog, the coverage would
+    # under-count the lanes that the assertion layer feeds.
     coverage = build_coverage(
         drafts_by_lane,
         generate_candidates(
