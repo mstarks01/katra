@@ -173,8 +173,26 @@ def test_version_6_keys_two_equivalent_verbs_alike_and_version_4_does_not():
 
 
 @pytest.mark.parametrize("version", SUPPORTED_VERSIONS)
+def test_the_place_table_and_the_hash_agree(version):
+    """A change of the targets changes the key exactly where ``HASHES_PLACE``
+    says that the version hashes them."""
+    here = Components(
+        "stride",
+        "spoofing",
+        ("process:a",),
+        verb="read",
+        identifier="V6.2.1",
+        scope="01",
+    )
+    there = replace(here, targets=("store:b",))
+
+    moved = fingerprint(here, version=version) != fingerprint(there, version=version)
+    assert moved == HASHES_PLACE[version]
+
+
+@pytest.mark.parametrize("version", SUPPORTED_VERSIONS)
 def test_every_version_refuses_an_empty_scope(version):
-    """A key without its scope carries a place with no system."""
+    """A key without its scope names no System Model."""
     full = Components(
         "stride", "spoofing", ("process:a",), verb="read", identifier="V6.2.1"
     )

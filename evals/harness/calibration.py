@@ -523,9 +523,9 @@ def _asvs_collides(left: Any, right: Any, flows: CaseFlows) -> bool:
     No verb, because a claim naming a catalog requirement composes none —
     :data:`~evals.harness.fingerprint.VERSION_FOR` keys this package at a
     version reading the identifier where STRIDE's reads the action. That
-    version hashes no place (ADR 0183), so the place is not compared. Both
-    read the scope, and it is not compared here because a collision is only
-    ever asked within one case.
+    version hashes no place (ADR 0183), so this rule does not compare the
+    place. Both read the scope, and this rule does not compare it, because a
+    collision is only ever asked within one case.
     The comparison is exactly the components that version hashes, so a
     ``True`` here is a fingerprint collision and one mark answering for two
     findings.

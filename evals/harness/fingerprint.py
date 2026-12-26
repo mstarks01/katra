@@ -47,10 +47,10 @@ the value, so a ledger row keyed at 4 re-keys to 6 by recomputation and never
 compares across the table change by accident.
 
 Version 7 reads the catalog identifier and no element (rule 2 of ADR 0183).
-A package whose claims name a requirement in a published catalog is already
-identified, so a catalog Claim is keyed by its unit. The place of a catalog
-Claim moves between runs, so the place stays in :class:`Components`, and
-:func:`~katra.correspondence.correspond` compares it beside the key.
+A catalog identifier identifies the Claim, so the key of a catalog Claim is
+its unit. The place of a catalog Claim moves between runs, so the place stays
+in :class:`Components`, and :func:`~katra.correspondence.correspond` compares
+it beside the key.
 
 Every version stays computable, and that is not a compatibility shim. Which rule
 keys a package is :data:`VERSION_FOR`, and the entries follow from what a
@@ -84,8 +84,8 @@ from katra.sources import text_digest
 #: The entries are not a preference. They follow from what a package's claims
 #: are: an open claim set has no identifier behind it, so the action is half of
 #: what makes two claims one finding and the rule must read it. A claim carrying
-#: a catalog requirement identifier is identified by that identifier, composes
-#: no verb, and is keyed by the identifier with no place.
+#: a catalog requirement identifier takes its identity from that identifier,
+#: composes no verb, and its key holds the identifier and no place.
 #:
 #: So a package added to ``PACKAGES`` and missing here raises at the first
 #: finding it produces, which is the question its author should answer: does
@@ -118,8 +118,8 @@ SUPPORTED_VERSIONS = (4, 5, 6, 7)
 #: every version hashes.
 #:
 #: **Keyed, never branched.** An ``if version == 4`` beside an ``if version ==
-#: 5`` at every site that composed a claim would be three copies of one table,
-#: and a fourth version would have to find all of them.
+#: 5`` at every site that composed a claim would be one copy of the table at
+#: each site, and a new version would have to find each copy.
 #: :func:`key_claim` reads this instead, so a caller offers everything its claim
 #: carries and the version decides what is kept.
 #:
@@ -135,7 +135,8 @@ EXTRA_COMPONENT: dict[int, str] = {
     7: "identifier",
 }
 
-#: Does the version hash the folded targets? **Keyed, never branched**, and
+#: For each version, ``True`` where :func:`fingerprint` hashes the folded
+#: targets. **Keyed, never branched**, and
 #: checked against :data:`SUPPORTED_VERSIONS` by
 #: ``tests/test_evals_fingerprint.py``. A version that hashes no targets still
 #: keeps them in :class:`Components`, because the correspondence reads the
@@ -279,7 +280,7 @@ def version_for(framework: FrameworkName) -> int:
     except KeyError:
         raise FingerprintError(
             f"no fingerprint version is declared for {framework!r};"
-            " add it to VERSION_FOR — 4 if its claims compose an identity from"
+            " add it to VERSION_FOR — 6 if its claims compose an identity from"
             " an action and a place, 7 if they name a catalog requirement"
         ) from None
 

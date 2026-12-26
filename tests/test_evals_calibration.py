@@ -30,7 +30,11 @@ from evals.harness.calibration import (
 )
 from evals.harness.identity import SubsetVerbIdentity
 from evals.harness.paths import CORPUS_DIR
-from evals.harness.reference import flows_by_case, load_corpus
+from evals.harness.reference import (
+    ReferenceRequirement,
+    flows_by_case,
+    load_corpus,
+)
 from katra.frameworks import PACKAGES
 from tests.eval_factories import LabelReplayMatcher
 
@@ -405,9 +409,7 @@ def test_the_catalog_collision_rule_is_the_fingerprint():
     """Two ASVS reference claims collide exactly where they have one key."""
     from itertools import product
 
-    from evals.harness.calibration import IDENTITY_VALIDATION
     from evals.harness.fingerprint import key_claim
-    from evals.harness.reference import ReferenceRequirement
 
     claims = [
         ReferenceRequirement(
