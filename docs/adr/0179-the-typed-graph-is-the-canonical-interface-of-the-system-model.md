@@ -29,7 +29,7 @@
   instruction of the maintainer of 2026-12-26, under which
   `katra.capability_reader`, `katra.protocol_defaults` and
   `katra.answer_state` join the boundary as writers and stores (ADR 0184,
-  section 1)
+  sections 1 and 5)
 - **Evidence**: the comments on #2913:
   [experiments A and A2](https://github.com/mstarks01/katra/issues/2913#issuecomment-8046413637),
   [test 21](https://github.com/mstarks01/katra/issues/2913#issuecomment-8047311894),
