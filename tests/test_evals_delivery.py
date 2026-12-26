@@ -391,7 +391,9 @@ def _captured_sweep(
         "prepared": {"user": "the input prepare handed the lanes"},
         "shared": {
             "system_model": render_model(dumped),
-            "evidence_catalog": render_catalog(catalog, held, model),
+            "evidence_catalog": render_catalog(
+                catalog, RecordGraph.of_projected(model, held)
+            ),
         },
         "lanes": {"stride": {lane: {**given, **extra} for lane, given in sent.items()}},
     }

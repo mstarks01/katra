@@ -198,6 +198,7 @@ from katra.critic_round import (
 )
 from katra.diagrams import DiagramReading, DiagramStructure
 from katra.errors import error_place
+from katra.evidence import evidence_catalog, prepared_view
 from katra.extraction_gate import RefusedExtraction, judge_extraction
 from katra.fact_answers import STORED, FactAnswer
 from katra.fan_in import fan_in, returned_to_deferred
@@ -289,6 +290,8 @@ from katra.model_tiers import (
 )
 from katra.node_requests import node_instruction
 from katra.preparation import (
+    CatalogInputs,
+    PreparationInputs,
     derive_preparation,
     render_model,
 )
@@ -1119,8 +1122,10 @@ def prepare_analysis(
     """Prepare what the lane agents read, park it and route each framework.
 
     :func:`~katra.preparation.derive_preparation` computes all of it from the
-    validated model. This node holds the effects: it reads the session, checks
-    the options, sets the deadline, writes the session and routes.
+    typed graph of the job. This node holds the effects and the record: it
+    reads the session, checks the options, projects the catalog
+    (:func:`preparation_inputs`), sets the deadline, writes the session and
+    routes.
 
     The loaders are bound by :func:`prepare_node` rather than read from state:
     they are repo paths, not facts about the job, and ADK binds a FunctionNode's
@@ -1156,16 +1161,17 @@ def prepare_analysis(
     # calls have been paid for, and a lane agent has been told to rule at a level
     # nobody supplied.
     _check_options(frameworks, options)
+    inputs, projected_model = preparation_inputs(valid_model, record)
     prepared = derive_preparation(
-        valid_model, record, options, frameworks, domain_loader, package_loaders
+        inputs, options, frameworks, domain_loader, package_loaders
     )
     # The elements are known now, so the lane batches of the job set its
     # deadline again, once (ADR 0174).
     job_deadline.reschedule(frameworks, prepared.graph)
-    if prepared.projected_model is not None:
+    if projected_model is not None:
         # Put back, so the lane agents' model, the report's embedded model and
         # the model a ground resolves against stay one value.
-        state.put(STATE_VALID_MODEL, prepared.projected_model)
+        state.put(STATE_VALID_MODEL, projected_model)
     state.put(STATE_DOMAIN_PACKS, prepared.domain_packs)
     for key, text in prepared.rendered.items():
         state.prompt(key, text)
@@ -1194,6 +1200,48 @@ def prepare_analysis(
         list(dict.fromkeys(routes)),
         prepared.output,
     )
+
+
+def preparation_inputs(
+    valid_model: dict[str, Any], record: AssertionRecord | None
+) -> tuple[PreparationInputs, dict[str, Any] | None]:
+    """What :func:`~katra.preparation.derive_preparation` reads of one job, and
+    the projected model that ``prepare`` writes back to the session.
+
+    ``valid_model`` is the model that the validity gate passed, as the session
+    holds it, and ``record`` is its resolved assertion record, or ``None``
+    where no pass ran. The catalog projects into the model here, once for the
+    job, through :func:`~katra.evidence.prepared_view` (ADR 0034). A zone
+    predicate projects into ``trust_zone``, so each crossing comes from the
+    projected model. The projected model is ``None`` where the catalog
+    projected nothing and the session's own model stands.
+
+    **The projection is here, in the boundary, and ``prepare`` writes the
+    projected model** (ADR 0178, as the maintainer's ruling on #2986 amends
+    it). ADR 0184 puts each write of the record in the boundary, and
+    :mod:`katra.preparation` reads no record.
+    """
+    model = SystemModel.model_validate(valid_model)
+    if record is None:
+        return PreparationInputs(
+            valid_model=valid_model,
+            graph=RecordGraph.of_projected(model, None),
+            evidence=evidence_catalog(model),
+            catalog=None,
+        ), None
+    held = record.catalog
+    prepared, projected, evidence = prepared_view(model, held)
+    projected_model = prepared.model_dump(mode="json") if projected else None
+    return PreparationInputs(
+        valid_model=valid_model if projected_model is None else projected_model,
+        graph=RecordGraph(model, held, prepared=prepared),
+        evidence=evidence,
+        catalog=CatalogInputs(
+            unprojected=RecordGraph.of_projected(model, None),
+            rows=len(held.entries),
+            refused=record.refused_rows(),
+        ),
+    ), projected_model
 
 
 def _resolve_assertions(state: SessionState, model: SystemModel) -> AssertionRecord:

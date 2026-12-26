@@ -13,6 +13,7 @@ from evals.harness.paths import REPO_ROOT
 from katra.assertions import AssertionProposal, AssertionRecord, CatalogProposal
 from katra.claims import FrameworkName
 from katra.frameworks.stride.record import STRIDE_CATEGORIES
+from katra.graph import preparation_inputs
 from katra.graph_state import (
     STATE_BOUNDARY_CROSSINGS,
     STATE_DOMAIN_SKILLS,
@@ -49,9 +50,9 @@ def derive(
     options: Mapping[str, Any] | None = None,
 ) -> Preparation:
     """The preparation of ``model`` with no assertion pass."""
+    inputs, _ = preparation_inputs(model.model_dump(mode="json"), None)
     return derive_preparation(
-        model.model_dump(mode="json"),
-        None,
+        inputs,
         options or {},
         frameworks,
         MarkdownLoader(REPO_ROOT / "domains"),
@@ -91,15 +92,17 @@ def test_the_derivation_leaves_its_input_unchanged(projected: bool):
     given = (model.model_dump(mode="json"), record, copy.deepcopy(ASVS_OPTIONS))
     before = copy.deepcopy(given)
 
-    prepared = derive_preparation(
-        *given,
+    inputs, projected_model = preparation_inputs(given[0], given[1])
+    derive_preparation(
+        inputs,
+        given[2],
         BOTH,
         MarkdownLoader(REPO_ROOT / "domains"),
         repo_package_loaders(BOTH),
     )
 
     assert given == before
-    assert (prepared.projected_model is not None) is projected
+    assert (projected_model is not None) is projected
 
 
 def test_prepare_derives_crossings_rather_than_trusting_them():

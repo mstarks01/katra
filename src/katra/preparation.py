@@ -14,19 +14,13 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, get_args
 
-from katra.assertions import AssertionRecord, catalog_of
 from katra.candidates import CandidateSet, catalog_leads, generate_candidates
-from katra.claims import FrameworkName
+from katra.claims import FrameworkName, Ground
 from katra.coverage import lane_scope
 from katra.domains import select_domain_packs
-from katra.evidence import (
-    evidence_catalog,
-    prepared_view,
-    render_catalog,
-    render_element_roster,
-)
+from katra.evidence import render_catalog, render_element_roster
 from katra.frameworks import PreconditionResult, run_precondition
-from katra.graph_api import RecordGraph, SystemGraph
+from katra.graph_api import Crossing, SystemGraph, graph_element_nodes
 from katra.graph_state import (
     STATE_BOUNDARY_CROSSINGS,
     STATE_DOMAIN_SKILLS,
@@ -47,12 +41,7 @@ from katra.knowledge import (
 from katra.markdown_loader import MarkdownLoader
 from katra.skills import compose_domain_skills
 from katra.sources import render_fenced
-from katra.system_model import (
-    CODE_RECORD_FIELDS,
-    BoundaryCrossing,
-    SourceField,
-    SystemModel,
-)
+from katra.system_model import CODE_RECORD_FIELDS, SourceField
 from katra.target_batches import candidates_text
 
 #: The fields stripped from the model rendered to every lane agent and every
@@ -74,9 +63,31 @@ def render_model(valid_model: dict) -> str:
     return render_fenced(_without_source_fields(valid_model))
 
 
-def render_crossings(crossings: Sequence[BoundaryCrossing]) -> str:
-    """The boundary crossings as every agent reads them, fenced like the model."""
-    return render_fenced([crossing.model_dump(mode="json") for crossing in crossings])
+def render_crossings(graph: SystemGraph) -> str:
+    """The boundary crossings of ``graph`` as every agent reads them, fenced like
+    the model.
+
+    Each crossing reads as the JSON form of
+    :class:`~katra.system_model.BoundaryCrossing`: the Data Flow, the two
+    zones, ``decided``, and each end whose zone an Assumption names, source
+    first.
+    """
+    return render_fenced([_crossing_json(graph, found) for found in graph.crossings()])
+
+
+def _crossing_json(graph: SystemGraph, found: Crossing) -> dict[str, Any]:
+    """One crossing of ``graph`` in the JSON form of a Boundary Crossing."""
+    ends = graph.flow_ends(found.flow_id) or ()
+    assumed = (found.source_assumed, found.destination_assumed)
+    return {
+        "flow_id": found.flow_id,
+        "source_zone": found.source_zone,
+        "destination_zone": found.destination_zone,
+        "decided": found.decided,
+        "assumed_endpoints": [
+            end for end, held in zip(ends, assumed, strict=True) if held
+        ],
+    }
 
 
 def without_code_records(valid_model: dict) -> dict:
@@ -238,16 +249,45 @@ class PreparedLanes:
 
 
 @dataclass(frozen=True)
+class CatalogInputs:
+    """What the preparation reads of the assertion record of a job."""
+
+    #: The typed graph of the model that the validity gate passed, with no
+    #: catalog: what the rules read with no catalog, for ``catalog_leads``.
+    unprojected: SystemGraph
+    #: How many rows the catalog of the record holds.
+    rows: int
+    #: How many rows the record refused.
+    refused: int
+
+
+@dataclass(frozen=True)
+class PreparationInputs:
+    """What :func:`derive_preparation` reads of one job.
+
+    :func:`~katra.graph.preparation_inputs` builds it from the stored state of
+    the run, and it runs the projection of the catalog once for the job.
+    :func:`~katra.graph.prepare_analysis` writes the projected model back to
+    the session.
+    """
+
+    #: The model that every reader takes from here on, in the form that the
+    #: session holds, with the catalog projected in.
+    valid_model: dict[str, Any]
+    #: The typed graph of the job, over the extracted model and its catalog.
+    graph: SystemGraph
+    #: The Evidence Catalog of :attr:`graph`.
+    evidence: Mapping[str, Ground]
+    #: The parts of the assertion record, or ``None`` where no pass ran.
+    catalog: CatalogInputs | None
+
+
+@dataclass(frozen=True)
 class Preparation:
     """What ``prepare`` writes, before it writes any of it."""
 
-    #: The model every reader takes from here on, with the catalog projected in.
-    model: SystemModel
-    #: The typed graph of the job, over :attr:`model` and its catalog.
+    #: The typed graph of the job (:attr:`PreparationInputs.graph`).
     graph: SystemGraph
-    #: :attr:`model` as the session holds it, or ``None`` where the catalog
-    #: projected nothing and the session's own model stands.
-    projected_model: dict[str, Any] | None
     #: Rendered state key -> the text the agents read there.
     rendered: Mapping[str, str]
     domain_packs: list[str]
@@ -262,8 +302,7 @@ class Preparation:
 
 
 def derive_preparation(
-    valid_model: dict,
-    record: AssertionRecord | None,
+    inputs: PreparationInputs,
     options: Mapping[str, Mapping[str, object]],
     frameworks: Sequence[FrameworkName],
     domain_loader: MarkdownLoader,
@@ -276,10 +315,11 @@ def derive_preparation(
     routes. A framework whose precondition does not hold has its answer in the
     result, and no lanes.
 
-    The caller checks two things first: that ``options`` satisfies each selected
-    framework (:func:`~katra.graph.prepare_analysis` refuses the rest), and that
-    ``record`` is the assertion catalog resolved over this same ``valid_model``,
-    or ``None`` where no pass ran.
+    The caller checks first that ``options`` satisfies each selected framework
+    (:func:`~katra.graph.prepare_analysis` refuses the rest). ``inputs`` holds
+    the typed graph of the job and the model with the catalog projected in.
+    The function reads no record of the job: it reads ``inputs`` and the typed
+    graph only.
 
     Crossings are computed here rather than extracted, so no agent can be handed
     a crossing that contradicts the zones in the model it is reading. The same
@@ -326,32 +366,19 @@ def derive_preparation(
     framework, so its candidates, its retrieval and its lane prompts are never
     built.
     """
-    held = catalog_of(record)
-    # What the rules would read with no catalog, for ``catalog_leads``.
-    unprojected = model = SystemModel.model_validate(valid_model)
-    projected_model: dict[str, Any] | None = None
-    if held is None:
-        catalog = evidence_catalog(model)
-    else:
-        # ADR 0034's migration, applied where the catalog answers. The model
-        # every consumer reads from here on is the projected one. A zone
-        # predicate projects into ``trust_zone``, so the crossings below are
-        # derived after this and never before.
-        model, projected, catalog = prepared_view(model, held)
-        if projected:
-            valid_model = projected_model = model.model_dump(mode="json")
-    crossings = model.boundary_crossings()
-    graph = RecordGraph(unprojected, held, prepared=model)
+    graph = inputs.graph
+    catalog = inputs.evidence
+    held = inputs.catalog
     packs = select_domain_packs(graph)
     rendered = {
-        STATE_SYSTEM_MODEL: render_model(valid_model),
-        STATE_BOUNDARY_CROSSINGS: render_crossings(crossings),
-        STATE_EVIDENCE_CATALOG: render_catalog(catalog, held, model),
+        STATE_SYSTEM_MODEL: render_model(inputs.valid_model),
+        STATE_BOUNDARY_CROSSINGS: render_crossings(graph),
+        STATE_EVIDENCE_CATALOG: render_catalog(catalog, graph),
         # Beside the model rather than instead of it: a lane agent reasons over the
         # whole model and *selects* out of this. Neutral by construction — the
         # roster enumerates the one shared model, so every framework's lanes read
         # the same table and a package registered tomorrow inherits it.
-        STATE_ELEMENT_ROSTER: render_element_roster(model),
+        STATE_ELEMENT_ROSTER: render_element_roster(graph),
         STATE_DOMAIN_SKILLS: compose_domain_skills(domain_loader, packs),
     }
 
@@ -363,22 +390,22 @@ def derive_preparation(
         preconditions[name] = run_precondition(package, graph)
         if preconditions[name] != "satisfied":
             continue
-        inputs = framework_lane_inputs(
+        lane_inputs = framework_lane_inputs(
             nodes, graph, options.get(name) or {}, package_loaders[name]
         )
         for lane in nodes.lanes:
-            rendered |= lane.state(inputs.artifacts[lane.lane])
+            rendered |= lane.state(lane_inputs.artifacts[lane.lane])
         # The record of what this framework's agents were given, made here
         # because here is where it is chosen, and kept per framework
         # because a rule and a document both belong to the package that declared
         # them. Sorted and deduplicated: it is a set of rules that matched, and
         # firing order across independent lanes is not a fact about anything.
         retrieved = Retrieved(
-            knowledge_docs=sorted(set(inputs.retrieved)),
+            knowledge_docs=sorted(set(lane_inputs.retrieved)),
             fired_rules=sorted(
                 {
                     candidate.rule_id
-                    for candidate_set in inputs.candidates.values()
+                    for candidate_set in lane_inputs.candidates.values()
                     for candidate in candidate_set.candidates
                 }
             ),
@@ -386,28 +413,26 @@ def derive_preparation(
                 None
                 if held is None
                 else catalog_leads(
-                    inputs.candidates,
+                    lane_inputs.candidates,
                     generate_candidates(
-                        RecordGraph.of_projected(unprojected, None),
+                        held.unprojected,
                         package.lanes,
                         package.rules,
                     ),
                 )
             ),
         )
-        lanes[name] = PreparedLanes(inputs, retrieved)
+        lanes[name] = PreparedLanes(lane_inputs, retrieved)
 
     return Preparation(
-        model=model,
         graph=graph,
-        projected_model=projected_model,
         rendered=rendered,
         domain_packs=list(packs),
         preconditions=preconditions,
         lanes=lanes,
         output={
-            "element_count": len(model.elements()),
-            "crossing_count": len(crossings),
+            "element_count": len(graph_element_nodes(graph)),
+            "crossing_count": len(graph.crossings()),
             "evidence_count": len(catalog),
             "candidate_count": sum(
                 len(found.candidates)
@@ -419,7 +444,7 @@ def derive_preparation(
                 len(each.retrieved["knowledge_docs"]) for each in lanes.values()
             ),
             "preconditions": preconditions,
-            "assertion_count": None if record is None else len(record.catalog.entries),
-            "assertions_refused": None if record is None else record.refused_rows(),
+            "assertion_count": None if held is None else held.rows,
+            "assertions_refused": None if held is None else held.refused,
         },
     )

@@ -1045,7 +1045,9 @@ def test_a_cited_assertion_shows_each_observation_with_its_origin():
         f"`transport-encryption` stated `tls 1.3` {about} (answer);"
         f" `transport-encryption` stated `TLS 1.3` {about} (assertion-pass)"
     )
-    assert gloss in render_catalog({ground.assertion: ground}, catalog, model)
+    assert gloss in render_catalog(
+        {ground.assertion: ground}, RecordGraph.of_projected(model, catalog)
+    )
 
 
 def test_a_contradiction_reads_each_row_of_one_assertion():

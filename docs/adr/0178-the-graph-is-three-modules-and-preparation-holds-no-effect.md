@@ -11,7 +11,10 @@
 - **Amended by**: [ADR 0179](0179-the-typed-graph-is-the-canonical-interface-of-the-system-model.md),
   under which `katra.preparation` reads the records and is on the list of
   modules that migrate to the typed graph API, and `katra.graph` stays inside
-  the boundary as a writer
+  the boundary as a writer; [#2986](https://github.com/mstarks01/katra/issues/2986),
+  by the maintainer's ruling of 2026-12-26, under which `prepare_analysis`
+  projects the catalog and writes the projected model, and
+  `derive_preparation` reads the typed graph and no record
 
 ## Context
 
@@ -43,16 +46,30 @@ function, its callback and its edge together, and the assembly reads the keys
 that the nodes write. A division there puts one edit in two files.
 
 **`derive_preparation` computes, and `prepare_analysis` holds the effects.**
-`derive_preparation` takes the validated model, the resolved catalog and the
-options, and returns one `Preparation`. It takes no session and no deadline.
+`derive_preparation` takes one `PreparationInputs` and the options, and
+returns one `Preparation`. It takes no session and no deadline.
 `prepare_analysis` does these steps in order:
 
 1. It reads the session and resolves the assertion catalog.
 2. It checks the options of each framework.
-3. It calls `derive_preparation`.
-4. It moves the deadline of the job.
-5. It writes the session.
-6. It returns the routes.
+3. It projects the catalog into the validated model, once for the job, and
+   builds the `PreparationInputs` (`preparation_inputs` in `katra.graph`).
+4. It calls `derive_preparation`.
+5. It moves the deadline of the job.
+6. It writes the session. The projected model is the first write of this
+   step.
+7. It returns the routes.
+
+> **Amended by [#2986](https://github.com/mstarks01/katra/issues/2986).** By
+> the maintainer's ruling of 2026-12-26, **the projection and the write of the
+> projected model are in the writer `prepare_analysis`**, which is in the
+> boundary of ADR 0179. The reason is that ADR 0184 puts each write of the
+> record in the boundary. `PreparationInputs` holds the model that the session
+> holds after the projection, the typed graph of the job, its Evidence
+> Catalog, and, where the job has a catalog, the typed graph with no catalog
+> and the two counts of the record: the rows of the catalog and the refused
+> rows. `derive_preparation` reads these and the typed graph only, and it
+> reads no record. The typed graph API gives out no System Model.
 
 The reason is that a change of what an agent reads does not touch the schedule
 or the session, and a change of the schedule does not touch the derivation. A

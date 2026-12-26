@@ -100,7 +100,9 @@ async def compose_critic(
     """
     shared = {
         STATE_SYSTEM_MODEL: render_model(model.model_dump(mode="json")),
-        STATE_BOUNDARY_CROSSINGS: render_crossings(model.boundary_crossings()),
+        STATE_BOUNDARY_CROSSINGS: render_crossings(
+            RecordGraph.of_projected(model, None)
+        ),
         STATE_INPUT_TEXT: seed_state(sources)[STATE_INPUT_TEXT],
     }
     return await critic_request(
