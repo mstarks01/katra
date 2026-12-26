@@ -335,9 +335,9 @@ def zone_covers(graph: SystemGraph, boundary_id: str) -> tuple[CoveredElement, .
 
 def scope_graph(model: SystemModel) -> SystemGraph:
     """The typed graph that a scope of a Control reads: the model as given,
-    with no catalog. The match, the zone candidates, the resolutions and the
-    section of a report each read it, so a scope that the owner ticks is the
-    scope that the run resolves."""
+    with no catalog. The match, the zone candidates, the resolutions, the
+    section of a report and the name of an element in a refusal each read it,
+    so a scope that the owner ticks is the scope that the run resolves."""
     return RecordGraph.of_projected(model, None)
 
 

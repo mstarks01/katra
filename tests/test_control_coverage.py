@@ -24,7 +24,6 @@ from katra.frameworks.asvs.record import (
     RequirementProposal,
     RequirementProposals,
 )
-from katra.graph_api import RecordGraph
 from katra.job_controls import (
     ControlFact,
     ControlFacts,
@@ -96,9 +95,7 @@ def _zone(*rows: dict) -> CopiedControl:
 
 
 def _applied(*copies: CopiedControl, model: SystemModel | None = None):
-    return applied_controls(
-        copies, None, RecordGraph.of_projected(model or valid_model(), None)
-    )
+    return applied_controls(copies, None, scope_graph(model or valid_model()))
 
 
 def _asvs_draft(requirement: str, *elements: str) -> DraftRequirementRuling:
@@ -586,7 +583,7 @@ def test_the_work_of_a_pause_grows_with_the_distinct_facts(monkeypatch):
 
     assert [len(entry.writes()) for entry in entries] == [distinct] * 6
     assert len(checked) == len(set(checked)) == distinct
-    facts, stated_by = fact_offer(entries, RecordGraph.of_projected(model, None))
+    facts, stated_by = fact_offer(entries, scope_graph(model))
     assert len(facts) == distinct
     assert [sorted(at) for at in stated_by.values()] == [list(range(distinct))] * 6
     kept = facts_once(entries)

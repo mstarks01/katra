@@ -28,7 +28,6 @@ from katra.controls import (
 from katra.fact_answers import FactAnswer
 from katra.frameworks import framework_names
 from katra.graph import PAUSE_NODE
-from katra.graph_api import RecordGraph
 from katra.graph_state import STATE_CONTROL_LINES, STATE_FACT_ANSWERS
 from katra.job_answers import JobAnswers
 from katra.job_controls import (
@@ -37,6 +36,7 @@ from katra.job_controls import (
     NOT_COPIED,
     facts_once,
     resolutions,
+    scope_graph,
 )
 from katra.job_state import StoredRefusal, why_not_continued
 from katra.jobs import (
@@ -1178,7 +1178,7 @@ class TestTheAutomaticContinue:
             for entry in resolutions(
                 copies,
                 held.control_scopes,
-                RecordGraph.of_projected(zoned_model(), None),
+                scope_graph(zoned_model()),
             )
         }
         assert resolved[db].state == "applied"
