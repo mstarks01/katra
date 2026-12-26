@@ -24,7 +24,7 @@ Each rule reads the typed graph (:mod:`katra.graph_api`) only, and never the
 System Model or the assertion catalog. A rule reads the text of an attribute
 as :meth:`~katra.graph_api.SystemGraph.attribute` gives it. The precondition
 hooks :func:`asvs_precondition` and :func:`asvs_precondition_facts` read the
-System Model, because the type ``Precondition`` of a package hook takes one.
+typed graph too.
 
 A **Candidate** is a lead rather than a gate, and it decides no applicability.
 Whether one requirement applies is the rule in
@@ -80,7 +80,6 @@ from katra.claims import UnknownRef
 from katra.frameworks import PreconditionResult, ReadClass
 from katra.graph_api import SystemGraph, graph_element_nodes, graph_flows, graph_nodes
 from katra.protocol_defaults import NEGATED
-from katra.system_model import SystemModel
 
 __all__ = [
     "PREDICATE_CLASSES",
@@ -1021,7 +1020,7 @@ def _speaks_web(protocol: str) -> bool:
     return names_web and not NEGATED.search(protocol)
 
 
-def asvs_precondition(model: SystemModel) -> PreconditionResult:
+def asvs_precondition(graph: SystemGraph) -> PreconditionResult:
     """Is the target a web application or service?
 
     **The tier-0 test the standard never states as a requirement.** ASVS defines
@@ -1073,7 +1072,7 @@ def asvs_precondition(model: SystemModel) -> PreconditionResult:
     truth is "your input did not say" — and those two have different remedies,
     which is the distinction this repo refuses to collapse anywhere else.
     """
-    kinds = [process.interface_kind for process in model.processes]
+    kinds = [kind for _, kind in _interface_kinds(graph)]
     if "web" in kinds:
         return "satisfied"
     # Every process answered, and every answer was non-web. The model settled
@@ -1092,12 +1091,28 @@ def asvs_precondition(model: SystemModel) -> PreconditionResult:
 
     # The interfaces left it open, so the flows are asked. A flow can only
     # satisfy: the word list says yes and never says no.
-    if any(_speaks_web(flow.protocol) for flow in model.data_flows):
+    if any(_speaks_web(protocol) for _, protocol in _protocols(graph)):
         return "satisfied"
     return "undecidable"
 
 
-def asvs_precondition_facts(model: SystemModel) -> tuple[UnknownRef, ...]:
+def _interface_kinds(graph: SystemGraph) -> list[tuple[str, str]]:
+    """The ID and the ``interface_kind`` of each process, in model order."""
+    return [
+        (process, graph.attribute(process, "interface_kind").value)
+        for process in graph_nodes(graph, "process")
+    ]
+
+
+def _protocols(graph: SystemGraph) -> list[tuple[str, str]]:
+    """The ID and the ``protocol`` of each Data Flow, in model order."""
+    return [
+        (flow.id, graph.attribute(flow.id, "protocol").value)
+        for flow in graph_flows(graph)
+    ]
+
+
+def asvs_precondition_facts(graph: SystemGraph) -> tuple[UnknownRef, ...]:
     """The facts whose answers decide :func:`asvs_precondition` where it is undecidable.
 
     **The precondition reads a process's interface first**, so each process
@@ -1113,16 +1128,16 @@ def asvs_precondition_facts(model: SystemModel) -> tuple[UnknownRef, ...]:
     owner answers decides the gate, and only a new submission that names the
     processes does (ADR 0135).
     """
-    if model.processes:
+    if kinds := _interface_kinds(graph):
         return tuple(
-            UnknownRef(element_id=process.id, attribute="interface_kind")
-            for process in model.processes
-            if process.interface_kind == "unknown"
+            UnknownRef(element_id=process, attribute="interface_kind")
+            for process, kind in kinds
+            if kind == "unknown"
         )
     return tuple(
-        UnknownRef(element_id=flow.id, attribute="protocol")
-        for flow in model.data_flows
-        if not _speaks_web(flow.protocol)
+        UnknownRef(element_id=flow, attribute="protocol")
+        for flow, protocol in _protocols(graph)
+        if not _speaks_web(protocol)
     )
 
 

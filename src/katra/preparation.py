@@ -26,7 +26,7 @@ from katra.evidence import (
     render_element_roster,
 )
 from katra.frameworks import PreconditionResult, run_precondition
-from katra.graph_api import RecordGraph
+from katra.graph_api import RecordGraph, SystemGraph
 from katra.graph_state import (
     STATE_BOUNDARY_CROSSINGS,
     STATE_DOMAIN_SKILLS,
@@ -240,6 +240,8 @@ class Preparation:
 
     #: The model every reader takes from here on, with the catalog projected in.
     model: SystemModel
+    #: The typed graph of the job, over :attr:`model` and its catalog.
+    graph: SystemGraph
     #: :attr:`model` as the session holds it, or ``None`` where the catalog
     #: projected nothing and the session's own model stands.
     projected_model: dict[str, Any] | None
@@ -315,7 +317,8 @@ def derive_preparation(
     are a subset of what already rides in ``{system_model}`` and they get the same
     treatment. The pack text is repo-authored and needs none.
 
-    Each selected framework's precondition runs once over the one model, through
+    Each selected framework's precondition runs once over the typed graph of the
+    one model, through
     :func:`~katra.frameworks.run_precondition`. Nothing is derived for a refused
     framework, so its candidates, its retrieval and its lane prompts are never
     built.
@@ -335,7 +338,8 @@ def derive_preparation(
         if projected:
             valid_model = projected_model = model.model_dump(mode="json")
     crossings = model.boundary_crossings()
-    packs = select_domain_packs(RecordGraph(unprojected, held, prepared=model))
+    graph = RecordGraph(unprojected, held, prepared=model)
+    packs = select_domain_packs(graph)
     rendered = {
         STATE_SYSTEM_MODEL: render_model(valid_model),
         STATE_BOUNDARY_CROSSINGS: render_crossings(crossings),
@@ -353,7 +357,7 @@ def derive_preparation(
     for name in frameworks:
         nodes = FrameworkNodes(name)
         package = nodes.package
-        preconditions[name] = run_precondition(package, model)
+        preconditions[name] = run_precondition(package, graph)
         if preconditions[name] != "satisfied":
             continue
         inputs = framework_lane_inputs(
@@ -388,6 +392,7 @@ def derive_preparation(
 
     return Preparation(
         model=model,
+        graph=graph,
         projected_model=projected_model,
         rendered=rendered,
         domain_packs=list(packs),

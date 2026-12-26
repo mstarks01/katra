@@ -922,7 +922,7 @@ def package_answering(result: Any, name: FrameworkName = "stride") -> FrameworkP
     it a value outside the three states, because refusing that is the run-time
     gate's own fail-closed rule.
     """
-    return package_whose_precondition(lambda model: result, name)
+    return package_whose_precondition(lambda graph: result, name)
 
 
 def carrying(monkeypatch: Any, package: FrameworkPackage) -> None:

@@ -361,7 +361,7 @@ def test_a_gate_asks_a_question_that_names_a_closed_attribute_too(monkeypatch):
     from katra.frameworks import PACKAGES
 
     ref = _QUESTION_OVER_CLOSED_ATTRIBUTE
-    package = replace(PACKAGES["asvs"], precondition_facts=lambda model: (ref,))
+    package = replace(PACKAGES["asvs"], precondition_facts=lambda graph: (ref,))
     monkeypatch.setattr(early_questions, "PACKAGES", {"asvs": package})
 
     model = valid_model()

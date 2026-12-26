@@ -23,6 +23,7 @@ from katra.claims import AnalysisMarks
 from katra.evidence import evidence_catalog, render_catalog
 from katra.fan_in import DraftJoinError, fan_in
 from katra.frameworks import PACKAGES, run_precondition, schemas_for
+from katra.graph_api import RecordGraph
 from katra.graph_state import FrameworkNodes
 from katra.preparation import framework_lane_inputs
 from katra.prompts import lane_exemplars_doc
@@ -108,7 +109,10 @@ def owners(framework, proposal):
     return {
         name
         for name in exemplar_systems()
-        if run_precondition(package, fixture_model(name)) == "satisfied"
+        if run_precondition(
+            package, RecordGraph.of_projected(fixture_model(name), None)
+        )
+        == "satisfied"
     }
 
 
@@ -152,9 +156,10 @@ def test_every_exemplar_draft_passes_the_fan_in_unmarked(framework, lane):
     for name, emitted in sorted(exemplar_batches(framework, lane).items()):
         model = fixture_model(name)
         where = f"{framework} {lane} on system {name}"
-        assert run_precondition(package, model) == "satisfied", (
-            f"{where}: the {framework} lanes never run on this system"
-        )
+        assert (
+            run_precondition(package, RecordGraph.of_projected(model, None))
+            == "satisfied"
+        ), f"{where}: the {framework} lanes never run on this system"
         inputs = framework_lane_inputs(
             nodes,
             model,

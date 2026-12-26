@@ -96,6 +96,7 @@ from katra.deployment import Deployment
 from katra.execution import GraphRun, seed_state
 from katra.frameworks import PACKAGES, lane_calls, package_for, schemas_for
 from katra.graph import analyze_instruction, prepare_analysis, unfence
+from katra.graph_api import RecordGraph
 from katra.graph_state import (
     STATE_ASSERTION_PROPOSAL,
     STATE_EVIDENCE_CATALOG,
@@ -288,7 +289,8 @@ async def compose_batches(
     """The target batches of one lane and the request of each, rebuilt, or
     neither where the lane made one call.
 
-    The batches come from the captured model and the captured candidates,
+    The batches come from the typed graph of the captured model and from the
+    captured candidates,
     through :func:`~katra.target_batches.batch_requests`, the function the
     graph's lane callback calls.
     """
@@ -302,7 +304,7 @@ async def compose_batches(
     )
     batches, requests = batch_requests(
         package,
-        captured_model(material),
+        RecordGraph.of_projected(captured_model(material), None),
         lane_name,
         lane.key("candidates"),
         CandidateSet.model_validate_json(unfence(artifacts["candidates"])),

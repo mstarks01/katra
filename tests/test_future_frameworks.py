@@ -33,6 +33,7 @@ from katra.frameworks import (
     readers_of_predicates,
 )
 from katra.frameworks.asvs.record import DraftRequirementRuling
+from katra.graph_api import SystemGraph, graph_flows
 from katra.system_model import SystemModel
 from tests.factories import carrying, valid_model
 
@@ -78,16 +79,22 @@ THIRD_UNITS = (
 )
 
 
-def _operations_stated(model: SystemModel) -> str:
-    unstated = [flow for flow in model.data_flows if flow.operations == "unknown"]
-    return "undecidable" if unstated else "satisfied"
+def _unstated_operations(graph: SystemGraph) -> list[str]:
+    return [
+        flow.id
+        for flow in graph_flows(graph)
+        if graph.attribute(flow.id, "operations").value == "unknown"
+    ]
 
 
-def _operations_facts(model: SystemModel) -> tuple[UnknownRef, ...]:
+def _operations_stated(graph: SystemGraph) -> str:
+    return "undecidable" if _unstated_operations(graph) else "satisfied"
+
+
+def _operations_facts(graph: SystemGraph) -> tuple[UnknownRef, ...]:
     return tuple(
-        UnknownRef(element_id=flow.id, attribute="operations")
-        for flow in model.data_flows
-        if flow.operations == "unknown"
+        UnknownRef(element_id=flow, attribute="operations")
+        for flow in _unstated_operations(graph)
     )
 
 

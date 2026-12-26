@@ -79,6 +79,7 @@ from katra.file_writes import replace_file
 from katra.frameworks import PACKAGES, run_precondition
 from katra.frameworks.asvs.catalog import ASVS_LEVELS, requirements_for
 from katra.frameworks.stride.record import STRIDE_CATEGORIES
+from katra.graph_api import RecordGraph
 from katra.grounding import verify_quote
 from katra.parsing import strings
 from katra.report import (
@@ -1057,8 +1058,9 @@ def framework_issues(case_dir: Path, meta: dict, model: SystemModel) -> Iterator
     """
     declared = set(declared_names(meta))
     pending = PENDING_REFERENCE_SETS.get(case_dir.name, frozenset())
+    graph = RecordGraph.of_projected(model, None)
     for name, package in PACKAGES.items():
-        result = run_precondition(package, model)
+        result = run_precondition(package, graph)
         if result != "satisfied":
             if name in declared:
                 yield (

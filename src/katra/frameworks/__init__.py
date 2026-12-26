@@ -53,6 +53,7 @@ from katra.claims import (
     UnknownRef,
 )
 from katra.errors import ConfigError
+from katra.graph_api import SystemGraph
 from katra.markdown_loader import MarkdownFormatError, MarkdownLoader
 from katra.model_size import MAX_ELEMENTS
 from katra.model_tiers import (
@@ -63,7 +64,6 @@ from katra.model_tiers import (
 )
 from katra.readings import KnownElementType
 from katra.sequences import batched
-from katra.system_model import SystemModel
 
 __all__ = [
     "CONTENT_LICENSE",
@@ -119,11 +119,13 @@ PreconditionResult = Literal["satisfied", "refuted", "undecidable"]
 #: The three states, as a value the run-time gate can check a return against.
 PRECONDITION_RESULTS: tuple[PreconditionResult, ...] = get_args(PreconditionResult)
 
-Precondition = Callable[[SystemModel], PreconditionResult]
+#: A package's precondition: it reads the typed graph of the job
+#: (:mod:`katra.graph_api`).
+Precondition = Callable[[SystemGraph], PreconditionResult]
 
 #: The open facts whose answers could decide a package's precondition, read
-#: where the precondition answers ``undecidable``.
-PreconditionFacts = Callable[[SystemModel], tuple[UnknownRef, ...]]
+#: off the typed graph where the precondition answers ``undecidable``.
+PreconditionFacts = Callable[[SystemGraph], tuple[UnknownRef, ...]]
 
 #: The five fixed H2 sections of a lane skill, in order. ``Scope`` must be first
 #: and must be present in every lane: the critic's lane digest is assembled from
@@ -384,18 +386,19 @@ class ElementCategories:
 class TargetBatches:
     """How a lane cuts its targets into target batches, one call for each.
 
-    ``targets`` gives, for a model and a lane, the ID of each element and each
-    data flow that the lane analyzes, in model order: the analysis targets
-    that each lane skill names. ``size`` is the most targets that one call of
-    the lane reads. A lane with at most ``size`` targets makes one call (#2804).
+    ``targets`` gives, for the typed graph of a job and a lane, the ID of each
+    element and each data flow that the lane analyzes, in model order: the
+    analysis targets that each lane skill names. ``size`` is the most targets
+    that one call of the lane reads. A lane with at most ``size`` targets makes
+    one call (#2804).
     """
 
     size: int
-    targets: Callable[[SystemModel, str], tuple[str, ...]]
+    targets: Callable[[SystemGraph, str], tuple[str, ...]]
 
-    def batches(self, model: SystemModel, lane: str) -> list[tuple[str, ...]]:
-        """The targets of ``lane`` in ``model``, in target batches of ``size``."""
-        return batched(self.targets(model, lane), self.size)
+    def batches(self, graph: SystemGraph, lane: str) -> list[tuple[str, ...]]:
+        """The targets of ``lane`` in ``graph``, in target batches of ``size``."""
+        return batched(self.targets(graph, lane), self.size)
 
     @property
     def most_calls(self) -> int:
@@ -954,12 +957,12 @@ def lane_calls(package: FrameworkPackage) -> int:
 
 
 def target_batches(
-    package: FrameworkPackage, model: SystemModel, lane: str
+    package: FrameworkPackage, graph: SystemGraph, lane: str
 ) -> list[tuple[str, ...]]:
-    """The target batches of ``lane`` in ``model``, or none where ``package``
-    cuts no lane."""
+    """The target batches of ``lane`` in the typed graph ``graph``, or none
+    where ``package`` cuts no lane."""
     batches = _target_batches(package)
-    return batches.batches(model, lane) if batches else []
+    return batches.batches(graph, lane) if batches else []
 
 
 def target_batch_sizes() -> dict[FrameworkName, int]:
@@ -1019,15 +1022,16 @@ def selectable_without_options(
 
 
 def run_precondition(
-    package: FrameworkPackage, model: SystemModel
+    package: FrameworkPackage, graph: SystemGraph
 ) -> PreconditionResult:
-    """One package's precondition over one **Valid System Model**, checked.
+    """One package's precondition over the typed graph of one **Valid System
+    Model**, checked.
 
-    **The check cannot run at declaration time.** A precondition reads a model,
-    so nothing knows what it returns until a model exists;
-    :func:`validate_package` checks only that the member is callable. Probing it
-    at construction with a synthetic model would run package code at startup and
-    prove nothing about a real input.
+    **The check cannot run at declaration time.** A precondition reads the
+    typed graph of a model, so nothing knows what it returns until a model
+    exists; :func:`validate_package` checks only that the member is callable.
+    Probing it at construction with a synthetic model would run package code at
+    startup and prove nothing about a real input.
 
     So this validates what it receives, and fails closed both ways. An
     unrecognised return names the package and the value it gave. An exception out
@@ -1043,7 +1047,7 @@ def run_precondition(
     corpus verifier that checks a case's declaration against the predicate.
     """
     try:
-        result = package.precondition(model)
+        result = package.precondition(graph)
     except Exception as exc:
         raise PreconditionError(
             f"framework package {package.name!r} precondition raised {exc!r}"

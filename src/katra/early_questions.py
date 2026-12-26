@@ -448,18 +448,18 @@ def framework_gates(
     """Each selected framework's precondition, read off the model the lanes will read.
 
     **The gate ``prepare`` runs**, through the same
-    :func:`~katra.frameworks.run_precondition`, over the model with
-    the answers written in and the catalog applied, which is the model a
-    resumed job's ``prepare`` reads.
+    :func:`~katra.frameworks.run_precondition`, over the typed graph of the
+    model with the answers written in and the catalog applied, which is the
+    model a resumed job's ``prepare`` reads.
     """
-    return _gates(prepared_model(model, catalog), frameworks)
+    return _gates(RecordGraph.of_extracted(model, catalog), frameworks)
 
 
 def _gates(
-    prepared: SystemModel, frameworks: Mapping[FrameworkName, Mapping[str, Any]]
+    graph: SystemGraph, frameworks: Mapping[FrameworkName, Mapping[str, Any]]
 ) -> dict[FrameworkName, PreconditionResult]:
     return {
-        name: run_precondition(PACKAGES[name], prepared) for name in sorted(frameworks)
+        name: run_precondition(PACKAGES[name], graph) for name in sorted(frameworks)
     }
 
 
@@ -552,7 +552,7 @@ def _early_questions(
     """
     extracted, model = model, prepared_model(model, catalog)
     graph = RecordGraph(extracted, catalog, prepared=model)
-    gates = _gates(model, frameworks)
+    gates = _gates(graph, frameworks)
     runnable = {
         name: frameworks[name]
         for name, state in gates.items()
@@ -849,7 +849,7 @@ def _gate_questions(
     for name, state in gates.items():
         if state != "undecidable":
             continue
-        for ref in PACKAGES[name].precondition_facts(model):
+        for ref in PACKAGES[name].precondition_facts(graph):
             if ref.kind == "attribute" and not open_attribute(
                 graph, ref.element_id, ref.attribute
             ):

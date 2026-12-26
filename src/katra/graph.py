@@ -213,6 +213,7 @@ from katra.frameworks import (
     reads_capabilities,
     target_batch_sizes,
 )
+from katra.graph_api import RecordGraph
 from katra.graph_state import (
     CRITIC_FAILED_ROLE,
     CRITIC_ROLE,
@@ -1150,7 +1151,7 @@ def prepare_analysis(
     )
     # The elements are known now, so the lane batches of the job set its
     # deadline again, once (ADR 0174).
-    job_deadline.reschedule(frameworks, prepared.model)
+    job_deadline.reschedule(frameworks, prepared.graph)
     if prepared.projected_model is not None:
         # Put back, so the lane agents' model, the report's embedded model and
         # the model a ground resolves against stay one value.
@@ -2851,13 +2852,17 @@ def lane_callback(
 
     async def callback(callback_context: Any, llm_request: Any) -> LlmResponse:
         state = keys.state(callback_context)
-        model = SystemModel.model_validate(STATE_VALID_MODEL.of(state))
+        # The lane targets read only the element nodes, so the graph reads no
+        # catalog.
+        graph = RecordGraph.of_projected(
+            SystemModel.model_validate(STATE_VALID_MODEL.of(state)), None
+        )
         candidate_sets = nodes.parked(PARKED_CANDIDATE_SETS).of(state)
         assert candidate_sets is not None, "prepare parks it for each run route"
         candidate_set = CandidateSet.model_validate(candidate_sets[lane.lane])
         batches, requests = batch_requests(
             package,
-            model,
+            graph,
             lane.lane,
             lane.key("candidates"),
             candidate_set,
