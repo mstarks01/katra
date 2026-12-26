@@ -250,8 +250,9 @@ the maintainer of 2026-12-26 on
 [#2996](https://github.com/mstarks01/katra/issues/2996). A link answer writes a
 `represented-by` row on each principal that it names (`links._link_rows`), and
 the rows of a Source there stay. `fact_rows` marks each of them that states no
-value or disagrees with the answer, all or none for each assertion ID, and a
-row that names the element of the answer stays unmarked. An answer row of an
+value or disagrees with the answer, all or none for each assertion ID. A row
+that names the element of the answer stays unmarked, and so does a row of
+another scope, because the answer is at the unscoped place. An answer row of an
 earlier run is written again in its place.
 
 **A row set aside that repeats the value of the answer stays unmarked, and the

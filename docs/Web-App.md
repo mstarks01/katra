@@ -2141,8 +2141,9 @@ principal replaces an earlier answer about the same principal. **A link answer
 does not delete a catalog fact.** A fact of a Source that says which element
 the principal is stays in the catalog. Where that fact is open, set aside or
 names another element, it has the mark `superseded`, and no analysis reads it
-as a live fact. Where it names the element of your answer, it stays beside
-your answer.
+as a live fact. Where it names the element of your answer, or the sources
+state it only for a scope, such as one environment, it stays beside your
+answer.
 
 ### Questions before the analysis
 

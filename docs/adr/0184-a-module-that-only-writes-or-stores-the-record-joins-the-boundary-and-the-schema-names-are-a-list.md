@@ -338,9 +338,9 @@ that only hands the record to them cannot move behind the API.
   ([#2996](https://github.com/mstarks01/katra/issues/2996)) changes the
   output of a job with a link answer. Each `represented-by` row of a Source
   on a principal that the answer names stays in the catalog. `fact_rows`
-  marks each such row that states no value or names another element, and a
-  row that names the element of the answer stays live. A job with no link
-  answer gives the same output. The list of modules that migrate holds
+  marks each unscoped row of them that states no value or names another
+  element. A row that names the element of the answer, and a row of another
+  scope, stay live. A job with no link answer gives the same output. The list of modules that migrate holds
   `katra.answer_effects` only.
 - The list of modules that migrate loses ten modules: the three of section 1,
   the five whose imports from a record module are only vocabulary and schema

@@ -24,6 +24,7 @@ from katra.assertions import (
     Assertion,
     AssertionCatalog,
     AssertionRecord,
+    Qualifier,
     Subject,
     answers_of,
     assertion_id,
@@ -334,6 +335,10 @@ def link_row(value, **update):
 WEB_APP_ROW = link_row("process:web-app")
 CUSTOMER_ROW = link_row("entity:customer")
 OPEN_ROW = link_row(UNKNOWN, reason="silent")
+#: A row of another place: an answer is unscoped, so this row stays live.
+STAGING_ROW = WEB_APP_ROW.model_copy(
+    update={"scope": [Qualifier(kind="environment", value="staging")]}
+)
 SET_ASIDE_ROW = CUSTOMER_ROW.model_copy(
     update={"assessment": "unsupported", "assessor": "a reviewer"}
 )
@@ -342,7 +347,8 @@ SET_ASIDE_ROW = CUSTOMER_ROW.model_copy(
 class TestALinkAnswerKeepsTheRowsOfASource:
     """A link answer deletes no row of a Source (ADR 0180, section 5). It
     marks each ``represented-by`` row of a Source on its principal that
-    states no value or disagrees with it, and keeps a row that repeats it."""
+    states no value or disagrees with it. A row that repeats it and a row of
+    another scope stay live."""
 
     def written(self, model, rows, element, held=None):
         link = LinkAnswer(principal="customer accounts", element=element)
@@ -393,8 +399,13 @@ class TestALinkAnswerKeepsTheRowsOfASource:
                 "entity:customer",
                 [("entity:customer", "assertion-pass", False)],
             ),
+            (
+                [STAGING_ROW],
+                "entity:customer",
+                [("process:web-app", "assertion-pass", False)],
+            ),
         ],
-        ids=["open", "set-aside", "disputed", "none-over-a-row", "repeats"],
+        ids=["open", "set-aside", "disputed", "none-over-a-row", "repeats", "scoped"],
     )
     def test_each_row_of_a_source_stays(self, model, rows, element, expected):
         held = self.written(model, rows, element)
