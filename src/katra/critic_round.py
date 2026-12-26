@@ -5,7 +5,7 @@ package sets (:attr:`~katra.frameworks.FrameworkPackage.critic_batch_size`),
 and the graph may run two passes: the first pass and one bounded re-ask.
 Everything code does around those calls is this module. :class:`CriticRound`
 holds what the **Fan-In** produced for one framework as one value, the drafts,
-the marks and the job's assertion catalog, so no caller can hand the Critic
+the marks and the typed graph of the job, so no caller can hand the Critic
 fewer facts than the first pass read. From that value it builds the view the
 Critic reads, checks the rulings the Critic returns, builds what the re-ask
 reads, merges the re-ask onto the first pass and turns an accepted set into
@@ -48,7 +48,6 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from google.genai import types
 
-from katra.assertions import AssertionCatalog
 from katra.claims import (
     AnalysisMarks,
     Claim,
@@ -71,13 +70,13 @@ from katra.frameworks import (
     FrameworkSchemas,
     schemas_for,
 )
+from katra.graph_api import SystemGraph
 from katra.markdown_loader import MarkdownLoader
 from katra.node_requests import node_instruction, node_request
 from katra.prompts import compose_critic_prompt, compose_recritic_prompt
 from katra.sequences import batched
 from katra.skills import compose_critic_skills
 from katra.sources import render_fenced
-from katra.system_model import SystemModel
 
 if TYPE_CHECKING:
     from katra.graph_state import FrameworkNodes
@@ -296,7 +295,9 @@ class Failed(Unreconciled):
 class CriticRound:
     """One framework's Critic round over what its Fan-In produced.
 
-    The marks and the catalog travel together and neither has a default. A
+    ``graph`` is the typed graph of the model and the assertion catalog of
+    the job, which the critic's checks and its view read. The marks and the
+    graph travel together and neither has a default. A
     view built from fewer marks than the first pass read is a second reader
     of one draft (#1082): a critic told once that a quote was invented must
     not read the same quote clean on the second look, and a replay must
@@ -308,21 +309,19 @@ class CriticRound:
 
     framework: FrameworkName
     schemas: FrameworkSchemas
-    model: SystemModel
+    graph: SystemGraph
     drafts: Sequence[Claim]
     marks: AnalysisMarks
     quotes_checked: bool
-    assertions: AssertionCatalog | None
     ruled_in: frozenset[str]
 
     @classmethod
     def of(
         cls,
         framework: FrameworkName,
-        model: SystemModel,
+        graph: SystemGraph,
         drafts: Sequence[Claim],
         marks: AnalysisMarks,
-        assertions: AssertionCatalog | None,
         *,
         quotes_checked: bool,
         ruled_in: Collection[str],
@@ -331,11 +330,10 @@ class CriticRound:
         return cls(
             framework,
             schemas_for(framework),
-            model,
+            graph,
             drafts,
             marks,
             quotes_checked,
-            assertions,
             frozenset(ruled_in),
         )
 
@@ -343,15 +341,14 @@ class CriticRound:
         """The drafts the Critic reads, every computed fact already on them.
 
         ``only`` narrows the set to the drafts the re-ask must read; the marks
-        and the catalog are the same on both passes by construction.
+        and the graph are the same on both passes by construction.
         """
         return critic_view(
             self.drafts,
             only=only,
             repaired=self.marks.repaired_quotes,
             unverified=self.marks.unverified_grounds,
-            assertions=self.assertions,
-            model=self.model,
+            graph=self.graph,
         )
 
     def batches(self) -> list[CriticRound]:
@@ -359,7 +356,7 @@ class CriticRound:
         :attr:`~katra.frameworks.FrameworkPackage.critic_batch_size`, in draft
         order, for one critic call each.
 
-        Each batch keeps the marks, the catalog and the model of the round, so
+        Each batch keeps the marks and the graph of the round, so
         a call reads its drafts with every computed fact on them. No drafts
         make no batch, and so no call.
         """
@@ -524,7 +521,7 @@ class CriticRound:
     ) -> tuple[list[Ruling], ReviewProblems]:
         rulings = self.rulings(emitted)
         return rulings, review_issues(
-            self.drafts, rulings, self.model, ruled_in=self.ruled_in
+            self.drafts, rulings, self.graph, ruled_in=self.ruled_in
         )
 
     def _assembled(
@@ -533,7 +530,7 @@ class CriticRound:
         claims, rejected = assemble_claims(
             self.drafts,
             rulings,
-            self.model,
+            self.graph,
             self.schemas,
             ruled_in=self.ruled_in,
         )

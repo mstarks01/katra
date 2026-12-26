@@ -30,6 +30,7 @@ from katra.claims import (
 )
 from katra.critic import review_issues
 from katra.frameworks import PACKAGES
+from katra.graph_api import RecordGraph
 from katra.markdown_loader import MarkdownLoader
 from katra.system_model import attribute_names
 from tests import test_evals_run_grounds as grounds
@@ -154,7 +155,9 @@ def test_a_confirmed_exclusion_is_the_one_fault_on_an_asvs_draft():
         [draft], valid_model(), [ruled], draft.id, "confirmed-ruled-out"
     )
 
-    problems = review_issues([draft], faulty, valid_model(), ruled_in=())
+    problems = review_issues(
+        [draft], faulty, RecordGraph.of_projected(valid_model(), None), ruled_in=()
+    )
     assert [(each.kind, each.claim_id) for each in problems.problems] == [
         ("verdict-shape", draft.id)
     ]

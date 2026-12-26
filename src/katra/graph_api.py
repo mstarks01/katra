@@ -421,7 +421,8 @@ class Observation:
     place. ``scope`` holds each qualifier as its kind and its value, in the
     order of the row, and ``scope_key`` is the scope key of the assertion ID.
     ``support`` holds each span of the row as the label of its Source and its
-    quote, in the order of the row. ``reason`` is the reason of an ``unknown``
+    quote, in the order of the row. ``assessor`` names who assessed the row,
+    and is blank where nobody did. ``reason`` is the reason of an ``unknown``
     value, else ``None``. ``superseded`` says whether an answer superseded the
     row. ``attribute`` is the attribute that the observation projects into, or
     ``None``. ``states_missing`` says whether the observation states the
@@ -441,6 +442,7 @@ class Observation:
     basis: Basis
     origin: Origin
     assessment: Assessment
+    assessor: str
     reason: UnknownReason | None
     settled: bool
     disputed: bool
@@ -1100,6 +1102,7 @@ class RecordGraph:
             basis=entry.basis,
             origin=entry.origin,
             assessment=entry.assessment,
+            assessor=entry.assessor,
             reason=entry.reason,
             settled=id(entry) in self._settled,
             disputed=id(entry) in self._disputed,

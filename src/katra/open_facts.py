@@ -31,7 +31,8 @@ from katra.assertions import (
     writes_an_answer,
 )
 from katra.capabilities import CAPABILITIES, parse_capability_key
-from katra.claims import AttributeGround, Ground, UnknownRef
+from katra.claims import AttributeGround, UnknownRef
+from katra.evidence import held_value
 from katra.graph_api import (
     AttributeValue,
     GraphFlow,
@@ -133,7 +134,7 @@ def reference_labels(graph: SystemGraph) -> Mapping[str, str]:
         if ground.kind in _GROUND_STATE:
             where = names.get(ground.element_id, ground.element_id)
             attribute = attribute_words(ground.attribute)
-            held = _held_open_value(ground, graph)
+            held = held_value(ground, graph)
             state = (
                 _GROUND_STATE[ground.kind]
                 if held is None
@@ -148,17 +149,6 @@ def reference_labels(graph: SystemGraph) -> Mapping[str, str]:
         elif ground.kind == "assertion":
             labels[ref] = _assertion_statement(ref, names, graph)
     return labels
-
-
-def _held_open_value(ground: Ground, graph: SystemGraph) -> str | None:
-    """The value that an ``unknown-attribute`` entry's field still states in
-    ``graph``, or ``None`` for any other entry and for a field that reads
-    unverified, as :func:`~katra.evidence.held_value` reads it from a model.
-    ``tests/test_open_facts.py`` holds the two readers against each other."""
-    if ground.kind != "unknown-attribute":
-        return None
-    found = graph.attribute(ground.element_id, ground.attribute)
-    return None if found.reading == "unverified" else found.value
 
 
 def _assertion_statement(

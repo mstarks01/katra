@@ -4328,13 +4328,7 @@ ONE_READERS: dict[str, _OneReader] = {
     "which held-open value does this entry name": _OneReader(
         lambda node: _calls(node, "_held_open_value"),
         ("src/katra/evidence.py", "held_value"),
-        {
-            ("src/katra/open_facts.py", "reference_labels"): (
-                "it reads the same rule from the effective value of the typed"
-                " graph, and tests/test_open_facts.py holds the two readers"
-                " against each other"
-            ),
-        },
+        {},
         "",
     ),
     "which value says a control is not there": _OneReader(

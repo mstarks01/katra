@@ -42,7 +42,6 @@ from collections import Counter
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from typing import Any, NamedTuple
 
-from katra.assertions import AssertionCatalog
 from katra.characters import REFUSED_CHARACTER_KINDS, quotable
 from katra.claims import (
     ASSERTION_GROUNDS,
@@ -63,13 +62,12 @@ from katra.claims import (
 from katra.evidence import ground_gloss, held_value
 from katra.frameworks import FrameworkSchemas, package_for
 from katra.free_text import free_text_fault, free_text_faults
-from katra.graph_api import RecordGraph, SystemGraph
+from katra.graph_api import SystemGraph, graph_elements
 from katra.open_facts import element_names, place_words, places_words
 from katra.parsing import natural_order
 from katra.question_kinds import parse_question_kind
 from katra.question_lines import PLACEHOLDER, SYSTEM_WORDS, QuestionLine
 from katra.references import snap
-from katra.system_model import ModelIndex, SystemModel, attribute_names
 
 
 class CriticOutputError(ValueError):
@@ -379,12 +377,12 @@ def _judged_text(ruling: Ruling) -> dict[str, Any]:
 
 
 def _unresolved_unknown_ref_issues(
-    rulings: Iterable[Ruling], system_model: SystemModel
+    rulings: Iterable[Ruling], graph: SystemGraph
 ) -> list[UnreconciledRuling]:
     """Every ``related_unknowns`` entry naming an element or attribute not there.
 
     The ``attribute`` half is the element type's security-relevant fields —
-    :func:`~katra.system_model.attribute_names`, the list the
+    :meth:`~katra.graph_api.SystemGraph.attribute_names`, the list the
     evidence catalog walks — so ``name``, ``notes`` and ``description`` are
     refused here exactly as no catalog entry is ever written for them. A reader
     that accepted every pydantic field on the element would let the critic
@@ -408,13 +406,13 @@ def _unresolved_unknown_ref_issues(
     routes to the bounded ``recritic`` re-ask, where a grounds failure kills
     the job outright.
     """
-    by_id = {element.id: element for element in system_model.elements()}
+    element_ids = dict.fromkeys(graph_elements(graph)).keys()
     issues = []
     # Snapped for the check as well as for the report, so the router and
     # assembly agree about which references resolve. Assembly snaps the rulings
     # it actually carries; here a local copy is enough, because nothing in this
     # function's return survives it.
-    for ruling in snap_rulings(rulings, by_id.keys()):
+    for ruling in snap_rulings(rulings, element_ids):
         for ref in ruling.verdict.related_unknowns:
             # The two spellings with no place in the model are checked for
             # saying something, and nothing else. A subject names no element,
@@ -451,7 +449,7 @@ def _unresolved_unknown_ref_issues(
                 # table's, and the element is the model's, so both are checked
                 # and nothing else is.
                 unknown_kind = parse_question_kind(ref.question) is None
-                if unknown_kind or ref.element_id not in by_id:
+                if unknown_kind or ref.element_id not in element_ids:
                     issues.append(
                         UnreconciledRuling.of(
                             claim_id=ruling.id,
@@ -490,8 +488,7 @@ def _unresolved_unknown_ref_issues(
                         )
                     )
                 continue
-            element = by_id.get(ref.element_id)
-            if element is None:
+            if ref.element_id not in element_ids:
                 issues.append(
                     UnreconciledRuling.of(
                         claim_id=ruling.id,
@@ -501,7 +498,7 @@ def _unresolved_unknown_ref_issues(
                         " model",
                     )
                 )
-            elif ref.attribute not in attribute_names(element):
+            elif ref.attribute not in graph.attribute_names(ref.element_id):
                 # The available set is named, not just the missing one. An
                 # attribute is a fixed field per element *type*, so a critic
                 # reaching for `exposure` on an external entity has named a real
@@ -516,7 +513,7 @@ def _unresolved_unknown_ref_issues(
                         message=f"claim {ruling.id!r} hangs its needs-info verdict on"
                         f" attribute {ref.attribute!r}, which element"
                         f" {ref.element_id!r} does not have. That element has:"
-                        f" {', '.join(attribute_names(element))}."
+                        f" {', '.join(graph.attribute_names(ref.element_id))}."
                         " Name one of those, or state the question in"
                         " `subject` if it is not about this model at all",
                     )
@@ -602,7 +599,7 @@ def _line_question(
 
 
 def _asked_from_lines(
-    drafts: Sequence[Claim], rulings: Sequence[Ruling], system_model: SystemModel
+    drafts: Sequence[Claim], rulings: Sequence[Ruling], graph: SystemGraph
 ) -> tuple[list[Ruling], list[UnreconciledRuling]]:
     """The rulings with each line question worded by code, and each refusal.
 
@@ -619,9 +616,8 @@ def _asked_from_lines(
     bounded re-ask, and the ruling drops it. A draft with no line keeps its
     entries.
     """
-    graph = RecordGraph.of_projected(system_model, None)
     names = element_names(graph)
-    element_ids = {element.id for element in system_model.elements()}
+    element_ids = set(graph_elements(graph))
     lines = {draft.id: type(draft).question_line(draft) for draft in drafts}
     claimed = {draft.id: _claimed_elements(draft, element_ids) for draft in drafts}
     worded: list[Ruling] = []
@@ -843,7 +839,7 @@ def settle_in_code(
 def review_issues(
     drafts: Sequence[Claim],
     rulings: Sequence[Ruling],
-    system_model: SystemModel,
+    graph: SystemGraph,
     *,
     ruled_in: Collection[str],
 ) -> ReviewProblems:
@@ -886,12 +882,13 @@ def review_issues(
     listed here has to be one the re-ask can actually fix, and a draft's bad
     reference never was.
 
+    ``graph`` is the typed graph of the model that the lanes read.
     ``ruled_in`` is each unit
     the package's rule applies (:meth:`~katra.claims.Claim.ruled_in`); a
     package whose rule applies none passes an empty set.
     """
     drafted_ids = {draft.id for draft in drafts}
-    rulings, line_issues = _asked_from_lines(drafts, rulings, system_model)
+    rulings, line_issues = _asked_from_lines(drafts, rulings, graph)
     rulings, settled = settle_in_code(drafted_ids, complete_rulings(drafts, rulings))
     ruled_ids = {ruling.id for ruling in rulings}
     dropped = sorted(drafted_ids - ruled_ids)
@@ -900,7 +897,7 @@ def review_issues(
         + _verdict_shape_issues(rulings)
         + _unrejected_exclusion_issues(drafts, rulings)
         + _ruled_in_rejection_issues(drafts, rulings, ruled_in)
-        + _unresolved_unknown_ref_issues(rulings, system_model)
+        + _unresolved_unknown_ref_issues(rulings, graph)
         + _refused_text_issues(rulings)
     )
     problems = [
@@ -1031,7 +1028,7 @@ def _ruled(draft: Claim, ruling: Ruling, ruled_record: type[RuledClaim]) -> Rule
 def assemble_claims(
     drafts: Sequence[Claim],
     rulings: Sequence[Ruling],
-    system_model: SystemModel,
+    graph: SystemGraph,
     schemas: FrameworkSchemas,
     *,
     ruled_in: Collection[str],
@@ -1049,13 +1046,11 @@ def assemble_claims(
     :func:`~katra.fan_in.join_drafts` left them — so the audit array does not inherit
     whatever order the critic happened to emit its rulings in.
     """
-    problems = review_issues(drafts, rulings, system_model, ruled_in=ruled_in)
+    problems = review_issues(drafts, rulings, graph, ruled_in=ruled_in)
     if problems:
         raise CriticOutputError("; ".join(problems.messages))
 
-    rulings = snap_rulings(
-        problems.rulings, {element.id for element in system_model.elements()}
-    )
+    rulings = snap_rulings(problems.rulings, set(graph_elements(graph)))
     ruling_by_id = {ruling.id: ruling for ruling in rulings}
     reviewed = [
         _ruled(draft, ruling_by_id[draft.id], schemas.ruled_record) for draft in drafts
@@ -1095,8 +1090,7 @@ def _ruling_view(
     drafts: Sequence[Claim],
     repaired: Sequence[RepairedQuote],
     unverified: Sequence[UnverifiedGround],
-    assertions: AssertionCatalog | None,
-    model: SystemModel,
+    graph: SystemGraph,
 ) -> list[dict]:
     """The drafts as a critic reads them, with no empty branches.
 
@@ -1148,7 +1142,6 @@ def _ruling_view(
             {"text": bad.text, "source_label": bad.source_label, "reason": bad.reason}
         )
     views = []
-    index = ModelIndex.of(model)
     for draft in drafts:
         view = draft.model_dump(
             mode="json",
@@ -1174,12 +1167,12 @@ def _ruling_view(
         # the identity is a digest of the value and the scope, so a critic
         # asked whether the argument follows from the facts could not read the
         # facts (#1082).
-        if rows := _assertion_rows(draft, assertions, index):
+        if rows := _assertion_rows(draft, graph):
             view["assertion_facts"] = rows
         # Computed: each cited field the model shows a value for while the
         # assertion rows hold it open. The model alone reads as a stated
         # fact, and the evidence table told the lane otherwise.
-        if held := _held_open_rows(draft, index):
+        if held := _held_open_rows(draft, graph):
             view["held_open_facts"] = held
         # Also computed: the package's own table says this draft's action is not
         # one its lane files. The ruling is settled in code; the key tells the
@@ -1196,7 +1189,7 @@ def _ruling_view(
     return views
 
 
-def _held_open_rows(draft: Claim, index: ModelIndex) -> list[dict]:
+def _held_open_rows(draft: Claim, graph: SystemGraph) -> list[dict]:
     """One draft's ``unknown-attribute`` grounds on a field that still states
     a value, each with the words the evidence table gave it.
 
@@ -1208,31 +1201,28 @@ def _held_open_rows(draft: Claim, index: ModelIndex) -> list[dict]:
         {
             "element_id": ground.element_id,
             "attribute": ground.attribute,
-            "says": ground_gloss(ground, None, index),
+            "says": ground_gloss(ground, graph),
         }
         for ground in draft.grounds
-        if held_value(ground, index) is not None
+        if held_value(ground, graph) is not None
     ]
 
 
-def _assertion_rows(
-    draft: Claim, assertions: AssertionCatalog | None, index: ModelIndex
-) -> list[dict]:
+def _assertion_rows(draft: Claim, graph: SystemGraph) -> list[dict]:
     """One draft's assertion grounds, resolved to the words the row states.
 
     Read through :func:`~katra.evidence.ground_gloss`, which is what
     rendered the same row into the table the lane agent selected it from, so
     the two agents cannot be told two things about one fact.
 
-    Empty for a draft citing none, and for every draft on a job that ran no
-    assertion catalog, which is every job with ``KATRA_ASSERTIONS`` off.
+    Empty for a draft citing none. On a job that ran no assertion catalog,
+    which is every job with ``KATRA_ASSERTIONS`` off, the fan-in refuses each
+    assertion ground, so no draft cites one.
     """
-    if assertions is None:
-        return []
     return [
         {
             "assertion": ground.assertion,
-            "says": ground_gloss(ground, assertions, index),
+            "says": ground_gloss(ground, graph),
         }
         for ground in draft.grounds
         if ground.kind in ASSERTION_GROUNDS
@@ -1245,8 +1235,7 @@ def critic_view(
     only: Collection[str] | None,
     repaired: Sequence[RepairedQuote],
     unverified: Sequence[UnverifiedGround],
-    assertions: AssertionCatalog | None,
-    model: SystemModel,
+    graph: SystemGraph,
 ) -> list[dict]:
     """The drafts a critic is shown, with everything computed for it already.
 
@@ -1272,13 +1261,12 @@ def critic_view(
     ``grounds``. **Both passes get both**, so a critic told once that a quote
     was invented is told again on the second look.
 
-    ``assertions`` is the job's assertion catalog, read for the rows this
-    draft's assertion grounds point at. A ground carries the row's computed
+    ``graph`` is the typed graph of the model that the lanes read and of the
+    job's assertion catalog. It gives the rows this draft's
+    assertion grounds point at. A ground carries the row's computed
     identity, whose value and scope are digests, so without this the critic is
-    asked whether a claim follows from a fact it cannot read.
-
-    ``model`` is the model the drafts were written against, read for the value
-    a field the rows hold open still states (``held_open_facts``).
+    asked whether a claim follows from a fact it cannot read. It gives the
+    value a field the rows hold open still states too (``held_open_facts``).
     """
     chosen = list(drafts) if only is None else [d for d in drafts if d.id in only]
-    return _ruling_view(chosen, repaired, unverified, assertions, model)
+    return _ruling_view(chosen, repaired, unverified, graph)

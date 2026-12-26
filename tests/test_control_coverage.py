@@ -24,6 +24,7 @@ from katra.frameworks.asvs.record import (
     RequirementProposal,
     RequirementProposals,
 )
+from katra.graph_api import RecordGraph
 from katra.job_controls import (
     ControlFact,
     ControlFacts,
@@ -418,10 +419,9 @@ class TestTheUnDefer:
         [draft] = merged.drafts
         critic_round = CriticRound.of(
             "asvs",
-            valid_model(),
+            RecordGraph.of_projected(valid_model(), None),
             merged.drafts,
             merged.marks,
-            None,
             quotes_checked=merged.quotes_checked,
             ruled_in=(),
         )

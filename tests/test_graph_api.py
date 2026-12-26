@@ -52,7 +52,6 @@ from katra.system_model import (
     CapabilityStatement,
     Citation,
     ElementControl,
-    ModelIndex,
     SystemModel,
     control_from_text,
 )
@@ -247,6 +246,18 @@ FIXTURES[SAME_VALUES] = [
     row(LOGIN, "content-validation-validates", "absent", quote="no login check"),
     row(LOGIN, "content-validation-validates", "yes", quote="The login takes"),
     row(LOGIN, "content-validation", "absent", quote="no login check"),
+]
+
+#: The fixture with a row that a person checked.
+CHECKED = "a row that a person checked"
+FIXTURES[CHECKED] = [
+    row(
+        LOGIN,
+        "transport-encryption",
+        "TLS 1.3",
+        assessment="supported",
+        assessor="alice",
+    )
 ]
 
 #: The fixture whose model holds an issue of the gate on purpose.
@@ -472,6 +483,13 @@ def test_an_answer_settles_the_rows_that_agree_with_it(graph):
         ("mutual TLS", True),
     ]
     assert graph.attribute(LOGIN, "authentication").value == "mutual TLS"
+
+
+@pytest.mark.parametrize("graph", graphs(CHECKED))
+def test_an_observation_names_who_assessed_its_row(graph):
+    (found,) = graph.observations()
+
+    assert (found.assessment, found.assessor) == ("supported", "alice")
 
 
 @pytest.mark.parametrize("graph", graphs("two predicates on one attribute"))
@@ -1019,7 +1037,7 @@ def test_a_cited_assertion_shows_each_observation_with_its_origin():
     ground = Ground(kind="assertion", assertion=assertion_id(WRITTEN))
     about = f"on `{LOGIN}` — unchecked"
 
-    gloss = ground_gloss(ground, catalog, ModelIndex.of(model))
+    gloss = ground_gloss(ground, RecordGraph.of_projected(model, catalog))
 
     assert gloss == (
         f"`transport-encryption` stated `tls 1.3` {about} (answer);"

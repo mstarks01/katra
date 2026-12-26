@@ -35,6 +35,7 @@ from katra.frameworks import PACKAGES, agent_writes_key, schemas_for
 from katra.frameworks.asvs.record import RequirementProposal, requirement_of
 from katra.frameworks.stride import STRIDE
 from katra.frameworks.stride.record import MAX_SEQUENCE, DraftThreat
+from katra.graph_api import RecordGraph
 from katra.model_size import MAX_ELEMENTS
 from katra.sources import CARRIED_EVIDENCE_KINDS, DEFAULT_DESCRIPTION_LABEL
 from tests.factories import (
@@ -259,8 +260,7 @@ class TestJoinDrafts:
                 only=None,
                 repaired=(),
                 unverified=(),
-                assertions=None,
-                model=valid_model(),
+                graph=RecordGraph.of_projected(valid_model(), None),
             )
         }
         assert set(view) == {"D-01", "D-02"}
@@ -881,8 +881,7 @@ class TestQuoteVerification:
             repaired=joined.marks.repaired_quotes,
             only=None,
             unverified=(),
-            assertions=None,
-            model=valid_model(),
+            graph=RecordGraph.of_projected(valid_model(), None),
         )
 
         assert view["repaired_quotes"] == [
@@ -897,8 +896,7 @@ class TestQuoteVerification:
             only=None,
             repaired=(),
             unverified=(),
-            assertions=None,
-            model=valid_model(),
+            graph=RecordGraph.of_projected(valid_model(), None),
         )
         assert "repaired_quotes" not in plain
 
@@ -922,8 +920,7 @@ class TestQuoteVerification:
             unverified=joined.marks.unverified_grounds,
             only=None,
             repaired=(),
-            assertions=None,
-            model=valid_model(),
+            graph=RecordGraph.of_projected(valid_model(), None),
         )
         assert [entry["text"] for entry in view["unverified_quotes"]] == [
             "The database accepts every forged administrator token."
@@ -935,8 +932,7 @@ class TestQuoteVerification:
             only=None,
             repaired=(),
             unverified=(),
-            assertions=None,
-            model=valid_model(),
+            graph=RecordGraph.of_projected(valid_model(), None),
         )
         assert "unverified_quotes" not in plain
 

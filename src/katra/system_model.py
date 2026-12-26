@@ -1541,8 +1541,7 @@ class SystemModel(BaseModel):
         builds a whole :class:`ModelIndex` to answer, exactly as
         :func:`~katra.grounding.verify_quote` folds a whole source
         to answer one quote, so that how an element is found by ID is written
-        down once. A caller asking more than once — the critic asks per claim,
-        and per grounds entry within a claim — builds the index itself.
+        down once. A caller asking more than once builds the index itself.
 
         What the convenience costs is the index's fixed part: 2.4 us on a
         five-element model, against 0.6 us for the element walk alone. The walk
@@ -1695,8 +1694,8 @@ class SystemModel(BaseModel):
 class ModelIndex:
     """The lookups a validated model answers repeatedly, computed once.
 
-    Three questions the critic asks per claim, and each one walks the whole
-    model to answer: which element carries this ID, which two elements does
+    Three questions that the fan-in asks for each claim, and each one walks
+    the whole model to answer: which element carries this ID, which two elements does
     this flow run between, and which flows touch this element. A model of 200
     processes and 400 flows answered them 2,000 times in 0.104 s of a node
     body's own CPU; over this index the same run costs 0.003 s.

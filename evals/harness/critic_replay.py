@@ -73,6 +73,7 @@ from katra.critic_round import CriticRound, critic_request, rulings_of
 from katra.deployment import Deployment
 from katra.execution import seed_state
 from katra.frameworks import PACKAGES, schemas_for
+from katra.graph_api import RecordGraph
 from katra.graph_state import (
     CRITIC_ROLE,
     PARKED_DRAFTS,
@@ -221,10 +222,9 @@ def round_of(archived: Archived) -> CriticRound:
     record = archived.assertions
     return CriticRound.of(
         archived.framework,
-        archived.model,
+        RecordGraph.of_projected(archived.model, catalog_of(record)),
         archived.drafts,
         archived.marks,
-        catalog_of(record),
         quotes_checked=archived.quotes_checked,
         ruled_in=ruled_in_of(archived),
     )
@@ -463,7 +463,10 @@ def command_critic_replay(args: argparse.Namespace) -> int:
     for line in agreement_lines(compare(archived, rulings)):
         print(line)
     problems = review_issues(
-        archived.drafts, rulings, archived.model, ruled_in=ruled_in_of(archived)
+        archived.drafts,
+        rulings,
+        round_of(archived).graph,
+        ruled_in=ruled_in_of(archived),
     ).problems
     kinds = Counter(problem.kind for problem in problems)
     print(

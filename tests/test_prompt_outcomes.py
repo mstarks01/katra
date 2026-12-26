@@ -43,6 +43,7 @@ from katra.evidence import evidence_catalog, ground_gloss
 from katra.fan_in import join_drafts
 from katra.frameworks import PACKAGES, schemas_for
 from katra.frameworks.asvs.record import RequirementProposal
+from katra.graph_api import RecordGraph
 from katra.system_model import ModelIndex, normalize_name
 from katra.validation import IssueCode, parse_and_validate, validate
 from tests.factories import sample_draft, sample_proposal, sample_ruling, valid_model
@@ -464,7 +465,7 @@ def a_disputed_row_is_open_whichever_value_it_states():
     for side in (absent, required):
         assert catalog[assertion_id(side)].kind == "unknown-assertion"
     assert "the sources disagree" in ground_gloss(
-        catalog[assertion_id(required)], held, ModelIndex.of(valid_model())
+        catalog[assertion_id(required)], RecordGraph.of_projected(valid_model(), held)
     )
 
 
@@ -502,10 +503,9 @@ def a_ruling_whose_fields_do_not_fit_comes_back_to_the_critic(pipeline):  # noqa
 
     critic_round = CriticRound.of(
         "stride",
-        valid_model(),
+        RecordGraph.of_projected(valid_model(), None),
         [sample_draft("S-01")],
         AnalysisMarks(),
-        None,
         quotes_checked=True,
         ruled_in=(),
     )

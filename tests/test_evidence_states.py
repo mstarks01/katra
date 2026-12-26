@@ -44,7 +44,6 @@ from katra.open_facts import reference_labels
 from katra.sources import ANSWERS_LABEL
 from katra.system_model import (
     DataStore,
-    ModelIndex,
     SystemModel,
     control_from_text,
     control_text,
@@ -83,7 +82,7 @@ def _status(
     assembled = assemble_claims(
         joined.drafts,
         [ruling or sample_ruling("S-01")],
-        model or valid_model(),
+        RecordGraph.of_projected(model or valid_model(), None),
         SCHEMAS,
         ruled_in=(),
     )
@@ -822,13 +821,14 @@ class TestAnAbsenceUnderAHiddenQualification:
             only=None,
             repaired=(),
             unverified=(),
-            assertions=catalog,
-            model=model,
+            graph=RecordGraph.of_projected(model, catalog),
         )
         rendered = render_catalog(evidence_catalog(model, catalog), catalog, model)
 
         (fact,) = view["held_open_facts"]
-        assert fact["says"] == ground_gloss(ground, catalog, ModelIndex.of(model))
+        assert fact["says"] == ground_gloss(
+            ground, RecordGraph.of_projected(model, catalog)
+        )
         assert f"| `{self.UNKNOWN_REF}` | {fact['says']} |" in rendered
 
     def test_the_critic_gets_no_words_for_an_unstated_field(self):
@@ -840,8 +840,7 @@ class TestAnAbsenceUnderAHiddenQualification:
             only=None,
             repaired=(),
             unverified=(),
-            assertions=None,
-            model=_with_encryption(UNKNOWN),
+            graph=RecordGraph.of_projected(_with_encryption(UNKNOWN), None),
         )
 
         assert "held_open_facts" not in view
