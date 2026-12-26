@@ -28,6 +28,7 @@ from katra.controls import (
 from katra.fact_answers import FactAnswer
 from katra.frameworks import framework_names
 from katra.graph import PAUSE_NODE
+from katra.graph_api import RecordGraph
 from katra.graph_state import STATE_CONTROL_LINES, STATE_FACT_ANSWERS
 from katra.job_answers import JobAnswers
 from katra.job_controls import (
@@ -1174,7 +1175,11 @@ class TestTheAutomaticContinue:
         copies = asyncio.run(owner.store.controls(child, owner.owner_id()))
         resolved = {
             entry.control: entry
-            for entry in resolutions(copies, held.control_scopes, zoned_model())
+            for entry in resolutions(
+                copies,
+                held.control_scopes,
+                RecordGraph.of_projected(zoned_model(), None),
+            )
         }
         assert resolved[db].state == "applied"
         assert (resolved[billing].state, resolved[billing].reason) == (

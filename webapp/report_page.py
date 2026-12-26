@@ -390,14 +390,12 @@ def _answer_payloads(
 
     Read by the same helpers that build a question.
     """
-    model = report.system_model
-    catalog = report.assertion_catalog
-    graph = RecordGraph.of_projected(model, catalog)
+    graph = RecordGraph.of_projected(report.system_model, report.assertion_catalog)
     return [
         {
             "key": list(answer.key),
             "label": fact_label(answer.key, graph),
-            **answer_form(answer.key, model, catalog).to_json(),
+            **answer_form(answer.key, graph).to_json(),
             "asks": list(asked_facets(answer.key)),
             "answer": answer.model_dump(mode="json"),
         }

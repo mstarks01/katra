@@ -30,6 +30,7 @@ from katra.authorization import caller_of, granted_owner, owns
 from katra.characters import REFUSED_CHARACTER_KINDS
 from katra.controls import CONTROL_ID, MAX_CONTROLS_CEILING
 from katra.errors import refusal_text
+from katra.graph_api import RecordGraph
 from katra.job_answers import (
     DraftSaved,
     JobAnswers,
@@ -474,7 +475,9 @@ def add_run_routes(app: FastAPI, cell: Cell, workspace: Workspace) -> None:
         payload["controls_used"] = controls_used(
             copies,
             record.control_scopes,
-            None if asked is None else asked.checkpoint.system_model,
+            None
+            if asked is None
+            else RecordGraph.of_projected(asked.checkpoint.system_model, None),
         )
         # While the service continues a job at its pause, the page shows the
         # continue rather than the questions (ADR 0125).

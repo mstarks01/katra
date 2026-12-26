@@ -51,6 +51,7 @@ from katra.graph import (
     Rejected,
     paused_at,
 )
+from katra.graph_api import RecordGraph
 from katra.graph_state import (
     STATE_APPLIED_CONTROLS,
     STATE_ASSERTION_CATALOG,
@@ -298,7 +299,11 @@ def _seeded_state(job: JobRecord) -> dict[str, Any]:
         (
             ()
             if held is None
-            else applied_controls(job.controls, job.control_scopes, held.system_model)
+            else applied_controls(
+                job.controls,
+                job.control_scopes,
+                RecordGraph.of_projected(held.system_model, None),
+            )
         ),
     )
     if held is not None and held.assertions is not None:

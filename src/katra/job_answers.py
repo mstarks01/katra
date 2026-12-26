@@ -492,15 +492,17 @@ class Answerable:
         record = self.record
         if not record.controls or record.status != "awaiting-answers":
             return {}
-        model = self.checkpoint.system_model
-        offer = control_offer(record.controls, record.control_scopes, model)
-        facts, stated_by = fact_offer(state.control_facts, model)
+        # A scope matches the elements and the zones of the model of the
+        # checkpoint as given, with no catalog.
+        graph = RecordGraph.of_projected(self.checkpoint.system_model, None)
+        offer = control_offer(record.controls, record.control_scopes, graph)
+        facts, stated_by = fact_offer(state.control_facts, graph)
         return {
             "controls": [
                 entry | {"facts": stated_by.get(str(entry["id"]), [])}
                 for entry in offer
             ],
-            "control_zones": zone_offer(offer, model),
+            "control_zones": zone_offer(offer, graph),
             "control_facts": facts,
         }
 
@@ -1070,7 +1072,7 @@ class JobAnswers:
                     resolve_scopes,
                     control_scopes,
                     parent.controls,
-                    answerable.checkpoint.system_model,
+                    RecordGraph.of_projected(answerable.checkpoint.system_model, None),
                 ),
             )
             scopes = stated

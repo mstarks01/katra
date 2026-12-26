@@ -29,7 +29,7 @@ from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
-from typing import Annotated, Any, ClassVar, Literal, Self, get_args
+from typing import Annotated, Any, ClassVar, Literal, Self, get_args, get_origin
 
 from pydantic import (
     BaseModel,
@@ -51,6 +51,7 @@ from katra.model_size import (
     ATTRIBUTE_VALUE_MAX_CHARS,
     DATA_DESCRIPTION_MAX_CHARS,
     NAME_MAX_CHARS,
+    max_length_of,
 )
 from katra.parsing import leading_word, member
 from katra.references import canonical
@@ -1027,6 +1028,33 @@ Element = ExternalEntity | Process | DataStore | DataFlow | TrustBoundary
 ELEMENT_CLASSES: Mapping[ElementPrefix, type[Element]] = MappingProxyType(
     {element_type.id_prefix: element_type for element_type in get_args(Element)}
 )
+
+
+def attribute_terms(element_type: ElementPrefix, attribute: str) -> tuple[str, ...]:
+    """The values that ``attribute`` of an element of ``element_type`` takes
+    where its field is a closed set, except ``unknown``; empty for any other
+    field.
+
+    Raises ``KeyError`` for a field that the element type does not have.
+    """
+    annotation = ELEMENT_CLASSES[element_type].model_fields[attribute].annotation
+    if get_origin(annotation) is not Literal:
+        return ()
+    return tuple(value for value in get_args(annotation) if value != UNKNOWN)
+
+
+def attribute_max_chars(element_type: ElementPrefix, attribute: str) -> int | None:
+    """The longest value that ``attribute`` of an element of ``element_type``
+    holds: the bound of its field, or of the ``detail`` of an
+    :class:`ElementControl` for a control field. ``None`` where the element
+    type has no such field, or the field has no bound.
+    """
+    element_class = ELEMENT_CLASSES[element_type]
+    if attribute not in element_class.model_fields:
+        return None
+    if attribute in CONTROL_FIELDS:
+        return max_length_of(ElementControl, "detail")
+    return max_length_of(element_class, attribute)
 
 
 # The element classes of a model's answer: each one has the fields of its

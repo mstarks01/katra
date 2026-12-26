@@ -67,7 +67,13 @@ from katra.frameworks import (
     framework_display_name,
     framework_names,
 )
-from katra.graph_api import RecordGraph, SystemGraph
+from katra.graph_api import (
+    RecordGraph,
+    SystemGraph,
+    graph_element_nodes,
+    graph_elements,
+    graph_endpoint_nodes,
+)
 from katra.links import ControlLines
 from katra.model_size import MAX_ELEMENTS
 from katra.open_facts import open_attribute
@@ -75,8 +81,8 @@ from katra.system_model import (
     ELEMENT_ID,
     ELEMENT_ID_MAX_CHARS,
     UNKNOWN,
+    ZONE_ATTRIBUTE,
     SystemModel,
-    attribute_names,
     element_prefix,
     is_zone,
 )
@@ -304,26 +310,32 @@ class ScopeMatch:
     choices: tuple[str, ...] = ()
 
 
-def zone_covers(model: SystemModel, boundary_id: str) -> tuple[CoveredElement, ...]:
+def zone_covers(graph: SystemGraph, boundary_id: str) -> tuple[CoveredElement, ...]:
     """The candidates of a zone scope matched to ``boundary_id``: each
     element whose stated zone it is, ticked, each element whose inferred zone
     it is, and each element no source placed, unticked."""
-    inferred = model.assumed_zone_elements()
+    inferred = graph.assumed_zones()
     covers = []
-    for element in model.zoned_elements():
+    for node in graph_endpoint_nodes(graph):
+        zone = graph.attribute(node.id, ZONE_ATTRIBUTE).value
         reason: CoverReason
-        if element.trust_zone == boundary_id:
-            reason = "zone-inferred" if element.id in inferred else "stated-zone"
-        elif element.trust_zone == UNKNOWN:
+        if zone == boundary_id:
+            reason = "zone-inferred" if node.id in inferred else "stated-zone"
+        elif zone == UNKNOWN:
             reason = "no-zone-stated"
         else:
             continue
         covers.append(
             CoveredElement(
-                element=element.id, reason=reason, ticked=reason == "stated-zone"
+                element=node.id, reason=reason, ticked=reason == "stated-zone"
             )
         )
     return tuple(covers)
+
+
+def _names(graph: SystemGraph) -> dict[str, str]:
+    """The name of each element of the model of ``graph``, by its ID."""
+    return {node.id: node.label for node in graph_element_nodes(graph)}
 
 
 def _holds_nothing(covers: Sequence[CoveredElement]) -> bool:
@@ -342,15 +354,16 @@ def _reached_by(scope: ControlScope, element: str) -> MatchOutcome:
     return "owner-mapped"
 
 
-def match_scope(scope: ControlScope, model: SystemModel) -> ScopeMatch:
-    """Match ``scope`` to ``model`` by element ID: the name, then each alias.
+def match_scope(scope: ControlScope, graph: SystemGraph) -> ScopeMatch:
+    """Match ``scope`` to the model of ``graph`` by element ID: the name,
+    then each alias.
 
     **The one rule of a scope match** (ADR 0124). An ID is equal or it is
     not, so a similar name proposes nothing.
     """
     if scope.type == "application":
         return ScopeMatch("application")
-    held = [element.id for element in model.elements()]
+    held = graph_elements(graph)
     element = next(
         (id_ for id_ in (scope.name_id(), *scope.alias_ids()) if id_ in held), ""
     )
@@ -360,7 +373,7 @@ def match_scope(scope: ControlScope, model: SystemModel) -> ScopeMatch:
     outcome = _reached_by(scope, element)
     if not is_zone(element):
         return ScopeMatch(outcome, element)
-    covers = zone_covers(model, element)
+    covers = zone_covers(graph, element)
     if _holds_nothing(covers):
         return ScopeMatch("empty-zone", element, covers)
     return ScopeMatch(outcome, element, covers)
@@ -382,10 +395,10 @@ def _applied(
     )
 
 
-def default_resolution(copy: CopiedControl, model: SystemModel) -> ControlResolution:
+def default_resolution(copy: CopiedControl, graph: SystemGraph) -> ControlResolution:
     """What ``copy`` resolves to where no save stated it: the match, with
     its default ticks, and a scope with no match left out with its reason."""
-    found = match_scope(copy.document.scope, model)
+    found = match_scope(copy.document.scope, graph)
     match found.outcome:
         case "missing-element" | "empty-zone" as reason:
             return LeftOutScope(control=copy.id, reason=reason)
@@ -394,7 +407,7 @@ def default_resolution(copy: CopiedControl, model: SystemModel) -> ControlResolu
 
 
 def _stated(
-    copy: CopiedControl, entry: ControlScopeEntry, model: SystemModel
+    copy: CopiedControl, entry: ControlScopeEntry, graph: SystemGraph
 ) -> ControlResolution:
     """The resolution an entry of a save states for ``copy``, or a
     :class:`ValueError` that names the fault."""
@@ -412,14 +425,14 @@ def _stated(
             f"“{name}” protects {words.article.lower()} {words.noun}, and"
             f" {entry.element} is not one."
         )
-    if model.get(entry.element) is None:
+    if entry.element not in graph_elements(graph):
         raise ValueError(f"{entry.element} is not an element of this model.")
     outcome = _reached_by(scope, entry.element)
     if not is_zone(entry.element):
         if entry.ticked:
             raise ValueError(f"“{name}” protects one element, so it ticks none.")
         return AppliedScope(control=copy.id, outcome=outcome, element=entry.element)
-    candidates = zone_covers(model, entry.element)
+    candidates = zone_covers(graph, entry.element)
     outside = set(entry.ticked) - {cover.element for cover in candidates}
     if outside:
         raise ValueError(
@@ -436,7 +449,7 @@ def _stated(
 def resolve_scopes(
     entries: Sequence[ControlScopeEntry],
     copies: Sequence[CopiedControl],
-    model: SystemModel,
+    graph: SystemGraph,
 ) -> list[ControlResolution]:
     """The resolution of each copy that a pause save's ``entries`` state, in
     the copies' order, or a :class:`ValueError` that names the first fault.
@@ -454,9 +467,9 @@ def resolve_scopes(
             raise ValueError("The save names one Control twice.")
         named[entry.control] = entry
     stated: list[ControlResolution] = []
-    for copy, default in zip(copies, resolutions(copies, None, model), strict=True):
+    for copy, default in zip(copies, resolutions(copies, None, graph), strict=True):
         if copy.id in named:
-            stated.append(_stated(copy, named[copy.id], model))
+            stated.append(_stated(copy, named[copy.id], graph))
         elif isinstance(default, LeftOutScope):
             stated.append(default)
         else:
@@ -467,7 +480,7 @@ def resolve_scopes(
 def resolutions(
     copies: Sequence[CopiedControl],
     scopes: Sequence[ControlResolution] | None,
-    model: SystemModel,
+    graph: SystemGraph,
 ) -> list[ControlResolution]:
     """The resolution of each copy, in the copies' order.
 
@@ -476,7 +489,7 @@ def resolutions(
     or ``None`` where no save stated one, and each copy takes its default.
     """
     if scopes is None:
-        return [default_resolution(copy, model) for copy in copies]
+        return [default_resolution(copy, graph) for copy in copies]
     stated = {scope.control: scope for scope in scopes}
     return [stated[copy.id] for copy in copies]
 
@@ -484,19 +497,19 @@ def resolutions(
 def control_offer(
     copies: Sequence[CopiedControl],
     scopes: Sequence[ControlResolution] | None,
-    model: SystemModel,
+    graph: SystemGraph,
 ) -> list[dict[str, object]]:
     """What the pause shows of each copied Control: its scope as authored,
-    its match against ``model`` with the choices, its resolution, and its
+    its match against the model of ``graph`` with the choices, its resolution, and its
     rows with their version check and the name a page shows for the framework
     of each row. :func:`zone_offer` lists the candidates of each zone that an
     offer names."""
-    names = {element.id: element.name for element in model.elements()}
+    names = _names(graph)
     offer: list[dict[str, object]] = []
     for copy, resolution in zip(
-        copies, resolutions(copies, scopes, model), strict=True
+        copies, resolutions(copies, scopes, graph), strict=True
     ):
-        found = match_scope(copy.document.scope, model)
+        found = match_scope(copy.document.scope, graph)
         offer.append(
             {
                 "id": copy.id,
@@ -524,12 +537,12 @@ def control_offer(
 
 
 def zone_offer(
-    offer: Sequence[Mapping[str, Any]], model: SystemModel
+    offer: Sequence[Mapping[str, Any]], graph: SystemGraph
 ) -> dict[str, list[dict[str, object]]]:
     """The candidates of each zone that ``offer`` (:func:`control_offer`)
     matched or gives as a choice, by zone ID, so the owner can tick them.
     Many Controls can name one zone, and its candidates are listed once."""
-    names = {element.id: element.name for element in model.elements()}
+    names = _names(graph)
     named = [
         place["id"]
         for entry in offer
@@ -540,7 +553,7 @@ def zone_offer(
         zone: [
             cover.model_dump(mode="json")
             | {"name": names[cover.element], "meaning": COVER_MEANINGS[cover.reason]}
-            for cover in zone_covers(model, zone)
+            for cover in zone_covers(graph, zone)
         ]
         for zone in dict.fromkeys(named)
         if is_zone(zone)
@@ -575,10 +588,10 @@ class AppliedControl(BaseModel):
 def applied_controls(
     copies: Sequence[CopiedControl],
     scopes: Sequence[ControlResolution] | None,
-    model: SystemModel,
+    graph: SystemGraph,
 ) -> list[AppliedControl]:
-    """Each copy that applies to ``model``, with its ticked rows, in the
-    copies' order."""
+    """Each copy that applies to the model of ``graph``, with its ticked
+    rows, in the copies' order."""
     return [
         AppliedControl(
             name=copy.document.name,
@@ -586,7 +599,7 @@ def applied_controls(
             rows=[row for row in copy.rows if row.ticked],
         )
         for copy, resolution in zip(
-            copies, resolutions(copies, scopes, model), strict=True
+            copies, resolutions(copies, scopes, graph), strict=True
         )
         if isinstance(resolution, AppliedScope)
     ]
@@ -696,15 +709,15 @@ UsedState = Literal[ResolutionState, "pending"]
 def controls_used(
     copies: Sequence[CopiedControl],
     scopes: Sequence[ControlResolution] | None,
-    model: SystemModel | None,
+    graph: SystemGraph | None,
 ) -> list[dict[str, str]]:
     """Each copied Control of a job, read-only, with its :data:`UsedState`
-    and the words of that state (:data:`USED_STATE_WORDS`). ``model`` is the
-    job's model, or ``None`` where the read gets none."""
+    and the words of that state (:data:`USED_STATE_WORDS`). ``graph`` is the
+    typed graph of the job's model, or ``None`` where the read gets none."""
     states: list[UsedState] = (
         ["pending"] * len(copies)
-        if model is None
-        else [resolution.state for resolution in resolutions(copies, scopes, model)]
+        if graph is None
+        else [resolution.state for resolution in resolutions(copies, scopes, graph)]
     )
     return [
         {
@@ -758,13 +771,12 @@ class ControlFacts(BaseModel):
         return [fact.answer for fact in self.facts if fact.state != "stated"]
 
 
-def _placed(fact: FactAnswer, model: SystemModel, element_id: str) -> FactAnswer | None:
+def _placed(fact: FactAnswer, graph: SystemGraph, element_id: str) -> FactAnswer | None:
     """The fact of a Control on one element its scope covers. The fact takes
     the element; an attribute the element does not have is no fact of it."""
-    element = model.get(element_id)
     attribute = key_ref(fact.key).attribute
-    if element is None or (
-        fact.kind == "attribute" and attribute not in attribute_names(element)
+    if element_id not in graph_elements(graph) or (
+        fact.kind == "attribute" and attribute not in graph.attribute_names(element_id)
     ):
         return None
     return fact.model_copy(update={"key": with_element(fact.key, element_id)})
@@ -799,11 +811,14 @@ def control_facts(
     met before.
     """
     graph = RecordGraph.of_extracted(model, catalog)
+    # A scope matches the elements and the zones of the model as given, with
+    # no catalog, as each other reader of the scopes reads them.
+    given = RecordGraph.of_projected(model, None)
 
     found: dict[tuple[str, str], ControlFact | None] = {}
     written = []
     for copy, resolution in zip(
-        copies, resolutions(copies, scopes, model), strict=True
+        copies, resolutions(copies, scopes, given), strict=True
     ):
         if not isinstance(resolution, AppliedScope):
             continue
@@ -814,7 +829,7 @@ def control_facts(
                 place = (said, element_id)
                 if place not in found:
                     found[place] = None
-                    answer = _placed(fact, model, element_id)
+                    answer = _placed(fact, given, element_id)
                     if answer is not None:
                         stated = _stated_value(graph, answer)
                         found[place] = ControlFact(
@@ -861,13 +876,12 @@ def _distinct(entries: Sequence[ControlFacts]) -> list[ControlFact]:
 
 
 def fact_offer(
-    entries: Sequence[ControlFacts], model: SystemModel
+    entries: Sequence[ControlFacts], graph: SystemGraph
 ) -> tuple[list[dict[str, object]], dict[str, list[int]]]:
     """What the pause shows of the facts the Controls write: each distinct
     fact once, and for each Control ID the index of each fact it states."""
     facts = _distinct(entries)
     at = {id(fact): index for index, fact in enumerate(facts)}
-    graph = RecordGraph.of_projected(model, None)
     return (
         [
             {
@@ -1236,12 +1250,13 @@ def controls_section(
     model, or a row's coverage from the claims."""
     written = {entry.control: entry for entry in facts or ()}
     graph = RecordGraph.of_projected(model, None)
+    names = _names(graph)
     # Each framework the analysis ran, with its block. The block holds the
     # version the framework ran at: a later build can carry another.
     blocks_run = {block.framework: _block_index(block) for block in blocks}
     entries = []
     for copy, resolution in zip(
-        copies, resolutions(copies, scopes, model), strict=True
+        copies, resolutions(copies, scopes, graph), strict=True
     ):
         if isinstance(resolution, AppliedScope):
             reached, outcome, reason = (
@@ -1264,9 +1279,9 @@ def controls_section(
                 reason=reason,
                 meaning=resolution.meaning,
                 elements=[
-                    SectionElement(id=element.id, name=element.name)
+                    SectionElement(id=element_id, name=names[element_id])
                     for element_id in reached
-                    if (element := model.get(element_id)) is not None
+                    if element_id in names
                 ],
                 facts=[
                     SectionFact(

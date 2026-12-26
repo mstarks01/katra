@@ -337,7 +337,7 @@ def simulate_questions(fixture: Fixture) -> QuestionRun:
     settled, keys, avoided, conformance, saves = [], [], 0, 0, 0
     while True:
         shown, blocked, _ = recommended(
-            capability_questions(RecordGraph.of_projected(model, None), model, options),
+            capability_questions(RecordGraph.of_projected(model, None), options),
             frozenset(answered_for),
             answered_for,
             {},

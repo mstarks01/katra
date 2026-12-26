@@ -191,7 +191,7 @@ def check_fact_answers(
                 raise ValueError(
                     f"the sources state {capability!r}, so it takes no answer"
                 )
-        limit = answer_limit(answer.key, model)
+        limit = answer_limit(answer.key, graph)
         if len(answer.value) > limit:
             # Every other kind's key is checked above; a subject is the caller's
             # own text until the job is found to ask it.
@@ -206,7 +206,7 @@ def check_fact_answers(
             _refuse_reopening(answer, settled_before[answer.key])
         if not answer.known:
             continue
-        choices = answer_choices(answer.key, model, catalog)
+        choices = answer_choices(answer.key, graph)
         if choices and answer.value not in choices:
             raise ValueError(
                 f'facts[{at}]: the answer to "{fact_label(answer.key, graph)}" is'

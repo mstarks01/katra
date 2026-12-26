@@ -31,7 +31,6 @@ from evals.harness.paths import REPO_ROOT
 from katra import install_paths, resilience
 from katra.account_model import ApiSource
 from katra.analysis import CONTROL_ATTRIBUTES
-from katra.answer_forms import max_length_of
 from katra.answer_state import EARLY_RULES, POLICY_VERSION
 from katra.api import MAX_EVENT_STREAMS_PER_ACCOUNT, max_body_bytes
 from katra.assertions import Basis
@@ -63,7 +62,7 @@ from katra.jobs import CHECK_SECONDS, TERMINAL_STATUSES
 from katra.ladder import Rung
 from katra.links import MAX_LINK_ANSWERS
 from katra.log_lines import LOG_CONFIG
-from katra.model_size import MAX_ELEMENTS
+from katra.model_size import MAX_ELEMENTS, max_length_of
 from katra.model_tiers import (
     SUPPORTED_VERSION,
     TIER_NAMES,

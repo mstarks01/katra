@@ -85,7 +85,9 @@ report = test_open_facts.report
 
 def ask(report):
     catalog = report.assertion_catalog
-    return fact_questions(report.analyses, report.system_model, catalog)
+    return fact_questions(
+        report.analyses, RecordGraph.of_extracted(report.system_model, catalog)
+    )
 
 
 class TestTheRanking:
@@ -257,7 +259,7 @@ class TestTheAnswerForms:
         """A one-finding report is overkill here; the forms read the key alone."""
         from katra.answer_forms import answer_choices
 
-        return answer_choices(key, valid_model(), None)
+        return answer_choices(key, RecordGraph.of_projected(valid_model(), None))
 
     def test_a_closed_attribute_offers_its_values_but_unknown(self):
         process = valid_model().processes[0].id
@@ -1017,7 +1019,9 @@ def test_a_fact_answered_i_do_not_know_leaves_the_list_and_the_count(report):
     earlier = [FactAnswer(key=first.key, value="unknown")]
     catalog = report.assertion_catalog
 
-    again = fact_questions(report.analyses, report.system_model, catalog, earlier)
+    again = fact_questions(
+        report.analyses, RecordGraph.of_extracted(report.system_model, catalog), earlier
+    )
 
     assert first.key not in {question.key for question in again}
     counted = {finding for question in again for finding in question.findings}
@@ -1044,7 +1048,9 @@ def test_a_dismissed_ground_answered_i_do_not_know_leaves_the_finding_waiting(pa
     finding, key = dismissed[0]
     earlier = [FactAnswer(key=key, value=UNKNOWN)]
 
-    again = fact_questions(report.analyses, report.system_model, catalog, earlier)
+    again = fact_questions(
+        report.analyses, RecordGraph.of_extracted(report.system_model, catalog), earlier
+    )
 
     assert finding in {f for question in again for f in question.findings}
 
@@ -1100,7 +1106,7 @@ def test_a_dismissed_ground_is_asked_last_and_holds_up_no_finding():
 
     graph = RecordGraph.of_extracted(model, None)
     card = conditions(analyses, graph, [], [], ())["stride/S-01"]
-    questions = fact_questions(analyses, model, None)
+    questions = fact_questions(analyses, RecordGraph.of_extracted(model, None))
 
     assert [key for key, _, _ in card] == [NAMED.key]
     assert [(q.key, q.basis, q.findings, q.covered_so_far) for q in questions] == [
@@ -1116,7 +1122,9 @@ def test_the_card_and_the_follow_up_name_the_same_facts(path):
     lists exactly the asked facts whose question names the finding."""
     report = read_report(path)
     catalog = report.assertion_catalog
-    questions = fact_questions(report.analyses, report.system_model, catalog)
+    questions = fact_questions(
+        report.analyses, RecordGraph.of_extracted(report.system_model, catalog)
+    )
     graph = RecordGraph.of_extracted(report.system_model, None)
     cards = conditions(report.analyses, graph, [], [], ())
     asked = {question.key for question in questions}
@@ -1171,7 +1179,9 @@ class TestAFacetAnswerCoversOnlyWhenEveryFacetIsKnown:
         return {
             question.key: question
             for question in fact_questions(
-                report.analyses, report.system_model, catalog, earlier
+                report.analyses,
+                RecordGraph.of_extracted(report.system_model, catalog),
+                earlier,
             )
         }
 
@@ -1220,7 +1230,8 @@ class TestTheControlForm:
             for attribute in CONTROL_ATTRIBUTES
             if attribute in type(element).model_fields
             and not answer_choices(
-                (element.id, attribute, "", "", "", ""), valid_model(), None
+                (element.id, attribute, "", "", "", ""),
+                RecordGraph.of_projected(valid_model(), None),
             )
         }
         assert set(CONTROL_SUGGESTIONS) == free_text
@@ -1253,7 +1264,7 @@ class TestTheControlForm:
         ],
     )
     def test_each_fact_takes_its_form(self, key, kind):
-        taken = answer_form(key, valid_model(), None)
+        taken = answer_form(key, RecordGraph.of_projected(valid_model(), None))
 
         assert taken.kind == kind
         assert bool(taken.choices) == (kind == "choice")
@@ -1263,7 +1274,7 @@ class TestTheControlForm:
         """A page reads the five keys off each question row and each
         correction row, so the record keeps their names."""
         key = ("process:web-app", "", "", "", "capacity-limits", "")
-        sent = answer_form(key, valid_model(), None).to_json()
+        sent = answer_form(key, RecordGraph.of_projected(valid_model(), None)).to_json()
 
         assert set(sent) == {"form", "choices", "suggestions", "facets", "max_length"}
         assert sent["form"] == "facets"

@@ -10,18 +10,10 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
-from typing import Literal, get_args, get_origin
-
-from pydantic import BaseModel
+from typing import Literal, get_args
 
 from katra.analysis import ControlAttribute
-from katra.assertions import (
-    ABSENT,
-    REGISTRY,
-    UNKNOWN,
-    AssertionCatalog,
-    parse_predicate,
-)
+from katra.assertions import ABSENT, REGISTRY, parse_predicate
 from katra.claims import UnknownKey
 from katra.fact_answers import (
     MAX_DETAIL_CHARS,
@@ -32,14 +24,16 @@ from katra.fact_answers import (
     fact_line,
     key_ref,
 )
-from katra.graph_api import RecordGraph
+from katra.graph_api import SystemGraph, graph_elements, graph_nodes
+from katra.model_size import max_length_of
 from katra.parsing import member
 from katra.question_kinds import QUESTION_KINDS, Facet, parse_question_kind
 from katra.system_model import (
-    CONTROL_FIELDS,
     EXCERPT_MAX_CHARS,
-    ElementControl,
-    SystemModel,
+    ElementPrefix,
+    attribute_max_chars,
+    attribute_terms,
+    element_prefix,
 )
 
 __all__ = [
@@ -52,16 +46,7 @@ __all__ = [
     "answer_form",
     "answer_limit",
     "attribute_choices",
-    "max_length_of",
 ]
-
-
-def _closed(element_type: type[BaseModel], attribute: str) -> tuple[str, ...]:
-    """A literal-typed attribute's legal values, except ``unknown``."""
-    annotation = element_type.model_fields[attribute].annotation
-    if get_origin(annotation) is not Literal:
-        return ()
-    return tuple(value for value in get_args(annotation) if value != UNKNOWN)
 
 
 #: The attributes whose answers come from the registry or the model, and not
@@ -71,38 +56,40 @@ ChoiceAttribute = Literal["data_classification", "trust_zone"]
 #: The answers an attribute takes, where they are not free text. Keyed by
 #: attribute, so an attribute with a closed set it does not name here falls
 #: back to its own annotation rather than to free text.
-#: A model of ``None`` is no model yet, and a zone then takes no choice.
+#: A graph of ``None`` is no model yet, and a zone then takes no choice.
 _ATTRIBUTE_CHOICES: Mapping[
-    ChoiceAttribute, Callable[[SystemModel | None], tuple[str, ...]]
+    ChoiceAttribute, Callable[[SystemGraph | None], tuple[str, ...]]
 ] = MappingProxyType(
     {
-        "data_classification": lambda model: tuple(
+        "data_classification": lambda graph: tuple(
             sorted(REGISTRY["data-classification"].terms)
         ),
-        "trust_zone": lambda model: (
-            ()
-            if model is None
-            else tuple(boundary.id for boundary in model.trust_boundaries)
+        "trust_zone": lambda graph: (
+            () if graph is None else graph_nodes(graph, "boundary")
         ),
     }
 )
 
 
 def attribute_choices(
-    element_type: type[BaseModel], attribute: str, model: SystemModel | None
+    element_type: ElementPrefix, attribute: str, graph: SystemGraph | None
 ) -> tuple[str, ...]:
     """The values an answer to ``attribute`` of an element of ``element_type``
-    may take, or empty for free text. ``model`` is ``None`` where the page
+    may take, or empty for free text. ``graph`` is ``None`` where the page
     has no model yet, as the Controls page has none."""
     special = member(attribute, _ATTRIBUTE_CHOICES)
     if special is None:
-        return _closed(element_type, attribute)
-    return _ATTRIBUTE_CHOICES[special](model)
+        return attribute_terms(element_type, attribute)
+    return _ATTRIBUTE_CHOICES[special](graph)
 
 
-def answer_choices(
-    key: UnknownKey, model: SystemModel, catalog: AssertionCatalog | None
-) -> tuple[str, ...]:
+def _element_type(graph: SystemGraph, element_id: str) -> ElementPrefix | None:
+    """The element type of the element ``element_id``, or ``None`` where the
+    model holds no such element."""
+    return element_prefix(element_id) if element_id in graph_elements(graph) else None
+
+
+def answer_choices(key: UnknownKey, graph: SystemGraph) -> tuple[str, ...]:
     """The values an answer to this fact may take, or empty for free text."""
     ref = key_ref(key)
     if ref.kind == "capability":
@@ -112,15 +99,12 @@ def answer_choices(
         yes_no = name is not None and QUESTION_KINDS[name].answer == "choice"
         return YES_NO if yes_no else ()
     if ref.kind == "attribute":
-        element = model.get(ref.element_id)
-        if element is None:
+        element_type = _element_type(graph, ref.element_id)
+        if element_type is None:
             return ()
-        return attribute_choices(type(element), ref.attribute, model)
-    if ref.kind == "assertion" and catalog is not None:
-        # The observations read the catalog alone, so the graph of the model as
-        # given serves, whether or not the catalog is projected into it.
-        observations = RecordGraph.of_projected(model, catalog).observations()
-        row = answered_row(observations, ref.assertion)
+        return attribute_choices(element_type, ref.attribute, graph)
+    if ref.kind == "assertion":
+        row = answered_row(graph.observations(), ref.assertion)
         if row is None:
             return ()
         registered = parse_predicate(row.predicate)
@@ -132,7 +116,7 @@ def answer_choices(
         if predicate.value == "reference":
             return tuple(
                 subject.id
-                for subject in catalog.subjects
+                for subject in graph.subject_nodes()
                 if subject.type in predicate.refers_to
             )
     return ()
@@ -216,11 +200,9 @@ class AnswerForm:
         }
 
 
-def answer_form(
-    key: UnknownKey, model: SystemModel, catalog: AssertionCatalog | None
-) -> AnswerForm:
+def answer_form(key: UnknownKey, graph: SystemGraph) -> AnswerForm:
     """How a page takes an answer to this fact."""
-    choices = answer_choices(key, model, catalog)
+    choices = answer_choices(key, graph)
     facets = answer_facets(key)
     attribute = _suggested_attribute(key) if fact_kind(key) == "attribute" else None
     kind: FormKind
@@ -237,7 +219,7 @@ def answer_form(
         choices=choices,
         suggestions=() if attribute is None else CONTROL_SUGGESTIONS[attribute],
         facets=facets,
-        max_length=answer_limit(key, model),
+        max_length=answer_limit(key, graph),
     )
 
 
@@ -246,7 +228,7 @@ def _suggested_attribute(key: UnknownKey) -> ControlAttribute | None:
     return member(key_ref(key).attribute, CONTROL_SUGGESTIONS)
 
 
-def answer_limit(key: UnknownKey, model: SystemModel) -> int:
+def answer_limit(key: UnknownKey, graph: SystemGraph) -> int:
     """The longest answer this fact admits, in characters.
 
     **The one reader of "how long may this answer be".** A page's text box
@@ -270,20 +252,8 @@ def answer_limit(key: UnknownKey, model: SystemModel) -> int:
         EXCERPT_MAX_CHARS - (len(fact_line(widest)) - 1),
     ]
     ref = key_ref(key)
-    element = model.get(ref.element_id) if fact_kind(key) == "attribute" else None
-    if element is not None and ref.attribute in type(element).model_fields:
-        # A control field holds its words in an ElementControl's ``detail``.
-        if ref.attribute in CONTROL_FIELDS:
-            bounds.append(max_length_of(ElementControl, "detail"))
-        else:
-            bounds.append(max_length_of(type(element), ref.attribute))
+    if fact_kind(key) == "attribute":
+        element_type = _element_type(graph, ref.element_id)
+        if element_type is not None:
+            bounds.append(attribute_max_chars(element_type, ref.attribute))
     return min(bound for bound in bounds if bound is not None)
-
-
-def max_length_of(model_class: type[BaseModel], field: str) -> int | None:
-    """The field's ``max_length``, which pydantic keeps in its metadata."""
-    metadata = model_class.model_fields[field].metadata
-    return next(
-        (bound.max_length for bound in metadata if hasattr(bound, "max_length")),
-        None,
-    )

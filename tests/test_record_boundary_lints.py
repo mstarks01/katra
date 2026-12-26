@@ -145,6 +145,8 @@ SCHEMA_NAMES: dict[str, frozenset[str]] = {
             "PLAIN_ID_RE",
             "all_attribute_names",
             "assumable_attribute_names",
+            "attribute_max_chars",
+            "attribute_terms",
             "element_prefix",
             "flow_id_version",
             "id_prefix",
@@ -171,7 +173,6 @@ OTHER_OBJECTS: dict[tuple[str, str], str] = {
 MIGRATING = frozenset(
     {
         "katra.answer_effects",
-        "katra.answer_forms",
         "katra.answer_state",
         "katra.capability_reader",
         "katra.carried_renames",
@@ -184,7 +185,6 @@ MIGRATING = frozenset(
         "katra.links",
         "katra.preparation",
         "katra.protocol_defaults",
-        "katra.questions",
         "katra.reading_origins",
         "katra.report",
         "katra.report_changes",
@@ -281,9 +281,9 @@ def test_each_migrating_module_still_reads_the_records() -> None:
 
 
 def test_the_list_of_modules_that_migrate_does_not_grow() -> None:
-    """The list holds 19 modules. ADR 0179 rules that the list only becomes
+    """The list holds 17 modules. ADR 0179 rules that the list only becomes
     shorter, so a change that moves a module lowers this number."""
-    assert len(MIGRATING) == 19
+    assert len(MIGRATING) == 17
 
 
 def test_the_boundary_and_the_list_name_modules_apart() -> None:

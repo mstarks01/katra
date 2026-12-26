@@ -3,9 +3,12 @@
 A leaf module: the System Model (:mod:`katra.system_model`), the validity gate
 (:mod:`katra.validation`) and a reading (:mod:`katra.readings`) all read these
 limits, and a reading imports no module that imports :mod:`katra.sources`.
+:func:`max_length_of` reads the bound that a field of a model class declares.
 """
 
 from __future__ import annotations
+
+from pydantic import BaseModel
 
 # The most elements a System Model may hold, flows and trust boundaries
 # included. The gate refuses a larger model before any lane runs. This limit
@@ -28,3 +31,12 @@ ATTRIBUTE_VALUE_MAX_CHARS = 200
 
 #: The longest ``data_description`` of a data flow.
 DATA_DESCRIPTION_MAX_CHARS = 1000
+
+
+def max_length_of(model_class: type[BaseModel], field: str) -> int | None:
+    """The field's ``max_length``, which pydantic keeps in its metadata."""
+    metadata = model_class.model_fields[field].metadata
+    return next(
+        (bound.max_length for bound in metadata if hasattr(bound, "max_length")),
+        None,
+    )
