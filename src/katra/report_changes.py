@@ -34,7 +34,7 @@ from katra.claim_identity import (
     mechanism_of,
     report_rows,
 )
-from katra.claims import RuledClaim, VerdictStatus
+from katra.claims import FrameworkName, RuledClaim, VerdictStatus
 from katra.correspondence import Correspondence, Occurrence, correspond
 from katra.report import Report
 from katra.system_model import ModelIndex
@@ -57,7 +57,7 @@ class FindingChange:
     - ``ambiguous``: no ``before`` and no ``after``.
     """
 
-    framework: str
+    framework: FrameworkName
     #: The follow-up's claim ID, or the earlier report's for a finding that is
     #: gone.
     claim_id: str
