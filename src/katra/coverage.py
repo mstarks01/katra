@@ -6,7 +6,8 @@ half of it. Those two are the difference between a report and a misleading one.
 This module computes the second number.
 
 Everything here is derived in code from three artifacts that already exist: the
-validated System Model, the deterministic candidates one package's rules raised
+typed graph of the validated System Model (:mod:`katra.graph_api`), the
+deterministic candidates one package's rules raised
 (:mod:`katra.candidates`), and the drafts that package's lane agents
 filed. No model asserts any of it, and nothing here can change a finding.
 Coverage is recorded beside the analysis, and never fed back into it.
