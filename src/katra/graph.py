@@ -351,6 +351,8 @@ from katra.target_batches import (
 )
 from katra.validation import (
     ValidationIssue,
+    attribute_flag_stated,
+    control_flag_stated,
 )
 
 if TYPE_CHECKING:
@@ -890,12 +892,18 @@ def _flags_of(
 ) -> list[_Flag] | None:
     """The source-check flags a state key holds, or ``None`` where no gate
     wrote them. With ``model``, only the flags it still states
-    (:meth:`~katra.basis.UnbasedControl.stated_in`,
-    :meth:`~katra.basis.UnbasedAttribute.stated_in`)."""
+    (:func:`~katra.validation.control_flag_stated`,
+    :func:`~katra.validation.attribute_flag_stated`)."""
     if stored is None:
         return None
     flags = [flag_type.model_validate(flag) for flag in stored]
-    return [flag for flag in flags if model is None or flag.stated_in(model)]
+    return [flag for flag in flags if model is None or _still_stated(flag, model)]
+
+
+def _still_stated(flag: UnbasedControl | UnbasedAttribute, model: SystemModel) -> bool:
+    if isinstance(flag, UnbasedControl):
+        return control_flag_stated(flag, model)
+    return attribute_flag_stated(flag, model)
 
 
 def _block_of(payload: dict[str, Any]) -> FrameworkAnalysis:

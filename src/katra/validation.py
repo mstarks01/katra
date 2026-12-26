@@ -26,11 +26,11 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from types import MappingProxyType
-from typing import Any, Literal, NamedTuple, get_args
+from typing import TYPE_CHECKING, Any, Literal, NamedTuple, get_args
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
-from katra.analysis import CONTROL_ATTRIBUTES, held_state
+from katra.analysis import CONTROL_ATTRIBUTES, held_state, held_text
 from katra.capabilities import CAPABILITIES, parse_capability_key
 from katra.diagrams import Arrow, DiagramReading, DiagramStructure, node_names
 from katra.free_text import free_text_faults
@@ -58,6 +58,7 @@ from katra.sources import ANSWERS_LABEL
 from katra.system_model import (
     CITATIONS_FIELD,
     CONTROL_FIELDS,
+    CONTROL_VALUE_MAX_CHARS,
     CORE_ASSET_TAGS,
     COVERING_ZONE_FIELD,
     DROPPED_CITATIONS_FIELD,
@@ -93,6 +94,11 @@ from katra.system_model import (
     slug_or_none,
     stub_targets,
 )
+
+if TYPE_CHECKING:
+    # Type-only: katra.basis reads the typed graph, whose imports reach this
+    # module.
+    from katra.basis import UnbasedAttribute, UnbasedControl
 
 #: Every way an extraction is refused.
 IssueCode = Literal[
@@ -1726,3 +1732,37 @@ def overlay_repair(
     )
     result[EXCERPT_REPAIRS_FIELD] = kept_excerpt_repairs(previous, repaired, result)
     return result, sorted(restored)
+
+
+def control_flag_stated(flag: UnbasedControl, model: SystemModel) -> bool:
+    """Whether ``model`` still states the control value that ``flag`` names:
+    the attribute reads ``stated`` and holds the value, cut to
+    :data:`~katra.system_model.CONTROL_VALUE_MAX_CHARS`.
+
+    The gate flags the model that extraction wrote, and a later writer, such
+    as an answer or a Control, can change the value. The assembly keeps a flag
+    only where this holds, and the load check of a Report refuses a flag where
+    it does not.
+    """
+    held = model.attribute_value(flag.element_id, flag.attribute)
+    return (
+        held is not None
+        and held_state(held) == "stated"
+        and held_text(held)[:CONTROL_VALUE_MAX_CHARS] == flag.value
+    )
+
+
+def attribute_flag_stated(flag: UnbasedAttribute, model: SystemModel) -> bool:
+    """Whether ``model`` still states the value that ``flag`` names, with no
+    Assumption on it.
+
+    A later writer, such as an answer, can change the value or add the
+    Assumption. The assembly keeps a flag only where this holds, and the load
+    check of a Report refuses a flag where it does not.
+    """
+    held = model.attribute_value(flag.element_id, flag.attribute)
+    assumed = any(
+        (entry.element_id, entry.attribute) == (flag.element_id, flag.attribute)
+        for entry in model.assumptions
+    )
+    return held == flag.value and not assumed

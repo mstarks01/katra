@@ -103,6 +103,7 @@ BECAUSE: Mapping[str, str] = {
 UNCHECKED = "the sources state this and no reviewer has checked it"
 BASIS_ORDER = ("stated", "derived", "inferred")
 CUT = 200
+ASSUMPTION_CUT = 1000
 
 #: The validity gate over the model with the given attributes written, and with
 #: an Assumption on each attribute of the second mapping: the sorted codes of
@@ -169,6 +170,8 @@ class MemoryElement:
     assets: tuple[str, ...] = ()
     #: The attributes of the element type, in the order of the schema.
     attribute_names: tuple[str, ...] = ()
+    #: Each citation as the label of its Source and its excerpt.
+    citations: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -181,6 +184,9 @@ class MemoryRecord:
     predicates: Mapping[str, MemoryPredicate]
     cross_pairs: tuple[tuple[str, str], ...]
     assumptions: frozenset[tuple[str, str]]
+    #: Each Assumption as its element, its attribute and its basis, in model
+    #: order.
+    assumption_rows: tuple[tuple[str, str, str], ...]
     #: The attributes of each element type, by the prefix of an Element ID.
     attributes: Mapping[str, frozenset[str]]
     #: Each capability statement as its capability, its state and its quote,
@@ -221,7 +227,10 @@ class MemoryGraph:
         self._rows = tuple(row for row in record.rows if not row.superseded)
         self._settle()
         projected = self._project()
-        self._fields, self._records, self._assumptions, self._statements = projected
+        self._fields, self._records, self._added, self._statements = projected
+        self._assumptions = record.assumptions | frozenset(
+            (element_id, attribute) for element_id, attribute, _ in self._added
+        )
 
     @classmethod
     def of_projected(
@@ -240,6 +249,7 @@ class MemoryGraph:
             for name, text in element.fields.items()
         }
         graph._assumptions = graph.record.assumptions
+        graph._added = ()
         graph._statements = graph.record.capabilities
         return graph
 
@@ -432,7 +442,7 @@ class MemoryGraph:
     ) -> tuple[
         dict[tuple[str, str], str],
         tuple[ProjectionRecord, ...],
-        frozenset[tuple[str, str]],
+        tuple[tuple[str, str, str], ...],
         tuple[Statement, ...],
     ]:
         extracted = {
@@ -444,6 +454,7 @@ class MemoryGraph:
         active = [want for want in wanted if EFFECT[want.reason] != "leave"]
         writes: dict[tuple[str, str], str] = {}
         assumes: dict[tuple[str, str], str] = {}
+        bases: dict[tuple[str, str], str] = {}
         for want in active:
             key = (want.element_id, want.attribute)
             if EFFECT[want.reason] == "qualify":
@@ -464,6 +475,10 @@ class MemoryGraph:
             inferred = any(row.basis == "inferred" for row in want.rows)
             if inferred and key not in self.record.assumptions:
                 assumes[key] = want.value
+                named = ", ".join(sorted({row.id for row in want.rows}))
+                bases[key] = (
+                    f"inferred by the assertion pass from the sources ({named})"
+                )[:ASSUMPTION_CUT]
 
         def gate(keys: list[tuple[str, str]]) -> tuple[str, ...]:
             return self.record.gate(
@@ -490,9 +505,7 @@ class MemoryGraph:
             codes = {key: codes.get(key, together) for key in keys}
         applied = [key for key in keys if key not in codes]
         fields = extracted | {key: writes[key] for key in applied if key in writes}
-        assumptions = self.record.assumptions | frozenset(
-            key for key in applied if key in assumes
-        )
+        added = tuple((*key, bases[key]) for key in applied if key in assumes)
         records = []
         for want in wanted:
             key = (want.element_id, want.attribute)
@@ -522,7 +535,7 @@ class MemoryGraph:
             if applied
             else self.record.capabilities
         )
-        return fields, tuple(records), assumptions, statements
+        return fields, tuple(records), added, statements
 
     # The model against the rows.
 
@@ -579,6 +592,25 @@ class MemoryGraph:
             for element_id, attribute in self._assumptions
             if attribute == "trust_zone"
         )
+
+    def assumed_values(self) -> tuple[graph_api.AssumedValue, ...]:
+        return tuple(
+            graph_api.AssumedValue(*row)
+            for row in (*self.record.assumption_rows, *self._added)
+        )
+
+    def citations(self, element_id: str) -> tuple[tuple[str, str], ...]:
+        return self._elements[element_id].citations
+
+    def quoted_citations(self, element_id: str) -> tuple[tuple[str, str], ...]:
+        return tuple(
+            (label, excerpt)
+            for label, excerpt in self._elements[element_id].citations
+            if label and excerpt
+        )
+
+    def held_assets(self, element_id: str) -> tuple[str, ...]:
+        return self._elements[element_id].assets
 
     def capability_states(self) -> Mapping[str, Presence]:
         states: dict[str, set[Presence]] = {}
@@ -1017,6 +1049,9 @@ def memory_record(model: SystemModel, catalog: AssertionCatalog | None) -> Memor
                 *ends,
                 assets=tuple(element.assets),
                 attribute_names=attribute_names(element),
+                citations=tuple(
+                    (citation.label, citation.excerpt) for citation in element.citations
+                ),
             )
         )
     rows = tuple(
@@ -1048,6 +1083,10 @@ def memory_record(model: SystemModel, catalog: AssertionCatalog | None) -> Memor
         cross_pairs=CROSS_CONFLICTS,
         assumptions=frozenset(
             (assumption.element_id, assumption.attribute)
+            for assumption in model.assumptions
+        ),
+        assumption_rows=tuple(
+            (assumption.element_id, assumption.attribute, assumption.basis)
             for assumption in model.assumptions
         ),
         attributes={

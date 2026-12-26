@@ -16,6 +16,7 @@ from katra import Report, graph, graph_state, reading_origins
 from katra.api import MAX_SOURCES_PER_BODY
 from katra.basis import unbased_attributes, unbased_controls
 from katra.claims import ClaimSources
+from katra.graph_api import RecordGraph
 from katra.grounding import meaning_moved
 from katra.jobs import Checkpoint, JobRecord, PipelineCompleted, Resumption
 from katra.model_size import MAX_ELEMENTS
@@ -69,7 +70,8 @@ class TestAControlNoSourceStates:
     def test_the_report_carries_each_flag_of_the_gate(self):
         report = report_of(happy_replies())
         expected = unbased_controls(
-            valid_model(), {DEFAULT_DESCRIPTION_LABEL: DESCRIPTION_TEXT}
+            RecordGraph.of_projected(valid_model(), None),
+            {DEFAULT_DESCRIPTION_LABEL: DESCRIPTION_TEXT},
         )
         assert expected
         assert report.unbased_controls == expected
@@ -91,7 +93,8 @@ class TestAControlNoSourceStates:
 
     def test_a_resumed_run_starts_from_the_flags_of_its_checkpoint(self):
         flags = unbased_controls(
-            valid_model(), {DEFAULT_DESCRIPTION_LABEL: DESCRIPTION_TEXT}
+            RecordGraph.of_projected(valid_model(), None),
+            {DEFAULT_DESCRIPTION_LABEL: DESCRIPTION_TEXT},
         )
         record = job()
         held = Checkpoint(
@@ -107,7 +110,8 @@ class TestAControlNoSourceStates:
 
     def test_a_head_only_drive_hands_its_flags_to_the_checkpoint(self):
         flags = unbased_controls(
-            valid_model(), {DEFAULT_DESCRIPTION_LABEL: DESCRIPTION_TEXT}
+            RecordGraph.of_projected(valid_model(), None),
+            {DEFAULT_DESCRIPTION_LABEL: DESCRIPTION_TEXT},
         )
         state = {
             graph_state.STATE_VALID_MODEL: valid_model().model_dump(mode="json"),
@@ -126,7 +130,9 @@ class TestAValueNoSourceStates:
 
     def test_the_report_carries_each_flag_of_the_gate(self):
         report = report_of(happy_replies())
-        expected = unbased_attributes(valid_model(), JOB_SOURCES)
+        expected = unbased_attributes(
+            RecordGraph.of_projected(valid_model(), None), JOB_SOURCES
+        )
         assert expected
         assert report.unbased_attributes == expected
 
@@ -168,7 +174,9 @@ class TestAValueNoSourceStates:
             Report.model_validate(payload)
 
     def test_a_resumed_run_starts_from_the_flags_of_its_checkpoint(self):
-        flags = unbased_attributes(valid_model(), JOB_SOURCES)
+        flags = unbased_attributes(
+            RecordGraph.of_projected(valid_model(), None), JOB_SOURCES
+        )
         record = job()
         held = Checkpoint(
             system_model=valid_model(), assertions=None, unbased_attributes=flags
@@ -182,7 +190,9 @@ class TestAValueNoSourceStates:
         ]
 
     def test_a_head_only_drive_hands_its_flags_to_the_checkpoint(self):
-        flags = unbased_attributes(valid_model(), JOB_SOURCES)
+        flags = unbased_attributes(
+            RecordGraph.of_projected(valid_model(), None), JOB_SOURCES
+        )
         state = {
             graph_state.STATE_VALID_MODEL: valid_model().model_dump(mode="json"),
             graph_state.STATE_UNBASED_ATTRIBUTES: [
@@ -590,7 +600,11 @@ def test_the_tracked_baselines_show_each_mark_at_its_measured_rate_or_below():
         sources = {ref.label: texts.get(ref.sha256) for ref in report.input.sources}
         if all(sources.values()):
             reports += 1
-            flagged += bool(unbased_controls(report.system_model, sources))
+            flagged += bool(
+                unbased_controls(
+                    RecordGraph.of_projected(report.system_model, None), sources
+                )
+            )
         for found in report.analyses:
             claims[found.framework] += len(found.all_claims())
             refused[found.framework] += len(

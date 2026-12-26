@@ -144,21 +144,14 @@ from typing import Literal, NamedTuple, get_args
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from katra.analysis import (
-    CONTROL_ATTRIBUTES,
-    ControlAttribute,
-    held_state,
-    held_text,
-    matches_term,
-)
+from katra.analysis import CONTROL_ATTRIBUTES, ControlAttribute, matches_term
+from katra.graph_api import SystemGraph, graph_element_nodes
 from katra.model_size import ATTRIBUTE_VALUE_MAX_CHARS
 from katra.sources import MAX_LABEL_CHARS
 from katra.system_model import (
     ATTRIBUTE_NAME_MAX_CHARS,
     CONTROL_VALUE_MAX_CHARS,
     ELEMENT_ID_MAX_CHARS,
-    Element,
-    SystemModel,
 )
 
 __all__ = [
@@ -275,21 +268,6 @@ class UnbasedControl(BaseModel):
             f" {self.source_label!r}"
         )
 
-    def stated_in(self, model: SystemModel) -> bool:
-        """Whether ``model`` still states this value on this attribute.
-
-        The gate flags the model that extraction wrote, and a later writer,
-        such as an answer or a Control, can change the value. The assembly
-        keeps a flag only where this holds, and the report's load check
-        refuses a flag where it does not.
-        """
-        held = model.attribute_value(self.element_id, self.attribute)
-        return (
-            held is not None
-            and held_state(held) == "stated"
-            and held_text(held)[:CONTROL_VALUE_MAX_CHARS] == self.value
-        )
-
 
 def content_tokens(value: str) -> tuple[str, ...]:
     """The tokens of ``value`` that could name a mechanism, lower-cased.
@@ -311,8 +289,10 @@ def content_tokens(value: str) -> tuple[str, ...]:
 Measurability = Literal["measurable", "uncited", "tokenless"]
 
 
-def cited_labels(element: Element, sources: Mapping[str, str]) -> tuple[str, ...]:
-    """The label of each Source that a citation of ``element`` names and that
+def cited_labels(
+    graph: SystemGraph, element_id: str, sources: Mapping[str, str]
+) -> tuple[str, ...]:
+    """The label of each Source that a citation of the element names and that
     the job carries with text, once each, in the order of the citations: the
     Sources that the checks of this module read a value of the element
     against.
@@ -324,9 +304,7 @@ def cited_labels(element: Element, sources: Mapping[str, str]) -> tuple[str, ...
     """
     return tuple(
         dict.fromkeys(
-            citation.label
-            for citation in element.citations
-            if sources.get(citation.label)
+            label for label, _ in graph.citations(element_id) if sources.get(label)
         )
     )
 
@@ -409,11 +387,11 @@ class Coverage(BaseModel):
 
 
 def control_measurability(
-    model: SystemModel, sources: Mapping[str, str]
+    graph: SystemGraph, sources: Mapping[str, str]
 ) -> Iterator[tuple[StatedControl, Measurability]]:
     """Every stated in-scope control, each with whether this can read it.
 
-    Walks elements in :meth:`SystemModel.elements` order and attributes in
+    Walks elements in model order and attributes in
     :data:`IN_SCOPE` order, so the output is stable and complete.
 
     **The one walk.** :func:`read_controls` scans its ``measurable`` half and
@@ -434,19 +412,20 @@ def control_measurability(
       look for. A value of function words alone is one; so is one written in a
       script :data:`_TOKEN` does not read, since the token rule is ASCII.
     """
-    for element in model.elements():
-        labels = cited_labels(element, sources)
+    for node in graph_element_nodes(graph):
+        labels = cited_labels(graph, node.id, sources)
         cited = bool(labels)
+        held = graph.attribute_names(node.id)
         for attribute in IN_SCOPE:
-            if attribute not in type(element).model_fields:
+            if attribute not in held:
                 continue
-            held = getattr(element, attribute)
-            if held_state(held) != "stated":
+            found = graph.attribute(node.id, attribute)
+            if found.reading != "stated":
                 continue
-            value = held_text(held)
+            value = found.value
             tokens = content_tokens(value)
             control = StatedControl(
-                element_id=element.id,
+                element_id=node.id,
                 attribute=attribute,
                 value=value[:CONTROL_VALUE_MAX_CHARS],
                 tokens=tokens,
@@ -461,7 +440,7 @@ def control_measurability(
 
 
 def read_controls(
-    model: SystemModel, sources: Mapping[str, str]
+    graph: SystemGraph, sources: Mapping[str, str]
 ) -> tuple[list[UnbasedControl], Coverage]:
     """One walk and one budget: the flags, and what they were drawn from.
 
@@ -473,7 +452,7 @@ def read_controls(
     flags: list[UnbasedControl] = []
     counts = {"measurable": 0, "uncited": 0, "tokenless": 0}
     exhausted = 0
-    for control, measurability in control_measurability(model, sources):
+    for control, measurability in control_measurability(graph, sources):
         counts[measurability] += 1
         if measurability != "measurable":
             continue
@@ -501,7 +480,7 @@ def read_controls(
 
 
 def unbased_controls(
-    model: SystemModel, sources: Mapping[str, str]
+    graph: SystemGraph, sources: Mapping[str, str]
 ) -> list[UnbasedControl]:
     """Every stated in-scope control that its cited source does not echo.
 
@@ -513,17 +492,17 @@ def unbased_controls(
     model this was able to read at all, and a caller reporting the flags
     without it reports a rate with no denominator.
     """
-    return read_controls(model, sources)[0]
+    return read_controls(graph, sources)[0]
 
 
-def coverage(model: SystemModel, sources: Mapping[str, str]) -> Coverage:
+def coverage(graph: SystemGraph, sources: Mapping[str, str]) -> Coverage:
     """What the diagnostic read of this model, and what it could not read.
 
     Spends the same :data:`MAX_SCAN_WORK` as :func:`unbased_controls`, because
     it is the same scan: a caller wanting both takes this and reads
     :attr:`Coverage.flagged`, rather than paying the budget twice.
     """
-    return read_controls(model, sources)[1]
+    return read_controls(graph, sources)[1]
 
 
 #: The free-text attributes whose stated value the source check reads. Each
@@ -579,28 +558,9 @@ class UnbasedAttribute(BaseModel):
     source_label: str = Field(min_length=1, max_length=MAX_LABEL_CHARS)
     tokens: tuple[str, ...]
 
-    def stated_in(self, model: SystemModel) -> bool:
-        """Whether ``model`` still states this value, with no Assumption on it.
-
-        A later writer, such as an answer, can change the value or add the
-        Assumption. The assembly keeps a flag only where this holds, and the
-        report's load check refuses a flag where it does not.
-        """
-        held = model.attribute_value(self.element_id, self.attribute)
-        return held == self.value and (self.element_id, self.attribute) not in _assumed(
-            model
-        )
-
-
-def _assumed(model: SystemModel) -> set[tuple[str, str]]:
-    """Each element and attribute that an Assumption of ``model`` covers.
-    :func:`read_attributes` and :meth:`UnbasedAttribute.stated_in` both read
-    it."""
-    return {(entry.element_id, entry.attribute) for entry in model.assumptions}
-
 
 def read_attributes(
-    model: SystemModel, sources: Mapping[str, str]
+    graph: SystemGraph, sources: Mapping[str, str]
 ) -> tuple[list[UnbasedAttribute], int]:
     """The flags, and how many stated values the check decided.
 
@@ -616,19 +576,23 @@ def read_attributes(
     read nor flagged.
     """
     scan = _Scan(sources, "stated-attribute source check")
-    assumed = _assumed(model)
+    assumed = {(entry.element_id, entry.attribute) for entry in graph.assumed_values()}
     flags: list[UnbasedAttribute] = []
     read = 0
-    for element in model.elements():
-        labels = cited_labels(element, sources)
+    for node in graph_element_nodes(graph):
+        labels = cited_labels(graph, node.id, sources)
         if not labels:
             continue
+        held = graph.attribute_names(node.id)
         for attribute in get_args(StatedAttribute):
-            value = getattr(element, attribute, None)
-            if not isinstance(value, str) or held_state(value) != "stated":
+            if attribute not in held:
                 continue
+            found = graph.attribute(node.id, attribute)
+            if found.reading != "stated":
+                continue
+            value = found.value
             tokens = content_tokens(value)
-            if not tokens or (element.id, attribute) in assumed:
+            if not tokens or (node.id, attribute) in assumed:
                 continue
             table = ATTRIBUTE_EQUIVALENTS[attribute]
             words = tuple(
@@ -643,7 +607,7 @@ def read_attributes(
             if echoes_none:
                 flags.append(
                     UnbasedAttribute(
-                        element_id=element.id,
+                        element_id=node.id,
                         attribute=attribute,
                         value=value,
                         source_label=labels[0],
@@ -654,11 +618,11 @@ def read_attributes(
 
 
 def unbased_attributes(
-    model: SystemModel, sources: Mapping[str, str]
+    graph: SystemGraph, sources: Mapping[str, str]
 ) -> list[UnbasedAttribute]:
     """Every stated ``technology`` or ``protocol`` that its cited source does
     not echo and that no Assumption covers (:func:`read_attributes`)."""
-    return read_attributes(model, sources)[0]
+    return read_attributes(graph, sources)[0]
 
 
 class _Scan:

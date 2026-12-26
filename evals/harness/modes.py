@@ -113,6 +113,7 @@ from katra.graph import (
     result_of,
     tier_node_by_graph_node,
 )
+from katra.graph_api import RecordGraph
 from katra.graph_state import (
     STATE_ASSERTION_CATALOG,
     STATE_ASSERTION_PROPOSAL,
@@ -2088,7 +2089,7 @@ def _basis(
     if extracted is None:
         return (), BasisCoverage.empty()
     sources = source_texts(case.sources)
-    flags, read = read_controls(extracted, sources)
+    flags, read = read_controls(RecordGraph.of_projected(extracted, None), sources)
     return tuple(flags), read
 
 
@@ -2101,7 +2102,9 @@ def _attribute_basis(
     from one walk."""
     if extracted is None:
         return (), 0
-    flags, read = read_attributes(extracted, source_texts(case.sources))
+    flags, read = read_attributes(
+        RecordGraph.of_projected(extracted, None), source_texts(case.sources)
+    )
     return tuple(flags), read
 
 

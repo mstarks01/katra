@@ -13831,7 +13831,8 @@ class MarkingRunner(web.PausingRunner):
         if not isinstance(outcome, PipelineCompleted):
             return outcome
         flags = unbased_attributes(
-            self.model, {DEFAULT_DESCRIPTION_LABEL: DESCRIPTION_TEXT}
+            RecordGraph.of_projected(self.model, None),
+            {DEFAULT_DESCRIPTION_LABEL: DESCRIPTION_TEXT},
         )
         report = outcome.report.model_copy(
             update={

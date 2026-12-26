@@ -67,7 +67,7 @@ from katra.system_model import (
     BoundaryCrossing,
     SystemModel,
 )
-from katra.validation import RepairScope
+from katra.validation import RepairScope, attribute_flag_stated, control_flag_stated
 from katra.vendors import ServedTrust, vendor_for_route
 
 # The payload schema readers key on. The section "How ``schema_version``
@@ -1120,13 +1120,13 @@ class Report(BaseModel):
             f"unbased control {flag.attribute!r} on {flag.element_id!r} names a"
             " value the embedded system model does not state"
             for flag in self.unbased_controls or ()
-            if not flag.stated_in(self.system_model)
+            if not control_flag_stated(flag, self.system_model)
         ]
         issues += [
             f"unbased attribute {flag.attribute!r} on {flag.element_id!r} names a"
             " value the embedded system model does not state, or one it assumes"
             for flag in self.unbased_attributes or ()
-            if not flag.stated_in(self.system_model)
+            if not attribute_flag_stated(flag, self.system_model)
         ]
         known = {element.id for element in self.system_model.elements()}
         issues += [
