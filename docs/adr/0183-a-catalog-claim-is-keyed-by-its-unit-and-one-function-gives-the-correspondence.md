@@ -186,12 +186,12 @@ partner of the other.** The best partner has the largest share of common
 elements (the Jaccard of the two places). Between two partners with the same
 share, the best partner has the closest mechanism (the Jaccard of the two
 mechanisms). The Jaccard of two empty sets is 1. So on a tie of place, a
-reference claim, which has no control, has a draft with no control and the
-same channels as its closer mechanism. An occurrence with an empty place takes
-no part in this step, and the share of common elements is not read for it:
-rule 6 decides it. So a stated place wins over an empty place. An accepted pair has the type
-`one-to-one`, and it leaves the set. The function then repeats, until no pair
-is left to accept.
+reference claim, which has no control, has a draft with no control and the same
+channels as its closer mechanism. An occurrence with an empty place takes no
+part in this step, and the share of common elements is not read for it: rule 6
+decides it. So a stated place wins over an empty place. An accepted pair has
+the type `one-to-one`, and it leaves the set. The function then repeats, until
+no pair is left to accept.
 
 **The function returns the weaker candidates beside each accepted pair.** A
 reader can then see that the function made a choice.
@@ -556,9 +556,9 @@ and how many. Rule 12 of this ADR says how the re-scores run.
 - The data that the function returns does not show a pair of a reference and
   a Claim that a scorer left out of its input (rule 8).
 - The rows of a catalog scorer can read one reference in two ways. Only the
-  applicability figure applies the place test, so a reference at {a} and a
-  confirmed Claim on its unit at {b} count as missed in recall, and the
-  disposition row still judges the disposition correct.
+  applicability figure applies the place test. So for a reference at {a} and a
+  confirmed Claim on its unit at {b}, the reference counts as missed in recall,
+  and the disposition row judges the disposition correct.
 
 ## Framework parity
 
