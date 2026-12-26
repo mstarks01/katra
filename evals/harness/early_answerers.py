@@ -67,6 +67,7 @@ from katra.evidence import prepared_model
 from katra.fact_answers import FactAnswer, SkipKey, key_ref
 from katra.fact_writes import answered_model
 from katra.frameworks import PACKAGES
+from katra.graph_api import RecordGraph
 from katra.report import Report
 from katra.system_model import SystemModel
 
@@ -282,7 +283,9 @@ def _decided(
 ) -> tuple[int, int]:
     """The framework's units with ``answers`` written in, and how many are decided."""
     prepared = prepared_model(answered_model(model, answers), None)
-    entries = PACKAGES[framework].record.applicability(prepared, frameworks[framework])
+    entries = PACKAGES[framework].record.applicability(
+        RecordGraph.of_projected(prepared, None), frameworks[framework]
+    )
     return len(entries), sum(1 for entry in entries if entry.state != "unknown")
 
 

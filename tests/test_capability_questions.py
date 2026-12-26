@@ -8,10 +8,11 @@ from katra.answer_sets import NO_ANSWERS, AnswerSet, SentAnswers
 from katra.answer_state import question_set
 from katra.capabilities import CAPABILITIES
 from katra.claims import UnknownRef
-from katra.early_questions import capability_questions
+from katra.early_questions import EarlyQuestion, capability_questions
 from katra.fact_answers import FactAnswer, fact_line
 from katra.fact_writes import answered_model, check_fact_answers
 from katra.frameworks.asvs.record import DraftRequirementRuling
+from katra.graph_api import RecordGraph
 from katra.links import with_link_answers
 from katra.sources import ANSWERS_LABEL, Source
 from katra.system_model import CapabilityStatement, SystemModel
@@ -42,13 +43,20 @@ def _stating(model: SystemModel, capability: str, state: str) -> SystemModel:
     return model.model_copy(update={"capabilities": [statement]})
 
 
+def _questions(model: SystemModel, frameworks=ASVS_L1) -> tuple[EarlyQuestion, ...]:
+    """The capability questions of ``model``, on its typed graph."""
+    return capability_questions(
+        RecordGraph.of_projected(model, None), model, frameworks
+    )
+
+
 def _asked(model: SystemModel, frameworks=ASVS_L1) -> list[str]:
-    return [question.key[5] for question in capability_questions(model, frameworks)]
+    return [question.key[5] for question in _questions(model, frameworks)]
 
 
 class TestWhatIsAsked:
     def test_a_framework_with_no_applicability_rule_asks_none(self):
-        assert capability_questions(valid_model(), {"stride": {}}) == ()
+        assert _questions(valid_model(), {"stride": {}}) == ()
 
     def test_an_asvs_job_asks_each_capability_its_level_needs(self):
         asked = _asked(valid_model())
@@ -67,7 +75,7 @@ class TestWhatIsAsked:
         assert not {"oauth", "oauth-client", "oauth-authorization-server"} & set(asked)
 
     def test_a_parent_comes_before_its_parts_and_they_name_it(self):
-        questions = capability_questions(valid_model(), ASVS_L1)
+        questions = _questions(valid_model(), ASVS_L1)
         order = [question.key[5] for question in questions]
         parent_of = {question.key[5]: question.parent for question in questions}
         assert order.index("oauth") < order.index("oauth-authorization-server")
@@ -76,15 +84,14 @@ class TestWhatIsAsked:
 
     def test_a_parent_counts_the_units_its_parts_settle(self):
         questions = {
-            question.key[5]: question
-            for question in capability_questions(valid_model(), ASVS_L1)
+            question.key[5]: question for question in _questions(valid_model(), ASVS_L1)
         }
         # V10.4.1-5 read the authorization server role alone, and "no OAuth"
         # settles all five.
         assert "up to 5 units" in questions["oauth"].reasons[0]
 
     def test_every_question_is_a_yes_or_no_choice_in_one_group(self):
-        questions = capability_questions(valid_model(), ASVS_L1)
+        questions = _questions(valid_model(), ASVS_L1)
         assert {question.form.kind for question in questions} == {"choice"}
         assert {question.form.choices for question in questions} == {("yes", "no")}
         assert {question.group for question in questions} == {"capabilities"}
@@ -219,7 +226,9 @@ class TestTheAnswerIsWritten:
 
     def test_a_no_rules_the_chapter_out_before_its_lane_runs(self):
         model = answered_model(valid_model(), [_answer("oauth", "no")])
-        ruled = DraftRequirementRuling.ruled_out(model, {"level": 1}, "oauth-and-oidc")
+        ruled = DraftRequirementRuling.ruled_out(
+            RecordGraph.of_projected(model, None), {"level": 1}, "oauth-and-oidc"
+        )
         assert sorted(ruled) == [f"V10.4.{n}" for n in range(1, 6)]
         assert (
             'Asked "Does the application use OAuth 2.0 or OpenID Connect?",'
@@ -278,7 +287,7 @@ class TestTheReportStatesEachDecision:
 
         for level in (1, 2, 3):
             entries = DraftRequirementRuling.applicability(
-                valid_model(), {"level": level}
+                RecordGraph.of_projected(valid_model(), None), {"level": level}
             )
             assert [entry.unit for entry in entries] == [
                 requirement.id for requirement in requirements_for(level)
@@ -288,7 +297,7 @@ class TestTheReportStatesEachDecision:
         entries = {
             entry.unit: entry
             for entry in DraftRequirementRuling.applicability(
-                valid_model(), {"level": 1}
+                RecordGraph.of_projected(valid_model(), None), {"level": 1}
             )
         }
         entry = entries["V10.4.1"]
@@ -301,7 +310,9 @@ class TestTheReportStatesEachDecision:
         model = answered_model(valid_model(), [_answer("oauth", "no")])
         entries = {
             entry.unit: entry
-            for entry in DraftRequirementRuling.applicability(model, {"level": 1})
+            for entry in DraftRequirementRuling.applicability(
+                RecordGraph.of_projected(model, None), {"level": 1}
+            )
         }
         (fact,) = entries["V10.4.1"].deciding
         assert (fact.capability, fact.state, fact.derived_from) == (
@@ -312,9 +323,11 @@ class TestTheReportStatesEachDecision:
         assert fact.quotes[0].startswith(f"{ANSWERS_LABEL}: Asked")
 
     def test_ruled_out_is_the_chapter_s_negatives(self):
-        model = answered_model(valid_model(), [_answer("oauth", "no")])
-        entries = DraftRequirementRuling.applicability(model, {"level": 2})
-        ruled = DraftRequirementRuling.ruled_out(model, {"level": 2}, "oauth-and-oidc")
+        graph = RecordGraph.of_projected(
+            answered_model(valid_model(), [_answer("oauth", "no")]), None
+        )
+        entries = DraftRequirementRuling.applicability(graph, {"level": 2})
+        ruled = DraftRequirementRuling.ruled_out(graph, {"level": 2}, "oauth-and-oidc")
         assert ruled == {
             entry.unit: entry.reason
             for entry in entries
@@ -324,7 +337,12 @@ class TestTheReportStatesEachDecision:
     def test_a_framework_with_no_rule_writes_no_entry(self):
         from katra.frameworks import PACKAGES
 
-        assert PACKAGES["stride"].record.applicability(valid_model(), {}) == []
+        assert (
+            PACKAGES["stride"].record.applicability(
+                RecordGraph.of_projected(valid_model(), None), {}
+            )
+            == []
+        )
 
 
 class TestTheEntryShape:
@@ -355,7 +373,8 @@ class TestTheEntryShape:
 
         block = _block(1)
         entries = DraftRequirementRuling.applicability(
-            _stating(valid_model(), "oauth", "absent"), {"level": 1}
+            RecordGraph.of_projected(_stating(valid_model(), "oauth", "absent"), None),
+            {"level": 1},
         )
         with_entries = block.model_copy(update={"applicability": entries})
         issues = with_entries.block_issues(known_element_ids=())
@@ -373,7 +392,9 @@ def test_asvs_rules_in_what_applies_and_reads_an_exclusion_off_the_direction():
     from tests.factories import sample_draft
 
     ruled = DraftRequirementRuling.ruled_in(
-        valid_model(), {"level": 1}, "encoding-and-sanitization"
+        RecordGraph.of_projected(valid_model(), None),
+        {"level": 1},
+        "encoding-and-sanitization",
     )
     assert "V1.2.1" in ruled and "V1.2.4" not in ruled
     assert ruled["V1.2.1"].startswith("Applies to every web application")

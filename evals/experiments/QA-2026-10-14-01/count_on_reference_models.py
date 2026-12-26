@@ -10,6 +10,7 @@ from katra.answer_sets import AnswerSet
 from katra.answer_state import question_set
 from katra.field_capabilities import with_field_capabilities
 from katra.frameworks import PACKAGES
+from katra.graph_api import RecordGraph
 from katra.system_model import CapabilityStatement
 
 D = Path("evals/experiments/QA-2026-10-14-01")
@@ -31,7 +32,9 @@ def page(model, level):
     off = [q for q in (*qs.held_back, *qs.below_floor) if q.kind == "capability"]
     applicable = sum(
         1
-        for e in PACKAGES["asvs"].record.applicability(model, {"level": level})
+        for e in PACKAGES["asvs"].record.applicability(
+            RecordGraph.of_projected(model, None), {"level": level}
+        )
         if e.state == "applicable"
     )
     return len(listed), len(off), applicable

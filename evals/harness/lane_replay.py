@@ -362,8 +362,8 @@ def fresh_leads(
     inputs = framework_lane_inputs(
         nodes,
         case.model,
+        RecordGraph.of_projected(case.model, None),
         case.declaration(framework).options,
-        None,
         package_loader,
     )
     lanes = {**material["lanes"], framework: dict(material["lanes"][framework])}

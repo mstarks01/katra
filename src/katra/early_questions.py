@@ -441,10 +441,8 @@ def _open_key(graph: SystemGraph, element: Element, field: str) -> UnknownKey | 
 
 
 def framework_gates(
-    model: SystemModel,
-    frameworks: Mapping[FrameworkName, Mapping[str, Any]],
-    catalog: AssertionCatalog | None,
-) -> Mapping[FrameworkName, PreconditionResult]:
+    graph: SystemGraph, frameworks: Mapping[FrameworkName, Mapping[str, Any]]
+) -> dict[FrameworkName, PreconditionResult]:
     """Each selected framework's precondition, read off the model the lanes will read.
 
     **The gate ``prepare`` runs**, through the same
@@ -452,12 +450,6 @@ def framework_gates(
     model with the answers written in and the catalog applied, which is the
     model a resumed job's ``prepare`` reads.
     """
-    return _gates(RecordGraph.of_extracted(model, catalog), frameworks)
-
-
-def _gates(
-    graph: SystemGraph, frameworks: Mapping[FrameworkName, Mapping[str, Any]]
-) -> dict[FrameworkName, PreconditionResult]:
     return {
         name: run_precondition(PACKAGES[name], graph) for name in sorted(frameworks)
     }
@@ -552,7 +544,7 @@ def _early_questions(
     """
     extracted, model = model, prepared_model(model, catalog)
     graph = RecordGraph(extracted, catalog, prepared=model)
-    gates = _gates(graph, frameworks)
+    gates = framework_gates(graph, frameworks)
     runnable = {
         name: frameworks[name]
         for name, state in gates.items()
@@ -580,9 +572,9 @@ def _early_questions(
         rules = {rule.rule_id: rule for rule in package.rules}
         named: dict[str, list[Candidate]] = {}
         for lane, found in generate_candidates(
-            model, package.lanes, package.rules, catalog
+            graph, package.lanes, package.rules
         ).items():
-            if package.record.idle(model, frameworks[name], lane):
+            if package.record.idle(graph, frameworks[name], lane):
                 continue
             for candidate in found.candidates:
                 for element_id in set(candidate.element_ids):
@@ -636,7 +628,7 @@ def _early_questions(
             question.key,
         )
     )
-    return (*deciding, *capability_questions(model, runnable), *asked)
+    return (*deciding, *capability_questions(graph, model, runnable), *asked)
 
 
 def _add_effects(
@@ -898,9 +890,15 @@ def waiting_parts(pool: Collection[str], settled: Container[str]) -> frozenset[s
 
 
 def capability_questions(
-    model: SystemModel, frameworks: Mapping[FrameworkName, Mapping[str, Any]]
+    graph: SystemGraph,
+    model: SystemModel,
+    frameworks: Mapping[FrameworkName, Mapping[str, Any]],
 ) -> tuple[EarlyQuestion, ...]:
     """Every unknown capability a selected framework's applicability rule needs.
+
+    ``graph`` is the typed graph that the applicability rule of each framework
+    reads, and ``model`` is its prepared model, which the answer form of each
+    question reads (:func:`~katra.answer_forms.answer_form`).
 
     **No prior decides these.** A framework's own rule says which of its units
     an answer settles, so the need is proven before any run. Each question
@@ -920,7 +918,7 @@ def capability_questions(
     own: dict[str, list[tuple[FrameworkName, int]]] = {}
     for name in sorted(frameworks):
         for key, need in (
-            PACKAGES[name].record.open_capabilities(model, frameworks[name]).items()
+            PACKAGES[name].record.open_capabilities(graph, frameworks[name]).items()
         ):
             counts[key] += need.units
             helps.setdefault(key, []).append(name)

@@ -213,7 +213,7 @@ from katra.frameworks import (
     reads_capabilities,
     target_batch_sizes,
 )
-from katra.graph_api import RecordGraph
+from katra.graph_api import RecordGraph, SystemGraph
 from katra.graph_state import (
     CRITIC_FAILED_ROLE,
     CRITIC_ROLE,
@@ -1724,12 +1724,14 @@ def assemble_report(
     record = STATE_ASSERTION_CATALOG.of(state)
     assertions = None if record is None else AssertionRecord.model_validate(record)
     catalog = catalog_of(assertions)
+    graph = RecordGraph.of_projected(model, catalog)
     blocks = []
     for name in frameworks:
         block = _framework_block(
             FrameworkNodes(name),
             state,
             model,
+            graph,
             disclaimers[name],
             options.get(name) or {},
         )
@@ -1827,10 +1829,14 @@ def _framework_block(
     nodes: FrameworkNodes,
     state: SessionState,
     model: SystemModel,
+    graph: SystemGraph,
     disclaimer: str,
     options: Mapping[str, Any],
 ) -> FrameworkAnalysis:
     """One framework's finished analysis block, from its own parked artifacts.
+
+    ``graph`` is the typed graph of ``model`` and of the catalog of the job,
+    which the applicability of the package reads.
 
     The block type is the package's own, so a package's narrowed claim arrays and
     narrowed summary are built here rather than validated into existence
@@ -1914,7 +1920,7 @@ def _framework_block(
         ),
         # A refused precondition answers for every unit in the scope already.
         applicability=(
-            package.record.applicability(model, options) if refusal is None else []
+            package.record.applicability(graph, options) if refusal is None else []
         ),
         coverage=[
             LaneCoverage.model_validate(row)

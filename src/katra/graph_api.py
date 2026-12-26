@@ -285,7 +285,7 @@ from katra.assertions import (
     settled,
     states_missing,
 )
-from katra.capabilities import Presence
+from katra.capabilities import CapabilityFact, Presence
 from katra.claims import Ground
 from katra.parsing import member, table_entry
 from katra.system_model import (
@@ -681,6 +681,19 @@ class SystemGraph(Protocol):
         """
         ...
 
+    def capability_facts(self) -> Mapping[str, CapabilityFact]:
+        """What the capability statements of :meth:`capability_states` say
+        about each capability that they name, with the evidence of the state.
+
+        Where all the statements of a capability state one state, the fact has
+        that state, and its evidence is the quote of each statement, in model
+        order: ``<source label>: <source excerpt>``, with `` (<basis>)``
+        after it for a statement whose origin is ``field``. Else the fact is
+        ``unknown`` and has no evidence. No fact names a parent capability
+        (``derived_from`` is blank).
+        """
+        ...
+
     def held_open_attributes(self) -> frozenset[tuple[str, str]]:
         """Each element ID and attribute that is held open."""
         ...
@@ -1069,7 +1082,10 @@ class RecordGraph:
         return self._model.assumed_zone_elements()
 
     def capability_states(self) -> Mapping[str, Presence]:
-        return {key: fact.state for key, fact in self._model.capability_facts().items()}
+        return {key: fact.state for key, fact in self.capability_facts().items()}
+
+    def capability_facts(self) -> Mapping[str, CapabilityFact]:
+        return self._model.capability_facts()
 
     def held_open_attributes(self) -> frozenset[tuple[str, str]]:
         return self._held_open

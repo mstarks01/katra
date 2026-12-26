@@ -7,6 +7,7 @@ from evals.harness.reference import load_case
 from evals.harness.replay import signed_reference
 from katra.evidence import evidence_catalog, render_catalog
 from katra.extraction_gate import after_gate
+from katra.graph_api import RecordGraph
 from katra.graph_state import FrameworkNodes
 from katra.preparation import framework_lane_inputs
 from tests.test_prompt_lints import PACKAGE_LOADERS
@@ -17,7 +18,11 @@ assert reference is not None, "case 05 has a signed facts file"
 held = reference.catalog
 model = after_gate(case.model)
 inputs = framework_lane_inputs(
-    FrameworkNodes("stride"), model, {}, held, PACKAGE_LOADERS["stride"]
+    FrameworkNodes("stride"),
+    model,
+    RecordGraph.of_projected(model, held),
+    {},
+    PACKAGE_LOADERS["stride"],
 )
 lane = inputs.artifacts["information-disclosure"]
 for line in lane["candidates"].splitlines():

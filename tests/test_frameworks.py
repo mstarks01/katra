@@ -149,11 +149,58 @@ def test_each_package_hook_gives_the_same_answer_on_the_second_implementation(na
     )
 
 
+#: The options of each package that the record hooks are read at.
+HOOK_OPTIONS: dict[str, tuple[dict[str, object], ...]] = {
+    "asvs": ({"level": 1}, {"level": 2}, {"level": 3}),
+    "stride": ({},),
+}
+
+
+def _record_answers(graph: SystemGraph) -> dict[tuple[str, int], object]:
+    """What the record hooks of each package answer on ``graph``, at each
+    option set of :data:`HOOK_OPTIONS`."""
+    found: dict[tuple[str, int], object] = {}
+    for name, package in PACKAGES.items():
+        record = package.record
+        for index, options in enumerate(HOOK_OPTIONS[name]):
+            found[name, index] = (
+                record.applicability(graph, options),
+                record.open_capabilities(graph, options),
+                [
+                    (
+                        record.ruled_out(graph, options, lane),
+                        record.ruled_in(graph, options, lane),
+                        record.idle(graph, options, lane),
+                    )
+                    for lane in package.lanes
+                ],
+            )
+    return found
+
+
+def test_each_package_has_its_hook_options():
+    assert HOOK_OPTIONS.keys() == PACKAGES.keys()
+
+
+@pytest.mark.parametrize("name", sorted(corpus_records()))
+def test_each_record_hook_gives_the_same_answer_on_the_second_implementation(name):
+    """The applicability, the open capabilities, the units that the rules
+    rule out and rule in, and the idle lanes of each package read the typed
+    graph only, so the second implementation of the API gives the same answers
+    on each corpus case."""
+    model, catalog = corpus_records()[name]
+
+    assert _record_answers(record_graph(model, catalog)) == _record_answers(
+        MemoryGraph(memory_record(model, catalog))
+    )
+
+
 def test_a_precondition_error_is_a_package_error():
     """Same subject as the gate's refusals — a carried package is ill-formed.
 
     It fires at a call site rather than at construction only because a
-    precondition reads a model, so the deployment gate cannot reach it.
+    precondition reads the typed graph of a model, so the deployment gate
+    cannot reach it.
     """
     assert issubclass(PreconditionError, FrameworkPackageError)
 

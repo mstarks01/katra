@@ -58,6 +58,7 @@ from evals.harness.reference import MUST_FIND, GoldenCase, ReferenceClaim
 from katra.candidates import CandidateSet, generate_candidates
 from katra.claims import FrameworkName
 from katra.frameworks import package_for
+from katra.graph_api import RecordGraph
 from katra.graph_state import FrameworkNodes
 from katra.markdown_loader import MarkdownLoader
 from katra.preparation import LaneInputs, framework_lane_inputs
@@ -186,7 +187,9 @@ def _hit(
     # belongs to whichever package declares it, and a lane name is only
     # meaningful inside that package.
     package = package_for(framework)
-    fired = generate_candidates(model, package.lanes, package.rules).get(reference.lane)
+    fired = generate_candidates(
+        RecordGraph.of_projected(model, None), package.lanes, package.rules
+    ).get(reference.lane)
     return TriggerHit(
         claim=reference.claim,
         framework=framework,
@@ -211,8 +214,8 @@ def rebuilt_lane_inputs(
     return framework_lane_inputs(
         FrameworkNodes(framework),
         report.system_model,
+        RecordGraph.of_projected(report.system_model, report.assertion_catalog),
         options,
-        report.assertion_catalog,
         MarkdownLoader(REPO_ROOT / "frameworks" / framework),
     )
 

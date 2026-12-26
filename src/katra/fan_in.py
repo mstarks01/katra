@@ -79,6 +79,7 @@ from katra.evidence import (
     resolve_proposals,
 )
 from katra.frameworks import FrameworkPackage, schemas_for
+from katra.graph_api import RecordGraph
 from katra.grounding import (
     PreparedSource,
     deadline_spent,
@@ -325,14 +326,15 @@ def fan_in(
     marks = marks.on_claims({draft.id for draft in merged})
     # The candidates are regenerated rather than read back from state: they are
     # a pure function of the same validated model, the same package rules and
-    # the same catalog, so the two derivations cannot disagree. The catalog is
-    # the third input rather than the second, and it has to be passed here: a
-    # rule that reads the catalog would otherwise fire at the graph and not at
-    # the fan-in, and the coverage this builds would under-count exactly the
-    # lanes the assertion layer feeds.
+    # the same catalog, so the two derivations cannot disagree. The typed graph
+    # holds the catalog too, so a rule that reads a fact of the catalog fires
+    # here as it fired in ``prepare``. Without the catalog, the coverage would
+    # under-count the lanes that the assertion layer feeds.
     coverage = build_coverage(
         drafts_by_lane,
-        generate_candidates(model, package.lanes, package.rules, assertions),
+        generate_candidates(
+            RecordGraph.of_projected(model, assertions), package.lanes, package.rules
+        ),
         model,
         package,
     )

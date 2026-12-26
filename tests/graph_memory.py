@@ -35,7 +35,7 @@ from katra.assertions import (
     identity_parts,
     place_identity,
 )
-from katra.capabilities import Presence
+from katra.capabilities import CapabilityFact, Presence
 from katra.claims import Ground
 from katra.field_capabilities import with_field_capabilities
 from katra.graph_api import (
@@ -111,12 +111,15 @@ Gate = Callable[
     [Mapping[tuple[str, str], str], Mapping[tuple[str, str], str]], tuple[str, ...]
 ]
 
+#: One capability statement: its capability, its state and its quote.
+Statement = tuple[str, Presence, str]
+
 #: The capability statements of the model with the given attributes written
 #: and the given Assumptions added, after the field capabilities are written
 #: again (the reader of the field rules).
 FieldStatements = Callable[
     [Mapping[tuple[str, str], str], Mapping[tuple[str, str], str]],
-    tuple[tuple[str, Presence], ...],
+    tuple[Statement, ...],
 ]
 
 
@@ -180,8 +183,9 @@ class MemoryRecord:
     assumptions: frozenset[tuple[str, str]]
     #: The attributes of each element type, by the prefix of an Element ID.
     attributes: Mapping[str, frozenset[str]]
-    #: Each capability statement as its capability and its state, in model order.
-    capabilities: tuple[tuple[str, Presence], ...]
+    #: Each capability statement as its capability, its state and its quote,
+    #: in model order.
+    capabilities: tuple[Statement, ...]
     gate: Gate = field(compare=False)
     #: The capability statements once a projection applies.
     field_statements: FieldStatements = field(compare=False)
@@ -429,7 +433,7 @@ class MemoryGraph:
         dict[tuple[str, str], str],
         tuple[ProjectionRecord, ...],
         frozenset[tuple[str, str]],
-        tuple[tuple[str, Presence], ...],
+        tuple[Statement, ...],
     ]:
         extracted = {
             (element.id, name): text
@@ -578,12 +582,25 @@ class MemoryGraph:
 
     def capability_states(self) -> Mapping[str, Presence]:
         states: dict[str, set[Presence]] = {}
-        for capability, state in self._statements:
+        for capability, state, _ in self._statements:
             states.setdefault(capability, set()).add(state)
         return {
             capability: next(iter(held)) if len(held) == 1 else "unknown"
             for capability, held in states.items()
         }
+
+    def capability_facts(self) -> Mapping[str, CapabilityFact]:
+        stated: dict[str, dict[Presence, list[str]]] = {}
+        for capability, state, quote in self._statements:
+            stated.setdefault(capability, {}).setdefault(state, []).append(quote)
+        facts = {}
+        for capability, states in stated.items():
+            if len(states) == 1:
+                ((state, quotes),) = states.items()
+                facts[capability] = CapabilityFact(capability, state, tuple(quotes))
+            else:
+                facts[capability] = CapabilityFact(capability, "unknown")
+        return facts
 
     def contradicted(self) -> frozenset[str]:
         ids = self._contradicted_ids()
@@ -959,17 +976,21 @@ def _field_statements(model: SystemModel) -> FieldStatements:
 
     def statements(
         written: Mapping[tuple[str, str], str], assumed: Mapping[tuple[str, str], str]
-    ) -> tuple[tuple[str, Presence], ...]:
+    ) -> tuple[Statement, ...]:
         updated = with_field_capabilities(_written_model(model, written, assumed))
         return _statements(updated)
 
     return statements
 
 
-def _statements(model: SystemModel) -> tuple[tuple[str, Presence], ...]:
-    return tuple(
-        (statement.capability, statement.state) for statement in model.capabilities
-    )
+def _statements(model: SystemModel) -> tuple[Statement, ...]:
+    found = []
+    for statement in model.capabilities:
+        quote = f"{statement.source_label}: {statement.source_excerpt}"
+        if statement.origin == "field":
+            quote = f"{quote} ({statement.basis})"
+        found.append((statement.capability, statement.state, quote))
+    return tuple(found)
 
 
 def memory_record(model: SystemModel, catalog: AssertionCatalog | None) -> MemoryRecord:

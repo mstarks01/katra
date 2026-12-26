@@ -18,54 +18,55 @@ from collections.abc import Iterator
 from pathlib import Path
 
 from evals.harness.reference import MUST_FIND, development_cases, load_corpus
-from katra.assertions import AssertionCatalog
 from katra.candidates import Match, Rule, generate_candidates
 from katra.frameworks import package_for
-from katra.system_model import SystemModel
+from katra.graph_api import RecordGraph, SystemGraph, graph_flows, graph_nodes
 
 
-def _writes(model: SystemModel) -> Iterator[tuple[str, str]]:
-    for flow in model.data_flows:
-        if flow.operations != "read":
+def _operations(graph: SystemGraph, flow: str) -> str:
+    return graph.attribute(flow, "operations").value
+
+
+def _writes(graph: SystemGraph) -> Iterator[tuple[str, str]]:
+    for flow in graph_flows(graph):
+        if _operations(graph, flow.id) != "read":
             yield flow.source, flow.destination
 
 
-def writer_of_store(model: SystemModel, catalog: AssertionCatalog) -> Iterator[Match]:
+def writer_of_store(graph: SystemGraph) -> Iterator[Match]:
     """Every element that writes a store: the legitimate writer turned hostile."""
-    stores = {store.id for store in model.data_stores}
-    for flow in model.data_flows:
-        if flow.destination in stores and flow.operations != "read":
+    stores = set(graph_nodes(graph, "store"))
+    for flow in graph_flows(graph):
+        if flow.destination in stores and _operations(graph, flow.id) != "read":
             yield (flow.id, flow.destination, flow.source), {}
 
 
-def wide_writer(model: SystemModel, catalog: AssertionCatalog) -> Iterator[Match]:
+def wide_writer(graph: SystemGraph) -> Iterator[Match]:
     """A process that writes two or more targets: one compromise, every target."""
-    for process in model.processes:
-        targets = sorted({dst for src, dst in _writes(model) if src == process.id})
+    for process in graph_nodes(graph, "process"):
+        targets = sorted({dst for src, dst in _writes(graph) if src == process})
         if len(targets) >= 2:
-            yield (process.id, *targets), {}
+            yield (process, *targets), {}
 
 
-def shared_entry(model: SystemModel, catalog: AssertionCatalog) -> Iterator[Match]:
+def shared_entry(graph: SystemGraph) -> Iterator[Match]:
     """A process two callers reach: can one caller send what the other sends?"""
-    for process in model.processes:
+    for process in graph_nodes(graph, "process"):
         callers = sorted(
-            {flow.source for flow in model.data_flows if flow.destination == process.id}
+            {flow.source for flow in graph_flows(graph) if flow.destination == process}
         )
         if len(callers) >= 2:
-            yield (process.id, *callers), {}
+            yield (process, *callers), {}
 
 
-def principal_through_process(
-    model: SystemModel, catalog: AssertionCatalog
-) -> Iterator[Match]:
+def principal_through_process(graph: SystemGraph) -> Iterator[Match]:
     """A non-process caller of a process that writes a store."""
-    processes = {process.id for process in model.processes}
-    stores = {store.id for store in model.data_stores}
-    for inbound in model.data_flows:
+    processes = set(graph_nodes(graph, "process"))
+    stores = set(graph_nodes(graph, "store"))
+    for inbound in graph_flows(graph):
         if inbound.destination not in processes or inbound.source in processes:
             continue
-        for src, dst in _writes(model):
+        for src, dst in _writes(graph):
             if src == inbound.destination and dst in stores:
                 yield (inbound.source, inbound.destination, dst), {}
 
@@ -98,8 +99,9 @@ def main(scores: Path) -> None:
         fired_total = 0
         rows = []
         for case in development_cases(load_corpus("evals/corpus")):
-            shipped = generate_candidates(case.model, package.lanes, package.rules)
-            fired = rule.fire(case.model, AssertionCatalog())
+            graph = RecordGraph.of_projected(case.model, None)
+            shipped = generate_candidates(graph, package.lanes, package.rules)
+            fired = rule.fire(graph)
             fired_total += len(fired)
             for index, reference in enumerate(case.references.get("stride") or ()):
                 if reference.tier != MUST_FIND or reference.lane != rule.lane:

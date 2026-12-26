@@ -30,6 +30,7 @@ from collections import Counter
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from types import MappingProxyType
 from typing import (
+    TYPE_CHECKING,
     Annotated,
     Any,
     ClassVar,
@@ -68,9 +69,13 @@ from katra.sources import MAX_LABEL_CHARS
 from katra.system_model import (
     ATTRIBUTE_NAME_MAX_CHARS,
     ELEMENT_ID_MAX_CHARS,
-    SystemModel,
     all_attribute_names,
 )
+
+if TYPE_CHECKING:
+    # katra.graph_api imports this module for the Ground of an Evidence
+    # Reference.
+    from katra.graph_api import SystemGraph
 
 # What this repo can spell. Three sets must agree: this ``Literal`` names what
 # the code can name, :data:`~katra.frameworks.PACKAGES` names what this
@@ -1206,9 +1211,10 @@ class Claim(BaseModel):
 
     @classmethod
     def ruled_out(
-        cls, model: SystemModel, options: Mapping[str, Any], lane: str
+        cls, graph: SystemGraph, options: Mapping[str, Any], lane: str
     ) -> dict[str, str]:
-        """Units of ``lane`` this framework's own rules rule out of a model, with why.
+        """Units of ``lane`` this framework's own rules rule out of the typed
+        graph of a model, with why.
 
         A framework whose units presuppose a thing — a chapter on file uploads
         for a model naming no upload — can say from its rules, before any agent
@@ -1218,11 +1224,11 @@ class Claim(BaseModel):
         ``not-applicable``. The neutral answer rules out nothing, which is what a
         framework whose claims rest on the system's own shape inherits.
         """
-        del model, options, lane
+        del graph, options, lane
         return {}
 
     @classmethod
-    def idle(cls, model: SystemModel, options: Mapping[str, Any], lane: str) -> bool:
+    def idle(cls, graph: SystemGraph, options: Mapping[str, Any], lane: str) -> bool:
         """Whether a job with these options leaves ``lane`` nothing to rule on.
 
         A lane is idle where its units are a closed set and :meth:`ruled_out`
@@ -1232,20 +1238,21 @@ class Claim(BaseModel):
         """
         units = cls.units_for(options, lane)
         return units is not None and set(units) <= set(
-            cls.ruled_out(model, options, lane)
+            cls.ruled_out(graph, options, lane)
         )
 
     @classmethod
     def applicability(
-        cls, model: SystemModel, options: Mapping[str, Any]
+        cls, graph: SystemGraph, options: Mapping[str, Any]
     ) -> list[ApplicabilityEntry]:
-        """Whether each unit a job with these options selects applies to ``model``.
+        """Whether each unit a job with these options selects applies to the
+        model of the typed graph ``graph``.
 
         A framework whose units apply by a rule over **Capabilities** answers
         for every selected unit. The neutral answer is empty, which is what a
         framework with no such rule inherits.
         """
-        del model, options
+        del graph, options
         return []
 
     @classmethod
@@ -1272,15 +1279,16 @@ class Claim(BaseModel):
 
     @classmethod
     def ruled_in(
-        cls, model: SystemModel, options: Mapping[str, Any], lane: str
+        cls, graph: SystemGraph, options: Mapping[str, Any], lane: str
     ) -> dict[str, str]:
-        """Units of ``lane`` this framework's own rules say apply to a model, with why.
+        """Units of ``lane`` this framework's own rules say apply to the typed
+        graph of a model, with why.
 
         The mirror of :meth:`ruled_out`. The fan-in refuses a draft that rules
         one of them out (:meth:`excludes`), so a lane cannot give a unit a
         second answer. The neutral answer names none.
         """
-        del model, options, lane
+        del graph, options, lane
         return {}
 
     @classmethod
@@ -1295,7 +1303,7 @@ class Claim(BaseModel):
 
     @classmethod
     def open_capabilities(
-        cls, model: SystemModel, options: Mapping[str, Any]
+        cls, graph: SystemGraph, options: Mapping[str, Any]
     ) -> dict[str, CapabilityNeed]:
         """Each unknown **Capability** whose answer this framework needs, and how much.
 
@@ -1306,7 +1314,7 @@ class Claim(BaseModel):
         neutral answer needs none, which is what a framework with no
         applicability rule inherits.
         """
-        del model, options
+        del graph, options
         return {}
 
     @classmethod

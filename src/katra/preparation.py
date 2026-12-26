@@ -14,7 +14,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, get_args
 
-from katra.assertions import AssertionCatalog, AssertionRecord, catalog_of
+from katra.assertions import AssertionRecord, catalog_of
 from katra.candidates import CandidateSet, catalog_leads, generate_candidates
 from katra.claims import FrameworkName
 from katra.coverage import lane_scope
@@ -152,11 +152,15 @@ class LaneInputs:
 def framework_lane_inputs(
     nodes: FrameworkNodes,
     model: SystemModel,
+    graph: SystemGraph,
     options: Mapping[str, object],
-    held: AssertionCatalog | None,
     loader: MarkdownLoader,
 ) -> LaneInputs:
     """Every lane's leads, scope, notes and prior cases, for one framework.
+
+    ``graph`` is the typed graph of ``model`` and of the catalog of the job.
+    The Candidates and the record hooks of the package read it, and the scope
+    of a lane reads ``model``.
 
     **The one reader of what a lane is given.** The prepare node writes these to
     session state, and the eval harness's lane replay rebuilds a lane's leads
@@ -164,7 +168,7 @@ def framework_lane_inputs(
     the lead the graph would send.
     """
     package = nodes.package
-    candidates = generate_candidates(model, package.lanes, package.rules, held)
+    candidates = generate_candidates(graph, package.lanes, package.rules)
     # Selected for every lane at once, because a lane's tie-break reads what
     # earlier lanes were sent: `select_per_lane` is the one reader of that
     # accumulation, so the offline coverage lint measures the selection this
@@ -180,17 +184,17 @@ def framework_lane_inputs(
     ruled_out: dict[str, str] = {}
     ruled_in: dict[str, str] = {}
     idle_lanes: list[str] = []
-    applicability = package.record.applicability(model, options)
+    applicability = package.record.applicability(graph, options)
     for position, lane in enumerate(nodes.lanes):
         candidate_set = candidates[lane.lane]
         # The package's own rules may rule a lane's units out of this model
         # before its agent runs; the agent is told, and the block's scope
         # carries them as not-applicable with the rule's reason.
-        lane_ruled_out = package.record.ruled_out(model, options, lane.lane)
+        lane_ruled_out = package.record.ruled_out(graph, options, lane.lane)
         ruled_out.update(lane_ruled_out)
-        lane_ruled_in = package.record.ruled_in(model, options, lane.lane)
+        lane_ruled_in = package.record.ruled_in(graph, options, lane.lane)
         ruled_in.update(lane_ruled_in)
-        if package.record.idle(model, options, lane.lane):
+        if package.record.idle(graph, options, lane.lane):
             idle_lanes.append(lane.lane)
         # Retrieval is by *fired* rule, so a lane that triggered nothing gets
         # nothing: the material follows the leads rather than the lane.
@@ -361,7 +365,7 @@ def derive_preparation(
         if preconditions[name] != "satisfied":
             continue
         inputs = framework_lane_inputs(
-            nodes, model, options.get(name) or {}, held, package_loaders[name]
+            nodes, model, graph, options.get(name) or {}, package_loaders[name]
         )
         for lane in nodes.lanes:
             rendered |= lane.state(inputs.artifacts[lane.lane])
@@ -384,7 +388,11 @@ def derive_preparation(
                 if held is None
                 else catalog_leads(
                     inputs.candidates,
-                    generate_candidates(unprojected, package.lanes, package.rules),
+                    generate_candidates(
+                        RecordGraph.of_projected(unprojected, None),
+                        package.lanes,
+                        package.rules,
+                    ),
                 )
             ),
         )

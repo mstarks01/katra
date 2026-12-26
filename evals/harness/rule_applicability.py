@@ -47,6 +47,7 @@ from katra.early_questions import capability_questions
 from katra.fact_answers import FactAnswer, key_ref
 from katra.fact_writes import answered_model
 from katra.frameworks import PACKAGES
+from katra.graph_api import RecordGraph
 from katra.parsing import signer
 from katra.system_model import CapabilityStatement, SystemModel
 
@@ -177,7 +178,9 @@ def _model(fixture: Fixture) -> SystemModel:
 
 def _decisions(fixture: Fixture, model: SystemModel) -> dict[str, str]:
     record = PACKAGES[fixture.framework].record
-    entries = record.applicability(model, fixture.options)
+    entries = record.applicability(
+        RecordGraph.of_projected(model, None), fixture.options
+    )
     return {entry.unit: entry.state for entry in entries}
 
 
@@ -334,7 +337,7 @@ def simulate_questions(fixture: Fixture) -> QuestionRun:
     settled, keys, avoided, conformance, saves = [], [], 0, 0, 0
     while True:
         shown, blocked, _ = recommended(
-            capability_questions(model, options),
+            capability_questions(RecordGraph.of_projected(model, None), model, options),
             frozenset(answered_for),
             answered_for,
             {},

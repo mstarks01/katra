@@ -941,9 +941,9 @@ def question_set(
         if answer.key not in gated
     }
     aside: frozenset[SkipKey] = frozenset(skipped)
-    gates = framework_gates(view, frameworks, catalog)
     prepared = prepared_model(view, catalog)
     graph = RecordGraph(view, catalog, prepared=prepared)
+    gates = framework_gates(graph, frameworks)
     runnable = {
         name: frameworks[name] for name, state in gates.items() if state == "satisfied"
     }
@@ -1038,7 +1038,7 @@ def question_set(
         unnecessary=tuple(moot),
         effects=effects,
         summary=_summary(
-            prepared,
+            graph,
             frameworks,
             gates,
             listed,
@@ -1156,7 +1156,7 @@ def _choices_left(question: EarlyQuestion, answer: FactAnswer | None) -> int:
 
 
 def _summary(
-    prepared: SystemModel,
+    graph: SystemGraph,
     frameworks: Mapping[FrameworkName, Mapping[str, Any]],
     gates: Mapping[FrameworkName, PreconditionResult],
     listed: Sequence[EarlyQuestion],
@@ -1173,8 +1173,8 @@ def _summary(
 ) -> PauseSummary:
     """What a waiting job asked and what it leaves open (:class:`PauseSummary`).
 
-    ``prepared`` is the model the lanes read, with the saved answers in.
-    ``done`` is every fact a saved answer names, "I don't know" included,
+    ``graph`` is the typed graph of the model the lanes read, with the saved
+    answers in. ``done`` is every fact a saved answer names, "I don't know" included,
     ``introduced`` every early question the page presented so far, and
     ``recommended`` the list as it stands.
     """
@@ -1189,7 +1189,7 @@ def _summary(
             continue
         record = PACKAGES[name].record
         counts: dict[tuple[int, str], Counter[str]] = {}
-        for entry in record.applicability(prepared, frameworks[name]):
+        for entry in record.applicability(graph, frameworks[name]):
             band = record.unit_band(entry.unit) or UNRANKED
             tally = counts.setdefault((-band.order, band.label), Counter())
             tally[entry.state] += 1

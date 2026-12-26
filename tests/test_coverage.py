@@ -7,6 +7,7 @@ from katra.claims import Ground
 from katra.coverage import build_coverage, cited_element_ids, lane_scope
 from katra.frameworks.stride import STRIDE
 from katra.frameworks.stride.record import STRIDE_CATEGORIES
+from katra.graph_api import RecordGraph
 from tests.factories import sample_draft, valid_model
 
 
@@ -17,7 +18,9 @@ def model():
 
 @pytest.fixture
 def candidates(model):
-    return generate_candidates(model, STRIDE.lanes, STRIDE.rules)
+    return generate_candidates(
+        RecordGraph.of_projected(model, None), STRIDE.lanes, STRIDE.rules
+    )
 
 
 def coverage_for(category, rows):

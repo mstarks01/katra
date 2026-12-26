@@ -31,6 +31,7 @@ from katra.characters import quotable
 from katra.engine import EngineInputError
 from katra.fact_answers import STORED, FactAnswer, fact_line
 from katra.frameworks import PACKAGES
+from katra.graph_api import RecordGraph
 from katra.links import (
     ANSWERS_LABEL,
     MAX_LINK_ANSWERS,
@@ -341,7 +342,7 @@ class TestTheRuleTheLinkFeeds:
             return [
                 candidate
                 for candidates in generate_candidates(
-                    model, STRIDE.lanes, STRIDE.rules, held
+                    RecordGraph.of_projected(model, held), STRIDE.lanes, STRIDE.rules
                 ).values()
                 for candidate in candidates.candidates
                 if candidate.rule_id == rule

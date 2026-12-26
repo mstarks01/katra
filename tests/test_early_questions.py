@@ -167,7 +167,9 @@ class TestWhatIsAsked:
 class TestTheOrder:
     def candidates_on(self, element_id):
         stride = PACKAGES["stride"]
-        found = generate_candidates(valid_model(), stride.lanes, stride.rules)
+        found = generate_candidates(
+            RecordGraph.of_projected(valid_model(), None), stride.lanes, stride.rules
+        )
         return [
             candidate
             for group in found.values()
@@ -288,9 +290,13 @@ def test_an_idle_lane_leads_no_early_question(level):
     for path in CORPUS_MODELS:
         model = stored_model(path)
         idle = {
-            lane for lane in package.lanes if package.record.idle(model, options, lane)
+            lane
+            for lane in package.lanes
+            if package.record.idle(RecordGraph.of_projected(model, None), options, lane)
         }
-        found = generate_candidates(model, package.lanes, package.rules, None)
+        found = generate_candidates(
+            RecordGraph.of_projected(model, None), package.lanes, package.rules
+        )
         led += sum(len(found[lane].candidates) for lane in idle)
         idle_effects = {rule.effect for rule in package.rules if rule.lane in idle}
         asked = early_questions(model, {"asvs": options}, None)

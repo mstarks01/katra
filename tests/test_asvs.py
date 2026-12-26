@@ -1373,7 +1373,9 @@ class TestNothingIsRuledOutByVocabulary:
             for lane in ASVS.lanes:
                 assert (
                     DraftRequirementRuling.ruled_out(
-                        model, {"level": entry["options"]["level"]}, lane
+                        RecordGraph.of_projected(model, None),
+                        {"level": entry["options"]["level"]},
+                        lane,
                     )
                     == {}
                 ), f"{case_dir.name}/{lane}"
@@ -1384,7 +1386,9 @@ class TestNothingIsRuledOutByVocabulary:
         worded = base.model_copy(deep=True)
         worded.processes[0].description = "The service uses no OAuth at all."
         assert (
-            DraftRequirementRuling.ruled_out(worded, {"level": 1}, "oauth-and-oidc")
+            DraftRequirementRuling.ruled_out(
+                RecordGraph.of_projected(worded, None), {"level": 1}, "oauth-and-oidc"
+            )
             == {}
         )
 
@@ -1401,13 +1405,20 @@ class TestNothingIsRuledOutByVocabulary:
                 ]
             }
         )
-        ruled = DraftRequirementRuling.ruled_out(stated, {"level": 1}, "oauth-and-oidc")
+        ruled = DraftRequirementRuling.ruled_out(
+            RecordGraph.of_projected(stated, None), {"level": 1}, "oauth-and-oidc"
+        )
         assert sorted(ruled) == [f"V10.4.{n}" for n in range(1, 6)]
         assert (
             "oauth is absent (description: The service uses no OAuth"
             in ruled["V10.4.1"]
         )
-        assert DraftRequirementRuling.ruled_out(stated, {"level": 1}, "webrtc") == {}
+        assert (
+            DraftRequirementRuling.ruled_out(
+                RecordGraph.of_projected(stated, None), {"level": 1}, "webrtc"
+            )
+            == {}
+        )
 
     def test_every_requirement_still_appears_exactly_once(self):
         """The block's own rule, with no exclusions to satisfy it."""
@@ -1690,6 +1701,7 @@ class TestTheScopeLineNamesTheUnitsAtTheLevel:
         options = {"level": 3}
         lane = "oauth-and-oidc"
         record = ASVS.record
+        graph = RecordGraph.of_projected(model, None)
         line = lane_scope(
             lane,
             ASVS,
@@ -1697,9 +1709,9 @@ class TestTheScopeLineNamesTheUnitsAtTheLevel:
             None,
             options,
             units=record.units_for(options, lane),
-            ruled_out=tuple(record.ruled_out(model, options, lane)),
-            ruled_in=tuple(record.ruled_in(model, options, lane)),
-            applicability=record.applicability(model, options),
+            ruled_out=tuple(record.ruled_out(graph, options, lane)),
+            ruled_in=tuple(record.ruled_in(graph, options, lane)),
+            applicability=record.applicability(graph, options),
         )
 
         ruled_out, rest = line.split("apply by the service's rule", 1)
@@ -2011,7 +2023,9 @@ def test_a_capability_a_statement_shows_present_is_never_asked():
         }
     )
 
-    asked = ASVS.record.open_capabilities(model, {"level": 2})
+    asked = ASVS.record.open_capabilities(
+        RecordGraph.of_projected(model, None), {"level": 2}
+    )
 
     assert "oauth" not in asked
     assert "oauth-client" in asked
