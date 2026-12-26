@@ -82,15 +82,13 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Any, get_args
 
+from katra import graph_api
 from katra.answer_forms import AnswerForm, answer_form
 from katra.assertions import (
     REGISTRY,
-    Assertion,
     AssertionCatalog,
     Predicate,
     PredicateName,
-    conflicts,
-    disputed,
     parse_predicate,
     projected_attribute,
 )
@@ -561,7 +559,7 @@ def _early_questions(
         if state == "satisfied" or (state == "undecidable" and name in assume)
     }
     names = element_names(graph)
-    disagreements = source_conflicts(catalog, names, subject_labels(graph), readings)
+    disagreements = source_conflicts(graph, names, subject_labels(graph), readings)
     deciding = _gate_questions(model, gates, catalog, graph, names, disagreements)
     decided = {question.key for question in deciding}
     score: dict[UnknownKey, float] = {}
@@ -708,7 +706,7 @@ def _question(
 
 
 def source_conflicts(
-    catalog: AssertionCatalog | None,
+    graph: SystemGraph,
     names: Mapping[str, str],
     subjects: Mapping[str, str],
     readings: Collection[str],
@@ -716,32 +714,32 @@ def source_conflicts(
     """The values the Sources state for each attribute where they disagree,
     by the key of the attribute's question.
 
-    The groups come from :func:`~katra.assertions.conflicts`: an unscoped
-    conflict about an element, of a predicate that projects into the
-    attribute. Their rows come from :func:`~katra.assertions.disputed`, by the
-    element and the attribute, so both sides of a
+    The groups come from :meth:`~katra.graph_api.SystemGraph.conflicts`: an
+    unscoped conflict about an element, of a predicate that projects into the
+    attribute. A conflict inside one group and a cross conflict are two
+    records, each under its own original predicate. The values come from the
+    disputed observations (:meth:`~katra.graph_api.SystemGraph.observations`)
+    that project into the attribute, so both sides of a
     :data:`~katra.assertions.CROSS_CONFLICTS` pair are listed, and so is each
-    other disputed value there. The values of the first conflict by that
-    reader's order come first, in the order it sorts them; each other value
-    follows in catalog order. A field with fewer than two values gets none.
-    ``subjects`` holds the label of each catalog subject
+    other disputed value there. Each value reads the original predicate of
+    its first observation. The values of the first conflict, in the order of
+    :meth:`~katra.graph_api.SystemGraph.conflicts`, come first, in the order
+    it sorts them; each other value follows in record order. A field with
+    fewer than two values gets none. ``subjects`` holds the label of each
+    catalog subject
     (:func:`~katra.open_facts.subject_labels`), and ``readings`` the label of
-    each Source from a confirmed reading. Empty where there is no catalog. The
-    catalog is read once for the list.
+    each Source from a confirmed reading. Empty where the job has no rows.
     """
-    if catalog is None:
-        return {}
-    stated: dict[tuple[str, str], dict[str, list[Assertion]]] = {}
-    for entry in disputed(catalog):
-        attribute = projected_attribute(entry.predicate, entry.subject)
-        if attribute and not entry.scope:
-            place = stated.setdefault((entry.subject, attribute), {})
+    stated: dict[tuple[str, str], dict[str, list[graph_api.Observation]]] = {}
+    for entry in graph.observations():
+        if entry.disputed and entry.attribute and not entry.scope:
+            place = stated.setdefault((entry.subject, entry.attribute), {})
             place.setdefault(entry.value, []).append(entry)
     found: dict[UnknownKey, SourceConflict] = {}
-    for conflict in conflicts(catalog):
+    for conflict in graph.conflicts():
         attribute = projected_attribute(conflict.predicate, conflict.subject)
         name = parse_predicate(conflict.predicate)
-        if not (attribute and conflict.unscoped and name is not None):
+        if not (attribute and not conflict.scope and name is not None):
             continue
         key = UnknownRef(element_id=conflict.subject, attribute=attribute).key
         rows = stated.get((conflict.subject, attribute), {})
@@ -764,7 +762,7 @@ def _conflict_of(
     subject: str,
     predicate: Predicate,
     values: Sequence[str],
-    rows: Mapping[str, Sequence[Assertion]],
+    rows: Mapping[str, Sequence[graph_api.Observation]],
     names: Mapping[str, str],
     subjects: Mapping[str, str],
     readings: Collection[str],
@@ -776,19 +774,19 @@ def _conflict_of(
     span of such a row quotes a reading, because the assertion pass's zone
     quotes of a reading drop, so another Source that joined the row shows
     its quote. A row of another origin always shows its quotes. A value reads
-    by the element names and the catalog's subject labels
-    (:func:`~katra.open_facts.value_label`)."""
+    by the original predicate of its first observation, the element names and
+    the catalog's subject labels (:func:`~katra.open_facts.value_label`)."""
 
     def stated(value: str) -> ConflictValue:
         said = tuple(
             SourceStatement(
-                source=visible(span.source_label),
+                source=visible(source),
                 quote=None
-                if entry.origin == "reading" and span.source_label in readings
-                else visible(span.quote),
+                if entry.origin == "reading" and source in readings
+                else visible(quote),
             )
             for entry in rows[value]
-            for span in entry.support
+            for source, quote in entry.support
         )
         first = rows[value][0]
         label = visible(value_label(first.predicate, first.value, names, subjects))

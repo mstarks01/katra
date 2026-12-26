@@ -168,6 +168,7 @@ __all__ = [
     "CatalogProposal",
     "CatalogStatus",
     "Conflict",
+    "ConflictKind",
     "Contradiction",
     "FacetAnswer",
     "Origin",
@@ -1801,25 +1802,28 @@ class AssertionRecord(BaseModel):
         return len(self.refusals())
 
 
+#: What makes a group conflict: two of its own rows (``group``), or a pair of
+#: :data:`CROSS_CONFLICTS` (``cross``).
+ConflictKind = Literal["group", "cross"]
+
+
 @dataclass(frozen=True)
 class Conflict:
     """Assertions that disagree: one subject, one predicate, one scope.
 
     Derived by :func:`conflicts` and never stored. ``values`` holds what the
     rows say, sorted, so a reader sees the disagreement without resolving it.
-    Where the rows of ``predicate`` disagree with the rows of the other
-    predicate of a :data:`CROSS_CONFLICTS` pair, ``values`` holds both sides.
+    ``kind`` is ``group`` where rows of ``predicate`` disagree with each
+    other. It is ``cross`` where the rows of ``predicate`` disagree with the
+    rows of the other predicate of a :data:`CROSS_CONFLICTS` pair, and
+    ``values`` then holds both sides.
     """
 
     subject: str
     predicate: str
     scope: str
     values: tuple[str, ...]
-
-    @property
-    def unscoped(self) -> bool:
-        """Whether the rows that disagree state no scope."""
-        return self.scope == _scope_key(())
+    kind: ConflictKind
 
 
 def subject_id(subject_type: SubjectType, name: str) -> str:
@@ -2231,7 +2235,9 @@ def conflicts(catalog: AssertionCatalog) -> tuple[Conflict, ...]:
     them: about one subject and scope, a row of the first states its control
     missing and a row of the second states it present
     (:func:`states_present`). Each side is reported under its own predicate,
-    so both sides are open questions (:func:`disputed`).
+    so both sides are open questions (:func:`disputed`). A conflict inside
+    one group and a cross conflict at that group are two conflicts, also
+    where they hold the same values (ADR 0180, section 8, rule 3).
 
     **An answer adjudicates a conflict** (ADR 0163). A group that holds an
     answer row that can set the value (:func:`_drives_value`) is no conflict:
@@ -2241,8 +2247,8 @@ def conflicts(catalog: AssertionCatalog) -> tuple[Conflict, ...]:
 
     A row that an answer superseded takes no part (:func:`unsuperseded`).
 
-    Sorted by subject, then predicate, then scope, so two runs over one catalog
-    report the same order.
+    Sorted by subject, then predicate, then scope, then values, then kind, so
+    two runs over one catalog report the same order.
     """
     catalog = unsuperseded(catalog)
     adjudicated = _adjudications(catalog)
@@ -2264,7 +2270,7 @@ def _disagreements(catalog: AssertionCatalog) -> tuple[Conflict, ...]:
             continue
         one_only = table_entry(REGISTRY, predicate).multiplicity == "one"
         if one_only or any(map(states_missing, rows.values())):
-            found.add(Conflict(subject, predicate, scope, stated))
+            found.add(Conflict(subject, predicate, scope, stated, "group"))
     return tuple(
         sorted(
             found,
@@ -2273,6 +2279,7 @@ def _disagreements(catalog: AssertionCatalog) -> tuple[Conflict, ...]:
                 conflict.predicate,
                 conflict.scope,
                 conflict.values,
+                conflict.kind,
             ),
         )
     )
@@ -2369,8 +2376,8 @@ def _cross_conflicts(
             }
             if absent and there:
                 values = tuple(sorted(absent | there))
-                found.add(Conflict(subject, missing, scope, values))
-                found.add(Conflict(subject, present, scope, values))
+                found.add(Conflict(subject, missing, scope, values, "cross"))
+                found.add(Conflict(subject, present, scope, values, "cross"))
     return found
 
 

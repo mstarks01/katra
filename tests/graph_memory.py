@@ -24,6 +24,7 @@ from katra.assertions import (
     Assessment,
     Basis,
     CatalogStatus,
+    ConflictKind,
     Origin,
     PredicateName,
     ProjectedField,
@@ -293,18 +294,33 @@ class MemoryGraph:
             for key, rows in groups.items()
             if any(self._disagree(a, b) for a in rows for b in rows)
         }
+        # Each conflict record: its kind, subject, predicate, scope key and values.
+        self._conflict_values: set[
+            tuple[ConflictKind, str, str, str, tuple[str, ...]]
+        ] = {
+            ("group", *key, tuple(sorted({row.value for row in groups[key]})))
+            for key in conflicting
+        }
         self._crossed: set[tuple[str, str, str]] = set()
         for missing, present in self.record.cross_pairs:
             for (subject, predicate, scope), rows in groups.items():
-                partner = groups.get((subject, present, scope), [])
-                if (
-                    predicate == missing
-                    and any(map(self._missing, rows))
-                    and any(map(self._present, partner))
-                ):
+                if predicate != missing:
+                    continue
+                absent = {row.value for row in rows if self._missing(row)}
+                there = {
+                    row.value
+                    for row in groups.get((subject, present, scope), [])
+                    if self._present(row)
+                }
+                if absent and there:
+                    values = tuple(sorted(absent | there))
                     self._crossed |= {
                         (subject, missing, scope),
                         (subject, present, scope),
+                    }
+                    self._conflict_values |= {
+                        ("cross", subject, missing, scope, values),
+                        ("cross", subject, present, scope, values),
                     }
         conflicting |= self._crossed
         adjudicating: dict[tuple[str, str, str], MemoryRow] = {}
@@ -325,6 +341,7 @@ class MemoryGraph:
                 self._settled.add(index)
             elif answer is None:
                 self._disputed.add(index)
+        self._adjudicated = frozenset(adjudicating)
 
     # The projection rules.
 
@@ -718,6 +735,41 @@ class MemoryGraph:
             superseded=row.superseded,
             attribute=self._attribute(row),
             states_missing=self._missing(row),
+        )
+
+    def conflicts(self) -> tuple[graph_api.ConflictRecord, ...]:
+        records = []
+        for kind, subject, predicate, scope, values in self._conflict_values:
+            if (subject, predicate, scope) in self._adjudicated:
+                continue
+            rows = [
+                row
+                for index, row in enumerate(self.record.rows)
+                if index in self._disputed
+                and self._key(row) == (subject, predicate, scope)
+            ]
+            records.append(
+                graph_api.ConflictRecord(
+                    kind=kind,
+                    subject=subject,
+                    predicate=predicate,
+                    scope=rows[0].scope,
+                    scope_key=scope,
+                    values=values,
+                    observations=tuple(row.id for row in rows),
+                )
+            )
+        return tuple(
+            sorted(
+                records,
+                key=lambda each: (
+                    each.subject,
+                    each.predicate,
+                    each.scope_key,
+                    each.values,
+                    each.kind,
+                ),
+            )
         )
 
     def facts(self, subject: str, predicate: str) -> FactGroup:

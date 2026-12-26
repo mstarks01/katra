@@ -228,6 +228,24 @@ FIXTURES: dict[str, list[Assertion]] = {
     ],
 }
 
+#: The fixture with a conflict inside one group and a cross conflict at one
+#: subject and scope.
+GROUP_AND_CROSS = "a conflict inside a group beside a cross conflict"
+FIXTURES[GROUP_AND_CROSS] = [
+    row(LOGIN, "authentication-mechanism", "OAuth bearer token"),
+    row(LOGIN, "authentication-mechanism", "absent", quote="no login check"),
+    row(LOGIN, "credential-presented", TOKEN, quote="session token"),
+]
+
+#: The fixture where a conflict inside a group and a cross conflict at that
+#: group hold the same values.
+SAME_VALUES = "a conflict inside a group and a cross conflict with one set of values"
+FIXTURES[SAME_VALUES] = [
+    row(LOGIN, "content-validation-validates", "absent", quote="no login check"),
+    row(LOGIN, "content-validation-validates", "yes", quote="The login takes"),
+    row(LOGIN, "content-validation", "absent", quote="no login check"),
+]
+
 #: The fixture whose model holds an issue of the gate on purpose.
 INVALID_MODEL = "a gate issue before the projection"
 
@@ -305,6 +323,7 @@ def answers(graph: SystemGraph, model: SystemModel, catalog: AssertionCatalog | 
         "capability states": graph.capability_states(),
         "held open": graph.held_open_attributes(),
         "contradicted": graph.contradicted(),
+        "conflicts": graph.conflicts(),
         "evidence": list(graph.evidence().items()),
     }
     for element in model.elements():
@@ -464,6 +483,50 @@ def test_a_cross_conflict_disputes_both_predicates(graph):
     assert graph.attribute(LOGIN, "authentication").projection.reason == (
         "cross-conflict"
     )
+
+
+@pytest.mark.parametrize("graph", graphs(GROUP_AND_CROSS))
+def test_a_conflict_inside_a_group_and_a_cross_conflict_are_two_records(graph):
+    """Each record names its own original predicate (ADR 0180, section 8, rule
+    3), and holds the disputed observations of its group."""
+    _, catalog = fixture(GROUP_AND_CROSS)
+    mechanism = tuple(assertion_id(entry) for entry in catalog.entries[:2])
+
+    assert [
+        (each.kind, each.predicate, each.values, each.observations)
+        for each in graph.conflicts()
+    ] == [
+        (
+            "group",
+            "authentication-mechanism",
+            ("OAuth bearer token", "absent"),
+            mechanism,
+        ),
+        ("cross", "authentication-mechanism", ("absent", TOKEN), mechanism),
+        (
+            "cross",
+            "credential-presented",
+            ("absent", TOKEN),
+            (assertion_id(catalog.entries[2]),),
+        ),
+    ]
+    assert {
+        (each.subject, each.scope, each.scope_key) for each in graph.conflicts()
+    } == {(LOGIN, (), "any")}
+
+
+@pytest.mark.parametrize("graph", graphs(SAME_VALUES))
+def test_a_group_record_and_a_cross_record_with_one_set_of_values_stay_two(graph):
+    assert [(each.kind, each.predicate, each.values) for each in graph.conflicts()] == [
+        ("cross", "content-validation", ("absent", "yes")),
+        ("cross", "content-validation-validates", ("absent", "yes")),
+        ("group", "content-validation-validates", ("absent", "yes")),
+    ]
+
+
+@pytest.mark.parametrize("graph", graphs("an answer that adjudicates a conflict"))
+def test_a_group_that_an_answer_adjudicates_gives_no_record(graph):
+    assert graph.conflicts() == ()
 
 
 @pytest.mark.parametrize("graph", graphs("a scoped fact"))
