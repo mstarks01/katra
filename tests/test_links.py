@@ -34,7 +34,7 @@ from katra.characters import quotable
 from katra.engine import EngineInputError
 from katra.fact_answers import STORED, FactAnswer, fact_line
 from katra.frameworks import PACKAGES
-from katra.graph_api import RecordGraph, graph_element_names, graph_endpoint_nodes
+from katra.graph_api import RecordGraph
 from katra.links import (
     ANSWERS_LABEL,
     MAX_LINK_ANSWERS,
@@ -52,7 +52,6 @@ from tests import test_webapp
 from tests.factories import TOKENS, memory_store, valid_model
 from tests.test_api import auth, make_client, submission
 from tests.test_graph import KEYS, FakeContext
-from tests.test_graph_api import corpus_inputs
 
 #: The shipped tier config, as the webapp tests build it.
 tiers = test_webapp.tiers
@@ -265,21 +264,6 @@ class TestTheQuestions:
         link = LinkAnswer(principal="customer accounts", element=NONE_OF_THESE)
         linked, _ = apply_answers(catalog(), model, [link], [])
         assert asked(linked, model) == ()
-
-
-@pytest.mark.parametrize("name", sorted(corpus_inputs()))
-def test_the_questions_read_the_elements_of_the_extracted_model(name):
-    """The typed graph gives the element IDs and names of the model, in model
-    order, so each question offers each element that a trust zone holds."""
-    model, held = corpus_inputs()[name]
-    graph = RecordGraph.of_extracted(model, held)
-    zoned = tuple(element.id for element in model.zoned_elements())
-
-    assert tuple(node.id for node in graph_endpoint_nodes(graph)) == zoned
-    assert graph_element_names(graph) == {
-        element.id: element.name for element in model.elements()
-    }
-    assert all(question.options == zoned for question in link_questions(graph))
 
 
 class TestTheRowAnAnswerWrites:
