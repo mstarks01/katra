@@ -243,7 +243,7 @@ def test_a_sitting_keyed_under_an_older_version_still_covers_its_case(tmp_path):
 
 
 def test_a_catalog_mark_at_version_5_still_names_its_reference_claim():
-    """Version 5 keyed a catalog Claim by its unit and its place. A merged
+    """Version 5 keys a catalog Claim by its unit and its place. A merged
     sitting keeps those keys, so each one reads to the target of its claim."""
     from evals.harness.fingerprint import components_for, fingerprint
     from katra.system_model import ModelIndex

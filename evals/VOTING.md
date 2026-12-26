@@ -424,6 +424,6 @@ What differs is only the key. A package with an open claim set composes an
 identity from its lane, its action verb and the elements it names — version 6,
 which is STRIDE's. A package whose claims name a requirement in a catalog is
 keyed by that requirement in its lane, and the key holds no place — version 7,
-which is ASVS's. Each key also holds the case ID as its scope. A package added to `PACKAGES` and missing from `VERSION_FOR` raises at
-its first finding, so its author answers the question rather than inheriting a
-default.
+which is ASVS's. Each key also holds the case ID as its scope. A package added
+to `PACKAGES` and missing from `VERSION_FOR` raises at its first finding, so its
+author answers the question rather than inheriting a default.

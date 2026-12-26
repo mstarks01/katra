@@ -40,7 +40,7 @@ needs — which verbs count as one action, and what the rule cannot separate.
 
 `evals/harness/fingerprint.py` hashes those into `v<version>:<16 hex>`.
 
-**Targets are endpoint-resolved when the components are built.** A cited **Data Flow**
+**`components_for` resolves the targets to endpoints when it builds the components.** A cited **Data Flow**
 becomes the two **Element**s it runs between, and a **Trust Boundary** is
 dropped. The corpus carries one finding cited as a flow by one writer and as the
 process at the end of that flow by another; without this they fingerprint
@@ -417,7 +417,7 @@ not about a framework.
 Both kinds of package give their findings to one function,
 `katra.correspondence.correspond`, which says which findings of two assessments
 are one finding (ADR 0183). For a catalog Claim, the function compares the
-place beside the key: two places correspond only where they share an element.
+place beside the key: two stated places correspond only where they share an element.
 A key that holds its place relates no two findings whose places share no
 element, so the place test changes no pair of such a key.
 
@@ -454,8 +454,8 @@ no reviewer sees it go. So every package carries a collision rule, and
 
 ASVS's denominator is small because the chapter separates almost everything
 first: 833 within-case pairs, of which 117 share a chapter, of which none shares
-a requirement identifier. A rise in the second column would mean two rulings on
-one requirement in one lane, and one vote answering for both.
+a requirement identifier. A rise in the column `Collisions` would mean two
+rulings on one requirement in one lane, and one vote answering for both.
 
 ## Where each piece lives
 

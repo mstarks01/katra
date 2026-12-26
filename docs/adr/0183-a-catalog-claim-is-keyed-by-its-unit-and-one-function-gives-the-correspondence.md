@@ -66,8 +66,9 @@ Claim beside the key.
 
 `report_changes` gives each Claim of the two **Report**s to the correspondence
 function, under the equality of `finding_key`. The function adds the mechanism
-test (`distinct_mechanisms`, ADR 0060) and the place test, so no order of the
-Claims in an array of a Report chooses a row.
+test (`distinct_mechanisms`, ADR 0060) and the place test. It pairs two Claims
+only where each one is the single best partner of the other, so no order of
+the Claims in a Report decides which rows there are.
 
 Experiment 33 measured a match that takes the first Claim of the earlier
 Report in report order:
@@ -82,8 +83,9 @@ A catalog package cannot tie today. The claim ID of an ASVS Claim names its
 unit: `requirement_of` reads `V1.2.5` from `v5.0.0-1.2.5`.
 `fan_in.drop_duplicate_ids` keeps one Claim for each ID. In experiment 33, the
 order dependence came from the mechanism beside the key of the open claim set. On
-one stored pair of local runs of case 01, one order of two Claims gives
-"unchanged, unchanged" and the other order gives "changed, changed".
+one stored pair of local runs of case 01, one order of two Claims gave
+"unchanged, unchanged" under that match, and the other order gave "changed,
+changed".
 
 ### What the scorers and the ledger do today
 
