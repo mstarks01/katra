@@ -1696,9 +1696,9 @@ class ModelIndex:
 
     Two questions that a caller asks many times, and each one walks the whole
     model to answer: which element carries this ID, and which two elements
-    this flow runs between. The fan-in asks the same questions of the typed
-    graph (:meth:`~katra.graph_api.SystemGraph.flow_ends` and
-    :meth:`~katra.graph_api.SystemGraph.flows_at`).
+    this flow runs between. The fan-in asks the second question of the typed
+    graph (:meth:`~katra.graph_api.SystemGraph.flow_ends`), and asks it which
+    Data Flows touch an element (:meth:`~katra.graph_api.SystemGraph.flows_at`).
 
     **Built by an explicit call rather than cached on the model.**
     :func:`normalize_element_ids` rewrites element IDs in place, so an index a
