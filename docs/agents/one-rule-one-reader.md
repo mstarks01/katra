@@ -85,8 +85,8 @@ Five corollaries:
 
 ## A new consumer of the facts of a job
 
-The typed graph API is the one reader of the stored record of a job (ADR
-0179). Write a module that reads the facts of a job as follows.
+For a consumer, the typed graph API is the one reader of the stored record
+of a job (ADR 0179). Write a module that reads the facts of a job as follows.
 
 - **Read the job through `katra.graph_api`.** Take a `SystemGraph`, and read
   the nodes, the relationships and the facts through its members. Import no
@@ -107,10 +107,8 @@ The typed graph API is the one reader of the stored record of a job (ADR
   other on each corpus case and each fixture. `mypy` refuses a `MemoryGraph`
   that does not have a member of `SystemGraph`, because `answers` takes a
   `SystemGraph`.
-- **State what a reader of observations does with a superseded row.**
-  `SystemGraph.observations` gives each observation, a superseded one too,
-  with its field `superseded`. A superseded observation settles nothing, and no
-  lane cites it (ADR 0180, section 5). Say in the docstring of the reader
-  whether it reads or skips such an observation. No lint reads that
-  docstring. `test_a_superseded_row_settles_nothing_and_takes_no_part_in_a_conflict`
-  in `tests/test_graph_api.py` holds the settle rules of the API.
+- **Read the field `superseded` of each observation.**
+  `SystemGraph.observations` gives each observation, a superseded one too.
+  A superseded observation settles nothing, and no lane cites it (ADR 0180,
+  section 5). The fixture "a superseded row beside its answer" of
+  `TestTheTwoImplementationsAgree` holds what the API gives for it.

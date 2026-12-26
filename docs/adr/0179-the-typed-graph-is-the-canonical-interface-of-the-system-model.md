@@ -58,8 +58,8 @@ STRIDE Candidate rules alone make 57 reads of the records.
 > A consumer reads the typed graph API. Outside the boundary of section 4,
 > one module reads the records: `katra.answer_effects`, which
 > `HELD_ON_MIGRATING` in `tests/test_record_boundary_lints.py` holds with its
-> reason. Two **Carriers** only hand the record on to the boundary (ADR 0184,
-> section 5). The STRIDE Candidate rules read the typed graph only.
+> reason. Two **Carriers** only hand the record on to a module of the
+> boundary or to a function of their own (ADR 0184, section 5). The STRIDE Candidate rules read the typed graph only.
 
 The two records agree on each write path of the service. Test 21 drove each
 answer through the functions that production calls, over three corpus
