@@ -464,8 +464,12 @@ class Answerable:
                     )
                 ),
                 # What the extraction read, for a person to review at the
-                # pause; a finished report shows its model itself.
-                "detected_facts": detected_facts(self.checkpoint.system_model)
+                # pause; a finished report shows its model itself. The list
+                # shows what extraction read, so its graph reads the model of
+                # the checkpoint with no catalog.
+                "detected_facts": detected_facts(
+                    RecordGraph.of_projected(self.checkpoint.system_model, None)
+                )
                 if state.waiting
                 else [],
                 # Each element's hue, so a question row shows the element's tag.

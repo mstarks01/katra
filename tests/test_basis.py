@@ -21,7 +21,9 @@ from katra.basis import (
     read_controls,
     unbased_controls,
 )
+from katra.graph_api import RecordGraph
 from katra.system_model import ElementControl, SystemModel, cited_model
+from katra.validation import control_flag_stated
 
 # The figures published in the module docstring's table. Re-derived below, so
 # the prose and the code cannot drift apart.
@@ -94,7 +96,7 @@ def test_the_worked_example_is_flagged_on_every_invented_control():
         encryption_in_transit=ElementControl(state="stated", detail="TLS 1.3"),
     )
 
-    flagged = unbased_controls(model, WORKED_EXAMPLE)
+    flagged = unbased_controls(RecordGraph.of_projected(model, None), WORKED_EXAMPLE)
 
     assert [flag.attribute for flag in flagged] == [
         "authentication",
@@ -102,6 +104,17 @@ def test_the_worked_example_is_flagged_on_every_invented_control():
     ]
     assert flagged[0].tokens == ("oauth", "2.0")
     assert flagged[0].source_label == "System description"
+
+
+def test_a_control_flag_holds_only_while_the_model_states_its_value():
+    stated = _model(authentication=ElementControl(state="stated", detail="OAuth 2.0"))
+    [flag] = unbased_controls(RecordGraph.of_projected(stated, None), WORKED_EXAMPLE)
+    changed = _model(authentication=ElementControl(state="stated", detail="mTLS"))
+    absent = _model(authentication=ElementControl(state="absent"))
+
+    assert control_flag_stated(flag, stated)
+    assert not control_flag_stated(flag, changed)
+    assert not control_flag_stated(flag, absent)
 
 
 def test_a_value_sharing_one_word_with_its_source_passes():
@@ -113,7 +126,7 @@ def test_a_value_sharing_one_word_with_its_source_passes():
     )
     sources = {"System description": "Callers present a bearer credential."}
 
-    assert unbased_controls(model, sources) == []
+    assert unbased_controls(RecordGraph.of_projected(model, None), sources) == []
 
 
 def test_a_token_matches_at_the_start_of_a_word():
@@ -125,7 +138,7 @@ def test_a_token_matches_at_the_start_of_a_word():
     )
     sources = {"System description": "Traffic is encrypted between the two."}
 
-    assert unbased_controls(model, sources) == []
+    assert unbased_controls(RecordGraph.of_projected(model, None), sources) == []
 
 
 def test_a_sentinel_states_no_control_and_is_never_flagged():
@@ -137,8 +150,12 @@ def test_a_sentinel_states_no_control_and_is_never_flagged():
         authentication=ElementControl(state="absent", detail="the endpoint is open")
     )
 
-    assert unbased_controls(unknown, WORKED_EXAMPLE) == []
-    assert unbased_controls(absent, WORKED_EXAMPLE) == []
+    assert (
+        unbased_controls(RecordGraph.of_projected(unknown, None), WORKED_EXAMPLE) == []
+    )
+    assert (
+        unbased_controls(RecordGraph.of_projected(absent, None), WORKED_EXAMPLE) == []
+    )
 
 
 def test_a_value_of_function_words_alone_is_not_flagged():
@@ -154,7 +171,7 @@ def test_a_value_of_function_words_alone_is_not_flagged():
         authentication=ElementControl(state="stated", detail="it is the same as that")
     )
 
-    assert unbased_controls(model, WORKED_EXAMPLE) == []
+    assert unbased_controls(RecordGraph.of_projected(model, None), WORKED_EXAMPLE) == []
 
 
 def test_a_value_of_function_words_alone_is_reported_as_unread(caplog):
@@ -167,7 +184,7 @@ def test_a_value_of_function_words_alone_is_reported_as_unread(caplog):
     """
     model = _model(authentication=ElementControl(state="stated", detail="the"))
 
-    read = coverage(model, WORKED_EXAMPLE)
+    read = coverage(RecordGraph.of_projected(model, None), WORKED_EXAMPLE)
 
     assert (read.stated, read.measured, read.tokenless) == (1, 0, 1)
     assert read.flagged == 0
@@ -178,7 +195,12 @@ def test_an_element_citing_a_source_the_job_never_carried_is_passed_over():
     """The validity gate refuses that shape; this reports on it a second time."""
     model = _model(authentication=ElementControl(state="stated", detail="OAuth 2.0"))
 
-    assert unbased_controls(model, {"Some other label": "anything"}) == []
+    assert (
+        unbased_controls(
+            RecordGraph.of_projected(model, None), {"Some other label": "anything"}
+        )
+        == []
+    )
 
 
 def test_an_erased_citation_is_counted_as_unread_not_as_clean(caplog):
@@ -195,9 +217,9 @@ def test_an_erased_citation_is_counted_as_unread_not_as_clean(caplog):
         element.citations[0].excerpt = ""
         element.citations[0].label = ""
 
-    read = coverage(model, WORKED_EXAMPLE)
+    read = coverage(RecordGraph.of_projected(model, None), WORKED_EXAMPLE)
 
-    assert unbased_controls(model, WORKED_EXAMPLE) == []
+    assert unbased_controls(RecordGraph.of_projected(model, None), WORKED_EXAMPLE) == []
     assert (read.stated, read.measured, read.uncited) == (1, 0, 1)
     assert read.flagged == 0
 
@@ -212,8 +234,10 @@ def test_every_stated_control_has_exactly_one_measurability():
     for case_dir in verify_corpus.case_dirs():
         case = load_case(case_dir)
         sources = {source.label: source.text for source in case.sources}
-        walked = list(control_measurability(case.model, sources))
-        read = coverage(case.model, sources)
+        walked = list(
+            control_measurability(RecordGraph.of_projected(case.model, None), sources)
+        )
+        read = coverage(RecordGraph.of_projected(case.model, None), sources)
 
         assert len(walked) == read.stated
         assert read.measured + read.uncited + read.tokenless == read.stated
@@ -278,7 +302,9 @@ def _corpus_values() -> list[tuple[str, tuple[str, ...], str]]:
         case = load_case(case_dir)
         sources = {source.label: source.text for source in case.sources}
         lowered = {label: text.lower() for label, text in sources.items()}
-        for control, measurability in control_measurability(case.model, sources):
+        for control, measurability in control_measurability(
+            RecordGraph.of_projected(case.model, None), sources
+        ):
             if measurability == "measurable":
                 rows.append((case.id, control.tokens, lowered[control.source_label]))
     return rows
@@ -330,11 +356,17 @@ def test_the_corpus_is_read_in_full_so_its_clean_rate_means_something(
     to lose its citations, ``measured`` would fall and the 0 would stop meaning
     what the table says it means.
     """
-    totals = dict.fromkeys(coverage(_model(), WORKED_EXAMPLE).to_json(), 0)
+    totals = dict.fromkeys(
+        coverage(RecordGraph.of_projected(_model(), None), WORKED_EXAMPLE).to_json(), 0
+    )
     for case_dir in verify_corpus.case_dirs():
         case = load_case(case_dir)
         sources = {source.label: source.text for source in case.sources}
-        for key, value in coverage(case.model, sources).to_json().items():
+        for key, value in (
+            coverage(RecordGraph.of_projected(case.model, None), sources)
+            .to_json()
+            .items()
+        ):
             totals[key] += value
 
     assert totals == {
@@ -359,7 +391,9 @@ def test_the_corpus_runs_clean_through_the_shipped_reader():
     for case_dir in verify_corpus.case_dirs():
         case = load_case(case_dir)
         sources = {source.label: source.text for source in case.sources}
-        flagged.extend(unbased_controls(case.model, sources))
+        flagged.extend(
+            unbased_controls(RecordGraph.of_projected(case.model, None), sources)
+        )
 
     assert flagged == []
 
@@ -376,7 +410,9 @@ def test_the_corpus_spends_a_fraction_of_the_scan_budget():
         sources = {source.label: source.text for source in case.sources}
         scans = {
             (token, control.source_label)
-            for control, measurability in control_measurability(case.model, sources)
+            for control, measurability in control_measurability(
+                RecordGraph.of_projected(case.model, None), sources
+            )
             if measurability == "measurable"
             for token in control.tokens
         }
@@ -400,9 +436,13 @@ def test_the_scan_stops_at_the_budget_and_says_so(caplog):
     )
 
     with caplog.at_level(logging.WARNING, logger="katra.basis"):
-        flagged = unbased_controls(model, {"System description": source})
+        flagged = unbased_controls(
+            RecordGraph.of_projected(model, None), {"System description": source}
+        )
         with mock.patch.object(basis, "MAX_SCAN_WORK", 2 * len(source)):
-            budgeted = unbased_controls(model, {"System description": source})
+            budgeted = unbased_controls(
+                RecordGraph.of_projected(model, None), {"System description": source}
+            )
 
     assert [flag.attribute for flag in flagged] == [
         "authentication",
@@ -427,7 +467,9 @@ def test_a_control_the_stopped_scan_reaches_is_unmeasured_not_clean():
     )
 
     with mock.patch.object(basis, "MAX_SCAN_WORK", 0):
-        flags, read = read_controls(model, {"System description": source})
+        flags, read = read_controls(
+            RecordGraph.of_projected(model, None), {"System description": source}
+        )
 
     assert flags == []
     assert (read.stated, read.measured, read.exhausted) == (2, 0, 2)
@@ -450,7 +492,9 @@ def test_a_control_is_undecided_when_one_of_its_tokens_went_unsearched():
     )
 
     with mock.patch.object(basis, "MAX_SCAN_WORK", len(source)):
-        flags, read = read_controls(model, {"System description": source})
+        flags, read = read_controls(
+            RecordGraph.of_projected(model, None), {"System description": source}
+        )
 
     assert [flag.attribute for flag in flags] == ["authentication"]
     assert (read.measured, read.exhausted, read.flagged) == (1, 1, 1)
@@ -469,7 +513,9 @@ def test_one_token_is_searched_once_however_many_values_carry_it():
     )
 
     with mock.patch.object(basis, "MAX_SCAN_WORK", len(source)):
-        flagged = unbased_controls(model, {"System description": source})
+        flagged = unbased_controls(
+            RecordGraph.of_projected(model, None), {"System description": source}
+        )
 
     assert [flag.attribute for flag in flagged] == [
         "authentication",
@@ -493,7 +539,7 @@ def test_a_value_echoed_by_one_of_several_cited_sources_passes():
     ]
     sources = WORKED_EXAMPLE | {"Call notes": "The API signs in with OAuth 2.0."}
 
-    flagged = unbased_controls(model, sources)
+    flagged = unbased_controls(RecordGraph.of_projected(model, None), sources)
 
     assert [flag.attribute for flag in flagged] == ["encryption_in_transit"]
     assert flagged[0].source_label == "System description"

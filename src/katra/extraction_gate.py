@@ -27,6 +27,7 @@ from katra.capabilities import CAPABILITIES
 from katra.capability_reader import stated_keys
 from katra.diagrams import DiagramReading
 from katra.field_capabilities import with_field_capabilities
+from katra.graph_api import RecordGraph
 from katra.graph_state import RepairBaseline
 from katra.preparation import without_code_records
 from katra.prompts import render_capabilities
@@ -187,9 +188,12 @@ def judge_extraction(
     # A mark and never a route, read after the gate has passed the model and
     # before any writer after the gate: a control the source does not echo
     # rides to the report beside its attribute. See :mod:`katra.basis` for
-    # why token overlap cannot gate.
-    controls = unbased_controls(model, sources)
-    attributes, attributes_read = read_attributes(model, sources)
+    # why token overlap cannot gate. The checks read the typed graph of the
+    # model that passed the gate, with no catalog. They mark values and
+    # decide no validity.
+    passed = RecordGraph.of_projected(model, None)
+    controls = unbased_controls(passed, sources)
+    attributes, attributes_read = read_attributes(passed, sources)
     model = after_gate(model)
     return PassedExtraction(
         model=model,

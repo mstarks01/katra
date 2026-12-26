@@ -40,6 +40,7 @@ from katra.evidence import (
 from katra.execution import source_texts
 from katra.graph_api import (
     RELATIONSHIPS,
+    AssumedValue,
     AttributeValue,
     End,
     RecordGraph,
@@ -49,6 +50,7 @@ from katra.sources import ANSWERS_LABEL
 from katra.system_model import (
     Assumption,
     CapabilityStatement,
+    Citation,
     ElementControl,
     ModelIndex,
     SystemModel,
@@ -321,6 +323,7 @@ def answers(graph: SystemGraph, model: SystemModel, catalog: AssertionCatalog | 
         "through paths": graph.through_paths(),
         "subject nodes": graph.subject_nodes(),
         "assumed zones": graph.assumed_zones(),
+        "assumptions": graph.assumed_values(),
         "capability states": graph.capability_states(),
         "capability facts": graph.capability_facts(),
         "held open": graph.held_open_attributes(),
@@ -330,6 +333,9 @@ def answers(graph: SystemGraph, model: SystemModel, catalog: AssertionCatalog | 
     }
     for element in model.elements():
         found[element.id, "assets"] = graph.assets(element.id)
+        found[element.id, "held assets"] = graph.held_assets(element.id)
+        found[element.id, "citations"] = graph.citations(element.id)
+        found[element.id, "quoted citations"] = graph.quoted_citations(element.id)
         found[element.id, "attribute names"] = graph.attribute_names(element.id)
         found[element.id, "reaches"] = graph.reachable_from(element.id)
         for name in type(element).model_fields:
@@ -755,6 +761,40 @@ def test_an_assumption_on_a_zone_names_its_element():
             "exposure",
             "interface_kind",
         )
+
+
+def test_a_projection_of_an_inferred_row_adds_an_assumption_with_its_basis():
+    model, catalog = fixture(SHARED_ID)
+    named = assertion_id(INFERRED_ZONE)
+
+    for graph in (
+        record_graph(model, catalog),
+        MemoryGraph(memory_record(model, catalog)),
+    ):
+        assert graph.assumed_values()[-1] == AssumedValue(
+            WEB_APP,
+            "trust_zone",
+            f"inferred by the assertion pass from the sources ({named})",
+        )
+        assert graph.assumed_values()[: len(model.assumptions)] == tuple(
+            AssumedValue(entry.element_id, entry.attribute, entry.basis)
+            for entry in model.assumptions
+        )
+
+
+def test_a_citation_quotes_a_source_only_with_a_label_and_an_excerpt():
+    model = valid_model()
+    element = model.get(WEB_APP)
+    assert element is not None
+    element.citations += [Citation(label=NOTES), Citation(excerpt="no label")]
+    element.assets = ["secrets", "pii", "secrets"]
+    cited = tuple((one.label, one.excerpt) for one in element.citations)
+
+    for graph in (record_graph(model, None), MemoryGraph(memory_record(model, None))):
+        assert graph.citations(WEB_APP) == cited
+        assert graph.quoted_citations(WEB_APP) == cited[:-2]
+        assert graph.held_assets(WEB_APP) == ("secrets", "pii", "secrets")
+        assert graph.assets(WEB_APP) == ("pii", "secrets")
 
 
 def test_the_graph_of_an_extracted_model_reads_the_prepared_model():

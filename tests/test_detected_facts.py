@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 from katra.detected_facts import detected_facts
+from katra.graph_api import RecordGraph
 from tests.factories import WEB_OWNER, valid_model
 from tests.test_pause import waiting
 from tests.test_webapp_questions import seeded_client, tiers  # noqa: F401
 
 
 def _element(element_id: str) -> dict:
-    return next(p for p in detected_facts(valid_model()) if p["element"] == element_id)
+    listed = detected_facts(RecordGraph.of_projected(valid_model(), None))
+    return next(p for p in listed if p["element"] == element_id)
 
 
 def _facts(element_id: str) -> dict:

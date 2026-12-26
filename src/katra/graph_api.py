@@ -152,7 +152,10 @@ the result.
    writes nothing.
 8. A ``write`` that the guard lets through, with an observation of the basis
    ``inferred``, adds an Assumption on the attribute where the model holds
-   none.
+   none. Its basis reads ``inferred by the assertion pass from the sources
+   (<IDs>)``, where ``<IDs>`` is each distinct assertion ID of the
+   observations of the projection, sorted and joined by ``, ``. The code cuts
+   the basis to 1000 characters.
 9. **The gate** (rule 6). Each ``write`` and ``qualify`` projection is
    ``applied`` or ``rejected``. A ``rejected`` projection carries the codes of
    its issues, and its attribute keeps what extraction wrote.
@@ -296,10 +299,12 @@ from katra.system_model import (
     ElementPrefix,
     SystemModel,
     attribute_names,
+    quoted_citations,
 )
 
 __all__ = [
     "RELATIONSHIPS",
+    "AssumedValue",
     "AttributeValue",
     "ConflictRecord",
     "Crossing",
@@ -472,6 +477,16 @@ class FactGroup:
             for entry in self.observations
             if entry.settled and entry.value == value
         )
+
+
+@dataclass(frozen=True)
+class AssumedValue:
+    """One Assumption: the element and the attribute that it names, and its
+    basis."""
+
+    element_id: str
+    attribute: str
+    basis: str
 
 
 @dataclass(frozen=True)
@@ -667,6 +682,36 @@ class SystemGraph(Protocol):
 
     def assumed_zones(self) -> frozenset[str]:
         """Each element whose ``trust_zone`` an Assumption names."""
+        ...
+
+    def assumed_values(self) -> tuple[AssumedValue, ...]:
+        """Each Assumption of the extracted model in model order, then each
+        Assumption that rule 8 of the projection adds, in the order of
+        :meth:`projections`."""
+        ...
+
+    def citations(self, element_id: str) -> tuple[tuple[str, str], ...]:
+        """Each citation of an element as the label of its Source and its
+        excerpt, in model order.
+
+        Raises ``KeyError`` for an element that the model does not hold.
+        """
+        ...
+
+    def quoted_citations(self, element_id: str) -> tuple[tuple[str, str], ...]:
+        """Each citation of :meth:`citations` that quotes a Source: a
+        citation with a label and an excerpt.
+
+        Raises ``KeyError`` for an element that the model does not hold.
+        """
+        ...
+
+    def held_assets(self, element_id: str) -> tuple[str, ...]:
+        """The asset tags of an element as the model holds them: in model
+        order, each one as often as the model holds it.
+
+        Raises ``KeyError`` for an element that the model does not hold.
+        """
         ...
 
     def capability_states(self) -> Mapping[str, Presence]:
@@ -1080,6 +1125,27 @@ class RecordGraph:
 
     def assumed_zones(self) -> frozenset[str]:
         return self._model.assumed_zone_elements()
+
+    def assumed_values(self) -> tuple[AssumedValue, ...]:
+        return tuple(
+            AssumedValue(entry.element_id, entry.attribute, entry.basis)
+            for entry in self._model.assumptions
+        )
+
+    def citations(self, element_id: str) -> tuple[tuple[str, str], ...]:
+        return tuple(
+            (citation.label, citation.excerpt)
+            for citation in self._elements[element_id].citations
+        )
+
+    def quoted_citations(self, element_id: str) -> tuple[tuple[str, str], ...]:
+        return tuple(
+            (citation.label, citation.excerpt)
+            for citation in quoted_citations(self._elements[element_id])
+        )
+
+    def held_assets(self, element_id: str) -> tuple[str, ...]:
+        return tuple(self._elements[element_id].assets)
 
     def capability_states(self) -> Mapping[str, Presence]:
         return {key: fact.state for key, fact in self.capability_facts().items()}

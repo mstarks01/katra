@@ -351,6 +351,8 @@ from katra.target_batches import (
 )
 from katra.validation import (
     ValidationIssue,
+    attribute_flag_stated,
+    control_flag_stated,
 )
 
 if TYPE_CHECKING:
@@ -875,9 +877,14 @@ class Analysis:
                 if data["assertions"] is None
                 else AssertionRecord.model_validate(data["assertions"])
             ),
-            unbased_controls=_flags_of(UnbasedControl, data["unbased_controls"], None),
+            unbased_controls=_flags_of(
+                UnbasedControl, data["unbased_controls"], None, control_flag_stated
+            ),
             unbased_attributes=_flags_of(
-                UnbasedAttribute, data["unbased_attributes"], None
+                UnbasedAttribute,
+                data["unbased_attributes"],
+                None,
+                attribute_flag_stated,
             ),
         )
 
@@ -886,16 +893,19 @@ _Flag = TypeVar("_Flag", UnbasedControl, UnbasedAttribute)
 
 
 def _flags_of(
-    flag_type: type[_Flag], stored: Sequence[Any] | None, model: SystemModel | None
+    flag_type: type[_Flag],
+    stored: Sequence[Any] | None,
+    model: SystemModel | None,
+    stated: Callable[[_Flag, SystemModel], bool],
 ) -> list[_Flag] | None:
     """The source-check flags a state key holds, or ``None`` where no gate
-    wrote them. With ``model``, only the flags it still states
-    (:meth:`~katra.basis.UnbasedControl.stated_in`,
-    :meth:`~katra.basis.UnbasedAttribute.stated_in`)."""
+    wrote them. With ``model``, only the flags that ``stated`` says it still
+    states (:func:`~katra.validation.control_flag_stated`,
+    :func:`~katra.validation.attribute_flag_stated`)."""
     if stored is None:
         return None
     flags = [flag_type.model_validate(flag) for flag in stored]
-    return [flag for flag in flags if model is None or flag.stated_in(model)]
+    return [flag for flag in flags if model is None or stated(flag, model)]
 
 
 def _block_of(payload: dict[str, Any]) -> FrameworkAnalysis:
@@ -1747,10 +1757,16 @@ def assemble_report(
         model_repair=None if repair is None else ModelRepair.model_validate(repair),
         assertions=assertions,
         unbased_controls=_flags_of(
-            UnbasedControl, STATE_UNBASED_CONTROLS.of(state), model
+            UnbasedControl,
+            STATE_UNBASED_CONTROLS.of(state),
+            model,
+            control_flag_stated,
         ),
         unbased_attributes=_flags_of(
-            UnbasedAttribute, STATE_UNBASED_ATTRIBUTES.of(state), model
+            UnbasedAttribute,
+            STATE_UNBASED_ATTRIBUTES.of(state),
+            model,
+            attribute_flag_stated,
         ),
     )
     state.put(STATE_ANALYSIS, analysis.to_state())
@@ -3753,8 +3769,18 @@ def paused_at(
     return (
         held,
         None if record is None else AssertionRecord.model_validate(record),
-        _flags_of(UnbasedControl, STATE_UNBASED_CONTROLS.of(final_state), held),
-        _flags_of(UnbasedAttribute, STATE_UNBASED_ATTRIBUTES.of(final_state), held),
+        _flags_of(
+            UnbasedControl,
+            STATE_UNBASED_CONTROLS.of(final_state),
+            held,
+            control_flag_stated,
+        ),
+        _flags_of(
+            UnbasedAttribute,
+            STATE_UNBASED_ATTRIBUTES.of(final_state),
+            held,
+            attribute_flag_stated,
+        ),
     )
 
 
