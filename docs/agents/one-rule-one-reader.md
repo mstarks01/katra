@@ -82,3 +82,35 @@ Five corollaries:
   `tests/test_answer_invariants.py` drives the resume graph once for each
   `PROJECTION_EFFECT` reason and asks the model, the catalog and a later
   reader's view for the same fact.
+
+## A new consumer of the facts of a job
+
+The typed graph API is the one reader of the stored record of a job (ADR
+0179). Write a module that reads the facts of a job as follows.
+
+- **Read the job through `katra.graph_api`.** Take a `SystemGraph`, and read
+  the nodes, the relationships and the facts through its members. Import no
+  record name of `katra.system_model` or `katra.assertions`, and read no
+  attribute of `RECORD_ATTRIBUTES`.
+  `test_no_module_outside_the_boundary_reads_the_records` in
+  `tests/test_record_boundary_lints.py` refuses a direct read.
+- **Do not put the module on `MIGRATING`.** The list holds only a module that
+  `HELD_ON_MIGRATING` names with its reason, and it can only become shorter.
+  `test_each_module_on_the_list_is_held_with_its_reason` and
+  `test_the_list_of_modules_that_migrate_does_not_grow` hold it.
+- **Give a new member of the API its specification first.** Write in the
+  docstring of the member what it gives, so that a second implementation can
+  give the same answer from the docstring alone (ADR 0179, section 2). Then
+  write that second implementation in `tests/graph_memory.py` from the
+  docstring, and add the member to `answers` in `tests/test_graph_api.py`.
+  `TestTheTwoImplementationsAgree` holds the two implementations against each
+  other on each corpus case and each fixture. `mypy` refuses a `MemoryGraph`
+  that does not have a member of `SystemGraph`, because `answers` takes a
+  `SystemGraph`.
+- **State what a reader of observations does with a superseded row.**
+  `SystemGraph.observations` gives each observation, a superseded one too,
+  with its field `superseded`. A superseded observation settles nothing, and no
+  lane cites it (ADR 0180, section 5). Say in the docstring of the reader
+  whether it reads or skips such an observation. No lint reads that
+  docstring. `test_a_superseded_row_settles_nothing_and_takes_no_part_in_a_conflict`
+  in `tests/test_graph_api.py` holds the settle rules of the API.

@@ -53,6 +53,14 @@ the rows, the attributes and the projections combine into one meaning. On
 `main`, 60 modules besides the two record modules read the records. The
 STRIDE Candidate rules alone make 57 reads of the records.
 
+> **Amended by [ADR 0184](0184-a-module-that-only-writes-or-stores-the-record-joins-the-boundary-and-the-schema-names-are-a-list.md)
+> and the moves of [#2913](https://github.com/mstarks01/katra/issues/2913).**
+> A consumer reads the typed graph API. Outside the boundary of section 4,
+> one module reads the records: `katra.answer_effects`, which
+> `HELD_ON_MIGRATING` in `tests/test_record_boundary_lints.py` holds with its
+> reason. Two **Carriers** only hand the record on to the boundary (ADR 0184,
+> section 5). The STRIDE Candidate rules read the typed graph only.
+
 The two records agree on each write path of the service. Test 21 drove each
 answer through the functions that production calls, over three corpus
 cases, and the readers agreed after each admitted write. The one gap is a
@@ -74,9 +82,9 @@ through it.
 ### 2. A typed graph API reads the stored record
 
 **A typed graph API reads the stored record and gives one interpretation of
-each fact.** The API is the module katra.graph_api. It does not exist on
-`main`: #2924 builds it and the boundary lint. This ADR states the rule, and
-not the code.
+each fact.** The API is the module `katra.graph_api`, and its docstrings
+state the specification of each member. `tests/test_record_boundary_lints.py`
+holds the boundary of section 4.
 
 For a fact, the API gives:
 
@@ -132,18 +140,26 @@ Two triggers reopen the question:
 | The record modules | `katra.system_model`, `katra.assertions` |
 | The validity gate | `katra.validation`, `katra.extraction_gate` |
 | The writers | `katra.fact_writes`, `katra.merge`, `katra.graph`, `katra.diagram_model`, `katra.field_capabilities`, `katra.readings` |
+| The writers and the stores (ADR 0184, section 1) | `katra.tag_classification`, `katra.pipeline`, `katra.jobs`, `katra.capability_reader`, `katra.protocol_defaults`, `katra.report`, `katra.answer_state`, `katra.links` |
 | The readers that the adapter calls | `katra.analysis`, `katra.evidence` |
-| The adapter | katra.graph_api, which #2924 builds |
+| The adapter | `katra.graph_api` |
+
+The lint lists these modules in `BOUNDARY`. A **Carrier** is outside the
+boundary: it receives the record and only hands it on to a module of the
+boundary or to a function of its own (ADR 0184, section 5). `CARRIERS` lists
+`katra.job_controls` and `katra.early_questions`.
 
 - **`katra.extraction_gate` is a part of the validity gate**, by the
   maintainer's ruling of 2026-12-25. The gate runs before the service accepts
   a model. The typed graph API reads only a valid, stored record, so it cannot
   serve a module that decides whether the record is valid.
 - **Each other module that reads the records is on a list of modules that
-  migrate.** A module outside the boundary and not on the list fails the lint.
-- **The list can only become shorter.** An entry that no longer reads the
-  records fails the lint, so its removal is a part of the change that moves
-  it.
+  migrate.** A module outside the boundary that is neither on the list nor a
+  Carrier fails the lint (ADR 0184, section 5).
+- **The list can only become shorter.** An entry that reads no record fails
+  the lint, so its removal is a part of the change that moves it. The list
+  holds one module, `katra.answer_effects`, and `HELD_ON_MIGRATING` gives the
+  reason that it stays (ADR 0184, section 5).
 - **The boundary changes only by an ADR that amends this ADR**, by the
   maintainer's ruling of 2026-12-25. A reason in a pull request is not
   sufficient. A new module in the boundary is one more module that knows the
