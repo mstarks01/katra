@@ -87,8 +87,8 @@ one stored pair of local runs of case 01, one order of two Claims gives
 
 | Code | How it pairs two findings |
 | --- | --- |
-| `score_case` in `evals/harness/scorer.py` (STRIDE) | `_match_in_lane` puts each reference with each draft of its lane, and the matcher (`SubsetVerbIdentity`: `endpoint_subset` and one action) rules on each such pair. `endpoint_subset` also refuses two sides that cite sibling flows that do not overlap (`distinct_mechanisms` over the channels, ADR 0061). It pairs in two stages. `_assign` first pairs over the own readings of each reference claim, and then over the ruled readings for the references that remain, so a ruled reading never moves a pair of the first stage. Each `_assign` call gives `matching.maximum_match` the must-find references first and then the reference index. Each call gives the maximum count in each order. Where more than one maximum match exists, that order and the order of the drafts choose the pairs. |
-| `score_case` in `evals/harness/applicability.py` (ASVS, through `PACKAGE_SCORERS`) | `score_applicability` compares sets of requirement IDs (`applied_requirements`). `score_dispositions` joins each reference record to the Claim of its requirement. Neither reads a place, and neither pairs two Claims of two runs. |
+| `score_case` in `evals/harness/scorer.py` (STRIDE) | `_match_in_lane` puts each reference with each draft of its lane, and the matcher (`SubsetVerbIdentity`: `endpoint_subset` and one action) rules on each such pair. `endpoint_subset` also refuses two sides that cite sibling flows that do not overlap (`distinct_mechanisms` over the channels, ADR 0061). The rulings are the key relation of two calls of the correspondence function (rule 8). The lane-error pass makes the same two calls over the references left `gone` and the drafts left `new`. |
+| `score_case` in `evals/harness/applicability.py` (ASVS, through `PACKAGE_SCORERS`) | `score_applicability` pairs each positive record with each applied Claim through the correspondence function, under the equality of the unit (rule 8). `score_dispositions` joins each reference record to the Claim of its requirement, and reads no place. |
 | `Ledger.verdicts_for` in `evals/harness/ledger.py` | For each voter, the correspondence function pairs the live votes of the voter with the findings of one assessment, under the equality of the fingerprint (rule 9). The scorer, the writing instrument, the queue and the agreement standings call it. |
 | `Ledger.current` | The correspondence function compares each new vote with the live votes of its voter, and a vote that corresponds to an earlier vote replaces it (rule 9). The append-only file gives the order. |
 | `finding_groups` in `evals/harness/ledger.py` | A group over two or more sides is a connected component of the joins of rule 9. `Ledger.pool_members`, `Ledger.double_voted` and the queue call it. |
@@ -151,7 +151,8 @@ scorers and the ledger call it.
   fingerprint. A scorer gives the matcher of its
   package. For a catalog package, that matcher is the equality of the unit.
 - **The function adds the mechanism test and the place test of rule 4.** No
-  caller applies either test itself.
+  caller applies the place test itself. The matcher of a package with an open
+  claim set keeps its channel test (rule 8).
 - **The function owns each step after compatibility:** the score, the single
   best partner, the types and the ambiguous case. No caller applies one of
   these steps itself.
@@ -330,6 +331,15 @@ the first stage stays ambiguous.
 
 **The must-find order goes**, because the single best partner has no order.
 
+**The channel test stays inside the matcher of a package with an open claim
+set.** The matcher also serves the collision rule of the calibration, the
+agreement scoreboard, the near misses and the losses, and one matcher has one
+form. The function applies the mechanism test too. A reference claim holds no
+control, so the two tests give the same pairs.
+
+**In the second call, the place and the channels of a reference are the union
+over its ruled readings. A reference stays one occurrence.**
+
 **The scorer of a catalog package calls the function once, with the equality
 of the unit** (rule 3). It has no second stage.
 
@@ -375,6 +385,13 @@ reference and a Claim that the caller left out.**
 - A reference that is still `gone` after the last call counts as missed,
   unless the deferral path of a catalog scorer counts its unit as applied.
 
+**The catalog scorer has the cell `unpaired`: a Claim on an expected
+requirement that pairs with no reference. It counts against precision, and it
+stays out of `over_applied` and out of the promotion list.**
+
+**The pair figures (the agreement of the elements and the severity) count each
+pair of a split or a merge once.**
+
 **The scorer reports the number of ambiguous references beside its main
 figure:** reference coverage for a package with an open claim set, and recall
 for a catalog package.
@@ -391,10 +408,9 @@ for a catalog package.
 - A draft of an accepted pair, a split or a merge is a matched draft, and it
   takes no status from the path of an unmatched draft.
 
-Today `score_case` in `evals/harness/scorer.py` takes the must-find
-references first in each `_assign` call. Its `CaseScore` reports reference
-coverage, must-find coverage and expected coverage, and no recall and no
-precision.
+Today the `CaseScore` of `score_case` in `evals/harness/scorer.py` reports
+reference coverage, must-find coverage and expected coverage, and no recall
+and no precision.
 `applicability.score_case` takes no matcher. Its `ApplicabilityScore` reports
 recall, must-find recall and precision. `score_applicability` counts each unit
 of a `needs-other-evidence` scope entry as applied (`deferred_units`), and
@@ -466,9 +482,9 @@ next one starts:**
 2. `report_changes`;
 3. the ledger and the review queue;
 4. the scorers, after the offline re-scores of rule 12 of this ADR. The
-   channel test leaves the key relation that the scorer of a package with an
-   open claim set gives, because the function applies the mechanism test
-   (rule 3);
+   channel test stays inside the matcher of a package with an open claim set,
+   because one matcher serves the scorer and four other readers, and the
+   function applies the mechanism test too (rule 8);
 5. the new fingerprint version, with a preview of which votes move and a check
    of the aliases of the sittings;
 6. `docs/agents/claim-identity.md`, the docstrings of
@@ -593,8 +609,10 @@ Each rule is a property of a package, and not of its name:
 - **A package whose Claims carry a catalog identifier** keys a Claim by its
   unit. Its fingerprint holds no place, and the correspondence compares the
   place beside the key. ASVS is such a package today.
-- **A package whose key holds its place compares no place beside the key.** It
-  keeps its key and its fingerprint. `report_changes` calls the correspondence
+- **The place test adds nothing to an equal key, because the key holds the
+  place. The function still ranks two candidates by the overlap of their
+  places.** A package whose key holds its place keeps its key and its
+  fingerprint. `report_changes` calls the correspondence
   function for its findings too. The function applies the mechanism test of
   ADR 0060 beside its key (rule 3). STRIDE is such a package today.
 - **A scorer gives the matcher of its package** as the key relation, so each

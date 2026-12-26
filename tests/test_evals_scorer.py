@@ -2,12 +2,14 @@
 
 Matching goes through a scripted stand-in so a test states an outcome
 directly, and the vote status of the unmatched comes from an in-memory vote
-ledger. Under test: the lane prefilter, the one-to-one assignment, the
-vote-status lookup, the severity arithmetic — the halves that must never drift.
+ledger. Under test: the lane prefilter, the correspondence of the references
+and the threats, the vote-status lookup, the severity arithmetic — the halves
+that must never drift.
 """
 
 from __future__ import annotations
 
+import itertools
 from dataclasses import replace
 from types import MappingProxyType
 
@@ -141,10 +143,12 @@ def _is_cross_lane(pair, case) -> bool:
     return reference.category != "denial-of-service"
 
 
-def test_assignment_is_one_to_one(case, no_votes):
-    # Two produced threats the matcher calls equivalent to the *same* reference
-    # must consume one reference between them; without this recall inflates and
-    # stops meaning anything.
+def test_two_threats_at_one_place_on_one_reference_are_a_split(case, no_votes):
+    """Two threats at the place of one reference are a split (ADR 0183, rule 8).
+
+    The reference counts as found once, so coverage does not inflate. Each
+    threat is matched, and no threat takes the path of an unmatched threat.
+    """
     reference = case.claims_for("stride")[0]
     position = ruled_position(case, reference)
     produced = [
@@ -157,12 +161,14 @@ def test_assignment_is_one_to_one(case, no_votes):
 
     score = score_case(case, produced, matcher, no_votes)
 
-    assert len(score.matched) == 1
-    assert score.produced_count == 2
-    assert len(score.unlisted) == 1  # the loser keeps a vote status, not discarded
+    assert score.found == {0}
+    assert [pair.threat_id for pair in score.matched] == ["S-01", "S-02"]
+    assert score.reference_coverage == pytest.approx(1 / score.reference_count)
+    assert score.to_json()["counts"]["matched"] == 1
+    assert score.unlisted == ()
 
 
-def test_must_find_references_win_assignment_ties(case, no_votes):
+def test_a_threat_at_the_place_of_a_must_find_reference_finds_it(case, no_votes):
     must_find = next(ref for ref in case.claims_for("stride") if ref.must_find)
     expected = next(
         ref
@@ -546,7 +552,7 @@ def test_element_disagreement_is_scored_not_filtered(case, no_votes):
             1,
             reference.category,
             "Same action, different element.",
-            element_ids=["store:orders-db"],
+            element_ids=["process:storefront-api"],
             attacker_position=ruled_position(case, reference),
         )
     ]
@@ -571,6 +577,7 @@ def test_misfiled_threat_is_a_lane_error_and_not_a_recall_hit(case, no_votes):
             1,
             "spoofing",
             "Filed in the wrong lane.",
+            element_ids=reference.affected_element_ids,
             attacker_position=ruled_position(case, reference),
         )
     ]
@@ -592,9 +599,9 @@ def test_lane_errors_do_not_depend_on_the_order_of_the_findings(
 ):
     """#2202: one finding matches X and Y in another lane, the other only X.
 
-    A first-fit pass gave one lane error in one order and two in the other.
-    The maximum assignment gives two in both, and leaves the in-lane match
-    where the in-lane pass put it.
+    The finding that cites only the place of X is the single best partner of
+    X, so the other finding takes Y. Each order gives two lane errors, and the
+    in-lane match stays where the in-lane pass put it.
     """
     references = case.stride_claims()
     x, y = [
@@ -607,10 +614,15 @@ def test_lane_errors_do_not_depend_on_the_order_of_the_findings(
         for index, ref in enumerate(references)
         if ref.category == "spoofing" and index not in case.ruled_positions
     )
+    both = (*references[x].affected_element_ids, *references[y].affected_element_ids)
     produced = [
-        produced_threat(1, "spoofing", "Flexible"),
-        produced_threat(2, "spoofing", "Specific"),
-        produced_threat(3, "spoofing", "In lane"),
+        produced_threat(1, "spoofing", "Flexible", element_ids=both),
+        produced_threat(
+            2, "spoofing", "Specific", element_ids=references[x].affected_element_ids
+        ),
+        produced_threat(
+            3, "spoofing", "In lane", element_ids=in_lane.affected_element_ids
+        ),
     ]
     if reverse:
         produced.reverse()
@@ -693,9 +705,9 @@ def test_recall_and_artifact_over_the_whole_labelled_set(
 
     # The fixtures sample the reference set rather than covering it, so the
     # expected number of hits is the number of *distinct* references they
-    # label — two candidates against one reference still consume one.
+    # label — two candidates against one reference are a split of one.
     covered = {pair.reference_claim for pair in matches}
-    assert len(score.matched) == len(covered)
+    assert len(score.found) == len(covered)
     assert score.reference_coverage == pytest.approx(
         len(covered) / len(case.claims_for("stride"))
     )
@@ -845,9 +857,8 @@ def test_a_ruled_position_matches_only_a_draft_that_states_it(ruled, stated, mat
 def test_a_ruled_reading_never_takes_a_threat_a_claims_own_reading_matched():
     """Case 12: one threat fits ref 14 as written and ref 13 only as ruled.
 
-    Reference 13 comes first in the assignment order, so a single matching
-    pass handed the threat to it and left ref 14, which the threat matched on
-    its own terms, unmatched. Two Baselines lost ref 14 this way.
+    The first call of the correspondence reads only the own readings, so the
+    threat pairs with ref 14, and ref 13 cannot take it in the second call.
     """
     case = load_case(CORPUS_DIR / "12-overclaiming-supplier-portal")
     draft = draft_threat(
@@ -865,3 +876,189 @@ def test_a_ruled_reading_never_takes_a_threat_a_claims_own_reading_matched():
     ruled_only = [r for r in score.rulings if r.rationale.startswith("a ruled reading")]
     assert [r.reference_index for r in ruled_only] == [13]
     assert [pair.reference_index for pair in score.matched] == [14]
+
+
+# --- The correspondence of the references and the threats (ADR 0183) -------
+
+#: References 0 and 1 of case 01: two spoofing references, each at two
+#: elements, that share ``process:storefront-api``. A threat at the three
+#: elements shares two of three with each one.
+_SHOPPER, _PROCESSOR = 0, 1
+_BOTH = ("entity:shopper", "entity:card-processor", "process:storefront-api")
+
+
+def _at(sequence, place, title, position="outside", category="spoofing"):
+    return produced_threat(
+        sequence, category, title, element_ids=place, attacker_position=position
+    )
+
+
+def _scripted(case, pairs):
+    references = case.stride_claims()
+    return ScriptedMatcher((references[index].claim, title) for index, title in pairs)
+
+
+def _view(case, score):
+    """The score as sets, keyed by the claim of each reference and the threat ID."""
+    claims = [reference.claim for reference in case.stride_claims()]
+    return {
+        "matched": {(claims[p.reference_index], p.threat_id) for p in score.matched},
+        "missed": {claims[index] for index in score.missed},
+        "ambiguous": {claims[index] for index in score.ambiguous},
+        "unlisted": {(entry.threat_id, entry.status) for entry in score.unlisted},
+        "lane_errors": {
+            (claims[e.reference_index], e.threat_id) for e in score.lane_errors
+        },
+        "coverage": score.reference_coverage,
+    }
+
+
+def _permuted(case, order):
+    """``case`` with its STRIDE references in ``order`` (old indices)."""
+    new_index = {old: new for new, old in enumerate(order)}
+
+    def moved(table):
+        return MappingProxyType({new_index[old]: value for old, value in table.items()})
+
+    references = case.stride_claims()
+    return replace(
+        case,
+        references=MappingProxyType(
+            {**case.references, "stride": tuple(references[old] for old in order)}
+        ),
+        ruled_readings=moved(case.ruled_readings),
+        refused_readings=moved(case.refused_readings),
+        ruled_positions=moved(case.ruled_positions),
+    )
+
+
+def test_a_threat_tied_between_two_references_is_a_merge(case, no_votes):
+    """Rule 8: each reference of a merge is found, and the threat once."""
+    produced = [_at(1, _BOTH, "Both")]
+    matcher = _scripted(case, [(_SHOPPER, "Both"), (_PROCESSOR, "Both")])
+
+    score = score_case(case, produced, matcher, no_votes)
+
+    assert score.found == {_SHOPPER, _PROCESSOR}
+    assert {pair.threat_id for pair in score.matched} == {"S-01"}
+    assert score.ambiguous == ()
+    assert score.unlisted == ()
+
+
+def test_an_ambiguous_group_is_missed_and_its_threats_are_unmatched(case, no_votes):
+    """Rule 8: two references and two threats, each pair tied, pair nothing.
+
+    Each reference counts as missed and is listed as ambiguous. Each threat
+    takes the path of an unmatched threat through the ledger.
+    """
+    produced = [_at(1, _BOTH, "One"), _at(2, _BOTH, "Two")]
+    matcher = _scripted(
+        case,
+        [
+            (index, title)
+            for index in (_SHOPPER, _PROCESSOR)
+            for title in ("One", "Two")
+        ],
+    )
+
+    score = score_case(case, produced, matcher, no_votes)
+
+    assert score.matched == ()
+    assert score.ambiguous == (_SHOPPER, _PROCESSOR)
+    assert {_SHOPPER, _PROCESSOR} <= set(score.missed)
+    assert score.to_json()["counts"]["ambiguous"] == 2
+    assert {entry.threat_id for entry in score.unlisted} == {"S-01", "S-02"}
+
+
+def test_the_threat_at_the_place_of_the_reference_is_its_single_best_partner(
+    case, no_votes
+):
+    """Ruling 1 of #2976: the closer place wins, and the wider threat is new.
+
+    A reference at {a}, a threat at {a} and a threat at {a, b}: the threat at
+    {a} is the single best partner, and the threat at {a, b} takes the path
+    of an unmatched threat.
+    """
+    reference = case.stride_claims()[10]
+    produced = [
+        _at(
+            1,
+            ("store:orders-db", "process:order-service"),
+            "Wide",
+            "storage-copy",
+            reference.category,
+        ),
+        _at(2, ("store:orders-db",), "Exact", "storage-copy", reference.category),
+    ]
+    matcher = _scripted(case, [(10, "Wide"), (10, "Exact")])
+
+    score = score_case(case, produced, matcher, no_votes)
+
+    assert [(p.reference_index, p.threat_id) for p in score.matched] == [(10, "I-02")]
+    assert [entry.threat_id for entry in score.unlisted] == ["I-01"]
+
+
+class _ElementMatcher:
+    """Matches a reading of one reference whose cited elements equal the
+    threat's, as sets."""
+
+    def __init__(self, claim):
+        self.claim = claim
+
+    def equivalent(self, pair):
+        match = pair.reference_claim == self.claim and set(
+            pair.reference_element_ids
+        ) == set(pair.candidate_element_ids)
+        return scorer.ClaimRuling(match=match, rationale="elements")
+
+
+def test_a_ruled_reading_never_moves_a_pair_of_the_first_call(case, no_votes):
+    """Rule 8: the second call reads only what the first call left alone.
+
+    Reference 0 matches one threat by its own reading and one by its ruled
+    reading. The own reading keeps its pair, and the other threat is new.
+    Alone, the threat of the ruled reading pairs in the second call.
+    """
+    reference = case.stride_claims()[0]
+    (ruled,) = case.ruled_readings[0]
+    by_own = _at(1, reference.affected_element_ids, "By own")
+    by_ruling = _at(2, ruled.affected_element_ids, "By ruling")
+    matcher = _ElementMatcher(reference.claim)
+
+    both = score_case(case, [by_ruling, by_own], matcher, no_votes)
+    alone = score_case(case, [by_ruling], matcher, no_votes)
+
+    assert [(p.reference_index, p.threat_id) for p in both.matched] == [(0, "S-01")]
+    assert [entry.threat_id for entry in both.unlisted] == ["S-02"]
+    assert [(p.reference_index, p.threat_id) for p in alone.matched] == [(0, "S-02")]
+
+
+def test_the_score_is_the_same_under_each_permutation(case, no_votes):
+    """Rule 3: no order of the references or of the threats chooses a pair.
+
+    Two threats at the place of reference 10 are a split, and a third is the
+    single best partner of reference 0.
+    """
+    produced = [
+        _at(1, ("store:orders-db",), "First", "storage-copy", "information-disclosure"),
+        _at(
+            2, ("store:orders-db",), "Second", "storage-copy", "information-disclosure"
+        ),
+        _at(3, case.stride_claims()[0].affected_element_ids, "Shopper"),
+    ]
+    matcher = _scripted(case, [(10, "First"), (10, "Second"), (_SHOPPER, "Shopper")])
+    count = len(case.stride_claims())
+    orders = [
+        list(range(count)),
+        list(reversed(range(count))),
+        [*range(11, count), *range(11)],
+    ]
+    views = [
+        _view(permuted, score_case(permuted, list(threats), matcher, no_votes))
+        for order in orders
+        for permuted in [_permuted(case, order)]
+        for threats in itertools.permutations(produced)
+    ]
+
+    assert all(view == views[0] for view in views)
+    assert views[0]["unlisted"] == set()

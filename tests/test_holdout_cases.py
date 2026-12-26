@@ -368,6 +368,7 @@ def _stride(case_id: str, holdout: bool, coverage: float) -> scorer.CaseScore:
         must_find_total=2,
         matched=(),
         missed=(),
+        ambiguous=(),
         lane_errors=(),
         unlisted=(),
         foreign=(),

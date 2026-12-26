@@ -32,6 +32,7 @@ text cannot steer a number (OWASP LLM01).
 
 from __future__ import annotations
 
+import operator
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -46,6 +47,8 @@ from evals.harness.critic_yield import (
     has_verdict,
     no_verdict_line,
 )
+from evals.harness.identity import CaseFlows, channels, endpoint_form
+from evals.harness.ledger import JOINING
 from evals.harness.rates import (
     Rate,
     mean,
@@ -62,6 +65,7 @@ from evals.harness.reference import (
     ReferenceRequirement,
     diagnosable,
 )
+from katra.claim_identity import NO_ROWS, mechanism_of
 from katra.claims import (
     Claim,
     FrameworkAnalysis,
@@ -70,9 +74,11 @@ from katra.claims import (
     ScopeEntry,
     VerdictStatus,
 )
+from katra.correspondence import Occurrence, correspond
 from katra.frameworks.asvs.catalog import requirements_for
 from katra.frameworks.asvs.record import requirement_of
 from katra.sources import CARRIED_EVIDENCE_KINDS
+from katra.system_model import ModelIndex
 
 if TYPE_CHECKING:
     from evals.harness.instruments import Cases
@@ -88,7 +94,13 @@ APPLICABILITY_FRAMEWORK: FrameworkName = "asvs"
 
 #: The cells a run applied, which divide the precision figure. The per-case
 #: score and the pooled figures both sum these, so they count one denominator.
-APPLIED_CELLS = ("matched", "over_applied", "negatives_applied", "off_catalog")
+APPLIED_CELLS = (
+    "matched",
+    "over_applied",
+    "unpaired",
+    "negatives_applied",
+    "off_catalog",
+)
 
 
 class ApplicabilityError(ValueError):
@@ -151,7 +163,15 @@ class ApplicabilityScore:
     #: because the report carries no claim for it.
     matched_by_deferral: tuple[str, ...]
     must_find_missed: tuple[str, ...]
+    #: Expected requirements whose reference is in an ambiguous group of the
+    #: correspondence (rule 5 of ADR 0183). Each one is in ``missed`` too.
+    ambiguous: tuple[str, ...]
     over_applied: tuple[str, ...]
+    #: Expected requirements that an applied Claim names, where the
+    #: correspondence leaves the Claim ``new``: its place shares no element with
+    #: the place of the reference. The reference is missed, and the Claim counts
+    #: against :attr:`precision` as a finding that the case did not expect there.
+    unpaired: tuple[str, ...]
     #: Explicit negatives the run applied anyway: a judged false positive,
     #: which ``over_applied`` on a sampled case is not.
     negatives_applied: tuple[str, ...]
@@ -215,7 +235,9 @@ class ApplicabilityScore:
             "missed": list(self.missed),
             "matched_by_deferral": list(self.matched_by_deferral),
             "must_find_missed": list(self.must_find_missed),
+            "ambiguous": list(self.ambiguous),
             "over_applied": list(self.over_applied),
+            "unpaired": list(self.unpaired),
             "negatives_applied": list(self.negatives_applied),
             "rejected": list(self.rejected),
             "off_catalog": list(self.off_catalog),
@@ -282,7 +304,15 @@ def applied_requirements(claims: Sequence[RuledClaim]) -> tuple[set[str], set[st
 def score_applicability(
     case: GoldenCase, block: FrameworkAnalysis
 ) -> ApplicabilityScore:
-    """One case's ASVS block against its reference records. No model call."""
+    """One case's ASVS block against its reference records. No model call.
+
+    :func:`~katra.correspondence.correspond` pairs the positive records and
+    each Claim whose verdict is in :data:`APPLIES`, under the equality of the
+    unit (rule 8 of ADR 0183). A record in a one-to-one pair, a split or a
+    merge is matched. A record in an ambiguous group is missed. A record left
+    ``gone`` is missed, unless a ``needs-other-evidence`` scope entry names its
+    unit.
+    """
     level = declared_level(case)
     universe = {requirement.id for requirement in requirements_for(level)}
 
@@ -313,10 +343,11 @@ def score_applicability(
     }
     in_universe = (applied | deferred_units) & universe
 
-    matched = expected & in_universe
-    missed = expected - in_universe
+    paired, ambiguous, unpaired = _correspondence(case, positives, block)
+    matched = (paired | ((expected - ambiguous) & deferred_units)) & universe
+    missed = expected - matched
     over_applied = in_universe - expected - negative
-    matched_by_deferral = matched & (deferred_units - applied)
+    matched_by_deferral = matched - paired
 
     return ApplicabilityScore(
         case=case.id,
@@ -331,8 +362,10 @@ def score_applicability(
         matched=tuple(sorted(matched)),
         missed=tuple(sorted(missed)),
         matched_by_deferral=tuple(sorted(matched_by_deferral)),
-        must_find_missed=tuple(sorted(must_find - in_universe)),
+        must_find_missed=tuple(sorted(must_find - matched)),
+        ambiguous=tuple(sorted(ambiguous)),
         over_applied=tuple(sorted(over_applied)),
+        unpaired=tuple(sorted((unpaired - matched) & universe)),
         negatives_applied=tuple(sorted(negative & in_universe)),
         rejected=tuple(sorted(rejected)),
         off_catalog=tuple(sorted(off_catalog)),
@@ -341,6 +374,63 @@ def score_applicability(
         # exclusions, and the dataclass says so.
         excluded=len(universe - expected - negative - in_universe),
     )
+
+
+def _correspondence(
+    case: GoldenCase,
+    positives: Sequence[ReferenceRequirement],
+    block: FrameworkAnalysis,
+) -> tuple[set[str], set[str], set[str]]:
+    """The units of the paired, the ambiguous and the unpaired references.
+
+    The earlier side is the positive records, and the later side is each
+    Claim whose verdict is in :data:`APPLIES` and that rules on its unit. The
+    key relation is the equality of the unit. An unpaired unit is the unit of
+    a Claim that the function leaves ``new`` while a record names the unit.
+    """
+    flows = CaseFlows.of_graph(ModelIndex.of(case.model).flow_endpoints)
+    claims = [
+        (claim, unit)
+        for claim in block.all_claims()
+        if claim.verdict.status in APPLIES
+        and claim.rules_on_unit()
+        and (unit := requirement_of(claim.id))
+    ]
+    groups = correspond(
+        (
+            Occurrence(
+                label=str(index),
+                key=reference.requirement,
+                place=endpoint_form(reference.affected_element_ids, flows),
+                mechanism=channels(reference.affected_element_ids, flows),
+            )
+            for index, reference in enumerate(positives)
+        ),
+        (
+            Occurrence(
+                label=str(index),
+                key=unit,
+                place=endpoint_form(claim.affected_element_ids, flows),
+                mechanism=mechanism_of(claim, flows, NO_ROWS),
+            )
+            for index, (claim, unit) in enumerate(claims)
+        ),
+        operator.eq,
+    )
+
+    paired: set[str] = set()
+    ambiguous: set[str] = set()
+    new: set[str] = set()
+    for group in groups:
+        units = {positives[int(label)].requirement for label in group.earlier}
+        if group.kind in JOINING:
+            paired |= units
+        elif group.kind == "ambiguous":
+            ambiguous |= units
+        elif group.kind == "new":
+            new |= {claims[int(label)][1] for label in group.later}
+    expected = {reference.requirement for reference in positives}
+    return paired, ambiguous, new & expected
 
 
 def split_references(
@@ -901,12 +991,18 @@ def pooled_rows(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     must_find_missed = sum(len(row["must_find_missed"]) for row in rows)
     read = [row for row in rows if row["reference_set"] == "exhaustive"]
     read_matched = sum(len(row["matched"]) for row in read)
-    applied = sum(len(row[cell]) for row in read for cell in APPLIED_CELLS)
+    # A sealed artifact holds no ``unpaired`` cell.
+    applied = sum(
+        len(row.get(cell, ()) if cell == "unpaired" else row[cell])
+        for row in read
+        for cell in APPLIED_CELLS
+    )
     return {
         "cases": len(rows),
         "expected": expected,
         "matched": matched,
         "missed": sum(len(row["missed"]) for row in rows),
+        "ambiguous": sum(len(row.get("ambiguous", ())) for row in rows),
         "matched_by_deferral": sum(len(row["matched_by_deferral"]) for row in rows),
         "recall": rounded_figure(ratio(matched, expected), 4),
         "must_find": must_find,
@@ -1188,22 +1284,26 @@ def render(scores: Sequence[ApplicabilityScore]) -> None:
     print("\nASVS applicability (mechanical, catalog match)")
     print(
         f"{'case':<26} {'lvl':>3} {'rec':>11} {'must':>11} {'prec':>11}"
-        f" {'miss':>5} {'defr':>5} {'unlst':>5} {'neg!':>5} {'rej':>5} {'off':>4}"
+        f" {'miss':>5} {'amb':>4} {'defr':>5} {'unlst':>5} {'unpr':>5} {'neg!':>5}"
+        f" {'rej':>5} {'off':>4}"
     )
     for score in scores:
         print(
             f"{score.case:<26} {score.level:>3} {percent(score.recall):>11}"
             f" {percent(score.must_find_recall):>11}"
             f" {percent(score.precision):>11}"
-            f" {len(score.missed):>5} {len(score.matched_by_deferral):>5}"
-            f" {len(score.over_applied):>5} {len(score.negatives_applied):>5}"
+            f" {len(score.missed):>5} {len(score.ambiguous):>4}"
+            f" {len(score.matched_by_deferral):>5}"
+            f" {len(score.over_applied):>5} {len(score.unpaired):>5}"
+            f" {len(score.negatives_applied):>5}"
             f" {len(score.rejected):>5} {len(score.off_catalog):>4}"
         )
     totals = pooled(scores)
     print(
         f"pooled over {totals['cases']} cases: recall"
         f" {percent(totals['recall'])}"
-        f" ({totals['matched']}/{totals['expected']}),"
+        f" ({totals['matched']}/{totals['expected']}, ambiguous"
+        f" {totals['ambiguous']}),"
         f" must-find {percent(totals['must_find_recall'])},"
         f" precision {percent(totals['precision'])}"
         f" (over {totals['precision_cases']} of {totals['cases']} cases read"
