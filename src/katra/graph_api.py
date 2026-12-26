@@ -395,8 +395,8 @@ class Observation:
     row. ``attribute`` is the attribute that the observation projects into, or
     ``None``. ``states_missing`` says whether the observation states the
     control missing. The specification in the module docstring states each
-    term. Each field reads the row alone, so an observation does not depend on
-    the model.
+    term. Each field reads the catalog alone, so an observation does not depend
+    on the model.
     """
 
     id: str
