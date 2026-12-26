@@ -112,6 +112,17 @@ _PINNED = (
 #: as a property of the name, never as a ticket number. Delete the name and its
 #: tests instead when the reason is only that the tests exist.
 TEST_ONLY: dict[str, str] = {
+    "correspond": (
+        "the correspondence of two assessments, which report_changes, the"
+        " ledger and the scorers call in steps 2 to 4 of rule 11 of ADR 0183"
+    ),
+    "Correspondence": "what correspond returns",
+    "_by_label": "a step of correspond",
+    "_candidates": "a step of correspond",
+    "_components": "a step of correspond",
+    "_jaccard": "a step of correspond",
+    "_partners": "a step of correspond",
+    "_single_best": "a step of correspond",
     "readers_of_predicates": (
         "the packages that read each predicate with no graph field, derived"
         " from the declared read classes, which the vocabulary of a job reads"
