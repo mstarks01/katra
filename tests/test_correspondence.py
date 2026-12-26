@@ -264,6 +264,17 @@ def test_the_longer_example_reports_the_candidates_of_the_empty_place() -> None:
     }
 
 
+def test_200_ties_on_each_side_are_one_ambiguous_group() -> None:
+    # 200 occurrences on each side at one place give 40,000 compatible pairs
+    # and no single best partner, so one group holds them all.
+    labels = [f"{n:03}" for n in range(200)]
+    earlier = [occ(f"E{label}", "a") for label in labels]
+    later = [occ(f"L{label}", "a") for label in labels]
+    (only,) = run(earlier, later)
+    assert only.kind == "ambiguous"
+    assert len(only.candidates) == 200 * 200
+
+
 # Rule 3: the inputs are two sets.
 
 

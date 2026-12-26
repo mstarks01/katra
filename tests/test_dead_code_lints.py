@@ -118,10 +118,11 @@ TEST_ONLY: dict[str, str] = {
     ),
     "Correspondence": "what correspond returns",
     "_by_label": "a step of correspond",
+    "_candidates": "a step of correspond",
     "_components": "a step of correspond",
     "_jaccard": "a step of correspond",
+    "_partners": "a step of correspond",
     "_single_best": "a step of correspond",
-    "_touching": "a step of correspond",
     "readers_of_predicates": (
         "the packages that read each predicate with no graph field, derived"
         " from the declared read classes, which the vocabulary of a job reads"

@@ -17,6 +17,7 @@ The module is in ``katra``, so a module of the service and a module of
 
 from __future__ import annotations
 
+from collections import defaultdict
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from fractions import Fraction
@@ -105,10 +106,28 @@ def _jaccard(one: frozenset[str], other: frozenset[str]) -> Fraction:
     return Fraction(len(one & other), len(one | other))
 
 
-def _touching(
-    pairs: Iterable[Pair], earlier: set[str], later: set[str]
+#: One end of a pair: the side (0 earlier, 1 later) and the label.
+End = tuple[int, str]
+
+
+def _partners(pairs: Iterable[Pair]) -> defaultdict[End, frozenset[str]]:
+    """The partners of each end of the pairs: each end with no pair has none."""
+    found: defaultdict[End, set[str]] = defaultdict(set)
+    for one, other in pairs:
+        found[(0, one)].add(other)
+        found[(1, other)].add(one)
+    return defaultdict(frozenset, {end: frozenset(ends) for end, ends in found.items()})
+
+
+def _candidates(
+    partners: Mapping[End, frozenset[str]],
+    earlier: Iterable[str],
+    later: Iterable[str],
 ) -> frozenset[Pair]:
-    return frozenset(pair for pair in pairs if pair[0] in earlier or pair[1] in later)
+    """Each compatible pair in ``partners`` that holds one of the occurrences."""
+    return frozenset(
+        (one, other) for one in earlier for other in partners[(0, one)]
+    ) | frozenset((one, other) for other in later for one in partners[(1, other)])
 
 
 def _single_best(scores: Mapping[Pair, tuple[Fraction, Fraction]]) -> set[Pair]:
@@ -129,7 +148,7 @@ def _single_best(scores: Mapping[Pair, tuple[Fraction, Fraction]]) -> set[Pair]:
 
 
 def _components(
-    pairs: frozenset[Pair], earlier: set[str], later: set[str]
+    partners: Mapping[End, frozenset[str]], earlier: set[str], later: set[str]
 ) -> list[tuple[set[str], set[str]]]:
     """The connected components of the compatible pairs over the occurrences."""
     groups: list[tuple[set[str], set[str]]] = []
@@ -140,10 +159,10 @@ def _components(
         while stack:
             side, label = stack.pop()
             group[side].add(label)
-            for pair in pairs:
-                if pair[side] == label and (1 - side, pair[1 - side]) in unseen:
-                    unseen.remove((1 - side, pair[1 - side]))
-                    stack.append((1 - side, pair[1 - side]))
+            for partner in partners[(side, label)]:
+                if (1 - side, partner) in unseen:
+                    unseen.remove((1 - side, partner))
+                    stack.append((1 - side, partner))
         groups.append(group)
     return groups
 
@@ -186,6 +205,7 @@ def correspond(
         for other, second in after.items()
         if _compatible(first, second, related)
     )
+    whole = _partners(pairs)
     found: set[Correspondence] = set()
     left = (set(before), set(after))
 
@@ -193,8 +213,7 @@ def correspond(
     # assessments.
     for one, other in pairs:
         empty = not before[one].place or not after[other].place
-        alone = _touching(pairs, {one}, {other}) == {(one, other)}
-        if empty and alone:
+        if empty and len(whole[(0, one)]) == 1 and len(whole[(1, other)]) == 1:
             found.add(
                 Correspondence(
                     "one-to-one", frozenset({one}), frozenset({other}), frozenset()
@@ -204,21 +223,27 @@ def correspond(
             left[1].remove(other)
 
     # Rule 4: the single best partner over the stated places that are left.
+    scores = {
+        (one, other): (
+            _jaccard(before[one].place, after[other].place),
+            _jaccard(before[one].mechanism, after[other].mechanism),
+        )
+        for one, other in pairs
+        if before[one].place and after[other].place
+    }
     while True:
-        current = frozenset(p for p in pairs if p[0] in left[0] and p[1] in left[1])
-        scores = {
-            (one, other): (
-                _jaccard(before[one].place, after[other].place),
-                _jaccard(before[one].mechanism, after[other].mechanism),
-            )
-            for one, other in current
-            if before[one].place and after[other].place
-        }
-        accepted = _single_best(scores)
+        current = _partners(p for p in pairs if p[0] in left[0] and p[1] in left[1])
+        accepted = _single_best(
+            {
+                pair: score
+                for pair, score in scores.items()
+                if pair[0] in left[0] and pair[1] in left[1]
+            }
+        )
         if not accepted:
             break
         for one, other in accepted:
-            weaker = _touching(current, {one}, {other}) - {(one, other)}
+            weaker = _candidates(current, {one}, {other}) - {(one, other)}
             found.add(
                 Correspondence(
                     "one-to-one", frozenset({one}), frozenset({other}), weaker
@@ -228,7 +253,7 @@ def correspond(
         left[1].difference_update(other for _, other in accepted)
 
     # Rule 5: each group that remains.
-    current = frozenset(p for p in pairs if p[0] in left[0] and p[1] in left[1])
+    current = _partners(p for p in pairs if p[0] in left[0] and p[1] in left[1])
     for group_earlier, group_later in _components(current, *left):
         empty = any(not before[label].place for label in group_earlier) or any(
             not after[label].place for label in group_later
@@ -238,7 +263,7 @@ def correspond(
                 _kind(group_earlier, group_later, empty),
                 frozenset(group_earlier),
                 frozenset(group_later),
-                _touching(pairs, group_earlier, group_later),
+                _candidates(whole, group_earlier, group_later),
             )
         )
     return frozenset(found)
