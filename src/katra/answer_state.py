@@ -1884,7 +1884,9 @@ class AnswerState:
             ),
             renames=self.renames,
             choices=rename_choices(
-                self.carried_in, self.checkpoint.system_model, self.renames
+                self.carried_in,
+                RecordGraph.of_projected(self.checkpoint.system_model, None),
+                self.renames,
             ),
             controlled_keys=controlled,
         )
@@ -2002,7 +2004,9 @@ class AnswerState:
             if not (self.waiting and answers.save):
                 raise ValueError("only a save to a waiting job sends renames")
             check_renames(
-                answers.renames, self.carried_in, self.checkpoint.system_model
+                answers.renames,
+                self.carried_in,
+                RecordGraph.of_projected(self.checkpoint.system_model, None),
             )
             renaming = replace(self, renames=tuple(answers.renames))
             if answers.given.empty and not answers.skips:

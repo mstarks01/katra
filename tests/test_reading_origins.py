@@ -138,7 +138,7 @@ def test_a_flow_is_read_where_the_draft_runs_each_way_that_it_runs(drawn, sent, 
 
 
 def test_a_name_with_no_slug_matches_its_exact_text():
-    """``derive_element_id`` gives such a name no Element ID."""
+    """``make_element_id`` gives such a name no Element ID."""
     data = READ.model_dump(mode="json")
     data["trust_boundaries"].append({"name": "内网", "name_stated": True})
     data["elements"].append(dfd_element("数据库", "data_store", "内网"))
@@ -207,17 +207,43 @@ def test_an_open_end_that_the_analyst_points_at_an_element_in_it_stays_read():
     assert origins(decide(read, outside))[2] == ["added", "read"]
 
 
-def test_the_match_calls_the_one_function_that_builds_element_ids(monkeypatch):
+def test_the_match_calls_the_function_that_builds_element_ids(monkeypatch):
     seen: list[str] = []
-    derive = system_model.derive_element_id
+    make = system_model.make_element_id
 
-    def spy(element):
-        seen.append(element.name)
-        return derive(element)
+    def spy(prefix, name):
+        seen.append(name)
+        return make(prefix, name)
 
-    monkeypatch.setattr(reading_origins, "derive_element_id", spy)
+    monkeypatch.setattr(reading_origins, "make_element_id", spy)
     decide(READ, READ)
     assert {"Web App", "Internet"} <= set(seen)
+
+
+@pytest.mark.parametrize("name", ["Web App", "the team's DB", "内网", "Orders DB 2"])
+@pytest.mark.parametrize(
+    ("element_type", "kind"),
+    [
+        ("external_entity", system_model.ExternalEntity),
+        ("process", system_model.Process),
+        ("data_store", system_model.DataStore),
+    ],
+)
+def test_a_reading_item_has_the_id_of_its_element(element_type, kind, name):
+    """An item of a reading takes the ID that ``derive_element_id`` gives an
+    element of its class and its name, and a name with no slug takes none."""
+    element = kind.model_construct(name=name)
+    try:
+        expected = system_model.derive_element_id(element)
+    except ValueError:
+        expected = None
+
+    assert reading_origins.reading_element_id(element_type, name) == expected
+    assert reading_origins.reading_element_id("unknown", name) is None
+    boundary = system_model.TrustBoundary.model_construct(name=name)
+    assert reading_origins.reading_boundary_id(name) == (
+        expected and system_model.derive_element_id(boundary)
+    )
 
 
 def test_an_open_end_that_the_edit_keeps_open_stays_read():

@@ -1094,6 +1094,11 @@ ID_DERIVERS: dict[Site, str] = {
         " identity version of the ID it rebuilds, which ``derive_element_id``"
         " does not take, and it holds no element"
     ),
+    ("src/katra/reading_origins.py", "_reading_id"): (
+        "a reading's item is a name and a type, not an element, and a reading"
+        " states no data flow ID; test_reading_origins.py holds the ID against"
+        " the one that ``derive_element_id`` gives"
+    ),
     ("src/katra/assertions.py", "subject_id"): (
         "a non-graph subject is no element, and its ID takes the derivation an"
         " element ID has from its type prefix and its name"

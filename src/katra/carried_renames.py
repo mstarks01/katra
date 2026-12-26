@@ -30,11 +30,11 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from katra.answer_sets import AnswerSet
 from katra.fact_answers import MAX_HELD_FACTS, key_ref, with_element
+from katra.graph_api import SystemGraph, graph_elements
 from katra.system_model import (
     ELEMENT_ID,
     ELEMENT_ID_MAX_CHARS,
     FlowIdError,
-    SystemModel,
     flow_id_version,
     id_prefix,
     make_flow_id,
@@ -108,10 +108,10 @@ def renamed(carried: AnswerSet, renames: Sequence[ElementRename]) -> AnswerSet:
     return carried.model_copy(update={"facts": tuple(facts)})
 
 
-def missing_elements(carried: AnswerSet, model: SystemModel) -> tuple[str, ...]:
-    """Each element a carried answer names that ``model`` does not have, in
+def missing_elements(carried: AnswerSet, graph: SystemGraph) -> tuple[str, ...]:
+    """Each element a carried answer names that ``graph`` does not have, in
     the order the answers name them."""
-    present = {element.id for element in model.elements()}
+    present = set(graph_elements(graph))
     named = (key_ref(fact.key).element_id for fact in carried.facts)
     return tuple(dict.fromkeys(e for e in named if e and e not in present))
 
@@ -121,18 +121,18 @@ def _answered_element_ids(carried: AnswerSet) -> set[str]:
 
 
 def check_renames(
-    renames: Sequence[ElementRename], carried: AnswerSet, model: SystemModel
+    renames: Sequence[ElementRename], carried: AnswerSet, graph: SystemGraph
 ) -> None:
     """Refuse a set of renames the job cannot hold, naming the first fault.
 
-    Each rename maps an element a carried answer names and the model does
-    not have, to an element of the model of the same type. Each side is
+    Each rename maps an element a carried answer names and ``graph`` does
+    not have, to an element of ``graph`` of the same type. Each side is
     named once, and no carried answer names the element already.
     """
     if len(renames) > MAX_RENAMES:
         raise ValueError(f"a job holds at most {MAX_RENAMES} renames")
-    missing = set(missing_elements(carried, model))
-    present = {element.id for element in model.elements()}
+    missing = set(missing_elements(carried, graph))
+    present = set(graph_elements(graph))
     named = _answered_element_ids(carried)
     earlier = [rename.earlier for rename in renames]
     elements = [rename.element for rename in renames]
@@ -155,18 +155,18 @@ def check_renames(
 
 
 def rename_choices(
-    carried: AnswerSet, model: SystemModel, renames: Sequence[ElementRename]
+    carried: AnswerSet, graph: SystemGraph, renames: Sequence[ElementRename]
 ) -> dict[str, tuple[str, ...]]:
     """For each element that the carried answers under ``renames`` still name
-    and the model does not have, the elements it can map to: those of its
-    type that no carried answer names."""
+    and ``graph`` does not have, the elements it can map to: those of its
+    type that no carried answer names, in model order."""
     held = renamed(carried, renames)
     named = _answered_element_ids(held)
     return {
         missing: tuple(
-            element.id
-            for element in model.elements()
-            if id_prefix(element.id) == id_prefix(missing) and element.id not in named
+            element
+            for element in graph_elements(graph)
+            if id_prefix(element) == id_prefix(missing) and element not in named
         )
-        for missing in missing_elements(held, model)
+        for missing in missing_elements(held, graph)
     }

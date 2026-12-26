@@ -14,55 +14,74 @@ from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Mapping
 from dataclasses import dataclass
-from functools import cache
 
-from katra.readings import DfdEnd, DfdFlow, DrawnKind, ItemOrigin, TypedDfd
-from katra.system_model import Element, Process, TrustBoundary, derive_element_id
-from katra.validation import ARROW_DIRECTIONS, READING_ARROWS, arrow_pairs
+from katra.readings import (
+    DfdBoundary,
+    DfdElement,
+    DfdEnd,
+    DfdFlow,
+    DrawnKind,
+    ElementType,
+    ItemOrigin,
+    TypedDfd,
+)
+from katra.system_model import ElementPrefix, make_element_id
+from katra.validation import (
+    ARROW_DIRECTIONS,
+    READING_ARROWS,
+    READING_TYPE_CLASSES,
+    arrow_pairs,
+)
 
 __all__ = ["decided_origins", "reading_boundary_id", "reading_element_id"]
 
 
-def reading_element_id(kind: type[Element] | None, name: str) -> str | None:
-    """The Element ID of a reading's item of class ``kind`` and ``name``, from
-    the one function that builds Element IDs. An item of the type
-    ``unknown`` names no class, and a name with no slug has no ID: both give
-    ``None``."""
-    if kind is None:
-        return None
-    try:
-        return derive_element_id(_blank(kind).model_copy(update={"name": name}))
-    except ValueError:
-        return None
+def reading_element_id(element_type: ElementType, name: str) -> str | None:
+    """The Element ID of a reading's item of the type ``element_type`` and
+    ``name``. An item of the type ``unknown`` names no element class, and a
+    name with no slug has no ID: both give ``None``."""
+    kind = READING_TYPE_CLASSES[element_type]
+    return None if kind is None else _reading_id(kind.id_prefix, name)
 
 
 def reading_boundary_id(name: str) -> str | None:
     """The Element ID of a reading's trust boundary of ``name``, by the rule
     of :func:`reading_element_id`."""
-    return reading_element_id(TrustBoundary, name)
+    return _reading_id("boundary", name)
 
 
-@cache
-def _blank(kind: type[Element]) -> Element:
-    """An element of class ``kind`` with no field set: a copy of it is much
-    cheaper than a new :meth:`~pydantic.BaseModel.model_construct`, which
-    fills each default again."""
-    return kind.model_construct()
+def _reading_id(prefix: ElementPrefix, name: str) -> str | None:
+    """The Element ID of the type ``prefix`` and ``name``, or ``None`` for a
+    name with no slug. A reading's item is a name and a type, and not an
+    element: :func:`~katra.system_model.make_element_id` builds its ID, as
+    :func:`~katra.system_model.derive_element_id` builds the ID of each
+    element that is not a data flow. A reading states no data flow ID."""
+    try:
+        return make_element_id(prefix, name)
+    except ValueError:
+        return None
 
 
-def _item_key(kind: type[Element], name: str) -> str:
-    """The key of a reading's item of class ``kind`` and ``name``: its
+def _item_key(prefix: ElementPrefix, name: str) -> str:
+    """The key of a reading's item of the type ``prefix`` and ``name``: its
     Element ID, or, for a name with no slug, ``name:`` and the exact name.
     No Element ID starts with ``name:``."""
-    return reading_element_id(kind, name) or f"name:{name}"
+    return _reading_id(prefix, name) or f"name:{name}"
 
 
-def _element_keys(dfd: TypedDfd) -> dict[str, str]:
-    """The key of each element of ``dfd``, by its name, whatever its type:
-    its Element ID as a process. Each type puts its own prefix before the
-    same slug, so one fixed type matches two names of any types, and a
+def _items(
+    dfd: TypedDfd,
+) -> tuple[tuple[DfdElement, ...], tuple[DfdBoundary, ...], tuple[DfdFlow, ...]]:
+    """The elements, the trust boundaries and the data flows of ``dfd``."""
+    return dfd.elements, dfd.trust_boundaries, dfd.data_flows
+
+
+def _element_keys(elements: tuple[DfdElement, ...]) -> dict[str, str]:
+    """The key of each element of ``elements``, by its name, whatever its
+    type: its Element ID as a process. Each type puts its own prefix before
+    the same slug, so one fixed type matches two names of any types, and a
     change of type keeps the element the same item."""
-    return {e.name: _item_key(Process, e.name) for e in dfd.elements}
+    return {e.name: _item_key("process", e.name) for e in elements}
 
 
 def _end_key(end: DfdEnd, elements: Mapping[str, str]) -> str:
@@ -106,8 +125,9 @@ def _drawn_flows(read: TypedDfd, elements: Mapping[str, str]) -> list[_DrawnFlow
     the plain group it names, so the analyst can point it at one of them.
     ``elements`` holds the key of each element of ``read``, so each key is
     built once."""
+    drawn_elements, _, data_flows = _items(read)
     members: defaultdict[str, set[str]] = defaultdict(set)
-    for element in read.elements:
+    for element in drawn_elements:
         if element.trust_boundary is not None:
             members[_open_key("trust_boundary", element.trust_boundary)].add(
                 elements[element.name]
@@ -122,7 +142,7 @@ def _drawn_flows(read: TypedDfd, elements: Mapping[str, str]) -> list[_DrawnFlow
         return frozenset({own, *members.get(own, ())})
 
     drawn = []
-    for flow in read.data_flows:
+    for flow in data_flows:
         ahead, behind = ARROW_DIRECTIONS[READING_ARROWS[flow.direction]]
         drawn.append(
             _DrawnFlow(keys(flow.source), keys(flow.destination), ahead, behind)
@@ -162,11 +182,13 @@ def decided_origins(read: TypedDfd, dfd: TypedDfd) -> TypedDfd:
 
     The origin that ``dfd`` sends is ignored. Nothing else changes.
     """
-    read_keys = _element_keys(read)
+    read_elements, read_boundaries, _ = _items(read)
+    edited_elements, edited_boundaries, edited_flows = _items(dfd)
+    read_keys = _element_keys(read_elements)
     elements = set(read_keys.values())
-    boundaries = {_item_key(TrustBoundary, b.name) for b in read.trust_boundaries}
+    boundaries = {_item_key("boundary", b.name) for b in read_boundaries}
     drawn = _drawn_flows(read, read_keys)
-    keys = _element_keys(dfd)
+    keys = _element_keys(edited_elements)
 
     def flow_held(flow: DfdFlow) -> bool:
         source, destination = (
@@ -181,20 +203,18 @@ def decided_origins(read: TypedDfd, dfd: TypedDfd) -> TypedDfd:
             "trust_boundaries": tuple(
                 b.model_copy(
                     update={
-                        "origin": _origin(
-                            _item_key(TrustBoundary, b.name) in boundaries
-                        )
+                        "origin": _origin(_item_key("boundary", b.name) in boundaries)
                     }
                 )
-                for b in dfd.trust_boundaries
+                for b in edited_boundaries
             ),
             "elements": tuple(
                 e.model_copy(update={"origin": _origin(keys[e.name] in elements)})
-                for e in dfd.elements
+                for e in edited_elements
             ),
             "data_flows": tuple(
                 f.model_copy(update={"origin": _origin(flow_held(f))})
-                for f in dfd.data_flows
+                for f in edited_flows
             ),
         }
     )

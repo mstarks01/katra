@@ -471,7 +471,7 @@ TYPE_CLASSES: Mapping[KnownElementType, type[ZonedElement]] = MappingProxyType(
 
 #: The element class of each type that a reading states, and ``None`` for
 #: ``unknown``, which names no class, so the gate checks no unknown type.
-#: The gate and :func:`~katra.report_marks.analyst_added` read it.
+#: The gate and :func:`~katra.reading_origins.reading_element_id` read it.
 READING_TYPE_CLASSES: Mapping[ElementType, type[Element] | None] = MappingProxyType(
     {**{key: cls for key, cls in TYPE_CLASSES.items()}, "unknown": None}
 )
