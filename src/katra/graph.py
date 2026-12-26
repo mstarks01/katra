@@ -146,6 +146,7 @@ from katra.assertions import (
     AssertionRecord,
     CatalogProposal,
     catalog_of,
+    unsuperseded,
 )
 from katra.basis import (
     UnbasedAttribute,
@@ -710,9 +711,11 @@ def assertion_disclosure(record: AssertionRecord) -> str:
     analysis only. A reader who does not know how many of the report's facts
     anybody checked cannot weigh a finding that rests on one. The guarantees
     themselves are enforced in the projection and the evidence catalog; this
-    sentence says they applied.
+    sentence says they applied. It counts each row that no answer superseded
+    (:func:`~katra.assertions.unsuperseded`): a row of a Source, or a row of
+    an answer. A superseded row is no fact that the analysis rests on.
     """
-    entries = record.catalog.entries
+    entries = unsuperseded(record.catalog).entries
     checked = sum(1 for entry in entries if entry.assessment == "supported")
     rejected = sum(1 for entry in entries if entry.assessment in REJECTING)
     unchecked = len(entries) - checked - rejected

@@ -243,7 +243,16 @@ too, by the same decision.
 the reader names (`Assertion.superseded`). An assertion answer writes a row at
 its place, and `fact_rows` marks each row of a Source there that states no
 value or disagrees with the answer (`fact_writes._settled_by`). A row that has
-the identity of the answer stays unmarked. The gate accepts a mark only where an
+the identity of the answer stays unmarked.
+
+**A row set aside that repeats the value of the answer stays unmarked, and the
+rows of one assertion ID are superseded all or none**, by the standing
+instruction of the maintainer of 2026-12-26. The reason: the rule "an answer
+also supersedes each row at its place that states no value" and the rule "an
+answer that repeats the value of a row does not supersede it" give two results
+for such a row, and the rows of one ID state one value. So where one row of an
+ID stays live, `fact_rows` marks no row of the ID, and the gate refuses a mark
+beside an unmarked row of the same ID. The gate accepts a mark only where an
 answer can have set it (`assertions._supersession_issues`). Each reader of the
 settled facts skips a marked row (`assertions.unsuperseded`).
 

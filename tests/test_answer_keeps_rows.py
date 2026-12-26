@@ -16,6 +16,7 @@ from katra.assertions import (
     UNKNOWN,
     Assertion,
     AssertionCatalog,
+    AssertionRecord,
     Qualifier,
     Subject,
     assertion_id,
@@ -26,12 +27,16 @@ from katra.assertions import (
 from katra.evidence import prepared_view
 from katra.fact_answers import FactAnswer
 from katra.fact_writes import answered_model, fact_rows
+from katra.graph import assertion_disclosure
 from katra.graph_api import RecordGraph
+from katra.report import Report
 from katra.sources import ANSWERS_LABEL
 from katra.system_model import AnsweredAttribute, answered_places
-from katra.validation import validate
+from katra.validation import self_contained_issues, validate
 from tests.factories import valid_model
+from tests.test_answer_invariants import SOURCES, answer, checkpoint, tls
 from tests.test_answer_state import DB_KEY, ENCRYPTED, TLS_KEY, _copied, waiting
+from tests.test_questions import resume
 
 LOGIN = "flow:entity:customer>process:web-app>login"
 WEB_APP = "process:web-app"
@@ -292,3 +297,28 @@ def test_the_rows_of_one_assertion_id_are_marked_all_or_none():
 
     assert [entry.superseded for entry in held.entries] == [False, False, True, False]
     assert "superseded-without-answer" not in gate_codes(held, model)
+
+
+def test_the_disclosure_counts_no_superseded_row():
+    """The disclosure counts the facts that the analysis rests on."""
+    answer = attribute_answer(LOGIN, "authentication", "none")
+    held, _ = written([OAUTH, TLS_13], [answer])
+
+    text = assertion_disclosure(AssertionRecord(proposed=2, catalog=held))
+
+    assert text.startswith("Source-backed assertions: 1;")
+
+
+def test_a_report_with_a_superseded_row_and_an_answered_attribute_loads():
+    """The load checks of a Report read the embedded catalog with its mark and
+    the embedded model with ``answered``."""
+    report = resume(
+        checkpoint([tls()]),
+        [answer("encryption_in_transit", "none")],
+        given=SOURCES,
+    )
+
+    assert any(entry.superseded for entry in report.assertions.catalog.entries)
+    assert report.system_model.answered
+    assert self_contained_issues(report) == []
+    assert Report.model_validate_json(report.model_dump_json()) == report
