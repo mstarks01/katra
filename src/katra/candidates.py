@@ -149,8 +149,8 @@ class Rule:
 
     ``find_on_graph`` reads the typed graph (:mod:`katra.graph_api`) only. It
     yields :data:`Match` values rather than :class:`Candidate` ones, so a rule
-    cannot file under a lane that is not its own — the ID and the lane are
-    stamped by :meth:`fire`, from the rule's own fields.
+    cannot file under a lane that is not its own: :meth:`fire` stamps the ID
+    and the lane from the fields of the rule.
     """
 
     rule_id: str
@@ -192,10 +192,10 @@ def generate_candidates(
     that was never offered any.
 
     **A rule reads the attributes and the facts of the graph, because some
-    facts project into no attribute.** Ten of the sixteen predicates project
-    into no graph attribute, so a rule that read the attributes alone could
-    never see a second factor, a grant or a rotation — the facts the assertion
-    layer exists to capture.
+    facts project into no attribute.** Most predicates project into no graph
+    attribute (:func:`~katra.frameworks.unprojected_predicates`), so a rule
+    that read the attributes alone could never see a second factor, a grant or
+    a rotation — the facts the assertion layer exists to capture.
 
     A graph with no catalog is a job whose deployment ran no assertion pass.
     The graph reads it as an empty catalog, so "no pass ran" and "the pass

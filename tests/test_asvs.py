@@ -1701,6 +1701,7 @@ class TestTheScopeLineNamesTheUnitsAtTheLevel:
         options = {"level": 3}
         lane = "oauth-and-oidc"
         record = ASVS.record
+        graph = RecordGraph.of_projected(model, None)
         line = lane_scope(
             lane,
             ASVS,
@@ -1708,15 +1709,9 @@ class TestTheScopeLineNamesTheUnitsAtTheLevel:
             None,
             options,
             units=record.units_for(options, lane),
-            ruled_out=tuple(
-                record.ruled_out(RecordGraph.of_projected(model, None), options, lane)
-            ),
-            ruled_in=tuple(
-                record.ruled_in(RecordGraph.of_projected(model, None), options, lane)
-            ),
-            applicability=record.applicability(
-                RecordGraph.of_projected(model, None), options
-            ),
+            ruled_out=tuple(record.ruled_out(graph, options, lane)),
+            ruled_in=tuple(record.ruled_in(graph, options, lane)),
+            applicability=record.applicability(graph, options),
         )
 
         ruled_out, rest = line.split("apply by the service's rule", 1)
