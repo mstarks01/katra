@@ -347,7 +347,7 @@ class TestAnAnswerToADisputedPlace:
         line = f"Customer accounts: {value}."
         span = support_span(line, ANSWERS_LABEL, line)
         answer = FactAnswer(key=PLACE_KEY, value=value)
-        return fact_rows(catalog, valid_model(), [answer], [span])
+        return fact_rows(catalog, valid_model(), [answer], [span], ())
 
     def test_the_side_that_disagrees_is_marked_in_either_order(self):
         """The side that repeats the answer is a second observation of the
@@ -482,7 +482,9 @@ class TestAnAnswerBesideAnOpenRow:
             for text in ("Login: a hardware token.", line)
         ]
 
-        _, issues = fact_rows(catalog, model_with("unknown"), [ANSWER, place], spans)
+        _, issues = fact_rows(
+            catalog, model_with("unknown"), [ANSWER, place], spans, ()
+        )
 
         assert "unmatched-answer" in [issue.code for issue in issues]
 

@@ -2137,7 +2137,12 @@ A link answer is `{"principal", "element"}`. `element` is the ID of an
 external entity, a process or a data store, or `none` where the principal is
 no element of the model. A link answer can name only a principal that the job
 asked about, or one that an earlier save answered. An answer about a
-principal replaces an earlier answer about the same principal.
+principal replaces an earlier answer about the same principal. **A link answer
+does not delete a catalog fact.** A fact of a Source that says which element
+the principal is stays in the catalog. Where that fact is open, set aside or
+names another element, it has the mark `superseded`, and no analysis reads it
+as a live fact. Where it names the element of your answer, it stays beside
+your answer.
 
 ### Questions before the analysis
 

@@ -39,7 +39,7 @@ from katra.certification import (
     combined,
 )
 from katra.execution import GraphExecutor, GraphRun
-from katra.fact_answers import FactAnswer
+from katra.fact_answers import ControlLines, FactAnswer
 from katra.fact_writes import answered_model
 from katra.graph import (
     ENTRY_EXTRACT,
@@ -77,7 +77,7 @@ from katra.jobs import (
     PipelineOutcome,
     PipelineRejected,
 )
-from katra.links import ControlLines, LinkAnswer
+from katra.links import LinkAnswer
 from katra.report import (
     InputRef,
     Job,

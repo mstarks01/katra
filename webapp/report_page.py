@@ -42,6 +42,7 @@ from katra.claims import (
 )
 from katra.element_hues import element_hues
 from katra.fact_answers import (
+    ControlLines,
     FactAnswer,
     SkipKey,
     asked_facets,
@@ -51,7 +52,7 @@ from katra.fact_answers import (
 )
 from katra.fixes import fixes_by_framework
 from katra.frameworks import PACKAGES, package_for
-from katra.graph_api import RecordGraph, SystemGraph
+from katra.graph_api import RecordGraph, SystemGraph, graph_endpoint_nodes
 from katra.job_answers import (
     Answerable,
     NoSuchJob,
@@ -69,7 +70,7 @@ from katra.job_controls import (
     section_summary,
 )
 from katra.jobs import JobRecord
-from katra.links import ControlLines, LinkAnswer, components, fold_principal
+from katra.links import LinkAnswer, fold_principal
 from katra.mermaid import styled_mermaid
 from katra.open_facts import gaps, reference_labels
 from katra.parsing import natural_order
@@ -470,7 +471,8 @@ def _earlier_payload(
     left out, is left to its question, because one submission answers a fact
     once. Its answer is ``retained``, so that question starts from it.
     """
-    options = list(components(report.system_model))
+    graph = RecordGraph.of_projected(report.system_model, report.assertion_catalog)
+    options = [node.id for node in graph_endpoint_nodes(graph)]
     return {
         "answers": _answer_payloads(
             report, [answer for answer in answered if answer.key not in asked]

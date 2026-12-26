@@ -16,22 +16,25 @@ from unittest.mock import Mock
 import pytest
 from pydantic import ValidationError
 
-from katra import graph
+from katra import fact_writes, graph
 from katra import links as links_module
 from katra.assertions import (
     ABSENT,
+    UNKNOWN,
     Assertion,
     AssertionCatalog,
     AssertionRecord,
     Subject,
     answers_of,
+    assertion_id,
+    support_span,
 )
 from katra.candidates import generate_candidates
 from katra.characters import quotable
 from katra.engine import EngineInputError
 from katra.fact_answers import STORED, FactAnswer, fact_line
 from katra.frameworks import PACKAGES
-from katra.graph_api import RecordGraph
+from katra.graph_api import RecordGraph, graph_element_names, graph_endpoint_nodes
 from katra.links import (
     ANSWERS_LABEL,
     MAX_LINK_ANSWERS,
@@ -49,6 +52,7 @@ from tests import test_webapp
 from tests.factories import TOKENS, memory_store, valid_model
 from tests.test_api import auth, make_client, submission
 from tests.test_graph import KEYS, FakeContext
+from tests.test_graph_api import corpus_inputs
 
 #: The shipped tier config, as the webapp tests build it.
 tiers = test_webapp.tiers
@@ -79,6 +83,11 @@ def catalog(*entries, label="customer accounts"):
         subjects=[Subject(id=PRINCIPAL, type="principal", label=label)],
         entries=list(entries) or [inferred(PRINCIPAL, "mfa-requirement", ABSENT)],
     )
+
+
+def asked(held, model):
+    """The link questions of ``held`` over ``model``."""
+    return link_questions(RecordGraph.of_extracted(model, held))
 
 
 def answered(links):
@@ -210,7 +219,7 @@ class TestTheAnswersSource:
 
 class TestTheQuestions:
     def test_a_principal_with_a_fact_and_no_link_is_asked(self, model):
-        (question,) = link_questions(catalog(), model)
+        (question,) = asked(catalog(), model)
         assert question.principal == "customer accounts"
         assert question.rows == 1
         assert "entity:customer" in question.options
@@ -229,33 +238,48 @@ class TestTheQuestions:
                 inferred("principal:customer", "credential-presented", ABSENT),
             ],
         )
-        (question,) = link_questions(held, model)
+        (question,) = asked(held, model)
         assert question.rows == 2
 
     def test_the_one_element_whose_name_folds_to_the_principal_is_suggested(
         self, model
     ):
         """Case and a plural are one spelling, as :func:`fold_principal` reads them."""
-        (question,) = link_questions(catalog(label="customers"), model)
+        (question,) = asked(catalog(label="customers"), model)
         assert question.suggested == "entity:customer"
         assert question.to_json()["suggested"] == "entity:customer"
 
     def test_no_name_match_suggests_nothing(self, model):
-        (question,) = link_questions(catalog(), model)
+        (question,) = asked(catalog(), model)
         assert question.suggested is None
 
     def test_two_elements_with_one_name_suggest_nothing(self, model):
         model.get("process:web-app").name = "Customers"
-        (question,) = link_questions(catalog(label="customer"), model)
+        (question,) = asked(catalog(label="customer"), model)
         assert question.suggested is None
 
     def test_no_catalog_asks_nothing(self, model):
-        assert link_questions(None, model) == ()
+        assert asked(None, model) == ()
 
     def test_an_answered_principal_is_not_asked_again(self, model):
         link = LinkAnswer(principal="customer accounts", element=NONE_OF_THESE)
         linked, _ = apply_answers(catalog(), model, [link], [])
-        assert link_questions(linked, model) == ()
+        assert asked(linked, model) == ()
+
+
+@pytest.mark.parametrize("name", sorted(corpus_inputs()))
+def test_the_questions_read_the_elements_of_the_extracted_model(name):
+    """The typed graph gives the element IDs and names of the model, in model
+    order, so each question offers each element that a trust zone holds."""
+    model, held = corpus_inputs()[name]
+    graph = RecordGraph.of_extracted(model, held)
+    zoned = tuple(element.id for element in model.zoned_elements())
+
+    assert tuple(node.id for node in graph_endpoint_nodes(graph)) == zoned
+    assert graph_element_names(graph) == {
+        element.id: element.name for element in model.elements()
+    }
+    assert all(question.options == zoned for question in link_questions(graph))
 
 
 class TestTheRowAnAnswerWrites:
@@ -285,28 +309,6 @@ class TestTheRowAnAnswerWrites:
         assert row.value == ABSENT
         assert "absent" not in {subject.id for subject in record.catalog.subjects}
 
-    def test_the_answer_replaces_the_node_s_own_link(self, model):
-        """An answer to the service's own question settles the fact (#1225)."""
-        link = LinkAnswer(principal="customer accounts", element="entity:customer")
-        held = catalog(
-            inferred(PRINCIPAL, "mfa-requirement", ABSENT),
-            Assertion(
-                subject=PRINCIPAL,
-                predicate="represented-by",
-                value="process:web-app",
-                basis="stated",
-                origin="assertion-pass",
-                support=[],
-            ),
-        )
-        linked, _ = apply_answers(held, model, [link], [])
-        values = [
-            entry.value
-            for entry in linked.entries
-            if entry.predicate == "represented-by"
-        ]
-        assert values == ["entity:customer"]
-
     def test_an_answer_no_principal_matches_says_so(self, model):
         link = LinkAnswer(principal="the payroll team", element="entity:customer")
         linked, issues = apply_answers(catalog(), model, [link], [])
@@ -330,6 +332,124 @@ class TestTheRowAnAnswerWrites:
             sections=(),
         )
         assert "dangling-source" in {issue.code for issue in record.issues}
+
+
+def link_row(value, **update):
+    """A ``represented-by`` row of a Source on the principal."""
+    row = Assertion(
+        subject=PRINCIPAL,
+        predicate="represented-by",
+        value=value,
+        basis="stated",
+        origin="assertion-pass",
+        support=[support_span("Customers", DESCRIPTION.label, DESCRIPTION.text)],
+    )
+    return row.model_copy(update=update)
+
+
+WEB_APP_ROW = link_row("process:web-app")
+CUSTOMER_ROW = link_row("entity:customer")
+OPEN_ROW = link_row(UNKNOWN, reason="silent")
+SET_ASIDE_ROW = CUSTOMER_ROW.model_copy(
+    update={"assessment": "unsupported", "assessor": "a reviewer"}
+)
+
+
+class TestALinkAnswerKeepsTheRowsOfASource:
+    """A link answer deletes no row of a Source (ADR 0180, section 5). It
+    marks each ``represented-by`` row of a Source on its principal that
+    states no value or disagrees with it, and keeps a row that repeats it."""
+
+    def written(self, model, rows, element, held=None):
+        link = LinkAnswer(principal="customer accounts", element=element)
+        start = catalog(*rows) if held is None else held
+        linked, issues = apply_answers(start, model, [link], [])
+        record = AssertionRecord.over(
+            linked, model, answered([link]), proposed=1, sections=()
+        )
+        assert (issues, record.issues) == ([], [])
+        return record.catalog
+
+    @staticmethod
+    def links(held):
+        return [
+            (entry.value, entry.origin, entry.superseded)
+            for entry in held.entries
+            if entry.predicate == "represented-by"
+        ]
+
+    @pytest.mark.parametrize(
+        ("rows", "element", "expected"),
+        [
+            (
+                [OPEN_ROW],
+                "entity:customer",
+                [(UNKNOWN, "assertion-pass", True)],
+            ),
+            (
+                [SET_ASIDE_ROW],
+                "process:web-app",
+                [("entity:customer", "assertion-pass", True)],
+            ),
+            (
+                [WEB_APP_ROW, CUSTOMER_ROW],
+                "entity:customer",
+                [
+                    ("process:web-app", "assertion-pass", True),
+                    ("entity:customer", "assertion-pass", False),
+                ],
+            ),
+            (
+                [WEB_APP_ROW],
+                NONE_OF_THESE,
+                [("process:web-app", "assertion-pass", True)],
+            ),
+            (
+                [CUSTOMER_ROW],
+                "entity:customer",
+                [("entity:customer", "assertion-pass", False)],
+            ),
+        ],
+        ids=["open", "set-aside", "disputed", "none-over-a-row", "repeats"],
+    )
+    def test_each_row_of_a_source_stays(self, model, rows, element, expected):
+        held = self.written(model, rows, element)
+
+        value = ABSENT if element == NONE_OF_THESE else element
+        assert self.links(held) == [*expected, (value, "answer", False)]
+        (row,) = (
+            entry
+            for entry in answers_of(held)(PRINCIPAL, "represented-by").settled
+            if entry.origin == "answer"
+        )
+        assert row.value == value
+
+    def test_a_row_that_repeats_the_answer_is_an_observation_of_its_assertion(
+        self, model
+    ):
+        held = self.written(model, [CUSTOMER_ROW], "entity:customer")
+
+        source, answer = (
+            entry for entry in held.entries if entry.predicate == "represented-by"
+        )
+        assert assertion_id(source) == assertion_id(answer)
+
+    def test_an_earlier_answer_row_is_written_again_in_place(self, model):
+        """A resumed job writes the answer of its parent again, where the
+        parent wrote it, and marks the rows of the Source for the new value."""
+        first = self.written(model, [CUSTOMER_ROW], "entity:customer")
+        held = AssertionCatalog(
+            subjects=first.subjects,
+            entries=[*first.entries, inferred(PRINCIPAL, "mfa-requirement", ABSENT)],
+        )
+
+        again = self.written(model, (), "process:web-app", held=held)
+
+        assert [entry.predicate for entry in again.entries][-1] == "mfa-requirement"
+        assert self.links(again) == [
+            ("entity:customer", "assertion-pass", True),
+            ("process:web-app", "answer", False),
+        ]
 
 
 class TestTheRuleTheLinkFeeds:
@@ -488,9 +608,10 @@ class TestTheWorkOfALinkCheck:
         links = [
             LinkAnswer(principal=name, element="entity:customer") for name in principals
         ]
-        counted = Mock(wraps=links_module.fact_rows)
+        counted = Mock(wraps=fact_writes.fact_rows)
         with monkeypatch.context() as patched:
             patched.setattr(links_module, "fact_rows", counted)
+            patched.setattr(fact_writes, "fact_rows", counted)
             check_answers(
                 links,
                 [],

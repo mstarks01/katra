@@ -97,6 +97,7 @@ BOUNDARY = frozenset(
         "katra.graph",
         "katra.graph_api",
         "katra.jobs",
+        "katra.links",
         "katra.merge",
         "katra.pipeline",
         "katra.protocol_defaults",
@@ -114,6 +115,7 @@ WRITERS_AND_STORES: dict[str, tuple[str, ...]] = {
     "katra.answer_state": ("QuestionSet",),
     "katra.capability_reader": ("with_stated_capabilities",),
     "katra.jobs": ("Checkpoint",),
+    "katra.links": ("apply_answers",),
     "katra.pipeline": ("_paused", "_seeded_state", "answered_state"),
     "katra.protocol_defaults": ("with_protocol_defaults",),
     "katra.report": ("Report",),
@@ -201,12 +203,7 @@ OTHER_OBJECTS: dict[tuple[str, str], str] = {
 }
 
 #: The modules that read the records and move to the typed graph API.
-MIGRATING = frozenset(
-    {
-        "katra.answer_effects",
-        "katra.links",
-    }
-)
+MIGRATING = frozenset({"katra.answer_effects"})
 
 #: The modules of :data:`MIGRATING` that the moves to the typed graph API do
 #: not take off the list, each with the reason.
@@ -313,9 +310,9 @@ def test_each_migrating_module_still_reads_the_records() -> None:
 
 
 def test_the_list_of_modules_that_migrate_does_not_grow() -> None:
-    """The list holds 2 modules. ADR 0179 rules that the list only becomes
+    """The list holds 1 module. ADR 0179 rules that the list only becomes
     shorter, so a change that moves a module lowers this number."""
-    assert len(MIGRATING) == 2
+    assert len(MIGRATING) == 1
 
 
 def test_the_list_of_carriers_holds_its_modules() -> None:
@@ -834,8 +831,11 @@ def test_a_carrier_that_only_hands_the_record_on_passes(tmp_path: Path) -> None:
         ("    return catalog is None", "line 16: value catalog"),
         ("    return isinstance(model, SystemModel)", "line 16: SystemModel"),
         (
-            "    from katra import links\n    return links.link_questions(catalog, model)",
-            "line 17: value catalog",
+            (
+                "    from katra import answer_effects\n"
+                "    return answer_effects.capability_effects(model, {}, [], ())"
+            ),
+            "line 17: value model",
         ),
         ("    return str(model)", "line 16: value model"),
         ("    held: SystemModel = model\n    return held", "line 16: value model"),

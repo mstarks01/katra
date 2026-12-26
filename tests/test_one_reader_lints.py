@@ -5299,9 +5299,6 @@ SETTLED_CALLERS: dict[tuple[str, str], str] = {
         "gives each observation the result of the settle rules of the catalog;"
         " the effective value of an attribute is a member of its own"
     ),
-    ("src/katra/links.py", "link_questions"): (
-        "counts facts about a principal, which reach no graph field"
-    ),
 }
 
 
