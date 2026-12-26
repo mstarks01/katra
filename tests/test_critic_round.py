@@ -36,6 +36,7 @@ from katra.critic_round import (
     rulings_of,
 )
 from katra.frameworks import PACKAGES, schemas_for
+from katra.graph_api import RecordGraph
 from katra.graph_state import (
     FRAMEWORK_RENDERED_ARTIFACTS,
     STATE_BOUNDARY_CROSSINGS,
@@ -57,10 +58,9 @@ def emitted(*rulings) -> list[dict]:
 def round_over(*drafts, marks: AnalysisMarks = NO_MARKS) -> CriticRound:
     return CriticRound.of(
         "stride",
-        valid_model(),
+        RecordGraph.of_projected(valid_model(), None),
         list(drafts),
         marks,
-        None,
         quotes_checked=True,
         ruled_in=(),
     )
@@ -158,8 +158,7 @@ class TestTheFirstLook:
             only=None,
             repaired=(),
             unverified=(),
-            assertions=None,
-            model=valid_model(),
+            graph=RecordGraph.of_projected(valid_model(), None),
         )
 
 
@@ -375,10 +374,9 @@ def test_the_round_holds_the_rulings_to_the_units_its_rule_applies():
     draft = asvs_draft()
     round_ = CriticRound.of(
         "asvs",
-        valid_model(),
+        RecordGraph.of_projected(valid_model(), None),
         [draft],
         AnalysisMarks(),
-        None,
         quotes_checked=True,
         ruled_in={"V6.2.1"},
     )

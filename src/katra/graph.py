@@ -1295,6 +1295,12 @@ def held_assertions(state: SessionState) -> AssertionCatalog | None:
     )
 
 
+def run_graph(state: SessionState, model: SystemModel) -> RecordGraph:
+    """The typed graph of the run: ``model``, which ``prepare`` projected
+    already, and the catalog ``prepare`` parked (:func:`held_assertions`)."""
+    return RecordGraph.of_projected(model, held_assertions(state))
+
+
 def prepare_node(
     keys: GraphKeys,
     frameworks: Sequence[FrameworkName],
@@ -1469,10 +1475,9 @@ def merge_drafts(
     )
     critic_round = CriticRound.of(
         nodes.name,
-        model,
+        run_graph(state, model),
         merged.drafts,
         marks,
-        held_assertions(state),
         quotes_checked=merged.quotes_checked,
         ruled_in=nodes.parked(PARKED_RULED_IN).of(state) or {},
     )
@@ -1541,7 +1546,9 @@ def route_review(
     ruling missing for it is a dropped draft the re-ask is asked to supply.
     """
     state = keys.state(ctx)
-    critic_round = _parked_round(state, SystemModel.model_validate(valid_model), nodes)
+    critic_round = _parked_round(
+        state, run_graph(state, SystemModel.model_validate(valid_model)), nodes
+    )
     emitted = claims_of(nodes.parked(PARKED_REVIEWED).of(state))
     recorded = list(critic_round.marks.unreconciled_rulings)
     first = nodes.parked(PARKED_FIRST_REVIEW).of(state)
@@ -1585,7 +1592,7 @@ def route_review(
 
 def _parked_round(
     state: SessionState,
-    model: SystemModel,
+    graph: SystemGraph,
     nodes: FrameworkNodes,
     *,
     accepted: bool = True,
@@ -1597,12 +1604,11 @@ def _parked_round(
     """
     return CriticRound.of(
         nodes.name,
-        model,
+        graph,
         _drafts_of(
             nodes.parked(PARKED_DRAFTS).of(state) if accepted else None, nodes.package
         ),
         AnalysisMarks.model_validate(nodes.parked(PARKED_MARKS).of(state) or {}),
-        held_assertions(state),
         quotes_checked=parked_quotes_checked(state, nodes),
         ruled_in=nodes.parked(PARKED_RULED_IN).of(state) or {},
     )
@@ -1634,7 +1640,7 @@ def fail_review(valid_model: dict, ctx, keys: GraphKeys, nodes: FrameworkNodes) 
     # the round's outcome over it is the Failed that names what still does not
     # reconcile.
     outcome = _parked_round(
-        state, SystemModel.model_validate(valid_model), nodes
+        state, run_graph(state, SystemModel.model_validate(valid_model)), nodes
     ).outcome(claims_of(nodes.parked(PARKED_REVIEWED).of(state)))
     if isinstance(outcome, Failed):
         raise CriticNotReconciled(
@@ -1894,7 +1900,7 @@ def _framework_block(
     # therefore reads as unfinished: no drafts, no rulings. A critic that never
     # reconciles is caught on its own router, which raises in ``critic_failed``.
     accepted = bool(nodes.parked(PARKED_ACCEPTED).of(state))
-    critic_round = _parked_round(state, model, nodes, accepted=accepted)
+    critic_round = _parked_round(state, graph, nodes, accepted=accepted)
     outcome = critic_round.outcome(
         claims_of(nodes.parked(PARKED_REVIEWED).of(state) if accepted else None)
     )
@@ -2982,7 +2988,7 @@ def _session_round(
     """A review callback's state and the round its ``merge`` node parked."""
     state = keys.state(callback_context)
     model = SystemModel.model_validate(STATE_VALID_MODEL.of(state))
-    return state, _parked_round(state, model, nodes)
+    return state, _parked_round(state, run_graph(state, model), nodes)
 
 
 def _joined_answer(

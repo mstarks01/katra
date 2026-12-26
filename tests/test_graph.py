@@ -58,6 +58,7 @@ from katra.frameworks.stride.record import (
     ThreatProposals,
     ThreatRulings,
 )
+from katra.graph_api import RecordGraph
 from katra.install_paths import DEFAULT_PROMPTS_DIR
 from katra.job_deadline import JobDeadline, bound
 from katra.markdown_loader import MarkdownLoader
@@ -1830,10 +1831,9 @@ def test_merge_joins_drafts_in_canonical_order():
         event.output
         == CriticRound.of(
             "stride",
-            valid_model(),
+            RecordGraph.of_projected(valid_model(), None),
             drafts,
             marks,
-            None,
             quotes_checked=True,
             ruled_in=(),
         ).summary()
@@ -2268,8 +2268,7 @@ def test_the_re_ask_reads_one_view_of_a_draft_and_not_a_second():
             [drafts[1]],
             repaired=(),
             unverified=(),
-            assertions=None,
-            model=valid_model(),
+            graph=RecordGraph.of_projected(valid_model(), None),
         )[0]
     )
 

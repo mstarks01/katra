@@ -40,6 +40,7 @@ from katra.critic import complete_rulings, review_issues
 from katra.critic_round import CriticRound, critic_request, rulings_of
 from katra.execution import seed_state
 from katra.frameworks import FrameworkPackage, schemas_for
+from katra.graph_api import RecordGraph
 from katra.graph_state import (
     STATE_BOUNDARY_CROSSINGS,
     STATE_INPUT_TEXT,
@@ -73,10 +74,9 @@ def critic_round(
     # so its fan-in ran the check.
     return CriticRound.of(
         package.name,
-        model,
+        RecordGraph.of_projected(model, None),
         drafts,
         AnalysisMarks(),
-        None,
         quotes_checked=True,
         # A fixture carries no applicability, so no unit is ruled in.
         ruled_in=frozenset(),
@@ -557,5 +557,7 @@ async def replay_critic(
             for instruction, turn in requests
         ]
     )
-    problems = review_issues(round_.drafts, rulings, model, ruled_in=round_.ruled_in)
+    problems = review_issues(
+        round_.drafts, rulings, round_.graph, ruled_in=round_.ruled_in
+    )
     return score(fixtures, rulings, package), list(problems.messages)

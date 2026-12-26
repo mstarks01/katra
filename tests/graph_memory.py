@@ -150,6 +150,7 @@ class MemoryRow:
     basis: Basis
     origin: Origin
     assessment: Assessment
+    assessor: str
     reason: UnknownReason | None
     support: tuple[tuple[str, str], ...]
     form: str
@@ -778,6 +779,7 @@ class MemoryGraph:
             basis=row.basis,
             origin=row.origin,
             assessment=row.assessment,
+            assessor=row.assessor,
             reason=row.reason,
             settled=index in self._settled,
             disputed=index in self._disputed,
@@ -1066,6 +1068,7 @@ def memory_record(model: SystemModel, catalog: AssertionCatalog | None) -> Memor
             basis=entry.basis,
             origin=entry.origin,
             assessment=entry.assessment,
+            assessor=entry.assessor,
             reason=entry.reason,
             support=tuple((span.source_label, span.quote) for span in entry.support),
             form=entry.model_dump_json(),

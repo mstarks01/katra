@@ -19,6 +19,7 @@ from katra.claims import REFERENCE_SHAPES, ProposedVerdict, UnknownRef, Verdict
 from katra.critic import review_issues
 from katra.frameworks import SCHEMAS
 from katra.frameworks.stride.record import ThreatRulings
+from katra.graph_api import RecordGraph
 from katra.provider import sent_schema
 from katra.question_kinds import QUESTION_KINDS
 from katra.system_model import attribute_names
@@ -110,7 +111,12 @@ def _review_accepts(ref: UnknownRef) -> bool:
         "S-01",
         verdict=ProposedVerdict(reason="unsettled", related_unknowns=[ref]),
     )
-    review = review_issues([sample_draft("S-01")], [ruling], MODEL, ruled_in=())
+    review = review_issues(
+        [sample_draft("S-01")],
+        [ruling],
+        RecordGraph.of_projected(MODEL, None),
+        ruled_in=(),
+    )
     unresolved = [p for p in review.problems if p.kind == "unresolved-unknown"]
     return ref.sound and not unresolved
 

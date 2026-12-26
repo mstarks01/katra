@@ -1942,8 +1942,7 @@ class TestADraftStatesItsDirection:
             only=None,
             repaired=(),
             unverified=(),
-            assertions=None,
-            model=valid_model(),
+            graph=RecordGraph.of_projected(valid_model(), None),
         )
         assert view["direction"] == "excluded"
 

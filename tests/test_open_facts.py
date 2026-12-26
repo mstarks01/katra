@@ -372,20 +372,27 @@ def _records():
 
 @pytest.mark.parametrize(("name", "record"), list(_records()))
 def test_a_held_open_value_reads_alike_from_the_model_and_the_graph(name, record):
-    """The labels read the value that an open field still states from the
-    typed graph, and the evidence table reads it from the model
-    (:func:`~katra.evidence.held_value`). The two readers agree on each
-    entry."""
+    """The labels and the evidence table read the value that an open field
+    still states from the typed graph (:func:`~katra.evidence.held_value`).
+    It is the value that the field of the model states, where the field does
+    not read unverified."""
+    from katra.analysis import held_state, held_text
     from katra.evidence import held_value
-    from katra.open_facts import _held_open_value
-    from katra.system_model import ModelIndex
 
     model, catalog = record
     graph = RecordGraph.of_projected(model, catalog)
-    index = ModelIndex.of(model)
+    by_id = {element.id: element for element in model.elements()}
     grounds = evidence_catalog(model, catalog).values()
 
-    held = [held_value(ground, index) for ground in grounds]
+    held = [held_value(ground, graph) for ground in grounds]
 
-    assert [_held_open_value(ground, graph) for ground in grounds] == held
+    stated = [
+        None
+        if ground.kind != "unknown-attribute"
+        or held_state(value := getattr(by_id[ground.element_id], ground.attribute))
+        == "unverified"
+        else held_text(value)
+        for ground in grounds
+    ]
+    assert held == stated
     assert name != "hidden" or "none" in held

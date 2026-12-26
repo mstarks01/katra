@@ -108,6 +108,7 @@ from katra.critic_round import CriticRound, Failed
 from katra.errors import error_place
 from katra.fan_in import drop_duplicate_ids, returned_to_deferred
 from katra.frameworks import PACKAGES, schemas_for
+from katra.graph_api import RecordGraph
 from katra.system_model import SystemModel
 
 
@@ -314,10 +315,9 @@ def replay_case(
     # reads: the view is not built here, only the rulings are checked and merged.
     critic_round = CriticRound.of(
         framework,
-        model,
+        RecordGraph.of_projected(model, None),
         ruled_drafts,
         AnalysisMarks(),
-        None,
         quotes_checked=quote_check_ran(block.quotes_checked),
         ruled_in=block.applied_units(),
     )

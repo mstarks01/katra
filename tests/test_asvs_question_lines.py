@@ -21,6 +21,7 @@ from katra.frameworks.asvs import questions
 from katra.frameworks.asvs.catalog import REQUIREMENTS
 from katra.frameworks.asvs.questions import QUESTION_LINES, line_of
 from katra.frameworks.asvs.record import RequirementRulingProposal
+from katra.graph_api import RecordGraph
 from katra.question_lines import (
     LINE_CHOICES,
     LINE_MAX_CHARS,
@@ -57,7 +58,12 @@ def _review(requirement: str, *refs: UnknownRef, model=None, elements=()):
         id=draft.id,
         verdict=ProposedVerdict(reason="rests on it", related_unknowns=list(refs)),
     )
-    return review_issues([draft], [ruling], model or valid_model(), ruled_in=())
+    return review_issues(
+        [draft],
+        [ruling],
+        RecordGraph.of_projected(model or valid_model(), None),
+        ruled_in=(),
+    )
 
 
 def _asked(problems) -> list[str]:
@@ -270,7 +276,10 @@ def test_a_framework_with_no_lines_keeps_the_critic_s_subject():
         ),
     )
     problems = review_issues(
-        [sample_draft("S-01")], [ruling], valid_model(), ruled_in=()
+        [sample_draft("S-01")],
+        [ruling],
+        RecordGraph.of_projected(valid_model(), None),
+        ruled_in=(),
     )
     assert _asked(problems) == [MODEL_WORDS]
 
@@ -294,7 +303,11 @@ def test_a_line_question_counts_as_typed_and_not_as_free_text():
         ),
     )
     claims, _ = assemble_claims(
-        [draft], [ruling], valid_model(), schemas_for("asvs"), ruled_in=()
+        [draft],
+        [ruling],
+        RecordGraph.of_projected(valid_model(), None),
+        schemas_for("asvs"),
+        ruled_in=(),
     )
     counted = question_fallback([cast(Any, _Block(claims))])
     assert (counted.typed, counted.free_text) == (1, 0)

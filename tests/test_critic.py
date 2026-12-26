@@ -147,7 +147,7 @@ class TestAssembleThreats:
             ),
         ]
         threats, rejected = assemble_claims(
-            drafts, rulings, model, SCHEMAS, ruled_in=()
+            drafts, rulings, RecordGraph.of_projected(model, None), SCHEMAS, ruled_in=()
         )
         assert [t.id for t in threats] == ["S-01", "S-02"]
         assert rejected == []
@@ -165,7 +165,7 @@ class TestAssembleThreats:
             ),
         ]
         threats, rejected = assemble_claims(
-            drafts, rulings, model, SCHEMAS, ruled_in=()
+            drafts, rulings, RecordGraph.of_projected(model, None), SCHEMAS, ruled_in=()
         )
         assert [t.id for t in threats] == ["S-01"]
         assert [t.id for t in rejected] == ["S-02"]
@@ -177,7 +177,9 @@ class TestAssembleThreats:
             sample_draft("S-03", severity=severity("medium", "high")),
         ]
         rulings = [sample_ruling(f"S-0{n}") for n in (1, 2, 3)]
-        threats, _ = assemble_claims(drafts, rulings, model, SCHEMAS, ruled_in=())
+        threats, _ = assemble_claims(
+            drafts, rulings, RecordGraph.of_projected(model, None), SCHEMAS, ruled_in=()
+        )
         assert [t.id for t in threats] == ["S-02", "S-03", "S-01"]
 
     @pytest.mark.parametrize(
@@ -198,21 +200,31 @@ class TestAssembleThreats:
         drafts = [asvs_draft(id=claim_id) for claim_id in ids]
         rulings = [Ruling(id=claim_id, verdict=ProposedVerdict()) for claim_id in ids]
         claims, _ = assemble_claims(
-            drafts, rulings, model, schemas_for("asvs"), ruled_in=()
+            drafts,
+            rulings,
+            RecordGraph.of_projected(model, None),
+            schemas_for("asvs"),
+            ruled_in=(),
         )
         assert [c.id for c in claims] == [asvs_claim_id(r) for r in expected]
 
     def test_ties_break_on_threat_id(self, model):
         drafts = [sample_draft("S-02"), sample_draft("S-01")]
         rulings = [sample_ruling("S-02"), sample_ruling("S-01")]
-        threats, _ = assemble_claims(drafts, rulings, model, SCHEMAS, ruled_in=())
+        threats, _ = assemble_claims(
+            drafts, rulings, RecordGraph.of_projected(model, None), SCHEMAS, ruled_in=()
+        )
         assert [t.id for t in threats] == ["S-01", "S-02"]
 
     def test_a_dropped_draft_fails_closed(self, model):
         drafts = [sample_draft("S-01"), sample_draft("S-02")]
         with pytest.raises(CriticOutputError, match="dropped draft 'S-02'"):
             assemble_claims(
-                drafts, [sample_ruling("S-01")], model, SCHEMAS, ruled_in=()
+                drafts,
+                [sample_ruling("S-01")],
+                RecordGraph.of_projected(model, None),
+                SCHEMAS,
+                ruled_in=(),
             )
 
     def test_an_invented_ruling_never_reaches_the_report(self, model):
@@ -220,7 +232,7 @@ class TestAssembleThreats:
         assembled = assemble_claims(
             [sample_draft("S-01")],
             [sample_ruling("S-01"), sample_ruling("S-02")],
-            model,
+            RecordGraph.of_projected(model, None),
             SCHEMAS,
             ruled_in=(),
         )
@@ -231,7 +243,9 @@ class TestAssembleThreats:
         drafts = [sample_draft("S-01")]
         rulings = [sample_ruling("S-01"), sample_ruling("S-01")]
 
-        assembled = assemble_claims(drafts, rulings, model, SCHEMAS, ruled_in=())
+        assembled = assemble_claims(
+            drafts, rulings, RecordGraph.of_projected(model, None), SCHEMAS, ruled_in=()
+        )
 
         assert [claim.id for claim in assembled.claims] == ["S-01"]
 
@@ -239,7 +253,13 @@ class TestAssembleThreats:
         drafts = [sample_draft("S-01")]
         rulings = [sample_ruling("S-01"), sample_ruling("S-01", confidence="low")]
         with pytest.raises(CriticOutputError, match="used by 2 drafts"):
-            assemble_claims(drafts, rulings, model, SCHEMAS, ruled_in=())
+            assemble_claims(
+                drafts,
+                rulings,
+                RecordGraph.of_projected(model, None),
+                SCHEMAS,
+                ruled_in=(),
+            )
 
     def test_needs_info_unknowns_must_resolve(self, model):
         drafts = [sample_draft("S-01")]
@@ -255,7 +275,13 @@ class TestAssembleThreats:
             )
         ]
         with pytest.raises(CriticOutputError, match="hangs its needs-info verdict"):
-            assemble_claims(drafts, rulings, model, SCHEMAS, ruled_in=())
+            assemble_claims(
+                drafts,
+                rulings,
+                RecordGraph.of_projected(model, None),
+                SCHEMAS,
+                ruled_in=(),
+            )
 
     def test_facets_on_an_entry_that_is_not_a_question_are_a_fault(self, model):
         """A facet names a part of a question kind, so a subject entry with
@@ -273,7 +299,13 @@ class TestAssembleThreats:
             )
         ]
         with pytest.raises(CriticOutputError, match="names facets on a subject entry"):
-            assemble_claims(drafts, rulings, model, SCHEMAS, ruled_in=())
+            assemble_claims(
+                drafts,
+                rulings,
+                RecordGraph.of_projected(model, None),
+                SCHEMAS,
+                ruled_in=(),
+            )
 
     def test_a_question_with_no_place_in_the_model_resolves(self, model):
         """The second spelling passes the seam with no element to point at.
@@ -297,7 +329,9 @@ class TestAssembleThreats:
             )
         ]
 
-        assembled = assemble_claims(drafts, rulings, model, SCHEMAS, ruled_in=())
+        assembled = assemble_claims(
+            drafts, rulings, RecordGraph.of_projected(model, None), SCHEMAS, ruled_in=()
+        )
 
         assert assembled.claims[0].verdict.related_unknowns[0].subject
 
@@ -315,7 +349,13 @@ class TestAssembleThreats:
         ]
 
         with pytest.raises(CriticOutputError, match="nothing says what has to be"):
-            assemble_claims(drafts, rulings, model, SCHEMAS, ruled_in=())
+            assemble_claims(
+                drafts,
+                rulings,
+                RecordGraph.of_projected(model, None),
+                SCHEMAS,
+                ruled_in=(),
+            )
 
     @pytest.mark.parametrize(
         "subject",
@@ -338,7 +378,12 @@ class TestAssembleThreats:
                 related_unknowns=[UnknownRef(subject=subject)],
             ),
         )
-        problems = review_issues([sample_draft("S-01")], [ruling], model, ruled_in=())
+        problems = review_issues(
+            [sample_draft("S-01")],
+            [ruling],
+            RecordGraph.of_projected(model, None),
+            ruled_in=(),
+        )
         assert [problem.kind for problem in problems.problems] == ["unresolved-unknown"]
         assert "one line" in problems.messages[0]
 
@@ -364,7 +409,13 @@ class TestAssembleThreats:
         ]
 
         with pytest.raises(CriticOutputError) as raised:
-            assemble_claims(drafts, rulings, model, SCHEMAS, ruled_in=())
+            assemble_claims(
+                drafts,
+                rulings,
+                RecordGraph.of_projected(model, None),
+                SCHEMAS,
+                ruled_in=(),
+            )
 
         assert "That element has:" in str(raised.value)
         assert "encryption_at_rest" in str(raised.value)
@@ -391,7 +442,13 @@ class TestAssembleThreats:
             )
         ]
         with pytest.raises(CriticOutputError, match="does not have"):
-            assemble_claims(drafts, rulings, model, SCHEMAS, ruled_in=())
+            assemble_claims(
+                drafts,
+                rulings,
+                RecordGraph.of_projected(model, None),
+                SCHEMAS,
+                ruled_in=(),
+            )
 
     def test_a_needs_info_on_notes_names_no_attribute(self, model):
         """``notes`` is a pydantic field and not a security attribute.
@@ -416,10 +473,18 @@ class TestAssembleThreats:
             )
         ]
         with pytest.raises(CriticOutputError, match="That element has: technology"):
-            assemble_claims(drafts, rulings, model, SCHEMAS, ruled_in=())
+            assemble_claims(
+                drafts,
+                rulings,
+                RecordGraph.of_projected(model, None),
+                SCHEMAS,
+                ruled_in=(),
+            )
 
     def test_empty_analysis_assembles_to_empty_arrays(self, model):
-        assert assemble_claims([], [], model, SCHEMAS, ruled_in=()) == ([], [])
+        assert assemble_claims(
+            [], [], RecordGraph.of_projected(model, None), SCHEMAS, ruled_in=()
+        ) == ([], [])
 
 
 class TestVerdictShapeIsReAskableRatherThanFatal:
@@ -445,7 +510,12 @@ class TestVerdictShapeIsReAskableRatherThanFatal:
         asked = UnknownRef(subject="is it logged")
         rulings = self._rulings(related_unknowns=[asked])
 
-        problems = review_issues([sample_draft("S-01")], rulings, model, ruled_in=())
+        problems = review_issues(
+            [sample_draft("S-01")],
+            rulings,
+            RecordGraph.of_projected(model, None),
+            ruled_in=(),
+        )
 
         assert "states no reason" not in "; ".join(problems.messages)
         (completed,) = complete_rulings([sample_draft("S-01")], rulings)
@@ -462,7 +532,7 @@ class TestVerdictShapeIsReAskableRatherThanFatal:
                     UnknownRef(element_id="store:orders-db", attribute="technology")
                 ],
             ),
-            model,
+            RecordGraph.of_projected(model, None),
             ruled_in=(),
         )
 
@@ -472,7 +542,7 @@ class TestVerdictShapeIsReAskableRatherThanFatal:
         problems = review_issues(
             [sample_draft("S-01")],
             self._rulings(rejected_because="reasoning"),
-            model,
+            RecordGraph.of_projected(model, None),
             ruled_in=(),
         )
 
@@ -484,7 +554,7 @@ class TestVerdictShapeIsReAskableRatherThanFatal:
         problems = review_issues(
             [sample_draft("S-01")],
             self._rulings(rejected_because="reasoning"),
-            model,
+            RecordGraph.of_projected(model, None),
             ruled_in=(),
         )
 
@@ -501,7 +571,7 @@ class TestVerdictShapeIsReAskableRatherThanFatal:
                     UnknownRef(element_id="store:orders-db", attribute="technology")
                 ],
             ),
-            model,
+            RecordGraph.of_projected(model, None),
             ruled_in=(),
         )
 
@@ -513,7 +583,12 @@ class TestVerdictShapeIsReAskableRatherThanFatal:
         (#2360)."""
         ruling = sample_ruling("S-01").model_copy(update={"id": "S-1"})
 
-        problems = review_issues([sample_draft("S-01")], [ruling], model, ruled_in=())
+        problems = review_issues(
+            [sample_draft("S-01")],
+            [ruling],
+            RecordGraph.of_projected(model, None),
+            ruled_in=(),
+        )
 
         assert problems.messages == ["critic dropped draft 'S-01'"]
         assert problems.implicated == frozenset({"S-01"})
@@ -527,7 +602,7 @@ class TestVerdictShapeIsReAskableRatherThanFatal:
             assemble_claims(
                 [sample_draft("S-01")],
                 self._rulings(rejected_because="reasoning"),
-                model,
+                RecordGraph.of_projected(model, None),
                 SCHEMAS,
                 ruled_in=(),
             )
@@ -536,7 +611,11 @@ class TestVerdictShapeIsReAskableRatherThanFatal:
         """``ProposedVerdict`` in, ``Verdict`` out — so a threat on the report
         carries the shape the report defines, whatever the critic emitted."""
         threats, _ = assemble_claims(
-            [sample_draft("S-01")], self._rulings(), model, SCHEMAS, ruled_in=()
+            [sample_draft("S-01")],
+            self._rulings(),
+            RecordGraph.of_projected(model, None),
+            SCHEMAS,
+            ruled_in=(),
         )
 
         assert type(threats[0].verdict) is Verdict
@@ -577,7 +656,11 @@ class TestRulingsMergeOntoDrafts:
             affected_element_ids=["flow:entity:customer>process:web-app>login"],
         )
         (threat,), _ = assemble_claims(
-            [draft], [sample_ruling("S-01")], model, SCHEMAS, ruled_in=()
+            [draft],
+            [sample_ruling("S-01")],
+            RecordGraph.of_projected(model, None),
+            SCHEMAS,
+            ruled_in=(),
         )
         assert threat.title == draft.title
         assert threat.description == draft.description
@@ -587,7 +670,11 @@ class TestRulingsMergeOntoDrafts:
     def test_a_ruling_without_severity_keeps_the_agents_rating(self, model):
         draft = sample_draft("S-01", severity=severity("low", "medium"))
         (threat,), _ = assemble_claims(
-            [draft], [sample_ruling("S-01")], model, SCHEMAS, ruled_in=()
+            [draft],
+            [sample_ruling("S-01")],
+            RecordGraph.of_projected(model, None),
+            SCHEMAS,
+            ruled_in=(),
         )
         assert threat.severity == draft.severity
         assert threat.severity.level == "low"
@@ -601,7 +688,11 @@ class TestRulingsMergeOntoDrafts:
     def test_the_critics_judgements_reach_the_threat(self, model):
         rulings = [sample_ruling("S-01", confidence="medium")]
         (threat,), _ = assemble_claims(
-            [sample_draft("S-01")], rulings, model, SCHEMAS, ruled_in=()
+            [sample_draft("S-01")],
+            rulings,
+            RecordGraph.of_projected(model, None),
+            SCHEMAS,
+            ruled_in=(),
         )
         assert threat.confidence == "medium"
         assert threat.verdict.status == "confirmed"
@@ -622,7 +713,9 @@ class TestRulingsMergeOntoDrafts:
                 ),
             ),
         ]
-        _, rejected = assemble_claims(drafts, rulings, model, SCHEMAS, ruled_in=())
+        _, rejected = assemble_claims(
+            drafts, rulings, RecordGraph.of_projected(model, None), SCHEMAS, ruled_in=()
+        )
         assert [t.id for t in rejected] == ["S-01", "S-02"]
 
 
@@ -751,9 +844,18 @@ class TestAnUnknownGroundMakesTheClaimConditional:
         the claim rests on, so code makes it ``needs-info`` on that pair."""
         ruling = sample_ruling("S-01")
 
-        assert not review_issues([self._draft()], [ruling], model, ruled_in=())
+        assert not review_issues(
+            [self._draft()],
+            [ruling],
+            RecordGraph.of_projected(model, None),
+            ruled_in=(),
+        )
         assembled = assemble_claims(
-            [self._draft()], [ruling], model, SCHEMAS, ruled_in=()
+            [self._draft()],
+            [ruling],
+            RecordGraph.of_projected(model, None),
+            SCHEMAS,
+            ruled_in=(),
         )
         verdict = assembled.claims[0].verdict
         assert verdict.status == "needs-info"
@@ -780,7 +882,12 @@ class TestAnUnknownGroundMakesTheClaimConditional:
             ),
         )
 
-        assert not review_issues([self._draft()], [ruling], model, ruled_in=())
+        assert not review_issues(
+            [self._draft()],
+            [ruling],
+            RecordGraph.of_projected(model, None),
+            ruled_in=(),
+        )
 
     def test_a_ruling_dismissing_only_some_rests_on_what_is_left(self, model):
         """The claim hangs on the pairs not dismissed, and only on those."""
@@ -810,7 +917,13 @@ class TestAnUnknownGroundMakesTheClaimConditional:
             ),
         )
 
-        assembled = assemble_claims([draft], [ruling], model, SCHEMAS, ruled_in=())
+        assembled = assemble_claims(
+            [draft],
+            [ruling],
+            RecordGraph.of_projected(model, None),
+            SCHEMAS,
+            ruled_in=(),
+        )
 
         assert [
             ref.attribute for ref in assembled.claims[0].verdict.related_unknowns
@@ -845,7 +958,9 @@ class TestAnUnknownGroundMakesTheClaimConditional:
             ),
         )
 
-        problems = review_issues([draft], [ruling], model, ruled_in=())
+        problems = review_issues(
+            [draft], [ruling], RecordGraph.of_projected(model, None), ruled_in=()
+        )
         (completed,) = problems.rulings
 
         assert not problems
@@ -889,7 +1004,9 @@ class TestAnUnknownGroundMakesTheClaimConditional:
         ``needs-info`` for a claim nobody reviewed, silently, on the path where
         the critic failed. The re-ask exists for exactly this.
         """
-        problems = review_issues([self._draft()], [], model, ruled_in=())
+        problems = review_issues(
+            [self._draft()], [], RecordGraph.of_projected(model, None), ruled_in=()
+        )
 
         assert problems
         assert "S-01" in "; ".join(problems.messages)
@@ -909,8 +1026,7 @@ class TestAnUnknownGroundMakesTheClaimConditional:
             only=None,
             repaired=(),
             unverified=(),
-            assertions=None,
-            model=valid_model(),
+            graph=RecordGraph.of_projected(valid_model(), None),
         )
 
         assert [view["id"] for view in shown] == ["S-01", "S-02"]
@@ -918,9 +1034,18 @@ class TestAnUnknownGroundMakesTheClaimConditional:
     def test_a_bare_needs_info_is_completed_from_the_grounds(self, model):
         ruling = sample_ruling("S-01", confidence="low", verdict=ProposedVerdict())
 
-        assert not review_issues([self._draft()], [ruling], model, ruled_in=())
+        assert not review_issues(
+            [self._draft()],
+            [ruling],
+            RecordGraph.of_projected(model, None),
+            ruled_in=(),
+        )
         assembled = assemble_claims(
-            [self._draft()], [ruling], model, SCHEMAS, ruled_in=()
+            [self._draft()],
+            [ruling],
+            RecordGraph.of_projected(model, None),
+            SCHEMAS,
+            ruled_in=(),
         )
         verdict = assembled.claims[0].verdict
         assert verdict.related_unknowns == [
@@ -946,7 +1071,11 @@ class TestAnUnknownGroundMakesTheClaimConditional:
         )
 
         silent = assemble_claims(
-            [draft], [sample_ruling("S-01")], model, SCHEMAS, ruled_in=()
+            [draft],
+            [sample_ruling("S-01")],
+            RecordGraph.of_projected(model, None),
+            SCHEMAS,
+            ruled_in=(),
         )
 
         assert silent.claims[0].verdict.related_unknowns == [
@@ -960,7 +1089,9 @@ class TestAnUnknownGroundMakesTheClaimConditional:
             ),
         )
 
-        assert not review_issues([draft], [dismissed], model, ruled_in=())
+        assert not review_issues(
+            [draft], [dismissed], RecordGraph.of_projected(model, None), ruled_in=()
+        )
 
     def test_two_open_rows_are_two_dismissals(self, model):
         """A reference is compared by all three of its fields.
@@ -983,7 +1114,13 @@ class TestAnUnknownGroundMakesTheClaimConditional:
             ),
         )
 
-        assembled = assemble_claims([draft], [ruling], model, SCHEMAS, ruled_in=())
+        assembled = assemble_claims(
+            [draft],
+            [ruling],
+            RecordGraph.of_projected(model, None),
+            SCHEMAS,
+            ruled_in=(),
+        )
 
         assert assembled.claims[0].verdict.related_unknowns == [
             UnknownRef(assertion=SECOND_OPEN_ROW)
@@ -1010,7 +1147,9 @@ class TestAnUnknownGroundMakesTheClaimConditional:
             grounds=[Ground(kind="unknown-assertion", assertion=OPEN_ROW)],
         )
 
-        assert not review_issues([draft], [ruling], model, ruled_in=())
+        assert not review_issues(
+            [draft], [ruling], RecordGraph.of_projected(model, None), ruled_in=()
+        )
 
     def test_a_reference_naming_nothing_at_all_is_still_refused(self, model):
         """Widening the shape must not widen it to the empty reference."""
@@ -1023,7 +1162,12 @@ class TestAnUnknownGroundMakesTheClaimConditional:
             ),
         )
 
-        problems = review_issues([self._draft()], [ruling], model, ruled_in=())
+        problems = review_issues(
+            [self._draft()],
+            [ruling],
+            RecordGraph.of_projected(model, None),
+            ruled_in=(),
+        )
 
         assert "unresolved-unknown" in {p.kind for p in problems.problems}
 
@@ -1072,7 +1216,11 @@ class TestAnUnknownGroundMakesTheClaimConditional:
         )
 
         assembled = assemble_claims(
-            [draft], [sample_ruling("S-01")], model, SCHEMAS, ruled_in=()
+            [draft],
+            [sample_ruling("S-01")],
+            RecordGraph.of_projected(model, None),
+            SCHEMAS,
+            ruled_in=(),
         )
 
         verdict = assembled.claims[0].verdict
@@ -1093,7 +1241,11 @@ class TestAnUnknownGroundMakesTheClaimConditional:
         )
 
         assembled = assemble_claims(
-            [self._draft()], [ruling], model, SCHEMAS, ruled_in=()
+            [self._draft()],
+            [ruling],
+            RecordGraph.of_projected(model, None),
+            SCHEMAS,
+            ruled_in=(),
         )
         verdict = assembled.claims[0].verdict
         assert verdict.reason == "Also depends on who can reach the store."
@@ -1111,11 +1263,19 @@ class TestAnUnknownGroundMakesTheClaimConditional:
             ),
         )
 
-        assert not review_issues([self._draft()], [ruling], model, ruled_in=())
+        assert not review_issues(
+            [self._draft()],
+            [ruling],
+            RecordGraph.of_projected(model, None),
+            ruled_in=(),
+        )
 
     def test_a_draft_with_no_unknown_ground_is_untouched(self, model):
         assert not review_issues(
-            [sample_draft("S-01")], [sample_ruling("S-01")], model, ruled_in=()
+            [sample_draft("S-01")],
+            [sample_ruling("S-01")],
+            RecordGraph.of_projected(model, None),
+            ruled_in=(),
         )
 
 
@@ -1130,7 +1290,11 @@ class TestAMisfiledVerbIsRejectedInCode:
         draft = sample_draft("S-01", verb="flood")
 
         assembled = assemble_claims(
-            [draft], [sample_ruling("S-01")], model, SCHEMAS, ruled_in=()
+            [draft],
+            [sample_ruling("S-01")],
+            RecordGraph.of_projected(model, None),
+            SCHEMAS,
+            ruled_in=(),
         )
 
         assert assembled.claims == []
@@ -1173,7 +1337,11 @@ class TestAnAbsenceRidesTheCriticPath:
         model = valid_model()
 
         assembled = assemble_claims(
-            [draft], [sample_ruling("S-01")], model, SCHEMAS, ruled_in=()
+            [draft],
+            [sample_ruling("S-01")],
+            RecordGraph.of_projected(model, None),
+            SCHEMAS,
+            ruled_in=(),
         )
 
         (claim,) = assembled.claims
@@ -1203,8 +1371,7 @@ def test_ruling_view_keeps_every_field_the_critic_rules_on():
         [draft],
         repaired=(),
         unverified=(),
-        assertions=None,
-        model=valid_model(),
+        graph=RecordGraph.of_projected(valid_model(), None),
     )
 
     for field in ("id", "category", "description", "affected_element_ids"):
@@ -1224,8 +1391,7 @@ def test_ruling_view_drops_a_grounds_empty_branches_and_nothing_else():
         [draft],
         repaired=(),
         unverified=(),
-        assertions=None,
-        model=valid_model(),
+        graph=RecordGraph.of_projected(valid_model(), None),
     )
 
     # A quote carries text and source_label; the other four fields are the
@@ -1249,8 +1415,7 @@ def test_the_critic_is_shown_the_recommendations_it_now_rules_on():
         [draft],
         repaired=(),
         unverified=(),
-        assertions=None,
-        model=valid_model(),
+        graph=RecordGraph.of_projected(valid_model(), None),
     )
 
     assert view["mitigations"]
@@ -1263,15 +1428,13 @@ def test_ruling_view_says_when_a_verb_belongs_to_another_lane():
         [sample_draft("S-01", verb="flood")],
         repaired=(),
         unverified=(),
-        assertions=None,
-        model=valid_model(),
+        graph=RecordGraph.of_projected(valid_model(), None),
     )
     (clean,) = critic._ruling_view(
         [sample_draft("S-01")],
         repaired=(),
         unverified=(),
-        assertions=None,
-        model=valid_model(),
+        graph=RecordGraph.of_projected(valid_model(), None),
     )
 
     assert "denial-of-service" in view["filed_in_wrong_lane"]
@@ -1288,16 +1451,14 @@ class TestTheCriticView:
             only={"S-01"},
             repaired=(),
             unverified=(),
-            assertions=None,
-            model=valid_model(),
+            graph=RecordGraph.of_projected(valid_model(), None),
         )
         whole = critic.critic_view(
             drafts,
             only=None,
             repaired=(),
             unverified=(),
-            assertions=None,
-            model=valid_model(),
+            graph=RecordGraph.of_projected(valid_model(), None),
         )
 
         assert narrowed == next(view for view in whole if view["id"] == "S-01")
@@ -1313,8 +1474,7 @@ class TestTheCriticView:
             only=None,
             repaired=(),
             unverified=(),
-            assertions=None,
-            model=valid_model(),
+            graph=RecordGraph.of_projected(valid_model(), None),
         )
 
         assert not any("same_action_as" in view for view in views)
@@ -1328,8 +1488,7 @@ class TestTheCriticView:
                 only=set(),
                 repaired=(),
                 unverified=(),
-                assertions=None,
-                model=valid_model(),
+                graph=RecordGraph.of_projected(valid_model(), None),
             )
             == []
         )
@@ -1348,16 +1507,14 @@ class TestTheCriticView:
             only=None,
             repaired=(),
             unverified=(),
-            assertions=None,
-            model=valid_model(),
+            graph=RecordGraph.of_projected(valid_model(), None),
         )
         re_ask = critic.critic_view(
             drafts,
             only={"S-01", "T-01"},
             repaired=(),
             unverified=(),
-            assertions=None,
-            model=valid_model(),
+            graph=RecordGraph.of_projected(valid_model(), None),
         )
 
         assert first_pass == re_ask
@@ -1380,8 +1537,7 @@ def test_ruling_view_carries_the_unit_text_a_package_supplies():
         [sample_draft("S-01", "spoofing")],
         repaired=(),
         unverified=(),
-        assertions=None,
-        model=valid_model(),
+        graph=RecordGraph.of_projected(valid_model(), None),
     )
     asvs = RequirementRuling(
         id="v5.0.0-6.2.1",
@@ -1403,8 +1559,7 @@ def test_ruling_view_carries_the_unit_text_a_package_supplies():
         [asvs],
         repaired=(),
         unverified=(),
-        assertions=None,
-        model=valid_model(),
+        graph=RecordGraph.of_projected(valid_model(), None),
     )
 
     assert "unit_text" not in stride_view
@@ -1446,7 +1601,10 @@ class TestEveryProblemCarriesItsClaimAndItsKind:
         nobody drafted with a mark."""
         ruling = sample_ruling("S-01").model_copy(update={"id": "S-1"})
         review = review_issues(
-            [sample_draft("S-01")], [ruling], valid_model(), ruled_in=()
+            [sample_draft("S-01")],
+            [ruling],
+            RecordGraph.of_projected(valid_model(), None),
+            ruled_in=(),
         )
         return [*review.problems, *review.settled]
 
@@ -1454,7 +1612,7 @@ class TestEveryProblemCarriesItsClaimAndItsKind:
         return review_issues(
             [sample_draft("S-01")],
             [sample_ruling("S-01"), sample_ruling("S-01", confidence="low")],
-            valid_model(),
+            RecordGraph.of_projected(valid_model(), None),
             ruled_in=(),
         ).problems
 
@@ -1462,7 +1620,7 @@ class TestEveryProblemCarriesItsClaimAndItsKind:
         return review_issues(
             [sample_draft("S-01")],
             [sample_ruling("S-01"), sample_ruling("S-01")],
-            valid_model(),
+            RecordGraph.of_projected(valid_model(), None),
             ruled_in=(),
         ).settled
 
@@ -1471,7 +1629,10 @@ class TestEveryProblemCarriesItsClaimAndItsKind:
             "S-01", verdict=ProposedVerdict(rejected_because="reasoning")
         )
         return review_issues(
-            [sample_draft("S-01")], [ruling], valid_model(), ruled_in=()
+            [sample_draft("S-01")],
+            [ruling],
+            RecordGraph.of_projected(valid_model(), None),
+            ruled_in=(),
         ).problems
 
     def _unresolved_unknown(self):
@@ -1485,7 +1646,10 @@ class TestEveryProblemCarriesItsClaimAndItsKind:
             ),
         )
         return review_issues(
-            [sample_draft("S-01")], [ruling], valid_model(), ruled_in=()
+            [sample_draft("S-01")],
+            [ruling],
+            RecordGraph.of_projected(valid_model(), None),
+            ruled_in=(),
         ).problems
 
     def _refused_text(self):
@@ -1493,7 +1657,10 @@ class TestEveryProblemCarriesItsClaimAndItsKind:
             "S-01", verdict=ProposedVerdict(reason="See www.example.com for it.")
         )
         return review_issues(
-            [sample_draft("S-01")], [ruling], valid_model(), ruled_in=()
+            [sample_draft("S-01")],
+            [ruling],
+            RecordGraph.of_projected(valid_model(), None),
+            ruled_in=(),
         ).problems
 
     def _unbriefed_change(self):
@@ -1541,7 +1708,7 @@ class TestEveryProblemCarriesItsClaimAndItsKind:
                     "S-01", verdict=ProposedVerdict(rejected_because="reasoning")
                 )
             ],
-            valid_model(),
+            RecordGraph.of_projected(valid_model(), None),
             ruled_in=(),
         )
 
@@ -1580,7 +1747,10 @@ class TestEveryProblemCarriesItsClaimAndItsKind:
         ruling = sample_ruling("S-01").model_copy(update={"id": ""})
 
         problems = review_issues(
-            [sample_draft("S-01")], [ruling], valid_model(), ruled_in=()
+            [sample_draft("S-01")],
+            [ruling],
+            RecordGraph.of_projected(valid_model(), None),
+            ruled_in=(),
         )
 
         invented = [p for p in problems.settled if p.kind == "invented"]
@@ -1617,7 +1787,11 @@ def test_a_rejected_threat_carries_no_reading_of_its_advice(verdict, kept):
     ruling = sample_ruling("S-01", verdict=verdict, recommendation=reading)
 
     assembled = assemble_claims(
-        [sample_draft("S-01")], [ruling], valid_model(), SCHEMAS, ruled_in=()
+        [sample_draft("S-01")],
+        [ruling],
+        RecordGraph.of_projected(valid_model(), None),
+        SCHEMAS,
+        ruled_in=(),
     )
 
     claims = list(assembled.claims) + list(assembled.rejected_claims)
@@ -1632,7 +1806,12 @@ class TestAnUnrejectedExclusion:
     def _problems(self, direction, verdict):
         draft = asvs_draft(direction=direction)
         ruling = Ruling(id=draft.id, verdict=verdict)
-        return review_issues([draft], [ruling], valid_model(), ruled_in=())
+        return review_issues(
+            [draft],
+            [ruling],
+            RecordGraph.of_projected(valid_model(), None),
+            ruled_in=(),
+        )
 
     def test_it_goes_to_the_re_ask(self):
         problems = self._problems("excluded", ProposedVerdict())
@@ -1671,7 +1850,7 @@ class TestAnUnrejectedExclusion:
         problems = review_issues(
             [sample_draft("S-01")],
             [sample_ruling("S-01")],
-            valid_model(),
+            RecordGraph.of_projected(valid_model(), None),
             ruled_in=(),
         )
 
@@ -1693,7 +1872,7 @@ class TestAnUnruledMisfiledDraft:
         problems = review_issues(
             [self._misfiled()],
             [sample_ruling("S-01"), sample_ruling("S-01", verdict=rejected)],
-            valid_model(),
+            RecordGraph.of_projected(valid_model(), None),
             ruled_in=(),
         )
 
@@ -1703,13 +1882,22 @@ class TestAnUnruledMisfiledDraft:
         ]
 
     def test_it_raises_no_problem_for_the_re_ask(self):
-        problems = review_issues([self._misfiled()], [], valid_model(), ruled_in=())
+        problems = review_issues(
+            [self._misfiled()],
+            [],
+            RecordGraph.of_projected(valid_model(), None),
+            ruled_in=(),
+        )
 
         assert not problems
 
     def test_it_reaches_the_report_as_a_lane_rejection_nobody_rated(self):
         assembled = assemble_claims(
-            [self._misfiled()], [], valid_model(), SCHEMAS, ruled_in=()
+            [self._misfiled()],
+            [],
+            RecordGraph.of_projected(valid_model(), None),
+            SCHEMAS,
+            ruled_in=(),
         )
 
         assert assembled.claims == []
@@ -1719,7 +1907,12 @@ class TestAnUnruledMisfiledDraft:
         assert claim.confidence is None
 
     def test_a_draft_in_its_own_lane_still_goes_to_the_re_ask(self):
-        problems = review_issues([sample_draft("S-01")], [], valid_model(), ruled_in=())
+        problems = review_issues(
+            [sample_draft("S-01")],
+            [],
+            RecordGraph.of_projected(valid_model(), None),
+            ruled_in=(),
+        )
 
         assert "dropped draft 'S-01'" in "; ".join(problems.messages)
 
@@ -1786,7 +1979,12 @@ class TestAnEvidenceRejectionOfARuledInUnit:
     def _problems(self, verdict, ruled_in):
         draft = asvs_draft()
         ruling = Ruling(id=draft.id, verdict=verdict)
-        return review_issues([draft], [ruling], valid_model(), ruled_in=ruled_in)
+        return review_issues(
+            [draft],
+            [ruling],
+            RecordGraph.of_projected(valid_model(), None),
+            ruled_in=ruled_in,
+        )
 
     def test_it_goes_to_the_re_ask(self):
         verdict = ProposedVerdict(rejected_because="evidence", reason="no passwords")

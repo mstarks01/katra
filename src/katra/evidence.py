@@ -100,17 +100,14 @@ from katra.analysis import (
     CONTROL_ATTRIBUTES,
     ModelText,
     held_state,
-    held_text,
     model_text,
     names_term,
 )
 from katra.assertions import (
     ABSENT,
     GRAPH_BOUND,
-    Assertion,
     AssertionCatalog,
     Projection,
-    Subject,
     apply_projection,
     assertion_id,
     contradicted,
@@ -140,12 +137,17 @@ from katra.claims import (
 )
 from katra.field_capabilities import with_field_capabilities
 from katra.frameworks import FrameworkPackage, agent_writes_key, schemas_for
+from katra.graph_api import (
+    AttributeValue,
+    Node,
+    Observation,
+    RecordGraph,
+    SystemGraph,
+)
 from katra.system_model import (
     UNKNOWN,
     DataFlow,
     Element,
-    ElementControl,
-    ModelIndex,
     SystemModel,
     TrustBoundary,
     attribute_names,
@@ -692,18 +694,15 @@ def render_catalog(
     each row with its origin (:func:`ground_gloss`).
 
     ``model`` is the model the catalog came from, read for the value a field
-    the rows hold open still states (:func:`_held_open_value`).
+    the rows hold open still states (:func:`held_value`). The typed graph of
+    the model and the catalog gives each row and each subject, as it gives
+    them to :func:`ground_gloss`.
     """
-    index = ModelIndex.of(model)
-    rows_by_id = {} if assertions is None else rows_by_assertion(assertions)
-    subjects = (
-        {}
-        if assertions is None
-        else {subject.id: subject for subject in assertions.subjects}
-    )
+    graph = RecordGraph.of_projected(model, assertions)
+    subjects = _subjects(graph)
     rows = "\n".join(
         f"| `{_cell(ref)}` |"
-        f" {_cell(_gloss(ground, rows_by_id, subjects, held_value(ground, index)))} |"
+        f" {_cell(_gloss(ground, graph, subjects, held_value(ground, graph)))} |"
         for ref, ground in catalog.items()
     )
     return (
@@ -727,9 +726,7 @@ def catalog_refs(table: str) -> frozenset[str]:
     )
 
 
-def ground_gloss(
-    ground: Ground, assertions: AssertionCatalog | None, index: ModelIndex
-) -> str:
+def ground_gloss(ground: Ground, graph: SystemGraph) -> str:
     """What one ground asserts, in the words the evidence table already uses.
 
     **The one reader of "what does this ground say".** The lane agent selects
@@ -747,49 +744,45 @@ def ground_gloss(
     An assertion with several rows reads as the gloss of each row in record
     order, each with its origin in parentheses, joined by ``; ``.
 
-    ``index`` indexes the model the catalog came from. A caller that glosses
-    several grounds builds it once.
+    ``graph`` is the typed graph of the model and the catalog that the
+    ground came from. It gives the rows of an assertion
+    (:meth:`~katra.graph_api.SystemGraph.observations`), the subjects, and the
+    value a field the rows hold open still states (:func:`held_value`).
     """
-    rows = {} if assertions is None else rows_by_assertion(assertions)
-    subjects = (
-        {}
-        if assertions is None
-        else {subject.id: subject for subject in assertions.subjects}
-    )
-    return _gloss(ground, rows, subjects, held_value(ground, index))
+    return _gloss(ground, graph, _subjects(graph), held_value(ground, graph))
 
 
-def _held_open_value(element: Element, attribute: str) -> str | None:
-    """The value a field states where the catalog offers it as an unknown, or
-    ``None`` where the field reads unverified.
+def _subjects(graph: SystemGraph) -> dict[str, Node]:
+    """Each catalog subject of ``graph``, by its ID."""
+    return {node.id: node for node in graph.subject_nodes()}
+
+
+def held_value(ground: Ground, graph: SystemGraph) -> str | None:
+    """The value an ``unknown-attribute`` entry's field still states in
+    ``graph``, or ``None`` for any other entry, for an element or a field that
+    ``graph`` does not hold as text or a control, and for a field that reads
+    unverified.
 
     An ``unknown-attribute`` entry on a field that states a value is a field
     the rows hold open: its qualification is hidden
     (:func:`~katra.assertions.hidden_qualifications`). The entry's words name
     that value beside the question, so they do not deny what the model shows.
-    """
-    value = getattr(element, attribute, None)
-    # ``assets`` holds a list, which states no held-open value.
-    if isinstance(value, str | ElementControl) and held_state(value) != "unverified":
-        return held_text(value)
-    return None
-
-
-def held_value(ground: Ground, index: ModelIndex) -> str | None:
-    """The value an ``unknown-attribute`` entry's field still states in the
-    model that ``index`` indexes, or ``None`` for any other entry and for a
-    field that reads unverified. A caller that asks of several entries builds
-    the index once.
 
     **The one reader of "which held-open value does this entry name"**: the
-    catalog table, :func:`ground_gloss`, the critic's view and the report's
-    labels all call it."""
+    catalog table, :func:`ground_gloss`, the critic's view and the labels of
+    :func:`~katra.open_facts.reference_labels` all call it."""
     if ground.kind != "unknown-attribute":
         return None
-    element = index.get(ground.element_id)
-    if element is None:
+    try:
+        found = graph.attribute(ground.element_id, ground.attribute)
+    except (KeyError, TypeError):
         return None
-    return _held_open_value(element, ground.attribute)
+    return _held_open_value(found)
+
+
+def _held_open_value(found: AttributeValue) -> str | None:
+    """The value of ``found``, or ``None`` where it reads unverified."""
+    return None if found.reading == "unverified" else found.value
 
 
 def render_element_roster(model: SystemModel) -> str:
@@ -841,8 +834,8 @@ def _element_gloss(element: Element) -> str:
 
 def _gloss(
     ground: Ground,
-    rows: Mapping[str, tuple[Assertion, ...]],
-    subjects: Mapping[str, Subject],
+    graph: SystemGraph,
+    subjects: Mapping[str, Node],
     held: str | None,
 ) -> str:
     """What one catalogued fact asserts.
@@ -869,10 +862,11 @@ def _gloss(
     anything.
 
     ``held`` is the value an ``unknown-attribute`` entry's field still states
-    (:func:`_held_open_value`). The entry then names that value and says the
+    (:func:`held_value`). The entry then names that value and says the
     sources leave it open, because *never stated* would deny the model.
 
-    ``rows`` holds each row of each assertion ID. An assertion with one row
+    ``graph`` gives each row of an assertion ID as an observation, and
+    raises ``KeyError`` for an ID that no row has. An assertion with one row
     reads as the gloss of that row. An assertion with several rows reads as
     the gloss of each row in record order, each with its origin in
     parentheses, joined by ``; `` (ADR 0180, sections 1 and 2).
@@ -883,7 +877,9 @@ def _gloss(
         return f"`{ground.attribute}` stated absent"
     if ground.kind in ASSERTION_GROUNDS:
         gloss = ASSERTION_GLOSSES[ground.kind]
-        match rows[ground.assertion]:
+        match graph.observations(ground.assertion):
+            case ():
+                raise KeyError(ground.assertion)
             case (row,):
                 return gloss(row, subjects)
             case several:
@@ -895,7 +891,7 @@ def _gloss(
     return f"`{ground.attribute}` never stated"
 
 
-def _open_question_gloss(row: Assertion, subjects: Mapping[str, Subject]) -> str:
+def _open_question_gloss(row: Observation, subjects: Mapping[str, Node]) -> str:
     """One open row, in the words that say it is a question.
 
     It names the ``reason`` rather than the value, because the value is the
@@ -923,7 +919,7 @@ def _open_question_gloss(row: Assertion, subjects: Mapping[str, Subject]) -> str
     )
 
 
-def _about(row: Assertion, subjects: Mapping[str, Subject]) -> str:
+def _about(row: Observation, subjects: Mapping[str, Node]) -> str:
     """Which subject a row is about, spelled for the reader.
 
     One spelling for both glosses: an ID for a subject the graph holds, and a
@@ -936,7 +932,7 @@ def _about(row: Assertion, subjects: Mapping[str, Subject]) -> str:
     return f"for {subject.label} ({subject.type})"
 
 
-def _assertion_gloss(row: Assertion, subjects: Mapping[str, Subject]) -> str:
+def _assertion_gloss(row: Observation, subjects: Mapping[str, Node]) -> str:
     """One settled assertion in the fewest words that say what it states."""
     about = _about(row, subjects)
     referent = subjects.get(row.value)
@@ -946,13 +942,11 @@ def _assertion_gloss(row: Assertion, subjects: Mapping[str, Subject]) -> str:
         value = f"`{referent.label}`"
     else:
         value = f"`{row.value}`"
-    scope = "".join(
-        f", where {qualifier.kind} is {qualifier.value}" for qualifier in row.scope
-    )
+    scope = "".join(f", where {kind} is {value}" for kind, value in row.scope)
     return f"`{row.predicate}` {row.basis} {value} {about}{scope}{_reviewed(row)}"
 
 
-def _reviewed(row: Assertion) -> str:
+def _reviewed(row: Observation) -> str:
     """Whether anybody checked this row, in the words a lane reads.
 
     **An unchecked row informs a conditional finding and settles nothing
@@ -974,7 +968,7 @@ def _reviewed(row: Assertion) -> str:
 #: sentence below and gloss a resolved row as an unstated attribute.
 #: ``tests/test_evidence.py`` compares the keys against the set.
 ASSERTION_GLOSSES: Mapping[
-    GroundKind, Callable[[Assertion, Mapping[str, Subject]], str]
+    GroundKind, Callable[[Observation, Mapping[str, Node]], str]
 ] = MappingProxyType(
     {
         "assertion": _assertion_gloss,

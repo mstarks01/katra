@@ -59,7 +59,6 @@ from katra.system_model import (
     UNKNOWN,
     DataStore,
     ElementControl,
-    ModelIndex,
     SystemModel,
     control_from_text,
 )
@@ -488,8 +487,7 @@ class TestEvidenceCatalog:
             assert catalog[assertion_id(side)].kind == "unknown-assertion"
         assert "the sources disagree; this row states `required`" in ground_gloss(
             catalog[assertion_id(required)],
-            held,
-            ModelIndex.of(valid_model()),
+            RecordGraph.of_projected(valid_model(), held),
         )
 
     def test_a_scoped_row_is_offered_with_its_scope_and_answers_nothing_wider(self):
@@ -717,11 +715,10 @@ class TestTheCriticReadsTheRowItIsAskedToRuleOn:
 
         (view,) = critic_view(
             [draft],
-            assertions=held,
+            graph=RecordGraph.of_projected(valid_model(), held),
             only=None,
             repaired=(),
             unverified=(),
-            model=valid_model(),
         )
 
         (fact,) = view["assertion_facts"]
@@ -737,11 +734,10 @@ class TestTheCriticReadsTheRowItIsAskedToRuleOn:
 
         (view,) = critic_view(
             [draft],
-            assertions=held,
+            graph=RecordGraph.of_projected(valid_model(), held),
             only=None,
             repaired=(),
             unverified=(),
-            model=valid_model(),
         )
 
         assert view["assertion_facts"][0]["says"] in render_catalog(
@@ -750,8 +746,28 @@ class TestTheCriticReadsTheRowItIsAskedToRuleOn:
             valid_model(),
         )
         assert view["assertion_facts"][0]["says"] == ground_gloss(
-            ground, held, ModelIndex.of(valid_model())
+            ground, RecordGraph.of_projected(valid_model(), held)
         )
+
+    def test_a_checked_row_names_its_assessor_to_the_critic_and_the_lane(self):
+        """The gloss of a checked row reads who checked it from the typed
+        graph, in the critic's view and in the table of the lane."""
+        checked = row(assessment="supported", assessor="alice")
+        held = assertions(checked)
+        catalog = evidence_catalog(valid_model(), held)
+        draft = sample_draft("S-01", grounds=[catalog[assertion_id(checked)]])
+
+        (view,) = critic_view(
+            [draft],
+            graph=RecordGraph.of_projected(valid_model(), held),
+            only=None,
+            repaired=(),
+            unverified=(),
+        )
+
+        (fact,) = view["assertion_facts"]
+        assert fact["says"].endswith(" — checked by alice")
+        assert fact["says"] in render_catalog(catalog, held, valid_model())
 
     def test_a_job_that_ran_no_catalog_carries_no_key(self):
         (view,) = critic_view(
@@ -759,8 +775,7 @@ class TestTheCriticReadsTheRowItIsAskedToRuleOn:
             only=None,
             repaired=(),
             unverified=(),
-            assertions=None,
-            model=valid_model(),
+            graph=RecordGraph.of_projected(valid_model(), None),
         )
 
         assert "assertion_facts" not in view
