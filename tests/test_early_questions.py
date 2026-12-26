@@ -54,9 +54,14 @@ STORE = "store:orders-db"
 PROCESS = "process:web-app"
 
 
+def _graph(catalog):
+    """The typed graph of the shared valid model and ``catalog``."""
+    return RecordGraph.of_projected(valid_model(), catalog)
+
+
 def _words(catalog):
     """The element names and the subject labels that a conflict reads."""
-    graph = RecordGraph.of_projected(valid_model(), catalog)
+    graph = _graph(catalog)
     return element_names(graph), subject_labels(graph)
 
 
@@ -864,7 +869,7 @@ class TestAConflictIsAskedFirst:
             classified("public", "Description", ORDERS_DB),
         ).catalog
         key = UnknownRef(element_id=STORE, attribute="data_classification").key
-        found = source_conflicts(catalog, *_words(catalog), {"Whiteboard"})[key]
+        found = source_conflicts(_graph(catalog), *_words(catalog), {"Whiteboard"})[key]
 
         assert said(found) == [
             ("confidential", [("Whiteboard", 'n2[("Orders DB")]')]),
@@ -887,9 +892,9 @@ class TestAConflictIsAskedFirst:
             readings={each.label: each.reading.dfd for each in drawn if each.reading},
         ).catalog
         key = UnknownRef(element_id=PROCESS, attribute=ZONE_ATTRIBUTE).key
-        found = source_conflicts(catalog, *_words(catalog), {"Whiteboard", "Photo"})[
-            key
-        ]
+        found = source_conflicts(
+            _graph(catalog), *_words(catalog), {"Whiteboard", "Photo"}
+        )[key]
 
         assert said(found) == [
             ("Internal Network", [("Photo", None), ("Whiteboard", None)]),
@@ -928,7 +933,9 @@ class TestAConflictIsAskedFirst:
         from tests.test_assertions import SOURCE_LABEL
 
         catalog = self.cross(ABSENT)
-        (found,) = source_conflicts(catalog, {}, _words(catalog)[1], ()).values()
+        (found,) = source_conflicts(
+            _graph(catalog), {}, _words(catalog)[1], ()
+        ).values()
 
         assert value_ids(found) == (ABSENT, "credential:session-cookie")
         assert said(found) == [
@@ -943,7 +950,9 @@ class TestAConflictIsAskedFirst:
         from katra.early_questions import source_conflicts
 
         catalog = self.cross(ABSENT, "password")
-        (found,) = source_conflicts(catalog, {}, _words(catalog)[1], ()).values()
+        (found,) = source_conflicts(
+            _graph(catalog), {}, _words(catalog)[1], ()
+        ).values()
 
         assert value_ids(found) == (ABSENT, "credential:session-cookie", "password")
         assert [label for label, _ in said(found)] == [

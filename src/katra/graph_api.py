@@ -59,6 +59,26 @@ one scope are a **group**.
 5. An observation is **disputed** where it states a value, its group
    conflicts, and no answer adjudicates its group.
 
+**A conflict record** names one group that conflicts and what makes it
+conflict. :meth:`SystemGraph.conflicts` gives the records.
+
+1. A group gives a record of the kind ``group`` where two of its observations
+   disagree. Its values are the values of the observations of the group that
+   state a value.
+2. Each pair of :data:`~katra.assertions.CROSS_CONFLICTS` that makes two groups
+   conflict (rule 2) gives a record of the kind ``cross`` for each of the two
+   groups, each under its own predicate. Its values are the values of the
+   observations of the first group that state the control missing, and of the
+   observations of the second group that state the control present.
+3. A group that an answer adjudicates gives no record.
+4. Two records with one kind, subject, predicate, scope key and set of values
+   are one record. A ``group`` record and a ``cross`` record stay two records,
+   also where they hold the same values.
+5. The values of a record are distinct and sorted. Its observations are the
+   assertion IDs of the disputed observations of its group, in record order.
+   Its scope is the scope of the first of them.
+6. The records are sorted by subject, predicate, scope key, values and kind.
+
 **An Assertion** is one value of a fact that one or more rows state, and its
 assertion ID names it. Two rows with one ID are two observations of one
 assertion (ADR 0180, section 2). :meth:`SystemGraph.observations` gives each
@@ -241,6 +261,8 @@ from katra.assertions import (
     Assessment,
     Basis,
     CatalogStatus,
+    Conflict,
+    ConflictKind,
     Origin,
     PredicateName,
     ProjectedField,
@@ -249,6 +271,7 @@ from katra.assertions import (
     UnknownReason,
     answers_of,
     assertion_id,
+    conflicts,
     contradicted,
     disputed,
     held_open_attributes,
@@ -277,6 +300,7 @@ from katra.system_model import (
 __all__ = [
     "RELATIONSHIPS",
     "AttributeValue",
+    "ConflictRecord",
     "Crossing",
     "End",
     "FactGroup",
@@ -447,6 +471,29 @@ class FactGroup:
             for entry in self.observations
             if entry.settled and entry.value == value
         )
+
+
+@dataclass(frozen=True)
+class ConflictRecord:
+    """One group that conflicts, and what makes it conflict.
+
+    ``kind`` is ``group`` where two observations of the group disagree, and
+    ``cross`` where a pair of :data:`~katra.assertions.CROSS_CONFLICTS` makes
+    the group conflict. ``subject``, ``predicate`` and ``scope_key`` name the
+    group, and the predicate is the original predicate. ``scope`` holds each
+    qualifier of the group as its kind and its value. ``values`` holds the
+    values in conflict, and ``observations`` the assertion ID of each disputed
+    observation of the group. The specification in the module docstring
+    states each term.
+    """
+
+    kind: ConflictKind
+    subject: str
+    predicate: str
+    scope: tuple[tuple[QualifierKind, str], ...]
+    scope_key: str
+    values: tuple[str, ...]
+    observations: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -651,6 +698,11 @@ class SystemGraph(Protocol):
         in the order of its first row."""
         ...
 
+    def conflicts(self) -> tuple[ConflictRecord, ...]:
+        """Each conflict record of the job, in the order that the module
+        docstring states."""
+        ...
+
     def facts(self, subject: str, predicate: str) -> FactGroup:
         """The observations of one subject under one original predicate, with
         the result of the settle rules."""
@@ -787,6 +839,18 @@ def _second_ends(entry: Assertion, shape: RelationshipShape) -> tuple[End, ...]:
     return (End(shape.end_role, None, entry.value),)
 
 
+def _conflict_record(found: Conflict, rows: list[Assertion]) -> ConflictRecord:
+    return ConflictRecord(
+        kind=found.kind,
+        subject=found.subject,
+        predicate=found.predicate,
+        scope=_scope(rows[0]),
+        scope_key=found.scope,
+        values=found.values,
+        observations=tuple(map(assertion_id, rows)),
+    )
+
+
 class RecordGraph:
     """The typed graph of the System Model and the assertion catalog of a job.
 
@@ -909,6 +973,14 @@ class RecordGraph:
         return frozenset(map(id, disputed(self._catalog)))
 
     @cached_property
+    def _disputed_groups(self) -> dict[tuple[str, str, str], list[Assertion]]:
+        groups: dict[tuple[str, str, str], list[Assertion]] = {}
+        for entry in disputed(self._catalog):
+            key = (entry.subject, entry.predicate, identity_parts(entry).scope)
+            groups.setdefault(key, []).append(entry)
+        return groups
+
+    @cached_property
     def _by_assertion(self) -> dict[str, tuple[Assertion, ...]]:
         return rows_by_assertion(self._catalog)
 
@@ -1011,6 +1083,15 @@ class RecordGraph:
 
     def relationships(self) -> tuple[Relationship, ...]:
         return self._relationships
+
+    def conflicts(self) -> tuple[ConflictRecord, ...]:
+        return tuple(
+            _conflict_record(
+                found,
+                self._disputed_groups[found.subject, found.predicate, found.scope],
+            )
+            for found in conflicts(self._catalog)
+        )
 
     def facts(self, subject: str, predicate: str) -> FactGroup:
         found = self._answers(subject, predicate)
