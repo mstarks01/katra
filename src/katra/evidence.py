@@ -759,9 +759,11 @@ def _subjects(graph: SystemGraph) -> dict[str, Node]:
 
 def held_value(ground: Ground, graph: SystemGraph) -> str | None:
     """The value an ``unknown-attribute`` entry's field still states in
-    ``graph``, or ``None`` for any other entry, for an element or a field that
-    ``graph`` does not hold as text or a control, and for a field that reads
-    unverified.
+    ``graph``.
+
+    It is ``None`` for any other entry. It is ``None`` where ``graph`` holds
+    no such element, or holds the field as neither text nor a control. It is
+    ``None`` for a field that reads unverified.
 
     An ``unknown-attribute`` entry on a field that states a value is a field
     the rows hold open: its qualification is hidden
@@ -865,8 +867,8 @@ def _gloss(
     (:func:`held_value`). The entry then names that value and says the
     sources leave it open, because *never stated* would deny the model.
 
-    ``graph`` gives each row of an assertion ID as an observation, and
-    raises ``KeyError`` for an ID that no row has. An assertion with one row
+    ``graph`` gives each row of an assertion ID as an observation. This
+    function raises ``KeyError`` for an ID that no row has. An assertion with one row
     reads as the gloss of that row. An assertion with several rows reads as
     the gloss of each row in record order, each with its origin in
     parentheses, joined by ``; `` (ADR 0180, sections 1 and 2).
@@ -942,7 +944,7 @@ def _assertion_gloss(row: Observation, subjects: Mapping[str, Node]) -> str:
         value = f"`{referent.label}`"
     else:
         value = f"`{row.value}`"
-    scope = "".join(f", where {kind} is {value}" for kind, value in row.scope)
+    scope = "".join(f", where {kind} is {held}" for kind, held in row.scope)
     return f"`{row.predicate}` {row.basis} {value} {about}{scope}{_reviewed(row)}"
 
 

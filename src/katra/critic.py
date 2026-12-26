@@ -882,8 +882,8 @@ def review_issues(
     listed here has to be one the re-ask can actually fix, and a draft's bad
     reference never was.
 
-    ``graph`` is the typed graph of the model that the drafts were written
-    against. ``ruled_in`` is each unit
+    ``graph`` is the typed graph of the model that the lanes read.
+    ``ruled_in`` is each unit
     the package's rule applies (:meth:`~katra.claims.Claim.ruled_in`); a
     package whose rule applies none passes an empty set.
     """
@@ -1261,8 +1261,8 @@ def critic_view(
     ``grounds``. **Both passes get both**, so a critic told once that a quote
     was invented is told again on the second look.
 
-    ``graph`` is the typed graph of the model the drafts were written against
-    and of the job's assertion catalog. It gives the rows this draft's
+    ``graph`` is the typed graph of the model that the lanes read and of the
+    job's assertion catalog. It gives the rows this draft's
     assertion grounds point at. A ground carries the row's computed
     identity, whose value and scope are digests, so without this the critic is
     asked whether a claim follows from a fact it cannot read. It gives the
