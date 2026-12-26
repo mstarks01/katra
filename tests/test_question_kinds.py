@@ -364,11 +364,8 @@ def test_a_gate_asks_a_question_that_names_a_closed_attribute_too(monkeypatch):
     package = replace(PACKAGES["asvs"], precondition_facts=lambda graph: (ref,))
     monkeypatch.setattr(early_questions, "PACKAGES", {"asvs": package})
 
-    model = valid_model()
-    graph = RecordGraph.of_projected(model, None)
-    asked = early_questions._gate_questions(
-        model, {"asvs": "undecidable"}, None, graph, {}, {}
-    )
+    graph = RecordGraph.of_projected(valid_model(), None)
+    asked = early_questions._gate_questions({"asvs": "undecidable"}, graph, {}, {})
 
     assert [(q.key, q.kind) for q in asked] == [(ref.key, "question")]
 
@@ -379,12 +376,9 @@ def test_a_question_left_out_is_not_settled_by_a_closed_attribute():
     from katra.answer_state import _left_out
     from katra.early_questions import _question
 
-    model = valid_model()
-    graph = RecordGraph.of_projected(model, None)
+    graph = RecordGraph.of_projected(valid_model(), None)
     question = _question(
         _QUESTION_OVER_CLOSED_ATTRIBUTE.key,
-        model,
-        None,
         graph,
         {},
         reasons=(),
@@ -405,4 +399,6 @@ def test_the_answer_of_each_kind_is_the_form_its_page_offers():
     model = valid_model()
     for name, kind in QUESTION_KINDS.items():
         key = UnknownRef(element_id=STORE, question=name).key
-        assert answer_form(key, model, None).kind == kind.answer, name
+        assert (
+            answer_form(key, RecordGraph.of_projected(model, None)).kind == kind.answer
+        ), name

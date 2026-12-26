@@ -45,9 +45,7 @@ def _stating(model: SystemModel, capability: str, state: str) -> SystemModel:
 
 def _questions(model: SystemModel, frameworks=ASVS_L1) -> tuple[EarlyQuestion, ...]:
     """The capability questions of ``model``, on its typed graph."""
-    return capability_questions(
-        RecordGraph.of_projected(model, None), model, frameworks
-    )
+    return capability_questions(RecordGraph.of_projected(model, None), frameworks)
 
 
 def _asked(model: SystemModel, frameworks=ASVS_L1) -> list[str]:

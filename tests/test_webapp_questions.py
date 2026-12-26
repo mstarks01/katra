@@ -38,6 +38,7 @@ from katra.fact_answers import (
 )
 from katra.fact_writes import check_fact_answers
 from katra.frameworks import PACKAGES
+from katra.graph_api import RecordGraph
 from katra.jobs import (
     Checkpoint,
     PipelineAwaiting,
@@ -5165,7 +5166,9 @@ calls.push({{ said: text(document.getElementById("question-actions")) }});
         }
         earlier = [FactAnswer(key=whole.key, facets=given)] if given else []
         waiting = follow_up_needs(
-            [sample_analysis(threats)], valid_model(), None, earlier
+            [sample_analysis(threats)],
+            RecordGraph.of_extracted(valid_model(), None),
+            earlier,
         ).waiting
         served = sum(1 for claim in refs if ("stride", claim) not in waiting)
         assert int(said[1]) == served

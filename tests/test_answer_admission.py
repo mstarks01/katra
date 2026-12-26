@@ -76,7 +76,7 @@ def open_description():
 def widest(key, model, *, over=0):
     """The longest answer to ``key`` that the check admits, ``over`` characters
     longer, with the longest detail beside it."""
-    value = "x" * (answer_limit(key, model) + over)
+    value = "x" * (answer_limit(key, RecordGraph.of_projected(model, None)) + over)
     return FactAnswer(key=key, value=value, detail="d" * MAX_DETAIL_CHARS)
 
 
@@ -132,7 +132,9 @@ def _free_text_facts():
                     # A closed field that takes no "unknown" takes no text.
                     continue
             key = (element.id, attribute, "", "", "", "")
-            if not answer_choices(key, model, None) and _admits_text(model, key):
+            if not answer_choices(
+                key, RecordGraph.of_projected(model, None)
+            ) and _admits_text(model, key):
                 yield pytest.param(model, key, id=f"{element.id}.{attribute}")
     subject = ("", "", "", "who rotates the signing keys?", "", "")
     yield pytest.param(valid_model(), subject, id="subject")
@@ -145,7 +147,7 @@ def test_the_limit_a_page_shows_is_the_limit_the_check_admits(model, key):
     The page's limit and the admission check are two readers of one bound,
     so each is asked at the limit and one character over it.
     """
-    limit = answer_limit(key, model)
+    limit = answer_limit(key, RecordGraph.of_projected(model, None))
     check_fact_answers([FactAnswer(key=key, value="x" * limit)], model, None)
     with pytest.raises((ValueError, ValidationError)):
         check_fact_answers([FactAnswer(key=key, value="x" * (limit + 1))], model, None)
@@ -154,7 +156,7 @@ def test_the_limit_a_page_shows_is_the_limit_the_check_admits(model, key):
 @pytest.mark.parametrize(("model", "key"), list(_free_text_facts()))
 def test_the_longest_detail_fits_beside_an_answer_at_the_limit(model, key):
     """The limit a page shows leaves room in the line for any detail."""
-    limit = answer_limit(key, model)
+    limit = answer_limit(key, RecordGraph.of_projected(model, None))
     answer = FactAnswer(key=key, value="x" * limit, detail="d" * MAX_DETAIL_CHARS)
     check_fact_answers([answer], model, None)
 

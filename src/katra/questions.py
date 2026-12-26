@@ -26,7 +26,6 @@ from dataclasses import dataclass, field
 from typing import Literal
 
 from katra.answer_forms import AnswerForm, answer_form
-from katra.assertions import AssertionCatalog
 from katra.bands import UNRANKED, Band
 from katra.claims import FrameworkAnalysis, UnknownKey, UnknownRef
 from katra.fact_answers import (
@@ -42,7 +41,7 @@ from katra.fact_answers import (
     needed_facets,
 )
 from katra.frameworks import PACKAGES
-from katra.graph_api import RecordGraph, SystemGraph
+from katra.graph_api import SystemGraph
 from katra.open_facts import (
     element_names,
     fact_routes,
@@ -50,7 +49,6 @@ from katra.open_facts import (
     label_of,
     open_attribute,
 )
-from katra.system_model import SystemModel
 
 __all__ = [
     "FactQuestion",
@@ -241,11 +239,13 @@ class FollowUpNeeds:
 
 def follow_up_needs(
     analyses: Sequence[FrameworkAnalysis],
-    model: SystemModel,
-    catalog: AssertionCatalog | None,
+    graph: SystemGraph,
     earlier: Sequence[FactAnswer] = (),
 ) -> FollowUpNeeds:
     """Every open fact each draft waits on, as :func:`fact_questions` reads them.
+
+    ``graph`` is the typed graph of the model with its catalog applied
+    (:meth:`~katra.graph_api.RecordGraph.of_extracted`).
 
     A fact ``earlier`` answers in full is not open. Each draft's facts come
     from its record of facts (:func:`~katra.fact_answers.fact_record`). A
@@ -272,7 +272,6 @@ def follow_up_needs(
     named: dict[FindingRef, frozenset[UnknownKey]] = {}
     refs: dict[UnknownKey, UnknownRef] = {}
     conditional: set[FindingRef] = set()
-    graph = RecordGraph.of_extracted(model, catalog)
     routes = fact_routes(graph)
     done = answered_keys(earlier)
     said = {answer.key: answer for answer in earlier}
@@ -363,11 +362,13 @@ def follow_up_order(needs: FollowUpNeeds) -> list[tuple[QuestionBasis, UnknownKe
 
 def fact_questions(
     analyses: Sequence[FrameworkAnalysis],
-    model: SystemModel,
-    catalog: AssertionCatalog | None,
+    graph: SystemGraph,
     earlier: Sequence[FactAnswer] = (),
 ) -> tuple[FactQuestion, ...]:
     """Every open fact a report's findings rest on, in :func:`follow_up_order`.
+
+    ``graph`` is the typed graph of the model with its catalog applied
+    (:meth:`~katra.graph_api.RecordGraph.of_extracted`).
 
     ``earlier`` is the fact answers of the earlier saves. A fact they answer
     in full (:func:`~katra.fact_answers.answered_keys`) is not
@@ -394,12 +395,9 @@ def fact_questions(
     it, because :func:`~katra.fact_writes.check_fact_answers`
     refuses an answer to it.
     """
-    needs = follow_up_needs(analyses, model, catalog, earlier)
+    needs = follow_up_needs(analyses, graph, earlier)
     waiting = needs.waiting
     bands = needs.bands
-    # The labels read the names, the Data Flows and the observations, which
-    # a projection does not change, so the graph of the model as given serves.
-    graph = RecordGraph.of_projected(model, catalog)
     names = element_names(graph)
     asked: list[FactQuestion] = []
     answered: set[UnknownKey] = set()
@@ -421,7 +419,7 @@ def fact_questions(
                 covered_so_far=sum(
                     1 for facts in waiting.values() if facts <= answered
                 ),
-                form=answer_form(key, model, catalog),
+                form=answer_form(key, graph),
                 group=group,
                 group_heading=heading,
                 element=names.get(ref.element_id, label) if ref.element_id else label,

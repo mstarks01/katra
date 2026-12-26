@@ -21,6 +21,7 @@ from katra.critic import review_issues
 from katra.fact_answers import CREDENTIAL_ANSWER, STORED, FactAnswer
 from katra.frameworks.stride.record import ThreatProposals
 from katra.free_text import free_text_fault, free_text_faults
+from katra.graph_api import RecordGraph
 from katra.jobs import PipelineCompleted
 from katra.open_facts import group_of
 from katra.questions import fact_questions
@@ -80,7 +81,9 @@ def test_a_ruling_the_free_text_rule_refuses_goes_to_the_re_ask(verdict):
     report = outcome.report
     labels = [
         question.label
-        for question in fact_questions(report.analyses, report.system_model, None)
+        for question in fact_questions(
+            report.analyses, RecordGraph.of_extracted(report.system_model, None)
+        )
     ]
     assert not any("evil.example" in label for label in labels)
     assert "evil.example" not in report.model_dump_json()

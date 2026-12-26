@@ -24,6 +24,7 @@ from katra.assertions import (
 from katra.capabilities import CAPABILITIES, parse_capability_key
 from katra.claims import UnknownRef
 from katra.fact_answers import FactAnswer, answer_facets
+from katra.graph_api import RecordGraph
 from katra.open_facts import group_of, label_of
 from katra.question_kinds import QUESTION_KINDS, parse_question_kind
 from katra.sources import ANSWERS_LABEL
@@ -133,7 +134,7 @@ class TestAnUnknownQuestionKindReadsAsWritten:
         key = UnknownRef(element_id=ELEMENT, question="vibes").key
 
         assert answer_facets(key) == ()
-        assert answer_choices(key, SystemModel(), None) == ()
+        assert answer_choices(key, RecordGraph.of_projected(SystemModel(), None)) == ()
 
     def test_a_facet_answer_to_an_unknown_kind_is_refused(self):
         key = UnknownRef(element_id=ELEMENT, question="vibes").key
@@ -152,7 +153,7 @@ class TestAnAttributeReadsItsAnswerTables:
     def test_a_control_attribute_offers_its_suggestions(self, attribute):
         key = UnknownRef(element_id=ELEMENT, attribute=attribute).key
 
-        form = answer_form(key, SystemModel(), None)
+        form = answer_form(key, RecordGraph.of_projected(SystemModel(), None))
 
         assert form.suggestions == CONTROL_SUGGESTIONS[attribute]
         assert form.kind == "control"
@@ -160,7 +161,7 @@ class TestAnAttributeReadsItsAnswerTables:
     def test_another_attribute_offers_none(self):
         key = UnknownRef(element_id=ELEMENT, attribute="protocol").key
 
-        form = answer_form(key, SystemModel(), None)
+        form = answer_form(key, RecordGraph.of_projected(SystemModel(), None))
 
         assert form.suggestions == ()
         assert form.kind == "text"
@@ -170,6 +171,6 @@ class TestAnAttributeReadsItsAnswerTables:
         element = model.elements()[0]
         key = UnknownRef(element_id=element.id, attribute="trust_zone").key
 
-        assert answer_choices(key, model, None) == tuple(
+        assert answer_choices(key, RecordGraph.of_projected(model, None)) == tuple(
             boundary.id for boundary in model.trust_boundaries
         )

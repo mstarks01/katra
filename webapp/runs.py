@@ -41,7 +41,7 @@ from katra.job_answers import (
     Withheld,
     built_off_loop,
 )
-from katra.job_controls import ControlScopeEntry, controls_used
+from katra.job_controls import ControlScopeEntry, controls_used, scope_graph
 from katra.job_state import run_origin
 from katra.jobs import (
     DeleteRefusal,
@@ -474,7 +474,7 @@ def add_run_routes(app: FastAPI, cell: Cell, workspace: Workspace) -> None:
         payload["controls_used"] = controls_used(
             copies,
             record.control_scopes,
-            None if asked is None else asked.checkpoint.system_model,
+            None if asked is None else scope_graph(asked.checkpoint.system_model),
         )
         # While the service continues a job at its pause, the page shows the
         # continue rather than the questions (ADR 0125).

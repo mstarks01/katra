@@ -88,19 +88,27 @@ class TestTheFollowUp:
         """The issue's done criterion: covered by the facet it needs, while
         the finding that needs the whole question still waits."""
         actor_only = FactAnswer(key=KEY, facets={"records-actor": "yes"})
-        needs = follow_up_needs(_analyses(), valid_model(), None, [actor_only])
+        needs = follow_up_needs(
+            _analyses(), RecordGraph.of_extracted(valid_model(), None), [actor_only]
+        )
         assert ("stride", "S-01") not in needs.waiting
         assert needs.waiting[("stride", "S-02")] == frozenset({KEY})
         [question] = [
             q
-            for q in fact_questions(_analyses(), valid_model(), None, [actor_only])
+            for q in fact_questions(
+                _analyses(), RecordGraph.of_extracted(valid_model(), None), [actor_only]
+            )
             if q.key == KEY
         ]
         assert question.findings == ("stride/S-02",)
 
     def test_a_question_says_which_findings_need_only_some_facets(self):
         [question] = [
-            q for q in fact_questions(_analyses(), valid_model(), None) if q.key == KEY
+            q
+            for q in fact_questions(
+                _analyses(), RecordGraph.of_extracted(valid_model(), None)
+            )
+            if q.key == KEY
         ]
         assert question.findings == ("stride/S-01", "stride/S-02")
         assert question.needs == {"stride/S-01": ("records-actor",)}
@@ -223,7 +231,9 @@ class TestAFacetTwoFrameworksShare:
     def test_one_question_names_each_framework_s_facets(self):
         [question] = [
             q
-            for q in fact_questions(self.analyses(), valid_model(), None)
+            for q in fact_questions(
+                self.analyses(), RecordGraph.of_extracted(valid_model(), None)
+            )
             if q.key == KEY
         ]
         assert question.findings == ("asvs/v5.0.0-6.2.1", "stride/S-01")
@@ -234,7 +244,9 @@ class TestAFacetTwoFrameworksShare:
 
     def test_an_answer_covers_only_the_framework_whose_facet_it_knows(self):
         actor_only = FactAnswer(key=KEY, facets={"records-actor": "yes"})
-        needs = follow_up_needs(self.analyses(), valid_model(), None, [actor_only])
+        needs = follow_up_needs(
+            self.analyses(), RecordGraph.of_extracted(valid_model(), None), [actor_only]
+        )
         assert ("stride", "S-01") not in needs.waiting
         assert needs.waiting[("asvs", "v5.0.0-6.2.1")] == frozenset({KEY})
 
@@ -246,7 +258,9 @@ def _limits(*facets):
 def _asked(analyses, earlier=()):
     [question] = [
         q
-        for q in fact_questions(analyses, valid_model(), None, earlier)
+        for q in fact_questions(
+            analyses, RecordGraph.of_extracted(valid_model(), None), earlier
+        )
         if q.key[4] == "capacity-limits"
     ]
     return question
@@ -292,7 +306,9 @@ class TestTheFacetsAPageAsks:
         first = [sample_analysis([_finding("D-01", _limits("size"))])]
         assert not [
             q
-            for q in fact_questions(first, valid_model(), None, [size])
+            for q in fact_questions(
+                first, RecordGraph.of_extracted(valid_model(), None), [size]
+            )
             if q.key[4] == "capacity-limits"
         ]
         later = [sample_analysis([_finding("D-02", _limits("rate"))])]

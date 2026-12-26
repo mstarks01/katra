@@ -36,6 +36,7 @@ from katra.job_controls import (
     NOT_COPIED,
     facts_once,
     resolutions,
+    scope_graph,
 )
 from katra.job_state import StoredRefusal, why_not_continued
 from katra.jobs import (
@@ -1174,7 +1175,11 @@ class TestTheAutomaticContinue:
         copies = asyncio.run(owner.store.controls(child, owner.owner_id()))
         resolved = {
             entry.control: entry
-            for entry in resolutions(copies, held.control_scopes, zoned_model())
+            for entry in resolutions(
+                copies,
+                held.control_scopes,
+                scope_graph(zoned_model()),
+            )
         }
         assert resolved[db].state == "applied"
         assert (resolved[billing].state, resolved[billing].reason) == (

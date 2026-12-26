@@ -41,6 +41,7 @@ from katra.claims import UnknownKey
 from katra.critic import complete_rulings
 from katra.critic_round import rulings_of
 from katra.frameworks import SCHEMAS
+from katra.graph_api import RecordGraph
 from katra.questions import (
     FindingRef,
     FollowUpNeeds,
@@ -133,7 +134,8 @@ def _efforts(report: Report) -> Mapping[str, Callable[[UnknownKey], int]]:
     asked = {
         question.key: len(question.asks) or 1
         for question in fact_questions(
-            report.analyses, report.system_model, report.assertion_catalog
+            report.analyses,
+            RecordGraph.of_extracted(report.system_model, report.assertion_catalog),
         )
     }
     return {
@@ -171,13 +173,15 @@ def follow_up_readings(
     """
     (framework,) = (selection.name for selection in report.job.frameworks)
     needs = follow_up_needs(
-        report.analyses, report.system_model, report.assertion_catalog
+        report.analyses,
+        RecordGraph.of_extracted(report.system_model, report.assertion_catalog),
     )
     source = (
         needs
         if built is None
         else follow_up_needs(
-            built.analyses, built.system_model, built.assertion_catalog
+            built.analyses,
+            RecordGraph.of_extracted(built.system_model, built.assertion_catalog),
         )
     )
     labels = {finding: needs.bands[finding].label for finding in needs.waiting}

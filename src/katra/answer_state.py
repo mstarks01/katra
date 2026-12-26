@@ -100,7 +100,7 @@ from katra.fact_answers import (
 )
 from katra.fact_writes import answered_model, check_fact_answers, check_take_back
 from katra.frameworks import PACKAGES, PreconditionResult
-from katra.graph_api import RecordGraph, SystemGraph
+from katra.graph_api import RecordGraph, SystemGraph, graph_element_names
 from katra.job_controls import (
     ControlFacts,
     ControlResolution,
@@ -132,7 +132,7 @@ from katra.open_facts import (
 from katra.questions import FactQuestion, fact_questions
 from katra.readings import TypedDfd
 from katra.sources import LimitBreach, Source, SourceLimits
-from katra.system_model import ModelIndex, SystemModel, quoted_citations
+from katra.system_model import SystemModel
 from katra.validation import placed_zones
 
 if TYPE_CHECKING:
@@ -412,11 +412,6 @@ class PauseSummary:
         }
 
 
-def _element_name(index: ModelIndex, element_id: str) -> str:
-    """The element's name, or empty where the ID names no element."""
-    return getattr(index.get(element_id), "name", "")
-
-
 @dataclass(frozen=True)
 class QuestionSet:
     """Every question one job asks, and the model and catalog they ask about."""
@@ -513,29 +508,35 @@ class QuestionSet:
         return early | frozenset(question.key for question in self.facts)
 
     @staticmethod
-    def _early_row(index: ModelIndex, question: EarlyQuestion) -> dict[str, object]:
+    def _early_row(
+        graph: SystemGraph, names: Mapping[str, str], question: EarlyQuestion
+    ) -> dict[str, object]:
         """The question with each choice's element name and its element's source words.
 
         A page has no report to look a name up in, so the names travel with
         the question. Every string is untrusted and lands on a page as text.
+        ``names`` holds the name of each element, and an ID that names no
+        element reads as empty.
         """
-        element = index.get(key_ref(question.key).element_id)
+        element_id = key_ref(question.key).element_id
         return question.to_json() | {
             "choices": [
-                {"id": choice, "name": _element_name(index, choice)}
+                {"id": choice, "name": names.get(choice, "")}
                 for choice in question.form.choices
             ],
-            "excerpts": []
-            if element is None
-            else [citation.excerpt for citation in quoted_citations(element)],
+            "excerpts": [excerpt for _, excerpt in graph.quoted_citations(element_id)]
+            if element_id in names
+            else [],
         }
 
     @staticmethod
-    def _link_row(index: ModelIndex, question: LinkQuestion) -> dict[str, object]:
+    def _link_row(
+        names: Mapping[str, str], question: LinkQuestion
+    ) -> dict[str, object]:
         """The question with each option's element name beside its ID."""
         return question.to_json() | {
             "options": [
-                {"id": option, "name": _element_name(index, option)}
+                {"id": option, "name": names.get(option, "")}
                 for option in question.options
             ]
         }
@@ -545,9 +546,12 @@ class QuestionSet:
 
         Each page that shows the questions serves this payload.
         """
-        index = ModelIndex.of(self.model)
-        early = partial(self._early_row, index)
-        link = partial(self._link_row, index)
+        # The names and the quotes read the elements, which a projection does
+        # not change, so the graph of the model as given serves.
+        graph = RecordGraph.of_projected(self.model, self.catalog)
+        names = graph_element_names(graph)
+        early = partial(self._early_row, graph, names)
+        link = partial(self._link_row, names)
 
         def listed(question: EarlyQuestion, reason: Reason | None) -> dict[str, object]:
             effect = self.effects.get(question.key)
@@ -895,7 +899,9 @@ def question_set(
                     question,
                     history=fact_status(question.key, said, showed, set_aside),
                 )
-                for question in fact_questions(analyses, model, catalog, answered.facts)
+                for question in fact_questions(
+                    analyses, RecordGraph.of_extracted(model, catalog), answered.facts
+                )
             ),
             links=link_questions(catalog, model),
             final=False,

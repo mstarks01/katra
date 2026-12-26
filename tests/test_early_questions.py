@@ -333,7 +333,7 @@ def test_every_early_question_takes_the_form_of_its_fact():
     questions = early_questions(model, {"stride": {}, "asvs": {"level": 2}}, None)
     assert any(q.kind == "capability" for q in questions), "a positive check"
     for question in questions:
-        form = answer_form(question.key, model, None)
+        form = answer_form(question.key, RecordGraph.of_projected(model, None))
         assert question.form == form
         assert question.to_json().items() >= form.to_json().items()
 
@@ -440,7 +440,9 @@ class TestTheChoiceKinds:
 
     def test_a_choice_kind_takes_yes_no_or_unknown(self):
         key = UnknownRef(element_id=STORE, question="stored-copy-integrity").key
-        assert answer_choices(key, valid_model(), None) == YES_NO
+        assert (
+            answer_choices(key, RecordGraph.of_projected(valid_model(), None)) == YES_NO
+        )
         for value in (*YES_NO, "unknown"):
             check_fact_answers([FactAnswer(key=key, value=value)], valid_model(), None)
         with pytest.raises(ValueError, match="not one of"):
@@ -450,7 +452,7 @@ class TestTheChoiceKinds:
 
     def test_a_faceted_kind_has_no_choices_of_its_own(self):
         key = UnknownRef(element_id=STORE, question="audit-evidence").key
-        assert answer_choices(key, valid_model(), None) == ()
+        assert answer_choices(key, RecordGraph.of_projected(valid_model(), None)) == ()
 
 
 class TestCapabilityBands:

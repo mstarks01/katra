@@ -357,7 +357,7 @@ def test_every_undecidable_precondition_offers_an_answer_that_decides_it(name):
         for choice_at in range(2):
             facts = []
             for ref in offered:
-                choices = answer_choices(ref.key, model, None)
+                choices = answer_choices(ref.key, RecordGraph.of_projected(model, None))
                 value = choices[choice_at % len(choices)] if choices else "https"
                 facts.append(FactAnswer(key=ref.key, value=value))
             check_fact_answers(facts, model, None)

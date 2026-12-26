@@ -161,6 +161,7 @@ def test_the_check_and_the_gate_read_one_set_of_assumed_attributes():
     reads them from the model. Over Sources that echo no value, each flag
     that the check gives holds at the gate, and each stated value that an
     Assumption names gives no flag."""
+    flagged = 0
     for case_dir in verify_corpus.case_dirs():
         case = load_case(case_dir)
         model = case.model
@@ -177,9 +178,13 @@ def test_the_check_and_the_gate_read_one_set_of_assumed_attributes():
         }
 
         assert assumed == model.assumed_attributes(), case_dir.name
-        for flag in unbased_attributes(graph, silent):
+        flags = unbased_attributes(graph, silent)
+        for flag in flags:
             assert attribute_flag_stated(flag, model), (case_dir.name, flag)
             assert (flag.element_id, flag.attribute) not in assumed
+        flagged += len(flags)
+
+    assert flagged, "the corpus gave no flag, so the test checked nothing"
 
 
 def test_the_corpus_runs_clean_through_the_shipped_reader():

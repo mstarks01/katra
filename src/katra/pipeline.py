@@ -66,6 +66,7 @@ from katra.job_controls import (
     AppliedControl,
     applied_controls,
     control_lines,
+    scope_graph,
 )
 from katra.jobs import (
     Checkpoint,
@@ -298,7 +299,11 @@ def _seeded_state(job: JobRecord) -> dict[str, Any]:
         (
             ()
             if held is None
-            else applied_controls(job.controls, job.control_scopes, held.system_model)
+            else applied_controls(
+                job.controls,
+                job.control_scopes,
+                scope_graph(held.system_model),
+            )
         ),
     )
     if held is not None and held.assertions is not None:

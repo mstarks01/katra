@@ -81,6 +81,7 @@ from katra.job_controls import (
     facts_once,
     not_for_this_analysis,
     resolve_scopes,
+    scope_graph,
     zone_offer,
 )
 from katra.job_deadline import DeadlinePolicy, JobDeadline
@@ -492,15 +493,15 @@ class Answerable:
         record = self.record
         if not record.controls or record.status != "awaiting-answers":
             return {}
-        model = self.checkpoint.system_model
-        offer = control_offer(record.controls, record.control_scopes, model)
-        facts, stated_by = fact_offer(state.control_facts, model)
+        graph = scope_graph(self.checkpoint.system_model)
+        offer = control_offer(record.controls, record.control_scopes, graph)
+        facts, stated_by = fact_offer(state.control_facts, graph)
         return {
             "controls": [
                 entry | {"facts": stated_by.get(str(entry["id"]), [])}
                 for entry in offer
             ],
-            "control_zones": zone_offer(offer, model),
+            "control_zones": zone_offer(offer, graph),
             "control_facts": facts,
         }
 
@@ -1070,7 +1071,7 @@ class JobAnswers:
                     resolve_scopes,
                     control_scopes,
                     parent.controls,
-                    answerable.checkpoint.system_model,
+                    scope_graph(answerable.checkpoint.system_model),
                 ),
             )
             scopes = stated

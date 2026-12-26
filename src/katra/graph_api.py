@@ -321,6 +321,7 @@ __all__ = [
     "RelationshipShape",
     "SystemGraph",
     "ThroughPath",
+    "graph_element_names",
     "graph_element_nodes",
     "graph_elements",
     "graph_endpoint_nodes",
@@ -839,6 +840,11 @@ class GraphFlow(NamedTuple):
     id: str
     source: str
     destination: str
+
+
+def graph_element_names(graph: SystemGraph) -> dict[str, str]:
+    """The name of each element, by its Element ID, in model order."""
+    return {node.id: node.label for node in graph_element_nodes(graph)}
 
 
 def graph_flows(graph: SystemGraph) -> tuple[GraphFlow, ...]:

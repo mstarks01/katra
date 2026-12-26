@@ -552,7 +552,7 @@ def _early_questions(
     }
     names = element_names(graph)
     disagreements = source_conflicts(graph, names, subject_labels(graph), readings)
-    deciding = _gate_questions(model, gates, catalog, graph, names, disagreements)
+    deciding = _gate_questions(gates, graph, names, disagreements)
     decided = {question.key for question in deciding}
     score: dict[UnknownKey, float] = {}
     relevance: dict[UnknownKey, float] = {}
@@ -609,8 +609,6 @@ def _early_questions(
     asked = [
         _question(
             key,
-            model,
-            catalog,
             graph,
             names,
             reasons=tuple(reasons[key]) or (_unread_reason(key, names),),
@@ -628,7 +626,7 @@ def _early_questions(
             question.key,
         )
     )
-    return (*deciding, *capability_questions(graph, model, runnable), *asked)
+    return (*deciding, *capability_questions(graph, runnable), *asked)
 
 
 def _add_effects(
@@ -658,8 +656,6 @@ def _unread_reason(key: UnknownKey, names: Mapping[str, str]) -> str:
 
 def _question(
     key: UnknownKey,
-    model: SystemModel,
-    catalog: AssertionCatalog | None,
     graph: SystemGraph,
     names: Mapping[str, str],
     *,
@@ -674,7 +670,7 @@ def _question(
     takes. A ``conflict``'s values come first among the choices."""
     ref = key_ref(key)
     group, heading = group_of(ref)
-    form = answer_form(key, model, catalog)
+    form = answer_form(key, graph)
     if conflict is not None:
         stated = [each.value for each in conflict.values]
         first = tuple(value for value in stated if value in form.choices)
@@ -822,9 +818,7 @@ def uncompared(
 
 
 def _gate_questions(
-    model: SystemModel,
     gates: Mapping[FrameworkName, PreconditionResult],
-    catalog: AssertionCatalog | None,
     graph: SystemGraph,
     names: Mapping[str, str],
     disagreements: Mapping[UnknownKey, SourceConflict],
@@ -850,8 +844,6 @@ def _gate_questions(
     return tuple(
         _question(
             key,
-            model,
-            catalog,
             graph,
             names,
             reasons=tuple(
@@ -891,14 +883,13 @@ def waiting_parts(pool: Collection[str], settled: Container[str]) -> frozenset[s
 
 def capability_questions(
     graph: SystemGraph,
-    model: SystemModel,
     frameworks: Mapping[FrameworkName, Mapping[str, Any]],
 ) -> tuple[EarlyQuestion, ...]:
     """Every unknown capability a selected framework's applicability rule needs.
 
     ``graph`` is the typed graph that the applicability rule of each framework
-    reads, and ``model`` is its prepared model, which the answer form of each
-    question reads (:func:`~katra.answer_forms.answer_form`).
+    and the answer form of each question read
+    (:func:`~katra.answer_forms.answer_form`).
 
     **No prior decides these.** A framework's own rule says which of its units
     an answer settles, so the need is proven before any run. Each question
@@ -938,7 +929,7 @@ def capability_questions(
             kind="capability",
             label=table_entry(CAPABILITIES, key).page_question,
             reasons=(f"An answer settles whether up to {counts[key]} units apply.",),
-            form=answer_form(ref.key, model, None),
+            form=answer_form(ref.key, graph),
             group=group,
             group_heading=heading,
             element=table_entry(CAPABILITIES, key).page_question,
