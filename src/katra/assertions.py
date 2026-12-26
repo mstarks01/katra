@@ -135,6 +135,7 @@ __all__ = [
     "ANSWER_ISSUES",
     "CATALOG_REFUSALS",
     "CROSS_CONFLICTS",
+    "EQUIVALENT_FACTS",
     "EXTRACTED",
     "FACET_ANSWERS",
     "GATE_REFUSALS",
@@ -193,6 +194,7 @@ __all__ = [
     "answers_of",
     "apply_projection",
     "assertion_id",
+    "attribute_answer_supersedes",
     "catalog_coverage",
     "catalog_issues",
     "catalog_of",
@@ -242,7 +244,8 @@ __all__ = [
 #: changes what a row means. The covered parts are the key of each predicate,
 #: its ``subjects``, ``value``, ``terms``, ``refers_to``, ``requires``,
 #: ``stated_only``, ``multiplicity``, ``projects_into`` and ``extracted``, and
-#: the ``protects`` and ``values`` of its ``asked``. The wording needs no step:
+#: the ``protects`` and ``values`` of its ``asked``. The table
+#: :data:`EQUIVALENT_FACTS` is a covered part too. The wording needs no step:
 #: ``meaning``, ``question``, and the ``question`` and ``statement`` of
 #: ``asked``. ``tests/test_assertions.py`` pins a digest of the covered parts
 #: beside this number, and fails when the digest changes and the number does
@@ -266,7 +269,7 @@ __all__ = [
 #: * A predicate with :attr:`Predicate.asked` is a part of a question kind that
 #:   an owner answers (ADR 0117). One whose ``extracted`` is false has only the
 #:   rows that an owner's answer or a Control writes.
-REGISTRY_VERSION = 9
+REGISTRY_VERSION = 10
 
 #: The projection's version: which graph attribute each predicate is
 #: authoritative for, and what :func:`project` does when the rows do not fit one
@@ -2399,6 +2402,17 @@ CROSS_CONFLICTS: tuple[tuple[PredicateName, PredicateName], ...] = (
     ("provenance-sender", "origin-verification"),
     ("destination-verification", "destination"),
     ("destination", "destination-verification"),
+)
+
+#: Each attribute and predicate whose facts are equivalent (ADR 0180, section
+#: 4). An answer to the attribute settles the predicate fact too, and an
+#: answer to the predicate settles the attribute. A stated table: a pair that
+#: is not here settles in one direction only, from the predicate fact to its
+#: attribute fact. A pair is here only where the terms of the predicate and the
+#: values of the attribute are one set, and ``tests/test_assertions.py`` holds
+#: that.
+EQUIVALENT_FACTS: tuple[tuple[ProjectedField, PredicateName], ...] = (
+    ("exposure", "internet-exposure"),
 )
 
 
@@ -4788,6 +4802,53 @@ def graph_value(attribute: str, value: str) -> str | ElementControl:
 def _value_state(attribute: str, value: str) -> ControlState:
     """The reading of a catalog value written into ``attribute``."""
     return held_state(graph_value(attribute, value))
+
+
+def attribute_answer_supersedes(
+    entry: Assertion,
+    place: tuple[str, str],
+    value: str,
+    subjects: Mapping[str, Subject],
+) -> bool:
+    """Whether an answer ``value`` to the attribute at ``place``, an element ID
+    and an attribute, supersedes ``entry`` (ADR 0180, section 5).
+
+    The row is an unscoped row of a Source about the element that reaches the
+    attribute (:func:`projected_attribute`). A scoped row states a narrower
+    fact, and an answer row is no observation of a Source, so neither is
+    superseded. Each
+    side reads ``stated``, ``absent`` or ``unverified``
+    (:func:`~katra.analysis.held_state`), the row as :func:`_graph_spelling`
+    spells it. The answer supersedes the row in two cases only:
+
+    1. One side reads ``stated`` and the other ``absent``.
+    2. Both read ``stated``, the two values differ, and the predicate of the
+       row holds one value that is a reference or a term, so that code
+       compares the two exactly.
+
+    A predicate of many values, and a value in free text, keep the row beside
+    the answer. ``unverified`` is neither side, so it supersedes nothing.
+    ``subjects`` spells a reference of the row, by the subjects of its catalog.
+    """
+    element_id, attribute = place
+    if (
+        entry.scope
+        or writes_an_answer(entry)
+        or entry.subject != element_id
+        or projected_attribute(entry.predicate, entry.subject) != attribute
+    ):
+        return False
+    spelled = _graph_spelling(entry, subjects)
+    states = {_value_state(attribute, spelled), _value_state(attribute, value)}
+    if states == {"stated", "absent"}:
+        return True
+    predicate = table_entry(REGISTRY, entry.predicate)
+    return (
+        states == {"stated"}
+        and spelled != value
+        and predicate.multiplicity == "one"
+        and predicate.value != "text"
+    )
 
 
 def projected_attribute(predicate: str, subject: str) -> ProjectedField | Literal[""]:

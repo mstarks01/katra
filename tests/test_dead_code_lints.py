@@ -112,6 +112,16 @@ _PINNED = (
 #: as a property of the name, never as a ticket number. Delete the name and its
 #: tests instead when the reason is only that the tests exist.
 TEST_ONLY: dict[str, str] = {
+    "attribute_answer_supersedes": (
+        "the rule of ADR 0180, section 5, for which row of a Source an"
+        " attribute answer supersedes; the writer fact_rows reads it when it"
+        " keeps a superseded row"
+    ),
+    "EQUIVALENT_FACTS": (
+        "the pairs of ADR 0180, section 4, whose answer settles both facts;"
+        " the registry digest and the lint of their terms read it, and the"
+        " writer fact_rows reads it when it keeps a superseded row"
+    ),
     "readers_of_predicates": (
         "the packages that read each predicate with no graph field, derived"
         " from the declared read classes, which the vocabulary of a job reads"

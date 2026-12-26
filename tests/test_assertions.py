@@ -27,6 +27,7 @@ from katra.assertions import (
     ABSENT,
     BASIS_RANK,
     CATALOG_REFUSALS,
+    EQUIVALENT_FACTS,
     GATE_REFUSALS,
     GRAPH_BOUND,
     MAX_ASSERTIONS,
@@ -102,6 +103,7 @@ from katra.sources import ANSWERS_LABEL, MAX_SOURCES_CEILING, text_digest
 from katra.system_model import (
     ABSENT_WORD,
     CONTROL_VALUE_MAX_CHARS,
+    ELEMENT_CLASSES,
     EXCERPT_MAX_CHARS,
     PLAIN_ID_RE,
     UNKNOWN,
@@ -112,6 +114,7 @@ from katra.system_model import (
     Process,
     SystemModel,
     all_attribute_names,
+    attribute_terms,
     control_text,
 )
 from katra.validation import validate
@@ -283,8 +286,8 @@ WORDING_FIELDS = ("meaning", "question")
 #: The parts of ``Predicate.asked`` that a page shows, and no row reads.
 WORDING_ASKED = ("question", "statement")
 #: The version of the registry and the digest of its covered content.
-PINNED_VERSION = 9
-PINNED_DIGEST = "a608698994dc23f6b81149940420eff64c95d4006117c71b3d0658c390038a4b"
+PINNED_VERSION = 10
+PINNED_DIGEST = "ca494930561b016e3b733e089ded299be32950e3a3bcda0aeca93fc16971ba49"
 
 
 def _plain(value):
@@ -292,9 +295,13 @@ def _plain(value):
     return sorted(value) if isinstance(value, frozenset) else dict(value)
 
 
-def registry_digest(registry: Mapping[PredicateName, Predicate] = REGISTRY) -> str:
-    """The sha256 of the key and the covered fields of each predicate."""
-    content = {
+def registry_digest(
+    registry: Mapping[PredicateName, Predicate] = REGISTRY,
+    equivalent: tuple[tuple[str, str], ...] = EQUIVALENT_FACTS,
+) -> str:
+    """The sha256 of the key and the covered fields of each predicate, and of
+    each equivalent pair."""
+    predicates = {
         name: {field: getattr(predicate, field) for field in COVERED_FIELDS}
         | {
             "asked": None
@@ -303,6 +310,7 @@ def registry_digest(registry: Mapping[PredicateName, Predicate] = REGISTRY) -> s
         }
         for name, predicate in registry.items()
     }
+    content = {"predicates": predicates, "equivalent": sorted(equivalent)}
     text = json.dumps(content, sort_keys=True, default=_plain)
     return hashlib.sha256(text.encode()).hexdigest()
 
@@ -443,6 +451,65 @@ class TestTheRegistryAnswersItsVocabularies:
         )
         assert digest_with(asked=revalued) != registry_digest()
         assert digest_with(extracted=not predicate.extracted) != registry_digest()
+
+    def test_the_digest_reads_the_equivalent_pairs(self):
+        assert registry_digest(equivalent=()) != registry_digest()
+
+
+def equivalence_faults(
+    pairs: tuple[tuple[str, str], ...],
+    registry: Mapping[PredicateName, Predicate] = REGISTRY,
+) -> list[str]:
+    """Each listed pair whose predicate is not a term that projects into the
+    attribute, or whose terms and attribute values are not one set."""
+    faults = []
+    for attribute, name in pairs:
+        predicate = registry[name]
+        if predicate.value != "term" or predicate.projects_into != attribute:
+            faults.append(f"{name} is no term that projects into {attribute}")
+            continue
+        for prefix, element_class in ELEMENT_CLASSES.items():
+            if attribute not in element_class.model_fields:
+                continue
+            values = set(attribute_terms(prefix, attribute))
+            if values != predicate.terms:
+                faults.append(
+                    f"{name} has the terms {sorted(predicate.terms)}, and"
+                    f" {attribute} of a {prefix} the values {sorted(values)}"
+                )
+    return faults
+
+
+class TestTheEquivalentPairsShareTheirTerms:
+    """A listed pair settles each fact from the other (ADR 0180, section 4), so
+    the terms of the predicate and the values of the attribute are one set.
+    ``unknown`` is universal to each predicate, so the registry does not repeat
+    it, and the comparison leaves it out of the attribute too."""
+
+    def test_each_listed_pair_shares_one_set_of_terms(self):
+        assert equivalence_faults(EQUIVALENT_FACTS) == []
+
+    def test_the_list_holds_the_one_pair(self):
+        assert EQUIVALENT_FACTS == (("exposure", "internet-exposure"),)
+
+    def test_a_pair_whose_terms_differ_fails(self):
+        changed = dataclasses.replace(
+            REGISTRY["internet-exposure"], terms=frozenset({"internet-facing"})
+        )
+        registry = {**REGISTRY, "internet-exposure": changed}
+
+        assert equivalence_faults(EQUIVALENT_FACTS, registry)
+
+    @pytest.mark.parametrize(
+        "pair",
+        [
+            ("authentication", "authentication-mechanism"),
+            ("trust_zone", "network-membership"),
+            ("exposure", "data-classification"),
+        ],
+    )
+    def test_a_pair_of_no_shared_term_fails(self, pair):
+        assert equivalence_faults((pair,))
 
 
 class TestSubjectIdentity:
@@ -2051,8 +2118,9 @@ class TestTheOneCallPathAgainstMain:
         )
 
     def test_two_rows_for_each_identity_give_the_catalog_digest_of_main(self):
-        """A span with no section, and an issue with no count, serialize as
-        they did, so the bytes of a stored catalog do not move."""
+        """A span with no section, and an issue with no count, add no key to
+        a stored catalog. The bytes hold ``registry_version``, so the pin
+        moves with a step of the version."""
         rows = [
             self.row("email and password", "sign in with email and password"),
             self.row("email and password", "Shoppers sign in with email and password"),
@@ -2066,7 +2134,7 @@ class TestTheOneCallPathAgainstMain:
         assert [len(entry.support) for entry in record.catalog.entries] == [2, 2]
         body = json.dumps(record.catalog.model_dump(mode="json"), sort_keys=True)
         assert text_digest(body) == (
-            "254a0e38ea89f3e326202f80d36f4454153b4ab8d838392293d079419e9af235"
+            "72451e12a9de724662a4c2e5a77f2800072d603e768ac5fc7cc409d3528d9e6a"
         )
 
     def test_the_merge_of_one_identity_does_not_depend_on_the_order_of_its_rows(self):
