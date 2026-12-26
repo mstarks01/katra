@@ -259,9 +259,9 @@ def answered_state(
     mode both call it. ``model`` is the model the run analyses, seeded with
     each attribute answer written in, or ``None`` for a run that extracts its
     own. The catalog pass reads the link and fact answers: it writes each
-    assertion answer over its open row, and removes every unscoped row that
-    reaches an answered attribute. ``controls`` are the Control lines of the
-    answers Source (:func:`~katra.links.with_link_answers`), and
+    answer, and marks each row of a Source that an answer supersedes
+    (:func:`~katra.fact_writes.fact_rows`). ``controls`` are the Control lines
+    of the answers Source (:func:`~katra.links.with_link_answers`), and
     ``applied`` each Control that applies to ``model``.
     """
     state = (
