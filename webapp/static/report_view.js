@@ -508,8 +508,12 @@
     const moved = CHANGED.get(findingKey(t));
     if (moved && moved.change === "new") {
       body.append(h("div", { class: "meta" }, "New since the earlier report."));
-    } else if (moved && moved.change === "changed") {
+    } else if (moved && moved.change === "changed" && moved.before) {
       body.append(h("div", { class: "meta" }, `Was ${VERDICT[moved.before]} in the earlier report.`));
+    } else if (moved && (moved.change === "changed" || moved.change === "ambiguous")) {
+      // A merge holds no single verdict before, and an ambiguous match holds
+      // none: the line of the change says which.
+      body.append(h("div", { class: "meta" }, moved.line));
     }
     // A final report's owner changed an answer this finding rests on, after
     // the analysis ran; the analysis did not run again (ADR 0054).

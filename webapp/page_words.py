@@ -154,13 +154,21 @@ CHANGE_LINES: Mapping[Change, str] = MappingProxyType(
         "unchanged": "unchanged",
         "changed": "{before} → {after}",
         "gone": "no longer raised",
+        "ambiguous": "match unclear",
     }
 )
+
+#: What the tally says for a ``changed`` finding that two or more earlier
+#: findings merge into. No single verdict comes before it.
+MERGE_LINE = "merged → {after}"
 
 
 def change_line(change: FindingChange) -> str:
     """The tally line of one finding's change, with its verdict labels."""
-    return CHANGE_LINES[change.change].format(
+    line = CHANGE_LINES[change.change]
+    if change.merged and change.change == "changed":
+        line = MERGE_LINE
+    return line.format(
         **{
             name: VERDICT_LABELS[status]
             for name, status in (("before", change.before), ("after", change.after))
