@@ -451,8 +451,8 @@ class CriticYield:
         return sum(self._lost(draft, draft.reference_indices) for draft in self.killed)
 
     def _lost(self, draft: KilledDraft, indices: frozenset[int]) -> bool:
-        """Whether ``draft`` had matched one of ``indices``, and no surviving
-        claim took it."""
+        """Whether ``draft`` had matched ``indices``, and no surviving claim
+        took one of them."""
         return _matched(draft.outcome) and not indices <= self.matched_after_indices
 
     @property
