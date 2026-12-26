@@ -307,7 +307,7 @@ def test_each_migrating_module_still_reads_the_records() -> None:
 
 
 def test_the_list_of_modules_that_migrate_does_not_grow() -> None:
-    """The list holds 11 modules. ADR 0179 rules that the list only becomes
+    """The list holds 9 modules. ADR 0179 rules that the list only becomes
     shorter, so a change that moves a module lowers this number."""
     assert len(MIGRATING) == 9
 
@@ -663,12 +663,36 @@ def _record_values(
     return {
         name
         for name, annotation in held
-        if annotation is not None
-        and any(
-            isinstance(part, ast.Name) and part.id in names
-            for part in ast.walk(annotation)
-        )
+        if annotation is not None and _annotation_names(annotation) & names
     }
+
+
+def _annotation_names(annotation: ast.expr) -> set[str]:
+    """Each name that ``annotation`` holds, at each depth, also in a string
+    annotation."""
+    found = {part.id for part in ast.walk(annotation) if isinstance(part, ast.Name)}
+    for part in ast.walk(annotation):
+        if isinstance(part, ast.Constant) and isinstance(part.value, str):
+            found |= _annotation_names(ast.parse(part.value, mode="eval").body)
+    return found
+
+
+def _whole_record_imports(tree: ast.Module) -> set[str]:
+    """Each import in ``tree`` of a record module whole, by its line."""
+    found = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            held = [alias.name for alias in node.names]
+        elif isinstance(node, ast.ImportFrom) and node.module == "katra":
+            held = [f"katra.{alias.name}" for alias in node.names]
+        else:
+            continue
+        found |= {
+            f"line {node.lineno}: import {module}"
+            for module in held
+            if module in RECORD_MODULES
+        }
+    return found
 
 
 def _carrier_faults(path: Path) -> list[str]:
@@ -676,8 +700,9 @@ def _carrier_faults(path: Path) -> list[str]:
     section 5).
 
     A carrier names a name of :func:`_record_names` only in an import or in a
-    type annotation. A **record value** is a parameter or an annotated local
-    name whose annotation names one. A carrier uses a record value only as an
+    type annotation, and it imports no record module whole. A **record value**
+    is a parameter or an annotated local name whose annotation names one, also
+    in a string annotation. A carrier uses a record value only as an
     argument, by position or by keyword, of a call whose function is a name
     that the module imports from a module of :data:`BOUNDARY`, an attribute of
     such a name, or a function at the top level of the module. Each other use
@@ -727,11 +752,9 @@ def _carrier_faults(path: Path) -> list[str]:
         for node in cls.body
         if isinstance(node, ast.AnnAssign)
         and isinstance(node.target, ast.Name)
-        and any(
-            isinstance(part, ast.Name) and part.id in names
-            for part in ast.walk(node.annotation)
-        )
+        and _annotation_names(node.annotation) & names
     }
+    faults |= _whole_record_imports(tree)
     for function in ast.walk(tree):
         if not isinstance(function, ast.FunctionDef | ast.AsyncFunctionDef):
             continue
@@ -815,3 +838,27 @@ def test_a_carrier_keeps_no_record_in_a_field(tmp_path: Path) -> None:
     source.write_text(f"{_CARRIER}\n\nclass Held:\n    model: SystemModel\n")
 
     assert _carrier_faults(source) == ["line 16: field model"]
+
+
+@pytest.mark.parametrize(
+    "imported",
+    ["from katra import system_model", "import katra.system_model as model_types"],
+)
+def test_a_carrier_that_imports_a_record_module_whole_fails(
+    tmp_path: Path, imported: str
+) -> None:
+    source = tmp_path / "whole.py"
+    source.write_text(f"{_CARRIER}{imported}\n")
+
+    assert _carrier_faults(source) == ["line 13: import katra.system_model"]
+
+
+def test_a_string_annotation_names_a_record_value(tmp_path: Path) -> None:
+    source = tmp_path / "quoted.py"
+    source.write_text(
+        f"{_CARRIER}\n\n"
+        "def read(model: 'SystemModel | None') -> str:\n"
+        "    return model.model_dump_json()\n"
+    )
+
+    assert _carrier_faults(source) == ["line 16: value model"]

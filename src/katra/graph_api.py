@@ -968,7 +968,7 @@ def _conflict_record(found: Conflict, rows: list[Assertion]) -> ConflictRecord:
 def record_texts(
     model: SystemModel, catalog: AssertionCatalog | None
 ) -> tuple[str, str]:
-    """The text form of a record of a job, for a key of content: the JSON of
+    """The two texts of the record of a job, for a cache key: the JSON of
     ``model``, and the JSON of ``catalog``, or an empty text where the job has
     no catalog."""
     return model.model_dump_json(), (

@@ -344,8 +344,8 @@ QUESTION_PRIOR = load_prior()
 
 
 def element_type(prefix: ElementPrefix) -> str:
-    """The type that the prior of an element with the ID prefix ``prefix`` is
-    keyed by: the name of its element class, never its ID."""
+    """The name of the element class for the ID prefix ``prefix``. The prior
+    keys its rates by this name, never by an ID."""
     return ELEMENT_CLASS_NAMES[prefix]
 
 

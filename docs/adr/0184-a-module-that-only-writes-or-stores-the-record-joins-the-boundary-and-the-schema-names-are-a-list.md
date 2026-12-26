@@ -204,8 +204,10 @@ that only hands the record to them cannot move behind the API.
   record:**
   - A carrier names a record name (a name of a record module that is neither
     vocabulary nor a schema name) only in an import or in a type annotation.
+  - A carrier imports no record module whole, such as
+    `from katra import system_model`.
   - A record value is a parameter or an annotated local name whose annotation
-    names a record name.
+    names a record name, also in a string annotation.
   - A carrier uses a record value only as an argument, by position or by
     keyword, of a call to one of these: a name that the module imports from a
     module of the boundary, an attribute of such a name, or a function at the
@@ -216,9 +218,11 @@ that only hands the record to them cannot move behind the API.
     attribute of `RECORD_ATTRIBUTES` fails.
 - **The check cannot see a record value that has no annotation**, such as
   the result of a call that the carrier stores in a name with no annotation,
-  or a parameter that `Any` or `object` annotates. It does not see what a
-  module of the boundary does with the record.
-- **Two modules are carriers:**
+  or a parameter that `Any` or `object` annotates. It does not see a record
+  that a carrier reads from another object, such as the field `system_model`
+  of a `Checkpoint`. It does not see what a module of the boundary does with
+  the record.
+- **Two modules are carriers**, by the maintainer's ruling of 2026-12-26:
 
 | Module | What it hands the record to |
 | --- | --- |
@@ -231,7 +235,8 @@ that only hands the record to them cannot move behind the API.
   module reads the elements of the prior through the typed graph, in model
   order, and the name of each element class through the schema name
   `ELEMENT_CLASS_NAMES` of `katra.system_model`.
-- **`katra.answer_state` stays on the list of modules that migrate.** It hands
+- **`katra.answer_state` stays on the list of modules that migrate**, by the
+  maintainer's ruling of 2026-12-26. It hands
   the model or the catalog to `katra.links`, `katra.carried_renames` and
   `katra.answer_effects`, which are on that list. The lint states this reason
   in `HELD_ON_MIGRATING`.
@@ -268,8 +273,9 @@ that only hands the record to them cannot move behind the API.
   record.
 - **Let a carrier also hand the record to a module of the list of modules
   that migrate.** Rejected by the maintainer's ruling of 2026-12-26, which
-  keeps the rule strict. By this rule, a carrier gives the record to a module
-  that reads it, and `katra.answer_state` is a carrier only by this rule.
+  keeps the rule strict. That option lets a carrier give the record to a
+  module that reads it. Only that option makes `katra.answer_state` a
+  carrier.
 
 ## Consequences
 
