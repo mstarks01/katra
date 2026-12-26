@@ -139,7 +139,8 @@ def claim_sources_of(claims: Iterable[Claim], facts: SourceFacts) -> list[ClaimS
     names a part of the model reaches the Source that the part's excerpt
     quotes: that is ``cited``, less each Source already ``quoted``. An
     ``absent-element`` ground names no part, so it adds no Source. Each list
-    keeps the order of first citation.
+    keeps the order of first citation. The places of one ground are a set, so
+    the rule reads them in sorted order, and each process gives one order.
 
     :func:`claim_sources` reads the facts from the typed graph. The load check
     of a Report reads them from the records, because the typed graph cannot
@@ -154,7 +155,7 @@ def claim_sources_of(claims: Iterable[Claim], facts: SourceFacts) -> list[ClaimS
                 quoted[ground.source_label] = None
             if ground.kind in ASSERTION_GROUNDS:
                 quoted.update(dict.fromkeys(facts.supported(ground.assertion)))
-            for place in facts.places(ground):
+            for place in sorted(facts.places(ground)):
                 cited.update(dict.fromkeys(facts.cited(place)))
         found.append(
             ClaimSources(

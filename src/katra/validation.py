@@ -636,8 +636,8 @@ def of_name(
     Names are compared as :func:`~katra.system_model.normalize_name` spells
     them, so a name with no slug names no item. :func:`drawn_elements` reads
     the model's elements of a reading element's name through it, and
-    :func:`~katra.report_marks.analyst_added` reads the elements of the typed
-    graph through it.
+    :func:`~katra.report_marks.analyst_added` reads the external entities,
+    processes and data stores of the typed graph through it.
     """
     by_slug: dict[str | None, list[_Named]] = {}
     for item in items:

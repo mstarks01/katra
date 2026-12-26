@@ -29,6 +29,7 @@ from katra.report_marks import (
     ADDED_BY_ANALYST,
     UNBASED_ATTRIBUTE,
     UNBASED_CONTROL,
+    SourceFacts,
     analyst_added,
     claim_sources,
     claim_sources_of,
@@ -60,6 +61,11 @@ from webapp.report_page import _marks_payload
 
 SPOOFING = graph_state.Lane("stride", "spoofing").node_name
 JOB_SOURCES = {DEFAULT_DESCRIPTION_LABEL: DESCRIPTION_TEXT}
+
+
+def graph_of_report(report: Report) -> RecordGraph:
+    """The typed graph of ``report``, as each view of it builds."""
+    return RecordGraph.of_projected(report.system_model, report.assertion_catalog)
 
 
 def report_of(replies: dict[str, str]) -> Report:
@@ -157,7 +163,7 @@ class TestAValueNoSourceStates:
             "element_id": flag.element_id,
             "attribute": "protocol",
             "line": unbased_attribute_line(flag),
-        } in _marks_payload(report)["unbased"]
+        } in _marks_payload(report, graph_of_report(report))["unbased"]
 
     def test_a_flag_on_a_value_the_model_does_not_state_fails_the_load(self):
         payload = report_of(happy_replies()).model_dump(mode="json")
@@ -464,7 +470,8 @@ class TestTheReportMarksWhatTheAnalystAdded:
 
     def test_the_page_gets_the_words_of_the_mark(self):
         report = report_of(happy_replies())
-        assert _marks_payload(report)["analyst_added"] == ADDED_BY_ANALYST
+        payload = _marks_payload(report, graph_of_report(report))
+        assert payload["analyst_added"] == ADDED_BY_ANALYST
 
 
 class TestTheSourcesOfEachClaim:
@@ -557,6 +564,29 @@ class TestTheTwoReadersOfTheSourcesOfAClaim:
 
         assert found == claim_sources_of(claims, _record_source_facts(model, catalog))
         assert any(entry.quoted or entry.cited for entry in found)
+
+    def test_the_order_of_the_places_of_a_ground_does_not_change_the_sources(self):
+        """A ground can be about two places, such as the subject and the zone
+        of a ``network-membership`` row. The places are a set, so the rule
+        reads them in sorted order."""
+        claims = [
+            sample_draft(
+                "S-01", grounds=[Ground(kind="assertion", assertion="assertion:a")]
+            )
+        ]
+        labels = {"boundary:internet": ["Network notes"], "process:web-app": ["Notes"]}
+
+        def sources(order: list[str]) -> list[ClaimSources]:
+            facts = SourceFacts(
+                cited=lambda place: labels[place],
+                supported=lambda _: [],
+                places=lambda _: order,
+            )
+            return claim_sources_of(claims, facts)
+
+        [entry] = sources(["process:web-app", "boundary:internet"])
+        assert entry.cited == ["Network notes", "Notes"]
+        assert sources(["boundary:internet", "process:web-app"]) == [entry]
 
     def test_an_assertion_ground_names_the_sources_of_each_row_of_its_id(self):
         """Two rows can state one assertion (ADR 0180, section 2). The ground

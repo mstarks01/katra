@@ -35,7 +35,7 @@ from katra.claims import (
     Verdict,
 )
 from katra.frameworks import framework_display_name, lane_of
-from katra.graph_api import RecordGraph
+from katra.graph_api import RecordGraph, SystemGraph
 from katra.job_controls import (
     MITIGATION_HEADING,
     SectionEntry,
@@ -78,9 +78,10 @@ def _rejection_clause(verdict: Verdict) -> str:
     return "" if step is None else f", because {REJECTION_MEANINGS[step]}"
 
 
-def _findings(report: Report, section: Sequence[SectionEntry]) -> list[str]:
+def _findings(
+    report: Report, graph: SystemGraph, section: Sequence[SectionEntry]
+) -> list[str]:
     lines: list[str] = []
-    graph = RecordGraph.of_projected(report.system_model, report.assertion_catalog)
     for block in report.analyses:
         sources = sources_by_claim(block, graph)
         refused = unverified_by_claim(block)
@@ -131,7 +132,7 @@ def _findings(report: Report, section: Sequence[SectionEntry]) -> list[str]:
     return lines
 
 
-def _model_marks(report: Report) -> list[str]:
+def _model_marks(report: Report, graph: SystemGraph) -> list[str]:
     """Each stated control, technology or protocol that no word of its cited
     Source echoes, under the element and the attribute it names, and each
     element and data flow that the analyst added to a confirmed reading."""
@@ -140,7 +141,7 @@ def _model_marks(report: Report) -> list[str]:
     ]
     if not marks and not report.analyst_added:
         return []
-    names = element_names(RecordGraph.of_projected(report.system_model, None))
+    names = element_names(graph)
     return [
         "",
         "## Marks on the system model",
@@ -198,12 +199,13 @@ def controls_markdown(section: Sequence[SectionEntry]) -> list[str]:
 
 def report_markdown(name: str, report: Report, section: Sequence[SectionEntry]) -> str:
     """The report named ``name`` as one Markdown file."""
+    graph = RecordGraph.of_projected(report.system_model, report.assertion_catalog)
     lines = [
         f"# {_text(name)}",
         "",
         f"Generated {report.job.completed_at.isoformat()}. {_text(report.disclaimer)}",
-        *_findings(report, section),
-        *_model_marks(report),
+        *_findings(report, graph, section),
+        *_model_marks(report, graph),
         *controls_markdown(section),
     ]
     return "\n".join(lines).rstrip() + "\n"

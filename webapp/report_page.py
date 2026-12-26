@@ -51,7 +51,7 @@ from katra.fact_answers import (
 )
 from katra.fixes import fixes_by_framework
 from katra.frameworks import PACKAGES, package_for
-from katra.graph_api import RecordGraph
+from katra.graph_api import RecordGraph, SystemGraph
 from katra.job_answers import (
     Answerable,
     NoSuchJob,
@@ -239,7 +239,7 @@ def render_report(
                 "rows": row_names(controls),
             }
         ),
-        report_marks=_page_json(_marks_payload(report)),
+        report_marks=_page_json(_marks_payload(report, graph)),
         units=_page_json(unit_rows(report)),
         fixes=_page_json(fixes_by_framework(report.analyses, graph)),
         fact_questions=script_json(asked["fact_questions"]),
@@ -300,7 +300,7 @@ def render_report(
     )
 
 
-def _marks_payload(report: Report) -> dict[str, object]:
+def _marks_payload(report: Report, graph: SystemGraph) -> dict[str, object]:
     """The words of each mark the page shows, from :mod:`katra.report_marks`.
 
     By framework, the payload holds the "Based on" line of each claim, the
@@ -309,7 +309,6 @@ def _marks_payload(report: Report) -> dict[str, object]:
     the mark of each stated control that no Source states, and the words of
     the mark on each element that the analyst added.
     """
-    graph = RecordGraph.of_projected(report.system_model, report.assertion_catalog)
     sources = {
         block.framework: sources_by_claim(block, graph) for block in report.analyses
     }
