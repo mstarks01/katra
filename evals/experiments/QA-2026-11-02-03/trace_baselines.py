@@ -44,7 +44,6 @@ for run in sorted(Path("evals/baselines").glob("*/mstarks01-*.json")):
     model = SystemModel.model_validate(report["system_model"])
     inputs = framework_lane_inputs(
         FrameworkNodes("stride"),
-        model,
         RecordGraph.of_projected(model, None),
         {},
         PACKAGE_LOADERS["stride"],

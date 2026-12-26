@@ -75,6 +75,7 @@ from katra.frameworks import (
     FrameworkName,
     FrameworkPackage,
 )
+from katra.graph_api import RecordGraph
 from katra.grounding import PreparedSource, prepare_source
 from katra.sources import Source
 from katra.system_model import (
@@ -305,13 +306,18 @@ def wide_model(processes: int = 200, flows: int = 400) -> SystemModel:
 
 
 def case_index() -> None:
-    """The model lookups the critic repeats per claim.
+    """The model lookups the fan-in repeats per claim, over the typed graph and
+    over :class:`~katra.system_model.ModelIndex`.
 
     Recorded in PR #628: 0.104 s -> 0.003 s for 2,000 claims on a model of 200
-    processes and 400 flows.
+    processes and 400 flows. The fan-in reads the lookups of the typed graph
+    (:meth:`~katra.graph_api.SystemGraph.flow_ends` and
+    :meth:`~katra.graph_api.SystemGraph.flows_at`), and the bound of 2,000
+    claims runs over both readers here, so one run gives both figures.
     """
     model = wide_model()
     index = ModelIndex.of(model)
+    graph = RecordGraph.of_projected(model, None)
     claims = [
         _draft(
             f"S-{index_:04d}",
@@ -326,14 +332,27 @@ def case_index() -> None:
         )
         for index_ in range(2_000)
     ]
+    places = [frozenset({claim.affected_element_ids[0]}) for claim in claims]
+
+    def index_bound() -> None:
+        for place in places:
+            index.reach(index.reach(place))
+
+    def graph_bound() -> None:
+        lookups = RecordGraph.of_projected(model, None)
+        for place in places:
+            fan_in.within_bound(lookups, place)
+
     _timed("ModelIndex.of: 200 processes, 400 flows", lambda: ModelIndex.of(model), 100)
+    _timed("bound of 2,000 claims over ModelIndex", index_bound)
+    _timed("bound of 2,000 claims over the typed graph", graph_bound)
     _timed(
         "_bound_element_references: 2,000 claims",
-        lambda: _bound_element_references(claims, index, None),
+        lambda: _bound_element_references(claims, graph),
     )
     _timed(
         "_scope_grounds: 2,000 claims",
-        lambda: _scope_grounds(claims, index, None),
+        lambda: _scope_grounds(claims, graph),
     )
 
 

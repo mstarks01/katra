@@ -5234,9 +5234,10 @@ def test_the_attributes_the_rows_hold_open_have_one_reader():
     an answer, and ``fact_routes`` asks each row there as that attribute, so a
     field the catalog does not offer as a fact is one question a submitter
     may answer. The typed graph gives the set to the two readers of
-    ``open_facts``."""
+    ``open_facts`` and to the ground check of the fan-in."""
     assert _sites(lambda node: _calls(node, "held_open_attributes")) == [
         ("src/katra/evidence.py", "_held_open_attributes"),
+        ("src/katra/evidence.py", "graph_ground_issues"),
         ("src/katra/graph_api.py", "_held_open"),
         ("src/katra/open_facts.py", "fact_routes"),
         ("src/katra/open_facts.py", "open_attribute"),

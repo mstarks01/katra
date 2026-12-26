@@ -19,7 +19,6 @@ held = reference.catalog
 model = after_gate(case.model)
 inputs = framework_lane_inputs(
     FrameworkNodes("stride"),
-    model,
     RecordGraph.of_projected(model, held),
     {},
     PACKAGE_LOADERS["stride"],

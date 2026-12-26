@@ -1295,7 +1295,7 @@ def held_assertions(state: SessionState) -> AssertionCatalog | None:
     )
 
 
-def run_graph(state: SessionState, model: SystemModel) -> RecordGraph:
+def typed_graph(state: SessionState, model: SystemModel) -> RecordGraph:
     """The typed graph of the run: ``model``, which ``prepare`` projected
     already, and the catalog ``prepare`` parked (:func:`held_assertions`)."""
     return RecordGraph.of_projected(model, held_assertions(state))
@@ -1437,6 +1437,7 @@ def merge_drafts(
     sources = seeded_source_texts(source_texts)
     proposal_batch = nodes.schemas.proposals
     model = SystemModel.model_validate(valid_model)
+    graph = typed_graph(state, model)
     controls = held_controls(state)
     merged = fan_in(
         {
@@ -1446,10 +1447,9 @@ def merge_drafts(
             for lane in lanes
         },
         nodes.package,
-        model,
+        graph,
         sources,
         nodes.parked(PARKED_RULED_OUT).of(state) or {},
-        assertions=held_assertions(state),
         ruled_in=nodes.parked(PARKED_RULED_IN).of(state) or {},
         covered=covered_units(nodes.package, controls),
     )
@@ -1475,7 +1475,7 @@ def merge_drafts(
     )
     critic_round = CriticRound.of(
         nodes.name,
-        run_graph(state, model),
+        graph,
         merged.drafts,
         marks,
         quotes_checked=merged.quotes_checked,
@@ -1547,7 +1547,7 @@ def route_review(
     """
     state = keys.state(ctx)
     critic_round = _parked_round(
-        state, run_graph(state, SystemModel.model_validate(valid_model)), nodes
+        state, typed_graph(state, SystemModel.model_validate(valid_model)), nodes
     )
     emitted = claims_of(nodes.parked(PARKED_REVIEWED).of(state))
     recorded = list(critic_round.marks.unreconciled_rulings)
@@ -1640,7 +1640,7 @@ def fail_review(valid_model: dict, ctx, keys: GraphKeys, nodes: FrameworkNodes) 
     # the round's outcome over it is the Failed that names what still does not
     # reconcile.
     outcome = _parked_round(
-        state, run_graph(state, SystemModel.model_validate(valid_model)), nodes
+        state, typed_graph(state, SystemModel.model_validate(valid_model)), nodes
     ).outcome(claims_of(nodes.parked(PARKED_REVIEWED).of(state)))
     if isinstance(outcome, Failed):
         raise CriticNotReconciled(
@@ -2988,7 +2988,7 @@ def _session_round(
     """A review callback's state and the round its ``merge`` node parked."""
     state = keys.state(callback_context)
     model = SystemModel.model_validate(STATE_VALID_MODEL.of(state))
-    return state, _parked_round(state, run_graph(state, model), nodes)
+    return state, _parked_round(state, typed_graph(state, model), nodes)
 
 
 def _joined_answer(

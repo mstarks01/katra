@@ -54,7 +54,7 @@ from __future__ import annotations
 
 from collections.abc import Collection, Iterable, Mapping, Sequence
 
-from katra.analysis import unknown_controls
+from katra.analysis import CONTROL_ATTRIBUTES, UnknownControl
 from katra.candidates import CandidateSet
 from katra.capabilities import CAPABILITIES
 from katra.claims import (
@@ -64,17 +64,18 @@ from katra.claims import (
     LaneCoverage,
 )
 from katra.frameworks import FrameworkPackage
+from katra.graph_api import SystemGraph, graph_element_nodes, graph_elements
 from katra.parsing import table_entry
 from katra.references import canonical
-from katra.system_model import SystemModel, mentioned_ids
+from katra.system_model import CONTROL_VALUE_MAX_CHARS, mentioned_ids
 
-__all__ = ["build_coverage", "cited_element_ids", "lane_scope"]
+__all__ = ["build_coverage", "cited_element_ids", "lane_scope", "unknown_controls"]
 
 
 def lane_scope(
     lane: str,
     package: FrameworkPackage,
-    model: SystemModel,
+    graph: SystemGraph,
     candidate_set: CandidateSet | None,
     options: Mapping[str, object],
     units: Sequence[str],
@@ -144,9 +145,9 @@ def lane_scope(
         else ""
     )
     return (
-        f"Scope for your lane: {len(model.elements())} elements, "
-        f"{len(model.boundary_crossings())} boundary crossings, "
-        f"{len(unknown_controls(model))} unstated controls. "
+        f"Scope for your lane: {len(graph_elements(graph))} elements, "
+        f"{len(graph.crossings())} boundary crossings, "
+        f"{len(unknown_controls(graph))} unstated controls. "
         f"{len(package.rules_for(lane))} {lane} rules ran; {fired} fired, "
         f"raising {len(offered)} candidates.{selected}{listed}{excluded}{applies}"
         f"{_open(applicability, units)}\n"
@@ -174,6 +175,30 @@ def _open(applicability: Sequence[ApplicabilityEntry], units: Sequence[str]) -> 
         f" Whether {len(opened)} units of this lane apply is"
         f" open, because the input does not answer these questions: {settled_by}."
     )
+
+
+def unknown_controls(graph: SystemGraph) -> list[UnknownControl]:
+    """Every control attribute of ``graph`` that states no verified control:
+    each attribute of :data:`~katra.analysis.CONTROL_ATTRIBUTES` whose
+    effective value does not read ``stated``.
+
+    The elements come in model order and the attributes in the order of
+    :data:`~katra.analysis.CONTROL_ATTRIBUTES`, so the list is stable and
+    complete. An element type with none of the control attributes adds
+    nothing.
+    """
+    return [
+        UnknownControl(
+            element_id=node.id,
+            attribute=attribute,
+            value=found.value[:CONTROL_VALUE_MAX_CHARS],
+            state=found.reading,
+        )
+        for node in graph_element_nodes(graph)
+        for attribute in CONTROL_ATTRIBUTES
+        if attribute in graph.attribute_names(node.id)
+        and (found := graph.attribute(node.id, attribute)).reading != "stated"
+    ]
 
 
 def cited_element_ids(
@@ -216,7 +241,7 @@ def cited_element_ids(
 def build_coverage(
     drafts_by_lane: Mapping[str, list[Claim]],
     candidates: Mapping[str, CandidateSet],
-    model: SystemModel,
+    graph: SystemGraph,
     package: FrameworkPackage,
 ) -> list[LaneCoverage]:
     """One :class:`LaneCoverage` per lane, in the package's declared order.
@@ -224,11 +249,11 @@ def build_coverage(
     Every lane gets a row, including one that filed nothing — a missing row
     would be the exact ambiguity this accounting exists to remove. The lane set
     is the package's own, so a framework's block accounts for its own lanes and
-    for nothing else.
+    for nothing else. ``graph`` is the typed graph of the run.
     """
-    elements = [element.id for element in model.elements()]
-    crossings = model.boundary_crossings()
-    controls = unknown_controls(model)
+    elements = list(graph_elements(graph))
+    crossings = graph.crossings()
+    controls = unknown_controls(graph)
     return [
         _row(
             lane,

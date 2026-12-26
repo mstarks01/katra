@@ -26,6 +26,7 @@ from katra.assertions import CatalogProposal
 from katra.critic import CriticOutputError
 from katra.execution import AnswerFailureKind
 from katra.frameworks import PACKAGES, FrameworkName, reads_capabilities, schemas_for
+from katra.graph_api import RecordGraph
 from katra.jobs import JobFailure, PipelineCompleted, failure_of
 from tests.factories import (
     EMPTY_CLAIMS,
@@ -215,7 +216,9 @@ def test_a_proposal_the_fan_in_drops_silently_is_unexplained(
         monkeypatch.setattr(fan_in_module, "join_drafts", loses_the_first)
 
     package = PACKAGES[framework]
-    merged = fan_in_module.fan_in(stored, package, valid_model(), {}, assertions=None)
+    merged = fan_in_module.fan_in(
+        stored, package, RecordGraph.of_projected(valid_model(), None), {}
+    )
     row = fan_in_accounting.account("case", stored, package, merged, ())
 
     assert len(row.proposals) == emitted_count

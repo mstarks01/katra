@@ -72,6 +72,7 @@ from katra.fan_in import DraftJoinError, FanIn, fan_in
 from katra.frameworks import PACKAGES, FrameworkPackage, schemas_for
 from katra.frameworks.asvs.record import RequirementProposals
 from katra.frameworks.stride.record import ArchivedThreatProposals
+from katra.graph_api import RecordGraph
 from katra.report import Report
 
 #: Each package's batch type for a stored lane batch: the agent's own schema,
@@ -97,9 +98,8 @@ def replay_fan_in(
     merged = fan_in(
         batches,
         PACKAGES[framework],
-        report.system_model,
+        RecordGraph.of_projected(report.system_model, report.assertion_catalog),
         source_texts(case.sources),
-        assertions=report.assertion_catalog,
     )
     return batches, merged
 

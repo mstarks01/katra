@@ -28,14 +28,14 @@ def coverage_for(category, rows):
 
 
 def test_every_lane_gets_a_row_even_with_no_drafts(model, candidates):
-    rows = build_coverage({}, candidates, model, STRIDE)
+    rows = build_coverage({}, candidates, RecordGraph.of_projected(model, None), STRIDE)
     assert [row.lane for row in rows] == list(STRIDE_CATEGORIES)
     assert all(row.drafts == 0 for row in rows)
     assert all(row.elements == len(model.elements()) for row in rows)
 
 
 def test_rules_counts_the_lane_not_the_firings(model, candidates):
-    rows = build_coverage({}, candidates, model, STRIDE)
+    rows = build_coverage({}, candidates, RecordGraph.of_projected(model, None), STRIDE)
     for row in rows:
         assert row.rules >= row.rules_fired
         assert row.rules_fired <= row.candidates
@@ -43,7 +43,9 @@ def test_rules_counts_the_lane_not_the_firings(model, candidates):
 
 def test_a_draft_citing_nothing_relevant_scores_zero_candidates(model, candidates):
     draft = sample_draft(category="spoofing", affected_element_ids=["entity:customer"])
-    rows = build_coverage({"spoofing": [draft]}, candidates, model, STRIDE)
+    rows = build_coverage(
+        {"spoofing": [draft]}, candidates, RecordGraph.of_projected(model, None), STRIDE
+    )
     row = coverage_for("spoofing", rows)
     assert row.drafts == 1
     assert row.candidates_cited == 0
@@ -63,10 +65,16 @@ def test_a_candidate_counts_as_cited_only_when_every_element_is(model, candidate
         "I-01", category=lane, affected_element_ids=list(lead.element_ids)
     )
     partial_row = coverage_for(
-        lane, build_coverage({lane: [partial]}, candidates, model, STRIDE)
+        lane,
+        build_coverage(
+            {lane: [partial]}, candidates, RecordGraph.of_projected(model, None), STRIDE
+        ),
     )
     whole_row = coverage_for(
-        lane, build_coverage({lane: [whole]}, candidates, model, STRIDE)
+        lane,
+        build_coverage(
+            {lane: [whole]}, candidates, RecordGraph.of_projected(model, None), STRIDE
+        ),
     )
     assert partial_row.candidates_cited == 0
     assert whole_row.candidates_cited > 0
@@ -111,7 +119,13 @@ def test_elements_cited_never_exceeds_the_model(model, candidates):
         description="`process:web-api` and `store:ghost` are also implicated",
     )
     row = coverage_for(
-        "tampering", build_coverage({"tampering": [draft]}, candidates, model, STRIDE)
+        "tampering",
+        build_coverage(
+            {"tampering": [draft]},
+            candidates,
+            RecordGraph.of_projected(model, None),
+            STRIDE,
+        ),
     )
     assert row.elements == len(model.elements())
     assert row.elements_cited <= row.elements
@@ -136,7 +150,13 @@ def test_crossings_and_unknown_controls_are_counted_against_citations(
         ],
     )
     row = coverage_for(
-        "tampering", build_coverage({"tampering": [draft]}, candidates, model, STRIDE)
+        "tampering",
+        build_coverage(
+            {"tampering": [draft]},
+            candidates,
+            RecordGraph.of_projected(model, None),
+            STRIDE,
+        ),
     )
     assert row.boundary_crossings == 1
     assert row.boundary_crossings_cited == 1
@@ -154,7 +174,13 @@ def test_citing_an_element_credits_none_of_its_controls(model, candidates):
         "T-01", category="tampering", affected_element_ids=["store:orders-db"]
     )
     row = coverage_for(
-        "tampering", build_coverage({"tampering": [draft]}, candidates, model, STRIDE)
+        "tampering",
+        build_coverage(
+            {"tampering": [draft]},
+            candidates,
+            RecordGraph.of_projected(model, None),
+            STRIDE,
+        ),
     )
     assert row.unknown_controls >= 2
     assert row.unknown_controls_cited == 0
@@ -176,10 +202,16 @@ def test_a_lead_is_taken_up_by_one_draft_not_by_the_lane(model, candidates):
         "I-01", category=lane, affected_element_ids=list(lead.element_ids)
     )
     split = coverage_for(
-        lane, build_coverage({lane: halves}, candidates, model, STRIDE)
+        lane,
+        build_coverage(
+            {lane: halves}, candidates, RecordGraph.of_projected(model, None), STRIDE
+        ),
     )
     joined = coverage_for(
-        lane, build_coverage({lane: [whole]}, candidates, model, STRIDE)
+        lane,
+        build_coverage(
+            {lane: [whole]}, candidates, RecordGraph.of_projected(model, None), STRIDE
+        ),
     )
     # The same elements are cited either way, so any other lead is credited
     # alike; the one that names them all is credited only when one draft does.
@@ -189,8 +221,12 @@ def test_a_lead_is_taken_up_by_one_draft_not_by_the_lane(model, candidates):
 
 def test_coverage_is_stable_across_calls(model, candidates):
     draft = sample_draft(category="spoofing")
-    first = build_coverage({"spoofing": [draft]}, candidates, model, STRIDE)
-    second = build_coverage({"spoofing": [draft]}, candidates, model, STRIDE)
+    first = build_coverage(
+        {"spoofing": [draft]}, candidates, RecordGraph.of_projected(model, None), STRIDE
+    )
+    second = build_coverage(
+        {"spoofing": [draft]}, candidates, RecordGraph.of_projected(model, None), STRIDE
+    )
     assert [row.model_dump() for row in first] == [row.model_dump() for row in second]
 
 
@@ -207,7 +243,7 @@ class TestLaneScope:
         scope = lane_scope(
             "spoofing",
             STRIDE,
-            model,
+            RecordGraph.of_projected(model, None),
             candidates["spoofing"],
             options={},
             units=(),
@@ -230,7 +266,7 @@ class TestLaneScope:
         scope = lane_scope(
             "spoofing",
             STRIDE,
-            model,
+            RecordGraph.of_projected(model, None),
             candidates["spoofing"],
             options={},
             units=(),
@@ -238,7 +274,12 @@ class TestLaneScope:
             ruled_in=(),
             applicability=(),
         )
-        row = coverage_for("spoofing", build_coverage({}, candidates, model, STRIDE))
+        row = coverage_for(
+            "spoofing",
+            build_coverage(
+                {}, candidates, RecordGraph.of_projected(model, None), STRIDE
+            ),
+        )
 
         assert f"{row.elements} elements" in scope
         assert f"{row.boundary_crossings} boundary crossings" in scope
@@ -257,7 +298,7 @@ class TestLaneScope:
         scope = lane_scope(
             "repudiation",
             STRIDE,
-            model,
+            RecordGraph.of_projected(model, None),
             None,
             options={},
             units=(),
@@ -273,7 +314,7 @@ class TestLaneScope:
         assert "denial-of-service rules" in lane_scope(
             "denial-of-service",
             STRIDE,
-            model,
+            RecordGraph.of_projected(model, None),
             candidates["denial-of-service"],
             options={},
             units=(),
@@ -287,7 +328,7 @@ class TestLaneScope:
         first = lane_scope(
             "tampering",
             STRIDE,
-            model,
+            RecordGraph.of_projected(model, None),
             candidates["tampering"],
             options={},
             units=(),
@@ -298,7 +339,7 @@ class TestLaneScope:
         second = lane_scope(
             "tampering",
             STRIDE,
-            model,
+            RecordGraph.of_projected(model, None),
             candidates["tampering"],
             options={},
             units=(),
@@ -317,7 +358,7 @@ def test_the_scope_line_names_the_units_ruled_out_in_code():
     scope = lane_scope(
         "spoofing",
         STRIDE,
-        model,
+        RecordGraph.of_projected(model, None),
         None,
         ruled_out=("U-1", "U-2"),
         options={},
@@ -331,7 +372,7 @@ def test_the_scope_line_names_the_units_ruled_out_in_code():
     assert "ruled out" not in lane_scope(
         "spoofing",
         STRIDE,
-        model,
+        RecordGraph.of_projected(model, None),
         None,
         options={},
         units=(),

@@ -72,7 +72,10 @@ def _with_encryption(value: str) -> SystemModel:
 def _join(grounds, sources=None, catalog=None, model=None):
     drafts = {"spoofing": [sample_draft("S-01", grounds=grounds)]}
     return join_drafts(
-        drafts, STRIDE, model or valid_model(), sources or {}, assertions=catalog
+        drafts,
+        STRIDE,
+        RecordGraph.of_projected(model or valid_model(), catalog),
+        sources or {},
     )
 
 

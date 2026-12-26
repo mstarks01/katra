@@ -855,7 +855,6 @@ class TestTheStoreReadersRule:
         model = self._shapes_model()
         inputs = framework_lane_inputs(
             FrameworkNodes("stride"),
-            model,
             RecordGraph.of_projected(model, None),
             {},
             PACKAGE_LOADERS["stride"],

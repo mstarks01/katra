@@ -349,6 +349,8 @@ def answers(graph: SystemGraph, model: SystemModel, catalog: AssertionCatalog | 
         found[element.id, "quoted citations"] = graph.quoted_citations(element.id)
         found[element.id, "attribute names"] = graph.attribute_names(element.id)
         found[element.id, "reaches"] = graph.reachable_from(element.id)
+        found[element.id, "flow ends"] = graph.flow_ends(element.id)
+        found[element.id, "flows at"] = graph.flows_at(element.id)
         for name in type(element).model_fields:
             try:
                 found[element.id, name] = graph.attribute(element.id, name)
@@ -1242,3 +1244,95 @@ def test_the_graph_gives_the_mark_and_the_facts_leave_the_row_out(graph):
     assert graph.attribute(LOGIN, "encryption_in_transit").projection.observations == (
         assertion_id(OVERRULING),
     )
+
+
+@pytest.mark.parametrize("graph", graphs("a scoped fact"))
+def test_a_data_flow_gives_its_ends_and_an_element_its_data_flows(graph):
+    """Each lookup reads the Data Flows of the model, in model order."""
+    flows = [flow for flow in valid_model().data_flows]
+    at_web_app = tuple(
+        flow.id for flow in flows if WEB_APP in (flow.source, flow.destination)
+    )
+
+    assert graph.flow_ends(LOGIN) == next(
+        (flow.source, flow.destination) for flow in flows if flow.id == LOGIN
+    )
+    assert graph.flow_ends(WEB_APP) is None
+    assert graph.flows_at(WEB_APP) == at_web_app and len(at_web_app) > 1
+    assert graph.flows_at("process:nowhere") == ()
+
+
+@pytest.mark.parametrize("name", sorted(corpus_inputs()))
+def test_the_text_of_a_graph_is_the_text_of_its_model(name):
+    """The two readers of the text that a term search reads agree."""
+    from katra.analysis import model_text
+    from katra.graph_api import graph_text
+
+    projected, catalog = _projected(name)
+
+    assert graph_text(RecordGraph.of_projected(projected, catalog)) == model_text(
+        projected
+    )
+
+
+def _probes(model):
+    """Grounds that each ground check can refuse: each attribute of each
+    element as an unknown and as an absence, an element that the model does
+    not hold, an attribute that the element does not have, each flow as a
+    crossing, each element name as an absence, and an assertion that no row
+    has."""
+    from katra.claims import Ground
+    from katra.system_model import attribute_names
+
+    grounds = [Ground(kind="assertion", assertion="assertion:none")]
+    grounds.append(
+        Ground(
+            kind="unknown-attribute",
+            element_id="process:nowhere",
+            attribute="technology",
+        )
+    )
+    for element in model.elements():
+        grounds.append(Ground(kind="absent-element", term=element.name))
+        grounds.append(
+            Ground(kind="unknown-attribute", element_id=element.id, attribute="name")
+        )
+        for attribute in attribute_names(element):
+            for kind in ("unknown-attribute", "absent-attribute"):
+                grounds.append(
+                    Ground(kind=kind, element_id=element.id, attribute=attribute)
+                )
+    grounds += [
+        Ground(kind="derived-fact", flow_id=flow.id) for flow in model.data_flows
+    ]
+    return grounds
+
+
+@pytest.mark.parametrize("name", sorted(corpus_inputs()))
+def test_the_ground_checks_read_alike_from_the_records_and_the_graph(name):
+    """The fan-in reads the ground checks from the typed graph, and the load
+    check of a Report reads them from the records. The two readers give the
+    same issues and the same places for each ground."""
+    from katra.evidence import (
+        evidence_catalog,
+        graph_ground_issues,
+        graph_ground_places,
+        ground_issues,
+        ground_places,
+    )
+    from tests.factories import sample_draft
+
+    model, catalog = _projected(name)
+    graph = RecordGraph.of_projected(model, catalog)
+    grounds = [*evidence_catalog(model, catalog).values(), *_probes(model)]
+    claims = [
+        sample_draft(f"S-{index:02d}", grounds=[ground])
+        for index, ground in enumerate(grounds, start=1)
+    ]
+
+    issues = ground_issues(claims, model, catalog)
+    assert graph_ground_issues(claims, graph) == issues
+    assert issues and len(issues) < len(claims)
+    assert [graph_ground_places(ground, graph) for ground in grounds] == [
+        ground_places(ground, catalog) for ground in grounds
+    ]

@@ -213,7 +213,6 @@ def rebuilt_lane_inputs(
     """
     return framework_lane_inputs(
         FrameworkNodes(framework),
-        report.system_model,
         RecordGraph.of_projected(report.system_model, report.assertion_catalog),
         options,
         MarkdownLoader(REPO_ROOT / "frameworks" / framework),

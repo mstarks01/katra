@@ -27,7 +27,13 @@ from pydantic import ValidationError
 from evals.critic_review.loading import corpus_model
 from evals.harness.bundle import stored_model
 from evals.harness.paths import CORPUS_DIR, REPO_ROOT
-from katra.analysis import TEXT_ATTRIBUTES, WHOLE_WORD, held_text, matches_term
+from katra.analysis import (
+    TEXT_ATTRIBUTES,
+    WHOLE_WORD,
+    held_text,
+    matches_term,
+    model_text,
+)
 from katra.capabilities import CAPABILITIES
 from katra.claims import (
     Ground,
@@ -444,7 +450,9 @@ def test_a_claim_naming_an_unpublished_requirement_is_dropped_and_marked():
     ]
 
     known, marks = known_proposals(proposals, ASVS, "authentication")
-    resolution = resolve_proposals(known, catalog, ASVS, "authentication", model)
+    resolution = resolve_proposals(
+        known, catalog, ASVS, "authentication", model_text(model)
+    )
 
     assert [draft.id for draft in resolution.drafts] == ["v5.0.0-6.2.1"]
     assert [(mark.claim_id, mark.title) for mark in marks.unknown_claim_identities] == [
@@ -1663,7 +1671,7 @@ class TestTheScopeLineNamesTheUnitsAtTheLevel:
         line = lane_scope(
             "authentication",
             ASVS,
-            valid_model(),
+            RecordGraph.of_projected(valid_model(), None),
             None,
             {"level": 1},
             units=ASVS.record.units_for({"level": 1}, "authentication"),
@@ -1705,7 +1713,7 @@ class TestTheScopeLineNamesTheUnitsAtTheLevel:
         line = lane_scope(
             lane,
             ASVS,
-            model,
+            RecordGraph.of_projected(model, None),
             None,
             options,
             units=record.units_for(options, lane),
@@ -1726,7 +1734,7 @@ class TestTheScopeLineNamesTheUnitsAtTheLevel:
         assert "is open" not in lane_scope(
             "spoofing",
             STRIDE,
-            model,
+            RecordGraph.of_projected(model, None),
             None,
             options={},
             units=(),
@@ -1933,7 +1941,7 @@ class TestADraftStatesItsDirection:
             evidence_catalog(model),
             PACKAGES["asvs"],
             "authentication",
-            model,
+            model_text(model),
         )
         (draft,) = resolution.drafts
         assert draft.direction == "excluded"

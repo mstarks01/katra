@@ -92,7 +92,7 @@ class of guess this module exists to remove.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from types import MappingProxyType
 from typing import Any, NamedTuple
 
@@ -143,6 +143,8 @@ from katra.graph_api import (
     Node,
     RecordGraph,
     SystemGraph,
+    graph_elements,
+    graph_text,
 )
 from katra.system_model import (
     UNKNOWN,
@@ -233,16 +235,43 @@ def ground_places(
     return none and no scope rule can read them.
     """
     if ground.kind not in ASSERTION_GROUNDS:
-        return frozenset({ground.place}) if ground.place else frozenset()
+        return _place(ground)
     if assertions is None:
         return frozenset()
     rows = rows_by_assertion(assertions).get(ground.assertion, ())
     bound = {
         subject.id for subject in assertions.subjects if subject.type in GRAPH_BOUND
     }
-    return frozenset(
-        ref for row in rows for ref in (row.subject, row.value) if ref in bound
-    )
+    return _bound_refs(((row.subject, row.value) for row in rows), bound)
+
+
+def graph_ground_places(ground: Ground, graph: SystemGraph) -> frozenset[str]:
+    """The graph elements one ground is about, as :func:`ground_places` reads
+    them, from the observations and the subjects of the typed graph.
+
+    The fan-in reads the typed graph. The load check of a Report reads the
+    records, because the typed graph cannot serve the validity gate (ADR 0179,
+    section 4). ``tests/test_graph_api.py`` holds the two readers against each
+    other.
+    """
+    if ground.kind not in ASSERTION_GROUNDS:
+        return _place(ground)
+    bound = {node.id for node in graph.subject_nodes() if node.type in GRAPH_BOUND}
+    rows = graph.observations(ground.assertion)
+    return _bound_refs(((row.subject, row.value) for row in rows), bound)
+
+
+def _place(ground: Ground) -> frozenset[str]:
+    """The element or the flow that an attribute or a crossing names."""
+    return frozenset({ground.place}) if ground.place else frozenset()
+
+
+def _bound_refs(
+    rows: Iterable[tuple[str, str]], bound: Collection[str]
+) -> frozenset[str]:
+    """The subject and the value of each row, where the subject or the value
+    is in ``bound``."""
+    return frozenset(ref for row in rows for ref in row if ref in bound)
 
 
 def evidence_catalog(
@@ -508,14 +537,60 @@ def ground_issues(
     A ground that cites a row that an answer superseded is not in the
     catalog, so it is refused.
     """
-    catalog = evidence_catalog(model, assertions)
     by_id = {element.id: element for element in model.elements()}
-    text = model_text(model)
-    held_open = _held_open_attributes(model, assertions)
+    return _ground_issues(
+        claims,
+        _GroundFacts(
+            catalog=evidence_catalog(model, assertions),
+            attributes={
+                key: attribute_names(element) for key, element in by_id.items()
+            },
+            state=lambda key, attribute: held_state(getattr(by_id[key], attribute)),
+            text=model_text(model),
+            held_open=_held_open_attributes(model, assertions),
+        ),
+    )
+
+
+def graph_ground_issues(claims: Iterable[Claim], graph: SystemGraph) -> list[str]:
+    """Every catalogued ground these claims carry that ``graph`` does not
+    derive, by the rules of :func:`ground_issues`.
+
+    The fan-in reads the typed graph of the run. The load check of a Report
+    reads the records, because the typed graph cannot serve the validity gate
+    (ADR 0179, section 4). Both read the rules of :func:`_one_ground_issue`.
+    """
+    return _ground_issues(
+        claims,
+        _GroundFacts(
+            catalog=graph.evidence(),
+            attributes={
+                key: graph.attribute_names(key) for key in graph_elements(graph)
+            },
+            state=lambda key, attribute: graph.attribute(key, attribute).reading,
+            text=graph_text(graph),
+            held_open=graph.held_open_attributes(),
+        ),
+    )
+
+
+class _GroundFacts(NamedTuple):
+    """What the ground checks read of one model: its Evidence Catalog, the
+    attributes of each element, the state of an attribute, its text, and the
+    attributes that the rows hold open."""
+
+    catalog: Mapping[str, Ground]
+    attributes: Mapping[str, tuple[str, ...]]
+    state: Callable[[str, str], str]
+    text: ModelText
+    held_open: frozenset[tuple[str, str]]
+
+
+def _ground_issues(claims: Iterable[Claim], facts: _GroundFacts) -> list[str]:
     issues = []
     for claim in claims:
         for ground in claim.grounds:
-            issue = _one_ground_issue(claim.id, ground, catalog, by_id, text, held_open)
+            issue = _one_ground_issue(claim.id, ground, facts)
             if issue:
                 issues.append(issue)
     return issues
@@ -552,24 +627,18 @@ def _held_open_attributes(
     return held_open_attributes(assertions, model)
 
 
-def _one_ground_issue(
-    claim_id: str,
-    ground: Ground,
-    catalog: EvidenceCatalog,
-    by_id: Mapping[str, Element],
-    text: ModelText,
-    held_open: frozenset[tuple[str, str]],
-) -> str:
+def _one_ground_issue(claim_id: str, ground: Ground, facts: _GroundFacts) -> str:
     """Why one catalogued ground is not in this model's catalog, or ``""``.
 
-    ``held_open`` holds the attributes the assertion rows contradict, or whose
-    qualification the field hides
+    ``facts.held_open`` holds the attributes the assertion rows contradict,
+    or whose qualification the field hides
     (:func:`~katra.assertions.held_open_attributes`).
     """
+    catalog = facts.catalog
     if ground.kind == "quote":
         return ""
     if ground.kind == "absent-element":
-        if names_term(text, ground.term):
+        if names_term(facts.text, ground.term):
             return (
                 f"claim {claim_id!r} grounds an absence on {ground.term!r},"
                 " which the system model names"
@@ -612,13 +681,13 @@ def _one_ground_issue(
         if ground.kind == "unknown-attribute"
         else "an absent attribute"
     )
-    element = by_id.get(ground.element_id)
-    if element is None:
+    attributes = facts.attributes.get(ground.element_id)
+    if attributes is None:
         return (
             f"claim {claim_id!r} grounds {named} on element"
             f" {ground.element_id!r}, which is not in the system model"
         )
-    if ground.attribute not in attribute_names(element):
+    if ground.attribute not in attributes:
         return (
             f"claim {claim_id!r} grounds {named} {ground.attribute!r}, which"
             f" element {ground.element_id!r} does not have"
@@ -630,11 +699,11 @@ def _one_ground_issue(
     )
     if ref in catalog:
         return ""
-    state = held_state(getattr(element, ground.attribute))
+    state = facts.state(ground.element_id, ground.attribute)
     held_open_absence = (
         ground.kind == "absent-attribute"
         and state == "absent"
-        and (ground.element_id, ground.attribute) in held_open
+        and (ground.element_id, ground.attribute) in facts.held_open
     )
     if held_open_absence:
         return (
@@ -1087,7 +1156,7 @@ def resolve_proposals(
     catalog: Mapping[str, Ground],
     package: FrameworkPackage,
     lane: str,
-    model: SystemModel,
+    text: ModelText,
 ) -> Resolution:
     """Turn one lane's proposals into drafts: resolve the evidence, stamp the lane.
 
@@ -1133,13 +1202,15 @@ def resolve_proposals(
     Every proposal handed in names an identifier its framework has: the
     fan-in runs :func:`known_proposals` first, on the whole batch, so an
     invented key is marked there rather than here.
+
+    ``text`` is the text of the model (:func:`~katra.analysis.model_text`),
+    which an absence is checked against.
     """
     key_field = schemas_for(package.name).key_field
     carried = _RESOLVED_AWAY | _ROUTED_AWAY | {key_field}
     drafts: list[Claim] = []
     unresolved_evidence: list[UnresolvedEvidence] = []
     groundless: list[DroppedClaim] = []
-    text = model_text(model)
     for proposal in proposals:
         key = getattr(proposal, key_field)
         claim_id = package.compose_id(lane, key)

@@ -42,7 +42,6 @@ from collections.abc import Collection, Iterable, Mapping, Sequence
 from types import MappingProxyType
 from typing import NamedTuple
 
-from katra.assertions import AssertionCatalog
 from katra.candidates import generate_candidates
 from katra.claims import (
     ATTRIBUTE_GROUNDS,
@@ -69,17 +68,16 @@ from katra.claims import (
 )
 from katra.coverage import build_coverage
 from katra.evidence import (
-    evidence_catalog,
     evidence_ref,
-    ground_issues,
-    ground_places,
+    graph_ground_issues,
+    graph_ground_places,
     invalid_proposal_marks,
     known_proposals,
     out_of_scope_ref,
     resolve_proposals,
 )
 from katra.frameworks import FrameworkPackage, schemas_for
-from katra.graph_api import RecordGraph
+from katra.graph_api import SystemGraph, graph_elements, graph_text
 from katra.grounding import (
     PreparedSource,
     deadline_spent,
@@ -92,7 +90,7 @@ from katra.grounding import (
 )
 from katra.references import canonical, snap
 from katra.sources import CARRIED_EVIDENCE_KINDS
-from katra.system_model import ModelIndex, SystemModel, mentioned_ids
+from katra.system_model import mentioned_ids
 
 logger = logging.getLogger(__name__)
 
@@ -137,11 +135,10 @@ class FanIn(NamedTuple):
 def fan_in(
     batches: Mapping[str, ProposalBatch],
     package: FrameworkPackage,
-    model: SystemModel,
+    graph: SystemGraph,
     sources: Mapping[str, str],
     ruled_out: Mapping[str, str] = _NO_TEXTS,
     *,
-    assertions: AssertionCatalog | None,
     ruled_in: Mapping[str, str] = _NO_TEXTS,
     covered: Collection[str] = frozenset(),
 ) -> FanIn:
@@ -152,11 +149,13 @@ def fan_in(
     lane with no entry contributes nothing; whether an absent lane is a failed
     job is the graph's question, answered before this is called.
 
-    The catalog is derived here from the same validated model the prepare step
-    derived it from, rather than parked in state and read back — it is a pure
-    function of that model, so deriving it twice is what guarantees the set an
-    agent chose from and the set its choice is resolved against are the same
-    set. Sharing one catalog would have to carry it through the session, where
+    ``graph`` is the typed graph of the run: the validated model and the
+    job's assertion catalog. The Evidence Catalog is derived here from that
+    graph (:meth:`~katra.graph_api.SystemGraph.evidence`), rather than parked
+    in state and read back — it is a pure function of the model and the
+    catalog, so deriving it twice is what guarantees the set an agent chose
+    from and the set its choice is resolved against are the same set.
+    Sharing one catalog would have to carry it through the session, where
     a value a node can reach is a value a node can change, and what it would
     gain is 0.048 ms on a corpus-sized model and 3.7 ms on one of 600 elements.
     ``evals/bench/deterministic.py catalog`` re-derives the two figures.
@@ -169,10 +168,9 @@ def fan_in(
     against the reason; a draft on one is refused here whatever the
     agent read in its scope line, because a claim on it would put the same
     unit on the report twice, once as a claim and once as not applicable
-    (#443). ``assertions`` is the job's assertion catalog where it ran one:
-    the evidence catalog is derived from the model *and* this, so it is
-    handed in exactly as ``prepare`` held it — code resolved it once from the
-    node's proposal, and a second resolution here would be a second reader.
+    (#443). The catalog of the graph is the job's assertion catalog exactly
+    as ``prepare`` held it — code resolved it once from the node's proposal,
+    and a second resolution here would be a second reader.
     ``ruled_in`` is each unit the package's rules say applies, against the
     reason; a draft that rules one of them out is refused, because the rule is
     the one answer to whether a unit applies (#1291). ``covered`` is each
@@ -206,7 +204,8 @@ def fan_in(
             f"a {package.name} lane agent emitted more than"
             f" {MAX_CLAIMS_PER_BATCH} proposals: {counts}"
         )
-    catalog = evidence_catalog(model, assertions)
+    catalog = graph.evidence()
+    text = graph_text(graph)
     invalid = {
         lane: invalid_proposal_marks(batch.invalid, package, lane)
         for lane, batch in batches.items()
@@ -282,13 +281,13 @@ def fan_in(
             else:
                 supported[lane].append(proposal)
     resolutions = {
-        lane: resolve_proposals(supported[lane], catalog, package, lane, model)
+        lane: resolve_proposals(supported[lane], catalog, package, lane, text)
         for lane in partitions
     }
     drafts_by_lane = {
         lane: resolution.drafts for lane, resolution in resolutions.items()
     }
-    joined = join_drafts(drafts_by_lane, package, model, sources, assertions)
+    joined = join_drafts(drafts_by_lane, package, graph, sources)
     refused = [
         DroppedClaim.of(
             claim_id=draft.id,
@@ -332,10 +331,8 @@ def fan_in(
     # under-count the lanes that the assertion layer feeds.
     coverage = build_coverage(
         drafts_by_lane,
-        generate_candidates(
-            RecordGraph.of_projected(model, assertions), package.lanes, package.rules
-        ),
-        model,
+        generate_candidates(graph, package.lanes, package.rules),
+        graph,
         package,
     )
     return FanIn(
@@ -568,7 +565,7 @@ def _resolve_element_references(
 BOUND_HOPS = 2
 
 
-def within_bound(index: ModelIndex, places: Collection[str]) -> frozenset[str]:
+def within_bound(graph: SystemGraph, places: Collection[str]) -> frozenset[str]:
     """``places`` and every element :data:`BOUND_HOPS` hops from them.
 
     The one reader of the bound, for both the element check and the ground
@@ -576,15 +573,34 @@ def within_bound(index: ModelIndex, places: Collection[str]) -> frozenset[str]:
     """
     reach = frozenset(places)
     for _ in range(BOUND_HOPS):
-        reach = index.reach(reach)
+        reach = _reach(graph, reach)
     return reach
 
 
+def _reach(graph: SystemGraph, places: Collection[str]) -> frozenset[str]:
+    """``places`` plus every element one hop away in ``graph``.
+
+    A Data Flow reaches its two ends
+    (:meth:`~katra.graph_api.SystemGraph.flow_ends`). An element reaches the
+    Data Flows at it (:meth:`~katra.graph_api.SystemGraph.flows_at`) and the
+    ends of each, and nothing further. A place that the model does not hold
+    reaches only itself.
+    """
+    ends_of = graph.flow_ends
+    reach = set(places)
+    for place in places:
+        ends = ends_of(place)
+        if ends is not None:
+            reach.update(ends)
+            continue
+        for flow_id in graph.flows_at(place):
+            reach.add(flow_id)
+            reach.update(ends_of(flow_id) or ())
+    return frozenset(reach)
+
+
 def _bound_of(
-    claim: Claim,
-    known_ids: Collection[str],
-    index: ModelIndex,
-    assertions: AssertionCatalog | None,
+    claim: Claim, known_ids: Collection[str], graph: SystemGraph
 ) -> frozenset[str]:
     """The element IDs a claim may cite, from its grounds or from its prose.
 
@@ -597,10 +613,10 @@ def _bound_of(
     anywhere has no bound and passes untouched.
     """
     places = frozenset().union(
-        *(ground_places(ground, assertions) for ground in claim.grounds)
+        *(graph_ground_places(ground, graph) for ground in claim.grounds)
     )
     if places:
-        return within_bound(index, places)
+        return within_bound(graph, places)
     return frozenset(
         resolved
         for mention in mentioned_ids(claim.description)
@@ -609,7 +625,7 @@ def _bound_of(
 
 
 def _bound_element_references(
-    claims: Iterable[Claim], index: ModelIndex, assertions: AssertionCatalog | None
+    claims: Iterable[Claim], graph: SystemGraph
 ) -> _ReferenceCheck:
     """Drop every cited element the claim's own grounds do not reach, and mark it.
 
@@ -620,12 +636,12 @@ def _bound_element_references(
     same terms as an ID the model does not contain, and a claim left with none
     is dropped.
     """
-    known_ids = index.elements.keys()
+    known_ids = dict.fromkeys(graph_elements(graph)).keys()
     drafts: list[Claim] = []
     unresolved: list[UnresolvedReference] = []
     dropped: list[DroppedClaim] = []
     for claim in claims:
-        reach = _bound_of(claim, known_ids, index, assertions)
+        reach = _bound_of(claim, known_ids, graph)
         if not reach:
             drafts.append(claim)
             continue
@@ -691,15 +707,13 @@ class _ScopeCheck(NamedTuple):
     dropped: list[DroppedClaim]
 
 
-def _scope_grounds(
-    claims: Iterable[Claim], index: ModelIndex, assertions: AssertionCatalog | None
-) -> _ScopeCheck:
+def _scope_grounds(claims: Iterable[Claim], graph: SystemGraph) -> _ScopeCheck:
     """Drop every ground about none of the claim's elements, and mark it.
 
     The other half of :func:`_bound_element_references`, and read by the same
     relation: a ground is in scope when one of the claim's elements is within
     :data:`BOUND_HOPS` hops of a place it names
-    (:func:`~katra.evidence.ground_places`, :func:`within_bound`).
+    (:func:`~katra.evidence.graph_ground_places`, :func:`within_bound`).
     Without it, a claim citing a fact about one flow could name a disjoint
     element and pass, as long as another ground reached that element (#926).
 
@@ -719,8 +733,8 @@ def _scope_grounds(
             ground
             for ground in claim.grounds
             if affected
-            and (places := ground_places(ground, assertions))
-            and not within_bound(index, places) & affected
+            and (places := graph_ground_places(ground, graph))
+            and not within_bound(graph, places) & affected
         ]
         if not outside:
             drafts.append(claim)
@@ -931,9 +945,8 @@ def _verify_quotes(claims: Sequence[Claim], sources: Mapping[str, str]) -> _Quot
 def join_drafts(
     drafts_by_lane: Mapping[str, Sequence[Claim]],
     package: FrameworkPackage,
-    system_model: SystemModel,
+    graph: SystemGraph,
     sources: Mapping[str, str],
-    assertions: AssertionCatalog | None,
 ) -> JoinedDrafts:
     """Merge one framework's lane agents' drafts into the list its critic sees.
 
@@ -986,19 +999,18 @@ def join_drafts(
     model, because that model has no sources to check against, and an
     invented set would fail it on a citation that is not wrong. Empty means
     the text check does not run — no quote is marked and no claim is dropped
-    on one. ``assertions`` is what
-    :func:`fan_in` was handed, so an assertion ground resolves against the
-    same catalog the agent selected from.
+    on one. ``graph`` is the graph that :func:`fan_in` was handed, so an
+    assertion ground resolves against the same catalog the agent selected
+    from.
 
     Raises :class:`DraftJoinError` where a merged draft rests on a ground
     the model cannot support, and where the drafts hold more than
     :data:`MAX_QUOTES_PER_JOIN` quote grounds and ``sources`` is not empty.
     """
-    # One index for the whole fan-in. Each check below asks the model who
-    # carries an ID and what a flow runs between, once per claim and once per
-    # grounds entry within it.
-    index = ModelIndex.of(system_model)
-    known_ids = index.elements.keys()
+    # Each check below asks the graph who carries an ID and what a flow runs
+    # between, once per claim and once per grounds entry within it. The graph
+    # computes the table of each lookup once.
+    known_ids = dict.fromkeys(graph_elements(graph)).keys()
     snapped = snap_drafts(
         [draft for lane in package.lanes for draft in drafts_by_lane.get(lane, ())],
         known_ids,
@@ -1006,15 +1018,15 @@ def join_drafts(
     )
     unique, duplicates = drop_duplicate_ids(snapped)
     referenced = _resolve_element_references(unique, known_ids)
-    issues = ground_issues(referenced.drafts, system_model, assertions)
+    issues = graph_ground_issues(referenced.drafts, graph)
     if issues:
         raise DraftJoinError("; ".join(issues))
     # The bound first: it drops elements no ground reaches, and the scope pass
     # then drops grounds about none of the elements left. The other order lets
     # the scope pass strip the ground a claim's elements were bounded by.
-    bounded = _bound_element_references(referenced.drafts, index, assertions)
+    bounded = _bound_element_references(referenced.drafts, graph)
     targeted, untargeted = _drop_untargeted(bounded.drafts)
-    scoped = _scope_grounds(targeted, index, assertions)
+    scoped = _scope_grounds(targeted, graph)
     quotes_checked = bool(sources)
     quotes = sum(
         ground.kind == "quote" for draft in scoped.drafts for ground in draft.grounds

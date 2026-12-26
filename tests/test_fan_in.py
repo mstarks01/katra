@@ -8,7 +8,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from katra import analysis, critic, evidence, fan_in
+from katra import analysis, critic, fan_in, graph_api
 from katra.assertions import (
     ABSENT,
     Assertion,
@@ -86,20 +86,27 @@ class TestJoinDrafts:
                 "repudiation": [sample_draft("R-01", "repudiation")],
             },
             STRIDE,
-            model,
+            RecordGraph.of_projected(model, None),
             sources={},
-            assertions=None,
         )
         assert [draft.id for draft in merged.drafts] == ["S-01", "T-01", "R-01"]
 
     def test_absent_categories_contribute_nothing(self, model):
         joined = join_drafts(
-            {"spoofing": [sample_draft()]}, STRIDE, model, sources={}, assertions=None
+            {"spoofing": [sample_draft()]},
+            STRIDE,
+            RecordGraph.of_projected(model, None),
+            sources={},
         )
         assert joined.drafts == [sample_draft()]
 
     def test_empty_analysis_is_legal(self, model):
-        assert join_drafts({}, STRIDE, model, sources={}, assertions=None).drafts == []
+        assert (
+            join_drafts(
+                {}, STRIDE, RecordGraph.of_projected(model, None), sources={}
+            ).drafts
+            == []
+        )
 
     def test_an_assertion_ground_resolves_against_the_catalog_the_job_held(self, model):
         """The same catalog ``prepare`` derived the table from, handed in rather
@@ -124,12 +131,18 @@ class TestJoinDrafts:
         )
 
         joined = join_drafts(
-            {"spoofing": [draft]}, STRIDE, model, assertions=held, sources={}
+            {"spoofing": [draft]},
+            STRIDE,
+            RecordGraph.of_projected(model, held),
+            sources={},
         )
         assert joined.drafts == [draft]
         with pytest.raises(DraftJoinError, match="does not offer"):
             join_drafts(
-                {"spoofing": [draft]}, STRIDE, model, sources={}, assertions=None
+                {"spoofing": [draft]},
+                STRIDE,
+                RecordGraph.of_projected(model, None),
+                sources={},
             )
 
     def test_a_claim_naming_only_absent_elements_is_dropped_and_marked(self, model):
@@ -139,7 +152,9 @@ class TestJoinDrafts:
             "spoofing": [sample_draft(affected_element_ids=["process:does-not-exist"])]
         }
 
-        joined = join_drafts(drafts, STRIDE, model, sources={}, assertions=None)
+        joined = join_drafts(
+            drafts, STRIDE, RecordGraph.of_projected(model, None), sources={}
+        )
 
         assert joined.drafts == []
         (mark,) = joined.marks.dropped_claims
@@ -160,7 +175,9 @@ class TestJoinDrafts:
         )
         drafts = {"spoofing": [draft.model_copy(update={"grounds": draft.grounds[:1]})]}
 
-        joined = join_drafts(drafts, STRIDE, model, sources={}, assertions=None)
+        joined = join_drafts(
+            drafts, STRIDE, RecordGraph.of_projected(model, None), sources={}
+        )
 
         assert joined.drafts == []
         (mark,) = joined.marks.dropped_claims
@@ -177,7 +194,9 @@ class TestJoinDrafts:
             ]
         }
 
-        joined = join_drafts(drafts, STRIDE, model, sources={}, assertions=None)
+        joined = join_drafts(
+            drafts, STRIDE, RecordGraph.of_projected(model, None), sources={}
+        )
 
         (draft,) = joined.drafts
         assert draft.affected_element_ids == ["process:web-app"]
@@ -190,7 +209,7 @@ class TestJoinDrafts:
         """The fold runs before the check, and the report carries the job's ID."""
         drafts = {"spoofing": [sample_draft(affected_element_ids=["Process:Web-App"])]}
         [joined] = join_drafts(
-            drafts, STRIDE, model, sources={}, assertions=None
+            drafts, STRIDE, RecordGraph.of_projected(model, None), sources={}
         ).drafts
         assert joined.affected_element_ids == ["process:web-app"]
 
@@ -204,7 +223,9 @@ class TestJoinDrafts:
             ]
         }
 
-        joined = join_drafts(drafts, STRIDE, model, sources={}, assertions=None)
+        joined = join_drafts(
+            drafts, STRIDE, RecordGraph.of_projected(model, None), sources={}
+        )
 
         assert [draft.title for draft in joined.drafts] == ["first"]
         (mark,) = joined.marks.dropped_claims
@@ -248,7 +269,10 @@ class TestJoinDrafts:
         pair = [self._conditional("D-01", "first"), self._conditional("D-02", "second")]
 
         joined = join_drafts(
-            {"information-disclosure": pair}, STRIDE, model, sources={}, assertions=None
+            {"information-disclosure": pair},
+            STRIDE,
+            RecordGraph.of_projected(model, None),
+            sources={},
         )
 
         assert [draft.title for draft in joined.drafts] == ["first", "second"]
@@ -280,7 +304,9 @@ class TestJoinDrafts:
             ]
         }
 
-        joined = join_drafts(drafts, STRIDE, model, sources={}, assertions=None)
+        joined = join_drafts(
+            drafts, STRIDE, RecordGraph.of_projected(model, None), sources={}
+        )
 
         assert len(joined.drafts) == 2
         assert joined.marks.dropped_claims == []
@@ -299,7 +325,9 @@ class TestJoinDrafts:
             ]
         }
 
-        joined = join_drafts(drafts, STRIDE, model, sources={}, assertions=None)
+        joined = join_drafts(
+            drafts, STRIDE, RecordGraph.of_projected(model, None), sources={}
+        )
 
         assert [draft.title for draft in joined.drafts] == ["first", "second"]
         assert joined.marks.dropped_claims == []
@@ -316,7 +344,9 @@ class TestJoinDrafts:
         drafts = {"spoofing": [sample_draft("T-01", "tampering")]}
 
         assert (
-            join_drafts(drafts, STRIDE, model, sources={}, assertions=None)
+            join_drafts(
+                drafts, STRIDE, RecordGraph.of_projected(model, None), sources={}
+            )
             .drafts[0]
             .category
             == "tampering"
@@ -345,7 +375,9 @@ class TestGroundReferences:
             Ground(kind="derived-fact", flow_id=CROSSING),
         )
 
-        joined = join_drafts(drafts, STRIDE, model, SOURCES, assertions=None)
+        joined = join_drafts(
+            drafts, STRIDE, RecordGraph.of_projected(model, None), SOURCES
+        )
 
         (mark,) = joined.marks.unverified_grounds
         assert "not one of this job's sources" in mark.reason
@@ -361,7 +393,7 @@ class TestGroundReferences:
             )
         )
         with pytest.raises(DraftJoinError, match="not in the system model"):
-            join_drafts(drafts, STRIDE, model, SOURCES, assertions=None)
+            join_drafts(drafts, STRIDE, RecordGraph.of_projected(model, None), SOURCES)
 
     def test_an_attribute_the_element_type_does_not_have(self, model):
         """An ExternalEntity has no ``encryption_at_rest``; naming one is a guess."""
@@ -373,7 +405,7 @@ class TestGroundReferences:
             )
         )
         with pytest.raises(DraftJoinError, match="does not have"):
-            join_drafts(drafts, STRIDE, model, SOURCES, assertions=None)
+            join_drafts(drafts, STRIDE, RecordGraph.of_projected(model, None), SOURCES)
 
     def test_a_pointer_spelled_attribute_resolves(self, model):
         """A field name arriving as ``/exposure`` is the field ``exposure``.
@@ -397,7 +429,9 @@ class TestGroundReferences:
                 )
             ]
         }
-        assert join_drafts(drafts, STRIDE, model, SOURCES, assertions=None).drafts
+        assert join_drafts(
+            drafts, STRIDE, RecordGraph.of_projected(model, None), SOURCES
+        ).drafts
 
     def test_a_pointer_spelled_attribute_the_element_lacks_still_fails(self, model):
         drafts = self.grounded(
@@ -408,7 +442,7 @@ class TestGroundReferences:
             )
         )
         with pytest.raises(DraftJoinError, match="does not have"):
-            join_drafts(drafts, STRIDE, model, SOURCES, assertions=None)
+            join_drafts(drafts, STRIDE, RecordGraph.of_projected(model, None), SOURCES)
 
     def test_an_absent_attribute_on_an_element_that_does_not_exist(self, model):
         """The absent branch resolves through the same check as the unknown one
@@ -421,7 +455,7 @@ class TestGroundReferences:
             )
         )
         with pytest.raises(DraftJoinError, match="an absent attribute"):
-            join_drafts(drafts, STRIDE, model, SOURCES, assertions=None)
+            join_drafts(drafts, STRIDE, RecordGraph.of_projected(model, None), SOURCES)
 
     def test_an_unknown_ground_on_an_attribute_the_model_states_is_refused(self, model):
         """The catalog decided the branch, so the branch is checked against it.
@@ -440,7 +474,7 @@ class TestGroundReferences:
             )
         )
         with pytest.raises(DraftJoinError, match="reads as stated"):
-            join_drafts(drafts, STRIDE, model, SOURCES, assertions=None)
+            join_drafts(drafts, STRIDE, RecordGraph.of_projected(model, None), SOURCES)
 
     def test_an_absent_ground_on_an_unknown_control_is_refused(self, model):
         """The two attribute branches share their fields and not their state."""
@@ -452,14 +486,14 @@ class TestGroundReferences:
             )
         )
         with pytest.raises(DraftJoinError, match="reads as unverified"):
-            join_drafts(drafts, STRIDE, model, SOURCES, assertions=None)
+            join_drafts(drafts, STRIDE, RecordGraph.of_projected(model, None), SOURCES)
 
     def test_a_derived_fact_naming_a_flow_that_does_not_cross(self, model):
         drafts = self.grounded(
             Ground(kind="derived-fact", flow_id="flow:not-a:crossing")
         )
         with pytest.raises(DraftJoinError, match="not a decided boundary crossing"):
-            join_drafts(drafts, STRIDE, model, SOURCES, assertions=None)
+            join_drafts(drafts, STRIDE, RecordGraph.of_projected(model, None), SOURCES)
 
     def test_a_respelled_source_label_resolves_to_the_jobs_label(self, model):
         """A quote whose label differs only in case cites the caller's bytes."""
@@ -470,7 +504,9 @@ class TestGroundReferences:
                 source_label=LABEL.upper(),
             )
         )
-        joined = join_drafts(drafts, STRIDE, model, SOURCES, assertions=None)
+        joined = join_drafts(
+            drafts, STRIDE, RecordGraph.of_projected(model, None), SOURCES
+        )
         assert joined.drafts[0].grounds[0].source_label == LABEL
         assert joined.marks.unverified_grounds == []
 
@@ -479,7 +515,9 @@ class TestGroundReferences:
         drafts = self.grounded(
             Ground(kind="quote", text="anything", source_label="Never submitted")
         )
-        assert join_drafts(drafts, STRIDE, model, sources={}, assertions=None).drafts
+        assert join_drafts(
+            drafts, STRIDE, RecordGraph.of_projected(model, None), sources={}
+        ).drafts
 
 
 class TestUnresolvedMentions:
@@ -492,9 +530,8 @@ class TestUnresolvedMentions:
         joined = join_drafts(
             self.drafted("An attacker reaches process:web-app."),
             STRIDE,
-            model,
+            RecordGraph.of_projected(model, None),
             sources={},
-            assertions=None,
         )
         assert joined.marks.unresolved_mentions == []
 
@@ -502,9 +539,8 @@ class TestUnresolvedMentions:
         joined = join_drafts(
             self.drafted("It pivots into process:ghost."),
             STRIDE,
-            model,
+            RecordGraph.of_projected(model, None),
             sources={},
-            assertions=None,
         )
 
         assert [(m.claim_id, m.mention) for m in joined.marks.unresolved_mentions] == [
@@ -519,9 +555,8 @@ class TestUnresolvedMentions:
                 "The attacker posts to process:web-api and reaches store:accounts-db."
             ),
             STRIDE,
-            model,
+            RecordGraph.of_projected(model, None),
             sources={},
-            assertions=None,
         )
         assert [m.mention for m in joined.marks.unresolved_mentions] == [
             "process:web-api",
@@ -532,9 +567,8 @@ class TestUnresolvedMentions:
         joined = join_drafts(
             self.drafted("Reaches Process:Web-App first."),
             STRIDE,
-            model,
+            RecordGraph.of_projected(model, None),
             sources={},
-            assertions=None,
         )
         assert joined.marks.unresolved_mentions == []
 
@@ -542,9 +576,8 @@ class TestUnresolvedMentions:
         joined = join_drafts(
             self.drafted("From process:ghost through store:phantom."),
             STRIDE,
-            model,
+            RecordGraph.of_projected(model, None),
             sources={},
-            assertions=None,
         )
         assert [m.mention for m in joined.marks.unresolved_mentions] == [
             "process:ghost",
@@ -565,15 +598,17 @@ class TestMissingMitigations:
         joined = join_drafts(
             self.drafted(mitigations=[mitigation()]),
             STRIDE,
-            model,
+            RecordGraph.of_projected(model, None),
             sources={},
-            assertions=None,
         )
         assert joined.marks.missing_mitigations == []
 
     def test_empty_with_no_unknown_behind_it_is_marked(self, model):
         joined = join_drafts(
-            self.drafted(mitigations=[]), STRIDE, model, sources={}, assertions=None
+            self.drafted(mitigations=[]),
+            STRIDE,
+            RecordGraph.of_projected(model, None),
+            sources={},
         )
         assert [m.claim_id for m in joined.marks.missing_mitigations] == ["S-01"]
 
@@ -592,15 +627,17 @@ class TestMissingMitigations:
                 ],
             ),
             STRIDE,
-            model,
+            RecordGraph.of_projected(model, None),
             sources={},
-            assertions=None,
         )
         assert joined.marks.missing_mitigations == []
 
     def test_the_mark_never_costs_the_finding(self, model):
         joined = join_drafts(
-            self.drafted(mitigations=[]), STRIDE, model, sources={}, assertions=None
+            self.drafted(mitigations=[]),
+            STRIDE,
+            RecordGraph.of_projected(model, None),
+            sources={},
         )
         assert [draft.id for draft in joined.drafts] == ["S-01"]
 
@@ -615,9 +652,8 @@ class TestNumberingByPosition:
         merged = fan_in.fan_in(
             batches(spoofing=[first, second]),
             STRIDE,
-            valid_model(),
+            RecordGraph.of_projected(valid_model(), None),
             SOURCES,
-            assertions=None,
         )
 
         assert [draft.id for draft in merged.drafts] == ["S-01", "S-02"]
@@ -651,9 +687,8 @@ class TestNumberingByPosition:
         merged = fan_in.fan_in(
             {"spoofing": SCHEMAS.proposals.model_validate({"claims": rows})},
             STRIDE,
-            valid_model(),
+            RecordGraph.of_projected(valid_model(), None),
             SOURCES,
-            assertions=None,
         )
 
         assert [draft.id for draft in merged.drafts] == ["S-01", "S-02"]
@@ -696,9 +731,8 @@ class TestQuoteVerification:
         joined = join_drafts(
             self.quoting("log in to the web app"),
             STRIDE,
-            model,
+            RecordGraph.of_projected(model, None),
             SOURCES,
-            assertions=None,
         )
         assert joined.marks.unverified_grounds == []
 
@@ -709,7 +743,9 @@ class TestQuoteVerification:
             "a sentence the submitter never wrote",
             extra=[Ground(kind="derived-fact", flow_id=CROSSING)],
         )
-        joined = join_drafts(drafts, STRIDE, model, SOURCES, assertions=None)
+        joined = join_drafts(
+            drafts, STRIDE, RecordGraph.of_projected(model, None), SOURCES
+        )
 
         (draft,) = joined.drafts
         assert [ground.kind for ground in draft.grounds] == ["derived-fact"]
@@ -746,7 +782,12 @@ class TestQuoteVerification:
 
         def join() -> None:
             results.append(
-                join_drafts(drafts, STRIDE, model, {LABEL: source}, assertions=None)
+                join_drafts(
+                    drafts,
+                    STRIDE,
+                    RecordGraph.of_projected(model, None),
+                    {LABEL: source},
+                )
             )
 
         # ``timeit`` stops the garbage collector, so no collection counts.
@@ -769,7 +810,10 @@ class TestQuoteVerification:
 
     def test_a_join_checks_the_quotes_up_to_its_bound(self, model):
         joined = join_drafts(
-            self.quoted(MAX_QUOTES_PER_JOIN), STRIDE, model, SOURCES, assertions=None
+            self.quoted(MAX_QUOTES_PER_JOIN),
+            STRIDE,
+            RecordGraph.of_projected(model, None),
+            SOURCES,
         )
 
         assert sum(len(draft.grounds) for draft in joined.drafts) == MAX_QUOTES_PER_JOIN
@@ -787,9 +831,8 @@ class TestQuoteVerification:
             join_drafts(
                 self.quoted(MAX_QUOTES_PER_JOIN + 1),
                 STRIDE,
-                model,
+                RecordGraph.of_projected(model, None),
                 SOURCES,
-                assertions=None,
             )
         assert checked.call_count == 0
 
@@ -800,7 +843,9 @@ class TestQuoteVerification:
         it alone is not groundless."""
         drafts = self.quoting("Customers log in to the web app which stores orders")
 
-        joined = join_drafts(drafts, STRIDE, model, SOURCES, assertions=None)
+        joined = join_drafts(
+            drafts, STRIDE, RecordGraph.of_projected(model, None), SOURCES
+        )
 
         (draft,) = joined.drafts
         assert draft.grounds[0].text == SOURCES[LABEL]
@@ -825,7 +870,9 @@ class TestQuoteVerification:
             extra=[Ground(kind="derived-fact", flow_id=CROSSING)],
         )
 
-        joined = join_drafts(drafts, STRIDE, model, sources, assertions=None)
+        joined = join_drafts(
+            drafts, STRIDE, RecordGraph.of_projected(model, None), sources
+        )
 
         (draft,) = joined.drafts
         assert [ground.kind for ground in draft.grounds] == ["derived-fact"]
@@ -841,7 +888,9 @@ class TestQuoteVerification:
             extra=[Ground(kind="derived-fact", flow_id=CROSSING)],
         )
 
-        joined = join_drafts(drafts, STRIDE, model, sources, assertions=None)
+        joined = join_drafts(
+            drafts, STRIDE, RecordGraph.of_projected(model, None), sources
+        )
 
         assert joined.marks.repaired_quotes == []
         assert [m.text for m in joined.marks.unverified_grounds] == [
@@ -857,7 +906,9 @@ class TestQuoteVerification:
             "Customers log in to the web app, which does store orders."
         )
 
-        joined = join_drafts(drafts, STRIDE, model, sources, assertions=None)
+        joined = join_drafts(
+            drafts, STRIDE, RecordGraph.of_projected(model, None), sources
+        )
 
         assert joined.drafts == []
         assert [mark.claim_id for mark in joined.marks.dropped_claims] == ["S-01"]
@@ -866,7 +917,9 @@ class TestQuoteVerification:
         """The neighbour of the guard: case, spacing and a comma keep the repair."""
         drafts = self.quoting("customers  log in to the WEB app which stores orders")
 
-        joined = join_drafts(drafts, STRIDE, model, SOURCES, assertions=None)
+        joined = join_drafts(
+            drafts, STRIDE, RecordGraph.of_projected(model, None), SOURCES
+        )
 
         (mark,) = joined.marks.repaired_quotes
         assert mark.moved == []
@@ -874,7 +927,9 @@ class TestQuoteVerification:
 
     def test_the_critic_is_shown_what_a_repair_moved(self, model):
         drafts = self.quoting("Customers log in to the web app which stores orders")
-        joined = join_drafts(drafts, STRIDE, model, SOURCES, assertions=None)
+        joined = join_drafts(
+            drafts, STRIDE, RecordGraph.of_projected(model, None), SOURCES
+        )
 
         (view,) = critic.critic_view(
             joined.drafts,
@@ -913,7 +968,9 @@ class TestQuoteVerification:
             extra=[Ground(kind="derived-fact", flow_id=CROSSING)],
         )
 
-        joined = join_drafts(drafts, STRIDE, model, SOURCES, assertions=None)
+        joined = join_drafts(
+            drafts, STRIDE, RecordGraph.of_projected(model, None), SOURCES
+        )
 
         (view,) = critic.critic_view(
             joined.drafts,
@@ -945,7 +1002,9 @@ class TestQuoteVerification:
         drafts = self.quoting("a sentence the submitter never wrote")
         drafts["tampering"] = [sample_draft("T-01", "tampering")]
 
-        joined = join_drafts(drafts, STRIDE, model, SOURCES, assertions=None)
+        joined = join_drafts(
+            drafts, STRIDE, RecordGraph.of_projected(model, None), SOURCES
+        )
 
         assert [draft.id for draft in joined.drafts] == ["T-01"]
         (mark,) = joined.marks.dropped_claims
@@ -962,7 +1021,9 @@ class TestQuoteVerification:
         drafts = self.quoting("log in to the web app")
         drafts["spoofing"][0].grounds[0].source_label = "no-such-source"
 
-        joined = join_drafts(drafts, STRIDE, model, SOURCES, assertions=None)
+        joined = join_drafts(
+            drafts, STRIDE, RecordGraph.of_projected(model, None), SOURCES
+        )
 
         assert joined.drafts == []
         (mark,) = joined.marks.dropped_claims
@@ -972,9 +1033,8 @@ class TestQuoteVerification:
         joined = join_drafts(
             self.quoting("never written anywhere"),
             STRIDE,
-            model,
+            RecordGraph.of_projected(model, None),
             sources={},
-            assertions=None,
         )
         assert joined.marks.unverified_grounds == []
 
@@ -1064,7 +1124,10 @@ class TestAFreeStringFromAnAgentCannotOverrunAMark:
         draft = sample_draft("S-01", affected_element_ids=["store:orders-db", ""])
 
         joined = join_drafts(
-            {"spoofing": [draft]}, STRIDE, model, sources={}, assertions=None
+            {"spoofing": [draft]},
+            STRIDE,
+            RecordGraph.of_projected(model, None),
+            sources={},
         )
 
         assert joined.marks.unresolved_references == []
@@ -1079,7 +1142,10 @@ class TestAFreeStringFromAnAgentCannotOverrunAMark:
         )
 
         joined = join_drafts(
-            {"spoofing": [draft]}, STRIDE, model, sources={}, assertions=None
+            {"spoofing": [draft]},
+            STRIDE,
+            RecordGraph.of_projected(model, None),
+            sources={},
         )
 
         (mark,) = joined.marks.unresolved_mentions
@@ -1109,7 +1175,9 @@ class TestTheGroundsBoundTheCitedElements:
             "spoofing": [sample_draft(affected_element_ids=[CROSSING, REPORTING_JOB])]
         }
 
-        joined = join_drafts(drafts, STRIDE, model, sources={}, assertions=None)
+        joined = join_drafts(
+            drafts, STRIDE, RecordGraph.of_projected(model, None), sources={}
+        )
 
         (draft,) = joined.drafts
         assert draft.affected_element_ids == [CROSSING]
@@ -1124,7 +1192,9 @@ class TestTheGroundsBoundTheCitedElements:
             ]
         }
 
-        joined = join_drafts(drafts, STRIDE, model, sources={}, assertions=None)
+        joined = join_drafts(
+            drafts, STRIDE, RecordGraph.of_projected(model, None), sources={}
+        )
 
         (draft,) = joined.drafts
         assert draft.affected_element_ids == [CROSSING, "store:orders-db"]
@@ -1149,7 +1219,9 @@ class TestTheGroundsBoundTheCitedElements:
             ]
         }
 
-        joined = join_drafts(drafts, STRIDE, model, sources={}, assertions=None)
+        joined = join_drafts(
+            drafts, STRIDE, RecordGraph.of_projected(model, None), sources={}
+        )
 
         (draft,) = joined.drafts
         assert draft.affected_element_ids == [CROSSING]
@@ -1169,7 +1241,9 @@ class TestTheGroundsBoundTheCitedElements:
             ]
         }
 
-        joined = join_drafts(drafts, STRIDE, model, sources={}, assertions=None)
+        joined = join_drafts(
+            drafts, STRIDE, RecordGraph.of_projected(model, None), sources={}
+        )
 
         assert joined.marks.unresolved_references == []
 
@@ -1187,7 +1261,9 @@ class TestTheGroundsBoundTheCitedElements:
             ]
         }
 
-        joined = join_drafts(drafts, STRIDE, model, sources={}, assertions=None)
+        joined = join_drafts(
+            drafts, STRIDE, RecordGraph.of_projected(model, None), sources={}
+        )
 
         (draft,) = joined.drafts
         assert draft.affected_element_ids == ["entity:customer"]
@@ -1195,7 +1271,9 @@ class TestTheGroundsBoundTheCitedElements:
     def test_a_claim_whose_grounds_reach_none_of_its_elements_is_dropped(self, model):
         drafts = {"spoofing": [sample_draft(affected_element_ids=[REPORTING_JOB])]}
 
-        joined = join_drafts(drafts, STRIDE, model, sources={}, assertions=None)
+        joined = join_drafts(
+            drafts, STRIDE, RecordGraph.of_projected(model, None), sources={}
+        )
 
         assert joined.drafts == []
         (dropped,) = joined.marks.dropped_claims
@@ -1225,7 +1303,9 @@ class TestAGroundIsAboutTheClaimsElements:
             ]
         }
 
-        joined = join_drafts(drafts, STRIDE, model, sources={}, assertions=None)
+        joined = join_drafts(
+            drafts, STRIDE, RecordGraph.of_projected(model, None), sources={}
+        )
 
         (draft,) = joined.drafts
         assert store not in draft.grounds
@@ -1257,7 +1337,9 @@ class TestAGroundIsAboutTheClaimsElements:
             ]
         }
 
-        joined = join_drafts(drafts, STRIDE, model, assertions=catalog, sources={})
+        joined = join_drafts(
+            drafts, STRIDE, RecordGraph.of_projected(model, catalog), sources={}
+        )
 
         assert joined.drafts == []
         (dropped,) = joined.marks.dropped_claims
@@ -1346,7 +1428,7 @@ class TestFanIn:
         stored = {lane: schemas_for("asvs").proposals(claims=[proposal])}
 
         merged = fan_in.fan_in(
-            stored, PACKAGES["asvs"], model, sources={}, assertions=None
+            stored, PACKAGES["asvs"], RecordGraph.of_projected(model, None), sources={}
         )
 
         assert merged.deferred_ids == (["v5.0.0-1.2.4"] if needs else [])
@@ -1371,7 +1453,7 @@ class TestFanIn:
         stored = {lane: schemas_for("asvs").proposals(claims=proposals)}
 
         merged = fan_in.fan_in(
-            stored, PACKAGES["asvs"], model, sources={}, assertions=None
+            stored, PACKAGES["asvs"], RecordGraph.of_projected(model, None), sources={}
         )
 
         requirements = [requirement_of(draft.id) for draft in merged.drafts]
@@ -1381,9 +1463,8 @@ class TestFanIn:
         merged = fan_in.fan_in(
             batches(spoofing=[sample_proposal("S-01")]),
             STRIDE,
-            model,
+            RecordGraph.of_projected(model, None),
             sources={},
-            assertions=None,
         )
 
         assert [draft.id for draft in merged.drafts] == ["S-01"]
@@ -1395,9 +1476,8 @@ class TestFanIn:
         merged = fan_in.fan_in(
             batches(spoofing=[sample_proposal("S-01")]),
             STRIDE,
-            model,
+            RecordGraph.of_projected(model, None),
             sources={},
-            assertions=None,
         )
 
         assert merged.drafts == [sample_draft("S-01")]
@@ -1417,9 +1497,8 @@ class TestFanIn:
         merged = fan_in.fan_in(
             batches(spoofing=[proposal]),
             STRIDE,
-            three_hop_model(),
+            RecordGraph.of_projected(three_hop_model(), None),
             SOURCES,
-            assertions=None,
         )
 
         assert merged.drafts == []
@@ -1436,10 +1515,9 @@ class TestFanIn:
         merged = fan_in.fan_in(
             batches(spoofing=[sample_proposal("S-01")]),
             STRIDE,
-            model,
+            RecordGraph.of_projected(model, None),
             ruled_out={"S-01": "ruled out in code by a test"},
             sources={},
-            assertions=None,
         )
 
         assert merged.drafts == []
@@ -1462,10 +1540,9 @@ class TestFanIn:
         merged = fan_in.fan_in(
             batches(spoofing=[sample_proposal("S-01")]),
             STRIDE,
-            model,
+            RecordGraph.of_projected(model, None),
             ruled_in={"S-01": "Applies: the rule says so."},
             sources={},
-            assertions=None,
         )
 
         assert merged.drafts == []
@@ -1476,10 +1553,9 @@ class TestFanIn:
         merged = fan_in.fan_in(
             batches(spoofing=[sample_proposal("S-01")]),
             STRIDE,
-            model,
+            RecordGraph.of_projected(model, None),
             ruled_in={"S-01": "Applies: the rule says so."},
             sources={},
-            assertions=None,
         )
 
         assert [draft.id for draft in merged.drafts] == ["S-01"]
@@ -1491,9 +1567,8 @@ class TestFanIn:
                 tampering=[sample_proposal("T-01", "tampering")],
             ),
             STRIDE,
-            model,
+            RecordGraph.of_projected(model, None),
             sources={},
-            assertions=None,
         )
 
         by_lane = {row.lane: row.drafts for row in merged.coverage}
@@ -1525,7 +1600,10 @@ class TestTheEmissionBound:
         assert len(batch.claims) == MAX_SEQUENCE
         assert len(batch.invalid) == MAX_CLAIMS_PER_BATCH - MAX_SEQUENCE
         assert fan_in.fan_in(
-            {"spoofing": batch}, STRIDE, model, sources={}, assertions=None
+            {"spoofing": batch},
+            STRIDE,
+            RecordGraph.of_projected(model, None),
+            sources={},
         ).drafts
 
     def test_a_batch_one_over_the_cap_is_refused_with_the_lane_and_the_count(
@@ -1538,7 +1616,10 @@ class TestTheEmissionBound:
             match=f"spoofing emitted {MAX_CLAIMS_PER_BATCH + 1}",
         ):
             fan_in.fan_in(
-                {"spoofing": batch}, STRIDE, model, sources={}, assertions=None
+                {"spoofing": batch},
+                STRIDE,
+                RecordGraph.of_projected(model, None),
+                sources={},
             )
 
     def test_the_bound_counts_what_the_agent_wrote_not_what_survived(self, model):
@@ -1556,22 +1637,25 @@ class TestTheEmissionBound:
         assert len(batch.invalid) == half * 2 - MAX_SEQUENCE
         with pytest.raises(fan_in.DraftJoinError, match=f"emitted {half * 2}"):
             fan_in.fan_in(
-                {"spoofing": batch}, STRIDE, model, sources={}, assertions=None
+                {"spoofing": batch},
+                STRIDE,
+                RecordGraph.of_projected(model, None),
+                sources={},
             )
 
-    def test_a_lane_at_the_bound_reads_the_text_twice_and_each_term_twice(
+    def test_a_lane_at_the_bound_reads_the_text_once_and_each_term_twice(
         self, monkeypatch
     ):
         """#1316: each absent term is one search of the model's joined text.
 
-        One lane at its bound names 1,980 terms, and the fan-in searches each
-        twice: 3,960 searches. The resolver and the ground check each read the
-        model's text once. A search of each element value in turn makes one
-        search for each of the 605 values of the model below, so the lane
-        makes 2,395,800 searches. A read of the text for each term in the
-        resolver makes 1,982 reads. Either holds one worker thread for seconds
-        that no deadline can stop. The test counts the reads and the searches,
-        because a time limit also measures the load on the machine.
+        One lane at its bound names 1,980 terms, and the fan-in searches each twice:
+        3,960 searches. The resolver and the ground check read the text of the typed
+        graph, and the graph reads it once. A search of each element value in turn makes
+        one search for each of the 605 values of the model below, so the lane makes
+        2,395,800 searches. A read of the text for each term in the resolver makes 1,982
+        reads. Either holds one worker thread for seconds that no deadline can stop. The
+        test counts the reads and the searches, because a time limit also measures the
+        load on the machine.
         """
         model = valid_model()
         template = model.processes[0]
@@ -1592,27 +1676,30 @@ class TestTheEmissionBound:
             for sequence in range(1, MAX_SEQUENCE + 1)
         ]
         reads = searches = 0
-        read = evidence.model_text
+        read = graph_api.joined_text
         search = analysis.matches_term
 
-        def counted_read(model):
+        def counted_read(values):
             nonlocal reads
             reads += 1
-            return read(model)
+            return read(values)
 
         def counted_search(term, text):
             nonlocal searches
             searches += 1
             return search(term, text)
 
-        monkeypatch.setattr(evidence, "model_text", counted_read)
+        monkeypatch.setattr(graph_api, "joined_text", counted_read)
         monkeypatch.setattr(analysis, "matches_term", counted_search)
 
         merged = fan_in.fan_in(
-            batches(spoofing=proposals), STRIDE, model, SOURCES, assertions=None
+            batches(spoofing=proposals),
+            STRIDE,
+            RecordGraph.of_projected(model, None),
+            SOURCES,
         )
 
-        assert reads == 2
+        assert reads == 1
         assert searches == 2 * MAX_SEQUENCE * MAX_ABSENT_PER_PROPOSAL
         assert len(merged.drafts) == MAX_SEQUENCE
 

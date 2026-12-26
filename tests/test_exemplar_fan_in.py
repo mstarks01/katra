@@ -162,7 +162,6 @@ def test_every_exemplar_draft_passes_the_fan_in_unmarked(framework, lane):
         ), f"{where}: the {framework} lanes never run on this system"
         inputs = framework_lane_inputs(
             nodes,
-            model,
             RecordGraph.of_projected(model, None),
             WIDEST_OPTIONS[framework],
             PACKAGE_LOADERS[framework],
@@ -172,10 +171,9 @@ def test_every_exemplar_draft_passes_the_fan_in_unmarked(framework, lane):
             merged = fan_in(
                 {lane: batch},
                 package,
-                model,
+                RecordGraph.of_projected(model, None),
                 sources_of(name),
                 inputs.ruled_out,
-                assertions=None,
                 ruled_in=inputs.ruled_in,
             )
         except DraftJoinError as exc:

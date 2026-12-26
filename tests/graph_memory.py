@@ -921,6 +921,19 @@ class MemoryGraph:
             )
         return tuple(paths)
 
+    def flow_ends(self, flow_id: str) -> tuple[str, str] | None:
+        for flow in self._flows():
+            if flow.id == flow_id:
+                return flow.source, flow.destination
+        return None
+
+    def flows_at(self, element_id: str) -> tuple[str, ...]:
+        return tuple(
+            flow.id
+            for flow in self._flows()
+            if element_id in (flow.source, flow.destination)
+        )
+
     def reachable_from(self, element_id: str) -> tuple[str, ...]:
         reached: list[str] = []
         level = [element_id]

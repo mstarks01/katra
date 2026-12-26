@@ -1321,7 +1321,10 @@ class TestAnAbsenceRidesTheCriticPath:
         model = valid_model()
 
         joined = join_drafts(
-            {"spoofing": [draft]}, STRIDE, model, sources={}, assertions=None
+            {"spoofing": [draft]},
+            STRIDE,
+            RecordGraph.of_projected(model, None),
+            sources={},
         )
 
         assert [claim.id for claim in joined.drafts] == ["S-01"]

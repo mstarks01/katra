@@ -47,6 +47,7 @@ from evals.harness.instruments import INSTRUMENTS, PACKAGE_SCORERS
 from evals.harness.paths import REPO_ROOT
 from katra.claims import FRAMEWORK_NAMES, Claim, FrameworkAnalysis
 from katra.frameworks import CONTENT_LICENSE, PACKAGES, SCHEMAS
+from katra.graph_api import RecordGraph
 from tests.factories import SCRIPTED_FRAMEWORKS
 from tests.source_tree import (
     MODEL_TEXT,
@@ -1636,7 +1637,12 @@ def test_one_reader_bounds_every_package_s_emission():
         assert len(batch.invalid) == emitted, name
         lane = package.lanes[0]
         with pytest.raises(DraftJoinError, match=f"{lane} emitted {emitted}"):
-            fan_in({lane: batch}, package, model, sources={}, assertions=None)
+            fan_in(
+                {lane: batch},
+                package,
+                RecordGraph.of_projected(model, None),
+                sources={},
+            )
 
 
 def test_no_package_s_lane_may_write_the_list_code_fills():

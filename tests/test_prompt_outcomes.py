@@ -424,9 +424,8 @@ def a_repeated_requirement_keeps_the_first_draft_and_drops_the_rest():
     joined = join_drafts(
         {lane: [draft("first"), draft("second")]},
         asvs,
-        valid_model(),
+        RecordGraph.of_projected(valid_model(), None),
         sources={},
-        assertions=None,
     )
 
     assert [draft.title for draft in joined.drafts] == ["first"]

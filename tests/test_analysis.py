@@ -28,10 +28,11 @@ from katra.analysis import (
     sensitive_assets,
     states_a_protocol,
     through_paths,
-    unknown_controls,
     zone_kinds,
 )
 from katra.candidates import graph_crossing_facts
+from katra.coverage import unknown_controls
+from katra.graph_api import RecordGraph
 from katra.system_model import (
     CORE_ASSET_TAGS,
     UNKNOWN,
@@ -227,7 +228,7 @@ class TestStructuralFacts:
         assert internet_exposed_elements(model) == []
 
     def test_unknown_controls_names_element_and_attribute(self, chain):
-        controls = unknown_controls(chain)
+        controls = unknown_controls(RecordGraph.of_projected(chain, None))
         assert ("store:vault", "encryption_at_rest") in {
             (control.element_id, control.attribute) for control in controls
         }
@@ -237,7 +238,7 @@ class TestStructuralFacts:
     def test_unknown_controls_distinguishes_absent_from_unverified(self, chain):
         states = {
             (control.element_id, control.attribute): control.state
-            for control in unknown_controls(chain)
+            for control in unknown_controls(RecordGraph.of_projected(chain, None))
         }
         assert (
             states[("flow:process:edge>process:worker>dispatch", "authentication")]
@@ -261,8 +262,12 @@ def test_every_helper_is_stable_across_calls(chain):
             "process:worker",
             "store:vault",
         ]
-        assert [c.model_dump() for c in unknown_controls(chain)] == [
-            c.model_dump() for c in unknown_controls(chain)
+        assert [
+            c.model_dump()
+            for c in unknown_controls(RecordGraph.of_projected(chain, None))
+        ] == [
+            c.model_dump()
+            for c in unknown_controls(RecordGraph.of_projected(chain, None))
         ]
 
 
