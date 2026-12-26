@@ -24,7 +24,6 @@ from katra.basis import (
     unbased_controls,
 )
 from katra.capabilities import CAPABILITIES
-from katra.capability_reader import stated_keys
 from katra.diagrams import DiagramReading
 from katra.field_capabilities import with_field_capabilities
 from katra.graph_api import RecordGraph
@@ -200,7 +199,9 @@ def judge_extraction(
         unbased_controls=controls,
         unbased_attributes=attributes,
         attributes_read=attributes_read,
-        capability_table=render_capabilities(CAPABILITIES.keys() - stated_keys(model)),
+        capability_table=render_capabilities(
+            CAPABILITIES.keys() - model.capability_facts().keys()
+        ),
         repair=repair,
     )
 

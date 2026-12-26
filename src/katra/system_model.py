@@ -1611,6 +1611,22 @@ class SystemModel(BaseModel):
             if assumption.attribute == ZONE_ATTRIBUTE
         )
 
+    def stated_protocol_flows(self) -> Iterator[DataFlow]:
+        """The flows whose protocol the sources state, not one the model assumed.
+
+        **The one reader of whether a flow's protocol counts as a basis for a
+        value this service writes.**
+        :func:`~katra.protocol_defaults.with_protocol_defaults` and
+        :mod:`katra.field_capabilities` derive a value from a protocol, and a
+        value derived from an assumed protocol would be an assumption built on
+        an assumption. A rule that only reads the model, as the ASVS
+        precondition and its candidate rules do, reads every flow's protocol:
+        an assumed one is part of the model a lane reads, with its
+        :class:`Assumption` beside it.
+        """
+        inferred = {a.element_id for a in self.assumptions if a.attribute == "protocol"}
+        return (flow for flow in self.data_flows if flow.id not in inferred)
+
     def assumed_attributes(self) -> frozenset[tuple[str, str]]:
         """Each element ID and attribute that an :class:`Assumption` names."""
         return frozenset(

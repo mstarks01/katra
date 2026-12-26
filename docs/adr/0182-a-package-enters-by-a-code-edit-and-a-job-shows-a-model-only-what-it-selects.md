@@ -415,7 +415,7 @@ exists.
 | --- | --- | --- |
 | The table of the assertion pass | `prompts.render_predicates` renders each predicate of `assertions.EXTRACTED`, 27 rows | The extracted predicates of the active vocabulary |
 | The enums of the assertion pass | `AssertionProposal.predicate` lists each predicate of `EXTRACTED`; `AssertionProposal.subject_type` is `SubjectType`, 6 types | The active vocabulary |
-| The table of the capability reader | `extraction_gate.judge_extraction` renders `render_capabilities(CAPABILITIES.keys() - stated_keys(model))` | The active Capability keys that no statement answers |
+| The table of the capability reader | `extraction_gate.judge_extraction` renders `render_capabilities(CAPABILITIES.keys() - model.capability_facts().keys())` | The active Capability keys that no statement answers |
 | The enum of the capability reader | `capability_reader.CapabilityRow.capability` lists each key of `CAPABILITIES`, 166 keys | The active Capability keys |
 | The prompts and the schemas of the critic and of the re-ask | Each of the 15 kinds (rule 8) | The kinds of the critic's package |
 | The instruction digest | `graph.instruction_digest` expands the capability table with `render_capabilities(CAPABILITIES.keys())`, each of 166 keys, and hashes no schema | The active Capability keys, and each output schema (rule 9) |

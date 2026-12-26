@@ -24,7 +24,12 @@
   [#2986](https://github.com/mstarks01/katra/issues/2986), by the
   maintainer's ruling of 2026-12-26, under which `katra.graph.prepare_analysis`
   projects the catalog and `katra.preparation` reads only the typed graph, so
-  `katra.preparation` is not on the list of modules that migrate
+  `katra.preparation` is not on the list of modules that migrate;
+  [#2992](https://github.com/mstarks01/katra/issues/2992), by the standing
+  instruction of the maintainer of 2026-12-26, under which
+  `katra.capability_reader`, `katra.protocol_defaults` and
+  `katra.answer_state` join the boundary as writers and stores (ADR 0184,
+  section 1)
 - **Evidence**: the comments on #2913:
   [experiments A and A2](https://github.com/mstarks01/katra/issues/2913#issuecomment-8046413637),
   [test 21](https://github.com/mstarks01/katra/issues/2913#issuecomment-8047311894),

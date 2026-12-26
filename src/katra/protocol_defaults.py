@@ -25,12 +25,11 @@ protocol default from a fact the description stated.
 from __future__ import annotations
 
 import re
-from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Literal
 
 from katra.analysis import control_reading
-from katra.system_model import Assumption, DataFlow, ElementControl, SystemModel
+from katra.system_model import Assumption, ElementControl, SystemModel
 
 #: A protocol field that also names a plain sibling states no inherent
 #: property: "HTTP and HTTPS" carries some traffic unencrypted.
@@ -157,38 +156,18 @@ def names_protocol(text: str, names: tuple[str, ...]) -> bool:
     )
 
 
-def stated_protocol_flows(model: SystemModel) -> Iterator[DataFlow]:
-    """The flows whose protocol the sources state, not one the model assumed.
-
-    **The one reader of whether a flow's protocol counts as a basis for a
-    value this service writes.** :func:`with_protocol_defaults` and
-    :mod:`katra.field_capabilities` derive a value from a protocol,
-    and a value derived from an assumed protocol would be an assumption built on
-    an assumption. A rule that only reads the model, as the ASVS precondition and
-    its candidate rules do, reads every flow's protocol: an assumed one is part
-    of the model a lane reads, with its :class:`Assumption` beside it.
-    """
-    inferred = {a.element_id for a in model.assumptions if a.attribute == "protocol"}
-    return (flow for flow in model.data_flows if flow.id not in inferred)
+def states_protocol(protocol: str, names: tuple[str, ...]) -> bool:
+    """Whether the ``protocol`` text of a flow names one of ``names`` and no
+    negation."""
+    negated = NEGATED.search(protocol)
+    return not negated and names_protocol(protocol, names)
 
 
-def states_protocol(flow: DataFlow, names: tuple[str, ...]) -> bool:
-    """Whether ``flow`` names one of ``names`` and no negation."""
-    negated = NEGATED.search(flow.protocol)
-    return not negated and names_protocol(flow.protocol, names)
-
-
-def states_inherently(flow: DataFlow, names: tuple[str, ...]) -> bool:
-    """Whether ``flow`` states one of ``names`` and names no plain sibling."""
-    plain = PLAIN.search(flow.protocol)
-    return not plain and states_protocol(flow, names)
-
-
-def _flows(model: SystemModel, default: ProtocolDefault) -> Iterator[DataFlow]:
-    """The flows whose own stated protocol is this row's protocol."""
-    for flow in stated_protocol_flows(model):
-        if states_inherently(flow, default.names):
-            yield flow
+def states_inherently(protocol: str, names: tuple[str, ...]) -> bool:
+    """Whether the ``protocol`` text of a flow states one of ``names`` and names
+    no plain sibling."""
+    plain = PLAIN.search(protocol)
+    return not plain and states_protocol(protocol, names)
 
 
 def with_protocol_defaults(model: SystemModel) -> SystemModel:
@@ -200,7 +179,9 @@ def with_protocol_defaults(model: SystemModel) -> SystemModel:
     """
     updated = model.model_copy(deep=True)
     for default in PROTOCOL_DEFAULTS:
-        for flow in _flows(updated, default):
+        for flow in updated.stated_protocol_flows():
+            if not states_inherently(flow.protocol, default.names):
+                continue
             if control_reading(getattr(flow, default.attribute)) != "unverified":
                 continue
             setattr(
