@@ -29,6 +29,7 @@ from katra.fan_in import join_drafts, snap_drafts
 from katra.frameworks import PACKAGES, schemas_for
 from katra.frameworks.stride import STRIDE
 from katra.frameworks.stride.record import RecommendationReading
+from katra.graph_api import RecordGraph
 from katra.sources import DEFAULT_DESCRIPTION_LABEL
 from katra.system_model import mentioned_ids
 from tests.factories import (
@@ -1819,10 +1820,14 @@ def test_the_applied_units_of_a_block_are_the_units_the_rule_rules_in():
     ruled_in = {
         unit
         for lane in asvs.lanes
-        for unit in asvs.record.ruled_in(model, options, lane)
+        for unit in asvs.record.ruled_in(
+            RecordGraph.of_projected(model, None), options, lane
+        )
     }
     block = AsvsAnalysis.model_construct(
-        applicability=asvs.record.applicability(model, options)
+        applicability=asvs.record.applicability(
+            RecordGraph.of_projected(model, None), options
+        )
     )
 
     assert ruled_in

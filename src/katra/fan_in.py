@@ -79,6 +79,7 @@ from katra.evidence import (
     resolve_proposals,
 )
 from katra.frameworks import FrameworkPackage, schemas_for
+from katra.graph_api import RecordGraph
 from katra.grounding import (
     PreparedSource,
     deadline_spent,
@@ -332,7 +333,9 @@ def fan_in(
     # lanes the assertion layer feeds.
     coverage = build_coverage(
         drafts_by_lane,
-        generate_candidates(model, package.lanes, package.rules, assertions),
+        generate_candidates(
+            RecordGraph.of_projected(model, assertions), package.lanes, package.rules
+        ),
         model,
         package,
     )

@@ -9,7 +9,7 @@ This module is neutral by design, and holds no rules. The rules belong to a
 is a framework's own unit. STRIDE's rules therefore live in
 :mod:`katra.frameworks.stride.rules`. What is here is the shape a rule
 takes, the shape a hit takes, and the fold that evaluates a package's whole
-table against one model.
+table against the typed graph of one model.
 
 There is a line this module does not cross: a candidate is never evidence. It
 carries no severity, no attacker story and no claim that anything is wrong, and
@@ -26,14 +26,8 @@ from dataclasses import dataclass, replace
 from pydantic import BaseModel, ConfigDict, Field
 
 from katra.analysis import zone_facts
-from katra.assertions import AssertionCatalog, PredicateName
-from katra.graph_api import (
-    AttributeValue,
-    Crossing,
-    RecordGraph,
-    SystemGraph,
-)
-from katra.system_model import SystemModel
+from katra.assertions import PredicateName
+from katra.graph_api import AttributeValue, Crossing, SystemGraph
 
 __all__ = [
     "MAX_FACT_CHARS",
@@ -153,20 +147,16 @@ class CandidateSet(BaseModel):
 class Rule:
     """One deterministic trigger: its lane, its question, and how it fires.
 
-    ``find`` yields :data:`Match` values rather than :class:`Candidate` ones,
-    so a rule cannot file under a lane that is not its own — the ID and the
-    lane are stamped by :meth:`fire`, from the rule's own fields.
-
-    A rule has one of two finders. ``find`` reads the System Model and the
-    assertion catalog. ``find_on_graph`` reads the typed graph
-    (:mod:`katra.graph_api`) only.
+    ``find_on_graph`` reads the typed graph (:mod:`katra.graph_api`) only. It
+    yields :data:`Match` values rather than :class:`Candidate` ones, so a rule
+    cannot file under a lane that is not its own — the ID and the lane are
+    stamped by :meth:`fire`, from the rule's own fields.
     """
 
     rule_id: str
     lane: str
     question: str
-    find: Callable[[SystemModel, AssertionCatalog], Iterator[Match]] | None = None
-    find_on_graph: Callable[[SystemGraph], Iterator[Match]] | None = None
+    find_on_graph: Callable[[SystemGraph], Iterator[Match]]
     #: What an answer about a fact the rule reads informs, as the early list
     #: shows it to the owner (:func:`with_rule_tables`). ``question`` is what the
     #: lane reads.
@@ -176,28 +166,9 @@ class Rule:
     #: on a row of one; the early list reads this to rank a question kind.
     informed_by: frozenset[PredicateName] = frozenset()
 
-    def __post_init__(self) -> None:
-        if (self.find is None) == (self.find_on_graph is None):
-            raise ValueError(f"rule {self.rule_id!r} needs exactly one finder")
-
-    def fire(
-        self,
-        model: SystemModel,
-        catalog: AssertionCatalog,
-        graph: SystemGraph | None = None,
-    ) -> list[Candidate]:
-        """Every candidate this rule produces for this model, in model order.
-
-        ``graph`` is the typed graph of ``model`` and ``catalog``
-        (:func:`_graph_of`), where the caller built it already.
-        """
-        if self.find is not None:
-            found = self.find(model, catalog)
-        else:
-            assert self.find_on_graph is not None
-            found = self.find_on_graph(
-                graph if graph is not None else _graph_of(model, catalog)
-            )
+    def fire(self, graph: SystemGraph) -> list[Candidate]:
+        """Every candidate this rule produces for the typed graph ``graph``,
+        in model order."""
         return [
             Candidate(
                 rule_id=self.rule_id,
@@ -205,63 +176,40 @@ class Rule:
                 element_ids=element_ids,
                 facts=facts,
             )
-            for element_ids, facts in found
+            for element_ids, facts in self.find_on_graph(graph)
         ]
 
 
-def _graph_of(model: SystemModel, catalog: AssertionCatalog) -> SystemGraph:
-    """The typed graph that a rule reads: ``model`` as it is, and ``catalog``.
-
-    A caller gives the model that the lanes read, which
-    :func:`~katra.evidence.prepared_view` gave already. So the graph is
-    :meth:`~katra.graph_api.RecordGraph.of_projected`, and the projection does
-    not run again. No rule reads the two members that do not give the values
-    that extraction wrote.
-    """
-    return RecordGraph.of_projected(model, catalog)
-
-
 def generate_candidates(
-    model: SystemModel,
-    lanes: Sequence[str],
-    rules: Sequence[Rule],
-    catalog: AssertionCatalog | None = None,
+    graph: SystemGraph, lanes: Sequence[str], rules: Sequence[Rule]
 ) -> dict[str, CandidateSet]:
-    """One package's rules evaluated against the model, grouped into its lanes.
+    """One package's rules evaluated against the typed graph of the job,
+    grouped into its lanes.
 
     Every lane gets an entry, including one whose rules all found nothing: an
     empty candidate set is the honest statement that deterministic analysis
     surfaced no structural lead here, and it is a different thing from a lane
     that was never offered any.
 
-    **A rule reads the graph and the catalog, because some facts are in only
-    one of them.** Ten of the sixteen predicates project into no graph
-    attribute, so a rule that took the model alone could never see a second
-    factor, a grant or a rotation — the facts the assertion layer exists to
-    capture. A rule still decides for itself whether it reads the catalog, and
-    most read only the graph.
+    **A rule reads the attributes and the facts of the graph, because some
+    facts project into no attribute.** Ten of the sixteen predicates project
+    into no graph attribute, so a rule that read the attributes alone could
+    never see a second factor, a grant or a rotation — the facts the assertion
+    layer exists to capture.
 
-    ``catalog`` of ``None`` is a job whose deployment ran no assertion pass. It
-    becomes an empty catalog here rather than in each rule, so "no pass ran"
-    and "the pass found nothing" reach a rule as the same thing — which they
-    are, to a rule — and no rule carries a branch for it.
+    A graph with no catalog is a job whose deployment ran no assertion pass.
+    The graph reads it as an empty catalog, so "no pass ran" and "the pass
+    found nothing" reach a rule as the same thing — which they are, to a rule
+    — and no rule carries a branch for it.
     """
-    held = catalog if catalog is not None else AssertionCatalog()
-    graph = _graph_of(model, held)
-    return {lane: _candidate_set(lane, model, rules, held, graph) for lane in lanes}
+    return {lane: _candidate_set(lane, rules, graph) for lane in lanes}
 
 
 def _candidate_set(
-    lane: str,
-    model: SystemModel,
-    rules: Sequence[Rule],
-    catalog: AssertionCatalog,
-    graph: SystemGraph,
+    lane: str, rules: Sequence[Rule], graph: SystemGraph
 ) -> CandidateSet:
     in_lane = [rule for rule in rules if rule.lane == lane]
-    fired = [
-        candidate for rule in in_lane for candidate in rule.fire(model, catalog, graph)
-    ]
+    fired = [candidate for rule in in_lane for candidate in rule.fire(graph)]
     return CandidateSet(
         lane=lane,
         questions={

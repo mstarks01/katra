@@ -11,6 +11,7 @@ import json
 import sys
 from pathlib import Path
 
+from katra.graph_api import RecordGraph
 from katra.graph_state import FrameworkNodes
 from katra.preparation import framework_lane_inputs
 from katra.system_model import SystemModel
@@ -42,7 +43,11 @@ for run in sorted(Path("evals/baselines").glob("*/mstarks01-*.json")):
     )
     model = SystemModel.model_validate(report["system_model"])
     inputs = framework_lane_inputs(
-        FrameworkNodes("stride"), model, {}, None, PACKAGE_LOADERS["stride"]
+        FrameworkNodes("stride"),
+        model,
+        RecordGraph.of_projected(model, None),
+        {},
+        PACKAGE_LOADERS["stride"],
     )
     fenced = inputs.artifacts["information-disclosure"]["candidates"]
     leads = json.loads(fenced.split("\n", 1)[1].rsplit("\n", 1)[0])

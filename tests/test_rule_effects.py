@@ -11,7 +11,10 @@ from katra.frameworks import PACKAGES
 
 def _rule(rule_id: str) -> Rule:
     return Rule(
-        rule_id=rule_id, lane="spoofing", question="?", find=lambda *_: iter(())
+        rule_id=rule_id,
+        lane="spoofing",
+        question="?",
+        find_on_graph=lambda graph: iter(()),
     )
 
 

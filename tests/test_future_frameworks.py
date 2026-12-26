@@ -34,7 +34,6 @@ from katra.frameworks import (
 )
 from katra.frameworks.asvs.record import DraftRequirementRuling
 from katra.graph_api import SystemGraph, graph_flows
-from katra.system_model import SystemModel
 from tests.factories import carrying, valid_model
 
 THIRD = "third"
@@ -56,19 +55,19 @@ class ThirdRecord(DraftRequirementRuling):
 
     @classmethod
     def open_capabilities(
-        cls, model: SystemModel, options: Mapping[str, Any]
+        cls, graph: SystemGraph, options: Mapping[str, Any]
     ) -> dict[str, CapabilityNeed]:
         del options
-        known = model.capability_facts()
+        known = graph.capability_states()
         return {
             key: need
             for key, need in cls.NEEDS.items()
-            if key not in known or known[key].state == "unknown"
+            if known.get(key, "unknown") == "unknown"
         }
 
     @classmethod
-    def idle(cls, model: SystemModel, options: Mapping[str, Any], lane: str) -> bool:
-        del model, options, lane
+    def idle(cls, graph: SystemGraph, options: Mapping[str, Any], lane: str) -> bool:
+        del graph, options, lane
         return True
 
 

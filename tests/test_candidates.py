@@ -24,6 +24,7 @@ from katra.claims import Ground
 from katra.frameworks.stride import NOTES, STRIDE
 from katra.frameworks.stride.record import STRIDE_CATEGORIES
 from katra.frameworks.stride.rules import MAX_PATH_LEADS
+from katra.graph_api import RecordGraph
 from katra.model_size import MAX_ELEMENTS
 from katra.sources import text_digest
 from katra.system_model import (
@@ -65,7 +66,9 @@ def candidates(model, catalog=None) -> dict:
     ``catalog`` defaults to none, which is a job whose deployment ran no
     assertion pass — the shape almost every test here is about.
     """
-    return generate_candidates(model, STRIDE.lanes, RULES, catalog)
+    return generate_candidates(
+        RecordGraph.of_projected(model, catalog), STRIDE.lanes, RULES
+    )
 
 
 def flow(source, destination, label, **overrides):
@@ -749,7 +752,10 @@ class TestTheStoreReadersRule:
         from katra.frameworks.stride.rules import RULES
 
         rule = next(rule for rule in RULES if rule.rule_id == self.RULE)
-        return {c.element_ids[0]: c for c in rule.fire(model, AssertionCatalog())}
+        return {
+            c.element_ids[0]: c
+            for c in rule.fire(RecordGraph.of_projected(model, AssertionCatalog()))
+        }
 
     def test_it_names_the_reader_each_pattern_a_reference_turns_on(self):
         from evals.harness.reference import load_case
@@ -846,11 +852,12 @@ class TestTheStoreReadersRule:
         from katra.preparation import framework_lane_inputs
         from tests.test_prompt_lints import PACKAGE_LOADERS
 
+        model = self._shapes_model()
         inputs = framework_lane_inputs(
             FrameworkNodes("stride"),
-            self._shapes_model(),
+            model,
+            RecordGraph.of_projected(model, None),
             {},
-            None,
             PACKAGE_LOADERS["stride"],
         )
         rendered = inputs.artifacts["information-disclosure"]["candidates"]

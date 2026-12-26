@@ -93,10 +93,10 @@ from katra.frameworks.asvs.catalog import (
     requirements_for,
 )
 from katra.frameworks.asvs.questions import QUESTION_LINES
+from katra.graph_api import SystemGraph
 from katra.parsing import table_entry
 from katra.question_lines import QuestionLine
 from katra.sources import EvidenceClass
-from katra.system_model import SystemModel
 
 __all__ = [
     "ASVS_ID_FORMAT",
@@ -222,17 +222,19 @@ class DraftRequirementRuling(Claim):
 
     @classmethod
     def applicability(
-        cls, model: SystemModel, options: Mapping[str, Any]
+        cls, graph: SystemGraph, options: Mapping[str, Any]
     ) -> list[ApplicabilityEntry]:
         """Whether each requirement at the job's level applies, and why.
 
         **The one reader of a requirement's decision.** Each requirement's rule
-        in :mod:`~katra.frameworks.asvs.applicability` is read over
-        the capabilities the model states. :meth:`ruled_out` reads these
-        entries, so the lanes, the scope and the report hold one answer.
+        in :mod:`~katra.frameworks.asvs.applicability` is read over the
+        capability facts of the typed graph
+        (:meth:`~katra.graph_api.SystemGraph.capability_facts`).
+        :meth:`ruled_out` reads these entries, so the lanes, the scope and the
+        report hold one answer.
         """
         level = AsvsOptions.model_validate(options).level
-        decisions = applicability_for(level, model.capability_facts())
+        decisions = applicability_for(level, graph.capability_facts())
         return [_entry(unit, decision) for unit, decision in decisions.items()]
 
     @classmethod
@@ -247,7 +249,7 @@ class DraftRequirementRuling(Claim):
 
     @classmethod
     def ruled_out(
-        cls, model: SystemModel, options: Mapping[str, Any], lane: str
+        cls, graph: SystemGraph, options: Mapping[str, Any], lane: str
     ) -> dict[str, str]:
         """The chapter's requirements whose subject the input states is absent.
 
@@ -259,13 +261,13 @@ class DraftRequirementRuling(Claim):
         chapter = {requirement.id for requirement in requirements_for(level, lane)}
         return {
             entry.unit: entry.reason
-            for entry in cls.applicability(model, options)
+            for entry in cls.applicability(graph, options)
             if entry.unit in chapter and entry.state == "not-applicable"
         }
 
     @classmethod
     def ruled_in(
-        cls, model: SystemModel, options: Mapping[str, Any], lane: str
+        cls, graph: SystemGraph, options: Mapping[str, Any], lane: str
     ) -> dict[str, str]:
         """The chapter's requirements the rule says apply, read off
         :meth:`applicability`."""
@@ -273,7 +275,7 @@ class DraftRequirementRuling(Claim):
         chapter = {requirement.id for requirement in requirements_for(level, lane)}
         return {
             entry.unit: entry.reason
-            for entry in cls.applicability(model, options)
+            for entry in cls.applicability(graph, options)
             if entry.unit in chapter and entry.state == "applicable"
         }
 
@@ -284,7 +286,7 @@ class DraftRequirementRuling(Claim):
 
     @classmethod
     def open_capabilities(
-        cls, model: SystemModel, options: Mapping[str, Any]
+        cls, graph: SystemGraph, options: Mapping[str, Any]
     ) -> dict[str, CapabilityNeed]:
         """How many requirements at the job's level each unknown capability could
         settle, and the band of the most important: level 1 highest.
@@ -294,7 +296,7 @@ class DraftRequirementRuling(Claim):
         requirement that reads a child, so the parent's count includes them.
         """
         level = AsvsOptions.model_validate(options).level
-        known = model.capability_facts()
+        known = graph.capability_facts()
         decisions = applicability_for(level, known)
         return open_capability_needs(
             decisions, lambda unit: requirement_band(unit).order, known

@@ -14,15 +14,15 @@ from evals.reference_facts import FACTS_FILE, load_facts, reference_catalog
 from katra.candidates import generate_candidates
 from katra.evidence import prepared_model
 from katra.frameworks import package_for
+from katra.graph_api import RecordGraph
 
 CORPUS = Path("evals/corpus")
 
 
 def rules_hitting(model, catalog, reference, package):
     """The rules that fire in the reference's lane on an element it names."""
-    lane = generate_candidates(model, package.lanes, package.rules, catalog).get(
-        reference.lane
-    )
+    graph = RecordGraph.of_projected(model, catalog)
+    lane = generate_candidates(graph, package.lanes, package.rules).get(reference.lane)
     if lane is None:
         return set()
     targets = set(reference.affected_element_ids)

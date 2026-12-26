@@ -163,8 +163,8 @@ def test_every_exemplar_draft_passes_the_fan_in_unmarked(framework, lane):
         inputs = framework_lane_inputs(
             nodes,
             model,
+            RecordGraph.of_projected(model, None),
             WIDEST_OPTIONS[framework],
-            None,
             PACKAGE_LOADERS[framework],
         )
         batch = schemas_for(framework).proposals.model_validate({"claims": emitted})

@@ -36,6 +36,7 @@ from katra.candidates import CandidateSet, generate_candidates
 from katra.evidence import evidence_catalog, prepared_view, render_catalog
 from katra.frameworks import package_for
 from katra.graph import unfence
+from katra.graph_api import RecordGraph
 from katra.preparation import render_model
 from katra.sources import render_fenced
 
@@ -73,7 +74,9 @@ def tampering(report):
     package = package_for("stride")
     catalog = report.assertion_catalog
     return generate_candidates(
-        report.system_model, package.lanes, package.rules, catalog
+        RecordGraph.of_projected(report.system_model, catalog),
+        package.lanes,
+        package.rules,
     )["tampering"]
 
 

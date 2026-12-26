@@ -34,6 +34,7 @@ from evals.harness.paths import CORPUS_DIR
 from katra.assertions import AssertionCatalog
 from katra.candidates import generate_candidates
 from katra.frameworks import PACKAGES
+from katra.graph_api import RecordGraph
 from katra.knowledge import MAX_CASES, MAX_NOTES, select_per_lane
 from katra.system_model import SystemModel
 from katra.validation import parse_and_validate
@@ -122,7 +123,9 @@ def dead_rules(models: list[SystemModel]) -> set[str]:
         rule.rule_id
         for package in PACKAGES.values()
         for rule in package.rules
-        if not any(rule.fire(model, empty) for model in models)
+        if not any(
+            rule.fire(RecordGraph.of_projected(model, empty)) for model in models
+        )
     }
 
 
@@ -196,7 +199,9 @@ def selected_documents(models: list[SystemModel]) -> set[str]:
     reached: set[str] = set()
     for name, package in PACKAGES.items():
         for model in models:
-            fired = generate_candidates(model, package.lanes, package.rules)
+            fired = generate_candidates(
+                RecordGraph.of_projected(model, None), package.lanes, package.rules
+            )
             fired_by_lane = [
                 {candidate.rule_id for candidate in fired[lane].candidates}
                 for lane in package.lanes
@@ -274,7 +279,9 @@ class TestEveryCrossingKeyedRuleNamesItsInference:
             model = stored_model(path)
             for name, package in PACKAGES.items():
                 for rule in package.rules:
-                    for found in rule.fire(model, AssertionCatalog()):
+                    for found in rule.fire(
+                        RecordGraph.of_projected(model, AssertionCatalog())
+                    ):
                         yield (
                             path.parent.name,
                             name,

@@ -29,6 +29,7 @@ from katra.fan_in import join_drafts
 from katra.frameworks import PACKAGES
 from katra.frameworks.stride import STRIDE
 from katra.graph import unfence
+from katra.graph_api import RecordGraph
 from katra.grounding import normalize
 from katra.report import Report
 from katra.sources import DEFAULT_DESCRIPTION_LABEL, prompt_json, render_fenced
@@ -301,6 +302,11 @@ def test_element_order_changes_no_coverage_row_or_finding_key(seed):
     ]
     assert keys[0] == keys[1]
     rows = lambda m: build_coverage(
-        drafts, generate_candidates(m, STRIDE.lanes, STRIDE.rules), m, STRIDE
+        drafts,
+        generate_candidates(
+            RecordGraph.of_projected(m, None), STRIDE.lanes, STRIDE.rules
+        ),
+        m,
+        STRIDE,
     )
     assert rows(model) == rows(reordered)

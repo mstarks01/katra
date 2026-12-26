@@ -39,6 +39,7 @@ from katra.early_questions import EarlyQuestion, waiting_parts
 from katra.fact_answers import FactAnswer, key_ref
 from katra.fact_writes import capability_statements
 from katra.frameworks import PACKAGES
+from katra.graph_api import RecordGraph
 from katra.memo import Memo, remembered
 from katra.system_model import SystemModel
 
@@ -89,11 +90,17 @@ class Effect:
 def _pool(
     model: SystemModel, frameworks: Mapping[FrameworkName, Mapping[str, Any]]
 ) -> frozenset[str]:
-    """Every capability a runnable framework still needs an answer to."""
+    """Every capability a runnable framework still needs an answer to, on the
+    typed graph of ``model``.
+
+    The applicability rules read only the capability statements, so the graph
+    reads no catalog.
+    """
+    graph = RecordGraph.of_projected(model, None)
     return frozenset(
         key
         for name in frameworks
-        for key in PACKAGES[name].record.open_capabilities(model, frameworks[name])
+        for key in PACKAGES[name].record.open_capabilities(graph, frameworks[name])
     )
 
 

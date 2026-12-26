@@ -165,7 +165,11 @@ def candidates(
     """The digest of the Candidates of ``package`` on the prepared model, as
     ``preparation`` fires the rules."""
     prepared = model if catalog is None else prepared_view(model, catalog)[0]
-    return digest(generate_candidates(prepared, package.lanes, package.rules, catalog))
+    return digest(
+        generate_candidates(
+            RecordGraph.of_projected(prepared, catalog), package.lanes, package.rules
+        )
+    )
 
 
 def name_of(entry: dict[str, Any]) -> str:

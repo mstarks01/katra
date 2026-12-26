@@ -68,6 +68,7 @@ from katra.claims import FrameworkName, UnknownKey
 from katra.early_questions import EarlyQuestion, early_questions
 from katra.fact_answers import FactAnswer, key_ref
 from katra.frameworks import PACKAGES
+from katra.graph_api import RecordGraph
 from katra.open_facts import CAPABILITY_GROUP
 from katra.questions import fact_questions
 from katra.report import Report
@@ -301,7 +302,10 @@ def report_needs(report: Report) -> Needs:
     units = {}
     for selection in report.job.frameworks:
         record = PACKAGES[selection.name].record
-        for entry in record.applicability(report.system_model, selection.options):
+        for entry in record.applicability(
+            RecordGraph.of_projected(report.system_model, report.assertion_catalog),
+            selection.options,
+        ):
             if entry.state == "unknown":
                 units[entry.unit] = frozenset(entry.missing)
     return Needs(

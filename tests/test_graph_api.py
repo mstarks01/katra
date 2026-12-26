@@ -25,6 +25,7 @@ from katra.assertions import (
     place_identity,
     support_span,
 )
+from katra.capabilities import CapabilityFact
 from katra.claim_identity import row_controls
 from katra.claims import Ground
 from katra.evidence import (
@@ -321,6 +322,7 @@ def answers(graph: SystemGraph, model: SystemModel, catalog: AssertionCatalog | 
         "subject nodes": graph.subject_nodes(),
         "assumed zones": graph.assumed_zones(),
         "capability states": graph.capability_states(),
+        "capability facts": graph.capability_facts(),
         "held open": graph.held_open_attributes(),
         "contradicted": graph.contradicted(),
         "conflicts": graph.conflicts(),
@@ -706,6 +708,33 @@ def test_two_statements_that_disagree_leave_a_capability_unknown():
     ]
     for graph in (record_graph(model, None), MemoryGraph(memory_record(model, None))):
         assert graph.capability_states() == {"oauth": "unknown", "tls-use": "present"}
+
+
+def test_a_capability_fact_carries_the_quote_of_each_statement():
+    """A fact whose statements agree carries the quote of each, and a field
+    statement adds its basis. A fact whose statements disagree has none."""
+    model = valid_model()
+    field = _stated("tls-use", "present").model_copy(
+        update={"origin": "field", "basis": "the login flow states TLS"}
+    )
+    model.capabilities = [
+        _stated("oauth", "present"),
+        _stated("oauth", "absent"),
+        _stated("tls-use", "present"),
+        field,
+    ]
+    for graph in (record_graph(model, None), MemoryGraph(memory_record(model, None))):
+        assert graph.capability_facts() == {
+            "oauth": CapabilityFact("oauth", "unknown"),
+            "tls-use": CapabilityFact(
+                "tls-use",
+                "present",
+                (
+                    "description: stated by a test",
+                    "description: stated by a test (the login flow states TLS)",
+                ),
+            ),
+        }
 
 
 def test_an_assumption_on_a_zone_names_its_element():

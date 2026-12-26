@@ -27,6 +27,7 @@ from katra.claims import ApplicabilityEntry, FrameworkName
 from katra.critic_round import MAX_CRITIC_BATCHES
 from katra.diagram_model import MAX_DIAGRAM_BATCHES
 from katra.frameworks import PACKAGES, lane_calls, reads_capabilities
+from katra.graph_api import RecordGraph
 from katra.jobs import JobRecord, PipelineAwaiting
 from katra.markdown_loader import MarkdownLoader
 from katra.prompts import compose_capabilities_prompt, render_capabilities
@@ -362,7 +363,9 @@ def _stating(
 
 def _decisions(name: FrameworkName, model: SystemModel) -> list[ApplicabilityEntry]:
     record = PACKAGES[name].record
-    return record.applicability(model, WIDEST_OPTIONS[name])
+    return record.applicability(
+        RecordGraph.of_projected(model, None), WIDEST_OPTIONS[name]
+    )
 
 
 class TestCapabilityKeys:
@@ -396,8 +399,8 @@ class TestCapabilityKeys:
 
         class PassThrough(base):
             @classmethod
-            def applicability(cls, model, options):
-                return super().applicability(model, options)
+            def applicability(cls, graph, options):
+                return super().applicability(graph, options)
 
         packages = {
             **PACKAGES,

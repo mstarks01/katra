@@ -37,6 +37,7 @@ from katra.frameworks import (
     unprojected_predicates,
     validate_package,
 )
+from katra.graph_api import RecordGraph
 from katra.sources import text_digest
 from katra.system_model import UNKNOWN
 from tests.factories import valid_model
@@ -82,7 +83,7 @@ def fired(model, rule_id, catalog, package=STRIDE):
     return [
         candidate
         for candidate_set in generate_candidates(
-            model, package.lanes, package.rules, catalog
+            RecordGraph.of_projected(model, catalog), package.lanes, package.rules
         ).values()
         for candidate in candidate_set.candidates
         if candidate.rule_id == rule_id
