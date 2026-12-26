@@ -38,7 +38,7 @@ this is analysis over it.
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Iterable, Mapping
 from functools import cache
 from types import MappingProxyType
 from typing import Literal, NamedTuple, get_args
@@ -93,7 +93,6 @@ __all__ = [
     "states_a_protocol",
     "text_attributes",
     "through_paths",
-    "unknown_controls",
     "zone_facts",
     "zone_kinds",
 ]
@@ -426,27 +425,6 @@ def internet_exposed_elements(model: SystemModel) -> list[Element]:
     ]
 
 
-def unknown_controls(model: SystemModel) -> list[UnknownControl]:
-    """Every control attribute across the model that states no verified control.
-
-    Walks elements in :meth:`SystemModel.elements` order and attributes in
-    :data:`CONTROL_ATTRIBUTES` order, so the list is stable and complete.
-    Elements that carry none of the five — trust boundaries, external
-    entities — simply contribute nothing.
-    """
-    return [
-        UnknownControl(
-            element_id=element.id,
-            attribute=attribute,
-            value=value[:CONTROL_VALUE_MAX_CHARS],
-            state=state,
-        )
-        for element in model.elements()
-        for attribute, value, state in _control_values(element)
-        if state != "stated"
-    ]
-
-
 def zone_kinds(model: SystemModel) -> dict[str, str]:
     """Trust boundary ID -> its ``kind``, for zone-aware triggers.
 
@@ -462,15 +440,6 @@ def zone_kinds(model: SystemModel) -> dict[str, str]:
     before it claims anything about the other end.
     """
     return {boundary.id: boundary.kind for boundary in model.trust_boundaries}
-
-
-def _control_values(element: Element) -> Iterator[tuple[str, str, ControlState]]:
-    """This element's control attributes, with each one's text and state."""
-    for attribute in CONTROL_ATTRIBUTES:
-        if attribute not in type(element).model_fields:
-            continue
-        value = getattr(element, attribute)
-        yield attribute, held_text(value), held_state(value)
 
 
 #: The free-text attributes a term is matched against, per element type. Each

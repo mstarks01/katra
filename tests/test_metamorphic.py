@@ -20,10 +20,9 @@ import random
 import pytest
 
 from evals.harness.flow_ids import rewrite_text
-from katra.analysis import unknown_controls
 from katra.candidates import generate_candidates
 from katra.claim_identity import finding_key
-from katra.coverage import build_coverage
+from katra.coverage import build_coverage, unknown_controls
 from katra.evidence import evidence_catalog
 from katra.fan_in import join_drafts
 from katra.frameworks import PACKAGES
@@ -183,7 +182,8 @@ def facts(model: SystemModel) -> dict:
             for c in model.boundary_crossings()
         },
         "controls": {
-            (c.element_id, c.attribute, c.state) for c in unknown_controls(model)
+            (c.element_id, c.attribute, c.state)
+            for c in unknown_controls(RecordGraph.of_projected(model, None))
         },
         "ids": {e.id for e in model.elements()},
     }
@@ -227,9 +227,10 @@ def test_a_stable_renaming_maps_every_derived_key_one_to_one(seed):
     assert {translate(k) for k in evidence_catalog(before)} == set(
         evidence_catalog(after)
     )
-    assert {id_map[c.element_id] for c in unknown_controls(before)} == {
-        c.element_id for c in unknown_controls(after)
-    }
+    assert {
+        id_map[c.element_id]
+        for c in unknown_controls(RecordGraph.of_projected(before, None))
+    } == {c.element_id for c in unknown_controls(RecordGraph.of_projected(after, None))}
 
 
 @pytest.mark.parametrize("seed", SEEDS)
@@ -282,9 +283,14 @@ def test_lane_order_changes_nothing_the_join_produces():
         "spoofing": [sample_draft("S-01", "spoofing")],
         "tampering": [sample_draft("T-01", "tampering")],
     }
-    forward = join_drafts(by_lane, STRIDE, model, sources, assertions=None)
+    forward = join_drafts(
+        by_lane, STRIDE, RecordGraph.of_projected(model, None), sources
+    )
     backward = join_drafts(
-        dict(reversed(list(by_lane.items()))), STRIDE, model, sources, assertions=None
+        dict(reversed(list(by_lane.items()))),
+        STRIDE,
+        RecordGraph.of_projected(model, None),
+        sources,
     )
     assert [d.id for d in forward.drafts] == [d.id for d in backward.drafts]
     assert forward.marks == backward.marks
@@ -306,7 +312,7 @@ def test_element_order_changes_no_coverage_row_or_finding_key(seed):
         generate_candidates(
             RecordGraph.of_projected(m, None), STRIDE.lanes, STRIDE.rules
         ),
-        m,
+        RecordGraph.of_projected(m, None),
         STRIDE,
     )
     assert rows(model) == rows(reordered)

@@ -75,10 +75,10 @@ from katra.frameworks import (
     FrameworkName,
     FrameworkPackage,
 )
+from katra.graph_api import RecordGraph
 from katra.grounding import PreparedSource, prepare_source
 from katra.sources import Source
 from katra.system_model import (
-    ModelIndex,
     SystemModel,
 )
 
@@ -305,13 +305,17 @@ def wide_model(processes: int = 200, flows: int = 400) -> SystemModel:
 
 
 def case_index() -> None:
-    """The model lookups the critic repeats per claim.
+    """The model lookups the fan-in repeats per claim, over the typed graph.
 
     Recorded in PR #628: 0.104 s -> 0.003 s for 2,000 claims on a model of 200
-    processes and 400 flows.
+    processes and 400 flows, over :class:`~katra.system_model.ModelIndex`.
+    Recorded in PR #2974: the bound of 2,000 claims took 0.006 s over that
+    index and 0.011 s over the lookups of the typed graph
+    (:meth:`~katra.graph_api.SystemGraph.flow_ends` and
+    :meth:`~katra.graph_api.SystemGraph.flows_at`), the build of the graph
+    included.
     """
     model = wide_model()
-    index = ModelIndex.of(model)
     claims = [
         _draft(
             f"S-{index_:04d}",
@@ -326,14 +330,22 @@ def case_index() -> None:
         )
         for index_ in range(2_000)
     ]
-    _timed("ModelIndex.of: 200 processes, 400 flows", lambda: ModelIndex.of(model), 100)
+    places = [frozenset({claim.affected_element_ids[0]}) for claim in claims]
+    graph = RecordGraph.of_projected(model, None)
+
+    def graph_bound() -> None:
+        lookups = RecordGraph.of_projected(model, None)
+        for place in places:
+            fan_in.within_bound(lookups, place)
+
+    _timed("bound of 2,000 claims over the typed graph", graph_bound)
     _timed(
         "_bound_element_references: 2,000 claims",
-        lambda: _bound_element_references(claims, index, None),
+        lambda: _bound_element_references(claims, graph),
     )
     _timed(
         "_scope_grounds: 2,000 claims",
-        lambda: _scope_grounds(claims, index, None),
+        lambda: _scope_grounds(claims, graph),
     )
 
 

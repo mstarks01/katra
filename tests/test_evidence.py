@@ -13,7 +13,7 @@ from __future__ import annotations
 import pytest
 from pydantic import ValidationError
 
-from katra.analysis import held_text
+from katra.analysis import held_text, model_text
 from katra.assertions import (
     ABSENT,
     REGISTRY,
@@ -821,7 +821,7 @@ class TestABadReferenceCostsItsEntryNotTheJob:
         )
 
         resolution = resolve_proposals(
-            [proposal], catalog, STRIDE, "spoofing", valid_model()
+            [proposal], catalog, STRIDE, "spoofing", model_text(valid_model())
         )
 
         (draft,) = resolution.drafts
@@ -841,7 +841,7 @@ class TestABadReferenceCostsItsEntryNotTheJob:
         )
 
         (mark,) = resolve_proposals(
-            [proposal], catalog, STRIDE, "spoofing", valid_model()
+            [proposal], catalog, STRIDE, "spoofing", model_text(valid_model())
         ).marks.unresolved_evidence
 
         assert mark.claim_id == "S-01"
@@ -857,7 +857,7 @@ class TestABadReferenceCostsItsEntryNotTheJob:
         )
 
         resolution = resolve_proposals(
-            [proposal], catalog, STRIDE, "spoofing", valid_model()
+            [proposal], catalog, STRIDE, "spoofing", model_text(valid_model())
         )
 
         assert len(resolution.drafts) == 1
@@ -875,7 +875,7 @@ class TestABadReferenceCostsItsEntryNotTheJob:
         )
 
         resolution = resolve_proposals(
-            [proposal], catalog, STRIDE, "spoofing", valid_model()
+            [proposal], catalog, STRIDE, "spoofing", model_text(valid_model())
         )
 
         assert resolution.drafts == []
@@ -894,7 +894,7 @@ class TestABadReferenceCostsItsEntryNotTheJob:
         ]
 
         resolution = resolve_proposals(
-            proposals, catalog, STRIDE, "spoofing", valid_model()
+            proposals, catalog, STRIDE, "spoofing", model_text(valid_model())
         )
 
         assert [draft.id for draft in resolution.drafts] == ["S-01"]
@@ -904,7 +904,7 @@ class TestABadReferenceCostsItsEntryNotTheJob:
         catalog = evidence_catalog(valid_model())
 
         resolution = resolve_proposals(
-            [sample_proposal()], catalog, STRIDE, "spoofing", valid_model()
+            [sample_proposal()], catalog, STRIDE, "spoofing", model_text(valid_model())
         )
 
         assert resolution.marks.unresolved_evidence == []
@@ -916,7 +916,7 @@ class TestResolveProposals:
         proposal = sample_proposal("S-01", evidence_refs=[ENCRYPTION_REF], quotes=[])
 
         (draft,) = resolve_proposals(
-            [proposal], catalog, STRIDE, "spoofing", valid_model()
+            [proposal], catalog, STRIDE, "spoofing", model_text(valid_model())
         ).drafts
 
         assert draft.grounds == [catalog[ENCRYPTION_REF]]
@@ -930,7 +930,7 @@ class TestResolveProposals:
         )
 
         (draft,) = resolve_proposals(
-            [proposal], catalog, STRIDE, "spoofing", valid_model()
+            [proposal], catalog, STRIDE, "spoofing", model_text(valid_model())
         ).drafts
 
         assert draft.grounds == [
@@ -949,7 +949,7 @@ class TestResolveProposals:
         )
 
         (draft,) = resolve_proposals(
-            [proposal], catalog, STRIDE, "spoofing", valid_model()
+            [proposal], catalog, STRIDE, "spoofing", model_text(valid_model())
         ).drafts
 
         assert [ground.kind for ground in draft.grounds] == [
@@ -963,7 +963,7 @@ class TestResolveProposals:
         catalog = evidence_catalog(valid_model())
 
         (draft,) = resolve_proposals(
-            [sample_proposal()], catalog, STRIDE, "spoofing", valid_model()
+            [sample_proposal()], catalog, STRIDE, "spoofing", model_text(valid_model())
         ).drafts
 
         assert draft == sample_draft()
@@ -973,8 +973,10 @@ class TestResolveProposals:
         proposals = [sample_proposal("S-01"), sample_proposal("S-02")]
 
         assert resolve_proposals(
-            proposals, catalog, STRIDE, "spoofing", valid_model()
-        ) == resolve_proposals(proposals, catalog, STRIDE, "spoofing", valid_model())
+            proposals, catalog, STRIDE, "spoofing", model_text(valid_model())
+        ) == resolve_proposals(
+            proposals, catalog, STRIDE, "spoofing", model_text(valid_model())
+        )
 
     def test_a_reference_naming_nothing_is_reported_as_itself(self):
         """There is no near match and no repair: inferring which fact was
@@ -985,7 +987,7 @@ class TestResolveProposals:
         )
 
         resolution = resolve_proposals(
-            [proposal], catalog, STRIDE, "spoofing", valid_model()
+            [proposal], catalog, STRIDE, "spoofing", model_text(valid_model())
         )
 
         assert resolution.drafts == []
@@ -999,7 +1001,7 @@ class TestResolveProposals:
         ]
 
         resolution = resolve_proposals(
-            proposals, catalog, STRIDE, "spoofing", valid_model()
+            proposals, catalog, STRIDE, "spoofing", model_text(valid_model())
         )
 
         assert [(m.claim_id, m.reason) for m in resolution.marks.dropped_claims] == [
@@ -1026,7 +1028,7 @@ class TestResolveProposals:
         )
 
         resolution = resolve_proposals(
-            [proposal], catalog, STRIDE, "spoofing", valid_model()
+            [proposal], catalog, STRIDE, "spoofing", model_text(valid_model())
         )
 
         (draft,) = resolution.drafts
@@ -1042,7 +1044,7 @@ class TestResolveProposals:
         )
 
         (draft,) = resolve_proposals(
-            [proposal], catalog, STRIDE, "spoofing", valid_model()
+            [proposal], catalog, STRIDE, "spoofing", model_text(valid_model())
         ).drafts
 
         assert draft.grounds == [catalog[ENCRYPTION_REF]]
@@ -1093,7 +1095,7 @@ class TestTheMisShapeIsUnreachable:
         )
 
         (draft,) = resolve_proposals(
-            [proposal], catalog, STRIDE, "spoofing", valid_model()
+            [proposal], catalog, STRIDE, "spoofing", model_text(valid_model())
         ).drafts
 
         assert draft.grounds[0].kind == "derived-fact"
@@ -1120,7 +1122,7 @@ class TestTheMisShapeIsUnreachable:
         proposal = sample_proposal("S-07", evidence_refs=[ENCRYPTION_REF], quotes=[])
 
         (draft,) = resolve_proposals(
-            [proposal], catalog, STRIDE, "tampering", valid_model()
+            [proposal], catalog, STRIDE, "tampering", model_text(valid_model())
         ).drafts
 
         assert draft.id == "T-07"
@@ -1217,7 +1219,7 @@ class TestAnAbsenceIsAGround:
         )
 
         (draft,) = resolve_proposals(
-            [proposal], catalog, STRIDE, "spoofing", valid_model()
+            [proposal], catalog, STRIDE, "spoofing", model_text(valid_model())
         ).drafts
 
         assert draft.grounds == [Ground(kind="absent-element", term="ldap")]
@@ -1231,7 +1233,7 @@ class TestAnAbsenceIsAGround:
         )
 
         resolution = resolve_proposals(
-            [proposal], evidence_catalog(model), STRIDE, "spoofing", model
+            [proposal], evidence_catalog(model), STRIDE, "spoofing", model_text(model)
         )
 
         assert resolution.drafts == []
@@ -1245,7 +1247,7 @@ class TestAnAbsenceIsAGround:
         )
 
         (draft,) = resolve_proposals(
-            [proposal], catalog, STRIDE, "spoofing", valid_model()
+            [proposal], catalog, STRIDE, "spoofing", model_text(valid_model())
         ).drafts
 
         assert draft.grounds == [Ground(kind="absent-element", term="ldap")]
@@ -1266,7 +1268,7 @@ class TestAnAbsenceIsAGround:
         )
 
         resolution = resolve_proposals(
-            [proposal], catalog, STRIDE, "spoofing", valid_model()
+            [proposal], catalog, STRIDE, "spoofing", model_text(valid_model())
         )
 
         assert resolution.drafts == []
@@ -1287,7 +1289,7 @@ class TestAnAbsenceIsAGround:
         )
 
         resolution = resolve_proposals(
-            [proposal], catalog, STRIDE, "spoofing", valid_model()
+            [proposal], catalog, STRIDE, "spoofing", model_text(valid_model())
         )
 
         (draft,) = resolution.drafts

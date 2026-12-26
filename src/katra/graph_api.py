@@ -244,15 +244,19 @@ from dataclasses import dataclass, field, fields
 from functools import cached_property
 from types import MappingProxyType
 from typing import Literal, NamedTuple, Protocol, get_args
+from weakref import WeakKeyDictionary
 
 from katra.analysis import (
     ControlState,
+    ModelText,
     assumed_ends,
     comparable_asset_tags,
     crossings_by_flow,
     held_state,
     held_text,
+    joined_text,
     reachable_from,
+    text_attributes,
     through_paths,
 )
 from katra.assertions import (
@@ -327,6 +331,7 @@ __all__ = [
     "graph_endpoint_nodes",
     "graph_flows",
     "graph_nodes",
+    "graph_text",
 ]
 
 #: The participant role of an end of a relationship (ADR 0181).
@@ -806,6 +811,25 @@ class SystemGraph(Protocol):
         Data Flows in the module docstring states."""
         ...
 
+    def flow_ends(self, flow_id: str) -> tuple[str, str] | None:
+        """The source and the destination of the Data Flow ``flow_id``, or
+        ``None`` where ``flow_id`` names no Data Flow.
+
+        The graph computes the table of the ends once, so a lookup costs no
+        walk of the model.
+        """
+        ...
+
+    def flows_at(self, element_id: str) -> tuple[str, ...]:
+        """The Element ID of each Data Flow whose source or destination is
+        ``element_id``, in model order, each one once. Empty for an ID that no
+        Data Flow names as an end.
+
+        The graph computes the table of the Data Flows once, so a lookup costs
+        no walk of the model.
+        """
+        ...
+
     def reachable_from(self, element_id: str) -> tuple[str, ...]:
         """Each element that ``element_id`` reaches, each one once, breadth first.
 
@@ -863,6 +887,28 @@ def _graph_flow(found: Relationship) -> GraphFlow:
     if source is None or destination is None:
         raise ValueError(f"the data flow {found.id!r} has an end with no node")
     return GraphFlow(found.id, source, destination)
+
+
+#: The text of each graph that :func:`graph_text` read, while the graph lives.
+_TEXTS: WeakKeyDictionary[SystemGraph, ModelText] = WeakKeyDictionary()
+
+
+def graph_text(graph: SystemGraph) -> ModelText:
+    """The text that :func:`~katra.analysis.names_term` searches: the
+    effective value of each :data:`~katra.analysis.TEXT_ATTRIBUTES` attribute
+    of each element, in model order, as :func:`~katra.analysis.model_text`
+    reads it from a model.
+
+    The function reads the text of one graph once. A graph does not change,
+    and the entry goes with the graph.
+    """
+    if graph not in _TEXTS:
+        _TEXTS[graph] = joined_text(
+            graph.attribute(node.id, attribute).value
+            for node in graph_element_nodes(graph)
+            for attribute in text_attributes(node.type)
+        )
+    return _TEXTS[graph]
 
 
 def graph_elements(graph: SystemGraph) -> tuple[str, ...]:
@@ -1237,6 +1283,26 @@ class RecordGraph:
             )
             for path in through_paths(self._model)
         )
+
+    @cached_property
+    def _flow_ends(self) -> dict[str, tuple[str, str]]:
+        return {
+            flow.id: (flow.source, flow.destination) for flow in self._model.data_flows
+        }
+
+    @cached_property
+    def _flows_at(self) -> dict[str, tuple[str, ...]]:
+        found: dict[str, list[str]] = {}
+        for flow_id, ends in self._flow_ends.items():
+            for end in dict.fromkeys(ends):
+                found.setdefault(end, []).append(flow_id)
+        return {end: tuple(flows) for end, flows in found.items()}
+
+    def flow_ends(self, flow_id: str) -> tuple[str, str] | None:
+        return self._flow_ends.get(flow_id)
+
+    def flows_at(self, element_id: str) -> tuple[str, ...]:
+        return self._flows_at.get(element_id, ())
 
     def reachable_from(self, element_id: str) -> tuple[str, ...]:
         return tuple(reachable_from(self._model, element_id))

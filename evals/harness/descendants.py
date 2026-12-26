@@ -57,7 +57,7 @@ from katra.frameworks import PACKAGES
 from katra.frameworks.stride.record import (
     DraftThreat,
 )
-from katra.graph import held_assertions
+from katra.graph import typed_graph
 from katra.graph_state import (
     PARKED_RULED_IN,
     PARKED_RULED_OUT,
@@ -162,10 +162,12 @@ def lane_drafts(
     merged = fan_in(
         {lane: batch},
         nodes.package,
-        SystemModel.model_validate(cited_model(STATE_VALID_MODEL.required(state))),
+        typed_graph(
+            session,
+            SystemModel.model_validate(cited_model(STATE_VALID_MODEL.required(state))),
+        ),
         seeded_source_texts(STATE_SOURCE_TEXTS.of(state)),
         nodes.parked(PARKED_RULED_OUT).of(state) or {},
-        assertions=held_assertions(session),
         ruled_in=nodes.parked(PARKED_RULED_IN).of(state) or {},
     )
     return [draft for draft in merged.drafts if isinstance(draft, DraftThreat)]

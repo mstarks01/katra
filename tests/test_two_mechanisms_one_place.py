@@ -23,6 +23,7 @@ from katra.claim_identity import (
 )
 from katra.fan_in import fan_in
 from katra.frameworks import PACKAGES, schemas_for
+from katra.graph_api import RecordGraph
 from katra.jobs import JobRecord, PipelineCompleted
 from katra.prompts import lane_exemplars_doc
 from katra.report_changes import report_changes
@@ -119,10 +120,9 @@ def merged(emitted_drafts):
     return fan_in(
         {"spoofing": batch},
         PACKAGES["stride"],
-        fixture_model("A"),
+        RecordGraph.of_projected(fixture_model("A"), None),
         sources_of("A"),
         {},
-        assertions=None,
         ruled_in={},
     )
 

@@ -361,7 +361,6 @@ def fresh_leads(
     nodes = FrameworkNodes(framework)
     inputs = framework_lane_inputs(
         nodes,
-        case.model,
         RecordGraph.of_projected(case.model, None),
         case.declaration(framework).options,
         package_loader,

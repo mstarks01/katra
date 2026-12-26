@@ -394,10 +394,9 @@ class TestTheUnDefer:
         return fan_in(
             {"cryptography": _config_proposal()},
             PACKAGES["asvs"],
-            valid_model(),
+            RecordGraph.of_projected(valid_model(), None),
             {},
             covered=covered,
-            assertions=None,
         )
 
     def test_a_named_config_proposal_becomes_a_draft(self):

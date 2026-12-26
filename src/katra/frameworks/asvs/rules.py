@@ -56,13 +56,10 @@ from __future__ import annotations
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
-from weakref import WeakKeyDictionary
 
 from katra.analysis import (
     TEXT_ATTRIBUTES,
-    ModelText,
     comparable_asset_tags,
-    joined_text,
     matches_term,
     names_term,
     text_attributes,
@@ -78,7 +75,13 @@ from katra.candidates import (
 )
 from katra.claims import UnknownRef
 from katra.frameworks import PreconditionResult, ReadClass
-from katra.graph_api import SystemGraph, graph_element_nodes, graph_flows, graph_nodes
+from katra.graph_api import (
+    SystemGraph,
+    graph_element_nodes,
+    graph_flows,
+    graph_nodes,
+    graph_text,
+)
 from katra.protocol_defaults import NEGATED
 
 __all__ = [
@@ -114,26 +117,6 @@ class PresenceTest:
         return f"{self.lane}-{self.predicate}"
 
 
-#: The text of each graph that a rule read, while the graph lives.
-_TEXTS: WeakKeyDictionary[SystemGraph, ModelText] = WeakKeyDictionary()
-
-
-def _graph_text(graph: SystemGraph) -> ModelText:
-    """The text of each :data:`TEXT_ATTRIBUTES` value of each element, as
-    :func:`~katra.analysis.model_text` reads it from a model.
-
-    Each presence test of one job reads this text, so the text of a graph is
-    read once. A graph does not change, and the entry goes with the graph.
-    """
-    if graph not in _TEXTS:
-        _TEXTS[graph] = joined_text(
-            graph.attribute(node.id, attribute).value
-            for node in graph_element_nodes(graph)
-            for attribute in text_attributes(node.type)
-        )
-    return _TEXTS[graph]
-
-
 def _hits(graph: SystemGraph, test: PresenceTest) -> Iterator[Match]:
     """Every element whose text answers this presence test, in model order.
 
@@ -146,7 +129,7 @@ def _hits(graph: SystemGraph, test: PresenceTest) -> Iterator[Match]:
     That holds while ``test.attributes`` is a subset of
     :data:`TEXT_ATTRIBUTES`, which ``tests/test_asvs.py`` checks.
     """
-    text = _graph_text(graph)
+    text = graph_text(graph)
     terms = [term for term in test.terms if names_term(text, term)]
     if not terms:
         return

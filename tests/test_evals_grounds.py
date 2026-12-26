@@ -26,6 +26,7 @@ from katra.claims import (
 from katra.fan_in import DraftJoinError, fan_in
 from katra.frameworks.stride import STRIDE
 from katra.frameworks.stride.record import STRIDE_VERSION, DraftThreat
+from katra.graph_api import RecordGraph
 from tests.eval_factories import draft_threat
 from tests.factories import sample_proposal, valid_model
 from tests.test_fan_in import LABEL as DESCRIPTION_LABEL
@@ -424,7 +425,10 @@ class TestUncheckedQuotes:
             evidence_refs=[],
         )
         merged = fan_in(
-            batches(spoofing=[proposal]), STRIDE, valid_model(), {}, assertions=None
+            batches(spoofing=[proposal]),
+            STRIDE,
+            RecordGraph.of_projected(valid_model(), None),
+            {},
         )
 
         measurement = measure_grounds(

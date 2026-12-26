@@ -151,16 +151,15 @@ class LaneInputs:
 
 def framework_lane_inputs(
     nodes: FrameworkNodes,
-    model: SystemModel,
     graph: SystemGraph,
     options: Mapping[str, object],
     loader: MarkdownLoader,
 ) -> LaneInputs:
     """Every lane's leads, scope, notes and prior cases, for one framework.
 
-    ``graph`` is the typed graph of ``model`` and of the catalog of the job.
-    The Candidates and the record hooks of the package read it, and the scope
-    of a lane reads ``model``.
+    ``graph`` is the typed graph of the model and of the catalog of the job.
+    The Candidates, the record hooks of the package and the scope of a lane
+    read it.
 
     **The one reader of what a lane is given.** The prepare node writes these to
     session state, and the eval harness's lane replay rebuilds a lane's leads
@@ -207,7 +206,7 @@ def framework_lane_inputs(
             "scope": lane_scope(
                 lane.lane,
                 package,
-                model,
+                graph,
                 candidate_set,
                 options,
                 units=package.record.units_for(options, lane.lane) or (),
@@ -365,7 +364,7 @@ def derive_preparation(
         if preconditions[name] != "satisfied":
             continue
         inputs = framework_lane_inputs(
-            nodes, model, graph, options.get(name) or {}, package_loaders[name]
+            nodes, graph, options.get(name) or {}, package_loaders[name]
         )
         for lane in nodes.lanes:
             rendered |= lane.state(inputs.artifacts[lane.lane])
