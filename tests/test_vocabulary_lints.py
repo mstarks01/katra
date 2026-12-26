@@ -772,10 +772,6 @@ OPEN: dict[tuple[str, str], str] = {
         " and not a Literal states them; ALLOWED_EMOJI is the Literal of the"
         " characters that the set leaves out"
     ),
-    ("katra.early_questions", "_ELEMENT_TYPES"): (
-        "class names read off the element union at import, so the union of"
-        " classes and not a Literal states them"
-    ),
     ("katra.frameworks.asvs.applicability", "APPLICABILITY"): (_CATALOG_ROW_IDS),
     ("katra.frameworks.asvs.applicability", "RATIONALES"): (_CATALOG_ROW_IDS),
     ("katra.frameworks.asvs.catalog", "_LEVEL_BY_ID"): _CATALOG_ROW_IDS,

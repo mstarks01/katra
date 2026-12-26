@@ -24,7 +24,7 @@ def main(case: str, out: Path) -> None:
     for value in ("yes", "no"):
         facts = []
         for element in model.elements():
-            for kind in rates.get(element_type(element), {}):
+            for kind in rates.get(element_type(element.id_prefix), {}):
                 if kind not in QUESTION_KINDS:
                     continue
                 key = UnknownRef(element_id=element.id, question=kind).key

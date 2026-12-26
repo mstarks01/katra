@@ -749,7 +749,7 @@ class TestTheElementTypeHasOneRule:
 
         assert list(components(model)) == zoned
         for element in model.elements():
-            assert element_type(element) == type(element).__name__
+            assert element_type(element.id_prefix) == type(element).__name__
             assert _element_gloss(element).startswith(
                 ("flow,", "trust boundary", f"{element.id_prefix} in ")
             )
