@@ -149,9 +149,8 @@ The reason: a pair that someone omits costs one repeated question, and a wrong
 pair costs a fact that the answer did not state.
 
 Today the tables that state an effect between facts are `projects_into` with
-`PROJECTION_EFFECT`, `CROSS_CONFLICTS` and `FIELD_CAPABILITIES`. The removal of
-predicate rows by an attribute answer in `fact_rows` has no table, and it goes
-with the typed graph API.
+`PROJECTION_EFFECT`, `CROSS_CONFLICTS`, `FIELD_CAPABILITIES` and
+`EQUIVALENT_FACTS`.
 
 Test 24 measured the one direction that the writers apply today. An answer "yes"
 to the part `internet` of `reachability` settles `exposure` in 24 of 24 cases

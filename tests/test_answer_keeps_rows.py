@@ -273,3 +273,22 @@ def test_the_field_names_each_attribute_whose_answer_has_a_rung():
     for element_id, attribute in answered_places(model):
         assert state.fact_origin((element_id, attribute, "", "", "", "")) is not None
     assert state.fact_origin(UNSURE) is not None
+
+
+def test_the_rows_of_one_assertion_id_are_marked_all_or_none():
+    """Two origins state one value at a disputed place, and a reviewer set
+    one row aside. The live row keeps the ID unmarked, so the gate accepts
+    each mark and removes no row."""
+    oauth = OAUTH.model_copy(update={"scope": BACKUPS, "origin": "reading"})
+    aside = OAUTH.model_copy(
+        update={"scope": BACKUPS, "assessment": "unsupported", "assessor": "a reviewer"}
+    )
+    none = OAUTH.model_copy(update={"scope": BACKUPS, "value": ABSENT})
+    answer = FactAnswer(
+        key=("", "", place_identity(none), "", "", ""), value="mutual TLS"
+    )
+
+    held, model = written([oauth, aside, none], [answer])
+
+    assert [entry.superseded for entry in held.entries] == [False, False, True, False]
+    assert "superseded-without-answer" not in gate_codes(held, model)

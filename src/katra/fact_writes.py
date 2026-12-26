@@ -450,7 +450,9 @@ def fact_rows(
     its quote reads this run's answers Source. The answer supersedes each row
     of a Source at its place that states no value or disagrees with it
     (:func:`_settled_by`). A row that repeats its value is a second
-    observation of one assertion, and stays unmarked.
+    observation of one assertion, and stays unmarked. The rows of one
+    assertion ID are marked all or none: where one of them stays live, each
+    stays unmarked.
 
     **An attribute answer** supersedes each row of a Source behind the
     attribute that :func:`~katra.assertions.attribute_answer_supersedes`
@@ -644,13 +646,19 @@ def fact_rows(
             )
         return _settled_by(entry, written_row)
 
+    staying = [entry for entry in catalog.entries if not rewritten_now(entry)]
+    # The rows of one assertion ID state one value, so an answer supersedes
+    # all of them or none: one row that stays live keeps the ID unmarked.
+    decided: defaultdict[str, list[bool]] = defaultdict(list)
+    for entry in staying:
+        decided[assertion_id(entry)].append(superseded(entry))
+    marked = {identity for identity, flags in decided.items() if all(flags)}
     entries = [
         *(
             replaced.get(id(entry), entry).model_copy(update={"superseded": True})
-            if superseded(entry)
+            if assertion_id(entry) in marked
             else replaced.get(id(entry), entry)
-            for entry in catalog.entries
-            if not rewritten_now(entry)
+            for entry in staying
         ),
         *placed.values(),
         *written.values(),
