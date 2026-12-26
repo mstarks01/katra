@@ -89,9 +89,9 @@ one stored pair of local runs of case 01, one order of two Claims gives
 | --- | --- |
 | `score_case` in `evals/harness/scorer.py` (STRIDE) | `_match_in_lane` puts each reference with each draft of its lane, and the matcher (`SubsetVerbIdentity`: `endpoint_subset` and one action) rules on each such pair. `endpoint_subset` also refuses two sides that cite sibling flows that do not overlap (`distinct_mechanisms` over the channels, ADR 0061). It pairs in two stages. `_assign` first pairs over the own readings of each reference claim, and then over the ruled readings for the references that remain, so a ruled reading never moves a pair of the first stage. Each `_assign` call gives `matching.maximum_match` the must-find references first and then the reference index. Each call gives the maximum count in each order. Where more than one maximum match exists, that order and the order of the drafts choose the pairs. |
 | `score_case` in `evals/harness/applicability.py` (ASVS, through `PACKAGE_SCORERS`) | `score_applicability` compares sets of requirement IDs (`applied_requirements`). `score_dispositions` joins each reference record to the Claim of its requirement. Neither reads a place, and neither pairs two Claims of two runs. |
-| `Ledger.verdicts_for` in `evals/harness/ledger.py` | A vote answers a finding where the fingerprints are equal and the mechanisms are not distinct. Where two live votes of one voter apply, the later vote answers. The scorer, the writing instrument, the queue and the agreement standings call it. |
-| `Ledger.current` | A later vote of one voter replaces an earlier vote on the same fingerprint, unless the two mechanisms are distinct. The append-only file gives the order. |
-| `identity_of` in `evals/harness/ledger.py` | A finding joins the first finding under its fingerprint whose mechanism it overlaps, in the order of the call. `Ledger.pool_members`, `Ledger.double_voted` and the queue call it. |
+| `Ledger.verdicts_for` in `evals/harness/ledger.py` | For each voter, the correspondence function pairs the live votes of the voter with the findings of one assessment, under the equality of the fingerprint (rule 9). The scorer, the writing instrument, the queue and the agreement standings call it. |
+| `Ledger.current` | The correspondence function compares each new vote with the live votes of its voter, and a vote that corresponds to an earlier vote replaces it (rule 9). The append-only file gives the order. |
+| `finding_groups` in `evals/harness/ledger.py` | A group over two or more sides is a connected component of the joins of rule 9. `Ledger.pool_members`, `Ledger.double_voted` and the queue call it. |
 | `current_marks` in `evals/harness/sitting.py` | A mark answers the finding whose key is equal to the mark key, or whose older key (`MarkTarget.aliases`) is equal to it. |
 
 ### What the evidence shows
@@ -412,9 +412,35 @@ one voter replaces the earlier vote of that voter on the same finding.
 Where that correspondence is ambiguous, the finding is ambiguous, and no vote
 answers for it.
 
-Today `Ledger.verdicts_for` lets the later of two live votes of one voter
-answer, and `identity_of` joins a finding to the first finding under its
-fingerprint whose mechanism it overlaps.
+The maintainer ruled the rest of this rule on 2026-12-26
+([#2963](https://github.com/mstarks01/katra/issues/2963)):
+
+- **Each voter is one assessment.** The code calls the function once for each
+  voter. The vote of one voter never takes a finding from the vote of another
+  voter.
+- **A vote answers each finding of a split.** Where one vote corresponds to two
+  or more findings, the vote answers each of them.
+- **In a merge, the later vote answers.** Where two live votes of one voter
+  correspond to one finding, the later vote answers.
+- **The correction goes through the function.** The ledger compares each new
+  vote with the live votes of the same voter, in the order of the file. A
+  vote that corresponds to an earlier vote replaces it.
+- **A duplicate inside one assessment stays outside the function.** Two
+  occurrences of one assessment join where their keys are equal and their
+  mechanisms are not distinct (ADR 0060). A group is a connected component of
+  those joins.
+- **A group over more than two assessments comes from pairwise calls.** The
+  pool of the voters, the count of findings that two voters both voted on and
+  the review queue over two or more runs call the function for each pair of
+  sides. A one-to-one pair, a split and a merge join their occurrences, and a
+  group is a connected component of the joins. An ambiguous correspondence
+  joins nothing.
+- **A mark of a Case Sitting is not a vote of this rule.** A mark names one
+  reference claim in one assessment, and its aliases are a re-key (step 5 of
+  rule 11).
+
+`Ledger.current` and `Ledger.verdicts_for` apply the first four rulings.
+`ledger.finding_groups` applies the fifth and the sixth ruling.
 
 ### 10. A correspondence never decides coverage
 

@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Literal
 
 from evals.harness import ledger, roster
-from evals.harness.ledger import Ledger, Vote
+from evals.harness.ledger import Ledger, Vote, occurrence
 from evals.harness.rates import percent, ratio
 from evals.harness.roster import Roster, Standing
 
@@ -134,21 +134,31 @@ def agreement(votes: Ledger, roster: Roster) -> list[PairAgreement]:
     with no overlap at all is dropped rather than reported as zero agreement.
     """
     live = votes.current()
-    voters = sorted({voter for _, voter, _ in live})
+    voters = sorted({vote.voter for vote in live})
 
     pairs = []
     for first, second in combinations(voters, 2):
         if first not in roster or second not in roster:
             continue
-        # Which of ``second``'s votes answers each finding ``first`` answered
-        # is :meth:`~evals.harness.ledger.Ledger.verdicts_for`'s rule: one
-        # voter may hold two live votes under one fingerprint (ADR 0060).
+        # Which vote of ``second`` answers each finding that ``first``
+        # answered is :meth:`~evals.harness.ledger.Ledger.verdicts_for`'s
+        # rule, with the live votes of ``first`` as the findings.
+        own = {
+            str(position): vote
+            for position, vote in enumerate(live)
+            if vote.voter == first
+        }
+        answers = votes.verdicts_for(
+            (
+                occurrence(label, v.fingerprint, v.components)
+                for label, v in own.items()
+            ),
+            tuple(vote for vote in live if vote.voter == second),
+        )
         shared = [
-            (vote, theirs)
-            for (value, voter, mechanism), vote in sorted(live.items())
-            if voter == first
-            and (theirs := votes.verdicts_for(value, mechanism, live).get(second))
-            is not None
+            (vote, answers[label][second])
+            for label, vote in own.items()
+            if label in answers
         ]
         if not shared:
             continue

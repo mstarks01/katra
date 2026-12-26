@@ -8,8 +8,9 @@ every quality number the tool publishes, so it belongs in version control
 where each change is a reviewed diff with an author and a date.
 
 One JSON object per line. Never edit a line, and never delete one — a
-reviewer who changes their mind appends a new event, and the latest event for
-a `(fingerprint, voter)` pair is the live verdict. That is what makes any
+reviewer who changes their mind appends a new event. A later vote of one voter
+replaces each earlier live vote of that voter that it corresponds to (rule 9
+of ADR 0183), so the latest event of a finding is the live verdict. That is what makes any
 past state of the ledger reconstructible, and it is what lets a number
 computed last month be recomputed to the same digit today.
 

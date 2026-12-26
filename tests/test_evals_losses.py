@@ -142,6 +142,11 @@ def accepted(case, claim, flows):
         "tester",
         content=structural(claim),
         prose=prose(claim),
+        reason=None,
+        claim_text="",
+        config="",
+        note="",
+        sitting="",
     )
     assert vote.fingerprint == value
     return Ledger([vote])

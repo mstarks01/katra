@@ -49,11 +49,11 @@ run to run. Ledger row `QA-2026-10-03-02-E7`:
 - `Components.mechanism` stores it on every vote. A vote stored without it
   reads as empty, and an empty mechanism binds, so archived votes keep their
   findings.
-- `Ledger.current` keeps one live vote per key, voter and mechanism: a later
-  vote replaces an earlier one only where their mechanisms are not distinct.
+- `Ledger.current` and `Ledger.verdicts_for` apply the correspondence function
+  of ADR 0183 (rule 9), which applies the mechanism test of this ADR.
   `Ledger.verdicts_for` is the one reader of which vote answers a finding.
-- The review queue asks one question per key and mechanism, and an item's
-  `key` names it to the page.
+- The review queue asks one question for each group of `ledger.finding_groups`
+  (rule 9 of ADR 0183), and an item's `key` names it to the page.
 - The scorer, the writing instrument, the agreement standings and the
   follow-up comparison read the same rule.
 

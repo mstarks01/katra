@@ -735,7 +735,7 @@ def test_position_fate_tells_another_position_from_none(ruled, stated, fate):
     assert holds_position(ruled, stated) is (fate == "holds")
 
 
-def test_exemplar_delta_is_reported_near_minus_far(case):
+def test_exemplar_delta_is_reported_near_minus_far(case, no_votes):
     matcher = ScriptedMatcher()
     near = replace(score_case(case, [], matcher, no_votes), exemplar_proximity="near")
     far_case = load_case(CORPUS_DIR / "02-iot-fleet-telemetry")
@@ -748,7 +748,7 @@ def test_exemplar_delta_is_reported_near_minus_far(case):
     )
 
 
-def test_empty_production_scores_zero_without_crashing(case):
+def test_empty_production_scores_zero_without_crashing(case, no_votes):
     score = score_case(case, [], ScriptedMatcher(), no_votes)
 
     assert score.reference_coverage == 0.0

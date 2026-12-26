@@ -58,9 +58,9 @@ from typing import TYPE_CHECKING, Any, Literal, get_args
 
 from evals.harness import audit
 from evals.harness.content import structural
-from evals.harness.fingerprint import key_claim
+from evals.harness.fingerprint import Components, key_claim
 from evals.harness.identity import CaseFlows, ClaimPair, ClaimRuling, Matcher
-from evals.harness.ledger import Ledger, Vote
+from evals.harness.ledger import Ledger, Vote, occurrence
 from evals.harness.matching import maximum_match
 from evals.harness.rates import (
     complete_mean,
@@ -814,6 +814,7 @@ def _status_of_unmatched(
     flows = CaseFlows.of_graph(ModelIndex.of(case.model).flow_endpoints)
     blessed_ids = {element.id for element in case.model.elements()}
 
+    keyed: list[tuple[DraftThreat, str, Components]] = []
     for position in unmatched_positions:
         threat = produced[position]
         if threat.id in misfiled:
@@ -821,17 +822,23 @@ def _status_of_unmatched(
         if not blessed_ids.issuperset(threat.affected_element_ids):
             foreign.append(threat.id)
             continue
-        value, _ = key_claim(
+        value, components = key_claim(
             "stride",
             case.id,
             threat.category,
             tuple(threat.affected_element_ids),
             flows,
             verb=threat.verb,
+            mechanism=mechanism_of(threat, flows, rows),
         )
-        current = list(
-            votes.verdicts_for(value, mechanism_of(threat, flows, rows)).values()
-        )
+        keyed.append((threat, value, components))
+    # The keyed unmatched threats are the one assessment of the ledger here.
+    answers = votes.verdicts_for(
+        occurrence(str(index), value, components)
+        for index, (_, value, components) in enumerate(keyed)
+    )
+    for index, (threat, value, _) in enumerate(keyed):
+        current = list(answers.get(str(index), {}).values())
         unlisted.append(
             UnlistedThreat(
                 threat_id=threat.id,

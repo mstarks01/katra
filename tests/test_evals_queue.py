@@ -654,3 +654,40 @@ def test_a_voters_later_vote_decides_whether_an_item_is_answered():
     )
 
     assert len(build_queue([known], FLOWS, ledger, voter="sam", sitting="now")) == 1
+
+
+def test_no_order_of_the_findings_chooses_the_questions():
+    """A finding that overlaps two distinct findings joins both into one question.
+
+    One run holds three findings under one fingerprint: one on
+    ``authentication``, one on ``encryption_in_transit`` and one that names no
+    control. Each has its own structural digest. Each order of the run and
+    each order of two runs gives one question. A vote on any one of the three,
+    with its digest, answers that question in each order.
+    """
+    from dataclasses import replace
+    from itertools import permutations
+
+    run = [
+        replace(
+            finding(title="Caller", content=other_content("a")),
+            mechanism=("authentication",),
+        ),
+        replace(finding(title="Either", content=other_content("b")), mechanism=()),
+        replace(
+            finding(title="Server", content=other_content("c")),
+            mechanism=("encryption_in_transit",),
+        ),
+    ]
+    for voted in run:
+        parts = replace(value_of(voted), mechanism=voted.mechanism)
+        ledger = Ledger(
+            votes=[cast_sample_vote(parts, "01", "up", "sam", content=voted.content)]
+        )
+        for order in permutations(run):
+            one, rest = list(order)[:1], list(order)[1:]
+            merged = merge_runs([one, rest], FLOWS)
+            assert len(build_queue(list(order), FLOWS, Ledger(), VOTER, SITTING)) == 1
+            assert [item.seen_in for item in merged] == [2]
+            assert build_queue(list(order), FLOWS, ledger, "sam", SITTING) == []
+            assert build_queue(merged, FLOWS, ledger, "sam", SITTING) == []

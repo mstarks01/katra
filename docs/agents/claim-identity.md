@@ -282,8 +282,11 @@ lane, a verb and a place. So every vote also stores the claim's mechanism, the
 controls its grounds say are unstated or missing, and two claims under one key
 are two findings where both mechanisms name something and do not overlap
 (`claim_identity.distinct_mechanisms`, ADR 0060). `Ledger.verdicts_for` is the one
-reader of which vote answers a finding, and the review queue asks one question
-per key and mechanism. A vote stored without a mechanism binds by its key alone.
+reader of which vote answers a finding. For each voter, it gives the live votes
+and the findings of one assessment to `katra.correspondence.correspond`, under
+the equality of the fingerprint (rule 9 of ADR 0183). The review queue asks one
+question for each group of `ledger.finding_groups`. A vote stored without a
+mechanism binds by its key alone.
 
 The mechanism also holds the sibling flows a claim cites: two flows between one
 pair of elements fold to one place, so the cited flow is what tells a claim on

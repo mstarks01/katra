@@ -11,15 +11,16 @@ loader refuses a row whose ``voter`` differs from its filename, so one voter's
 history lives in one file. Two voters' pull requests then merge without
 conflict, and two pull requests from one voter may still conflict, by design:
 one person sequences their own. Order between voters carries no meaning.
-:meth:`Ledger.current` keys by ``(fingerprint, voter)``, so position is
-chronology only inside one file, which is exactly where the layout keeps it.
+:meth:`Ledger.current` compares a vote only with the votes of its own voter,
+so position is chronology only inside one file, which is exactly where the
+layout keeps it.
 
 The ledger is append-only, and a correction is a new event. No row is ever
-updated or removed. The current verdict for a ``(fingerprint, voter)`` pair is
-its latest event by ``recorded``, which makes the ledger's history
-reconstructible at any past date: a metric computed last month recomputes to the
-same number today, by ignoring the events after it. A mutable store cannot offer
-that, and the whole defensibility argument rests on it.
+updated or removed. A later vote of one voter replaces each earlier live vote
+of that voter that it corresponds to (:meth:`Ledger.current`), which makes the
+ledger's history reconstructible at any past date: a metric computed last month
+recomputes to the same number today, by ignoring the events after it. A mutable
+store cannot offer that, and the whole defensibility argument rests on it.
 
 A vote stores its components rather than only its key. A fingerprint improves,
 and improving it changes every key; see :mod:`evals.harness.fingerprint`.
@@ -72,11 +73,13 @@ from __future__ import annotations
 
 import argparse
 import json
+import operator
 import os
 import re
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
+from itertools import combinations
 from pathlib import Path
 from typing import Any, Literal, get_args
 
@@ -95,6 +98,12 @@ from evals.harness.fingerprint import (
 )
 from evals.harness.paths import EVALS_ROOT
 from katra.claim_identity import distinct_mechanisms
+from katra.correspondence import (
+    Correspondence,
+    CorrespondenceKind,
+    Occurrence,
+    correspond,
+)
 
 DEFAULT_LEDGER_PATH = EVALS_ROOT / "review" / "votes"
 
@@ -435,11 +444,11 @@ def cast(
     *,
     content: str,
     prose: str,
-    reason: str | None = None,
-    claim_text: str = "",
-    config: str = "",
-    note: str = "",
-    sitting: str = "",
+    reason: str | None,
+    claim_text: str,
+    config: str,
+    note: str,
+    sitting: str,
     version: int | None = None,
 ) -> Vote:
     """Build one validated vote, stamping its fingerprint and the time.
@@ -456,7 +465,9 @@ def cast(
     that composed both separately would be the second reader of one fact, and
     the disagreement would be sixteen hex characters nobody could read.
 
-    ``content`` and ``prose`` are keyword-only and have no default. They are
+    ``content``, ``prose`` and the five fields after them are keyword-only and
+    have no default, so each caller states what the row records.
+    ``content`` and ``prose`` have no default for a second reason. They are
     the two digests of the claim the reviewer was shown, from
     :mod:`evals.harness.content`. A caller that could omit them would write a
     row that goes on answering for a claim nobody has read since — which is
@@ -482,28 +493,113 @@ def cast(
     )
 
 
-#: One finding: a fingerprint and the mechanism of the first claim that took
-#: it. Two claims under one fingerprint are one finding unless their
-#: mechanisms are distinct (ADR 0060). The queue asks one question per
-#: identity, and the ledger counts by it.
-FindingIdentity = tuple[str, tuple[str, ...]]
+#: The types of a correspondence in which the earlier occurrences answer for
+#: the later ones: a one-to-one pair, a split and a merge (rule 9 of ADR 0183).
+#: A group that is ambiguous, gone or new joins nothing.
+JOINING: frozenset[CorrespondenceKind] = frozenset({"one-to-one", "split", "merge"})
+
+#: One finding over one or more assessments: its fingerprint, and the sorted
+#: distinct targets and mechanisms of its occurrences. The queue asks one
+#: question per finding, and the pool counts by it.
+FindingIdentity = tuple[str, tuple[tuple[tuple[str, ...], tuple[str, ...]], ...]]
 
 
-def identity_of(
-    value: str, mechanism: tuple[str, ...], groups: dict[str, list[tuple[str, ...]]]
-) -> FindingIdentity:
-    """The finding a claim joins: the first under its fingerprint whose
-    mechanism is not distinct from its own, or a new one.
+def occurrence(label: str, value: str, components: Components) -> Occurrence[str]:
+    """A finding or a vote as an occurrence of the correspondence (ADR 0183).
 
-    ``groups`` holds the mechanisms already taken per fingerprint, so one call
-    site's findings share it and agree on every grouping.
+    The key is the fingerprint ``value``. The place is the folded targets of
+    ``components``, and the mechanism is its mechanism.
     """
-    taken = groups.setdefault(value, [])
-    for held in taken:
-        if not distinct_mechanisms(held, mechanism):
-            return value, held
-    taken.append(mechanism)
-    return value, mechanism
+    return Occurrence(
+        label=label,
+        key=value,
+        place=frozenset(components.targets),
+        mechanism=frozenset(components.mechanism),
+    )
+
+
+def _vote_occurrences(votes: Mapping[str, Vote]) -> list[Occurrence[str]]:
+    return [
+        occurrence(label, vote.fingerprint, vote.components)
+        for label, vote in votes.items()
+    ]
+
+
+def _joining(groups: Iterable[Correspondence]) -> Iterator[Correspondence]:
+    return (group for group in groups if group.kind in JOINING)
+
+
+#: One occurrence in :func:`finding_groups`: the index of its side and its label.
+_Member = tuple[int, str]
+
+
+def finding_groups(
+    sides: Sequence[Sequence[Occurrence[str]]],
+) -> list[frozenset[_Member]]:
+    """The findings over two or more assessments, as sets of occurrences.
+
+    Inside one side, two occurrences join where their keys are equal and their
+    mechanisms are not distinct
+    (:func:`~katra.claim_identity.distinct_mechanisms`). For each pair of
+    sides, :func:`~katra.correspondence.correspond` runs under the equality of
+    the key, and each group of a type in :data:`JOINING` joins its
+    occurrences. A finding is a connected component of the joins, so no order
+    of a side or of the sides chooses a group (rule 9 of ADR 0183).
+    """
+    parent: dict[_Member, _Member] = {
+        (index, item.label): (index, item.label)
+        for index, side in enumerate(sides)
+        for item in side
+    }
+
+    def root(member: _Member) -> _Member:
+        while parent[member] != member:
+            parent[member] = parent[parent[member]]
+            member = parent[member]
+        return member
+
+    def join(members: Iterable[_Member]) -> None:
+        first, *rest = members
+        for member in rest:
+            parent[root(member)] = root(first)
+
+    for index, side in enumerate(sides):
+        for one, other in combinations(side, 2):
+            if one.key == other.key and not distinct_mechanisms(
+                one.mechanism, other.mechanism
+            ):
+                join([(index, one.label), (index, other.label)])
+    for (first, earlier), (second, later) in combinations(enumerate(sides), 2):
+        for group in _joining(correspond(earlier, later, operator.eq)):
+            join(
+                [(first, label) for label in group.earlier]
+                + [(second, label) for label in group.later]
+            )
+    found: dict[_Member, set[_Member]] = {}
+    for member in parent:
+        found.setdefault(root(member), set()).add(member)
+    return [frozenset(group) for group in found.values()]
+
+
+def _identity(votes: Iterable[Vote]) -> FindingIdentity:
+    held = list(votes)
+    return held[0].fingerprint, tuple(
+        sorted({(v.components.targets, v.components.mechanism) for v in held})
+    )
+
+
+def _by_voter(votes: Iterable[Vote]) -> dict[str, dict[str, Vote]]:
+    """The votes of each voter, each labelled by its position in ``votes``."""
+    found: dict[str, dict[str, Vote]] = {}
+    for position, vote in enumerate(votes):
+        found.setdefault(vote.voter, {})[str(position)] = vote
+    return found
+
+
+def _findings_of(sides: Sequence[Mapping[str, Vote]]) -> list[list[Vote]]:
+    """The votes of each finding, with each voter as one side."""
+    groups = finding_groups([_vote_occurrences(side) for side in sides])
+    return [[sides[index][label] for index, label in group] for group in groups]
 
 
 @dataclass
@@ -526,51 +622,70 @@ class Ledger:
     def __iter__(self) -> Iterator[Vote]:
         return iter(self.votes)
 
-    def current(self) -> dict[tuple[str, str, tuple[str, ...]], Vote]:
-        """The live verdicts per finding and voter: the latest event of each.
+    def current(self) -> tuple[Vote, ...]:
+        """The live votes, in the order they were cast.
 
-        Keyed by fingerprint, voter and mechanism. A later vote replaces an
-        earlier vote by one voter on one key unless the two rest on distinct
-        mechanisms (:func:`~katra.claim_identity.distinct_mechanisms`, ADR
-        0060): then both are live, because they answer two findings that
-        share a key. Latest by position rather than by timestamp: the file is
-        append-only, so position *is* chronology. Iteration order is the order
-        the live votes were cast.
+        A later vote of one voter replaces each earlier live vote of that
+        voter that it corresponds to.
+        :func:`~katra.correspondence.correspond` compares each new vote with
+        the live votes of its voter, under the equality of the fingerprint, and
+        a group of a type in :data:`JOINING` replaces its earlier votes. The
+        file is append-only, so its order is the order of the votes. That
+        order decides which vote corrects another, and which vote of a merge
+        answers in :meth:`verdicts_for` (rule 9 of ADR 0183).
         """
-        live: dict[tuple[str, str, tuple[str, ...]], Vote] = {}
-        for vote in self.votes:
-            mechanism = vote.components.mechanism
-            for key in [
-                key
-                for key in live
-                if key[:2] == (vote.fingerprint, vote.voter)
-                and not distinct_mechanisms(key[2], mechanism)
-            ]:
-                del live[key]
-            live[(vote.fingerprint, vote.voter, mechanism)] = vote
-        return live
+        live: dict[str, dict[str, Vote]] = {}
+        for position, vote in enumerate(self.votes):
+            held = live.setdefault(vote.voter, {})
+            new = occurrence(str(position), vote.fingerprint, vote.components)
+            for group in _joining(
+                correspond(_vote_occurrences(held), [new], operator.eq)
+            ):
+                for label in group.earlier:
+                    del held[label]
+            held[str(position)] = vote
+        return tuple(
+            vote
+            for _, vote in sorted(
+                (int(label), vote)
+                for held in live.values()
+                for label, vote in held.items()
+            )
+        )
 
     def verdicts_for(
         self,
-        value: str,
-        mechanism: Iterable[str],
-        live: Mapping[tuple[str, str, tuple[str, ...]], Vote] | None = None,
-    ) -> dict[str, Vote]:
-        """Each voter's live verdict on the finding at ``value`` with ``mechanism``.
+        findings: Iterable[Occurrence[str]],
+        live: Sequence[Vote] | None = None,
+    ) -> dict[str, dict[str, Vote]]:
+        """Each voter's live vote on each finding of one assessment.
 
-        **The one reader of which vote answers a finding.** A vote applies
-        where its key is the finding's and its mechanism is not distinct from
-        the finding's; where two of one voter's live votes apply, the later
-        one answers. ``live`` is :meth:`current` already read, for a caller
-        asking about many findings.
+        **The one reader of which vote answers a finding.** ``findings`` holds
+        the occurrences of one assessment (:func:`occurrence`), each with a
+        label that is unique in it. For each voter,
+        :func:`~katra.correspondence.correspond` takes the live votes of that
+        voter as the earlier side and ``findings`` as the later side, under
+        the equality of the fingerprint. In a group of a type in
+        :data:`JOINING`, the latest vote of the group answers each finding of
+        the group. So a vote answers each finding of a split, and in a merge
+        the later vote answers. A finding of an ambiguous group gets no vote.
+        The vote of one voter never takes a finding from the vote of another
+        voter (rule 9 of ADR 0183).
+
+        The result maps the label of each answered finding to its voters and
+        their votes. ``live`` is :meth:`current` already read, for a caller
+        that asks about many assessments.
         """
-        wanted = tuple(mechanism)
-        answers: dict[str, Vote] = {}
-        for (key, voter, cast), vote in (
-            self.current() if live is None else live
-        ).items():
-            if key == value and not distinct_mechanisms(cast, wanted):
-                answers[voter] = vote
+        later = list(findings)
+        answers: dict[str, dict[str, Vote]] = {}
+        held = _by_voter(self.current() if live is None else live)
+        for voter, votes in held.items():
+            for group in _joining(
+                correspond(_vote_occurrences(votes), later, operator.eq)
+            ):
+                latest = votes[max(group.earlier, key=int)]
+                for label in group.later:
+                    answers.setdefault(label, {})[voter] = latest
         return answers
 
     def pool(self) -> frozenset[FindingIdentity]:
@@ -587,18 +702,16 @@ class Ledger:
         """Each finding in the pool, against the components of its live votes.
 
         The components are what a re-key keeps, so two pools keyed under two
-        rules compare by these where their identities cannot.
-
-        A vote joins a finding through :func:`identity_of`, which is a second
-        reader beside :meth:`verdicts_for`; a test holds the two equal over the
-        archived ledger.
+        rules compare by these where their identities cannot. Each voter is
+        one side of :func:`finding_groups`, over the live votes that put a
+        finding in the pool.
         """
-        groups: dict[str, list[tuple[str, ...]]] = {}
+        joining = [vote for vote in self.current() if vote.joins_the_pool]
         members: dict[FindingIdentity, set[Components]] = {}
-        for (value, _, mechanism), vote in self.current().items():
-            if vote.joins_the_pool:
-                identity = identity_of(value, mechanism, groups)
-                members.setdefault(identity, set()).add(vote.components)
+        for votes in _findings_of(list(_by_voter(joining).values())):
+            members.setdefault(_identity(votes), set()).update(
+                vote.components for vote in votes
+            )
         return {identity: frozenset(held) for identity, held in members.items()}
 
     def for_fingerprint(self, value: str) -> tuple[Vote, ...]:
@@ -613,16 +726,18 @@ class Ledger:
         """Findings two or more people answered independently.
 
         The sample that measures reviewer agreement, which is the ceiling on
-        what any single vote can mean. Counted by :data:`FindingIdentity`, so two
-        people who answered two findings under one fingerprint are not a
-        double vote.
+        what any single vote can mean. Each voter is one side of
+        :func:`finding_groups`, over each vote of that voter. Counted by
+        :data:`FindingIdentity`, so two people who answered two findings under
+        one fingerprint are not a double vote.
         """
-        groups: dict[str, list[tuple[str, ...]]] = {}
-        by_finding: dict[FindingIdentity, set[str]] = {}
-        for vote in self.votes:
-            identity = identity_of(vote.fingerprint, vote.components.mechanism, groups)
-            by_finding.setdefault(identity, set()).add(vote.voter)
-        return tuple(sorted(key for key, who in by_finding.items() if len(who) > 1))
+        return tuple(
+            sorted(
+                _identity(votes)
+                for votes in _findings_of(list(_by_voter(self.votes).values()))
+                if len({vote.voter for vote in votes}) > 1
+            )
+        )
 
 
 def load_ledger(path: Path | str) -> Ledger:

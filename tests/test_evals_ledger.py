@@ -21,12 +21,15 @@ from evals.harness.ledger import (
     REASONS,
     STYLE_REASONS,
     SUBSTANCE_REASONS,
+    FindingIdentity,
     Ledger,
     LedgerError,
     Vote,
     append_vote,
     cast,
+    finding_groups,
     load_ledger,
+    occurrence,
     rekey,
     write_all,
 )
@@ -41,6 +44,14 @@ from tests.eval_factories import (
 #: the components' scope. The helper carries it so a test that recomputes an
 #: expected key composes the same components ``cast`` stored.
 CASE = "01"
+
+
+def _finding(label, parts, value=None):
+    """One finding of an assessment, keyed as ``cast`` keys a vote on it."""
+    key = value or fingerprint(
+        replace(parts, scope=CASE), version=version_for("stride")
+    )
+    return occurrence(label, key, parts)
 
 
 def components(target="process:a", verb="read", scope=CASE):
@@ -65,6 +76,10 @@ def test_a_style_downvote_keeps_the_finding_and_spares_the_score():
         reason="poorly-written",
         content=SAMPLE_CONTENT,
         prose=SAMPLE_PROSE,
+        claim_text="",
+        config="",
+        note="",
+        sitting="",
     )
     assert style.joins_the_pool
     assert not style.counts_against_analysis
@@ -79,6 +94,10 @@ def test_a_substance_downvote_does_the_opposite():
         reason="not-a-threat",
         content=SAMPLE_CONTENT,
         prose=SAMPLE_PROSE,
+        claim_text="",
+        config="",
+        note="",
+        sitting="",
     )
     assert not substance.joins_the_pool
     assert substance.counts_against_analysis
@@ -93,6 +112,11 @@ def test_unsure_and_needs_evidence_move_nothing():
             "sam",
             content=SAMPLE_CONTENT,
             prose=SAMPLE_PROSE,
+            reason=None,
+            claim_text="",
+            config="",
+            note="",
+            sitting="",
         )
         assert not vote.joins_the_pool
         assert not vote.counts_against_analysis
@@ -100,7 +124,17 @@ def test_unsure_and_needs_evidence_move_nothing():
 
 def test_an_upvote_joins_the_pool():
     assert cast(
-        components(), "01", "up", "sam", content=SAMPLE_CONTENT, prose=SAMPLE_PROSE
+        components(),
+        "01",
+        "up",
+        "sam",
+        content=SAMPLE_CONTENT,
+        prose=SAMPLE_PROSE,
+        reason=None,
+        claim_text="",
+        config="",
+        note="",
+        sitting="",
     ).joins_the_pool
 
 
@@ -114,6 +148,11 @@ def test_a_downvote_without_a_reason_is_refused():
             "sam",
             content=SAMPLE_CONTENT,
             prose=SAMPLE_PROSE,
+            reason=None,
+            claim_text="",
+            config="",
+            note="",
+            sitting="",
         )
 
 
@@ -121,7 +160,17 @@ def test_an_anonymous_vote_is_refused():
     """This file is the supply chain of every published number."""
     with pytest.raises(LedgerError, match="never anonymous"):
         cast(
-            components(), "01", "up", "   ", content=SAMPLE_CONTENT, prose=SAMPLE_PROSE
+            components(),
+            "01",
+            "up",
+            "   ",
+            content=SAMPLE_CONTENT,
+            prose=SAMPLE_PROSE,
+            reason=None,
+            claim_text="",
+            config="",
+            note="",
+            sitting="",
         )
 
 
@@ -135,6 +184,10 @@ def test_an_invented_reason_is_refused():
             reason="i-just-dont-like-it",
             content=SAMPLE_CONTENT,
             prose=SAMPLE_PROSE,
+            claim_text="",
+            config="",
+            note="",
+            sitting="",
         )
 
 
@@ -158,7 +211,17 @@ def test_a_correction_is_a_new_event_and_the_old_one_survives(tmp_path):
     path = tmp_path / "votes"
     append_vote(
         cast(
-            components(), "01", "up", "sam", content=SAMPLE_CONTENT, prose=SAMPLE_PROSE
+            components(),
+            "01",
+            "up",
+            "sam",
+            content=SAMPLE_CONTENT,
+            prose=SAMPLE_PROSE,
+            reason=None,
+            claim_text="",
+            config="",
+            note="",
+            sitting="",
         ),
         path,
     )
@@ -171,15 +234,19 @@ def test_a_correction_is_a_new_event_and_the_old_one_survives(tmp_path):
             reason="not-a-threat",
             content=SAMPLE_CONTENT,
             prose=SAMPLE_PROSE,
+            claim_text="",
+            config="",
+            note="",
+            sitting="",
         ),
         path,
     )
 
     ledger = load_ledger(path)
     assert len(ledger) == 2, "the first vote was overwritten"
-    key = (fingerprint(components(), version=version_for("stride")), "sam", ())
-    assert ledger.current()[key].verdict == "down"
-    assert [vote.verdict for vote in ledger.for_fingerprint(key[0])] == ["up", "down"]
+    value = fingerprint(components(), version=version_for("stride"))
+    assert [vote.verdict for vote in ledger.current()] == ["down"]
+    assert [vote.verdict for vote in ledger.for_fingerprint(value)] == ["up", "down"]
 
 
 def test_the_pool_is_derived_from_the_live_verdicts(tmp_path):
@@ -193,6 +260,11 @@ def test_the_pool_is_derived_from_the_live_verdicts(tmp_path):
             "sam",
             content=SAMPLE_CONTENT,
             prose=SAMPLE_PROSE,
+            reason=None,
+            claim_text="",
+            config="",
+            note="",
+            sitting="",
         ),
         path,
     )
@@ -205,6 +277,10 @@ def test_the_pool_is_derived_from_the_live_verdicts(tmp_path):
             reason="too-vague",
             content=SAMPLE_CONTENT,
             prose=SAMPLE_PROSE,
+            claim_text="",
+            config="",
+            note="",
+            sitting="",
         ),
         path,
     )
@@ -217,6 +293,10 @@ def test_the_pool_is_derived_from_the_live_verdicts(tmp_path):
             reason="not-a-threat",
             content=SAMPLE_CONTENT,
             prose=SAMPLE_PROSE,
+            claim_text="",
+            config="",
+            note="",
+            sitting="",
         ),
         path,
     )
@@ -235,7 +315,17 @@ def test_a_retracted_upvote_leaves_the_pool(tmp_path):
     path = tmp_path / "votes"
     append_vote(
         cast(
-            components(), "01", "up", "sam", content=SAMPLE_CONTENT, prose=SAMPLE_PROSE
+            components(),
+            "01",
+            "up",
+            "sam",
+            content=SAMPLE_CONTENT,
+            prose=SAMPLE_PROSE,
+            reason=None,
+            claim_text="",
+            config="",
+            note="",
+            sitting="",
         ),
         path,
     )
@@ -250,6 +340,10 @@ def test_a_retracted_upvote_leaves_the_pool(tmp_path):
             reason="not-a-threat",
             content=SAMPLE_CONTENT,
             prose=SAMPLE_PROSE,
+            claim_text="",
+            config="",
+            note="",
+            sitting="",
         ),
         path,
     )
@@ -266,6 +360,11 @@ def test_double_voted_findings_are_the_agreement_sample(tmp_path):
             "sam",
             content=SAMPLE_CONTENT,
             prose=SAMPLE_PROSE,
+            reason=None,
+            claim_text="",
+            config="",
+            note="",
+            sitting="",
         ),
         path,
     )
@@ -278,6 +377,10 @@ def test_double_voted_findings_are_the_agreement_sample(tmp_path):
             reason="not-a-threat",
             content=SAMPLE_CONTENT,
             prose=SAMPLE_PROSE,
+            claim_text="",
+            config="",
+            note="",
+            sitting="",
         ),
         path,
     )
@@ -289,13 +392,21 @@ def test_double_voted_findings_are_the_agreement_sample(tmp_path):
             "sam",
             content=SAMPLE_CONTENT,
             prose=SAMPLE_PROSE,
+            reason=None,
+            claim_text="",
+            config="",
+            note="",
+            sitting="",
         ),
         path,
     )
 
     ledger = load_ledger(path)
     assert ledger.double_voted() == (
-        (fingerprint(components("process:a"), version=version_for("stride")), ()),
+        (
+            fingerprint(components("process:a"), version=version_for("stride")),
+            ((("process:a",), ()),),
+        ),
     )
     assert ledger.voters() == ("ada", "sam")
 
@@ -316,6 +427,11 @@ def test_a_rekey_needs_no_revote(tmp_path):
             version=4,
             content=SAMPLE_CONTENT,
             prose=SAMPLE_PROSE,
+            reason=None,
+            claim_text="",
+            config="",
+            note="",
+            sitting="",
         ),
         path,
     )
@@ -347,7 +463,17 @@ def test_a_malformed_row_fails_closed_and_names_its_line(tmp_path):
     path = tmp_path / "votes"
     append_vote(
         cast(
-            components(), "01", "up", "sam", content=SAMPLE_CONTENT, prose=SAMPLE_PROSE
+            components(),
+            "01",
+            "up",
+            "sam",
+            content=SAMPLE_CONTENT,
+            prose=SAMPLE_PROSE,
+            reason=None,
+            claim_text="",
+            config="",
+            note="",
+            sitting="",
         ),
         path,
     )
@@ -370,7 +496,17 @@ def test_blank_lines_are_tolerated(tmp_path):
     path = tmp_path / "votes"
     path.mkdir()
     vote = cast(
-        components(), "01", "up", "sam", content=SAMPLE_CONTENT, prose=SAMPLE_PROSE
+        components(),
+        "01",
+        "up",
+        "sam",
+        content=SAMPLE_CONTENT,
+        prose=SAMPLE_PROSE,
+        reason=None,
+        claim_text="",
+        config="",
+        note="",
+        sitting="",
     )
     (path / "sam.jsonl").write_text(
         "\n" + json.dumps(vote.to_json(), sort_keys=True) + "\n\n", encoding="utf-8"
@@ -383,7 +519,17 @@ def test_a_row_in_the_wrong_voters_file_fails_closed(tmp_path):
     path = tmp_path / "votes"
     path.mkdir()
     vote = cast(
-        components(), "01", "up", "ada", content=SAMPLE_CONTENT, prose=SAMPLE_PROSE
+        components(),
+        "01",
+        "up",
+        "ada",
+        content=SAMPLE_CONTENT,
+        prose=SAMPLE_PROSE,
+        reason=None,
+        claim_text="",
+        config="",
+        note="",
+        sitting="",
     )
     (path / "sam.jsonl").write_text(
         json.dumps(vote.to_json(), sort_keys=True) + "\n", encoding="utf-8"
@@ -396,7 +542,17 @@ def test_a_single_file_ledger_is_refused(tmp_path):
     """The one-file shape is dropped, and reading it as empty would eat votes."""
     path = tmp_path / "votes.jsonl"
     vote = cast(
-        components(), "01", "up", "sam", content=SAMPLE_CONTENT, prose=SAMPLE_PROSE
+        components(),
+        "01",
+        "up",
+        "sam",
+        content=SAMPLE_CONTENT,
+        prose=SAMPLE_PROSE,
+        reason=None,
+        claim_text="",
+        config="",
+        note="",
+        sitting="",
     )
     path.write_text(json.dumps(vote.to_json(), sort_keys=True) + "\n", encoding="utf-8")
     with pytest.raises(LedgerError, match="not a shape this loader reads"):
@@ -408,13 +564,33 @@ def test_files_load_in_filename_order(tmp_path):
     path = tmp_path / "votes"
     append_vote(
         cast(
-            components(), "01", "up", "sam", content=SAMPLE_CONTENT, prose=SAMPLE_PROSE
+            components(),
+            "01",
+            "up",
+            "sam",
+            content=SAMPLE_CONTENT,
+            prose=SAMPLE_PROSE,
+            reason=None,
+            claim_text="",
+            config="",
+            note="",
+            sitting="",
         ),
         path,
     )
     append_vote(
         cast(
-            components(), "01", "up", "ada", content=SAMPLE_CONTENT, prose=SAMPLE_PROSE
+            components(),
+            "01",
+            "up",
+            "ada",
+            content=SAMPLE_CONTENT,
+            prose=SAMPLE_PROSE,
+            reason=None,
+            claim_text="",
+            config="",
+            note="",
+            sitting="",
         ),
         path,
     )
@@ -432,13 +608,19 @@ def test_a_voter_that_is_not_a_login_is_refused():
                 voter,
                 content=SAMPLE_CONTENT,
                 prose=SAMPLE_PROSE,
+                reason=None,
+                claim_text="",
+                config="",
+                note="",
+                sitting="",
             )
 
 
 def test_an_empty_ledger_answers_every_question(tmp_path):
     """No branch may assume a vote exists; a first sitting starts here."""
     ledger = Ledger()
-    assert ledger.current() == {}
+    assert ledger.current() == ()
+    assert ledger.verdicts_for([]) == {}
     assert ledger.pool() == frozenset()
     assert ledger.voters() == ()
     assert ledger.double_voted() == ()
@@ -463,6 +645,11 @@ def test_every_package_keys_its_own_votes(tmp_path):
             "ada",
             content=SAMPLE_CONTENT,
             prose=SAMPLE_PROSE,
+            reason=None,
+            claim_text="",
+            config="",
+            note="",
+            sitting="",
         )
         assert recorded.fingerprint.startswith(f"v{version}:"), (
             f"{framework} keyed under the wrong rule"
@@ -488,6 +675,11 @@ def test_a_rekey_moves_each_row_under_its_own_frameworks_rule(tmp_path):
             "sam",
             content=SAMPLE_CONTENT,
             prose=SAMPLE_PROSE,
+            reason=None,
+            claim_text="",
+            config="",
+            note="",
+            sitting="",
         ),
         path,
     )
@@ -499,6 +691,11 @@ def test_a_rekey_moves_each_row_under_its_own_frameworks_rule(tmp_path):
             "sam",
             content=SAMPLE_CONTENT,
             prose=SAMPLE_PROSE,
+            reason=None,
+            claim_text="",
+            config="",
+            note="",
+            sitting="",
         ),
         path,
     )
@@ -527,6 +724,11 @@ class TestTheScopeIsTheCase:
             "ada",
             content=SAMPLE_CONTENT,
             prose=SAMPLE_PROSE,
+            reason=None,
+            claim_text="",
+            config="",
+            note="",
+            sitting="",
         )
 
         assert recorded.components.scope == "03-batch-data-pipeline"
@@ -539,6 +741,11 @@ class TestTheScopeIsTheCase:
             "ada",
             content=SAMPLE_CONTENT,
             prose=SAMPLE_PROSE,
+            reason=None,
+            claim_text="",
+            config="",
+            note="",
+            sitting="",
         )
         portal = cast(
             components(scope=""),
@@ -547,6 +754,11 @@ class TestTheScopeIsTheCase:
             "ada",
             content=SAMPLE_CONTENT,
             prose=SAMPLE_PROSE,
+            reason=None,
+            claim_text="",
+            config="",
+            note="",
+            sitting="",
         )
 
         assert pipeline.fingerprint != portal.fingerprint
@@ -559,6 +771,11 @@ class TestTheScopeIsTheCase:
             "ada",
             content=SAMPLE_CONTENT,
             prose=SAMPLE_PROSE,
+            reason=None,
+            claim_text="",
+            config="",
+            note="",
+            sitting="",
         )
         elsewhere = replace(honest.components, scope="12-overclaiming-portal")
 
@@ -595,6 +812,10 @@ class TestTheKeyIsComputedNeverStated:
             reason="not-a-threat",
             content=SAMPLE_CONTENT,
             prose=SAMPLE_PROSE,
+            claim_text="",
+            config="",
+            note="",
+            sitting="",
         )
 
         with pytest.raises(LedgerError, match="computed, never stated"):
@@ -610,6 +831,11 @@ class TestTheKeyIsComputedNeverStated:
             "ada",
             content=SAMPLE_CONTENT,
             prose=SAMPLE_PROSE,
+            reason=None,
+            claim_text="",
+            config="",
+            note="",
+            sitting="",
         )
 
         assert recorded.fingerprint.startswith(f"v{version_for('stride')}:")
@@ -656,6 +882,9 @@ class TestTheVoteRecordsWhatItJudged:
     def _vote(self, **kwargs):
         kwargs.setdefault("content", SAMPLE_CONTENT)
         kwargs.setdefault("prose", SAMPLE_PROSE)
+        kwargs.setdefault("reason", None)
+        for name in ("claim_text", "config", "note", "sitting"):
+            kwargs.setdefault(name, "")
         return cast(components(), CASE, "up", "sam", **kwargs)
 
     def test_a_substance_vote_answers_for_the_argument_it_judged(self):
@@ -769,18 +998,27 @@ def test_a_vote_on_a_distinct_mechanism_keeps_the_other_live(tmp_path):
                 reason="not-a-threat" if verdict == "down" else None,
                 content=SAMPLE_CONTENT,
                 prose=SAMPLE_PROSE,
+                claim_text="",
+                config="",
+                note="",
+                sitting="",
             ),
             path,
         )
     ledger = load_ledger(path)
-    value = ledger.votes[0].fingerprint
 
     assert len(ledger.current()) == 2
-    assert ledger.verdicts_for(value, ("encryption_in_transit",))["sam"].verdict == "up"
-    assert ledger.verdicts_for(value, ("authentication",))["sam"].verdict == "down"
-    # A finding citing both controls is either one, and the later answer holds.
-    both = ("authentication", "encryption_in_transit")
-    assert ledger.verdicts_for(value, both)["sam"].verdict == "down"
+    answers = ledger.verdicts_for(
+        [_finding("server", server), _finding("caller", caller)]
+    )
+    assert answers["server"]["sam"].verdict == "up"
+    assert answers["caller"]["sam"].verdict == "down"
+    # A finding citing both controls merges the two votes, and the later
+    # answer holds.
+    both = replace(components(), mechanism=("authentication", "encryption_in_transit"))
+    assert (
+        ledger.verdicts_for([_finding("both", both)])["both"]["sam"].verdict == "down"
+    )
 
 
 def test_a_vote_stored_without_a_mechanism_still_binds(tmp_path):
@@ -788,13 +1026,24 @@ def test_a_vote_stored_without_a_mechanism_still_binds(tmp_path):
     path = tmp_path / "votes"
     append_vote(
         cast(
-            components(), "01", "up", "sam", content=SAMPLE_CONTENT, prose=SAMPLE_PROSE
+            components(),
+            "01",
+            "up",
+            "sam",
+            content=SAMPLE_CONTENT,
+            prose=SAMPLE_PROSE,
+            reason=None,
+            claim_text="",
+            config="",
+            note="",
+            sitting="",
         ),
         path,
     )
     ledger = load_ledger(path)
+    finding = replace(components(), mechanism=("authentication",))
 
-    assert ledger.verdicts_for(ledger.votes[0].fingerprint, ("authentication",))
+    assert ledger.verdicts_for([_finding("f", finding)])
 
 
 def _two_findings_under_one_key(path, verdicts, voters):
@@ -813,6 +1062,10 @@ def _two_findings_under_one_key(path, verdicts, voters):
                 reason="not-a-threat" if verdict == "down" else None,
                 content=SAMPLE_CONTENT,
                 prose=SAMPLE_PROSE,
+                claim_text="",
+                config="",
+                note="",
+                sitting="",
             ),
             path,
         )
@@ -852,6 +1105,11 @@ def test_a_rekey_preview_finds_the_pool_unmoved_across_a_version(tmp_path, capsy
             version=4,
             content=SAMPLE_CONTENT,
             prose=SAMPLE_PROSE,
+            reason=None,
+            claim_text="",
+            config="",
+            note="",
+            sitting="",
         ),
         path,
     )
@@ -881,6 +1139,11 @@ def test_a_rekey_preview_names_a_rule_that_splits_a_finding(tmp_path, capsys):
                 version=4,
                 content=SAMPLE_CONTENT,
                 prose=SAMPLE_PROSE,
+                reason=None,
+                claim_text="",
+                config="",
+                note="",
+                sitting="",
             ),
             path,
         )
@@ -890,18 +1153,129 @@ def test_a_rekey_preview_names_a_rule_that_splits_a_finding(tmp_path, capsys):
 
 
 def test_the_pool_groups_each_archived_vote_where_verdicts_for_finds_it():
-    """``pool_members`` groups a vote under a finding through ``identity_of``,
-    and ``verdicts_for`` is the one reader of which vote answers a finding.
-    ``distinct_mechanisms`` is not transitive, so the two can part where one
-    voter holds two live votes under one key; the archived ledger is put to
-    both."""
+    """``pool_members`` groups the live votes of one voter through
+    ``finding_groups``, and ``verdicts_for`` is the one reader of which vote
+    answers a finding. Each member of a pool finding, as a finding, gets an
+    answer from a vote of that finding; the archived ledger is put to both."""
     ledger = load_ledger(DEFAULT_LEDGER_PATH)
     live = ledger.current()
 
-    for (value, mechanism), held in ledger.pool_members().items():
-        answering = {
-            vote.components
-            for vote in ledger.verdicts_for(value, mechanism, live).values()
-            if vote.joins_the_pool
+    for identity, held in ledger.pool_members().items():
+        findings = [
+            _finding(str(index), parts, identity[0])
+            for index, parts in enumerate(sorted(held, key=repr))
+        ]
+        answers = ledger.verdicts_for(findings, live)
+        for found in findings:
+            assert found.label in answers, identity[0]
+            assert {v.components for v in answers[found.label].values()} <= held
+
+
+def _on(mechanism, verdict="up", voter="sam"):
+    """One vote at the shared key of ``components()``, with ``mechanism``."""
+    return cast(
+        replace(components(), mechanism=mechanism),
+        CASE,
+        verdict,
+        voter,
+        reason="not-a-threat" if verdict == "down" else None,
+        content=SAMPLE_CONTENT,
+        prose=SAMPLE_PROSE,
+        claim_text="",
+        config="",
+        note="",
+        sitting="",
+    )
+
+
+def _at(label, mechanism):
+    return _finding(label, replace(components(), mechanism=mechanism))
+
+
+class TestWhichFindingAVoteAnswers:
+    """Rule 9 of ADR 0183: the correspondence function decides it."""
+
+    def test_no_order_of_the_findings_changes_an_answer(self):
+        """Each permutation of the findings gives the same answers and groups."""
+        from itertools import permutations
+
+        ledger = Ledger(votes=[_on(("a",)), _on(("b",), "down")])
+        findings = [_at("one", ("a",)), _at("two", ("b",)), _at("both", ("a", "b"))]
+        results = {
+            repr(
+                sorted(
+                    (label, sorted((voter, v.verdict) for voter, v in held.items()))
+                    for label, held in ledger.verdicts_for(order).items()
+                )
+            )
+            for order in permutations(findings)
         }
-        assert answering == held, value
+        # "y" overlaps "x" and "z", and "x" and "z" are distinct: one group in
+        # each order.
+        groups = {
+            frozenset(frozenset(group) for group in finding_groups([list(order)]))
+            for order in permutations(
+                [_at("x", ("a",)), _at("y", ()), _at("z", ("b",))]
+            )
+        }
+
+        assert len(results) == 1
+        assert results == {repr([("one", [("sam", "up")]), ("two", [("sam", "down")])])}
+        assert len(groups) == 1
+
+    def test_an_ambiguous_finding_gets_no_vote(self):
+        """Two votes and two findings tie on each pair, so no vote answers."""
+        ledger = Ledger(votes=[_on(("a",)), _on(("b",))])
+
+        assert (
+            ledger.verdicts_for([_at("one", ("a", "b")), _at("two", ("a", "b"))]) == {}
+        )
+
+    def test_the_later_vote_of_one_voter_answers_after_a_correction(self):
+        ledger = Ledger(votes=[_on(()), _on(("authentication",), "down")])
+
+        assert [vote.verdict for vote in ledger.current()] == ["down"]
+        assert ledger.verdicts_for([_at("f", ())])["f"]["sam"].verdict == "down"
+
+    def test_a_vote_answers_each_finding_of_a_split(self):
+        ledger = Ledger(votes=[_on(())])
+        answers = ledger.verdicts_for(
+            [
+                _at("caller", ("authentication",)),
+                _at("server", ("encryption_in_transit",)),
+            ]
+        )
+
+        assert set(answers) == {"caller", "server"}
+
+    def test_the_vote_of_one_voter_never_takes_a_finding_from_another(self):
+        """A closer vote of Ada leaves Sam's vote on the finding."""
+        ledger = Ledger(votes=[_on(("a",), voter="ada"), _on((), voter="sam")])
+
+        assert set(ledger.verdicts_for([_at("f", ("a",))])["f"]) == {"ada", "sam"}
+
+    def test_two_voters_on_one_finding_are_one_pool_finding_and_a_double_vote(self):
+        ledger = Ledger(votes=[_on(("a",), voter="ada"), _on(("a",), voter="sam")])
+
+        assert len(ledger.pool()) == 1
+        assert len(ledger.double_voted()) == 1
+
+    def test_an_ambiguous_correspondence_between_voters_joins_nothing(self):
+        """Sam's two votes and Ada's two votes tie on each pair.
+
+        Ada's two votes cite two sibling flows, so they are distinct from each
+        other, and each overlaps both of Sam's controls.
+        """
+        ledger = Ledger(
+            votes=[
+                _on(("a",)),
+                _on(("b",)),
+                _on(("a", "b", "flow:one"), voter="ada"),
+                _on(("a", "b", "flow:two"), voter="ada"),
+            ]
+        )
+        pool: frozenset[FindingIdentity] = ledger.pool()
+
+        assert len(ledger.current()) == 4
+        assert len(pool) == 4
+        assert ledger.double_voted() == ()

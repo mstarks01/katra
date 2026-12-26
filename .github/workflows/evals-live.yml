@@ -105,7 +105,6 @@ on:
       - "!src/katra/brand.py"
       - "!src/katra/code_revokes.py"
       - "!src/katra/conformance.py"
-      - "!src/katra/correspondence.py"
       - "!src/katra/detected_facts.py"
       - "!src/katra/engine.py"
       - "!src/katra/fixes.py"
