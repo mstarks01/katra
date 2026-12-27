@@ -323,12 +323,7 @@ REGISTRY_VERSION = 10
 #: in one state; and an unscoped row beside a scoped one. The record compares
 #: the rows with the model before the projection, so it names each of them;
 #: against the projected model, the last three remain only where the validity
-#: gate refuses the projection. An issue names a row that states the value. A
-#: record of version 7 keeps its own issues, and the issue re-check on load
-#: declines for it. The ground check on load is not versioned: a claim of
-#: such a record on an ``absent-attribute`` in :func:`held_open_attributes`,
-#: or on a row the evidence catalog offers as an open question, fails the
-#: load, as a hard cutover.
+#: gate refuses the projection. An issue names a row that states the value.
 #:
 #: Version 9: the unchecked guard leaves a stated absence (#2307 N3). Over an
 #: attribute nobody stated, it writes a qualified ``unknown``. Over a stated

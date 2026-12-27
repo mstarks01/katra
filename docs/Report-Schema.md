@@ -1515,12 +1515,13 @@ version before it. Read it when you load an archived report.
     rows into graph attributes, and which rows `contradictions` compares with
     an attribute. It has its own number, not the catalog's
     `registry_version`, because the projection's loss rules live in `project`
-    and can change with no registry change. A load refuses a record of
-    another projection version, because this service re-checks the
-    contradictions with its own rules only. The ground check on load reads
-    each record's grounds against today's evidence catalog. `assertions.issues` can say
-    `graph-contradiction`, a code that refuses no row. It reports that a
-    graph attribute and the rows authoritative for it state opposite things.
+    and can change with no registry change. A load refuses an assertion
+    record of another projection version, because this service re-checks
+    the contradictions with its own rules only. The ground check on load
+    reads each record's grounds against today's evidence catalog.
+    `assertions.issues` can say `graph-contradiction`, a code that refuses
+    no row. It reports that a graph attribute and the rows authoritative for
+    it state opposite things.
 
   **There is no version gate and none is needed.** `Report` forbids unknown
   fields, so this model refuses a 2.10 payload that carries `threats` at the
