@@ -14,12 +14,17 @@ import importlib
 import importlib.util
 import inspect
 import tomllib
+from collections.abc import Iterator
 from pathlib import Path
+from typing import get_args
 
 import pytest
 from mypy import api
+from pydantic import BaseModel
 
 from evals.harness.paths import REPO_ROOT
+from katra.assertions import AssertionRecord
+from katra.system_model import SystemModel
 from tests.record_boundary_plugin import (
     ADAPTER,
     ADAPTER_SITES,
@@ -109,6 +114,15 @@ class SystemModel:
     def flow_count(self) -> int:
         return len(self.data_flows)
 """,
+    "src/katra/assertions.py": """\
+class Assertion:
+    predicate: str = ""
+
+
+class AssertionCatalog:
+    entries: list[Assertion] = []
+    superseded: list[Assertion] = []
+""",
     "src/katra/graph_api.py": """\
 class RecordGraph:
     def record_texts(self) -> str:
@@ -183,6 +197,7 @@ from enum import Enum
 from functools import partial
 from typing import Literal, assert_type
 
+from katra.assertions import AssertionCatalog
 from katra.jobs import Checkpoint
 from katra.system_model import SystemModel
 
@@ -205,6 +220,10 @@ def made() -> object:
 
 def paired(checkpoint: Checkpoint) -> object:
     return checkpoint.pair()  # fault
+
+
+def superseded(catalog: AssertionCatalog) -> int:
+    return len(catalog.superseded)  # fault
 
 
 assert_type(Colour.RED.value, Literal[1])
@@ -257,8 +276,9 @@ def _faults() -> set[str]:
 
 
 def test_the_plugin_refuses_exactly_the_faults(fixture_tree: Path) -> None:
-    """A read, a method call, a class call that gives a record, a record that
-    a call hands on, also in a tuple, a read outside the definitions of a
+    """A read, also of the superseded rows of a catalog, a method call, a class
+    call that gives a record, a record that a call hands on, also in a tuple, a
+    read outside the definitions of a
     writer, and a call of a consumer whose signature names the adapter fail. A
     read inside a definition of a writer, a lambda in it, an adapter site, and
     a module outside the scope pass. The run gives no other error, so each hook
@@ -307,6 +327,61 @@ def test_each_table_names_real_modules_and_definitions() -> None:
     assert all(importlib.util.find_spec(module) for module in BOUNDARY)
     assert all(_record_class(name) for name in RECORD_CLASSES)
     assert adapter in _top_level_names(adapter_module)
+
+
+#: The model classes that a field of a record holds, at each depth, and that
+#: are not record classes: the rule does not refuse a read of one. The set of
+#: record classes is the set of the prototype of #3036, and a change of it
+#: needs a ruling of the maintainer.
+PARTS = frozenset(
+    {
+        "katra.assertions.CatalogIssue",
+        "katra.assertions.Qualifier",
+        "katra.assertions.Quarantined",
+        "katra.assertions.Subject",
+        "katra.assertions.SupportSpan",
+        "katra.system_model.AnsweredAttribute",
+        "katra.system_model.Citation",
+        "katra.system_model.DroppedCitation",
+        "katra.system_model.DroppedStub",
+        "katra.system_model.ElementControl",
+        "katra.system_model.ExcerptRepair",
+        "katra.system_model.StrippedStub",
+    }
+)
+
+
+def _parts(hint: object) -> Iterator[object]:
+    yield hint
+    for member in get_args(hint):
+        yield from _parts(member)
+
+
+def _model_classes() -> set[str]:
+    """Each model class of the System Model and of the assertion record, and
+    each model class that a field of one holds, at each depth."""
+    found: set[type[BaseModel]] = set()
+    todo: list[type[BaseModel]] = [SystemModel, AssertionRecord]
+    while todo:
+        held = todo.pop()
+        if held not in found:
+            found.add(held)
+            todo += [
+                part
+                for field in held.model_fields.values()
+                for part in _parts(field.annotation)
+                if isinstance(part, type) and issubclass(part, BaseModel)
+            ]
+    return {f"{held.__module__}.{held.__qualname__}" for held in found}
+
+
+def test_each_model_class_of_a_record_is_a_record_class_or_a_part() -> None:
+    """A new field that holds a new model class fails until the class is a
+    record class or a part."""
+    classes = _model_classes()
+    records = {name for name in classes if _record_class(name)}
+
+    assert classes - records == PARTS
 
 
 def test_each_adapter_site_names_the_adapter_in_its_signature() -> None:

@@ -238,7 +238,13 @@ The plugin `tests/record_boundary_plugin.py` lists these modules in
     `katra.assertions`. `_Element` gives the five element classes. A class
     that only a field of a record holds, such as `Citation`, `ElementControl`,
     `Subject`, `SupportSpan`, `Qualifier` or `CatalogIssue`, is not on the
-    list, so the rule does not refuse a read of it.
+    list, so the rule does not refuse a read of it. Such a class is in
+    `PARTS` of `tests/test_record_boundary_lints.py`.
+    `test_each_model_class_of_a_record_is_a_record_class_or_a_part` holds
+    that each model class that a field of the System Model or of the
+    assertion record holds, at each depth, is a record class or a part. So a
+    new field that holds a new model class fails until the class has its
+    kind.
   - The plugin runs in the `mypy` run that CI and the pre-push hook make.
     `pyproject.toml` names it under `[tool.mypy]`. Each fault fails the run
     with the error code `record-boundary`, and the message tells the author

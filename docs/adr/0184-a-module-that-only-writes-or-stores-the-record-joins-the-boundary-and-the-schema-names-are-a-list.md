@@ -28,6 +28,9 @@
 - **Amended by**: [#3019](https://github.com/mstarks01/katra/issues/3019), by
   the maintainer's ruling of 2026-12-27, under which `katra.answer_effects`
   reads the typed graph API and leaves the list of modules that migrate
+- **Amended by**: [#3032](https://github.com/mstarks01/katra/issues/3032), by
+  the maintainer's ruling of 2026-12-27, under which `katra.job_controls` and
+  `katra.early_questions` receive a typed graph in place of the record
 - **Amended by**: [#3036](https://github.com/mstarks01/katra/issues/3036), by
   the maintainer's rulings of 2026-12-27, under which the `mypy` plugin
   `tests/record_boundary_plugin.py` reads the table of the writers and the
@@ -66,9 +69,9 @@ Today on `main`:
   `Checkpoint` from the final state of a run. The one name of a record module
   that `katra.pipeline` imports is `SystemModel`, and it uses the name only in
   an annotation. `fact_writes` is a writer of the boundary. `_seeded_state`
-  reads `system_model` of the stored `Checkpoint` and gives it to
-  `job_controls.applied_controls`, which reads the model to select the
-  Controls that apply.
+  gives `job_controls.applied_controls` the typed graph of the stored
+  `Checkpoint`, from `Checkpoint.scope_graph`, and that function selects the
+  Controls that apply from the graph.
 - `jobs.Checkpoint` holds the record of a paused run in its fields
   `system_model: SystemModel` and `assertions: AssertionRecord | None`. Its
   property `assertion_catalog` gives back the catalog of the stored record
@@ -141,7 +144,8 @@ behind it. The table of ADR 0179, section 4, gains one kind:
   components of the model in its own body. `fact_writes.fact_rows` moves
   each row of a Source that a link answer supersedes to the list of
   superseded rows. The table `WRITERS` of the plugin names `apply_answers`,
-  `_link_rows` and `_linked`, the link step that `check_answers` runs.
+  `_link_rows`, `_linked`, the link step, and `_link_issues`, which
+  `check_answers` runs.
 - **The load checks of `katra.report` are a part of the validity gate**, by
   the maintainer's ruling of 2026-12-25. They are in `katra.validation`. By
   the maintainer's ruling of 2026-12-27 on
@@ -174,8 +178,7 @@ behind it. The table of ADR 0179, section 4, gains one kind:
   > `0eb35e4f3`, the type rule found sites in definitions that the use check
   > did not see: `AnswerState` and `question_set` of `katra.answer_state`,
   > `_linked`, `_link_rows` and `_link_issues` of `katra.links`, and 21
-  > definitions of
-  > `katra.graph`. The table names each of them.
+  > definitions of `katra.graph`. The table names each of them.
 
 - **The test checks the place of each use of a record.**
 
@@ -303,9 +306,9 @@ all, vocabulary included.
   ([#2996](https://github.com/mstarks01/katra/issues/2996)) changes the
   output of a job with a link answer. Each `represented-by` row of a Source
   on a principal that the answer names stays in the catalog. `fact_rows`
-  marks each unscoped row of them that states no value or names another
-  element. A row that names the element of the answer, and a row of another
-  scope, stay live. A job with no link answer gives the same output.
+  moves each unscoped row of them that states no value or names another
+  element to `AssertionCatalog.superseded`, with its value. A row that names
+  the element of the answer, and a row of another scope, stay in the entries. A job with no link answer gives the same output.
 - The list of modules that migrate loses ten modules: the three of section 1,
   the five whose imports from a record module are only vocabulary and schema
   names (`katra.api`, `katra.answer_shares`, `katra.controls`,
