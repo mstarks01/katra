@@ -26,6 +26,7 @@ from katra.system_model import (
     Process,
     SystemModel,
     TrustBoundary,
+    attribute_names,
     control_text,
     derive_element_id,
     element_prefix,
@@ -36,6 +37,7 @@ from katra.system_model import (
     normalize_element_ids,
     normalize_name,
     parse_flow_id,
+    type_attribute_names,
 )
 from katra.validation import validate
 from tests.factories import valid_model
@@ -655,3 +657,11 @@ def test_each_element_prefix_names_one_element_class():
     """``ElementPrefix`` is the set of every element class's ``id_prefix``."""
     prefixes = [element.id_prefix for element in get_args(Element)]
     assert sorted(prefixes) == sorted(get_args(ElementPrefix))
+
+
+def test_an_element_type_holds_the_attributes_of_each_element_of_the_type():
+    """``type_attribute_names`` gives the attributes of an element type with no
+    element, in the order that ``attribute_names`` gives for each element of
+    the type."""
+    for element in valid_model().elements():
+        assert type_attribute_names(element.id_prefix) == attribute_names(element)

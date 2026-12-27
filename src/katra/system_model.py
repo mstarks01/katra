@@ -1118,28 +1118,36 @@ def attribute_names(element: Element) -> tuple[str, ...]:
     :func:`~katra.evidence.evidence_catalog` walks this to build
     stable evidence IDs and a set's iteration order is not the model's.
     """
+    return type_attribute_names(type(element).id_prefix)
+
+
+def type_attribute_names(element_type: ElementPrefix) -> tuple[str, ...]:
+    """The security-relevant attributes of an element of ``element_type``, in
+    declaration order: what :func:`attribute_names` gives for each element of
+    the type."""
     return tuple(
-        name for name in type(element).model_fields if name not in _Element.model_fields
+        name
+        for name in ELEMENT_CLASSES[element_type].model_fields
+        if name not in _Element.model_fields
     )
 
 
 def all_attribute_names() -> tuple[str, ...]:
     """Every security-relevant attribute any element type declares, sorted.
 
-    The union of :func:`attribute_names` over the five element classes, read
-    off the classes so it moves with them. It is what a provider-facing schema
-    may list where a field names an attribute: a critic constrained to this
-    list cannot spell ``description`` or ``notes``, which are identity fields
-    and never a place a fact lives, and the per-type check at the review seam
-    still decides whether the named attribute belongs to the named element.
+    The union of :func:`type_attribute_names` over the five element types,
+    read off the classes so it moves with them. It is what a provider-facing
+    schema may list where a field names an attribute: a critic constrained to
+    this list cannot spell ``description`` or ``notes``, which are identity
+    fields and never a place a fact lives, and the per-type check at the review
+    seam still decides whether the named attribute belongs to the named element.
     """
     return tuple(
         sorted(
             {
                 name
-                for element_type in get_args(Element)
-                for name in element_type.model_fields
-                if name not in _Element.model_fields
+                for element_type in ELEMENT_CLASSES
+                for name in type_attribute_names(element_type)
             }
         )
     )

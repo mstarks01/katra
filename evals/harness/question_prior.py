@@ -59,7 +59,7 @@ def report_findings(report: Report, framework: FrameworkName) -> list[list[Unkno
     fact it is asked as (:func:`~katra.open_facts.fact_routes`).
     """
     routes = fact_routes(
-        RecordGraph.of_extracted(report.system_model, report.assertion_catalog)
+        RecordGraph.of_projected(report.system_model, report.assertion_catalog)
     )
     return [
         routed_facts(waits, routes)
@@ -75,7 +75,7 @@ def replay_findings(path: Path, report: Report) -> list[list[UnknownRef]]:
     wrote them, each routed as :func:`report_findings` routes it."""
     claims = json.loads(path.read_text(encoding="utf-8"))["claims"]
     routes = fact_routes(
-        RecordGraph.of_extracted(report.system_model, report.assertion_catalog)
+        RecordGraph.of_projected(report.system_model, report.assertion_catalog)
     )
     return [
         routed_facts([UnknownRef.model_validate(ref) for ref in refs], routes)

@@ -3822,11 +3822,11 @@ class TestEarlierAnswers:
 def test_a_fact_the_follow_up_still_asks_is_not_an_earlier_answer():
     from webapp.report_page import _earlier_payload
 
-    report = sample_report([])
+    graph = RecordGraph.of_projected(valid_model(), None)
     answer = FactAnswer(key=FACT["key"], value="TLS")
 
-    assert _earlier_payload(report, [answer], [], {FACT["key"]})["answers"] == []
-    assert _earlier_payload(report, [answer], [], set())["answers"]
+    assert _earlier_payload(graph, [answer], [], {FACT["key"]})["answers"] == []
+    assert _earlier_payload(graph, [answer], [], set())["answers"]
 
 
 EARLIER_ROW = {
@@ -3925,7 +3925,12 @@ class TestCompoundAnswers:
         from webapp.report_page import _earlier_payload
 
         earlier = _earlier_payload(
-            self.report, [answer], [], {self.key} if asked else set()
+            RecordGraph.of_projected(
+                self.report.system_model, self.report.assertion_catalog
+            ),
+            [answer],
+            [],
+            {self.key} if asked else set(),
         )
         return {
             "report": {
@@ -4093,7 +4098,9 @@ def test_the_follow_up_starts_a_question_from_its_retained_answer():
 
     key = TestCompoundAnswers.key
     answer = FactAnswer.model_validate({"key": key, "facets": {"records-actor": "yes"}})
-    payload = _earlier_payload(sample_report([]), [answer], [], {key})
+    payload = _earlier_payload(
+        RecordGraph.of_projected(valid_model(), None), [answer], [], {key}
+    )
 
     assert payload["answers"] == []
     assert payload["retained"] == [answer.model_dump(mode="json")]

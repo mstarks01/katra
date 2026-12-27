@@ -18,6 +18,7 @@ from katra.brand import DEFAULT_BRAND
 from katra.claims import UnknownRef
 from katra.fact_answers import FactAnswer
 from katra.frameworks import framework_display_name
+from katra.graph_api import RecordGraph
 from katra.readings import reading_mermaid
 from katra.report import InputRef
 from katra.sources import Source
@@ -33,6 +34,7 @@ from tests.factories import (
     sample_threat,
     valid_model,
 )
+from webapp import report_page
 from webapp.report_export import report_csv, report_markdown
 from webapp.report_page import render_report
 
@@ -1181,3 +1183,31 @@ def test_the_markdown_export_names_a_framework_by_its_display_name():
     for block in report.analyses:
         assert f"## {framework_display_name(block.framework)} " in text
         assert f"\n{block.framework}," in rows
+
+
+@pytest.mark.parametrize("final", [False, True], ids=["open", "final"])
+def test_a_render_builds_one_graph_of_the_report(monkeypatch, final):
+    """The page builds one typed graph of the report, and each reader of the
+    page reads it: the conditions, the answers, the corrections and the
+    earlier answers."""
+    built = []
+
+    class Counted(RecordGraph):
+        def __init__(self, *args, **kwargs):
+            built.append(self)
+            super().__init__(*args, **kwargs)
+
+    monkeypatch.setattr(report_page, "RecordGraph", Counted)
+    report = sample_report([asking_threat(ASKED)])
+    answered = [FactAnswer(key=ASKED.key, value="unknown")]
+    render_report(
+        report,
+        report_state(report, answered=answered, final=final, corrections=answered),
+        previous=None,
+        parent=None,
+        controls=(),
+        recent_login=None,
+        brand=DEFAULT_BRAND,
+    )
+
+    assert len(built) == 1

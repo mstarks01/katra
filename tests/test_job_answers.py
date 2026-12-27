@@ -17,6 +17,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from katra import job_answers
 from katra.account_model import Actor, Audience, FrameworkAccess
 from katra.answer_sets import AnswerSet, SentAnswers
 from katra.answer_state import (
@@ -32,6 +33,7 @@ from katra.deployment import FrameworkNotCarried
 from katra.errors import ConfigError
 from katra.fact_answers import FactAnswer
 from katra.fact_writes import LineageConflict, check_fact_answers
+from katra.graph_api import RecordGraph
 from katra.job_answers import (
     OWNER_FILE_GONE,
     YIELD_SECONDS,
@@ -48,6 +50,7 @@ from katra.job_answers import (
     Started,
     Submission,
 )
+from katra.job_controls import scope_graph
 from katra.job_deadline import DeadlinePolicy, waves
 from katra.jobs import (
     ACCOUNT_DISABLED_MESSAGE,
@@ -170,6 +173,33 @@ class TestReadingAJob:
         assert payload["early_questions"]
         assert payload["revision"] == 0
         assert payload["fact_questions"] == []
+
+    def test_a_waiting_job_reads_one_graph_of_its_model_with_no_catalog(
+        self, monkeypatch
+    ):
+        """The detected facts and the hues read one graph of the model of the
+        checkpoint with no catalog."""
+        given = []
+
+        class Counted(RecordGraph):
+            def __init__(self, model, catalog, *, prepared):
+                if catalog is None:
+                    given.append(model)
+                super().__init__(model, catalog, prepared=prepared)
+
+        def counted(model):
+            given.append(model)
+            return scope_graph(model)
+
+        monkeypatch.setattr(job_answers, "RecordGraph", Counted)
+        monkeypatch.setattr(job_answers, "scope_graph", counted)
+        store = memory_store()
+        job = waiting(store)
+        payload = asyncio.run(operations(store).questions(job, OWNER))
+
+        assert payload["detected_facts"]
+        assert payload["element_hues"]
+        assert len(given) == 1
 
 
 class TestAnsweringAWaitingJob:

@@ -170,6 +170,7 @@ SCHEMA_NAMES: dict[str, frozenset[str]] = {
             "make_flow_id",
             "mentioned_ids",
             "parse_flow_id",
+            "type_attribute_names",
         }
     ),
 }

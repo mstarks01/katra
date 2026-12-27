@@ -69,7 +69,7 @@ from katra.execution import measured_input
 from katra.fact_answers import FactAnswer
 from katra.fact_writes import LineageConflict
 from katra.graph import ASSERT_NODE, EXTRACT_NODE, Entry
-from katra.graph_api import RecordGraph
+from katra.graph_api import RecordGraph, SystemGraph
 from katra.job_controls import (
     CONTROL_GONE,
     ControlScopeEntry,
@@ -423,6 +423,9 @@ class Answerable:
         """Every question the job asks, with its drafts, corrections and limits."""
         record = self.record
         state = self.state()
+        # The detected facts, the hues and the offer of each Control read the
+        # model of the checkpoint with no catalog, so one graph serves them.
+        given = scope_graph(self.checkpoint.system_model)
         asked = state.questions.to_json()
         # "Your answers" marks each answer with its rung (ADR 0125).
         for row in cast(list[dict[str, Any]], asked["answered_early"]):
@@ -465,35 +468,25 @@ class Answerable:
                     )
                 ),
                 # What the extraction read, for a person to review at the
-                # pause; a finished report shows its model itself. The list
-                # shows what extraction read, so its graph reads the model of
-                # the checkpoint with no catalog.
-                "detected_facts": detected_facts(
-                    RecordGraph.of_projected(self.checkpoint.system_model, None)
-                )
-                if state.waiting
-                else [],
+                # pause; a finished report shows its model itself.
+                "detected_facts": detected_facts(given) if state.waiting else [],
                 # Each element's hue, so a question row shows the element's tag.
-                # A hue reads the elements alone, and a projection adds no
-                # element, so the graph of the extracted model with no
-                # catalog serves.
-                "element_hues": element_hues(
-                    RecordGraph.of_projected(self.checkpoint.system_model, None)
-                ),
+                "element_hues": element_hues(given),
             }
-            | self._controls(state)
+            | self._controls(state, given)
         )
 
-    def _controls(self, state: AnswerState) -> dict[str, Any]:
+    def _controls(self, state: AnswerState, graph: SystemGraph) -> dict[str, Any]:
         """The offer of each copied Control at the pause (ADR 0124), and each
         fact an applied Control writes with its state (ADR 0125). A zone's
         candidates and a fact that several Controls share are listed once, and
         the offer of each Control names them by ID and by index. A job with
-        no copy, which each ``/v1`` job is, gets no key."""
+        no copy, which each ``/v1`` job is, gets no key. ``graph`` is the
+        :func:`~katra.job_controls.scope_graph` of the model of the
+        checkpoint."""
         record = self.record
         if not record.controls or record.status != "awaiting-answers":
             return {}
-        graph = scope_graph(self.checkpoint.system_model)
         offer = control_offer(record.controls, record.control_scopes, graph)
         facts, stated_by = fact_offer(state.control_facts, graph)
         return {
