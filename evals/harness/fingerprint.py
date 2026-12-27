@@ -16,15 +16,15 @@ earlier numbers. This module answers it by making the re-score explicit, total a
 free.
 
 Every version reads the framework, the lane and the **scope** a claim was
-reached in. Versions 4, 5 and 6 also read the endpoint-resolved **Element**
-IDs (:data:`HASHES_PLACE`). An element ID is unique inside one **System Model**
+reached in. Version 6 also reads the endpoint-resolved **Element** IDs
+(:data:`HASHES_PLACE`). An element ID is unique inside one **System Model**
 and says nothing across two: ``store:landing-bucket`` is a slug two corpus
 cases both derive, and without the scope case 03's disclosure claim about
 partner extracts keys identically to case 12's about a supplier extract. Each
 version refuses an empty scope.
 
-Version 4 reads the action verb as written beside the place, because place
-alone has a measured drawback. ``tests/test_evals_identity.py``'s ``endpoint subset``
+Version 6 reads the action beside the place, because place alone has a
+measured drawback. ``tests/test_evals_identity.py``'s ``endpoint subset``
 row prices element agreement alone at 12 false splits of 169, 69 false merges of 92
 candidate negatives, and the reference merges the frontier table in
 ``docs/agents/claim-identity.md`` carries. That table holds the reference
@@ -35,16 +35,9 @@ It takes the false splits from 12 to 15 over 169 labelled pairs, which is the
 whole price. Scored against the recorded labels, the verb rule agrees on 244/261.
 Element agreement alone agrees on 169/261.
 
-Version 5 reads a catalog identifier instead of an action, beside the
-elements the claim names: ASVS's ``V6.2.1``, in the chapter it was ruled in.
-
 Version 6 reads the action through :data:`~evals.harness.verbs.EQUIVALENT`,
-so two verbs the labels cannot separate key alike. Version 4 hashes the verb
-as written, so it keys ``forge`` and ``inject`` apart while the matcher's
-:func:`~evals.harness.verbs.same_action` matches them: under it, a vote on a
-``forge`` claim misses an ``inject`` one the scorer matched. The version is in
-the value, so a ledger row keyed at 4 re-keys to 6 by recomputation and never
-compares across the table change by accident.
+so two verbs the labels cannot separate key alike, as the matcher's
+:func:`~evals.harness.verbs.same_action` matches them.
 
 Version 7 reads the catalog identifier and no element (rule 2 of ADR 0183).
 A catalog identifier identifies the Claim, so the key of a catalog Claim is
@@ -52,10 +45,9 @@ its unit. The place of a catalog Claim moves between runs, so the place stays
 in :class:`Components`, and :func:`~katra.correspondence.correspond` compares
 it beside the key.
 
-Every version stays computable, and that is not a compatibility shim. Which rule
-keys a package is :data:`VERSION_FOR`, and the entries follow from what a
-package's claims are. A ledger row written under an older rule re-keys by
-recomputation rather than by a re-vote.
+Which rule keys a package is :data:`VERSION_FOR`, and the entries follow from
+what a package's claims are. A ledger row keyed under another version re-keys
+by recomputation rather than by a re-vote.
 """
 
 from __future__ import annotations
@@ -112,13 +104,13 @@ IDENTIFIER_OF: dict[FrameworkName, Callable[[str], str] | None] = {
 #: Every version this module can compute. A key missing here raises rather than
 #: falling back — a fingerprint quietly computed under the wrong rule is a vote
 #: silently attached to the wrong finding.
-SUPPORTED_VERSIONS = (4, 5, 6, 7)
+SUPPORTED_VERSIONS = (6, 7)
 
 #: Which component each version reads on top of the framework, lane and scope
 #: every version hashes.
 #:
-#: **Keyed, never branched.** An ``if version == 4`` beside an ``if version ==
-#: 5`` at every site that composed a claim would be one copy of the table at
+#: **Keyed, never branched.** An ``if version == 6`` beside an ``if version ==
+#: 7`` at every site that composed a claim would be one copy of the table at
 #: each site, and a new version would have to find each copy.
 #: :func:`key_claim` reads this instead, so a caller offers everything its claim
 #: carries and the version decides what is kept.
@@ -126,11 +118,9 @@ SUPPORTED_VERSIONS = (4, 5, 6, 7)
 #: ``test_every_supported_version_declares_what_it_reads`` checks it against
 #: :data:`SUPPORTED_VERSIONS` in both directions, because a table nobody
 #: compares to its registry fails as quietly as a branch.
-#: ``action`` is the verb read through the equivalence table; ``verb`` is the
-#: verb as written. Both require a verb on the claim.
+#: ``action`` is the verb read through the equivalence table, and it requires a
+#: verb on the claim.
 EXTRA_COMPONENT: dict[int, str] = {
-    4: "verb",
-    5: "identifier",
     6: "action",
     7: "identifier",
 }
@@ -142,8 +132,6 @@ EXTRA_COMPONENT: dict[int, str] = {
 #: keeps them in :class:`Components`, because the correspondence reads the
 #: place from them.
 HASHES_PLACE: dict[int, bool] = {
-    4: True,
-    5: True,
     6: True,
     7: False,
 }
@@ -158,9 +146,9 @@ class Components:
     """What a fingerprint is computed from, kept beside every vote.
 
     Stored rather than derived so that a version bump re-keys the ledger by
-    recomputation. ``verb`` is optional because versions 5 and 7 read an
-    identifier instead; asking for version 4 or 6 without it is an error rather
-    than a fingerprint over a silent empty string.
+    recomputation. ``verb`` is optional because version 7 reads an identifier
+    instead; asking for version 6 without it is an error rather than a
+    fingerprint over a silent empty string.
 
     ``targets`` arrives already endpoint-resolved — the caller holds the
     **Data Flow** map, and a component that re-resolved on every hash would make
@@ -173,7 +161,7 @@ class Components:
     verb: str | None = None
     #: The catalog identifier this claim names, for a package whose claims carry
     #: one. ``None`` for a package that composes an identity instead, and
-    #: versions 5 and 7 refuse to hash without it.
+    #: version 7 refuses to hash without it.
     identifier: str | None = None
     #: Which system this claim was reached in — the case ID, everywhere a claim
     #: is keyed today. It names the **System Model**, and not a place in it: an
@@ -343,16 +331,13 @@ def fingerprint(components: Components, version: int) -> str:
             " key two systems' claims about one element slug alike"
         )
     parts.append(components.scope)
-    if EXTRA_COMPONENT[version] in ("verb", "action"):
+    if EXTRA_COMPONENT[version] == "action":
         if components.verb is None:
             raise FingerprintError(
                 f"version {version} reads the action verb and this claim"
                 " carries none; assign one from evals.harness.verbs"
             )
-        verb = check_verb(components.verb)
-        parts.append(
-            canonical_verb(verb) if EXTRA_COMPONENT[version] == "action" else verb
-        )
+        parts.append(canonical_verb(check_verb(components.verb)))
     if EXTRA_COMPONENT[version] == "identifier":
         if not components.identifier:
             raise FingerprintError(
@@ -409,7 +394,7 @@ def key_claim(
         lane,
         element_ids,
         flows,
-        verb=verb if reads in ("verb", "action") else None,
+        verb=verb if reads == "action" else None,
         identifier=identifier if reads == "identifier" else None,
         scope=scope,
         mechanism=mechanism,

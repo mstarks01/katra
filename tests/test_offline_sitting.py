@@ -80,20 +80,15 @@ class TestThePageCarriesTheWholeMethod:
         assert case["part_two"], "and rules on the recorded sets here"
         assert case["targets"], "with one target per recorded finding"
 
-    def test_each_target_carries_the_aliases_the_merge_reads(self, corpus, body):
-        """The page resolves a restored key through the server's own table."""
-        sent = {
-            target["fingerprint"]: target["aliases"]
-            for case in body["cases"]
-            for target in case["targets"]
-        }
-        read = {
-            target.fingerprint: list(target.aliases)
+    def test_each_target_carries_its_key_and_its_claims(self, corpus, body):
+        """The page keys a mark by the key that the server computes."""
+        sent = [target for case in body["cases"] for target in case["targets"]]
+        read = [
+            {"fingerprint": target.fingerprint, "claims": list(target.claims)}
             for case in body["cases"]
             for target in sittings.prepare(corpus / case["case"]).mark_targets
-        }
+        ]
         assert sent == read
-        assert any(sent.values()), "a corpus with no alias proves nothing"
 
     def test_every_declared_framework_reaches_the_reader(self, corpus, body):
         """A sitting rules on every set together, so the page carries them all."""
@@ -542,8 +537,8 @@ class TestACaseIsReadyOnlyWhenEveryTargetIsMarked:
     def test_a_mark_for_a_target_that_is_gone_does_not_count(self):
         assert self.state_of({"a": "found", "stale": "found"}) == "draft"
 
-    #: One target ``a`` whose older key is ``old``.
-    TARGETS = ({"fingerprint": "a", "aliases": ["old"], "claims": []},)
+    #: One target ``a``.
+    TARGETS = ({"fingerprint": "a", "claims": []},)
 
     def restored(self, marks: dict, targets: Sequence[dict] = TARGETS) -> dict:
         """The marks the page's own restore block keeps for one case."""
@@ -586,24 +581,23 @@ class TestACaseIsReadyOnlyWhenEveryTargetIsMarked:
     def test_a_restored_file_drops_a_mark_for_a_target_that_is_gone(self):
         assert self.restored({"a": "found", "stale": "found"}) == {"a": "found"}
 
-    def test_a_restored_mark_under_an_alias_marks_its_finding(self):
-        assert self.restored({"old": "missed"}) == {"a": "missed"}
-
-    def test_two_restored_keys_of_one_finding_that_disagree_carry_neither(self):
-        assert self.restored({"a": "found", "old": "missed"}) == {}
-
-    def test_the_page_reads_a_restored_key_as_the_merge_reads_it(self, corpus, body):
-        """Two readers of one alias table, held to one answer over a real case."""
-        case = next(c for c in body["cases"] if any(t["aliases"] for t in c["targets"]))
+    def test_the_page_keeps_a_restored_mark_where_the_merge_takes_its_key(
+        self, corpus, body
+    ):
+        """Two readers of one rule, held to one answer over a real case."""
+        case = body["cases"][0]
         prepared = sittings.prepare(corpus / case["case"])
         marks = {
-            (target.aliases or (target.fingerprint,))[0]: sittings.MARKS[index % 2]
+            target.fingerprint: sittings.MARKS[index % 2]
             for index, target in enumerate(prepared.mark_targets)
         }
+        marks["v4:289dd1c936be30a3"] = sittings.MARKS[0]
+        unknown = {key for _, key in sittings.unknown_marks(prepared, marks)}
 
-        assert self.restored(marks, case["targets"]) == sittings.current_marks(
-            prepared, marks
-        )
+        assert unknown == {"v4:289dd1c936be30a3"}
+        assert self.restored(marks, case["targets"]) == {
+            key: mark for key, mark in marks.items() if key not in unknown
+        }
 
 
 _ABSENT = object()
@@ -683,7 +677,7 @@ class TestARestoredFileHoldsTheShapesTheMergeAccepts:
                 {
                     "case": case,
                     "digests": {},
-                    "targets": [{"fingerprint": "a", "aliases": [], "claims": []}],
+                    "targets": [{"fingerprint": "a", "claims": []}],
                 }
                 for case in ("c", "other")
             ],

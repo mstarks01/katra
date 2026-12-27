@@ -2,9 +2,9 @@
 
 **A reference claim's identity outlives the claim that holds it.** When a
 blessing pass drops a claim its fingerprint is free again, and a later addition
-can land on it. A **Case Sitting** mark stores only a key, so
-:func:`~evals.harness.sitting.current_marks` re-keys the reader's ruling onto
-the new text, and the gate reads as affirmed by a person who never saw it.
+can land on it. A **Case Sitting** mark stores only a key, so the reader's
+ruling names the new text, and the gate reads as affirmed by a person who never
+saw it.
 
 **No check over the tree alone can separate that from an earned mark.** The
 discriminator is which claims are new, and the tree does not carry it: where
@@ -41,7 +41,7 @@ from evals.harness.git_calls import GitError, git, git_bytes
 from evals.harness.paths import CORPUS_PATH, REPO_ROOT
 from evals.harness.printable import printable_line
 from evals.harness.reference import load_case
-from evals.harness.sitting import MarkTarget, current_marks, mark_targets, prepare
+from evals.harness.sitting import MarkTarget, mark_targets
 from evals.review_submission import ReviewSubmissionError, iter_submissions
 
 __all__ = [
@@ -185,7 +185,7 @@ def _case_at(revision: str, case: str, root: Path, into: Path) -> Path | None:
 
 
 def _merged_marks(root: Path, case_dir: Path) -> dict[str, str]:
-    """Every merged sitting's marks on one case, re-keyed to today's identities.
+    """Every merged sitting's marks on one case.
 
     Read through :func:`~evals.review_submission.iter_submissions`, which is
     the loader every other consumer of these files already uses. A submission
@@ -196,12 +196,11 @@ def _merged_marks(root: Path, case_dir: Path) -> dict[str, str]:
     message naming the file, where a second reader spelled here would answer for
     whichever shape its author thought of.
     """
-    prepared = prepare(case_dir)
     marks: dict[str, str] = {}
     for _, envelope in iter_submissions(root):
         answers = envelope.cases.get(case_dir.name)
         if answers is not None:
-            marks.update(current_marks(prepared, answers.marks))
+            marks.update(answers.marks)
     return marks
 
 

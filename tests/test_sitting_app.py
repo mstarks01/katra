@@ -1523,31 +1523,6 @@ class TestTheDraftSurvivesTheProcess:
         assert came_back["missing"] == ["nobody rotates the key"]
         assert came_back["notes"] == "counted 18"
 
-    def test_a_draft_mark_under_an_alias_comes_back_under_its_finding(self, tree):
-        """The page draws a mark by the current key, so the route sends that key."""
-        client = browser(session_for(tree, "ada"))
-        client.post("/api/own-list", json={"case": OTHER, "items": OTHER_LIST})
-        target = next(
-            target
-            for target in sittings.prepare(
-                tree / "evals" / "corpus" / OTHER
-            ).mark_targets
-            if target.aliases
-        )
-        client.post(
-            "/api/draft",
-            json={
-                "case": OTHER,
-                "marks": {target.aliases[0]: "agree"},
-                "missing": [],
-                "notes": "",
-            },
-        )
-
-        came_back = client.get(f"/api/part-one?case={OTHER}").json()
-
-        assert came_back["marks"] == {target.fingerprint: "agree"}
-
     def test_the_gate_stays_open_across_the_restart(self, tree):
         """The gate asks whether the case has an own list, and the draft is
         where that answer lives — so a restart re-arms nothing."""
@@ -3143,26 +3118,6 @@ class TestARecordSignsWhatWasServed:
 
         assert after != before
         assert len(after) == len(before)
-
-
-def test_two_merged_marks_that_fold_and_disagree_refuse_the_case_with_a_409(
-    tree, monkeypatch
-):
-    """The fold runs when a merged sitting is resumed. Its refusal names the
-    finding a person has to settle, and it reaches the reader as the 409 every
-    other refusal on this path does, not as a 500."""
-    sign(tree, CASE, "ada")
-
-    def disagree(prepared, marks):
-        raise sittings.SittingError("two marks name one recorded finding")
-
-    monkeypatch.setattr(sittings, "current_marks", disagree)
-    app = browser(session_for(tree, "ada"))
-
-    response = app.get(f"/api/part-one?case={CASE}")
-
-    assert response.status_code == 409
-    assert "two marks name one recorded finding" in response.json()["detail"]
 
 
 def test_the_first_problem_names_no_extra_field():

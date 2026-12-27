@@ -6,12 +6,12 @@ import json
 import shutil
 from pathlib import Path
 
+import pytest
+
 from evals import review_submission as reviews
 from evals.harness import envelope as envelopes
 from evals.harness import sitting as sittings
-from evals.harness.identity import CaseFlows
 from evals.harness.paths import CORPUS_DIR
-from evals.harness.reference import load_case
 
 CASE = "03-batch-data-pipeline"
 OWN = ["a malicious batch row"]
@@ -197,126 +197,14 @@ def test_two_readers_on_one_date_both_cover(tmp_path: Path):
     assert reviews.unreviewed_cases(tree) == []
 
 
-def test_a_sitting_keyed_under_an_older_version_still_covers_its_case(tmp_path):
-    """A mark stores only its key, so a version that reads more would orphan
-    every merged sitting: the case reads as unread and a person's answers are
-    lost. The finding a mark names is a reference claim in the corpus, so the
-    key recomputes from the case, and the reader maps an older key to the
-    current one at read time. No record moves."""
-    from evals.harness.fingerprint import components_for, fingerprint, version_for
+def test_a_mark_under_an_older_key_of_a_finding_names_no_finding():
+    """A mark answers only the finding whose current key is the mark key.
 
-    tree = tree_for(tmp_path)
-    corpus = tree / "evals" / "corpus"
-    envelope = envelope_for(tree)
-    case = load_case(corpus / CASE)
-    flows = {flow.id: (flow.source, flow.destination) for flow in case.model.data_flows}
-    current = version_for("stride")
-    older = {}
-    for claim in case.claims_for("stride"):
-        full = components_for(
-            "stride",
-            claim.lane,
-            claim.affected_element_ids,
-            flows,
-            verb=claim.verb,
-            scope=case.id,
-            identifier=None,
-        )
-        now = fingerprint(full, version=current)
-        if now in envelope.cases[CASE].marks:
-            older[fingerprint(full, version=current - 2)] = envelope.cases[CASE].marks[
-                now
-            ]
-    assert older, "the case carries STRIDE targets"
-    stale = envelope.model_copy(
-        update={
-            "cases": {CASE: envelope.cases[CASE].model_copy(update={"marks": older})}
-        }
-    )
-    write_review(tree, stale)
+    ``v4:289dd1c936be30a3`` is a recorded literal: the key that the case 03
+    finding ``v6:4a13265d673d26ef`` had under fingerprint version 4. It names
+    no finding, so :func:`evals.harness.sitting.check_marks` refuses it.
+    """
+    prepared = sittings.prepare(CORPUS_DIR / CASE)
 
-    covering = reviews.current_for_case(tree, CASE)
-
-    assert covering is not None, "an older key still names its finding"
-    prepared = sittings.prepare(corpus / CASE)
-    read = sittings.current_marks(prepared, covering.answers.marks)
-    assert set(read) == set(envelope.cases[CASE].marks)
-
-
-def test_a_catalog_mark_at_version_5_still_names_its_reference_claim():
-    """Version 5 keys a catalog Claim by its unit and its place. A merged
-    sitting keeps those keys, so each one reads to the target of its claim."""
-    from evals.harness.fingerprint import components_for, fingerprint
-
-    case_id = "01-payments-checkout"
-    case = load_case(CORPUS_DIR / case_id)
-    flows = CaseFlows.of_model(case.model)
-    prepared = sittings.prepare(CORPUS_DIR / case_id)
-    owner = {
-        claim: target.fingerprint
-        for target in prepared.mark_targets
-        for claim in target.claims
-    }
-    claims = case.claims_for("asvs")
-    assert claims, "the case carries ASVS reference claims"
-    for claim in claims:
-        old = fingerprint(
-            components_for(
-                "asvs",
-                claim.lane,
-                claim.affected_element_ids,
-                flows,
-                verb=None,
-                identifier=claim.identifier,
-                scope=case_id,
-            ),
-            version=5,
-        )
-        assert old != owner[claim.claim], "the current key is not version 5"
-        assert sittings.current_marks(prepared, {old: "agree"}) == {
-            owner[claim.claim]: "agree"
-        }, claim.claim
-
-
-def test_two_marks_the_current_rule_folds_into_one_finding_must_agree(tmp_path):
-    from evals.harness.sitting import MarkTarget, SittingError
-
-    tree = tree_for(tmp_path)
-    prepared = sittings.prepare(tree / "evals" / "corpus" / CASE)
-    first = prepared.mark_targets[0]
-    from dataclasses import replace
-
-    aliased = replace(
-        prepared,
-        mark_targets=(
-            MarkTarget(
-                fingerprint=first.fingerprint,
-                framework=first.framework,
-                claims=first.claims,
-                aliases=("v0:old",),
-            ),
-            *prepared.mark_targets[1:],
-        ),
-    )
-
-    assert sittings.current_marks(aliased, {"v0:old": "agree"}) == {
-        first.fingerprint: "agree"
-    }
-    with __import__("pytest").raises(SittingError, match="disagree"):
-        sittings.current_marks(
-            aliased, {"v0:old": "agree", first.fingerprint: "reject"}
-        )
-
-
-def test_no_older_key_names_two_targets():
-    """Each alias belongs to one target. A key two findings share names
-    neither, so :func:`evals.harness.sitting.check_marks` refuses a mark under
-    it by name rather than read it as an answer on one of them."""
-    from collections import Counter
-
-    from evals.harness.reference import load_corpus
-
-    for case in load_corpus(CORPUS_DIR):
-        targets = sittings.mark_targets(case)
-        owners = Counter(alias for target in targets for alias in target.aliases)
-        assert not [a for a, n in owners.items() if n > 1], f"{case.id}: two owners"
+    with pytest.raises(sittings.SittingError, match="names no recorded finding"):
+        sittings.check_marks(prepared, {"v4:289dd1c936be30a3": "agree"})

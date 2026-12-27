@@ -50,7 +50,7 @@ def test_element_order_does_not_change_the_value():
         "stride", "spoofing", ("process:a", "store:b"), verb="read", scope="01"
     )
     other = replace(one, targets=("store:b", "process:a"))
-    assert fingerprint(one, version=4) == fingerprint(other, version=4)
+    assert fingerprint(one, version=6) == fingerprint(other, version=6)
 
 
 def test_a_flow_and_its_endpoints_fingerprint_alike():
@@ -73,7 +73,7 @@ def test_a_flow_and_its_endpoints_fingerprint_alike():
         scope="01",
         identifier=None,
     )
-    assert fingerprint(as_flow, version=4) == fingerprint(as_endpoints, version=4)
+    assert fingerprint(as_flow, version=6) == fingerprint(as_endpoints, version=6)
 
 
 def test_a_trust_boundary_citation_is_dropped():
@@ -96,23 +96,23 @@ def test_a_trust_boundary_citation_is_dropped():
         scope="01",
         identifier=None,
     )
-    assert fingerprint(with_zone, version=4) == fingerprint(without, version=4)
+    assert fingerprint(with_zone, version=6) == fingerprint(without, version=6)
 
 
 def test_a_different_lane_target_or_framework_is_a_different_finding():
     base = Components("stride", "spoofing", ("process:a",), verb="read", scope="01")
-    assert fingerprint(base, version=4) != fingerprint(
-        replace(base, lane="tampering"), version=4
+    assert fingerprint(base, version=6) != fingerprint(
+        replace(base, lane="tampering"), version=6
     )
-    assert fingerprint(base, version=4) != fingerprint(
-        replace(base, targets=("process:b",)), version=4
+    assert fingerprint(base, version=6) != fingerprint(
+        replace(base, targets=("process:b",)), version=6
     )
-    assert fingerprint(base, version=4) != fingerprint(
-        replace(base, framework="asvs"), version=4
+    assert fingerprint(base, version=6) != fingerprint(
+        replace(base, framework="asvs"), version=6
     )
-    assert fingerprint(base, version=4) != fingerprint(
-        replace(base, verb="alter"), version=4
-    ), "the verb is what version 4 reads; two actions are two findings"
+    assert fingerprint(base, version=6) != fingerprint(
+        replace(base, verb="alter"), version=6
+    ), "the action is what version 6 reads; two actions are two findings"
 
 
 def test_the_version_table_covers_every_package():
@@ -154,12 +154,11 @@ def test_the_table_and_the_hash_agree_about_what_a_version_reads(version):
     assert fingerprint(supplied, version=version)
 
 
-def test_version_6_keys_two_equivalent_verbs_alike_and_version_4_does_not():
+def test_version_6_keys_two_equivalent_verbs_alike():
     """The matcher and the vote key read "one action" through one table.
 
-    Version 4 hashes the verb as written, so the first EQUIVALENT group would
-    let the scorer match an `inject` draft to a `forge` reference while a vote on
-    the `forge` claim misses it. Version 6 reads the canonical verb.
+    Version 6 reads the canonical verb, so a vote on a `forge` claim answers
+    the `inject` draft that the scorer matches to it.
     """
     from evals.harness.verbs import EQUIVALENT
 
@@ -167,7 +166,6 @@ def test_version_6_keys_two_equivalent_verbs_alike_and_version_4_does_not():
     left = Components("stride", "tampering", ("process:a",), verb=group[0], scope="01")
     right = replace(left, verb=group[1])
     assert fingerprint(left, version=6) == fingerprint(right, version=6)
-    assert fingerprint(left, version=4) != fingerprint(right, version=4)
     outside = replace(left, verb="flood")
     assert fingerprint(left, version=6) != fingerprint(outside, version=6)
 
@@ -231,7 +229,7 @@ def test_the_declared_versions_follow_from_what_a_claim_carries():
 
 
 class TestTwoSystemsAreTwoPlaces:
-    """Version 4 and 5's reason, over the two corpus claims that collided.
+    """The reason for the scope, over the two corpus claims that collided.
 
     ``store:landing-bucket`` is a slug case 03 and case 12 both derive, and both
     cases record a ``read`` disclosure claim about it. Without the scope they
@@ -246,20 +244,20 @@ class TestTwoSystemsAreTwoPlaces:
         pipeline = Components(*self.PLACE, verb="read", scope="03-batch-data-pipeline")
         portal = Components(*self.PLACE, verb="read", scope="12-overclaiming-portal")
 
-        assert fingerprint(pipeline, version=4) != fingerprint(portal, version=4)
+        assert fingerprint(pipeline, version=6) != fingerprint(portal, version=6)
 
     def test_one_claim_keys_the_same_twice(self):
         first = Components(*self.PLACE, verb="read", scope="03-batch-data-pipeline")
         second = Components(*self.PLACE, verb="read", scope="03-batch-data-pipeline")
 
-        assert fingerprint(first, version=4) == fingerprint(second, version=4)
+        assert fingerprint(first, version=6) == fingerprint(second, version=6)
 
 
 class TestACatalogIdentifierIsHalfTheKey:
-    """Version 5: place plus the requirement the claim names.
+    """The key of a catalog Claim holds the requirement it names.
 
-    Keyed by place alone, two requirements ruled on one element in one chapter
-    would share a fingerprint, and one vote would answer for both.
+    Without the requirement, two requirements ruled in one chapter would share
+    a fingerprint, and one vote would answer for both.
     """
 
     def test_two_requirements_in_one_chapter_are_two_findings(self):
@@ -267,21 +265,21 @@ class TestACatalogIdentifierIsHalfTheKey:
         first = Components(*place, identifier="V6.2.1", scope="01")
         second = replace(first, identifier="V6.2.2")
 
-        assert fingerprint(first, version=5) != fingerprint(second, version=5)
+        assert fingerprint(first, version=7) != fingerprint(second, version=7)
 
     def test_the_same_requirement_in_one_place_is_one_finding(self):
         place = ("asvs", "authentication", ("process:web-app",))
 
         assert fingerprint(
-            Components(*place, identifier="V6.2.1", scope="01"), version=5
-        ) == fingerprint(Components(*place, identifier="V6.2.1", scope="01"), version=5)
+            Components(*place, identifier="V6.2.1", scope="01"), version=7
+        ) == fingerprint(Components(*place, identifier="V6.2.1", scope="01"), version=7)
 
     def test_a_claim_naming_no_requirement_fails_closed(self):
         """Never a key composed over an empty identifier."""
-        with pytest.raises(FingerprintError, match="version 5"):
+        with pytest.raises(FingerprintError, match="version 7"):
             fingerprint(
                 Components("asvs", "authentication", ("process:web-app",), scope="01"),
-                version=5,
+                version=7,
             )
 
     def test_the_identifier_comes_out_of_the_package_that_owns_the_catalog(self):
@@ -349,7 +347,6 @@ class TestACatalogClaimIsKeyedByItsUnit:
         there = replace(here, targets=("store:users",))
 
         assert fingerprint(here, version=7) == fingerprint(there, version=7)
-        assert fingerprint(here, version=5) != fingerprint(there, version=5)
 
     def test_two_scopes_of_one_unit_have_two_keys(self):
         """The scope names the System Model that the Claim was reached in."""
@@ -432,20 +429,31 @@ def test_the_version_is_readable_off_the_value():
     """A ledger holding two versions cannot silently compare across them."""
     value = fingerprint(
         Components("stride", "spoofing", ("process:a",), verb="read", scope="01"),
-        version=4,
+        version=6,
     )
-    assert value.startswith("v4:")
-    assert fingerprint_version(value) == 4
+    assert value.startswith("v6:")
+    assert fingerprint_version(value) == 6
     with pytest.raises(FingerprintError, match="is not a fingerprint"):
         fingerprint_version("deadbeef")
 
 
-def test_version_four_without_a_verb_fails_closed():
+def test_version_six_without_a_verb_fails_closed():
     """Never a hash over a silent empty string, which would collide widely."""
     with pytest.raises(FingerprintError, match="carries none"):
         fingerprint(
-            Components("stride", "spoofing", ("process:a",), scope="01"), version=4
+            Components("stride", "spoofing", ("process:a",), scope="01"), version=6
         )
+
+
+@pytest.mark.parametrize("version", [4, 5])
+def test_a_version_before_6_is_not_computed(version):
+    """Each mark and each vote is keyed at version 6 or 7, so no older rule is
+    computed."""
+    full = Components(
+        "stride", "spoofing", ("process:a",), verb="read", identifier="V6.2.1"
+    )
+    with pytest.raises(FingerprintError, match="not one this build computes"):
+        fingerprint(replace(full, scope="01"), version=version)
 
 
 def test_an_unknown_version_raises_rather_than_falling_back():
@@ -474,7 +482,7 @@ def test_components_round_trip_so_a_version_bump_is_a_recompute():
     restored = Components.from_json(original.to_json())
 
     assert restored == original
-    assert fingerprint(restored, version=4) == fingerprint(original, version=4)
+    assert fingerprint(restored, version=6) == fingerprint(original, version=6)
 
 
 def test_malformed_components_are_refused_by_name():
