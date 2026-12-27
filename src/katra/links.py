@@ -378,9 +378,7 @@ def apply_answers(
     has no row; both still quote their lines of the answers Source. A
     question-kind answer writes a row for each part it answers.
     """
-    linked, issues, link_rows, spans = _linked(
-        every_row(catalog), model, links, facts, controls
-    )
+    linked, issues, link_rows, spans = _linked(catalog, model, links, facts, controls)
     answered, unmatched = fact_rows(linked, model, facts, spans, link_rows)
     return answered, [*issues, *unmatched]
 
@@ -394,9 +392,11 @@ def _linked(
 ) -> tuple[AssertionCatalog, list[CatalogIssue], list[Assertion], list[SupportSpan]]:
     """The link step of :func:`apply_answers`: the catalog with each link
     answer written, the issues of the links, the rows the links wrote, and
-    the span of each fact answer's line in the composed answers Source."""
+    the span of each fact answer's line in the composed answers Source. It
+    reads the rows of both lists of the catalog as one
+    (:func:`~katra.fact_writes.every_row`), as :func:`fact_rows` does."""
     _, link_spans, fact_spans = _composed(links, facts, controls)
-    linked, issues, link_rows = _link_rows(catalog, model, links, link_spans)
+    linked, issues, link_rows = _link_rows(every_row(catalog), model, links, link_spans)
     return linked, issues, link_rows, fact_spans
 
 
@@ -499,10 +499,10 @@ def _link_rows(
     writes nothing and comes back as an issue, so a reader sees why it did
     nothing. Each row written here has the origin ``answer``. **The answer
     deletes no row of a Source**: each ``represented-by`` row of a Source on
-    the principal stays, and :func:`~katra.fact_writes.fact_rows` marks it
-    where the answer supersedes it. An answer row of an earlier run on the
-    principal is written again at the place of the first one, and each other
-    answer row on that principal is deleted.
+    the principal stays, and :func:`~katra.fact_writes.fact_rows` moves it to
+    the list of superseded rows where the answer supersedes it. An answer row
+    of an earlier run on the principal is written again at the place of the
+    first one, and each other answer row on that principal is deleted.
     """
     if not links:
         return catalog, [], []

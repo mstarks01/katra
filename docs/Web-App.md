@@ -2141,8 +2141,8 @@ principal replaces an earlier answer about the same principal. **A link answer
 does not delete a catalog fact.** A fact of a Source that says which element
 the principal is stays in the catalog. Where that fact is open, or names
 another element, it moves to the list of superseded facts of the catalog,
-also where a reviewer set it aside, and no analysis reads it. Where it names the element of
-your answer, also where a reviewer set it aside, or the sources state it only
+also where a reviewer set it aside, and no analysis reads it. Where it names
+the element of your answer, also where a reviewer set it aside, or the sources state it only
 for a scope, such as one environment, it stays beside your answer.
 
 ### Questions before the analysis
@@ -2501,7 +2501,7 @@ keeps your answer: no catalog fact writes over it. **An answer does not delete
 a catalog fact.** Where your answer supersedes a fact of a Source, the fact
 moves to the list of superseded facts of the catalog with its value, and no
 analysis reads it. Where a later answer no longer supersedes the fact, the fact
-comes back to the catalog. An attribute answer supersedes an unscoped
+comes back to the facts that the analysis reads. An attribute answer supersedes an unscoped
 catalog fact about that attribute in two cases: one of the two says that the
 control is there and the other says that it is not, or the fact holds one
 value that is a reference or a fixed term, such as a trust boundary, and your

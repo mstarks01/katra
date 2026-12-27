@@ -11,7 +11,7 @@
   [ruling on superseded observations](https://github.com/mstarks01/katra/issues/2913#issuecomment-8053773993),
   and the maintainer's rulings of 2026-12-25 on the six points of this ADR.
   Section 5 states the rulings of 2026-12-27 on
-  [#3033](https://github.com/mstarks01/katra/issues/3033)
+  [#3033](https://github.com/mstarks01/katra/issues/3033).
 - **Amends**: [ADR 0034](0034-an-assertion-is-a-scoped-fact-with-a-support-span.md),
   on what its objects and its rule 4 call one assertion;
   [ADR 0046](0046-every-open-fact-is-asked-and-code-writes-the-answer.md),
@@ -67,11 +67,10 @@ its attribute.
 
 > **Amended by [#2990](https://github.com/mstarks01/katra/issues/2990) and
 > [#2953](https://github.com/mstarks01/katra/issues/2953).** An answer to an
-> attribute removes no row. `fact_writes.fact_rows` marks each row of a Source
-> behind the attribute that `assertions.attribute_answer_supersedes` names, and
-> the row stays in the catalog with its value (section 5). By
-> [#3033](https://github.com/mstarks01/katra/issues/3033), the row is in a
-> separate list of the catalog, and not among its entries. The consumers of
+> attribute removes no row. `fact_writes.fact_rows` moves each row of a Source
+> behind the attribute that `assertions.attribute_answer_supersedes` names to
+> `AssertionCatalog.superseded`, and the row stays in the catalog with its
+> value (section 5), in that separate list and not among its entries. The consumers of
 > experiment 28 read the observations of the typed graph, and each observation
 > keeps its original predicate. `row_controls` and `fact_routes` keep the map
 > of a row to its attribute.
@@ -279,8 +278,8 @@ earlier run is written again in its place.
 
 **A row set aside that repeats the value of the answer stays unmarked, and the
 rows of one assertion ID are superseded all or none**, by the standing
-instruction of the maintainer of 2026-12-26. Here "unmarked" means "in the
-entries". The reason: the rule "an answer
+instruction of the maintainer of 2026-12-26. An unmarked row is a row of the
+entries. The reason: the rule "an answer
 also supersedes each row at its place that states no value" and the rule "an
 answer that repeats the value of a row does not supersede it" give two results
 for such a row, and the rows of one ID state one value. So where one row of an
@@ -497,7 +496,7 @@ never reaches `boundary_crossings`.
 - The page text in `docs/Web-App.md` states which catalog facts an answer
   supersedes, and that a superseded fact stays in the record.
 - The step of `SCHEMA_VERSION` to 4.11 carries the list. A stored job of 4.10
-  gets `409`, and no reader of the mark stays.
+  gets `409`, and no reader of the older form stays.
 
 **The case against, on record.** The removal of rows by an attribute answer is
 deliberate. A mark on a row is a state that each reader must respect, and a

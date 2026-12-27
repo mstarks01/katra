@@ -103,7 +103,7 @@ def written(rows, answers):
     return held, model
 
 
-def marks(catalog) -> dict[str, bool]:
+def superseded_of(catalog) -> dict[str, bool]:
     """Whether each row of a Source is in the list of superseded rows."""
     return {
         **{
@@ -143,7 +143,7 @@ class TestTheExamplesOfTheAdr:
 
         held, model = written([row], [answer])
 
-        assert marks(held) == {assertion_id(row): superseded}
+        assert superseded_of(held) == {assertion_id(row): superseded}
         assert "superseded-without-answer" not in gate_codes(held, model)
         assert effective(held, model, element_id, attribute) == value
 
@@ -152,7 +152,7 @@ class TestTheExamplesOfTheAdr:
         the sources disagree."""
         held, model = written(DISPUTED, [place_answer("TLS 1.2")])
 
-        assert marks(held) == {assertion_id(row): True for row in DISPUTED}
+        assert superseded_of(held) == {assertion_id(row): True for row in DISPUTED}
         assert "superseded-without-answer" not in gate_codes(held, model)
 
 
@@ -183,7 +183,7 @@ class TestTheEquivalentPair:
 
         held, model = written([silent], [answer])
 
-        assert marks(held) == {assertion_id(silent): True}
+        assert superseded_of(held) == {assertion_id(silent): True}
         assert "superseded-without-answer" not in gate_codes(held, model)
 
     def test_another_attribute_keeps_its_open_row(self):
@@ -192,7 +192,7 @@ class TestTheEquivalentPair:
 
         held, _ = written([silent], [answer])
 
-        assert marks(held) == {assertion_id(silent): False}
+        assert superseded_of(held) == {assertion_id(silent): False}
 
 
 class TestTheAnsweredField:
@@ -284,6 +284,19 @@ class TestTheGate:
 
         assert "superseded-without-answer" in gate_codes(catalog, model)
         assert (record.catalog.entries, record.catalog.superseded) == ([], [])
+
+    def test_a_premise_can_be_a_superseded_row(self):
+        """A superseded row keeps its value, so an inferred row that rests
+        on it names an assertion of the catalog."""
+        model = answered_model(
+            valid_model(), [attribute_answer(LOGIN, "authentication", ABSENT)]
+        )
+        inferred = MEMBER.model_copy(update={"premises": [assertion_id(OAUTH)]})
+        catalog = AssertionCatalog(
+            subjects=SUBJECTS, entries=[inferred], superseded=[OAUTH]
+        )
+
+        assert gate_codes(catalog, model) == set()
 
     def test_a_row_that_an_answer_supersedes_is_accepted(self):
         model = answered_model(

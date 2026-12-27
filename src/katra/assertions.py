@@ -2741,7 +2741,10 @@ def catalog_issues(
     )
     for entry, identity in rows:
         issues.extend(_entry_issues(entry, identity, by_id, checked))
-    issues.extend(_identity_issues(rows, identities))
+    # A premise can be a superseded row, which keeps its value.
+    issues.extend(
+        _identity_issues(rows, identities | {identity for _, identity in superseded})
+    )
     issues.extend(_cycle_issues(rows, identities))
     issues.extend(_supersession_issues(rows, superseded, model))
     return issues
