@@ -307,9 +307,11 @@
   :where(.viz-root) details { margin: 0; }
   .viz-root .section-nav { margin: 20px 0 8px; }
   /* The complete export: the report, its questions and About the analysis
-     in one document, with no tabs, no editors and no invitation. */
+     in one document, with no tabs, no editors and no invitation. The bar
+     follows the title, so its top margin and the 4 px margin of the title
+     make the 20 px gap that a print gives below the title. */
   .preview-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
-    padding: 10px 12px; margin-bottom: 18px; border: 1px solid var(--hairline);
+    padding: 10px 12px; margin: 16px 0 18px; border: 1px solid var(--hairline);
     border-radius: 8px; background: var(--surface); font-size: 0.9rem; }
   .preview-bar span { flex: 1 1 auto; font-weight: 600; }
   .exporting #report-head, .exporting #analysis-tabs, .exporting #invite,

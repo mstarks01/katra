@@ -4214,6 +4214,40 @@ def test_a_printed_report_keeps_a_gap_below_its_title(page):
     assert printed_gap() == (len(PACKAGES), 44)
 
 
+def test_the_export_preview_keeps_a_gap_below_its_title(page):
+    """In the export preview, the bar starts 20 px below the title at 1280
+    px and at 390 px. The gap is the same for a report of one framework and
+    for a report of all the frameworks of ``PACKAGES``."""
+
+    def bar_gaps() -> list[float]:
+        """The gap between the title and the bar of the export preview of a
+        new report, at each width."""
+        pause(page)
+        page.click("#continue")
+        page.wait_for_url("**/report/**")
+        page.click("#export-preview")
+        gaps = []
+        for width in (1280, 390):
+            page.set_viewport_size({"width": width, "height": 900})
+            gaps.append(
+                page.evaluate(
+                    """() => document.getElementById('preview-bar')
+                        .getBoundingClientRect().top
+                        - document.getElementById('sysname')
+                        .getBoundingClientRect().bottom"""
+                )
+            )
+        page.set_viewport_size({"width": 1280, "height": 720})
+        return gaps
+
+    open_frameworks(page)
+    page.check('input[name="framework"][value="stride"]')
+    close_frameworks(page)
+    assert bar_gaps() == [20, 20]
+    page.goto("/")
+    assert bar_gaps() == [20, 20]
+
+
 def test_a_finding_s_question_saves_reloads_and_updates_the_report(page):
     """Finding, question, Save draft, reload, Update report: the draft runs
     nothing, a reload shows it, and the update starts the follow-up (#1884)."""
