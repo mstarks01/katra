@@ -984,6 +984,12 @@ class Report(BaseModel):
         job ran no pass."""
         return catalog_of(self.assertions)
 
+    def refused_rows(self) -> int | None:
+        """How many rows the resolver and the gate refused
+        (:meth:`~katra.assertions.AssertionRecord.refused_rows`), or ``None``
+        where the job ran no assertion pass."""
+        return None if self.assertions is None else self.assertions.refused_rows()
+
     def graph(self) -> RecordGraph:
         """The typed graph of the projected model of the report and of its
         catalog (:meth:`~katra.graph_api.RecordGraph.of_projected`)."""
