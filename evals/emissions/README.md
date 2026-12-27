@@ -77,7 +77,7 @@ here and to each Baseline's `.reports/` directory.
 
 | Sweep | Mode | What it measures |
 | --- | --- | --- |
-| `20260914T2200Z-extract-*`, `20260914T2205Z-extract-sweep` | extraction | the `extract.md` edit of #925, five runs each side |
+| `20260914T2200Z-extract-preflight-01`, `20260914T2205Z-extract-sweep`, `20260914T2230Z-extract-before-r*`, `20260914T2300Z-extract-after-r*` | extraction | the `extract.md` edit of #925, five runs each side |
 | `20260914T201030Z-assert-model-benchmark` | assertions | three models on the `assert` node, #926 |
 | `20260916T-assert-step6` | assertions | the `assert` edit of #978 that lists principals and credentials as subjects, case 01, five runs on the after side in `luna-after-r*`, and five runs each side in `terra-before-r*` and `terra-after-r*`; `RECALL_RUNS` in `evals/harness/promotion.py` reads `luna-after-r*` |
 | `20260916T-assert-holdouts` | assertions | the same edit on the holdout cases 04, 09, 11 and 13, five runs each side on luna (#985); `RECALL_RUNS` reads `luna-after-r*` |

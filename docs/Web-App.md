@@ -2138,9 +2138,9 @@ external entity, a process or a data store, or `none` where the principal is
 no element of the model. A link answer can name only a principal that the job
 asked about, or one that an earlier save answered. An answer about a
 principal replaces an earlier answer about the same principal. **A link answer
-does not delete a catalog fact.** A fact of a Source that says which element
-the principal is stays in the catalog. Where that fact is open, or names
-another element, it moves to the list of superseded facts of the catalog,
+does not delete a row of the catalog.** A row of a Source that says which
+element the principal is stays in the catalog. Where that row is open, or
+names another element, it moves to the list of superseded rows of the catalog,
 also where a reviewer set it aside, and no analysis reads it. Where it names
 the element of your answer, also where a reviewer set it aside, or the
 sources state it only for a scope, such as one environment, it stays beside
@@ -2498,28 +2498,30 @@ again. The follow-up of a report refuses it: send a value to change it.
 
 The service writes an attribute answer onto the model that the new job
 analyses, and the notes of the element say that you gave it. The attribute
-keeps your answer: no catalog fact writes over it. **An answer does not delete
-a catalog fact.** Where your answer supersedes a fact of a Source, the fact
-moves to the list of superseded facts of the catalog with its value, and no
-analysis reads it. Where a later answer no longer supersedes the fact, the fact
-comes back to the facts that the analysis reads. An attribute answer supersedes an unscoped
-catalog fact about that attribute in two cases: one of the two says that the
-control is there and the other says that it is not, or the fact holds one
+keeps your answer: no Observation of the catalog writes over it. **An answer
+does not delete an Observation of the catalog.** Where your answer supersedes
+an Observation of a Source, the Observation moves to the list of superseded
+rows of the catalog with its value, and no analysis reads it. Where a later
+answer no longer supersedes the Observation, it comes back to the rows that
+the analysis reads. An attribute answer supersedes an unscoped Observation of
+the catalog about that attribute in two cases: one of the two says that the
+control is there and the other says that it is not, or its predicate holds one
 value that is a reference or a fixed term, such as a trust boundary, and your
-answer gives another one. Each other fact stays beside your answer, such as a
+answer gives another one. Each other Observation stays beside your answer, such as a
 second mechanism of one connection, or a value in free text such as
 "TLS 1.3" beside your "TLS 1.2". The report shows both. An answer to
-`exposure` also supersedes an open fact about whether the internet can reach
-the element. A fact that the sources state only for a scope, such as one
+`exposure` also supersedes an open Observation about whether the internet can
+reach the element. An Observation that the sources state only for a scope, such as one
 environment, stays in the catalog beside your answer, and your answer settles
 the attribute. An inferred trust boundary that you answer loses its inferred
-mark. An assertion answer writes a stated fact at its place. An answer to a
-question kind writes a stated fact for each part that it answers, about that
-element, unless the sources state that part. An assertion answer, or a part,
-supersedes each catalog fact at its place (the same subject, fact and scope)
-that is open, set aside (`unsupported` or `unresolved`), or disagrees with
-your answer. A fact that states the same value as your answer stays, and the
-two are two observations of one fact. A subject answer reaches the
+mark. An assertion answer writes a stated Observation at its place. An answer
+to a question kind writes a stated Observation for each part that it answers,
+about that element, unless the sources state that part. An assertion answer,
+or a part, supersedes each Observation of the catalog at its place (the same
+subject, predicate and scope) that is open, set aside (`unsupported` or
+`unresolved`), or disagrees with your answer. An Observation that states the
+same value as your answer stays, and the two are two Observations of one
+**Assertion**. A subject answer reaches the
 analysis as your words in the answers source. Your answer settles the fact,
 also where the sources said a different thing. Fact answers need no assertion
 catalog, so each deployment takes them.

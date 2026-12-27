@@ -412,6 +412,21 @@ class TestTheV1ClientAddress:
             assert answer.status_code == 401
         assert self.refused(client, "198.51.100.1") == 401
 
+    def test_a_request_with_no_bearer_from_a_limited_address_gets_429(
+        self, monkeypatch
+    ):
+        """The rate limit of an address runs before the credential check, so a
+        request with no bearer from an address that the limit holds gets
+        ``429``."""
+        client = self.client(monkeypatch, None)
+        for _ in range(LIMITS["v1"].calls):
+            assert self.refused(client, "198.51.100.1") == 401
+
+        answer = client.get("/v1/jobs/job-x")
+
+        assert answer.status_code == 429
+        assert "Retry-After" in answer.headers
+
     def test_a_list_that_trusts_everyone_stops_the_start(self, monkeypatch):
         with pytest.raises(NetworkConfigError, match=TRUSTED_PROXIES_VAR):
             self.client(monkeypatch, "::/0")
