@@ -1,0 +1,327 @@
+"""The mypy plugin that holds the boundary of the stored record of a job (ADR
+0179, section 4).
+
+Outside :data:`BOUNDARY`, no code of ``src/katra`` or ``webapp`` reads an
+attribute of a value of a record class, calls a method on one, or holds an
+expression that gives one. A module of :data:`WRITERS` touches a record only
+in the functions and the classes that the table names. A function outside the
+boundary names no :data:`ADAPTER` in its signature, except a site of
+:data:`ADAPTER_SITES`. Each fault fails the ``mypy`` run with the error code
+``record-boundary``.
+
+``pyproject.toml`` loads the plugin by its path, so ``uv run mypy`` in CI, in
+the pre-push hook and in a worktree loads it. :data:`SCOPE` is relative to the
+folder of that file. mypy keeps the errors of a module in its cache, and it
+checks a module again when a module that it reads changes. A change of this
+file makes the whole cache stale, so the next run checks each module again.
+Thus a run on a warm cache gives the same errors as a run on a cold cache.
+
+The plugin uses the hooks ``get_attribute_hook``, ``get_method_hook``,
+``get_function_hook``, ``get_method_signature_hook`` and
+``get_function_signature_hook`` of mypy 2.3.0. mypy uses the first hook that
+a plugin gives for a name, so each hook of this plugin also runs the hook of
+mypy's own ``DefaultPlugin``, and the types that mypy infers do not change.
+A mypy upgrade must check that these hooks and ``DefaultPlugin`` keep their
+names and their contexts, and that a run gives the same errors on a warm cache
+as on a cold one. A second plugin in the configuration must also run inside
+these hooks.
+"""
+
+from __future__ import annotations
+
+import ast
+from collections.abc import Callable, Iterable
+from functools import cache, partial
+from pathlib import Path
+
+from mypy.errorcodes import ErrorCode
+from mypy.nodes import Context, MypyFile
+from mypy.options import Options
+from mypy.plugin import (
+    AttributeContext,
+    CheckerPluginInterface,
+    FunctionContext,
+    FunctionSigContext,
+    MethodContext,
+    MethodSigContext,
+    Plugin,
+)
+from mypy.plugins.default import DefaultPlugin
+from mypy.types import (
+    CallableType,
+    FunctionLike,
+    Instance,
+    Type,
+    UnionType,
+    get_proper_type,
+)
+
+#: The record classes. A class whose MRO holds one of them is a record class
+#: too, so ``_Element`` gives the five element classes.
+RECORD_CLASSES = frozenset(
+    {
+        "katra.system_model.SystemModel",
+        "katra.system_model.ModelIndex",
+        "katra.system_model._Element",
+        "katra.system_model.Assumption",
+        "katra.system_model.CapabilityStatement",
+        "katra.system_model.BoundaryCrossing",
+        "katra.assertions.AssertionCatalog",
+        "katra.assertions.AssertionRecord",
+        "katra.assertions.Assertion",
+    }
+)
+
+#: The modules that read the records by design (ADR 0179, section 4): the
+#: record modules, the validity gate, the writers, the stores, the readers
+#: that the adapter calls, and the adapter.
+BOUNDARY = frozenset(
+    {
+        "katra.analysis",
+        "katra.answer_state",
+        "katra.assertions",
+        "katra.capability_reader",
+        "katra.diagram_model",
+        "katra.evidence",
+        "katra.extraction_gate",
+        "katra.fact_writes",
+        "katra.field_capabilities",
+        "katra.graph",
+        "katra.graph_api",
+        "katra.jobs",
+        "katra.links",
+        "katra.merge",
+        "katra.pipeline",
+        "katra.protocol_defaults",
+        "katra.report",
+        "katra.system_model",
+        "katra.tag_classification",
+        "katra.validation",
+    }
+)
+
+#: The modules of :data:`BOUNDARY` that only write the record or store it,
+#: each with the functions and the classes at its top level that touch a
+#: record (ADR 0184, section 1).
+WRITERS: dict[str, tuple[str, ...]] = {
+    "katra.answer_state": ("AnswerState", "QuestionSet", "question_set"),
+    "katra.capability_reader": ("with_stated_capabilities",),
+    "katra.graph": (
+        "Analysis",
+        "_model_marks",
+        "_pause",
+        "_resolve_assertions",
+        "_section_model",
+        "_section_models",
+        "_session_round",
+        "_stated_node_func",
+        "assemble_report",
+        "extract_callback",
+        "fail_review",
+        "held_assertions",
+        "lane_callback",
+        "merge_drafts",
+        "park_catalog",
+        "paused_at",
+        "preparation_inputs",
+        "prepare_analysis",
+        "route_review",
+        "typed_graph",
+        "validate_extraction",
+    ),
+    "katra.jobs": ("Checkpoint",),
+    "katra.links": ("_link_rows", "_linked", "apply_answers"),
+    "katra.pipeline": ("_paused", "_seeded_state", "answered_state"),
+    "katra.protocol_defaults": ("with_protocol_defaults",),
+    "katra.report": ("Report",),
+    "katra.tag_classification": ("with_tag_classification",),
+}
+
+#: The adapter class, which a consumer outside the boundary reads through the
+#: protocol ``katra.graph_api.SystemGraph``.
+ADAPTER = "katra.graph_api.RecordGraph"
+
+#: Each function outside the boundary whose signature names :data:`ADAPTER`,
+#: with the reason that ``SystemGraph`` does not serve it.
+ADAPTER_SITES: dict[str, str] = {
+    "katra.early_questions.early_questions": (
+        "its cache key reads RecordGraph.record_texts, the JSON of the model and"
+        " of the catalog, which SystemGraph does not give"
+    ),
+}
+
+#: The folders of the code that the rule covers, under the folder of the
+#: configuration file of the run.
+SCOPE = ("src/katra", "webapp")
+
+RECORD_BOUNDARY = ErrorCode(
+    "record-boundary", "Read the stored record only in its boundary", "General"
+)
+
+
+@cache
+def _module_of(path: str, root: Path) -> str | None:
+    """The dotted module of the file at ``path``, or ``None`` outside
+    :data:`SCOPE` under ``root``."""
+    held = Path(path).resolve()
+    if not any(held.is_relative_to(root / folder) for folder in SCOPE):
+        return None
+    parts = held.relative_to(root).with_suffix("").parts
+    parts = parts[1:] if parts[0] == "src" else parts
+    return ".".join(parts[:-1] if parts[-1] == "__init__" else parts)
+
+
+@cache
+def _spans(path: str, names: tuple[str, ...]) -> tuple[range, ...]:
+    """The lines of each definition at the top level of the file at ``path``
+    that ``names`` names. A nested function, a lambda and a method are in the
+    lines of the definition that holds them."""
+    tree = ast.parse(Path(path).read_text(encoding="utf-8"))
+    return tuple(
+        range(node.lineno, (node.end_lineno or node.lineno) + 1)
+        for node in tree.body
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef)
+        and node.name in names
+    )
+
+
+def _held_class(type_: Type, classes: Iterable[str]) -> str | None:
+    """The class of ``type_``, or of a member of its union, whose MRO holds a
+    class of ``classes``, or ``None``."""
+    proper = get_proper_type(type_)
+    items = proper.items if isinstance(proper, UnionType) else [proper]
+    names = frozenset(classes)
+    for item in map(get_proper_type, items):
+        if isinstance(item, Instance) and any(
+            info.fullname in names for info in item.type.mro
+        ):
+            return item.type.fullname
+    return None
+
+
+def _consumer(fullname: str) -> bool:
+    """Whether the function ``fullname`` is in a module of :data:`SCOPE`
+    outside the boundary."""
+    packages = tuple(f"{Path(folder).name}." for folder in SCOPE)
+    return fullname.startswith(packages) and not any(
+        fullname.startswith(f"{module}.") for module in BOUNDARY
+    )
+
+
+def _refuse(api: CheckerPluginInterface, context: Context, fault: str) -> None:
+    api.fail(
+        f"{fault} outside the boundary of the stored record (ADR 0179, section"
+        " 4). Read the typed graph API, katra.graph_api.SystemGraph, instead",
+        context,
+        code=RECORD_BOUNDARY,
+    )
+
+
+class RecordBoundary(Plugin):
+    """Each hook runs the hook of mypy's ``DefaultPlugin`` for the name, and
+    then checks the site."""
+
+    def __init__(self, options: Options) -> None:
+        super().__init__(options)
+        self._default = DefaultPlugin(options)
+        self._root = Path(options.config_file or ".").resolve().parent
+
+    def set_modules(self, modules: dict[str, MypyFile]) -> None:
+        super().set_modules(modules)
+        self._default.set_modules(modules)
+
+    def _covers(self, api: CheckerPluginInterface, context: Context) -> bool:
+        """Whether the rule covers the site ``context``: a module of
+        :data:`SCOPE` outside the boundary, or a module of :data:`WRITERS`
+        outside the definitions that the table names."""
+        module = _module_of(api.path, self._root)
+        if module in WRITERS:
+            spans = _spans(api.path, WRITERS[module])
+            return not any(context.line in span for span in spans)
+        return module is not None and module not in BOUNDARY
+
+    def _check_read(
+        self,
+        api: CheckerPluginInterface,
+        context: Context,
+        receiver: Type | None,
+        name: str,
+        result: Type,
+    ) -> None:
+        """Refuse the read ``name`` of ``receiver`` where ``receiver`` is a
+        record, or where the read gives the record ``result``."""
+        if not self._covers(api, context):
+            return
+        if receiver is not None and (held := _held_class(receiver, RECORD_CLASSES)):
+            _refuse(api, context, f'A read of "{name}" of a {held}')
+        elif held := _held_class(result, RECORD_CLASSES):
+            _refuse(api, context, f'"{name}" gives a {held}')
+
+    def get_attribute_hook(
+        self, fullname: str
+    ) -> Callable[[AttributeContext], Type] | None:
+        default = self._default.get_attribute_hook(fullname)
+        name = fullname.rpartition(".")[2]
+
+        def hook(ctx: AttributeContext) -> Type:
+            result = default(ctx) if default else ctx.default_attr_type
+            self._check_read(ctx.api, ctx.context, ctx.type, name, result)
+            return result
+
+        return hook
+
+    def get_method_hook(self, fullname: str) -> Callable[[MethodContext], Type] | None:
+        default = self._default.get_method_hook(fullname)
+        name = fullname.rpartition(".")[2]
+
+        def hook(ctx: MethodContext) -> Type:
+            result = default(ctx) if default else ctx.default_return_type
+            self._check_read(ctx.api, ctx.context, ctx.type, name, result)
+            return result
+
+        return hook
+
+    def get_function_hook(
+        self, fullname: str
+    ) -> Callable[[FunctionContext], Type] | None:
+        default = self._default.get_function_hook(fullname)
+
+        def hook(ctx: FunctionContext) -> Type:
+            result = default(ctx) if default else ctx.default_return_type
+            self._check_read(ctx.api, ctx.context, None, fullname, result)
+            return result
+
+        return hook
+
+    def get_method_signature_hook(
+        self, fullname: str
+    ) -> Callable[[MethodSigContext], FunctionLike] | None:
+        if not _consumer(fullname):
+            return self._default.get_method_signature_hook(fullname)
+        return partial(_check_signature, fullname)
+
+    def get_function_signature_hook(
+        self, fullname: str
+    ) -> Callable[[FunctionSigContext], FunctionLike] | None:
+        if not _consumer(fullname):
+            return self._default.get_function_signature_hook(fullname)
+        return partial(_check_signature, fullname)
+
+
+def _check_signature(
+    fullname: str, ctx: MethodSigContext | FunctionSigContext
+) -> CallableType:
+    """Refuse a call of the consumer ``fullname`` whose signature names
+    :data:`ADAPTER`, except a site of :data:`ADAPTER_SITES`."""
+    signature = ctx.default_signature
+    types = [*signature.arg_types, signature.ret_type]
+    if fullname not in ADAPTER_SITES and any(
+        _held_class(type_, {ADAPTER}) for type_ in types
+    ):
+        _refuse(ctx.api, ctx.context, f'"{fullname}" names {ADAPTER} in its signature')
+    return signature
+
+
+def plugin(version: str) -> type[Plugin]:
+    """The entry point that mypy calls."""
+    return RecordBoundary

@@ -22,8 +22,7 @@
 - **Amended by**:
   [ADR 0184](0184-a-module-that-only-writes-or-stores-the-record-joins-the-boundary-and-the-schema-names-are-a-list.md),
   on section 4: a module that only writes the record or stores it joins the
-  boundary, the schema names that are not a read are a list, and a module
-  that only hands the record on to the boundary is on a list of carriers;
+  boundary, and the schema names that are not a read are a list;
   [#2986](https://github.com/mstarks01/katra/issues/2986), by the
   maintainer's ruling of 2026-12-26, under which `katra.graph.prepare_analysis`
   projects the catalog and `katra.preparation` reads only the typed graph, so
@@ -32,7 +31,7 @@
   instruction of the maintainer of 2026-12-26, under which
   `katra.capability_reader`, `katra.protocol_defaults`, `katra.report` and
   `katra.answer_state` join the boundary as writers and stores (ADR 0184,
-  sections 1 and 5); [#2996](https://github.com/mstarks01/katra/issues/2996),
+  section 1); [#2996](https://github.com/mstarks01/katra/issues/2996),
   by the standing instruction of the maintainer of 2026-12-26, under which
   `katra.links` joins the boundary as a writer (ADR 0184, section 1);
   [#3016](https://github.com/mstarks01/katra/issues/3016), by the
@@ -41,14 +40,20 @@
   [#3019](https://github.com/mstarks01/katra/issues/3019), by the
   maintainer's rulings of 2026-12-27, under which the API gives the supposed
   graph that `katra.answer_effects` reads, the list of modules that migrate
-  is empty, and the API has no member `projections`
+  is empty, and the API has no member `projections`;
+  [#3036](https://github.com/mstarks01/katra/issues/3036), by the
+  maintainer's rulings of 2026-12-27, under which a `mypy` plugin holds the
+  boundary of section 4 on the types of the code, the lists of the lint by
+  name are removed, and `katra.readings` leaves the boundary
 - **Evidence**: the comments on #2913:
   [experiments A and A2](https://github.com/mstarks01/katra/issues/2913#issuecomment-8046413637),
   [test 21](https://github.com/mstarks01/katra/issues/2913#issuecomment-8047311894),
   [test 27](https://github.com/mstarks01/katra/issues/2913#issuecomment-8050473807)
   and [experiment 32](https://github.com/mstarks01/katra/issues/2913#issuecomment-8053224100);
   the probe of [#3016](https://github.com/mstarks01/katra/issues/3016) at
-  `3225bd916` for section 4. No person signed a measurement.
+  `3225bd916` for section 4; the study of the lint by name at `63ec2a3f6`,
+  and the plugin runs of [#3036](https://github.com/mstarks01/katra/issues/3036)
+  on `main` and at `d113cabe9`, for section 4. No person signed a measurement.
 
 ## Context
 
@@ -68,11 +73,9 @@ STRIDE Candidate rules alone make 57 reads of the records.
 > [ADR 0184](0184-a-module-that-only-writes-or-stores-the-record-joins-the-boundary-and-the-schema-names-are-a-list.md)
 > and the moves of [#2913](https://github.com/mstarks01/katra/issues/2913).**
 > A consumer reads the typed graph API. Outside the boundary of section 4,
-> no module reads the records. The list of modules that migrate is empty, and
-> the lint holds it in `MIGRATING` and `HELD_ON_MIGRATING` in
-> `tests/test_record_boundary_lints.py`. No module is a **Carrier** (ADR
-> 0184, section 5, as [#3032](https://github.com/mstarks01/katra/issues/3032)
-> amends it). The STRIDE Candidate rules read the typed graph only.
+> no module reads the records, and the `mypy` run refuses a read
+> ([#3036](https://github.com/mstarks01/katra/issues/3036)). The STRIDE
+> Candidate rules read the typed graph only.
 
 The two records agree on each write path of the service. Test 21 drove each
 answer through the functions that production calls, over three corpus
@@ -96,8 +99,9 @@ through it.
 
 **A typed graph API reads the stored record and gives one interpretation of
 each fact.** The API is the module `katra.graph_api`, and its docstrings
-state the specification of each member. `tests/test_record_boundary_lints.py`
-holds the boundary of section 4.
+state the specification of each member. The `mypy` plugin
+`tests/record_boundary_plugin.py` and the import rule of
+`tests/test_record_boundary_lints.py` hold the boundary of section 4.
 
 For a fact, the API gives:
 
@@ -176,16 +180,13 @@ Two triggers reopen the question:
 | --- | --- |
 | The record modules | `katra.system_model`, `katra.assertions` |
 | The validity gate | `katra.validation`, `katra.extraction_gate` |
-| The writers | `katra.fact_writes`, `katra.merge`, `katra.graph`, `katra.diagram_model`, `katra.field_capabilities`, `katra.readings` |
+| The writers | `katra.fact_writes`, `katra.merge`, `katra.graph`, `katra.diagram_model`, `katra.field_capabilities` |
 | The writers and the stores (ADR 0184, section 1) | `katra.tag_classification`, `katra.pipeline`, `katra.jobs`, `katra.capability_reader`, `katra.protocol_defaults`, `katra.report`, `katra.answer_state`, `katra.links` |
 | The readers that the adapter calls | `katra.analysis`, `katra.evidence` |
 | The adapter | `katra.graph_api` |
 
-The lint lists these modules in `BOUNDARY`. A **Carrier** is outside the
-boundary: it receives the record and only hands it on to a module of the
-boundary or to a function of its own (ADR 0184, section 5). `CARRIERS` is
-empty: `katra.job_controls` and `katra.early_questions` receive a typed graph
-([#3032](https://github.com/mstarks01/katra/issues/3032)).
+The plugin `tests/record_boundary_plugin.py` lists these modules in
+`BOUNDARY`.
 
 - **`katra.extraction_gate` is a part of the validity gate**, by the
   maintainer's ruling of 2026-12-25. The gate runs before the service accepts
@@ -206,12 +207,13 @@ empty: `katra.job_controls` and `katra.early_questions` receive a typed graph
   shapes and on the 4,425 Report loads of the test suite. The two forms gave
   the same issues for each shape except a duplicate Element ID.
 - **Each other module that reads the records is on a list of modules that
-  migrate.** A module outside the boundary that is neither on the list nor a
-  Carrier fails the lint (ADR 0184, section 5).
-- **The list can only become shorter.** An entry that reads no record fails
-  the lint, so its removal is a part of the change that moves it. The lint
-  holds the list in `HELD_ON_MIGRATING` in `tests/test_record_boundary_lints.py`,
-  with the reason that each module stays (ADR 0184, section 5).
+  migrate.**
+  > **Amended by [#3036](https://github.com/mstarks01/katra/issues/3036).**
+  > By the maintainer's ruling of 2026-12-27, the list and its table of
+  > reasons are removed. No module outside the boundary reads the records.
+- **The list can only become shorter.**
+  > **Amended by [#3036](https://github.com/mstarks01/katra/issues/3036).**
+  > The list is removed, by the same ruling.
 - **The boundary changes only by an ADR that amends this ADR**, by the
   maintainer's ruling of 2026-12-25. A reason in a pull request is not
   sufficient. A new module in the boundary is one more module that knows the
@@ -220,6 +222,82 @@ empty: `katra.job_controls` and `katra.early_questions` receive a typed graph
   that is not vocabulary, or where it reads an attribute that only the records
   hold. A closed set or a sentinel, such as `PredicateName`, `SubjectType` or
   `UNKNOWN`, is vocabulary and not a read.
+  > **Amended by [#3036](https://github.com/mstarks01/katra/issues/3036).**
+  > By the maintainer's ruling of 2026-12-27, a rule on types replaces the
+  > rule on names. The rule follows.
+- **Outside the boundary, no code reads an attribute of a value of a record
+  class, calls a method on one, or holds an expression that gives one**, by
+  the maintainer's ruling of 2026-12-27. The scope is `src/katra` and
+  `webapp`. `examples/` is outside, because a caller of the public API reads
+  the Report that it gets. `evals/harness` is outside until a later ticket.
+  - A record class is a class of `RECORD_CLASSES` in
+    `tests/record_boundary_plugin.py`, or a class whose MRO holds one. The
+    list names `SystemModel`, `ModelIndex`, `_Element`, `Assumption`,
+    `CapabilityStatement` and `BoundaryCrossing` of `katra.system_model`, and
+    `AssertionCatalog`, `AssertionRecord` and `Assertion` of
+    `katra.assertions`. `_Element` gives the five element classes.
+  - The plugin runs in the `mypy` run that CI and the pre-push hook make.
+    `pyproject.toml` names it under `[tool.mypy]`. Each fault fails the run
+    with the error code `record-boundary`, and the message tells the author
+    to read the typed graph API.
+  - The plugin reads an attribute through `get_attribute_hook`, a method call
+    through `get_method_hook`, and a function call or a class call through
+    `get_function_hook`. It refuses the site where the value before the dot is
+    a record, or where the result is a record, also as a member of a union.
+  - A module that only stores a record in a field holds a record value, and
+    the rule refuses it outside the boundary. Its field names a record class,
+    so the import rule below refuses it, and the value that it stores comes
+    from an expression that gives a record. So `katra.jobs`, `katra.report`
+    and `katra.answer_state` stay in the boundary as stores.
+  - **Only a module of the boundary imports a record class**, by the same
+    ruling. `test_only_a_module_of_the_boundary_imports_a_record_class`
+    holds it. The test reads each file that `_importers` names for a record
+    module, and it refuses a file outside the boundary that binds a record
+    class or a record module. An import of vocabulary, such as `UNKNOWN`, is
+    not a fault.
+- **A module of the writers and the stores touches a record only in the
+  functions and the classes that a table names**, by the maintainer's ruling
+  of 2026-12-27. The plugin reads the table `WRITERS`. It finds the
+  definition at the top level of the module that holds the line of each site,
+  so a nested function, a lambda and a method count as a part of the function
+  or the class that holds them. A site at the module level, or in a definition
+  that the table does not name, fails. The table also names the functions and
+  the class `Analysis` of `katra.graph`.
+- **A consumer names `SystemGraph` in a signature, and not `RecordGraph`**,
+  by the maintainer's ruling of 2026-12-27. The plugin reads the signature of
+  each call through `get_function_signature_hook` and
+  `get_method_signature_hook`. A call of a function outside the boundary whose
+  parameters or return name `RecordGraph` fails, unless the table
+  `ADAPTER_SITES` names the function with the reason. The one site is
+  `katra.early_questions.early_questions`: its cache key reads
+  `RecordGraph.record_texts`, which `SystemGraph` does not give.
+- **`katra.readings` leaves the boundary**, by the maintainer's ruling of
+  2026-12-27. A run of the plugin that put no module in the boundary found no
+  site in `katra.readings`, and the module imports no name of a record
+  module. Each other module of the boundary has sites in that run: from 4 in
+  `katra.capability_reader` to 273 in `katra.assertions`. So no other module
+  leaves.
+- The reason is measured. A study at `63ec2a3f6` found that 43 of the reads
+  that the lint by name counted were reads of another object. The lint missed
+  one real read. 19 of its 23 edits were upkeep of its own lists, and it
+  caught no fault in 97 pull requests. At `d113cabe9`, the commit before
+  [#3034](https://github.com/mstarks01/katra/issues/3034), the plugin finds
+  the read of `Report.assertions` in `katra.assertion_use` that the lint by
+  name missed. On `main`, the `mypy` run with the plugin gives the same result
+  as before.
+- **The rule on types has known gaps.** It does not see a value of type
+  `Any`, a parameter with no annotation, a read through `getattr`, or a read
+  of a dict that `model_dump` gives. It does not see a method that the code
+  takes as a value and does not call. The signature check sees a function
+  only at a call. The import rule does not see an import under
+  `if TYPE_CHECKING:` in a file that imports no record module elsewhere,
+  because `_importers` skips that block, or a record module that a plain
+  `import katra.system_model` binds.
+- **A `mypy` run takes more time with the plugin.** In two runs at
+  `0eb35e4f3`, a run with no cache took 52.5 s without the plugin and 57.9 s
+  with it, and a run on a warm cache took 1.1 s in each form. Each edit of the
+  plugin file makes the cache of `mypy` stale, so the next run checks each
+  module again.
 
 ### 5. Backward compatibility is not necessary
 
