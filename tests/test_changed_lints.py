@@ -169,8 +169,8 @@ def test_each_pytest_run_of_the_command_takes_no_part_from_the_shell(monkeypatch
     assert [names & env.keys() for env in envs] == [set(), set()]
 
 
-#: Lints that take the parser and have no ``per_file`` test, so each gives one
-#: verdict over the Python of the whole tree.
+#: The lints that take the parser and have no ``per_file`` test, so each gives
+#: one verdict over the Python of the whole tree.
 WHOLE_TREE_VERDICTS = (
     "test_bare_name_lints.py",
     "test_dead_code_lints.py",
