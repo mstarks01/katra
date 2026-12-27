@@ -615,12 +615,12 @@ decision that needs a replacement rationale, not a silent sweep write.
 
 ### Prompts and exemplars
 
-The category-agent prompt and its worked examples (`prompts/analyze.md` and
-`prompts/exemplars/`) are the strongest
-lever on recall — and the *cause* of the near/far gap, since all the examples
-come from one domain (payments). Editing an exemplar or adding one from a
-different domain is the most direct way to move that gap. Measure it exactly like
-a sampling change.
+The category-agent prompt `prompts/analyze.md` and the worked examples of each
+lane, `frameworks/<package>/lanes/<lane>/exemplars.md`, are the strongest lever
+on recall. The examples work two reference systems, a payments platform and an
+event-driven multi-tenant system. Editing an exemplar or adding one from a
+different domain is the most direct way to move the near/far gap. Measure it
+exactly like a sampling change.
 
 ### What extraction actually does, and what a prompt edit reaches
 

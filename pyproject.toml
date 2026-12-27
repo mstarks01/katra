@@ -263,8 +263,10 @@ files = ["src", "tests", "evals", "examples", "webapp", ".github/scripts"]
 # leaves its probe scripts beside them. Checking them fails the push gate on a
 # file the tree does not hold. `ruff` already skips them, because it respects
 # `.gitignore`; `tests/source_tree.py` skips them for the lints that walk the
-# tree; this is the third reader of the same rule (#942).
-exclude = ["^evals/runs/"]
+# tree; this is the third reader of the same rule (#942). An experiment script
+# under `evals/experiments/` runs against the commit of its ledger record, so
+# mypy does not check it against the code of today.
+exclude = ["^evals/runs/", "^evals/experiments/"]
 # `src` on the path, so `src/katra/api.py` is the module
 # `katra.api` and not also `src.katra.api`. The CI
 # scripts' directory is on the path too, so a test names a script's type by

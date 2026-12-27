@@ -50,10 +50,10 @@ is needed to keep either.**
    unknown still writes, because an absence is itself a lead.
 2. **Reviewed: no reviewer-rejected fact reaches analysis.** A row marked
    `unsupported` or `unresolved` is in neither the evidence nor any attribute.
-   After a review, `reassess` recomputes the projection and the evidence
-   through the same reader preparation calls. It withdraws every finding whose
-   grounds no longer resolve and names every lead the review reopened for
-   re-analysis. The promise is **not "no wrong fact"**, because a review can
+   `admissible` in `katra.assertions` is the one reader of this rule: the
+   projection and the evidence both ask it, so a rejected row supplies no
+   attribute and no evidence. No tool applies a review to a finished report.
+   The note above names the steps that such a tool must take. The promise is **not "no wrong fact"**, because a review can
    miss one.
 3. **The critical falsification probes are release blockers**, tested through
    `prepare_analysis` with every framework package selected, not through a

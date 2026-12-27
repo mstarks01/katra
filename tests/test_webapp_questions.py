@@ -1963,8 +1963,7 @@ def test_the_run_an_answer_continues_is_never_deleted_for_it(tiers):
         assert ran(client, child) == "completed"
 
         async def answer_the_oldest():
-            answers = client.app.state.cell.current.answers
-            async with workspace.make_room(answers, WEB_OWNER, answering=oldest):
+            async with workspace.make_room(WEB_OWNER, answering=oldest):
                 pass
 
         asyncio.run(answer_the_oldest())

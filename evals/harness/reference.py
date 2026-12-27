@@ -60,10 +60,9 @@ from pydantic import (
     model_validator,
 )
 
-from evals.harness.identity import CaseFlows
+from evals.harness.identity import NO_FLOWS, CaseFlows
 from evals.harness.paths import CORPUS_DIR
 from katra.actions import ActionVerb
-from katra.claim_identity import sibling_flows
 from katra.claims import (
     FrameworkName,
     Rating,
@@ -1248,13 +1247,9 @@ def flows_by_case(
 def _case_flows(blessed: SystemModel, analysed: SystemModel | None) -> CaseFlows:
     """One case's map: the blessed flows over the analysed ones, each graph's
     siblings."""
-    corpus = _endpoints(blessed)
-    extracted = _endpoints(analysed) if analysed is not None else {}
+    corpus = CaseFlows.of_model(blessed)
+    extracted = NO_FLOWS if analysed is None else CaseFlows.of_model(analysed)
     return CaseFlows(
         {**extracted, **corpus},
-        sibling_flows(corpus) | (sibling_flows(extracted) - corpus.keys()),
+        corpus.siblings | (extracted.siblings - corpus.keys()),
     )
-
-
-def _endpoints(model: SystemModel) -> dict[str, tuple[str, str]]:
-    return {flow.id: (flow.source, flow.destination) for flow in model.data_flows}

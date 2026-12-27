@@ -344,7 +344,6 @@ class DiagramPartLimit(InputTooLarge):
 
 
 def check_diagram_size(
-    sources: Sequence[Source],
     readings: Mapping[str, DiagramReading],
     input_bytes: int,
     bounds: PromptBounds,

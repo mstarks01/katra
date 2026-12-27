@@ -47,7 +47,6 @@ from evals.harness.alignment import (
     align_models,
     retyped,
 )
-from evals.harness.matching import maximum_match
 from evals.harness.modes import ExtractionResult, ExtractionScore, score_extraction
 from evals.harness.paths import CORPUS_DIR, EVALS_ROOT
 from evals.harness.rates import ratio, shown_figure
@@ -394,9 +393,9 @@ class ReadingScore:
     found: Mapping[str, str]
     #: The answer's data flows, and how many the reading finds by endpoints.
     #: Each drawn flow finds at most one answer flow: the maximum match of
-    #: :func:`~evals.harness.matching.maximum_match`, over the answer flows
-    #: and their candidates in sorted ID order. A drawn flow of two
-    #: directions or none is a candidate in either order of its endpoints.
+    #: :func:`_maximum_match`, over the answer flows and their candidates in
+    #: sorted ID order. A drawn flow of two directions or none is a candidate
+    #: in either order of its endpoints.
     flows: int
     flows_found: int
     #: The answer's data flows that cross a trust boundary, and how many of
@@ -469,6 +468,39 @@ def _zone_agreement(
     return "right" if zone_of.get(answer_zone) == produced_zone else "wrong"
 
 
+def _maximum_match(
+    order: Sequence[str], candidates: Mapping[str, Sequence[str]]
+) -> dict[str, str]:
+    """Each matched answer flow, against the one drawn flow it takes.
+
+    Kuhn's augmenting-path algorithm. It visits the answer flows in ``order``
+    and the candidates of each one in their given order, so the same inputs
+    always give the same match. The match is maximum for any order; the order
+    only settles which flows match where more than one maximum match exists. A
+    greedy pass does not give the maximum: it can give an earlier flow a
+    candidate that a later flow needs, where the earlier flow has another. An
+    augmenting path moves the earlier flow to its other candidate.
+
+    Each path visits a drawn flow once, so its depth is at most the count of
+    drawn flows.
+    """
+    holder: dict[str, str] = {}
+
+    def place(answer: str, seen: set[str]) -> bool:
+        for drawn in candidates.get(answer, ()):
+            if drawn in seen:
+                continue
+            seen.add(drawn)
+            if drawn not in holder or place(holder[drawn], seen):
+                holder[drawn] = answer
+                return True
+        return False
+
+    for answer in order:
+        place(answer, set())
+    return {answer: drawn for drawn, answer in holder.items()}
+
+
 def score_reading(entry: ReadingCase, read: TypedDfd | ImageRead) -> ReadingScore:
     """Score ``read`` against the answer of ``entry``."""
     converted = reading_model(read)
@@ -490,7 +522,7 @@ def score_reading(entry: ReadingCase, read: TypedDfd | ImageRead) -> ReadingScor
             if source is None or destination is None
             else sorted(directed.get((source, destination), []))
         )
-    matched = maximum_match(sorted(candidates), candidates)
+    matched = _maximum_match(sorted(candidates), candidates)
     answer_crosses = {
         flow_id for flow_id, one in crossings_by_flow(answer).items() if one.decided
     }

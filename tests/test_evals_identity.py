@@ -193,12 +193,7 @@ def corpus():
 @pytest.fixture(scope="module")
 def flows_by_case(corpus):
     """Each case's ``flow id -> (source, destination)``, for the endpoint rules."""
-    return {
-        case.meta.id: CaseFlows.of_graph(
-            {flow.id: (flow.source, flow.destination) for flow in case.model.data_flows}
-        )
-        for case in corpus
-    }
+    return {case.meta.id: CaseFlows.of_model(case.model) for case in corpus}
 
 
 @pytest.fixture(scope="module")

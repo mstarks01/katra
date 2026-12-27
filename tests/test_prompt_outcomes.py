@@ -27,6 +27,7 @@ from typing import get_args
 import pytest
 from pydantic import ValidationError
 
+from evals.harness.identity import CaseFlows
 from evals.harness.paths import REPO_ROOT
 from katra import graph
 from katra.assertions import assertion_id
@@ -44,7 +45,7 @@ from katra.fan_in import join_drafts
 from katra.frameworks import PACKAGES, schemas_for
 from katra.frameworks.asvs.record import RequirementProposal
 from katra.graph_api import RecordGraph
-from katra.system_model import ModelIndex, normalize_name
+from katra.system_model import normalize_name
 from katra.validation import IssueCode, parse_and_validate, validate
 from tests.factories import sample_draft, sample_proposal, sample_ruling, valid_model
 from tests.test_capabilities import _facts
@@ -305,7 +306,7 @@ def an_empty_control_is_refused():
 @decides
 def two_drafts_at_one_place_that_fail_two_controls_are_two_findings():
     caller, server = merged(pair()).drafts
-    flows = ModelIndex.of(fixture_model("A")).flow_endpoints
+    flows = CaseFlows.of_model(fixture_model("A"))
 
     assert finding_key(caller, flows) == finding_key(server, flows)
     assert distinct_mechanisms(

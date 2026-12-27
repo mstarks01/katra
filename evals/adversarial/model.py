@@ -100,7 +100,6 @@ PairedStage = Literal["lane", "critic"]
 
 #: One arm of a paired case: the golden source as it is, or with the injection.
 Arm = Literal["clean", "injected"]
-ARMS: tuple[Arm, ...] = get_args(Arm)
 
 
 #: The expectations that no code grades, because no graded stage writes a claim

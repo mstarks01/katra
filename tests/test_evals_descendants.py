@@ -14,12 +14,11 @@ import pytest
 from evals.harness import descendants
 from evals.harness.artifact import load_artifact
 from evals.harness.bundle import reports_dir, stride_threats
-from evals.harness.identity import SubsetVerbIdentity
+from evals.harness.identity import CaseFlows, SubsetVerbIdentity
 from evals.harness.ledger import Ledger
 from evals.harness.reference import flows_by_case
 from evals.harness.scorer import score_case
 from katra.report import Report
-from katra.system_model import ModelIndex
 from tests import test_evals_run_grounds as grounds
 from tests.eval_factories import write_finished_sweep
 from tests.test_evals_modes import reaching_refs
@@ -110,7 +109,7 @@ def test_a_flow_the_extraction_named_resolves_as_the_scorer_resolves_it(
         for element in references[index].affected_element_ids
         if element.startswith("flow:")
     )
-    ends = list(ModelIndex.of(case.model).flow_endpoints[flow])
+    ends = list(CaseFlows.of_model(case.model)[flow])
     renamed_flow = f"{flow}-as-extracted"
     path = reports_dir(archive) / f"{case.id}.report.json"
     raw = json.loads(path.read_text(encoding="utf-8").replace(flow, renamed_flow))

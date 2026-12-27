@@ -100,7 +100,6 @@ from katra.claims import (
     UnknownKey,
     UnknownRef,
 )
-from katra.evidence import prepared_model
 from katra.fact_answers import (
     FactKind,
     asked_facets,
@@ -552,7 +551,7 @@ def _early_questions(
     from a confirmed reading, whose quotes a conflict shows as the reading's
     (:func:`source_conflicts`).
     """
-    graph = RecordGraph(model, catalog, prepared=prepared_model(model, catalog))
+    graph = RecordGraph.of_extracted(model, catalog)
     gates = framework_gates(graph, frameworks)
     runnable = {
         name: frameworks[name]

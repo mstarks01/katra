@@ -33,6 +33,9 @@ nothing, and an export would otherwise hide it from both lints. Every public
 name is judged like a private one, in the service as in ``evals/`` and
 ``webapp/``.
 :data:`NAMED_BY_A_LIBRARY` holds the files whose names a library reads by name.
+The scripts under ``evals/experiments/`` are out of scope, as a definition and
+as a use: each one runs against the commit of its ledger record
+(:data:`~tests.source_tree.EXPERIMENTS_LEFT_OUT`).
 
 **A local is not a use.** A parameter, a local variable or a comprehension
 target that shares a module-level name hides that name inside its scope, so a
@@ -67,6 +70,7 @@ import pytest
 from evals.harness.paths import REPO_ROOT
 from tests.source_tree import (
     DEFINITIONS,
+    EXPERIMENTS_LEFT_OUT,
     PYTHON,
     TESTS,
     declared_subset,
@@ -85,10 +89,12 @@ _EXPORTS = {
 }
 
 #: Every file that may legitimately reach a name, including the tests.
-SEARCHED = declared_subset(source_files(*PYTHON, *TESTS), _EXPORTS)
+SEARCHED = declared_subset(
+    source_files(*PYTHON, *TESTS), {**_EXPORTS, **EXPERIMENTS_LEFT_OUT}
+)
 
 #: Where definitions are looked for: the Python the project runs.
-SCOPES = source_files(*PYTHON)
+SCOPES = declared_subset(source_files(*PYTHON), EXPERIMENTS_LEFT_OUT)
 
 #: Directories under :data:`SCOPES` whose module-level names a library reads by
 #: name, with the reason. No code in the tree calls these names, so the lints

@@ -1187,7 +1187,7 @@ summary:hover {
 #analysis-list td .badge {
   display:inline-block
 }
-.analysis-row,.report-row {
+.analysis-row {
   display:flex;
   align-items:center;
   justify-content:space-between;
@@ -1195,12 +1195,12 @@ summary:hover {
   padding:22px 0;
   border-bottom:1px solid var(--line)
 }
-.analysis-row a,.report-row a {
+.analysis-row a {
   font-weight:600;
   text-decoration:none;
   overflow-wrap:anywhere
 }
-.analysis-row small,.report-row small {
+.analysis-row small {
   display:block;
   color:var(--muted);
   margin-top:5px
@@ -1210,10 +1210,6 @@ summary:hover {
 }
 .session-note {
   margin-top:28px
-}
-.empty-state {
-  padding:40px 0;
-  color:var(--muted)
 }
 #workspace-message {
   margin-top:22px

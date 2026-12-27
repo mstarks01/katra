@@ -58,7 +58,6 @@ from katra.claims import (
     FrameworkName,
 )
 from katra.report import Report
-from katra.system_model import ModelIndex
 
 if TYPE_CHECKING:
     from evals.harness.instruments import Cases
@@ -196,7 +195,7 @@ def measure(
         report = reports.get(case.id)
         if report is None:
             continue
-        flows = CaseFlows.of_graph(ModelIndex.of(case.model).flow_endpoints)
+        flows = CaseFlows.of_model(case.model)
         held = report_rows(report)
         rows += [
             measure_case(case.id, block.framework, block.claims, flows, votes, held)

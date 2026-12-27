@@ -43,7 +43,6 @@ from katra.offline import LiveInferenceRefused
 from katra.prompts import lane_closing
 from katra.report import TokenUsage
 from katra.sampling import TierSampling
-from katra.system_model import ModelIndex
 from tests import test_evals_run_grounds as grounds
 from tests.eval_factories import PRICED_ROUTE, stub_route, write_emission_sweep
 from tests.factories import emitted, on_ruling_by_id, sample_ruling, valid_model
@@ -721,7 +720,7 @@ def test_each_lane_scores_the_must_finds_the_run_drafts_match(recorded, case):  
     drafts = json.loads((directory / f"{case.id}.drafts.json").read_text())["stride"]
     prepared = lane_replay.prepare_today(case, "stride", "none")
     references = case.stride_claims()
-    flows = CaseFlows.of_graph(ModelIndex.of(case.model).flow_endpoints)
+    flows = CaseFlows.of_model(case.model)
 
     by_lane = {
         index

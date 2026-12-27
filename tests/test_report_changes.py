@@ -16,13 +16,13 @@ from collections import Counter
 import pytest
 
 from evals.harness.bundle import read_report
+from evals.harness.identity import CaseFlows
 from evals.harness.paths import REPO_ROOT
 from katra import report_changes as report_changes_module
 from katra.brand import DEFAULT_BRAND
 from katra.claim_identity import finding_key
 from katra.claims import MitigatingRow, UnknownRef, Verdict
 from katra.report_changes import report_changes
-from katra.system_model import ModelIndex
 from tests import test_webapp
 from tests.factories import (
     WEB_OWNER,
@@ -111,7 +111,7 @@ def test_a_finding_a_control_covers_is_still_a_finding():
 
 def test_a_catalog_claim_is_keyed_by_its_requirement():
     """An ASVS claim carries no verb: its identity is the requirement it rules on."""
-    flows = ModelIndex.of(valid_model()).flow_endpoints
+    flows = CaseFlows.of_model(valid_model())
     first = sample_asvs_claim("v5.0.0-6.2.1")
     same = sample_asvs_claim("v5.0.0-6.2.1").model_copy(update={"title": "Reworded"})
     other = sample_asvs_claim("v5.0.0-6.2.2")

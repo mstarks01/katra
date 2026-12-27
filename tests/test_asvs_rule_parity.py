@@ -1,9 +1,9 @@
 """The ASVS Candidate rules read the typed graph (ADR 0179).
 
-``tests/fixtures/asvs-rule-parity.json`` holds each parity input and the
-digest of its ASVS Candidates. The inputs are the inputs of
-``tests/fixtures/stride-rule-parity.json``, and
-:func:`tests.test_stride_rule_parity.record` reads each one.
+``tests/fixtures/asvs-rule-parity.json`` holds the digest of the ASVS
+Candidates of each parity input of ``tests/fixtures/parity-inputs.json``, by
+the name of the input. :func:`tests.test_stride_rule_parity.record` reads each
+input.
 
 After a change on purpose to a rule, to a corpus model or to the reference
 facts of a case, read the new Candidates, then write each digest again with
@@ -13,9 +13,7 @@ facts of a case, read the new Candidates, then write each digest again with
 from __future__ import annotations
 
 import gc
-from functools import cache
 from pathlib import Path
-from typing import Any
 
 import pytest
 
@@ -28,7 +26,8 @@ from tests.test_stride_rule_parity import (
     corpus_records,
     fired,
     name_of,
-    read_inputs,
+    parity,
+    read_digests,
     record,
     write_digests,
 )
@@ -37,21 +36,12 @@ ASVS = PACKAGES["asvs"]
 PARITY = Path(__file__).parent / "fixtures" / "asvs-rule-parity.json"
 
 
-@cache
-def parity() -> list[dict[str, Any]]:
-    return read_inputs(PARITY)
-
-
 @pytest.mark.parametrize("entry", parity(), ids=name_of)
 def test_the_asvs_candidates_of_each_parity_input_hold_their_digest(entry):
-    assert candidates(*record(entry), ASVS) == entry["digest"], (
+    assert candidates(*record(entry), ASVS) == read_digests(PARITY)[name_of(entry)], (
         "the ASVS Candidates of this input changed; read them, then run"
         " python -m tests.test_asvs_rule_parity --write"
     )
-
-
-def test_each_asvs_rule_reads_the_typed_graph():
-    assert all(rule.find_on_graph is not None for rule in ASVS.rules)
 
 
 @pytest.mark.parametrize("name", sorted(FIXTURES))

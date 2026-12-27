@@ -1828,7 +1828,6 @@ def assemble_report(
         block = _framework_block(
             FrameworkNodes(name),
             state,
-            model,
             graph,
             disclaimers[name],
             options.get(name) or {},
@@ -1934,14 +1933,13 @@ def _check_options(
 def _framework_block(
     nodes: FrameworkNodes,
     state: SessionState,
-    model: SystemModel,
     graph: SystemGraph,
     disclaimer: str,
     options: Mapping[str, Any],
 ) -> FrameworkAnalysis:
     """One framework's finished analysis block, from its own parked artifacts.
 
-    ``graph`` is the typed graph of ``model`` and of the catalog of the job,
+    ``graph`` is the typed graph of the model and of the catalog of the job,
     which the applicability of the package reads.
 
     The block type is the package's own, so a package's narrowed claim arrays and

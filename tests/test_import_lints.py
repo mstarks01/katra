@@ -19,10 +19,13 @@ import katra
 from evals.harness.paths import REPO_ROOT
 from katra.frameworks import PACKAGES
 from tests.source_tree import (
+    EXPERIMENTS_LEFT_OUT,
     PYTHON,
     TESTS,
     declared_subset,
+    guide_files,
     imported_modules,
+    imports,
     parse,
     source_files,
 )
@@ -256,3 +259,62 @@ def test_no_import_binds_a_katra_module_name_to_another_value():
         for name in _shadows(node)
     ]
     assert found == []
+
+
+#: An import from the package root in the text of a guide.
+_ROOT_IMPORT = re.compile(r"^\s*from katra import \(?([\w\s,]+)\)?", re.MULTILINE)
+
+
+def _root_names_of_guides() -> set[str]:
+    """Each name that ``README.md`` or a guide under ``docs/`` imports from the
+    package root."""
+    guides = [
+        path
+        for path in guide_files()
+        if path.relative_to(REPO_ROOT).parts[0] in ("docs", "README.md")
+    ]
+    return {
+        name
+        for path in guides
+        for found in _ROOT_IMPORT.finditer(path.read_text(encoding="utf-8"))
+        for name in re.findall(r"\w+", found.group(1))
+    }
+
+
+def _root_names_of_code() -> set[str]:
+    """Each name that a module imports from the package root, or reads as an
+    attribute of ``katra`` after ``import katra``. The package root itself and
+    the experiment scripts are out of scope."""
+    code = declared_subset(
+        source_files(*PYTHON, *TESTS),
+        {
+            "src/katra/__init__.py": (
+                "the package root imports each name that it exports, and an"
+                " export is not a reader of the name"
+            ),
+            **EXPERIMENTS_LEFT_OUT,
+        },
+    )
+    found: set[str] = set()
+    for path in code:
+        tree = parse(path)
+        reads_the_root = imports(tree).get("katra") == "katra"
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom) and node.module == "katra":
+                found |= {alias.name for alias in node.names}
+            elif (
+                reads_the_root
+                and isinstance(node, ast.Attribute)
+                and isinstance(node.value, ast.Name)
+                and node.value.id == "katra"
+            ):
+                found.add(node.attr)
+    return found
+
+
+def test_each_export_of_the_package_root_has_a_reader():
+    """The package root exports a name only where a guide under ``docs/`` or
+    ``README.md`` imports it from ``katra``, or code of the tree does."""
+    readers = _root_names_of_guides() | _root_names_of_code()
+
+    assert sorted(set(katra.__all__) - readers) == []

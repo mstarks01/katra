@@ -21,10 +21,10 @@ import pytest
 from evals.critic_review.loading import corpus_model, load_fixtures, source_text
 from evals.critic_review.model import CriticFixture, FixtureKind
 from evals.critic_review.replay import carries_both_answers
+from evals.harness.identity import CaseFlows
 from katra.analysis import held_state
 from katra.frameworks import PACKAGES
 from katra.grounding import normalize, verify_normalized
-from katra.system_model import ModelIndex
 
 pytestmark = pytest.mark.lint
 
@@ -82,7 +82,7 @@ def test_every_element_a_fixture_names_is_in_its_corpus_model(fixture):
         if ground.element_id:
             assert ground.element_id in known, ground.element_id
         if ground.flow_id:
-            assert ground.flow_id in ModelIndex.of(model).flow_endpoints
+            assert ground.flow_id in CaseFlows.of_model(model)
 
 
 @pytest.mark.parametrize("fixture", ALL, ids=IDS)

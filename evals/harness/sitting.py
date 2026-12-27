@@ -81,7 +81,6 @@ from katra.claims import FrameworkName
 from katra.config_files import xdg_dir
 from katra.errors import error_place
 from katra.markdown_loader import inside
-from katra.system_model import ModelIndex
 
 #: Where the ``UNREVIEWED`` table lives. It says what each unread case leaves
 #: unchecked; the count itself is derived from the merged submissions by
@@ -699,7 +698,7 @@ def mark_targets(case: GoldenCase) -> tuple[MarkTarget, ...]:
     package carries which, and a package that ships a new record type arrives
     here through its own answers.
     """
-    flows = CaseFlows.of_graph(ModelIndex.of(case.model).flow_endpoints)
+    flows = CaseFlows.of_model(case.model)
     grouped: dict[str, list[str]] = {}
     frameworks: dict[str, FrameworkName] = {}
     aliases: dict[str, set[str]] = {}

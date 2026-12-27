@@ -595,7 +595,7 @@ def add_run_routes(app: FastAPI, cell: Cell, workspace: Workspace) -> None:
         # submission, so a refused body deletes nothing.
         try:
             owner_id = granted_owner(request)
-            async with workspace.make_room(answers, owner_id):
+            async with workspace.make_room(owner_id):
                 started = await answers.submit(
                     owner_id,
                     Submission(
@@ -655,7 +655,7 @@ def add_run_routes(app: FastAPI, cell: Cell, workspace: Workspace) -> None:
         room = (
             nullcontext()
             if submitted.save
-            else workspace.make_room(answers, owner_id, answering=run_id)
+            else workspace.make_room(owner_id, answering=run_id)
         )
         async with room:
             outcome = await answers.answer(
@@ -692,7 +692,7 @@ def add_run_routes(app: FastAPI, cell: Cell, workspace: Workspace) -> None:
         except BodyRefused as refused:
             return json_message(400, str(refused))
         owner_id = granted_owner(request)
-        async with workspace.make_room(answers, owner_id, answering=run_id):
+        async with workspace.make_room(owner_id, answering=run_id):
             started = await answers.amend(
                 run_id,
                 owner_id,

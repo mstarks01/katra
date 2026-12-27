@@ -50,3 +50,10 @@ them against the tree and reports one of four states:
 | `undecidable` | `git` cannot reach the row's revision |
 
 `stale` is a reason to re-read a row, not a verdict that it is wrong.
+
+## Scripts
+
+A script in `<audit-id>/` runs against the commit of its ledger record, which
+the row names in `revision`. Check out that commit before you run the script.
+The script does not follow the code of today, so `mypy` and the dead-code lint
+do not read it.
