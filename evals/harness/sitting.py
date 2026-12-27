@@ -38,8 +38,9 @@ recorded finding with one of :data:`MARKS`, and
 :func:`~evals.harness.fingerprint.key_claim` computes the key. An insertion into
 a claim file moves every position below it and moves no fingerprint, so a mark
 recorded today still names the same finding after somebody edits the set. It is
-the same key a vote is filed under. A mark stores only its key, so a change of
-the identity rule needs a rewrite of the merged sittings.
+the same key a vote is filed under. A mark stores only its key, so after a
+change of the identity rule, the maintainer must rewrite each merged sitting to
+the new keys.
 
 Nothing here talks to a network or a provider. A sitting is reading, and the
 whole path is free.

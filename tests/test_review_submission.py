@@ -11,7 +11,7 @@ import pytest
 from evals import review_submission as reviews
 from evals.harness import envelope as envelopes
 from evals.harness import sitting as sittings
-from evals.harness.paths import CORPUS_DIR
+from evals.harness.paths import CORPUS_DIR, REPO_ROOT
 
 CASE = "03-batch-data-pipeline"
 OWN = ["a malicious batch row"]
@@ -208,3 +208,24 @@ def test_a_mark_under_an_older_key_of_a_finding_names_no_finding():
 
     with pytest.raises(sittings.SittingError, match="names no recorded finding"):
         sittings.check_marks(prepared, {"v4:289dd1c936be30a3": "agree"})
+
+
+def test_each_live_merged_mark_names_a_finding():
+    """A live merged sitting that read today's bytes of each set of its case
+    marks only findings of that case, by their current keys.
+
+    A change of the fingerprint rule moves each key, so this fails until the
+    merged marks are rewritten to the new keys.
+    """
+    root = REPO_ROOT
+    live, _ = reviews._live(reviews._reviews(list(reviews.iter_submissions(root))))
+    unknown = {}
+    for review in live:
+        read = reviews.covers(root, review.case_id, review.answers)
+        if set(read) != set(reviews.declared(root, review.case_id)):
+            continue
+        prepared = sittings.prepare(CORPUS_DIR / review.case_id)
+        if found := sittings.unknown_marks(prepared, review.answers.marks):
+            unknown[(review.path.name, review.case_id)] = len(found)
+    assert live, "the tree holds merged sittings"
+    assert not unknown, unknown

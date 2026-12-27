@@ -534,7 +534,7 @@ first version that `fingerprint` computes with no folded targets
 (`HASHES_PLACE`). `Components` keeps its `targets` field. The correspondence
 reads the place from it.
 
-**Version 5 is not computable.** Each Case Sitting mark is keyed at the
+**Version 5 is not computable.** The key of each Case Sitting mark uses the
 current version of its framework, and `check_marks` in
 `evals/harness/sitting.py` refuses a mark under any other key.
 

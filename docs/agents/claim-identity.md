@@ -226,8 +226,9 @@ the re-score is explicit, total, offline and free.
 
 A sitting's marks are keyed the same way and store only the key. A mark
 answers the finding whose current key is equal to the mark key, and
-`sitting.check_marks` refuses a mark under any other key. So a version change
-needs a rewrite of the merged sittings to the new keys.
+`sitting.check_marks` refuses a mark under any other key. So after a version
+change, the maintainer must rewrite each merged sitting to the new keys
+(`evals/VOTING.md`).
 
 **The version is not one global default.** It is `VERSION_FOR`, a table keyed by
 framework, checked against `PACKAGES` and declared in
