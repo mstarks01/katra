@@ -311,7 +311,9 @@ def _root_readers() -> set[str]:
         source_files(*PYTHON, *TESTS), {**PACKAGE_ROOT_LEFT_OUT, **EXPERIMENTS_LEFT_OUT}
     )
     return {
-        name for path in guides for name in _root_names_of_guide(path.read_text())
+        name
+        for path in guides
+        for name in _root_names_of_guide(path.read_text(encoding="utf-8"))
     } | {name for path in code for name in _root_names_of_module(parse(path))}
 
 
