@@ -16,7 +16,7 @@ import inspect
 import tomllib
 from collections.abc import Iterator
 from pathlib import Path
-from typing import get_args
+from typing import get_args, get_type_hints
 
 import pytest
 from mypy import api
@@ -338,6 +338,7 @@ PARTS = frozenset(
         "katra.assertions.CatalogIssue",
         "katra.assertions.Qualifier",
         "katra.assertions.Quarantined",
+        "katra.assertions.SpanSection",
         "katra.assertions.Subject",
         "katra.assertions.SupportSpan",
         "katra.system_model.AnsweredAttribute",
@@ -359,7 +360,8 @@ def _parts(hint: object) -> Iterator[object]:
 
 def _model_classes() -> set[str]:
     """Each model class of the System Model and of the assertion record, and
-    each model class that a field of one holds, at each depth."""
+    each model class that a field of one holds, at each depth. The type hints
+    resolve each forward reference."""
     found: set[type[BaseModel]] = set()
     todo: list[type[BaseModel]] = [SystemModel, AssertionRecord]
     while todo:
@@ -368,8 +370,8 @@ def _model_classes() -> set[str]:
             found.add(held)
             todo += [
                 part
-                for field in held.model_fields.values()
-                for part in _parts(field.annotation)
+                for hint in get_type_hints(held).values()
+                for part in _parts(hint)
                 if isinstance(part, type) and issubclass(part, BaseModel)
             ]
     return {f"{held.__module__}.{held.__qualname__}" for held in found}

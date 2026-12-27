@@ -237,7 +237,7 @@ The plugin `tests/record_boundary_plugin.py` lists these modules in
     `AssertionCatalog`, `AssertionRecord` and `Assertion` of
     `katra.assertions`. `_Element` gives the five element classes. A class
     that only a field of a record holds, such as `Citation`, `ElementControl`,
-    `Subject`, `SupportSpan`, `Qualifier` or `CatalogIssue`, is not on the
+    `Subject`, `SupportSpan`, `SpanSection`, `Qualifier` or `CatalogIssue`, is not on the
     list, so the rule does not refuse a read of it. Such a class is in
     `PARTS` of `tests/test_record_boundary_lints.py`.
     `test_each_model_class_of_a_record_is_a_record_class_or_a_part` holds
@@ -310,8 +310,12 @@ The plugin `tests/record_boundary_plugin.py` lists these modules in
   because `_importers` skips that block, or a record module that a plain
   `import katra.system_model` binds.
 - **A `mypy` run takes more time with the plugin.** In two runs at
-  `0eb35e4f3`, a run with no cache took 52.5 s without the plugin and 57.9 s
-  with it, and a run on a warm cache took 1.1 s in each form. Each edit of the
+  `0eb35e4f3`, with a form of the plugin that searched only a union, a run
+  with no cache took 52.5 s without the plugin and 57.9 s with it, and a run
+  on a warm cache took 1.1 s in each form. One run with no cache of each form
+  of the plugin that also searches tuples and type arguments, on a machine
+  with other load, took 62.7 s without the plugin and 72.3 s with it, about
+  15% more. Each edit of the
   plugin file makes the cache of `mypy` stale, so the next run checks each
   module again.
 
