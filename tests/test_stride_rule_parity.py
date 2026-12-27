@@ -7,8 +7,8 @@ with its reference catalog, a stress variant of that case, or a record that
 the answer path of the service wrote. A record of the answer path is a change
 to its corpus case with the reference catalog. Each list in that change holds
 an index into the list of the case for an item that the case holds, and the
-item itself for each other item. The kind of such a record states how it was
-made or its shape. A ``write:paths`` record holds an answer through one write
+item itself for each other item. The kind of such a record names the write that
+made it, or its shape. A ``write:paths`` record holds an answer through one write
 path of the service, and a ``write:search`` record holds one write of a search
 for a write after which the readers of a fact disagree. In ``answer-in-place``
 the answer row has the place of the ``unknown`` row that it answers, and in

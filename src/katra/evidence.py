@@ -405,8 +405,9 @@ def prepared_model(model: SystemModel, catalog: AssertionCatalog | None) -> Syst
     projected already, so the questions of a report read
     :meth:`~katra.graph_api.RecordGraph.of_projected`.
     :func:`~katra.fact_writes.check_fact_answers` takes a model and a catalog
-    and no graph, so it calls this function on each check: for the answers of
-    a paused job, and for the answers and the corrections of a Report.
+    and no graph, so it calls this function on each check of a fact: for the
+    answers and the Controls of a paused job, and for the answers and the
+    corrections of a Report.
     """
     return model if catalog is None else prepared_view(model, catalog)[0]
 
