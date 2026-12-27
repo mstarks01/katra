@@ -45,7 +45,6 @@ from evals.harness.bundle import read_report, stored_model
 from evals.harness.rates import ratio
 from evals.harness.reference import corpus_argument
 from evals.harness.run_record import Selections, run_record
-from katra.analysis import control_state
 from katra.answer_sets import AnswerSet, SentAnswers
 from katra.answer_state import (
     Answers,
@@ -63,15 +62,16 @@ from katra.fact_answers import (
     attribute_place,
     merged_facts,
 )
-from katra.graph_api import RecordGraph
+from katra.graph_api import RecordGraph, SystemGraph, graph_elements
 from katra.jobs import Checkpoint
-from katra.system_model import ElementControl, SystemModel, control_text
+from katra.system_model import SystemModel
 
 #: A replay that has not ended by this save is reported as not ending.
 MAX_SAVES = 50
 
-#: An answerer's answer to one question, or ``None`` to skip it for now.
-Answerer = Callable[[EarlyQuestion, SystemModel], FactAnswer | None]
+#: An answerer's answer to one question, or ``None`` to skip it for now. The
+#: answerer reads the typed graph of the blessed model.
+Answerer = Callable[[EarlyQuestion, SystemGraph], FactAnswer | None]
 
 
 def dont_know(question: EarlyQuestion) -> FactAnswer:
@@ -82,23 +82,30 @@ def dont_know(question: EarlyQuestion) -> FactAnswer:
     return FactAnswer(key=question.key, value=UNKNOWN)
 
 
-def _blessed(question: EarlyQuestion, blessed: SystemModel) -> FactAnswer:
-    """The blessed value of an attribute question, else "I don't know"."""
+def _blessed(question: EarlyQuestion, blessed: SystemGraph) -> FactAnswer:
+    """The blessed value of an attribute question, else "I don't know".
+
+    The answer is the value of the blessed graph where the question is an
+    attribute question, the graph holds the element and its attribute, and the
+    reading of the value is not ``unverified``. Where the question has
+    choices, the value is one of them.
+    """
     element_id, attribute = attribute_place(question.key)
-    value = blessed.attribute_value(element_id, attribute) if attribute else None
-    if isinstance(value, ElementControl):
-        stated = value.state != "unknown"
-        value = control_text(value)
-    else:
-        stated = isinstance(value, str) and control_state(value) != "unverified"
-    fits = not question.form.choices or value in question.form.choices
-    if question.kind == "attribute" and isinstance(value, str) and stated and fits:
-        return FactAnswer(key=question.key, value=value)
+    if (
+        question.kind == "attribute"
+        and attribute
+        and element_id in graph_elements(blessed)
+        and attribute in blessed.attribute_names(element_id)
+    ):
+        found = blessed.attribute(element_id, attribute)
+        fits = not question.form.choices or found.value in question.form.choices
+        if found.reading != "unverified" and fits:
+            return FactAnswer(key=question.key, value=found.value)
     return dont_know(question)
 
 
 def _capabilities(said: str) -> Answerer:
-    def answer(question: EarlyQuestion, blessed: SystemModel) -> FactAnswer:
+    def answer(question: EarlyQuestion, blessed: SystemGraph) -> FactAnswer:
         if question.kind == "capability":
             return FactAnswer(key=question.key, value=said)
         return _blessed(question, blessed)
@@ -107,7 +114,7 @@ def _capabilities(said: str) -> Answerer:
 
 
 def _every_control(stated: bool) -> Answerer:
-    def answer(question: EarlyQuestion, blessed: SystemModel) -> FactAnswer:
+    def answer(question: EarlyQuestion, blessed: SystemGraph) -> FactAnswer:
         del blessed
         if question.kind == "capability":
             return FactAnswer(key=question.key, value="yes")
@@ -124,7 +131,7 @@ def _every_control(stated: bool) -> Answerer:
     return answer
 
 
-def _skip(question: EarlyQuestion, blessed: SystemModel) -> None:
+def _skip(question: EarlyQuestion, blessed: SystemGraph) -> None:
     """A submitter who cannot answer: every question is skipped for now."""
     del question, blessed
 
@@ -133,7 +140,7 @@ def _in_part(rest: str | None) -> Answerer:
     """A submitter who knows one part of a question with parts: the first facet
     is "yes", and the rest are ``rest`` or left out where ``rest`` is None."""
 
-    def answer(question: EarlyQuestion, blessed: SystemModel) -> FactAnswer:
+    def answer(question: EarlyQuestion, blessed: SystemGraph) -> FactAnswer:
         if question.kind == "capability":
             return FactAnswer(key=question.key, value="yes")
         if not question.form.facets:
@@ -294,11 +301,12 @@ def _by_package(
 def replay_rounds(
     case: str,
     extracted: SystemModel,
-    blessed: SystemModel,
+    blessed: SystemGraph,
     frameworks: Mapping[FrameworkName, Mapping[str, Any]],
     name: AnswererName,
 ) -> Replay:
-    """Answer ``extracted``'s early list, as the service shows it, with one answerer."""
+    """Answer ``extracted``'s early list, as the service shows it, with one
+    answerer that reads ``blessed``, the typed graph of the blessed model."""
     answerer = ROUND_ANSWERERS[name]
     answered: list[FactAnswer] = []
     listed = early_questions(RecordGraph.of_extracted(extracted, None), frameworks)
@@ -396,7 +404,7 @@ def replays(root: Path, corpus: Path) -> tuple[list[Replay], dict[Path, Selectio
         if not blessed_path.is_file():
             continue
         report = read_report(path)
-        blessed = stored_model(blessed_path)
+        blessed = RecordGraph.of_projected(stored_model(blessed_path), None)
         frameworks = {
             selection.name: selection.options for selection in report.job.frameworks
         }

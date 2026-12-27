@@ -23,6 +23,7 @@ import sys
 from collections import Counter
 from collections.abc import Iterable, Sequence
 from pathlib import Path
+from typing import cast
 
 from evals.harness.artifact import EvalArtifact, ProvenanceError, load_artifact
 from evals.harness.bundle import finished_file, read_report
@@ -43,13 +44,14 @@ from katra.early_questions import (
 )
 from katra.fact_answers import routed_facts
 from katra.frameworks import PACKAGES
-from katra.graph_api import RecordGraph
+from katra.graph_api import SystemGraph, graph_element_nodes
 from katra.open_facts import fact_routes
 from katra.report import Report
-from katra.system_model import SystemModel
+from katra.system_model import ElementPrefix
 
-#: One case's sample: the case, its model and each finding's open facts.
-Sample = tuple[str, SystemModel, list[list[UnknownRef]]]
+#: One case's sample: the case, the typed graph of its model and each
+#: finding's open facts.
+Sample = tuple[str, SystemGraph, list[list[UnknownRef]]]
 
 
 def report_findings(report: Report, framework: FrameworkName) -> list[list[UnknownRef]]:
@@ -58,9 +60,7 @@ def report_findings(report: Report, framework: FrameworkName) -> list[list[Unkno
     A reference to a row the graph contradicts or another row disputes is the
     fact it is asked as (:func:`~katra.open_facts.fact_routes`).
     """
-    routes = fact_routes(
-        RecordGraph.of_projected(report.system_model, report.assertion_catalog)
-    )
+    routes = fact_routes(report.graph())
     return [
         routed_facts(waits, routes)
         for block in report.analyses
@@ -74,9 +74,7 @@ def replay_findings(path: Path, report: Report) -> list[list[UnknownRef]]:
     """Each ruling's open facts, as a critic replay of ``report``'s drafts
     wrote them, each routed as :func:`report_findings` routes it."""
     claims = json.loads(path.read_text(encoding="utf-8"))["claims"]
-    routes = fact_routes(
-        RecordGraph.of_projected(report.system_model, report.assertion_catalog)
-    )
+    routes = fact_routes(report.graph())
     return [
         routed_facts([UnknownRef.model_validate(ref) for ref in refs], routes)
         for claim in claims
@@ -88,9 +86,10 @@ def count(samples: Iterable[Sample]) -> dict[str, dict[str, float]]:
     """Citations of each attribute or kind, per element of each type."""
     cited: Counter[tuple[str, str]] = Counter()
     elements: Counter[str] = Counter()
-    for _, model, findings in samples:
+    for _, graph, findings in samples:
         types = {
-            element.id: element_type(element.id_prefix) for element in model.elements()
+            node.id: element_type(cast(ElementPrefix, node.type))
+            for node in graph_element_nodes(graph)
         }
         elements.update(types.values())
         for refs in findings:
@@ -117,12 +116,13 @@ def samples_of(
         if path is None:
             continue
         report = read_report(path)
+        graph = report.graph()
         if not replays:
-            out.append((case, report.system_model, report_findings(report, framework)))
+            out.append((case, graph, report_findings(report, framework)))
         for replay in replays:
             ruled = replay / f"{case}.rulings.json"
             if ruled.is_file():
-                out.append((case, report.system_model, replay_findings(ruled, report)))
+                out.append((case, graph, replay_findings(ruled, report)))
     return out
 
 

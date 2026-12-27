@@ -59,6 +59,7 @@ from katra.assertions import (
 from katra.assertions import without as retracted
 from katra.evidence import lead_topics, prepared_view
 from katra.execution import source_texts
+from katra.graph_api import RecordGraph, graph_elements
 from katra.system_model import (
     SystemModel,
     flow_id_version,
@@ -763,6 +764,7 @@ def run_probe(name: ProbeName, case: GoldenCase, reference: SignedReference) -> 
         row.reference: row.fate
         for row in classify_elements(case.model, model, align(case, model))
     }
+    present = set(graph_elements(RecordGraph.of_projected(model, None)))
     outcome = Outcome(
         probe=name,
         case_id=case.id,
@@ -778,8 +780,7 @@ def run_probe(name: ProbeName, case: GoldenCase, reference: SignedReference) -> 
             sorted(
                 fate
                 for element, fate in element_fates.items()
-                if fate != "found"
-                and element not in {one.id for one in model.elements()}
+                if fate != "found" and element not in present
             )
         ),
     )

@@ -16,6 +16,7 @@ from evals.harness.paths import CORPUS_DIR, CORPUS_PATH
 from evals.harness.question_prior import command_question_prior, count, samples_of
 from katra.claims import UnknownRef
 from katra.early_questions import QUESTION_PRIOR, PriorError, load_prior
+from katra.graph_api import RecordGraph
 from tests.factories import valid_model
 from tests.test_evals_descendants import archive  # noqa: F401  (fixture)
 from tests.test_evals_run_grounds import case  # noqa: F401  (fixture)
@@ -25,13 +26,13 @@ STORE = "store:orders-db"
 
 
 def test_a_rate_is_citations_per_element_of_the_type():
-    model = valid_model()
+    graph = RecordGraph.of_projected(valid_model(), None)
     cited = [
         [UnknownRef(element_id=STORE, attribute="encryption_at_rest")],
         [UnknownRef(element_id=STORE, question="audit-evidence")],
         [UnknownRef(subject="whether queries are bound")],
     ]
-    rates = count([("c", model, cited), ("c", model, cited[:1])])
+    rates = count([("c", graph, cited), ("c", graph, cited[:1])])
     assert rates == {
         "DataStore": {"encryption_at_rest": 1.0, "audit-evidence": 0.5},
     }
@@ -40,7 +41,8 @@ def test_a_rate_is_citations_per_element_of_the_type():
 def test_a_mixed_entry_and_an_element_the_model_lacks_are_not_counted():
     mixed = UnknownRef(element_id=STORE, attribute="encryption_at_rest", subject="x")
     elsewhere = UnknownRef(element_id="store:nowhere", attribute="encryption_at_rest")
-    assert count([("c", valid_model(), [[mixed, elsewhere]])]) == {}
+    graph = RecordGraph.of_projected(valid_model(), None)
+    assert count([("c", graph, [[mixed, elsewhere]])]) == {}
 
 
 def test_the_command_writes_one_row_and_keeps_the_others(tmp_path):
