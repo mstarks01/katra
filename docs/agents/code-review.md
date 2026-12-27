@@ -122,10 +122,31 @@ uv run python -m tests.changed_lints
 ```
 
 The command compares the working tree with `origin/main`, or with the revision
-that you give it. The docstring of `tests/changed_lints.py` says which lints it
-runs. The last lines of its output name each lint that did not run in full, so
-a clean run says nothing of those. CI runs the full lint set. Do not run
-`pytest -m lint` before a push.
+that you give it. It runs:
+
+- each lint whose rule comes from a changed file or a changed name;
+- the `per_file` tests of the other lints, over the changed files;
+- where a Python file changed, each lint that gives one verdict over the Python
+  of the whole tree, such as the dead-code, duplicate-body, vocabulary,
+  bare-name, default and one-reader-claim lints.
+
+The docstring of `tests/changed_lints.py` gives the full rule. The last lines
+of its output name each lint that did not run in full, so a clean run says
+nothing of those. On a change to a Python file, the command takes about 2.5
+minutes and 1.1 GB for a small change, and 3.5 minutes and 1.2 GB for a large
+one, because it runs the lints of the third item. CI runs the full lint set. Do
+not run `pytest -m lint` before a push.
+
+Check the drafted pull request body before `gh pr create`, and again before
+each push that changes the list of changed paths:
+
+```sh
+PR_BODY="$(cat <body file>)" python3 .github/scripts/five_class_read.py origin/main HEAD
+```
+
+The command applies the rules of the CI check "Five-class read" to the body and
+to the diff. It prints each missing section and each missing entry, and it
+exits with 1 when one is missing.
 
 Mark a new lint test `per_file` when it gives each file its own verdict, so that
 the command runs it on the changed files. `source_files` then gives the test only

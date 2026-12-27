@@ -1,5 +1,5 @@
-"""The lints to run before a push: the low-cost part of ``-m lint`` that a change
-can fail. CI runs the full set.
+"""The lints to run before a push: the part of ``-m lint`` that a change can
+fail. CI runs the full set.
 
 Run ``python -m tests.changed_lints`` from the repository root. It compares the
 working tree with ``origin/main``, or with the revision given as its argument.
@@ -9,8 +9,14 @@ It runs:
 - each test marked ``per_file`` of the other lint modules, over the changed files.
   A lint of the references in prose also reads each file that names a changed one;
 - the other tests of each lint module that takes no parser from
-  :mod:`tests.source_tree`, over the whole tree. The rest cost the most time and
-  memory, because they keep the syntax tree of each Python file.
+  :mod:`tests.source_tree`, over the whole tree;
+- each lint module that takes the parser and has no ``per_file`` test, over the
+  whole tree, where a Python file changed. Such a lint gives one verdict over the
+  Python of the whole tree, so an edit of any Python file can fail it.
+
+The other tests of a lint module that takes the parser and has ``per_file``
+tests cost the most time and memory, because they keep the syntax tree of each
+Python file, so the command leaves them out.
 
 The last lines name each module that did not run in full.
 """
@@ -62,6 +68,17 @@ _SCRIPTS = ".github/scripts/"
 def _parses_the_project(lint: Path) -> bool:
     """Whether ``lint`` takes the parser of the source tree."""
     return "tests.source_tree.parse" in imports(parse(lint)).values()
+
+
+def _leaves_out(lint: Path, changed: Collection[str]) -> bool:
+    """Whether the command leaves out each test of ``lint`` that is not
+    ``per_file``, for a change of the files ``changed``: ``lint`` takes the
+    parser, and it has a ``per_file`` test or no Python file changed."""
+    if not _parses_the_project(lint):
+        return False
+    return bool(_per_file_tests(lint)) or not any(
+        name.endswith(".py") for name in changed
+    )
 
 
 def _definitions(text: str) -> dict[str, str]:
@@ -161,7 +178,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     others = [
         lint for lint in lint_modules() if not reads_a_change(lint, changed, names)
     ]
-    left_out = [lint for lint in others if _parses_the_project(lint)]
+    left_out = [lint for lint in others if _leaves_out(lint, changed)]
     per_file = [test for lint in others for test in _per_file_tests(lint)]
     failed = False
     # With no test named, pytest runs the whole suite.

@@ -167,3 +167,48 @@ def test_each_pytest_run_of_the_command_takes_no_part_from_the_shell(monkeypatch
     assert [env.get(CHANGED_SINCE_VAR) for env in envs] == ["HEAD", None]
     names = {"KATRA_TEST_SHARD", "KATRA_TEST_SHARD_IDS", "PYTEST_XDIST_WORKER"}
     assert [names & env.keys() for env in envs] == [set(), set()]
+
+
+#: Lints that take the parser and have no ``per_file`` test, so each gives one
+#: verdict over the Python of the whole tree.
+WHOLE_TREE_VERDICTS = (
+    "test_bare_name_lints.py",
+    "test_dead_code_lints.py",
+    "test_default_lints.py",
+    "test_duplicate_body_lints.py",
+    "test_one_reader_claims.py",
+    "test_vocabulary_lints.py",
+)
+
+
+@pytest.mark.parametrize(
+    ("changed", "whole"),
+    [("src/katra/authorization.py", True), ("docs/Web-App.md", False)],
+)
+def test_a_lint_of_one_verdict_over_the_tree_runs_in_full_on_a_python_change(
+    changed, whole, monkeypatch
+):
+    """A lint that takes the parser and has no ``per_file`` test gives one
+    verdict over the Python of the whole tree. The command runs it in full where
+    a Python file changed, and leaves it out where none did. A lint with a
+    ``per_file`` test runs only those tests over the changed files."""
+    monkeypatch.setattr(changed_lints, "changed_files", lambda since: {changed})
+    monkeypatch.setattr(changed_lints, "changed_names", lambda since: frozenset())
+    narrowed = []
+    monkeypatch.setattr(
+        subprocess,
+        "run",
+        lambda command, **_: (
+            narrowed.extend(command) or subprocess.CompletedProcess(command, 0)
+        ),
+    )
+    ran = []
+    monkeypatch.setattr(pytest, "main", lambda args: ran.extend(args) or 0)
+
+    assert changed_lints.main([]) == 0
+    for name in WHOLE_TREE_VERDICTS:
+        assert (str(REPO_ROOT / "tests" / name) in ran) is whole, name
+    assert str(ONE_READER) not in ran
+    per_file = changed_lints._per_file_tests(ONE_READER)
+    assert per_file
+    assert set(per_file) <= set(narrowed)
