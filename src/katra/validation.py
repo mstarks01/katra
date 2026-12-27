@@ -1817,8 +1817,8 @@ def self_contained_issues(report: Report) -> list[str]:
     The load checks are a part of the validity gate (ADR 0184). A duplicate
     Element ID refuses the Report before the checks of the embedded model
     (:func:`_model_issues`), because the typed graph holds one element for
-    each ID. Those checks then run, and the checks of the grounds and of the
-    Sources of the claims read one typed graph.
+    each ID. Where no Element ID repeats, those checks run, and the checks of
+    the grounds and of the Sources of the claims read one typed graph.
     """
     issues = _envelope_issues(report)
     elements = report.system_model.elements()

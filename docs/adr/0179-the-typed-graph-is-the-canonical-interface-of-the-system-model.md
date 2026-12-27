@@ -42,8 +42,9 @@
   [experiments A and A2](https://github.com/mstarks01/katra/issues/2913#issuecomment-8046413637),
   [test 21](https://github.com/mstarks01/katra/issues/2913#issuecomment-8047311894),
   [test 27](https://github.com/mstarks01/katra/issues/2913#issuecomment-8050473807)
-  and [experiment 32](https://github.com/mstarks01/katra/issues/2913#issuecomment-8053224100).
-  No person signed a measurement.
+  and [experiment 32](https://github.com/mstarks01/katra/issues/2913#issuecomment-8053224100);
+  the probe of [#3016](https://github.com/mstarks01/katra/issues/3016) at
+  `3225bd916` for section 4. No person signed a measurement.
 
 ## Context
 
@@ -160,23 +161,22 @@ boundary or to a function of its own (ADR 0184, section 5). `CARRIERS` lists
 
 - **`katra.extraction_gate` is a part of the validity gate**, by the
   maintainer's ruling of 2026-12-25. The gate runs before the service accepts
-  a model. The typed graph API reads only a valid, stored record, so it cannot
-  serve a module that decides whether the record is valid.
+  a model. The gate must refuse a model of each shape that the typed graph
+  cannot hold, so the typed graph cannot serve it.
 - **The load check of a Report reads the typed graph**, by the maintainer's
   ruling of 2026-12-27 on
   [#3016](https://github.com/mstarks01/katra/issues/3016).
-  `validation.self_contained_issues` refuses a duplicate Element ID first, with
-  an issue that names the ID. Then it builds one graph over the embedded model
-  and catalog with `RecordGraph.of_projected`. The checks of the grounds and of
-  the Sources of the claims read that graph. The validator of `Report` parses
-  the embedded model and catalog before the load check runs, so the graph can
-  serve the load check. The load check refuses the one shape that the graph
-  cannot hold, a duplicate Element ID, before it builds the graph.
-- **The reason is measured.** A probe ran the record forms and the graph forms
-  of these checks on 3,180 invalid Reports of 31 shapes and on the 4,425 Report
-  loads of the test suite. The two forms gave the same issues for each shape
-  except one. That shape is a duplicate Element ID, because the graph holds one
-  element for each ID. The direct check refuses each Report of that shape.
+  `validation.self_contained_issues` refuses a duplicate Element ID before it
+  builds the graph, with an issue that names the ID. This is the one shape of
+  a parsed Report that the graph cannot hold, because the graph holds one
+  element for each ID. Where no Element ID repeats, the check builds one graph
+  over the embedded model and catalog with `RecordGraph.of_projected`, and the
+  checks of the grounds and of the Sources of the claims read that graph.
+- The reason is measured. A probe at `3225bd916`
+  ([#3016](https://github.com/mstarks01/katra/issues/3016)) ran the record
+  forms and the graph forms of these checks on 3,180 invalid Reports of 31
+  shapes and on the 4,425 Report loads of the test suite. The two forms gave
+  the same issues for each shape except a duplicate Element ID.
 - **Each other module that reads the records is on a list of modules that
   migrate.** A module outside the boundary that is neither on the list nor a
   Carrier fails the lint (ADR 0184, section 5).

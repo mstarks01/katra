@@ -549,8 +549,8 @@ def _graph_inputs() -> dict[str, tuple]:
 
 
 class TestTheSourcesOfAClaim:
-    """Each reader of the Sources of a claim, the load check of a Report
-    included, reads them from the typed graph."""
+    """The record graph and the memory graph give the same Sources of a
+    claim, and the order of the places of a ground does not change them."""
 
     @pytest.mark.parametrize("name", sorted(_graph_inputs()))
     def test_each_graph_gives_the_same_sources(self, name):

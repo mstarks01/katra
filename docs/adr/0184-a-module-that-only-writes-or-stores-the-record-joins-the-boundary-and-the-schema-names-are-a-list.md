@@ -139,8 +139,10 @@ behind it. The table of ADR 0179, section 4, gains one kind:
   the maintainer's ruling of 2026-12-25. They are in `katra.validation`. By
   the maintainer's ruling of 2026-12-27 on
   [#3016](https://github.com/mstarks01/katra/issues/3016), they refuse a
-  duplicate Element ID first, and then read one typed graph over the parsed
-  Report (ADR 0179, section 4).
+  duplicate Element ID before they build a graph, and otherwise read one typed
+  graph over the parsed Report. The graph holds one element for each ID. On
+  the other shapes of invalid Report that the probe of ADR 0179, section 4,
+  ran, the graph gave the same issues as the records.
 - **`katra.report` joins the boundary as a store of `Report`**, by the
   standing instruction of the maintainer of 2026-12-26. The load checks are in
   `katra.validation`. The validator of `Report` calls

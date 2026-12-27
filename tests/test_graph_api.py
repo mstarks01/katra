@@ -1343,9 +1343,9 @@ def test_the_ground_check_passes_each_catalog_ground_and_refuses_a_probe(name):
     issues = graph_ground_issues(claims, graph)
 
     assert refused
-    assert [issue.split("'")[1] for issue in issues] == [
-        claim.id for claim in claims[len(offered) :]
-    ]
+    assert len(issues) == len(refused)
+    for issue, claim in zip(issues, claims[len(offered) :], strict=True):
+        assert issue.startswith(f"claim {claim.id!r} ")
 
 
 @pytest.mark.parametrize("name", sorted(corpus_inputs()))
