@@ -216,7 +216,7 @@ from katra.frameworks import (
     reads_capabilities,
     target_batch_sizes,
 )
-from katra.graph_api import RecordGraph, SystemGraph
+from katra.graph_api import RecordGraph, SystemGraph, graph_elements
 from katra.graph_state import (
     CRITIC_FAILED_ROLE,
     CRITIC_ROLE,
@@ -703,7 +703,7 @@ _SILENT_HINT = (
 )
 
 
-def assertion_disclosure(record: AssertionRecord) -> str:
+def assertion_disclosure(graph: SystemGraph) -> str:
     """What the report must tell a reader about the facts analysis rested on.
 
     **Required by #926's contract, and not sufficient for it** (the owner's
@@ -711,11 +711,11 @@ def assertion_disclosure(record: AssertionRecord) -> str:
     analysis only. A reader who does not know how many of the report's facts
     anybody checked cannot weigh a finding that rests on one. The guarantees
     themselves are enforced in the projection and the evidence catalog; this
-    sentence says they applied. It counts each row that no answer superseded
-    (:func:`~katra.assertions.unsuperseded`): a row of a Source, or a row of
-    an answer. A superseded row is no fact that the analysis rests on.
+    sentence says they applied. It counts each observation of ``graph`` that
+    no answer superseded: a row of a Source, or a row of an answer. A
+    superseded row is no fact that the analysis rests on.
     """
-    entries = unsuperseded(record.catalog).entries
+    entries = [found for found in graph.observations() if not found.superseded]
     checked = sum(1 for entry in entries if entry.assessment == "supported")
     rejected = sum(1 for entry in entries if entry.assessment in REJECTING)
     unchecked = len(entries) - checked - rejected
@@ -728,11 +728,12 @@ def assertion_disclosure(record: AssertionRecord) -> str:
     )
 
 
-def disclaimer_for(record: AssertionRecord | None) -> str:
-    """The envelope's disclaimer, with the assertion disclosure where one ran."""
-    if record is None:
+def disclaimer_for(graph: SystemGraph | None) -> str:
+    """The envelope's disclaimer, with the assertion disclosure of ``graph``.
+    ``graph`` is ``None`` where the job ran no assertion pass."""
+    if graph is None:
         return DEFAULT_DISCLAIMER
-    return f"{DEFAULT_DISCLAIMER} {assertion_disclosure(record)}"
+    return f"{DEFAULT_DISCLAIMER} {assertion_disclosure(graph)}"
 
 
 @dataclass(frozen=True)
@@ -817,7 +818,10 @@ class Analysis:
         Every other field comes from ``self``, and no driver names one. That is
         the whole point: the service and the eval harness produce the same
         report shape by construction rather than by two field lists agreeing.
+        The count of the analysed elements and the disclaimer read one typed
+        graph over the model and the catalog that the report holds.
         """
+        graph = RecordGraph.of_projected(self.system_model, catalog_of(self.assertions))
         return Report(
             job=job,
             input=input_ref,
@@ -832,12 +836,12 @@ class Analysis:
             # subject is the shared model rather than any framework's claim.
             shared_element_names=self.marks.shared_element_names,
             analyst_added=self.marks.analyst_added,
-            elements_analyzed=len(self.system_model.elements()),
+            elements_analyzed=len(graph_elements(graph)),
             model_repair=self.model_repair,
             assertions=self.assertions,
             unbased_controls=self.unbased_controls,
             unbased_attributes=self.unbased_attributes,
-            disclaimer=disclaimer_for(self.assertions),
+            disclaimer=disclaimer_for(None if self.assertions is None else graph),
             analysis_context=self.context(pipeline.instruction_sha256),
             execution=ExecutionEnvelope(
                 identity_version=IDENTITY_VERSION,
@@ -2641,21 +2645,21 @@ def park_catalog(ctx, keys: GraphKeys, valid_model: dict) -> dict[str, Any]:
     through, so a head scored here answered the rules a job that ran the lanes
     would have answered.
     """
-    record = _resolve_assertions(
-        keys.state(ctx), SystemModel.model_validate(valid_model)
-    )
+    model = SystemModel.model_validate(valid_model)
+    record = _resolve_assertions(keys.state(ctx), model)
+    # The two counts read the catalog only, so the model needs no projection.
+    graph = RecordGraph.of_projected(model, record.catalog)
     return {
-        "rows": len(record.catalog.entries),
-        "subjects": len(record.catalog.subjects),
+        "rows": len(graph.observations()),
+        "subjects": len(graph.subject_nodes()),
         "issues": len(record.issues),
     }
 
 
 def _pause(valid_model: dict) -> dict[str, Any]:
     """Stop a head that built no catalog. The gate has parked the model already."""
-    return {
-        "elements": sum(1 for _ in SystemModel.model_validate(valid_model).elements())
-    }
+    graph = RecordGraph.of_projected(SystemModel.model_validate(valid_model), None)
+    return {"elements": len(graph_elements(graph))}
 
 
 def _catalog_node_func(keys: GraphKeys) -> Callable[..., Any]:

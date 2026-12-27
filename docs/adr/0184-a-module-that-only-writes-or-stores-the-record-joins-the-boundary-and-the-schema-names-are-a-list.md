@@ -77,8 +77,8 @@ Today on `main`:
   `represented-by` rows through `_link_rows`.
 - `report.Report` holds `system_model` and `assertions`. Its validator calls
   `validation.self_contained_issues`, which holds the checks on load.
-  `graph.assertion_disclosure` counts the rows of the catalog for the
-  disclaimer.
+  `graph.assertion_disclosure` counts the observations of the typed graph
+  that no answer superseded, for the disclaimer.
 - `src/katra/__init__.py` re-exports two names of `katra.system_model`,
   `CORE_ASSET_TAGS` and `UNKNOWN`. No caller in `src`, `tests`, `evals`,
   `webapp` or `examples` imports another name of `katra.system_model` from

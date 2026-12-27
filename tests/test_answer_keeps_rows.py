@@ -34,6 +34,7 @@ from katra.sources import ANSWERS_LABEL
 from katra.system_model import AnsweredAttribute, answered_places
 from katra.validation import self_contained_issues, validate
 from tests.factories import valid_model
+from tests.graph_memory import MemoryGraph
 from tests.test_answer_invariants import SOURCES, answer, checkpoint, tls
 from tests.test_answer_state import DB_KEY, ENCRYPTED, TLS_KEY, _copied, waiting
 from tests.test_questions import resume
@@ -301,14 +302,19 @@ def test_the_rows_of_one_assertion_id_are_marked_all_or_none():
     assert "superseded-without-answer" not in gate_codes(held, model)
 
 
+@pytest.mark.parametrize("graph_of", [RecordGraph, MemoryGraph])
 @pytest.mark.parametrize(
     ("value", "counted"),
     [("none", 1), ("mutual TLS", 2)],
     ids=["a marked row", "a kept row"],
 )
-def test_the_count_that_a_lane_reads_is_the_count_of_the_disclosure(value, counted):
+def test_the_count_that_a_lane_reads_is_the_count_of_the_disclosure(
+    value, counted, graph_of
+):
     """The preparation and the disclosure count the rows that no answer
-    superseded. A marked row does not count, and a kept row counts."""
+    superseded. A marked row does not count, and a kept row counts. The
+    disclosure reads the observations of the typed graph, and each
+    implementation of the graph gives the same count."""
     held, model = written(
         [OAUTH, TLS_13], [attribute_answer(LOGIN, "authentication", value)]
     )
@@ -318,7 +324,7 @@ def test_the_count_that_a_lane_reads_is_the_count_of_the_disclosure(value, count
 
     assert inputs.record is not None
     assert inputs.record.counted == counted
-    assert assertion_disclosure(record).startswith(
+    assert assertion_disclosure(graph_of.of_projected(model, held)).startswith(
         f"Source-backed assertions: {counted};"
     )
 
