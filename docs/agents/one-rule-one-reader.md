@@ -72,8 +72,9 @@ Five corollaries:
   is the only thing that says whether a rule change moved a figure. A fixture
   that sets an ID without its name hides this whole class.
 - **A check before admission runs the writer it guards, and discards the
-  result.** `check_answers` writes the link answers with `apply_answers`, and
-  the attribute check builds the answered model and asks the validity gate. A
+  result.** `check_answers` runs the link step of the writer `apply_answers`
+  (`_linked`, through `_link_issues`) for each link answer, and the attribute
+  check builds the answered model and asks the validity gate. A
   check that restates the writer's rules admits what the writer then refuses
   (#1289, Q5).
 - **Two writers of one fact need a stated precedence and a test that asks
@@ -112,3 +113,14 @@ of a job (ADR 0179). Write a module that reads the facts of a job as follows.
   A superseded observation settles nothing, and no lane cites it (ADR 0180,
   section 5). The fixture "a superseded row beside its answer" of
   `TestTheTwoImplementationsAgree` holds what the API gives for it.
+- **Declare each new reader of the rows.** A function of `src/katra` that
+  reads the rows of an assertion catalog (`.entries`) or calls
+  `observations()` or `rows_by_assertion()` is in `CATALOG_ROW_READERS` in
+  `tests/test_one_reader_lints.py`, with one behaviour for a superseded row:
+  it skips each superseded row, it reads each row by design, or it reads only
+  answer rows. A read in a private function counts at each function of its
+  module that calls it. `test_each_reader_of_the_catalog_rows_is_declared`
+  refuses a reader that is not on the list and an entry that names no reader.
+  `test_each_reader_that_skips_a_superseded_row_names_the_skip` refuses a
+  reader declared to skip that does not call `unsuperseded` and does not read
+  `superseded`, `settled` or `disputed`.

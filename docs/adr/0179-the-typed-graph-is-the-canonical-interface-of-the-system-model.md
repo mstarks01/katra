@@ -4,20 +4,23 @@
 - **Date**: 2026-12-25
 - **Effort**: [#2920](https://github.com/mstarks01/katra/issues/2920), a part of
   [#2913](https://github.com/mstarks01/katra/issues/2913). It records rules 1, 2
-  and 13 of the
-  [second statement of record](https://github.com/mstarks01/katra/issues/2913#issuecomment-8053677107).
+  and 13 of the [second statement
+  of record](https://github.com/mstarks01/katra/issues/2913#issuecomment-8053677107).
 - **Amends**: [ADR 0034](0034-an-assertion-is-a-scoped-fact-with-a-support-span.md),
   on what a consumer reads: the typed graph API, and not the catalog query or
-  the element attributes; [ADR 0178](0178-the-graph-is-three-modules-and-preparation-holds-no-effect.md),
+  the element attributes;
+  [ADR 0178](0178-the-graph-is-three-modules-and-preparation-holds-no-effect.md),
   on `katra.preparation`, which reads the records and is on the list of
   modules that migrate, and on `katra.graph`, which stays inside the boundary
   as a writer
-- **Relates to**: [ADR 0095](0095-a-stored-part-that-does-not-parse-makes-a-job-unreadable.md),
+- **Relates to**:
+  [ADR 0095](0095-a-stored-part-that-does-not-parse-makes-a-job-unreadable.md),
   under which a job that the service cannot parse is unreadable;
   [ADR 0037](0037-a-flow-identity-carries-its-endpoint-types.md), whose
   decoder of each flow ID version stays for the records under `evals/`,
   because rule 13 covers a stored job and its assertion catalog only
-- **Amended by**: [ADR 0184](0184-a-module-that-only-writes-or-stores-the-record-joins-the-boundary-and-the-schema-names-are-a-list.md),
+- **Amended by**:
+  [ADR 0184](0184-a-module-that-only-writes-or-stores-the-record-joins-the-boundary-and-the-schema-names-are-a-list.md),
   on section 4: a module that only writes the record or stores it joins the
   boundary, the schema names that are not a read are a list, and a module
   that only hands the record on to the boundary is on a list of carriers;
@@ -53,13 +56,16 @@ the rows, the attributes and the projections combine into one meaning. On
 `main`, 60 modules besides the two record modules read the records. The
 STRIDE Candidate rules alone make 57 reads of the records.
 
-> **Amended by [ADR 0184](0184-a-module-that-only-writes-or-stores-the-record-joins-the-boundary-and-the-schema-names-are-a-list.md)
+> **Amended by
+> [ADR 0184](0184-a-module-that-only-writes-or-stores-the-record-joins-the-boundary-and-the-schema-names-are-a-list.md)
 > and the moves of [#2913](https://github.com/mstarks01/katra/issues/2913).**
 > A consumer reads the typed graph API. Outside the boundary of section 4,
-> one module reads the records: `katra.answer_effects`, which
-> `HELD_ON_MIGRATING` in `tests/test_record_boundary_lints.py` holds with its
-> reason. Two **Carriers** only hand the record on to a module of the
-> boundary or to a function of their own (ADR 0184, section 5). The STRIDE Candidate rules read the typed graph only.
+> only the modules of the list of modules that migrate read the records. The
+> lint holds the list, with the reason of each module, in
+> `HELD_ON_MIGRATING` in `tests/test_record_boundary_lints.py`. Two
+> **Carriers** only hand the record on to a module of the boundary or to a
+> function of their own (ADR 0184, section 5). The STRIDE Candidate rules read
+> the typed graph only.
 
 The two records agree on each write path of the service. Test 21 drove each
 answer through the functions that production calls, over three corpus
@@ -157,9 +163,9 @@ boundary or to a function of its own (ADR 0184, section 5). `CARRIERS` lists
   migrate.** A module outside the boundary that is neither on the list nor a
   Carrier fails the lint (ADR 0184, section 5).
 - **The list can only become shorter.** An entry that reads no record fails
-  the lint, so its removal is a part of the change that moves it. The list
-  holds one module, `katra.answer_effects`, and `HELD_ON_MIGRATING` gives the
-  reason that it stays (ADR 0184, section 5).
+  the lint, so its removal is a part of the change that moves it. The lint
+  holds the list in `HELD_ON_MIGRATING` in `tests/test_record_boundary_lints.py`,
+  with the reason that each module stays (ADR 0184, section 5).
 - **The boundary changes only by an ADR that amends this ADR**, by the
   maintainer's ruling of 2026-12-25. A reason in a pull request is not
   sufficient. A new module in the boundary is one more module that knows the

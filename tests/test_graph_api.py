@@ -5,6 +5,7 @@ the records."""
 from __future__ import annotations
 
 from functools import cache
+from typing import get_args, get_type_hints
 
 import pytest
 
@@ -19,6 +20,7 @@ from katra.assertions import (
     AssertionCatalog,
     Qualifier,
     Subject,
+    SubjectType,
     assertion_id,
     catalog_issues,
     graph_subject_type,
@@ -43,10 +45,13 @@ from katra.graph_api import (
     AssumedValue,
     AttributeValue,
     End,
+    Node,
+    NodeType,
     RecordGraph,
     SystemGraph,
     graph_element_names,
     graph_endpoint_nodes,
+    graph_nodes,
 )
 from katra.links import link_questions
 from katra.sources import ANSWERS_LABEL
@@ -55,18 +60,33 @@ from katra.system_model import (
     CapabilityStatement,
     Citation,
     ElementControl,
+    ElementPrefix,
     SystemModel,
     control_from_text,
 )
 from katra.validation import ValidationIssue, validate
 from tests import graph_memory
 from tests.factories import sample_draft, valid_model
-from tests.graph_memory import MemoryGraph, memory_record
+from tests.graph_memory import MemoryElement, MemoryGraph, MemoryRecord, memory_record
 
 LOGIN = "flow:entity:customer>process:web-app>login"
 WEB_APP = "process:web-app"
 TOKEN = "credential:session-token"
 CLERK = "principal:clerk"
+
+
+def test_a_node_type_is_a_closed_set_that_the_type_checker_reads():
+    """``Node.type`` and the ``node_type`` of ``graph_nodes`` take the five
+    element types and the subject types of the catalog, so ``mypy`` refuses
+    another spelling. The second implementation holds the same sets."""
+    assert get_args(NodeType) == (*get_args(ElementPrefix), *get_args(SubjectType))
+    assert get_type_hints(Node)["type"] == NodeType
+    assert get_type_hints(graph_nodes)["node_type"] == NodeType
+    assert get_type_hints(MemoryElement)["type"] == ElementPrefix
+    assert (
+        get_type_hints(MemoryRecord)["subjects"]
+        == tuple[tuple[str, SubjectType, str], ...]
+    )
 
 
 @cache

@@ -84,9 +84,10 @@ leakage controls and the table that says what each result supports.
 
 A scored artifact carries both, and they are where a ceiling comes from.
 
-**`losses`** is STRIDE's, and charges each missed reference to one of nine
-causes, decided in this order: `verb` (a claim cites the same place with
-another action), `position` (the action against another attacker than the one
+**`losses`** is STRIDE's, and charges each missed reference to one of ten
+causes, decided in this order: `ambiguous` (the reference is in an ambiguous
+group of the scorer, so no draft is charged), `verb` (a claim cites the same
+place with another action), `position` (the action against another attacker than the one
 a person ruled), `unstated` (as `position`, but no draft or proposal there
 states a position, because the archive holds it with no `attacker_position`),
 `merged`, `misfiled` (right finding, wrong lane), `critic` (a draft cited it

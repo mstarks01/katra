@@ -379,11 +379,11 @@ the code read such a pair as one finding:
 
 - **A Case Sitting reads two such reference claims as one mark target.**
   `sitting.mark_targets` groups the reference claims of a case by their current
-  key, so one mark answers for both claims. `corpus-preflight` names an added
-  claim only where its key is absent at the base revision
-  (`preflight.inherited_rulings`). So where the case already holds a reference
-  claim of that requirement in that lane, `corpus-preflight` does not name the
-  second claim.
+  key, so one mark answers for both claims. `corpus-preflight` names each
+  claim that shares its key with another claim of its case
+  (`preflight.shared_keys`), with the reason: the two are one mark target, and
+  the collision test of `tests/test_evals_calibration.py` refuses the pair. It
+  names such a claim whatever the base revision holds, and exits with 1.
 - **Inside one assessment, two such Claims join with no place test.**
   `ledger.finding_groups` joins two occurrences of one side where their keys
   are equal and their mechanisms are not distinct, and it reads no place. A

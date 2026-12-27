@@ -15,6 +15,8 @@ from __future__ import annotations
 
 import argparse
 import subprocess
+from dataclasses import replace
+from types import MappingProxyType
 
 import pytest
 
@@ -109,6 +111,60 @@ class TestTheIdentitiesComeFromTheSharedReader:
 
         assert len(declared) > 1, "this case is meant to carry more than one package"
         assert len(preflight.keys_of(CORPUS_DIR / CASE)) == len(targets)
+
+
+def _with_a_second_claim_of_one_requirement(case):
+    """``case`` with a second ASVS reference claim of its first requirement, in
+    its lane."""
+    first, *rest = case.claims_for("asvs")
+    second = first.model_copy(
+        update={"claim": "A second claim of the same requirement."}
+    )
+    return replace(
+        case,
+        references=MappingProxyType(
+            {**case.references, "asvs": (first, second, *rest)}
+        ),
+    )
+
+
+class TestAClaimThatSharesItsKey:
+    """Two claims of one case with one key are one mark target of a sitting,
+    and the collision test of ``tests/test_evals_calibration.py`` refuses the
+    pair. The preflight names each such claim, whatever the base holds."""
+
+    def test_a_target_of_two_claims_is_named(self):
+        case = _with_a_second_claim_of_one_requirement(load_case(CORPUS_DIR / CASE))
+
+        found = preflight.shared_keys(CASE, mark_targets(case))
+
+        assert len(found) == 1
+        assert found[0].claims[1] == "A second claim of the same requirement."
+
+    def test_a_case_of_distinct_keys_names_none(self):
+        assert (
+            preflight.shared_keys(CASE, mark_targets(load_case(CORPUS_DIR / CASE)))
+            == []
+        )
+
+    def test_the_command_names_the_claim_and_the_reason(self, monkeypatch, capsys):
+        def loaded(case_dir):
+            case = load_case(case_dir)
+            if case_dir.name != CASE:
+                return case
+            return _with_a_second_claim_of_one_requirement(case)
+
+        monkeypatch.setattr(preflight, "load_case", loaded)
+
+        code = preflight.command_preflight(
+            argparse.Namespace(base="HEAD", root=preflight.REPO_ROOT)
+        )
+
+        out = capsys.readouterr().out
+        assert code == 1
+        assert "A second claim of the same requirement." in out
+        assert "mark_targets" in out
+        assert "tests/test_evals_calibration.py refuses the pair" in out
 
 
 def test_the_command_is_reachable():

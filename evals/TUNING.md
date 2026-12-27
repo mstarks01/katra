@@ -463,8 +463,9 @@ moves, read what the fix can recover from the sweeps already on disk, and say
 it as a number: must-finds of 129.
 
 **Read the archived misses.** Every scored sweep carries two blocks that charge
-each miss to what lost it. `losses` is STRIDE's: the verb (the lane cited the
-place and wrote another action), `position` (the lane wrote the action against
+each miss to what lost it. `losses` is STRIDE's: `ambiguous` (the reference is
+in an ambiguous group of the scorer, so no draft is charged), the verb (the
+lane cited the place and wrote another action), `position` (the lane wrote the action against
 another attacker than the one a person ruled), `unstated` (as `position`, but
 the drafts state no position, because the archive holds them with no
 `attacker_position`), `merged`, `misfiled` (the finding sits in

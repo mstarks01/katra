@@ -1,4 +1,4 @@
-"""What lost each STRIDE reference a run missed, charged to one of nine causes.
+"""What lost each STRIDE reference a run missed, charged to one of ten causes.
 
 The scorer says *which* references a run missed. This says *why*, from the
 same rulings, so a fix carries its ceiling before anybody pays for a run: an
@@ -9,10 +9,15 @@ below records one observation per miss rather than every contributor. Read the
 ceiling before a paid sweep. On the first Baseline, one exemplar edit had a
 ceiling of five must-finds of 129, inside the run-to-run band.
 
-Nine causes. For one missed reference, each stage below is asked in this
+Ten causes. For one missed reference, each stage below is asked in this
 order, and the first that finds the finding charges it; ``position`` and
 ``unstated`` are the two causes a stage charges in place of its own:
 
+* ``ambiguous``: the reference is in an ambiguous group of the scorer
+  (:attr:`~evals.harness.scorer.CaseScore.ambiguous`, rule 5 of ADR 0183).
+  The correspondence paired none of the references and the drafts of the
+  group, so no stage below asks which draft lost it. The count of this cause
+  in a case equals the count ``ambiguous`` of its score.
 * ``verb``: a surviving claim in the reference's lane cites the same place —
   one endpoint-resolved element set contains the other, the identity rule's
   own element half — and names another action. The lane found the finding and
@@ -108,6 +113,7 @@ from katra.parsing import strings
 #: them. ``position`` and ``unstated`` can come from the surviving-claim,
 #: ``critic`` or ``fan-in`` stage.
 Cause = Literal[
+    "ambiguous",
     "verb",
     "position",
     "unstated",
@@ -130,6 +136,7 @@ UNREAD_CAUSE: PositionRefusal = "unstated"
 SILENT: frozenset[Cause] = frozenset({"place", "unled"})
 
 CAUSES: tuple[Cause, ...] = (
+    "ambiguous",
     "verb",
     "position",
     "unstated",
@@ -604,6 +611,7 @@ def attribute_case(
         cut_from.setdefault(mark.claim_id, []).append(
             f"{mark.element_id}: {mark.reason}"
         )
+    ambiguous = frozenset(score.ambiguous)
     losses: list[Loss] = []
     for index in score.missed:
         reference = references[index]
@@ -614,6 +622,9 @@ def attribute_case(
             # ``tests/test_verb_coverage.py`` holds every STRIDE reference to a
             # verb; a record without one is a corpus the lints did not run on.
             raise ValueError(f"{case.id}: reference {index} carries no verb")
+        if index in ambiguous:
+            losses.append(Loss(index, lane, index in must_find, "ambiguous", verb))
+            continue
         # Every reading the scorer accepts, its own first (``stride_readings``),
         # so a ruled reading at another place charges the stage that lost it.
         readings = [
@@ -891,10 +902,10 @@ def render(rows: Sequence[CaseLosses]) -> None:
     if not rows:
         return
     print("\nSTRIDE loss attribution (what lost each missed reference)")
-    print(f"{'case':<26} " + " ".join(f"{cause:>8}" for cause in CAUSES))
+    print(f"{'case':<26} " + " ".join(f"{cause:>9}" for cause in CAUSES))
     for row in rows:
         counts = row.by_cause
-        print(f"{row.case:<26} " + " ".join(f"{counts[cause]:>8}" for cause in CAUSES))
+        print(f"{row.case:<26} " + " ".join(f"{counts[cause]:>9}" for cause in CAUSES))
     totals = pooled(rows)
     print(
         f"pooled over {totals['cases']} cases: {totals['losses']} losses, "

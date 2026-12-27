@@ -14,11 +14,11 @@ import ast
 import dataclasses
 import importlib
 import re
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from functools import cache, partial
 from itertools import pairwise
 from pathlib import Path
-from typing import TypeGuard, get_args
+from typing import Literal, TypeGuard, get_args
 
 import pytest
 
@@ -46,6 +46,7 @@ from katra.system_model import (
 from tests.source_tree import (
     EXPERIMENTS_LEFT_OUT,
     PYTHON,
+    SHORTEST_REASON,
     TESTS,
     declared_subset,
     imports,
@@ -102,14 +103,17 @@ def _walk(node: ast.AST, function: str) -> Iterator[tuple[ast.AST, str]]:
         yield from _walk(child, inner)
 
 
+def _function_called(node: ast.Call) -> str | None:
+    """The name that ``node`` calls, as a function or as a method."""
+    match node.func:
+        case ast.Name(id=name) | ast.Attribute(attr=name):
+            return name
+    return None
+
+
 def _calls(node: ast.AST, name: str) -> TypeGuard[ast.Call]:
     """Whether ``node`` calls ``name``, as a function or as a method."""
-    if not isinstance(node, ast.Call):
-        return False
-    func = node.func
-    return (isinstance(func, ast.Name) and func.id == name) or (
-        isinstance(func, ast.Attribute) and func.attr == name
-    )
+    return isinstance(node, ast.Call) and _function_called(node) == name
 
 
 def _apart_from(
@@ -5119,7 +5123,7 @@ def test_a_rule_with_one_reader_has_no_second(rule):
     ],
 )
 def test_each_other_site_of_a_rule_says_why(rule, reason):
-    assert len(reason) >= 40, rule
+    assert len(reason) >= SHORTEST_REASON, rule
 
 
 def _compares_with(node: ast.AST, value: str) -> TypeGuard[ast.Compare]:
@@ -6104,3 +6108,426 @@ def test_the_typed_key_lint_finds_each_form(code: str, raw: bool):
     key. It passes a test for presence, a typed read or write and a use of a
     rendered key."""
     assert any(map(_passes_the_type, ast.walk(ast.parse(code)))) is raw
+
+
+# --- Each reader of the rows of a catalog ------------------------------------
+
+#: What a reader of the rows of a catalog does with a row that an answer
+#: superseded (ADR 0180, section 5).
+RowUse = Literal[
+    "skips each superseded row", "reads each row by design", "reads only answer rows"
+]
+SKIPS: RowUse = "skips each superseded row"
+EACH_ROW: RowUse = "reads each row by design"
+ANSWER_ROWS: RowUse = "reads only answer rows"
+
+#: The folder whose readers of the rows the lint declares.
+_ROWS_WITHIN = "src/katra/"
+
+#: Each function of ``src/katra`` that reads the rows of an assertion catalog
+#: (``.entries``) or the observations of the typed graph (``observations()``),
+#: with what it does with a superseded row and the reason. A read in a private
+#: function counts at each function of its module that calls it
+#: (:func:`_row_readers`).
+CATALOG_ROW_READERS: dict[Site, tuple[RowUse, str]] = {
+    ("src/katra/assertions.py", "unsuperseded"): (
+        SKIPS,
+        "it is the filter: it gives the catalog without each superseded row",
+    ),
+    **{
+        ("src/katra/assertions.py", function): (
+            SKIPS,
+            (
+                "it reads the catalog that unsuperseded gives, also in each private"
+                " helper that it calls, so no settle rule, conflict or projection"
+                " reads a superseded row"
+            ),
+        )
+        for function in (
+            "answers_of",
+            "apply_projection",
+            "conflicts",
+            "contradictions",
+            "disputed",
+            "project",
+            "settled",
+        )
+    },
+    ("src/katra/assertions.py", "rows_by_assertion"): (
+        EACH_ROW,
+        (
+            "it groups each row by its assertion ID, a marked row too, for the"
+            " gate, the ground check, the projected model and the typed graph"
+        ),
+    ),
+    ("src/katra/assertions.py", "projection_rejections"): (
+        EACH_ROW,
+        (
+            "its helper _projected_model reads the rows of each ID behind a"
+            " projection of project, which skips each superseded row, and the"
+            " rows of one ID are marked all or none"
+        ),
+    ),
+    ("src/katra/assertions.py", "quarantine"): (
+        EACH_ROW,
+        "the gate keeps or drops each row by its issues, a marked row too",
+    ),
+    ("src/katra/assertions.py", "without"): (
+        EACH_ROW,
+        (
+            "it retracts the rows of the IDs that the caller names, and keeps each"
+            " other row with its mark"
+        ),
+    ),
+    ("src/katra/assertions.py", "catalog_issues"): (
+        EACH_ROW,
+        "the gate checks each row, and refuses a mark that no answer can set",
+    ),
+    ("src/katra/assertions.py", "disagree"): (
+        EACH_ROW,
+        (
+            "it compares the two rows that its caller gives, in a catalog that it"
+            " builds, and reads no stored catalog"
+        ),
+    ),
+    **{
+        ("src/katra/assertions.py", function): (
+            ANSWER_ROWS,
+            (
+                "its helper _contradicted_ids reads the answer rows of the catalog,"
+                " and the rows that it gives come from settled"
+            ),
+        )
+        for function in ("contradicted", "uncontradicted")
+    },
+    ("src/katra/evidence.py", "evidence_catalog"): (
+        SKIPS,
+        (
+            "it reads the catalog that unsuperseded gives, so no lane can cite a"
+            " superseded row"
+        ),
+    ),
+    **{
+        ("src/katra/evidence.py", function): (
+            EACH_ROW,
+            (
+                "it reads the rows of an assertion ID that a ground cites; the rows"
+                " of one ID are marked all or none, and the Evidence Catalog offers"
+                " no superseded ID"
+            ),
+        )
+        for function in ("graph_ground_places", "ground_gloss", "render_catalog")
+    },
+    **{
+        ("src/katra/evidence.py", function): (
+            EACH_ROW,
+            (
+                "it reads the rows of an assertion ID that a ground or the"
+                " Evidence Catalog names; the rows of one ID are marked all or"
+                " none, and that catalog offers no superseded ID"
+            ),
+        )
+        for function in ("ground_places", "lead_topics")
+    },
+    ("src/katra/validation.py", "self_contained_issues"): (
+        EACH_ROW,
+        (
+            "its helper _record_source_facts reads the Sources of the rows of an"
+            " ID that a Claim cites, and the ground check refuses a Claim that"
+            " cites a superseded row"
+        ),
+    ),
+    ("src/katra/fact_writes.py", "fact_rows"): (
+        EACH_ROW,
+        (
+            "the writer clears each mark and sets its own, all or none for each"
+            " assertion ID"
+        ),
+    ),
+    ("src/katra/fact_writes.py", "check_fact_answers"): (
+        EACH_ROW,
+        (
+            "it finds the row that a question names, and a superseded row gives"
+            " only its predicate and its place"
+        ),
+    ),
+    ("src/katra/fact_writes.py", "refuse_disagreeing_facts"): (
+        ANSWER_ROWS,
+        (
+            "its helper _disagreeing_keys reads the rows that the answers write,"
+            " by their quotes, to refuse two answers that disagree"
+        ),
+    ),
+    ("src/katra/answer_forms.py", "answer_choices"): (
+        EACH_ROW,
+        (
+            "it finds the row that a question names to give its choices, and a"
+            " superseded row gives only its predicate and its place"
+        ),
+    ),
+    ("src/katra/claim_identity.py", "row_controls"): (
+        EACH_ROW,
+        (
+            "it looks up the rows of the IDs that a Claim cites, and the ground"
+            " check refuses a Claim that cites a superseded row"
+        ),
+    ),
+    ("src/katra/fixes.py", "missing_rows"): (
+        EACH_ROW,
+        (
+            "it looks up the rows of the IDs that a Claim cites, and the ground"
+            " check refuses a Claim that cites a superseded row"
+        ),
+    ),
+    ("src/katra/early_questions.py", "source_conflicts"): (
+        SKIPS,
+        ("it reads only disputed observations, and disputed skips each superseded row"),
+    ),
+    ("src/katra/links.py", "link_questions"): (
+        SKIPS,
+        ("it counts only settled observations, and settled skips each superseded row"),
+    ),
+    **{
+        ("src/katra/links.py", function): (
+            EACH_ROW,
+            (
+                "its helper _link_rows writes the represented-by rows of a link"
+                " answer, and keeps each other row with its mark"
+            ),
+        )
+        for function in ("apply_answers", "check_answers")
+    },
+    ("src/katra/open_facts.py", "fact_routes"): (
+        EACH_ROW,
+        (
+            "its first steps skip a superseded row; its last step routes each"
+            " observation by its ID, a superseded one too, because the rows of"
+            " one ID take one route"
+        ),
+    ),
+    ("src/katra/open_facts.py", "assertion_label"): (
+        EACH_ROW,
+        (
+            "it words a question from the first observation at a place, and a"
+            " superseded row gives the same predicate, subject and scope"
+        ),
+    ),
+    ("src/katra/open_facts.py", "reference_labels"): (
+        EACH_ROW,
+        (
+            "its helper _assertion_statement words the first row of an ID that the"
+            " Evidence Catalog offers, and that catalog offers no superseded ID"
+        ),
+    ),
+    ("src/katra/report_conditions.py", "corrected_findings"): (
+        ANSWER_ROWS,
+        (
+            "its helper _answer_row_ids reads the rows that an answer wrote, by"
+            " their quotes, a superseded answer row too"
+        ),
+    ),
+    ("src/katra/report_marks.py", "supported"): (
+        EACH_ROW,
+        (
+            "it reads the Sources of the rows of an ID that a Claim cites, and the"
+            " ground check refuses a Claim that cites a superseded row"
+        ),
+    ),
+    ("src/katra/assertion_use.py", "assertion_use"): (
+        EACH_ROW,
+        ("it counts each row for a measurement, and gives no fact to a lane or a rule"),
+    ),
+    **{
+        ("src/katra/graph.py", function): (
+            EACH_ROW,
+            (
+                "it counts each row for a log line, and gives no fact to a lane or"
+                " a rule"
+            ),
+        )
+        for function in ("park_catalog", "preparation_inputs")
+    },
+    ("src/katra/graph.py", "assertion_disclosure"): (
+        SKIPS,
+        ("it counts the rows that unsuperseded gives for the disclaimer of a Report"),
+    ),
+    ("src/katra/graph_api.py", "observations"): (
+        EACH_ROW,
+        (
+            "the typed graph gives each observation with its mark, and each"
+            " consumer reads the mark"
+        ),
+    ),
+    ("src/katra/graph_api.py", "_by_assertion"): (
+        EACH_ROW,
+        (
+            "it gives the rows of each ID to observations, which gives each"
+            " observation with its mark"
+        ),
+    ),
+    ("src/katra/graph_api.py", "_relationships"): (
+        EACH_ROW,
+        (
+            "the typed graph keeps a superseded relationship row as the"
+            " specification states, and only Data Flows reach a rule"
+        ),
+    ),
+}
+
+
+def _reads_rows(node: ast.AST) -> bool:
+    """Whether ``node`` reads the rows of a catalog, the observations of the
+    typed graph, or the rows of each assertion ID (``rows_by_assertion``)."""
+    return (
+        _loads_attribute(node, "entries")
+        or _calls(node, "observations")
+        or _calls(node, "rows_by_assertion")
+    )
+
+
+def _private_function(function: str) -> bool:
+    return function.startswith("_") and not function.startswith("__")
+
+
+def _row_readers(
+    nodes: Sequence[tuple[ast.AST, str]], imported: frozenset[str]
+) -> set[str]:
+    """The functions of one module that read the rows of a catalog.
+
+    A read in a private function counts at each function of the module that
+    calls it, through each private function between, and stops at the first
+    function that is not private. A private function counts at its own name
+    where no other function of the module calls it, or where a module imports
+    its name. The lint cannot see a private function that a caller passes as
+    a value and does not call.
+    """
+    callers: dict[str, set[str]] = {}
+    for node, function in nodes:
+        if isinstance(node, ast.Call):
+            name = _function_called(node)
+            if name is not None and _private_function(name) and name != function:
+                callers.setdefault(name, set()).add(function)
+
+    def lifted(function: str, seen: frozenset[str]) -> set[str]:
+        if (
+            not _private_function(function)
+            or function in imported
+            or not callers.get(function)
+        ):
+            return {function}
+        found = {
+            site
+            for caller in callers[function] - seen
+            for site in lifted(caller, seen | {function})
+        }
+        return found or {function}
+
+    direct = {function for node, function in nodes if _reads_rows(node)}
+    return {site for function in direct for site in lifted(function, frozenset())}
+
+
+def _row_reader_sites(
+    modules: Mapping[str, Sequence[tuple[ast.AST, str]]],
+) -> list[Site]:
+    """Each site of ``modules``, by file, that reads the rows of a catalog."""
+    imported = frozenset(
+        alias.name
+        for nodes in modules.values()
+        for node, _ in nodes
+        if isinstance(node, ast.ImportFrom)
+        for alias in node.names
+    )
+    return sorted(
+        (name, function)
+        for name, nodes in modules.items()
+        for function in _row_readers(nodes, imported)
+    )
+
+
+def _katra_modules() -> dict[str, tuple[tuple[ast.AST, str], ...]]:
+    return {
+        name: _nodes(path)
+        for path in FILES
+        if (name := path.relative_to(REPO_ROOT).as_posix()).startswith(_ROWS_WITHIN)
+    }
+
+
+def test_each_reader_of_the_catalog_rows_is_declared():
+    """Each function of ``src/katra`` that reads the rows of a catalog or the
+    observations of the typed graph is in :data:`CATALOG_ROW_READERS`, and each
+    entry names such a function."""
+    assert _row_reader_sites(_katra_modules()) == sorted(CATALOG_ROW_READERS)
+
+
+def _names_the_skip(node: ast.AST) -> bool:
+    """Whether ``node`` calls ``unsuperseded``, or reads the mark of a row or a
+    flag of an observation that only an unsuperseded row can hold."""
+    return _calls(node, "unsuperseded") or any(
+        _loads_attribute(node, name) for name in ("superseded", "settled", "disputed")
+    )
+
+
+def test_each_reader_that_skips_a_superseded_row_names_the_skip():
+    """A reader declared to skip each superseded row calls ``unsuperseded`` or
+    reads ``superseded``, ``settled`` or ``disputed`` in its own body. The lint
+    sees the name, and not that each row that the function reads passes the
+    filter."""
+    skipping = set(_sites(_names_the_skip))
+    claimed = [site for site, (use, _) in CATALOG_ROW_READERS.items() if use == SKIPS]
+    assert [site for site in claimed if site not in skipping] == []
+
+
+@pytest.mark.parametrize("site", sorted(CATALOG_ROW_READERS))
+def test_each_reader_of_the_catalog_rows_says_why(site):
+    use, reason = CATALOG_ROW_READERS[site]
+    assert use in get_args(RowUse)
+    assert len(reason) >= SHORTEST_REASON, site
+
+
+_UNDECLARED_READERS = """
+from katra.other import _imported
+
+
+def lane(catalog):
+    return [row.value for row in catalog.entries]
+
+
+def _rows(catalog):
+    return catalog.entries
+
+
+def _between(catalog):
+    return _rows(catalog)
+
+
+def rule(catalog):
+    return _between(catalog)
+
+
+def _alone(graph):
+    return graph.observations()
+
+
+def _imported(catalog):
+    return catalog.entries
+
+
+def caller(catalog):
+    return _imported(catalog)
+"""
+
+
+def test_the_row_reader_lint_finds_each_undeclared_reader():
+    """The lint names a reader that is not declared. A read in a private
+    function counts at the first function that is not private among its
+    callers, or at its own name where nothing calls it or a module imports
+    it."""
+    nodes = tuple(_walk(ast.parse(_UNDECLARED_READERS), MODULE_OWNER))
+
+    found = _row_reader_sites({"src/katra/fixture.py": nodes})
+
+    assert found == [
+        ("src/katra/fixture.py", function)
+        for function in ("_alone", "_imported", "lane", "rule")
+    ]
+    assert not set(found) & set(CATALOG_ROW_READERS)
