@@ -1,0 +1,64 @@
+{
+  "envelope": 1,
+  "submitted_by": "mstarks01",
+  "submitted_for": "anonymous",
+  "generated": "2026-09-09",
+  "cases": {
+    "01-payments-checkout": {
+      "own_list": [
+        "- The app is vulnerable to an entire class of cookie-related attacks.",
+        "- Password reuse and lack of MFA can lead to impersonation when one unrelated service is compromised.",
+        "- The Python service is listed as being in the core network and not a DMZ.",
+        "- The order service is vulnerable to spoofing and impersonation due to a weak trust relationship.",
+        "- The single application account leads to lack of accountability if the user info is not logged.",
+        "- The password stored in an environment variable is susceptible to being read in plain text.",
+        "- There may be an unauthenticated POST to a webhook which might accept other untrusted POSTS."
+      ],
+      "marks": {
+        "v7:30fa5294b4e34cb6": "agree",
+        "v7:2b95a799869fb130": "agree",
+        "v7:d44decb8ae61ecbe": "agree",
+        "v7:b9ff22dcfa980ca4": "agree",
+        "v7:5be17487603e47e2": "agree",
+        "v7:3058c677c5034e67": "agree",
+        "v7:159b74e7d6cc609f": "agree",
+        "v7:0c59d27fc7e8759f": "agree",
+        "v7:2c36c2d631471d50": "agree",
+        "v7:e5a318e4dea8dea4": "agree",
+        "v7:08cdab975d006629": "agree",
+        "v7:9c4eeb46b1c5c25a": "agree",
+        "v7:ff912fad0b901798": "agree",
+        "v7:6c250c20a85a7114": "agree",
+        "v7:4d596234f73e1712": "agree",
+        "v7:a753bbfccddab5c2": "agree",
+        "v7:18aa041cd31ac0a9": "agree",
+        "v7:c75c1666072ce5c2": "agree",
+        "v6:6500a06262a31a1f": "agree",
+        "v6:f9359ba8e162f344": "agree",
+        "v6:4f140b4fdc4756f3": "agree",
+        "v6:1bb536caff886f09": "agree",
+        "v6:d6e8452ca410f55f": "agree",
+        "v6:8e1df5b65b166564": "agree",
+        "v6:d7b7b8eb3b4c68d2": "agree",
+        "v6:d8860a071c14255a": "agree",
+        "v6:db16495d7bc4f394": "agree",
+        "v6:b2b1372076d75638": "agree",
+        "v6:a960649290ed6a8b": "agree",
+        "v6:a30cabb85dbcb62c": "agree",
+        "v6:0510f11efb1c5b74": "agree",
+        "v6:df21ea8a3fef953a": "agree",
+        "v6:630e61e2b73c9bd6": "agree",
+        "v6:3982f85004e1a8db": "agree",
+        "v6:da698b4318cc71e7": "agree"
+      },
+      "missing": [],
+      "notes": "",
+      "opened_digests": {
+        "source.md": "00335740adbf8247bb22bdaeedb9e574f75fb6a6615c772edc13a72fff07be08",
+        "model.json": "2fa9366ef8b21225b9ac1919c0072acac8fc06b20efc91b55dd3fee50de16c06",
+        "claims/asvs.json": "7177bbb81fb27dd8df326913ca15a5afb40fdc0ced016b01e0c2dfb4a402a4dc",
+        "claims/stride.json": "3f825287e325d5d49b26b237bbfb0ea342a7cd8d6c1b5743b21be97dd180719f"
+      }
+    }
+  }
+}

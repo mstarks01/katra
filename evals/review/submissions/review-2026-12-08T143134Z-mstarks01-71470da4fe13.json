@@ -62,12 +62,12 @@
         "An attacker obtaining an unprotected raw player-database copy can disclose player-account PII without using the normal lobby or moderation access paths."
       ],
       "marks": {
-        "v5:4ea74c960ebfd052": "agree",
-        "v5:01fe546bc33884be": "agree",
-        "v5:ba64dc08bea9d228": "agree",
-        "v5:4435b1fcf8b39ba7": "agree",
-        "v5:e15f1b5761883ab1": "agree",
-        "v5:f2b568ab418e8997": "agree",
+        "v7:92a618434fa89b0b": "agree",
+        "v7:4693bd865aad5f13": "agree",
+        "v7:c6d223e4034ef3fd": "agree",
+        "v7:d8d8a71285cd3e5a": "agree",
+        "v7:ffb13c8a3a553288": "agree",
+        "v7:d7c6567c9ed4a954": "agree",
         "v6:3a7d9ae0999d55b3": "agree",
         "v6:75d5c6d2f6b25a6d": "agree",
         "v6:a74221dd04ee8953": "agree",
