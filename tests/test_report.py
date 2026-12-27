@@ -646,6 +646,24 @@ class TestReportInvariants:
         )
         assert sample_report(assertions=foreign).assertions is foreign
 
+    def test_a_catalog_row_with_an_unregistered_predicate_is_refused(self):
+        """A load refuses a catalog row whose predicate the registry does not
+        hold, with an issue that names the row and the predicate."""
+        record = _contradicting_record()
+        named = record.model_copy(
+            update={"issues": contradiction_issues(record.catalog, valid_model())}
+        )
+        stored = sample_report(assertions=named).model_dump(mode="json")
+        stored["assertions"]["catalog"]["entries"][0]["predicate"] = "no-such-predicate"
+
+        with pytest.raises(ValidationError) as refused:
+            Report.model_validate(stored)
+
+        assert (
+            f"catalog row 0 about {_CONTRADICTED_FLOW!r} names 'no-such-predicate',"
+            " which is not a registered predicate"
+        ) in str(refused.value)
+
     def test_a_repaired_quote_must_say_what_the_texts_moved(self):
         """``moved`` is derived from two texts the block carries, so the block
         re-derives it and refuses a mark that disagrees."""

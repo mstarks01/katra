@@ -75,7 +75,6 @@ __all__ = [
     "comparable_asset_tags",
     "control_reading",
     "control_state",
-    "cross_boundary_flows",
     "crossings_by_flow",
     "held_state",
     "held_text",
@@ -267,16 +266,6 @@ def comparable_asset_tags(tags: Iterable[str]) -> tuple[str, ...]:
     return tuple(sorted(set(tags)))
 
 
-def cross_boundary_flows(model: SystemModel) -> list[BoundaryCrossing]:
-    """The derived boundary crossings.
-
-    A thin alias for :meth:`SystemModel.boundary_crossings`, so this module is
-    the one import a caller doing structural analysis needs, and so the
-    crossing derivation stays defined in exactly one place.
-    """
-    return model.boundary_crossings()
-
-
 def crossings_by_flow(model: SystemModel) -> Mapping[str, BoundaryCrossing]:
     """Each derived crossing, by the flow it was derived from.
 
@@ -289,7 +278,7 @@ def crossings_by_flow(model: SystemModel) -> Mapping[str, BoundaryCrossing]:
     corpus cases 29 of 43 crossings rest on at least one of those.
     """
     return MappingProxyType(
-        {crossing.flow_id: crossing for crossing in cross_boundary_flows(model)}
+        {crossing.flow_id: crossing for crossing in model.boundary_crossings()}
     )
 
 

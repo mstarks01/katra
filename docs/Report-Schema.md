@@ -344,7 +344,9 @@ both.
 
 That is also the whole answer for the assertion layer. It is part of 3.0, so
 each 3.0 report carries the field — `assertions: null` means a deployment that
-ran no pass, never a file with no such field.
+ran no pass, never a file with no such field. A load refuses a record whose
+catalog holds a row with a predicate that the registry does not hold. The
+refusal names the index, the subject and the predicate of the row.
 
 [Schema versions](#schema-versions), at the end of this page, states what each
 version holds.

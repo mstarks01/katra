@@ -273,9 +273,8 @@ class Vote:
         # fingerprint would name a system the row does not claim to be about,
         # and `rekey` would carry that forward for ever. `cast` stamps the scope
         # from the case so no caller composes them separately; this refuses the
-        # pair a hand-built row could still disagree on. An empty scope is a row
-        # keyed under a version that does not read one, which still has to load.
-        if self.components.scope and self.components.scope != self.case:
+        # pair a hand-built row could still disagree on.
+        if self.components.scope != self.case:
             raise LedgerError(
                 f"this vote is recorded against case {self.case!r} and its"
                 f" components are keyed to {self.components.scope!r}; the scope"

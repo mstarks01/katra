@@ -38,6 +38,7 @@ from katra import jobs as jobs_module
 from katra import store_backends
 from katra.answer_sets import AnswerSet, SentAnswers
 from katra.api import create_app
+from katra.assertions import contradiction_issues
 from katra.brand import DEFAULT_NAME
 from katra.budgets import BudgetPolicy
 from katra.carried_renames import ElementRename
@@ -114,6 +115,7 @@ from tests.test_api import (
 from tests.test_controls import CONTROL_ID, copied_control
 from tests.test_job_store import DeletingReads, follow_up, new_record, reserve
 from tests.test_pause import waiting
+from tests.test_report import _contradicting_record
 from tests.test_resume import LINK
 from tests.test_reuse_answers import carry
 from tests.test_webapp import LOOPBACK, SAME_ORIGIN, startup_for
@@ -1076,6 +1078,37 @@ class TestAStoredValueThisServiceDoesNotList:
         with web_over(store, tiers) as client:
             page = client.get(f"/workspace/runs/{record.id}")
         assert page.status_code == 409, page.text
+
+    @pytest.mark.parametrize("part", ["report", "checkpoint"])
+    def test_a_stored_catalog_row_with_an_unregistered_predicate_is_unreadable(
+        self, env, part
+    ):
+        """A stored report or checkpoint whose catalog holds a row with a
+        predicate that the registry does not hold is unreadable (ADR 0095)."""
+        store = build_store(env)
+        record = completed_job(store)
+        catalog = _contradicting_record()
+        named = catalog.model_copy(
+            update={"issues": contradiction_issues(catalog.catalog, valid_model())}
+        )
+        whole = {
+            "report": sample_report(assertions=named),
+            "checkpoint": Checkpoint(system_model=valid_model(), assertions=named),
+        }[part].model_dump(mode="json")
+        whole["assertions"]["catalog"]["entries"][0]["predicate"] = "no-such"
+        stored = json.dumps(whole)
+        if part == "report":
+            report_file(env, record).write_text(stored, encoding="utf-8")
+            statement = "UPDATE jobs SET report_sha256 = ? WHERE id = ?"
+            value = hashlib.sha256(stored.encode()).hexdigest()
+        else:
+            statement = "UPDATE jobs SET checkpoint = ? WHERE id = ?"
+            value = stored
+        with sqlite_file(database_of(env)) as connection:
+            connection.execute(statement, (value, record.id))
+
+        with pytest.raises(UnreadableSchema):
+            asyncio.run(getattr(store, part)(record.id, "alice"))
 
     def test_the_pages_name_the_brand_and_v1_keeps_its_own_words(
         self,

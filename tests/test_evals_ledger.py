@@ -819,6 +819,26 @@ class TestTheScopeIsTheCase:
                 fingerprint=fingerprint(elsewhere, version=version_for("stride")),
             )
 
+    def test_a_row_with_an_empty_scope_is_refused(self):
+        """Each supported fingerprint version reads the scope, so a row keyed
+        with no scope answers for no finding."""
+        honest = cast(
+            components(scope=""),
+            "03-batch-data-pipeline",
+            "up",
+            "ada",
+            content=SAMPLE_CONTENT,
+            prose=SAMPLE_PROSE,
+            reason=None,
+            claim_text="",
+            config="",
+            note="",
+            sitting="",
+        )
+
+        with pytest.raises(LedgerError, match="the scope is the case"):
+            replace(honest, components=replace(honest.components, scope=""))
+
 
 class TestTheKeyIsComputedNeverStated:
     """A row arrives from a contributor's pull request, so the ledger

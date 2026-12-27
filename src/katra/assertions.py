@@ -1604,6 +1604,25 @@ class AssertionRecord(BaseModel):
     quarantined: list[Quarantined] = Field(default_factory=list)
     projection_version: int = Field(default=PROJECTION_VERSION, ge=1)
 
+    @model_validator(mode="after")
+    def _check_registered(self) -> Self:
+        """Refuse a catalog row whose predicate the registry does not hold.
+
+        The gate removes such a row before a record holds its catalog, so only
+        a stored record or a file can hold one. Each reader of a record's
+        catalog computes a row's identity, and that needs a registered
+        predicate.
+        """
+        issues = [
+            f"catalog row {index} about {entry.subject!r} names"
+            f" {entry.predicate!r}, which is not a registered predicate"
+            for index, entry in enumerate(self.catalog.entries)
+            if parse_predicate(entry.predicate) is None
+        ]
+        if issues:
+            raise ValueError("; ".join(issues))
+        return self
+
     @classmethod
     def of(
         cls,
