@@ -317,7 +317,7 @@ def test_the_count_that_a_lane_reads_is_the_count_of_the_disclosure(value, count
     inputs, _ = preparation_inputs(model.model_dump(mode="json"), record)
 
     assert inputs.record is not None
-    assert inputs.record.rows == counted
+    assert inputs.record.counted == counted
     assert assertion_disclosure(record).startswith(
         f"Source-backed assertions: {counted};"
     )

@@ -1272,7 +1272,7 @@ def preparation_inputs(
         evidence=evidence,
         record=RecordInputs(
             unprojected=RecordGraph.of_projected(model, None),
-            rows=len(unsuperseded(held).entries),
+            counted=len(unsuperseded(held).entries),
             refused=record.refused_rows(),
         ),
     ), projected_model
