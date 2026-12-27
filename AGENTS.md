@@ -41,9 +41,10 @@ those modules. See `docs/agents/code-review.md`.
 ### Local checks
 
 Before a push, run the touched tests, `ruff`, `mypy` and
-`uv run python -m tests.changed_lints`, which runs the low-cost lints that the
-change can fail. CI runs the full lint set and the full suite, so do not run
-them here. See `docs/agents/code-review.md`.
+`uv run python -m tests.changed_lints`, which runs the lints that the change can
+fail. Before `gh pr create`, check the drafted body with
+`.github/scripts/five_class_read.py`. CI runs the full lint set and the full
+suite, so do not run them here. See `docs/agents/code-review.md`.
 
 ### Merge gate
 
