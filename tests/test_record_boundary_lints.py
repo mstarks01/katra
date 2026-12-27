@@ -207,17 +207,11 @@ OTHER_OBJECTS: dict[tuple[str, str], str] = {
 #: The modules outside the boundary that read the records and are not
 #: carriers. Each one is in :data:`HELD_ON_MIGRATING`, and the list can only
 #: become shorter (ADR 0179, section 4).
-MIGRATING = frozenset({"katra.answer_effects"})
+MIGRATING: frozenset[str] = frozenset()
 
 #: Each module of :data:`MIGRATING`, with the reason that the typed graph API
 #: does not serve it.
-HELD_ON_MIGRATING: dict[str, str] = {
-    "katra.answer_effects": (
-        "capability_effects writes one statement onto a copy of the model and"
-        " reads the copy; the typed graph API gives no read of a supposed"
-        " answer before a consumer needs one"
-    ),
-}
+HELD_ON_MIGRATING: dict[str, str] = {}
 
 #: The carriers (ADR 0184, section 5): the modules outside the boundary that
 #: receive the record of a job and only hand it on to a module of
@@ -314,9 +308,9 @@ def test_each_listed_module_reads_the_records() -> None:
 
 
 def test_the_list_of_modules_that_migrate_does_not_grow() -> None:
-    """The list holds 1 module. ADR 0179 rules that the list only becomes
-    shorter, so a change that moves a module lowers this number."""
-    assert len(MIGRATING) == 1
+    """The list holds 0 modules. ADR 0179 rules that the list only becomes
+    shorter, so a module never joins it."""
+    assert len(MIGRATING) == 0
 
 
 def test_the_list_of_carriers_holds_its_modules() -> None:
@@ -839,8 +833,8 @@ def test_a_carrier_that_only_hands_the_record_on_passes(tmp_path: Path) -> None:
         ("    return isinstance(model, SystemModel)", "line 16: SystemModel"),
         (
             (
-                "    from katra import answer_effects\n"
-                "    return answer_effects.capability_effects(model, {}, [], ())"
+                "    from katra import early_questions\n"
+                "    return early_questions.early_questions(model, {}, None)"
             ),
             "line 17: value model",
         ),
