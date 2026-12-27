@@ -108,19 +108,11 @@ of a job (ADR 0179). Write a module that reads the facts of a job as follows.
   other on each corpus case and each fixture. `mypy` refuses a `MemoryGraph`
   that does not have a member of `SystemGraph`, because `answers` takes a
   `SystemGraph`.
-- **Read the field `superseded` of each observation.**
-  `SystemGraph.observations` gives each observation, a superseded one too.
-  A superseded observation settles nothing, and no lane cites it (ADR 0180,
-  section 5). The fixture "a superseded row beside its answer" of
-  `TestTheTwoImplementationsAgree` holds what the API gives for it.
-- **Declare each new reader of the rows.** A function of `src/katra` that
-  reads the rows of an assertion catalog (`.entries`) or calls
-  `observations()` or `rows_by_assertion()` is in `CATALOG_ROW_READERS` in
-  `tests/test_one_reader_lints.py`, with one behaviour for a superseded row:
-  it skips each superseded row, it reads each row by design, or it reads only
-  answer rows. A read in a private function counts at each function of its
-  module that calls it. `test_each_reader_of_the_catalog_rows_is_declared`
-  refuses a reader that is not on the list and an entry that names no reader.
-  `test_each_reader_that_skips_a_superseded_row_names_the_skip` refuses a
-  reader declared to skip that does not call `unsuperseded` and does not read
-  `superseded`, `settled` or `disputed`.
+- **Read the superseded rows only in the writer and the gate.** A row that an
+  answer superseded is in `AssertionCatalog.superseded`, not in the entries,
+  so a reader of the entries or of `SystemGraph.observations` needs no rule
+  for it (ADR 0180, section 5). Only `fact_writes.every_row`, which the writer
+  of the answers calls, and the validity gate read the list. The rule "which
+  rows of a catalog an answer superseded" of `ONE_READERS` in
+  `tests/test_one_reader_lints.py` refuses each other read of an attribute
+  `superseded` in `src/`.

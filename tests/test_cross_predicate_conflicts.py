@@ -181,7 +181,7 @@ def test_an_attribute_answer_settles_against_the_paired_source_row():
     written, _ = apply_answers(catalog(scoped, MFA), valid_model(), [], [answer])
 
     assert disputed(written) == ()
-    assert ids(entry for entry in written.entries if entry.superseded) == ids([MFA])
+    assert ids(written.superseded) == ids([MFA])
 
 
 def test_an_assertion_answer_settles_against_the_paired_source_row():
@@ -197,8 +197,7 @@ def test_an_assertion_answer_settles_against_the_paired_source_row():
     )
 
     assert disputed(written) == ()
-    marked = ids(entry for entry in written.entries if entry.superseded)
-    assert marked == ids([open_row, CREDENTIAL])
+    assert ids(written.superseded) == ids([open_row, CREDENTIAL])
     (row,) = [entry for entry in written.entries if entry.origin == "answer"]
     assert (row.predicate, row.value) == ("authentication-mechanism", ABSENT)
 

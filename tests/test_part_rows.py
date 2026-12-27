@@ -392,8 +392,7 @@ class TestTheSubjectRule:
 
 
 def live(catalog, subject, predicate):
-    """The value and the origin of each row at a place that no answer
-    superseded, sorted."""
+    """The value and the origin of each row at a place, sorted."""
     return sorted(
         (entry.value, entry.origin)
         for entry in answers_of(catalog)(subject, predicate).rows
@@ -402,7 +401,7 @@ def live(catalog, subject, predicate):
 
 def marked(catalog):
     """The value of each row that an answer superseded, sorted."""
-    return sorted(entry.value for entry in catalog.entries if entry.superseded)
+    return sorted(entry.value for entry in catalog.superseded)
 
 
 class TestADisputedPlace:

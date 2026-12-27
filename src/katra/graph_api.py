@@ -31,13 +31,8 @@ The specification uses these terms for an observation:
   (rule 2).
 - An observation **drives the value** where its origin is ``answer``, it
   states a value, and it has no scope (rule 4).
-- An observation is **superseded** where an answer superseded its row (ADR
-  0180, section 5). A superseded observation takes no part in the settle
-  rules, in a projection or in :meth:`SystemGraph.facts`: each rule below
-  reads only the other observations. It is never settled and never disputed.
-  :meth:`SystemGraph.observations` gives it with its mark, and
-  :meth:`SystemGraph.relationships` keeps its row, as it keeps each row of a
-  relationship predicate.
+- A row that an answer superseded is no observation (ADR 0180, section 5):
+  the graph reads only the entries of the catalog.
 
 **A fact settles by these rules.** The rows of one subject, one predicate and
 one scope are a **group**.
@@ -216,8 +211,6 @@ this order. A reference that comes again keeps its first place.
    qualification. Then the assertion ID with an ``unknown-assertion`` ground
    for each contradicted observation in record order, with no other
    condition.
-
-A superseded observation is in no part of the catalog.
 
 **A relationship** (ADR 0181) is a Data Flow, or the rows of one relationship
 predicate that have one ID. :data:`RELATIONSHIPS` gives the participant roles
@@ -444,12 +437,11 @@ class Observation:
     ``support`` holds each span of the row as the label of its Source and its
     quote, in the order of the row. ``assessor`` names who assessed the row,
     and is blank where nobody did. ``reason`` is the reason of an ``unknown``
-    value, else ``None``. ``superseded`` says whether an answer superseded the
-    row. ``attribute`` is the attribute that the observation projects into, or
-    ``None``. ``states_missing`` says whether the observation states the
-    control missing. The specification in the module docstring states each
-    term. Each field reads the catalog alone, so an observation does not depend
-    on the model.
+    value, else ``None``. ``attribute`` is the attribute that the observation
+    projects into, or ``None``. ``states_missing`` says whether the
+    observation states the control missing. The specification in the module
+    docstring states each term. Each field reads the catalog alone, so an
+    observation does not depend on the model.
     """
 
     id: str
@@ -467,7 +459,6 @@ class Observation:
     reason: UnknownReason | None
     settled: bool
     disputed: bool
-    superseded: bool
     attribute: ProjectedField | None
     states_missing: bool
 
@@ -476,8 +467,8 @@ class Observation:
 class FactGroup:
     """The facts of one subject under one predicate, at each scope.
 
-    ``observations`` holds each row of the subject and the predicate that no
-    answer superseded, in record order. The predicate is the original
+    ``observations`` holds each observation of the subject and the
+    predicate, in record order. The predicate is the original
     predicate, so two predicates that project into one attribute give two
     groups. ``state`` is ``answered`` where an observation is settled, else
     ``conflicting`` where one is disputed, else ``unknown`` where an
@@ -817,8 +808,8 @@ class SystemGraph(Protocol):
     def observations(self, assertion: str | None = None) -> tuple[Observation, ...]:
         """Each observation whose assertion ID is ``assertion``, or each
         observation of the job where ``assertion`` is ``None``. Each comes in
-        record order, with the result of the settle rules, a superseded
-        observation too. An ID that no row has gives nothing."""
+        record order, with the result of the settle rules. An ID that no row
+        has gives nothing."""
         ...
 
     def attribute(self, element_id: str, attribute: str) -> AttributeValue:
@@ -1217,7 +1208,6 @@ class RecordGraph:
             reason=entry.reason,
             settled=id(entry) in self._settled,
             disputed=id(entry) in self._disputed,
-            superseded=entry.superseded,
             attribute=projected_attribute(entry.predicate, entry.subject) or None,
             states_missing=states_missing(entry),
         )

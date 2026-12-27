@@ -171,7 +171,7 @@ def corrected_findings(
 
 def _answer_row_ids(graph: SystemGraph, lines: Sequence[str]) -> frozenset[str]:
     """The assertion ID of each answer row of ``graph`` that one of ``lines``
-    wrote (:func:`~katra.fact_answers.quotes_answer`), a superseded row too.
+    wrote (:func:`~katra.fact_answers.quotes_answer`).
     ``lines`` are normalized.
     """
     return frozenset(

@@ -21,7 +21,7 @@ Source so the gate can check the quote like any other, and code writes the
 service asked settles the fact (#1225, the maintainer's decision of
 2026-09-25). The ``represented-by`` rows of a Source on that principal stay
 (ADR 0180, section 5): each one that states no value or disagrees with the
-answer is marked as superseded, and one that repeats the answer stays live.
+answer is superseded, and one that repeats the answer stays live.
 
 **A question is derived, never stored.** :func:`link_questions` reads the
 typed graph of a report's own catalog and model, as :mod:`katra.open_facts`
@@ -62,6 +62,7 @@ from katra.fact_answers import (
 from katra.fact_writes import (
     answer_spans,
     check_fact_answers,
+    every_row,
     fact_rows,
     refuse_disagreeing_facts,
 )
@@ -377,7 +378,9 @@ def apply_answers(
     has no row; both still quote their lines of the answers Source. A
     question-kind answer writes a row for each part it answers.
     """
-    linked, issues, link_rows, spans = _linked(catalog, model, links, facts, controls)
+    linked, issues, link_rows, spans = _linked(
+        every_row(catalog), model, links, facts, controls
+    )
     answered, unmatched = fact_rows(linked, model, facts, spans, link_rows)
     return answered, [*issues, *unmatched]
 

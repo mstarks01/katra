@@ -9,7 +9,9 @@
   the [amendment to rule 3](https://github.com/mstarks01/katra/issues/2913#issuecomment-8050956521),
   the
   [ruling on superseded observations](https://github.com/mstarks01/katra/issues/2913#issuecomment-8053773993),
-  and the maintainer's rulings of 2026-12-25 on the six points of this ADR
+  and the maintainer's rulings of 2026-12-25 on the six points of this ADR.
+  Section 5 states the rulings of 2026-12-27 on
+  [#3033](https://github.com/mstarks01/katra/issues/3033)
 - **Amends**: [ADR 0034](0034-an-assertion-is-a-scoped-fact-with-a-support-span.md),
   on what its objects and its rule 4 call one assertion;
   [ADR 0046](0046-every-open-fact-is-asked-and-code-writes-the-answer.md),
@@ -67,7 +69,9 @@ its attribute.
 > [#2953](https://github.com/mstarks01/katra/issues/2953).** An answer to an
 > attribute removes no row. `fact_writes.fact_rows` marks each row of a Source
 > behind the attribute that `assertions.attribute_answer_supersedes` names, and
-> the row stays in the catalog with its value (section 5). The consumers of
+> the row stays in the catalog with its value (section 5). By
+> [#3033](https://github.com/mstarks01/katra/issues/3033), the row is in a
+> separate list of the catalog, and not among its entries. The consumers of
 > experiment 28 read the observations of the typed graph, and each observation
 > keeps its original predicate. `row_controls` and `fact_routes` keep the map
 > of a row to its attribute.
@@ -170,8 +174,12 @@ with a catalog. An answer to `exposure` never settles the part.
 ### 5. An answer does not delete an observation of a Source
 
 An answer adds an observation and adjudicates. Where an answer supersedes a row
-of a Source, the row stays in the record with its value and a mark that an
-answer superseded it. A superseded row settles nothing, and no lane can cite it.
+of a Source, the row leaves the entries of the catalog and enters a separate
+list of the catalog, `AssertionCatalog.superseded`, with its value, by the
+maintainer's rulings of 2026-12-27 on
+[#3033](https://github.com/mstarks01/katra/issues/3033). So the record keeps
+the row, and a reader of the entries cannot see it: a superseded row settles
+nothing, and no lane can cite it.
 An answer that repeats the value of a row of a Source does not supersede it: the
 answer and the row are two observations of one assertion (section 2).
 
@@ -250,32 +258,50 @@ the equivalence of section 4 puts the answer at the place of the predicate fact
 too, by the same decision.
 
 **The writer.** An attribute answer writes the attribute
-(`fact_writes.answered_model`), and `fact_rows` marks each row of a Source that
-the reader names (`Assertion.superseded`). An assertion answer writes a row at
-its place, and `fact_rows` marks each row of a Source there that states no
-value or disagrees with the answer (`fact_writes._settled_by`). A row that has
-the identity of the answer stays unmarked.
+(`fact_writes.answered_model`), and `fact_rows` moves each row of a Source that
+the reader names to the list. An assertion answer writes a row at its place,
+and `fact_rows` moves each row of a Source there that states no value or
+disagrees with the answer (`fact_writes._settled_by`). A row that has the
+identity of the answer stays in the entries. Each run applies every answer
+again, so `fact_rows` reads the rows of both lists as one
+(`fact_writes.every_row`) and divides them again. So in a resumed job, a row
+that a revised answer no longer supersedes comes back to the entries.
 
 **A link answer deletes no row of a Source**, by the standing instruction of
 the maintainer of 2026-12-26 on
 [#2996](https://github.com/mstarks01/katra/issues/2996). A link answer writes a
 `represented-by` row on each principal that it names (`links._link_rows`), and
-the rows of a Source there stay. `fact_rows` marks each of them that states no
-value or disagrees with the answer, all or none for each assertion ID. A row
-that names the element of the answer stays unmarked, and so does a row of
-another scope, because the answer is at the unscoped place. An answer row of an
+the rows of a Source there stay. `fact_rows` moves each of them that states no
+value or disagrees with the answer to the list, all or none for each assertion
+ID. A row that names the element of the answer stays in the entries, and so
+does a row of another scope, because the answer is at the unscoped place. An answer row of an
 earlier run is written again in its place.
 
 **A row set aside that repeats the value of the answer stays unmarked, and the
 rows of one assertion ID are superseded all or none**, by the standing
-instruction of the maintainer of 2026-12-26. The reason: the rule "an answer
+instruction of the maintainer of 2026-12-26. Here "unmarked" means "in the
+entries". The reason: the rule "an answer
 also supersedes each row at its place that states no value" and the rule "an
 answer that repeats the value of a row does not supersede it" give two results
 for such a row, and the rows of one ID state one value. So where one row of an
-ID stays live, `fact_rows` marks no row of the ID, and the gate refuses a mark
-beside an unmarked row of the same ID. The gate accepts a mark only where an
-answer can have set it (`assertions._supersession_issues`). Each reader of the
-settled facts skips a marked row (`assertions.unsuperseded`).
+ID stays live, `fact_rows` moves no row of the ID.
+
+**Only the writer and the validity gate read the list**, by ruling 1 of
+2026-12-27. The gate (`assertions._supersession_issues`) refuses a row of the
+list with the code `superseded-without-answer` in three cases, and
+`assertions.quarantine` removes it:
+
+- No answer can have superseded it: no answer row at its subject and scope is
+  at its place while it states no value, or disagrees with it, and no answered
+  attribute reaches it. The reason: a row in the list that no answer
+  supersedes hides a fact of a Source from each reader.
+- It is an answer row. The reason: no answer supersedes an answer.
+- A row of the entries has its assertion ID. The reason: the rows of one ID
+  state one value, so they are superseded all or none.
+
+The gate checks no other part of a row of the list, such as its spans, because
+no other reader reads it. A row that the writer brings back to the entries
+meets each check there.
 
 ### 6. The origin of an attribute value and the state of a question
 
@@ -455,8 +481,8 @@ never reaches `boundary_crossings`.
   is off is a change of storage, and this ADR does not decide it.
 - Where two spellings state one value, such as "TLS 1.2" and "TLSv1.2", an
   answer to a row supersedes the row, although the row agrees with the answer.
-  The record loses nothing, because the superseded row stays in it with its
-  value.
+  The record loses nothing, because the superseded row stays in its list with
+  its value.
 - For a predicate that holds one value in free text, an attribute answer and a
   row of the Source with another stated value both stay beside each other. The
   maintainer accepts this as the smaller error, because a person sees both in
@@ -470,10 +496,14 @@ never reaches `boundary_crossings`.
   it.
 - The page text in `docs/Web-App.md` states which catalog facts an answer
   supersedes, and that a superseded fact stays in the record.
+- The step of `SCHEMA_VERSION` to 4.11 carries the list. A stored job of 4.10
+  gets `409`, and no reader of the mark stays.
 
 **The case against, on record.** The removal of rows by an attribute answer is
-deliberate, and a mark is a state that each reader must respect. A reader that
-misses the mark brings back the fault that the removal prevents. The corpus
+deliberate. A mark on a row is a state that each reader must respect, and a
+reader that misses the mark brings back the fault that the removal prevents.
+The separate list answers this case: a reader of the entries cannot see a
+superseded row. The corpus
 holds no flow where the two authentication predicates meet (0 merges in test
 24), so the case of two predicates rests on fixtures.
 

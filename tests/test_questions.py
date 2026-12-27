@@ -334,10 +334,10 @@ class TestTheChecks:
             key=("", "", assertion_id(OPEN_ROW), "", "", ""), value="absent"
         )
         written, _ = apply_answers(open_catalog(), valid_model(), [], [given])
-        (open_row, row) = written.entries
+        (row,) = written.entries
         assert (row.value, row.origin) == ("absent", "answer")
         assert writes_an_answer(row)
-        assert (open_row.value, open_row.superseded) == (UNKNOWN, True)
+        assert [open_row.value for open_row in written.superseded] == [UNKNOWN]
 
     def test_a_row_an_earlier_answer_settled_can_be_answered_again(self):
         first = FactAnswer(
@@ -423,12 +423,9 @@ def test_an_assertion_answer_supersedes_its_open_row_and_passes_the_gate():
 
     assert issues == []
     assert record.issues == []
-    (kept, row) = record.catalog.entries
+    (row,) = record.catalog.entries
     assert (row.value, row.basis) == ("absent", "stated")
-    assert (kept, kept.superseded) == (
-        open_row.model_copy(update={"superseded": True}),
-        True,
-    )
+    assert record.catalog.superseded == [open_row]
 
 
 class TestTheResumedRunWithoutACatalog:
@@ -630,9 +627,9 @@ class TestASecondRun:
     def test_a_later_answer_keeps_the_earlier_answer_s_row(self):
         record = self.second_run([self.LATER]).assertions
 
-        (open_row, row) = record.catalog.entries
+        (row,) = record.catalog.entries
         assert (row.value, row.basis) == ("required", "stated")
-        assert open_row.superseded
+        assert [open_row.value for open_row in record.catalog.superseded] == [UNKNOWN]
         assert record.quarantined == []
         assert record.issues == []
 
@@ -769,18 +766,18 @@ class TestAnAttributeAnswerOverACatalogRow:
             resume(self.checkpoint(), given=[DESCRIPTION, PROOF])
         ) == ("none")
 
-    def test_the_answer_reaches_the_model_and_marks_the_row(self):
+    def test_the_answer_reaches_the_model_and_supersedes_the_row(self):
         """The row states the opposite of the answer, so the answer supersedes
         it, and the row stays with its value (ADR 0180, section 5)."""
         report = resume(self.checkpoint(), [self.TLS], given=[DESCRIPTION, PROOF])
 
         assert self.encryption(report) == "TLS 1.3"
-        (row,) = report.assertions.catalog.entries
-        assert (row.value, row.superseded) == ("absent", True)
+        assert report.assertions.catalog.entries == []
+        assert [row.value for row in report.assertions.catalog.superseded] == ["absent"]
         assert report.assertions.issues == []
         assert report.assertions.refused_rows() == 0
 
-    def test_a_later_run_keeps_the_answer_and_the_mark(self):
+    def test_a_later_run_keeps_the_answer_and_the_superseded_row(self):
         first = resume(self.checkpoint(), [self.TLS], given=[DESCRIPTION, PROOF])
         second = resume(
             Checkpoint(system_model=first.system_model, assertions=first.assertions),
@@ -789,7 +786,8 @@ class TestAnAttributeAnswerOverACatalogRow:
         )
 
         assert self.encryption(second) == "TLS 1.3"
-        assert [row.superseded for row in second.assertions.catalog.entries] == [True]
+        assert second.assertions.catalog.entries == []
+        assert len(second.assertions.catalog.superseded) == 1
         assert second.assertions.issues == []
 
     def test_a_revised_answer_replaces_the_first(self):

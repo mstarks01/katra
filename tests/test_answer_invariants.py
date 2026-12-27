@@ -170,10 +170,12 @@ def answer(attribute: str, value: str) -> FactAnswer:
     return FactAnswer(key=(FLOW, attribute, "", "", "", ""), value=value)
 
 
-def reaching(report, attribute: str) -> list[Assertion]:
+def reaching(report, attribute: str, *, superseded: bool = False) -> list[Assertion]:
+    """The entries, or the superseded rows, that reach the attribute."""
+    catalog = report.assertions.catalog
     return [
         entry
-        for entry in report.assertions.catalog.entries
+        for entry in (catalog.superseded if superseded else catalog.entries)
         if entry.subject == FLOW
         and projected_attribute(entry.predicate, entry.subject) == attribute
     ]
@@ -182,15 +184,18 @@ def reaching(report, attribute: str) -> list[Assertion]:
 def settled_by_the_answer(
     report, attribute: str, rows: list[Assertion], value: str
 ) -> None:
-    """Each row of a Source still reaches the attribute. The answer marks
-    the unscoped rows that the rule of an attribute answer names, and no
-    other row, and its own row is unscoped."""
+    """Each row of a Source still reaches the attribute. The answer
+    supersedes the unscoped rows that the rule of an attribute answer names,
+    and no other row, and its own row is unscoped."""
     reached = reaching(report, attribute)
+    gone = reaching(report, attribute, superseded=True)
     subjects = {subject.id: subject for subject in report.assertions.catalog.subjects}
     sources = [entry for entry in reached if not writes_an_answer(entry)]
-    assert sorted(map(assertion_id, sources)) == sorted(map(assertion_id, rows))
-    for entry in sources:
-        assert entry.superseded == attribute_answer_supersedes(
+    assert sorted(map(assertion_id, [*sources, *gone])) == sorted(
+        map(assertion_id, rows)
+    )
+    for entry in [*sources, *gone]:
+        assert (entry in gone) == attribute_answer_supersedes(
             entry, (FLOW, attribute), value, subjects
         )
     assert not any(entry.scope for entry in reached if writes_an_answer(entry))
@@ -256,7 +261,7 @@ def test_an_answer_keeps_a_scoped_fact_beside_it():
         if writes_an_answer(entry)
     ]
     assert (written.origin, written.scope) == ("answer", [])
-    assert not staging.superseded
+    assert report.assertions.catalog.superseded == []
 
 
 @pytest.mark.parametrize("reason", sorted(SHAPES))
@@ -287,7 +292,7 @@ def test_i_do_not_know_changes_nothing_the_catalog_says(reason):
 
     assert effective(report, attribute) == effective(silent, attribute)
     assert reaching(report, attribute) == reaching(silent, attribute)
-    assert not any(entry.superseded for entry in reaching(report, attribute))
+    assert report.assertions.catalog.superseded == []
 
 
 # --- The pause reads the model the lanes will read ---------------------------

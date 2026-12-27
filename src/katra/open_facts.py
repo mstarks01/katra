@@ -255,9 +255,9 @@ def assertion_label(
     The label is the predicate's question about the subject's label, with the
     scope after it. It reads only the predicate, the subject and the scope, so
     each observation that shares these three parts gives one label, whatever
-    its value. The first such observation in record order, a superseded one
-    too, gives the label. A reference that no observation holds gets
-    :data:`UNWORDED_ASSERTION`, never the reference itself.
+    its value. The first such observation in record order gives the label. A
+    reference that no observation holds gets :data:`UNWORDED_ASSERTION`, never
+    the reference itself.
     """
     asked = read_assertion_id(identity)
     if graph is None or asked is None:
@@ -450,11 +450,8 @@ def fact_routes(graph: SystemGraph) -> Mapping[str, UnknownRef]:
     (:attr:`~katra.graph_api.Observation.place`), which names the answer's row
     in every later run too (the maintainer's ruling of 2026-11-18 on #2270).
 
-    The rows are the observations of ``graph``. A disputed observation is
-    never superseded, so the first step reads no superseded row. A superseded
-    unknown row opens no attribute, because an answer settled its fact. The
-    last step routes each observation, a superseded one too. The routes are
-    keyed by assertion ID: the observations of one ID share their subject,
+    The rows are the observations of ``graph``. The routes are keyed by
+    assertion ID: the observations of one ID share their subject,
     their predicate and their scope, so they take one route. The attribute is
     the one that the original predicate of the row projects into, so the rows
     of two predicates behind one attribute take the route of that attribute.
@@ -478,7 +475,6 @@ def fact_routes(graph: SystemGraph) -> Mapping[str, UnknownRef]:
         (entry.subject, entry.attribute)
         for entry in observations
         if entry.value == UNKNOWN
-        and not entry.superseded
         and not entry.scope
         and entry.attribute
         and open_attribute(graph, entry.subject, entry.attribute)
@@ -524,11 +520,10 @@ def source_states(graph: SystemGraph) -> Callable[[str, PredicateName], bool]:
     not contradict (:meth:`~katra.graph_api.SystemGraph.contradicted`). So a
     flow's row never answers a question about an element, a scoped row
     answers nothing wider, and a row the model contradicts is no statement.
-    A row an answer wrote is not the sources'. A superseded row is in no fact
-    (:meth:`~katra.graph_api.SystemGraph.facts`), so it counts for nothing. A
-    predicate that projects into an attribute is stated too where the
-    attribute is not open (:func:`open_attribute`, which reads the rows that
-    hold it open) and no answer wrote a row of it here. Any answer row counts
+    A row an answer wrote is not the sources'. A predicate that projects into
+    an attribute is stated too where the attribute is not open
+    (:func:`open_attribute`, which reads the rows that hold it open) and no
+    answer wrote a row of it here. Any answer row counts
     here, not only one that makes the projected value: the question is
     whether the submitter already spoke to this fact, so a later answer may
     replace theirs.

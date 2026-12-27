@@ -232,7 +232,6 @@ __all__ = [
     "subject_id",
     "support_span",
     "uncontradicted",
-    "unsuperseded",
     "writes_an_answer",
 ]
 
@@ -331,8 +330,8 @@ REGISTRY_VERSION = 10
 #: it holds two rows beside one absence.
 #:
 #: Version 10: a row that an answer superseded reaches no attribute, and
-#: :func:`contradictions` does not compare it (ADR 0180, section 5). Each
-#: reader reads the catalog through :func:`unsuperseded`.
+#: :func:`contradictions` does not compare it (ADR 0180, section 5). Such a
+#: row is not in :attr:`AssertionCatalog.entries`.
 PROJECTION_VERSION = 10
 
 #: The value that says a source stated this fact is **not there**. A positive
@@ -1193,9 +1192,9 @@ def _is_none(value: object) -> bool:
     return value is None
 
 
-def _is_false(value: object) -> bool:
-    """Whether a field holds ``False``, which its dump then leaves out."""
-    return value is False
+def _is_empty(value: Sequence[object]) -> bool:
+    """Whether a field holds no item, which its dump then leaves out."""
+    return not value
 
 
 class SupportSpan(BaseModel):
@@ -1363,15 +1362,6 @@ class Assertion(BaseModel):
     #: Who assessed the support, and which version of them. Required once
     #: ``assessment`` moves off ``unchecked``.
     assessor: str = Field(default="", max_length=200)
-    #: Whether an answer superseded this row of a Source (ADR 0180, section 5).
-    #: The row keeps its value, and it settles nothing, takes no part in a
-    #: projection, and no lane can cite it: each reader reads the catalog
-    #: through :func:`unsuperseded`. :func:`catalog_issues` refuses the mark
-    #: where no answer row at the place of the row disagrees with it. Not a
-    #: part of :func:`assertion_id` or of :func:`place_identity`. Left out of
-    #: a dump where it is ``False``, so a catalog with no marked row keeps its
-    #: bytes.
-    superseded: bool = Field(default=False, exclude_if=_is_false)
 
     @model_validator(mode="after")
     def _check_origin(self) -> Self:
@@ -1380,13 +1370,23 @@ class Assertion(BaseModel):
 
 
 class AssertionCatalog(BaseModel):
-    """Every subject and every assertion one extraction produced."""
+    """Every subject and every assertion one extraction produced.
+
+    ``entries`` are the rows that each reader reads. ``superseded`` holds each
+    row of a Source that an answer superseded, with its value (ADR 0180,
+    section 5). Only the writer of the answers
+    (:func:`~katra.fact_writes.fact_rows`) and the validity gate
+    (:func:`catalog_issues`, :func:`quarantine`) read it. The subjects table
+    names the subjects of both lists. A dump leaves the list out where it is
+    empty.
+    """
 
     model_config = ConfigDict(extra="forbid")
 
     registry_version: int = REGISTRY_VERSION
     subjects: list[Subject] = Field(default_factory=list)
     entries: list[Assertion] = Field(default_factory=list)
+    superseded: list[Assertion] = Field(default_factory=list, exclude_if=_is_empty)
 
 
 CatalogIssueCode = Literal[
@@ -1433,8 +1433,8 @@ CatalogIssueCode = Literal[
     "unknown-link-element",
     # A submitter's answer to an open row this catalog does not hold.
     "unmatched-answer",
-    # A row that carries the mark of a superseded row, where no answer can
-    # have set the mark; see :func:`_supersession_issues`.
+    # A superseded row that no answer can have superseded; see
+    # :func:`_supersession_issues`.
     "superseded-without-answer",
     # A row that the resolver of a job in sections removes before the gate
     # (ADR 0174), which :meth:`AssertionRecord.refusals` counts as lost: a
@@ -1610,9 +1610,13 @@ class AssertionRecord(BaseModel):
         predicate.
         """
         refused = [
-            f"catalog row {index} about {entry.subject!r} names"
+            f"catalog {kind} {index} about {entry.subject!r} names"
             f" {entry.predicate!r}, which is not a registered predicate"
-            for index, entry in enumerate(self.catalog.entries)
+            for kind, listed in (
+                ("row", self.catalog.entries),
+                ("superseded row", self.catalog.superseded),
+            )
+            for index, entry in enumerate(listed)
             if parse_predicate(entry.predicate) is None
         ]
         if refused:
@@ -2103,11 +2107,12 @@ def quarantine(
 
     Each removed row carries the codes that named it, or every code of the
     round where the whole catalog goes, so no reader re-derives this rule.
+    The rule is the same for a row of :attr:`AssertionCatalog.superseded`.
     """
     codes = {issue.code for issue in refusals}
     everything = tuple(
         Quarantined(identity=_identity(entry), codes=sorted(codes))
-        for entry in catalog.entries
+        for entry in (*catalog.entries, *catalog.superseded)
     )
     if codes & CATALOG_REFUSALS:
         return AssertionCatalog(), everything
@@ -2118,29 +2123,33 @@ def quarantine(
             by_row.setdefault(issue.assertion, set()).add(issue.code)
         elif issue.subject and issue.code != "unknown-predicate":
             by_subject.setdefault(issue.subject, set()).add(issue.code)
-    kept = []
     removed = []
-    for entry in catalog.entries:
-        if parse_predicate(entry.predicate) is None:
-            reasons: set[CatalogIssueCode] = {"unknown-predicate"}
-        else:
-            reasons = (
-                by_row.get(assertion_id(entry), set())
-                | by_subject.get(entry.subject, set())
-                | by_subject.get(entry.value, set())
-            )
-        if reasons:
-            removed.append(
-                Quarantined(identity=_identity(entry), codes=sorted(reasons))
-            )
-        else:
-            kept.append(entry)
+
+    def kept(rows: list[Assertion]) -> list[Assertion]:
+        left = []
+        for entry in rows:
+            if parse_predicate(entry.predicate) is None:
+                reasons: set[CatalogIssueCode] = {"unknown-predicate"}
+            else:
+                reasons = (
+                    by_row.get(assertion_id(entry), set())
+                    | by_subject.get(entry.subject, set())
+                    | by_subject.get(entry.value, set())
+                )
+            if reasons:
+                removed.append(
+                    Quarantined(identity=_identity(entry), codes=sorted(reasons))
+                )
+            else:
+                left.append(entry)
+        return left
+
     labels = {
         subject.id: subject
         for subject in catalog.subjects
         if subject.id not in by_subject
     }
-    left = _catalog(kept, labels)
+    left = _catalog(kept(catalog.entries), labels, kept(catalog.superseded))
     if left == catalog:
         return AssertionCatalog(), everything
     return left, tuple(removed)
@@ -2166,29 +2175,18 @@ def without(catalog: AssertionCatalog, identities: Collection[str]) -> Assertion
     return _catalog(kept, labels)
 
 
-def unsuperseded(catalog: AssertionCatalog) -> AssertionCatalog:
-    """The catalog without each row that an answer superseded (ADR 0180,
-    section 5).
-
-    Each reader of the settle rules, of the projection and of the evidence
-    reads the catalog through this, so a superseded row settles nothing,
-    takes no part in a conflict or a projection, and no lane can cite it.
-    The subjects table stays as it is. A catalog with no marked row comes back
-    as it is.
-    """
-    if not any(entry.superseded for entry in catalog.entries):
-        return catalog
-    return catalog.model_copy(
-        update={"entries": [entry for entry in catalog.entries if not entry.superseded]}
-    )
-
-
 def _catalog(
-    entries: list[Assertion], labels: Mapping[str, Subject]
+    entries: list[Assertion],
+    labels: Mapping[str, Subject],
+    superseded: Sequence[Assertion] = (),
 ) -> AssertionCatalog:
-    """One catalog over ``entries``, carrying the subjects they name, by
-    :func:`subjects_of`."""
-    return AssertionCatalog(subjects=subjects_of(entries, labels), entries=entries)
+    """One catalog over ``entries`` and ``superseded``, carrying the subjects
+    they name, by :func:`subjects_of`."""
+    return AssertionCatalog(
+        subjects=subjects_of([*entries, *superseded], labels),
+        entries=entries,
+        superseded=list(superseded),
+    )
 
 
 def subjects_of(
@@ -2255,12 +2253,9 @@ def conflicts(catalog: AssertionCatalog) -> tuple[Conflict, ...]:
     row that disagrees stays in the catalog unsettled. :func:`disagree` still
     reads the rule without the answer, because a writer asks it row by row.
 
-    A row that an answer superseded takes no part (:func:`unsuperseded`).
-
     Sorted by subject, then predicate, then scope, then values, then kind, so
     two runs over one catalog report the same order.
     """
-    catalog = unsuperseded(catalog)
     adjudicated = _adjudications(catalog)
     return tuple(
         conflict
@@ -2492,10 +2487,8 @@ def disputed(catalog: AssertionCatalog) -> tuple[Assertion, ...]:
 
     A row that an answer overrules is neither disputed nor settled: the
     answer adjudicates its group (ADR 0163), so the fact is no open question,
-    and the row stays in the catalog as what its Source stated. A row that an
-    answer superseded is neither (:func:`unsuperseded`).
+    and the row stays in the catalog as what its Source stated.
     """
-    catalog = unsuperseded(catalog)
     return _rows_in(catalog, _conflict_keys(conflicts(catalog)))
 
 
@@ -2523,11 +2516,7 @@ def settled(catalog: AssertionCatalog) -> tuple[Assertion, ...]:
     rows of a group disagree and an answer there can set the value, the
     answer and each row that agrees with it are settled, and a row that
     disagrees with the answer is not. This holds for every predicate.
-
-    A row that an answer superseded settles nothing, and takes no part in a
-    disagreement (:func:`unsuperseded`).
     """
-    catalog = unsuperseded(catalog)
     disputes = _conflict_keys(_disagreements(catalog))
     adjudicated = _adjudications(catalog)
 
@@ -2590,8 +2579,7 @@ def _value_rows(rows: Sequence[Assertion]) -> list[Assertion]:
     answer may state its value (:func:`_drives_value`), the answers alone do:
     the rows beside them stay in the catalog as the facts they state.
     :func:`project` reads the value from these rows, and
-    :func:`contradictions` compares their states with the graph. Both give
-    only the rows that no answer superseded (:func:`unsuperseded`).
+    :func:`contradictions` compares their states with the graph.
     """
     valued = [entry for entry in rows if states_value(entry)]
     return [entry for entry in valued if _drives_value(entry)] or valued
@@ -2651,10 +2639,8 @@ def answers_of(catalog: AssertionCatalog) -> AnswerAt:
 
     It groups the rows, the settled rows and the conflicts by place once. So
     a caller that asks of many places reads the catalog once, and not once
-    for each place. The answers read ``catalog`` as it is at the call, without
-    each row that an answer superseded (:func:`unsuperseded`).
+    for each place. The answers read ``catalog`` as it is at the call.
     """
-    catalog = unsuperseded(catalog)
     rows: defaultdict[tuple[str, str], list[Assertion]] = defaultdict(list)
     for entry in catalog.entries:
         rows[entry.subject, entry.predicate].append(entry)
@@ -2706,7 +2692,13 @@ def catalog_issues(
                 f" rows; this service reads version {REGISTRY_VERSION}",
             )
         ]
-    extracted = sum(1 for entry in catalog.entries if not writes_an_answer(entry))
+    # A superseded row is a row of a Source too, and the cap bounds the
+    # stored catalog.
+    extracted = sum(
+        1
+        for entry in (*catalog.entries, *catalog.superseded)
+        if not writes_an_answer(entry)
+    )
     if extracted > MAX_JOB_ASSERTIONS:
         return [
             CatalogIssue(
@@ -2728,10 +2720,13 @@ def catalog_issues(
 
     # One identity per row, computed once. Four checks below read them, and
     # recomputing per check is how two of them would come to disagree.
-    rows = tuple(
-        (entry, assertion_id(entry))
-        for entry in catalog.entries
-        if parse_predicate(entry.predicate) is not None
+    rows, superseded = (
+        tuple(
+            (entry, assertion_id(entry))
+            for entry in listed
+            if parse_predicate(entry.predicate) is not None
+        )
+        for listed in (catalog.entries, catalog.superseded)
     )
     identities = frozenset(identity for _, identity in rows)
 
@@ -2741,43 +2736,50 @@ def catalog_issues(
             message=f"{entry.predicate!r} is not a registered predicate",
             subject=entry.subject,
         )
-        for entry in catalog.entries
+        for entry in (*catalog.entries, *catalog.superseded)
         if parse_predicate(entry.predicate) is None
     )
     for entry, identity in rows:
         issues.extend(_entry_issues(entry, identity, by_id, checked))
     issues.extend(_identity_issues(rows, identities))
     issues.extend(_cycle_issues(rows, identities))
-    issues.extend(_supersession_issues(rows, model))
+    issues.extend(_supersession_issues(rows, superseded, model))
     return issues
 
 
 def _supersession_issues(
-    rows: tuple[tuple[Assertion, str], ...], model: SystemModel
+    rows: tuple[tuple[Assertion, str], ...],
+    superseded: tuple[tuple[Assertion, str], ...],
+    model: SystemModel,
 ) -> list[CatalogIssue]:
-    """Each mark that no answer can have set (ADR 0180, section 5).
+    """Each superseded row that no answer can have superseded (ADR 0180,
+    section 5).
 
-    The gate accepts the mark on a row of a Source in two cases:
+    ``rows`` and ``superseded`` are the rows of the two lists of the catalog,
+    each with its assertion ID. The gate checks no other part of a superseded
+    row, because no reader but the writer reads it, and a row that the writer
+    brings back to the entries meets each check there. It accepts a
+    superseded row of a Source in two cases:
 
-    - An unmarked answer row about its subject and scope supersedes it: the
-      answer is at the place of the row (:func:`place_identity`) and the row
-      states no value (:func:`states_value`), or the two rows disagree
+    - An answer row about its subject and scope supersedes it: the answer is
+      at the place of the row (:func:`place_identity`) and the row states no
+      value (:func:`states_value`), or the two rows disagree
       (:func:`disagree`), at its place or across a :data:`CROSS_CONFLICTS`
       pair.
     - The row is unscoped and reaches an attribute that a submitter's answer
       settled (:func:`~katra.system_model.answered_places`).
 
-    So the gate refuses the mark on an answer row, and on each other row. The
-    rows of one assertion ID hold one value, so an answer supersedes all of
-    them or none: the gate refuses a mark beside an unmarked row of the same
-    ID.
+    It refuses each other superseded row, and also two kinds that these cases
+    do not exclude. An answer row is refused, because no answer supersedes an
+    answer. A row whose assertion ID a row of the entries has is refused,
+    because the rows of one ID state one value, so an answer supersedes all
+    of them or none.
     """
     answers: defaultdict[tuple[str, str], list[Assertion]] = defaultdict(list)
-    unmarked = set()
+    live = set()
     for entry, identity in rows:
-        if not entry.superseded:
-            unmarked.add(identity)
-        if writes_an_answer(entry) and not entry.superseded:
+        live.add(identity)
+        if writes_an_answer(entry):
             answers[entry.subject, _scope_key(entry.scope)].append(entry)
     answered = answered_places(model)
 
@@ -2796,14 +2798,11 @@ def _supersession_issues(
     return [
         CatalogIssue(
             code="superseded-without-answer",
-            message="no answer supersedes this row, so no answer can have marked it",
+            message="no answer supersedes this row, so it is no superseded row",
             assertion=identity,
         )
-        for entry, identity in rows
-        if entry.superseded
-        and (
-            writes_an_answer(entry) or identity in unmarked or not answered_over(entry)
-        )
+        for entry, identity in superseded
+        if writes_an_answer(entry) or identity in live or not answered_over(entry)
     ]
 
 
@@ -4110,13 +4109,9 @@ def project(catalog: AssertionCatalog) -> tuple[Projection, ...]:
 
     What each reason then does to the graph is :data:`PROJECTION_EFFECT`'s.
 
-    A row that an answer superseded reaches no attribute
-    (:func:`unsuperseded`).
-
     Sorted by element then attribute, so two readings of one catalog agree on
     order.
     """
-    catalog = unsuperseded(catalog)
     subjects = {subject.id: subject for subject in catalog.subjects}
     crossed = _conflict_keys(_cross_conflicts(_value_groups(catalog)))
     open_rows = frozenset(assertion_id(entry) for entry in _rows_in(catalog, crossed))
@@ -4190,10 +4185,8 @@ def contradictions(
     row states a narrower fact than the attribute and is not compared. A row
     that holds :data:`UNKNOWN` states nothing to contradict. Each row of each
     assertion ID behind the projection is compared, so an answer drives the
-    value where a row of a Source shares its ID. A row that an answer
-    superseded is not compared (:func:`unsuperseded`).
+    value where a row of a Source shares its ID.
     """
-    catalog = unsuperseded(catalog)
     carried = {element.id: element for element in model.elements()}
     grouped = rows_by_assertion(catalog)
     subjects = {subject.id: subject for subject in catalog.subjects}
@@ -4467,13 +4460,11 @@ def apply_projection(
     (:func:`projection_rejections`), and its attribute keeps what extraction
     wrote. Each other projection applies, and an accepted answer applies too.
 
-    A row that an answer superseded takes no part (:func:`unsuperseded`).
     **An attribute that a submitter's answer settled keeps the answer**
     (:func:`~katra.system_model.answered_places`): no projection writes it,
     also where a row of a Source stays live beside the answer (ADR 0180,
     section 5).
     """
-    catalog = unsuperseded(catalog)
     rejected = projection_rejections(model, catalog)
     applied = tuple(
         projection
@@ -4508,12 +4499,6 @@ def projection_rejections(
       cannot reach this case.
     - **The gate reads the projections that pass, together.** Where it finds
       an issue there, it refuses each of them too, with those issues.
-
-    The projections come from :func:`project`, so a row that an answer
-    superseded takes no part. The projected model reads each row of each
-    assertion ID behind a projection, and the gate refuses a mark beside an
-    unmarked row of the same ID (:func:`_supersession_issues`), so on a
-    catalog that the gate accepts no marked row is among them.
     """
     active = {
         (found.element_id, found.attribute): found for found in _active(catalog, model)

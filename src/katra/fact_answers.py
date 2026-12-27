@@ -597,14 +597,16 @@ def answered_row(
 
     **The one reader of "which row does this answer settle".**
     ``observations`` are each observation of a job in record order
-    (:meth:`~katra.graph_api.SystemGraph.observations`), a superseded one
-    too. ``identity`` names a place (:attr:`~katra.graph_api.Observation.place`).
-    The row is the stated row an earlier answer wrote there, the open row
-    there, or a side of a disagreement there: a row whose assertion ID is the
-    ID of a disputed observation. A superseded row counts by the same rules.
-    The stated row of an earlier answer is the row a resumed job's checkpoint
-    holds, and a later run writes it again, so that its quote reads the
-    answers Source this run composed. A row the sources settled is none of
+    (:meth:`~katra.graph_api.SystemGraph.observations`). The writer of the
+    answers gives the rows of both lists of the catalog
+    (:func:`~katra.fact_writes.every_row`), so there a superseded row counts
+    by the same rules. ``identity`` names a place
+    (:attr:`~katra.graph_api.Observation.place`). The row is the stated row an
+    earlier answer wrote there, the open row there, or a side of a
+    disagreement there: a row whose assertion ID is the ID of a disputed
+    observation. The stated row of an earlier answer is the row a resumed
+    job's checkpoint holds, and a later run writes it again, so that its quote
+    reads the answers Source this run composed. A row the sources settled is none of
     these, so no answer names it. The earlier answer comes first, so a later
     answer writes over it and not beside it, whatever the catalog order. The
     open row comes before a side of a disagreement.

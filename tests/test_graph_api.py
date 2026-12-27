@@ -34,8 +34,6 @@ from katra.claim_identity import row_controls
 from katra.claims import Ground, UnknownRef
 from katra.early_questions import early_questions
 from katra.evidence import (
-    evidence_catalog,
-    graph_ground_issues,
     graph_ground_places,
     ground_gloss,
     lead_topics,
@@ -72,7 +70,7 @@ from katra.system_model import (
 )
 from katra.validation import ValidationIssue, validate
 from tests import graph_memory
-from tests.factories import sample_draft, sample_report, valid_model
+from tests.factories import sample_report, valid_model
 from tests.graph_memory import MemoryElement, MemoryGraph, MemoryRecord, memory_record
 
 LOGIN = "flow:entity:customer>process:web-app>login"
@@ -321,17 +319,10 @@ SHARED_ID = "two observations of one assertion"
 FIXTURES[SHARED_ID] = [SPOKEN, WRITTEN, INFERRED_ZONE, ANSWERED_ZONE]
 
 #: A row of a Source that an answer superseded, the answer that disagrees with
-#: it at its place, and a row of a Source beside it that no answer superseded.
-SUPERSEDED = row(LOGIN, "transport-encryption", "TLS 1.2", superseded=True)
+#: it at its place, and a row of a Source that no answer superseded.
+SUPERSEDED = row(LOGIN, "transport-encryption", "TLS 1.2")
 OVERRULING = answer(LOGIN, "transport-encryption", "TLS 1.3")
 STANDING = row(LOGIN, "transport-encryption", "TLS 1.3")
-FIXTURES["a superseded row beside its answer"] = [SUPERSEDED, OVERRULING]
-
-#: The fixture with a mark that no answer row can have set. The validity gate
-#: refuses it (``superseded-without-answer``), so the tests build it without
-#: the gate.
-UNANSWERED_MARK = "a superseded row beside a row of a Source"
-FIXTURES[UNANSWERED_MARK] = [SUPERSEDED, STANDING]
 
 
 def fixture(name: str) -> tuple[SystemModel, AssertionCatalog]:
@@ -401,9 +392,7 @@ def graphs(name: str) -> tuple[RecordGraph, MemoryGraph]:
     return record_graph(model, catalog), MemoryGraph(memory_record(model, catalog))
 
 
-@pytest.mark.parametrize(
-    "name", sorted(set(FIXTURES) - {INVALID_MODEL, SHARED_ID, UNANSWERED_MARK})
-)
+@pytest.mark.parametrize("name", sorted(set(FIXTURES) - {INVALID_MODEL, SHARED_ID}))
 def test_each_fixture_is_a_record_that_the_gates_accept(name):
     """The two implementations read a record that production can hold."""
     model, catalog = fixture(name)
@@ -1006,13 +995,11 @@ def test_each_observation_of_one_assertion_comes_in_record_order(graph):
     assert graph.observations("assertion:none") == ()
 
 
-@pytest.mark.parametrize("name", [SHARED_ID, "a superseded row beside its answer"])
-def test_each_observation_of_the_job_comes_in_record_order(name):
-    """The form with no assertion ID gives each row, a superseded row and each
-    row of one ID too."""
-    _, catalog = fixture(name)
+def test_each_observation_of_the_job_comes_in_record_order():
+    """The form with no assertion ID gives each row, each row of one ID too."""
+    _, catalog = fixture(SHARED_ID)
 
-    for graph in graphs(name):
+    for graph in graphs(SHARED_ID):
         assert [found.id for found in graph.observations()] == [
             assertion_id(entry) for entry in catalog.entries
         ]
@@ -1159,145 +1146,46 @@ def _catalog(*entries: Assertion) -> AssertionCatalog:
     )
 
 
-def _unmarked(entry: Assertion) -> Assertion:
-    return entry.model_copy(update={"superseded": False})
-
-
-def test_the_mark_is_out_of_the_json_form_at_its_default_and_out_of_the_identity():
-    """A catalog with no marked row keeps its bytes, and the mark changes no
-    assertion ID and no place."""
-    plain = _unmarked(SUPERSEDED)
-
-    assert "superseded" not in plain.model_dump()
-    assert SUPERSEDED.model_dump()["superseded"] is True
-    assert Assertion.model_validate_json(SUPERSEDED.model_dump_json()) == SUPERSEDED
-    assert assertion_id(SUPERSEDED) == assertion_id(plain)
-    assert place_identity(SUPERSEDED) == place_identity(plain)
-
-
-def test_a_superseded_row_settles_nothing_and_takes_no_part_in_a_conflict():
-    """ADR 0180, section 5: a superseded row settles nothing. Without the
-    mark, the two rows dispute each other."""
-    catalog = _catalog(SUPERSEDED, STANDING)
-
-    assert assertions.settled(catalog) == (STANDING,)
-    assert assertions.disputed(catalog) == ()
-    assert assertions.conflicts(catalog) == ()
-    assert assertions.answers_of(catalog)(LOGIN, "transport-encryption").rows == (
-        STANDING,
-    )
-    assert assertions.disputed(_catalog(_unmarked(SUPERSEDED), STANDING)) == (
-        _unmarked(SUPERSEDED),
-        STANDING,
-    )
-
-
-def test_a_superseded_row_takes_no_part_in_a_projection():
-    """The projection reads only the rows that no answer superseded."""
-    (found,) = assertions.project(_catalog(SUPERSEDED, STANDING))
-
-    assert (found.reason, found.value, found.rows) == (
-        "stated",
-        "TLS 1.3",
-        (assertion_id(STANDING),),
-    )
-
-
-def test_a_superseded_row_contradicts_no_attribute_and_writes_none():
-    """The login states TLS 1.3. A row that states the transport absent
-    contradicts it, unless an answer superseded the row."""
-    model = valid_model()
-    marked = row(
-        LOGIN,
-        "transport-encryption",
-        "absent",
-        quote="no login check",
-        superseded=True,
-    )
-
-    assert assertions.contradictions(_catalog(_unmarked(marked)), model)
-    assert assertions.contradictions(_catalog(marked), model) == ()
-    assert assertions.project(_catalog(marked)) == ()
-    assert assertions.apply_projection(model, _catalog(marked)) == (model, ())
-
-
-def test_a_superseded_row_takes_no_part_in_the_gate_of_a_projection():
-    """A marked row that names a zone the model does not hold reaches no
-    projection, so the gate refuses none."""
-    model = valid_model()
-    marked = row(
-        WEB_APP,
-        "network-membership",
-        "boundary:nowhere",
-        quote="internal",
-        superseded=True,
-    )
-    held = _catalog(marked)
-
-    assert assertions.projection_rejections(model, _catalog(_unmarked(marked)))
-    assert assertions.projection_rejections(model, held) == {}
-
-
-def test_a_superseded_row_is_no_evidence_and_a_ground_on_it_is_refused():
-    """No lane can cite a superseded row (ADR 0180, section 5)."""
-    model = valid_model()
-    grant = FIXTURES["an unresolved mention as an end"][0]
-    marked = grant.model_copy(update={"superseded": True})
-    ref = assertion_id(grant)
-    claim = sample_draft(grounds=[Ground(kind="assertion", assertion=ref)])
-
-    assert ref in evidence_catalog(model, _catalog(grant))
-    assert not graph_ground_issues(
-        [claim], RecordGraph.of_projected(model, _catalog(grant))
-    )
-    assert ref not in evidence_catalog(model, _catalog(marked))
-    assert ref not in prepared_view(model, _catalog(marked))[2]
-    assert graph_ground_issues(
-        [claim], RecordGraph.of_projected(model, _catalog(marked))
-    )
-
-
 @pytest.mark.parametrize(
-    "entries",
+    ("entries", "superseded"),
     [
-        pytest.param([SUPERSEDED, STANDING], id="no answer"),
+        pytest.param([STANDING], [SUPERSEDED], id="no answer"),
         pytest.param(
-            [
-                SUPERSEDED,
-                answer(LOGIN, "transport-encryption", "TLS 1.2", quote="transport"),
-            ],
+            [answer(LOGIN, "transport-encryption", "TLS 1.2", quote="transport")],
+            [SUPERSEDED],
             id="an answer that agrees",
         ),
         pytest.param(
             [
-                SUPERSEDED,
                 answer(
                     LOGIN,
                     "transport-encryption",
                     "TLS 1.3",
                     scope=[Qualifier(kind="environment", value="production")],
-                ),
+                )
             ],
+            [SUPERSEDED],
             id="an answer at another scope",
         ),
         pytest.param(
-            [
-                OVERRULING.model_copy(update={"superseded": True}),
-                answer(LOGIN, "transport-encryption", "TLS 1.2", quote="transport"),
-            ],
-            id="a marked answer beside an answer that disagrees",
+            [answer(LOGIN, "transport-encryption", "TLS 1.2", quote="transport")],
+            [OVERRULING],
+            id="an answer row beside an answer that disagrees",
         ),
         pytest.param(
-            [SUPERSEDED, OVERRULING, _unmarked(SUPERSEDED)],
-            id="an unmarked row of the same assertion ID",
+            [OVERRULING, SUPERSEDED],
+            [SUPERSEDED],
+            id="a row of the same assertion ID in the entries",
         ),
     ],
 )
-def test_the_gate_refuses_a_mark_that_no_answer_at_its_place_can_have_set(entries):
+def test_the_gate_refuses_a_superseded_row_that_no_answer_supersedes(
+    entries, superseded
+):
     """An answer supersedes a row of a Source at its place that disagrees with
-    it. The gate refuses each other mark."""
+    it. The gate refuses each other superseded row."""
     sources = {NOTES: NOTES_TEXT, ANSWERS_LABEL: ANSWERS_TEXT}
-    catalog = _catalog(*entries)
+    catalog = _catalog(*entries).model_copy(update={"superseded": superseded})
 
     codes = {
         issue.code
@@ -1307,21 +1195,6 @@ def test_the_gate_refuses_a_mark_that_no_answer_at_its_place_can_have_set(entrie
     }
 
     assert "superseded-without-answer" in codes
-
-
-@pytest.mark.parametrize("graph", graphs("a superseded row beside its answer"))
-def test_the_graph_gives_the_mark_and_the_facts_leave_the_row_out(graph):
-    """A marked observation takes no part in the settle rules or the
-    projection, and :meth:`SystemGraph.observations` gives it with its mark."""
-    (found,) = graph.observations(assertion_id(SUPERSEDED))
-    (held,) = graph.observations(assertion_id(OVERRULING))
-
-    assert (found.superseded, found.settled, found.disputed) == (True, False, False)
-    assert (held.superseded, held.settled) == (False, True)
-    assert graph.facts(LOGIN, "transport-encryption").observations == (held,)
-    assert graph.attribute(LOGIN, "encryption_in_transit").projection.observations == (
-        assertion_id(OVERRULING),
-    )
 
 
 @pytest.mark.parametrize("graph", graphs("a scoped fact"))

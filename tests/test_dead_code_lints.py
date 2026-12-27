@@ -167,11 +167,6 @@ TEST_ONLY: dict[str, str] = {
         "the marker a dirty checkout appends to a configuration label, named"
         " so the test pins the spelling the rule table produces"
     ),
-    "ARCHIVED_UNRECONCILED_KINDS": (
-        "the unreconciled kinds only an archived report carries, so the test"
-        " that every kind has a producing check can tell a kind no check writes"
-        " on purpose from a hole"
-    ),
     "family_of": (
         "the family of a verb, by which the prompt lint finds two exemplars that"
         " name one action by two verbs"
