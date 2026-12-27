@@ -12,7 +12,7 @@ from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from datetime import datetime
 from pathlib import Path
 from types import MappingProxyType
-from typing import TypeVar, get_args
+from typing import TypeVar
 from uuid import uuid4
 
 from fastapi import FastAPI, Request
@@ -54,9 +54,9 @@ from katra.question_kinds import QUESTION_KINDS
 from katra.sources import MAX_LABEL_CHARS
 from katra.system_model import (
     CONTROL_VALUE_MAX_CHARS,
-    Element,
-    ZonedElement,
-    attribute_names,
+    ENDPOINT_PREFIXES,
+    ElementPrefix,
+    type_attribute_names,
 )
 from webapp.cell import Cell, Current
 from webapp.login import shown
@@ -76,13 +76,14 @@ from webapp.page import (
 )
 
 
-def _element_types(scope_type: ScopeType) -> tuple[type[Element], ...]:
-    """The element classes whose facts a scope of ``scope_type`` writes: its
-    own class, each class a zone holds, or none for the whole application."""
-    zoned = get_args(ZonedElement)
+def _element_types(scope_type: ScopeType) -> frozenset[ElementPrefix]:
+    """The element types whose facts a scope of ``scope_type`` writes: its
+    own type, each type a zone holds (the zoned types of
+    :data:`~katra.system_model.ENDPOINT_PREFIXES`), or none for the whole
+    application."""
     if scope_type == "boundary":
-        return zoned
-    return tuple(kind for kind in zoned if kind.id_prefix == scope_type)
+        return ENDPOINT_PREFIXES
+    return ENDPOINT_PREFIXES & {scope_type}
 
 
 def _key(*, attribute: str = "", question: str = "") -> list:
@@ -109,7 +110,7 @@ def _attribute_statements(scope_type: ScopeType) -> list[dict[str, object]]:
     held = {
         attribute
         for element_type in _element_types(scope_type)
-        for attribute in attribute_names(element_type.model_construct())
+        for attribute in type_attribute_names(element_type)
     }
     return [
         _statement(

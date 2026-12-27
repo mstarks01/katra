@@ -296,7 +296,7 @@ def report_needs(report: Report) -> Needs:
     waiting: dict[str, set[UnknownKey]] = defaultdict(set)
     for question in fact_questions(
         report.analyses,
-        RecordGraph.of_extracted(report.system_model, report.assertion_catalog),
+        RecordGraph.of_projected(report.system_model, report.assertion_catalog),
     ):
         for finding in question.findings:
             waiting[finding].add(question.key)

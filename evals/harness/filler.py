@@ -112,7 +112,7 @@ def rows(reports: Iterable[Report]) -> tuple[FillerRow, ...]:
             for element in report.system_model.elements()
         }
         routes = fact_routes(
-            RecordGraph.of_extracted(report.system_model, report.assertion_catalog)
+            RecordGraph.of_projected(report.system_model, report.assertion_catalog)
         )
         for block in report.analyses:
             name = block.framework

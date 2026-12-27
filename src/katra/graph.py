@@ -1377,7 +1377,7 @@ def held_assertions(state: SessionState) -> AssertionCatalog | None:
     )
 
 
-def typed_graph(state: SessionState, model: SystemModel) -> RecordGraph:
+def typed_graph(state: SessionState, model: SystemModel) -> SystemGraph:
     """The typed graph of the run: ``model``, which ``prepare`` projected
     already, and the catalog ``prepare`` parked (:func:`held_assertions`)."""
     return RecordGraph.of_projected(model, held_assertions(state))

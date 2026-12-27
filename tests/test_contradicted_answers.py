@@ -14,6 +14,7 @@ import json
 
 from evals.harness import early_policies, filler, follow_up_policies
 from evals.harness.question_prior import replay_findings, report_findings
+from katra import evidence
 from katra.assertions import (
     ABSENT,
     UNKNOWN,
@@ -558,6 +559,26 @@ class TestTheEvalReaders:
         found = replay_findings(ruled, self.report())
 
         assert found == [[self.LOGIN_AUTHENTICATION]]
+
+    def test_the_readers_read_the_model_of_a_report_as_projected(
+        self, monkeypatch, tmp_path
+    ):
+        """A Report holds the model that ``prepare`` projected, so no reader
+        projects its catalog into it again."""
+
+        def refused(*args, **kwargs):
+            raise AssertionError("a reader projected the catalog of a report again")
+
+        monkeypatch.setattr(evidence, "prepared_view", refused)
+        report = self.report(MECHANISM, CREDENTIAL)
+        ruled = tmp_path / "case.rulings.json"
+        ruled.write_text(json.dumps({"claims": []}), encoding="utf-8")
+
+        report_findings(report, "stride")
+        replay_findings(ruled, report)
+        filler.rows([report])
+        early_policies.report_needs(report)
+        follow_up_policies.follow_up_readings("r", report, report)
 
     def test_the_filler_counts_a_pointer_at_the_attribute(self):
         (row,) = filler.rows([self.report(MECHANISM)])

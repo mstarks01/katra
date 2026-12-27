@@ -206,6 +206,11 @@ def render_report(
     The questions and the answers stay exact, because the page posts their
     values back to the answer and correction routes.
 
+    The page builds one typed graph of the report, and each part of the
+    payload reads it. The model of a Report is projected already, so the
+    graph is the graph of a projected record
+    (:meth:`~katra.graph_api.RecordGraph.of_projected`).
+
     A viewer that lost its payload placeholder raises at
     :func:`~webapp.page.render` rather than serving a report of nothing.
     """
@@ -255,6 +260,7 @@ def render_report(
         corrections=script_json(
             _corrections_payload(
                 report,
+                graph,
                 state.answers.facts,
                 state.corrections,
                 state.revision,
@@ -266,14 +272,16 @@ def render_report(
         ),
         earlier=script_json(
             _earlier_payload(
-                report, state.answers.facts, state.answers.links, state.questions.asked
+                graph, state.answers.facts, state.answers.links, state.questions.asked
             )
             | _draft_payload(state)
             if not state.final and state.resumed_by is None
             else {}
         ),
         provenance=_page_json(
-            _provenance_payload(report, state.answers.facts, state.shown, state.skipped)
+            _provenance_payload(
+                report, graph, state.answers.facts, state.shown, state.skipped
+            )
         ),
         changes=_page_json(
             {
@@ -290,7 +298,7 @@ def render_report(
         unit_verdict_words=_page_json(dict(UNIT_VERDICT_WORDS)),
         report_words=_page_json(island_tables(REPORT_WORDS)),
         element_type_nouns=_page_json(dict(ELEMENT_TYPE_NOUNS)),
-        assumed_zones=_page_json(sorted(report.system_model.assumed_zone_elements())),
+        assumed_zones=_page_json(sorted(graph.assumed_zones())),
         mermaid=_page_json(styled_mermaid(graph)),
         element_hues=_page_json(element_hues(graph)),
         lanes=_page_json(
@@ -353,6 +361,7 @@ def _marks_payload(report: Report, graph: SystemGraph) -> dict[str, object]:
 
 def _provenance_payload(
     report: Report,
+    graph: SystemGraph,
     answered: Sequence[FactAnswer],
     shown: Sequence[UnknownKey],
     skipped: Sequence[SkipKey],
@@ -373,7 +382,7 @@ def _provenance_payload(
             ]
             for finding, rows in conditions(
                 report.analyses,
-                RecordGraph.of_extracted(report.system_model, report.assertion_catalog),
+                graph,
                 answered,
                 shown,
                 skipped,
@@ -383,13 +392,12 @@ def _provenance_payload(
 
 
 def _answer_payloads(
-    report: Report, answers: Sequence[FactAnswer]
+    graph: SystemGraph, answers: Sequence[FactAnswer]
 ) -> list[dict[str, object]]:
     """Each answer with its label and the form, choices and limit it is changed in.
 
     Read by the same helpers that build a question.
     """
-    graph = RecordGraph.of_projected(report.system_model, report.assertion_catalog)
     return [
         {
             "key": list(answer.key),
@@ -404,6 +412,7 @@ def _answer_payloads(
 
 def _corrections_payload(
     report: Report,
+    graph: SystemGraph,
     answered: Sequence[FactAnswer],
     corrections: Sequence[FactAnswer],
     revision: int,
@@ -419,7 +428,7 @@ def _corrections_payload(
     """
     corrected = {fact.key for fact in corrections}
     answers = merged_facts(answered, corrections)
-    payloads = _answer_payloads(report, answers)
+    payloads = _answer_payloads(graph, answers)
     return {
         "answers": [
             payload | {"corrected": answer.key in corrected}
@@ -430,7 +439,7 @@ def _corrections_payload(
                 report.analyses,
                 answered,
                 corrections,
-                RecordGraph.of_extracted(report.system_model, report.assertion_catalog),
+                graph,
                 controls,
             )
         ),
@@ -458,7 +467,7 @@ def _draft_payload(state: AnswerState) -> dict[str, object]:
 
 
 def _earlier_payload(
-    report: Report,
+    graph: SystemGraph,
     answered: Sequence[FactAnswer],
     links: Sequence[LinkAnswer],
     asked: Collection[UnknownKey],
@@ -471,11 +480,10 @@ def _earlier_payload(
     left out, is left to its question, because one submission answers a fact
     once. Its answer is ``retained``, so that question starts from it.
     """
-    graph = RecordGraph.of_projected(report.system_model, report.assertion_catalog)
     options = list(link_options(graph))
     return {
         "answers": _answer_payloads(
-            report, [answer for answer in answered if answer.key not in asked]
+            graph, [answer for answer in answered if answer.key not in asked]
         ),
         "retained": [
             answer.model_dump(mode="json") for answer in answered if answer.key in asked

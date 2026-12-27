@@ -135,7 +135,7 @@ def _efforts(report: Report) -> Mapping[str, Callable[[UnknownKey], int]]:
         question.key: len(question.asks) or 1
         for question in fact_questions(
             report.analyses,
-            RecordGraph.of_extracted(report.system_model, report.assertion_catalog),
+            RecordGraph.of_projected(report.system_model, report.assertion_catalog),
         )
     }
     return {
@@ -174,14 +174,14 @@ def follow_up_readings(
     (framework,) = (selection.name for selection in report.job.frameworks)
     needs = follow_up_needs(
         report.analyses,
-        RecordGraph.of_extracted(report.system_model, report.assertion_catalog),
+        RecordGraph.of_projected(report.system_model, report.assertion_catalog),
     )
     source = (
         needs
         if built is None
         else follow_up_needs(
             built.analyses,
-            RecordGraph.of_extracted(built.system_model, built.assertion_catalog),
+            RecordGraph.of_projected(built.system_model, built.assertion_catalog),
         )
     )
     labels = {finding: needs.bands[finding].label for finding in needs.waiting}

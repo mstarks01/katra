@@ -1118,8 +1118,17 @@ def attribute_names(element: Element) -> tuple[str, ...]:
     :func:`~katra.evidence.evidence_catalog` walks this to build
     stable evidence IDs and a set's iteration order is not the model's.
     """
+    return type_attribute_names(type(element).id_prefix)
+
+
+def type_attribute_names(element_type: ElementPrefix) -> tuple[str, ...]:
+    """The security-relevant attributes of an element of ``element_type``, in
+    declaration order: what :func:`attribute_names` gives for each element of
+    the type."""
     return tuple(
-        name for name in type(element).model_fields if name not in _Element.model_fields
+        name
+        for name in ELEMENT_CLASSES[element_type].model_fields
+        if name not in _Element.model_fields
     )
 
 
