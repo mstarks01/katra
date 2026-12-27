@@ -257,8 +257,10 @@ class RecordInputs:
     #: The typed graph of the model that the validity gate passed, with no
     #: catalog: what the rules read with no catalog, for ``catalog_leads``.
     unprojected: SystemGraph
-    #: How many rows the catalog of the record holds.
-    rows: int
+    #: How many rows of the catalog that no answer superseded
+    #: (:func:`~katra.assertions.unsuperseded`), as the disclosure of a Report
+    #: counts them.
+    counted: int
     #: How many rows the record refused.
     refused: int
 
@@ -446,7 +448,7 @@ def derive_preparation(
                 len(each.retrieved["knowledge_docs"]) for each in lanes.values()
             ),
             "preconditions": preconditions,
-            "assertion_count": None if record is None else record.rows,
+            "assertion_count": None if record is None else record.counted,
             "assertions_refused": None if record is None else record.refused,
         },
     )

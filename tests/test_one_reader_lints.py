@@ -6337,19 +6337,20 @@ CATALOG_ROW_READERS: dict[Site, tuple[RowUse, str]] = {
         EACH_ROW,
         ("it counts each row for a measurement, and gives no fact to a lane or a rule"),
     ),
-    **{
-        ("src/katra/graph.py", function): (
-            EACH_ROW,
-            (
-                "it counts each row for a log line, and gives no fact to a lane or"
-                " a rule"
-            ),
-        )
-        for function in ("park_catalog", "preparation_inputs")
-    },
+    ("src/katra/graph.py", "park_catalog"): (
+        EACH_ROW,
+        ("it counts each row for a log line, and gives no fact to a lane or a rule"),
+    ),
+    ("src/katra/graph.py", "preparation_inputs"): (
+        SKIPS,
+        (
+            "it counts the rows that unsuperseded gives for the user turn of each"
+            " lane, as the disclosure of a Report counts them"
+        ),
+    ),
     ("src/katra/graph.py", "assertion_disclosure"): (
         SKIPS,
-        ("it counts the rows that unsuperseded gives for the disclaimer of a Report"),
+        ("it counts the rows that unsuperseded gives for the disclosure of a Report"),
     ),
     ("src/katra/graph_api.py", "observations"): (
         EACH_ROW,
