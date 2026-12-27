@@ -63,6 +63,7 @@ def test_a_flow_and_its_endpoints_fingerprint_alike():
         verb="replay",
         scope="01",
         identifier=None,
+        mechanism=(),
     )
     as_endpoints = components_for(
         "stride",
@@ -72,6 +73,7 @@ def test_a_flow_and_its_endpoints_fingerprint_alike():
         verb="replay",
         scope="01",
         identifier=None,
+        mechanism=(),
     )
     assert fingerprint(as_flow, version=6) == fingerprint(as_endpoints, version=6)
 
@@ -86,6 +88,7 @@ def test_a_trust_boundary_citation_is_dropped():
         verb="read",
         scope="01",
         identifier=None,
+        mechanism=(),
     )
     without = components_for(
         "stride",
@@ -95,6 +98,7 @@ def test_a_trust_boundary_citation_is_dropped():
         verb="read",
         scope="01",
         identifier=None,
+        mechanism=(),
     )
     assert fingerprint(with_zone, version=6) == fingerprint(without, version=6)
 
@@ -471,6 +475,7 @@ def test_an_unknown_verb_fails_where_the_claim_is_built():
             verb="exfiltrate",
             identifier=None,
             scope="01",
+            mechanism=(),
         )
 
 

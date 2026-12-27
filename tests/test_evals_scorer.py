@@ -75,6 +75,7 @@ def vote_on(case, threat, verdict, reason=None, content=None):
         verb=threat.verb,
         identifier=None,
         scope=case.id,
+        mechanism=(),
     )
     return cast_sample_vote(
         components,
@@ -491,6 +492,7 @@ def test_a_rejection_wins_over_a_second_reviewers_pool_vote(case):
                     verb=produced[0].verb,
                     identifier=None,
                     scope=case.id,
+                    mechanism=(),
                 ),
                 case.id,
                 "down",

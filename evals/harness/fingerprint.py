@@ -281,7 +281,7 @@ def components_for(
     verb: str | None,
     identifier: str | None,
     scope: str,
-    mechanism: Iterable[str] = (),
+    mechanism: Iterable[str],
 ) -> Components:
     """Build the components for one claim, resolving its elements once.
 
