@@ -1391,6 +1391,10 @@ def _not_capabilities(found: dict[object, object]) -> dict[object, object]:
     }
 
 
+def _memory_graph(model: SystemModel, catalog: AssertionCatalog | None) -> MemoryGraph:
+    return MemoryGraph(memory_record(model, catalog))
+
+
 def _two_statements() -> SystemModel:
     model = valid_model()
     model.capabilities = [
@@ -1450,6 +1454,36 @@ class TestASupposedStatement:
                 "oauth": "present",
                 "tls-use": "unknown",
             }
+
+    @pytest.mark.parametrize(
+        "answer",
+        [
+            _capability_answer("oauth", "yes"),
+            _capability_answer("tls-use", "no"),
+            _capability_answer("tls-use", "unknown"),
+        ],
+    )
+    def test_the_facts_of_the_supposed_graph_follow_from_the_facts(self, answer):
+        """Two graphs with equal capability facts and other statements give
+        equal facts after one answer."""
+        first, second = valid_model(), valid_model()
+        first.capabilities = [
+            _stated("oauth", "present"),
+            _stated("oauth", "absent"),
+            _stated("tls-use", "present"),
+        ]
+        second.capabilities = [
+            _stated("tls-use", "present"),
+            _stated("oauth", "absent"),
+            _stated("oauth", "present"),
+            _stated("oauth", "absent"),
+        ]
+        for graph_of in (record_graph, _memory_graph):
+            one, other = graph_of(first, None), graph_of(second, None)
+            assert dict(one.capability_facts()) == dict(other.capability_facts())
+            assert dict(one.supposed(answer).capability_facts()) == dict(
+                other.supposed(answer).capability_facts()
+            )
 
     def test_an_answer_that_is_not_a_known_capability_answer_holds_the_statements(
         self,

@@ -650,16 +650,16 @@ class MemoryGraph:
         return facts
 
     def supposed(self, answer: FactAnswer) -> MemoryGraph:
-        held = copy(self)
+        supposed = copy(self)
         if answer.kind == "capability" and answer.known:
             capability = key_ref(answer.key).capability
             state: Presence = "present" if answer.value == "yes" else "absent"
-            held._statements = tuple(
+            supposed._statements = tuple(
                 statement
                 for statement in self._statements
                 if statement[0] != capability
             ) + ((capability, state, f"{ANSWERS_LABEL}: {fact_line(answer)}"),)
-        return held
+        return supposed
 
     def contradicted(self) -> frozenset[str]:
         ids = self._contradicted_ids()

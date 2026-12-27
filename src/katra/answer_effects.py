@@ -123,9 +123,11 @@ def capability_effects(
     so a part an earlier answer settled is not counted again. The table is
     kept by the content it was read from (:func:`~katra.memo.remembered`), so
     a read that changes no answer reads it again for nothing. The key holds
-    the capability facts of the graph and not the whole graph, because the
+    the capability facts of the graph and not the whole graph. The
     applicability rules read only those facts
-    (``test_graph_api.py::test_each_package_reads_only_the_capability_facts``).
+    (``test_graph_api.py::test_each_package_reads_only_the_capability_facts``),
+    and the facts of a supposed graph follow from the facts of its graph and
+    the answer (``test_graph_api.py::TestASupposedStatement``).
     """
     return remembered(
         _effects,
