@@ -6345,12 +6345,12 @@ CATALOG_ROW_READERS: dict[Site, tuple[RowUse, str]] = {
         SKIPS,
         (
             "it counts the rows that unsuperseded gives for the user turn of each"
-            " lane, as the disclaimer of a Report counts them"
+            " lane, as the disclosure of a Report counts them"
         ),
     ),
     ("src/katra/graph.py", "assertion_disclosure"): (
         SKIPS,
-        ("it counts the rows that unsuperseded gives for the disclaimer of a Report"),
+        ("it counts the rows that unsuperseded gives for the disclosure of a Report"),
     ),
     ("src/katra/graph_api.py", "observations"): (
         EACH_ROW,

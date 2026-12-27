@@ -301,16 +301,6 @@ def test_the_rows_of_one_assertion_id_are_marked_all_or_none():
     assert "superseded-without-answer" not in gate_codes(held, model)
 
 
-def test_the_disclosure_counts_no_superseded_row():
-    """The disclosure counts the facts that the analysis rests on."""
-    answer = attribute_answer(LOGIN, "authentication", "none")
-    held, _ = written([OAUTH, TLS_13], [answer])
-
-    text = assertion_disclosure(AssertionRecord(proposed=2, catalog=held))
-
-    assert text.startswith("Source-backed assertions: 1;")
-
-
 @pytest.mark.parametrize(
     ("value", "counted"),
     [("none", 1), ("mutual TLS", 2)],
