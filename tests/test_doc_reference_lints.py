@@ -131,6 +131,27 @@ ROLES_LEFT_OUT: dict[str, str] = {
 #: entry fails.
 DELIBERATE: dict[tuple[str, str], str] = {
     **{
+        (adr, name): (
+            "a live workflow that the repository does not hold, by the ruling on"
+            " #3022;"
+            " the ADR keeps its text as the record of its decision."
+        )
+        for adr, name in (
+            (
+                "docs/adr/0003-no-privileged-vendor.md",
+                ".github/workflows/evals-live-api-key.yml",
+            ),
+            (
+                "docs/adr/0021-no-credential-bearing-job-runs-pr-head-code.md",
+                "evals-live-api-key.yml",
+            ),
+            (
+                "docs/adr/0021-no-credential-bearing-job-runs-pr-head-code.md",
+                "provider-smoke.yml",
+            ),
+        )
+    },
+    **{
         ("docs/adr/0160-the-diagram-reader-ships-as-one-bundle.md", name): (
             "a file that `npm run build` or the image build writes into"
             " diagram_reader/dist/, which git does not hold (ADR 0160)."

@@ -27,7 +27,7 @@ from katra.frameworks import (
     SEVERITY_RUBRIC_DOC,
 )
 from tests.source_tree import matching, prompt_files
-from tests.test_workflow_lints import FILTERED_WORKFLOWS, _filter_paths
+from tests.test_workflow_lints import _filter_paths
 
 pytestmark = pytest.mark.lint
 
@@ -118,11 +118,10 @@ def test_a_code_path_needs_the_read(path):
     assert check.changes_code(["docs/Web-App.md", path])
 
 
-@pytest.mark.parametrize("workflow", FILTERED_WORKFLOWS, ids=lambda path: path.name)
-def test_every_path_that_changes_the_analysis_is_a_code_path(workflow):
+def test_every_path_that_changes_the_analysis_is_a_code_path():
     swept = [
         entry.replace("**", "module.py")
-        for entry in _filter_paths(workflow)
+        for entry in _filter_paths()
         if not entry.startswith("!")
     ]
     assert swept

@@ -5,7 +5,7 @@
 # conformance suite, which exercises Vertex, Anthropic and OpenAI equally on
 # every pull request because it needs no credentials at all. This workflow
 # answers the question that one cannot: does a real provider actually serve
-# this graph. It has never answered it -- see the preflight below.
+# this graph. It has never answered it -- see the `if:` of the job below.
 #
 # Vertex because this workflow *chooses* Vertex, in the KATRA_MODEL_* block
 # below. The shipped config/model_tiers.toml selects no vendor at all, so a live
@@ -44,10 +44,10 @@
 # pinned regional model strings -- so there is no key-based fallback that keeps
 # Vertex. That setup is one-time and lives outside this repository:
 # .github/WORKLOAD_IDENTITY.md explains it and
-# .github/scripts/setup-workload-identity.sh performs it. Until it is done the
-# preflight step below skips this job on `push` rather than failing it --
-# provisioning was ruled an ops concern, so an unprovisioned repository is a
-# supported state, not a broken one.
+# .github/scripts/setup-workload-identity.sh performs it. Provisioning is an
+# ops concern, so an unprovisioned repository is a supported state. Until the
+# four GCP_* variables are set, the job-level `if:` below skips this job on
+# `push`, and the check shows "skipped".
 name: Evals (live Vertex)
 
 on:
@@ -66,9 +66,9 @@ on:
     # harness drives `GraphExecutor` in process against a `Deployment`, so the
     # HTTP surface and its bearer check are off the path entirely,
     # `conformance.py` reports capabilities without gating anything, `smoke.py`
-    # is the live lane that reports alongside it (`provider-smoke.yml`, which
-    # carries its own filter), and `Engine` is the *other* in-process
-    # entry point rather than the one evals use -- the one `smoke.py` drives.
+    # is the provider smoke that a developer runs, and `Engine` is the *other*
+    # in-process entry point rather than the one evals use -- the one
+    # `smoke.py` drives.
     # Everything else in the package is on the transitive import
     # closure of `evals/` and is therefore swept, including the three that
     # carry an eval outcome without touching a prompt or a schema:
@@ -180,7 +180,17 @@ jobs:
     # at an unreviewed branch. Written as a condition here rather than left to
     # the trigger list, so adding a trigger cannot quietly widen what runs with
     # this job's identity.
-    if: github.ref == 'refs/heads/main'
+    #
+    # The second part skips a push until federation is configured. It reads
+    # the four repository variables that the preflight step reads, so a push
+    # to an unprovisioned repository runs no step and the check shows
+    # "skipped". A skipped job is not a result, and a passed job with no model
+    # call would read as one. A dispatch is not skipped: it reaches the
+    # preflight step, and that step fails it.
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'push' ||
+      (vars.GCP_WORKLOAD_IDENTITY_PROVIDER != '' &&
+      vars.GCP_EVAL_SERVICE_ACCOUNT != '' && vars.GCP_PROJECT_ID != '' &&
+      vars.GCP_LOCATION != ''))
     permissions:
       contents: read
       id-token: write # the OIDC token exchanged for short-lived Vertex credentials
@@ -237,17 +247,14 @@ jobs:
       # the action's input rather than the repository variable that feeds it,
       # and says nothing about the setup document.
       #
-      # Skipping is allowed on `push` alone. A merge that touches a path filter
-      # has not asked for a live run, and a red check for absent infrastructure
-      # teaches people to ignore this workflow. `workflow_dispatch` did ask, so
-      # for it missing credentials fail the job: a sweep that silently runs
-      # nothing is worse than one that stops. The exemption names the one
-      # automatic, path-filtered trigger rather than listing what is not exempt,
-      # so a trigger added later is on the failing side by default.
+      # A push reaches this step only when the job-level `if:` found all four
+      # variables set. Each other event asked for a live run, so this step
+      # fails it when a variable is unset: a sweep that runs nothing is worse
+      # than one that stops. The job-level `if:` names the one automatic,
+      # path-filtered trigger, so a trigger added later fails here by default.
       #
-      # That asymmetry is why the workflow has no schedule: a scheduled run is
-      # on the failing side of it, and it would fail every week until
-      # federation exists.
+      # That is why the workflow has no schedule: a scheduled run fails here,
+      # and it would fail every week until federation exists.
       #
       # Only variable *names* are reported. None of the four is secret, but a
       # preflight step is not the place that decision gets re-litigated.
@@ -273,11 +280,9 @@ jobs:
           done
 
           if [[ ${#missing[@]} -eq 0 ]]; then
-            echo "configured=true" >>"$GITHUB_OUTPUT"
             exit 0
           fi
 
-          echo "configured=false" >>"$GITHUB_OUTPUT"
           {
             echo "## Live evals did not run"
             echo
@@ -297,16 +302,10 @@ jobs:
             echo '```'
           } >>"$GITHUB_STEP_SUMMARY"
 
-          if [[ "$GITHUB_EVENT_NAME" != "push" ]]; then
-            echo "::error::A ${GITHUB_EVENT_NAME} event asked for a live run, but" \
-                 "Workload Identity Federation is not configured. Unset:" \
-                 "${missing[*]}. See .github/WORKLOAD_IDENTITY.md."
-            exit 1
-          fi
-
-          echo "::warning::Skipping live evals -- Workload Identity Federation is" \
-               "not configured. Unset: ${missing[*]}." \
-               "See .github/WORKLOAD_IDENTITY.md."
+          echo "::error::A ${GITHUB_EVENT_NAME} event asked for a live run, but" \
+               "Workload Identity Federation is not configured. Unset:" \
+               "${missing[*]}. See .github/WORKLOAD_IDENTITY.md."
+          exit 1
 
       # Writes an external-account credentials file and exports
       # GOOGLE_APPLICATION_CREDENTIALS pointing at it.
@@ -319,7 +318,6 @@ jobs:
       # file at all. That is why the variable is absent from the job `env`
       # above while the two the registry does read are listed there.
       - name: Authenticate to Google Cloud
-        if: steps.preflight.outputs.configured == 'true'
         uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
         with:
           workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
@@ -334,7 +332,6 @@ jobs:
       # but do not block. A gate that fires before anyone knows the normal
       # range trains people to bypass it.
       - name: Run golden-case evals
-        if: steps.preflight.outputs.configured == 'true'
         env:
           EVAL_MODE: ${{ inputs.mode || 'end-to-end' }}
         run: uv run python -m evals.harness.run run --mode "$EVAL_MODE" --out eval-artifact.json
@@ -359,7 +356,6 @@ jobs:
       # Credentials come from the job-level KATRA_VERTEX_* block, like every
       # other live step here.
       - name: Sample description still extracts (examples/embed.py)
-        if: steps.preflight.outputs.configured == 'true'
         run: |
           uv run python examples/embed.py | tee embed-run.txt
           uv run python - <<'PY'
@@ -379,10 +375,11 @@ jobs:
           PY
 
       # always(), so a failed sweep still surfaces whatever it did produce --
-      # but not when preflight skipped, which would upload an empty artifact
-      # and make "the evals ran" indistinguishable from "the evals could not".
+      # but not when the preflight step failed, which would upload an empty
+      # artifact and make "the evals ran" indistinguishable from "the evals
+      # could not".
       - name: Upload run artifact
-        if: always() && steps.preflight.outputs.configured == 'true'
+        if: always() && steps.preflight.outcome == 'success'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: eval-run-${{ github.run_id }}
