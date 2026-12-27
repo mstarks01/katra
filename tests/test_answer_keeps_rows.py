@@ -29,6 +29,7 @@ from katra.fact_answers import FactAnswer
 from katra.fact_writes import answered_model, fact_rows
 from katra.graph import assertion_disclosure, preparation_inputs
 from katra.graph_api import RecordGraph
+from katra.jobs import Checkpoint
 from katra.report import Report
 from katra.sources import ANSWERS_LABEL
 from katra.system_model import AnsweredAttribute, answered_places
@@ -340,3 +341,24 @@ def test_a_report_with_a_superseded_row_and_an_answered_attribute_loads():
     assert report.system_model.answered
     assert self_contained_issues(report) == []
     assert Report.model_validate_json(report.model_dump_json()) == report
+
+
+def test_a_revised_answer_that_supersedes_no_row_brings_the_row_back():
+    """In a resumed job, an answer replaces the earlier answer to its key. A
+    revised answer that no longer supersedes a row of a Source brings the row
+    back to the rows of the catalog."""
+    earlier = answer("encryption_in_transit", "none")
+    first = resume(checkpoint([tls()]), [earlier], given=SOURCES)
+    revised = answer("encryption_in_transit", "TLS 1.2")
+
+    second = resume(
+        Checkpoint(system_model=first.system_model, assertions=first.assertions),
+        [revised],
+        earlier=[earlier],
+        given=SOURCES,
+    )
+
+    source = [e for e in first.assertions.catalog.entries if e.origin != "answer"]
+    assert [entry.superseded for entry in source] == [True]
+    rows = [e for e in second.assertions.catalog.entries if e.origin != "answer"]
+    assert [(entry.value, entry.superseded) for entry in rows] == [("TLS", False)]
