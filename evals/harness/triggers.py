@@ -58,12 +58,11 @@ from evals.harness.reference import MUST_FIND, GoldenCase, ReferenceClaim
 from katra.candidates import CandidateSet, generate_candidates
 from katra.claims import FrameworkName
 from katra.frameworks import package_for
-from katra.graph_api import RecordGraph
+from katra.graph_api import RecordGraph, SystemGraph
 from katra.graph_state import FrameworkNodes
 from katra.markdown_loader import MarkdownLoader
 from katra.preparation import LaneInputs, framework_lane_inputs
 from katra.report import Report
-from katra.system_model import SystemModel
 
 __all__ = [
     "CaseTriggerRecall",
@@ -144,12 +143,16 @@ class CaseTriggerRecall:
 def case_trigger_recall(
     case: GoldenCase, framework: FrameworkName
 ) -> CaseTriggerRecall:
-    """Score one case's reference set for one framework against its fired rules."""
+    """Score one case's reference set for one framework against its fired rules.
+
+    The rules read the typed graph of the blessed model as the case gives it.
+    """
+    graph = RecordGraph.of_projected(case.model, None)
     return CaseTriggerRecall(
         case_id=case.id,
         framework=framework,
         hits=tuple(
-            _hit(framework, reference, case.model)
+            _hit(framework, reference, graph)
             for reference in case.references.get(framework) or ()
         ),
     )
@@ -171,7 +174,7 @@ def corpus_recall(cases: Iterable[GoldenCase]) -> tuple[CaseTriggerRecall, ...]:
 
 
 def _hit(
-    framework: FrameworkName, reference: ReferenceClaim, model: SystemModel
+    framework: FrameworkName, reference: ReferenceClaim, graph: SystemGraph
 ) -> TriggerHit:
     """The rules that fired in this claim's lane on any element it names.
 
@@ -187,9 +190,7 @@ def _hit(
     # belongs to whichever package declares it, and a lane name is only
     # meaningful inside that package.
     package = package_for(framework)
-    fired = generate_candidates(
-        RecordGraph.of_projected(model, None), package.lanes, package.rules
-    ).get(reference.lane)
+    fired = generate_candidates(graph, package.lanes, package.rules).get(reference.lane)
     return TriggerHit(
         claim=reference.claim,
         framework=framework,
@@ -213,7 +214,7 @@ def rebuilt_lane_inputs(
     """
     return framework_lane_inputs(
         FrameworkNodes(framework),
-        RecordGraph.of_projected(report.system_model, report.assertion_catalog),
+        report.graph(),
         options,
         MarkdownLoader(REPO_ROOT / "frameworks" / framework),
     )

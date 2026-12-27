@@ -10,6 +10,7 @@ from evals.harness import early_rounds
 from evals.harness.early_rounds import ROUND_ANSWERERS, replay_rounds
 from evals.harness.paths import CORPUS_DIR
 from katra.frameworks.asvs.catalog import AsvsLevel
+from katra.graph_api import RecordGraph
 from katra.system_model import control_from_text
 from tests.factories import FrameworkSelection, sample_report, valid_model
 from tests.test_asvs import _block
@@ -17,6 +18,11 @@ from tests.test_asvs import _block
 STRIDE: dict = {"stride": {}}
 ASVS: dict = {"asvs": {"level": 1}}
 BOTH: dict = STRIDE | ASVS
+
+
+def blessed():
+    """The typed graph of the blessed model, which the answerers read."""
+    return RecordGraph.of_projected(valid_model(), None)
 
 
 def open_controls():
@@ -32,7 +38,7 @@ def open_controls():
     "frameworks", [STRIDE, ASVS, BOTH], ids=["stride", "asvs", "both"]
 )
 def test_every_answerer_reaches_the_end(name, frameworks):
-    found = replay_rounds("case", open_controls(), valid_model(), frameworks, name)
+    found = replay_rounds("case", open_controls(), blessed(), frameworks, name)
 
     assert found.ended
     assert found.above_floor, "a positive check: the model has questions at the floor"
@@ -41,17 +47,15 @@ def test_every_answerer_reaches_the_end(name, frameworks):
 
 def test_a_stated_control_closes_leads_and_takes_questions_away():
     """Naming a mechanism for every control lowers later scores (E20)."""
-    none = replay_rounds(
-        "case", open_controls(), valid_model(), STRIDE, "controls-none"
-    )
+    none = replay_rounds("case", open_controls(), blessed(), STRIDE, "controls-none")
     stated = replay_rounds(
-        "case", open_controls(), valid_model(), STRIDE, "controls-stated"
+        "case", open_controls(), blessed(), STRIDE, "controls-stated"
     )
     assert stated.asked <= none.asked
 
 
 def test_an_owner_who_skips_everything_is_asked_each_question_once():
-    found = replay_rounds("case", open_controls(), valid_model(), STRIDE, "skip-all")
+    found = replay_rounds("case", open_controls(), blessed(), STRIDE, "skip-all")
     assert found.repeats == 0
     assert found.skipped == found.asked
     # The skipped questions leave the ones under the floor (ADR 0068).
@@ -61,9 +65,7 @@ def test_an_owner_who_skips_everything_is_asked_each_question_once():
 def test_an_owner_who_answers_in_part_and_skips_the_rest_is_not_asked_again():
     """Answering one facet and saving asked the same question fifty saves
     over, before "Skip the rest" could set it aside (#1289)."""
-    found = replay_rounds(
-        "case", open_controls(), valid_model(), STRIDE, "facets-partial"
-    )
+    found = replay_rounds("case", open_controls(), blessed(), STRIDE, "facets-partial")
     assert found.ended
     assert found.repeats == 0
 
@@ -73,7 +75,7 @@ def test_a_replay_records_what_its_stop_leaves_open():
     the questions under a floor and held back, and each framework's units by
     band and state."""
     found = replay_rounds(
-        "case", valid_model(), valid_model(), {"asvs": {"level": 2}}, "capability-yes"
+        "case", valid_model(), blessed(), {"asvs": {"level": 2}}, "capability-yes"
     )
     assert found.stop in {"budget-exhausted", "below-floor", "nothing-left"}
     bands = found.units["asvs"]
@@ -82,23 +84,19 @@ def test_a_replay_records_what_its_stop_leaves_open():
     assert found.held_back + found.below_floor > 0, (
         "a positive check: something stays out"
     )
-    stride = replay_rounds(
-        "case", valid_model(), valid_model(), STRIDE, "capability-yes"
-    )
+    stride = replay_rounds("case", valid_model(), blessed(), STRIDE, "capability-yes")
     assert stride.units == {}
 
 
 def test_a_replay_counts_each_package_apart():
     """Each selected package gets its own asked, held-back and below-floor
     counts, so the replay shows when one package starves another (#1562)."""
-    both = replay_rounds("case", open_controls(), valid_model(), BOTH, "capability-yes")
+    both = replay_rounds("case", open_controls(), blessed(), BOTH, "capability-yes")
     assert set(both.packages) == {"stride", "asvs"}
     asked = [figures["asked"] for figures in both.packages.values()]
     assert max(asked) <= both.asked <= sum(asked)
     assert sum(f["held_back"] for f in both.packages.values()) >= both.held_back
-    alone = replay_rounds(
-        "case", open_controls(), valid_model(), STRIDE, "capability-yes"
-    )
+    alone = replay_rounds("case", open_controls(), blessed(), STRIDE, "capability-yes")
     assert alone.packages == {
         "stride": {
             "asked": alone.asked,

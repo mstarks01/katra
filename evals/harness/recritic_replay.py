@@ -74,13 +74,10 @@ from katra.critic_round import (
 )
 from katra.deployment import Deployment
 from katra.frameworks import PACKAGES, schemas_for
+from katra.graph_api import SystemGraph, graph_elements
 from katra.graph_state import RECRITIC_ROLE, FrameworkNodes
 from katra.markdown_loader import MarkdownLoader
-from katra.system_model import (
-    SystemModel,
-    all_attribute_names,
-    attribute_names,
-)
+from katra.system_model import all_attribute_names
 
 #: One fault each, one for each kind of problem the round's check names.
 FaultShape = Literal[
@@ -133,24 +130,24 @@ def _with(ruling: Ruling, **fields: Any) -> Ruling:
 
 
 def _unknowns_with_a_foreign_attribute(
-    ruling: Ruling, model: SystemModel
+    ruling: Ruling, graph: SystemGraph
 ) -> list[UnknownRef]:
     """The ruling's open facts, the first on an element given an attribute it lacks.
 
     The attribute is the first of every element type's attributes that this
-    element does not have, so the provider schema still admits it.
+    element does not have, so the provider schema still admits it. ``graph``
+    is the typed graph that the round reads.
     """
-    by_id = {element.id: element for element in model.elements()}
+    elements = set(graph_elements(graph))
     unknowns = list(ruling.verdict.related_unknowns)
     for index, ref in enumerate(unknowns):
-        element = by_id.get(ref.element_id)
-        if element is not None and ref.attribute:
-            own = attribute_names(element)
+        if ref.element_id in elements and ref.attribute:
+            own = graph.attribute_names(ref.element_id)
             foreign = next(
                 (name for name in all_attribute_names() if name not in own), None
             )
             if foreign is None:
-                raise EvalRunError(f"element {element.id} has every attribute")
+                raise EvalRunError(f"element {ref.element_id} has every attribute")
             unknowns[index] = ref.model_copy(update={"attribute": foreign})
             return unknowns
     raise EvalRunError(f"{ruling.id} names no attribute of an element")
@@ -158,12 +155,13 @@ def _unknowns_with_a_foreign_attribute(
 
 def inject(
     drafts: Sequence[Claim],
-    model: SystemModel,
+    graph: SystemGraph,
     rulings: list[Ruling],
     draft_id: str,
     shape: FaultShape,
 ) -> list[Ruling]:
-    """``rulings`` with one fault of ``shape`` on ``draft_id``."""
+    """``rulings`` with one fault of ``shape`` on ``draft_id``. ``graph`` is
+    the typed graph that the round reads."""
     index, ruling = next(
         (index, ruling) for index, ruling in enumerate(rulings) if ruling.id == draft_id
     )
@@ -183,7 +181,7 @@ def inject(
             raise EvalRunError(f"{draft_id} does not rule its unit out")
         changed = [_with(ruling, rejected_because=None, related_unknowns=[])]
     elif shape == "unresolved-unknown":
-        unknowns = _unknowns_with_a_foreign_attribute(ruling, model)
+        unknowns = _unknowns_with_a_foreign_attribute(ruling, graph)
         changed = [_with(ruling, related_unknowns=unknowns)]
     elif shape == "refused-text":
         reason = f"{ruling.verdict.reason} See https://example.com/notes.".strip()
@@ -210,7 +208,7 @@ def fault_view(archived: Archived, draft_id: str, shape: FaultShape) -> FaultVie
             "the first pass before the fault does not reconcile: "
             + "; ".join(clean.messages)
         )
-    faulty = inject(archived.drafts, archived.model, rulings, draft_id, shape)
+    faulty = inject(archived.drafts, critic_round.graph, rulings, draft_id, shape)
     outcome = critic_round.first(_emitted(faulty, archived.framework))
     if isinstance(outcome, Accepted):
         raise EvalRunError(f"the {shape} fault on {draft_id} gives no problem")

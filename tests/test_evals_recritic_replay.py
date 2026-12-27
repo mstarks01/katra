@@ -150,17 +150,36 @@ def test_a_confirmed_exclusion_is_the_one_fault_on_an_asvs_draft():
         id=draft.id,
         verdict=ProposedVerdict(rejected_because="evidence", reason="not applicable"),
     )
+    graph = RecordGraph.of_projected(valid_model(), None)
     faulty = recritic_replay.inject(
-        [draft], valid_model(), [ruled], draft.id, "confirmed-ruled-out"
+        [draft], graph, [ruled], draft.id, "confirmed-ruled-out"
     )
 
-    problems = review_issues(
-        [draft], faulty, RecordGraph.of_projected(valid_model(), None), ruled_in=()
-    )
+    problems = review_issues([draft], faulty, graph, ruled_in=())
     assert [(each.kind, each.claim_id) for each in problems.problems] == [
         ("verdict-shape", draft.id)
     ]
     assert WORDS["confirmed-ruled-out"] in problems.messages[0]
+
+
+def test_an_unresolved_unknown_names_an_attribute_that_the_graph_denies_the_element():
+    """The fault gives the open fact an attribute that the typed graph of the
+    round does not give the element, so the round's check names it."""
+    flow = "flow:entity:customer>process:web-app>login"
+    ruled = Ruling(
+        id="d1",
+        verdict=ProposedVerdict(
+            reason="open",
+            related_unknowns=[UnknownRef(element_id=flow, attribute="authentication")],
+        ),
+    )
+    graph = RecordGraph.of_projected(valid_model(), None)
+
+    (faulty,) = recritic_replay.inject([], graph, [ruled], "d1", "unresolved-unknown")
+
+    (ref,) = faulty.verdict.related_unknowns
+    assert ref.element_id == flow
+    assert ref.attribute not in graph.attribute_names(flow)
 
 
 @pytest.mark.parametrize("shape", STRIDE_SHAPES)

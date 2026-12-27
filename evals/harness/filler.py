@@ -58,10 +58,9 @@ from typing import Any
 
 from evals.harness.rates import Rate, ratio, rounded_figure, shown_figure
 from katra.fact_answers import routed_facts
-from katra.graph_api import RecordGraph
+from katra.graph_api import graph_elements
 from katra.open_facts import fact_routes
 from katra.report import Report
-from katra.system_model import attribute_names
 
 __all__ = ["FillerRow", "artifact", "render", "rows"]
 
@@ -106,14 +105,13 @@ def rows(reports: Iterable[Report]) -> tuple[FillerRow, ...]:
 
     for report in reports:
         # Eligibility is a property of the element's *type*, so it is resolved
-        # against the model this report embeds rather than against a name.
+        # against the graph of this report rather than against a name.
+        graph = report.graph()
         eligible = {
-            element.id: set(attribute_names(element))
-            for element in report.system_model.elements()
+            element_id: set(graph.attribute_names(element_id))
+            for element_id in graph_elements(graph)
         }
-        routes = fact_routes(
-            RecordGraph.of_projected(report.system_model, report.assertion_catalog)
-        )
+        routes = fact_routes(graph)
         for block in report.analyses:
             name = block.framework
             seen = kinds.setdefault(name, Counter())
