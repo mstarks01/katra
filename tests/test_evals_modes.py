@@ -2621,7 +2621,9 @@ class TestAStateAgreementIsJoinedToItsBasis:
         return SystemModel.model_validate(cited_model(raw)), replaced
 
     def _score(self, case, extracted):
-        unbased, coverage = modes._basis(case, RecordGraph.of_projected(extracted, None))
+        unbased, coverage = modes._basis(
+            case, RecordGraph.of_projected(extracted, None)
+        )
         return replace(
             modes.score_extraction(
                 case,

@@ -144,7 +144,9 @@ FLOW_DISCRIMINATORS: Mapping[str, Callable[[Any], str]] = {
 
 def zones_of(graph: SystemGraph) -> dict[str, str]:
     """The zone of each element that a trust boundary can hold, by its Element
-    ID, in model order: each external entity, process and data store."""
+    ID, in model order: each external entity, process and data store. Where
+    two elements hold one ID, the ID reads the zone of the last, as the graph
+    reads it."""
     return {
         node.id: graph.attribute(node.id, ZONE_ATTRIBUTE).value
         for node in graph_endpoint_nodes(graph)
@@ -159,8 +161,10 @@ def placeholder_zones(model: SystemModel) -> frozenset[str]:
     placement, not a fact the source states, and a reader has ruled that a
     producer is not required to draw it (#961 step 6). Read off
     :meth:`~katra.graph_api.SystemGraph.assumed_zones` of the typed graph of
-    ``model``, the one reader of which placements are inferred, so the rule
-    has no second spelling here. A zone with no member is not a placeholder:
+    ``model``, which reads
+    :meth:`~katra.system_model.SystemModel.assumed_zone_elements`, the one
+    reader of which placements are inferred, so the rule has no second
+    spelling here. A zone with no member is not a placeholder:
     nothing says why it exists.
     """
     graph = RecordGraph.of_projected(model, None)

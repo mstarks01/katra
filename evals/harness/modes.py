@@ -2244,7 +2244,8 @@ def _zone_pairs(
 
 
 def _scored_fields(graph: SystemGraph) -> int:
-    """How many scored fields this model's elements carry between them.
+    """How many scored fields the elements of ``graph``, the typed graph of
+    one model, carry between them.
 
     The same walk :func:`_check_attributes` makes, over one model rather than
     the pair, so ``compared`` and ``comparable`` count the same population and
@@ -2311,7 +2312,7 @@ def _crossings_match(blessed: SystemGraph, extracted: SystemGraph | None) -> boo
     rather than crashing the sweep.
 
     **Compares names, and that is the reading it is for.** A
-    :class:`~katra.graph_api.Crossing` carries ``flow_id`` and two
+    :class:`~katra.report.BoundaryCrossing` carries ``flow_id`` and two
     zones, and both zones hold a boundary *ID*. A reader of the report sees
     those strings, so a crossing naming a zone they do not hold is wrong for
     them. :func:`crossing_keys` is the other reading — see #297.
@@ -2358,7 +2359,7 @@ def crossing_keys(graph: SystemGraph | None) -> tuple[str, ...] | None:
     zones", and that sentence contains no zone name.** Two extractions can
     partition the same elements identically and name the partitions
     differently; compared as lists of
-    :class:`~katra.graph_api.Crossing`, that reads as total
+    :class:`~katra.report.BoundaryCrossing`, that reads as total
     disagreement, and on the 2026-08-23 sweeps it did — ``crossings DIFFER`` on
     13 of 13 cases for two models five times apart in price.
 
