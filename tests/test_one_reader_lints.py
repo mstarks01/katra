@@ -6157,6 +6157,13 @@ CATALOG_ROW_READERS: dict[Site, tuple[RowUse, str]] = {
             "settled",
         )
     },
+    ("src/katra/assertions.py", "_check_registered"): (
+        EACH_ROW,
+        (
+            "it refuses a stored record that holds a row whose predicate the"
+            " registry does not hold, and a superseded row can hold one too"
+        ),
+    ),
     ("src/katra/assertions.py", "rows_by_assertion"): (
         EACH_ROW,
         (
