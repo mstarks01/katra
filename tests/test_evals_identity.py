@@ -48,12 +48,11 @@ from evals.harness.identity import (
     endpoint_form,
     endpoint_subset,
 )
-from evals.harness.paths import CORPUS_DIR
+from evals.harness.paths import CORPUS_DIR, REPO_ROOT
 from evals.harness.reference import ReferenceThreat, load_corpus
 from evals.harness.verbs import UNSEPARATED, same_action
 from katra.graph_api import End, RecordGraph, Relationship, graph_elements
 from katra.system_model import SystemModel, cited_model
-from tests.source_tree import source_files
 
 #: What element agreement alone is worth on the recorded labels, over the 261
 #: scored pairs that carry candidate element IDs and a verb.
@@ -750,13 +749,7 @@ class TestTheFlowMapReadsTheTypedGraph:
         version 1 flow IDs lifted, gives the map of its own Data Flows in
         model order, and the element IDs of its model."""
         graphs = [(case.model, case.graph()) for case in corpus]
-        reports = [
-            path
-            for path in source_files(
-                "evals/baselines", suffixes=(".json",), judged=lambda _: True
-            )
-            if path.name.endswith(".report.json")
-        ]
+        reports = sorted(REPO_ROOT.glob("evals/baselines/*/*.reports/*.report.json"))
         for path in reports:
             report = read_report(path)
             raw = report.model_dump(mode="json")["system_model"]
