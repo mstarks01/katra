@@ -420,7 +420,8 @@ class TestTheV1ClientAddress:
         ``429``."""
         client = self.client(monkeypatch, None)
         for _ in range(LIMITS["v1"].calls):
-            assert self.refused(client, "198.51.100.1") == 401
+            refused = client.get("/v1/jobs/job-x", headers=auth("forged-token"))
+            assert refused.status_code == 401
 
         answer = client.get("/v1/jobs/job-x")
 

@@ -2498,30 +2498,28 @@ again. The follow-up of a report refuses it: send a value to change it.
 
 The service writes an attribute answer onto the model that the new job
 analyses, and the notes of the element say that you gave it. The attribute
-keeps your answer: no Observation of the catalog writes over it. **An answer
-does not delete an Observation of the catalog.** Where your answer supersedes
-an Observation of a Source, the Observation moves to the list of superseded
-rows of the catalog with its value, and no analysis reads it. Where a later
-answer no longer supersedes the Observation, it comes back to the rows that
-the analysis reads. An attribute answer supersedes an unscoped Observation of
-the catalog about that attribute in two cases: one of the two says that the
+keeps your answer: no row of the catalog writes over it. **An answer does not
+delete a row of the catalog.** Where your answer supersedes a row of a Source,
+the row moves to the list of superseded rows of the catalog with its value, and
+no analysis reads it. Where a later answer no longer supersedes the row, it
+comes back to the rows that the analysis reads. An attribute answer supersedes
+an unscoped row of the catalog about that attribute in two cases: one of the two says that the
 control is there and the other says that it is not, or its predicate holds one
 value that is a reference or a fixed term, such as a trust boundary, and your
-answer gives another one. Each other Observation stays beside your answer, such as a
+answer gives another one. Each other row stays beside your answer, such as a
 second mechanism of one connection, or a value in free text such as
 "TLS 1.3" beside your "TLS 1.2". The report shows both. An answer to
-`exposure` also supersedes an open Observation about whether the internet can
-reach the element. An Observation that the sources state only for a scope, such as one
+`exposure` also supersedes an open row about whether the internet can reach
+the element. A row that the sources state only for a scope, such as one
 environment, stays in the catalog beside your answer, and your answer settles
 the attribute. An inferred trust boundary that you answer loses its inferred
-mark. An assertion answer writes a stated Observation at its place. An answer
-to a question kind writes a stated Observation for each part that it answers,
-about that element, unless the sources state that part. An assertion answer,
-or a part, supersedes each Observation of the catalog at its place (the same
-subject, predicate and scope) that is open, set aside (`unsupported` or
-`unresolved`), or disagrees with your answer. An Observation that states the
-same value as your answer stays, and the two are two Observations of one
-**Assertion**. A subject answer reaches the
+mark. An assertion answer writes a stated row at its place. An answer to a
+question kind writes a stated row for each part that it answers, about that
+element, unless the sources state that part. An assertion answer, or a part,
+supersedes each row of the catalog at its place (the same subject, predicate
+and scope) that is open, set aside (`unsupported` or `unresolved`), or
+disagrees with your answer. A row that states the same value as your answer
+stays, and the two are two Observations of one Assertion. A subject answer reaches the
 analysis as your words in the answers source. Your answer settles the fact,
 also where the sources said a different thing. Fact answers need no assertion
 catalog, so each deployment takes them.
