@@ -172,7 +172,7 @@ class TestNoConflict:
 def test_an_attribute_answer_settles_against_the_paired_source_row():
     """The attribute step writes an absent mechanism row beside a scoped one;
     the second factor the sources stated disagrees with it, and the answer
-    marks it."""
+    supersedes it."""
     scoped = MECHANISM.model_copy(
         update={"scope": [Qualifier(kind="resource", value="backups")]}
     )
@@ -186,8 +186,8 @@ def test_an_attribute_answer_settles_against_the_paired_source_row():
 
 def test_an_assertion_answer_settles_against_the_paired_source_row():
     """The submitter answers the open mechanism: no authentication. The
-    credential the sources named disagrees with it, and the answer marks it,
-    as it marks the open row."""
+    credential the sources named disagrees with it, and the answer supersedes
+    it, as it supersedes the open row."""
     open_row = MECHANISM.model_copy(update={"value": UNKNOWN, "reason": "silent"})
     place = place_identity(open_row)
     answer = FactAnswer(key=("", "", place, "", "", ""), value=ABSENT)

@@ -595,7 +595,7 @@ def fact_rows(
             )
             continue
         # The row of a Source at the place stays, so the answer is a new row
-        # there, and the row is marked where the answer supersedes it.
+        # there, and the row leaves the entries where the answer supersedes it.
         placed[assertion] = Assertion(
             subject=row.subject,
             predicate=row.predicate,

@@ -320,7 +320,7 @@ names an element of the model and an attribute of its type, and
 `system_model.answered_places` is its one reader. No projection writes an
 attribute that the field names (`assertions._active`), so a row of a Source
 that stays live beside an attribute answer does not write over the answer. The
-gate accepts the mark on an unscoped row behind such an attribute. The typed
+gate accepts a superseded unscoped row behind such an attribute. The typed
 graph API gives such a projection the status `answered`. The field states which
 attribute an answer settled, and `AnswerState.fact_origin` states the rung of
 each held answer; a test holds the two against each other. The note in the

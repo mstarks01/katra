@@ -449,8 +449,8 @@ def test_a_hidden_qualification_asks_one_fact(refused_projection):
 
 
 class TestAnAnswerBesideAnOpenRow:
-    """The answer at a disputed place marks the unknown row there and each
-    side that disagrees with it, and an answer the writer drops names
+    """The answer at a disputed place supersedes the unknown row there and
+    each side that disagrees with it, and an answer the writer drops names
     itself."""
 
     SILENT = REQUIRED.model_copy(

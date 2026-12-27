@@ -11,8 +11,8 @@ submitter, one principal at a time, and a later job takes the answers back.
 spellings of a principal into one, gives the line of each answer in the
 answers Source, and writes the row of each answer.
 :func:`~katra.fact_answers.composed_answers` writes the text of that Source,
-and :func:`~katra.fact_writes.fact_rows` marks each row that a link answer
-supersedes.
+and :func:`~katra.fact_writes.fact_rows` moves each row that a link answer
+supersedes to the list of superseded rows.
 
 **An answer is closed.** It names one component of the model, or
 :data:`NONE_OF_THESE`. No model reads it: code composes the answers into a
