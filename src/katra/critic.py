@@ -398,7 +398,7 @@ def _unresolved_unknown_ref_issues(
     A ``Ground``'s unknown-attribute branch is spelled identically to
     :class:`~katra.claims.UnknownRef` and is checked one step
     deeper, by catalog membership
-    (:func:`~katra.evidence.ground_issues`). The two differ because
+    (:func:`~katra.evidence.graph_ground_issues`). The two differ because
     their writers differ: a ground is written by code out of the catalog, so
     "is it in the catalog" is the invariant the writer held; a ref is written
     by the critic, whose question about a stated value is a judgement. The

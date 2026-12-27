@@ -39,7 +39,6 @@ from katra.report_marks import (
 )
 from katra.sources import ANSWERS_LABEL, DEFAULT_DESCRIPTION_LABEL, Source, text_digest
 from katra.system_model import cited_report
-from katra.validation import _record_source_facts
 from tests.factories import (
     DESCRIPTION_TEXT,
     claims_json,
@@ -549,20 +548,18 @@ def _graph_inputs() -> dict[str, tuple]:
     return found | {name: inputs.fixture(name) for name in inputs.FIXTURES}
 
 
-class TestTheTwoReadersOfTheSourcesOfAClaim:
-    """The typed graph gives the Sources of a claim to each reader, and the
-    load check of a Report reads them from the records (ADR 0184). The two
-    give the same Sources."""
+class TestTheSourcesOfAClaim:
+    """Each reader of the Sources of a claim, the load check of a Report
+    included, reads them from the typed graph."""
 
     @pytest.mark.parametrize("name", sorted(_graph_inputs()))
-    @pytest.mark.parametrize("graph_of", [RecordGraph, MemoryGraph])
-    def test_the_records_and_each_graph_give_the_same_sources(self, name, graph_of):
+    def test_each_graph_gives_the_same_sources(self, name):
         model, catalog = _graph_inputs()[name]
         claims = _ground_claims(model, catalog)
 
-        found = claim_sources(claims, graph_of.of_projected(model, catalog))
+        found = claim_sources(claims, RecordGraph.of_projected(model, catalog))
 
-        assert found == claim_sources_of(claims, _record_source_facts(model, catalog))
+        assert found == claim_sources(claims, MemoryGraph.of_projected(model, catalog))
         assert any(entry.quoted or entry.cited for entry in found)
 
     def test_the_order_of_the_places_of_a_ground_does_not_change_the_sources(self):
@@ -605,8 +602,6 @@ class TestTheTwoReadersOfTheSourcesOfAClaim:
         for graph_of in (RecordGraph, MemoryGraph):
             [entry] = claim_sources(claims, graph_of.of_projected(model, catalog))
             assert entry.quoted == expected
-        [entry] = claim_sources_of(claims, _record_source_facts(model, catalog))
-        assert entry.quoted == expected
 
 
 class TestAQuoteThatFailsItsCheck:

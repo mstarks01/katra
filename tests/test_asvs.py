@@ -32,7 +32,6 @@ from katra.analysis import (
     WHOLE_WORD,
     held_text,
     matches_term,
-    model_text,
 )
 from katra.capabilities import CAPABILITIES
 from katra.claims import (
@@ -78,7 +77,7 @@ from katra.frameworks.asvs.record import (
     requirement_of,
 )
 from katra.frameworks.asvs.roster import replace_roster, roster_block
-from katra.graph_api import RecordGraph
+from katra.graph_api import RecordGraph, graph_text
 from katra.markdown_loader import MarkdownLoader, split_sections
 from katra.report import (
     FrameworkSelection,
@@ -451,7 +450,11 @@ def test_a_claim_naming_an_unpublished_requirement_is_dropped_and_marked():
 
     known, marks = known_proposals(proposals, ASVS, "authentication")
     resolution = resolve_proposals(
-        known, catalog, ASVS, "authentication", model_text(model)
+        known,
+        catalog,
+        ASVS,
+        "authentication",
+        graph_text(RecordGraph.of_projected(model, None)),
     )
 
     assert [draft.id for draft in resolution.drafts] == ["v5.0.0-6.2.1"]
@@ -1934,7 +1937,7 @@ class TestADraftStatesItsDirection:
             evidence_catalog(model),
             PACKAGES["asvs"],
             "authentication",
-            model_text(model),
+            graph_text(RecordGraph.of_projected(model, None)),
         )
         (draft,) = resolution.drafts
         assert draft.direction == "excluded"

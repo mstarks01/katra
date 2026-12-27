@@ -13,7 +13,7 @@ from __future__ import annotations
 import pytest
 from pydantic import ValidationError
 
-from katra.analysis import held_text, model_text
+from katra.analysis import held_text
 from katra.assertions import (
     ABSENT,
     REGISTRY,
@@ -38,9 +38,9 @@ from katra.evidence import (
     crossing_evidence_ref,
     evidence_catalog,
     evidence_ref,
+    graph_ground_issues,
+    graph_ground_places,
     ground_gloss,
-    ground_issues,
-    ground_places,
     lead_topics,
     render_catalog,
     render_element_roster,
@@ -53,7 +53,7 @@ from katra.frameworks.stride.record import (
     ThreatProposal,
     ThreatProposals,
 )
-from katra.graph_api import RecordGraph
+from katra.graph_api import RecordGraph, graph_text
 from katra.system_model import (
     UNKNOWN,
     DataStore,
@@ -199,7 +199,7 @@ class TestEvidenceCatalog:
             ]
         )
 
-        issues = ground_issues([claim], model, assertions=None)
+        issues = graph_ground_issues([claim], RecordGraph.of_projected(model, None))
 
         assert issues and "not a decided boundary crossing" in issues[0]
 
@@ -454,7 +454,9 @@ class TestEvidenceCatalog:
             grounds=[Ground(kind="assertion", assertion=assertion_id(open_row))]
         )
 
-        issues = ground_issues([claim], valid_model(), assertions(open_row))
+        issues = graph_ground_issues(
+            [claim], RecordGraph.of_projected(valid_model(), assertions(open_row))
+        )
 
         assert issues and "leaves that row open" in issues[0]
 
@@ -468,7 +470,9 @@ class TestEvidenceCatalog:
             ]
         )
 
-        issues = ground_issues([claim], valid_model(), held)
+        issues = graph_ground_issues(
+            [claim], RecordGraph.of_projected(valid_model(), held)
+        )
 
         assert issues and "settles that row" in issues[0]
 
@@ -797,16 +801,23 @@ class TestAnAssertionGroundIsHeldToTheCatalog:
             grounds=[Ground(kind="assertion", assertion=assertion_id(row()))]
         )
 
-        assert ground_issues([draft], valid_model(), held) == []
+        assert (
+            graph_ground_issues([draft], RecordGraph.of_projected(valid_model(), held))
+            == []
+        )
 
     def test_a_ground_naming_a_row_the_catalog_does_not_settle_is_reported(self):
         draft = sample_draft(
             grounds=[Ground(kind="assertion", assertion=assertion_id(row()))]
         )
 
-        (issue,) = ground_issues([draft], valid_model(), assertions())
+        (issue,) = graph_ground_issues(
+            [draft], RecordGraph.of_projected(valid_model(), assertions())
+        )
         assert "does not offer" in issue
-        (issue,) = ground_issues([draft], valid_model(), assertions=None)
+        (issue,) = graph_ground_issues(
+            [draft], RecordGraph.of_projected(valid_model(), None)
+        )
         assert "does not offer" in issue
 
 
@@ -828,7 +839,11 @@ class TestABadReferenceCostsItsEntryNotTheJob:
         )
 
         resolution = resolve_proposals(
-            [proposal], catalog, STRIDE, "spoofing", model_text(valid_model())
+            [proposal],
+            catalog,
+            STRIDE,
+            "spoofing",
+            graph_text(RecordGraph.of_projected(valid_model(), None)),
         )
 
         (draft,) = resolution.drafts
@@ -848,7 +863,11 @@ class TestABadReferenceCostsItsEntryNotTheJob:
         )
 
         (mark,) = resolve_proposals(
-            [proposal], catalog, STRIDE, "spoofing", model_text(valid_model())
+            [proposal],
+            catalog,
+            STRIDE,
+            "spoofing",
+            graph_text(RecordGraph.of_projected(valid_model(), None)),
         ).marks.unresolved_evidence
 
         assert mark.claim_id == "S-01"
@@ -864,7 +883,11 @@ class TestABadReferenceCostsItsEntryNotTheJob:
         )
 
         resolution = resolve_proposals(
-            [proposal], catalog, STRIDE, "spoofing", model_text(valid_model())
+            [proposal],
+            catalog,
+            STRIDE,
+            "spoofing",
+            graph_text(RecordGraph.of_projected(valid_model(), None)),
         )
 
         assert len(resolution.drafts) == 1
@@ -882,7 +905,11 @@ class TestABadReferenceCostsItsEntryNotTheJob:
         )
 
         resolution = resolve_proposals(
-            [proposal], catalog, STRIDE, "spoofing", model_text(valid_model())
+            [proposal],
+            catalog,
+            STRIDE,
+            "spoofing",
+            graph_text(RecordGraph.of_projected(valid_model(), None)),
         )
 
         assert resolution.drafts == []
@@ -901,7 +928,11 @@ class TestABadReferenceCostsItsEntryNotTheJob:
         ]
 
         resolution = resolve_proposals(
-            proposals, catalog, STRIDE, "spoofing", model_text(valid_model())
+            proposals,
+            catalog,
+            STRIDE,
+            "spoofing",
+            graph_text(RecordGraph.of_projected(valid_model(), None)),
         )
 
         assert [draft.id for draft in resolution.drafts] == ["S-01"]
@@ -911,7 +942,11 @@ class TestABadReferenceCostsItsEntryNotTheJob:
         catalog = evidence_catalog(valid_model())
 
         resolution = resolve_proposals(
-            [sample_proposal()], catalog, STRIDE, "spoofing", model_text(valid_model())
+            [sample_proposal()],
+            catalog,
+            STRIDE,
+            "spoofing",
+            graph_text(RecordGraph.of_projected(valid_model(), None)),
         )
 
         assert resolution.marks.unresolved_evidence == []
@@ -923,7 +958,11 @@ class TestResolveProposals:
         proposal = sample_proposal("S-01", evidence_refs=[ENCRYPTION_REF], quotes=[])
 
         (draft,) = resolve_proposals(
-            [proposal], catalog, STRIDE, "spoofing", model_text(valid_model())
+            [proposal],
+            catalog,
+            STRIDE,
+            "spoofing",
+            graph_text(RecordGraph.of_projected(valid_model(), None)),
         ).drafts
 
         assert draft.grounds == [catalog[ENCRYPTION_REF]]
@@ -937,7 +976,11 @@ class TestResolveProposals:
         )
 
         (draft,) = resolve_proposals(
-            [proposal], catalog, STRIDE, "spoofing", model_text(valid_model())
+            [proposal],
+            catalog,
+            STRIDE,
+            "spoofing",
+            graph_text(RecordGraph.of_projected(valid_model(), None)),
         ).drafts
 
         assert draft.grounds == [
@@ -956,7 +999,11 @@ class TestResolveProposals:
         )
 
         (draft,) = resolve_proposals(
-            [proposal], catalog, STRIDE, "spoofing", model_text(valid_model())
+            [proposal],
+            catalog,
+            STRIDE,
+            "spoofing",
+            graph_text(RecordGraph.of_projected(valid_model(), None)),
         ).drafts
 
         assert [ground.kind for ground in draft.grounds] == [
@@ -970,7 +1017,11 @@ class TestResolveProposals:
         catalog = evidence_catalog(valid_model())
 
         (draft,) = resolve_proposals(
-            [sample_proposal()], catalog, STRIDE, "spoofing", model_text(valid_model())
+            [sample_proposal()],
+            catalog,
+            STRIDE,
+            "spoofing",
+            graph_text(RecordGraph.of_projected(valid_model(), None)),
         ).drafts
 
         assert draft == sample_draft()
@@ -980,9 +1031,17 @@ class TestResolveProposals:
         proposals = [sample_proposal("S-01"), sample_proposal("S-02")]
 
         assert resolve_proposals(
-            proposals, catalog, STRIDE, "spoofing", model_text(valid_model())
+            proposals,
+            catalog,
+            STRIDE,
+            "spoofing",
+            graph_text(RecordGraph.of_projected(valid_model(), None)),
         ) == resolve_proposals(
-            proposals, catalog, STRIDE, "spoofing", model_text(valid_model())
+            proposals,
+            catalog,
+            STRIDE,
+            "spoofing",
+            graph_text(RecordGraph.of_projected(valid_model(), None)),
         )
 
     def test_a_reference_naming_nothing_is_reported_as_itself(self):
@@ -994,7 +1053,11 @@ class TestResolveProposals:
         )
 
         resolution = resolve_proposals(
-            [proposal], catalog, STRIDE, "spoofing", model_text(valid_model())
+            [proposal],
+            catalog,
+            STRIDE,
+            "spoofing",
+            graph_text(RecordGraph.of_projected(valid_model(), None)),
         )
 
         assert resolution.drafts == []
@@ -1008,7 +1071,11 @@ class TestResolveProposals:
         ]
 
         resolution = resolve_proposals(
-            proposals, catalog, STRIDE, "spoofing", model_text(valid_model())
+            proposals,
+            catalog,
+            STRIDE,
+            "spoofing",
+            graph_text(RecordGraph.of_projected(valid_model(), None)),
         )
 
         assert [(m.claim_id, m.reason) for m in resolution.marks.dropped_claims] == [
@@ -1035,7 +1102,11 @@ class TestResolveProposals:
         )
 
         resolution = resolve_proposals(
-            [proposal], catalog, STRIDE, "spoofing", model_text(valid_model())
+            [proposal],
+            catalog,
+            STRIDE,
+            "spoofing",
+            graph_text(RecordGraph.of_projected(valid_model(), None)),
         )
 
         (draft,) = resolution.drafts
@@ -1051,7 +1122,11 @@ class TestResolveProposals:
         )
 
         (draft,) = resolve_proposals(
-            [proposal], catalog, STRIDE, "spoofing", model_text(valid_model())
+            [proposal],
+            catalog,
+            STRIDE,
+            "spoofing",
+            graph_text(RecordGraph.of_projected(valid_model(), None)),
         ).drafts
 
         assert draft.grounds == [catalog[ENCRYPTION_REF]]
@@ -1102,7 +1177,11 @@ class TestTheMisShapeIsUnreachable:
         )
 
         (draft,) = resolve_proposals(
-            [proposal], catalog, STRIDE, "spoofing", model_text(valid_model())
+            [proposal],
+            catalog,
+            STRIDE,
+            "spoofing",
+            graph_text(RecordGraph.of_projected(valid_model(), None)),
         ).drafts
 
         assert draft.grounds[0].kind == "derived-fact"
@@ -1129,7 +1208,11 @@ class TestTheMisShapeIsUnreachable:
         proposal = sample_proposal("S-07", evidence_refs=[ENCRYPTION_REF], quotes=[])
 
         (draft,) = resolve_proposals(
-            [proposal], catalog, STRIDE, "tampering", model_text(valid_model())
+            [proposal],
+            catalog,
+            STRIDE,
+            "tampering",
+            graph_text(RecordGraph.of_projected(valid_model(), None)),
         ).drafts
 
         assert draft.id == "T-07"
@@ -1228,7 +1311,11 @@ class TestAnAbsenceIsAGround:
         )
 
         (draft,) = resolve_proposals(
-            [proposal], catalog, STRIDE, "spoofing", model_text(valid_model())
+            [proposal],
+            catalog,
+            STRIDE,
+            "spoofing",
+            graph_text(RecordGraph.of_projected(valid_model(), None)),
         ).drafts
 
         assert draft.grounds == [Ground(kind="absent-element", term="ldap")]
@@ -1242,7 +1329,11 @@ class TestAnAbsenceIsAGround:
         )
 
         resolution = resolve_proposals(
-            [proposal], evidence_catalog(model), STRIDE, "spoofing", model_text(model)
+            [proposal],
+            evidence_catalog(model),
+            STRIDE,
+            "spoofing",
+            graph_text(RecordGraph.of_projected(model, None)),
         )
 
         assert resolution.drafts == []
@@ -1256,7 +1347,11 @@ class TestAnAbsenceIsAGround:
         )
 
         (draft,) = resolve_proposals(
-            [proposal], catalog, STRIDE, "spoofing", model_text(valid_model())
+            [proposal],
+            catalog,
+            STRIDE,
+            "spoofing",
+            graph_text(RecordGraph.of_projected(valid_model(), None)),
         ).drafts
 
         assert draft.grounds == [Ground(kind="absent-element", term="ldap")]
@@ -1277,7 +1372,11 @@ class TestAnAbsenceIsAGround:
         )
 
         resolution = resolve_proposals(
-            [proposal], catalog, STRIDE, "spoofing", model_text(valid_model())
+            [proposal],
+            catalog,
+            STRIDE,
+            "spoofing",
+            graph_text(RecordGraph.of_projected(valid_model(), None)),
         )
 
         assert resolution.drafts == []
@@ -1298,7 +1397,11 @@ class TestAnAbsenceIsAGround:
         )
 
         resolution = resolve_proposals(
-            [proposal], catalog, STRIDE, "spoofing", model_text(valid_model())
+            [proposal],
+            catalog,
+            STRIDE,
+            "spoofing",
+            graph_text(RecordGraph.of_projected(valid_model(), None)),
         )
 
         (draft,) = resolution.drafts
@@ -1382,7 +1485,8 @@ def test_a_capacity_parts_no_is_a_lead():
 
 
 class TestWhichElementsAGroundIsAbout:
-    """``ground_places`` and ``evidence_ref``: the readers the scope rule uses."""
+    """``graph_ground_places`` and ``evidence_ref``: the readers the scope rule
+    uses."""
 
     def test_every_catalog_entry_is_filed_under_its_own_reference(self):
         """``evidence_ref`` inverts the catalog, for every kind it holds."""
@@ -1406,7 +1510,12 @@ class TestWhichElementsAGroundIsAbout:
     def test_a_row_about_a_principal_names_no_place(self):
         ground = Ground(kind="assertion", assertion=assertion_id(row()))
 
-        assert ground_places(ground, assertions(row())) == frozenset()
+        assert (
+            graph_ground_places(
+                ground, RecordGraph.of_projected(valid_model(), assertions(row()))
+            )
+            == frozenset()
+        )
 
     def test_a_row_about_a_flow_names_the_flow(self):
         about = row(
@@ -1414,9 +1523,12 @@ class TestWhichElementsAGroundIsAbout:
         )
         ground = Ground(kind="assertion", assertion=assertion_id(about))
 
-        assert ground_places(ground, assertions(about, subjects=(LOGIN,))) == {
-            LOGIN_FLOW
-        }
+        assert graph_ground_places(
+            ground,
+            RecordGraph.of_projected(
+                valid_model(), assertions(about, subjects=(LOGIN,))
+            ),
+        ) == {LOGIN_FLOW}
 
 
 HOSTILE = "admins | x ## a heading\n```\nfenced\n```"

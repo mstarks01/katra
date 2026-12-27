@@ -32,9 +32,9 @@ from katra.claim_identity import row_controls
 from katra.claims import Ground
 from katra.evidence import (
     evidence_catalog,
+    graph_ground_issues,
+    graph_ground_places,
     ground_gloss,
-    ground_issues,
-    ground_places,
     lead_topics,
     prepared_view,
     render_catalog,
@@ -1047,12 +1047,13 @@ def _reversed(catalog: AssertionCatalog) -> AssertionCatalog:
 def test_a_place_and_a_topic_read_each_row_of_one_assertion():
     """Each row of one assertion ID has the subject, the predicate and the
     value of the ID, so the places and the topic do not depend on the order."""
-    _, catalog = fixture(SHARED_ID)
+    model, catalog = fixture(SHARED_ID)
     ground = Ground(kind="unknown-assertion", assertion=assertion_id(WRITTEN))
     evidence = {ground.assertion: ground}
 
     for held in (catalog, _reversed(catalog)):
-        assert ground_places(ground, held) == frozenset({LOGIN})
+        graph = RecordGraph.of_projected(model, held)
+        assert graph_ground_places(ground, graph) == frozenset({LOGIN})
         assert lead_topics(evidence, held) == frozenset(
             {f"{LOGIN}.transport-encryption"}
         )
@@ -1197,10 +1198,14 @@ def test_a_superseded_row_is_no_evidence_and_a_ground_on_it_is_refused():
     claim = sample_draft(grounds=[Ground(kind="assertion", assertion=ref)])
 
     assert ref in evidence_catalog(model, _catalog(grant))
-    assert not ground_issues([claim], model, _catalog(grant))
+    assert not graph_ground_issues(
+        [claim], RecordGraph.of_projected(model, _catalog(grant))
+    )
     assert ref not in evidence_catalog(model, _catalog(marked))
     assert ref not in prepared_view(model, _catalog(marked))[2]
-    assert ground_issues([claim], model, _catalog(marked))
+    assert graph_ground_issues(
+        [claim], RecordGraph.of_projected(model, _catalog(marked))
+    )
 
 
 @pytest.mark.parametrize(
@@ -1286,25 +1291,12 @@ def test_a_data_flow_gives_its_ends_and_an_element_its_data_flows(graph):
     assert graph.flows_at("process:nowhere") == ()
 
 
-@pytest.mark.parametrize("name", sorted(corpus_inputs()))
-def test_the_text_of_a_graph_is_the_text_of_its_model(name):
-    """The two readers of the text that a term search reads agree."""
-    from katra.analysis import model_text
-    from katra.graph_api import graph_text
-
-    projected, catalog = _projected(name)
-
-    assert graph_text(RecordGraph.of_projected(projected, catalog)) == model_text(
-        projected
-    )
-
-
 def _probes(model):
     """Grounds that each ground check can refuse: each attribute of each
     element as an unknown and as an absence, an element that the model does
     not hold, an attribute that the element does not have, each flow as a
-    crossing, each element name as an absence, and an assertion that no row
-    has."""
+    crossing, each element name in lower case as an absence, and an assertion
+    that no row has."""
     from katra.claims import Ground
     from katra.system_model import attribute_names
 
@@ -1317,7 +1309,7 @@ def _probes(model):
         )
     )
     for element in model.elements():
-        grounds.append(Ground(kind="absent-element", term=element.name))
+        grounds.append(Ground(kind="absent-element", term=element.name.lower()))
         grounds.append(
             Ground(kind="unknown-attribute", element_id=element.id, attribute="name")
         )
@@ -1333,32 +1325,26 @@ def _probes(model):
 
 
 @pytest.mark.parametrize("name", sorted(corpus_inputs()))
-def test_the_ground_checks_read_alike_from_the_records_and_the_graph(name):
-    """The fan-in reads the ground checks from the typed graph, and the load
-    check of a Report reads them from the records. The two readers give the
-    same issues and the same places for each ground."""
-    from katra.evidence import (
-        evidence_catalog,
-        graph_ground_issues,
-        graph_ground_places,
-        ground_issues,
-        ground_places,
-    )
+def test_the_ground_check_passes_each_catalog_ground_and_refuses_a_probe(name):
+    """Each ground of the Evidence Catalog of the typed graph passes the
+    ground check, and the check refuses each other probe ground."""
+    from katra.evidence import graph_ground_issues
     from tests.factories import sample_draft
 
     model, catalog = _projected(name)
     graph = RecordGraph.of_projected(model, catalog)
-    grounds = [*evidence_catalog(model, catalog).values(), *_probes(model)]
+    offered = [*graph.evidence().values()]
+    refused = [ground for ground in _probes(model) if ground not in offered]
     claims = [
         sample_draft(f"S-{index:02d}", grounds=[ground])
-        for index, ground in enumerate(grounds, start=1)
+        for index, ground in enumerate([*offered, *refused], start=1)
     ]
 
-    issues = ground_issues(claims, model, catalog)
-    assert graph_ground_issues(claims, graph) == issues
-    assert issues and len(issues) < len(claims)
-    assert [graph_ground_places(ground, graph) for ground in grounds] == [
-        ground_places(ground, catalog) for ground in grounds
+    issues = graph_ground_issues(claims, graph)
+
+    assert refused
+    assert [issue.split("'")[1] for issue in issues] == [
+        claim.id for claim in claims[len(offered) :]
     ]
 
 

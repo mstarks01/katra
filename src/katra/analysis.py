@@ -82,7 +82,6 @@ __all__ = [
     "inbound_flows",
     "joined_text",
     "matches_term",
-    "model_text",
     "names_term",
     "outbound_flows",
     "reachable_from",
@@ -467,15 +466,6 @@ def joined_text(values: Iterable[str]) -> ModelText:
     each element, in model order."""
     lowered = tuple(value.lower() for value in values)
     return ModelText(lowered, "\n".join(lowered))
-
-
-def model_text(model: SystemModel) -> ModelText:
-    """The text :func:`names_term` searches, read from ``model`` once."""
-    return joined_text(
-        held_text(getattr(element, attribute))
-        for element in model.elements()
-        for attribute in text_attributes(element.id_prefix)
-    )
 
 
 def names_term(text: ModelText, term: str) -> bool:
