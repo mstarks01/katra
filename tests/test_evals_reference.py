@@ -372,6 +372,27 @@ def test_a_source_over_the_ceiling_is_refused_unread(tmp_path):
         load_case(case_dir)
 
 
+@pytest.mark.parametrize(
+    ("name", "content"),
+    [
+        ("case.json", b"\xff\xfe not UTF-8"),
+        ("model.json", b"\xff\xfe not UTF-8"),
+        ("claims/stride.json", b"[" * 100_000),
+        ("model.json", b"[" * 100_000),
+        ("source.md", b"\xff\xfe not UTF-8"),
+    ],
+    ids=["case-not-utf8", "model-not-utf8", "claims-deep", "model-deep", "source"],
+)
+def test_an_unreadable_corpus_file_is_a_corpus_error(name, content, tmp_path):
+    """A corpus file that is not UTF-8 text, or JSON nested too deep to read,
+    is a :class:`CorpusError` that names the file."""
+    case_dir = _copy_case(CORPUS_DIR / "01-payments-checkout", tmp_path)
+    (case_dir / name).write_bytes(content)
+
+    with pytest.raises(CorpusError, match=name.rsplit("/", 1)[-1]):
+        load_case(case_dir)
+
+
 def test_missing_file_fails_closed(tmp_path):
     case_dir = _copy_case(CORPUS_DIR / "03-batch-data-pipeline", tmp_path)
     (case_dir / "claims" / "stride.json").unlink()
