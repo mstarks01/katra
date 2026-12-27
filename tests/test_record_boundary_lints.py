@@ -278,13 +278,12 @@ def _faults() -> set[str]:
 def test_the_plugin_refuses_exactly_the_faults(fixture_tree: Path) -> None:
     """A read, also of the superseded rows of a catalog, a method call, a class
     call that gives a record, a record that a call hands on, also in a tuple, a
-    read outside the definitions of a
-    writer, and a call of a consumer whose signature names the adapter fail. A
-    read inside a definition of a writer, a lambda in it, an adapter site, and
-    a module outside the scope pass. The run gives no other error, so each hook
-    keeps the type that mypy's own plugin infers: the ``get`` of a
-    ``TypedDict``, the ``value`` of an ``Enum`` member, and a call of a
-    ``partial``."""
+    read outside the definitions of a writer, and a call of a consumer whose
+    signature names the adapter fail. A read inside a definition of a writer,
+    a lambda in it, an adapter site, and a module outside the scope pass. The
+    run gives no other error, so each hook keeps the type that mypy's own
+    plugin infers: the ``get`` of a ``TypedDict``, the ``value`` of an
+    ``Enum`` member, and a call of a ``partial``."""
     assert _run(fixture_tree) == _faults()
 
 
@@ -330,9 +329,8 @@ def test_each_table_names_real_modules_and_definitions() -> None:
 
 
 #: The model classes that a field of a record holds, at each depth, and that
-#: are not record classes: the rule does not refuse a read of one. The set of
-#: record classes is the set of the prototype of #3036, and a change of it
-#: needs a ruling of the maintainer.
+#: are not record classes: the rule does not refuse a read of one. A change of
+#: ``RECORD_CLASSES`` needs a ruling of the maintainer.
 PARTS = frozenset(
     {
         "katra.assertions.CatalogIssue",

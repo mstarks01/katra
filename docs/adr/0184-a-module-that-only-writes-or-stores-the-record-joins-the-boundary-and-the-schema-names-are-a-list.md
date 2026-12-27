@@ -303,12 +303,13 @@ all, vocabulary included.
   the disclosure of the assertions is in `katra.graph`. The service has no
   coverage figure of the assertion pass.
 - The standing instruction of 2026-12-26 on `katra.links`
-  ([#2996](https://github.com/mstarks01/katra/issues/2996)) changes the
-  output of a job with a link answer. Each `represented-by` row of a Source
-  on a principal that the answer names stays in the catalog. `fact_rows`
-  moves each unscoped row of them that states no value or names another
-  element to `AssertionCatalog.superseded`, with its value. A row that names
-  the element of the answer, and a row of another scope, stay in the entries. A job with no link answer gives the same output.
+  ([#2996](https://github.com/mstarks01/katra/issues/2996)) changes the output
+  of a job with a link answer. Each `represented-by` row of a Source on a
+  principal that the answer names stays in the catalog. `fact_rows` moves each
+  unscoped row of them that states no value or names another element to
+  `AssertionCatalog.superseded`, with its value. A row that names the element
+  of the answer, and a row of another scope, stay in the entries. A job with
+  no link answer gives the same output.
 - The list of modules that migrate loses ten modules: the three of section 1,
   the five whose imports from a record module are only vocabulary and schema
   names (`katra.api`, `katra.answer_shares`, `katra.controls`,
