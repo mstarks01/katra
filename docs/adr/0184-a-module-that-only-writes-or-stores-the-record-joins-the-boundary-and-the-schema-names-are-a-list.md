@@ -26,6 +26,9 @@
   whose rule `readable` in `katra.jobs` holds;
   [ADR 0178](0178-the-graph-is-three-modules-and-preparation-holds-no-effect.md),
   whose `katra.graph` stays in the boundary as a writer
+- **Amended by**: [#3019](https://github.com/mstarks01/katra/issues/3019), by
+  the maintainer's ruling of 2026-12-27, under which `katra.answer_effects`
+  reads the typed graph API and leaves the list of modules that migrate
 - **Evidence**: `record_reads()`, the use check and the carrier check of
   `tests/test_record_boundary_lints.py`, run on `main` at the head of each
   change. No person signed a measurement.
@@ -292,15 +295,19 @@ that only hands the record to them cannot move behind the API.
   and to `early_questions`. The module has no read that the use check of a store
   refuses, and `test_each_writer_and_store_only_writes_the_record_or_stores_it`
   holds it. It hands the model or the catalog to `katra.links`, a writer of
-  the boundary, and to `katra.answer_effects`, which is on the list of modules
-  that migrate. The check does not see what `katra.answer_effects` does with
-  the record that the store hands it. In the same way, it does not see what
-  `katra.job_controls` does with the model that `katra.pipeline` hands it.
+  the boundary. It hands the typed graph of the prepared model to
+  `katra.answer_effects`. The check does not see what `katra.job_controls`
+  does with the model that `katra.pipeline` hands it.
 - **`katra.answer_effects` stays on the list of modules that migrate**, by
   the maintainer's ruling of 2026-12-26. `capability_effects` writes one
   statement onto a copy of the model and reads the copy. The typed graph API
-  gets no read of a supposed answer before a consumer needs one. The lint
-  states this reason in `HELD_ON_MIGRATING`.
+  gets no read of a supposed answer before a consumer needs one.
+
+  > **Amended by [#3019](https://github.com/mstarks01/katra/issues/3019).**
+  > By the maintainer's ruling of 2026-12-27, the typed graph API gives a
+  > supposed graph (ADR 0179, section 2), and `katra.answer_effects` reads it.
+  > The module reads no record, and the list of modules that migrate is
+  > empty.
 
 ## Considered options
 
@@ -348,8 +355,7 @@ that only hands the record to them cannot move behind the API.
   on a principal that the answer names stays in the catalog. `fact_rows`
   marks each unscoped row of them that states no value or names another
   element. A row that names the element of the answer, and a row of another
-  scope, stay live. A job with no link answer gives the same output. The
-  list of modules that migrate holds `katra.answer_effects` only.
+  scope, stay live. A job with no link answer gives the same output.
 - The list of modules that migrate loses ten modules: the three of section 1,
   the five whose imports from a record module are only vocabulary and schema
   names (`katra.api`, `katra.answer_shares`, `katra.controls`,

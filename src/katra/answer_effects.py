@@ -10,14 +10,14 @@ answer decides no longer needs the other capabilities its rule reads
 (``open_capabilities`` of each **Framework Package**). A question that only
 names the same concept proves nothing.
 
-**The effect is read with the production rules, on a copy.** For each
-possible answer to a capability question, the capability statement the
-answer would write (:func:`~katra.fact_writes.capability_statements`)
-is written onto a copy of the model, and each runnable framework's open
-capabilities are read again. The questions that leave the pool are what the
-answer settles; the questions that join the recommended list are what it
-unlocks. A field question has no rule that removes another question, so it has
-no effect here and keeps its ranking (:mod:`katra.early_questions`).
+**The effect is read with the production rules, on a supposed graph.** For
+each possible answer to a capability question, ``open_capabilities`` of each
+runnable framework reads the typed graph of the job with the statement of that
+answer written in (:meth:`~katra.graph_api.SystemGraph.supposed`). The
+questions that leave the pool are what the answer settles; the questions that
+join the recommended list are what it unlocks. A field question has no rule
+that removes another question, so it has no effect here and keeps its ranking
+(:mod:`katra.early_questions`).
 
 **This is potential, not expectation.** A question's potential is the most
 it settles over its answers, and its least is the fewest. No probability is
@@ -30,18 +30,16 @@ from __future__ import annotations
 import json
 from collections import OrderedDict
 from collections.abc import Collection, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import astuple, dataclass
 from typing import Any
 
 from katra.answer_forms import YES_NO
 from katra.claims import FrameworkName, UnknownKey
 from katra.early_questions import EarlyQuestion, waiting_parts
 from katra.fact_answers import FactAnswer, key_ref
-from katra.fact_writes import capability_statements
 from katra.frameworks import PACKAGES
-from katra.graph_api import RecordGraph
+from katra.graph_api import SystemGraph
 from katra.memo import Memo, remembered
-from katra.system_model import SystemModel
 
 __all__ = ["AnswerEffect", "Effect", "capability_effects"]
 
@@ -88,15 +86,10 @@ class Effect:
 
 
 def _pool(
-    model: SystemModel, frameworks: Mapping[FrameworkName, Mapping[str, Any]]
+    graph: SystemGraph, frameworks: Mapping[FrameworkName, Mapping[str, Any]]
 ) -> frozenset[str]:
-    """Every capability a runnable framework still needs an answer to, on the
-    typed graph of ``model``.
-
-    The applicability rules read only the capability statements, so the graph
-    reads no catalog.
-    """
-    graph = RecordGraph.of_projected(model, None)
+    """Every capability a runnable framework still needs an answer to, on
+    ``graph``."""
     return frozenset(
         key
         for name in frameworks
@@ -115,43 +108,46 @@ _effects: Memo[dict[UnknownKey, Effect]] = OrderedDict()
 
 
 def capability_effects(
-    prepared: SystemModel,
+    graph: SystemGraph,
     frameworks: Mapping[FrameworkName, Mapping[str, Any]],
     questions: Sequence[EarlyQuestion],
     settled: Collection[str],
 ) -> dict[UnknownKey, Effect]:
     """The effect of each possible answer to each of ``questions``.
 
-    ``prepared`` is the model the lanes read, with the saved answers in;
-    ``frameworks`` the selected frameworks that will run, with their options;
-    ``questions`` the capability questions to read; and ``settled`` the
-    capabilities a save answered or skipped, which say which parts are listed
-    now. Each effect is read against the pool as it stands, so a part an
-    earlier answer settled is not counted again. The table is kept by the
-    content it was read from (:func:`~katra.memo.remembered`),
-    so a read that changes no answer reads it again for nothing.
+    ``graph`` is the typed graph of the model the lanes read, with the saved
+    answers in; ``frameworks`` the selected frameworks that will run, with
+    their options; ``questions`` the capability questions to read; and
+    ``settled`` the capabilities a save answered or skipped, which say which
+    parts are listed now. Each effect is read against the pool as it stands,
+    so a part an earlier answer settled is not counted again. The table is
+    kept by the content it was read from (:func:`~katra.memo.remembered`), so
+    a read that changes no answer reads it again for nothing. The key holds
+    the capability facts of the graph and not the whole graph, because the
+    applicability rules read only those facts
+    (``test_graph_api.py::test_each_package_reads_only_the_capability_facts``).
     """
     return remembered(
         _effects,
         (
-            prepared.model_dump_json(),
+            json.dumps([astuple(fact) for fact in graph.capability_facts().values()]),
             json.dumps(frameworks, sort_keys=True, default=str),
             json.dumps([list(question.key) for question in questions]),
             json.dumps(sorted(settled)),
         ),
-        lambda: _capability_effects(prepared, frameworks, questions, settled),
+        lambda: _capability_effects(graph, frameworks, questions, settled),
         held=(PACKAGES,),
     )
 
 
 def _capability_effects(
-    prepared: SystemModel,
+    graph: SystemGraph,
     frameworks: Mapping[FrameworkName, Mapping[str, Any]],
     questions: Sequence[EarlyQuestion],
     settled: Collection[str],
 ) -> dict[UnknownKey, Effect]:
     """The rule :func:`capability_effects` keeps the result of."""
-    before = _pool(prepared, frameworks)
+    before = _pool(graph, frameworks)
     listed = _unblocked_capabilities(before, settled)
     effects = {}
     for question in questions:
@@ -159,15 +155,8 @@ def _capability_effects(
         others = before - {key}
         by_answer: dict[str, AnswerEffect] = {}
         for value in YES_NO:
-            answer = FactAnswer(key=question.key, value=value)
-            view = prepared.model_copy(
-                update={
-                    "capabilities": capability_statements(
-                        prepared.capabilities, [answer]
-                    )
-                }
-            )
-            after = _pool(view, frameworks)
+            supposed = graph.supposed(FactAnswer(key=question.key, value=value))
+            after = _pool(supposed, frameworks)
             by_answer[value] = AnswerEffect(
                 settles=len(others - after),
                 unlocks=len(

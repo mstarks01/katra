@@ -413,8 +413,9 @@ def capability_statements(
 
     **The one writer of a capability answer.** :func:`answered_model` writes
     the saved answers through it, and the effect of a possible answer is read
-    through it too (:mod:`katra.answer_effects`), so what an answer
-    would do is what it does.
+    through it too (:meth:`~katra.graph_api.RecordGraph.supposed`, which
+    :mod:`katra.answer_effects` reads), so what an answer would do is what it
+    does.
     """
     capabilities = {
         key_ref(answer.key).capability: answer

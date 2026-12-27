@@ -229,11 +229,9 @@ class TestTheAnsweredField:
 
         held, model = written([OAUTH], [answer])
 
-        (found,) = [
-            projection
-            for projection in RecordGraph.of_projected(model, held).projections()
-            if projection.attribute == "authentication"
-        ]
+        graph = RecordGraph.of_projected(model, held)
+        found = graph.attribute(LOGIN, "authentication").projection
+        assert found is not None
         assert found.status == "answered"
 
 

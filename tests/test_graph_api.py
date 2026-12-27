@@ -4,15 +4,16 @@ the records."""
 
 from __future__ import annotations
 
+from collections import OrderedDict
 from functools import cache
-from typing import get_args, get_type_hints
+from typing import cast, get_args, get_type_hints
 
 import pytest
 
 from evals.harness.paths import CORPUS_DIR
 from evals.harness.reference import load_corpus
 from evals.reference_facts import facts_path, load_facts, reference_catalog
-from katra import assertions
+from katra import answer_effects, assertions
 from katra.analysis import held_text
 from katra.assertions import (
     REGISTRY,
@@ -27,9 +28,10 @@ from katra.assertions import (
     place_identity,
     support_span,
 )
-from katra.capabilities import CapabilityFact
+from katra.capabilities import CAPABILITIES, CapabilityFact
 from katra.claim_identity import row_controls
-from katra.claims import Ground
+from katra.claims import Ground, UnknownRef
+from katra.early_questions import early_questions
 from katra.evidence import (
     evidence_catalog,
     graph_ground_issues,
@@ -40,6 +42,8 @@ from katra.evidence import (
     render_catalog,
 )
 from katra.execution import source_texts
+from katra.fact_answers import FactAnswer, fact_line
+from katra.frameworks import PACKAGES
 from katra.graph_api import (
     RELATIONSHIPS,
     AssumedValue,
@@ -352,7 +356,6 @@ def answers(graph: SystemGraph, model: SystemModel, catalog: AssertionCatalog | 
     found: dict[object, object] = {
         "nodes": graph.nodes(),
         "relationships": graph.relationships(),
-        "projections": graph.projections(),
         "crossings": graph.crossings(),
         "through paths": graph.through_paths(),
         "subject nodes": graph.subject_nodes(),
@@ -476,10 +479,13 @@ class TestTheGraphOfAProjectedModel:
         projected, _ = _projected(name)
 
         def held(graph: SystemGraph) -> list[tuple[object, ...]]:
+            found = answers(graph, projected, catalog).values()
             return [
                 (each.element_id, each.attribute, each.value, each.reason)
                 + (each.observations,)
-                for each in graph.projections()
+                for value in found
+                if isinstance(value, AttributeValue)
+                and (each := value.projection) is not None
             ]
 
         assert held(RecordGraph.of_projected(projected, catalog)) == held(
@@ -1361,3 +1367,158 @@ def test_the_questions_read_the_elements_of_the_extracted_model(name):
         element.id: element.name for element in model.elements()
     }
     assert all(question.options == zoned for question in link_questions(graph))
+
+
+def _capability_answer(capability: str, value: str) -> FactAnswer:
+    return FactAnswer(key=UnknownRef(capability=capability).key, value=value)
+
+
+def _possible_answers(graph: SystemGraph) -> list[FactAnswer]:
+    """A "yes" to a capability that no statement names, and a "no" to the
+    first capability that a statement names."""
+    stated = list(graph.capability_facts())
+    unstated = next(key for key in CAPABILITIES if key not in stated)
+    return [_capability_answer(unstated, "yes")] + [
+        _capability_answer(key, "no") for key in stated[:1]
+    ]
+
+
+def _not_capabilities(found: dict[object, object]) -> dict[object, object]:
+    return {
+        key: value
+        for key, value in found.items()
+        if key not in ("capability states", "capability facts")
+    }
+
+
+def _two_statements() -> SystemModel:
+    model = valid_model()
+    model.capabilities = [
+        _stated("oauth", "present"),
+        _stated("tls-use", "present"),
+        _stated("tls-use", "absent"),
+    ]
+    return model
+
+
+class TestASupposedStatement:
+    @pytest.mark.parametrize("name", sorted(corpus_inputs()))
+    def test_the_two_implementations_agree_on_each_corpus_case(self, name):
+        model, catalog = corpus_inputs()[name]
+        record = record_graph(model, catalog)
+        memory = MemoryGraph(memory_record(model, catalog))
+
+        for answer in _possible_answers(record):
+            assert answers(record.supposed(answer), model, catalog) == answers(
+                memory.supposed(answer), model, catalog
+            )
+
+    @pytest.mark.parametrize("name", sorted(corpus_inputs()))
+    def test_only_the_capabilities_change_and_the_graph_stays(self, name):
+        """Each member other than the two capability members gives what the
+        graph gives, and the graph that the supposed graph comes from does not
+        change."""
+        model, catalog = corpus_inputs()[name]
+        for graph in (
+            record_graph(model, catalog),
+            MemoryGraph(memory_record(model, catalog)),
+        ):
+            before = answers(graph, model, catalog)
+            for answer in _possible_answers(graph):
+                supposed = answers(graph.supposed(answer), model, catalog)
+                assert _not_capabilities(supposed) == _not_capabilities(before)
+            assert answers(graph, model, catalog) == before
+
+    @pytest.mark.parametrize("value", ["yes", "no"])
+    def test_the_answer_replaces_each_statement_of_its_capability(self, value):
+        model = _two_statements()
+        answer = _capability_answer("tls-use", value)
+        state = "present" if value == "yes" else "absent"
+        quote = f"{ANSWERS_LABEL}: {fact_line(answer)}"
+
+        for graph in (
+            record_graph(model, None),
+            MemoryGraph(memory_record(model, None)),
+        ):
+            assert graph.supposed(answer).capability_facts() == {
+                "oauth": CapabilityFact(
+                    "oauth", "present", ("description: stated by a test",)
+                ),
+                "tls-use": CapabilityFact("tls-use", state, (quote,)),
+            }
+            assert graph.capability_states() == {
+                "oauth": "present",
+                "tls-use": "unknown",
+            }
+
+    def test_an_answer_that_is_not_a_known_capability_answer_holds_the_statements(
+        self,
+    ):
+        model = _two_statements()
+        unknown = _capability_answer("tls-use", "unknown")
+
+        for graph in (
+            record_graph(model, None),
+            MemoryGraph(memory_record(model, None)),
+        ):
+            assert graph.supposed(unknown).capability_facts() == (
+                graph.capability_facts()
+            )
+
+
+@pytest.mark.parametrize("name", sorted(corpus_inputs()))
+def test_the_effects_of_the_answers_agree_on_the_two_implementations(name, monkeypatch):
+    """``capability_effects`` gives one table on the adapter and on the second
+    implementation, for each capability question of each corpus case."""
+    model, catalog = corpus_inputs()[name]
+    frameworks = {"asvs": {"level": 3}}
+    questions = [
+        question
+        for question in early_questions(model, frameworks, catalog)
+        if question.kind == "capability"
+    ]
+
+    def effects(graph: SystemGraph) -> dict[object, object]:
+        monkeypatch.setattr(answer_effects, "_effects", OrderedDict())
+        found = answer_effects.capability_effects(graph, frameworks, questions, ())
+        return {key: effect.to_json() for key, effect in found.items()}
+
+    record = effects(record_graph(model, catalog))
+    assert record == effects(MemoryGraph(memory_record(model, catalog)))
+    assert len(record) == len(questions)
+
+
+#: The options of each Framework Package for a read of its open capabilities.
+PACKAGE_OPTIONS: dict[str, dict[str, object]] = {"asvs": {"level": 3}, "stride": {}}
+
+
+class _OnlyCapabilityFacts:
+    """A graph that gives its capability facts, and fails on each other member."""
+
+    def __init__(self, graph: SystemGraph) -> None:
+        self._graph = graph
+
+    def capability_facts(self) -> object:
+        return self._graph.capability_facts()
+
+    def __getattr__(self, name: str) -> object:
+        raise AssertionError(f"open_capabilities read the member {name}")
+
+
+def test_each_package_options_entry_names_a_package():
+    assert PACKAGE_OPTIONS.keys() == PACKAGES.keys()
+
+
+@pytest.mark.parametrize("name", sorted(corpus_inputs()))
+def test_each_package_reads_only_the_capability_facts(name):
+    """``open_capabilities`` of each Framework Package reads only the
+    capability facts of the graph, so ``capability_effects`` keeps its table
+    by them."""
+    model, catalog = corpus_inputs()[name]
+    graph = record_graph(model, catalog)
+
+    for package, options in PACKAGE_OPTIONS.items():
+        only = cast(SystemGraph, _OnlyCapabilityFacts(graph))
+        assert PACKAGES[package].record.open_capabilities(only, options) == (
+            PACKAGES[package].record.open_capabilities(graph, options)
+        )

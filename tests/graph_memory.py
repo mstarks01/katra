@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Mapping
+from copy import copy
 from dataclasses import dataclass, field
 from typing import Literal
 
@@ -38,6 +39,7 @@ from katra.assertions import (
 )
 from katra.capabilities import CapabilityFact, Presence
 from katra.claims import Ground
+from katra.fact_answers import FactAnswer, fact_line, key_ref
 from katra.field_capabilities import with_field_capabilities
 from katra.graph_api import (
     RELATIONSHIPS,
@@ -52,6 +54,7 @@ from katra.graph_api import (
     ThroughPath,
 )
 from katra.parsing import member
+from katra.sources import ANSWERS_LABEL
 from katra.system_model import (
     ELEMENT_CLASSES,
     Assumption,
@@ -646,6 +649,18 @@ class MemoryGraph:
                 facts[capability] = CapabilityFact(capability, "unknown")
         return facts
 
+    def supposed(self, answer: FactAnswer) -> MemoryGraph:
+        held = copy(self)
+        if answer.kind == "capability" and answer.known:
+            capability = key_ref(answer.key).capability
+            state: Presence = "present" if answer.value == "yes" else "absent"
+            held._statements = tuple(
+                statement
+                for statement in self._statements
+                if statement[0] != capability
+            ) + ((capability, state, f"{ANSWERS_LABEL}: {fact_line(answer)}"),)
+        return held
+
     def contradicted(self) -> frozenset[str]:
         ids = self._contradicted_ids()
         return frozenset(
@@ -878,9 +893,6 @@ class MemoryGraph:
                 None,
             ),
         )
-
-    def projections(self) -> tuple[ProjectionRecord, ...]:
-        return self._records
 
     def assets(self, element_id: str) -> tuple[str, ...]:
         return tuple(sorted(set(self._elements[element_id].assets)))

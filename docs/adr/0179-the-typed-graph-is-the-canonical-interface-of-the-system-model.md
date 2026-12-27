@@ -37,7 +37,11 @@
   `katra.links` joins the boundary as a writer (ADR 0184, section 1);
   [#3016](https://github.com/mstarks01/katra/issues/3016), by the
   maintainer's ruling of 2026-12-27, under which the load check of a Report
-  reads the typed graph (section 4)
+  reads the typed graph (section 4);
+  [#3019](https://github.com/mstarks01/katra/issues/3019), by the
+  maintainer's rulings of 2026-12-27, under which the API gives the supposed
+  graph that `katra.answer_effects` reads, the list of modules that migrate
+  is empty, and the API has no member `projections`
 - **Evidence**: the comments on #2913:
   [experiments A and A2](https://github.com/mstarks01/katra/issues/2913#issuecomment-8046413637),
   [test 21](https://github.com/mstarks01/katra/issues/2913#issuecomment-8047311894),
@@ -64,12 +68,11 @@ STRIDE Candidate rules alone make 57 reads of the records.
 > [ADR 0184](0184-a-module-that-only-writes-or-stores-the-record-joins-the-boundary-and-the-schema-names-are-a-list.md)
 > and the moves of [#2913](https://github.com/mstarks01/katra/issues/2913).**
 > A consumer reads the typed graph API. Outside the boundary of section 4,
-> only the modules of the list of modules that migrate read the records. The
-> lint holds the list, with the reason of each module, in
-> `HELD_ON_MIGRATING` in `tests/test_record_boundary_lints.py`. Two
-> **Carriers** only hand the record on to a module of the boundary or to a
-> function of their own (ADR 0184, section 5). The STRIDE Candidate rules read
-> the typed graph only.
+> no module reads the records. The list of modules that migrate is empty, and
+> the lint holds it in `MIGRATING` and `HELD_ON_MIGRATING` in
+> `tests/test_record_boundary_lints.py`. Two **Carriers** only hand the
+> record on to a module of the boundary or to a function of their own (ADR
+> 0184, section 5). The STRIDE Candidate rules read the typed graph only.
 
 The two records agree on each write path of the service. Test 21 drove each
 answer through the functions that production calls, over three corpus
@@ -100,8 +103,8 @@ For a fact, the API gives:
 
 - its effective value, and the observations behind it;
 - each observation that competes with the effective value;
-- each projection, with its status: applied, held back, or rejected with the
-  codes of the gate;
+- the projection into each attribute, with its status: applied, held back,
+  answered, or rejected with the codes of the gate;
 - its scope;
 - an unknown, with its reason;
 - a mention, with its resolution.
@@ -120,6 +123,30 @@ question. The ADR of #2922 defines a relationship and a mention.
 - **The gate refuses only the projections that fail** (ADR 0180, section
   9). The API shows each rejected projection with its gate codes. Each other
   projection applies, and an accepted answer applies too.
+
+The protocol `SystemGraph` has these members:
+
+| What a member reads | Members |
+| --- | --- |
+| The nodes | `nodes`, `subject_nodes`, `attribute_names` |
+| An element | `attribute`, `citations`, `quoted_citations`, `held_assets`, `assets` |
+| The Assumptions | `assumed_zones`, `assumed_values` |
+| The capabilities | `capability_states`, `capability_facts`, `supposed` |
+| The facts and the observations | `facts`, `observations`, `held_open_attributes`, `contradicted`, `conflicts`, `evidence` |
+| The relationships and the Data Flows | `relationships`, `crossings`, `through_paths`, `flow_ends`, `flows_at`, `reachable_from` |
+
+`attribute` gives the projection into the attribute with its value. A
+member that lists each projection of the job is added with its first
+consumer, by the maintainer's ruling of 2026-12-27.
+
+**A supposed statement is never stored.** `supposed` gives the graph of the
+same job with the statement of one possible answer to a capability question
+written in, and the graph that it comes from does not change. The adapter writes
+the statement with `capability_statements` of `katra.fact_writes`, the
+writer of a capability answer, onto a copy of the prepared model. No store,
+no record and no stored form holds the supposed graph or its statement.
+`katra.answer_effects` reads the open capabilities of the supposed graph for
+each possible answer, by the maintainer's ruling of 2026-12-27.
 
 ### 3. A native graph store is not a goal
 

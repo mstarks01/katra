@@ -992,7 +992,7 @@ def question_set(
             and question.key not in listed_keys
         ]
     effects = capability_effects(
-        prepared,
+        graph,
         runnable,
         [
             question

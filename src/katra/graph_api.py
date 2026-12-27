@@ -86,8 +86,8 @@ assertion (ADR 0180, section 2). :meth:`SystemGraph.observations` gives each
 observation of one assertion ID, or each observation of the job, in record
 order.
 
-**A projection reads by these rules.** :meth:`SystemGraph.projections` gives
-the result.
+**A projection reads by these rules.** :attr:`AttributeValue.projection` gives
+the result for each attribute that a projection reaches.
 
 1. An observation **reaches** an attribute where its predicate projects into
    the attribute, its subject is an element, and the element type has the
@@ -248,7 +248,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, fields
 from functools import cached_property
 from types import MappingProxyType
-from typing import Literal, NamedTuple, Protocol, get_args
+from typing import TYPE_CHECKING, Literal, NamedTuple, Protocol, get_args
 from weakref import WeakKeyDictionary
 
 from katra.analysis import (
@@ -312,6 +312,9 @@ from katra.system_model import (
     attribute_names,
     quoted_citations,
 )
+
+if TYPE_CHECKING:
+    from katra.fact_answers import FactAnswer
 
 __all__ = [
     "RELATIONSHIPS",
@@ -708,8 +711,8 @@ class SystemGraph(Protocol):
 
     def assumed_values(self) -> tuple[AssumedValue, ...]:
         """Each Assumption of the extracted model in model order, then each
-        Assumption that rule 8 of the projection adds, in the order of
-        :meth:`projections`."""
+        Assumption that rule 8 of the projection adds, sorted by element and
+        then attribute."""
         ...
 
     def citations(self, element_id: str) -> tuple[tuple[str, str], ...]:
@@ -744,7 +747,9 @@ class SystemGraph(Protocol):
         The statements are those of the extracted model. Where a projection
         applies, :func:`~katra.field_capabilities.with_field_capabilities`
         writes the field statements again from the effective values, as the
-        validity gate reads the model with the projections written in.
+        validity gate reads the model with the projections written in. On a
+        graph that :meth:`supposed` gives, the statements are those that
+        :meth:`supposed` states.
         """
         ...
 
@@ -758,6 +763,27 @@ class SystemGraph(Protocol):
         after it for a statement whose origin is ``field``. Else the fact is
         ``unknown`` and has no evidence. No fact names a parent capability
         (``derived_from`` is blank).
+        """
+        ...
+
+    def supposed(self, answer: FactAnswer) -> SystemGraph:
+        """The graph of the same job with the capability statement of
+        ``answer`` written in: a read of what a possible answer would change.
+
+        Where ``answer`` is a known answer to a capability question, the
+        supposed graph holds no statement of the capability of ``answer`` that
+        this graph holds. After the other statements it holds one statement
+        of that capability: ``present`` where the value is ``yes``, else
+        ``absent``. Its quote is ``<the label of the answers Source>: <the
+        line of the answer>``
+        (:func:`~katra.fact_answers.fact_line`). Where ``answer`` is not a
+        known answer to a capability question, the supposed graph holds the
+        statements of this graph.
+
+        :meth:`capability_states` and :meth:`capability_facts` of the supposed
+        graph read its statements. Each other member gives what this graph
+        gives. The supposed graph is a value: this graph does not change, and
+        no store holds the supposed graph or its statement.
         """
         ...
 
@@ -803,10 +829,6 @@ class SystemGraph(Protocol):
         ``TypeError`` for an attribute that the element type does not have,
         and for an attribute that holds neither text nor a control.
         """
-        ...
-
-    def projections(self) -> tuple[ProjectionRecord, ...]:
-        """Each projection, sorted by element and then attribute."""
         ...
 
     def assets(self, element_id: str) -> tuple[str, ...]:
@@ -1036,10 +1058,11 @@ class RecordGraph:
 
         - ``AttributeValue.extracted`` is the value of ``model``, the same as
           ``value``.
-        - Each record of :meth:`projections` holds the element, the attribute,
-          the value, the reason and the observations of the projection of the
-          job. Its status and its gate codes are what rule 9 of the projection
-          gives with ``model`` in place of the extracted model.
+        - Each :attr:`AttributeValue.projection` holds the element, the
+          attribute, the value, the reason and the observations of the
+          projection of the job. Its status and its gate codes are what rule 9
+          of the projection gives with ``model`` in place of the extracted
+          model.
         """
         return cls(model, catalog, prepared=model)
 
@@ -1235,6 +1258,17 @@ class RecordGraph:
     def capability_facts(self) -> Mapping[str, CapabilityFact]:
         return self._model.capability_facts()
 
+    def supposed(self, answer: FactAnswer) -> RecordGraph:
+        # katra.fact_writes imports this module.
+        from katra.fact_writes import capability_statements
+
+        statements = capability_statements(self._model.capabilities, [answer])
+        return RecordGraph(
+            self._extracted,
+            self._catalog,
+            prepared=self._model.model_copy(update={"capabilities": statements}),
+        )
+
     def held_open_attributes(self) -> frozenset[tuple[str, str]]:
         return self._held_open
 
@@ -1291,9 +1325,6 @@ class RecordGraph:
             ),
             find_projection=lambda: self._projections.get((element_id, attribute)),
         )
-
-    def projections(self) -> tuple[ProjectionRecord, ...]:
-        return tuple(self._projections.values())
 
     def assets(self, element_id: str) -> tuple[str, ...]:
         return comparable_asset_tags(self._elements[element_id].assets)

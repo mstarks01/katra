@@ -90,10 +90,11 @@ that a saved answer proved settled or unnecessary, with one of
 `skipped`. A client maps each reason to its own words.
 
 **Each listed capability question says what each of its answers would
-settle.** For each one and each of its answers, the service writes the
-capability statement the answer would write onto a copy of the model, through
-the one writer (`fact_writes.capability_statements`), and reads each runnable
-framework's open capabilities again. The questions that leave the pool are
+settle.** For each one and each of its answers, the service reads each
+runnable framework's open capabilities again on the supposed graph of the
+answer (`SystemGraph.supposed`, ADR 0179, section 2). The adapter writes the
+capability statement of the answer onto a copy of the prepared model through
+the one writer (`fact_writes.capability_statements`). The questions that leave the pool are
 what the answer settles; the questions that join the list are what it unlocks
 (`answer_effects.capability_effects`). A question's potential is the most it
 settles over its answers; its least is the fewest. The row publishes `rank`
