@@ -33,7 +33,7 @@ from tests.record_boundary_plugin import (
     WRITERS,
     outside_boundary,
 )
-from tests.source_tree import imports, module_name, parse
+from tests.source_tree import imports, module_name, parse, source_file
 from tests.test_import_lints import _importers
 
 pytestmark = pytest.mark.lint
@@ -305,10 +305,11 @@ def test_each_run_of_mypy_loads_the_plugin() -> None:
 
 
 def _top_level_names(module: str) -> set[str]:
-    path = REPO_ROOT / "src" / Path(*module.split(".")).with_suffix(".py")
+    path = source_file(module)
+    assert path is not None, module
     return {
         node.name
-        for node in ast.parse(path.read_text(encoding="utf-8")).body
+        for node in parse(path).body
         if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef)
     }
 
