@@ -63,6 +63,7 @@ from katra.fact_answers import (
     attribute_place,
     merged_facts,
 )
+from katra.graph_api import RecordGraph
 from katra.jobs import Checkpoint
 from katra.system_model import ElementControl, SystemModel, control_text
 
@@ -300,7 +301,7 @@ def replay_rounds(
     """Answer ``extracted``'s early list, as the service shows it, with one answerer."""
     answerer = ROUND_ANSWERERS[name]
     answered: list[FactAnswer] = []
-    listed = early_questions(extracted, frameworks, None)
+    listed = early_questions(RecordGraph.of_extracted(extracted, None), frameworks)
     first = _eligible(listed)
     seen: set[UnknownKey] = set()
     asked_keys: dict[UnknownKey, tuple[FrameworkName, ...]] = {}

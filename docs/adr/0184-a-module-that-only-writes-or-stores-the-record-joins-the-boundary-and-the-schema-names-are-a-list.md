@@ -281,6 +281,21 @@ that only hands the record to them cannot move behind the API.
 | `katra.job_controls` | `RecordGraph`, `fact_writes.check_fact_answers`, and its own `scope_graph` |
 | `katra.early_questions` | `RecordGraph`, `evidence.prepared_model`, `graph_api.record_texts`, and its own `_early_questions` |
 
+  > **Amended by [#3032](https://github.com/mstarks01/katra/issues/3032).**
+  > By the maintainer's ruling of 2026-12-27, the two modules receive a typed
+  > graph in place of the record, and `CARRIERS` is empty.
+  > `Checkpoint.scope_graph` holds the rule of the graph that a scope reads,
+  > and a finished job reads it through `Checkpoint.of_report`.
+  > `katra.answer_state` builds the graphs that `control_facts` reads, and it
+  > gives `refuse_disagreement` the answer check as a function.
+  > `early_questions` takes a `RecordGraph`, because its cache key holds
+  > `RecordGraph.record_texts`, the JSON of the model and of the catalog,
+  > which the typed graph API does not give. The cache key of the bullet
+  > below reads `RecordGraph.record_texts`. `RecordGraph.of_extracted`
+  > projects the model on the first read of it, so a kept list reads no
+  > projection.
+  > `katra.answer_state` hands `early_questions` a graph, and no record.
+
 - **`katra.early_questions` keys its cache on the text of the record through
   `graph_api.record_texts`.** The function gives the JSON of the model and of
   the catalog, so each key of the cache and each hit stays the same. The

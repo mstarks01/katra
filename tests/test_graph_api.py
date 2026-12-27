@@ -895,7 +895,7 @@ def test_a_report_gives_the_graph_of_its_projected_model():
     assert answers(report.graph(), model, catalog) != answers(
         RecordGraph.of_extracted(model, catalog), model, catalog
     )
-    assert answers(report.scope_graph(), model, None) == answers(
+    assert answers(Checkpoint.of_report(report).scope_graph(), model, None) == answers(
         RecordGraph.of_projected(model, None), model, None
     )
 
@@ -1553,7 +1553,9 @@ def test_the_effects_of_the_answers_agree_on_the_two_implementations(name, monke
     frameworks = {"asvs": {"level": 3}}
     questions = [
         question
-        for question in early_questions(model, frameworks, catalog)
+        for question in early_questions(
+            RecordGraph.of_extracted(model, catalog), frameworks
+        )
         if question.kind == "capability"
     ]
 

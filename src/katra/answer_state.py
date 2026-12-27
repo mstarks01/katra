@@ -83,7 +83,6 @@ from katra.early_questions import (
     uncompared,
     waiting_parts,
 )
-from katra.evidence import prepared_model
 from katra.fact_answers import (
     MAX_DETAIL_CHARS,
     MAX_FACT_ANSWERS,
@@ -924,7 +923,10 @@ def question_set(
     )
     labels = frozenset(readings)
     first = uncompared(
-        early_questions(model, frameworks, catalog, readings=labels), placed
+        early_questions(
+            RecordGraph.of_extracted(model, catalog), frameworks, readings=labels
+        ),
+        placed,
     )
     # The link questions read the catalog and the element IDs and names, so
     # the graph of the model as given serves.
@@ -932,9 +934,8 @@ def question_set(
     view = answered_model(model, answered.facts)
     if catalog is not None:
         catalog = apply_answers(catalog, view, answered.links, answered.facts)[0]
-    listed = uncompared(
-        early_questions(view, frameworks, catalog, readings=labels), placed
-    )
+    graph = RecordGraph.of_extracted(view, catalog)
+    listed = uncompared(early_questions(graph, frameworks, readings=labels), placed)
     # An answer to a gate question counts toward no kind's limit, so the key
     # stays exempt once its answer has decided the gate and it is no longer
     # listed as one.
@@ -949,8 +950,6 @@ def question_set(
         if answer.key not in gated
     }
     aside: frozenset[SkipKey] = frozenset(skipped)
-    prepared = prepared_model(view, catalog)
-    graph = RecordGraph(view, catalog, prepared=prepared)
     gates = framework_gates(graph, frameworks)
     runnable = {
         name: frameworks[name] for name, state in gates.items() if state == "satisfied"
@@ -963,7 +962,7 @@ def question_set(
     }
     held: list[tuple[EarlyQuestion, Reason]] = []
     moot: list[tuple[EarlyQuestion, Reason]] = []
-    facts = resolve(prepared.capability_facts())
+    facts = resolve(graph.capability_facts())
     for question in waiting_on.values():
         reason = _left_out(question, gates, facts, graph)
         (held if reason == "gate-undecided" else moot).append((question, reason))
@@ -977,9 +976,8 @@ def question_set(
         }
         would_ask = uncompared(
             early_questions(
-                view,
+                graph,
                 {name: frameworks[name] for name in undecided},
-                catalog,
                 assume=undecided,
                 readings=labels,
             ),
@@ -1623,7 +1621,7 @@ class Carried:
         element can map to.
 
         ``graph`` is the typed graph of the model of the job with no catalog
-        (:func:`~katra.job_controls.scope_graph`). Each dropped fact carries
+        (:meth:`~katra.jobs.Checkpoint.scope_graph`). Each dropped fact carries
         its :meth:`reason`.
         """
         names = element_names(graph)
@@ -1782,17 +1780,20 @@ class AnswerState:
     @cached_property
     def _written_by_controls(self) -> tuple[ControlFacts, ...]:
         """What each applied Control writes: a waiting job's Controls read
-        against its model, or what a report's job row holds."""
-        if self.waiting:
-            base = control_facts(
+        against its model, or what a report's job row holds. A waiting job
+        with no Control builds no graph."""
+        if not self.waiting:
+            return tuple(self.stored_facts or ())
+        if not self.controls:
+            return ()
+        return tuple(
+            control_facts(
                 self.controls,
                 self.scopes,
-                self.checkpoint.system_model,
-                self.checkpoint.assertion_catalog,
+                self.checkpoint.graph(),
+                self.checkpoint.scope_graph(),
             )
-        else:
-            base = list(self.stored_facts or ())
-        return tuple(base)
+        )
 
     @cached_property
     def control_facts(self) -> tuple[ControlFacts, ...]:
@@ -2101,10 +2102,11 @@ class AnswerState:
         (:func:`~katra.job_controls.refuse_disagreement`). The check reads
         each fact of each Control, so each refusal of the request itself
         comes before it."""
+        model, catalog = self.checkpoint.system_model, self.checkpoint.assertion_catalog
         refuse_disagreement(
             self.control_facts,
-            self.checkpoint.system_model,
-            self.checkpoint.assertion_catalog,
+            self.checkpoint.scope_graph(),
+            lambda written: check_fact_answers(written, model, catalog, reopen=True),
         )
 
     def correct(

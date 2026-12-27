@@ -60,7 +60,9 @@ def _stated_choices(report: Report) -> int:
     catalog = report.assertion_catalog
     model = prepared_model(report.system_model, catalog)
     frameworks = {s.name: s.options for s in report.job.frameworks}
-    listed = early_questions(report.system_model, frameworks, catalog)
+    listed = early_questions(
+        RecordGraph.of_extracted(report.system_model, catalog), frameworks
+    )
     total = 0
     for question in listed:
         ref = key_ref(question.key)

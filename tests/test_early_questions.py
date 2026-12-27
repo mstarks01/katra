@@ -11,6 +11,7 @@ import pytest
 
 from evals.harness.bundle import stored_model
 from evals.harness.paths import CORPUS_DIR
+from katra import evidence
 from katra.analysis import held_text
 from katra.answer_forms import YES_NO, answer_choices, answer_form
 from katra.answer_sets import NO_ANSWERS, AnswerSet, SentAnswers
@@ -44,7 +45,7 @@ from katra.system_model import (
 from tests.factories import WEB_OWNER, valid_model
 from tests.test_job_store import completed
 from tests.test_open_facts import _graph
-from tests.test_pause import waiting
+from tests.test_pause import held, waiting
 from tests.test_webapp_questions import (  # noqa: F401
     seeded_client,
     served_questions,
@@ -79,7 +80,9 @@ def top_band(question) -> int:
 
 def keys(rates, model=None):
     asked = early_questions(
-        model or valid_model(), {"stride": {}}, None, prior_of(rates)
+        RecordGraph.of_extracted(model or valid_model(), None),
+        {"stride": {}},
+        prior_of(rates),
     )
     return [question.key for question in asked]
 
@@ -151,7 +154,9 @@ class TestWhatIsAsked:
 
         empty = replace(QUESTION_PRIOR["asvs"], runs=(), cases=0, rates={})
         prior = {**QUESTION_PRIOR, "asvs": empty}
-        asked = early_questions(valid_model(), {"asvs": {"level": 1}}, None, prior)
+        asked = early_questions(
+            RecordGraph.of_extracted(valid_model(), None), {"asvs": {"level": 1}}, prior
+        )
         assert asked
         assert {question.kind for question in asked} == {"capability"}
 
@@ -160,7 +165,9 @@ class TestWhatIsAsked:
         model = valid_model()
         for flow in model.data_flows:
             flow.authentication = control_from_text("unknown")
-        asked = early_questions(model, {"asvs": {"level": 1}}, None)
+        asked = early_questions(
+            RecordGraph.of_extracted(model, None), {"asvs": {"level": 1}}
+        )
         assert QUESTION_PRIOR["asvs"].runs
         assert "attribute" in {question.kind for question in asked}
         assert "question" not in {question.kind for question in asked}
@@ -182,9 +189,8 @@ class TestTheOrder:
     def test_every_rule_that_fires_on_an_element_raises_its_score(self):
         """The floor reads the score, so each candidate keeps a question eligible."""
         asked = early_questions(
-            valid_model(),
+            RecordGraph.of_extracted(valid_model(), None),
             {"stride": {}},
-            None,
             prior_of({"DataFlow": {"audit-evidence": 1.0}}),
         )
         assert {q.key[0]: q.score for q in asked} == {
@@ -197,9 +203,8 @@ class TestTheOrder:
         the question up (ADR 0115). A rule reads a question kind where it
         names one of the kind's parts (ADR 0117)."""
         asked = early_questions(
-            valid_model(),
+            RecordGraph.of_extracted(valid_model(), None),
             {"stride": {}},
-            None,
             prior_of(
                 {
                     "DataFlow": {
@@ -229,9 +234,8 @@ class TestTheOrder:
 
     def test_a_question_says_which_rules_read_its_fact(self):
         (question,) = early_questions(
-            valid_model(),
+            RecordGraph.of_extracted(valid_model(), None),
             {"stride": {}},
-            None,
             prior_of({"DataStore": {"encryption_at_rest": 1.0}}),
         )
         rules = {
@@ -245,9 +249,8 @@ class TestTheOrder:
         """A rule that only names the element says nothing about this fact, so
         the kind's own reviewed scope words the reason (#2029 package 8)."""
         (question,) = early_questions(
-            valid_model(),
+            RecordGraph.of_extracted(valid_model(), None),
             {"stride": {}},
-            None,
             prior_of({"DataStore": {"audit-evidence": 1.0}}),
         )
         covers = QUESTION_KINDS["audit-evidence"].covers
@@ -256,9 +259,8 @@ class TestTheOrder:
 
     def test_an_attribute_no_rule_reads_gives_the_prior_as_its_reason(self):
         asked = early_questions(
-            valid_model(),
+            RecordGraph.of_extracted(valid_model(), None),
             {"stride": {}},
-            None,
             prior_of({"DataFlow": {"operations": 1.0}}),
         )
         assert (PRIOR_REASON,) in [question.reasons for question in asked]
@@ -267,8 +269,12 @@ class TestTheOrder:
 def test_the_framework_order_changes_no_question():
     """The reasons do not follow the framework selection order (#1289)."""
     model = valid_model()
-    forward = early_questions(model, {"stride": {}, "asvs": {"level": 2}}, None)
-    backward = early_questions(model, {"asvs": {"level": 2}, "stride": {}}, None)
+    forward = early_questions(
+        RecordGraph.of_extracted(model, None), {"stride": {}, "asvs": {"level": 2}}
+    )
+    backward = early_questions(
+        RecordGraph.of_extracted(model, None), {"asvs": {"level": 2}, "stride": {}}
+    )
     assert forward == backward
     at_rest = next(q for q in forward if q.key[1] == "encryption_at_rest")
     stride = {rule.effect for rule in PACKAGES["stride"].rules}
@@ -301,7 +307,9 @@ def test_an_idle_lane_leads_no_early_question(level):
         )
         led += sum(len(found[lane].candidates) for lane in idle)
         idle_effects = {rule.effect for rule in package.rules if rule.lane in idle}
-        asked = early_questions(model, {"asvs": options}, None)
+        asked = early_questions(
+            RecordGraph.of_extracted(model, None), {"asvs": options}
+        )
         assert not [q.key for q in asked if set(q.reasons) & idle_effects], path
     # The reproduction needs an idle lane whose rules fire; above level 1 the
     # corpus has none.
@@ -310,7 +318,9 @@ def test_an_idle_lane_leads_no_early_question(level):
 
 def test_a_question_names_every_framework_it_serves():
     model = valid_model()
-    questions = early_questions(model, {"stride": {}, "asvs": {"level": 2}}, None)
+    questions = early_questions(
+        RecordGraph.of_extracted(model, None), {"stride": {}, "asvs": {"level": 2}}
+    )
     shared = [q for q in questions if q.frameworks == ("asvs", "stride")]
     assert shared
     assert all(q.frameworks for q in questions)
@@ -319,7 +329,9 @@ def test_a_question_names_every_framework_it_serves():
 def test_every_early_question_takes_an_answer_the_answer_rules_accept():
     """The early list and the answers route are two readers of one model."""
     model = valid_model()
-    for question in early_questions(model, {"stride": {}}, None):
+    for question in early_questions(
+        RecordGraph.of_extracted(model, None), {"stride": {}}
+    ):
         form = question.form
         if form.facets:
             answer = FactAnswer(key=question.key, facets={form.facets[0].id: "yes"})
@@ -332,7 +344,9 @@ def test_every_early_question_takes_an_answer_the_answer_rules_accept():
 def test_every_early_question_takes_the_form_of_its_fact():
     """A capability question takes its form from the one builder too."""
     model = valid_model()
-    questions = early_questions(model, {"stride": {}, "asvs": {"level": 2}}, None)
+    questions = early_questions(
+        RecordGraph.of_extracted(model, None), {"stride": {}, "asvs": {"level": 2}}
+    )
     assert any(q.kind == "capability" for q in questions), "a positive check"
     for question in questions:
         form = answer_form(question.key, RecordGraph.of_projected(model, None))
@@ -343,7 +357,9 @@ def test_every_early_question_takes_the_form_of_its_fact():
 def test_the_shipped_prior_puts_an_unknown_attribute_near_the_top():
     asked = [
         question.key
-        for question in early_questions(valid_model(), {"stride": {}}, None)
+        for question in early_questions(
+            RecordGraph.of_extracted(valid_model(), None), {"stride": {}}
+        )
     ]
     assert asked[0][1] or asked[0][4]
     assert (STORE, "encryption_at_rest", "", "", "", "") in asked[:3]
@@ -360,7 +376,8 @@ class TestTheWebApp:
         job = waiting(store, owner=WEB_OWNER)
         body = client.get(f"/workspace/runs/{job}").json()["questions"]
         listed = early_questions(
-            valid_model(), {"stride": {}}, store_catalog(store, job)
+            RecordGraph.of_extracted(valid_model(), store_catalog(store, job)),
+            {"stride": {}},
         )
         eligible = [
             question
@@ -413,9 +430,8 @@ class TestTheGroups:
 
     def test_each_question_carries_its_group_and_its_element(self):
         (question,) = early_questions(
-            valid_model(),
+            RecordGraph.of_extracted(valid_model(), None),
             {"stride": {}},
-            None,
             prior_of({"DataStore": {"audit-evidence": 1.0}}),
         )
         assert question.group == "audit-evidence"
@@ -423,7 +439,12 @@ class TestTheGroups:
 
     def test_a_case_asks_few_groups_however_many_elements_it_holds(self):
         """About 18 groups on every corpus case, where the list held 60-126."""
-        groups = {q.group for q in early_questions(valid_model(), {"stride": {}}, None)}
+        groups = {
+            q.group
+            for q in early_questions(
+                RecordGraph.of_extracted(valid_model(), None), {"stride": {}}
+            )
+        }
         assert len(groups) <= len(QUESTION_KINDS) + len(all_attribute_names())
 
 
@@ -495,7 +516,9 @@ class TestCapabilityBands:
         assert not passes_floor(field, [field, self.question(2.0, 0, kind="attribute")])
 
     def test_a_level_2_job_asks_level_1_capabilities_first(self):
-        asked = early_questions(valid_model(), {"asvs": {"level": 2}}, None)
+        asked = early_questions(
+            RecordGraph.of_extracted(valid_model(), None), {"asvs": {"level": 2}}
+        )
         capabilities = [q for q in asked if q.kind == "capability"]
         roots = [q for q in capabilities if q.parent is None]
         assert {top_band(q) for q in capabilities} == {-1, 0}, (
@@ -506,12 +529,16 @@ class TestCapabilityBands:
         )
 
     def test_a_level_1_job_has_one_band(self):
-        asked = early_questions(valid_model(), {"asvs": {"level": 1}}, None)
+        asked = early_questions(
+            RecordGraph.of_extracted(valid_model(), None), {"asvs": {"level": 1}}
+        )
         assert {top_band(q) for q in asked if q.kind == "capability"} == {0}
 
     @pytest.mark.parametrize("level", [1, 2, 3])
     def test_every_parent_is_asked_before_its_children(self, level):
-        asked = early_questions(valid_model(), {"asvs": {"level": level}}, None)
+        asked = early_questions(
+            RecordGraph.of_extracted(valid_model(), None), {"asvs": {"level": level}}
+        )
         order = [q.key for q in asked if q.kind == "capability"]
         for question in asked:
             if question.parent is not None:
@@ -527,7 +554,9 @@ def test_a_field_question_ranks_by_its_relevance_per_choice():
     (QA-2026-09-26-03-E33)."""
     fields = [
         q
-        for q in early_questions(valid_model(), {"stride": {}}, None)
+        for q in early_questions(
+            RecordGraph.of_extracted(valid_model(), None), {"stride": {}}
+        )
         if q.kind != "capability"
     ]
     per_choice = [q.relevance / q.decisions for q in fields]
@@ -662,7 +691,9 @@ class TestTheFrameworkGates:
         waiting = [q for q, reason in asked.blocked if reason == "gate-undecided"]
         assert waiting and len(waiting) == len(asked.blocked)
         assert all(q.frameworks == ("asvs",) and not q.gates for q in waiting)
-        would = early_questions(model, LEVEL_2, None, assume=["asvs"])
+        would = early_questions(
+            RecordGraph.of_extracted(model, None), LEVEL_2, assume=["asvs"]
+        )
         assert all(passes_floor(q, would) for q in waiting)
         assert asked.summary.blocked == len(waiting)
         assert asked.to_json()["early_blocked"][0]["reason"] == "gate-undecided"
@@ -713,7 +744,9 @@ class TestTheFrameworkGates:
     def test_a_framework_whose_precondition_is_total_asks_no_gate_question(self):
         for case in sorted(CORPUS_DIR.iterdir()):
             model = stored_model(case / "model.json")
-            asked = early_questions(model, {"stride": {}}, None)
+            asked = early_questions(
+                RecordGraph.of_extracted(model, None), {"stride": {}}
+            )
             assert not any(q.gates for q in asked), case.name
 
     def test_a_model_with_no_process_asks_each_flow_that_states_no_protocol(self):
@@ -734,21 +767,46 @@ class TestTheListIsKept:
     one (ADR 0078)."""
 
     def test_the_same_content_gives_the_same_list_object(self):
-        first = early_questions(valid_model(), LEVEL_2, None)
-        assert early_questions(valid_model(), LEVEL_2, None) is first
-        assert early_questions(valid_model(), {"asvs": {"level": 1}}, None) is not first
+        first = early_questions(RecordGraph.of_extracted(valid_model(), None), LEVEL_2)
+        assert (
+            early_questions(RecordGraph.of_extracted(valid_model(), None), LEVEL_2)
+            is first
+        )
+        assert (
+            early_questions(
+                RecordGraph.of_extracted(valid_model(), None), {"asvs": {"level": 1}}
+            )
+            is not first
+        )
 
     def test_an_answer_written_in_gives_a_new_list(self):
         from katra.fact_writes import answered_model
 
-        before = early_questions(valid_model(), LEVEL_2, None)
+        before = early_questions(RecordGraph.of_extracted(valid_model(), None), LEVEL_2)
         capability = next(q for q in before if q.kind == "capability")
         answered = answered_model(
             valid_model(), [FactAnswer(key=capability.key, value="no")]
         )
-        after = early_questions(answered, LEVEL_2, None)
+        after = early_questions(RecordGraph.of_extracted(answered, None), LEVEL_2)
         assert after is not before
         assert capability.key not in {q.key for q in after}
+
+    def test_a_kept_list_reads_no_projection(self, monkeypatch):
+        """A list kept for the record of a graph reads no projection, so a
+        read of a waiting job that changes no answer projects nothing for it."""
+        checkpoint = held()
+        early_questions(checkpoint.graph(), LEVEL_2)
+        projected = []
+        project = evidence.prepared_view
+        monkeypatch.setattr(
+            evidence,
+            "prepared_view",
+            lambda *given: projected.append(given) or project(*given),
+        )
+
+        early_questions(checkpoint.graph(), LEVEL_2)
+
+        assert projected == []
 
 
 def said(found):
@@ -777,7 +835,10 @@ class TestAConflictIsAskedFirst:
             membership(PROCESS, "Internet", "Description", WEB_APP)
         ).catalog
         return early_questions(
-            model, {"stride": {}}, catalog, prior_of(rates), readings={"Whiteboard"}
+            RecordGraph.of_extracted(model, catalog),
+            {"stride": {}},
+            prior_of(rates),
+            readings={"Whiteboard"},
         )
 
     def zone(self, asked):
@@ -853,7 +914,9 @@ class TestAConflictIsAskedFirst:
         assert disputed(catalog) == ()
         assert key not in [
             question.key
-            for question in early_questions(view, {"stride": {}}, catalog, rates)
+            for question in early_questions(
+                RecordGraph.of_extracted(view, catalog), {"stride": {}}, rates
+            )
         ]
 
     def test_a_pass_row_that_quotes_the_reading_shows_its_quote(self):
@@ -999,7 +1062,11 @@ class TestAConflictIsAskedFirst:
             sources,
             readings=readings,
         ).catalog
-        asked = early_questions(model, {"stride": {}}, catalog, readings={"Whiteboard"})
+        asked = early_questions(
+            RecordGraph.of_extracted(model, catalog),
+            {"stride": {}},
+            readings={"Whiteboard"},
+        )
         key = UnknownRef(element_id=customer, attribute=ZONE_ATTRIBUTE).key
         (question,) = [question for question in asked if question.key == key]
 
@@ -1039,7 +1106,11 @@ class TestAConflictIsAskedFirst:
         model.get(element).trust_zone = UNKNOWN
         quote = WEB_APP if element == PROCESS else ORDERS_DB
         catalog = record(membership(element, "Internet", "Description", quote)).catalog
-        asked = early_questions(model, frameworks, catalog, readings={"Whiteboard"})
+        asked = early_questions(
+            RecordGraph.of_extracted(model, catalog),
+            frameworks,
+            readings={"Whiteboard"},
+        )
         key = UnknownRef(element_id=element, attribute=ZONE_ATTRIBUTE).key
         (question,) = [question for question in asked if question.key == key]
 
@@ -1066,7 +1137,11 @@ class TestAConflictIsAskedFirst:
         catalog = record(
             membership(STORE, "Internet", "Description", ORDERS_DB)
         ).catalog
-        asked = early_questions(model, frameworks, catalog, readings={"Whiteboard"})
+        asked = early_questions(
+            RecordGraph.of_extracted(model, catalog),
+            frameworks,
+            readings={"Whiteboard"},
+        )
         key = UnknownRef(element_id=STORE, attribute=ZONE_ATTRIBUTE).key
         (question,) = [question for question in asked if question.key == key]
 

@@ -183,9 +183,10 @@ def _own_lists(
 ) -> dict[FrameworkName, list[EarlyQuestion]]:
     """Each framework's own early list as a job selecting it alone ranks it,
     at or above its own floor."""
+    graph = RecordGraph.of_extracted(model, None)
     lists = {}
     for name in sorted(frameworks):
-        listed = early_questions(model, {name: frameworks[name]}, None)
+        listed = early_questions(graph, {name: frameworks[name]})
         lists[name] = [q for q in listed if passes_floor(q, listed)]
     return lists
 

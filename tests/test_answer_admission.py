@@ -481,7 +481,8 @@ class TestTheAdaptiveList:
         asked = _asked_after([])
         checkpoint = held()
         listed = early_questions(
-            asked.model, {"stride": {}}, checkpoint.assertions.catalog
+            RecordGraph.of_extracted(asked.model, checkpoint.assertions.catalog),
+            {"stride": {}},
         )
         for kind in EARLY_RULES:
             shown = [
@@ -1341,7 +1342,10 @@ class TestTheListRanksByBandAndUnitsThenByWhatAnAnswerSettles:
         asked = _asked_after([])
         assert asked.early and all(q.kind != "capability" for q in asked.early)
         assert asked.effects == {}
-        listed = early_questions(asked.model, {"stride": {}}, held().assertions.catalog)
+        listed = early_questions(
+            RecordGraph.of_extracted(asked.model, held().assertions.catalog),
+            {"stride": {}},
+        )
         order = [q.key for q in listed if q.key in {e.key for e in asked.early}]
         assert [q.key for q in asked.early] == order
 
@@ -1414,7 +1418,7 @@ class TestTheFrameworksTakeTurns:
         """The merged list puts each parent before its parts. The shown list
         holds no part beside its parent, since a part waits until its parent
         is answered, so this reads the list the merge returns."""
-        listed = early_questions(valid_model(), BOTH, None)
+        listed = early_questions(RecordGraph.of_extracted(valid_model(), None), BOTH)
         place = {question.key: at for at, question in enumerate(listed)}
         pairs = [
             (place[question.parent], at)
@@ -1457,7 +1461,9 @@ class TestTheFrameworksTakeTurns:
         shown = self.list_of({"stride": {}})
         listed = [
             q
-            for q in early_questions(valid_model(), {"stride": {}}, None)
+            for q in early_questions(
+                RecordGraph.of_extracted(valid_model(), None), {"stride": {}}
+            )
             if q.key in {s.key for s in shown}
         ]
         assert [q.key for q in shown] == [q.key for q in listed]

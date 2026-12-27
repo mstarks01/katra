@@ -816,7 +816,9 @@ def test_a_stated_protocol_is_never_asked_as_a_gate(protocols, asked):
 
     gates = [
         question.key
-        for question in early_questions(open_model, {"asvs": {"level": 1}}, None)
+        for question in early_questions(
+            RecordGraph.of_extracted(open_model, None), {"asvs": {"level": 1}}
+        )
         if question.gates
     ]
 
