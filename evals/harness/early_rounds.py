@@ -85,10 +85,10 @@ def dont_know(question: EarlyQuestion) -> FactAnswer:
 def _blessed(question: EarlyQuestion, blessed: SystemGraph) -> FactAnswer:
     """The blessed value of an attribute question, else "I don't know".
 
-    The answer is the value of the blessed graph where the question is an
-    attribute question, the graph holds the element and its attribute, and the
-    reading of the value is not ``unverified``. Where the question has
-    choices, the value is one of them.
+    The answer is the value in the blessed graph. The question must be an
+    attribute question, and the graph must hold the element and its attribute.
+    The reading of the value must not be ``unverified``. Where the question
+    has choices, the value must be one of them.
     """
     element_id, attribute = attribute_place(question.key)
     if (
