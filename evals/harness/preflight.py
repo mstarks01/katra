@@ -16,6 +16,12 @@ and is a preflight a person runs, rather than a gate CI can make.
 sitting covering the addition merges, every claim carries a mark and an
 inherited one cannot be told from an earned one.
 
+**A claim that shares its key with another claim of its case is named too.**
+:func:`~evals.harness.sitting.mark_targets` groups the two under one key, so a
+sitting gives them one mark, and the collision test of
+``tests/test_evals_calibration.py`` refuses the pair. The base revision does
+not decide this: the tree alone shows the shared key.
+
 Framework-neutral by construction: the identities come from
 :func:`~evals.harness.sitting.mark_targets`, which keys each package's claims
 through that package's own rule, so a package composing its identity from a
@@ -27,7 +33,7 @@ from __future__ import annotations
 import argparse
 import sys
 import tempfile
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -35,17 +41,20 @@ from evals.harness.git_calls import GitError, git, git_bytes
 from evals.harness.paths import CORPUS_PATH, REPO_ROOT
 from evals.harness.printable import printable_line
 from evals.harness.reference import load_case
-from evals.harness.sitting import current_marks, mark_targets, prepare
+from evals.harness.sitting import MarkTarget, current_marks, mark_targets, prepare
 from evals.review_submission import ReviewSubmissionError, iter_submissions
 
 __all__ = [
     "REPO_ROOT",
     "Inherited",
     "PreflightError",
+    "SharedKey",
     "arguments",
     "command_preflight",
     "inherited_rulings",
     "keys_of",
+    "shared_keys",
+    "targets_of",
 ]
 
 
@@ -67,16 +76,41 @@ class Inherited:
     mark: str
 
 
+@dataclass(frozen=True)
+class SharedKey:
+    """Two or more claims of one case that share one key, so one mark target."""
+
+    case: str
+    fingerprint: str
+    claims: tuple[str, ...]
+
+
 def keys_of(case_dir: Path) -> dict[str, str]:
     """Every recorded finding of one case, as fingerprint to claim sentence.
 
     Read through :func:`~evals.harness.sitting.mark_targets` rather than off the
     claim files, so this states no rule about which package keys a claim how.
     """
-    return {
-        target.fingerprint: " || ".join(target.claims)
-        for target in mark_targets(load_case(case_dir))
-    }
+    return _keys(targets_of(case_dir))
+
+
+def targets_of(case_dir: Path) -> tuple[MarkTarget, ...]:
+    """Every mark target of one case, through
+    :func:`~evals.harness.sitting.mark_targets`."""
+    return mark_targets(load_case(case_dir))
+
+
+def _keys(targets: Sequence[MarkTarget]) -> dict[str, str]:
+    return {target.fingerprint: " || ".join(target.claims) for target in targets}
+
+
+def shared_keys(case: str, targets: Sequence[MarkTarget]) -> list[SharedKey]:
+    """Each mark target of one case that holds two or more claims."""
+    return [
+        SharedKey(case, target.fingerprint, target.claims)
+        for target in targets
+        if len(target.claims) > 1
+    ]
 
 
 def inherited_rulings(
@@ -195,12 +229,15 @@ def command_preflight(args: argparse.Namespace) -> int:
     root = Path(args.root).resolve()
     corpus = root / CORPUS_PATH
     found: list[Inherited] = []
+    shared: list[SharedKey] = []
     added = 0
     try:
         with tempfile.TemporaryDirectory() as raw:
             scratch = Path(raw)
             for case_dir in sorted(p for p in corpus.iterdir() if p.is_dir()):
-                current = keys_of(case_dir)
+                targets = targets_of(case_dir)
+                shared.extend(shared_keys(case_dir.name, targets))
+                current = _keys(targets)
                 was = _case_at(args.base, case_dir.name, root, scratch)
                 base = keys_of(was) if was is not None else {}
                 added += len(set(current) - set(base))
@@ -226,6 +263,15 @@ def command_preflight(args: argparse.Namespace) -> int:
             " mechanism the new claim does not use — but each is a ruling for the"
             " maintainer before it lands."
         )
-        return 1
-    print("no addition lands on an identity a merged sitting already marked")
-    return 0
+    else:
+        print("no addition lands on an identity a merged sitting already marked")
+    for key in shared:
+        print(f"\n{key.case}: {key.fingerprint}")
+        for claim in key.claims:
+            print(f"  the claim:  {printable_line(claim)}")
+        print(
+            f"  these {len(key.claims)} claims share one key: a sitting marks them"
+            " as one target (mark_targets), and the collision test of"
+            " tests/test_evals_calibration.py refuses the pair"
+        )
+    return 1 if found or shared else 0

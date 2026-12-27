@@ -38,7 +38,13 @@ from katra.claims import (
     UnresolvedReference,
 )
 from katra.system_model import ModelIndex
-from tests.eval_factories import critiqued, draft_threat, ruled_position, unreconciled
+from tests.eval_factories import (
+    ScriptedMatcher,
+    critiqued,
+    draft_threat,
+    ruled_position,
+    unreconciled,
+)
 from tests.test_evals_applicability import Block
 from tests.test_evals_critic_yield import _report_with
 
@@ -591,6 +597,64 @@ def test_a_rule_the_archived_run_did_not_fire_leads_nowhere(case, flows):
     charged = by_index(charge(case, flows, [], [], fired=()))
 
     assert charged[led].cause == "unled"
+
+
+#: Two spoofing references of case 01, each at two elements, that share
+#: ``process:storefront-api``. A draft at the three elements is at the place
+#: of each.
+_SHOPPER, _PROCESSOR = 0, 1
+_BOTH = ("entity:shopper", "entity:card-processor", "process:storefront-api")
+
+
+@pytest.mark.parametrize(
+    "verbs",
+    [("replay", "forge"), ("impersonate", "impersonate")],
+    ids=["the-reference-actions", "another-action"],
+)
+def test_a_reference_of_an_ambiguous_group_is_an_ambiguous_loss(case, flows, verbs):
+    """Two references and two drafts, each pair compatible, form an ambiguous
+    group. Each reference of the group is charged to ``ambiguous``, whatever
+    the drafts at its place state, and the count of the cause equals the
+    count ``ambiguous`` of the score."""
+    produced = [
+        critiqued(
+            draft_threat(
+                sequence,
+                "spoofing",
+                title,
+                element_ids=_BOTH,
+                verb=verb,
+                attacker_position="outside",
+            )
+        )
+        for sequence, title, verb in zip((1, 2), ("One", "Two"), verbs, strict=True)
+    ]
+    references = case.stride_claims()
+    matcher = ScriptedMatcher(
+        (references[index].claim, title)
+        for index in (_SHOPPER, _PROCESSOR)
+        for title in ("One", "Two")
+    )
+    score = score_case(case, produced, matcher, Ledger())
+
+    charged = losses.attribute_case(
+        case,
+        score,
+        produced,
+        produced,
+        flows,
+        Block(produced, fired_rules=[]),
+        proposed={},
+        candidates=rebuilt_lane_inputs(
+            "stride", _report_with(case, []), case.declaration("stride").options
+        ).candidates,
+    )
+
+    assert score.ambiguous == (_SHOPPER, _PROCESSOR)
+    rows = by_index(charged)
+    assert [rows[index].cause for index in score.ambiguous] == ["ambiguous"] * 2
+    assert rows[_SHOPPER].draft_id is None
+    assert charged.by_cause["ambiguous"] == score.to_json()["counts"]["ambiguous"]
 
 
 def test_every_miss_is_charged_once_and_a_match_is_not(case, flows):

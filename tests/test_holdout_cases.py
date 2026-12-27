@@ -86,7 +86,7 @@ HOLDOUT_READERS = {
         "it writes a person's ruling to the case that a returned ballot row"
         " names; command_near_misses issues a ballot of development cases only",
     ),
-    "evals/harness/preflight.py:keys_of": (
+    "evals/harness/preflight.py:targets_of": (
         "the pre-flight of a corpus addition reads the recorded findings of"
         " each case, as a sitting holds any case"
     ),
@@ -304,7 +304,7 @@ def test_the_lint_sees_an_unfiltered_call_and_passes_a_filtered_one():
     assert "evals/harness/run.py:command_near_misses" not in sites
     # A read of one case is reported, also from an experiment script that
     # imports a module beside it, and a guarded read is not.
-    assert "evals/harness/preflight.py:keys_of" in sites
+    assert "evals/harness/preflight.py:targets_of" in sites
     assert "evals/experiments/QA-2026-11-25-01/census.py:signed_cases" in sites
     assert "evals/harness/judge_replay.py:case_input" not in sites
     assert "evals/harness/reading_set.py:load_reading" not in sites

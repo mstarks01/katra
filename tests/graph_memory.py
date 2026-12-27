@@ -30,6 +30,7 @@ from katra.assertions import (
     ProjectedField,
     ProjectionReason,
     QualifierKind,
+    SubjectType,
     UnknownReason,
     assertion_id,
     identity_parts,
@@ -163,7 +164,7 @@ class MemoryElement:
     asset tags as the model holds them."""
 
     id: str
-    type: str
+    type: ElementPrefix
     label: str
     fields: Mapping[str, str]
     source: str = ""
@@ -180,7 +181,7 @@ class MemoryRecord:
     """The plain data of one job."""
 
     elements: tuple[MemoryElement, ...]
-    subjects: tuple[tuple[str, str, str], ...]
+    subjects: tuple[tuple[str, SubjectType, str], ...]
     rows: tuple[MemoryRow, ...]
     predicates: Mapping[str, MemoryPredicate]
     cross_pairs: tuple[tuple[str, str], ...]

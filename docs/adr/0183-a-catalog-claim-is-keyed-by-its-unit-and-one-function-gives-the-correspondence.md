@@ -607,6 +607,19 @@ and how many. Rule 12 of this ADR says how the re-scores run.
   applicability figure applies the place test. So for a reference at {a} and a
   confirmed Claim on its unit at {b}, the reference counts as missed in recall,
   and the disposition row judges the disposition correct.
+- **The comparison of a follow-up Report grows with the square of the number
+  of findings under one key.** `report_changes` calls `correspond`, which
+  compares each pair of findings under one key. Measured on 2026-12-26: the
+  158 pairs of tracked Reports took 0.58 ms at the median and 0.86 ms at the
+  longest, 2,400 Claims under distinct keys took 0.75 s, and 6 lanes with 400
+  Claims each under one key took 7 to 8 s.
+  [#2966](https://github.com/mstarks01/katra/issues/2966) holds the table,
+  with the figures before this ADR. A page build holds one of the two shared
+  build slots while it runs, and only the job of the owner can make the last
+  shape, through the output of a model. The maintainer accepted the cost on
+  2026-12-26. The comparison is computed on each read and not stored. Two
+  conditions open the question again: a real Report comes near the last
+  shape, or a page build of a follow-up job reaches its deadline.
 
 ## Framework parity
 

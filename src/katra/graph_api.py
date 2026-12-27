@@ -281,6 +281,7 @@ from katra.assertions import (
     ProjectedField,
     ProjectionReason,
     QualifierKind,
+    SubjectType,
     UnknownReason,
     answers_of,
     assertion_id,
@@ -322,6 +323,7 @@ __all__ = [
     "FactGroup",
     "GraphFlow",
     "Node",
+    "NodeType",
     "Observation",
     "ParticipantRole",
     "ProjectionRecord",
@@ -411,17 +413,21 @@ RELATIONSHIPS: Mapping[PredicateName, RelationshipShape] = MappingProxyType(
 )
 
 
+#: The type of a node: an element type, or a subject type of the catalog.
+NodeType = Literal[ElementPrefix, SubjectType]
+
+
 @dataclass(frozen=True)
 class Node:
     """A thing of the record that a fact can be about.
 
     ``type`` is the element type of an element (``entity``, ``process``,
     ``store``, ``flow``, ``boundary``), or the subject type of a catalog
-    subject that is not an element.
+    subject that is not an element (:data:`NodeType`).
     """
 
     id: str
-    type: str
+    type: NodeType
     label: str
 
 
@@ -852,7 +858,7 @@ class SystemGraph(Protocol):
 _ELEMENT_TYPES: tuple[ElementPrefix, ...] = get_args(ElementPrefix)
 
 
-def graph_nodes(graph: SystemGraph, node_type: str) -> tuple[str, ...]:
+def graph_nodes(graph: SystemGraph, node_type: NodeType) -> tuple[str, ...]:
     """The ID of each node of ``node_type``, in model order."""
     return tuple(node.id for node in graph.nodes() if node.type == node_type)
 
