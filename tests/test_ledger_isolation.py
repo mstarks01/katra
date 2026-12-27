@@ -163,6 +163,7 @@ def test_a_fix_that_carries_a_ledger_row_fails(repo: Repo) -> None:
     "path",
     [
         "prompts/capabilities.md",
+        "evals/prompts/judge.md",
         "frameworks/asvs/critic.md",
         "config/model_tiers.toml",
         "evals/harness/audit.py",

@@ -41,12 +41,18 @@ from katra.claims import AnalysisMarks, ProposedVerdict, Severity, UnknownRef
 from katra.critic import complete_rulings
 from katra.critic_round import CriticRound, Reask, rulings_of
 from katra.evidence import evidence_catalog, ground_gloss
+from katra.extraction_gate import parse_extraction
 from katra.fan_in import join_drafts
 from katra.frameworks import PACKAGES, schemas_for
 from katra.frameworks.asvs.record import RequirementProposal
 from katra.graph_api import RecordGraph
-from katra.system_model import normalize_name
-from katra.validation import IssueCode, parse_and_validate, validate
+from katra.system_model import SystemModel, emitted_model, normalize_name
+from katra.validation import (
+    IssueCode,
+    ValidationIssue,
+    parse_and_validate,
+    validate,
+)
 from tests.factories import sample_draft, sample_proposal, sample_ruling, valid_model
 from tests.test_capabilities import _facts
 from tests.test_evidence import assertions, row
@@ -150,6 +156,16 @@ def test_every_extraction_failure_code_has_a_rule_in_the_prompt():
 # --- Extraction ---------------------------------------------------------------
 
 
+def _extracted(model: SystemModel) -> tuple[SystemModel | None, list[ValidationIssue]]:
+    """``model`` through the gate of an extraction, as a model writes it."""
+    return parse_extraction(
+        emitted_model(model.model_dump(mode="json")),
+        sources={},
+        diagrams={},
+        archived=False,
+    )
+
+
 @decides
 def a_payload_the_schema_refuses_returns_no_model():
     model, issues = parse_and_validate({"processes": [{"id": "process:x"}]})
@@ -200,7 +216,7 @@ def an_id_that_differs_from_its_name_is_replaced_by_the_slug():
     model = valid_model()
     model.processes[0].name = "Web App Frontend Service"
     _, reported = parse_and_validate(model.model_dump())
-    normalized, issues = parse_and_validate(model.model_dump(), normalize_ids=True)
+    normalized, issues = _extracted(model)
 
     assert "id-mismatch" in codes(reported)
     assert issues == []
@@ -249,7 +265,7 @@ def an_unknown_asset_tag_is_dropped_as_no_tag():
     model = valid_model()
     model.data_stores[0].assets = ["", " Unknown ", "pii"]
 
-    normalized, issues = parse_and_validate(model.model_dump(), normalize_ids=True)
+    normalized, issues = _extracted(model)
 
     assert "illegal-asset-tag" not in codes(issues)
     assert normalized is not None

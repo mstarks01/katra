@@ -198,7 +198,6 @@ def test_prepare_shows_the_agents_the_evidence_catalog_as_references():
     assert "| `crossing:flow:entity:customer>process:web-app>login` |" in rendered
     assert "crosses a trust boundary" in rendered
     assert not rendered.lstrip().startswith("["), "a list is what agents composed from"
-    assert all(isinstance(ref, str) for ref in rendered)
 
 
 def test_prepare_strips_the_source_fields_from_the_rendered_model():

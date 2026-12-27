@@ -900,7 +900,11 @@ def graph_element_names(graph: SystemGraph) -> dict[str, str]:
 
 
 def graph_flows(graph: SystemGraph) -> tuple[GraphFlow, ...]:
-    """Each Data Flow of ``graph``, in model order."""
+    """Each Data Flow of ``graph``, in model order.
+
+    **The one reader of which relationship of the typed graph is a Data
+    Flow.** It refuses a Data Flow with an end that is no node.
+    """
     return tuple(
         _graph_flow(found)
         for found in graph.relationships()

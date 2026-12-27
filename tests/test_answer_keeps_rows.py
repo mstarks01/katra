@@ -24,6 +24,7 @@ from katra.assertions import (
     catalog_issues,
     place_identity,
     support_span,
+    without,
 )
 from katra.evidence import prepared_view
 from katra.fact_answers import FactAnswer
@@ -424,3 +425,18 @@ def test_a_superseded_row_is_in_no_reader_of_the_entries():
     plain = AssertionCatalog(subjects=SUBJECTS, entries=[OAUTH])
     assert "superseded" not in plain.model_dump(mode="json")
     assert AssertionCatalog.model_validate_json(held.model_dump_json()) == held
+
+
+def test_a_retraction_keeps_the_superseded_rows_that_it_does_not_name():
+    """``without`` drops each named row from both lists of the catalog, as the
+    rows of one assertion ID are superseded all or none, and keeps each other
+    row of both lists."""
+    catalog = AssertionCatalog(
+        subjects=SUBJECTS, entries=[TLS_13, MEMBER], superseded=[OAUTH]
+    )
+
+    kept = without(catalog, ())
+
+    assert (kept.entries, kept.superseded) == ([TLS_13, MEMBER], [OAUTH])
+    assert without(catalog, [assertion_id(OAUTH)]).superseded == []
+    assert without(catalog, [assertion_id(TLS_13)]).superseded == [OAUTH]

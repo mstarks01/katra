@@ -2168,11 +2168,16 @@ def without(catalog: AssertionCatalog, identities: Collection[str]) -> Assertion
     so a caller drops one identity and adds another rather than editing a row
     in place. Nothing here checks that ``identities`` names anything — a caller
     that wants a stale retraction reported asks :func:`answers_of` first.
+
+    The rule is the same for a row of :attr:`AssertionCatalog.superseded`.
     """
     dropped = frozenset(identities)
-    kept = [entry for entry in catalog.entries if assertion_id(entry) not in dropped]
+
+    def kept(rows: list[Assertion]) -> list[Assertion]:
+        return [entry for entry in rows if assertion_id(entry) not in dropped]
+
     labels = {subject.id: subject for subject in catalog.subjects}
-    return _catalog(kept, labels)
+    return _catalog(kept(catalog.entries), labels, kept(catalog.superseded))
 
 
 def _catalog(

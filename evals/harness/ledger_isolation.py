@@ -50,6 +50,7 @@ CODE = (
     "src/*",
     "webapp/*",
     "prompts/*",
+    "evals/prompts/*",
     "frameworks/*",
     "domains/*",
     "config/*",

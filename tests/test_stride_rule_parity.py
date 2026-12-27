@@ -7,10 +7,12 @@ with its reference catalog, a stress variant of that case, or a record that
 the answer path of the service wrote. A record of the answer path is a change
 to its corpus case with the reference catalog. Each list in that change holds
 an index into the list of the case for an item that the case holds, and the
-item itself for each other item. The kind of such a record states its shape:
-in ``answer-in-place`` the answer row has the place of the ``unknown`` row
-that it answers, and in ``answer-at-end`` the ``unknown`` row goes and the
-answer row is the last row.
+item itself for each other item. The kind of such a record states how it was
+made or its shape. A ``write:paths`` record holds an answer through one write
+path of the service, and a ``write:search`` record holds one write of a search
+for a write after which the readers of a fact disagree. In ``answer-in-place``
+the answer row has the place of the ``unknown`` row that it answers, and in
+``answer-at-end`` the ``unknown`` row goes and the answer row is the last row.
 
 The digest is the SHA-256 of the JSON form of the Candidate sets of each lane,
 as ``preparation`` fires them on the prepared model. A change to a rule, to a
@@ -214,8 +216,15 @@ def test_each_parity_fixture_holds_a_digest_for_each_input(name):
 def test_the_parity_inputs_hold_each_kind():
     kinds = {entry["kind"] for entry in parity()}
 
-    assert {"no-catalog", "with-catalog", "stress"} <= kinds
-    assert {"answer-in-place", "answer-at-end"} <= kinds
+    assert kinds == {
+        "no-catalog",
+        "with-catalog",
+        "stress",
+        "write:paths",
+        "write:search",
+        "answer-in-place",
+        "answer-at-end",
+    }
 
 
 def fired(graph: SystemGraph, package: FrameworkPackage) -> list[list[Match]]:

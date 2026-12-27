@@ -28,7 +28,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 
 from katra.element_hues import FILL, LINE, element_hues, hsl_hex
-from katra.graph_api import Relationship, SystemGraph, graph_endpoint_nodes
+from katra.graph_api import SystemGraph, graph_endpoint_nodes, graph_flows
 from katra.mermaid_labels import (
     SHAPE_CONVENTION,
     flowchart_head,
@@ -56,14 +56,6 @@ _CROSSING_STYLE = {
     True: "stroke:#c0392b,stroke-width:2px",
     False: "stroke-dasharray:3 3",
 }
-
-
-def _ends(flow: Relationship) -> tuple[str, str]:
-    """The source and the destination of a Data Flow. Each end of a Data Flow
-    of the typed graph is a node."""
-    source, destination = flow.ends
-    assert source.node is not None and destination.node is not None
-    return source.node, destination.node
 
 
 def _node_ids(graph: SystemGraph) -> dict[str, str]:
@@ -96,11 +88,11 @@ def model_mermaid(graph: SystemGraph) -> str:
     )
     labels = {node.id: node.label for node in graph.nodes()}
     crossings = {crossing.flow_id: crossing for crossing in graph.crossings()}
-    flows = [found for found in graph.relationships() if found.type == "data-flow"]
-    for at, flow in enumerate(flows):
-        source, destination = _ends(flow)
+    for at, flow in enumerate(graph_flows(graph)):
         text = with_detail(labels[flow.id], graph.attribute(flow.id, "protocol").value)
-        lines.append(f"    {ids[source]} -->|{mermaid_label(text)}| {ids[destination]}")
+        lines.append(
+            f"    {ids[flow.source]} -->|{mermaid_label(text)}| {ids[flow.destination]}"
+        )
         if flow.id in crossings:
             style = _CROSSING_STYLE[crossings[flow.id].decided]
             lines.append(f"    linkStyle {at} {style}")

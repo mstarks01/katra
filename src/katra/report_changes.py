@@ -32,7 +32,7 @@ from katra.claim_identity import (
     endpoint_targets,
     finding_key,
     mechanism_of,
-    report_rows,
+    row_controls,
 )
 from katra.claims import FrameworkName, RuledClaim, VerdictStatus
 from katra.correspondence import Correspondence, Occurrence, correspond
@@ -94,9 +94,10 @@ def _claims(
 ) -> list[tuple[Occurrence[FindingKey], RuledClaim]]:
     """Each claim of ``report`` with its occurrence, in report order.
 
-    ``graph`` is the typed graph of ``report``."""
+    ``graph`` is the typed graph of ``report``, so the rows of the Report are
+    the row controls of ``graph``."""
     flows = {flow.id: (flow.source, flow.destination) for flow in graph_flows(graph)}
-    rows = report_rows(report)
+    rows = row_controls(graph)
     return [
         (
             Occurrence(
