@@ -57,9 +57,9 @@ class CaseFlows(Mapping[str, tuple[str, str]]):
     names a blessed flow another way would count as that flow's sibling, so
     ``siblings`` is read per graph instead (ADR 0099). :meth:`of_system_graph`
     builds it from the Data Flows of one typed graph, :meth:`of_model` from the
-    typed graph of one model, and :meth:`of_graph` from the flow ends of one
-    graph. The one shape every flow map has, so a reader of a claim's channels
-    reads ``siblings`` and nothing else.
+    typed graph of one model, and :meth:`of_graph` from a mapping of flow ends.
+    The one shape every flow map has, so a reader of a claim's channels reads
+    ``siblings`` and nothing else.
     """
 
     def __init__(
@@ -85,9 +85,10 @@ class CaseFlows(Mapping[str, tuple[str, str]]):
     @classmethod
     def of_system_graph(cls, graph: SystemGraph) -> Self:
         """One typed graph's map: each Data Flow against its source and its
-        destination. Where two Data Flows have one ID, the later one wins.
+        destination. A later Data Flow with the same ID wins.
 
-        The one builder of the map from a graph."""
+        The one builder of the map from a typed graph. :meth:`of_model` calls
+        this method."""
         return cls.of_graph(
             {flow.id: (flow.source, flow.destination) for flow in graph_flows(graph)}
         )

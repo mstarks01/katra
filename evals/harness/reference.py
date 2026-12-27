@@ -741,9 +741,8 @@ class GoldenCase:
         return self.meta.id
 
     def graph(self) -> RecordGraph:
-        """The typed graph of the blessed model as given, with no catalog
-        (:meth:`~katra.graph_api.RecordGraph.of_projected`)."""
-        return RecordGraph.of_projected(self.model, None)
+        """The typed graph of the blessed model (:func:`blessed_graph`)."""
+        return blessed_graph(self.model)
 
     @property
     def frameworks(self) -> tuple[FrameworkName, ...]:
@@ -837,9 +836,18 @@ def _read_json(path: Path) -> object:
             return json.load(handle)
     except OSError as exc:
         raise CorpusError(f"{path}: cannot be read: {exc}") from exc
-    except (ValueError, RecursionError) as exc:
-        # ValueError holds a byte that is not UTF-8 and a JSON fault.
+    except UnicodeDecodeError as exc:
+        raise CorpusError(f"{path}: is not UTF-8 text: {exc.reason}") from exc
+    except json.JSONDecodeError as exc:
         raise CorpusError(f"{path}: invalid JSON: {exc}") from exc
+    except RecursionError as exc:
+        raise CorpusError(f"{path}: holds JSON nested too deep to read") from exc
+
+
+def blessed_graph(model: SystemModel) -> RecordGraph:
+    """The typed graph of a blessed model as given, with no catalog
+    (:meth:`~katra.graph_api.RecordGraph.of_projected`)."""
+    return RecordGraph.of_projected(model, None)
 
 
 def load_model_file(path: Path, *, archived: bool) -> SystemModel:
@@ -963,7 +971,7 @@ def load_case(case_dir: Path | str, limits: SourceLimits | None = None) -> Golde
         )
 
     model = load_model_file(case_path(case_dir, "model.json"), archived=True)
-    graph = RecordGraph.of_projected(model, None)
+    graph = blessed_graph(model)
     references = {
         declared.name: _load_references(case_dir, declared.name, graph)
         for declared in meta.frameworks
@@ -1133,7 +1141,7 @@ def read_case_source(case_dir: Path, name: str) -> str:
         raise CorpusError(f"{case_dir.name}: {name!r} cannot be read: {exc}") from exc
     except UnicodeDecodeError as exc:
         raise CorpusError(
-            f"{case_dir.name}: {name!r} is not UTF-8 text: {exc}"
+            f"{case_dir.name}: {name!r} is not UTF-8 text: {exc.reason}"
         ) from exc
 
 

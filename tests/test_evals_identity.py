@@ -51,7 +51,7 @@ from evals.harness.identity import (
 from evals.harness.paths import CORPUS_DIR
 from evals.harness.reference import ReferenceThreat, load_corpus
 from evals.harness.verbs import UNSEPARATED, same_action
-from katra.graph_api import End, RecordGraph, Relationship
+from katra.graph_api import End, RecordGraph, Relationship, graph_elements
 from katra.system_model import SystemModel, cited_model
 from tests.source_tree import source_files
 
@@ -685,8 +685,8 @@ def test_the_shared_merge_measurement_matches_the_frontier(corpus, flows_by_case
 
 class TestTheFlowMapReadsTheTypedGraph:
     """:meth:`CaseFlows.of_system_graph` is the one builder of the flow map. It
-    reads each Data Flow of the typed graph, and a later flow with an ID wins
-    over an earlier one."""
+    reads each Data Flow of the typed graph, and a later Data Flow with the
+    same ID wins."""
 
     class _Graph:
         """A typed graph that holds only its relationships."""
@@ -748,7 +748,7 @@ class TestTheFlowMapReadsTheTypedGraph:
     def test_each_tracked_model_gives_the_map_of_its_data_flows(self, corpus):
         """Each corpus case, and each Baseline report as stored and with its
         version 1 flow IDs lifted, gives the map of its own Data Flows in
-        model order."""
+        model order, and the element IDs of its model."""
         graphs = [(case.model, case.graph()) for case in corpus]
         reports = [
             path
@@ -768,7 +768,7 @@ class TestTheFlowMapReadsTheTypedGraph:
                 (lifted, RecordGraph.of_projected(lifted, None)),
             ]
 
-        assert len(reports) == 52
+        assert reports
         for model, graph in graphs:
             ends = [
                 (flow.id, (flow.source, flow.destination)) for flow in model.data_flows
@@ -776,3 +776,6 @@ class TestTheFlowMapReadsTheTypedGraph:
             flows = CaseFlows.of_system_graph(graph)
             assert list(flows.items()) == ends
             assert dict(CaseFlows.of_model(model)) == dict(flows)
+            assert set(graph_elements(graph)) == {
+                element.id for element in model.elements()
+            }

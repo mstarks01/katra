@@ -153,8 +153,12 @@ def material_at(path: Path) -> dict[str, Any]:
     """The lane material in one ``<case>.lanes.json``, or a refusal."""
     try:
         material = json.loads(path.read_text(encoding="utf-8"))
+    except UnicodeDecodeError as error:
+        raise EvalRunError(f"{path} is not UTF-8 text: {error.reason}") from error
     except json.JSONDecodeError as error:
         raise EvalRunError(f"{path} is not JSON: {error.msg}") from error
+    except RecursionError as error:
+        raise EvalRunError(f"{path} holds JSON nested too deep to read") from error
     if not isinstance(material, dict):
         raise EvalRunError(f"{path} holds no JSON object")
     if material.get("prepared") is None:
