@@ -485,8 +485,8 @@ def field_reading(held: object, value: str, attribute: ProjectedField) -> StageR
     two mechanisms, so they are ``unavailable``.
 
     A control field holds an :class:`~katra.system_model.ElementControl`, the
-    mapping a lane's model dump holds for one, or the text that a recorded
-    emission or the typed graph holds, which the archive reader reads.
+    mapping a lane's model dump holds for one, or the string a recorded
+    emission holds, which the archive reader reads.
     """
     if held is None:
         return StageReading("absent", "the field is missing or null")
@@ -509,14 +509,25 @@ def field_reading(held: object, value: str, attribute: ProjectedField) -> StageR
     )
 
 
-def graph_text(graph: SystemGraph, element_id: str, attribute: str) -> str | None:
-    """The value of ``attribute`` of the element ``element_id`` of ``graph`` as
-    text, or ``None`` where the graph holds no such element or the element no
-    such attribute."""
+def held_value(
+    graph: SystemGraph, element_id: str, attribute: str
+) -> str | ElementControl | None:
+    """The value of ``attribute`` of the element ``element_id`` of ``graph``, as
+    the field holds it, or ``None`` where the graph holds no such element or the
+    element no such attribute.
+
+    A stated control is its mechanism with the state ``stated``, so a
+    mechanism whose first word is ``none`` or ``unknown`` keeps its state. An
+    absent or unknown control is its text, which starts with its sentinel, and
+    the archive reader reads it back. Text is as the graph holds it.
+    """
     try:
-        return graph.attribute(element_id, attribute).value
+        held = graph.attribute(element_id, attribute)
     except (KeyError, TypeError):
         return None
+    if attribute in CONTROL_FIELDS and held.reading == "stated":
+        return ElementControl(state="stated", detail=held.value)
+    return held.value
 
 
 def _field_value(held: object, attribute: str) -> str | ElementControl | None:
@@ -642,7 +653,7 @@ def trace_fact(
     else:
         reads_graph = True
         stages["projected model"] = field_reading(
-            graph_text(facts.graph, entry.subject, attribute),
+            held_value(facts.graph, entry.subject, attribute),
             projection.value,
             attribute,
         )

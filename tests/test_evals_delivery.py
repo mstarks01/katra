@@ -39,6 +39,7 @@ from katra.graph import unfence
 from katra.graph_api import RecordGraph
 from katra.preparation import render_model
 from katra.sources import render_fenced
+from katra.system_model import ElementControl
 
 CASE = "05-cookbook-queue-webapp"
 REPORT = (
@@ -737,6 +738,30 @@ def test_a_projection_the_signed_rows_leave_unsettled_is_unavailable(report, cas
         assert traced.stages[stage].state == "unavailable"
         assert "several-values" in traced.stages[stage].reason
     assert not traced.reads_graph
+
+
+def test_a_stated_control_of_the_graph_keeps_its_state(case):
+    """A stated control whose words start with ``none`` reads as stated: the
+    projected model stage reads the state of the graph, not the first word of
+    its text."""
+    flow = case.model.data_flows[0]
+    stated = ElementControl(state="stated", detail="none of the callers skip mTLS")
+    model = case.model.model_copy(
+        update={
+            "data_flows": [
+                flow.model_copy(update={"authentication": stated}),
+                *case.model.data_flows[1:],
+            ]
+        }
+    )
+    graph = RecordGraph.of_projected(model, None)
+
+    held = delivery.held_value(graph, flow.id, "authentication")
+
+    assert held == stated
+    assert delivery.field_reading(held, "mTLS", "authentication").state == (
+        delivery.field_reading(stated, "mTLS", "authentication").state
+    )
 
 
 def test_a_field_offered_reads_as_carrying_a_row_reads_present(report, case):

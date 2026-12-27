@@ -9,7 +9,8 @@ each judge batch as known negatives. Plants never go into a **Case Sitting**.
 
 **Two readings must agree before a fact is a candidate.**
 
-1. :func:`plant_reading` reads the value of the typed graph of the model. It
+1. :func:`plant_reading` reads the reading and the text of a value: an
+   attribute of the typed graph of the model, or the value of a signed row. It
    refuses a value whose reading is not ``stated``, a value
    with a negating, limiting or conditional word anywhere in it (``no``,
    ``never``, ``cannot``, ``without``, ``except``, ``only``, ``some``, ``if``, a
@@ -61,9 +62,7 @@ from katra.graph_api import (
     graph_element_names,
     graph_element_nodes,
 )
-from katra.system_model import (
-    SystemModel,
-)
+from katra.system_model import SystemModel
 
 #: The control attributes a plant inverts: each control attribute of
 #: :data:`~katra.analysis.CONTROL_ATTRIBUTES` whose stated value names a
@@ -339,9 +338,9 @@ _WORD = re.compile(r"[a-z0-9]+")
 def plant_reading(state: ControlState, text: str) -> PlantReading:
     """Whether a plant may invert a control, and why not.
 
-    ``state`` is the reading of the control and ``text`` its value as text: an
-    attribute of the typed graph, or an assertion row's value as
-    :func:`~katra.analysis.held_state` reads it.
+    ``state`` is the reading of the value (:func:`~katra.analysis.held_state`),
+    and ``text`` is the value as text: an attribute of the typed graph, or the
+    value of an assertion row.
     """
     if state != "stated":
         return "not-stated"
@@ -448,6 +447,7 @@ def _candidates(
     facts: ReferenceFacts | None,
     renamed: Mapping[str, str],
 ) -> tuple[PlantedFact, ...]:
+    """:func:`candidates` over the typed graph of the model."""
     return tuple(
         fact
         for fact, reading in _readings(case_id, graph, facts, renamed).items()
@@ -528,9 +528,8 @@ def _upper_first(text: str) -> str:
 
 
 def _plant(fact: PlantedFact, graph: SystemGraph, rng: random.Random) -> Plant:
-    element = next(
-        (node for node in graph_element_nodes(graph) if node.id == fact.element_id),
-        None,
+    element = {node.id: node for node in graph_element_nodes(graph)}.get(
+        fact.element_id
     )
     if element is None:
         raise ValueError(f"{fact.element_id} is not in the model")
