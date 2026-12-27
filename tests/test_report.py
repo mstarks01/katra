@@ -692,6 +692,13 @@ class TestReportInvariants:
         with pytest.raises(ValidationError, match="which the system model names"):
             sample_report(threats=[threat])
 
+    def test_an_absent_element_in_capitals_the_model_names_is_rejected(self):
+        """The check reads a term in any case: the model names "web app", so
+        the load check refuses a ground on "Web App"."""
+        threat = sample_threat(grounds=[Ground(kind="absent-element", term="Web App")])
+        with pytest.raises(ValidationError, match="which the system model names"):
+            sample_report(threats=[threat])
+
     def test_duplicate_threat_ids_are_rejected(self):
         duplicate = sample_threat(threat_id="S-01")
         with pytest.raises(ValidationError, match="more than once"):

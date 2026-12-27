@@ -36,7 +36,7 @@ from katra.claim_identity import (
 )
 from katra.claims import FrameworkName, RuledClaim, VerdictStatus
 from katra.correspondence import Correspondence, Occurrence, correspond
-from katra.graph_api import RecordGraph, graph_flows
+from katra.graph_api import RecordGraph, SystemGraph, graph_flows
 from katra.report import Report
 
 #: How one finding moved between the two reports.
@@ -89,9 +89,12 @@ def _label(claim: RuledClaim) -> str:
     return f"{claim.framework}/{claim.id}"
 
 
-def _claims(report: Report) -> list[tuple[Occurrence[FindingKey], RuledClaim]]:
-    """Each claim of ``report`` with its occurrence, in report order."""
-    graph = RecordGraph.of_projected(report.system_model, report.assertion_catalog)
+def _claims(
+    report: Report, graph: SystemGraph
+) -> list[tuple[Occurrence[FindingKey], RuledClaim]]:
+    """Each claim of ``report`` with its occurrence, in report order.
+
+    ``graph`` is the typed graph of ``report``."""
     flows = {flow.id: (flow.source, flow.destination) for flow in graph_flows(graph)}
     rows = report_rows(report)
     return [
@@ -148,14 +151,20 @@ def _rows(
             yield _row(claim, "gone", claim.verdict.status, None)
 
 
-def report_changes(before: Report, after: Report) -> tuple[FindingChange, ...]:
+def report_changes(
+    before: Report, after: Report, graph: SystemGraph
+) -> tuple[FindingChange, ...]:
     """Every finding of ``after`` against ``before``, then every one ``after`` lost.
 
-    The rows follow the order of the claims in each report. Which rows there
-    are does not depend on that order. Raises :class:`ValueError` where two
-    claims of one block have one ID.
+    ``graph`` is the typed graph of ``after``. The rows follow the order of
+    the claims in each report. Which rows there are does not depend on that
+    order. Raises :class:`ValueError` where two claims of one block have one
+    ID.
     """
-    earlier, later = _claims(before), _claims(after)
+    earlier = _claims(
+        before, RecordGraph.of_projected(before.system_model, before.assertion_catalog)
+    )
+    later = _claims(after, graph)
     groups = correspond((o for o, _ in earlier), (o for o, _ in later), operator.eq)
     claims = (
         {o.label: c for o, c in earlier},

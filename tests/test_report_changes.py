@@ -22,7 +22,9 @@ from katra import report_changes as report_changes_module
 from katra.brand import DEFAULT_BRAND
 from katra.claim_identity import finding_key
 from katra.claims import MitigatingRow, UnknownRef, Verdict
-from katra.report_changes import report_changes
+from katra.graph_api import RecordGraph
+from katra.report import Report
+from katra.report_changes import FindingChange, report_changes
 from tests import test_webapp
 from tests.factories import (
     WEB_OWNER,
@@ -36,6 +38,13 @@ from tests.test_asvs import _block, sample_asvs_claim
 from tests.test_report_page import run_report_page
 from tests.test_webapp_questions import seeded_client
 from webapp.report_page import render_report
+
+
+def changes(before: Report, after: Report) -> tuple[FindingChange, ...]:
+    """The changes of ``after`` against ``before``, with the graph of ``after``."""
+    graph = RecordGraph.of_projected(after.system_model, after.assertion_catalog)
+    return report_changes(before, after, graph)
+
 
 #: The shipped tier config, as the webapp tests build it.
 tiers = test_webapp.tiers
@@ -52,9 +61,7 @@ NEEDS_INFO = Verdict(
 
 
 def _moves(before, after):
-    return {
-        (c.claim_id, c.change, c.before, c.after) for c in report_changes(before, after)
-    }
+    return {(c.claim_id, c.change, c.before, c.after) for c in changes(before, after)}
 
 
 def test_a_finding_the_follow_up_confirmed_reads_as_changed():
@@ -88,7 +95,7 @@ def test_a_draft_rejected_both_times_is_not_reported_as_lost():
     before = sample_report([], rejected_threats=[sample_threat(verdict=rejected)])
     after = sample_report([])
 
-    assert report_changes(before, after) == ()
+    assert changes(before, after) == ()
 
 
 def test_a_finding_a_control_covers_is_still_a_finding():
@@ -255,7 +262,7 @@ def _rows(before, after):
     """The rows of the comparison, with the merge field, as a multiset."""
     return Counter(
         (c.claim_id, c.change, c.before, c.after, c.merged)
-        for c in report_changes(before, after)
+        for c in changes(before, after)
     )
 
 
@@ -340,9 +347,7 @@ def test_two_frameworks_may_use_one_claim_id():
         update={"analyses": [sample_analysis([sample_threat("S-01")]), asvs]}
     )
 
-    assert {
-        (c.framework, c.claim_id, c.change) for c in report_changes(report, report)
-    } == {
+    assert {(c.framework, c.claim_id, c.change) for c in changes(report, report)} == {
         ("stride", "S-01", "unchanged"),
         ("asvs", "S-01", "unchanged"),
     }
@@ -377,12 +382,12 @@ def test_the_place_test_moves_no_row_of_a_key_that_holds_its_place(monkeypatch):
             "d3f1898-gpt-5.6-terra-29929443/mstarks01-92560eb2.reports",
         )
     )
-    placed = report_changes(before, after)
+    placed = changes(before, after)
     monkeypatch.setattr(
         report_changes_module, "endpoint_targets", lambda *_: frozenset({"one"})
     )
 
-    assert report_changes(before, after) == placed
+    assert changes(before, after) == placed
 
 
 def test_the_report_page_shows_the_merge_and_the_ambiguous_lines():

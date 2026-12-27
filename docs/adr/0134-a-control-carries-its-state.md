@@ -59,8 +59,9 @@ reader.**
   emission replay. A corpus `model.json` keeps its bytes, so the digest that
   each Case Sitting recorded still clears its case.
 - A stored 3.5 job record gets 409 `UnreadableSchema`, as for every version
-  change. The report page reads a control of either shape, because the report
-  route serves a stored report of any version.
+  change. The report page reads a control as an object only. The load of a
+  stored report reads a control string into an object (`_control_field`), so
+  the page never gets a string.
 
 **An answer to a control field stays one line.** The HTTP API takes `none`,
 `none; <reason>`, `unknown` or the mechanism, and `control_from_text` reads it

@@ -67,7 +67,9 @@ def conditions(
     an assertion, and a reference to a row the model contradicts or another
     row disputes reads as the fact it is asked as
     (:func:`~katra.open_facts.fact_routes`). ``graph`` reads the model as the
-    lanes read it (:meth:`~katra.graph_api.RecordGraph.of_extracted`).
+    lanes read it (:meth:`~katra.graph_api.RecordGraph.of_extracted`, or
+    :meth:`~katra.graph_api.RecordGraph.of_projected` for the model of a
+    Report).
     """
     names = element_names(graph)
     routes = fact_routes(graph)

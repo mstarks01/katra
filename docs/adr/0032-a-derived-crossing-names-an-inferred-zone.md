@@ -46,12 +46,13 @@ records an Assumption for, in source-then-destination order, empty when the
 input stated both.
 
 **The mark is derived, never declared.** `SystemModel.assumed_zone_elements()`
-is the one reader of the question, and `boundary_crossings()` is its only
-caller, so the mark recomputes from the same model as the crossing and the two
-cannot disagree. The `Report` envelope already checks its embedded crossings
-against the ones it derives, which is what makes this field checkable rather
-than asserted — and is why 24 archived reports had to be caught up before it
-could land.
+is the one reader of the question. In the service, `boundary_crossings()` and
+the typed graph's `assumed_zones()` call it, and each other reader asks the
+typed graph. The eval harness calls it on a model that it loads. So the mark
+recomputes from the same model as the crossing, and the two cannot disagree.
+The `Report` envelope already checks its embedded crossings against the ones
+it derives, which is what makes this field checkable rather than asserted —
+and is why 24 archived reports had to be caught up before it could land.
 
 **Every basis, not only a disagreement.** A zone inferred from silence is as
 unstated as a zone inferred from a conflict, and the rule is a property of the

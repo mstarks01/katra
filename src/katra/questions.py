@@ -245,7 +245,8 @@ def follow_up_needs(
     """Every open fact each draft waits on, as :func:`fact_questions` reads them.
 
     ``graph`` is the typed graph of the model with its catalog applied
-    (:meth:`~katra.graph_api.RecordGraph.of_extracted`).
+    (:meth:`~katra.graph_api.RecordGraph.of_extracted`, or
+    :meth:`~katra.graph_api.RecordGraph.of_projected` for the model of a Report).
 
     A fact ``earlier`` answers in full is not open. Each draft's facts come
     from its record of facts (:func:`~katra.fact_answers.fact_record`). A
@@ -368,7 +369,8 @@ def fact_questions(
     """Every open fact a report's findings rest on, in :func:`follow_up_order`.
 
     ``graph`` is the typed graph of the model with its catalog applied
-    (:meth:`~katra.graph_api.RecordGraph.of_extracted`).
+    (:meth:`~katra.graph_api.RecordGraph.of_extracted`, or
+    :meth:`~katra.graph_api.RecordGraph.of_projected` for the model of a Report).
 
     ``earlier`` is the fact answers of the earlier saves. A fact they answer
     in full (:func:`~katra.fact_answers.answered_keys`) is not

@@ -12,6 +12,7 @@ from dataclasses import replace
 
 import pytest
 
+from katra import evidence
 from katra.answer_sets import NO_ANSWERS, AnswerSet, SentAnswers
 from katra.answer_state import (
     AlreadyResumed,
@@ -27,8 +28,10 @@ from katra.controls import Control, ControlDocument
 from katra.fact_answers import FactAnswer
 from katra.job_controls import CopiedControl
 from katra.sources import Source, SourceLimits
+from tests.factories import asking_threat, report_state, sample_report
 from tests.test_controls import fact
 from tests.test_pause import held
+from tests.test_report_page import ASKED
 
 ROOMY = SourceLimits(max_total_bytes=1_000_000, max_sources=10)
 
@@ -144,6 +147,19 @@ def test_only_a_final_report_takes_corrections():
     state = waiting()
     with pytest.raises(ValueError, match="only a final report takes corrections"):
         state.correct([], revision=state.revision)
+
+
+def test_the_questions_of_a_report_read_its_projected_model(monkeypatch):
+    """A Report holds a projected model, so its questions read the graph of
+    that model, and the projection does not run again."""
+
+    def projected_again(*_):
+        raise AssertionError("the questions of a report projected its model again")
+
+    report = sample_report([asking_threat(ASKED)])
+    monkeypatch.setattr(evidence, "prepared_model", projected_again)
+
+    assert [q.key for q in report_state(report).questions.facts] == [ASKED.key]
 
 
 def _copied(document: dict) -> CopiedControl:
