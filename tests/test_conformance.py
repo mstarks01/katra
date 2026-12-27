@@ -837,7 +837,6 @@ class TestTheLiveLanesSweepWhatWasProfiled:
         nothing in the workflow it guards. That failure is silent, because an
         assertion which never sees a pin never fails. So drop each real pin out
         of the real text, one at a time, and require the answer to change.
-
         """
         lane = self.sweep_lane(vendor)
         if lane is None:

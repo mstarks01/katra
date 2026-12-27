@@ -132,7 +132,8 @@ ROLES_LEFT_OUT: dict[str, str] = {
 DELIBERATE: dict[tuple[str, str], str] = {
     **{
         (adr, name): (
-            "a live workflow that the repository removed by the ruling on #3022;"
+            "a live workflow that the repository does not hold, by the ruling on"
+            " #3022;"
             " the ADR keeps its text as the record of its decision."
         )
         for adr, name in (

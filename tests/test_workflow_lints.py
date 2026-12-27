@@ -352,14 +352,20 @@ def test_the_live_job_skips_on_push_until_each_preflight_variable_is_set():
 
     The job-level ``if:`` reads each repository variable that the preflight
     step reads, so a push to an unprovisioned repository runs no step. A
-    dispatch still reaches the preflight, which fails it.
+    dispatch still reaches the preflight step. That step has no branch for a
+    push, and it fails each run that reaches it with a variable unset.
     """
     text = WORKFLOW.read_text(encoding="utf-8")
     start = text.index("id: preflight")
-    preflight = text[start : text.index("run: |", start)]
+    run_at = text.index("run: |", start)
+    preflight = text[start:run_at]
+    script = [
+        line.strip()
+        for line in text[run_at : text.index("- name:", run_at)].splitlines()
+        if line.strip() and not line.strip().startswith("#")
+    ]
     variables = re.findall(r"\$\{\{ vars\.(\w+) \}\}", preflight)
     condition = _live_job_condition()
-
     set_variables = " && ".join(f"vars.{name} != ''" for name in variables)
 
     assert len(variables) == 4
@@ -367,6 +373,8 @@ def test_the_live_job_skips_on_push_until_each_preflight_variable_is_set():
         f"{TRUSTED_REF_GUARD.removeprefix('if: ')} && "
         f"(github.event_name != 'push' || ({set_variables}))"
     )
+    assert [line for line in script if "[[" in line and "EVENT_NAME" in line] == []
+    assert script[-1] == "exit 1"
 
 
 def test_the_offline_suite_still_covers_pull_requests():
