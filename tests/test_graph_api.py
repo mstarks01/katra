@@ -1391,10 +1391,6 @@ def _not_capabilities(found: dict[object, object]) -> dict[object, object]:
     }
 
 
-def _memory_graph(model: SystemModel, catalog: AssertionCatalog | None) -> MemoryGraph:
-    return MemoryGraph(memory_record(model, catalog))
-
-
 def _two_statements() -> SystemModel:
     model = valid_model()
     model.capabilities = [
@@ -1478,8 +1474,14 @@ class TestASupposedStatement:
             _stated("oauth", "present"),
             _stated("oauth", "absent"),
         ]
-        for graph_of in (record_graph, _memory_graph):
-            one, other = graph_of(first, None), graph_of(second, None)
+        pairs = [
+            (record_graph(first, None), record_graph(second, None)),
+            (
+                MemoryGraph(memory_record(first, None)),
+                MemoryGraph(memory_record(second, None)),
+            ),
+        ]
+        for one, other in pairs:
             assert dict(one.capability_facts()) == dict(other.capability_facts())
             assert dict(one.supposed(answer).capability_facts()) == dict(
                 other.supposed(answer).capability_facts()
