@@ -288,10 +288,6 @@ PARTIAL: dict[tuple[str, str], str] = {
         "the control attributes answered in free text, so an attribute with a"
         " closed set of values is absent by construction"
     ),
-    ("katra.claims", "ARCHIVED_UNRECONCILED_KINDS"): (
-        "the kinds only archived reports carry, which is fewer than the kinds"
-        " a live review writes"
-    ),
     ("katra.claims", "SETTLED_UNRECONCILED_KINDS"): (
         "the kinds code settles without a re-ask, which is fewer than the kinds"
         " a review writes"

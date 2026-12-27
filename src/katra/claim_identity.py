@@ -69,7 +69,7 @@ _FLOW: ElementPrefix = "flow"
 def row_controls(graph: SystemGraph) -> Mapping[str, str]:
     """Each row's ID against the control it names, built once per job.
 
-    The rows are the observations of the typed graph, a superseded one too.
+    The rows are the observations of the typed graph.
     The control is the attribute that the original predicate of the row
     projects into on any element type, so a row and an attribute ground about
     one control read alike, or the predicate's own name where it projects into

@@ -392,8 +392,7 @@ class TestTheSubjectRule:
 
 
 def live(catalog, subject, predicate):
-    """The value and the origin of each row at a place that no answer
-    superseded, sorted."""
+    """The value and the origin of each row at a place, sorted."""
     return sorted(
         (entry.value, entry.origin)
         for entry in answers_of(catalog)(subject, predicate).rows
@@ -402,13 +401,13 @@ def live(catalog, subject, predicate):
 
 def marked(catalog):
     """The value of each row that an answer superseded, sorted."""
-    return sorted(entry.value for entry in catalog.entries if entry.superseded)
+    return sorted(entry.value for entry in catalog.superseded)
 
 
 class TestADisputedPlace:
-    """An answer at a disputed place keeps each row of a Source. It marks each
-    one that states no value or disagrees with it, and a row that repeats its
-    value is a second observation of one assertion."""
+    """An answer at a disputed place keeps each row of a Source. It supersedes
+    each one that states no value or disagrees with it, and a row that repeats
+    its value is a second observation of one assertion."""
 
     def held(self, *entries):
         return AssertionCatalog(
@@ -576,7 +575,7 @@ class TestADisputedPlace:
         assert marked(linked) == ["intermediary"]
         assert issues == []
 
-    def test_a_row_set_aside_that_repeats_the_answer_stays_unmarked(self, model):
+    def test_a_row_set_aside_that_repeats_the_answer_stays_live(self, model):
         """The row and the answer have one assertion ID, and an answer
         supersedes each row of one ID or none."""
         aside = inferred(PROCESS, "record-attribution", "principal").model_copy(

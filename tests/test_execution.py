@@ -18,6 +18,7 @@ from types import SimpleNamespace
 
 import pytest
 from google.adk.sessions import InMemorySessionService
+from pydantic import ValidationError
 
 from evals.harness.instruments import (
     charges_by_node,
@@ -983,9 +984,8 @@ class TestTheRunCompletesItself:
         assert report.execution.extraction_format is None
         assert report.execution.extraction_strategy is None
 
-    def test_a_stored_report_of_the_compact_format_still_reads(self, graph_run):
-        """``compact-v4`` stays in the set of the field: a removed value needs a
-        new ``schema_version``, which makes each stored job unreadable."""
+    def test_a_stored_report_of_the_compact_format_is_refused(self, graph_run):
+        """The one extraction format is ``full`` (ADR 0175)."""
         pipeline, _ = scripted_pipeline(happy_replies())
         report = graph_run.report(
             job=self.job(), input_ref=self.input_ref(), pipeline=pipeline
@@ -993,9 +993,8 @@ class TestTheRunCompletesItself:
         stored = report.model_dump(mode="json")
         stored["execution"]["extraction_format"] = "compact-v4"
 
-        read = Report.model_validate(stored)
-
-        assert read.execution.extraction_format == "compact-v4"
+        with pytest.raises(ValidationError, match="extraction_format"):
+            Report.model_validate(stored)
 
     def test_the_re_ask_count_is_stamped_from_the_runs_own_nodes(self, graph_run):
         """A driver that built the Job forgot the count; the run cannot."""

@@ -1868,8 +1868,8 @@ def answered_places(model: SystemModel) -> frozenset[tuple[str, str]]:
     """Each ``(element_id, attribute)`` that a submitter's answer settled.
 
     **The one reader of "an answer settled this attribute".** The projection
-    writes no such attribute, and the gate accepts the mark on a row behind
-    it (ADR 0180, sections 5 and 6).
+    writes no such attribute, and the gate accepts a superseded row behind it
+    (ADR 0180, sections 5 and 6).
     """
     return frozenset((entry.element_id, entry.attribute) for entry in model.answered)
 

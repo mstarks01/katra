@@ -11,6 +11,7 @@ from katra.assertions import (
     Assertion,
     AssertionCatalog,
     AssertionRecord,
+    Quarantined,
     Subject,
     assertion_id,
 )
@@ -43,6 +44,37 @@ def report(grounds):
 
 def test_a_job_that_ran_no_pass_has_no_figures():
     assert assertion_use(sample_report()) is None
+
+
+def test_the_report_gives_the_count_of_refused_rows():
+    """The figure reads the count that the Report gives, and the Report has
+    no count where the job ran no pass."""
+    gone = Quarantined(identity="assertion:gone", codes=["unsupported-assertion"])
+    record = AssertionRecord(
+        proposed=2,
+        catalog=AssertionCatalog(subjects=[SHOPPERS], entries=[ABSENCE]),
+        quarantined=[gone],
+    )
+    held = sample_report(threats=[sample_threat()], assertions=record)
+
+    assert held.refused_rows() == record.refused_rows() == 1
+    assert assertion_use(held).refused == 1
+    assert sample_report().refused_rows() is None
+
+
+def test_a_superseded_row_is_no_row_of_the_figure():
+    """The figure counts the rows that a lane can cite: the entries of the
+    catalog, and not the superseded rows."""
+    other = ABSENCE.model_copy(update={"value": "required"})
+    catalog = AssertionCatalog(
+        subjects=[SHOPPERS], entries=[ABSENCE], superseded=[other]
+    )
+    held = sample_report(
+        threats=[sample_threat()],
+        assertions=AssertionRecord(proposed=2, catalog=catalog),
+    )
+
+    assert assertion_use(held).rows == 1
 
 
 def test_a_claim_on_a_catalog_row_alone_rests_only_on_the_catalog():

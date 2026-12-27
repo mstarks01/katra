@@ -2329,10 +2329,9 @@ UNRECONCILED_MESSAGE_MAX_CHARS = 1500
 #: hold, and a required field cannot hold it.
 UNNAMED_CLAIM = "(unnamed)"
 
-#: What went wrong with one ruling, as a closed set. Every value but the ones
-#: in :data:`ARCHIVED_UNRECONCILED_KINDS` is a check
-#: :mod:`katra.critic` distinguishes in code, so a reader counts
-#: causes without parsing the sentence that describes one:
+#: What went wrong with one ruling, as a closed set. Each value is a check
+#: :mod:`katra.critic` distinguishes in code, so a reader counts causes
+#: without parsing the sentence that describes one:
 #:
 #: * ``dropped`` — the critic returned no ruling on a draft it was shown;
 #: * ``invented`` — it ruled on an ID no lane agent drafted, or on a draft of
@@ -2340,12 +2339,6 @@ UNNAMED_CLAIM = "(unnamed)"
 #: * ``duplicate-id`` — one ID carries two rulings that differ;
 #: * ``repeated-ruling`` — one ID carries a ruling twice, word for word, and
 #:   code kept one;
-#: * ``confirmed-on-unknown`` — archived only: see
-#:   :data:`ARCHIVED_UNRECONCILED_KINDS`;
-#: * ``duplicate-on-unit`` — archived only: see
-#:   :data:`ARCHIVED_UNRECONCILED_KINDS`;
-#: * ``dismissal-off-grounds`` — archived only: see
-#:   :data:`ARCHIVED_UNRECONCILED_KINDS`;
 #: * ``verdict-shape`` — a verdict's fields cannot make a coherent verdict;
 #: * ``unresolved-unknown`` — a ``needs-info`` names an element or attribute
 #:   the model does not hold, or names nothing at all;
@@ -2365,29 +2358,11 @@ UnreconciledKind = Literal[
     "invented",
     "duplicate-id",
     "repeated-ruling",
-    "confirmed-on-unknown",
-    "dismissal-off-grounds",
-    "duplicate-on-unit",
     "verdict-shape",
     "unresolved-unknown",
     "refused-text",
     "unbriefed-change",
 ]
-
-#: The kinds archived reports carry and no check writes. A report is re-scored
-#: from the archive, so its marks must still load. ``confirmed-on-unknown`` is
-#: a draft citing an unknown that the critic ruled confirmed. The critic writes
-#: no status, and an unknown it does not dismiss makes the claim ``needs-info``
-#: (#1202), so no ruling can take this kind. ``duplicate-on-unit`` is a draft
-#: naming a catalog unit that the critic rejected as a duplicate. The critic
-#: has no duplicate step and :class:`ProposedVerdict` admits no ``duplicate``,
-#: so no ruling can take this kind either. ``dismissal-off-grounds`` is a
-#: ruling naming a fact in ``immaterial_unknowns`` that the draft's grounds do
-#: not cite. :func:`~katra.critic.complete_rulings` removes such an
-#: entry, so no review writes this kind.
-ARCHIVED_UNRECONCILED_KINDS: frozenset[UnreconciledKind] = frozenset(
-    {"confirmed-on-unknown", "dismissal-off-grounds", "duplicate-on-unit"}
-)
 
 #: The kinds code settles without a re-ask (:func:`~katra.critic.settle_in_code`).
 #: A ruling dropped this way changed no claim the block carries, so

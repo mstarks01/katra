@@ -146,7 +146,6 @@ from katra.assertions import (
     AssertionRecord,
     CatalogProposal,
     catalog_of,
-    unsuperseded,
 )
 from katra.basis import (
     UnbasedAttribute,
@@ -711,11 +710,10 @@ def assertion_disclosure(graph: SystemGraph) -> str:
     analysis only. A reader who does not know how many of the report's facts
     anybody checked cannot weigh a finding that rests on one. The guarantees
     themselves are enforced in the projection and the evidence catalog; this
-    sentence says they applied. It counts each observation of ``graph`` that
-    no answer superseded: a row of a Source, or a row of an answer. A
-    superseded row is no fact that the analysis rests on.
+    sentence says they applied. It counts each observation of ``graph``: a
+    row of a Source, or a row of an answer.
     """
-    entries = [found for found in graph.observations() if not found.superseded]
+    entries = graph.observations()
     checked = sum(1 for entry in entries if entry.assessment == "supported")
     rejected = sum(1 for entry in entries if entry.assessment in REJECTING)
     unchecked = len(entries) - checked - rejected
@@ -1276,7 +1274,7 @@ def preparation_inputs(
         evidence=evidence,
         record=RecordInputs(
             unprojected=RecordGraph.of_projected(model, None),
-            counted=len(unsuperseded(held).entries),
+            counted=len(held.entries),
             refused=record.refused_rows(),
         ),
     ), projected_model

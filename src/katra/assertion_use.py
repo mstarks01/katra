@@ -57,7 +57,8 @@ class AssertionUse:
 
 def assertion_use(report: Report) -> AssertionUse | None:
     """The job's use of its catalog, or ``None`` for a job that ran no pass."""
-    if report.assertions is None:
+    refused = report.refused_rows()
+    if refused is None:
         return None
     graph = report.graph()
     runs = [run for run in report.nodes if run.node == ASSERT_NODE]
@@ -66,7 +67,7 @@ def assertion_use(report: Report) -> AssertionUse | None:
     ]
     return AssertionUse(
         rows=len(graph.observations()),
-        refused=report.assertions.refused_rows(),
+        refused=refused,
         open_links=len(link_questions(graph)),
         assert_ms=sum(run.duration_ms for run in runs),
         assert_charge_usd=sum(charges) if charges else None,

@@ -322,16 +322,17 @@ class TestADisputedRowWithNoGraphField:
         )
 
         for report in (first, second):
+            catalog = report.assertions.catalog
             rows = [
-                (row.value, row.origin, row.superseded)
-                for row in report.assertions.catalog.entries
+                (row.value, row.origin)
+                for row in catalog.entries
                 if row.predicate == "mfa-requirement"
             ]
             assert rows == [
-                ("required", "assertion-pass", False),
-                (ABSENT, "assertion-pass", True),
-                ("required", "answer", False),
+                ("required", "assertion-pass"),
+                ("required", "answer"),
             ]
+            assert [row.value for row in catalog.superseded] == [ABSENT]
             codes = [issue.code for issue in report.assertions.issues]
             assert "unmatched-answer" not in codes
             assert "superseded-without-answer" not in codes
@@ -340,8 +341,8 @@ class TestADisputedRowWithNoGraphField:
 
 class TestAnAnswerToADisputedPlace:
     """The answer is a new row at the place. Each row of a Source stays, and
-    the answer marks each one that disagrees with it, whatever the catalog
-    order."""
+    the answer supersedes each one that disagrees with it, whatever the
+    catalog order."""
 
     @staticmethod
     def written(catalog, value):
@@ -350,20 +351,19 @@ class TestAnAnswerToADisputedPlace:
         answer = FactAnswer(key=PLACE_KEY, value=value)
         return fact_rows(catalog, valid_model(), [answer], [span], ())
 
-    def test_the_side_that_disagrees_is_marked_in_either_order(self):
+    def test_the_side_that_disagrees_is_superseded_in_either_order(self):
         """The side that repeats the answer is a second observation of the
-        answer's assertion, and stays unmarked."""
+        answer's assertion, and stays in the entries."""
         for entries in ([REQUIRED, NOT_REQUIRED], [NOT_REQUIRED, REQUIRED]):
             catalog = disputed().model_copy(update={"entries": entries})
             written, issues = self.written(catalog, ABSENT)
 
             rows = [(row.value, row.origin) for row in written.entries]
             assert rows == [
-                *((row.value, row.origin) for row in entries),
+                (NOT_REQUIRED.value, NOT_REQUIRED.origin),
                 (ABSENT, "answer"),
             ]
-            marked = {assertion_id(row) for row in written.entries if row.superseded}
-            assert marked == {assertion_id(REQUIRED)}
+            assert written.superseded == [REQUIRED]
             assert issues == []
 
     def test_the_answer_keeps_no_explanation_of_a_source_row(self):
@@ -449,15 +449,15 @@ def test_a_hidden_qualification_asks_one_fact(refused_projection):
 
 
 class TestAnAnswerBesideAnOpenRow:
-    """The answer at a disputed place marks the unknown row there and each
-    side that disagrees with it, and an answer the writer drops names
+    """The answer at a disputed place supersedes the unknown row there and
+    each side that disagrees with it, and an answer the writer drops names
     itself."""
 
     SILENT = REQUIRED.model_copy(
         update={"value": UNKNOWN, "reason": "silent", "explanation": ""}
     )
 
-    def test_the_open_row_and_the_side_that_disagrees_are_marked(self):
+    def test_the_open_row_and_the_side_that_disagrees_are_superseded(self):
         """The answer also supersedes the row at its place that states no
         value (the maintainer's ruling of 2026-12-25 on #2990)."""
         catalog = disputed().model_copy(
@@ -465,8 +465,7 @@ class TestAnAnswerBesideAnOpenRow:
         )
         written, _ = TestAnAnswerToADisputedPlace.written(catalog, "required")
 
-        marked = {assertion_id(row) for row in written.entries if row.superseded}
-        assert marked == {assertion_id(self.SILENT), assertion_id(NOT_REQUIRED)}
+        assert written.superseded == [self.SILENT, NOT_REQUIRED]
 
     def test_an_answer_at_an_answered_attribute_is_named(self):
         silent = MECHANISM.model_copy(
@@ -507,8 +506,9 @@ def test_a_later_answer_writes_over_the_earlier_answer_at_its_place():
 
     written, _ = TestAnAnswerToADisputedPlace.written(catalog, "required")
 
-    rows = [(row.value, row.origin, row.superseded) for row in written.entries]
-    assert rows == [(ABSENT, "assertion-pass", True), ("required", "answer", False)]
+    rows = [(row.value, row.origin) for row in written.entries]
+    assert rows == [("required", "answer")]
+    assert written.superseded == [NOT_REQUIRED]
 
 
 class TestTheEvalReaders:

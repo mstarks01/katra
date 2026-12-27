@@ -83,8 +83,8 @@ Today on `main`:
   `represented-by` rows through `_link_rows`.
 - `report.Report` holds `system_model` and `assertions`. Its validator calls
   `validation.self_contained_issues`, which holds the checks on load.
-  `graph.assertion_disclosure` counts the observations of the typed graph
-  that no answer superseded, for the disclaimer.
+  `graph.assertion_disclosure` counts the observations of the typed graph,
+  for the disclaimer.
 - `src/katra/__init__.py` re-exports two names of `katra.system_model`,
   `CORE_ASSET_TAGS` and `UNKNOWN`. No caller in `src`, `tests`, `evals`,
   `webapp` or `examples` imports another name of `katra.system_model` from
@@ -135,8 +135,9 @@ behind it. The table of ADR 0179, section 4, gains one kind:
   `katra.fact_writes`, and `check_answers` calls the refusal last, so the
   order of the refusals does not change. The writer `apply_answers` writes
   the rows of the link answers through `_link_rows`, which reads the
-  components of the model in its own body. `fact_writes.fact_rows` marks
-  each row of a Source that a link answer supersedes.
+  components of the model in its own body. `fact_writes.fact_rows` moves
+  each row of a Source that a link answer supersedes to the list of
+  superseded rows.
   `test_each_writer_and_store_only_writes_the_record_or_stores_it` holds it.
 - **The load checks of `katra.report` are a part of the validity gate**, by
   the maintainer's ruling of 2026-12-25. They are in `katra.validation`. By

@@ -11,8 +11,8 @@ submitter, one principal at a time, and a later job takes the answers back.
 spellings of a principal into one, gives the line of each answer in the
 answers Source, and writes the row of each answer.
 :func:`~katra.fact_answers.composed_answers` writes the text of that Source,
-and :func:`~katra.fact_writes.fact_rows` marks each row that a link answer
-supersedes.
+and :func:`~katra.fact_writes.fact_rows` moves each row that a link answer
+supersedes to the list of superseded rows.
 
 **An answer is closed.** It names one component of the model, or
 :data:`NONE_OF_THESE`. No model reads it: code composes the answers into a
@@ -21,7 +21,7 @@ Source so the gate can check the quote like any other, and code writes the
 service asked settles the fact (#1225, the maintainer's decision of
 2026-09-25). The ``represented-by`` rows of a Source on that principal stay
 (ADR 0180, section 5): each one that states no value or disagrees with the
-answer is marked as superseded, and one that repeats the answer stays live.
+answer is superseded, and one that repeats the answer stays live.
 
 **A question is derived, never stored.** :func:`link_questions` reads the
 typed graph of a report's own catalog and model, as :mod:`katra.open_facts`
@@ -62,6 +62,7 @@ from katra.fact_answers import (
 from katra.fact_writes import (
     answer_spans,
     check_fact_answers,
+    every_row,
     fact_rows,
     refuse_disagreeing_facts,
 )
@@ -391,9 +392,11 @@ def _linked(
 ) -> tuple[AssertionCatalog, list[CatalogIssue], list[Assertion], list[SupportSpan]]:
     """The link step of :func:`apply_answers`: the catalog with each link
     answer written, the issues of the links, the rows the links wrote, and
-    the span of each fact answer's line in the composed answers Source."""
+    the span of each fact answer's line in the composed answers Source. It
+    reads the rows of both lists of the catalog as one
+    (:func:`~katra.fact_writes.every_row`), as :func:`fact_rows` does."""
     _, link_spans, fact_spans = _composed(links, facts, controls)
-    linked, issues, link_rows = _link_rows(catalog, model, links, link_spans)
+    linked, issues, link_rows = _link_rows(every_row(catalog), model, links, link_spans)
     return linked, issues, link_rows, fact_spans
 
 
@@ -496,10 +499,10 @@ def _link_rows(
     writes nothing and comes back as an issue, so a reader sees why it did
     nothing. Each row written here has the origin ``answer``. **The answer
     deletes no row of a Source**: each ``represented-by`` row of a Source on
-    the principal stays, and :func:`~katra.fact_writes.fact_rows` marks it
-    where the answer supersedes it. An answer row of an earlier run on the
-    principal is written again at the place of the first one, and each other
-    answer row on that principal is deleted.
+    the principal stays, and :func:`~katra.fact_writes.fact_rows` moves it to
+    the list of superseded rows where the answer supersedes it. An answer row
+    of an earlier run on the principal is written again at the place of the
+    first one, and each other answer row on that principal is deleted.
     """
     if not links:
         return catalog, [], []

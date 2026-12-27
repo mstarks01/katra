@@ -1,8 +1,9 @@
 """An answer keeps the row of a Source that it supersedes (ADR 0180, section 5).
 
-The writer marks each row that an answer supersedes, and keeps each other row
-unmarked. The answered model names each attribute that an answer settled, so
-no projection writes it, and the gate accepts the mark on a row behind it.
+The writer moves each row that an answer supersedes to the list of superseded
+rows of the catalog, with its value, and keeps each other row in the entries.
+The answered model names each attribute that an answer settled, so no
+projection writes it, and the gate accepts a superseded row behind it.
 """
 
 from __future__ import annotations
@@ -29,6 +30,7 @@ from katra.fact_answers import FactAnswer
 from katra.fact_writes import answered_model, fact_rows
 from katra.graph import assertion_disclosure, preparation_inputs
 from katra.graph_api import RecordGraph
+from katra.jobs import Checkpoint
 from katra.report import Report
 from katra.sources import ANSWERS_LABEL
 from katra.system_model import AnsweredAttribute, answered_places
@@ -101,11 +103,15 @@ def written(rows, answers):
     return held, model
 
 
-def marks(catalog) -> dict[str, bool]:
+def superseded_of(catalog) -> dict[str, bool]:
+    """Whether each row of a Source is in the list of superseded rows."""
     return {
-        assertion_id(entry): entry.superseded
-        for entry in catalog.entries
-        if entry.origin != "answer"
+        **{
+            assertion_id(entry): False
+            for entry in catalog.entries
+            if entry.origin != "answer"
+        },
+        **{assertion_id(entry): True for entry in catalog.superseded},
     }
 
 
@@ -137,7 +143,7 @@ class TestTheExamplesOfTheAdr:
 
         held, model = written([row], [answer])
 
-        assert marks(held) == {assertion_id(row): superseded}
+        assert superseded_of(held) == {assertion_id(row): superseded}
         assert "superseded-without-answer" not in gate_codes(held, model)
         assert effective(held, model, element_id, attribute) == value
 
@@ -146,7 +152,7 @@ class TestTheExamplesOfTheAdr:
         the sources disagree."""
         held, model = written(DISPUTED, [place_answer("TLS 1.2")])
 
-        assert marks(held) == {assertion_id(row): True for row in DISPUTED}
+        assert superseded_of(held) == {assertion_id(row): True for row in DISPUTED}
         assert "superseded-without-answer" not in gate_codes(held, model)
 
 
@@ -154,11 +160,11 @@ class TestAnAnswerThatRepeatsARow:
     def test_both_rows_stay_and_the_gate_accepts_them(self):
         held, model = written(DISPUTED, [place_answer("TLS 1.3")])
 
-        assert [(e.value, e.origin, e.superseded) for e in held.entries] == [
-            ("TLS 1.3", "assertion-pass", False),
-            (ABSENT, "assertion-pass", True),
-            ("TLS 1.3", "answer", False),
+        assert [(e.value, e.origin) for e in held.entries] == [
+            ("TLS 1.3", "assertion-pass"),
+            ("TLS 1.3", "answer"),
         ]
+        assert held.superseded == [DISPUTED[1]]
         assert gate_codes(held, model) == set()
         graph = RecordGraph.of_projected(model, held)
         assert [
@@ -177,7 +183,7 @@ class TestTheEquivalentPair:
 
         held, model = written([silent], [answer])
 
-        assert marks(held) == {assertion_id(silent): True}
+        assert superseded_of(held) == {assertion_id(silent): True}
         assert "superseded-without-answer" not in gate_codes(held, model)
 
     def test_another_attribute_keeps_its_open_row(self):
@@ -186,7 +192,7 @@ class TestTheEquivalentPair:
 
         held, _ = written([silent], [answer])
 
-        assert marks(held) == {assertion_id(silent): False}
+        assert superseded_of(held) == {assertion_id(silent): False}
 
 
 class TestTheAnsweredField:
@@ -236,26 +242,69 @@ class TestTheAnsweredField:
 
 
 class TestTheGate:
-    def test_a_mark_behind_an_attribute_that_no_answer_settled_is_refused(self):
-        marked = OAUTH.model_copy(update={"superseded": True})
-        catalog = AssertionCatalog(subjects=SUBJECTS, entries=[marked])
+    def test_a_row_behind_an_attribute_that_no_answer_settled_is_refused(self):
+        catalog = AssertionCatalog(subjects=SUBJECTS, superseded=[OAUTH])
 
         assert "superseded-without-answer" in gate_codes(catalog, valid_model())
 
-    def test_a_scoped_mark_behind_an_answered_attribute_is_refused(self):
+    def test_a_scoped_row_behind_an_answered_attribute_is_refused(self):
         """A scoped row is not behind the attribute."""
-        marked = OAUTH.model_copy(
-            update={
-                "superseded": True,
-                "scope": BACKUPS,
-            }
-        )
-        catalog = AssertionCatalog(subjects=SUBJECTS, entries=[marked])
+        scoped = OAUTH.model_copy(update={"scope": BACKUPS})
+        catalog = AssertionCatalog(subjects=SUBJECTS, superseded=[scoped])
         model = answered_model(
             valid_model(), [attribute_answer(LOGIN, "authentication", ABSENT)]
         )
 
         assert "superseded-without-answer" in gate_codes(catalog, model)
+
+    def test_an_answer_row_is_refused(self):
+        """No answer supersedes an answer."""
+        model = answered_model(
+            valid_model(), [attribute_answer(LOGIN, "authentication", ABSENT)]
+        )
+        answer_row = OAUTH.model_copy(
+            update={"origin": "answer", "basis": "stated", "support": [span("x")]}
+        )
+        catalog = AssertionCatalog(subjects=SUBJECTS, superseded=[answer_row])
+
+        assert "superseded-without-answer" in gate_codes(catalog, model)
+
+    def test_a_row_whose_id_is_in_the_entries_is_refused_with_its_live_rows(self):
+        """The rows of one assertion ID are superseded all or none, so the
+        gate removes the rows of the ID from both lists."""
+        model = answered_model(
+            valid_model(), [attribute_answer(LOGIN, "authentication", ABSENT)]
+        )
+        twin = OAUTH.model_copy(update={"origin": "reading"})
+        catalog = AssertionCatalog(
+            subjects=SUBJECTS, entries=[twin], superseded=[OAUTH]
+        )
+
+        record = AssertionRecord.over(catalog, model, {}, proposed=2, sections=())
+
+        assert "superseded-without-answer" in gate_codes(catalog, model)
+        assert (record.catalog.entries, record.catalog.superseded) == ([], [])
+
+    def test_a_premise_can_be_a_superseded_row(self):
+        """A superseded row keeps its value, so an inferred row that rests
+        on it names an assertion of the catalog."""
+        model = answered_model(
+            valid_model(), [attribute_answer(LOGIN, "authentication", ABSENT)]
+        )
+        inferred = MEMBER.model_copy(update={"premises": [assertion_id(OAUTH)]})
+        catalog = AssertionCatalog(
+            subjects=SUBJECTS, entries=[inferred], superseded=[OAUTH]
+        )
+
+        assert gate_codes(catalog, model) == set()
+
+    def test_a_row_that_an_answer_supersedes_is_accepted(self):
+        model = answered_model(
+            valid_model(), [attribute_answer(LOGIN, "authentication", ABSENT)]
+        )
+        catalog = AssertionCatalog(subjects=SUBJECTS, superseded=[OAUTH])
+
+        assert gate_codes(catalog, model) == set()
 
 
 #: An attribute answer that states no value.
@@ -281,10 +330,10 @@ def test_the_field_names_each_attribute_whose_answer_has_a_rung():
     assert state.fact_origin(UNSURE) is not None
 
 
-def test_the_rows_of_one_assertion_id_are_marked_all_or_none():
+def test_the_rows_of_one_assertion_id_are_superseded_all_or_none():
     """Two origins state one value at a disputed place, and a reviewer set
-    one row aside. The live row keeps the ID unmarked, so the gate accepts
-    each mark and removes no row."""
+    one row aside. The live row keeps the ID in the entries, so the gate
+    accepts each superseded row and removes no row."""
     oauth = OAUTH.model_copy(update={"scope": BACKUPS, "origin": "reading"})
     aside = OAUTH.model_copy(
         update={"scope": BACKUPS, "assessment": "unsupported", "assessor": "a reviewer"}
@@ -296,7 +345,8 @@ def test_the_rows_of_one_assertion_id_are_marked_all_or_none():
 
     held, model = written([oauth, aside, none], [answer])
 
-    assert [entry.superseded for entry in held.entries] == [False, False, True, False]
+    assert held.entries[:2] == [oauth, aside]
+    assert held.superseded == [none]
     assert "superseded-without-answer" not in gate_codes(held, model)
 
 
@@ -304,15 +354,15 @@ def test_the_rows_of_one_assertion_id_are_marked_all_or_none():
 @pytest.mark.parametrize(
     ("value", "counted"),
     [("none", 1), ("mutual TLS", 2)],
-    ids=["a marked row", "a kept row"],
+    ids=["a superseded row", "a kept row"],
 )
 def test_the_count_that_a_lane_reads_is_the_count_of_the_disclosure(
     value, counted, graph_of
 ):
-    """The preparation and the disclosure count the rows that no answer
-    superseded. A marked row does not count, and a kept row counts. The
-    disclosure reads the observations of the typed graph, and each
-    implementation of the graph gives the same count."""
+    """The preparation and the disclosure count the entries of the catalog.
+    A superseded row does not count, and a kept row counts. The disclosure
+    reads the observations of the typed graph, and each implementation of the
+    graph gives the same count."""
     held, model = written(
         [OAUTH, TLS_13], [attribute_answer(LOGIN, "authentication", value)]
     )
@@ -328,15 +378,49 @@ def test_the_count_that_a_lane_reads_is_the_count_of_the_disclosure(
 
 
 def test_a_report_with_a_superseded_row_and_an_answered_attribute_loads():
-    """The load checks of a Report read the embedded catalog with its mark and
-    the embedded model with ``answered``."""
+    """The load checks of a Report read the embedded catalog with its
+    superseded row and the embedded model with ``answered``."""
     report = resume(
         checkpoint([tls()]),
         [answer("encryption_in_transit", "none")],
         given=SOURCES,
     )
 
-    assert any(entry.superseded for entry in report.assertions.catalog.entries)
+    assert report.assertions.catalog.superseded
     assert report.system_model.answered
     assert self_contained_issues(report) == []
     assert Report.model_validate_json(report.model_dump_json()) == report
+
+
+def test_a_revised_answer_that_supersedes_no_row_brings_the_row_back():
+    """In a resumed job, an answer replaces the earlier answer to its key. A
+    revised answer that no longer supersedes a row of a Source brings the row
+    back to the rows of the catalog."""
+    earlier = answer("encryption_in_transit", "none")
+    first = resume(checkpoint([tls()]), [earlier], given=SOURCES)
+    revised = answer("encryption_in_transit", "TLS 1.2")
+
+    second = resume(
+        Checkpoint(system_model=first.system_model, assertions=first.assertions),
+        [revised],
+        earlier=[earlier],
+        given=SOURCES,
+    )
+
+    assert [entry.value for entry in first.assertions.catalog.superseded] == ["TLS"]
+    rows = [e for e in second.assertions.catalog.entries if e.origin != "answer"]
+    assert [entry.value for entry in rows] == ["TLS"]
+    assert second.assertions.catalog.superseded == []
+
+
+def test_a_superseded_row_is_in_no_reader_of_the_entries():
+    """The row leaves the entries with its value, so the typed graph gives
+    no observation of it, and a catalog with no superseded row keeps its
+    bytes."""
+    held, model = written([OAUTH], [attribute_answer(LOGIN, "authentication", "none")])
+
+    assert held.superseded == [OAUTH]
+    assert RecordGraph.of_projected(model, held).observations(assertion_id(OAUTH)) == ()
+    plain = AssertionCatalog(subjects=SUBJECTS, entries=[OAUTH])
+    assert "superseded" not in plain.model_dump(mode="json")
+    assert AssertionCatalog.model_validate_json(held.model_dump_json()) == held

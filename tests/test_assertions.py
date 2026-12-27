@@ -996,10 +996,10 @@ REFUSALS: dict[str, tuple[str, AssertionCatalog, dict]] = {
     ),
     "superseded-without-answer": (
         (
-            "only an answer at the place of a row of a Source supersedes it, so"
-            " a mark that no answer can have set hides a fact of the Source"
+            "only an answer supersedes a row of a Source, so a superseded row"
+            " that no answer supersedes hides a fact of the Source"
         ),
-        catalog([stated(superseded=True)]),
+        catalog([]).model_copy(update={"superseded": [stated()]}),
         {"sources": SOURCES},
     ),
 }

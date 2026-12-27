@@ -21,7 +21,6 @@ from evals.harness.modes import EvalRunError
 from evals.harness.paths import REPO_ROOT
 from evals.harness.run_record import loaded, recorded_path
 from katra.claims import (
-    ARCHIVED_UNRECONCILED_KINDS,
     SETTLED_UNRECONCILED_KINDS,
     ProposedVerdict,
     Ruling,
@@ -119,7 +118,7 @@ def test_the_shapes_cover_each_kind_a_live_check_names():
     named = {
         kind for kinds in recritic_replay.PROBLEMS_BY_SHAPE.values() for kind in kinds
     }
-    live = set(get_args(UnreconciledKind)) - ARCHIVED_UNRECONCILED_KINDS
+    live = set(get_args(UnreconciledKind))
     assert named == live - {"unbriefed-change"} - SETTLED_UNRECONCILED_KINDS
 
 

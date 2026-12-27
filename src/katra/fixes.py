@@ -60,7 +60,7 @@ class Fix:
 def missing_rows(graph: SystemGraph) -> Mapping[str, MissingControl]:
     """Each row that states a control missing, by its ID: its subject and control.
 
-    The rows are the observations of the typed graph, a superseded one too.
+    The rows are the observations of the typed graph.
     The rows of one ID share their subject and their predicate, so an ID is
     here where one of its rows states the control missing.
     """

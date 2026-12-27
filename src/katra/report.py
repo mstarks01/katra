@@ -162,7 +162,7 @@ from katra.vendors import ServedTrust, vendor_for_route
 # * ``immaterial_unknowns`` on a verdict: the unknown grounds a claim cites and
 #   does not rest on. It makes a ``confirmed`` reachable on a draft naming an
 #   open fact its argument never uses, and a confirmation that lists none is
-#   refused. ``UnreconciledKind`` carries ``dismissal-off-grounds``.
+#   refused.
 # * ``recommendation`` on a STRIDE threat: what the critic made of the advice
 #   the finding carries, as ``sound`` and a ``note``. It sits beside the
 #   verdict, because a recommendation never decides a claim. ``None`` says the
@@ -266,7 +266,15 @@ from katra.vendors import ServedTrust, vendor_for_route
 # ``system_model`` carries ``answered``, each attribute that an answer
 # settled, which is left out where it is empty (ADR 0180, sections 5 and 6).
 # A stored 4.9 job record gets 409 ``UnreadableSchema``.
-SCHEMA_VERSION = "4.10"
+#
+# Version 4.11: a row of a Source that an answer superseded is not in
+# ``assertions.catalog.entries``. It is in ``assertions.catalog.superseded``
+# with its value, which is left out where it is empty, and no row carries the
+# mark ``superseded`` (ADR 0180, section 5). No ``execution.extraction_format``
+# is ``compact-v4`` (ADR 0175), and no unreconciled draft is
+# ``confirmed-on-unknown``, ``dismissal-off-grounds`` or ``duplicate-on-unit``.
+# A stored 4.10 job record gets 409 ``UnreadableSchema``.
+SCHEMA_VERSION = "4.11"
 
 # The envelope's disclaimer, which is about the *service* rather than about any
 # one framework. It does not say "threat model": that is false of a report
@@ -575,11 +583,9 @@ class ExecutionEnvelope(BaseModel):
     every blessed identity on a policy edit that moved no model.
 
     ``extraction_format`` is the form that ``extract`` wrote the System Model
-    in. This service writes ``full``. ``compact-v4`` is a value that a stored
-    report can hold (ADR 0035): it stays in the set because a removed value
-    needs a new ``schema_version``, which makes each stored job unreadable.
-    ``None`` means the run extracted nothing: a resumed job, and the analysis
-    and assertion eval entries, are seeded a model instead.
+    in. This service writes ``full``. ``None`` means the run extracted
+    nothing: a resumed job, and the analysis and assertion eval entries, are
+    seeded a model instead.
 
     ``extraction_strategy`` is the order that node read in. ``graph-first`` is
     the one order: ``extract`` emits a System Model in one pass. It is outside
@@ -591,7 +597,7 @@ class ExecutionEnvelope(BaseModel):
     identity_version: int = Field(ge=1)
     build: dict[str, str] = Field(default_factory=dict)
     review_independence: ReviewIndependence = "shared"
-    extraction_format: Literal["full", "compact-v4"] | None = "full"
+    extraction_format: Literal["full"] | None = "full"
     extraction_strategy: Literal["graph-first"] | None = "graph-first"
 
 
@@ -977,6 +983,12 @@ class Report(BaseModel):
         """The catalog the job's assertion pass built, or ``None`` where the
         job ran no pass."""
         return catalog_of(self.assertions)
+
+    def refused_rows(self) -> int | None:
+        """How many rows the resolver and the gate refused
+        (:meth:`~katra.assertions.AssertionRecord.refused_rows`), or ``None``
+        where the job ran no assertion pass."""
+        return None if self.assertions is None else self.assertions.refused_rows()
 
     def graph(self) -> RecordGraph:
         """The typed graph of the projected model of the report and of its

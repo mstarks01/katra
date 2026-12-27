@@ -31,7 +31,7 @@ framework's own findings sit in its own block under `analyses`.
 
 ```python
 class Report:
-    schema_version: str  # "4.10"
+    schema_version: str  # "4.11"
     disclaimer: str  # the SERVICE's: AI-generated, not human-reviewed
     job: Job  # id, status="completed", timestamps, revise_rounds, frameworks
     input: InputRef  # system_name + one ref per submitted source
@@ -1118,7 +1118,7 @@ class UnreconciledRuling:
     message: str  # the sentence: what the re-ask was asked to fix, or what code dropped
 ```
 
-The kinds. Each is a check the service distinguishes in code, except `confirmed-on-unknown`, `dismissal-off-grounds` and `duplicate-on-unit`, which only archived reports carry:
+The kinds. Each is a check the service distinguishes in code:
 
 | `kind` | What went wrong |
 | --- | --- |
@@ -1126,9 +1126,6 @@ The kinds. Each is a check the service distinguishes in code, except `confirmed-
 | `invented` | It ruled on an ID no lane agent drafted. Code dropped the ruling without a re-ask. |
 | `duplicate-id` | One ID carries two rulings that differ. |
 | `repeated-ruling` | One ID carries a ruling twice, word for word. Code kept one without a re-ask. |
-| `confirmed-on-unknown` | Archived reports only. A draft whose own grounds cite an unknown was ruled confirmed. Code decides the status and the critic writes none, so no review writes this kind. |
-| `dismissal-off-grounds` | Archived reports only. A ruling named a fact in `immaterial_unknowns` that the draft's own grounds do not cite. The service removes such an entry, so no review writes this kind. |
-| `duplicate-on-unit` | Archived reports only. A draft naming a catalog unit was rejected as a duplicate. The critic has no duplicate step, so no review writes this kind. |
 | `verdict-shape` | A rejection also names open facts, or a rejection or needs-info states no reason. |
 | `unresolved-unknown` | A `needs-info` names an element or attribute the model does not hold, or names nothing at all. |
 | `refused-text` | A string of a ruling holds a control, formatting or invisible character, a web address or an e-mail address. |
@@ -1324,9 +1321,8 @@ class TokenUsage:
   its own policy fails to load, so no report exists to warn on. It is `null`
   only on a report with no LLM provenance at all. And it carries
   `extraction_format` — the form that `extract` wrote the `SystemModel` in.
-  The service writes `full`. A stored report can hold `compact-v4`, a wire form
-  that code expanded into the same `SystemModel`
-  ([ADR 0035](adr/0035-the-compact-transport-promotes-on-a-predeclared-gate.md)).
+  The service writes `full`
+  ([ADR 0175](adr/0175-the-full-system-model-is-the-one-extraction-format.md)).
   It is `null` when the run extracted nothing. Beside it,
   `extraction_strategy` says which *order* that node read in. `graph-first`
   writes a `SystemModel` in one pass and is the one order, and it is `null`
@@ -1602,6 +1598,17 @@ version before it. Read it when you load an archived report.
   ([ADR 0172](adr/0172-a-ticked-control-row-is-true-and-code-decides-coverage.md)).
   Not additive: a covered finding leaves `claims` and `rejected_claims`. A route
   that parses a stored 4.3 job record answers `409` (see
+  [HTTP-API](HTTP-API.md#a-job-from-an-older-schema-version)).
+- **Version 4.11:** a catalog row of a Source that an answer supersedes leaves
+  `assertions.catalog.entries` and is in `assertions.catalog.superseded`, with
+  its value. The list is left out where it is empty, and no row carries
+  `superseded`. So each row of `entries` is a live fact, and a consumer that
+  reads each row needs no rule for a superseded row. No
+  `execution.extraction_format` is `compact-v4`, and no
+  `unreconciled_rulings[].kind` is `confirmed-on-unknown`,
+  `dismissal-off-grounds` or `duplicate-on-unit`. Not additive: a row that an
+  answer superseded is not in `entries`. A route that parses a stored 4.10 job
+  record answers `409` (see
   [HTTP-API](HTTP-API.md#a-job-from-an-older-schema-version)).
 - **Version 4.10:** an answer keeps each catalog row of a Source that it
   supersedes, with `superseded: true`, and no entry of `assertions.issues` is

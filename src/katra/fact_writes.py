@@ -93,6 +93,7 @@ __all__ = [
     "capability_statements",
     "check_fact_answers",
     "check_take_back",
+    "every_row",
     "fact_rows",
     "refuse_disagreeing_facts",
 ]
@@ -438,6 +439,18 @@ def capability_statements(
     ]
 
 
+def every_row(catalog: AssertionCatalog) -> AssertionCatalog:
+    """The catalog with each superseded row back in the entries, after the
+    rows there.
+
+    The writer of the answers reads the rows of both lists as one, because
+    each run applies every answer again (:func:`fact_rows`).
+    """
+    return catalog.model_copy(
+        update={"entries": [*catalog.entries, *catalog.superseded], "superseded": []}
+    )
+
+
 def fact_rows(
     catalog: AssertionCatalog,
     model: SystemModel,
@@ -446,7 +459,8 @@ def fact_rows(
     link_rows: Collection[Assertion],
 ) -> tuple[AssertionCatalog, list[CatalogIssue]]:
     """The catalog with each answer written in, and each row of a Source that
-    an answer supersedes marked (ADR 0180, section 5).
+    an answer supersedes moved to :attr:`~katra.assertions.AssertionCatalog.superseded`
+    (ADR 0180, section 5).
 
     ``spans`` are where each answer's line sits in the answers Source, in the
     order of ``answers``. ``link_rows`` are the ``represented-by`` rows that
@@ -454,10 +468,11 @@ def fact_rows(
     (:func:`~katra.links.apply_answers`). Each row written here has the
     origin ``answer``.
     **An answer does not delete a row of a Source.** A row that an answer
-    supersedes stays with its value and the mark
-    :attr:`~katra.assertions.Assertion.superseded`. This run applies every
-    answer again, so it clears each mark that the catalog holds and sets its
-    own.
+    supersedes leaves the entries and enters the list of superseded rows, with
+    its value. This run applies every answer again, so it reads the rows of
+    both lists as one, and divides them again. So a row that a revised answer
+    no longer supersedes comes back to the entries, after the rows that stay
+    there.
 
     **An assertion answer names a place** and writes a new row there, with
     the subject, the predicate and the scope of the row that it answers. An
@@ -465,13 +480,13 @@ def fact_rows(
     its quote reads this run's answers Source. The answer supersedes each row
     of a Source at its place that states no value or disagrees with it
     (:func:`_settled_by`). A row that repeats its value is a second
-    observation of one assertion, and stays unmarked. The rows of one
-    assertion ID are marked all or none: where one of them stays live, each
-    stays unmarked.
+    observation of one assertion, and stays in the entries. The rows of one
+    assertion ID are superseded all or none: where one of them stays in the
+    entries, each stays there.
 
     **An attribute answer** supersedes each row of a Source behind the
     attribute that :func:`~katra.assertions.attribute_answer_supersedes`
-    names, and keeps each other row unmarked. The answered model
+    names, and keeps each other row in the entries. The answered model
     (:func:`answered_model`) names the attribute, so no projection writes it.
     An answer row an earlier run wrote behind the attribute goes, because
     this run writes the answer again. **A scoped row stays**, because it
@@ -480,7 +495,7 @@ def fact_rows(
 
     **A link row supersedes** each row of a Source at its place that states
     no value or disagrees with it, as an assertion answer does. A row that
-    repeats its value stays unmarked.
+    repeats its value stays in the entries.
 
     **A question-kind answer writes a row for each part it answers** (ADR
     0117), about the element it asks of, through :func:`_part_rows`. A part
@@ -491,19 +506,12 @@ def fact_rows(
     about the same subject and scope. A part row supersedes none, and a part
     writes no row where a source row of its paired predicate disagrees, as it
     writes none where the sources state its own predicate (ADR 0125). A row
-    that can hold beside the answer stays unmarked, and so does a row of
+    that can hold beside the answer stays in the entries, and so does a row of
     another scope. An assertion answer at an attribute that an attribute
     answer settles writes nothing, and an ``unmatched-answer`` issue names its
     place.
     """
-    catalog = catalog.model_copy(
-        update={
-            "entries": [
-                entry.model_copy(update={"superseded": False})
-                for entry in catalog.entries
-            ]
-        }
-    )
+    catalog = every_row(catalog)
     replaced: dict[int, Assertion] = {}
     placed: dict[str, Assertion] = {}
     issues: list[CatalogIssue] = []
@@ -587,7 +595,7 @@ def fact_rows(
             )
             continue
         # The row of a Source at the place stays, so the answer is a new row
-        # there, and the row is marked where the answer supersedes it.
+        # there, and the row leaves the entries where the answer supersedes it.
         placed[assertion] = Assertion(
             subject=row.subject,
             predicate=row.predicate,
@@ -669,22 +677,22 @@ def fact_rows(
 
     staying = [entry for entry in catalog.entries if not rewritten_now(entry)]
     # The rows of one assertion ID state one value, so an answer supersedes
-    # all of them or none: one row that stays live keeps the ID unmarked.
+    # all of them or none: one row that stays live keeps the ID live.
     decided: defaultdict[str, list[bool]] = defaultdict(list)
     for entry in staying:
         decided[assertion_id(entry)].append(superseded(entry))
-    marked = {identity for identity, flags in decided.items() if all(flags)}
+    gone = {identity for identity, flags in decided.items() if all(flags)}
     entries = [
         *(
-            replaced.get(id(entry), entry).model_copy(update={"superseded": True})
-            if assertion_id(entry) in marked
-            else replaced.get(id(entry), entry)
+            replaced.get(id(entry), entry)
             for entry in staying
+            if assertion_id(entry) not in gone
         ),
         *placed.values(),
         *written.values(),
         *parts.values(),
     ]
+    dropped = [entry for entry in staying if assertion_id(entry) in gone]
     labels = {
         **{
             element.id: subject
@@ -696,7 +704,11 @@ def fact_rows(
     }
     return (
         catalog.model_copy(
-            update={"subjects": subjects_of(entries, labels), "entries": entries}
+            update={
+                "subjects": subjects_of([*entries, *dropped], labels),
+                "entries": entries,
+                "superseded": dropped,
+            }
         ),
         issues,
     )

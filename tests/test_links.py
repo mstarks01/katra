@@ -346,7 +346,7 @@ SET_ASIDE_ROW = CUSTOMER_ROW.model_copy(
 
 class TestALinkAnswerKeepsTheRowsOfASource:
     """A link answer deletes no row of a Source (ADR 0180, section 5). It
-    marks each ``represented-by`` row of a Source on its principal that
+    supersedes each ``represented-by`` row of a Source on its principal that
     states no value or disagrees with it. A row that repeats it and a row of
     another scope stay live."""
 
@@ -362,9 +362,12 @@ class TestALinkAnswerKeepsTheRowsOfASource:
 
     @staticmethod
     def links(held):
+        """Each ``represented-by`` row: its value, its origin, and whether an
+        answer superseded it. The entries come first."""
         return [
-            (entry.value, entry.origin, entry.superseded)
-            for entry in held.entries
+            (entry.value, entry.origin, gone)
+            for gone, rows in ((False, held.entries), (True, held.superseded))
+            for entry in rows
             if entry.predicate == "represented-by"
         ]
 
@@ -411,7 +414,11 @@ class TestALinkAnswerKeepsTheRowsOfASource:
         held = self.written(model, rows, element)
 
         value = ABSENT if element == NONE_OF_THESE else element
-        assert self.links(held) == [*expected, (value, "answer", False)]
+        assert self.links(held) == [
+            *(row for row in expected if not row[2]),
+            (value, "answer", False),
+            *(row for row in expected if row[2]),
+        ]
         (row,) = (
             entry
             for entry in answers_of(held)(PRINCIPAL, "represented-by").settled
@@ -431,7 +438,8 @@ class TestALinkAnswerKeepsTheRowsOfASource:
 
     def test_an_earlier_answer_row_is_written_again_in_place(self, model):
         """A resumed job writes the answer of its parent again, where the
-        parent wrote it, and marks the rows of the Source for the new value."""
+        parent wrote it, and supersedes the rows of the Source for the new
+        value."""
         first = self.written(model, [CUSTOMER_ROW], "entity:customer")
         held = AssertionCatalog(
             subjects=first.subjects,
@@ -442,8 +450,8 @@ class TestALinkAnswerKeepsTheRowsOfASource:
 
         assert [entry.predicate for entry in again.entries][-1] == "mfa-requirement"
         assert self.links(again) == [
-            ("entity:customer", "assertion-pass", True),
             ("process:web-app", "answer", False),
+            ("entity:customer", "assertion-pass", True),
         ]
 
     def test_a_second_earlier_answer_row_is_deleted(self, model):
@@ -464,10 +472,10 @@ class TestALinkAnswerKeepsTheRowsOfASource:
 
         assert issues == []
         assert [(entry.predicate, entry.origin) for entry in again.entries] == [
-            ("represented-by", "assertion-pass"),
             ("represented-by", "answer"),
             ("mfa-requirement", "assertion-pass"),
         ]
+        assert again.superseded == [CUSTOMER_ROW]
 
 
 class TestTheRuleTheLinkFeeds:

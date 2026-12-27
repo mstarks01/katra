@@ -258,10 +258,11 @@ def answered_state(
     mode both call it. ``model`` is the model the run analyses, seeded with
     each attribute answer written in, or ``None`` for a run that extracts its
     own. The catalog pass reads the link and fact answers: it writes each
-    answer, and marks each row of a Source that an answer supersedes
-    (:func:`~katra.fact_writes.fact_rows`). ``controls`` are the Control lines
-    of the answers Source (:func:`~katra.links.with_link_answers`), and
-    ``applied`` each Control that applies to ``model``.
+    answer, and moves each row of a Source that an answer supersedes to the
+    list of superseded rows (:func:`~katra.fact_writes.fact_rows`).
+    ``controls`` are the Control lines of the answers Source
+    (:func:`~katra.links.with_link_answers`), and ``applied`` each Control
+    that applies to ``model``.
     """
     state = (
         STATE_LINK_ANSWERS.entry([link.model_dump() for link in links])

@@ -1690,15 +1690,9 @@ class TestEveryProblemCarriesItsClaimAndItsKind:
         vocabulary does not hold cannot be recorded at all."""
         from typing import get_args
 
-        from katra.claims import (
-            ARCHIVED_UNRECONCILED_KINDS,
-            UnreconciledKind,
-        )
+        from katra.claims import UnreconciledKind
 
-        assert set(get_args(UnreconciledKind)) == set(PRODUCERS) | set(
-            ARCHIVED_UNRECONCILED_KINDS
-        )
-        assert not set(PRODUCERS) & ARCHIVED_UNRECONCILED_KINDS
+        assert set(get_args(UnreconciledKind)) == set(PRODUCERS)
 
     def test_the_sentences_are_still_what_the_re_ask_reads(self):
         """The prompt reads prose, so ``messages`` stays the same list of words
