@@ -155,6 +155,15 @@ def _contradicting_record() -> AssertionRecord:
     )
 
 
+def named_contradicting_record() -> AssertionRecord:
+    """The record of :func:`_contradicting_record`, with the contradiction
+    that its catalog and ``valid_model`` give in its issues."""
+    record = _contradicting_record()
+    return record.model_copy(
+        update={"issues": contradiction_issues(record.catalog, valid_model())}
+    )
+
+
 class TestVerdictShapes:
     def test_confirmed_needs_no_reason_or_unknowns(self):
         verdict = Verdict(status="confirmed")
@@ -626,12 +635,9 @@ class TestReportInvariants:
         The same rule the grounds check applies: re-derive it here, so a file
         is held to what the service that wrote it was held to.
         """
-        record = _contradicting_record()
         with pytest.raises(ValidationError, match="do not name a contradiction"):
-            sample_report(assertions=record)
-        named = record.model_copy(
-            update={"issues": contradiction_issues(record.catalog, valid_model())}
-        )
+            sample_report(assertions=_contradicting_record())
+        named = named_contradicting_record()
         assert sample_report(assertions=named).assertions is named
 
     def test_a_record_from_another_projection_version_is_left_alone(self):
@@ -648,12 +654,10 @@ class TestReportInvariants:
 
     def test_a_catalog_row_with_an_unregistered_predicate_is_refused(self):
         """A load refuses a catalog row whose predicate the registry does not
-        hold, with an issue that names the row and the predicate."""
-        record = _contradicting_record()
-        named = record.model_copy(
-            update={"issues": contradiction_issues(record.catalog, valid_model())}
+        hold. The refusal names the row and the predicate."""
+        stored = sample_report(assertions=named_contradicting_record()).model_dump(
+            mode="json"
         )
-        stored = sample_report(assertions=named).model_dump(mode="json")
         stored["assertions"]["catalog"]["entries"][0]["predicate"] = "no-such-predicate"
 
         with pytest.raises(ValidationError) as refused:

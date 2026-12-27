@@ -823,7 +823,7 @@ class TestTheScopeIsTheCase:
         """Each supported fingerprint version reads the scope, so a row keyed
         with no scope answers for no finding."""
         honest = cast(
-            components(scope=""),
+            components(),
             "03-batch-data-pipeline",
             "up",
             "ada",
