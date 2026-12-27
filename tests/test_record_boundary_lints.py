@@ -9,7 +9,6 @@ check that each table names real modules and definitions.
 
 from __future__ import annotations
 
-import ast
 import importlib
 import importlib.util
 import inspect
@@ -25,6 +24,7 @@ from pydantic import BaseModel
 from evals.harness.paths import REPO_ROOT
 from katra.assertions import AssertionRecord
 from katra.system_model import SystemModel
+from tests import record_boundary_plugin
 from tests.record_boundary_plugin import (
     ADAPTER,
     ADAPTER_SITES,
@@ -33,7 +33,7 @@ from tests.record_boundary_plugin import (
     WRITERS,
     outside_boundary,
 )
-from tests.source_tree import imports, module_name, parse, source_file
+from tests.source_tree import DEFINITIONS, imports, module_name, parse, source_file
 from tests.test_import_lints import _importers
 
 pytestmark = pytest.mark.lint
@@ -307,11 +307,7 @@ def test_each_run_of_mypy_loads_the_plugin() -> None:
 def _top_level_names(module: str) -> set[str]:
     path = source_file(module)
     assert path is not None, module
-    return {
-        node.name
-        for node in parse(path).body
-        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef)
-    }
+    return {node.name for node in parse(path).body if isinstance(node, DEFINITIONS)}
 
 
 def test_each_table_names_real_modules_and_definitions() -> None:
@@ -327,6 +323,7 @@ def test_each_table_names_real_modules_and_definitions() -> None:
     assert all(importlib.util.find_spec(module) for module in BOUNDARY)
     assert all(_record_class(name) for name in RECORD_CLASSES)
     assert adapter in _top_level_names(adapter_module)
+    assert record_boundary_plugin.DEFINITIONS == DEFINITIONS
 
 
 #: The model classes that a field of a record holds, at each depth, and that

@@ -158,6 +158,11 @@ ADAPTER_SITES: dict[str, str] = {
 #: configuration file of the run.
 SCOPE = ("src/katra", "webapp")
 
+#: The statements that define a name, as ``tests.source_tree.DEFINITIONS``
+#: holds them. mypy loads this file by its path, so it does not import that
+#: module, and a test holds the two equal.
+DEFINITIONS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
+
 RECORD_BOUNDARY = ErrorCode(
     "record-boundary", "Read the stored record only in its boundary", "General"
 )
@@ -184,8 +189,7 @@ def _spans(path: str, names: tuple[str, ...]) -> tuple[range, ...]:
     return tuple(
         range(node.lineno, (node.end_lineno or node.lineno) + 1)
         for node in tree.body
-        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef)
-        and node.name in names
+        if isinstance(node, DEFINITIONS) and node.name in names
     )
 
 
