@@ -92,7 +92,7 @@ class of guess this module exists to remove.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from types import MappingProxyType
 from typing import Any, NamedTuple
 
@@ -102,7 +102,6 @@ from katra.analysis import (
     ControlState,
     ModelText,
     held_state,
-    model_text,
     names_term,
 )
 from katra.assertions import (
@@ -220,57 +219,29 @@ def evidence_ref(ground: Ground) -> str:
     return ""
 
 
-def ground_places(
-    ground: Ground, assertions: AssertionCatalog | None
-) -> frozenset[str]:
+def graph_ground_places(ground: Ground, graph: SystemGraph) -> frozenset[str]:
     """The graph elements one ground is about, or none.
 
-    **The one reader of "which part of the model is this fact about".** An
+    **The rule of "which part of the model is this fact about".** An
     attribute or a crossing names its element or flow
-    (:attr:`~katra.claims.Ground.place`). An assertion names its rows,
-    and each row answers: its subject where the subject is a graph element, and
-    its value where the value names one, as a zone does. A row about a
-    principal or a credential, a quote and an absence name no element, so they
-    return none and no scope rule can read them.
-    """
-    if ground.kind not in ASSERTION_GROUNDS:
-        return _place(ground)
-    if assertions is None:
-        return frozenset()
-    rows = rows_by_assertion(assertions).get(ground.assertion, ())
-    bound = {
-        subject.id for subject in assertions.subjects if subject.type in GRAPH_BOUND
-    }
-    return _bound_refs(((row.subject, row.value) for row in rows), bound)
-
-
-def graph_ground_places(ground: Ground, graph: SystemGraph) -> frozenset[str]:
-    """The graph elements one ground is about, as :func:`ground_places` reads
-    them, from the observations and the subjects of the typed graph.
-
-    The fan-in reads the typed graph. The load check of a Report reads the
-    records, because the typed graph cannot serve the validity gate (ADR 0179,
-    section 4). ``tests/test_graph_api.py`` holds the two readers against each
-    other.
+    (:attr:`~katra.claims.Ground.place`). An assertion names its observations,
+    and each observation answers: its subject where the subject is a graph
+    element, and its value where the value names one, as a zone does. An
+    observation about a principal or a credential, a quote and an absence name
+    no element, so they return none and no scope rule can read them.
     """
     if ground.kind not in ASSERTION_GROUNDS:
         return _place(ground)
     bound = {node.id for node in graph.subject_nodes() if node.type in GRAPH_BOUND}
     rows = graph.observations(ground.assertion)
-    return _bound_refs(((row.subject, row.value) for row in rows), bound)
+    return frozenset(
+        ref for row in rows for ref in (row.subject, row.value) if ref in bound
+    )
 
 
 def _place(ground: Ground) -> frozenset[str]:
     """The element or the flow that an attribute or a crossing names."""
     return frozenset({ground.place}) if ground.place else frozenset()
-
-
-def _bound_refs(
-    rows: Iterable[tuple[str, str]], bound: Collection[str]
-) -> frozenset[str]:
-    """The subject and the value of each row, where the subject or the value
-    is in ``bound``."""
-    return frozenset(ref for row in rows for ref in row if ref in bound)
 
 
 def evidence_catalog(
@@ -313,7 +284,7 @@ def evidence_catalog(
     an empty catalog is a pass that settled nothing, which offers the same rows
     and says so on the report. A row that an answer superseded is never an
     entry (:func:`~katra.assertions.unsuperseded`), so no lane can cite it,
-    and :func:`ground_issues` refuses a ground that cites it.
+    and :func:`graph_ground_issues` refuses a ground that cites it.
 
     Only the *type-specific* attributes are eligible
     (:func:`~katra.system_model.attribute_names`). ``notes`` holding
@@ -503,15 +474,11 @@ def _attribute_entry(element: Element, attribute: str) -> tuple[str, Ground] | N
     return None
 
 
-def ground_issues(
-    claims: Iterable[Claim],
-    model: SystemModel,
-    assertions: AssertionCatalog | None,
-) -> list[str]:
-    """Every catalogued ground these claims carry that ``model`` does not derive.
+def graph_ground_issues(claims: Iterable[Claim], graph: SystemGraph) -> list[str]:
+    """Every catalogued ground these claims carry that ``graph`` does not derive.
 
-    **The one reader of "is this ground one the service could have written
-    from this model", asked at both seams that hold grounds.** The fan-in
+    **The rule of "is this ground one the service could have written from
+    this model", asked at both seams that hold grounds.** The fan-in
     asks it of the drafts it joined, where every ground came out of the
     catalog and a failure is this module's own defect. A **Report** asks it of
     the claims it loads, where nothing built the grounds: a report handed to a
@@ -524,9 +491,9 @@ def ground_issues(
 
     A quote is not here: its check is against the source text, which
     :mod:`katra.grounding` holds. An ``absent-element`` is the
-    branch whose referent is the whole model, and it is checked the way
-    :func:`_grounds_of` checked it when it was written — the model names the
-    term nowhere.
+    branch whose referent is the whole model: it passes where the text of the
+    model names the term nowhere, the same check that :func:`_grounds_of`
+    applies.
 
     The message says which of the conditions failed, because the fan-in
     raises it as the job's death and a re-ask cannot read a bare "not in the
@@ -536,41 +503,20 @@ def ground_issues(
     A ground that cites a row that an answer superseded is not in the
     catalog, so it is refused.
     """
-    by_id = {element.id: element for element in model.elements()}
-    return _ground_issues(
-        claims,
-        _GroundFacts(
-            catalog=evidence_catalog(model, assertions),
-            attributes={
-                key: attribute_names(element) for key, element in by_id.items()
-            },
-            state=lambda key, attribute: held_state(getattr(by_id[key], attribute)),
-            text=model_text(model),
-            held_open=_held_open_attributes(model, assertions),
-        ),
+    facts = _GroundFacts(
+        catalog=graph.evidence(),
+        attributes={key: graph.attribute_names(key) for key in graph_elements(graph)},
+        state=lambda key, attribute: graph.attribute(key, attribute).reading,
+        text=graph_text(graph),
+        held_open=graph.held_open_attributes(),
     )
-
-
-def graph_ground_issues(claims: Iterable[Claim], graph: SystemGraph) -> list[str]:
-    """Every catalogued ground these claims carry that ``graph`` does not
-    derive, by the rules of :func:`ground_issues`.
-
-    The fan-in reads the typed graph of the run. The load check of a Report
-    reads the records, because the typed graph cannot serve the validity gate
-    (ADR 0179, section 4). Both read the rules of :func:`_one_ground_issue`.
-    """
-    return _ground_issues(
-        claims,
-        _GroundFacts(
-            catalog=graph.evidence(),
-            attributes={
-                key: graph.attribute_names(key) for key in graph_elements(graph)
-            },
-            state=lambda key, attribute: graph.attribute(key, attribute).reading,
-            text=graph_text(graph),
-            held_open=graph.held_open_attributes(),
-        ),
-    )
+    issues = []
+    for claim in claims:
+        for ground in claim.grounds:
+            issue = _one_ground_issue(claim.id, ground, facts)
+            if issue:
+                issues.append(issue)
+    return issues
 
 
 class _GroundFacts(NamedTuple):
@@ -583,16 +529,6 @@ class _GroundFacts(NamedTuple):
     state: Callable[[str, str], ControlState]
     text: ModelText
     held_open: frozenset[tuple[str, str]]
-
-
-def _ground_issues(claims: Iterable[Claim], facts: _GroundFacts) -> list[str]:
-    issues = []
-    for claim in claims:
-        for ground in claim.grounds:
-            issue = _one_ground_issue(claim.id, ground, facts)
-            if issue:
-                issues.append(issue)
-    return issues
 
 
 def _offered_attribute(
@@ -1196,7 +1132,7 @@ def resolve_proposals(
     fan-in runs :func:`known_proposals` first, on the whole batch, so an
     invented key is marked there rather than here.
 
-    ``text`` is the text of the model (:func:`~katra.analysis.model_text`),
+    ``text`` is the text of the model (:func:`~katra.graph_api.graph_text`),
     which an absence is checked against.
     """
     key_field = schemas_for(package.name).key_field

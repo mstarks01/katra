@@ -910,8 +910,7 @@ _TEXTS: WeakKeyDictionary[SystemGraph, ModelText] = WeakKeyDictionary()
 def graph_text(graph: SystemGraph) -> ModelText:
     """The text that :func:`~katra.analysis.names_term` searches: the
     effective value of each :data:`~katra.analysis.TEXT_ATTRIBUTES` attribute
-    of each element, in model order, as :func:`~katra.analysis.model_text`
-    reads it from a model.
+    of each element, in model order.
 
     The function reads the text of one graph once. A graph does not change,
     and the entry goes with the graph.

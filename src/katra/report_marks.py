@@ -121,7 +121,7 @@ class SourceFacts(NamedTuple):
     ``supported`` gives the label of the Source of each support span of each
     row of an assertion ID, in record order. ``places`` gives the graph
     elements that one ground is about
-    (:func:`~katra.evidence.ground_places`).
+    (:func:`~katra.evidence.graph_ground_places`).
     """
 
     cited: Callable[[str], Iterable[str]]
@@ -141,9 +141,7 @@ def claim_sources_of(claims: Iterable[Claim], facts: SourceFacts) -> list[ClaimS
     keeps the order of first citation. The places of one ground are a set, so
     the rule reads them in sorted order, and each process gives one order.
 
-    :func:`claim_sources` reads the facts from the typed graph. The load check
-    of a Report reads them from the records, because the typed graph cannot
-    serve the validity gate (ADR 0184).
+    :func:`claim_sources` reads the facts from the typed graph.
     """
     found = []
     for claim in claims:
@@ -168,7 +166,7 @@ def claim_sources_of(claims: Iterable[Claim], facts: SourceFacts) -> list[ClaimS
 
 def claim_sources(claims: Iterable[Claim], graph: SystemGraph) -> list[ClaimSources]:
     """Which Sources each of ``claims`` rests on, by the rules of
-    :func:`claim_sources_of`, from the typed graph of the job."""
+    :func:`claim_sources_of`, from the typed graph ``graph``."""
     elements = frozenset(graph_elements(graph))
 
     def cited(place: str) -> Iterator[str]:

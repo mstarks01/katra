@@ -164,8 +164,6 @@ UNGUARDED_CLAIMS: dict[Site, str] = dict.fromkeys(
         ("src/katra/deployment.py", "job_deadline_seconds"),
         ("src/katra/evidence.py", "lead_topics"),
         ("src/katra/evidence.py", "ground_gloss"),
-        ("src/katra/evidence.py", "ground_issues"),
-        ("src/katra/evidence.py", "ground_places"),
         ("src/katra/evidence.py", "prepared_view"),
         ("src/katra/fan_in.py", "within_bound"),
         ("src/katra/frameworks/__init__.py", "lane_of"),

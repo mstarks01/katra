@@ -6222,23 +6222,12 @@ CATALOG_ROW_READERS: dict[Site, tuple[RowUse, str]] = {
         )
         for function in ("graph_ground_places", "ground_gloss", "render_catalog")
     },
-    **{
-        ("src/katra/evidence.py", function): (
-            EACH_ROW,
-            (
-                "it reads the rows of an assertion ID that a ground or the"
-                " Evidence Catalog names; the rows of one ID are marked all or"
-                " none, and that catalog offers no superseded ID"
-            ),
-        )
-        for function in ("ground_places", "lead_topics")
-    },
-    ("src/katra/validation.py", "self_contained_issues"): (
+    ("src/katra/evidence.py", "lead_topics"): (
         EACH_ROW,
         (
-            "its helper _record_source_facts reads the Sources of the rows of an"
-            " ID that a Claim cites, and the ground check refuses a Claim that"
-            " cites a superseded row"
+            "it reads the rows of an assertion ID that the Evidence Catalog"
+            " names; the rows of one ID are marked all or none, and that"
+            " catalog offers no superseded ID"
         ),
     ),
     ("src/katra/fact_writes.py", "fact_rows"): (

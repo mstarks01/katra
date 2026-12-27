@@ -19,6 +19,9 @@
   write the record or store it, the rule on what is not a read gains a
   list of schema names, and a module outside the boundary that only hands the
   record on is on a list of carriers
+- **Amended by**: [#3016](https://github.com/mstarks01/katra/issues/3016), by
+  the maintainer's ruling of 2026-12-27, on section 1: the load checks of a
+  Report read the typed graph (ADR 0179, section 4)
 - **Relates to**: [ADR 0095](0095-a-stored-part-that-does-not-parse-makes-a-job-unreadable.md),
   whose rule `readable` in `katra.jobs` holds;
   [ADR 0178](0178-the-graph-is-three-modules-and-preparation-holds-no-effect.md),
@@ -133,11 +136,16 @@ behind it. The table of ADR 0179, section 4, gains one kind:
   each row of a Source that a link answer supersedes.
   `test_each_writer_and_store_only_writes_the_record_or_stores_it` holds it.
 - **The load checks of `katra.report` are a part of the validity gate**, by
-  the maintainer's ruling of 2026-12-25. They check a record that the service
-  did not yet accept, so the API cannot serve them.
+  the maintainer's ruling of 2026-12-25. They are in `katra.validation`. By
+  the maintainer's ruling of 2026-12-27 on
+  [#3016](https://github.com/mstarks01/katra/issues/3016), they refuse a
+  duplicate Element ID before they build a graph, and otherwise read one typed
+  graph over the parsed Report. The graph holds one element for each ID. On
+  the other shapes of an invalid Report that the probe of ADR 0179, section 4,
+  ran, the graph gave the same issues as the records.
 - **`katra.report` joins the boundary as a store of `Report`**, by the
-  standing instruction of the maintainer of 2026-12-26. The load checks and
-  `_record_source_facts` are in `katra.validation`. The validator of `Report` calls
+  standing instruction of the maintainer of 2026-12-26. The load checks are in
+  `katra.validation`. The validator of `Report` calls
   `validation.self_contained_issues`. `assertion_disclosure` and
   `disclaimer_for` are in `katra.graph`, their one caller. `Report` has no
   property that reads the coverage of the catalog.

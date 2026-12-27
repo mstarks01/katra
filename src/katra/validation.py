@@ -32,7 +32,6 @@ from collections.abc import (
     Callable,
     Collection,
     Iterable,
-    Iterator,
     Mapping,
     Sequence,
 )
@@ -90,7 +89,6 @@ from katra.system_model import (
     ElementSourceField,
     ExcerptRepair,
     ExternalEntity,
-    ModelIndex,
     Process,
     SourceField,
     SystemModel,
@@ -112,10 +110,8 @@ from katra.system_model import (
 if TYPE_CHECKING:
     # Type-only: each of these modules imports this module, directly or
     # through its own imports.
-    from katra.assertions import AssertionCatalog
     from katra.basis import UnbasedAttribute, UnbasedControl
     from katra.report import Report
-    from katra.report_marks import SourceFacts
 
 #: Every way an extraction is refused.
 IssueCode = Literal[
@@ -1818,59 +1814,57 @@ def self_contained_issues(report: Report) -> list[str]:
     """Each way the envelope and the blocks of ``report`` disagree with its
     embedded model and catalog: the load checks of a Report.
 
-    The load checks are a part of the validity gate (ADR 0184). They read a
-    record that the service did not yet accept, so they read the records and
-    not the typed graph.
+    The load checks are a part of the validity gate (ADR 0184). A duplicate
+    Element ID refuses the Report before the checks of the embedded model
+    (:func:`_model_issues`), because the typed graph holds one element for
+    each ID. Where no Element ID repeats, those checks run, and the checks of
+    the grounds and of the Sources of the claims read one typed graph.
     """
     issues = _envelope_issues(report)
-    known_ids = [element.id for element in report.system_model.elements()]
+    elements = report.system_model.elements()
+    known_ids = [element.id for element in elements]
     for block in report.analyses:
         issues += block.block_issues(known_ids)
-    issues += _model_issues(report)
-    return issues
+    duplicates = [
+        f"the embedded system model holds element ID {element_id!r} {count}"
+        " times; each Element ID must be unique"
+        for element_id, count in duplicate_ids(elements).items()
+    ]
+    if duplicates:
+        return issues + duplicates
+    return issues + _model_issues(report)
 
 
 def _model_issues(report: Report) -> list[str]:
-    """Every ground resolves in the embedded model's own evidence catalog.
+    """Every ground resolves in the evidence catalog of the embedded model,
+    every recorded contradiction stands, and the Sources of each block are
+    the ones its claims' grounds give.
 
-    Asked here rather than per block because the reader needs the model
-    and not its ID set, and one model serves every block. The reader is
-    the one the fan-in already runs
-    (:func:`~katra.evidence.ground_issues`), so a loaded report
-    is held to what the service that wrote it was held to — an unknown on
-    an attribute the model states, or a crossing the model never derives,
-    does not ride in through a file.
+    The ground check is the one that the fan-in runs
+    (:func:`~katra.evidence.graph_ground_issues`), so a loaded report is held
+    to what the service that wrote it was held to: an unknown on an attribute
+    the model states, or a crossing the model never derives, does not ride in
+    through a file.
     """
-    # katra.evidence imports katra.assertions, which imports this module.
-    from katra.evidence import ground_issues
+    # katra.evidence, katra.graph_api and katra.report_marks import this
+    # module.
+    from katra.evidence import graph_ground_issues
+    from katra.graph_api import RecordGraph
+    from katra.report_marks import claim_sources
 
+    graph = RecordGraph.of_projected(report.system_model, report.assertion_catalog)
     claims = [claim for block in report.analyses for claim in block.all_claims()]
     return (
-        ground_issues(
-            claims,
-            report.system_model,
-            report.assertion_catalog,
-        )
+        graph_ground_issues(claims, graph)
         + _contradiction_issues(report)
-        + _claim_sources_issues(report)
+        + [
+            f"the {block.framework} block's claim_sources do not match the"
+            " Sources its claims' grounds name"
+            for block in report.analyses
+            if block.claim_sources is not None
+            and block.claim_sources != claim_sources(block.all_claims(), graph)
+        ]
     )
-
-
-def _claim_sources_issues(report: Report) -> list[str]:
-    """Each block's ``claim_sources`` are the ones its claims' grounds
-    give (:func:`~katra.report_marks.claim_sources_of`). A block that
-    carries none is not checked: no assembly built it."""
-    # katra.report_marks imports this module.
-    from katra.report_marks import claim_sources_of
-
-    facts = _record_source_facts(report.system_model, report.assertion_catalog)
-    return [
-        f"the {block.framework} block's claim_sources do not match the"
-        " Sources its claims' grounds name"
-        for block in report.analyses
-        if block.claim_sources is not None
-        and block.claim_sources != claim_sources_of(block.all_claims(), facts)
-    ]
 
 
 def _contradiction_issues(report: Report) -> list[str]:
@@ -1965,40 +1959,3 @@ def _selection_issues(report: Report) -> list[str]:
     if answered == asked:
         return []
     return [f"analyses answer {answered!r}, but the job selected {asked!r}"]
-
-
-def _record_source_facts(
-    model: SystemModel, catalog: AssertionCatalog | None
-) -> SourceFacts:
-    """What :func:`~katra.report_marks.claim_sources_of` reads, from the
-    records of a Report.
-
-    The load check is a part of the validity gate, so it reads the records
-    and not the typed graph (ADR 0184). ``tests/test_report_marks.py`` holds
-    these facts against the facts of the typed graph.
-    """
-    # katra.assertions, katra.evidence and katra.report_marks import this
-    # module.
-    from katra.assertions import rows_by_assertion
-    from katra.evidence import ground_places
-    from katra.report_marks import SourceFacts
-
-    index = ModelIndex.of(model)
-    rows = {} if catalog is None else rows_by_assertion(catalog)
-
-    def cited(place: str) -> Iterator[str]:
-        element = index.get(place)
-        if element is not None:
-            yield from (
-                citation.label for citation in element.citations if citation.label
-            )
-
-    def supported(assertion: str) -> Iterator[str]:
-        for row in rows.get(assertion, ()):
-            yield from (span.source_label for span in row.support)
-
-    return SourceFacts(
-        cited=cited,
-        supported=supported,
-        places=lambda ground: ground_places(ground, catalog),
-    )

@@ -29,8 +29,8 @@ from katra.critic import assemble_claims, critic_view
 from katra.evidence import (
     absent_evidence_ref,
     evidence_catalog,
+    graph_ground_issues,
     ground_gloss,
-    ground_issues,
     lead_topics,
     prepared_view,
     render_catalog,
@@ -621,7 +621,9 @@ def test_a_claim_on_a_contradicted_absence_is_told_why():
     )
     claim = sample_draft("S-01", grounds=[ground])
 
-    (issue,) = ground_issues([claim], _with_encryption("none"), catalog)
+    (issue,) = graph_ground_issues(
+        [claim], RecordGraph.of_projected(_with_encryption("none"), catalog)
+    )
     assert "the assertion rows contradict" in issue
 
 
@@ -688,7 +690,9 @@ def test_an_unknown_ground_on_a_contradicted_field_is_told_its_state():
     )
     claim = sample_draft("S-01", grounds=[ground])
 
-    (issue,) = ground_issues([claim], _with_encryption("AES-256"), catalog)
+    (issue,) = graph_ground_issues(
+        [claim], RecordGraph.of_projected(_with_encryption("AES-256"), catalog)
+    )
     assert "reads as stated" in issue
 
 
@@ -861,7 +865,12 @@ class TestAnAbsenceUnderAHiddenQualification:
         )
         claim = sample_draft("S-01", grounds=[ground])
 
-        assert ground_issues([claim], _with_encryption("none"), catalog) == []
+        assert (
+            graph_ground_issues(
+                [claim], RecordGraph.of_projected(_with_encryption("none"), catalog)
+            )
+            == []
+        )
 
     def test_an_answer_of_none_beside_a_hedged_row_keeps_the_absence(self):
         """The neighbour: the answer alone makes the value, so the projection
@@ -882,7 +891,9 @@ class TestAnAbsenceUnderAHiddenQualification:
         )
         claim = sample_draft("S-01", grounds=[ground])
 
-        (issue,) = ground_issues([claim], _with_encryption("none"), catalog)
+        (issue,) = graph_ground_issues(
+            [claim], RecordGraph.of_projected(_with_encryption("none"), catalog)
+        )
         assert "whose qualification the field hides" in issue
 
 
@@ -987,8 +998,15 @@ class TestARejectedRow:
         grounds = [Ground(kind="assertion", assertion=assertion_id(rejected))]
         claim = sample_draft("S-01", grounds=grounds)
 
-        assert ground_issues([claim], valid_model(), assertions(row())) == []
-        assert ground_issues([claim], valid_model(), assertions(rejected))
+        assert (
+            graph_ground_issues(
+                [claim], RecordGraph.of_projected(valid_model(), assertions(row()))
+            )
+            == []
+        )
+        assert graph_ground_issues(
+            [claim], RecordGraph.of_projected(valid_model(), assertions(rejected))
+        )
 
     def test_a_claim_beside_a_rejected_answer_loses_its_ground(
         self, refused_projection
@@ -1011,7 +1029,9 @@ class TestARejectedRow:
                 subjects=(Subject(id=FLOW, type="interaction", label="place order"),),
             )
             model, _, _ = prepared_view(graph.model("none"), catalog)
-            return ground_issues([claim], model, catalog)
+            return graph_ground_issues(
+                [claim], RecordGraph.of_projected(model, catalog)
+            )
 
         assert issues() == []
         (issue,) = issues(assessment="unsupported", assessor="human:reviewer-1")

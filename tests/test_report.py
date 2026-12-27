@@ -3,6 +3,7 @@ report self-containment invariants, and JSON round-tripping."""
 
 import itertools
 import json
+import re
 from typing import get_args
 
 import pytest
@@ -562,6 +563,24 @@ class TestReportInvariants:
         )
         with pytest.raises(ValidationError, match="not a decided boundary crossing"):
             sample_report(threats=[threat])
+
+    @pytest.mark.parametrize("description", [None, "A second web app"])
+    def test_a_duplicate_element_id_is_refused_by_its_id(self, description):
+        """The load check refuses an embedded model where two elements have
+        one Element ID, and the issue names the ID. The text of the copy does
+        not change the refusal, and no ground check runs on that model."""
+        loaded = sample_report().model_dump(mode="json")
+        processes = loaded["system_model"]["processes"]
+        copy = dict(processes[0])
+        if description is not None:
+            copy["description"] = description
+        processes.append(copy)
+        loaded["elements_analyzed"] += 1
+
+        pattern = re.escape(f"element ID '{copy['id']}' 2 times")
+        with pytest.raises(ValidationError, match=pattern) as refused:
+            Report.model_validate(loaded)
+        assert " grounds " not in str(refused.value)
 
     def test_an_assertion_ground_resolves_against_the_embedded_catalog(self):
         """A report that carries the row settles the ground; one without it refuses.

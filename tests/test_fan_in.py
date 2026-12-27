@@ -359,7 +359,7 @@ class TestGroundReferences:
     Every failure here is fatal. There is no re-ask path for a category agent's
     drafts — ``repair`` is extraction-only and ``recritic`` is critic-only — so
     an unresolved reference kills the job. The rule is
-    :func:`katra.evidence.ground_issues`: a ground is one the
+    :func:`katra.evidence.graph_ground_issues`: a ground is one the
     catalog derived from this model holds, and the same reader runs over every
     report that loads.
     """

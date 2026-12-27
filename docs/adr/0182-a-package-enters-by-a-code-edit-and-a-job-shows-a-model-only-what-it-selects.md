@@ -342,8 +342,8 @@ The filter applies in each place that builds the catalog for a lane or checks
 a citation against it, so that the set an agent chose from and the set its
 choice resolves against stay one set. On `main` these are the calls of
 `evidence.evidence_catalog` in `graph.preparation_inputs`,
-`evidence.prepared_view`, `evidence.ground_issues` and
-`graph_api.RecordGraph.evidence`, which `fan_in.fan_in` reads.
+`evidence.prepared_view` and `graph_api.RecordGraph.evidence`, which
+`fan_in.fan_in` and the load check of a Report read.
 
 The case against, on record: ADR 0010 says that a fact is about the submitted
 Sources and not about a method. In a job with one package, the filter hides a

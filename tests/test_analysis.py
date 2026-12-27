@@ -302,7 +302,8 @@ def test_the_joined_text_names_what_a_value_names():
     The value-by-value search is the rule as it reads, and the joined text is
     the fast form of it (#1316). They are tested against each other.
     """
-    from katra.analysis import matches_term, model_text, names_term
+    from katra.analysis import matches_term, names_term
+    from katra.graph_api import graph_text
 
     rng = random.Random(1316)
     base = valid_model()
@@ -328,10 +329,15 @@ def test_the_joined_text_names_what_a_value_names():
             if attribute in type(element).model_fields
         )
 
-        assert names_term(model_text(model), term) == by_value, (term, model)
+        assert (
+            names_term(graph_text(RecordGraph.of_projected(model, None)), term)
+            == by_value
+        ), (term, model)
 
     for term in ("", WHOLE_WORD, "a"):
-        assert not names_term(model_text(SystemModel()), term)
+        assert not names_term(
+            graph_text(RecordGraph.of_projected(SystemModel(), None)), term
+        )
 
 
 class TestTheAssetVocabularyNamesWhatAnElementHolds:
