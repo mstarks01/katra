@@ -177,8 +177,8 @@ class TestReadingAJob:
     def test_a_waiting_job_reads_one_graph_of_its_model_with_no_catalog(
         self, monkeypatch
     ):
-        """The detected facts, the hues and the offer of each Control read one
-        graph of the model of the checkpoint with no catalog."""
+        """The detected facts and the hues read one graph of the model of the
+        checkpoint with no catalog."""
         given = []
 
         class Counted(RecordGraph):

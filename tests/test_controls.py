@@ -26,9 +26,9 @@ from katra.frameworks import PACKAGES
 from katra.job_controls import CopiedControl
 from katra.system_model import (
     CONTROL_VALUE_MAX_CHARS,
+    ENDPOINT_PREFIXES,
     ElementPrefix,
-    ZonedElement,
-    attribute_names,
+    type_attribute_names,
 )
 
 CONTROL_ID = "control-" + "c" * 32
@@ -164,8 +164,8 @@ class TestTheDocument:
         # but data_classification, which describes the data.
         held = {
             attribute
-            for kind in get_args(ZonedElement)
-            for attribute in attribute_names(kind.model_construct())
+            for element_type in ENDPOINT_PREFIXES
+            for attribute in type_attribute_names(element_type)
         }
         assert set(PROTECTIVE_ATTRIBUTES) == (set(CONTROL_ATTRIBUTES) & held) - {
             "data_classification"

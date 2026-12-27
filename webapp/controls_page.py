@@ -78,8 +78,8 @@ from webapp.page import (
 
 def _element_types(scope_type: ScopeType) -> frozenset[ElementPrefix]:
     """The element types whose facts a scope of ``scope_type`` writes: its
-    own type, each type a zone holds (the zoned types of
-    :data:`~katra.system_model.ENDPOINT_PREFIXES`), or none for the whole
+    own type, each type a zone holds
+    (:data:`~katra.system_model.ENDPOINT_PREFIXES`), or none for the whole
     application."""
     if scope_type == "boundary":
         return ENDPOINT_PREFIXES
