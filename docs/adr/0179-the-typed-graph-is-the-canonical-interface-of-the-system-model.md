@@ -235,7 +235,10 @@ The plugin `tests/record_boundary_plugin.py` lists these modules in
     list names `SystemModel`, `ModelIndex`, `_Element`, `Assumption`,
     `CapabilityStatement` and `BoundaryCrossing` of `katra.system_model`, and
     `AssertionCatalog`, `AssertionRecord` and `Assertion` of
-    `katra.assertions`. `_Element` gives the five element classes.
+    `katra.assertions`. `_Element` gives the five element classes. A class
+    that only a field of a record holds, such as `Citation`, `ElementControl`,
+    `Subject`, `SupportSpan`, `Qualifier` or `CatalogIssue`, is not on the
+    list, so the rule does not refuse a read of it.
   - The plugin runs in the `mypy` run that CI and the pre-push hook make.
     `pyproject.toml` names it under `[tool.mypy]`. Each fault fails the run
     with the error code `record-boundary`, and the message tells the author
@@ -243,7 +246,9 @@ The plugin `tests/record_boundary_plugin.py` lists these modules in
   - The plugin reads an attribute through `get_attribute_hook`, a method call
     through `get_method_hook`, and a function call or a class call through
     `get_function_hook`. It refuses the site where the value before the dot is
-    a record, or where the result is a record, also as a member of a union.
+    a record, or where the result holds a record: as a member of a union, as
+    an item of a tuple, or as a type argument, such as the `SystemModel` of
+    `list[SystemModel]`.
   - A module that only stores a record in a field holds a record value, and
     the rule refuses it outside the boundary. Its field names a record class,
     so the import rule below refuses it, and the value that it stores comes
@@ -274,8 +279,9 @@ The plugin `tests/record_boundary_plugin.py` lists these modules in
 - **`katra.readings` leaves the boundary**, by the maintainer's ruling of
   2026-12-27. A run of the plugin that put no module in the boundary found no
   site in `katra.readings`, and the module imports no name of a record
-  module. Each other module of the boundary has sites in that run: from 4 in
-  `katra.capability_reader` to 273 in `katra.assertions`. So no other module
+  module. Each other module of the boundary has sites in that run: from 5 in
+  `katra.capability_reader` to 494 in `katra.assertions`, and each definition
+  of `WRITERS` holds a site. So no other module
   leaves.
 - The reason is measured. A study at `63ec2a3f6` found that 43 of the reads
   that the lint by name counted were reads of another object. The lint missed
@@ -288,8 +294,12 @@ The plugin `tests/record_boundary_plugin.py` lists these modules in
 - **The rule on types has known gaps.** It does not see a value of type
   `Any`, a parameter with no annotation, a read through `getattr`, or a read
   of a dict that `model_dump` gives. It does not see a method that the code
-  takes as a value and does not call. The signature check sees a function
-  only at a call. The import rule does not see an import under
+  takes as a value and does not call, or a record behind a type alias inside
+  a union, a tuple or a type argument. The signature check sees a function
+  only at a call, and it refuses the call in the file of the caller, also in
+  a file outside the scope. Where the plugin refuses a site in a trial of
+  mypy, such as the inference of a lambda, mypy can give other errors on the
+  same lines. The import rule does not see an import under
   `if TYPE_CHECKING:` in a file that imports no record module elsewhere,
   because `_importers` skips that block, or a record module that a plain
   `import katra.system_model` binds.

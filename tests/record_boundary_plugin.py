@@ -20,7 +20,9 @@ The plugin uses the hooks ``get_attribute_hook``, ``get_method_hook``,
 ``get_function_hook``, ``get_method_signature_hook`` and
 ``get_function_signature_hook`` of mypy 2.3.0. mypy uses the first hook that
 a plugin gives for a name, so each hook of this plugin also runs the hook of
-mypy's own ``DefaultPlugin``, and the types that mypy infers do not change.
+mypy's own ``DefaultPlugin``. Thus where the plugin refuses nothing, the types
+that mypy infers do not change. A refusal in a trial of mypy, such as the
+inference of a lambda, can bring other errors on the same lines.
 A mypy upgrade must check that these hooks and ``DefaultPlugin`` keep their
 names and their contexts, and that a run gives the same errors on a warm cache
 as on a cold one. A second plugin in the configuration must also run inside
@@ -30,9 +32,10 @@ these hooks.
 from __future__ import annotations
 
 import ast
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Collection, Sequence
 from functools import cache, partial
 from pathlib import Path
+from typing import Any
 
 from mypy.errorcodes import ErrorCode
 from mypy.nodes import Context, MypyFile
@@ -48,10 +51,11 @@ from mypy.plugin import (
 )
 from mypy.plugins.default import DefaultPlugin
 from mypy.types import (
-    CallableType,
     FunctionLike,
     Instance,
+    TupleType,
     Type,
+    TypeAliasType,
     UnionType,
     get_proper_type,
 )
@@ -130,7 +134,7 @@ WRITERS: dict[str, tuple[str, ...]] = {
         "validate_extraction",
     ),
     "katra.jobs": ("Checkpoint",),
-    "katra.links": ("_link_rows", "_linked", "apply_answers"),
+    "katra.links": ("_link_issues", "_link_rows", "_linked", "apply_answers"),
     "katra.pipeline": ("_paused", "_seeded_state", "answered_state"),
     "katra.protocol_defaults": ("with_protocol_defaults",),
     "katra.report": ("Report",),
@@ -185,26 +189,34 @@ def _spans(path: str, names: tuple[str, ...]) -> tuple[range, ...]:
     )
 
 
-def _held_class(type_: Type, classes: Iterable[str]) -> str | None:
-    """The class of ``type_``, or of a member of its union, whose MRO holds a
-    class of ``classes``, or ``None``."""
+def _held_class(type_: Type, classes: Collection[str]) -> str | None:
+    """The class of ``type_`` whose MRO holds a class of ``classes``, or
+    ``None``. The search goes into each member of a union, each item of a
+    tuple, and each type argument, such as the ``SystemModel`` of
+    ``list[SystemModel]``. It does not expand a type alias inside them."""
     proper = get_proper_type(type_)
-    items = proper.items if isinstance(proper, UnionType) else [proper]
-    names = frozenset(classes)
-    for item in map(get_proper_type, items):
-        if isinstance(item, Instance) and any(
-            info.fullname in names for info in item.type.mro
-        ):
-            return item.type.fullname
-    return None
+    if isinstance(proper, UnionType | TupleType):
+        parts: Sequence[Type] = proper.items
+    elif isinstance(proper, Instance):
+        if any(info.fullname in classes for info in proper.type.mro):
+            return proper.type.fullname
+        parts = proper.args
+    else:
+        parts = []
+    found = (
+        _held_class(part, classes)
+        for part in parts
+        if not isinstance(part, TypeAliasType)
+    )
+    return next(filter(None, found), None)
 
 
-def _consumer(fullname: str) -> bool:
-    """Whether the function ``fullname`` is in a module of :data:`SCOPE`
-    outside the boundary."""
-    packages = tuple(f"{Path(folder).name}." for folder in SCOPE)
-    return fullname.startswith(packages) and not any(
-        fullname.startswith(f"{module}.") for module in BOUNDARY
+def outside_boundary(dotted: str) -> bool:
+    """Whether the module, or the name in a module, ``dotted`` is in a
+    package of :data:`SCOPE` and outside :data:`BOUNDARY`."""
+    packages = {Path(folder).name for folder in SCOPE}
+    return dotted.partition(".")[0] in packages and not any(
+        dotted == module or dotted.startswith(f"{module}.") for module in BOUNDARY
     )
 
 
@@ -238,7 +250,7 @@ class RecordBoundary(Plugin):
         if module in WRITERS:
             spans = _spans(api.path, WRITERS[module])
             return not any(context.line in span for span in spans)
-        return module is not None and module not in BOUNDARY
+        return module is not None and outside_boundary(module)
 
     def _check_read(
         self,
@@ -296,25 +308,32 @@ class RecordBoundary(Plugin):
     def get_method_signature_hook(
         self, fullname: str
     ) -> Callable[[MethodSigContext], FunctionLike] | None:
-        if not _consumer(fullname):
-            return self._default.get_method_signature_hook(fullname)
-        return partial(_check_signature, fullname)
+        default = self._default.get_method_signature_hook(fullname)
+        if not outside_boundary(fullname):
+            return default
+        return partial(_check_signature, fullname, default)
 
     def get_function_signature_hook(
         self, fullname: str
     ) -> Callable[[FunctionSigContext], FunctionLike] | None:
-        if not _consumer(fullname):
-            return self._default.get_function_signature_hook(fullname)
-        return partial(_check_signature, fullname)
+        default = self._default.get_function_signature_hook(fullname)
+        if not outside_boundary(fullname):
+            return default
+        return partial(_check_signature, fullname, default)
 
 
 def _check_signature(
-    fullname: str, ctx: MethodSigContext | FunctionSigContext
-) -> CallableType:
+    fullname: str,
+    default: Callable[[Any], FunctionLike] | None,
+    ctx: MethodSigContext | FunctionSigContext,
+) -> FunctionLike:
     """Refuse a call of the consumer ``fullname`` whose signature names
-    :data:`ADAPTER`, except a site of :data:`ADAPTER_SITES`."""
-    signature = ctx.default_signature
-    types = [*signature.arg_types, signature.ret_type]
+    :data:`ADAPTER`, except a site of :data:`ADAPTER_SITES`. The refusal is at
+    the call, in the file of the caller."""
+    signature = default(ctx) if default else ctx.default_signature
+    types = [
+        type_ for item in signature.items for type_ in (*item.arg_types, item.ret_type)
+    ]
     if fullname not in ADAPTER_SITES and any(
         _held_class(type_, {ADAPTER}) for type_ in types
     ):

@@ -25,8 +25,8 @@ from tests.record_boundary_plugin import (
     ADAPTER_SITES,
     BOUNDARY,
     RECORD_CLASSES,
-    SCOPE,
     WRITERS,
+    outside_boundary,
 )
 from tests.source_tree import imports, module_name, parse
 from tests.test_import_lints import _importers
@@ -66,8 +66,7 @@ def test_only_a_module_of_the_boundary_imports_a_record_class() -> None:
     found = {
         name: held
         for name in sorted(importers)
-        if name.startswith(SCOPE)
-        and module_name(REPO_ROOT / name) not in BOUNDARY
+        if outside_boundary(module_name(REPO_ROOT / name))
         and (held := record_imports(REPO_ROOT / name))
     }
 
@@ -126,6 +125,9 @@ class Checkpoint:
         count = lambda: len(self.system_model.data_flows)
         return count()
 
+    def pair(self) -> tuple[SystemModel, int]:
+        return self.system_model, self.flows()
+
 
 def flows(checkpoint: Checkpoint) -> int:
     return checkpoint.system_model.flow_count()  # fault
@@ -176,6 +178,38 @@ class Row(TypedDict, total=False):
 def held(row: Row) -> int | None:
     return row.get("ctx", {}).get("error")
 """,
+    "webapp/made.py": """\
+from enum import Enum
+from functools import partial
+from typing import Literal, assert_type
+
+from katra.jobs import Checkpoint
+from katra.system_model import SystemModel
+
+
+class Colour(Enum):
+    RED = 1
+
+
+def add(first: int, second: int) -> int:
+    return first + second
+
+
+def counted(model: SystemModel) -> int:
+    return model.flow_count()  # fault
+
+
+def made() -> object:
+    return SystemModel()  # fault
+
+
+def paired(checkpoint: Checkpoint) -> object:
+    return checkpoint.pair()  # fault
+
+
+assert_type(Colour.RED.value, Literal[1])
+partial(add, 1)("x")  # type: ignore[arg-type]
+""",
     "examples/walkthrough.py": """\
 from katra.jobs import Checkpoint
 
@@ -189,6 +223,7 @@ def _run(root: Path) -> set[str]:
     ``path:line [code]``."""
     root.joinpath("mypy.ini").write_text(
         f"[mypy]\nplugins = {PLUGIN}\nexplicit_package_bases = True\n"
+        "warn_unused_ignores = True\n"
         "mypy_path = $MYPY_CONFIG_FILE_DIR/src:$MYPY_CONFIG_FILE_DIR\n"
     )
     out, _, _ = api.run(
@@ -222,12 +257,14 @@ def _faults() -> set[str]:
 
 
 def test_the_plugin_refuses_exactly_the_faults(fixture_tree: Path) -> None:
-    """A read, a method call, a record that a call hands on, a read outside
-    the definitions of a writer, and a call of a consumer whose signature names
-    the adapter fail. A read inside a definition of a writer, a lambda in it,
-    an adapter site, and a module outside the scope pass. The run gives no
-    other error, so the plugin keeps each type that mypy infers, such as the
-    type of ``get`` of a ``TypedDict``."""
+    """A read, a method call, a class call that gives a record, a record that
+    a call hands on, also in a tuple, a read outside the definitions of a
+    writer, and a call of a consumer whose signature names the adapter fail. A
+    read inside a definition of a writer, a lambda in it, an adapter site, and
+    a module outside the scope pass. The run gives no other error, so each hook
+    keeps the type that mypy's own plugin infers: the ``get`` of a
+    ``TypedDict``, the ``value`` of an ``Enum`` member, and a call of a
+    ``partial``."""
     assert _run(fixture_tree) == _faults()
 
 

@@ -9,8 +9,9 @@
   maintainer's rulings of 2026-12-25 on the two open points of
   [PR #2944](https://github.com/mstarks01/katra/pull/2944), and the
   maintainer's rulings of 2026-12-26 from
-  [#2977](https://github.com/mstarks01/katra/issues/2977). Section 1 records the standing instruction of the maintainer of 2026-12-26 on the
-  modules that leave the list, from
+  [#2977](https://github.com/mstarks01/katra/issues/2977), which the removed
+  section 5 held. Section 1 records the standing instruction of the
+  maintainer of 2026-12-26 on the modules that leave the list, from
   [#2992](https://github.com/mstarks01/katra/issues/2992), and on
   `katra.links`, from [#2996](https://github.com/mstarks01/katra/issues/2996).
 - **Amends**: [ADR 0179](0179-the-typed-graph-is-the-canonical-interface-of-the-system-model.md),
@@ -172,7 +173,8 @@ behind it. The table of ADR 0179, section 4, gains one kind:
   > names the definitions of `katra.graph` that touch a record. In a run on
   > `0eb35e4f3`, the type rule found sites in definitions that the use check
   > did not see: `AnswerState` and `question_set` of `katra.answer_state`,
-  > `_linked` and `_link_rows` of `katra.links`, and 21 definitions of
+  > `_linked`, `_link_rows` and `_link_issues` of `katra.links`, and 21
+  > definitions of
   > `katra.graph`. The table names each of them.
 
 - **The test checks the place of each use of a record.**
@@ -259,6 +261,11 @@ same attribute in that module counts.
 **`src/katra/__init__.py` re-exports no name of `katra.system_model` that the
 lint counts as a read.** It re-exports no name of `katra.system_model` at
 all, vocabulary included.
+
+> **Amended by [#3036](https://github.com/mstarks01/katra/issues/3036).**
+> The lint by name is removed. The import rule of ADR 0179, section 4, refuses
+> an import of a record class in `src/katra/__init__.py`, because the package
+> root is outside the boundary.
 
 ## Considered options
 
