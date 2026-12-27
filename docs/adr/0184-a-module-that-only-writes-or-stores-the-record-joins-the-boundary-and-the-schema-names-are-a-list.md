@@ -291,7 +291,8 @@ that only hands the record to them cannot move behind the API.
   > `early_questions` takes a `RecordGraph`, because its cache key holds
   > `RecordGraph.record_texts`, the JSON of the model and of the catalog,
   > which the typed graph API does not give. The cache key of the bullet
-  > below reads `RecordGraph.record_texts`. `RecordGraph.of_extracted`
+  > below reads `RecordGraph.record_texts`, which raises for each graph that
+  > `RecordGraph.of_extracted` does not give. `RecordGraph.of_extracted`
   > projects the model on the first read of it, so a kept list reads no
   > projection.
   > `katra.answer_state` hands `early_questions` a graph, and no record.

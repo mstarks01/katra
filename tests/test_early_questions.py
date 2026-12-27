@@ -808,6 +808,17 @@ class TestTheListIsKept:
 
         assert projected == []
 
+    def test_a_graph_of_another_model_than_the_extracted_record_is_refused(self):
+        """The key holds the texts of the record, which decide the list only
+        for a graph that ``RecordGraph.of_extracted`` gives."""
+        checkpoint = held()
+        given = RecordGraph.of_projected(
+            checkpoint.system_model, checkpoint.assertion_catalog
+        )
+
+        with pytest.raises(ValueError, match="extracted record"):
+            early_questions(given, LEVEL_2)
+
 
 def said(found):
     """Each value of a conflict as its label and its Sources with their quotes."""

@@ -109,6 +109,7 @@ from katra.graph import (
     Pipeline,
     build_pipeline,
 )
+from katra.graph_api import SystemGraph
 from katra.identity import build_identity, execution_fingerprint
 from katra.images import Size
 from katra.jobs import (
@@ -1020,6 +1021,11 @@ def write_text(element: Element, attribute: str, text: str) -> None:
     """Write ``text`` into ``attribute``, as a control where the field is one."""
     value = control_from_text(text) if attribute in CONTROL_FIELDS else text
     setattr(element, attribute, value)
+
+
+def scope_graph_of(model: SystemModel) -> SystemGraph:
+    """The :meth:`~katra.jobs.Checkpoint.scope_graph` of ``model``."""
+    return Checkpoint(system_model=model, assertions=None).scope_graph()
 
 
 def valid_model(source_label: str = DEFAULT_DESCRIPTION_LABEL) -> SystemModel:

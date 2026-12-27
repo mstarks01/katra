@@ -25,7 +25,7 @@ from katra.frameworks.asvs.record import (
     RequirementProposal,
     RequirementProposals,
 )
-from katra.graph_api import RecordGraph, SystemGraph
+from katra.graph_api import RecordGraph
 from katra.job_controls import (
     ControlFact,
     ControlFacts,
@@ -46,7 +46,6 @@ from katra.job_controls import (
     row_outcome,
     with_own_answers,
 )
-from katra.jobs import Checkpoint
 from katra.question_kinds import QUESTION_KINDS
 from katra.system_model import SystemModel
 from tests.factories import (
@@ -55,6 +54,7 @@ from tests.factories import (
     sample_analysis,
     sample_draft,
     sample_threat,
+    scope_graph_of,
     valid_model,
 )
 from tests.test_webapp import run_viewer_helpers
@@ -96,12 +96,8 @@ def _zone(*rows: dict) -> CopiedControl:
     return _copied(ZONE_CONTROL, scope, list(rows))
 
 
-def _scope_graph(model: SystemModel) -> SystemGraph:
-    return Checkpoint(system_model=model, assertions=None).scope_graph()
-
-
 def _applied(*copies: CopiedControl, model: SystemModel | None = None):
-    return applied_controls(copies, None, _scope_graph(model or valid_model()))
+    return applied_controls(copies, None, scope_graph_of(model or valid_model()))
 
 
 def _asvs_draft(requirement: str, *elements: str) -> DraftRequirementRuling:
@@ -318,7 +314,7 @@ class TestTheRowOutcome:
 
     def _section(self, copy: CopiedControl, block):
         [entry] = controls_section(
-            [copy], None, None, _scope_graph(valid_model()), [block]
+            [copy], None, None, scope_graph_of(valid_model()), [block]
         )
         return {row.unit: row for row in entry.rows}
 
@@ -517,7 +513,7 @@ def test_a_control_whose_fact_its_part_cannot_take_cannot_apply():
     with pytest.raises(ValueError, match="The Control “Audit” cannot apply:"):
         refuse_disagreement(
             [written],
-            _scope_graph(valid_model()),
+            scope_graph_of(valid_model()),
             lambda facts: check_fact_answers(facts, valid_model(), None, reopen=True),
         )
 
@@ -581,19 +577,19 @@ def test_the_work_of_a_pause_grows_with_the_distinct_facts():
     distinct = kinds * 5
     graph = RecordGraph.of_extracted(model, None)
     entries = with_own_answers(
-        control_facts(copies, None, graph, _scope_graph(model)), []
+        control_facts(copies, None, graph, scope_graph_of(model)), []
     )
     checked = []
 
     refuse_disagreement(
         entries,
-        _scope_graph(model),
+        scope_graph_of(model),
         lambda written: checked.extend(fact.key for fact in written),
     )
 
     assert [len(entry.writes()) for entry in entries] == [distinct] * 6
     assert len(checked) == len(set(checked)) == distinct
-    facts, stated_by = fact_offer(entries, _scope_graph(model))
+    facts, stated_by = fact_offer(entries, scope_graph_of(model))
     assert len(facts) == distinct
     assert [sorted(at) for at in stated_by.values()] == [list(range(distinct))] * 6
     kept = facts_once(entries)
@@ -692,7 +688,9 @@ def test_the_section_reads_each_row_of_a_block_once_at_the_limits(monkeypatch):
         job_controls, "_block_index", lambda one: built.append(one) or index(one)
     )
 
-    section = controls_section(copies, None, None, _scope_graph(valid_model()), [block])
+    section = controls_section(
+        copies, None, None, scope_graph_of(valid_model()), [block]
+    )
 
     assert built == [block]
     assert sum(len(entry.rows) for entry in section) == len(ids) * len(lanes)
@@ -717,7 +715,9 @@ def test_the_page_and_the_exports_name_a_covering_row_alike():
             )
         ],
     )
-    section = controls_section([copy], None, None, _scope_graph(valid_model()), [block])
+    section = controls_section(
+        [copy], None, None, scope_graph_of(valid_model()), [block]
+    )
     exported = mitigating_controls(block, section)
     stride = PACKAGES["stride"].display_name
     assert exported == {

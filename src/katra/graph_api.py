@@ -1003,10 +1003,10 @@ class RecordGraph:
 
     ``model`` is the model that passed the validity gate, and ``catalog`` is
     its catalog, or ``None`` where the job ran no assertion pass. ``prepared``
-    is the model that :func:`~katra.evidence.prepared_model` gives for the two.
-    A caller that holds it gives it, so the projection runs once for the job.
-    Where ``prepared`` is ``None``, the graph projects the model on its first
-    read of it.
+    is the model that the graph reads. Where it is ``None``, as
+    :meth:`of_extracted` gives it, the graph reads the model that
+    :func:`~katra.evidence.prepared_model` gives for the two, and projects it
+    on its first read of it.
     """
 
     def __init__(
@@ -1055,7 +1055,11 @@ class RecordGraph:
     def record_texts(self) -> tuple[str, str]:
         """The two texts of the record of the graph, for a cache key: the JSON
         of the model, and the JSON of the catalog, or an empty text where the
-        job has no catalog. The texts read no projection."""
+        job has no catalog. The texts read no projection, so they decide the
+        graph only where :meth:`of_extracted` gives it: each other graph
+        raises a :class:`ValueError`."""
+        if self._prepared is not None:
+            raise ValueError("only a graph of the extracted record has its texts")
         catalog = self._given_catalog
         return self._extracted.model_dump_json(), (
             "" if catalog is None else catalog.model_dump_json()

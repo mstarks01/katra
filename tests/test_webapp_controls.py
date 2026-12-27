@@ -53,7 +53,13 @@ from katra.system_model import (
     TrustBoundary,
 )
 from tests import test_webapp
-from tests.factories import WEB_OWNER, memory_store, seed_account, valid_model
+from tests.factories import (
+    WEB_OWNER,
+    memory_store,
+    scope_graph_of,
+    seed_account,
+    valid_model,
+)
 from tests.test_api import auth, make_client, one_framework, one_source
 from tests.test_controls import fact, row
 from tests.test_webapp import LOOPBACK, SAME_ORIGIN, posted
@@ -1177,7 +1183,7 @@ class TestTheAutomaticContinue:
             for entry in resolutions(
                 copies,
                 held.control_scopes,
-                Checkpoint(system_model=zoned_model(), assertions=None).scope_graph(),
+                scope_graph_of(zoned_model()),
             )
         }
         assert resolved[db].state == "applied"
