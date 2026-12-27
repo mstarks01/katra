@@ -4314,6 +4314,11 @@ ONE_READERS: dict[str, _OneReader] = {
             ("src/katra/assertions.py", "_supersession_issues"): (
                 "it refuses a mark that no answer can have set, and skips no row"
             ),
+            ("src/katra/graph.py", "assertion_disclosure"): (
+                "it reads the mark of an observation, which the typed graph"
+                " gives, and counts each observation that no answer superseded;"
+                " a test holds the count equal to the count of unsuperseded"
+            ),
             ("src/katra/graph_api.py", "_observation"): (
                 "it copies the mark into the observation that the typed graph"
                 " gives, and skips no row"

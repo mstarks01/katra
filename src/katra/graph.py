@@ -2647,6 +2647,7 @@ def park_catalog(ctx, keys: GraphKeys, valid_model: dict) -> dict[str, Any]:
     """
     model = SystemModel.model_validate(valid_model)
     record = _resolve_assertions(keys.state(ctx), model)
+    # The two counts read the catalog only, so the model needs no projection.
     graph = RecordGraph.of_projected(model, record.catalog)
     return {
         "rows": len(graph.observations()),
