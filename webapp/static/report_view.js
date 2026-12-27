@@ -1687,11 +1687,9 @@
   // `protocol`, `authentication` and `data_classification` are free text
   // copied out of submitted prose.
   const mark = (v) => (v === "unknown" ? h("span", { class: "unk" }, "unknown") : String(v));
-  // A control is `{state, detail}`. A report that a service of schema 3.5
-  // stored holds it as one string, and the report route serves that report
-  // too. The detail is submitted prose, so it lands as text.
+  // A control is `{state, detail}`. The detail is submitted prose, so it
+  // lands as text.
   const controlMark = (c) => {
-    if (typeof c === "string") return [mark(c)];
     const detail = c && typeof c.detail === "string" ? c.detail : "";
     if (c && c.state === "stated") return [detail];
     const word = c && c.state === "absent" ? "none" : mark("unknown");

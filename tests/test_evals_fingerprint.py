@@ -495,6 +495,17 @@ def test_malformed_components_are_refused_by_name():
         Components.from_json({"framework": "stride", "lane": "spoofing"})
 
 
+def test_components_without_a_scope_are_refused_by_name():
+    """Each supported version reads the scope, so stored components hold one."""
+    stored = Components(
+        "stride", "spoofing", ("process:a",), verb="read", scope="01"
+    ).to_json()
+    del stored["scope"]
+
+    with pytest.raises(FingerprintError, match="malformed components: 'scope'"):
+        Components.from_json(stored)
+
+
 def test_no_entry_point_defaults_the_version_a_package_is_keyed_under():
     """The rule that keys a package is a table, so nothing may stand in for it.
 

@@ -344,7 +344,11 @@ both.
 
 That is also the whole answer for the assertion layer. It is part of 3.0, so
 each 3.0 report carries the field — `assertions: null` means a deployment that
-ran no pass, never a file with no such field.
+ran no pass, never a file with no such field. A load refuses an assertion record
+whose catalog holds a row with a predicate that the registry does not hold. The
+refusal names the index, the subject and the predicate of the row. A load also
+refuses an assertion record of another `projection_version`, and names the two
+versions.
 
 [Schema versions](#schema-versions), at the end of this page, states what each
 version holds.
@@ -1511,13 +1515,13 @@ version before it. Read it when you load an archived report.
     rows into graph attributes, and which rows `contradictions` compares with
     an attribute. It has its own number, not the catalog's
     `registry_version`, because the projection's loss rules live in `project`
-    and can change with no registry change. It lets a loaded report be
-    re-checked for contradictions against the rules that produced it; the
-    issue re-check declines for a record from another version. The ground
-    check on load reads every record's grounds against today's evidence
-    catalog, whatever its version. `assertions.issues` can say
-    `graph-contradiction`, a code that refuses no row. It reports that a
-    graph attribute and the rows authoritative for it state opposite things.
+    and can change with no registry change. A load refuses an assertion
+    record of another projection version, because this service re-checks
+    the contradictions with its own rules only. The ground check on load
+    reads each record's grounds against today's evidence catalog.
+    `assertions.issues` can say `graph-contradiction`, a code that refuses
+    no row. It reports that a graph attribute and the rows authoritative for
+    it state opposite things.
 
   **There is no version gate and none is needed.** `Report` forbids unknown
   fields, so this model refuses a 2.10 payload that carries `threats` at the

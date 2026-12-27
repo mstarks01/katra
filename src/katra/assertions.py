@@ -323,12 +323,7 @@ REGISTRY_VERSION = 10
 #: in one state; and an unscoped row beside a scoped one. The record compares
 #: the rows with the model before the projection, so it names each of them;
 #: against the projected model, the last three remain only where the validity
-#: gate refuses the projection. An issue names a row that states the value. A
-#: record of version 7 keeps its own issues, and the issue re-check on load
-#: declines for it. The ground check on load is not versioned: a claim of
-#: such a record on an ``absent-attribute`` in :func:`held_open_attributes`,
-#: or on a row the evidence catalog offers as an open question, fails the
-#: load, as a hard cutover.
+#: gate refuses the projection. An issue names a row that states the value.
 #:
 #: Version 9: the unchecked guard leaves a stated absence (#2307 N3). Over an
 #: attribute nobody stated, it writes a qualified ``unknown``. Over a stated
@@ -1178,7 +1173,8 @@ def parse_predicate(name: str) -> PredicateName | None:
     A row holds its predicate as a ``str``, so a row that names no registered
     predicate still loads. Each reader that calls this decides what that row
     gets: the gate and the resolver refuse it alone, as ``unknown-predicate``,
-    and a reader that only describes rows passes over it.
+    a reader that only describes rows passes over it, and
+    :class:`AssertionRecord` refuses a record whose catalog holds it.
     """
     return member(name, REGISTRY)
 
@@ -1603,6 +1599,25 @@ class AssertionRecord(BaseModel):
     #: only this list says which rows that took.
     quarantined: list[Quarantined] = Field(default_factory=list)
     projection_version: int = Field(default=PROJECTION_VERSION, ge=1)
+
+    @model_validator(mode="after")
+    def _check_registered(self) -> Self:
+        """Refuse a catalog row whose predicate the registry does not hold.
+
+        The gate removes such a row before a record holds its catalog, so only
+        a stored record or a file can hold one. Each reader of a record's
+        catalog computes a row's identity, and that needs a registered
+        predicate.
+        """
+        refused = [
+            f"catalog row {index} about {entry.subject!r} names"
+            f" {entry.predicate!r}, which is not a registered predicate"
+            for index, entry in enumerate(self.catalog.entries)
+            if parse_predicate(entry.predicate) is None
+        ]
+        if refused:
+            raise ValueError("; ".join(refused))
+        return self
 
     @classmethod
     def of(

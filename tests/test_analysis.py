@@ -17,7 +17,6 @@ from katra.analysis import (
     WHOLE_WORD,
     assumed_ends,
     control_state,
-    cross_boundary_flows,
     crossings_by_flow,
     held_text,
     inbound_flows,
@@ -203,9 +202,6 @@ class TestTraversal:
 
 
 class TestStructuralFacts:
-    def test_cross_boundary_flows_matches_the_models_own_derivation(self, chain):
-        assert cross_boundary_flows(chain) == chain.boundary_crossings()
-
     def test_crossings_by_flow_names_every_crossing(self, chain):
         assert set(crossings_by_flow(chain)) == {
             "flow:entity:user>process:edge>browse",

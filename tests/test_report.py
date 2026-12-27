@@ -155,6 +155,15 @@ def _contradicting_record() -> AssertionRecord:
     )
 
 
+def named_contradicting_record() -> AssertionRecord:
+    """The record of :func:`_contradicting_record`, with the contradiction
+    that its catalog and ``valid_model`` give in its issues."""
+    record = _contradicting_record()
+    return record.model_copy(
+        update={"issues": contradiction_issues(record.catalog, valid_model())}
+    )
+
+
 class TestVerdictShapes:
     def test_confirmed_needs_no_reason_or_unknowns(self):
         verdict = Verdict(status="confirmed")
@@ -626,25 +635,43 @@ class TestReportInvariants:
         The same rule the grounds check applies: re-derive it here, so a file
         is held to what the service that wrote it was held to.
         """
-        record = _contradicting_record()
         with pytest.raises(ValidationError, match="do not name a contradiction"):
-            sample_report(assertions=record)
-        named = record.model_copy(
-            update={"issues": contradiction_issues(record.catalog, valid_model())}
-        )
+            sample_report(assertions=_contradicting_record())
+        named = named_contradicting_record()
         assert sample_report(assertions=named).assertions is named
 
-    def test_a_record_from_another_projection_version_is_left_alone(self):
-        """Re-deriving it would report the version's difference as a hidden fact.
-
-        ``project`` runs this service's rules, so a record written under other
-        rules would be re-read under rules it never ran. The check declines,
-        and the record's own issues stand as written.
-        """
-        foreign = _contradicting_record().model_copy(
+    def test_a_record_from_another_projection_version_is_refused(self):
+        """A load refuses a record of another projection version, and names
+        both versions. ``project`` runs the rules of this service only, so no
+        check can read the record under the rules that wrote it."""
+        foreign = named_contradicting_record().model_copy(
             update={"projection_version": PROJECTION_VERSION + 1}
         )
-        assert sample_report(assertions=foreign).assertions is foreign
+
+        with pytest.raises(ValidationError) as refused:
+            sample_report(assertions=foreign)
+
+        assert (
+            f"the embedded assertions are of projection version"
+            f" {PROJECTION_VERSION + 1}, and this service reads version"
+            f" {PROJECTION_VERSION} only"
+        ) in str(refused.value)
+
+    def test_a_catalog_row_with_an_unregistered_predicate_is_refused(self):
+        """A load refuses a catalog row whose predicate the registry does not
+        hold. The refusal names the row and the predicate."""
+        stored = sample_report(assertions=named_contradicting_record()).model_dump(
+            mode="json"
+        )
+        stored["assertions"]["catalog"]["entries"][0]["predicate"] = "no-such-predicate"
+
+        with pytest.raises(ValidationError) as refused:
+            Report.model_validate(stored)
+
+        assert (
+            f"catalog row 0 about {_CONTRADICTED_FLOW!r} names 'no-such-predicate',"
+            " which is not a registered predicate"
+        ) in str(refused.value)
 
     def test_a_repaired_quote_must_say_what_the_texts_moved(self):
         """``moved`` is derived from two texts the block carries, so the block

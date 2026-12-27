@@ -196,7 +196,7 @@ class Components:
                 targets=tuple(raw["targets"]),
                 verb=raw.get("verb"),
                 identifier=raw.get("identifier"),
-                scope=raw.get("scope", ""),
+                scope=raw["scope"],
                 mechanism=tuple(raw.get("mechanism", ())),
             )
         except (KeyError, TypeError) as exc:

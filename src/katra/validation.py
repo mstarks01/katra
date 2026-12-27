@@ -1876,14 +1876,11 @@ def _contradiction_issues(report: Report) -> list[str]:
     say the opposite from riding in through a file with the finding
     stripped out.
 
-    **``projection_version`` is what makes this safe to re-derive.**
-    :func:`~katra.assertions.contradictions` recomputes the
-    projection with *this* service's rules, so a record written under
-    another version would be re-read under rules it never ran, and every
-    difference that caused would be reported as a contradiction the writer
-    hid. So this check declines for a foreign record: its own issues
-    stand as written. The ground check on load is not version-gated; it
-    reads every record's grounds against today's evidence catalog.
+    **A record of another ``projection_version`` is refused**, with one
+    issue that names both versions, as a job of another schema version is.
+    :func:`~katra.assertions.contradictions` computes the projection with the
+    rules of this service only, so no check can read such a record under the
+    rules that wrote it.
     """
     # katra.assertions imports this module.
     from katra.assertions import PROJECTION_VERSION, contradiction_issues
@@ -1891,7 +1888,12 @@ def _contradiction_issues(report: Report) -> list[str]:
     if report.assertions is None:
         return []
     if report.assertions.projection_version != PROJECTION_VERSION:
-        return []
+        version = report.assertions.projection_version
+        refusal = (
+            f"the embedded assertions are of projection version {version}, and"
+            f" this service reads version {PROJECTION_VERSION} only"
+        )
+        return [refusal]
     found = {
         issue.message
         for issue in contradiction_issues(

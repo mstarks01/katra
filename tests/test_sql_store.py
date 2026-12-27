@@ -114,6 +114,7 @@ from tests.test_api import (
 from tests.test_controls import CONTROL_ID, copied_control
 from tests.test_job_store import DeletingReads, follow_up, new_record, reserve
 from tests.test_pause import waiting
+from tests.test_report import named_contradicting_record
 from tests.test_resume import LINK
 from tests.test_reuse_answers import carry
 from tests.test_webapp import LOOPBACK, SAME_ORIGIN, startup_for
@@ -691,6 +692,14 @@ def completed_job(store: JobStore, owner: str = "alice") -> JobRecord:
     return record
 
 
+def unregistered(part: Report | Checkpoint) -> str:
+    """``part`` as stored JSON, with a predicate that the registry does not
+    hold on the first row of its catalog."""
+    stored = part.model_dump(mode="json")
+    stored["assertions"]["catalog"]["entries"][0]["predicate"] = "no-such"
+    return json.dumps(stored)
+
+
 def report_file(env: dict[str, str], record: JobRecord) -> Path:
     return Path(env["KATRA_OBJECT_ROOT"], record.owner_id, record.id, "report.json")
 
@@ -1076,6 +1085,41 @@ class TestAStoredValueThisServiceDoesNotList:
         with web_over(store, tiers) as client:
             page = client.get(f"/workspace/runs/{record.id}")
         assert page.status_code == 409, page.text
+
+    def test_a_stored_report_with_an_unregistered_predicate_is_unreadable(self, env):
+        """A stored report whose catalog holds a row with a predicate that the
+        registry does not hold is unreadable (ADR 0095)."""
+        store = build_store(env)
+        record = completed_job(store)
+        stored = unregistered(sample_report(assertions=named_contradicting_record()))
+        report_file(env, record).write_text(stored, encoding="utf-8")
+        with sqlite_file(database_of(env)) as connection:
+            connection.execute(
+                "UPDATE jobs SET report_sha256 = ? WHERE id = ?",
+                (hashlib.sha256(stored.encode()).hexdigest(), record.id),
+            )
+
+        with pytest.raises(UnreadableSchema):
+            asyncio.run(store.report(record.id, "alice"))
+
+    def test_a_stored_checkpoint_with_an_unregistered_predicate_is_unreadable(
+        self, env
+    ):
+        """A stored checkpoint whose catalog holds a row with a predicate that
+        the registry does not hold is unreadable (ADR 0095)."""
+        store = build_store(env)
+        record = completed_job(store)
+        checkpoint = Checkpoint(
+            system_model=valid_model(), assertions=named_contradicting_record()
+        )
+        with sqlite_file(database_of(env)) as connection:
+            connection.execute(
+                "UPDATE jobs SET checkpoint = ? WHERE id = ?",
+                (unregistered(checkpoint), record.id),
+            )
+
+        with pytest.raises(UnreadableSchema):
+            asyncio.run(store.checkpoint(record.id, "alice"))
 
     def test_the_pages_name_the_brand_and_v1_keeps_its_own_words(
         self,
