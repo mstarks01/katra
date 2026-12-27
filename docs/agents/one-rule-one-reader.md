@@ -115,7 +115,7 @@ of a job (ADR 0179). Write a module that reads the facts of a job as follows.
   `TestTheTwoImplementationsAgree` holds what the API gives for it.
 - **Declare each new reader of the rows.** A function of `src/katra` that
   reads the rows of an assertion catalog (`.entries`) or calls
-  `observations()` is in `CATALOG_ROW_READERS` in
+  `observations()` or `rows_by_assertion()` is in `CATALOG_ROW_READERS` in
   `tests/test_one_reader_lints.py`, with one behaviour for a superseded row:
   it skips each superseded row, it reads each row by design, or it reads only
   answer rows. A read in a private function counts at each function of its

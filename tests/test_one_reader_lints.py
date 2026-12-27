@@ -46,6 +46,7 @@ from katra.system_model import (
 from tests.source_tree import (
     EXPERIMENTS_LEFT_OUT,
     PYTHON,
+    SHORTEST_REASON,
     TESTS,
     declared_subset,
     imports,
@@ -102,14 +103,17 @@ def _walk(node: ast.AST, function: str) -> Iterator[tuple[ast.AST, str]]:
         yield from _walk(child, inner)
 
 
+def _function_called(node: ast.Call) -> str | None:
+    """The name that ``node`` calls, as a function or as a method."""
+    match node.func:
+        case ast.Name(id=name) | ast.Attribute(attr=name):
+            return name
+    return None
+
+
 def _calls(node: ast.AST, name: str) -> TypeGuard[ast.Call]:
     """Whether ``node`` calls ``name``, as a function or as a method."""
-    if not isinstance(node, ast.Call):
-        return False
-    func = node.func
-    return (isinstance(func, ast.Name) and func.id == name) or (
-        isinstance(func, ast.Attribute) and func.attr == name
-    )
+    return isinstance(node, ast.Call) and _function_called(node) == name
 
 
 def _apart_from(
@@ -5119,7 +5123,7 @@ def test_a_rule_with_one_reader_has_no_second(rule):
     ],
 )
 def test_each_other_site_of_a_rule_says_why(rule, reason):
-    assert len(reason) >= 40, rule
+    assert len(reason) >= SHORTEST_REASON, rule
 
 
 def _compares_with(node: ast.AST, value: str) -> TypeGuard[ast.Compare]:
@@ -6139,13 +6143,29 @@ CATALOG_ROW_READERS: dict[Site, tuple[RowUse, str]] = {
                 " reads a superseded row"
             ),
         )
-        for function in ("answers_of", "conflicts", "disputed", "project", "settled")
+        for function in (
+            "answers_of",
+            "apply_projection",
+            "conflicts",
+            "contradictions",
+            "disputed",
+            "project",
+            "settled",
+        )
     },
     ("src/katra/assertions.py", "rows_by_assertion"): (
         EACH_ROW,
         (
-            "it groups each row by its assertion ID for the gate and the ground"
-            " check, and the gate checks each mark"
+            "it groups each row by its assertion ID, a marked row too, for the"
+            " gate, the ground check, the projected model and the typed graph"
+        ),
+    ),
+    ("src/katra/assertions.py", "projection_rejections"): (
+        EACH_ROW,
+        (
+            "its helper _projected_model reads the rows of each ID behind a"
+            " projection of project, which skips each superseded row, and the"
+            " rows of one ID are marked all or none"
         ),
     ),
     ("src/katra/assertions.py", "quarantine"): (
@@ -6198,6 +6218,25 @@ CATALOG_ROW_READERS: dict[Site, tuple[RowUse, str]] = {
         )
         for function in ("graph_ground_places", "ground_gloss", "render_catalog")
     },
+    **{
+        ("src/katra/evidence.py", function): (
+            EACH_ROW,
+            (
+                "it reads the rows of an assertion ID that a ground or the"
+                " Evidence Catalog names; the rows of one ID are marked all or"
+                " none, and that catalog offers no superseded ID"
+            ),
+        )
+        for function in ("ground_places", "lead_topics")
+    },
+    ("src/katra/validation.py", "self_contained_issues"): (
+        EACH_ROW,
+        (
+            "its helper _record_source_facts reads the Sources of the rows of an"
+            " ID that a Claim cites, and the ground check refuses a Claim that"
+            " cites a superseded row"
+        ),
+    ),
     ("src/katra/fact_writes.py", "fact_rows"): (
         EACH_ROW,
         (
@@ -6259,10 +6298,11 @@ CATALOG_ROW_READERS: dict[Site, tuple[RowUse, str]] = {
         for function in ("apply_answers", "check_answers")
     },
     ("src/katra/open_facts.py", "fact_routes"): (
-        SKIPS,
+        EACH_ROW,
         (
-            "it reads the mark of each observation, so a superseded open row"
-            " opens no attribute"
+            "its first steps skip a superseded row; its last step routes each"
+            " observation by its ID, a superseded one too, because the rows of"
+            " one ID take one route"
         ),
     ),
     ("src/katra/open_facts.py", "assertion_label"): (
@@ -6318,6 +6358,13 @@ CATALOG_ROW_READERS: dict[Site, tuple[RowUse, str]] = {
             " consumer reads the mark"
         ),
     ),
+    ("src/katra/graph_api.py", "_by_assertion"): (
+        EACH_ROW,
+        (
+            "it gives the rows of each ID to observations, which gives each"
+            " observation with its mark"
+        ),
+    ),
     ("src/katra/graph_api.py", "_relationships"): (
         EACH_ROW,
         (
@@ -6329,21 +6376,17 @@ CATALOG_ROW_READERS: dict[Site, tuple[RowUse, str]] = {
 
 
 def _reads_rows(node: ast.AST) -> bool:
-    """Whether ``node`` reads the rows of a catalog or the observations of the
-    typed graph."""
-    return _loads_attribute(node, "entries") or _calls(node, "observations")
+    """Whether ``node`` reads the rows of a catalog, the observations of the
+    typed graph, or the rows of each assertion ID (``rows_by_assertion``)."""
+    return (
+        _loads_attribute(node, "entries")
+        or _calls(node, "observations")
+        or _calls(node, "rows_by_assertion")
+    )
 
 
 def _private_function(function: str) -> bool:
     return function.startswith("_") and not function.startswith("__")
-
-
-def _function_called(node: ast.Call) -> str | None:
-    """The name that ``node`` calls, as a function or as a method."""
-    match node.func:
-        case ast.Name(id=name) | ast.Attribute(attr=name):
-            return name
-    return None
 
 
 def _row_readers(
@@ -6413,8 +6456,7 @@ def test_each_reader_of_the_catalog_rows_is_declared():
     """Each function of ``src/katra`` that reads the rows of a catalog or the
     observations of the typed graph is in :data:`CATALOG_ROW_READERS`, and each
     entry names such a function."""
-    declared = sorted(site for site in CATALOG_ROW_READERS if in_scope(site[0]))
-    assert _row_reader_sites(_katra_modules()) == declared
+    assert _row_reader_sites(_katra_modules()) == sorted(CATALOG_ROW_READERS)
 
 
 def _names_the_skip(node: ast.AST) -> bool:
@@ -6431,11 +6473,7 @@ def test_each_reader_that_skips_a_superseded_row_names_the_skip():
     sees the name, and not that each row that the function reads passes the
     filter."""
     skipping = set(_sites(_names_the_skip))
-    claimed = [
-        site
-        for site, (use, _) in CATALOG_ROW_READERS.items()
-        if use == SKIPS and in_scope(site[0])
-    ]
+    claimed = [site for site, (use, _) in CATALOG_ROW_READERS.items() if use == SKIPS]
     assert [site for site in claimed if site not in skipping] == []
 
 
@@ -6443,7 +6481,7 @@ def test_each_reader_that_skips_a_superseded_row_names_the_skip():
 def test_each_reader_of_the_catalog_rows_says_why(site):
     use, reason = CATALOG_ROW_READERS[site]
     assert use in get_args(RowUse)
-    assert len(reason) >= 40, site
+    assert len(reason) >= SHORTEST_REASON, site
 
 
 _UNDECLARED_READERS = """

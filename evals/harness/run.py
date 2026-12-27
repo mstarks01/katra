@@ -3184,7 +3184,8 @@ COMMANDS: dict[str, Command] = {
     ),
     "corpus-preflight": Command(
         help="name every reference claim added since --base that lands on an"
-        " identity a merged sitting already marked (no credentials)",
+        " identity a merged sitting already marked, and each claim that shares"
+        " its key with another claim of its case (no credentials)",
         run=preflight.command_preflight,
         arguments=preflight.arguments,
     ),
