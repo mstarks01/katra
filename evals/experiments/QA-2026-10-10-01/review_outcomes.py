@@ -1,4 +1,3 @@
-# mypy: no-check-untyped-defs
 """What the source review pass did in a heads sweep, read off its archived stages.
 
 Run from the repository root: ``PYTHONPATH=. uv run python

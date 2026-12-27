@@ -149,7 +149,11 @@ maintainer's ruling of 2026-12-25. The reasons:
 declaration of the table below in agreement with the value kind and the
 multiplicity beside it. A later predicate that declares another identity changes
 that test in the same change. The build of the stored addition adds the
-declarations. Until then, the table below is a rule of this ADR only.
+declarations. Until then, `graph_api.RELATIONSHIPS` declares, for each predicate
+of the table below, the roles of its two ends, where a row holds its second end
+and whether the value is a part of the ID.
+`test_graph_api.py::test_each_declared_identity_agrees_with_the_value_kind_and_the_multiplicity`
+reads that declaration.
 
 Each predicate below admits each of the five qualifier kinds of
 `QualifierKind`: `principal`, `operation`, `resource`, `environment` and

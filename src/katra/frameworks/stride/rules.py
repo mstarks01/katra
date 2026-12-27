@@ -188,9 +188,9 @@ def _unverified_external_caller(graph: SystemGraph) -> Iterator[Match]:
 def _second_factor_stated_absent(graph: SystemGraph) -> Iterator[Match]:
     """A flow the sources say needs no second factor.
 
-    **The first rule here that reads the catalog, and it has to.**
+    **A rule that reads the observations of the graph, and it has to.**
     ``mfa-requirement`` projects into no graph attribute, so the fact reaches a
-    reader as a row or not at all: a flow whose ``authentication`` reads
+    reader as an observation or not at all: a flow whose ``authentication`` reads
     ``"session cookie"`` is a stated control on every graph reading of it, and
     that the submitter also said there is no second factor is nowhere in the
     model. That is the substitution #926 was opened for — an explicit lack of

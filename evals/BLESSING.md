@@ -17,7 +17,9 @@ bookkeeping around it.
 > Sittings from 2026-11-14 to 2026-11-16 cleared cases 17 and 18, and a
 > sitting on 2026-11-16 cleared case 16 with its rewritten alter-in-transit
 > claim. A sitting on 2026-11-17 cleared cases 19 and 20. Case 21, a holdout,
-> and case 22 wait for their first sitting. The first sitting wrote 130 own-list
+> waits for its first sitting. Two sittings on 2026-12-23 read case 22, and
+> the changes to its claims after them make it wait for a new sitting. The
+> first sitting wrote 130 own-list
 > threats blind, then
 > marked all 344 recorded claims: 233 `agree`, 61 `unsure`, 26 `reject`, 24 `duplicate`. Two
 > calibration reviews read the pairs step 5 produces:

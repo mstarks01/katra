@@ -1,4 +1,3 @@
-# mypy: no-check-untyped-defs
 """Score each archived extraction twice: as parsed, and as the analysis reads it.
 
 The extraction mode scores ``parse_extraction``'s model. The analysis reads

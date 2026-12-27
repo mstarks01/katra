@@ -292,8 +292,7 @@ warn_unused_ignores = true
 check_untyped_defs = true
 
 # A test proves its calls when it runs, and it reads an optional value without a
-# check. An experiment script that does not pass turns the check off in its first
-# line, because the script is a record of what ran.
+# check.
 [[tool.mypy.overrides]]
 module = ["tests.*"]
 check_untyped_defs = false
