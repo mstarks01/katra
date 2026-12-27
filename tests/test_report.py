@@ -55,6 +55,7 @@ from katra.frameworks.stride.record import (
     build_stride_summary,
 )
 from katra.graph import disclaimer_for
+from katra.graph_api import RecordGraph
 from katra.report import DEFAULT_DISCLAIMER, InputRef, Report
 from katra.sampling import TierSampling
 from katra.sources import Source
@@ -1125,7 +1126,7 @@ class TestTheReportDisclosesReview:
 
     def disclaimer(self, *rows: Assertion) -> str:
         catalog = AssertionCatalog(subjects=[self.SHOPPERS], entries=list(rows))
-        return disclaimer_for(AssertionRecord(proposed=len(rows), catalog=catalog))
+        return disclaimer_for(RecordGraph.of_projected(valid_model(), catalog))
 
     def test_a_job_with_no_assertion_pass_has_the_default_disclaimer(self):
         assert disclaimer_for(None) == DEFAULT_DISCLAIMER
