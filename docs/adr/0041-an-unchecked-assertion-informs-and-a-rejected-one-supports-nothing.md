@@ -53,8 +53,8 @@ is needed to keep either.**
    `admissible` in `katra.assertions` is the one reader of this rule: the
    projection and the evidence both ask it, so a rejected row supplies no
    attribute and no evidence. No tool applies a review to a finished report.
-   The note above names the steps that such a tool must take. The promise is **not "no wrong fact"**, because a review can
-   miss one.
+   The note above names the steps that such a tool must take. The promise is
+   **not "no wrong fact"**, because a review can miss one.
 3. **The critical falsification probes are release blockers**, tested through
    `prepare_analysis` with every framework package selected, not through a
    validator's warning. The unreviewed guarantee fails the four probes above

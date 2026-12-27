@@ -71,6 +71,7 @@ from evals.harness.paths import REPO_ROOT
 from tests.source_tree import (
     DEFINITIONS,
     EXPERIMENTS_LEFT_OUT,
+    PACKAGE_ROOT_LEFT_OUT,
     PYTHON,
     TESTS,
     declared_subset,
@@ -80,17 +81,9 @@ from tests.source_tree import (
 
 pytestmark = pytest.mark.lint
 
-#: The package root, whose imports re-export names and read none.
-_EXPORTS = {
-    "src/katra/__init__.py": (
-        "the package root only imports each name of its __all__, and an export"
-        " is not a use"
-    ),
-}
-
 #: Every file that may legitimately reach a name, including the tests.
 SEARCHED = declared_subset(
-    source_files(*PYTHON, *TESTS), {**_EXPORTS, **EXPERIMENTS_LEFT_OUT}
+    source_files(*PYTHON, *TESTS), {**PACKAGE_ROOT_LEFT_OUT, **EXPERIMENTS_LEFT_OUT}
 )
 
 #: Where definitions are looked for: the Python the project runs.
@@ -107,7 +100,7 @@ NAMED_BY_A_LIBRARY: dict[str, str] = {
 }
 
 #: Where a use counts for the second lint: every searched file but the tests.
-PRODUCTION = declared_subset(SCOPES, _EXPORTS)
+PRODUCTION = declared_subset(SCOPES, PACKAGE_ROOT_LEFT_OUT)
 
 _PINNED = (
     "a measurement the tests pin, so the figure in the module docstring is"

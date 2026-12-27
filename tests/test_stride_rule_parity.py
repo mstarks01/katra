@@ -200,6 +200,17 @@ def write_digests(path: Path, digest_of: Callable[[Record], str]) -> None:
     path.write_text('{"digests": {\n' + rows + "\n}}\n")
 
 
+@pytest.mark.parametrize(
+    "name", ["stride-rule-parity.json", "asvs-rule-parity.json", "diagram-parity.json"]
+)
+def test_each_parity_fixture_holds_a_digest_for_each_input(name):
+    """Each parity fixture names each parity input once, in the order of the
+    inputs, and no other input."""
+    assert list(read_digests(FIXTURES_DIR / name)) == [
+        name_of(entry) for entry in parity()
+    ]
+
+
 def test_the_parity_inputs_hold_each_kind():
     kinds = {entry["kind"] for entry in parity()}
 

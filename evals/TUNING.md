@@ -617,8 +617,8 @@ decision that needs a replacement rationale, not a silent sweep write.
 
 The category-agent prompt `prompts/analyze.md` and the worked examples of each
 lane, `frameworks/<package>/lanes/<lane>/exemplars.md`, are the strongest lever
-on recall. The examples work two reference systems, a payments platform and an
-event-driven multi-tenant system. Editing an exemplar or adding one from a
+on recall. The examples use two reference systems: system A, a payments
+platform, and system B, an event-driven multi-tenant system. Editing an exemplar or adding one from a
 different domain is the most direct way to move the near/far gap. Measure it
 exactly like a sampling change.
 

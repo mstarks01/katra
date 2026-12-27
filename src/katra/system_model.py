@@ -1577,9 +1577,10 @@ class SystemModel(BaseModel):
         builds a whole :class:`ModelIndex` to answer, exactly as
         :func:`~katra.grounding.verify_quote` folds a whole source
         to answer one quote, so that how an element is found by ID is written
-        down once. A caller that asks for an element once, such as each check
-        of an answer in :mod:`katra.fact_writes`, takes this form. A caller
-        that asks for many elements of one model builds the index once.
+        down once. A caller that asks for one element for each item of a short
+        list, such as the answer check of :mod:`katra.fact_writes`, takes this
+        form. A caller that reads many elements of one model builds the index
+        once.
 
         What the convenience costs is the index's fixed part: 2.4 us on a
         five-element model, against 0.6 us for the element walk alone. The walk
