@@ -65,7 +65,7 @@ def _reachable_from_evals() -> set[str]:
 
 
 def _filter_paths(workflow: Path = WORKFLOW) -> list[str]:
-    """The ``paths:`` entries of the ``pull_request`` trigger, in order."""
+    """The entries of the workflow's first ``paths:`` block, in order."""
     entries = []
     in_block = False
     for line in workflow.read_text(encoding="utf-8").splitlines():
@@ -360,10 +360,13 @@ def test_the_live_job_skips_on_push_until_each_preflight_variable_is_set():
     variables = re.findall(r"\$\{\{ vars\.(\w+) \}\}", preflight)
     condition = _live_job_condition()
 
+    set_variables = " && ".join(f"vars.{name} != ''" for name in variables)
+
     assert len(variables) == 4
-    assert condition.startswith(TRUSTED_REF_GUARD.removeprefix("if: ") + " && ")
-    assert "github.event_name != 'push'" in condition
-    assert [name for name in variables if f"vars.{name} != ''" not in condition] == []
+    assert condition == (
+        f"{TRUSTED_REF_GUARD.removeprefix('if: ')} && "
+        f"(github.event_name != 'push' || ({set_variables}))"
+    )
 
 
 def test_the_offline_suite_still_covers_pull_requests():

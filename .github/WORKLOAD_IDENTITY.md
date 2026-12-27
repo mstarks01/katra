@@ -25,12 +25,12 @@ The offline job in `ci.yml` needs none of this and must never be granted it.
 **No credential-bearing job runs mutable pull-request-head code.** That is the
 one rule this setup exists to keep, and every choice below follows from it.
 
-The threat is a *collaborator*, not a fork. Fork pull requests get no secrets
-and were always skipped, which is what made a `pull_request` trigger look
-sufficient. It is not. Anyone who can push a branch to this repository and open
-a pull request can edit the application code a live lane imports, or edit the
-lane's own workflow file, and have the edit run while the job holds the Vertex
-identity. The OIDC token minted for that run carries the same
+The threat is a *collaborator*, not a fork. Fork pull requests get no secrets,
+so a `pull_request` trigger can look sufficient. It is not. Anyone who can push
+a branch to this repository and open a pull request can edit the application
+code a live lane imports, or edit the lane's own workflow file, and have the
+edit run while the job holds the Vertex identity. The OIDC token minted for
+that run carries the same
 `repository_id` claim as one minted on `main`, so repository-scoped federation
 admits it.
 

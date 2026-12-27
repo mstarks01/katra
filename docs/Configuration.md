@@ -978,8 +978,8 @@ uv run python -m katra.smoke
 One small system, once, through the shipped graph, on whichever pair your tiers
 select. Roughly eight model calls on a ~600-character input. It runs on a
 developer machine and not in CI, because it holds live provider credentials and
-each model call costs money. Run it only with an amount from the maintainer: the
-paid-inference budget is $0 by default. It reports eight answers:
+each model call costs money. In this repository, a run needs an amount from the
+maintainer. It reports eight answers:
 
 | | |
 | --- | --- |
