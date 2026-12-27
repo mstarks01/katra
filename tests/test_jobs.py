@@ -16,6 +16,7 @@ from katra.job_deadline import JobDeadline
 from katra.jobs import (
     DEADLINE_FAILURE_MESSAGE,
     GENERIC_FAILURE_MESSAGE,
+    Checkpoint,
     InvalidTransitionError,
     JobFailure,
     JobRecord,
@@ -46,6 +47,7 @@ from tests.factories import (
     FailedCallRunner,
     StubPipelineRunner,
     admit,
+    sample_report,
     sample_selection,
 )
 from tests.memory_job_store import InMemoryJobStore
@@ -719,3 +721,20 @@ def test_a_failure_names_a_draft_count_exactly_when_a_critic_is_over_its_limit(
 ):
     with pytest.raises(ValueError, match="names its draft count"):
         JobFailure(kind=kind, framework=framework, node=node, draft_count=draft_count)
+
+
+def test_the_checkpoint_of_a_report_holds_its_record_and_its_marks():
+    report = sample_report().model_copy(
+        update={
+            "assertions": AssertionRecord(proposed=0, catalog=AssertionCatalog()),
+            "unbased_controls": [],
+            "unbased_attributes": [],
+        }
+    )
+
+    held = Checkpoint.of_report(report)
+
+    assert held.system_model == report.system_model
+    assert held.assertions == report.assertions
+    assert held.unbased_controls == report.unbased_controls
+    assert held.unbased_attributes == report.unbased_attributes

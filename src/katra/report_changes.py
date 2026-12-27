@@ -36,7 +36,7 @@ from katra.claim_identity import (
 )
 from katra.claims import FrameworkName, RuledClaim, VerdictStatus
 from katra.correspondence import Correspondence, Occurrence, correspond
-from katra.graph_api import RecordGraph, SystemGraph, graph_flows
+from katra.graph_api import SystemGraph, graph_flows
 from katra.report import Report
 
 #: How one finding moved between the two reports.
@@ -161,9 +161,7 @@ def report_changes(
     order. Raises :class:`ValueError` where two claims of one block have one
     ID.
     """
-    earlier = _claims(
-        before, RecordGraph.of_projected(before.system_model, before.assertion_catalog)
-    )
+    earlier = _claims(before, before.graph())
     later = _claims(after, graph)
     groups = correspond((o for o, _ in earlier), (o for o, _ in later), operator.eq)
     claims = (

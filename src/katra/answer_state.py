@@ -1615,16 +1615,17 @@ class Carried:
             return "missing-element"
         return "not-taken"
 
-    def to_json(self, model: SystemModel) -> dict[str, list[Any]]:
+    def to_json(self, graph: SystemGraph) -> dict[str, list[Any]]:
         """The carried answers as every surface lists them for review: the key
         of each fact and of each link question the job's questions take,
         each fact they do not take with the label its question shows and why,
         each link they do not take, the renames, and what each missing
         element can map to.
 
-        Each dropped fact carries its :meth:`reason`.
+        ``graph`` is the typed graph of the model of the job with no catalog
+        (:func:`~katra.job_controls.scope_graph`). Each dropped fact carries
+        its :meth:`reason`.
         """
-        graph = RecordGraph.of_projected(model, None)
         names = element_names(graph)
 
         def element(element_id: str) -> dict[str, str]:
@@ -1887,7 +1888,7 @@ class AnswerState:
             renames=self.renames,
             choices=rename_choices(
                 self.carried_in,
-                RecordGraph.of_projected(self.checkpoint.system_model, None),
+                self.checkpoint.scope_graph(),
                 self.renames,
             ),
             controlled_keys=controlled,
@@ -2008,7 +2009,7 @@ class AnswerState:
             check_renames(
                 answers.renames,
                 self.carried_in,
-                RecordGraph.of_projected(self.checkpoint.system_model, None),
+                self.checkpoint.scope_graph(),
             )
             renaming = replace(self, renames=tuple(answers.renames))
             if answers.given.empty and not answers.skips:

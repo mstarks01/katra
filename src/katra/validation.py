@@ -1846,13 +1846,11 @@ def _model_issues(report: Report) -> list[str]:
     the model states, or a crossing the model never derives, does not ride in
     through a file.
     """
-    # katra.evidence, katra.graph_api and katra.report_marks import this
-    # module.
+    # katra.evidence and katra.report_marks import this module.
     from katra.evidence import graph_ground_issues
-    from katra.graph_api import RecordGraph
     from katra.report_marks import claim_sources
 
-    graph = RecordGraph.of_projected(report.system_model, report.assertion_catalog)
+    graph = report.graph()
     claims = [claim for block in report.analyses for claim in block.all_claims()]
     return (
         graph_ground_issues(claims, graph)
