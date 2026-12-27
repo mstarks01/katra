@@ -401,7 +401,7 @@ async def measured_input(
     readings = diagram_readings(STATE_DIAGRAM_READINGS.required(seed))
     plan = STATE_EXTRACT_PLAN.required(seed)
     bounds.check(sources, readings, input_bytes, limits=limits)
-    batch_bytes = check_diagram_size(sources, readings, input_bytes, bounds, plan)
+    batch_bytes = check_diagram_size(readings, input_bytes, bounds, plan)
     batched = bounds.batches_extract()
     calls = check_sections(plan) if batched else 1
     asserts = reserved_assert_calls(plan) if batched else 1

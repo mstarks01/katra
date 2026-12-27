@@ -141,7 +141,7 @@ class Workspace:
         """Continue the paused job ``record`` with no own answers, and store
         the page's words for a refusal, which leaves the job paused."""
         try:
-            async with self.make_room(answers, record.owner_id, answering=record.id):
+            async with self.make_room(record.owner_id, answering=record.id):
                 await answers.continue_at_pause(
                     record.id,
                     record.owner_id,
@@ -239,7 +239,7 @@ class Workspace:
 
     @asynccontextmanager
     async def make_room(
-        self, answers: JobAnswers, owner_id: str, *, answering: str | None = None
+        self, owner_id: str, *, answering: str | None = None
     ) -> AsyncIterator[None]:
         """Delete the oldest jobs that wait for nothing, once the body admits a
         new job, until that job fits.

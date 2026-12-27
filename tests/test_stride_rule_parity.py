@@ -1,12 +1,16 @@
 """The STRIDE Candidate rules read the typed graph (ADR 0179).
 
-``tests/fixtures/stride-rule-parity.json`` holds each parity input and the
-digest of its Candidates. An input is a corpus case without a catalog, a case
+``tests/fixtures/parity-inputs.json`` holds each parity input, and
+``tests/fixtures/stride-rule-parity.json`` holds the digest of its Candidates by
+the name of the input. An input is a corpus case without a catalog, a case
 with its reference catalog, a stress variant of that case, or a record that
 the answer path of the service wrote. A record of the answer path is a change
 to its corpus case with the reference catalog. Each list in that change holds
 an index into the list of the case for an item that the case holds, and the
-item itself for each other item.
+item itself for each other item. The kind of such a record states its shape:
+in ``answer-in-place`` the answer row has the place of the ``unknown`` row
+that it answers, and in ``answer-at-end`` the ``unknown`` row goes and the
+answer row is the last row.
 
 The digest is the SHA-256 of the JSON form of the Candidate sets of each lane,
 as ``preparation`` fires them on the prepared model. A change to a rule, to a
@@ -31,7 +35,6 @@ import pytest
 from evals.harness.paths import CORPUS_DIR
 from evals.harness.reference import load_corpus
 from evals.reference_facts import facts_path, load_facts, reference_catalog
-from katra.analysis import internet_exposed_elements, is_unverified, zone_kinds
 from katra.assertions import (
     REGISTRY,
     UNIVERSAL_TERMS,
@@ -43,20 +46,20 @@ from katra.candidates import (
     CandidateSet,
     Match,
     generate_candidates,
-    verified,
 )
 from katra.evidence import prepared_view
 from katra.execution import source_texts
 from katra.frameworks import PACKAGES, FrameworkPackage
-from katra.frameworks.stride import rules
-from katra.graph_api import RecordGraph, SystemGraph, graph_nodes
+from katra.graph_api import RecordGraph, SystemGraph
 from katra.parsing import table_entry
 from katra.system_model import SystemModel
-from tests.graph_memory import CONTROLS, MemoryGraph, memory_record
+from tests.graph_memory import MemoryGraph, memory_record
 from tests.test_graph_api import FIXTURES, fixture, record_graph
 
 STRIDE = PACKAGES["stride"]
-PARITY = Path(__file__).parent / "fixtures" / "stride-rule-parity.json"
+FIXTURES_DIR = Path(__file__).parent / "fixtures"
+INPUTS = FIXTURES_DIR / "parity-inputs.json"
+PARITY = FIXTURES_DIR / "stride-rule-parity.json"
 
 Record = tuple[SystemModel, AssertionCatalog | None]
 
@@ -125,15 +128,18 @@ def corpus_records() -> dict[str, Record]:
     return found
 
 
-def read_inputs(path: Path) -> list[dict[str, Any]]:
-    """The parity inputs of the fixture at ``path``, each with its digest."""
-    held: list[dict[str, Any]] = json.loads(path.read_text())["inputs"]
+@cache
+def parity() -> list[dict[str, Any]]:
+    """The parity inputs that each parity fixture holds a digest for."""
+    held: list[dict[str, Any]] = json.loads(INPUTS.read_text())["inputs"]
     return held
 
 
 @cache
-def parity() -> list[dict[str, Any]]:
-    return read_inputs(PARITY)
+def read_digests(path: Path) -> dict[str, str]:
+    """The digest of each parity input by its name, in the fixture at ``path``."""
+    held: dict[str, str] = json.loads(path.read_text())["digests"]
+    return held
 
 
 def record(entry: dict[str, Any]) -> Record:
@@ -178,53 +184,30 @@ def name_of(entry: dict[str, Any]) -> str:
 
 @pytest.mark.parametrize("entry", parity(), ids=name_of)
 def test_the_candidates_of_each_parity_input_hold_their_digest(entry):
-    assert candidates(*record(entry), STRIDE) == entry["digest"], (
+    assert candidates(*record(entry), STRIDE) == read_digests(PARITY)[name_of(entry)], (
         "the Candidates of this input changed; read them, then run"
         " python -m tests.test_stride_rule_parity --write"
     )
 
 
 def write_digests(path: Path, digest_of: Callable[[Record], str]) -> None:
-    """Write the digest that ``digest_of`` gives on each input of the fixture
-    at ``path``."""
-    held = [entry | {"digest": digest_of(record(entry))} for entry in read_inputs(path)]
-    rows = ",\n".join(json.dumps(entry, separators=(",", ":")) for entry in held)
-    path.write_text('{"inputs": [\n' + rows + "\n]}\n")
+    """Write to the fixture at ``path`` the digest that ``digest_of`` gives on
+    each parity input."""
+    rows = ",\n".join(
+        f"{json.dumps(name_of(entry))}:{json.dumps(digest_of(record(entry)))}"
+        for entry in parity()
+    )
+    path.write_text('{"digests": {\n' + rows + "\n}}\n")
 
 
-@pytest.mark.parametrize("name", sorted(corpus_records()))
-def test_the_graph_reads_of_the_rules_equal_the_readers_of_the_records(name):
-    """The exposed processes, the zone kinds and each unverified control that
-    the rules read through the typed graph equal what the readers of
-    :mod:`katra.analysis` give on the prepared model."""
-    model, catalog = corpus_records()[name]
-    prepared = model if catalog is None else prepared_view(model, catalog)[0]
-    graph = RecordGraph(model, catalog, prepared=prepared)
-
-    assert list(rules._exposed_processes(graph)) == [
-        process.id for process in internet_exposed_elements(prepared)
-    ]
-    assert {
-        zone: graph.attribute(zone, "kind").value
-        for zone in graph_nodes(graph, "boundary")
-    } == zone_kinds(prepared)
-    for element in prepared.elements():
-        for attribute in CONTROLS & set(type(element).model_fields):
-            assert verified(graph.attribute(element.id, attribute)) is not (
-                is_unverified(getattr(element, attribute))
-            )
-
-
-#: The other fixtures that hold the parity inputs of this fixture.
-SHARED_INPUTS = ("asvs-rule-parity.json", "diagram-parity.json")
-
-
-@pytest.mark.parametrize("name", SHARED_INPUTS)
-def test_each_fixture_of_the_parity_inputs_holds_these_inputs(name):
-    held = read_inputs(PARITY.parent / name)
-
-    assert [{**entry, "digest": ""} for entry in held] == [
-        {**entry, "digest": ""} for entry in parity()
+@pytest.mark.parametrize(
+    "name", ["stride-rule-parity.json", "asvs-rule-parity.json", "diagram-parity.json"]
+)
+def test_each_parity_fixture_holds_a_digest_for_each_input(name):
+    """Each parity fixture names each parity input once, in the order of the
+    inputs, and no other input."""
+    assert list(read_digests(FIXTURES_DIR / name)) == [
+        name_of(entry) for entry in parity()
     ]
 
 
@@ -232,20 +215,12 @@ def test_the_parity_inputs_hold_each_kind():
     kinds = {entry["kind"] for entry in parity()}
 
     assert {"no-catalog", "with-catalog", "stress"} <= kinds
-    assert {"write:discard_row_answer", "write:discard_part_row"} <= kinds
+    assert {"answer-in-place", "answer-at-end"} <= kinds
 
 
 def fired(graph: SystemGraph, package: FrameworkPackage) -> list[list[Match]]:
     """What each rule of ``package`` finds on ``graph``, in rule order."""
-    return [
-        list(rule.find_on_graph(graph))
-        for rule in package.rules
-        if rule.find_on_graph is not None
-    ]
-
-
-def test_each_stride_rule_reads_the_typed_graph():
-    assert all(rule.find_on_graph is not None for rule in STRIDE.rules)
+    return [list(rule.find_on_graph(graph)) for rule in package.rules]
 
 
 @pytest.mark.parametrize("name", sorted(FIXTURES))

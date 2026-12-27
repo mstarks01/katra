@@ -617,13 +617,12 @@ def test_the_net_kill_count_agrees_with_the_loss_instrument(case):
     each other."""
     from evals.harness import losses
     from evals.harness.identity import SubsetVerbIdentity
-    from katra.system_model import ModelIndex
     from tests.test_evals_applicability import Block
 
     reference = _must_find(case)
     killed = _draft_for(case, reference, 1)
     saved = _draft_for(case, _expected(case), 2)
-    flows = CaseFlows.of_graph(ModelIndex.of(case.model).flow_endpoints)
+    flows = CaseFlows.of_model(case.model)
     matcher = SubsetVerbIdentity({case.id: flows})
     produced = [critiqued(saved)]
     scored = score_case_with_yield(

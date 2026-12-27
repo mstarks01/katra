@@ -21,14 +21,11 @@ from katra.analysis import (
     crossings_by_flow,
     held_text,
     inbound_flows,
-    internet_exposed_elements,
-    is_unverified,
     outbound_flows,
     reachable_from,
     sensitive_assets,
     states_a_protocol,
     through_paths,
-    zone_kinds,
 )
 from katra.candidates import graph_crossing_facts
 from katra.coverage import unknown_controls
@@ -44,7 +41,6 @@ from katra.system_model import (
     Process,
     SystemModel,
     TrustBoundary,
-    control_from_text,
     make_flow_id,
 )
 from tests.factories import FIREWALL, drawn_model, valid_model
@@ -160,17 +156,11 @@ class TestControlState:
         arrives anyway.
         """
         assert control_state("") == "unverified"
-        assert is_unverified(control_from_text(""))
         assert not states_a_protocol("")
 
     def test_a_stated_mechanism_with_a_gap_is_still_stated(self):
         """ "no MFA" describes a control that exists; absence would delete it."""
         assert control_state("password login, no MFA") == "stated"
-
-    def test_unverified_covers_both_non_stated_states(self):
-        assert is_unverified(ElementControl(state="unknown"))
-        assert is_unverified(ElementControl(state="absent"))
-        assert not is_unverified(ElementControl(state="stated", detail="mTLS"))
 
 
 class TestTraversal:
@@ -222,11 +212,6 @@ class TestStructuralFacts:
             "flow:process:edge>process:worker>dispatch",
         }
 
-    def test_internet_exposed_excludes_unknown_exposure(self):
-        model = valid_model()
-        model.processes[0].exposure = "unknown"
-        assert internet_exposed_elements(model) == []
-
     def test_unknown_controls_names_element_and_attribute(self, chain):
         controls = unknown_controls(RecordGraph.of_projected(chain, None))
         assert ("store:vault", "encryption_at_rest") in {
@@ -245,9 +230,6 @@ class TestStructuralFacts:
             == "absent"
         )
         assert states[("store:vault", "encryption_at_rest")] == "unverified"
-
-    def test_zone_kinds_maps_boundary_to_kind(self, chain):
-        assert zone_kinds(chain)["boundary:core"] == "privilege"
 
     def test_sensitive_assets_drops_a_tag_this_rule_did_not_admit(self):
         """A tag outside ``SENSITIVE_ASSET_TAGS`` is not read as a loss (#877)."""

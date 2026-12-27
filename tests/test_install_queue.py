@@ -374,7 +374,7 @@ class TestTheCountBound:
         in_thread(admit(store, first))
 
         async def submit(inside: asyncio.Event, other: asyncio.Event) -> None:
-            async with workspace.make_room(None, "operator"):
+            async with workspace.make_room("operator"):
                 inside.set()
                 waits = [
                     asyncio.create_task(event.wait()) for event in (other, contended)

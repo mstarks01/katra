@@ -46,6 +46,7 @@ sys.path.insert(0, str(_REPO_ROOT / "src"))
 sys.path.insert(0, str(_REPO_ROOT))
 
 from evals.harness.calibration import SCORED_LABELS, Label, LabelAnnotation
+from evals.harness.identity import CaseFlows
 from evals.harness.leakage import answer_leaks
 from evals.harness.paths import CORPUS_DIR, EVALS_ROOT
 from evals.harness.reference import (
@@ -90,7 +91,6 @@ from katra.sources import SourceKind, text_digest
 from katra.system_model import (
     ELEMENT_GROUPS,
     UNKNOWN,
-    ModelIndex,
     SystemModel,
     cited_element,
     id_prefix,
@@ -481,7 +481,7 @@ def _escalate_leads(
     reach is an escalation after all. Neither answer is this module's to pick.
     """
     reaches = {(flow.source, flow.destination) for flow in model.data_flows}
-    flows = ModelIndex.of(model).flow_endpoints
+    flows = CaseFlows.of_model(model)
     for index, record in enumerate(records):
         if not isinstance(record, dict) or record.get("verb") != ESCALATE:
             continue

@@ -225,8 +225,8 @@ same attribute in that module counts.
 ### 4. The package root re-exports no reader of the records
 
 **`src/katra/__init__.py` re-exports no name of `katra.system_model` that the
-lint counts as a read.** It re-exports only `CORE_ASSET_TAGS` and `UNKNOWN`,
-which are vocabulary by their type.
+lint counts as a read.** It re-exports no name of `katra.system_model` at
+all, vocabulary included.
 
 ### 5. A carrier only hands the record on
 

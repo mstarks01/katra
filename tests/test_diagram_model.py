@@ -623,7 +623,7 @@ def test_an_edge_to_a_group_lists_its_members_by_ref_only():
 def _checked_size(sources, readings, input_bytes, bounds) -> int:
     """:func:`check_diagram_size` over the plan that the seed writes."""
     return check_diagram_size(
-        sources, readings, input_bytes, bounds, plan_state(sources, readings)
+        readings, input_bytes, bounds, plan_state(sources, readings)
     )
 
 

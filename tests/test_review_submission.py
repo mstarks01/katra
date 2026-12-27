@@ -9,6 +9,7 @@ from pathlib import Path
 from evals import review_submission as reviews
 from evals.harness import envelope as envelopes
 from evals.harness import sitting as sittings
+from evals.harness.identity import CaseFlows
 from evals.harness.paths import CORPUS_DIR
 from evals.harness.reference import load_case
 
@@ -246,11 +247,10 @@ def test_a_catalog_mark_at_version_5_still_names_its_reference_claim():
     """Version 5 keys a catalog Claim by its unit and its place. A merged
     sitting keeps those keys, so each one reads to the target of its claim."""
     from evals.harness.fingerprint import components_for, fingerprint
-    from katra.system_model import ModelIndex
 
     case_id = "01-payments-checkout"
     case = load_case(CORPUS_DIR / case_id)
-    flows = ModelIndex.of(case.model).flow_endpoints
+    flows = CaseFlows.of_model(case.model)
     prepared = sittings.prepare(CORPUS_DIR / case_id)
     owner = {
         claim: target.fingerprint

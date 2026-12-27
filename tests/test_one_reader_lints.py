@@ -448,14 +448,14 @@ def test_a_case_file_is_read_through_finished_file():
 
 
 def test_a_claim_matcher_reads_the_flows_flows_by_case_builds():
-    """No function builds a ``SubsetVerbIdentity`` beside a ``flow_endpoints`` map.
+    """No function builds a ``SubsetVerbIdentity`` beside a ``CaseFlows.of_model`` map.
 
     ``flows_by_case`` decides which model resolves a cited flow: the blessed
     model, with the run's analysed model filling each gap (#949). A map read
     beside the matcher resolves an end-to-end claim against one model alone.
     """
     matchers = set(_sites(lambda node: _calls(node, "SubsetVerbIdentity")))
-    inline = set(_sites(lambda node: _is_attribute(node, "flow_endpoints")))
+    inline = set(_sites(lambda node: _calls(node, "of_model")))
     assert matchers
     assert matchers & inline == set()
 
@@ -483,7 +483,6 @@ def test_a_flow_map_names_its_siblings_once():
     """
     assert _sites(lambda node: _calls(node, "sibling_flows")) == [
         ("evals/harness/identity.py", "of_graph"),
-        ("evals/harness/reference.py", "_case_flows"),
         ("src/katra/claim_identity.py", "cited_channels"),
     ]
 

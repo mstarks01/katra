@@ -78,7 +78,6 @@ from katra.correspondence import Occurrence, correspond
 from katra.frameworks.asvs.catalog import requirements_for
 from katra.frameworks.asvs.record import requirement_of
 from katra.sources import CARRIED_EVIDENCE_KINDS
-from katra.system_model import ModelIndex
 
 if TYPE_CHECKING:
     from evals.harness.instruments import Cases
@@ -388,7 +387,7 @@ def _correspondence(
     key relation is the equality of the unit. An unpaired unit is the unit of
     a Claim that the function leaves ``new`` while a record names the unit.
     """
-    flows = CaseFlows.of_graph(ModelIndex.of(case.model).flow_endpoints)
+    flows = CaseFlows.of_model(case.model)
     claims = [
         (claim, unit)
         for claim in block.all_claims()

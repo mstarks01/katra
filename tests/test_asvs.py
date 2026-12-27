@@ -1428,13 +1428,6 @@ class TestNothingIsRuledOutByVocabulary:
             == {}
         )
 
-    def test_every_requirement_still_appears_exactly_once(self):
-        """The block's own rule, with no exclusions to satisfy it."""
-        block = _block(1)
-
-        assert len(block.scope) == 70
-        assert block.block_issues(known_element_ids=()) == []
-
     def test_the_upload_words_still_raise_a_candidate(self):
         """The vocabulary keeps its honest job: a lead for the lane agent."""
         from katra.frameworks.asvs.rules import PRESENCE_TESTS

@@ -37,7 +37,6 @@ from katra.claims import (
     Ground,
     UnresolvedReference,
 )
-from katra.system_model import ModelIndex
 from tests.eval_factories import (
     ScriptedMatcher,
     critiqued,
@@ -58,7 +57,7 @@ def case():
 
 @pytest.fixture(scope="module")
 def flows(case):
-    return CaseFlows.of_graph(ModelIndex.of(case.model).flow_endpoints)
+    return CaseFlows.of_model(case.model)
 
 
 #: The case that carries two references at one place under one verb, which is
@@ -75,7 +74,7 @@ def merge_case():
 
 @pytest.fixture(scope="module")
 def merge_flows(merge_case):
-    return CaseFlows.of_graph(ModelIndex.of(merge_case.model).flow_endpoints)
+    return CaseFlows.of_model(merge_case.model)
 
 
 def charge(

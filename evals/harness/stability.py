@@ -63,7 +63,7 @@ from evals.harness.provenance import ProvenanceError
 from evals.harness.rates import jaccard, mean, presence, ratio, rounded_figure
 from evals.harness.reference import MUST_FIND
 from katra.claims import FrameworkName
-from katra.system_model import ModelIndex, SystemModel, cited_model
+from katra.system_model import SystemModel, cited_model
 
 #: One case of one framework. Stability is per framework because the two
 #: instruments answer over different sets — STRIDE's open claim set through a
@@ -378,10 +378,8 @@ def _content(
             if path is None:
                 continue
             raw = json.loads(path.read_text(encoding="utf-8"))
-            flows = CaseFlows.of_graph(
-                ModelIndex.of(
-                    SystemModel.model_validate(cited_model(raw["system_model"]))
-                ).flow_endpoints
+            flows = CaseFlows.of_model(
+                SystemModel.model_validate(cited_model(raw["system_model"]))
             )
             block = next(b for b in raw["analyses"] if b["framework"] == scope[0])
             claims = {claim["id"]: claim for claim in block["claims"]}

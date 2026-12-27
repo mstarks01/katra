@@ -231,10 +231,10 @@ class TestEvidenceCatalog:
         """The gap #171 was filed for.
 
         A catalog testing exact equality with the ``unknown`` sentinel would
-        make a control the submitter said is *not there* — which 11 of the 12
-        candidate rules fire on, through ``is_unverified`` — a fact no agent
-        could cite. It has its own entry and its own kind, because
-        "nobody said" and "somebody said no" carry different threats.
+        make a control the submitter said is *not there* a fact no agent could
+        cite, and the candidate rules read such a control as not verified. It
+        has its own entry and its own kind, because "nobody said" and
+        "somebody said no" carry different threats.
         """
         model = valid_model()
         model.data_flows[0].authentication = control_from_text(

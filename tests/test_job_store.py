@@ -396,14 +396,17 @@ class TestReadsAndSaves:
         assert asyncio.run(store.get("job-missing")) is None
 
     def test_reserve_get_roundtrip_keeps_the_record_queued(self, store):
-        async def scenario():
-            record = new_record()
-            await admit(store, record)
-            return await store.get(record.id)
+        """``reserve`` stores the record that it admits, and ``get`` gives the
+        same record back, ``queued``."""
+        record = new_record()
 
-        fetched = asyncio.run(scenario())
+        admission = asyncio.run(reserving(store, record))
+        fetched = asyncio.run(store.get(record.id))
+
+        assert admission.outcome == "admitted"
         assert fetched is not None
         assert fetched.status == "queued"
+        assert (fetched.owner_id, fetched.sources) == (record.owner_id, record.sources)
 
     def test_store_round_trips_a_resumed_job(self, store):
         # An owner ID is a part of each object key, so it takes that shape.

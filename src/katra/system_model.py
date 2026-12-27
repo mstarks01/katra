@@ -1577,12 +1577,15 @@ class SystemModel(BaseModel):
         builds a whole :class:`ModelIndex` to answer, exactly as
         :func:`~katra.grounding.verify_quote` folds a whole source
         to answer one quote, so that how an element is found by ID is written
-        down once. A caller asking more than once builds the index itself.
+        down once. A caller that asks for one element for each item of a short
+        list, such as the answer check of :mod:`katra.fact_writes`, takes this
+        form. A caller that reads many elements of one model builds the index
+        once.
 
         What the convenience costs is the index's fixed part: 2.4 us on a
         five-element model, against 0.6 us for the element walk alone. The walk
         is what grows with the model, so the share falls as the model gets
-        bigger, and no production path takes this form.
+        bigger.
         """
         return ModelIndex.of(self).get(element_id)
 
@@ -1744,11 +1747,11 @@ class SystemModel(BaseModel):
 
 @dataclass(frozen=True)
 class ModelIndex:
-    """The lookups a validated model answers repeatedly, computed once.
+    """The lookup of an element by its ID, which a validated model answers
+    repeatedly, computed once.
 
-    Two questions that a caller asks many times, and each one walks the whole
-    model to answer: which element carries this ID, and which two elements
-    this flow runs between. The fan-in asks the second question of the typed
+    The question walks the whole model to answer, and a caller asks it many
+    times. The fan-in asks which two elements a flow runs between of the typed
     graph (:meth:`~katra.graph_api.SystemGraph.flow_ends`), and asks it which
     Data Flows touch an element (:meth:`~katra.graph_api.SystemGraph.flows_at`).
 
@@ -1764,20 +1767,13 @@ class ModelIndex:
     #: Every element of the model, by ID.
     elements: Mapping[str, Element]
 
-    #: Each flow's ID against the two elements it runs between.
-    flow_endpoints: Mapping[str, tuple[str, str]]
-
     @classmethod
     def of(cls, model: SystemModel) -> ModelIndex:
         """Index one validated model. The model is read, never held."""
-        endpoints = {
-            flow.id: (flow.source, flow.destination) for flow in model.data_flows
-        }
         return cls(
             elements=MappingProxyType(
                 {element.id: element for element in model.elements()}
-            ),
-            flow_endpoints=MappingProxyType(endpoints),
+            )
         )
 
     def get(self, element_id: str) -> Element | None:

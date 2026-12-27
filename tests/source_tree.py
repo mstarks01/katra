@@ -93,6 +93,15 @@ EXPERIMENTS_LEFT_OUT: Mapping[str, str] = {
     ),
 }
 
+#: The package root, which a lint of the readers of a name leaves out, with the
+#: reason, keyed for :func:`declared_subset`.
+PACKAGE_ROOT_LEFT_OUT: Mapping[str, str] = {
+    "src/katra/__init__.py": (
+        "the package root only imports each name of its __all__, and an export"
+        " is not a use"
+    ),
+}
+
 #: The Python the project runs: the service, the web app, every eval tool, the
 #: examples and the scripts CI runs. Every Python file the repository tracks
 #: sits under one of these roots or under :data:`TESTS`, except the frozen

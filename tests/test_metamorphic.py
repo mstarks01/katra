@@ -20,6 +20,7 @@ import random
 import pytest
 
 from evals.harness.flow_ids import rewrite_text
+from evals.harness.identity import CaseFlows
 from katra.candidates import generate_candidates
 from katra.claim_identity import finding_key
 from katra.coverage import build_coverage, unknown_controls
@@ -32,7 +33,7 @@ from katra.graph_api import RecordGraph
 from katra.grounding import normalize
 from katra.report import Report
 from katra.sources import DEFAULT_DESCRIPTION_LABEL, prompt_json, render_fenced
-from katra.system_model import ELEMENT_GROUPS, ModelIndex, SystemModel
+from katra.system_model import ELEMENT_GROUPS, SystemModel
 from katra.validation import parse_and_validate
 from tests.factories import sample_draft, valid_model
 from tests.test_structural_readers import sound_report
@@ -303,7 +304,7 @@ def test_element_order_changes_no_coverage_row_or_finding_key(seed):
     reordered = SystemModel.model_validate(shuffled(data, seed))
     drafts = {"spoofing": [sample_draft("S-01"), sample_draft("S-02")]}
     keys = [
-        [finding_key(d, ModelIndex.of(m).flow_endpoints) for d in drafts["spoofing"]]
+        [finding_key(d, CaseFlows.of_model(m)) for d in drafts["spoofing"]]
         for m in (model, reordered)
     ]
     assert keys[0] == keys[1]

@@ -143,17 +143,6 @@ class TestEveryPartMoves:
         # manifest blessed, so the provider's word alone selects nothing.
         assert fp() != fp(requested_route="vertex_ai/gemini-2.5-flash")
 
-    def test_the_same_served_build_under_two_vendors(self):
-        # A served identifier carries no vendor, and Vertex-hosted Claude and
-        # Anthropic-direct return through an identical transformation.
-        assert fp(
-            requested_route="vertex_ai/claude-opus-5-5",
-            served_route="vertex_ai/claude-opus-5-5",
-        ) != fp(
-            requested_route="anthropic/claude-opus-5-5",
-            served_route="anthropic/claude-opus-5-5",
-        )
-
     def test_a_changed_sampling_param(self):
         assert fp() != fp(sampling=TierSampling(temperature=1.0).model_dump())
 

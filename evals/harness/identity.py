@@ -44,7 +44,7 @@ from katra.claim_identity import (
     sibling_flows,
 )
 from katra.frameworks.stride.record import StrideCategory
-from katra.system_model import is_zone
+from katra.system_model import SystemModel, is_zone
 
 
 class CaseFlows(Mapping[str, tuple[str, str]]):
@@ -54,9 +54,10 @@ class CaseFlows(Mapping[str, tuple[str, str]]):
     :func:`~evals.harness.reference.flows_by_case` builds it from the blessed
     model and the analysed one. Over the merged map, an extraction flow that
     names a blessed flow another way would count as that flow's sibling, so
-    ``siblings`` is read per graph instead (ADR 0099). :meth:`of_graph` builds
-    it from one graph. The one shape every flow map has, so a reader of a
-    claim's channels reads ``siblings`` and nothing else.
+    ``siblings`` is read per graph instead (ADR 0099). :meth:`of_model` builds
+    it from one model, and :meth:`of_graph` from the flow ends of one graph.
+    The one shape every flow map has, so a reader of a claim's channels reads
+    ``siblings`` and nothing else.
     """
 
     def __init__(
@@ -78,6 +79,14 @@ class CaseFlows(Mapping[str, tuple[str, str]]):
     def of_graph(cls, endpoints: Mapping[str, tuple[str, str]]) -> Self:
         """One graph's map: its siblings are the flows that share two elements."""
         return cls(endpoints, sibling_flows(endpoints))
+
+    @classmethod
+    def of_model(cls, model: SystemModel) -> Self:
+        """One model's map: each Data Flow against its source and its
+        destination."""
+        return cls.of_graph(
+            {flow.id: (flow.source, flow.destination) for flow in model.data_flows}
+        )
 
 
 #: The map of a case the caller holds no graph for: every cited flow ID stays raw.

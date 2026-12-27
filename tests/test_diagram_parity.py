@@ -1,9 +1,9 @@
 """The diagram, the hues and the domain packs read the typed graph (ADR 0179).
 
-``tests/fixtures/diagram-parity.json`` holds each parity input and the digest
-of what the diagram modules give for it. The inputs are the inputs of
-``tests/fixtures/stride-rule-parity.json``, and
-:func:`tests.test_stride_rule_parity.record` reads each one.
+``tests/fixtures/diagram-parity.json`` holds the digest of what the diagram
+modules give for each parity input of ``tests/fixtures/parity-inputs.json``, by
+the name of the input. :func:`tests.test_stride_rule_parity.record` reads each
+input.
 
 The digest is the SHA-256 of the JSON form of the Mermaid text, the styled
 Mermaid text, the hues, the evidence of each domain pack and the selected
@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-from functools import cache
 from pathlib import Path
 from typing import Any
 
@@ -35,17 +34,13 @@ from tests.test_graph_api import FIXTURES, fixture, record_graph
 from tests.test_stride_rule_parity import (
     corpus_records,
     name_of,
-    read_inputs,
+    parity,
+    read_digests,
     record,
     write_digests,
 )
 
 PARITY = Path(__file__).parent / "fixtures" / "diagram-parity.json"
-
-
-@cache
-def parity() -> list[dict[str, Any]]:
-    return read_inputs(PARITY)
 
 
 def outputs(graph: SystemGraph) -> dict[str, Any]:
@@ -66,7 +61,7 @@ def digest(model: SystemModel, catalog: AssertionCatalog | None) -> str:
 
 @pytest.mark.parametrize("entry", parity(), ids=name_of)
 def test_the_outputs_of_each_parity_input_hold_their_digest(entry):
-    assert digest(*record(entry)) == entry["digest"], (
+    assert digest(*record(entry)) == read_digests(PARITY)[name_of(entry)], (
         "the diagram outputs of this input changed; read them, then run"
         " python -m tests.test_diagram_parity --write"
     )

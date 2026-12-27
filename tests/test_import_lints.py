@@ -19,10 +19,14 @@ import katra
 from evals.harness.paths import REPO_ROOT
 from katra.frameworks import PACKAGES
 from tests.source_tree import (
+    EXPERIMENTS_LEFT_OUT,
+    PACKAGE_ROOT_LEFT_OUT,
     PYTHON,
     TESTS,
     declared_subset,
+    guide_files,
     imported_modules,
+    imports,
     parse,
     source_files,
 )
@@ -256,3 +260,87 @@ def test_no_import_binds_a_katra_module_name_to_another_value():
         for name in _shadows(node)
     ]
     assert found == []
+
+
+#: An import from the package root in the text of a guide: the names run to the
+#: end of the line, or to the closing parenthesis.
+_ROOT_IMPORT = re.compile(
+    r"^[ \t]*from katra import (?:\(([\w\s,]+)\)|([\w ,]+))", re.MULTILINE
+)
+
+
+def _root_names_of_guide(text: str) -> set[str]:
+    """Each name that the text of a guide imports from the package root. An
+    alias after ``as`` is no name of the root."""
+    return {
+        part.split()[0]
+        for found in _ROOT_IMPORT.finditer(text)
+        for part in (found.group(1) or found.group(2)).split(",")
+        if part.strip()
+    }
+
+
+def _root_names_of_module(tree: ast.Module) -> set[str]:
+    """Each name that a module imports from the package root, or reads as an
+    attribute of ``katra`` after ``import katra``."""
+    reads_the_root = imports(tree).get("katra") == "katra"
+    found: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.module == "katra":
+            found |= {alias.name for alias in node.names}
+        elif (
+            reads_the_root
+            and isinstance(node, ast.Attribute)
+            and isinstance(node.value, ast.Name)
+            and node.value.id == "katra"
+        ):
+            found.add(node.attr)
+    return found
+
+
+def _root_readers() -> set[str]:
+    """Each name that ``README.md`` or a guide under ``docs/`` imports from the
+    package root, or that code of the tree outside the package root and the
+    experiment scripts imports from it."""
+    guides = [
+        path
+        for path in guide_files()
+        if path.relative_to(REPO_ROOT).parts[0] in ("docs", "README.md")
+    ]
+    code = declared_subset(
+        source_files(*PYTHON, *TESTS), {**PACKAGE_ROOT_LEFT_OUT, **EXPERIMENTS_LEFT_OUT}
+    )
+    return {
+        name
+        for path in guides
+        for name in _root_names_of_guide(path.read_text(encoding="utf-8"))
+    } | {name for path in code for name in _root_names_of_module(parse(path))}
+
+
+def test_each_export_of_the_package_root_has_a_reader():
+    """The package root exports a name only where a guide under ``docs/`` or
+    ``README.md`` imports it from ``katra``, or code of the tree does."""
+    assert sorted(set(katra.__all__) - _root_readers()) == []
+
+
+def test_the_reader_of_the_package_root_reads_each_form():
+    """A guide import on one line or in parentheses names its names, and the
+    line after it names none. A module names a root import, an alias and a
+    read of ``katra.<name>`` after ``import katra``."""
+    guide = (
+        "from katra import Engine, Source\nReport is not imported\n"
+        "from katra import (\n    Deployment,\n    create_app as app,\n)\n"
+    )
+    module = ast.parse(
+        "import katra\nfrom katra import Report as Held\nkatra.Engine\nother.Source\n"
+    )
+    unrelated = ast.parse("from katra.engine import Engine\nkatra.Engine\n")
+
+    assert _root_names_of_guide(guide) == {
+        "Engine",
+        "Source",
+        "Deployment",
+        "create_app",
+    }
+    assert _root_names_of_module(module) == {"Report", "Engine"}
+    assert _root_names_of_module(unrelated) == set()

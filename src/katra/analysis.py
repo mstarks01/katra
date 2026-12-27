@@ -56,7 +56,6 @@ from katra.system_model import (
     BoundaryCrossing,
     ControlStateWord,
     DataFlow,
-    Element,
     ElementControl,
     SystemModel,
     control_text,
@@ -81,8 +80,6 @@ __all__ = [
     "held_state",
     "held_text",
     "inbound_flows",
-    "internet_exposed_elements",
-    "is_unverified",
     "joined_text",
     "matches_term",
     "model_text",
@@ -94,7 +91,6 @@ __all__ = [
     "text_attributes",
     "through_paths",
     "zone_facts",
-    "zone_kinds",
 ]
 
 ControlState = Literal["unverified", "absent", "stated"]
@@ -217,16 +213,6 @@ def states_a_protocol(protocol: str) -> bool:
     silent.
     """
     return control_state(protocol) == "stated"
-
-
-def is_unverified(control: ElementControl) -> bool:
-    """True when a control is unverified *or* stated absent.
-
-    The union, because it is what a trigger asks about: both states mean the
-    model carries no verified control, and the difference between them is
-    reported in the facts rather than in whether the candidate exists.
-    """
-    return control_reading(control) != "stated"
 
 
 def inbound_flows(model: SystemModel, element_id: str) -> list[DataFlow]:
@@ -409,37 +395,6 @@ def through_paths(model: SystemModel) -> list[ThroughPath]:
             if UNKNOWN not in (from_zone, to_zone) and from_zone != to_zone
         ]
     return found
-
-
-def internet_exposed_elements(model: SystemModel) -> list[Element]:
-    """Processes whose ``exposure`` is ``internet-facing``.
-
-    Exposure is a ``Literal`` on :class:`~katra.system_model.Process`
-    and on nothing else, so this is the whole of what the model states about
-    internet reachability. ``unknown`` exposure is *not* included: it is a
-    question, and it is reported as an unknown control rather than assumed
-    into an attacker population.
-    """
-    return [
-        process for process in model.processes if process.exposure == "internet-facing"
-    ]
-
-
-def zone_kinds(model: SystemModel) -> dict[str, str]:
-    """Trust boundary ID -> its ``kind``, for zone-aware triggers.
-
-    A zoned element's ``trust_zone`` is a boundary ID by the validity gate's
-    rule, or the unknown sentinel for a component the sources place nowhere
-    (ADR 0039 rule 1). So this is the lookup over the System Model that turns
-    "these zones differ" into "this crossing is a *privilege* transition". The
-    STRIDE rules read the same kinds through the typed graph, and
-    ``test_stride_rule_parity.py::test_the_graph_reads_of_the_rules_equal_the_readers_of_the_records``
-    holds the two equal. An unplaced endpoint reaches it as a key the map does
-    not hold. A caller reads the kind
-    of a placed endpoint's zone only, and reads ``BoundaryCrossing.decided``
-    before it claims anything about the other end.
-    """
-    return {boundary.id: boundary.kind for boundary in model.trust_boundaries}
 
 
 #: The free-text attributes a term is matched against, per element type. Each

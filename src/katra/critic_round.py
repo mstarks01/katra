@@ -545,7 +545,6 @@ def critic_instruction(
     """One framework's critic instruction, as the graph builds its critic node."""
     return _review_instruction(
         package_loader,
-        prompt_loader,
         nodes,
         compose_critic_prompt(prompt_loader),
     )
@@ -559,7 +558,6 @@ def recritic_instruction(
     """One framework's re-ask instruction, as the graph builds its recritic node."""
     return _review_instruction(
         package_loader,
-        prompt_loader,
         nodes,
         compose_recritic_prompt(prompt_loader),
     )
@@ -567,7 +565,6 @@ def recritic_instruction(
 
 def _review_instruction(
     package_loader: MarkdownLoader,
-    prompt_loader: MarkdownLoader,
     nodes: FrameworkNodes,
     prompt: str,
 ) -> str:
