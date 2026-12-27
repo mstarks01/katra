@@ -67,6 +67,14 @@ the same endpoints is still an invention: rule 7 pairs only where each side
 holds one in all. The
 strict figures stay beside the aligned ones, so nothing here rewrites a
 number an archived sweep reported.
+
+## What it reads
+
+The rules read the typed graph of each model
+(:class:`~katra.graph_api.SystemGraph`), built with
+:meth:`~katra.graph_api.RecordGraph.of_projected` and no catalog. The one
+read of a produced model itself is the alias rule's
+:func:`~katra.system_model.derive_element_id`, which takes an element.
 """
 
 from __future__ import annotations
@@ -78,8 +86,19 @@ from typing import Any, Literal
 
 from evals.harness.reference import ElementAlias, GoldenCase
 from katra.analysis import states_a_protocol
+from katra.graph_api import (
+    GraphFlow,
+    RecordGraph,
+    SystemGraph,
+    graph_element_names,
+    graph_elements,
+    graph_endpoint_nodes,
+    graph_flows,
+    graph_nodes,
+)
 from katra.system_model import (
     UNKNOWN,
+    ZONE_ATTRIBUTE,
     DataFlow,
     Element,
     SystemModel,
@@ -123,6 +142,15 @@ FLOW_DISCRIMINATORS: Mapping[str, Callable[[Any], str]] = {
 }
 
 
+def zones_of(graph: SystemGraph) -> dict[str, str]:
+    """The zone of each element that a trust boundary can hold, by its Element
+    ID, in model order: each external entity, process and data store."""
+    return {
+        node.id: graph.attribute(node.id, ZONE_ATTRIBUTE).value
+        for node in graph_endpoint_nodes(graph)
+    }
+
+
 def placeholder_zones(model: SystemModel) -> frozenset[str]:
     """The zones a reference holds only because the schema requires one.
 
@@ -130,20 +158,21 @@ def placeholder_zones(model: SystemModel) -> frozenset[str]:
     records — the schema requires a zone and the source gives none — is a
     placement, not a fact the source states, and a reader has ruled that a
     producer is not required to draw it (#961 step 6). Read off
-    :meth:`~katra.system_model.SystemModel.assumed_zone_elements`,
-    the one reader of which placements are inferred, so the rule has no
-    second spelling here. A zone with no member is not a placeholder: nothing
-    says why it exists.
+    :meth:`~katra.graph_api.SystemGraph.assumed_zones` of the typed graph of
+    ``model``, the one reader of which placements are inferred, so the rule
+    has no second spelling here. A zone with no member is not a placeholder:
+    nothing says why it exists.
     """
-    assumed = model.assumed_zone_elements()
+    graph = RecordGraph.of_projected(model, None)
+    assumed = graph.assumed_zones()
     members: dict[str, list[str]] = defaultdict(list)
-    for element in model.zoned_elements():
-        if element.trust_zone != UNKNOWN:
-            members[element.trust_zone].append(element.id)
+    for element_id, zone in zones_of(graph).items():
+        if zone != UNKNOWN:
+            members[zone].append(element_id)
     return frozenset(
-        zone.id
-        for zone in model.trust_boundaries
-        if members[zone.id] and all(one in assumed for one in members[zone.id])
+        zone
+        for zone in graph_nodes(graph, "boundary")
+        if members[zone] and all(one in assumed for one in members[zone])
     )
 
 
@@ -287,16 +316,20 @@ def align_models(
 ) -> Alignment:
     """Pair a reference model with a produced one, by the rules above, with
     ``aliases`` as the names a reader ruled supported. The reading eval set
-    calls it for an answer that is no corpus case."""
+    calls it for an answer that is no corpus case. Each rule reads the typed
+    graph of each model, and the alias rule reads the elements of
+    ``produced`` too."""
+    ours = RecordGraph.of_projected(reference, None)
+    reference_ids = graph_elements(ours)
     if produced is None:
-        return Alignment((), tuple(element.id for element in reference.elements()), ())
-    reference_ids = [element.id for element in reference.elements()]
-    produced_ids = [element.id for element in produced.elements()]
+        return Alignment((), reference_ids, ())
+    theirs = RecordGraph.of_projected(produced, None)
+    produced_ids = graph_elements(theirs)
     pairs: list[Pair] = []
     ambiguous: list[Ambiguity] = []
-    _align_nodes(aliases, reference_ids, produced, pairs, ambiguous)
-    _align_zones(reference, produced, pairs, ambiguous)
-    _align_flows(reference, aliases, produced, pairs, ambiguous)
+    _align_nodes(aliases, reference_ids, produced_ids, produced, pairs, ambiguous)
+    _align_zones(ours, theirs, pairs, ambiguous)
+    _align_flows(ours, aliases, theirs, pairs, ambiguous)
     aligned = {pair.reference for pair in pairs}
     found = {pair.produced for pair in pairs}
     return Alignment(
@@ -310,6 +343,7 @@ def align_models(
 def _align_nodes(
     aliases: Sequence[ElementAlias],
     reference_ids: Iterable[str],
+    produced_ids: Iterable[str],
     produced: SystemModel,
     pairs: list[Pair],
     ambiguous: list[Ambiguity],
@@ -325,9 +359,11 @@ def _align_nodes(
     then broke a reader's ruling that is still correct about the words.
     ``normalize_element_ids`` states the precedence this follows: names are
     authoritative and IDs follow.
+
+    The rule reads the elements of ``produced``, because
+    :func:`~katra.system_model.derive_element_id` takes an element.
     """
     nodes = frozenset(_nodes(reference_ids))
-    produced_ids = [element.id for element in produced.elements()]
     held = frozenset(_nodes(produced_ids))
     pairs.extend(Pair(one, one, "exact") for one in sorted(nodes & held))
     by_key = _by_slug_key(
@@ -422,8 +458,8 @@ def _nodes(element_ids: Iterable[str]) -> Iterable[str]:
 
 
 def _align_zones(
-    reference: SystemModel,
-    produced: SystemModel,
+    reference: SystemGraph,
+    produced: SystemGraph,
     pairs: list[Pair],
     ambiguous: list[Ambiguity],
 ) -> None:
@@ -431,30 +467,31 @@ def _align_zones(
     produced_of = {pair.reference: pair.produced for pair in pairs}
     taken = {pair.produced for pair in pairs}
     zone_of = {
-        element.id: element.trust_zone
-        for element in produced.zoned_elements()
-        if element.trust_zone != UNKNOWN
+        element_id: zone
+        for element_id, zone in zones_of(produced).items()
+        if zone != UNKNOWN
     }
-    held = {zone.id for zone in produced.trust_boundaries} - taken
+    held = set(graph_nodes(produced, "boundary")) - taken
+    members = zones_of(reference)
     claims: dict[str, str] = {}
-    for zone in reference.trust_boundaries:
-        if zone.id in produced_of:
+    for zone in graph_nodes(reference, "boundary"):
+        if zone in produced_of:
             continue
         votes = Counter(
-            zone_of[produced_of[member.id]]
-            for member in reference.zoned_elements()
-            if member.trust_zone == zone.id
-            and member.id in produced_of
-            and zone_of.get(produced_of[member.id]) in held
+            zone_of[produced_of[member]]
+            for member, member_zone in members.items()
+            if member_zone == zone
+            and member in produced_of
+            and zone_of.get(produced_of[member]) in held
         )
         if not votes:
             continue
         ranked = votes.most_common()
         top = [candidate for candidate, n in ranked if n == ranked[0][1]]
         if len(top) == 1:
-            claims[zone.id] = top[0]
+            claims[zone] = top[0]
         else:
-            ambiguous.append(Ambiguity((zone.id,), tuple(sorted(top))))
+            ambiguous.append(Ambiguity((zone,), tuple(sorted(top))))
     per_produced = Counter(claims.values())
     for reference_id, produced_id in sorted(claims.items()):
         if per_produced[produced_id] == 1:
@@ -469,9 +506,9 @@ def _align_zones(
 
 
 def _align_flows(
-    reference: SystemModel,
+    reference: SystemGraph,
     aliases: Sequence[ElementAlias],
-    produced: SystemModel,
+    produced: SystemGraph,
     pairs: list[Pair],
     ambiguous: list[Ambiguity],
 ) -> None:
@@ -488,21 +525,23 @@ def _align_flows(
         if id_prefix(alias.element) == "flow":
             aliased[alias.element].append((normalize_name(alias.name), alias.excerpt))
     produced_of = {pair.reference: pair.produced for pair in pairs}
-    theirs: dict[tuple[str, str], list[DataFlow]] = defaultdict(list)
-    for flow in produced.data_flows:
+    theirs: dict[tuple[str, str], list[GraphFlow]] = defaultdict(list)
+    for flow in graph_flows(produced):
         theirs[flow.source, flow.destination].append(flow)
-    ours: dict[tuple[str, str], list[DataFlow]] = defaultdict(list)
-    for flow in reference.data_flows:
+    ours: dict[tuple[str, str], list[GraphFlow]] = defaultdict(list)
+    for flow in graph_flows(reference):
         source = produced_of.get(flow.source)
         destination = produced_of.get(flow.destination)
         if source is not None and destination is not None:
             ours[source, destination].append(flow)
+    our_names = graph_element_names(reference)
+    their_names = graph_element_names(produced)
     for endpoints, reference_flows in sorted(ours.items()):
         candidates = theirs.get(endpoints, [])
-        by_label = {_label(flow): flow for flow in candidates}
-        rest: list[DataFlow] = []
+        by_label = {_label(flow, their_names): flow for flow in candidates}
+        rest: list[GraphFlow] = []
         for flow in reference_flows:
-            found = by_label.pop(_label(flow), None)
+            found = by_label.pop(_label(flow, our_names), None)
             if found is not None:
                 evidence: Evidence = "exact" if found.id == flow.id else "label"
                 pairs.append(Pair(flow.id, found.id, evidence))
@@ -524,15 +563,15 @@ def _align_flows(
         if alone and len(rest) == 1 and len(left) == 1:
             evidence = (
                 "discriminated"
-                if _signature(rest[0]) == _signature(left[0])
+                if _signature(reference, rest[0]) == _signature(produced, left[0])
                 else "sole"
             )
             pairs.append(Pair(rest[0].id, left[0].id, evidence))
             continue
-        _discriminate(rest, left, pairs, ambiguous)
+        _discriminate(reference, rest, produced, left, pairs, ambiguous)
 
 
-def _label(flow: DataFlow) -> str:
+def _label(flow: GraphFlow, names: Mapping[str, str]) -> str:
     """One flow's label, slugged, for comparing it with another flow's.
 
     **Read off the name, for the reason the node rule reads a name.** A flow's
@@ -551,31 +590,34 @@ def _label(flow: DataFlow) -> str:
 
     Measured over the whole of ``evals/emissions/`` when this moved off the ID:
     216 of 913 archived flows key differently and **no figure moves**, because
-    both sides of every comparison are keyed the same way.
+    both sides of every comparison are keyed the same way. ``names`` holds the
+    name of each element of the flow's graph.
     """
-    return slug_or_none(flow.name) or flow_label(flow.id)
+    return slug_or_none(names[flow.id]) or flow_label(flow.id)
 
 
-def _signature(flow: DataFlow) -> tuple[str, ...]:
+def _signature(graph: SystemGraph, flow: GraphFlow) -> tuple[str, ...]:
     return tuple(
-        reduce(getattr(flow, attribute))
+        reduce(graph.attribute(flow.id, attribute).value)
         for attribute, reduce in FLOW_DISCRIMINATORS.items()
     )
 
 
 def _discriminate(
-    reference_flows: list[DataFlow],
-    candidates: list[DataFlow],
+    reference: SystemGraph,
+    reference_flows: list[GraphFlow],
+    produced: SystemGraph,
+    candidates: list[GraphFlow],
     pairs: list[Pair],
     ambiguous: list[Ambiguity],
 ) -> None:
     """Rule 4: one reference flow against one produced flow, or a listed ambiguity."""
-    ours: dict[tuple[str, ...], list[DataFlow]] = defaultdict(list)
+    ours: dict[tuple[str, ...], list[GraphFlow]] = defaultdict(list)
     for flow in reference_flows:
-        ours[_signature(flow)].append(flow)
-    theirs: dict[tuple[str, ...], list[DataFlow]] = defaultdict(list)
+        ours[_signature(reference, flow)].append(flow)
+    theirs: dict[tuple[str, ...], list[GraphFlow]] = defaultdict(list)
     for flow in candidates:
-        theirs[_signature(flow)].append(flow)
+        theirs[_signature(produced, flow)].append(flow)
     for signature, flows in sorted(ours.items()):
         found = theirs.get(signature)
         if not found:

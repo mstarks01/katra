@@ -46,6 +46,7 @@ from evals.harness.alignment import (
     Alignment,
     align_models,
     retyped,
+    zones_of,
 )
 from evals.harness.modes import ExtractionResult, ExtractionScore, score_extraction
 from evals.harness.paths import CORPUS_DIR, EVALS_ROOT
@@ -59,7 +60,13 @@ from evals.harness.reference import (
     read_digest,
     refuse_holdout,
 )
-from katra.analysis import crossings_by_flow
+from katra.graph_api import (
+    GraphFlow,
+    RecordGraph,
+    SystemGraph,
+    graph_endpoint_nodes,
+    graph_flows,
+)
 from katra.model_size import NAME_MAX_CHARS
 from katra.parsing import Sha256Hex
 from katra.readings import ElementType, ImageRead, TypedDfd, flatten
@@ -418,7 +425,7 @@ class ReadingScore:
 
 
 def _found(
-    answer: SystemModel, produced: SystemModel, alignment: Alignment
+    answer: SystemGraph, produced: SystemGraph, alignment: Alignment
 ) -> dict[str, str]:
     """Each answer element against the reading's element that stands for it.
 
@@ -430,8 +437,8 @@ def _found(
     same type under the slug does not stop the pair, as it does not stop the
     ``mistyped`` fate of the loss replay.
     """
-    zoned = {element.id for element in answer.zoned_elements()}
-    held = {element.id for element in produced.zoned_elements()}
+    zoned = {node.id for node in graph_endpoint_nodes(answer)}
+    held = {node.id for node in graph_endpoint_nodes(produced)}
     found = {
         pair.reference: pair.produced
         for pair in alignment.pairs
@@ -447,7 +454,7 @@ def _found(
     return found
 
 
-def _ends(flow: DataFlow) -> tuple[str, str]:
+def _ends(flow: GraphFlow) -> tuple[str, str]:
     return flow.source, flow.destination
 
 
@@ -502,20 +509,24 @@ def _maximum_match(
 
 
 def score_reading(entry: ReadingCase, read: TypedDfd | ImageRead) -> ReadingScore:
-    """Score ``read`` against the answer of ``entry``."""
+    """Score ``read`` against the answer of ``entry``. Each figure reads the
+    typed graph of the answer and of the converted reading, with no
+    catalog."""
     converted = reading_model(read)
-    answer, produced = entry.answer, converted.model
-    alignment = align_models(answer, entry.aliases, produced)
+    answer = RecordGraph.of_projected(entry.answer, None)
+    produced = RecordGraph.of_projected(converted.model, None)
+    alignment = align_models(entry.answer, entry.aliases, converted.model)
     found = _found(answer, produced, alignment)
     zone_of = {pair.reference: pair.produced for pair in alignment.pairs}
 
     directed: dict[tuple[str, str], list[str]] = {}
-    for flow in produced.data_flows:
+    for flow in graph_flows(produced):
         directed.setdefault(_ends(flow), []).append(flow.id)
         if flow.id in converted.undirected:
             directed.setdefault(_ends(flow)[::-1], []).append(flow.id)
     candidates: dict[str, list[str]] = {}
-    for flow in answer.data_flows:
+    answer_flows = graph_flows(answer)
+    for flow in answer_flows:
         source, destination = found.get(flow.source), found.get(flow.destination)
         candidates[flow.id] = (
             []
@@ -523,24 +534,16 @@ def score_reading(entry: ReadingCase, read: TypedDfd | ImageRead) -> ReadingScor
             else sorted(directed.get((source, destination), []))
         )
     matched = _maximum_match(sorted(candidates), candidates)
-    answer_crosses = {
-        flow_id for flow_id, one in crossings_by_flow(answer).items() if one.decided
-    }
-    produced_crosses = {
-        flow_id for flow_id, one in crossings_by_flow(produced).items() if one.decided
-    }
+    answer_crosses = {one.flow_id for one in answer.crossings() if one.decided}
+    produced_crosses = {one.flow_id for one in produced.crossings() if one.decided}
     crossings_found = sum(
         matched.get(flow_id) in produced_crosses for flow_id in answer_crosses
     )
 
     types: Counter[Agreement] = Counter(dict.fromkeys(get_args(Agreement), 0))
     zones: Counter[Agreement] = Counter(dict.fromkeys(get_args(Agreement), 0))
-    answer_zone = {
-        element.id: element.trust_zone for element in answer.zoned_elements()
-    }
-    produced_zone = {
-        element.id: element.trust_zone for element in produced.zoned_elements()
-    }
+    answer_zone = zones_of(answer)
+    produced_zone = zones_of(produced)
     for reference, element_id in found.items():
         if element_id in converted.unknown_types:
             types["unknown"] += 1
@@ -556,7 +559,7 @@ def score_reading(entry: ReadingCase, read: TypedDfd | ImageRead) -> ReadingScor
         None
         if entry.case is None
         else score_extraction(
-            entry.case, ExtractionResult(entry.case.id, produced, issues=())
+            entry.case, ExtractionResult(entry.case.id, converted.model, issues=())
         )
     )
     return ReadingScore(
@@ -565,9 +568,9 @@ def score_reading(entry: ReadingCase, read: TypedDfd | ImageRead) -> ReadingScor
         gated=entry.gated,
         image_sha256=entry.image_sha256,
         answer_sha256=entry.answer_sha256,
-        elements=len(answer.zoned_elements()),
+        elements=len(answer_zone),
         found=found,
-        flows=len(answer.data_flows),
+        flows=len(answer_flows),
         flows_found=len(matched),
         crossings=len(answer_crosses),
         crossings_found=crossings_found,

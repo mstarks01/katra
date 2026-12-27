@@ -51,6 +51,7 @@ from katra.graph import (
     Pipeline,
     tier_node_by_graph_node,
 )
+from katra.graph_api import RecordGraph
 from katra.graph_state import Lane
 from katra.grounding import verify_quote
 from katra.report import Report
@@ -544,7 +545,7 @@ class TestTheAssertionMode:
         the whole model offers, which is more than one row can reach.
         """
         score = modes.score_assertions(case, self.run(case))
-        reachable = modes.reachable_controls(case.model)
+        reachable = modes.reachable_controls(RecordGraph.of_projected(case.model, None))
         stated = [key for key, stratum in reachable.items() if stratum == "stated"]
 
         assert score.reached == 1
@@ -560,7 +561,7 @@ class TestTheAssertionMode:
         attribute the model leaves unverified is outside both and an agreement
         there lands in ``agrees_unstated``.
         """
-        reachable = modes.reachable_controls(case.model)
+        reachable = modes.reachable_controls(RecordGraph.of_projected(case.model, None))
 
         assert reachable
         for (element_id, attribute), stratum in reachable.items():
@@ -629,7 +630,9 @@ class TestAProjectionIsComparedTheWayItsFieldSays:
             ],
         )
 
-        counts = modes._projection_counts(golden, catalog)
+        counts = modes._projection_counts(
+            RecordGraph.of_projected(golden.model, None), catalog
+        )
 
         assert counts["reached"] == 1
         assert counts["agrees_stated"] == 0
@@ -652,16 +655,25 @@ class TestAProjectionIsComparedTheWayItsFieldSays:
             ],
         )
 
-        assert modes._projection_counts(golden, catalog)["agrees_stated"] == 1
+        assert (
+            modes._projection_counts(
+                RecordGraph.of_projected(golden.model, None), catalog
+            )["agrees_stated"]
+            == 1
+        )
 
     def test_an_explicit_absence_is_its_own_denominator(self):
         """Case 01's gRPC hop is unauthenticated, and the sources say so."""
         golden = load_case(CORPUS_DIR / self.CASE)
         flow = "flow:process:storefront-api>process:order-service>submit-order"
-        reachable = modes.reachable_controls(golden.model)
+        reachable = modes.reachable_controls(
+            RecordGraph.of_projected(golden.model, None)
+        )
 
         assert reachable[flow, "authentication"] == "absent"
-        counts = modes._projection_counts(golden, self.resolved(golden, []))
+        counts = modes._projection_counts(
+            RecordGraph.of_projected(golden.model, None), self.resolved(golden, [])
+        )
         assert counts["reachable_absent"] >= 1
         assert counts["reached_absent"] == 0
         assert counts["agrees_absent"] == 0
@@ -683,7 +695,9 @@ class TestAProjectionIsComparedTheWayItsFieldSays:
             ],
         )
 
-        counts = modes._projection_counts(golden, catalog)
+        counts = modes._projection_counts(
+            RecordGraph.of_projected(golden.model, None), catalog
+        )
 
         assert counts["reached_absent"] == 1
         assert counts["agrees_absent"] == 1
@@ -701,7 +715,9 @@ class TestAProjectionIsComparedTheWayItsFieldSays:
         absent = sum(
             1
             for golden in load_corpus(CORPUS_DIR)
-            for stratum in modes.reachable_controls(golden.model).values()
+            for stratum in modes.reachable_controls(
+                RecordGraph.of_projected(golden.model, None)
+            ).values()
             if stratum == "absent"
         )
 
@@ -721,6 +737,12 @@ class TestAProjectionIsComparedTheWayItsFieldSays:
             == "stated"
         )
         assert modes.PROJECTION_COMPARED["authentication"] is held_state
+
+    def test_a_control_of_the_graph_reduces_by_its_reading(self):
+        """``graph_reduced`` reads a control's reading in place of its
+        reduction, so each control field must reduce by ``held_state``."""
+        for attribute in CONTROL_FIELDS:
+            assert modes.PROJECTION_COMPARED[attribute] is held_state
 
 
 def test_extraction_mode_runs_extract_alone(case):
@@ -1345,7 +1367,7 @@ class TestTheNameFreeReadingOfCrossings:
         gets wrong, and a hand-built flow ID would not prove the corpus's do.
         """
         case = load_case(CORPUS_DIR / "01-payments-checkout")
-        keys = modes.crossing_keys(case.model)
+        keys = modes.crossing_keys(RecordGraph.of_projected(case.model, None))
 
         assert keys
         assert all(key.startswith("flow:") for key in keys)
@@ -1378,8 +1400,10 @@ class TestTheNameFreeReadingOfCrossings:
         model.data_stores[0].trust_zone = UNKNOWN
         undecided = f"flow:process:web-app{FLOW_DELIMITER}store:orders-db"
 
-        decided = modes.crossing_keys(model)
-        open_pairs = modes.undecidable_crossing_keys(model)
+        decided = modes.crossing_keys(RecordGraph.of_projected(model, None))
+        open_pairs = modes.undecidable_crossing_keys(
+            RecordGraph.of_projected(model, None)
+        )
 
         assert undecided not in (decided or ())
         assert open_pairs == (undecided,)
@@ -1439,7 +1463,7 @@ class TestTheInitiatorReadingOfAnExtraction:
     def test_an_element_that_only_ever_sends_is_an_initiator(self):
         real = load_case(CORPUS_DIR / "07-cicd-store-deploy").model
 
-        assert modes.pure_initiators(real) == frozenset(
+        assert modes.pure_initiators(RecordGraph.of_projected(real, None)) == frozenset(
             {"entity:developer", "process:store-server"}
         )
 
@@ -1447,7 +1471,9 @@ class TestTheInitiatorReadingOfAnExtraction:
         """`process:build-runner` sends four flows and receives one."""
         real = load_case(CORPUS_DIR / "07-cicd-store-deploy").model
 
-        assert "process:build-runner" not in modes.pure_initiators(real)
+        assert "process:build-runner" not in modes.pure_initiators(
+            RecordGraph.of_projected(real, None)
+        )
 
     def test_dropping_an_initiator_shows_here_and_barely_moves_recall(self):
         """The whole reason for a second reading.
@@ -1490,7 +1516,9 @@ class TestTheInitiatorReadingOfAnExtraction:
         """Guards the guard: a metric with no denominator anywhere measures nothing."""
         for path in sorted(p for p in CORPUS_DIR.iterdir() if p.is_dir()):
             model = load_case(path).model
-            assert modes.pure_initiators(model), path.name
+            assert modes.pure_initiators(RecordGraph.of_projected(model, None)), (
+                path.name
+            )
 
 
 class TestASweepSurvivesARefusedModel:
@@ -2593,7 +2621,7 @@ class TestAStateAgreementIsJoinedToItsBasis:
         return SystemModel.model_validate(cited_model(raw)), replaced
 
     def _score(self, case, extracted):
-        unbased, coverage = modes._basis(case, extracted)
+        unbased, coverage = modes._basis(case, RecordGraph.of_projected(extracted, None))
         return replace(
             modes.score_extraction(
                 case,
