@@ -845,7 +845,8 @@ def question_set(
     say what became of each question before the analysis
     (:func:`~katra.fact_answers.fact_status`). A waiting job's ``model`` and
     ``catalog`` are its checkpoint's, and the saved answers are written in here, as
-    the resumed run writes them. ``resumed_by`` is the job this one's answers
+    the resumed run writes them. A finished job's are its report's, and the
+    service projected that model already. ``resumed_by`` is the job this one's answers
     started and that locks it, which a store reads
     (:meth:`~katra.jobs.JobStore.resumed_by`); such a job asks nothing. ``readings``
     maps the label of each Source from a confirmed reading to its typed DFD. Where
@@ -889,7 +890,7 @@ def question_set(
     if not waiting:
         said = {answer.key: answer for answer in answered.facts}
         showed, set_aside = frozenset(shown), frozenset(skipped)
-        graph = RecordGraph.of_extracted(model, catalog)
+        graph = RecordGraph.of_projected(model, catalog)
         return QuestionSet(
             model=model,
             catalog=catalog,

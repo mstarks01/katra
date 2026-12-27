@@ -397,14 +397,16 @@ def prepared_view(
 def prepared_model(model: SystemModel, catalog: AssertionCatalog | None) -> SystemModel:
     """The model with the catalog's projection applied, as the lanes read it.
 
-    **The model every question reader asks**
+    **The model each question reader of a paused job asks**
     :func:`~katra.open_facts.open_attribute` **of**, through
     :meth:`~katra.graph_api.RecordGraph.of_extracted`. A paused job's
     checkpoint holds the model before ``prepare`` projects the catalog, so a
     fact the catalog states can still read ``unknown`` there. Asked of that
     model, the early list would offer the fact and the check would admit an
     answer that then supersedes what the sources stated. A report's model is
-    projected already, and projecting it again changes nothing.
+    projected already, so the questions of a report read
+    :meth:`~katra.graph_api.RecordGraph.of_projected`, and this function does
+    not run for them.
     """
     return model if catalog is None else prepared_view(model, catalog)[0]
 

@@ -197,8 +197,12 @@ def test_a_follow_up_that_loses_one_end_reports_it_gone():
         }
     )
 
+    graph = RecordGraph.of_projected(
+        caller_only.system_model, caller_only.assertion_catalog
+    )
     changes = {
-        change.claim_id: change.change for change in report_changes(report, caller_only)
+        change.claim_id: change.change
+        for change in report_changes(report, caller_only, graph)
     }
 
     assert changes == {"S-01": "unchanged", "S-02": "gone"}

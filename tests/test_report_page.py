@@ -14,6 +14,7 @@ import subprocess
 
 import pytest
 
+from katra import report_changes
 from katra.brand import DEFAULT_BRAND
 from katra.claims import UnknownRef
 from katra.fact_answers import FactAnswer
@@ -1204,6 +1205,31 @@ def test_a_render_builds_one_graph_of_the_report(monkeypatch, final):
         report,
         report_state(report, answered=answered, final=final, corrections=answered),
         previous=None,
+        parent=None,
+        controls=(),
+        recent_login=None,
+        brand=DEFAULT_BRAND,
+    )
+
+    assert len(built) == 1
+
+
+def test_the_changes_read_the_graph_of_the_page(monkeypatch):
+    """The changes of a follow-up read the graph that the page builds of the
+    report, and build a graph of the earlier report only."""
+    built = []
+
+    class Counted(RecordGraph):
+        def __init__(self, *args, **kwargs):
+            built.append(self)
+            super().__init__(*args, **kwargs)
+
+    monkeypatch.setattr(report_changes, "RecordGraph", Counted)
+    report = sample_report([sample_threat()])
+    render_report(
+        report,
+        report_state(report),
+        previous=report,
         parent=None,
         controls=(),
         recent_login=None,

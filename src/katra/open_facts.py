@@ -459,7 +459,8 @@ def fact_routes(graph: SystemGraph) -> Mapping[str, UnknownRef]:
     the one that the original predicate of the row projects into, so the rows
     of two predicates behind one attribute take the route of that attribute.
     ``graph`` reads the model as the lanes read it
-    (:meth:`~katra.graph_api.RecordGraph.of_extracted`).
+    (:meth:`~katra.graph_api.RecordGraph.of_extracted`, or
+    :meth:`~katra.graph_api.RecordGraph.of_projected` for the model of a Report).
     """
     routes: dict[str, UnknownRef] = {}
     fields = set(graph.held_open_attributes())
@@ -511,7 +512,9 @@ def source_states(graph: SystemGraph) -> Callable[[str, PredicateName], bool]:
     """Whether the sources settle a predicate about an element (ADR 0117).
 
     Returns the check for ``graph``, which reads the model as the lanes read
-    it (:meth:`~katra.graph_api.RecordGraph.of_extracted`). The graph reads
+    it (:meth:`~katra.graph_api.RecordGraph.of_extracted`, or
+    :meth:`~katra.graph_api.RecordGraph.of_projected` for the model of a
+    Report). The graph reads
     the projected model and the observations of each fact once, so a writer
     that asks it of every part of every answer projects the model once.
 

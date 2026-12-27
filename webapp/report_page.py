@@ -287,7 +287,7 @@ def render_report(
             {
                 "findings": [
                     change.to_json() | {"line": change_line(change)}
-                    for change in report_changes(previous, report)
+                    for change in report_changes(previous, report, graph)
                 ]
             }
             if previous is not None

@@ -467,10 +467,14 @@ def names_term(text: ModelText, term: str) -> bool:
     absence from the *system*; it is proof of absence from the description,
     which is the only thing this service ever has.
 
+    The function lowercases ``term`` as :func:`joined_text` lowercases the
+    text, so a term in any case matches.
+
     The values are searched as one text joined by line breaks. A line break is
     not a word character, so each value starts and ends a word in the joined
     text exactly as it does alone.
     """
+    term = term.lower()
     if "\n" in term or not text.values:
         # The two shapes the joined text answers wrongly: a term holding a line
         # break can match across two values, and an empty stem (``$``) matches
