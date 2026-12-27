@@ -1178,7 +1178,8 @@ def parse_predicate(name: str) -> PredicateName | None:
     A row holds its predicate as a ``str``, so a row that names no registered
     predicate still loads. Each reader that calls this decides what that row
     gets: the gate and the resolver refuse it alone, as ``unknown-predicate``,
-    and a reader that only describes rows passes over it.
+    a reader that only describes rows passes over it, and
+    :class:`AssertionRecord` refuses a record whose catalog holds it.
     """
     return member(name, REGISTRY)
 

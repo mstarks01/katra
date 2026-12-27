@@ -640,17 +640,22 @@ class TestReportInvariants:
         named = named_contradicting_record()
         assert sample_report(assertions=named).assertions is named
 
-    def test_a_record_from_another_projection_version_is_left_alone(self):
-        """Re-deriving it would report the version's difference as a hidden fact.
-
-        ``project`` runs this service's rules, so a record written under other
-        rules would be re-read under rules it never ran. The check declines,
-        and the record's own issues stand as written.
-        """
-        foreign = _contradicting_record().model_copy(
+    def test_a_record_from_another_projection_version_is_refused(self):
+        """A load refuses a record of another projection version, and names
+        both versions. ``project`` runs the rules of this service only, so no
+        check can read the record under the rules that wrote it."""
+        foreign = named_contradicting_record().model_copy(
             update={"projection_version": PROJECTION_VERSION + 1}
         )
-        assert sample_report(assertions=foreign).assertions is foreign
+
+        with pytest.raises(ValidationError) as refused:
+            sample_report(assertions=foreign)
+
+        assert (
+            f"the embedded assertions are of projection version"
+            f" {PROJECTION_VERSION + 1}, and this service reads version"
+            f" {PROJECTION_VERSION} only"
+        ) in str(refused.value)
 
     def test_a_catalog_row_with_an_unregistered_predicate_is_refused(self):
         """A load refuses a catalog row whose predicate the registry does not
