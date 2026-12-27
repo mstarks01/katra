@@ -27,7 +27,7 @@ from katra.assertions import (
 from katra.evidence import prepared_view
 from katra.fact_answers import FactAnswer
 from katra.fact_writes import answered_model, fact_rows
-from katra.graph import assertion_disclosure
+from katra.graph import assertion_disclosure, preparation_inputs
 from katra.graph_api import RecordGraph
 from katra.report import Report
 from katra.sources import ANSWERS_LABEL
@@ -309,6 +309,28 @@ def test_the_disclosure_counts_no_superseded_row():
     text = assertion_disclosure(AssertionRecord(proposed=2, catalog=held))
 
     assert text.startswith("Source-backed assertions: 1;")
+
+
+@pytest.mark.parametrize(
+    ("value", "counted"),
+    [("none", 1), ("mutual TLS", 2)],
+    ids=["a marked row", "a kept row"],
+)
+def test_the_count_that_a_lane_reads_is_the_count_of_the_disclosure(value, counted):
+    """The preparation and the disclosure count the rows that no answer
+    superseded. A marked row does not count, and a kept row counts."""
+    held, model = written(
+        [OAUTH, TLS_13], [attribute_answer(LOGIN, "authentication", value)]
+    )
+    record = AssertionRecord(proposed=2, catalog=held)
+
+    inputs, _ = preparation_inputs(model.model_dump(mode="json"), record)
+
+    assert inputs.record is not None
+    assert inputs.record.rows == counted
+    assert assertion_disclosure(record).startswith(
+        f"Source-backed assertions: {counted};"
+    )
 
 
 def test_a_report_with_a_superseded_row_and_an_answered_attribute_loads():

@@ -257,7 +257,9 @@ class RecordInputs:
     #: The typed graph of the model that the validity gate passed, with no
     #: catalog: what the rules read with no catalog, for ``catalog_leads``.
     unprojected: SystemGraph
-    #: How many rows the catalog of the record holds.
+    #: How many rows of the catalog no answer superseded
+    #: (:func:`~katra.assertions.unsuperseded`), as the disclosure of a Report
+    #: counts them.
     rows: int
     #: How many rows the record refused.
     refused: int
