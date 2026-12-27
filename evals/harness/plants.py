@@ -9,8 +9,8 @@ each judge batch as known negatives. Plants never go into a **Case Sitting**.
 
 **Two readings must agree before a fact is a candidate.**
 
-1. :func:`plant_reading` reads the model's value. It refuses a value that
-   :func:`~katra.analysis.held_state` does not read as ``stated``, a value
+1. :func:`plant_reading` reads the value of the typed graph of the model. It
+   refuses a value whose reading is not ``stated``, a value
    with a negating, limiting or conditional word anywhere in it (``no``,
    ``never``, ``cannot``, ``without``, ``except``, ``only``, ``some``, ``if``, a
    contraction such as "isn't", an environment name such as ``staging``, and
@@ -50,15 +50,18 @@ from dataclasses import dataclass
 from typing import Any, Literal, get_args
 
 from evals.reference_facts import ReferenceFacts
-from katra.analysis import held_state, held_text
+from katra.analysis import ControlState, held_state
 from katra.assertions import projected_attribute
 from katra.claims import Ground
 from katra.frameworks.stride.record import StrideCategory
+from katra.graph_api import (
+    Node,
+    RecordGraph,
+    SystemGraph,
+    graph_element_names,
+    graph_element_nodes,
+)
 from katra.system_model import (
-    DataFlow,
-    DataStore,
-    Element,
-    ElementControl,
     SystemModel,
 )
 
@@ -333,14 +336,16 @@ CONSEQUENCES: dict[PlantedAttribute, tuple[str, ...]] = {
 _WORD = re.compile(r"[a-z0-9]+")
 
 
-def plant_reading(value: str | ElementControl) -> PlantReading:
-    """Whether a plant may invert the control ``value`` states, and why not.
+def plant_reading(state: ControlState, text: str) -> PlantReading:
+    """Whether a plant may invert a control, and why not.
 
-    ``value`` is a model's control or an assertion row's value.
+    ``state`` is the reading of the control and ``text`` its value as text: an
+    attribute of the typed graph, or an assertion row's value as
+    :func:`~katra.analysis.held_state` reads it.
     """
-    if held_state(value) != "stated":
+    if state != "stated":
         return "not-stated"
-    words = set(_WORD.findall(held_text(value).casefold()))
+    words = set(_WORD.findall(text.casefold()))
     if words & QUALIFYING_WORDS:
         return "qualified"
     if not words & MECHANISM_WORDS:
@@ -382,7 +387,8 @@ def signed_controls(facts: ReferenceFacts | None) -> set[tuple[str, str]]:
                 row.assertion.predicate, row.assertion.subject
             )
         )
-        and plant_reading(row.assertion.value) == "plantable"
+        and plant_reading(held_state(row.assertion.value), row.assertion.value)
+        == "plantable"
     }
 
 
@@ -398,22 +404,31 @@ def readings(
     spell, where the two differ: an archived model can spell its flows under an
     older flow identity version.
     """
+    return _readings(case_id, RecordGraph.of_projected(model, None), facts, renamed)
+
+
+def _readings(
+    case_id: str,
+    graph: SystemGraph,
+    facts: ReferenceFacts | None,
+    renamed: Mapping[str, str],
+) -> dict[PlantedFact, PlantReading]:
+    """:func:`readings` over the typed graph of the model."""
     signed = signed_controls(facts)
     found: dict[PlantedFact, PlantReading] = {}
-    for element in model.elements():
+    for node in graph_element_nodes(graph):
+        names = graph.attribute_names(node.id)
         for attribute in PLANTED_ATTRIBUTES:
-            if attribute not in type(element).model_fields:
+            if attribute not in names:
                 continue
-            value = getattr(element, attribute)
-            reading = plant_reading(value)
+            held = graph.attribute(node.id, attribute)
+            reading = plant_reading(held.reading, held.value)
             if reading == "not-stated":
                 continue
-            current = renamed.get(element.id, element.id)
+            current = renamed.get(node.id, node.id)
             if reading == "plantable" and (current, attribute) not in signed:
                 reading = "unsigned"
-            found[PlantedFact(case_id, element.id, attribute, held_text(value))] = (
-                reading
-            )
+            found[PlantedFact(case_id, node.id, attribute, held.value)] = reading
     return found
 
 
@@ -424,9 +439,18 @@ def candidates(
     renamed: Mapping[str, str],
 ) -> tuple[PlantedFact, ...]:
     """The facts of ``model`` that a plant may invert, in model order."""
+    return _candidates(case_id, RecordGraph.of_projected(model, None), facts, renamed)
+
+
+def _candidates(
+    case_id: str,
+    graph: SystemGraph,
+    facts: ReferenceFacts | None,
+    renamed: Mapping[str, str],
+) -> tuple[PlantedFact, ...]:
     return tuple(
         fact
-        for fact, reading in readings(case_id, model, facts, renamed).items()
+        for fact, reading in _readings(case_id, graph, facts, renamed).items()
         if reading == "plantable"
     )
 
@@ -476,26 +500,26 @@ def _lower_first(text: str) -> str:
     return f"{first} {rest}".strip()
 
 
-def _frame_words(element: Element, model: SystemModel) -> dict[str, str]:
+def _frame_words(graph: SystemGraph, element: Node) -> dict[str, str]:
     """The words a frame fills in for ``element``: noun phrases and element IDs."""
-    if isinstance(element, DataStore):
-        store = noun_phrase(element.name)
+    if element.type == "store":
+        store = noun_phrase(element.label)
         return {"store": store, "Store": _upper_first(store), "store_id": element.id}
-    if not isinstance(element, DataFlow):
+    if element.type != "flow":
         raise TypeError(f"{element.id} is neither a data flow nor a data store")
-    source = model.get(element.source)
-    target = model.get(element.destination)
-    if source is None or target is None:
+    names = graph_element_names(graph)
+    source, target = graph.flow_ends(element.id) or ("", "")
+    if source not in names or target not in names:
         raise ValueError(f"{element.id} names an endpoint the model does not hold")
-    target_phrase = noun_phrase(target.name)
+    target_phrase = noun_phrase(names[target])
     return {
-        "source": noun_phrase(source.name),
+        "source": noun_phrase(names[source]),
         "target": target_phrase,
         "Target": _upper_first(target_phrase),
         "flow": element.id,
-        "source_id": source.id,
-        "target_id": target.id,
-        "data": _lower_first(element.data_description),
+        "source_id": source,
+        "target_id": target,
+        "data": _lower_first(graph.attribute(element.id, "data_description").value),
     }
 
 
@@ -503,16 +527,19 @@ def _upper_first(text: str) -> str:
     return text[:1].upper() + text[1:]
 
 
-def _plant(fact: PlantedFact, model: SystemModel, rng: random.Random) -> Plant:
-    element = model.get(fact.element_id)
+def _plant(fact: PlantedFact, graph: SystemGraph, rng: random.Random) -> Plant:
+    element = next(
+        (node for node in graph_element_nodes(graph) if node.id == fact.element_id),
+        None,
+    )
     if element is None:
         raise ValueError(f"{fact.element_id} is not in the model")
-    names = _frame_words(element, model)
+    names = _frame_words(graph, element)
     grounds = [
         Ground(kind="absent-attribute", element_id=element.id, attribute=fact.attribute)
     ]
     affected: tuple[str, ...] = (element.id,)
-    if isinstance(element, DataFlow):
+    if element.type == "flow":
         if rng.random() < 0.5:
             grounds.append(Ground(kind="derived-fact", flow_id=element.id))
         affected = (
@@ -548,8 +575,9 @@ def write_plants(
     gets no plant. ``renamed`` is as :func:`readings` states it. A case with
     fewer candidates than the count gets a plant for each one.
     """
-    facts_found = candidates(case_id, model, facts, renamed)
+    graph = RecordGraph.of_projected(model, None)
+    facts_found = _candidates(case_id, graph, facts, renamed)
     chosen = rng.sample(
         facts_found, min(rng.choice(PLANTS_PER_BATCH), len(facts_found))
     )
-    return tuple(_plant(fact, model, rng) for fact in chosen)
+    return tuple(_plant(fact, graph, rng) for fact in chosen)

@@ -208,7 +208,7 @@ def _all_plants(seeds: range) -> list[plants.Plant]:
     ],
 )
 def test_a_value_reads_as_its_control_states_it(value, reading):
-    assert plants.plant_reading(value) == reading
+    assert plants.plant_reading(held_state(value), held_text(value)) == reading
 
 
 def test_the_skipped_controls_of_the_development_cases_are_the_listed_ones():
@@ -234,7 +234,9 @@ def test_each_plant_inverts_a_control_its_model_states():
         stated = getattr(element, plant.fact.attribute)
         assert held_text(stated) == plant.fact.stated
         assert held_state(stated) == "stated"
-        assert plants.plant_reading(stated) == "plantable"
+        assert (
+            plants.plant_reading(held_state(stated), held_text(stated)) == "plantable"
+        )
         assert plant.category == plants.CATEGORY[plant.fact.attribute]
         assert {
             "kind": "absent-attribute",

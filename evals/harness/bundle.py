@@ -732,6 +732,9 @@ def redrawn(catalog: AssertionCatalog) -> AssertionCatalog:
     that slugged apart under the older rule can slug together under the newer
     one, and rewriting both would merge two subjects the run kept apart. Those
     stay as archived, which is the same answer the resolver gives a duplicate.
+
+    A row of :attr:`~katra.assertions.AssertionCatalog.superseded` follows the
+    moved subjects as an entry does.
     """
     moved: dict[str, str] = {}
     taken = {subject.id for subject in catalog.subjects}
@@ -757,6 +760,7 @@ def redrawn(catalog: AssertionCatalog) -> AssertionCatalog:
             for subject in catalog.subjects
         ],
         entries=[_redrawn_entry(entry, moved) for entry in catalog.entries],
+        superseded=[_redrawn_entry(entry, moved) for entry in catalog.superseded],
     )
 
 

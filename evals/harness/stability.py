@@ -63,6 +63,7 @@ from evals.harness.provenance import ProvenanceError
 from evals.harness.rates import jaccard, mean, presence, ratio, rounded_figure
 from evals.harness.reference import MUST_FIND
 from katra.claims import FrameworkName
+from katra.graph_api import RecordGraph, graph_flows
 from katra.system_model import SystemModel, cited_model
 
 #: One case of one framework. Stability is per framework because the two
@@ -70,6 +71,10 @@ from katra.system_model import SystemModel, cited_model
 #: composed identity, ASVS's finite catalog by string compare — so pooling their spread
 #: would report one volatility figure over two populations.
 FrameworkCase = tuple[FrameworkName, str]
+
+#: The content of one matched reference: the severity band of each claim that
+#: matches it, and the endpoint-resolved place of each.
+Content = tuple[frozenset[str], frozenset[frozenset[str]]]
 
 
 @dataclass(frozen=True)
@@ -121,10 +126,11 @@ class ScoredRun:
     #: block. ``None`` where the artifact carries no such block: an absent record is
     #: not a run whose causes all agreed.
     causes: dict[FrameworkCase, dict[str, str]] | None = None
-    #: Each matched reference's content, per scope: the matching claim's
-    #: severity band and its endpoint-resolved place, off the report bundle.
-    #: ``None`` where no bundle sits beside the artifact.
-    content: dict[FrameworkCase, dict[str, tuple[str, frozenset[str]]]] | None = None
+    #: Each matched reference's content, per scope: the severity bands and the
+    #: endpoint-resolved places of the claims that match it, off the report
+    #: bundle. A split matches one reference with several claims, so each is a
+    #: set. ``None`` where no bundle sits beside the artifact.
+    content: dict[FrameworkCase, dict[str, Content]] | None = None
     #: This run's must-find fates per scope: which the run matched, and which
     #: it named as missed. Both packages answer, out of their own block, and
     #: the missed half is empty for a package whose record names only the
@@ -351,8 +357,13 @@ def _causes(artifact: EvalArtifact) -> dict[FrameworkCase, dict[str, str]] | Non
 
 def _content(
     artifact: EvalArtifact, matched: Mapping[FrameworkCase, frozenset[str]]
-) -> dict[FrameworkCase, dict[str, tuple[str, frozenset[str]]]] | None:
-    """Each matched reference's severity band and resolved place, off the report bundle.
+) -> dict[FrameworkCase, dict[str, Content]] | None:
+    """Each matched reference's severity bands and resolved places, off the
+    report bundle.
+
+    Each is a set over the claims that match the reference, so the order of
+    the pairs of a split decides nothing. The places resolve against the Data
+    Flows of the typed graph of the report's model.
 
     Read for the package :func:`_claim_scored_framework` names, which is the
     only one the ``scores`` block holds rows for: its scorer records which
@@ -366,7 +377,7 @@ def _content(
     directory = reports_dir(artifact.path)
     if not directory.is_dir():
         return None
-    content: dict[FrameworkCase, dict[str, tuple[str, frozenset[str]]]] = {}
+    content: dict[FrameworkCase, dict[str, Content]] = {}
     # Outside the try: a second composed package is a fact about the registry,
     # and the handler below names the artifact as malformed. A file that is
     # perfectly well formed would be blamed for a defect in the code.
@@ -378,19 +389,29 @@ def _content(
             if path is None:
                 continue
             raw = json.loads(path.read_text(encoding="utf-8"))
-            flows = CaseFlows.of_model(
-                SystemModel.model_validate(cited_model(raw["system_model"]))
+            graph = RecordGraph.of_projected(
+                SystemModel.model_validate(cited_model(raw["system_model"])), None
+            )
+            flows = CaseFlows.of_graph(
+                {
+                    flow.id: (flow.source, flow.destination)
+                    for flow in graph_flows(graph)
+                }
             )
             block = next(b for b in raw["analyses"] if b["framework"] == scope[0])
             claims = {claim["id"]: claim for claim in block["claims"]}
-            content[scope] = {
-                str(pair["reference_index"]): (
-                    str(claims[pair["threat_id"]]["severity"]["level"]),
-                    endpoint_form(
-                        claims[pair["threat_id"]]["affected_element_ids"], flows
-                    ),
+            bands: dict[str, set[str]] = {}
+            places: dict[str, set[frozenset[str]]] = {}
+            for pair in score["matched"]:
+                reference = str(pair["reference_index"])
+                claim = claims[pair["threat_id"]]
+                bands.setdefault(reference, set()).add(str(claim["severity"]["level"]))
+                places.setdefault(reference, set()).add(
+                    endpoint_form(claim["affected_element_ids"], flows)
                 )
-                for pair in score["matched"]
+            content[scope] = {
+                reference: (frozenset(bands[reference]), frozenset(places[reference]))
+                for reference in bands
             }
     except (OSError, KeyError, TypeError, ValueError, StopIteration) as exc:
         raise ProvenanceError(
@@ -711,7 +732,8 @@ def _cause_stability(
 def _content_stability(
     runs: Sequence[ScoredRun], scope: FrameworkCase, sets: Sequence[frozenset[str]]
 ) -> dict[str, int | None]:
-    """Over the references two or more runs matched: one band and one place, or not."""
+    """Over the references two or more runs matched: one set of bands and one
+    set of places, or not."""
     no_record: dict[str, int | None] = {
         "severity_held": None,
         "severity_moved": None,
@@ -725,8 +747,8 @@ def _content_stability(
     for reference, seen in counts.items():
         if seen < 2:
             continue
-        bands = set()
-        places = set()
+        bands: set[frozenset[str]] = set()
+        places: set[frozenset[frozenset[str]]] = set()
         for run in runs:
             assert run.content is not None
             entry = run.content.get(scope, {}).get(reference)

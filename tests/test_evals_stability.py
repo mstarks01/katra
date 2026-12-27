@@ -627,6 +627,30 @@ class TestContentStability:
         assert (entry.severity_held, entry.severity_moved) == (2, 1)
         assert (entry.place_held, entry.place_moved) == (1, 2)
 
+    def test_a_split_reads_the_set_of_its_bands_and_places(
+        self,
+        tmp_path,
+        sampling,  # noqa: F811
+    ):
+        """Two claims that match one reference give the reference two bands and
+        two places, and the order of the pairs decides nothing."""
+        record = provenance(sampling)
+        split = score(self.CASE, 1, [0])
+        split["matched"].append({**split["matched"][0], "threat_id": "T-9"})
+        turned = {**split, "matched": split["matched"][::-1]}
+        a = write_run(tmp_path, "a.json", record, [split])
+        b = write_run(tmp_path, "b.json", record, [turned])
+        claims = {
+            0: ("high", ["process:storefront-api"]),
+            9: ("low", ["store:orders-db"]),
+        }
+        write_reports(a, self.CASE, claims)
+        write_reports(b, self.CASE, claims)
+        entry = compare_runs(load_runs([a, b]))[0]
+
+        assert (entry.severity_held, entry.severity_moved) == (1, 0)
+        assert (entry.place_held, entry.place_moved) == (1, 0)
+
     def test_a_reference_one_run_matched_is_not_compared(self, tmp_path, sampling):  # noqa: F811
         record = provenance(sampling)
         a = write_run(tmp_path, "a.json", record, [score(self.CASE, 2, [0, 1])])
