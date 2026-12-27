@@ -4,18 +4,13 @@ One-time setup that `.github/workflows/evals-live.yml` assumes: how a CI run
 gets short-lived Google Cloud credentials without any secret being stored in
 this repository.
 
-The same four variables enable the Vertex lane of
-`.github/workflows/provider-smoke.yml`, which is the cheaper of the two and the
-one to watch first: it runs one small job rather than the thirteen-case corpus, so
-it answers "does Vertex serve this graph" for cents, on every merge to `main`.
-
 This covers **Vertex only**, because that is what `evals-live.yml` selects in
 its `KATRA_MODEL_*` block. The shipped configuration selects no vendor at all
 — see [Configuration](../docs/Configuration.md#models-and-vendors) — so the
 workflow names one, and this setup follows that choice rather than the other way
-round. Point those variables at Anthropic or OpenAI and the CI credential
-becomes an API key in a repository secret, with none of the federation setup
-below applying to it.
+round. CI has no lane for another vendor. A live check of a vendor other than
+Vertex runs on a developer machine, with an amount from the maintainer, and
+none of the setup below applies to it.
 
 **Zero long-lived secrets.** No service-account JSON key is created, downloaded,
 or stored in this repository at any point. A key is a permanent credential
@@ -35,16 +30,15 @@ and were always skipped, which is what made a `pull_request` trigger look
 sufficient. It is not. Anyone who can push a branch to this repository and open
 a pull request can edit the application code a live lane imports, or edit the
 lane's own workflow file, and have the edit run while the job holds the Vertex
-identity or a provider key. The OIDC token minted for that run carries the same
+identity. The OIDC token minted for that run carries the same
 `repository_id` claim as one minted on `main`, so repository-scoped federation
 admits it.
 
 Two layers close it, and either one closes it alone:
 
 1. **The workflows.** No credential-bearing job triggers on `pull_request`.
-   `evals-live.yml` and `provider-smoke.yml` run on `push` to `main`;
-   `evals-live-api-key.yml` is dispatch-only. All three carry
-   `if: github.ref == 'refs/heads/main'` on the job, because a
+   `evals-live.yml` runs on `push` to `main` and on `workflow_dispatch`. Its
+   job carries `if: github.ref == 'refs/heads/main'`, because a
    `workflow_dispatch` names its own ref and would otherwise reach an
    unreviewed branch. `pull_request_target` is prohibited outright.
 2. **The federation.** The attribute condition pins the `ref` claim to the
@@ -52,16 +46,6 @@ Two layers close it, and either one closes it alone:
 
 Two layers rather than one because layer 1 lives in files a collaborator can
 edit in a pull request, and layer 2 does not.
-
-**The `live-providers` environment carries a deployment branch policy naming
-`main`, and it is the third layer.** It is a repository setting rather than a
-line in a file, so a pushed branch cannot edit it — which layer 1 cannot claim,
-and a suffix pin in layer 2 cannot claim either. `evals-live-api-key.yml` says
-what its absence means: "an environment nobody has configured protection rules
-on protects nothing." Without it, the editable ref guard is the only control
-for the provider-key jobs. If you ever need to run one of
-those workflows from a branch, this policy is the second thing to change, and
-that is the point of it.
 
 **Layer 2 pins `ref` because a suffix is not a pin.** In a suffix check such as
 `job_workflow_ref.endsWith('@refs/heads/main')`, the `@` separates a prefix
@@ -78,14 +62,8 @@ remembering to come back here.
 
 What a pull request gets instead is `ci.yml`'s offline conformance suite. It
 exercises Vertex, Anthropic and OpenAI equally and holds no credential, so it
-establishes what each provider would be asked for. The live lanes answer the
-second question one merge later.
-
-The API-key jobs additionally name a `live-providers` environment, so a
-deployment can require reviewers and restrict deployment branches from the
-repository settings. That is a second layer behind the ref guard, not a
-replacement: an environment nobody has configured protection rules on protects
-nothing.
+establishes what each provider would be asked for. The Vertex lane answers the
+second question one merge later, after the setup below.
 
 ## 0. The repository
 
@@ -99,8 +77,8 @@ setup up somewhere else, create the repository first:
 gh repo create <OWNER>/<REPO> --private --source=. --remote=origin --push
 ```
 
-Keep it **private** and accepting **no fork contributions**. The workflow skips
-fork PRs rather than authenticating them, and `pull_request_target` is
+Keep it **private** and accepting **no fork contributions**. The workflow runs
+on no pull request, and `pull_request_target` is
 prohibited here (see the header of `evals-live.yml` for why).
 
 ## 1. Substitutions
@@ -207,17 +185,14 @@ been useful.
 | `GCP_PROJECT_ID` | `<PROJECT_ID>` |
 | `GCP_LOCATION` | `<LOCATION>` |
 
-Until all four are set, `evals-live.yml` does not attempt to authenticate. Its
-preflight step skips the job on `pull_request` with a warning naming the unset
-variables, and fails it on `schedule` and `workflow_dispatch` — those asked for
-a live run, and a sweep that silently runs nothing is worse than one that
-stops. A skipped PR run is therefore the expected state before this setup, not
-a symptom of it going wrong.
+These four variables enable the lane, and the lane reads no other setting of
+the repository. Until all four are set, the job-level `if:` of
+`evals-live.yml` skips the job on `push`, and the check shows "skipped". A
+skipped run is the expected state before this setup.
 
-`provider-smoke.yml`'s Vertex lane reads the same four variables and makes the
-same call on every event: it reports itself **unexercised** in the job summary
-and stops, rather than failing. It fires on pull requests, which did not ask for
-a live run.
+A `workflow_dispatch` asks for a live run, so the job is not skipped. Its
+preflight step fails the job and names each unset variable, because a sweep
+that runs nothing is worse than one that stops.
 
 ## 6. Verify
 

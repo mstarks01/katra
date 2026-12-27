@@ -24,8 +24,9 @@ credentials for.
 The honest limit, which no test here can talk its way out of: this proves what
 each provider *would be asked for* and that the application treats the three
 identically. It is not evidence that any vendor has ever served a request. That
-requires the live lanes, and they remain unprovisioned — see
-``.github/workflows/evals-live.yml``.
+requires a live run. The one live lane in CI, ``.github/workflows/evals-live.yml``,
+is unprovisioned, and a live check of another vendor runs on a developer
+machine.
 """
 
 from __future__ import annotations
@@ -701,16 +702,18 @@ class TestTheLiveLanesSweepWhatWasProfiled:
     #: one's own test would agree with it.
     LIVE_SWEEP_LANE: ClassVar[dict[VendorName, str | None]] = {
         "vertex": "evals-live.yml",
-        "anthropic": "evals-live-api-key.yml",
-        "openai": "evals-live-api-key.yml",
+        # No lane. A live check of this vendor runs on a developer machine,
+        # with an amount from the maintainer.
+        "anthropic": None,
+        # No lane. A live check of this vendor runs on a developer machine,
+        # with an amount from the maintainer.
+        "openai": None,
         # No lane. A sweep needs a baseline name and an eval price entry, and
-        # the Bedrock map rules both out of scope. The smoke lane covers this
-        # vendor; the corpus sweep does not.
+        # the Bedrock map rules both out of scope.
         "bedrock": None,
         # No lane. The pinned map prices ``gemini/`` routes, so a sweep is
         # not blocked; nobody has chosen to spend on a second route to the
-        # weights ``evals-live.yml`` already sweeps. The smoke lane covers
-        # this vendor.
+        # weights ``evals-live.yml`` already sweeps.
         "gemini": None,
         # No lane, and this one is a decision rather than an absence of
         # appetite. A sweep names a **Baseline**, and a Baseline may not be
@@ -718,15 +721,9 @@ class TestTheLiveLanesSweepWhatWasProfiled:
         # answered — see ``evals/harness/baseline.py``. Measured on 2026-09-11:
         # the response repeats the requested slug, and one slug is fronted by
         # many upstream providers
-        # (``docs/research/openrouter-served-model.md``). The smoke lane covers
-        # this vendor; the corpus sweep does not.
+        # (``docs/research/openrouter-served-model.md``).
         "openrouter": None,
     }
-
-    #: The lane every vendor is compared on, whatever authenticates it. One
-    #: file for every vendor, so a vendor missing from it has no live
-    #: coverage at all.
-    SMOKE_LANE: ClassVar[Path] = WORKFLOWS / "provider-smoke.yml"
 
     def sweep_lane(self, vendor: VendorName) -> Path | None:
         """The live sweep workflow that runs *vendor*, or ``None`` if none does.
@@ -758,29 +755,14 @@ class TestTheLiveLanesSweepWhatWasProfiled:
                 f"{vendor} names {lane}, which is not under .github/workflows/"
             )
 
-    def test_every_credential_mode_is_exercised_by_some_swept_vendor(self):
-        """The mode-coverage property, restated against the vendor table.
-
-        A mode no swept vendor declares is a deployment class no live lane
-        exercises. That is worth knowing, but it is a statement about
-        coverage, so it is asserted rather than read to choose a file.
-        """
-        exercised = {
-            mode
-            for vendor, lane in self.LIVE_SWEEP_LANE.items()
-            if lane is not None
-            for mode in vendor_for(vendor).credential_modes
-        }
-        assert exercised == set(CredentialMode)
-
     @pytest.mark.parametrize("vendor", VENDOR_NAMES)
     def test_every_reference_model_appears_in_the_workflow_that_sweeps_it(self, vendor):
         """A live lane pinned to a model nobody profiled is unexercised coverage.
 
-        :func:`pins_scalar` decides what pins a model, here and in the smoke
-        check below. The check stays coarse — it cannot tell which matrix leg
-        a model sits on — and it catches the drift that matters, which is a
-        workflow pinning a pair the offline suite has never seen.
+        :func:`pins_scalar` decides what pins a model. The check stays coarse
+        — it cannot tell which tier a model sits on — and it catches the drift
+        that matters, which is a workflow pinning a pair the offline suite has
+        never seen.
 
         Driven from the registry rather than from a hand-written list of
         vendors. The list named `vertex` in one branch and the other two in a
@@ -796,27 +778,6 @@ class TestTheLiveLanesSweepWhatWasProfiled:
             assert pins_scalar(text, model), (
                 f"{model} is profiled on {vendor} but {lane.name} does not sweep it"
             )
-
-    def test_the_smoke_lane_covers_every_vendor_on_the_profiled_pair(self):
-        """The smoke is the lane that has to be comparable across vendors.
-
-        The sweeps above are one file per lane and a vendor may have no lane
-        at all; this one file carries every vendor, so a vendor missing from
-        it is a vendor with no live coverage at all — which is the
-        imbalance
-        [#116](https://github.com/mstarks01/katra/issues/116) asked to
-        remove, reappearing in the lane built to remove it.
-        """
-        smoke = self.SMOKE_LANE.read_text(encoding="utf-8")
-
-        for vendor, models in REFERENCE_MODELS.items():
-            assert pins_scalar(smoke, vendor), (
-                f"{vendor} has no lane in the provider smoke"
-            )
-            for model in models:
-                assert pins_scalar(smoke, model), (
-                    f"{model} is profiled but the smoke lane does not pin it"
-                )
 
     def test_a_prefixed_identifier_does_not_pin_the_bare_name(self):
         """The defect this matcher replaces, written as its counter-example.
@@ -877,24 +838,20 @@ class TestTheLiveLanesSweepWhatWasProfiled:
         assertion which never sees a pin never fails. So drop each real pin out
         of the real text, one at a time, and require the answer to change.
 
-        A vendor with no sweep lane keeps the smoke half of this check, which
-        is the half every vendor has.
         """
-        sweep = self.sweep_lane(vendor)
-        lanes = {self.SMOKE_LANE: (vendor, *REFERENCE_MODELS[vendor])}
-        if sweep is not None:
-            lanes[sweep] = REFERENCE_MODELS[vendor]
+        lane = self.sweep_lane(vendor)
+        if lane is None:
+            pytest.skip(f"LIVE_SWEEP_LANE says no live lane sweeps {vendor}")
+        text = lane.read_text(encoding="utf-8")
 
-        for lane, pins in lanes.items():
-            text = lane.read_text(encoding="utf-8")
-            for pin in pins:
-                assert pins_scalar(text, pin)
-                without = "\n".join(
-                    line for line in text.splitlines() if not pins_scalar(line, pin)
-                )
-                assert not pins_scalar(without, pin), (
-                    f"{lane.name} pins {pin} on no line the matcher reads"
-                )
+        for pin in REFERENCE_MODELS[vendor]:
+            assert pins_scalar(text, pin)
+            without = "\n".join(
+                line for line in text.splitlines() if not pins_scalar(line, pin)
+            )
+            assert not pins_scalar(without, pin), (
+                f"{lane.name} pins {pin} on no line the matcher reads"
+            )
 
 
 class TestProfileShape:

@@ -94,12 +94,13 @@ that here, and they answer different questions:
   model, so neither can tell you the sample still extracts well or that the
   category agents still return threats for it. A live run of `embed.py` over
   `orders.md` does, and it is a step in
-  [`evals-live.yml`](../.github/workflows/evals-live.yml), which runs on pull
-  requests to the agentic surface and on manual dispatch, and on nothing else.
+  [`evals-live.yml`](../.github/workflows/evals-live.yml), which runs on a
+  push to `main` that changes the agentic surface and on manual dispatch, and
+  on nothing else. It skips each push until its federation is configured.
 
-  **Nothing here runs on a timer.** That workflow's pull-request trigger is
+  **Nothing here runs on a timer.** That workflow's push trigger is
   path-filtered to the agentic surface — prompts, skills, config, and the
-  graph — and `examples/**` is *not* in the list. So a pull request that
+  graph — and `examples/**` is *not* in the list. So a merge that
   changes only `orders.md` fires no live run, and a sample that has quietly
   become hard to extract sits undetected until someone dispatches a run by
   hand.

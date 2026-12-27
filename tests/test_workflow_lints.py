@@ -21,7 +21,6 @@ from pathlib import Path
 import pytest
 
 from evals.harness.paths import REPO_ROOT
-from katra.config_files import SECRET_FILE_SUFFIX
 from tests.source_tree import (
     PYTHON,
     WORKFLOWS,
@@ -38,14 +37,6 @@ pytestmark = pytest.mark.lint
 PACKAGE = REPO_ROOT / "src" / "katra"
 WORKFLOW = REPO_ROOT / ".github" / "workflows" / "evals-live.yml"
 PACKAGE_GLOB = "src/katra/**"
-
-#: Every workflow whose ``pull_request`` trigger is path-filtered to the agentic
-#: surface. Both name the same text trees and can go wrong the same way, so
-#: the lint below reads them as a list rather than naming one.
-FILTERED_WORKFLOWS = (
-    WORKFLOW,
-    REPO_ROOT / ".github" / "workflows" / "provider-smoke.yml",
-)
 
 
 def _package_modules() -> set[str]:
@@ -144,8 +135,7 @@ def test_the_walk_follows_a_subpackage():
     assert "capabilities" in _reachable_from_evals()
 
 
-@pytest.mark.parametrize("workflow", FILTERED_WORKFLOWS, ids=lambda path: path.name)
-def test_every_swept_path_still_exists(workflow):
+def test_every_swept_path_still_exists():
     """A filter naming a directory the repo no longer has sweeps nothing.
 
     The agent text lives under ``frameworks/<name>/lanes/`` and ``domains/``
@@ -163,12 +153,12 @@ def test_every_swept_path_still_exists(workflow):
     """
     missing = [
         entry
-        for entry in _filter_paths(workflow)
+        for entry in _filter_paths()
         if not entry.startswith("!") and not matching(entry)
     ]
 
     assert not missing, (
-        f"{workflow.name} filters on paths that match nothing: {missing}. "
+        f"{WORKFLOW.name} filters on paths that match nothing: {missing}. "
         f"A glob over a tree that moved silently narrows what the sweep fires on."
     )
 
@@ -217,7 +207,7 @@ def test_the_contribution_filter_covers_the_roster():
 # The credential boundary (#508)
 #
 # No credential-bearing job may execute mutable PR-head code. The rule below
-# reads *every* workflow rather than the two that hold credentials today, so a
+# reads *every* workflow rather than the one that holds a credential, so a
 # workflow added later is covered without anyone remembering to add it here —
 # the same reason the path-filter lints above recompute a closure instead of
 # checking a list.
@@ -340,11 +330,40 @@ def test_every_credential_bearing_job_carries_the_ref_guard(workflow):
 def test_the_credential_scan_is_not_vacuously_empty():
     """Guards the guard: a scan that finds nothing would pass on anything."""
     bearing = {path.name for path in _credential_bearing()}
-    assert {
-        "evals-live.yml",
-        "evals-live-api-key.yml",
-        "provider-smoke.yml",
-    } <= bearing, f"the credential scan stopped seeing known live lanes: {bearing}"
+    assert "evals-live.yml" in bearing, (
+        f"the credential scan stopped seeing the live lane: {bearing}"
+    )
+
+
+def _live_job_condition() -> str:
+    """The job-level ``if:`` of the live sweep, with its continuation lines."""
+    lines = _code_lines(WORKFLOW)
+    start = next(i for i, line in enumerate(lines) if line.startswith("    if: "))
+    condition = [lines[start].removeprefix("    if: ")]
+    for line in lines[start + 1 :]:
+        if not line.startswith("      "):
+            break
+        condition.append(line.strip())
+    return " ".join(condition)
+
+
+def test_the_live_job_skips_on_push_until_each_preflight_variable_is_set():
+    """A push with no federation reports the live job as skipped, not success.
+
+    The job-level ``if:`` reads each repository variable that the preflight
+    step reads, so a push to an unprovisioned repository runs no step. A
+    dispatch still reaches the preflight, which fails it.
+    """
+    text = WORKFLOW.read_text(encoding="utf-8")
+    start = text.index("id: preflight")
+    preflight = text[start : text.index("run: |", start)]
+    variables = re.findall(r"\$\{\{ vars\.(\w+) \}\}", preflight)
+    condition = _live_job_condition()
+
+    assert len(variables) == 4
+    assert condition.startswith(TRUSTED_REF_GUARD.removeprefix("if: ") + " && ")
+    assert "github.event_name != 'push'" in condition
+    assert [name for name in variables if f"vars.{name} != ''" not in condition] == []
 
 
 def test_the_offline_suite_still_covers_pull_requests():
@@ -435,29 +454,6 @@ def test_a_branch_name_cannot_satisfy_the_federation_condition():
     assert f"refs/heads/{hostile}" != trusted, (
         "the ref check refuses it, which is the fix"
     )
-
-
-#: How a workflow hands a vendor key to the registry: it writes the secret to a
-#: file and exports the variable that names the path. The suffix is the
-#: registry's, spelled in the shell as a literal, so a renamed suffix would
-#: leave CI exporting a variable the registry no longer reads.
-_KEY_FILE_EXPORT = re.compile(r'export "\$\{SECRET_NAME\}(?P<suffix>_[A-Z_]+)=')
-
-
-def _key_file_exports() -> list[tuple[str, str]]:
-    return [
-        (workflow.name, match.group("suffix"))
-        for workflow in _workflows()
-        for line in _code_lines(workflow)
-        for match in _KEY_FILE_EXPORT.finditer(line)
-    ]
-
-
-def test_every_key_file_export_uses_the_registry_suffix():
-    exports = _key_file_exports()
-
-    assert exports, "no workflow exports a key file; the scan is vacuous"
-    assert {suffix for _, suffix in exports} == {SECRET_FILE_SUFFIX}, exports
 
 
 #: The text of a step that reads a check script from the pull request's base

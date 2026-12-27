@@ -976,12 +976,10 @@ uv run python -m katra.smoke
 ```
 
 One small system, once, through the shipped graph, on whichever pair your tiers
-select. Roughly eight model calls on a ~600-character input, which is what makes
-it cheap enough to run on every merge to `main` rather than before a release. It
-runs there and not on a pull request because it holds live provider
-credentials — see
-[the trust model](../.github/WORKLOAD_IDENTITY.md#the-trust-model). It reports
-eight answers:
+select. Roughly eight model calls on a ~600-character input. It runs on a
+developer machine and not in CI, because it holds live provider credentials and
+each model call costs money. Run it only with an amount from the maintainer: the
+paid-inference budget is $0 by default. It reports eight answers:
 
 | | |
 | --- | --- |
@@ -1001,10 +999,8 @@ thing with what it was given. A failure is the application's, never the model's;
 nothing here scores threat-model quality, which is `evals/`'s job and is expected
 to differ between vendors.
 
-In CI this is `.github/workflows/provider-smoke.yml`, one lane per vendor on the
-same trigger. A lane whose credentials are absent reports itself **unexercised**
-in its job summary rather than passing quietly, so a green check list never
-implies a provider was tried.
+The offline suite in CI reports the smoke as **unexercised** in its job summary,
+so a green check list never implies that a provider was tried.
 
 ### Resilience
 
