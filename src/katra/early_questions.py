@@ -86,7 +86,6 @@ from katra import graph_api
 from katra.answer_forms import AnswerForm, answer_form
 from katra.assertions import (
     REGISTRY,
-    AssertionCatalog,
     Predicate,
     PredicateName,
     parse_predicate,
@@ -116,7 +115,6 @@ from katra.graph_api import (
     RecordGraph,
     SystemGraph,
     graph_element_nodes,
-    record_texts,
 )
 from katra.memo import Memo, remembered
 from katra.open_facts import (
@@ -133,7 +131,6 @@ from katra.system_model import (
     ELEMENT_CLASS_NAMES,
     ZONE_ATTRIBUTE,
     ElementPrefix,
-    SystemModel,
 )
 
 __all__ = [
@@ -469,31 +466,37 @@ _lists: Memo[tuple[EarlyQuestion, ...]] = OrderedDict()
 
 
 def early_questions(
-    model: SystemModel,
+    graph: RecordGraph,
     frameworks: Mapping[FrameworkName, Mapping[str, Any]],
-    catalog: AssertionCatalog | None,
     prior: Mapping[FrameworkName, PriorRow] = QUESTION_PRIOR,
     *,
     assume: Collection[FrameworkName] = (),
     readings: Collection[str] = (),
 ) -> tuple[EarlyQuestion, ...]:
-    """Every open fact the prior names for this model, the most likely cited first.
+    """Every open fact the prior names for the model of ``graph``, the most
+    likely cited first.
 
     The list is kept by the content it was built from (:func:`remembered`):
     a paused job's checkpoint list is built once, and a read after a save
-    builds only the list with the answers in. The registry and the prior are
-    part of the key by identity, so a test that swaps either builds afresh.
-    See :func:`_early_questions` for the rule.
+    builds only the list with the answers in. ``graph`` is a graph that
+    :meth:`~katra.graph_api.RecordGraph.of_extracted` gives, so the texts of
+    its record (:meth:`~katra.graph_api.RecordGraph.record_texts`) decide the
+    list. The key holds those texts, which no member of
+    :class:`~katra.graph_api.SystemGraph` gives, so ``graph`` is a
+    :class:`~katra.graph_api.RecordGraph`. A kept list reads no projection.
+    The registry and the prior are part of the key by identity, so a test
+    that swaps either builds afresh. See :func:`_early_questions` for the
+    rule.
     """
     return remembered(
         _lists,
         (
-            *record_texts(model, catalog),
+            *graph.record_texts(),
             json.dumps(frameworks, sort_keys=True, default=str),
             json.dumps(sorted(assume)),
             json.dumps(sorted(readings)),
         ),
-        lambda: _early_questions(model, frameworks, catalog, prior, assume, readings),
+        lambda: _early_questions(graph, frameworks, prior, assume, readings),
         held=(prior, PACKAGES, reads),
     )
 
@@ -530,28 +533,27 @@ def reads(
 
 
 def _early_questions(
-    model: SystemModel,
+    graph: SystemGraph,
     frameworks: Mapping[FrameworkName, Mapping[str, Any]],
-    catalog: AssertionCatalog | None,
     prior: Mapping[FrameworkName, PriorRow],
     assume: Collection[FrameworkName],
     readings: Collection[str],
 ) -> tuple[EarlyQuestion, ...]:
     """The rule :func:`early_questions` keeps the result of.
 
-    ``frameworks`` maps each framework the job selected to its options. Read
-    off the model with the catalog applied, which is the model the lanes will
-    read, so a fact the catalog states is not asked. The questions that decide
-    an undecidable framework come first (:func:`framework_gates`), then the
-    capability questions (:func:`capability_questions`). Only a framework
-    whose precondition is satisfied ranks the capability and field questions.
+    ``frameworks`` maps each framework the job selected to its options.
+    ``graph`` is the typed graph of the model with the catalog applied, which
+    is the model the lanes will read, so a fact the catalog states is not
+    asked. The questions that decide an undecidable framework come first
+    (:func:`framework_gates`), then the capability questions
+    (:func:`capability_questions`). Only a framework whose precondition is
+    satisfied ranks the capability and field questions.
     ``assume`` names undecidable frameworks to rank as if satisfied, which a
     paused job reads to say what each one would ask (ADR 0078); a refuted
     framework is never assumed. ``readings`` holds the label of each Source
     from a confirmed reading, whose quotes a conflict shows as the reading's
     (:func:`source_conflicts`).
     """
-    graph = RecordGraph.of_extracted(model, catalog)
     gates = framework_gates(graph, frameworks)
     runnable = {
         name: frameworks[name]

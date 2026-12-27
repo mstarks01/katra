@@ -18,7 +18,7 @@ from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 
-from katra import answer_sets, job_answers, job_controls
+from katra import answer_sets, answer_state, job_answers
 from katra.controls import (
     Control,
     ControlDocument,
@@ -36,7 +36,6 @@ from katra.job_controls import (
     NOT_COPIED,
     facts_once,
     resolutions,
-    scope_graph,
 )
 from katra.job_state import StoredRefusal, why_not_continued
 from katra.jobs import (
@@ -54,7 +53,13 @@ from katra.system_model import (
     TrustBoundary,
 )
 from tests import test_webapp
-from tests.factories import WEB_OWNER, memory_store, seed_account, valid_model
+from tests.factories import (
+    WEB_OWNER,
+    memory_store,
+    scope_graph_of,
+    seed_account,
+    valid_model,
+)
 from tests.test_api import auth, make_client, one_framework, one_source
 from tests.test_controls import fact, row
 from tests.test_webapp import LOOPBACK, SAME_ORIGIN, posted
@@ -912,14 +917,14 @@ class TestTheFacts:
         """The answers of one account build one at a time, as its reads do."""
         run_id = owner.paused(owner.keep("Encrypted", ORDERS_DB))
         held = []
-        checked = job_controls.check_fact_answers
+        checked = answer_state.check_fact_answers
 
         def checking(*args, **kwargs):
             slots = [*job_answers._OWNER_BUILDS._slots.values()]
             held.append([slot.borrowed_tokens for slot in slots])
             return checked(*args, **kwargs)
 
-        monkeypatch.setattr(job_controls, "check_fact_answers", checking)
+        monkeypatch.setattr(answer_state, "check_fact_answers", checking)
         owner.resumed(run_id)
         assert held == [[1]]
 
@@ -1178,7 +1183,7 @@ class TestTheAutomaticContinue:
             for entry in resolutions(
                 copies,
                 held.control_scopes,
-                scope_graph(zoned_model()),
+                scope_graph_of(zoned_model()),
             )
         }
         assert resolved[db].state == "applied"

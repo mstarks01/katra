@@ -57,7 +57,7 @@ from katra.jobs import JobRecord, PipelineCompleted
 from katra.sources import MAX_LABEL_CHARS
 from katra.system_model import ELEMENT_ID_MAX_CHARS, ELEMENT_TYPE_NOUNS
 from tests import test_webapp
-from tests.factories import HANG_SECONDS, sample_analysis
+from tests.factories import HANG_SECONDS, sample_analysis, sample_report
 from tests.test_controls import fact, row
 from tests.test_structural_readers import sound_report
 from tests.test_webapp import LOOPBACK, SAME_ORIGIN, WEBAPP_LIMITS
@@ -803,7 +803,7 @@ class TestTheReportSection:
                 ),
             )
 
-        report = cast(Report, SimpleNamespace(scope_graph=lambda: None, analyses=[]))
+        report = sample_report()
 
         async def section_of(record: JobRecord, report: Report) -> list:
             return await job_answers.built_off_loop(

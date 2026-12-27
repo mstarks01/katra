@@ -305,7 +305,9 @@ def early_keys(checkpoint):
     return {
         question.key
         for question in early_questions(
-            checkpoint.system_model, {"stride": {}}, catalog, PRIOR
+            RecordGraph.of_extracted(checkpoint.system_model, catalog),
+            {"stride": {}},
+            PRIOR,
         )
     }
 
@@ -316,7 +318,9 @@ def test_every_early_question_is_admitted(reason):
     _, rows = SHAPES[reason]
     held = checkpoint(rows)
     catalog = held.assertions.catalog
-    for question in early_questions(held.system_model, {"stride": {}}, catalog, PRIOR):
+    for question in early_questions(
+        RecordGraph.of_extracted(held.system_model, catalog), {"stride": {}}, PRIOR
+    ):
         attribute = question.key[1]
         value = (
             question.form.choices[0]

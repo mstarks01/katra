@@ -18,6 +18,7 @@ from katra.answer_sets import NO_ANSWERS, AnswerSet
 from katra.answer_state import question_set
 from katra.early_questions import early_questions
 from katra.fact_answers import FactAnswer
+from katra.graph_api import RecordGraph
 from tests.factories import valid_model
 from tests.test_pause_summary import _save
 from tests.test_webapp_questions import _run_form_script, _text_row
@@ -42,7 +43,7 @@ def _paused(answers=(), skipped=(), shown=()):
 
 def _chain(*names):
     """The production questions for these capabilities, in list order."""
-    listed = early_questions(valid_model(), LEVEL_2, None)
+    listed = early_questions(RecordGraph.of_extracted(valid_model(), None), LEVEL_2)
     by_name = {question.key[-1]: question for question in listed}
     return tuple(by_name[name] for name in names)
 

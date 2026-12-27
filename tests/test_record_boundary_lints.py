@@ -216,7 +216,7 @@ HELD_ON_MIGRATING: dict[str, str] = {}
 #: The carriers (ADR 0184, section 5): the modules outside the boundary that
 #: receive the record of a job and only hand it on to a module of
 #: :data:`BOUNDARY` or to a function of their own.
-CARRIERS = frozenset({"katra.early_questions", "katra.job_controls"})
+CARRIERS: frozenset[str] = frozenset()
 
 
 #: The parts of :data:`~tests.source_tree.PYTHON` that are not the service.
@@ -314,8 +314,8 @@ def test_the_list_of_modules_that_migrate_does_not_grow() -> None:
 
 
 def test_the_list_of_carriers_holds_its_modules() -> None:
-    """The list holds 2 modules. A change of the list changes this number."""
-    assert len(CARRIERS) == 2
+    """The list holds 0 modules. A change of the list changes this number."""
+    assert len(CARRIERS) == 0
 
 
 def test_the_boundary_and_the_lists_name_modules_apart() -> None:

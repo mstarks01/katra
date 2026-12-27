@@ -68,7 +68,7 @@ from katra.job_controls import (
     row_names,
     section_summary,
 )
-from katra.jobs import JobRecord
+from katra.jobs import Checkpoint, JobRecord
 from katra.links import LinkAnswer, fold_principal, link_options
 from katra.mermaid import styled_mermaid
 from katra.open_facts import gaps, reference_labels
@@ -505,7 +505,7 @@ def _section(record: JobRecord, report: Report) -> list[SectionEntry]:
         record.controls,
         record.control_scopes,
         record.control_facts,
-        report.scope_graph(),
+        Checkpoint.of_report(report).scope_graph(),
         report.analyses,
     )
 

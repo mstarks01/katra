@@ -70,9 +70,9 @@ STRIDE Candidate rules alone make 57 reads of the records.
 > A consumer reads the typed graph API. Outside the boundary of section 4,
 > no module reads the records. The list of modules that migrate is empty, and
 > the lint holds it in `MIGRATING` and `HELD_ON_MIGRATING` in
-> `tests/test_record_boundary_lints.py`. Two **Carriers** only hand the
-> record on to a module of the boundary or to a function of their own (ADR
-> 0184, section 5). The STRIDE Candidate rules read the typed graph only.
+> `tests/test_record_boundary_lints.py`. No module is a **Carrier** (ADR
+> 0184, section 5, as [#3032](https://github.com/mstarks01/katra/issues/3032)
+> amends it). The STRIDE Candidate rules read the typed graph only.
 
 The two records agree on each write path of the service. Test 21 drove each
 answer through the functions that production calls, over three corpus
@@ -183,8 +183,9 @@ Two triggers reopen the question:
 
 The lint lists these modules in `BOUNDARY`. A **Carrier** is outside the
 boundary: it receives the record and only hands it on to a module of the
-boundary or to a function of its own (ADR 0184, section 5). `CARRIERS` lists
-`katra.job_controls` and `katra.early_questions`.
+boundary or to a function of its own (ADR 0184, section 5). `CARRIERS` is
+empty: `katra.job_controls` and `katra.early_questions` receive a typed graph
+([#3032](https://github.com/mstarks01/katra/issues/3032)).
 
 - **`katra.extraction_gate` is a part of the validity gate**, by the
   maintainer's ruling of 2026-12-25. The gate runs before the service accepts

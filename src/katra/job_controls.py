@@ -27,7 +27,7 @@ reader of what became of a row.
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Annotated, Any, Literal, NamedTuple, Self, TypeVar, cast, get_args
@@ -35,7 +35,6 @@ from typing import Annotated, Any, Literal, NamedTuple, Self, TypeVar, cast, get
 from pydantic import BaseModel, ConfigDict, Field
 
 from katra.answer_sets import AnswerSet
-from katra.assertions import AssertionCatalog
 from katra.claims import (
     Claim,
     FrameworkAnalysis,
@@ -60,7 +59,6 @@ from katra.fact_answers import (
     merged_facts,
     with_element,
 )
-from katra.fact_writes import check_fact_answers
 from katra.frameworks import (
     PACKAGES,
     FrameworkName,
@@ -69,7 +67,6 @@ from katra.frameworks import (
     framework_names,
 )
 from katra.graph_api import (
-    RecordGraph,
     SystemGraph,
     graph_element_names,
     graph_elements,
@@ -82,7 +79,6 @@ from katra.system_model import (
     ELEMENT_ID_MAX_CHARS,
     UNKNOWN,
     ZONE_ATTRIBUTE,
-    SystemModel,
     element_prefix,
     is_zone,
 )
@@ -331,14 +327,6 @@ def zone_covers(graph: SystemGraph, boundary_id: str) -> tuple[CoveredElement, .
             )
         )
     return tuple(covers)
-
-
-def scope_graph(model: SystemModel) -> SystemGraph:
-    """The typed graph that a scope of a Control reads: the model as given,
-    with no catalog. The match, the zone candidates, the resolutions, the
-    section of a report and the name of an element in a refusal each read it,
-    so a scope that the owner ticks is the scope that the run resolves."""
-    return RecordGraph.of_projected(model, None)
 
 
 def _holds_nothing(covers: Sequence[CoveredElement]) -> bool:
@@ -798,11 +786,13 @@ def _stated_value(graph: SystemGraph, fact: FactAnswer) -> str | None:
 def control_facts(
     copies: Sequence[CopiedControl],
     scopes: Sequence[ControlResolution] | None,
-    model: SystemModel,
-    catalog: AssertionCatalog | None,
+    graph: SystemGraph,
+    given: SystemGraph,
 ) -> list[ControlFacts]:
-    """The facts each applied copy writes onto ``model``, in the copies'
-    order (ADR 0125).
+    """The facts each applied copy writes onto the model, in the copies'
+    order (ADR 0125). ``graph`` is the typed graph of the model with its
+    catalog applied, which the questions read, and ``given`` is the
+    :meth:`~katra.jobs.Checkpoint.scope_graph` of the model.
 
     **The one reader of what a job's Controls write.** A Control fills only
     a fact that the model the questions read leaves open. A fact the model
@@ -813,9 +803,6 @@ def control_facts(
     Controls that state them, and each reader below can skip a fact that it
     met before.
     """
-    graph = RecordGraph.of_extracted(model, catalog)
-    given = scope_graph(model)
-
     found: dict[tuple[str, str], ControlFact | None] = {}
     written = []
     for copy, resolution in zip(
@@ -952,16 +939,18 @@ def _disagree(one: FactAnswer, other: FactAnswer) -> bool:
 
 def refuse_disagreement(
     entries: Sequence[ControlFacts],
-    model: SystemModel,
-    catalog: AssertionCatalog | None,
+    graph: SystemGraph,
+    check: Callable[[list[FactAnswer]], None],
 ) -> None:
     """Raise a :class:`ValueError` where two Controls write one fact with two
     values, or a Control writes a value its fact cannot hold. Two Controls
     with one value both stay writers.
 
-    Each Control's written facts take the answer check of
-    :func:`~katra.fact_writes.check_fact_answers` (ADR 0125), and
-    the refusal names the Control. A two-value refusal names both Controls,
+    Each Control's written facts take the answer check ``check``, which is
+    :func:`~katra.fact_writes.check_fact_answers` over the record of the job
+    (ADR 0125), and the refusal names the Control. ``graph`` is the
+    :meth:`~katra.jobs.Checkpoint.scope_graph` of the model, which names the
+    element of a two-value refusal. A two-value refusal names both Controls,
     each beside its value. The job keeps its own copy of each Control, so the
     owner unticks one; an edit in Controls changes only a later analysis.
 
@@ -978,9 +967,7 @@ def refuse_disagreement(
             if not _disagree(earlier, fact):
                 continue
             ref = key_ref(fact.key)
-            place = graph_element_names(scope_graph(model)).get(
-                ref.element_id, ref.element_id
-            )
+            place = graph_element_names(graph).get(ref.element_id, ref.element_id)
             subject = ref.attribute or ref.question
             raise ValueError(
                 f"The Controls “{writer.name}” and “{entry.name}” write “{subject}”"
@@ -996,7 +983,7 @@ def refuse_disagreement(
         ]
         checked |= {id(fact) for fact in entry.facts}
         try:
-            check_fact_answers(written, model, catalog, reopen=True)
+            check(written)
         except ValueError as exc:
             raise ValueError(f"The Control “{entry.name}” cannot apply: {exc}") from exc
 
@@ -1250,7 +1237,7 @@ def controls_section(
     with its outcome and the findings it covers, as ``blocks`` hold them
     (ADRs 0125 and 0172). Nothing here recomputes a fact's state from the
     model, or a row's coverage from the claims. ``graph`` is the
-    :func:`scope_graph` of the model of the report."""
+    :meth:`~katra.jobs.Checkpoint.scope_graph` of the model of the report."""
     written = {entry.control: entry for entry in facts or ()}
     names = graph_element_names(graph)
     # Each framework the analysis ran, with its block. The block holds the

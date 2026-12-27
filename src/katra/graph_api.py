@@ -343,7 +343,6 @@ __all__ = [
     "graph_flows",
     "graph_nodes",
     "graph_text",
-    "record_texts",
 ]
 
 #: The participant role of an end of a relationship (ADR 0181).
@@ -999,24 +998,15 @@ def _conflict_record(found: Conflict, rows: list[Assertion]) -> ConflictRecord:
     )
 
 
-def record_texts(
-    model: SystemModel, catalog: AssertionCatalog | None
-) -> tuple[str, str]:
-    """The two texts of the record of a job, for a cache key: the JSON of
-    ``model``, and the JSON of ``catalog``, or an empty text where the job has
-    no catalog."""
-    return model.model_dump_json(), (
-        "" if catalog is None else catalog.model_dump_json()
-    )
-
-
 class RecordGraph:
     """The typed graph of the System Model and the assertion catalog of a job.
 
     ``model`` is the model that passed the validity gate, and ``catalog`` is
     its catalog, or ``None`` where the job ran no assertion pass. ``prepared``
-    is the model that :func:`~katra.evidence.prepared_view` gives for the two.
-    The caller gives it, so the projection runs once for the job.
+    is the model that the graph reads. Where it is ``None``, as
+    :meth:`of_extracted` gives it, the graph reads the model that
+    :func:`~katra.evidence.prepared_model` gives for the two, and projects it
+    on its first read of it.
     """
 
     def __init__(
@@ -1024,11 +1014,11 @@ class RecordGraph:
         model: SystemModel,
         catalog: AssertionCatalog | None,
         *,
-        prepared: SystemModel,
+        prepared: SystemModel | None,
     ) -> None:
         self._extracted = model
-        self._catalog = AssertionCatalog() if catalog is None else catalog
-        self._model = prepared
+        self._given_catalog = catalog
+        self._prepared = prepared
 
     @classmethod
     def of_extracted(
@@ -1038,13 +1028,9 @@ class RecordGraph:
         such as the model of a paused job's checkpoint.
 
         The prepared model is the model that
-        :func:`~katra.evidence.prepared_model` gives.
+        :func:`~katra.evidence.prepared_model` gives, on the first read of it.
         """
-        # katra.evidence imports the framework packages, whose Candidate rules
-        # import this module.
-        from katra.evidence import prepared_model
-
-        return cls(model, catalog, prepared=prepared_model(model, catalog))
+        return cls(model, catalog, prepared=None)
 
     @classmethod
     def of_projected(
@@ -1065,6 +1051,35 @@ class RecordGraph:
           model.
         """
         return cls(model, catalog, prepared=model)
+
+    def record_texts(self) -> tuple[str, str]:
+        """The two texts of the record of the graph, for a cache key: the JSON
+        of the model, and the JSON of the catalog, or an empty text where the
+        job has no catalog. The texts read no projection, so they decide the
+        graph only where :meth:`of_extracted` gives it: each other graph
+        raises a :class:`ValueError`."""
+        if self._prepared is not None:
+            raise ValueError("only a graph of the extracted record has its texts")
+        catalog = self._given_catalog
+        return self._extracted.model_dump_json(), (
+            "" if catalog is None else catalog.model_dump_json()
+        )
+
+    @cached_property
+    def _catalog(self) -> AssertionCatalog:
+        return (
+            AssertionCatalog() if self._given_catalog is None else self._given_catalog
+        )
+
+    @cached_property
+    def _model(self) -> SystemModel:
+        if self._prepared is not None:
+            return self._prepared
+        # katra.evidence imports the framework packages, whose Candidate rules
+        # import this module.
+        from katra.evidence import prepared_model
+
+        return prepared_model(self._extracted, self._given_catalog)
 
     @cached_property
     def _elements(self) -> dict[str, Element]:
@@ -1265,7 +1280,7 @@ class RecordGraph:
         statements = capability_statements(self._model.capabilities, [answer])
         return RecordGraph(
             self._extracted,
-            self._catalog,
+            self._given_catalog,
             prepared=self._model.model_copy(update={"capabilities": statements}),
         )
 

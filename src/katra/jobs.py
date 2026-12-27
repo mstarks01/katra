@@ -96,7 +96,6 @@ from katra.job_controls import (
     ControlResolution,
     CopiedControl,
     control_answers,
-    scope_graph,
 )
 from katra.job_deadline import JobDeadline
 from katra.links import MAX_HELD_LINKS
@@ -614,9 +613,13 @@ class Checkpoint(BaseModel):
         return RecordGraph.of_extracted(self.system_model, self.assertion_catalog)
 
     def scope_graph(self) -> SystemGraph:
-        """The typed graph of the extracted model of the run with no catalog
-        (:func:`~katra.job_controls.scope_graph`)."""
-        return scope_graph(self.system_model)
+        """The typed graph that a scope of a Control reads: the model of the
+        checkpoint as given, with no catalog. The match, the zone candidates,
+        the resolutions, the section of a report and the name of an element in
+        a refusal each read it, so a scope that the owner ticks is the scope
+        that the run resolves. A finished job reads it through
+        :meth:`of_report`."""
+        return RecordGraph.of_projected(self.system_model, None)
 
 
 class Resumption(BaseModel):
