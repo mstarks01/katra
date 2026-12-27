@@ -1,0 +1,379 @@
+{
+ "record": {
+  "command": "lane-replay",
+  "commit": "0a4f87081b7d999bc6a7cca58443044d233fe7f9",
+  "clean": true,
+  "table": {
+   "case": "01-payments-checkout",
+   "lane": "spoofing",
+   "framework": "stride",
+   "arm": "kept",
+   "repeat": 4,
+   "material": "/tmp/claude-1000/-home-me-katra/1c529a1e-65b6-4d87-a658-2209df09f1cd/scratchpad/measure-kept-rows/step_b_kept.material.json"
+  },
+  "inputs": [
+   {
+    "path": "/tmp/claude-1000/-home-me-katra/1c529a1e-65b6-4d87-a658-2209df09f1cd/scratchpad/measure-kept-rows/step_b_kept.material.json",
+    "sha256": "ff5d1a6895919c535aedef691c85da986653d4e9d02df8fc2215457335c6d290",
+    "selections": {}
+   },
+   {
+    "path": "frameworks/stride/cases/chained-benign-facts.md",
+    "sha256": "a6364623a915ddbd3d94b1d1e4f24536bc16507448bc8ddcd7989658913edb1c",
+    "selections": {}
+   },
+   {
+    "path": "frameworks/stride/cases/shared-credential-attribution.md",
+    "sha256": "599923038704f22a7cb6247a817bb4588cce15ea86f51eb9437f384472b504d5",
+    "selections": {}
+   },
+   {
+    "path": "frameworks/stride/cases/spoofing-or-elevation.md",
+    "sha256": "5ad498df6b4683600467c14a15145c748f2043794ad20104d0dbb4eeacbb42bf",
+    "selections": {}
+   },
+   {
+    "path": "frameworks/stride/cases/stated-control-outside-the-model.md",
+    "sha256": "f1fd95eba0188cbaa31ae6c6e13e71b86f53e66bb5e23e51dcd1c215e638f031",
+    "selections": {}
+   },
+   {
+    "path": "frameworks/stride/cases/two-threats-one-flow.md",
+    "sha256": "43777daff8315bf10736a6bdbdfa604116f2525b1df739d515b0173b97655d14",
+    "selections": {}
+   },
+   {
+    "path": "frameworks/stride/cases/unknown-is-not-absent.md",
+    "sha256": "742833f29f956a43fb87be3889521106af3a0f95a303d069751769d82b1e917d",
+    "selections": {}
+   },
+   {
+    "path": "frameworks/stride/critic.md",
+    "sha256": "08e6d7908f0139c66948c7e8c0cc0a18ce4bc1c0a35b594b6e0d0ac1f60eff56",
+    "selections": {}
+   },
+   {
+    "path": "frameworks/stride/disclaimer.md",
+    "sha256": "91d6fe7c4ed8f0be4293ad8549969bcf5223b57ec7f6776932e56c0e256702af",
+    "selections": {}
+   },
+   {
+    "path": "frameworks/stride/lane_closing.md",
+    "sha256": "1d005a304561e159e2027e3a91e917e9a9e3e98636741678910d81e19285bdc1",
+    "selections": {}
+   },
+   {
+    "path": "frameworks/stride/lanes/denial-of-service/exemplars.md",
+    "sha256": "01d2d10bcaa75a8c6f2d76ff3fd03a58ac1f1bbadf17277b118e764e50637903",
+    "selections": {}
+   },
+   {
+    "path": "frameworks/stride/lanes/denial-of-service/skill.md",
+    "sha256": "fea940b2329b3b8491294760bd012f5ce54f5bd884aa79f89ec6fdb9a9a55c8a",
+    "selections": {}
+   },
+   {
+    "path": "frameworks/stride/lanes/elevation-of-privilege/exemplars.md",
+    "sha256": "24173be4a4bf71a9dcccc30d4cb99463f1bc318b3bb023ee236982295d4e098a",
+    "selections": {}
+   },
+   {
+    "path": "frameworks/stride/lanes/elevation-of-privilege/skill.md",
+    "sha256": "9b7fdd761b7e5e8baff1979b0a3ec854e0dc817939970b06f0836d966abd2b08",
+    "selections": {}
+   },
+   {
+    "path": "frameworks/stride/lanes/information-disclosure/exemplars.md",
+    "sha256": "4b54a714e94c4ecc6f8b6f07b92ca8009f8daf2eab7c4ecd5c7d438052fb2810",
+    "selections": {}
+   },
+   {
+    "path": "frameworks/stride/lanes/information-disclosure/skill.md",
+    "sha256": "9b32be1b0dbd614b44c710edbd1758e8b5ef43c4695abcb41b6b1823bab75c81",
+    "selections": {}
+   },
+   {
+    "path": "frameworks/stride/lanes/repudiation/exemplars.md",
+    "sha256": "840556eae4fe06b21cfbb268fade7e9f30ddafcc28eb971594d7c31bfe43be0e",
+    "selections": {}
+   },
+   {
+    "path": "frameworks/stride/lanes/repudiation/skill.md",
+    "sha256": "c3887305fcd867accd45b2dc90e478109f091aeec12626f3e23d628c04d9306e",
+    "selections": {}
+   },
+   {
+    "path": "frameworks/stride/lanes/spoofing/exemplars.md",
+    "sha256": "425dffdafe2a1d31fec467d6a9026af2ffa54cbc80512e3660af49e128de273f",
+    "selections": {}
+   },
+   {
+    "path": "frameworks/stride/lanes/spoofing/skill.md",
+    "sha256": "e4072ad2d37f979ad49b72b40d2cb9012f292a19822f443b1417dfd93c62ae55",
+    "selections": {}
+   },
+   {
+    "path": "frameworks/stride/lanes/tampering/exemplars.md",
+    "sha256": "ec76e84f7774489f8abdd4ff32c6df235c1d453969a9c518773141a1a07fa0e4",
+    "selections": {}
+   },
+   {
+    "path": "frameworks/stride/lanes/tampering/skill.md",
+    "sha256": "43af5fefe3d4a0fafe69033e886b25c87d16ae2ad26b8989a3c05991c7ed3ad0",
+    "selections": {}
+   },
+   {
+    "path": "frameworks/stride/notes/attribution-and-audit.md",
+    "sha256": "34aa3c5197548e51d103e74a01939d3b9939025c7a76493f0b9e75c068c31434",
+    "selections": {}
+   },
+   {
+    "path": "frameworks/stride/notes/callback-and-webhook-trust.md",
+    "sha256": "4bdd8ac57ee5745b15b1f3357dcb3289493e97d5630566846a87e7caca2abd52",
+    "selections": {}
+   },
+   {
+    "path": "frameworks/stride/notes/compromise-inheritance.md",
+    "sha256": "e937fe3c5e2cb601edfd48db9f2a5d8ea0dd4bee90c21dce80b2204891900b5f",
+    "selections": {}
+   },
+   {
+    "path": "frameworks/stride/notes/cost-of-an-unauthenticated-request.md",
+    "sha256": "d02e3447fb9a19a3f9458abe9afdc1fb2e416125f2edd319175b9fa342d92d2c",
+    "selections": {}
+   },
+   {
+    "path": "frameworks/stride/notes/failure-coupling.md",
+    "sha256": "96f493be2afacebc965f78174015abc81f002176fb3431929caf8b45c5f1f04b",
+    "selections": {}
+   },
+   {
+    "path": "frameworks/stride/notes/identity-at-a-boundary.md",
+    "sha256": "dce25deb2ea8972b096b38b22ddc0fef636df91976966e0aa775480e24228778",
+    "selections": {}
+   },
+   {
+    "path": "frameworks/stride/notes/privilege-transitions.md",
+    "sha256": "b4e905595f0de7f72591f9235e0ced858c12999618d394b0d35b229aa847a71e",
+    "selections": {}
+   },
+   {
+    "path": "frameworks/stride/notes/protection-at-rest.md",
+    "sha256": "3d0118e6d9c785d447d0028e05e54af8908091ae4952b0a746a6502b0b1ade38",
+    "selections": {}
+   },
+   {
+    "path": "frameworks/stride/notes/transport-protection.md",
+    "sha256": "cd384ff28b595eec574bdb9fbfaffaeb36f5bcebe4ff3d1e5aa9ec7878bbf416",
+    "selections": {}
+   },
+   {
+    "path": "frameworks/stride/notes/write-path-integrity.md",
+    "sha256": "73e39c90f6a4fc0eabeaf0989966d9e52f3a7b2455ab33056124c430392d4014",
+    "selections": {}
+   },
+   {
+    "path": "frameworks/stride/output.md",
+    "sha256": "4586e1872cbc90ddd78f7db0d10c2c426771e5d881b65c5eba8b8f46cd54c088",
+    "selections": {}
+   },
+   {
+    "path": "frameworks/stride/severity_rubric.md",
+    "sha256": "9c4d0ae18c0504af28b0ab00fe81dac915180be4268f11850541af90f48a85cf",
+    "selections": {}
+   },
+   {
+    "path": "prompts/analyze.md",
+    "sha256": "e910e7b03462432be91d8ac6de651c422ba687ee6ae15bef19af5abb5e9b1c87",
+    "selections": {}
+   },
+   {
+    "path": "prompts/assert-section.md",
+    "sha256": "86399fa2d2139fc170bbb9e3f0bc1378fd658bf390b990bfe45bb9a72f858083",
+    "selections": {}
+   },
+   {
+    "path": "prompts/assert.md",
+    "sha256": "5b27d936cec6c7c361b76abf94331cd1d5c483aa8a9fd2ec04bfc46d8f879497",
+    "selections": {}
+   },
+   {
+    "path": "prompts/capabilities.md",
+    "sha256": "8bdf154fa558d026cbdec26162085338b6f4d6439fe83d2655039b3edde8d8b6",
+    "selections": {}
+   },
+   {
+    "path": "prompts/critic.md",
+    "sha256": "3b4ec528845533d7ad095c96f1dd3fb445ed1715be306cc4bbfa61ce4faf202f",
+    "selections": {}
+   },
+   {
+    "path": "prompts/extract-diagram.md",
+    "sha256": "0d855aa5f55f338f22dd879b91c0988a44d13f9b3a47703b8574b0bbf245862b",
+    "selections": {}
+   },
+   {
+    "path": "prompts/extract-join.md",
+    "sha256": "c19c7dfc0278bf61cf0552a9e43240bbeb8429d75ea8b151c2323b3ae510f821",
+    "selections": {}
+   },
+   {
+    "path": "prompts/extract-section.md",
+    "sha256": "e0fc6af9d9d4ea2a4eee97271250977269aa45c1f294a2ccc8ad808686618607",
+    "selections": {}
+   },
+   {
+    "path": "prompts/extract.md",
+    "sha256": "420ed48125e315d17aeafd1ace0fbbbed2ab130b79cae49494abd223673bc0bb",
+    "selections": {}
+   },
+   {
+    "path": "prompts/recritic.md",
+    "sha256": "75556bff1a5a21c87066c09e0f3103ea24937f5fb978a9a4751460a2e4c68d51",
+    "selections": {}
+   },
+   {
+    "path": "prompts/repair.md",
+    "sha256": "d6ee5d59b7bfe6ec5a3a398217daf895fb777611ac5a102233d421b372b9251b",
+    "selections": {}
+   }
+  ]
+ },
+ "call": {
+  "binding": "strong",
+  "route": "vertex_ai/gemini-3.8-flash",
+  "sampling": {
+   "temperature": null,
+   "top_p": null,
+   "seed": null,
+   "max_output_tokens": 65536,
+   "candidate_count": 1,
+   "presence_penalty": null,
+   "frequency_penalty": null,
+   "thinking": null,
+   "constrain_output": true,
+   "structured_output": "auto"
+  },
+  "location": "us",
+  "answers": [
+   {
+    "text": "{\n  \"claims\": [\n    {\n      \"title\": \"A storefront DMZ foothold can submit orders to the order service as the storefront API\",\n      \"description\": \"`process:order-service` accepts order submissions over `flow:process:storefront-api>process:order-service>submit-order`, which crosses from `boundary:storefront-dmz` into `boundary:core-services` with `authentication` state `absent`. The order service performs no caller verification and accepts any request reaching its gRPC port because it presumes only `process:storefront-api` can connect. An attacker who secures a foothold in `boundary:storefront-dmz` (via an adjacent compromised service or remote code execution in the storefront container) can originate gRPC calls directly to `process:order-service` posing as `process:storefront-api`. Second-order: `process:order-service` executes these instructions under its own database account against `store:orders-db` via `flow:process:order-service>store:orders-db>read-write-orders` and creates records in `store:receipt-archive`, allowing the attacker to inject fraudulent orders and corrupt `financial` and `pii` records.\",\n      \"affected_element_ids\": [\n        \"process:storefront-api\",\n        \"flow:process:storefront-api>process:order-service>submit-order\",\n        \"process:order-service\"\n      ],\n      \"verb\": \"impersonate\",\n      \"attacker_position\": \"outside\",\n      \"severity\": {\n        \"likelihood\": \"medium\",\n        \"impact\": \"high\",\n        \"justification\": \"Likelihood is medium because the attacker must first obtain a network foothold in `boundary:storefront-dmz`, but once in position, `authentication` is stated `absent` on `flow:process:storefront-api>process:order-service>submit-order`. Impact is high because fraudulent orders are persisted by `process:order-service` into `store:orders-db`, which carries `financial` and `pii` assets and is classified confidential.\"\n      },\n      \"evidence_refs\": [\n        \"crossing:flow:process:storefront-api>process:order-service>submit-order\",\n        \"absent:flow:process:storefront-api>process:order-service>submit-order:authentication\",\n        \"assertion:authorization-grant~principal:anything-that-can-reach-the-order-service~s.90376b99c8e4~v.5e601438d136\"\n      ],\n      \"quotes\": [\n        {\n          \"text\": \"There is no auth on that gRPC call \u2014 the order service accepts anything that can reach it, which is meant to be only the storefront API.\",\n          \"source_label\": \"System description\"\n        }\n      ]\n    },\n    {\n      \"title\": \"Credential stuffing and phishing allow an attacker to place orders as any shopper\",\n      \"description\": \"`entity:shopper` authenticates to `process:storefront-api` over `flow:entity:shopper>process:storefront-api>place-order` using single-factor email and password credentials that issue a session cookie, with no multi-factor authentication. Because `process:storefront-api` is `internet-facing` and the flow crosses from `boundary:public-internet`, attackers can execute automated credential stuffing using breach corpora or capture credentials via phishing proxies. Once authenticated, the attacker assumes the victim's shopper identity and submits orders through `process:storefront-api`. Second-order: orders submitted under the spoofed shopper identity are forwarded to `process:order-service` and written to `store:orders-db`, exposing victim shipping addresses and card last-four.\",\n      \"affected_element_ids\": [\n        \"entity:shopper\",\n        \"process:storefront-api\",\n        \"flow:entity:shopper>process:storefront-api>place-order\"\n      ],\n      \"verb\": \"guess-credential\",\n      \"attacker_position\": \"outside\",\n      \"severity\": {\n        \"likelihood\": \"high\",\n        \"impact\": \"medium\",\n        \"justification\": \"Likelihood is high because `process:storefront-api` is `internet-facing`, the flow crosses from `boundary:public-internet`, and password-only authentication is susceptible to automated stuffing attacks. Impact is medium because compromise is bounded to individual victim accounts and exposes their personal order history and card last-four in `store:orders-db`.\"\n      },\n      \"evidence_refs\": [\n        \"crossing:flow:entity:shopper>process:storefront-api>place-order\",\n        \"assertion:mfa-requirement~principal:shopper-accounts~any~absent\"\n      ],\n      \"quotes\": [\n        {\n          \"text\": \"Shoppers sign in with email and password and get a session cookie; we have not rolled out MFA for shopper accounts yet.\",\n          \"source_label\": \"System description\"\n        }\n      ]\n    },\n    {\n      \"title\": \"Replay of stolen session cookies lets an attacker impersonate shoppers\",\n      \"description\": \"`flow:entity:shopper>process:storefront-api>place-order` relies on a bearer session cookie issued upon sign-in. If an attacker captures a shopper's session cookie\u2014such as through an unencrypted connection where `encryption_in_transit` is `unknown`, local device theft, or proxy logs\u2014they can replay that cookie directly against `process:storefront-api` over `flow:entity:shopper>process:storefront-api>place-order`. `process:storefront-api` treats the bearer token as valid proof of identity and processes order submissions on behalf of the victim. Second-order: fraudulent orders are captured by `process:order-service` and persisted in `store:orders-db`, resulting in unauthorized orders attributed to legitimate shoppers.\",\n      \"affected_element_ids\": [\n        \"entity:shopper\",\n        \"process:storefront-api\",\n        \"flow:entity:shopper>process:storefront-api>place-order\"\n      ],\n      \"verb\": \"use-credential\",\n      \"attacker_position\": \"outside\",\n      \"severity\": {\n        \"likelihood\": \"medium\",\n        \"impact\": \"medium\",\n        \"justification\": \"Likelihood is medium because obtaining a valid session cookie requires an interception or client compromise prerequisite, but replaying it against `process:storefront-api` requires no additional authentication factor. Impact is medium because the attacker can transact and read PII for the hijacked shopper account in `store:orders-db`.\"\n      },\n      \"evidence_refs\": [\n        \"crossing:flow:entity:shopper>process:storefront-api>place-order\",\n        \"assertion:credential-presented~principal:shopper-accounts~any~credential:session-cookie\",\n        \"unknown:flow:entity:shopper>process:storefront-api>place-order:encryption_in_transit\"\n      ],\n      \"quotes\": [\n        {\n          \"text\": \"Shoppers sign in with email and password and get a session cookie\",\n          \"source_label\": \"System description\"\n        }\n      ]\n    }\n  ]\n}",
+    "responses": [
+     {
+      "finish_reason": "FinishReason.STOP",
+      "error_message": null,
+      "output_tokens": 7788,
+      "thought_tokens": 6149
+     }
+    ],
+    "usage": {
+     "prompt_tokens": 23003,
+     "cached_prompt_tokens": 20965,
+     "cache_write_tokens": 0,
+     "completion_tokens": 7788,
+     "reasoning_tokens": 6149,
+     "total_tokens": 30791
+    },
+    "attempts": 1,
+    "reasks": 0,
+    "reported_charge_usd": null
+   }
+  ]
+ },
+ "priced_usd": 0.035536462500000005,
+ "claims": [
+  {
+   "title": "A storefront DMZ foothold can submit orders to the order service as the storefront API",
+   "description": "`process:order-service` accepts order submissions over `flow:process:storefront-api>process:order-service>submit-order`, which crosses from `boundary:storefront-dmz` into `boundary:core-services` with `authentication` state `absent`. The order service performs no caller verification and accepts any request reaching its gRPC port because it presumes only `process:storefront-api` can connect. An attacker who secures a foothold in `boundary:storefront-dmz` (via an adjacent compromised service or remote code execution in the storefront container) can originate gRPC calls directly to `process:order-service` posing as `process:storefront-api`. Second-order: `process:order-service` executes these instructions under its own database account against `store:orders-db` via `flow:process:order-service>store:orders-db>read-write-orders` and creates records in `store:receipt-archive`, allowing the attacker to inject fraudulent orders and corrupt `financial` and `pii` records.",
+   "affected_element_ids": [
+    "process:storefront-api",
+    "flow:process:storefront-api>process:order-service>submit-order",
+    "process:order-service"
+   ],
+   "verb": "impersonate",
+   "evidence_refs": [
+    "crossing:flow:process:storefront-api>process:order-service>submit-order",
+    "absent:flow:process:storefront-api>process:order-service>submit-order:authentication",
+    "assertion:authorization-grant~principal:anything-that-can-reach-the-order-service~s.90376b99c8e4~v.5e601438d136"
+   ],
+   "quotes": [
+    {
+     "text": "There is no auth on that gRPC call \u2014 the order service accepts anything that can reach it, which is meant to be only the storefront API.",
+     "source_label": "System description"
+    }
+   ],
+   "absent_elements": [],
+   "sequence": 1,
+   "attacker_position": "outside",
+   "severity": {
+    "likelihood": "medium",
+    "impact": "high",
+    "level": "high",
+    "justification": "Likelihood is medium because the attacker must first obtain a network foothold in `boundary:storefront-dmz`, but once in position, `authentication` is stated `absent` on `flow:process:storefront-api>process:order-service>submit-order`. Impact is high because fraudulent orders are persisted by `process:order-service` into `store:orders-db`, which carries `financial` and `pii` assets and is classified confidential."
+   },
+   "mitigations": []
+  },
+  {
+   "title": "Credential stuffing and phishing allow an attacker to place orders as any shopper",
+   "description": "`entity:shopper` authenticates to `process:storefront-api` over `flow:entity:shopper>process:storefront-api>place-order` using single-factor email and password credentials that issue a session cookie, with no multi-factor authentication. Because `process:storefront-api` is `internet-facing` and the flow crosses from `boundary:public-internet`, attackers can execute automated credential stuffing using breach corpora or capture credentials via phishing proxies. Once authenticated, the attacker assumes the victim's shopper identity and submits orders through `process:storefront-api`. Second-order: orders submitted under the spoofed shopper identity are forwarded to `process:order-service` and written to `store:orders-db`, exposing victim shipping addresses and card last-four.",
+   "affected_element_ids": [
+    "entity:shopper",
+    "process:storefront-api",
+    "flow:entity:shopper>process:storefront-api>place-order"
+   ],
+   "verb": "guess-credential",
+   "evidence_refs": [
+    "crossing:flow:entity:shopper>process:storefront-api>place-order",
+    "assertion:mfa-requirement~principal:shopper-accounts~any~absent"
+   ],
+   "quotes": [
+    {
+     "text": "Shoppers sign in with email and password and get a session cookie; we have not rolled out MFA for shopper accounts yet.",
+     "source_label": "System description"
+    }
+   ],
+   "absent_elements": [],
+   "sequence": 2,
+   "attacker_position": "outside",
+   "severity": {
+    "likelihood": "high",
+    "impact": "medium",
+    "level": "high",
+    "justification": "Likelihood is high because `process:storefront-api` is `internet-facing`, the flow crosses from `boundary:public-internet`, and password-only authentication is susceptible to automated stuffing attacks. Impact is medium because compromise is bounded to individual victim accounts and exposes their personal order history and card last-four in `store:orders-db`."
+   },
+   "mitigations": []
+  },
+  {
+   "title": "Replay of stolen session cookies lets an attacker impersonate shoppers",
+   "description": "`flow:entity:shopper>process:storefront-api>place-order` relies on a bearer session cookie issued upon sign-in. If an attacker captures a shopper's session cookie\u2014such as through an unencrypted connection where `encryption_in_transit` is `unknown`, local device theft, or proxy logs\u2014they can replay that cookie directly against `process:storefront-api` over `flow:entity:shopper>process:storefront-api>place-order`. `process:storefront-api` treats the bearer token as valid proof of identity and processes order submissions on behalf of the victim. Second-order: fraudulent orders are captured by `process:order-service` and persisted in `store:orders-db`, resulting in unauthorized orders attributed to legitimate shoppers.",
+   "affected_element_ids": [
+    "entity:shopper",
+    "process:storefront-api",
+    "flow:entity:shopper>process:storefront-api>place-order"
+   ],
+   "verb": "use-credential",
+   "evidence_refs": [
+    "crossing:flow:entity:shopper>process:storefront-api>place-order",
+    "assertion:credential-presented~principal:shopper-accounts~any~credential:session-cookie",
+    "unknown:flow:entity:shopper>process:storefront-api>place-order:encryption_in_transit"
+   ],
+   "quotes": [
+    {
+     "text": "Shoppers sign in with email and password and get a session cookie",
+     "source_label": "System description"
+    }
+   ],
+   "absent_elements": [],
+   "sequence": 3,
+   "attacker_position": "outside",
+   "severity": {
+    "likelihood": "medium",
+    "impact": "medium",
+    "level": "medium",
+    "justification": "Likelihood is medium because obtaining a valid session cookie requires an interception or client compromise prerequisite, but replaying it against `process:storefront-api` requires no additional authentication factor. Impact is medium because the attacker can transact and read PII for the hijacked shopper account in `store:orders-db`."
+   },
+   "mitigations": []
+  }
+ ],
+ "invalid": []
+}
