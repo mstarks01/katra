@@ -58,7 +58,7 @@ from katra.errors import ConfigError
 from katra.file_writes import replace_file
 from katra.frameworks import selectable_without_options
 from katra.graph import EXTRACT_NODE
-from katra.graph_api import RecordGraph, graph_element_nodes
+from katra.graph_api import graph_element_nodes
 from katra.graph_state import CRITIC_ROLE, RECRITIC_ROLE, FrameworkNodes
 from katra.identity import execution_fingerprint
 from katra.jobs import PipelineCompleted, PipelineRejected
@@ -368,7 +368,7 @@ def _check_extraction(report: Report, deployment: Deployment) -> Check:
     """
     if not any(run.node == EXTRACT_NODE for run in report.nodes):
         return Check(EXTRACTION, CheckResult.FAILED, "extract did not run")
-    graph = RecordGraph.of_projected(report.system_model, report.assertion_catalog)
+    graph = report.graph()
     elements = graph_element_nodes(graph)
     if not elements:
         return Check(

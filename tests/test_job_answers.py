@@ -17,7 +17,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from katra import job_answers
+from katra import answer_state
 from katra.account_model import Actor, Audience, FrameworkAccess
 from katra.answer_sets import AnswerSet, SentAnswers
 from katra.answer_state import (
@@ -50,11 +50,11 @@ from katra.job_answers import (
     Started,
     Submission,
 )
-from katra.job_controls import scope_graph
 from katra.job_deadline import DeadlinePolicy, waves
 from katra.jobs import (
     ACCOUNT_DISABLED_MESSAGE,
     NEVER_STARTED_MESSAGE,
+    Checkpoint,
     JobRecord,
     WorkStore,
 )
@@ -177,9 +177,10 @@ class TestReadingAJob:
     def test_a_waiting_job_reads_one_graph_of_its_model_with_no_catalog(
         self, monkeypatch
     ):
-        """The detected facts and the hues read one graph of the model of the
-        checkpoint with no catalog."""
+        """The detected facts, the hues and the carried answers read one graph
+        of the model of the checkpoint with no catalog."""
         given = []
+        scope = Checkpoint.scope_graph
 
         class Counted(RecordGraph):
             def __init__(self, model, catalog, *, prepared):
@@ -187,12 +188,12 @@ class TestReadingAJob:
                     given.append(model)
                 super().__init__(model, catalog, prepared=prepared)
 
-        def counted(model):
-            given.append(model)
-            return scope_graph(model)
+        def counted(checkpoint):
+            given.append(checkpoint.system_model)
+            return scope(checkpoint)
 
-        monkeypatch.setattr(job_answers, "RecordGraph", Counted)
-        monkeypatch.setattr(job_answers, "scope_graph", counted)
+        monkeypatch.setattr(answer_state, "RecordGraph", Counted)
+        monkeypatch.setattr(Checkpoint, "scope_graph", counted)
         store = memory_store()
         job = waiting(store)
         payload = asyncio.run(operations(store).questions(job, OWNER))
@@ -200,6 +201,26 @@ class TestReadingAJob:
         assert payload["detected_facts"]
         assert payload["element_hues"]
         assert len(given) == 1
+
+    def test_a_finished_job_reads_its_report_and_projects_no_model_again(
+        self, monkeypatch
+    ):
+        """The questions of a finished job read the graph of its Report, whose
+        model holds the projection of its catalog already."""
+        extracted = []
+        graph = RecordGraph.of_extracted
+
+        def counted(model, catalog):
+            extracted.append(model)
+            return graph(model, catalog)
+
+        monkeypatch.setattr(RecordGraph, "of_extracted", counted)
+        store = memory_store()
+        job = TestTheRoutes().completed(store)
+        payload = asyncio.run(operations(store).questions(job, OWNER))
+
+        assert "corrected_findings" in payload
+        assert extracted == []
 
 
 class TestAnsweringAWaitingJob:

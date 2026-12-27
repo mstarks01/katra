@@ -19,6 +19,7 @@ from katra.assertions import (
     REGISTRY,
     Assertion,
     AssertionCatalog,
+    AssertionRecord,
     Qualifier,
     Subject,
     SubjectType,
@@ -57,6 +58,7 @@ from katra.graph_api import (
     graph_endpoint_nodes,
     graph_nodes,
 )
+from katra.jobs import Checkpoint
 from katra.links import link_questions
 from katra.sources import ANSWERS_LABEL
 from katra.system_model import (
@@ -70,7 +72,7 @@ from katra.system_model import (
 )
 from katra.validation import ValidationIssue, validate
 from tests import graph_memory
-from tests.factories import sample_draft, valid_model
+from tests.factories import sample_draft, sample_report, valid_model
 from tests.graph_memory import MemoryElement, MemoryGraph, MemoryRecord, memory_record
 
 LOGIN = "flow:entity:customer>process:web-app>login"
@@ -854,6 +856,47 @@ def test_the_graph_of_an_extracted_model_reads_the_prepared_model():
     )
     assert answers(RecordGraph.of_extracted(model, None), model, None) == (
         answers(RecordGraph.of_projected(model, None), model, None)
+    )
+
+
+def _two_records() -> tuple[SystemModel, AssertionCatalog, AssertionRecord]:
+    model, catalog = fixture("two projections that pass alone")
+    return (
+        model,
+        catalog,
+        AssertionRecord(proposed=len(catalog.entries), catalog=catalog),
+    )
+
+
+def test_a_checkpoint_gives_the_graph_of_its_extracted_model():
+    model, catalog, record = _two_records()
+    held = Checkpoint(system_model=model, assertions=record)
+
+    assert answers(held.graph(), model, catalog) == answers(
+        RecordGraph.of_extracted(model, catalog), model, catalog
+    )
+    assert answers(held.graph(), model, catalog) != answers(
+        RecordGraph.of_projected(model, catalog), model, catalog
+    )
+    assert answers(held.scope_graph(), model, None) == answers(
+        RecordGraph.of_projected(model, None), model, None
+    )
+
+
+def test_a_report_gives_the_graph_of_its_projected_model():
+    model, catalog, record = _two_records()
+    report = sample_report().model_copy(
+        update={"system_model": model, "assertions": record}
+    )
+
+    assert answers(report.graph(), model, catalog) == answers(
+        RecordGraph.of_projected(model, catalog), model, catalog
+    )
+    assert answers(report.graph(), model, catalog) != answers(
+        RecordGraph.of_extracted(model, catalog), model, catalog
+    )
+    assert answers(report.scope_graph(), model, None) == answers(
+        RecordGraph.of_projected(model, None), model, None
     )
 
 

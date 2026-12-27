@@ -90,11 +90,13 @@ from katra.critic import CriticNotReconciled
 from katra.critic_round import CriticBatchLimit
 from katra.execution import AnswerFailureKind, GraphFailed, ModelAnswerFailed
 from katra.fact_answers import MAX_HELD_FACTS, FactAnswer, SkipKey
+from katra.graph_api import RecordGraph, SystemGraph
 from katra.job_controls import (
     ControlFacts,
     ControlResolution,
     CopiedControl,
     control_answers,
+    scope_graph,
 )
 from katra.job_deadline import JobDeadline
 from katra.links import MAX_HELD_LINKS
@@ -594,6 +596,27 @@ class Checkpoint(BaseModel):
     def assertion_catalog(self) -> AssertionCatalog | None:
         """The catalog the run built, or ``None`` where it built none."""
         return catalog_of(self.assertions)
+
+    @classmethod
+    def of_report(cls, report: Report) -> Checkpoint:
+        """The checkpoint of a finished job: the record and the marks of the
+        gate that ``report`` holds."""
+        return cls(
+            system_model=report.system_model,
+            assertions=report.assertions,
+            unbased_controls=report.unbased_controls,
+            unbased_attributes=report.unbased_attributes,
+        )
+
+    def graph(self) -> RecordGraph:
+        """The typed graph of the extracted model of the run and of its
+        catalog (:meth:`~katra.graph_api.RecordGraph.of_extracted`)."""
+        return RecordGraph.of_extracted(self.system_model, self.assertion_catalog)
+
+    def scope_graph(self) -> SystemGraph:
+        """The typed graph of the extracted model of the run with no catalog
+        (:func:`~katra.job_controls.scope_graph`)."""
+        return scope_graph(self.system_model)
 
 
 class Resumption(BaseModel):

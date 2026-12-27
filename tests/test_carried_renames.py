@@ -22,6 +22,7 @@ from katra.carried_renames import (
 from katra.fact_answers import FactAnswer, key_ref
 from katra.fact_writes import capability_statements
 from katra.graph_api import RecordGraph
+from katra.job_controls import scope_graph
 from tests.factories import WEB_OWNER
 from tests.graph_memory import MemoryGraph, memory_record
 from tests.test_answer_shares import MODEL, STORE
@@ -57,7 +58,7 @@ def _saved(state, renames):
 
 class TestTheRename:
     def test_a_missing_element_is_listed_with_the_elements_of_its_type(self):
-        listed = _state(ENCRYPTED).carried.to_json(MODEL)
+        listed = _state(ENCRYPTED).carried.to_json(scope_graph(MODEL))
 
         (dropped,) = listed["carried_dropped"]
         assert dropped["reason"] == "missing-element"
@@ -80,7 +81,7 @@ class TestTheRename:
             "store:orders-db",
             STORE,
         }
-        assert after.carried.to_json(MODEL)["carried_renames"] == [
+        assert after.carried.to_json(scope_graph(MODEL))["carried_renames"] == [
             {"earlier": OLD_STORE, "element": "store:orders-db", "name": "Orders DB"}
         ]
 
@@ -274,6 +275,7 @@ class TestADependentAnswer:
         )
         assert self._capability_names(state.carried.taken) == ["file-upload"]
         reasons = {
-            e["reason"] for e in state.carried.to_json(stated)["carried_dropped"]
+            e["reason"]
+            for e in state.carried.to_json(scope_graph(stated))["carried_dropped"]
         }
         assert reasons == {"not-taken"}

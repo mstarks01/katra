@@ -69,7 +69,7 @@ from katra.execution import measured_input
 from katra.fact_answers import FactAnswer
 from katra.fact_writes import LineageConflict
 from katra.graph import ASSERT_NODE, EXTRACT_NODE, Entry
-from katra.graph_api import RecordGraph, SystemGraph
+from katra.graph_api import SystemGraph
 from katra.job_controls import (
     CONTROL_GONE,
     ControlScopeEntry,
@@ -81,7 +81,6 @@ from katra.job_controls import (
     facts_once,
     not_for_this_analysis,
     resolve_scopes,
-    scope_graph,
     zone_offer,
 )
 from katra.job_deadline import DeadlinePolicy, JobDeadline
@@ -423,9 +422,10 @@ class Answerable:
         """Every question the job asks, with its drafts, corrections and limits."""
         record = self.record
         state = self.state()
-        # The detected facts, the hues and the offer of each Control read the
-        # model of the checkpoint with no catalog, so one graph serves them.
-        given = scope_graph(self.checkpoint.system_model)
+        # The detected facts, the hues, the carried answers and the offer of
+        # each Control read the model of the checkpoint with no catalog, so one
+        # graph serves them.
+        given = self.checkpoint.scope_graph()
         asked = state.questions.to_json()
         # "Your answers" marks each answer with its rung (ADR 0125).
         for row in cast(list[dict[str, Any]], asked["answered_early"]):
@@ -433,7 +433,7 @@ class Answerable:
             row["origin"] = None if origin is None else asdict(origin)
         return (
             asked
-            | state.carried.to_json(self.checkpoint.system_model)
+            | state.carried.to_json(given)
             | {
                 "fallback": question_fallback(self.analyses).to_json(),
                 "revision": record.revision,
@@ -460,10 +460,9 @@ class Answerable:
                         self.analyses,
                         record.answers.facts,
                         record.corrections,
-                        RecordGraph.of_extracted(
-                            self.checkpoint.system_model,
-                            self.checkpoint.assertion_catalog,
-                        ),
+                        self.checkpoint.graph()
+                        if self.report is None
+                        else self.report.graph(),
                         control_lines(state.control_facts),
                     )
                 ),
@@ -482,8 +481,7 @@ class Answerable:
         candidates and a fact that several Controls share are listed once, and
         the offer of each Control names them by ID and by index. A job with
         no copy, which each ``/v1`` job is, gets no key. ``graph`` is the
-        :func:`~katra.job_controls.scope_graph` of the model of the
-        checkpoint."""
+        :meth:`~katra.jobs.Checkpoint.scope_graph` of the checkpoint."""
         record = self.record
         if not record.controls or record.status != "awaiting-answers":
             return {}
@@ -814,12 +812,7 @@ class JobAnswers:
         resumed_by = await store.resumed_by(job_id, owner_id)
         return Answerable(
             record,
-            Checkpoint(
-                system_model=report.system_model,
-                assertions=report.assertions,
-                unbased_controls=report.unbased_controls,
-                unbased_attributes=report.unbased_attributes,
-            ),
+            Checkpoint.of_report(report),
             list(report.analyses),
             resumed_by,
             report,
@@ -1064,7 +1057,7 @@ class JobAnswers:
                     resolve_scopes,
                     control_scopes,
                     parent.controls,
-                    scope_graph(answerable.checkpoint.system_model),
+                    answerable.checkpoint.scope_graph(),
                 ),
             )
             scopes = stated

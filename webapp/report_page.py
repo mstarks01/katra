@@ -52,7 +52,7 @@ from katra.fact_answers import (
 )
 from katra.fixes import fixes_by_framework
 from katra.frameworks import PACKAGES, package_for
-from katra.graph_api import RecordGraph, SystemGraph
+from katra.graph_api import SystemGraph
 from katra.job_answers import (
     Answerable,
     NoSuchJob,
@@ -66,7 +66,6 @@ from katra.job_controls import (
     control_lines,
     controls_section,
     row_names,
-    scope_graph,
     section_summary,
 )
 from katra.jobs import JobRecord
@@ -207,15 +206,13 @@ def render_report(
     values back to the answer and correction routes.
 
     The page builds one typed graph of the report, and each part of the
-    payload reads it. The model of a Report is projected already, so the
-    graph is the graph of a projected record
-    (:meth:`~katra.graph_api.RecordGraph.of_projected`).
+    payload reads it (:meth:`~katra.report.Report.graph`).
 
     A viewer that lost its payload placeholder raises at
     :func:`~webapp.page.render` rather than serving a report of nothing.
     """
     asked = state.questions.to_json()
-    graph = RecordGraph.of_projected(report.system_model, report.assertion_catalog)
+    graph = report.graph()
     return render(
         VIEWER.read_text(encoding="utf-8"),
         _REPORT_GRANTS,
@@ -508,7 +505,7 @@ def _section(record: JobRecord, report: Report) -> list[SectionEntry]:
         record.controls,
         record.control_scopes,
         record.control_facts,
-        scope_graph(report.system_model),
+        report.scope_graph(),
         report.analyses,
     )
 

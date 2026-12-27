@@ -17,7 +17,6 @@ from dataclasses import asdict, dataclass
 
 from katra.claims import ASSERTION_GROUNDS, FrameworkName
 from katra.graph import ASSERT_NODE
-from katra.graph_api import RecordGraph
 from katra.links import link_questions
 from katra.report import Report
 
@@ -60,8 +59,7 @@ def assertion_use(report: Report) -> AssertionUse | None:
     """The job's use of its catalog, or ``None`` for a job that ran no pass."""
     if report.assertions is None:
         return None
-    catalog = report.assertions.catalog
-    graph = RecordGraph.of_projected(report.system_model, catalog)
+    graph = report.graph()
     runs = [run for run in report.nodes if run.node == ASSERT_NODE]
     charges = [
         run.reported_charge_usd for run in runs if run.reported_charge_usd is not None

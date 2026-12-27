@@ -803,7 +803,7 @@ class TestTheReportSection:
                 ),
             )
 
-        report = cast(Report, SimpleNamespace(system_model=None, analyses=[]))
+        report = cast(Report, SimpleNamespace(scope_graph=lambda: None, analyses=[]))
 
         async def section_of(record: JobRecord, report: Report) -> list:
             return await job_answers.built_off_loop(

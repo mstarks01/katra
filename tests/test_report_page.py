@@ -7,6 +7,7 @@ as a person would read them (#1289, PR 4).
 
 from __future__ import annotations
 
+import inspect
 import json
 import re
 import shutil
@@ -14,14 +15,12 @@ import subprocess
 
 import pytest
 
-from katra import report_changes
 from katra.brand import DEFAULT_BRAND
 from katra.claims import UnknownRef
 from katra.fact_answers import FactAnswer
 from katra.frameworks import framework_display_name
-from katra.graph_api import RecordGraph
 from katra.readings import reading_mermaid
-from katra.report import InputRef
+from katra.report import InputRef, Report
 from katra.sources import Source
 from katra.system_model import ElementControl
 from tests.factories import (
@@ -35,7 +34,6 @@ from tests.factories import (
     sample_threat,
     valid_model,
 )
-from webapp import report_page
 from webapp.report_export import report_csv, report_markdown
 from webapp.report_page import render_report
 
@@ -1191,15 +1189,15 @@ def test_a_render_builds_one_graph_of_the_report(monkeypatch, final):
     """The page builds one typed graph of the report, and each reader of the
     page reads it: the conditions, the answers, the corrections and the
     earlier answers."""
-    built = []
-
-    class Counted(RecordGraph):
-        def __init__(self, *args, **kwargs):
-            built.append(self)
-            super().__init__(*args, **kwargs)
-
-    monkeypatch.setattr(report_page, "RecordGraph", Counted)
     report = sample_report([asking_threat(ASKED)])
+    built = []
+    graph = Report.graph
+
+    def counted(report):
+        built.append(report)
+        return graph(report)
+
+    monkeypatch.setattr(Report, "graph", counted)
     answered = [FactAnswer(key=ASKED.key, value="unknown")]
     render_report(
         report,
@@ -1218,18 +1216,21 @@ def test_the_changes_read_the_graph_of_the_page(monkeypatch):
     """The changes of a follow-up read the graph that the page builds of the
     report, and build a graph of the earlier report only."""
     built = []
+    graph = Report.graph
 
-    class Counted(RecordGraph):
-        def __init__(self, *args, **kwargs):
-            built.append(self)
-            super().__init__(*args, **kwargs)
+    def counted(report):
+        caller = inspect.currentframe().f_back.f_globals["__name__"]
+        if caller == "katra.report_changes":
+            built.append(report)
+        return graph(report)
 
-    monkeypatch.setattr(report_changes, "RecordGraph", Counted)
+    monkeypatch.setattr(Report, "graph", counted)
     report = sample_report([sample_threat()])
+    previous = report.model_copy()
     render_report(
         report,
         report_state(report),
-        previous=report,
+        previous=previous,
         parent=None,
         controls=(),
         recent_login=None,
@@ -1237,3 +1238,4 @@ def test_the_changes_read_the_graph_of_the_page(monkeypatch):
     )
 
     assert len(built) == 1
+    assert built[0] is previous

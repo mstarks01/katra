@@ -21,7 +21,7 @@ from types import MappingProxyType
 from katra.assertions import parse_predicate, projection_fields
 from katra.claims import ASSERTION_GROUNDS, ATTRIBUTE_GROUNDS, Claim
 from katra.frameworks import lane_of
-from katra.graph_api import RecordGraph, SystemGraph
+from katra.graph_api import SystemGraph
 from katra.report import Report
 from katra.system_model import ElementPrefix, is_zone
 
@@ -91,9 +91,7 @@ def report_rows(report: Report) -> Mapping[str, str]:
     **The one reader of a Report's rows.** A report whose job ran no assertion
     pass carries no catalog, so it reads no row.
     """
-    return row_controls(
-        RecordGraph.of_projected(report.system_model, report.assertion_catalog)
-    )
+    return row_controls(report.graph())
 
 
 def grounded_mechanism(claim: Claim, rows: Mapping[str, str]) -> frozenset[str]:

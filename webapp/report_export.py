@@ -35,7 +35,7 @@ from katra.claims import (
     Verdict,
 )
 from katra.frameworks import framework_display_name, lane_of
-from katra.graph_api import RecordGraph, SystemGraph
+from katra.graph_api import SystemGraph
 from katra.job_controls import (
     MITIGATION_HEADING,
     SectionEntry,
@@ -199,7 +199,7 @@ def controls_markdown(section: Sequence[SectionEntry]) -> list[str]:
 
 def report_markdown(name: str, report: Report, section: Sequence[SectionEntry]) -> str:
     """The report named ``name`` as one Markdown file."""
-    graph = RecordGraph.of_projected(report.system_model, report.assertion_catalog)
+    graph = report.graph()
     lines = [
         f"# {_text(name)}",
         "",
@@ -293,7 +293,7 @@ def report_csv(report: Report, section: Sequence[SectionEntry]) -> str:
     (:func:`~katra.job_controls.mitigating_controls`), and it is empty for a
     finding no row covers.
     """
-    graph = RecordGraph.of_projected(report.system_model, report.assertion_catalog)
+    graph = report.graph()
     names = element_names(graph)
     out = io.StringIO()
     writer = csv.writer(out)

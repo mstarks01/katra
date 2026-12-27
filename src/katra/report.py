@@ -43,6 +43,7 @@ from katra.basis import UnbasedAttribute, UnbasedControl
 from katra.charges import MAX_CALL_CHARGE_USD, UPSTREAM_MAX_CHARS
 from katra.claims import FrameworkAnalysis, FrameworkName, SharedElementName
 from katra.frameworks import block_type_for
+from katra.graph_api import RecordGraph, SystemGraph
 from katra.ladder import MAX_REASKS, SchemaPath, SchemaRefusal
 from katra.model_tiers import ReviewIndependence
 from katra.parsing import Sha256Hex
@@ -976,3 +977,17 @@ class Report(BaseModel):
         """The catalog the job's assertion pass built, or ``None`` where the
         job ran no pass."""
         return catalog_of(self.assertions)
+
+    def graph(self) -> RecordGraph:
+        """The typed graph of the projected model of the report and of its
+        catalog (:meth:`~katra.graph_api.RecordGraph.of_projected`)."""
+        return RecordGraph.of_projected(self.system_model, self.assertion_catalog)
+
+    def scope_graph(self) -> SystemGraph:
+        """The typed graph of the model of the report with no catalog
+        (:func:`~katra.job_controls.scope_graph`)."""
+        # katra.job_controls imports katra.controls, which imports
+        # katra.selection, which imports this module.
+        from katra.job_controls import scope_graph
+
+        return scope_graph(self.system_model)
