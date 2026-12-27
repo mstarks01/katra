@@ -18,6 +18,9 @@
   ledger each apply the mechanism rule in their own order. Under this ADR, the
   correspondence function is the one rule that pairs two findings, and no
   order chooses.
+- **Amended by**: [#3013](https://github.com/mstarks01/katra/issues/3013),
+  which rewrites each Case Sitting mark to its current key and removes
+  fingerprint versions 4 and 5.
 - **Relates to**: [ADR 0028](0028-a-draft-states-its-direction.md), whose
   `direction` is the word of the lane and whose verdict is the word of the
   critic: no step of the correspondence reads either;
@@ -96,7 +99,7 @@ changed".
 | `Ledger.verdicts_for` in `evals/harness/ledger.py` | For each voter, the correspondence function pairs the live votes of the voter with the findings of one assessment, under the equality of the fingerprint (rule 9). The scorer, the writing instrument, the queue and the agreement standings call it. |
 | `Ledger.current` | The correspondence function compares each new vote with the live votes of its voter, and a vote that corresponds to an earlier vote replaces it (rule 9). The append-only file gives the order. |
 | `finding_groups` in `evals/harness/ledger.py` | A group over two or more sides is a connected component of the joins of rule 9. `Ledger.pool_members`, `Ledger.double_voted` and the queue call it. |
-| `current_marks` in `evals/harness/sitting.py` | A mark answers the finding whose key is equal to the mark key, or whose older key (`MarkTarget.aliases`) is equal to it. |
+| `unknown_marks` and `check_marks` in `evals/harness/sitting.py` | A mark answers the finding whose current key is equal to the mark key. `check_marks` refuses each other key. |
 
 ### What the evidence shows
 
@@ -460,8 +463,7 @@ The maintainer ruled the rest of this rule on 2026-12-26
   group is a connected component of the joins. An ambiguous correspondence
   joins nothing.
 - **A mark of a Case Sitting is not a vote of this rule.** A mark names one
-  reference claim in one assessment, and its aliases are a re-key (step 5 of
-  rule 11).
+  reference claim in one assessment by its current key.
 
 `Ledger.current` and `Ledger.verdicts_for` apply the first four rulings.
 `ledger.finding_groups` applies the fifth and the sixth ruling.
@@ -532,19 +534,18 @@ first version that `fingerprint` computes with no folded targets
 (`HASHES_PLACE`). `Components` keeps its `targets` field. The correspondence
 reads the place from it.
 
-**Version 5 stays computable.** `_older_keys_of` in `evals/harness/sitting.py`
-computes each key that a reference claim had under each version of
-`SUPPORTED_VERSIONS`. `current_marks` reads an older mark key through those
-aliases. A merged sitting is a record that a person signed, so no file moves.
+**Version 5 is not computable.** The key of each Case Sitting mark uses the
+current version of its framework, and `check_marks` in
+`evals/harness/sitting.py` refuses a mark under any other key.
 
 The stored records, counted on the tracked files:
 
 | Record | Version 5 values of a catalog Claim |
 | --- | --- |
-| Case Sitting marks in `evals/review/submissions` | 429 mark keys in 21 files, 146 distinct values. A mark stores its key only. |
+| Case Sitting marks in `evals/review/submissions` | 0. Each mark of a catalog Claim is keyed at version 7. A mark stores its key only. |
 | Votes in `evals/review/votes` | 0. Each of the 286 votes is a STRIDE vote at version 6. |
 | Sealed Baselines in `evals/baselines` | 0. Each of the four Baselines selects STRIDE only. |
-| ASVS reference claims of the corpus | 151 claims. No two share a case and a requirement, so no two get one key under a version with no place, and each alias keeps one owner. |
+| ASVS reference claims of the corpus | 151 claims. No two share a case and a requirement, so no two get one key under a version with no place. |
 
 So `ledger.rekey` moves no vote for rule 2, and rule 2 alone moves no
 figure of a sealed Baseline.

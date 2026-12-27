@@ -63,7 +63,6 @@
         "Transport encryption, store protection and service isolation are unknown. If weak, uploaded audio or episode details could be exposed or altered, and compromise or resource exhaustion in the shared hosting account could affect multiple services."
       ],
       "marks": {
-        "v6:cf2b55bbd69a0c5d": "agree",
         "v6:b2863927ccf29dbf": "agree",
         "v6:52dcbd91ea9ceaca": "agree",
         "v6:d690a071782fe127": "reject",

@@ -122,6 +122,7 @@ def down_vote(entry: dict, artifact: Path, case, path: Path) -> None:
         verb=claim.verb,
         identifier=None,
         scope=case.id,
+        mechanism=(),
     )
     recorded = cast_sample_vote(
         components,
@@ -316,6 +317,7 @@ class TestAVoteReachesTheNumbersWithoutASweep:
                     verb=claim.verb,
                     identifier=None,
                     scope=case.id,
+                    mechanism=(),
                 ),
                 case=case.id,
                 verdict="down",

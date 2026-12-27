@@ -85,6 +85,7 @@ def value_of(item):
         verb=item.verb,
         scope=item.case,
         identifier=None,
+        mechanism=(),
     )
 
 

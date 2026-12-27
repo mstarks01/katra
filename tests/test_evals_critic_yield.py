@@ -83,6 +83,7 @@ def _rejecting(case, *drafts):
                     verb=draft.verb,
                     identifier=None,
                     scope=case.id,
+                    mechanism=(),
                 ),
                 case.id,
                 "down",

@@ -18,12 +18,11 @@ what?**
 
 | Part | Where it comes from | Read by |
 |---|---|---|
-| framework | the block | v4, v5, v6, v7 |
-| lane | the block, from the field its package's `id_rule` declares (`lane_field`) | v4, v5, v6, v7 |
-| targets | `affected_element_ids`, endpoint-resolved | v4, v5, v6 |
-| scope | the case ID, which names the **System Model** the claim was reached in | v4, v5, v6, v7 |
-| action verb, as written | `katra.actions`, a closed set of 21 | v4 only |
-| catalog identifier | the claim ID, read by the package that owns the catalog (`IDENTIFIER_OF`) | v5, v7 |
+| framework | the block | v6, v7 |
+| lane | the block, from the field its package's `id_rule` declares (`lane_field`) | v6, v7 |
+| targets | `affected_element_ids`, endpoint-resolved | v6 only |
+| scope | the case ID, which names the **System Model** the claim was reached in | v6, v7 |
+| catalog identifier | the claim ID, read by the package that owns the catalog (`IDENTIFIER_OF`) | v7 only |
 | action verb, read through `evals.harness.verbs.EQUIVALENT` | `katra.actions`, a closed set of 21 | v6 only |
 
 `SUPPORTED_VERSIONS` in `evals/harness/fingerprint.py` holds the versions the
@@ -225,12 +224,11 @@ A model judge cannot offer this property, because a judge upgrade silently
 re-scores every historical number, with no way to recompute the earlier ones. Here
 the re-score is explicit, total, offline and free.
 
-A sitting's marks are keyed the same way and store only the key, and a
-merged sitting is a record a person signed, so no file moves when a version
-does. The reader maps instead: each mark target carries every key its claim
-ever had under a version this build computes, recomputed from the corpus, and
-`sitting.current_marks` reads an older key to the current one at read time.
-Without that mapping, a version change reads every merged sitting as unread.
+A sitting's marks use the same keys and store only the key. A mark
+answers the finding whose current key is equal to the mark key, and
+`sitting.check_marks` refuses a mark under any other key. So after a version
+change, the maintainer must rewrite each merged sitting to the new keys
+(`evals/VOTING.md`).
 
 **The version is not one global default.** It is `VERSION_FOR`, a table keyed by
 framework, checked against `PACKAGES` and declared in
@@ -349,7 +347,7 @@ than move it.
 
 When a blessing pass drops a claim its fingerprint is free again, and a later
 addition can land on it. A **Case Sitting** mark stores only a key, so
-`current_marks` re-keys the reader's old ruling onto the new text and the gate
+the reader's old ruling names the new text and the gate
 reads as affirmed by a person who never saw it (#1134).
 
 **No check over the tree alone can see it.** The discriminator is which claims

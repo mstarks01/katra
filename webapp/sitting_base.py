@@ -312,12 +312,6 @@ def create_app(session: Session, page: str, script: str) -> FastAPI:
             held = held_draft(session, case)
             work = held or sittings.Draft(case=prepared.case_id)
             moved = _moved(session, prepared, held)
-            # The page draws a mark by its finding's current key, so a draft key
-            # under an older rule is sent as the key the merge reads it as.
-            try:
-                marks = sittings.current_marks(prepared, work.marks)
-            except sittings.SittingError as exc:
-                raise HTTPException(status_code=409, detail=str(exc)) from exc
             _served(session, prepared, held, prepared.shared_files)
         return JSONResponse(
             {
@@ -334,7 +328,7 @@ def create_app(session: Session, page: str, script: str) -> FastAPI:
                     session.root, prepared.case_id, covered
                 ),
                 "revision": work.revision,
-                "marks": marks,
+                "marks": work.marks,
                 "missing": work.missing,
                 "notes": work.notes,
                 "moved": moved,
@@ -563,9 +557,6 @@ def held_draft(session: Session, case_id: str) -> sittings.Draft | None:
         return None
     try:
         prepared = session.prepare(case_id)
-        # Two merged marks the current rule folds into one finding must agree,
-        # and a disagreement is the same kind of refusal as an unreadable case.
-        current = sittings.current_marks(prepared, merged.answers.marks)
     except sittings.SittingError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     resumed = sittings.Draft(
@@ -573,8 +564,9 @@ def held_draft(session: Session, case_id: str) -> sittings.Draft | None:
         own_list=list(merged.answers.own_list),
         opened_digests=dict(prepared.digests),
     )
-    unknown = {key for _, key in sittings.unknown_marks(prepared, current)}
-    resumed.marks = {key: mark for key, mark in current.items() if key not in unknown}
+    marks = merged.answers.marks
+    unknown = {key for _, key in sittings.unknown_marks(prepared, marks)}
+    resumed.marks = {key: mark for key, mark in marks.items() if key not in unknown}
     resumed.missing = list(merged.answers.missing)
     save_draft(session, resumed)
     return resumed

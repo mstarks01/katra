@@ -486,7 +486,6 @@ DATA_WALKS: dict[str, str] = {
     ),
     **dict.fromkeys(
         (
-            "tests/test_browser.py:test_the_offline_sitting_page_shows_a_restored_mark_keyed_by_an_alias",
             "tests/test_envelope.py:TestTheRoundTripWritesOneSubmission.test_it_writes_nothing_into_the_case_directory",
             "tests/test_envelope.py:TestTheRoundTripWritesOneSubmission.test_the_file_is_named_for_its_own_bytes",
             "tests/test_envelope.py:submitted",

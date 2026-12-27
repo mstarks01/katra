@@ -197,18 +197,24 @@ class TestTheVoteChecks:
     def test_a_vote_keyed_under_a_version_stride_left_is_refused(self, repo):
         """The row the loader cannot refuse, caught where it arrives.
 
-        Self-consistent at version 4, so it loads and scores under a rule
-        STRIDE has moved past. The loader has to keep accepting it,
+        Self-consistent at version 7, so it loads and scores under a rule
+        that STRIDE does not use. The loader has to keep accepting it,
         because a ledger written before a rule change is what `rekey` reads.
         An added row is the one row a pull request can insist is current.
         """
         votes = prepare_vote(repo)
         stale = cast_sample_vote(
-            Components("stride", "information-disclosure", ("process:a",), verb="read"),
+            Components(
+                "stride",
+                "information-disclosure",
+                ("process:a",),
+                verb="read",
+                identifier="V6.2.1",
+            ),
             "01-payments-checkout",
             "up",
             "ada",
-            version=4,
+            version=7,
         )
         (votes / "ada.jsonl").write_text(
             json.dumps(stale.to_json(), ensure_ascii=False, sort_keys=True) + "\n",
@@ -219,7 +225,7 @@ class TestTheVoteChecks:
         check = submit._check_your_file_appends(repo, "ada")
 
         assert not check.passed
-        assert "keyed at version 4" in check.problems[0]
+        assert "keyed at version 7" in check.problems[0]
         assert "stride keys at" in check.problems[0]
 
     def test_a_rewrite_of_history_is_refused(self, repo):
@@ -641,7 +647,7 @@ class TestTheChecklistSurvivesAShapeNobodyListed:
             "01-payments-checkout",
             "up",
             "ada",
-            version=4,
+            version=6,
         )
         (votes / "ada.jsonl").write_text(
             json.dumps(stray.to_json(), ensure_ascii=False, sort_keys=True) + "\n",

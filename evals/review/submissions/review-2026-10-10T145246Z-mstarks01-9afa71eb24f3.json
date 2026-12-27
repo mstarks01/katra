@@ -21,26 +21,13 @@
         "model: store:loans-database data_classification is unknown even though the transcript explicitly identifies names, email addresses, home addresses and full borrowing histories, and the model itself already assigns the pii asset. Record the supported personal-data classification; an exact local sensitivity tier remains unspecified."
       ],
       "marks": {
-        "v5:6b106dfad813aa26": "agree",
-        "v5:daf4c18d50d7dbc3": "agree",
-        "v5:897184152b3bf29e": "reject",
-        "v5:7b85b051c409c13e": "agree",
-        "v5:247a95563542d1b0": "agree",
-        "v5:3ef7bcb24cedcabb": "agree",
-        "v5:982b91e50f170fbf": "agree",
-        "v5:2e2ac850137a110c": "agree",
-        "v6:9c78d0a74ddfb21d": "reject",
+        "v7:966a8b80d517be03": "agree",
+        "v7:e9d9590862266c0a": "agree",
+        "v7:4854750f408bf574": "agree",
         "v6:43611ef59e949638": "agree",
         "v6:b1b64873088d879f": "agree",
-        "v6:336ca80c3e8411b1": "agree",
-        "v6:4421d269123a1381": "reject",
         "v6:f5ec18a8ae0e9ba2": "agree",
-        "v6:2d8887ea000fd591": "reject",
-        "v6:efc2b4d2cd862582": "agree",
-        "v6:b34010ec17c1f9e7": "agree",
-        "v6:bd6fd4c376ea7762": "agree",
-        "v6:650104a35f760692": "reject",
-        "v6:0f2ac7147862bbfe": "reject"
+        "v6:efc2b4d2cd862582": "agree"
       },
       "missing": [
         "A dishonest desk worker can deliberately mark an unreturned book returned, clear a justified account block or grant an improper loan extension using their existing circulation access, corrupting loan records. Row 20 gestures at these actions but asserts unsupported universal grants and misclassifies ordinary privilege misuse as escalation; row 11 covers stolen credentials and row 14 covers attribution, not this integrity threat.",
