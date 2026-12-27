@@ -388,7 +388,8 @@ from. A rule change is then arithmetic over the ledger's files.
    maintainer rewrites each mark under `evals/review/submissions/` to its new
    key, in a commit of its own, because those files are signed records.
    `test_each_live_merged_mark_names_a_finding` in
-   `tests/test_review_submission.py` fails until the rewrite is done.
+   `tests/test_review_submission.py` fails until the maintainer rewrites the
+   marks.
 
 5. **Re-score the sweeps you still compare against.** Their vote statuses were
    computed under the keys before the re-key:

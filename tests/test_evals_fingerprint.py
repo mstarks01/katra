@@ -451,8 +451,8 @@ def test_version_six_without_a_verb_fails_closed():
 
 @pytest.mark.parametrize("version", [4, 5])
 def test_a_version_before_6_is_not_computed(version):
-    """Each mark and each vote is keyed at version 6 or 7, so no older rule is
-    computed."""
+    """Each mark and each vote has a key at version 6 or 7, so the code computes
+    no older rule."""
     full = Components(
         "stride", "spoofing", ("process:a",), verb="read", identifier="V6.2.1"
     )

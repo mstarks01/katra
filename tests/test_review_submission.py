@@ -215,7 +215,7 @@ def test_each_live_merged_mark_names_a_finding():
     marks only findings of that case, by their current keys.
 
     A change of the fingerprint rule moves each key, so this fails until the
-    merged marks are rewritten to the new keys.
+    maintainer rewrites the merged marks to the new keys.
     """
     root = REPO_ROOT
     live, _ = reviews._live(reviews._reviews(list(reviews.iter_submissions(root))))

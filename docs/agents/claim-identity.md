@@ -224,7 +224,7 @@ A model judge cannot offer this property, because a judge upgrade silently
 re-scores every historical number, with no way to recompute the earlier ones. Here
 the re-score is explicit, total, offline and free.
 
-A sitting's marks are keyed the same way and store only the key. A mark
+A sitting's marks use the same keys and store only the key. A mark
 answers the finding whose current key is equal to the mark key, and
 `sitting.check_marks` refuses a mark under any other key. So after a version
 change, the maintainer must rewrite each merged sitting to the new keys
