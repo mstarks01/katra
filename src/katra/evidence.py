@@ -99,7 +99,6 @@ from typing import Any, NamedTuple
 from katra import graph_api
 from katra.analysis import (
     CONTROL_ATTRIBUTES,
-    ControlState,
     ModelText,
     held_state,
     names_term,
@@ -142,7 +141,6 @@ from katra.graph_api import (
     Node,
     SystemGraph,
     graph_element_nodes,
-    graph_elements,
     graph_text,
 )
 from katra.system_model import (
@@ -501,32 +499,14 @@ def graph_ground_issues(claims: Iterable[Claim], graph: SystemGraph) -> list[str
     ground naming a field the element's type does not carry is told so, and
     one naming a real field is told what the model says about it instead.
     """
-    facts = _GroundFacts(
-        catalog=graph.evidence(),
-        attributes={key: graph.attribute_names(key) for key in graph_elements(graph)},
-        state=lambda key, attribute: graph.attribute(key, attribute).reading,
-        text=graph_text(graph),
-        held_open=graph.held_open_attributes(),
-    )
+    catalog = graph.evidence()
     issues = []
     for claim in claims:
         for ground in claim.grounds:
-            issue = _one_ground_issue(claim.id, ground, facts)
+            issue = _one_ground_issue(claim.id, ground, graph, catalog)
             if issue:
                 issues.append(issue)
     return issues
-
-
-class _GroundFacts(NamedTuple):
-    """What the ground checks read of one model: its Evidence Catalog, the
-    attributes of each element, the state of an attribute, its text, and the
-    attributes that the rows hold open."""
-
-    catalog: Mapping[str, Ground]
-    attributes: Mapping[str, tuple[str, ...]]
-    state: Callable[[str, str], ControlState]
-    text: ModelText
-    held_open: frozenset[tuple[str, str]]
 
 
 def _offered_attribute(
@@ -560,18 +540,15 @@ def _held_open_attributes(
     return held_open_attributes(assertions, model)
 
 
-def _one_ground_issue(claim_id: str, ground: Ground, facts: _GroundFacts) -> str:
-    """Why one catalogued ground is not in this model's catalog, or ``""``.
-
-    ``facts.held_open`` holds the attributes the assertion rows contradict,
-    or whose qualification the field hides
-    (:func:`~katra.assertions.held_open_attributes`).
-    """
-    catalog = facts.catalog
+def _one_ground_issue(
+    claim_id: str, ground: Ground, graph: SystemGraph, catalog: Mapping[str, Ground]
+) -> str:
+    """Why one catalogued ground is not in ``catalog``, the Evidence Catalog
+    of ``graph``, or ``""``."""
     if ground.kind == "quote":
         return ""
     if ground.kind == "absent-element":
-        if names_term(facts.text, ground.term):
+        if names_term(graph_text(graph), ground.term):
             return (
                 f"claim {claim_id!r} grounds an absence on {ground.term!r},"
                 " which the system model names"
@@ -614,8 +591,9 @@ def _one_ground_issue(claim_id: str, ground: Ground, facts: _GroundFacts) -> str
         if ground.kind == "unknown-attribute"
         else "an absent attribute"
     )
-    attributes = facts.attributes.get(ground.element_id)
-    if attributes is None:
+    try:
+        attributes = graph.attribute_names(ground.element_id)
+    except KeyError:
         return (
             f"claim {claim_id!r} grounds {named} on element"
             f" {ground.element_id!r}, which is not in the system model"
@@ -632,11 +610,11 @@ def _one_ground_issue(claim_id: str, ground: Ground, facts: _GroundFacts) -> str
     )
     if ref in catalog:
         return ""
-    state = facts.state(ground.element_id, ground.attribute)
+    state = graph.attribute(ground.element_id, ground.attribute).reading
     held_open_absence = (
         ground.kind == "absent-attribute"
         and state == "absent"
-        and (ground.element_id, ground.attribute) in facts.held_open
+        and (ground.element_id, ground.attribute) in graph.held_open_attributes()
     )
     if held_open_absence:
         return (

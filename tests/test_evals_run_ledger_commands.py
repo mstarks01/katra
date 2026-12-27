@@ -32,6 +32,7 @@ def seed(path, *, version=7):
                     (target,),
                     verb=verb,
                     identifier=identifier,
+                    scope="01-payments-checkout",
                 ),
                 "01-payments-checkout",
                 "up",
@@ -81,7 +82,13 @@ def test_rekey_refuses_a_move_the_components_cannot_satisfy(tmp_path, capsys):
     # reads a catalog identifier, which the row does not carry.
     append_vote(
         cast_sample_vote(
-            Components("asvs", "authentication", ("process:a",), verb="read"),
+            Components(
+                "asvs",
+                "authentication",
+                ("process:a",),
+                verb="read",
+                scope="01-payments-checkout",
+            ),
             "01-payments-checkout",
             "up",
             "ada",

@@ -158,17 +158,17 @@ class Components:
     framework: FrameworkName
     lane: str
     targets: tuple[str, ...]
-    verb: str | None = None
-    #: The catalog identifier this claim names, for a package whose claims carry
-    #: one. ``None`` for a package that composes an identity instead, and
-    #: version 7 refuses to hash without it.
-    identifier: str | None = None
     #: Which system this claim was reached in — the case ID, everywhere a claim
     #: is keyed today. It names the **System Model**, and not a place in it: an
     #: **Element ID** is unique inside one System Model and two models may
     #: derive one slug, so without this a claim about one system keys
     #: identically to a claim about another. Every version refuses an empty one.
-    scope: str = ""
+    scope: str
+    verb: str | None = None
+    #: The catalog identifier this claim names, for a package whose claims carry
+    #: one. ``None`` for a package that composes an identity instead, and
+    #: version 7 refuses to hash without it.
+    identifier: str | None = None
     #: The controls the claim's grounds say are unstated or missing, sorted,
     #: from :func:`~katra.claim_identity.grounded_mechanism`. **Not part of
     #: the fingerprint**: it tells apart two findings that share one key, by

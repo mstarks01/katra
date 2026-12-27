@@ -33,7 +33,8 @@ flows. A side that cites only the two elements still matches either sibling.
 
 **No key changes.** Changing the fold itself separates the same pairs, but it
 moves every key that cites a sibling flow, which needs an identity version, a
-rekey of the vote ledger and older-key resolution for every sitting. Carrying
+rekey of the vote ledger and a rewrite of each mark of every merged sitting to
+its new key (`evals/VOTING.md`). Carrying
 the channel beside the key, as ADR 0060 carries the controls, moves no key, no
 mark and no vote.
 

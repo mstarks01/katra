@@ -40,7 +40,9 @@ def test_every_standing_reaches_a_series():
 
 
 def components(target="process:a"):
-    return Components("stride", "information-disclosure", (target,), verb="read")
+    return Components(
+        "stride", "information-disclosure", (target,), verb="read", scope="01"
+    )
 
 
 def vote(voter, verdict="up", reason=None, target="process:a"):

@@ -45,7 +45,13 @@ def git(cwd: Path, *args: str) -> str:
 
 def vote_line(target: str = "process:a", voter: str = "ada") -> str:
     vote = cast_sample_vote(
-        Components("stride", "information-disclosure", (target,), verb="read"),
+        Components(
+            "stride",
+            "information-disclosure",
+            (target,),
+            verb="read",
+            scope="01-payments-checkout",
+        ),
         "01-payments-checkout",
         "up",
         voter,
@@ -210,6 +216,7 @@ class TestTheVoteChecks:
                 ("process:a",),
                 verb="read",
                 identifier="V6.2.1",
+                scope="01-payments-checkout",
             ),
             "01-payments-checkout",
             "up",
@@ -642,7 +649,11 @@ class TestTheChecklistSurvivesAShapeNobodyListed:
         # one step earlier and would not exercise this path at all.
         stray = cast_sample_vote(
             Components(
-                "not-a-package", "information-disclosure", ("process:a",), verb="read"
+                "not-a-package",
+                "information-disclosure",
+                ("process:a",),
+                verb="read",
+                scope="01-payments-checkout",
             ),
             "01-payments-checkout",
             "up",
