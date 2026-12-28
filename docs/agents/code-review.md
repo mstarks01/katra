@@ -44,8 +44,9 @@ section on each pull request that changes a code path:
 `src/*`, `webapp/*`, `evals/harness/*`, `evals/*.py`, `prompts/*`,
 `evals/prompts/*`, `frameworks/*`, `domains/*`, `config/*`, `diagram_reader/*`,
 `image_decoder/*`, `tests/*`, `.githooks/*`,
-`.github/workflows/*`, `.github/scripts/*`, `pyproject.toml` or `uv.lock`. An
-asterisk also matches a slash, and a rename counts as a change to its old and
+`.github/workflows/*`, `.github/scripts/*`, `pyproject.toml`, `uv.lock`,
+`AGENTS.md`, `CLAUDE.md` or `.claude/skills/*`. The last three instruct the
+coding agents, as a prompt instructs a model. An asterisk also matches a slash, and a rename counts as a change to its old and
 its new path.
 The check `Five-class read` (`.github/workflows/five-class.yml`) runs again
 when the body is edited. It does not read an HTML comment or a fenced code
@@ -163,7 +164,8 @@ a second reader reads the diff against the standards. That reader is a
 sub-task or a person who did not write the diff.
 
 A pull request that changes only corpus files (`evals/corpus/`,
-`evals/review/submissions/`) or only Markdown prose needs no second reader.
+`evals/review/submissions/`) or only Markdown prose outside the code paths
+needs no second reader.
 A change under `tests/` is a code path, so it needs the second reader.
 
 Give the reader only these inputs:
