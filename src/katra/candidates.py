@@ -47,7 +47,7 @@ __all__ = [
     "with_rule_tables",
 ]
 
-# How much of a text a fact carries. Facts exist to
+# How much of a caller-authored attribute value a fact carries. Facts exist to
 # say which state an attribute is in, not to re-render the model — the agent
 # has the whole thing under ``{system_model}``.
 MAX_FACT_CHARS = 200
@@ -58,11 +58,8 @@ Match = tuple[tuple[str, ...], dict[str, Fact]]
 
 
 def clip_fact(value: str) -> str:
-    """``value``, cut to what a fact may carry.
-
-    A cut value ends in an ellipsis, so the reader sees that a part is missing.
-    """
-    return value if len(value) <= MAX_FACT_CHARS else f"{value[: MAX_FACT_CHARS - 1]}…"
+    """A caller-authored attribute value, cut to what a fact may carry."""
+    return value[:MAX_FACT_CHARS]
 
 
 def graph_crossing_facts(crossing: Crossing) -> dict[str, str | bool]:

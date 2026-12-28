@@ -60,6 +60,7 @@ from katra import graph_api
 from katra.analysis import sensitive_assets
 from katra.assertions import ABSENT, PredicateName
 from katra.candidates import (
+    MAX_FACT_CHARS,
     Fact,
     Match,
     Rule,
@@ -364,15 +365,20 @@ def _identified(rows: Iterable[graph_api.Observation]) -> dict[str, Fact]:
 
 def _spelled(rows: Iterable[graph_api.Observation]) -> str:
     """Each row once, as its subject, predicate, value and scope, which are
-    the four parts of its assertion ID."""
-    return _clip(
-        "; ".join(
-            dict.fromkeys(
-                f"{row.subject} {row.predicate} {row.value}{graph_scope_text(row)}"
-                for row in rows
-            )
+    the four parts of its assertion ID.
+
+    A text that does not fit ends in an ellipsis, so a scope that the cut
+    removes does not read as a fact with no scope. The lane has the whole of an
+    attribute value in the model, so :func:`~katra.candidates.clip_fact` shows
+    no cut.
+    """
+    text = "; ".join(
+        dict.fromkeys(
+            f"{row.subject} {row.predicate} {row.value}{graph_scope_text(row)}"
+            for row in rows
         )
     )
+    return text if len(text) <= MAX_FACT_CHARS else f"{text[: MAX_FACT_CHARS - 1]}…"
 
 
 def _bases(rows: Iterable[graph_api.Observation]) -> str:
