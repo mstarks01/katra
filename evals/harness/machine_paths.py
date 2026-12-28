@@ -34,9 +34,12 @@ RECORDS = "evals/experiments/"
 #: character that no path or URL holds, or follows the JSON escape of a control
 #: character such as ``\n``. So a path in the tree, a folder of a container
 #: image such as ``/app`` or ``/root``, a URL (``file://`` too), a path under
-#: ``~`` and a placeholder such as ``/home/<user>/`` do not match.
+#: ``~`` and a placeholder such as ``/home/<user>/`` do not match. A path after
+#: a colon matches, as in a ``PATH`` list or an ``scp`` target. A path that a
+#: JSON text writes with ``\/`` or after a ``\u`` escape does not match;
+#: ``json.dumps`` writes neither form before a path.
 MACHINE_PATH = re.compile(
-    r"(?:(?<![\w.:/~-])|(?<=\\[bfnrt]))"
+    r"(?:(?<![\w./~-])|(?<=\\[bfnrt]))"
     r"(?:/private)?/(?:tmp|var/folders|home|Users)/\w"
 )
 

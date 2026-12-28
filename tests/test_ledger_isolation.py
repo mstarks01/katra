@@ -374,6 +374,8 @@ def test_the_workflow_runs_the_base_copy_of_the_check(repo: Repo) -> None:
         "/Users/alice/katra/run.log",
         json.dumps("ran\n/tmp/claude-1000/run.json"),
         json.dumps("a\t/home/alice/katra"),
+        "PATH=/usr/bin:/home/alice/.local/bin",
+        "alice@box:/home/alice/katra",
     ],
 )
 def test_a_path_of_a_developer_machine_is_found(text: str) -> None:

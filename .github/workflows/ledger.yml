@@ -39,7 +39,7 @@ jobs:
       # holds no copy fails the step. A rename lists both of its paths.
       # The diff goes to a file and not through a pipe, so a failed git diff
       # fails the step and does not pass an empty list.
-      - name: Ledger rows and code apart, and grants from the maintainer only
+      - name: Ledger rows and code apart, grants from the maintainer only, and no machine path in a new record line
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
