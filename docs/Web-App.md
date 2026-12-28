@@ -2432,15 +2432,17 @@ on two facts comes before a low finding that waits on one
   each finding again. A draft that the reviewer rejected still ranks the
   questions, but no count includes it. Answer from the top, as far as you
   like. The list has no cap.
-- `form` says how to answer. `choice` means one of `choices`. `control` means
-  a control with no closed set, such as `authentication`. Send `none` where
-  there is none, `unknown` where nobody knows, or name the mechanism.
-  `suggestions` then lists common mechanisms to start from, and your text can
-  say more, such as how the system rotates a key. `facets` means a question kind with
-  several parts, listed in `facets` as `{id, question}`. Answer each part that
-  you can with `yes`, `no`, `not applicable` or `unknown`, and send them as a
-  `facets` map in place of `value`. The service writes the line of the answer
-  from them. `text` means free text.
+- `form` says how to answer. `choice` means one of `choices`. Where the model
+  holds nothing that the answer can name, such as a credential, a `choice` has
+  no `choices`. Such a fact takes only `unknown`, and `detail` can say more.
+  `control` means a control with no closed set, such as `authentication`. Send
+  `none` where there is none, `unknown` where nobody knows, or name the
+  mechanism. `suggestions` then lists common mechanisms to start from, and your
+  text can say more, such as how the system rotates a key. `facets` means a
+  question kind with several parts, listed in `facets` as `{id, question}`.
+  Answer each part that you can with `yes`, `no`, `not applicable` or
+  `unknown`, and send them as a `facets` map in place of `value`. The service
+  writes the line of the answer from them. `text` means free text.
 - `max_length` is the longest answer that the fact takes, in characters. It is
   the smaller of the attribute's own limit, such as 200 for `authentication`,
   and the room on the line that the answer writes. That room keeps space for
@@ -2448,7 +2450,8 @@ on two facts comes before a low finding that waits on one
   service refuses one character more.
 - `choices` lists the values that the fact takes. A question kind that asks
   whether something holds, such as "Can content it takes run code with its
-  authority?", takes `yes` or `no`. An empty list means free text on one line.
+  authority?", takes `yes` or `no`. Under each `form` except `choice`, the list
+  is empty. The form `text` takes free text on one line.
   The service writes each answer as one line of the answers source, and that
   line may hold at most 1,000 characters. So the words of the line and the
   name of the fact leave less than that for the answer. An attribute other than

@@ -3574,6 +3574,44 @@ def test_answers_that_break_the_input_limits_are_refused_at_once(tiers, save):
     assert "bytes" in sent.json()["message"]
 
 
+def test_a_choice_with_no_choices_offers_only_i_dont_know():
+    """The model holds nothing that the answer can name, so the page says
+    so and offers no free text, and the detail takes the submitter's own words."""
+    question = _subject_question("Which credential?", ["stride/S-01"]) | {
+        "key": [
+            "",
+            "",
+            "assertion:credential-presented~flow:a~any~unknown",
+            "",
+            "",
+            "",
+        ],
+        "kind": "assertion",
+        "form": "choice",
+    }
+    payloads = {
+        "report": {"system_model": valid_model().model_dump(mode="json")},
+        "link_questions": [],
+        "fact_questions": [question],
+    }
+    steps = """
+const [select] = box.all("select");
+const [detail] = box.all("input").filter(i => i.className === "answer-detail");
+calls.push(select.children.map(o => o.value));
+calls.push(box.all("small").map(n => n.textContent));
+select.value = "unknown"; select.listeners.change();
+detail.value = "a session cookie"; detail.listeners.input();
+await followUp().listeners.click();
+"""
+    offered, said, sent = _run_answer_block(payloads, steps)["calls"]
+
+    assert offered == ["", "unknown"]
+    assert any("holds nothing that this answer can name" in text for text in said)
+    assert sent["body"]["facts"] == [
+        {"key": question["key"], "value": "unknown", "detail": "a session cookie"}
+    ]
+
+
 def test_the_page_and_settles_agree_on_every_facet_answer():
     """The page counts coverage in its own code, a second reader of
     ``FactAnswer.settles``, so the two are asked the same answers here."""

@@ -277,7 +277,7 @@ class TestTheAnswerForms:
     def test_a_mechanism_is_answered_in_words(self):
         assert (
             self.question_for((flow_id(), "encryption_in_transit", "", "", "", ""))
-            == ()
+            is None
         )
 
 

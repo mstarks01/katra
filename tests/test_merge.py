@@ -281,6 +281,31 @@ def test_long_notes_keep_each_claim_and_each_name_of_the_join():
     )
 
 
+def test_a_claim_with_no_other_text_takes_its_room_before_the_notes_of_the_join():
+    """The names that the join merged pass the limit alone, and the one claim
+    stays."""
+    why = f"the wiki does not say {'x' * 170}"
+    names = [f"Orders {'x' * 180} {n}" for n in range(12)]
+    absent, unknown = {"state": "absent"}, {"state": "unknown", "detail": why}
+    units = [
+        _unit("Unit 0", data_stores=[_store(names[0], "a", encryption_at_rest=absent)]),
+        *(
+            _unit(
+                f"Unit {n}",
+                data_stores=[_store(name, f"q{n}", encryption_at_rest=unknown)],
+            )
+            for n, name in enumerate(names[1:], 1)
+        ),
+    ]
+    assembly = assemble(units, {})
+    refs = list(assembly.refs().values())
+
+    (store,) = assembly.model({"same": {"store": [refs]}}).data_stores
+
+    assert store.notes.startswith(f"{why}\nAlso named")
+    assert store.notes.endswith("\n…")
+
+
 def test_a_note_of_the_join_that_a_part_states_stays_once():
     same = "Also named 'Order Service' in Two."
     one = _unit("One", processes=[_process("Orders API", "a", notes=same)])

@@ -87,8 +87,8 @@ def _blessed(question: EarlyQuestion, blessed: SystemGraph) -> FactAnswer:
 
     The answer is the value in the blessed graph. The question must be an
     attribute question, and the graph must hold the element and its attribute.
-    The reading of the value must not be ``unverified``. Where the question
-    has choices, the value must be one of them.
+    The reading of the value must not be ``unverified``. Where the form
+    is a choice, the value must be one of its choices.
     """
     element_id, attribute = attribute_place(question.key)
     if (
@@ -98,7 +98,7 @@ def _blessed(question: EarlyQuestion, blessed: SystemGraph) -> FactAnswer:
         and attribute in blessed.attribute_names(element_id)
     ):
         found = blessed.attribute(element_id, attribute)
-        fits = not question.form.choices or found.value in question.form.choices
+        fits = question.form.kind != "choice" or found.value in question.form.choices
         if found.reading != "unverified" and fits:
             return FactAnswer(key=question.key, value=found.value)
     return dont_know(question)

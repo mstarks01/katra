@@ -13,7 +13,14 @@ from types import MappingProxyType
 from typing import Literal, get_args
 
 from katra.analysis import ControlAttribute
-from katra.assertions import ABSENT, REGISTRY, parse_predicate
+from katra.assertions import (
+    ABSENT,
+    REGISTRY,
+    Predicate,
+    element_subject,
+    parse_predicate,
+    writes_an_answer,
+)
 from katra.claims import UnknownKey
 from katra.fact_answers import (
     MAX_DETAIL_CHARS,
@@ -24,7 +31,12 @@ from katra.fact_answers import (
     fact_line,
     key_ref,
 )
-from katra.graph_api import SystemGraph, graph_elements, graph_nodes
+from katra.graph_api import (
+    SystemGraph,
+    graph_element_nodes,
+    graph_elements,
+    graph_nodes,
+)
 from katra.model_size import max_length_of
 from katra.parsing import member
 from katra.question_kinds import QUESTION_KINDS, Facet, parse_question_kind
@@ -69,12 +81,12 @@ _ATTRIBUTE_CHOICES: Mapping[
 
 def _attribute_choices(
     element_type: ElementPrefix, attribute: str, graph: SystemGraph
-) -> tuple[str, ...]:
+) -> tuple[str, ...] | None:
     """The values an answer to ``attribute`` of an element of ``element_type``
-    may take, or empty for free text."""
+    may take, or ``None`` for free text."""
     special = member(attribute, _ATTRIBUTE_CHOICES)
     if special is None:
-        return attribute_terms(element_type, attribute)
+        return attribute_terms(element_type, attribute) or None
     return _ATTRIBUTE_CHOICES[special](graph)
 
 
@@ -84,37 +96,68 @@ def _element_type(graph: SystemGraph, element_id: str) -> ElementPrefix | None:
     return element_prefix(element_id) if element_id in graph_elements(graph) else None
 
 
-def answer_choices(key: UnknownKey, graph: SystemGraph) -> tuple[str, ...]:
-    """The values an answer to this fact may take, or empty for free text."""
+def _reference_choices(predicate: Predicate, graph: SystemGraph) -> tuple[str, ...]:
+    """The subjects that an answer to the reference ``predicate`` may name.
+
+    They are the subjects of the catalog of the types that ``predicate`` refers
+    to. Where no row of a Source names one, they are the elements of the model
+    of those types. An answer adds the subject that it names to the catalog, so
+    a subject that only an answer names does not take the elements away.
+    """
+    named = tuple(
+        subject.id
+        for subject in graph.subject_nodes()
+        if subject.type in predicate.refers_to
+    )
+    sourced = {
+        subject_id
+        for row in graph.observations()
+        if not writes_an_answer(row)
+        for subject_id in (row.subject, row.value)
+    }
+    if not sourced.isdisjoint(named):
+        return named
+    elements = tuple(
+        element.id
+        for element in graph_element_nodes(graph)
+        if (subject := element_subject(element.id, element.label)) is not None
+        and subject.type in predicate.refers_to
+    )
+    return elements or named
+
+
+def answer_choices(key: UnknownKey, graph: SystemGraph) -> tuple[str, ...] | None:
+    """The values an answer to this fact may take, or ``None`` for free text.
+
+    The values are empty where the answer names a thing and ``graph`` holds
+    none, such as a credential that no row names. Such a fact takes only the
+    answer "I don't know".
+    """
     ref = key_ref(key)
     if ref.kind == "capability":
         return YES_NO
     if ref.kind == "question":
         name = parse_question_kind(ref.question)
         yes_no = name is not None and QUESTION_KINDS[name].answer == "choice"
-        return YES_NO if yes_no else ()
+        return YES_NO if yes_no else None
     if ref.kind == "attribute":
         element_type = _element_type(graph, ref.element_id)
         if element_type is None:
-            return ()
+            return None
         return _attribute_choices(element_type, ref.attribute, graph)
     if ref.kind == "assertion":
         row = answered_row(graph.observations(), ref.assertion)
         if row is None:
-            return ()
+            return None
         registered = parse_predicate(row.predicate)
         if registered is None:
-            return ()
+            return None
         predicate = REGISTRY[registered]
         if predicate.value == "term":
             return (*sorted(predicate.terms), ABSENT)
         if predicate.value == "reference":
-            return tuple(
-                subject.id
-                for subject in graph.subject_nodes()
-                if subject.type in predicate.refers_to
-            )
-    return ()
+            return _reference_choices(predicate, graph)
+    return None
 
 
 #: The answers a ``choice`` question kind takes.
@@ -174,7 +217,8 @@ class AnswerForm:
     """
 
     kind: FormKind
-    #: The answers it takes, or empty where the kind is not ``choice``.
+    #: The answers it takes beside "I don't know". Empty where the kind is not
+    #: ``choice``, and where the model holds nothing that the answer can name.
     choices: tuple[str, ...]
     #: Common mechanisms a ``control`` answer may start from.
     suggestions: tuple[str, ...]
@@ -204,7 +248,7 @@ def answer_form(key: UnknownKey, graph: SystemGraph) -> AnswerForm:
     kind: FormKind
     if facets:
         kind = "facets"
-    elif choices:
+    elif choices is not None:
         kind = "choice"
     elif attribute is not None:
         kind = "control"
@@ -212,7 +256,7 @@ def answer_form(key: UnknownKey, graph: SystemGraph) -> AnswerForm:
         kind = "text"
     return AnswerForm(
         kind=kind,
-        choices=choices,
+        choices=choices or (),
         suggestions=() if attribute is None else CONTROL_SUGGESTIONS[attribute],
         facets=facets,
         max_length=answer_limit(key, graph),

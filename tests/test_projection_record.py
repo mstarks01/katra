@@ -43,6 +43,7 @@ from tests.test_graph_api import (
     _subjects,
     row,
 )
+from tests.test_part_rows import kind_answer
 from tests.test_questions import resume
 
 SOURCES = [Source(kind="description", label=NOTES, text=NOTES_TEXT)]
@@ -141,6 +142,33 @@ def test_a_stored_report_gives_each_projection_of_the_job(status):
     assert found.projection is not None
     assert found.projection.status == status
     assert found.projection.gate_codes == STATUSES[status][3]
+
+
+@pytest.mark.parametrize("revised", ["no", "yes"])
+def test_a_follow_up_writes_the_row_of_a_question_kind_again(revised):
+    """The model of the Report holds the projection of the first answer, which
+    is no statement of the Sources. So the follow-up gives the rows, the value
+    and the record of a run that reads the last answer alone."""
+    model = valid_model()
+    model.processes[0].exposure, model.assumptions = "unknown", []
+
+    def reachable(internet: str) -> FactAnswer:
+        return kind_answer(WEB_APP, "reachability", internet=internet)
+
+    first = stored(resume(checkpoint([], model), [reachable("no")], given=SOURCES))
+    direct = resume(checkpoint([], model), [reachable(revised)], given=SOURCES)
+
+    later = resume(
+        Checkpoint.of_report(first),
+        [reachable(revised)],
+        earlier=[reachable("no")],
+        given=SOURCES,
+    )
+
+    assert first.system_model.processes[0].exposure == "internal"
+    assert later.assertions == direct.assertions
+    assert later.assertions.projections
+    assert later.system_model == direct.system_model
 
 
 @pytest.mark.parametrize("status", STATUSES)

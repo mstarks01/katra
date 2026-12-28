@@ -11,7 +11,7 @@ from evals.harness.early_rounds import ROUND_ANSWERERS, replay_rounds
 from evals.harness.paths import CORPUS_DIR
 from katra.frameworks.asvs.catalog import AsvsLevel
 from katra.graph_api import RecordGraph
-from katra.system_model import control_from_text
+from katra.system_model import SystemModel, control_from_text
 from tests.factories import FrameworkSelection, sample_report, valid_model
 from tests.test_asvs import _block
 
@@ -43,6 +43,16 @@ def test_every_answerer_reaches_the_end(name, frameworks):
     assert found.ended
     assert found.above_floor, "a positive check: the model has questions at the floor"
     assert found.asked <= found.above_floor + found.added
+
+
+def test_a_blessed_zone_that_the_model_does_not_hold_is_no_answer():
+    """The extracted model holds no zone, so the service admits none."""
+    model = SystemModel(processes=valid_model().processes)
+    model.processes[0].trust_zone = "unknown"
+
+    found = replay_rounds("case", model, blessed(), STRIDE, "capability-yes")
+
+    assert found.ended
 
 
 def test_a_stated_control_closes_leads_and_takes_questions_away():

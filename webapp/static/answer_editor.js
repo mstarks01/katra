@@ -11,6 +11,8 @@ const ANSWER_LIMITS = JSON.parse(document.getElementById("answer_limits").textCo
 const DONT_KNOW = "unknown";
 // The words of the answer that says the submitter does not know.
 const DONT_KNOW_WORDS = "I don't know";
+// Why a choice offers no value to select.
+const NOTHING_TO_SELECT = `The model holds nothing that this answer can name. Choose "${DONT_KNOW_WORDS}", and write what you know as the detail.`;
 // The choice of an input that the submitter leaves without an answer.
 const LEAVE_UNANSWERED = "(leave unanswered)";
 // A count with its noun, and its verb where one follows: "1 finding waits",
@@ -64,7 +66,8 @@ const facetSelect = (blank, before, reopen) => {
 let suggestLists = 0;
 // The input for one answer that is not a facet table: a select of `choices`
 // with a detail beside it, a control's none / don't know / mechanism, or a
-// line of text with an "I don't know" box. `choices` are `{ id, name }`;
+// line of text with an "I don't know" box. A "choice" question with no
+// `choices` takes only "I don't know". `choices` are `{ id, name }`;
 // `prefill` is an earlier answer to start from, or null; `changed` runs on
 // every edit.
 //
@@ -85,7 +88,7 @@ const answerEditor = (q, { choices, prefill, reopen, changed = () => {} }) => {
   let controls;
   // A closed answer takes a detail beside it; free text needs none.
   let detail = null;
-  if (choices.length) {
+  if (q.form === "choice") {
     input = document.createElement("select");
     input.setAttribute("aria-label", q.label);
     input.append(optionOf(LEAVE_UNANSWERED, ""));
@@ -96,6 +99,12 @@ const answerEditor = (q, { choices, prefill, reopen, changed = () => {} }) => {
     detail = answerDetail((prefill && prefill.detail) || "", q.label);
     detail.addEventListener("input", changed);
     nodes = [input, " ", detail];
+    if (!choices.length) {
+      const why = document.createElement("small");
+      why.className = "hint";
+      why.textContent = NOTHING_TO_SELECT;
+      nodes.push(" ", why);
+    }
     controls = [input, detail];
   } else if (q.form === "control") {
     // A control: say there is none, say you do not know, or name the
