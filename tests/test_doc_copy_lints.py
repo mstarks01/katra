@@ -25,6 +25,8 @@ import pytest
 from fastapi.routing import APIRoute
 from pydantic import TypeAdapter
 
+from evals import verify_corpus
+from evals.harness.calibration import AGREEMENT_BAR
 from evals.harness.early_rounds import paused_state
 from evals.harness.instruments import INSTRUMENTS
 from evals.harness.paths import REPO_ROOT
@@ -102,6 +104,14 @@ CONCEPTS = DOCS / "Concepts.md"
 WEB_APP = DOCS / "Web-App.md"
 FIRST_RUN = DOCS / "First-Run.md"
 REPORT_SCHEMA = DOCS / "Report-Schema.md"
+CLAIM_IDENTITY = DOCS / "agents" / "claim-identity.md"
+EVALS_README = REPO_ROOT / "evals" / "README.md"
+BLESSING = REPO_ROOT / "evals" / "BLESSING.md"
+TUNING = REPO_ROOT / "evals" / "TUNING.md"
+VOTING = REPO_ROOT / "evals" / "VOTING.md"
+WORKLOAD_IDENTITY = REPO_ROOT / ".github" / "WORKLOAD_IDENTITY.md"
+#: The rule-label agreement bar, as the guides write it.
+BAR_PERCENT = round(AGREEMENT_BAR * 100)
 
 #: The guides a reader copies a TOML example from. A record of a past state,
 #: such as ``docs/adr/``, is not a guide, so an old version there is correct.
@@ -953,6 +963,17 @@ BOUND_COPIES: list[tuple[Path, str, int]] = [
     (REPORT_SCHEMA, r"the verbatim span, ≤(\d+) chars", GROUND_TEXT_MAX_CHARS),
     (REPORT_SCHEMA, r"more than (\w+) hops from every place", BOUND_HOPS),
     (REPORT_SCHEMA, r"the bound is (\w+) such hops", BOUND_HOPS),
+    (EVALS_README, r"roughly (\d+)–\d+ elements", verify_corpus.MIN_ELEMENTS),
+    (EVALS_README, r"roughly \d+–(\d+) elements", verify_corpus.MAX_ELEMENTS),
+    (BLESSING, r"(\d+)–\d+ (?:elements|band)", verify_corpus.MIN_ELEMENTS),
+    (BLESSING, r"\d+–(\d+) (?:elements|band)", verify_corpus.MAX_ELEMENTS),
+    (EVALS_README, r"(\d+)% (?:rule–label agreement )?bar", BAR_PERCENT),
+    (CLAIM_IDENTITY, r"clears the (\d+)% bar", BAR_PERCENT),
+    (BLESSING, r"≥(\d+)% rule–label agreement", BAR_PERCENT),
+    (TUNING, r"≥(\d+)% agreement", BAR_PERCENT),
+    (VOTING, r"(\d+)% bar", BAR_PERCENT),
+    (VOTING, r"must hold at (\d+)%", BAR_PERCENT),
+    (WORKLOAD_IDENTITY, r"≥(\d+)% agreement bar", BAR_PERCENT),
 ]
 
 

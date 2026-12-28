@@ -10,9 +10,9 @@ bookkeeping around it.
 > is free, offline, and open to outside contributors. New here? Start at
 > [`../CONTRIBUTING.md`](../CONTRIBUTING.md).
 
-> **Two cases wait for a sitting.** All 22 cases in
-> `evals/corpus/` were written by an agent. On 2026-09-21 a single **Case
-> Sitting** cleared the first 13, and sittings on 2026-10-03 and 2026-10-04
+> **A case can wait for a sitting.** `uv run python webapp/sitting.py --list`
+> names each one. An agent wrote every case in `evals/corpus/`. On 2026-09-21
+> a single **Case Sitting** cleared the first 13, and sittings on 2026-10-03 and 2026-10-04
 > cleared the two holdout cases, and two on 2026-10-10 cleared case 16.
 > Sittings from 2026-11-14 to 2026-11-16 cleared cases 17 and 18, and a
 > sitting on 2026-11-16 cleared case 16 with its rewritten alter-in-transit
@@ -341,8 +341,9 @@ statement about the shipped one. They are not ground truth: review records say
 which subsets people have read, and the bar says only how closely the identity
 rule reproduces the recorded dispositions.
 
-The current set has 288 fixtures; changing that count moves every quoted
-denominator and must update the pinned figures with it.
+A change to the count of fixtures moves each denominator that
+`tests/test_evals_identity.py` pins, so the same change must update those
+pinned figures.
 
 - **Label within a category only** — the prefilter means cross-category pairs
   are never compared.

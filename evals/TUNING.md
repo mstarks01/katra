@@ -163,9 +163,11 @@ noise. Check it first — offline, no credentials:
 python -m evals.harness.run calibrate --out agreement.json
 ```
 
-**Read the error directions first; they are the measurement.** The shipped
-rule has 15 false splits of 169 equivalent candidate pairs, 2 false merges of
-92 candidate negatives and 9 false merges of 533 distinct reference pairs. A
+**Read the error directions first; they are the measurement.** The command
+prints the false splits over equivalent candidate pairs, then the false merges
+over candidate negatives and over distinct reference pairs. The frontier table
+in [`docs/agents/claim-identity.md`](../docs/agents/claim-identity.md#why-the-verb-and-what-it-is-worth)
+states the counts of the shipped rule. A
 split hands a reviewer one unmatched finding. A merge destroys a finding and
 inflates recall, and nobody sees it happen — which is the expensive way to be
 wrong, and why a lenient rule is never the fix. Watch the candidate column
@@ -180,8 +182,8 @@ Don't tune anything until this passes. The pairs the rule refuses, and the
 pairs a label sets aside as `unclear`, `unsupported`, or `invalid-claim`, are
 counted beside the bar rather than inside it.
 
-What passing means is narrower than it looks. The 288 calibration fixtures began
-agent-authored, and review 02 read a part of the set as it stood on 2026-09-02:
+What passing means is narrower than it looks. An agent wrote the calibration
+fixtures, and review 02 read a part of the set on 2026-09-02:
 every decision-boundary fixture, and a random sample of the rest.
 `evals/calibration_labels/REVIEW-02.md` carries that sitting's own counts, which
 are a record of what it read rather than a figure about the set today. This
@@ -198,20 +200,27 @@ judge was guessing at.
 
 **One job fires one `strong`-tier request per lane of every framework it names,
 all together at the barrier.** That is
-`katra.frameworks.widest_fan_out()` — 23 today — and at roughly 14K
-input per lane it is a **~322K token burst from a single job**.
+`katra.frameworks.widest_fan_out()` lanes. At roughly 14K input per lane, the
+**token burst from a single job is that lane count times 14K**. This command
+prints the lane count:
 
-Against a 200,000 tokens-per-minute quota that job cannot complete, and no
-ceiling in `config/resilience.toml` helps: `max_active_jobs` bounds *jobs*, and
-this is one job. The failure is a provider `RateLimitError` after the configured
-`attempts` are spent, mid-sweep, with no artifact written.
+```sh
+uv run python -c "from katra.frameworks import widest_fan_out; print(widest_fan_out())"
+```
+
+Where the burst is larger than the provider's tokens-per-minute quota, the job
+cannot complete, and no ceiling in `config/resilience.toml` helps:
+`max_active_jobs` bounds *jobs*, and this is one job. The failure is a provider
+`RateLimitError` after the configured `attempts` are spent, mid-sweep, with no artifact written.
 
 Two levers, in order of preference:
 
 1. **Raise the quota.** The only route that sweeps every framework at once.
-2. **`--framework stride`** — narrow the selection. It is a pure selection: it
-   names no option and changes no reference set, so a narrowed sweep measures the same cases the same way
-   and simply measures fewer frameworks per case. It prints the cases it skips.
+2. **`--framework stride`** — narrow the selection. The burst is then the lane
+   count of the selected frameworks times 14K. It is a pure selection: it names
+   no option and changes no reference set, so a narrowed sweep measures the same
+   cases the same way and simply measures fewer frameworks per case. It prints
+   the cases it skips.
 
 Check the arithmetic against your own quota before a long sweep rather than
 after it. A rate-limited run spends real money and produces nothing.

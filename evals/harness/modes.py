@@ -1339,8 +1339,8 @@ def select_frameworks(
 
     **Why it exists is capacity, not preference.** One job fans out one
     ``strong``-tier request per lane of every framework it names, all at the
-    barrier — :func:`~katra.frameworks.widest_fan_out`, 23 today. On a
-    200,000 token-per-minute quota that burst is over budget on a single job,
+    barrier — :func:`~katra.frameworks.widest_fan_out`. Where that burst is larger
+    than the provider's token-per-minute quota, a single job cannot complete,
     and no per-caller ceiling helps: ``max_active_jobs`` bounds jobs, and this
     is one job. Narrowing the selection is the only lever inside the harness.
 

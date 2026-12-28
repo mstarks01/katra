@@ -6,21 +6,17 @@ that validates a shipped model has to ship with it. This module is the
 measurement's half. It says which verbs count as one action for matching, and
 records what the rule cannot do.
 
-The figures are measured rather than asserted, over the whole corpus, and
-all 395 reference claims carry a verb. ``tests/test_evals_identity.py``'s
-``FRONTIER`` prices the rule on every error at once, and the frontier table in
-``docs/agents/claim-identity.md`` carries every row of it. That table also
-holds the reference-merge column, so this module does not state it.
-
-Against ``endpoint subset`` alone, the verb moves the two columns below.
-It takes the false merges from 69 to 2 over 92 candidate negatives.
-It takes the false splits from 12 to 15 over 169 labelled pairs.
-Scored against the recorded labels, the verb rule agrees on 244/261.
-Element agreement alone agrees on 169/261.
+Each STRIDE reference claim of the corpus carries a verb:
+``tests/test_verb_coverage.py`` fails on a claim with no verb.
+``tests/test_evals_identity.py``'s ``FRONTIER`` prices the rule
+on every error at once, and the frontier table in
+``docs/agents/claim-identity.md`` states each row of it. Against
+``endpoint subset`` alone, the verb removes almost all of the false merges over
+the candidate negatives, and it adds a few false splits.
 
 The candidate column is the one that argues for the vocabulary. Priced on
-reference pairs alone the element rule reads as survivable. Priced on the
-paraphrases a live run emits, it merges 69 of 92.
+reference pairs alone, the element rule reads as survivable. Priced on the
+paraphrases that a live run emits, it merges most of them.
 """
 
 from __future__ import annotations
