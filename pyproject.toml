@@ -268,8 +268,8 @@ extend-select = ["W505", "TID251"]
 max-doc-length = 88
 
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
-"katra.knowledge".msg = "Retrieval feeds the prompt only: read a document in katra.preparation, never where a Ground is built"
-"katra.candidates".msg = "Read a Candidate only where a lane prompt or the coverage account is built: never in the critic or the report"
+"katra.knowledge".msg = "Retrieval feeds the prompt only: read a document in katra.preparation, never in code that builds a Ground"
+"katra.candidates".msg = "Read a Candidate only in code that builds a lane prompt, the coverage account or a rule: never in the critic or the report"
 "webapp.analysis_form".msg = "Only webapp.main imports the analysis form: put the code that the form and your module share in a module that the form imports"
 "litellm.api_base".msg = "Set no provider endpoint here: add or change the route in the vendor registry in katra.vendors"
 
