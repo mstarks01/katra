@@ -48,7 +48,7 @@ from katra.frameworks import (
 from katra.frameworks.stride import rules as stride_rules
 from katra.graph_api import RecordGraph
 from katra.sources import text_digest
-from katra.system_model import UNKNOWN
+from katra.system_model import CONTROL_VALUE_MAX_CHARS, UNKNOWN
 from tests.factories import valid_model
 
 STRIDE = PACKAGES["stride"]
@@ -700,7 +700,10 @@ def test_a_fact_that_does_not_fit_shows_the_cut(model, flow):
                 flow.id,
                 "origin-verification",
                 ABSENT,
-                scope=[Qualifier(kind="condition", value=c * 200) for c in "abc"],
+                scope=[
+                    Qualifier(kind="condition", value=c * CONTROL_VALUE_MAX_CHARS)
+                    for c in "abc"
+                ],
             )
         ],
     )

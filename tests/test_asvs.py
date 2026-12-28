@@ -33,6 +33,7 @@ from katra.analysis import (
     held_text,
     matches_term,
 )
+from katra.candidates import MAX_FACT_CHARS
 from katra.capabilities import CAPABILITIES
 from katra.claims import (
     Ground,
@@ -1437,18 +1438,18 @@ class TestNothingIsRuledOutByVocabulary:
         model.processes[0].description += " Suppliers upload compliance documents."
         assert list(rules._hits(record_graph(model, None), upload))
 
-    def test_a_lead_shows_the_term_that_matched_in_a_long_text(self):
-        """The lead shows the whole of a text that is longer than most, so the
-        lane reads the words that raised it."""
+    def test_a_lead_shows_the_term_that_matched_within_the_limit(self):
+        """The lead shows the whole of a text that fits, so the lane reads the
+        words that raised it."""
         (upload,) = [t for t in rules.PRESENCE_TESTS if t.predicate == "file-upload"]
         model = valid_model()
-        long_text = f"{'It keeps orders. ' * 25}Suppliers upload documents."
-        model.processes[0].description = long_text
+        words = "Suppliers upload documents."
+        text = "x" * (MAX_FACT_CHARS - len(words) - 1) + f" {words}"
+        model.processes[0].description = text
 
         ((_, facts),) = rules._hits(record_graph(model, None), upload)
 
-        assert 200 < len(long_text) < 600
-        assert facts["value"] == long_text
+        assert facts["value"] == text
         assert facts["term"] in facts["value"].lower()
 
 

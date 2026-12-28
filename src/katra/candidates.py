@@ -49,7 +49,7 @@ __all__ = [
 
 # The longest text of a fact. A fact says which state an attribute is in, and
 # the agent has the whole text under ``{system_model}``. The longest text that
-# a rule reads in the corpus measured 563 characters on 2026-12-28, so a lead on
+# a lead of the corpus shows measured 563 characters on 2026-12-28, so a lead on
 # a word shows the word there. A ``description`` holds up to 2,000 characters of
 # submitted text, and several leads can repeat it, so a limit stays.
 MAX_FACT_CHARS = 600
