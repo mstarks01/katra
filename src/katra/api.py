@@ -768,7 +768,7 @@ ROUTES: dict[tuple[str, str], RouteRow] = {
 #: The rows of the rate limit that the link of a Machine Account reads: the
 #: ``v1`` row counts a refused token and the ``login`` row a refused Link
 #: Code (ADR 0151).
-# partial: each other row counts no refused token and no refused Link Code
+# partial: each other row counts no refused bearer token and no refused Link Code
 _LINK_ROUTES: tuple[LimitedRoute, ...] = ("v1", "login")
 
 
