@@ -1437,6 +1437,20 @@ class TestNothingIsRuledOutByVocabulary:
         model.processes[0].description += " Suppliers upload compliance documents."
         assert list(rules._hits(record_graph(model, None), upload))
 
+    def test_a_lead_shows_the_term_that_matched_in_a_long_text(self):
+        """The lead shows the whole of a text that is longer than most, so the
+        lane reads the words that raised it."""
+        (upload,) = [t for t in rules.PRESENCE_TESTS if t.predicate == "file-upload"]
+        model = valid_model()
+        long_text = f"{'It keeps orders. ' * 25}Suppliers upload documents."
+        model.processes[0].description = long_text
+
+        ((_, facts),) = rules._hits(record_graph(model, None), upload)
+
+        assert 200 < len(long_text) < 600
+        assert facts["value"] == long_text
+        assert facts["term"] in facts["value"].lower()
+
 
 class TestTheTermScreenKeepsEveryHit:
     """``_hits`` tries a term value by value only where the whole text names it.

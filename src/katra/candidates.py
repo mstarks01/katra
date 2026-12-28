@@ -47,10 +47,12 @@ __all__ = [
     "with_rule_tables",
 ]
 
-# How much of a caller-authored attribute value a fact carries. Facts exist to
-# say which state an attribute is in, not to re-render the model — the agent
-# has the whole thing under ``{system_model}``.
-MAX_FACT_CHARS = 200
+# The longest text of a fact. A fact says which state an attribute is in, and
+# the agent has the whole text under ``{system_model}``. The longest text that
+# a rule reads in the corpus measured 563 characters on 2026-12-28, so a lead on
+# a word shows the word there. A ``description`` holds up to 2,000 characters of
+# submitted text, and several leads can repeat it, so a limit stays.
+MAX_FACT_CHARS = 600
 
 Fact = str | int | bool
 Match = tuple[tuple[str, ...], dict[str, Fact]]
@@ -58,8 +60,11 @@ Match = tuple[tuple[str, ...], dict[str, Fact]]
 
 
 def clip_fact(value: str) -> str:
-    """A caller-authored attribute value, cut to what a fact may carry."""
-    return value[:MAX_FACT_CHARS]
+    """``value`` cut to :data:`MAX_FACT_CHARS`, with an ellipsis where the cut
+    drops words."""
+    if len(value) <= MAX_FACT_CHARS:
+        return value
+    return f"{value[: MAX_FACT_CHARS - 1]}…"
 
 
 def graph_crossing_facts(crossing: Crossing) -> dict[str, str | bool]:
