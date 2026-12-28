@@ -2223,6 +2223,40 @@ class TestCorrectionsAcrossSectionCalls:
         assert len(entry.support) == 2
         assert record.issues == []
 
+    @pytest.mark.parametrize("repeated", ["email and password", "Email and Password"])
+    def test_a_correction_drops_each_row_that_states_the_corrected_value(
+        self, repeated
+    ):
+        quote = "Shoppers sign in with email and password"
+        text = (
+            f"Ana: {quote}.\nBen: Good.\nAna: As I said, email and password.\n"
+            "Ben: Sure?\nAna: Correction, shoppers sign in with a passkey.\n"
+        )
+        cuts = [0, text.index("Ana: As"), text.index("Ana: Correction"), len(text)]
+
+        record = AssertionRecord.of(
+            CatalogProposal(
+                assertions=[
+                    self.row("email and password", quote),
+                    self.row(repeated, "As I said, email and password"),
+                    self.row(
+                        "a passkey", "Correction, shoppers sign in with a passkey"
+                    ),
+                ]
+            ),
+            shop_model(),
+            {CALL_LABEL: text},
+            calls=[
+                AssertCall(
+                    rows=1, label=CALL_LABEL, kind="transcript", start=start, end=end
+                )
+                for start, end in itertools.pairwise(cuts)
+            ],
+        )
+
+        assert self.values(record) == ["a passkey"]
+        assert codes(record.issues) == ["superseded-by-speaker"] * 2
+
     def test_two_speakers_disagree_and_both_rows_stand(self):
         first = self.row(
             "email and password", "Shoppers sign in with email and password"

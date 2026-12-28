@@ -2524,10 +2524,10 @@ at its place (the same subject, predicate and scope) that is open, set aside
 states the same value as your answer stays, also where the case or the spacing
 of a value in free text differs, and the two are two Observations of one
 Assertion. The answer "I don't know" writes no row, and it takes back the row
-that your earlier answer to the same question wrote. A subject answer reaches the analysis as your words in the
-answers source. Your answer settles the fact, also where the sources said a
-different thing. Fact answers need no assertion catalog, so each deployment
-takes them.
+that your earlier answer to the same question wrote. A subject answer reaches
+the analysis as your words in the answers source. Your answer settles the fact,
+also where the sources said a different thing. Fact answers need no assertion
+catalog, so each deployment takes them.
 
 ### The follow-up
 
