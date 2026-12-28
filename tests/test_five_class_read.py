@@ -102,6 +102,7 @@ def test_the_code_paths_are_the_guides():
         "webapp/main.py",
         "evals/harness/run.py",
         "prompts/extract.md",
+        "evals/prompts/judge.md",
         "frameworks/stride/output.md",
         "tests/test_graph.py",
         ".githooks/check-attribution",
@@ -151,6 +152,7 @@ def test_a_path_that_holds_no_code_needs_no_read(path):
         "evals/harness/run.py",
         "evals/verify_corpus.py",
         "prompts/extract.md",
+        "evals/prompts/judge.md",
         ".githooks/check-attribution",
         ".github/workflows/ci.yml",
         ".github/scripts/tree-tested.sh",
@@ -549,6 +551,9 @@ def test_a_module_change_names_its_prompts():
     assert check.prompts_to_read(
         ["docs/guide.md", "src/katra/diagram_model.py"], READERS, REPO_ROOT
     ) == ["prompts/extract-diagram.md"]
+    assert "prompts/extract.md" in check.prompts_to_read(
+        ["src/katra/extraction_gate.py"], READERS, REPO_ROOT
+    )
     assert check.prompts_to_read(["src/katra/report.py"], READERS, REPO_ROOT) == []
 
 

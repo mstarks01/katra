@@ -4318,6 +4318,10 @@ ONE_READERS: dict[str, _OneReader] = {
             ("src/katra/assertions.py", "quarantine"): (
                 "the validity gate removes each superseded row that it refuses"
             ),
+            ("src/katra/assertions.py", "without"): (
+                "a retraction removes each row that it names from both lists,"
+                " because the rows of one assertion ID are superseded all or none"
+            ),
             ("src/katra/assertions.py", "_check_registered"): (
                 "the load check of a stored record refuses a superseded row"
                 " whose predicate the registry does not hold"
@@ -4697,6 +4701,10 @@ ONE_READERS: dict[str, _OneReader] = {
             ("src/katra/fixes.py", "missing_rows"): (
                 "it holds a typed graph and no Report, so it reads the row"
                 " controls of the graph itself"
+            ),
+            ("src/katra/report_changes.py", "_claims"): (
+                "its caller hands it the typed graph of the Report, so it reads"
+                " the row controls of that graph and builds no second graph"
             ),
         },
         "",
@@ -5088,6 +5096,12 @@ ONE_READERS: dict[str, _OneReader] = {
             node, frozenset({"_ELEMENT_TYPES", "get_args(ElementPrefix)"})
         ),
         ("src/katra/graph_api.py", "graph_element_nodes"),
+        {},
+        "src/",
+    ),
+    "which relationship of the typed graph is a Data Flow (#3042)": _OneReader(
+        lambda node: _compares_with(node, "data-flow"),
+        ("src/katra/graph_api.py", "graph_flows"),
         {},
         "src/",
     ),

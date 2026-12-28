@@ -82,6 +82,7 @@ CODE_PATHS = (
     "evals/harness/*",
     "evals/*.py",
     "prompts/*",
+    "evals/prompts/*",
     "frameworks/*",
     "domains/*",
     "config/*",

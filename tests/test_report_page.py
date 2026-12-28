@@ -7,7 +7,6 @@ as a person would read them (#1289, PR 4).
 
 from __future__ import annotations
 
-import inspect
 import json
 import re
 import shutil
@@ -1213,23 +1212,23 @@ def test_a_render_builds_one_graph_of_the_report(monkeypatch, final):
 
 
 def test_the_changes_read_the_graph_of_the_page(monkeypatch):
-    """The changes of a follow-up read the graph that the page builds of the
-    report, and build a graph of the earlier report only."""
+    """A render of a follow-up builds one typed graph of each Report: the page
+    builds the graph of the report, and the changes read it and build the
+    graph of the earlier report."""
     built = []
     graph = Report.graph
 
     def counted(report):
-        caller = inspect.currentframe().f_back.f_globals["__name__"]
-        if caller == "katra.report_changes":
-            built.append(report)
+        built.append(report)
         return graph(report)
 
-    monkeypatch.setattr(Report, "graph", counted)
     report = sample_report([sample_threat()])
     previous = report.model_copy()
+    state = report_state(report)
+    monkeypatch.setattr(Report, "graph", counted)
     render_report(
         report,
-        report_state(report),
+        state,
         previous=previous,
         parent=None,
         controls=(),
@@ -1237,5 +1236,4 @@ def test_the_changes_read_the_graph_of_the_page(monkeypatch):
         brand=DEFAULT_BRAND,
     )
 
-    assert len(built) == 1
-    assert built[0] is previous
+    assert sorted(map(id, built)) == sorted(map(id, (report, previous)))

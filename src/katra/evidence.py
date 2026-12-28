@@ -401,8 +401,11 @@ def prepared_model(model: SystemModel, catalog: AssertionCatalog | None) -> Syst
     model, the early list would offer the fact and the check would admit an
     answer that then supersedes what the sources stated. A report's model is
     projected already, so the questions of a report read
-    :meth:`~katra.graph_api.RecordGraph.of_projected`, and this function does
-    not run for them.
+    :meth:`~katra.graph_api.RecordGraph.of_projected`.
+    :func:`~katra.fact_writes.check_fact_answers` takes a model and a catalog
+    and no graph, so it calls this function on each check of a fact: for the
+    answers and the Controls of a paused job, and for the answers and the
+    corrections of a Report.
     """
     return model if catalog is None else prepared_view(model, catalog)[0]
 
