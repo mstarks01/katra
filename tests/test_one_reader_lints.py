@@ -5143,6 +5143,18 @@ ONE_READERS: dict[str, _OneReader] = {
         {},
         "src/",
     ),
+    "which facts one environment can hold (#3091)": _OneReader(
+        lambda node: _compares_with(node, "environment"),
+        ("src/katra/candidates.py", "share_an_environment"),
+        {},
+        "src/",
+    ),
+    "the words of a scope for a lane (#3091)": _OneReader(
+        lambda node: _is_constant(node, ", where "),
+        ("src/katra/graph_api.py", "graph_scope_text"),
+        {},
+        "src/",
+    ),
     "which node of the typed graph is an endpoint (#2938)": _OneReader(
         lambda node: _filters_node_types(node, frozenset({"ENDPOINT_PREFIXES"})),
         ("src/katra/graph_api.py", "graph_endpoint_nodes"),
