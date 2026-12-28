@@ -1138,22 +1138,24 @@ def _joined(
     distinct = [part for part in dict.fromkeys([*parts, *claims]) if part[1]]
     if len({text for _, text in distinct}) == 1:
         distinct = [("", distinct[0][1])]
-    lines = [
-        (f"{label}: {text}" if label else text, (label, text) not in claims)
+    #: Each line, and whether it takes its room last.
+    lines = {
+        f"{label}: {text}" if label else text: (label, text) not in claims
         for label, text in distinct
-    ]
-    lines += [(note, False) for note in dict.fromkeys(join_notes)]
-    whole = "\n".join(line for line, _ in lines)
+    }
+    for note in join_notes:
+        lines.setdefault(note, False)
+    whole = "\n".join(lines)
     if len(whole) <= limit:
         return whole
     room = limit - len(_LINES_MISSING)
     kept = set()
-    for n in sorted(range(len(lines)), key=lambda n: lines[n][1]):
-        cost = len(lines[n][0]) + len("\n")
+    for line in sorted(lines, key=lines.__getitem__):
+        cost = len(line) + len("\n")
         if cost <= room:
-            kept.add(n)
+            kept.add(line)
             room -= cost
-    return "\n".join([*(lines[n][0] for n in sorted(kept)), _LINES_MISSING])
+    return "\n".join([*(line for line in lines if line in kept), _LINES_MISSING])
 
 
 def _kept_assumptions(

@@ -35,7 +35,7 @@ from katra.assertions import (
     writes_an_answer,
 )
 from katra.claims import FrameworkAnalysis, Ground, UnknownRef, Verdict
-from katra.fact_answers import FactAnswer, fact_kind
+from katra.fact_answers import FactAnswer, fact_kind, merged_facts
 from katra.fact_writes import answered_model, check_fact_answers
 from katra.graph_api import RecordGraph
 from katra.jobs import (
@@ -433,18 +433,30 @@ def test_notes_over_the_limit_keep_the_newest_answer_whole(over):
     assert noted == (f"…{older[2:]} {note}" if over else f"{older} {note}")
 
 
-@pytest.mark.parametrize("count", [1, 3, 4])
-def test_a_resumed_job_adds_no_note_twice_after_a_cut(count):
+def test_a_resumed_job_adds_no_note_twice_after_a_cut():
     """The answers of an earlier run arrive again with the notes that hold
     them, and a later answer goes last."""
-    answers = _long_answers()[:count]
-    once = _noted("x" * DESCRIPTION_MAX_CHARS, answers)
+    first, second, third, fourth = _long_answers()
+    once = _noted("x" * DESCRIPTION_MAX_CHARS, [first, second])
 
     assert once.startswith("…")
-    assert _noted(once, answers) == once
-    if count > 1:
-        step = _noted("x" * DESCRIPTION_MAX_CHARS, answers[:-1])
-        assert _noted(step, answers) == once
+    assert _noted(once, [first, second]) == once
+
+    noted = _noted(once, [first, second, third])
+    assert _noted(noted, [first, second, third, fourth]).endswith(_noted("", [fourth]))
+    assert all(noted.count(_noted("", [a])) == 1 for a in (first, second, third))
+
+
+def test_a_revised_answer_is_the_newest_note():
+    """A revised answer keeps the place of the earlier one in the answers, and
+    its note still goes last and whole."""
+    answers = _long_answers()
+    revised = answers[0].model_copy(update={"value": "r" * 200})
+    held = _noted("", answers)
+
+    noted = _noted(held, merged_facts(answers, [revised]))
+
+    assert _noted("", [revised]) in noted
 
 
 def test_an_assertion_answer_supersedes_its_open_row_and_passes_the_gate():

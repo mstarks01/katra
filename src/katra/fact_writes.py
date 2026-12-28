@@ -408,11 +408,11 @@ def answered_model(model: SystemModel, answers: Sequence[FactAnswer]) -> SystemM
 
 
 def _with_notes(text: str, notes: Sequence[str]) -> str:
-    """``text`` with each of ``notes`` that it does not hold, in order.
+    """``text`` with each of ``notes`` that it does not hold after it, in order.
 
     A resumed job's checkpoint already holds the notes an earlier run wrote.
-    Where the whole passes the limit of the field, ``notes`` go last, so the
-    older text loses its start, and an ellipsis shows the cut.
+    Where the whole passes the limit of the field, it loses its start, which
+    is the oldest text, and an ellipsis shows the cut.
     """
     whole = text
     for note in notes:
@@ -420,10 +420,6 @@ def _with_notes(text: str, notes: Sequence[str]) -> str:
             whole = f"{whole} {note}".strip()
     if len(whole) <= DESCRIPTION_MAX_CHARS:
         return whole
-    older = f" {text}"
-    for note in notes:
-        older = older.replace(f" {note}", "")
-    whole = " ".join([older, *notes])
     return f"…{whole[1 - DESCRIPTION_MAX_CHARS :]}"
 
 

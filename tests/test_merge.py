@@ -281,6 +281,19 @@ def test_long_notes_keep_each_claim_and_each_name_of_the_join():
     )
 
 
+def test_a_note_of_the_join_that_a_part_states_stays_once():
+    same = "Also named 'Order Service' in Two."
+    one = _unit("One", processes=[_process("Orders API", "a", notes=same)])
+    two = _unit("Two", processes=[_process("Order Service", "b")])
+    assembly = assemble([one, two], {})
+    refs = assembly.refs()
+    pair = [refs["process:orders-api"], refs["process:order-service"]]
+
+    (api,) = assembly.model({"same": {"process": [pair]}}).processes
+
+    assert api.notes == same
+
+
 def test_the_join_reads_each_description_whole():
     text = f"The API. It serves orders. {'x' * 1_900}"
     assembly = assemble([_unit(processes=[_process("API", "a", description=text)])], {})
