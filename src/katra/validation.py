@@ -90,6 +90,7 @@ from katra.system_model import (
     DataStore,
     DroppedCitation,
     Element,
+    ElementControl,
     ElementSourceField,
     ExcerptRepair,
     ExternalEntity,
@@ -98,6 +99,7 @@ from katra.system_model import (
     SystemModel,
     TrustBoundary,
     ZonedElement,
+    answered_places,
     assumable_attributes,
     attribute_names,
     cited_model,
@@ -1947,7 +1949,9 @@ def _model_issues(report: Report) -> list[str]:
     claims = [claim for block in report.analyses for claim in block.all_claims()]
     return (
         graph_ground_issues(claims, graph)
+        + _extracted_value_issues(report.system_model)
         + _contradiction_issues(report)
+        + _projection_issues(report)
         + [
             f"the {block.framework} block's claim_sources do not match the"
             " Sources its claims' grounds name"
@@ -2001,6 +2005,119 @@ def _contradiction_issues(report: Report) -> list[str]:
         f" derives: {message}"
         for message in sorted(found - recorded)
     ]
+
+
+def _extracted_value_issues(model: SystemModel) -> list[str]:
+    """``extracted_values`` names each attribute once, each one an attribute of
+    text or of a control that the embedded model holds, and it names each
+    attribute that an answer settled."""
+    places = [(entry.element_id, entry.attribute) for entry in model.extracted_values]
+    elements = {element.id: element for element in model.elements()}
+    return (
+        [
+            f"extracted_values names {attribute!r} of {element_id!r} {count} times"
+            for (element_id, attribute), count in Counter(places).items()
+            if count > 1
+        ]
+        + [
+            f"extracted_values names {attribute!r} of {element_id!r}, which is not an"
+            " attribute of text or of a control in the embedded system model"
+            for element_id, attribute in dict.fromkeys(places)
+            if not isinstance(
+                getattr(elements.get(element_id), attribute, None), str | ElementControl
+            )
+        ]
+        + [
+            _no_extracted_value(element_id, attribute)
+            for element_id, attribute in sorted(answered_places(model) - {*places})
+        ]
+    )
+
+
+def _no_extracted_value(element_id: str, attribute: str) -> str:
+    return (
+        f"extracted_values holds no value for {attribute!r} of {element_id!r},"
+        " which a projection or an answer wrote"
+    )
+
+
+def _projection_issues(report: Report) -> list[str]:
+    """The record of the projections agrees with the catalog and the model.
+
+    It holds one outcome for each projection of the catalog, in order. The
+    status is one that the effect of the projection can give, and the effective
+    value is one that the status can give. A projection that wrote its
+    attribute has an extracted value. The extracted value itself, a refusal of
+    the gate and its codes have no second record, so no check can compare them.
+    A record of another ``projection_version`` gets its refusal from
+    :func:`_contradiction_issues`.
+    """
+    # katra.assertions imports this module.
+    from katra.assertions import (
+        PROJECTION_EFFECT,
+        PROJECTION_VERSION,
+        graph_value,
+        project,
+    )
+
+    record, model = report.assertions, report.system_model
+    if record is None or record.projection_version != PROJECTION_VERSION:
+        return []
+    if record.projections is None:
+        return ["the embedded assertions hold no record of the projections"]
+    wanted = project(record.catalog)
+    if [(found.element_id, found.attribute) for found in record.projections] != [
+        (projection.element_id, projection.attribute) for projection in wanted
+    ]:
+        refusal = (
+            "the record of the projections does not name each projection of the"
+            " embedded catalog once, in order"
+        )
+        return [refusal]
+    answered = answered_places(model)
+    kept = {(entry.element_id, entry.attribute) for entry in model.extracted_values}
+    elements = {element.id: element for element in model.elements()}
+    issues = []
+    for projection, outcome in zip(wanted, record.projections, strict=True):
+        place = (projection.element_id, projection.attribute)
+        value = getattr(elements.get(place[0]), place[1], None)
+        status = outcome.status
+        if not isinstance(value, str | ElementControl):
+            issues.append(
+                f"the projection into {place[1]!r} of {place[0]!r} names no"
+                " attribute of the embedded system model"
+            )
+            continue
+        reading = held_state(value)
+        possible = (
+            {"answered"}
+            if place in answered
+            else {
+                "leave": {"held-back"},
+                "qualify": {"qualified", "rejected"},
+                "write": {"applied", "guarded", "rejected"},
+            }[PROJECTION_EFFECT[projection.reason]]
+        )
+        proposed = graph_value(projection.attribute, projection.value)
+        agrees = (
+            status in possible
+            and bool(outcome.gate_codes) == (status == "rejected")
+            and (status != "applied" or value == proposed)
+            and (status != "qualified" or reading == "unverified")
+            and (
+                status != "guarded"
+                or (held_state(proposed) == "stated" and reading != "stated")
+            )
+        )
+        if not agrees:
+            issues.append(
+                f"the status {status!r} of the projection into {place[1]!r} of"
+                f" {place[0]!r} does not agree with the embedded catalog and"
+                " system model"
+            )
+        if status in ("applied", "qualified", "guarded") and place not in kept:
+            issues.append(_no_extracted_value(*place))
+    return issues
 
 
 def _envelope_issues(report: Report) -> list[str]:

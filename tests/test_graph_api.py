@@ -20,6 +20,7 @@ from katra.assertions import (
     Assertion,
     AssertionCatalog,
     AssertionRecord,
+    ProjectionOutcome,
     Qualifier,
     Subject,
     SubjectType,
@@ -70,7 +71,7 @@ from katra.system_model import (
 )
 from katra.validation import ValidationIssue, validate
 from tests import graph_memory
-from tests.factories import sample_report, valid_model
+from tests.factories import applied_projection, sample_report, valid_model
 from tests.graph_memory import MemoryElement, MemoryGraph, MemoryRecord, memory_record
 
 LOGIN = "flow:entity:customer>process:web-app>login"
@@ -491,46 +492,52 @@ def _projected(name: str) -> tuple[SystemModel, AssertionCatalog | None]:
     return prepared_view(model, held)[0], catalog
 
 
+def _outcomes(name: str) -> list[ProjectionOutcome]:
+    """The outcome of each projection of the case, as ``prepare`` records it."""
+    return record_graph(*corpus_inputs()[name]).projection_outcomes()
+
+
 class TestTheGraphOfAProjectedModel:
     @pytest.mark.parametrize("name", sorted(corpus_inputs()))
     def test_the_two_implementations_agree(self, name):
         projected, catalog = _projected(name)
+        outcomes = _outcomes(name)
 
         assert answers(
-            RecordGraph.of_projected(projected, catalog), projected, catalog
-        ) == answers(MemoryGraph.of_projected(projected, catalog), projected, catalog)
+            RecordGraph.of_projected(projected, catalog, outcomes), projected, catalog
+        ) == answers(
+            MemoryGraph.of_projected(projected, catalog, outcomes), projected, catalog
+        )
 
     @pytest.mark.parametrize("name", sorted(corpus_inputs()))
-    @pytest.mark.parametrize("graph_of", [RecordGraph, MemoryGraph])
-    def test_the_extracted_value_is_the_value(self, name, graph_of):
-        projected, catalog = _projected(name)
-        found = answers(graph_of.of_projected(projected, catalog), projected, catalog)
-
-        values = [held for held in found.values() if isinstance(held, AttributeValue)]
-        assert values
-        assert all(held.extracted == held.value for held in values)
-
-    @pytest.mark.parametrize("name", sorted(corpus_inputs()))
-    def test_each_projection_is_the_projection_of_the_job(self, name):
-        """The element, the attribute, the value, the reason and the
-        observations of each projection are those of the graph of the
-        extracted model."""
+    def test_each_attribute_is_the_attribute_of_the_extracted_model(self, name):
+        """The value, the extracted value, and each projection with its status
+        and its gate codes are those of the graph of the extracted model."""
         model, catalog = corpus_inputs()[name]
         projected, _ = _projected(name)
+        outcomes = _outcomes(name)
 
-        def held(graph: SystemGraph) -> list[tuple[object, ...]]:
+        def held(graph: SystemGraph) -> list[object]:
             found = answers(graph, projected, catalog).values()
-            return [
-                (each.element_id, each.attribute, each.value, each.reason)
-                + (each.observations,)
-                for value in found
-                if isinstance(value, AttributeValue)
-                and (each := value.projection) is not None
-            ]
+            return [value for value in found if isinstance(value, AttributeValue)]
 
-        assert held(RecordGraph.of_projected(projected, catalog)) == held(
-            record_graph(model, catalog)
+        extracted = held(record_graph(model, catalog))
+        assert extracted
+        assert held(RecordGraph.of_projected(projected, catalog, outcomes)) == extracted
+
+    @pytest.mark.parametrize("graph_of", [RecordGraph, MemoryGraph])
+    def test_a_projection_with_no_record_has_no_status(self, graph_of):
+        """A caller that holds no record of the projections gets each
+        projection, and its status is not available."""
+        model, catalog = fixture("two projections that pass alone")
+        projected = prepared_view(model, catalog)[0]
+
+        found = graph_of.of_projected(projected, catalog).attribute(
+            LOGIN, "authentication"
         )
+
+        assert found.projection.value == "mutual TLS"
+        assert (found.projection.status, found.projection.gate_codes) == (None, ())
 
 
 @pytest.mark.parametrize("graph", graphs("conflicting Sources on a Data Flow"))
@@ -1277,7 +1284,7 @@ def test_a_projection_reads_each_row_of_one_assertion():
     Assumption names the ID once."""
     model, catalog = fixture(SHARED_ID)
 
-    projected, _ = assertions.apply_projection(model, catalog)
+    projected, _ = applied_projection(model, catalog)
 
     (assumed,) = (
         found

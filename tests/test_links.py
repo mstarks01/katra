@@ -577,7 +577,12 @@ class TestTheReportPage:
 
     def completed(self, store, assertions):
         from katra.jobs import JobRecord
-        from tests.factories import WEB_OWNER, sample_report, sample_selection
+        from tests.factories import (
+            WEB_OWNER,
+            refused_projections,
+            sample_report,
+            sample_selection,
+        )
         from tests.test_api import admit
 
         record = JobRecord.create(
@@ -589,7 +594,8 @@ class TestTheReportPage:
             frameworks=sample_selection(),
         )
         record.transition("running")
-        record.report = sample_report().model_copy(update={"assertions": assertions})
+        held = None if assertions is None else refused_projections(assertions)
+        record.report = sample_report().model_copy(update={"assertions": held})
         record.transition("completed")
         asyncio.run(admit(store, record))
         return record.id

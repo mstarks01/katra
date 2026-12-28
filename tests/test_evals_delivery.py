@@ -376,10 +376,15 @@ def _captured_sweep(
         assert reference is not None
         held = reference.catalog
         model, _, catalog = prepared_view(model, held)
+        before = RecordGraph(report.system_model, held, prepared=model)
         report = report.model_copy(
             update={
                 "system_model": model,
-                "assertions": AssertionRecord(proposed=len(held.entries), catalog=held),
+                "assertions": AssertionRecord(
+                    proposed=len(held.entries),
+                    catalog=held,
+                    projections=before.projection_outcomes(),
+                ),
             }
         )
         path.write_text(report.model_dump_json())

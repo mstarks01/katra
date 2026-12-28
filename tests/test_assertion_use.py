@@ -36,9 +36,8 @@ ON_ROW = Ground(kind="assertion", assertion=assertion_id(ABSENCE))
 
 
 def report(grounds):
-    record = AssertionRecord(
-        proposed=1, catalog=AssertionCatalog(subjects=[SHOPPERS], entries=[ABSENCE])
-    )
+    catalog = AssertionCatalog(subjects=[SHOPPERS], entries=[ABSENCE])
+    record = AssertionRecord(proposed=1, catalog=catalog, projections=[])
     return sample_report(threats=[sample_threat(grounds=grounds)], assertions=record)
 
 
@@ -54,6 +53,7 @@ def test_the_report_gives_the_count_of_refused_rows():
         proposed=2,
         catalog=AssertionCatalog(subjects=[SHOPPERS], entries=[ABSENCE]),
         quarantined=[gone],
+        projections=[],
     )
     held = sample_report(threats=[sample_threat()], assertions=record)
 
@@ -71,7 +71,7 @@ def test_a_superseded_row_is_no_row_of_the_figure():
     )
     held = sample_report(
         threats=[sample_threat()],
-        assertions=AssertionRecord(proposed=2, catalog=catalog),
+        assertions=AssertionRecord(proposed=2, catalog=catalog, projections=[]),
     )
 
     assert assertion_use(held).rows == 1

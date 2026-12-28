@@ -192,7 +192,7 @@ class TestTheAnswerRoute:
             answers=AnswerSet(links=tuple(links)),
         )
         record.transition("running")
-        held = AssertionRecord(proposed=1, catalog=parent_catalog())
+        held = AssertionRecord(proposed=1, catalog=parent_catalog(), projections=[])
         record.report = sample_report().model_copy(
             update={"assertions": held if assertions else None}
         )

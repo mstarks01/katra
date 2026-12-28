@@ -360,5 +360,5 @@ def refused_projection(monkeypatch: pytest.MonkeyPatch) -> None:
     from katra import evidence
 
     monkeypatch.setattr(
-        evidence, "apply_projection", lambda model, catalog: (model, ())
+        evidence, "apply_projection", lambda model, catalog, rejected: (model, ())
     )

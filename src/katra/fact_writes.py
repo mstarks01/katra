@@ -42,6 +42,7 @@ from katra.assertions import (
     projected_attribute,
     states_value,
     subjects_of,
+    with_extracted_values,
     writes_an_answer,
 )
 from katra.capabilities import lineage, parse_capability_key
@@ -354,6 +355,10 @@ def answered_model(
     one that quotes the answer's line of the answers Source: "yes" is
     ``present`` and "no" is ``absent``. An ``unknown`` answer writes nothing,
     so the capability stays open.
+
+    The model keeps the extracted value of each attribute that an answer
+    writes, and of the notes
+    (:func:`~katra.assertions.with_extracted_values`).
     """
     data = model.model_dump(mode="json")
     by_id = {element["id"]: element for element in dumped_elements(data)}
@@ -404,7 +409,7 @@ def answered_model(
         statement.model_dump(mode="json")
         for statement in capability_statements(model.capabilities, answers)
     ]
-    return SystemModel.model_validate(data)
+    return with_extracted_values(model, SystemModel.model_validate(data))
 
 
 def with_current_notes(
@@ -434,7 +439,7 @@ def with_current_notes(
         kept = [note for note in held if note not in replaced]
         added = [note for note in current.values() if note not in kept]
         element["notes"] = _with_notes(text, [*kept, *added])
-    return SystemModel.model_validate(data)
+    return with_extracted_values(model, SystemModel.model_validate(data))
 
 
 def _answer_notes(answers: Sequence[FactAnswer]) -> dict[str, dict[str, str]]:

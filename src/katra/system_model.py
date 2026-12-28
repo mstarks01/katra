@@ -701,8 +701,9 @@ def quote_field(field: ElementSourceField) -> Any:
 
 #: The keys of a System Model that code writes and that no model's answer
 #: holds: the gate's excerpt repairs, the stubs that a merge dropped or
-#: stripped, and the zone that code wrote (ADR 0174), and each attribute that
-#: a submitter's answer settled (ADR 0180, section 6).
+#: stripped, and the zone that code wrote (ADR 0174), each attribute that a
+#: submitter's answer settled, and the extracted value of each attribute that a
+#: projection or an answer writes (ADR 0180, section 6).
 CodeRecordField = Literal[
     "excerpt_repairs",
     "dropped_stubs",
@@ -710,6 +711,7 @@ CodeRecordField = Literal[
     "dropped_citations",
     "covering_zone",
     "answered",
+    "extracted_values",
 ]
 CODE_RECORD_FIELDS: frozenset[CodeRecordField] = frozenset(get_args(CodeRecordField))
 COVERING_ZONE_FIELD: CodeRecordField = "covering_zone"
@@ -1293,6 +1295,23 @@ class AnsweredAttribute(BaseModel):
     attribute: str = Field(min_length=1, max_length=ATTRIBUTE_NAME_MAX_CHARS)
 
 
+class ExtractedValue(BaseModel):
+    """The value that extraction wrote on an attribute that code writes.
+
+    Code writes such an attribute from a projection of the catalog or from a
+    submitter's answer. ``value`` is the value as text
+    (:func:`~katra.analysis.held_text`), and it can equal the value that the
+    element holds. :func:`~katra.assertions.with_extracted_values` is the one
+    writer.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    element_id: str = Field(max_length=ELEMENT_ID_MAX_CHARS)
+    attribute: str = Field(min_length=1, max_length=ATTRIBUTE_NAME_MAX_CHARS)
+    value: str = Field(max_length=DESCRIPTION_MAX_CHARS)
+
+
 def _is_empty(value: Sequence[object]) -> bool:
     return not value
 
@@ -1589,6 +1608,13 @@ class SystemModel(BaseModel):
     #: answers. Left out of a dump where it is empty, so a model with no
     #: attribute answer keeps its bytes.
     answered: list[AnsweredAttribute] = Field(
+        default_factory=list, exclude_if=_is_empty
+    )
+    #: The value that extraction wrote on each attribute that a projection or
+    #: an answer writes. An attribute that the list does not name, and that no
+    #: answer settled, holds the extracted value itself. Left out of a dump
+    #: where it is empty.
+    extracted_values: list[ExtractedValue] = Field(
         default_factory=list, exclude_if=_is_empty
     )
 
