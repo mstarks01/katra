@@ -648,7 +648,7 @@ def test_a_stated_web_protocol_does_not_overrule_a_decided_model():
 
     This is the shape the extraction prompt teaches a model to write. A
     precondition that reads a transport over an interface answers "web
-    application" here, and opens 17 lanes on a system the same repository
+    application" here, and opens the ASVS lanes on a system the same repository
     calls non-web. Both readers answer the same way.
 
     :func:`test_the_extract_prompt_still_teaches_the_shape_this_test_pins` holds
@@ -926,7 +926,7 @@ def test_a_claim_outside_the_level_does_not_fail_the_report():
     """An agent's slip loses its entry, never the run.
 
     A block issue raises out of the report validator and fails the whole job,
-    after 23 `strong`-tier calls have been paid for. So the only checks on that
+    after each lane agent and each critic ran. So the only checks on that
     list are ones the *service* can fail — and a claim naming a requirement one
     level further out is the one thing on this block a lane agent can get wrong
     on its own. The finding rides; `level` still says what was asked for.

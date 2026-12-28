@@ -1,19 +1,17 @@
 """The shared base for every fail-closed configuration error, and the one
 reader of where a request's validation error sits, :func:`error_place`.
 
-Four loaders refuse to build on bad config — the model tiers
-(:class:`~katra.model_tiers.ModelConfigError`), vendor credentials
-(:class:`~katra.vendors.ProviderAuthError`), LiteLLM's startup
-parameter check (:class:`~katra.model_gate.ModelGateError`) and
-sampling (:class:`~katra.sampling.SamplingConfigError`). Each names a
-different knob, and code that *handles* the four uniformly should not have to
-enumerate them.
+Each loader and each startup check that refuses to build on bad config raises a
+subclass of :class:`ConfigError`: for example, the model tiers
+(:class:`~katra.model_tiers.ModelConfigError`) and vendor credentials
+(:class:`~katra.vendors.ProviderAuthError`). Each subclass names a different
+knob, and code that *handles* them uniformly should not have to enumerate them.
 
-That caller is the first-run web app, which turns any of the four into a
-diagnostic page instead of a traceback. Enumerating them in a four-tuple
+That caller is the first-run web app, which turns each of them into a
+diagnostic page instead of a traceback. A tuple of the subclasses in its
 ``except`` would make it depend on this package's internal error taxonomy, and
-the day a fifth config loader lands the page silently regresses to the
-traceback it exists to replace.
+a new loader outside the tuple would give the traceback that the page exists to
+replace.
 
 Catching bare :class:`ValueError` is wrong outright:
 :class:`~katra.engine.EngineInputError` is also a ``ValueError``, and

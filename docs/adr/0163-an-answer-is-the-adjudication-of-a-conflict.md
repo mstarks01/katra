@@ -69,8 +69,10 @@ back in a later run. A part row of a question kind removes nothing (ADR 0125).
 > supersedes only rows behind that attribute (ADR 0180, section 5), and no row
 > through a `CROSS_CONFLICTS` pair. For example, the answer "none" to
 > `authentication` keeps a row that says that a second factor is required,
-> because `mfa-requirement` projects into no attribute. The maintainer accepted
-> this on 2026-12-28.
+> because `mfa-requirement` projects into no attribute. Where a row also states
+> `authentication-mechanism` as `absent`, that row agrees with the answer and
+> stays too, so the two conflicts of the pair, one for each predicate, stay
+> open. The maintainer accepted this on 2026-12-28.
 
 **Where no rows compare the Sources, the page shows no values.** With
 `KATRA_ASSERTIONS` off, no code knows that the Sources disagree. A zone

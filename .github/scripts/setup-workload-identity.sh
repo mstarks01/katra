@@ -260,7 +260,7 @@ run gh variable set GCP_LOCATION                   --repo "$REPO" --body "$LOCAT
 cat <<EOF
 
 Done. Verify with the cheap mode, which exercises the whole auth path against
-the base tier without spending six analysts and a critic per case:
+the base tier without a run of the lane agents and the critic:
 
   gh workflow run "Evals (live Vertex)" -f mode=extraction --repo ${REPO}
 

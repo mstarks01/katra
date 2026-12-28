@@ -216,11 +216,12 @@ price above 200K input tokens:
 | Gemini 3.8 Flash, from 2027-01-01 | $1.50 / 1M | $7.50 / 1M |
 | Gemini 3.5 Flash-Lite | $0.30 / 1M | $2.50 / 1M |
 
-A full `end-to-end` sweep is thirteen cases × (one `base` extraction + six
-`strong` category agents + one `strong` critic). Scoring adds nothing to that:
+For each case, a full `end-to-end` sweep makes the `base` calls of the
+extraction and the `strong` calls of each lane and of each critic. Scoring adds
+nothing to that:
 claim matching is the identity rule, which is code, and no model is asked.
 Output tokens dominate at $7.50/1M from 2027-01-01 ($3.75/1M to 2026-12-31),
-and the eight-way `strong` fan-out is the whole bill. The original
+and the `strong` fan-out is most of the cost. The original
 "~$0.30/case" estimate is the right order of magnitude for a run that stays
 inside the corpus's 8–20 element sizing, but it is an estimate, not a quote.
 **What binds is quota and nondeterminism, not dollars** — which is why the

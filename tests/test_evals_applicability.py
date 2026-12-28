@@ -461,10 +461,9 @@ class TestPrecisionNeedsAReferenceSetSomebodyRead:
 def test_a_case_s_graph_is_built_for_the_frameworks_it_declares(corpus):
     """The wiring #200 turned on: the sweep runs each case's own declaration.
 
-    Ten of the thirteen cases declare ASVS and three do not. Building one graph
-    for the sweep is what left 63 records unread; building the declaration is
-    also what stops a STRIDE-only case paying for ASVS's 17 ``strong``-tier
-    lanes.
+    Some cases declare ASVS and others do not. One graph for the whole sweep
+    leaves the ASVS records unread, or runs the ASVS lanes on a case that
+    declares STRIDE alone.
 
     A case declares ASVS only where the precondition can answer yes for it. An
     MQTT broker reached over a serial console and a public firmware bucket is
@@ -502,7 +501,7 @@ def test_grounds_reads_a_lane_without_naming_any_framework_s_field():
 def test_coverage_reports_every_lane_of_every_framework_that_ran():
     """The row count a two-framework sweep must give, against a one-framework sweep.
 
-    The sweep collects the coverage of every framework, so ASVS's 17 lanes
+    The sweep collects the coverage of every framework, so the ASVS lanes
     reach the table (#213). The framework list is what was *built*, so a package
     whose every lane is silent still gets its rows, which is the finding the
     table exists to show.

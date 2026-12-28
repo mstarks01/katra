@@ -10,7 +10,7 @@
 - **Evidence**: `tests/test_settings_page.py`
   (`test_each_sampling_value_changes_with_a_note`),
   `tests/test_settings_save.py`
-  (`test_a_thinking_level_writes_its_variable_and_a_reset_removes_it`),
+  (`test_a_thinking_level_writes_its_row_and_a_reset_deletes_it`),
   and the measurements in issue #1863
 
 ## Context

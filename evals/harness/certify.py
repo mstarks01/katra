@@ -456,9 +456,9 @@ def _dump_manifest(manifest: BlessedManifest) -> str:
     parts = [
         "# Blessed execution-identity fingerprints — a machine record.",
         "# Written by evals.harness.certify.promote, single-sourced with",
-        "# config/sampling.toml. Keyed by BINDING: a fingerprint is",
-        "# (vendor-prefixed served build, binding sampling) and carries no",
-        "# node name, so two nodes on one binding present the same hash.",
+        "# config/sampling.toml. Keyed by BINDING: a fingerprint is the hash of",
+        "# an execution identity (katra.identity), which carries no node name,",
+        "# so two nodes on one binding present the same hash.",
         "#",
         "# Deployment-local: the repo ships this empty, and only a deployment",
         "# that has run a sanctioned sweep can fill it in.",

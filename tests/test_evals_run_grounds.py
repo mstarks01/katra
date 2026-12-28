@@ -558,7 +558,7 @@ class TestCasesInFlight:
     """A sweep may run several cases at once, and the artifact may not know.
 
     The extraction mode is what asks for this: it has one node, so its wall
-    clock is its model time, where an analysis sweep already fans six lanes out
+    clock is its model time, where an analysis sweep already fans its lanes out
     per case. Thirteen cases took 6.7 minutes of pure waiting, and a five-run
     spread — the unit that measures an ``extract.md`` edit honestly — took 33
     (#876).

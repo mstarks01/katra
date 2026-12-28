@@ -1602,7 +1602,7 @@ def test_no_shared_instruction_file_counts_a_packages_lanes():
     """A lane count in shared text is one package's shape stated as everyone's.
 
     A shared prompt that says "Six category agents worked in parallel" is
-    wrong for a package that runs 17 chapters. A count is derived from
+    wrong for a package with another number of lanes. A count is derived from
     ``PACKAGES``, so it moves when a package's lane list does.
     """
     pattern = re.compile(

@@ -2,8 +2,8 @@
 
 The maintainer's ruling of 2026-11-23: a stated table of predicate pairs,
 ``assertions.CROSS_CONFLICTS``. Two source rows of a pair are both open
-questions; an answer row settles its fact, and the source row it disagrees
-with goes.
+questions; an answer row settles its fact and supersedes the source row that
+disagrees with it.
 """
 
 from __future__ import annotations
@@ -186,6 +186,23 @@ def test_an_attribute_answer_keeps_the_second_factor_that_the_sources_state(scop
     assert MFA in settled(written)
 
 
+def test_an_attribute_answer_keeps_the_conflict_with_a_second_factor():
+    """The answer "none" to ``authentication`` agrees with the row that states no
+    mechanism, and supersedes no row through a ``CROSS_CONFLICTS`` pair. So the
+    row that requires a second factor stays, and each side of the pair stays an
+    open conflict."""
+    rows = [NO_AUTHENTICATION, MFA]
+    answer = FactAnswer(key=(LOGIN, "authentication", "", "", "", ""), value="none")
+
+    written, _ = apply_answers(catalog(*rows), valid_model(), [], [answer])
+
+    assert (written.entries, written.superseded) == (rows, [])
+    assert [conflict.predicate for conflict in conflicts(written)] == [
+        "authentication-mechanism",
+        "mfa-requirement",
+    ]
+
+
 def test_an_assertion_answer_settles_against_the_paired_source_row():
     """The submitter answers the open mechanism: no authentication. The
     credential the sources named disagrees with it, and the answer supersedes
@@ -217,7 +234,7 @@ def test_a_part_answer_writes_nothing_beside_a_paired_source_row():
 
 def test_a_part_that_agrees_with_an_answer_at_a_disputed_place_is_written():
     """The assertion answer settles the disputed place, so the source row it
-    removes is no stated fact the part must stand aside for."""
+    supersedes is no stated fact the part must stand aside for."""
     absent = VALIDATED.model_copy(update={"value": ABSENT, "explanation": "none"})
     place = FactAnswer(
         key=("", "", place_identity(VALIDATED), "", "", ""), value=ABSENT

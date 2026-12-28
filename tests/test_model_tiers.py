@@ -112,8 +112,8 @@ class TestNodeInventory:
     def test_llm_nodes_are_the_service_nodes_plus_three_keys_per_framework(self):
         """The four shared nodes and read_image, then each package's own three.
 
-        Six ``analyze/<category>`` keys collapsed to one ``analyze/<framework>``
-        in v5: a lane is a framework's internal fact, and every lane runs the
+        One ``analyze/<framework>`` key serves every lane of a framework: a lane
+        is a framework's internal fact, and every lane runs the
         same judgement on the same tier. What is per framework is the triple,
         because an operator may point one package's critic at a different vendor
         from another's.

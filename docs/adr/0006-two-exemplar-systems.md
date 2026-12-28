@@ -97,11 +97,11 @@ read the per-case recalls behind the aggregate.
 **The far population is one case smaller**, 11 → 10, against 2 near. Every near
 control is a case taken out of `far_recall`, which is where the honest question
 is asked, so the populations are now guarded:
-`test_the_near_controls_are_outnumbered_by_far_cases` asserts `near * 2 < far`.
+`test_the_near_cases_are_outnumbered_by_far_cases` asserts `near * 2 < far`.
 At 2 of 12 that is comfortable, and the guard exists so a third exemplar system
 cannot quietly make it not.
 `test_exactly_one_near_exemplar_control` is replaced by
-`test_one_near_exemplar_control_per_exemplar_system`, which pins the pairing.
+`test_one_near_case_per_exemplar_system`, which pins the pairing.
 
 **Every exemplar lint now asks which system a draft belongs to first.** IDs,
 quotes and evidence references all resolve per-system, and both systems ship a

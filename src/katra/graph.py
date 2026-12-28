@@ -79,7 +79,7 @@ canonical names are in :data:`katra.model_tiers.LLM_NODES`. It binds
 its skills through :mod:`katra.skills`, and its prompt through
 :mod:`katra.prompts`. Graph node names must be Python identifiers, so
 ``analyze/stride`` in the tier config becomes ``analyze_stride_spoofing`` and its
-five siblings here. :func:`tier_node_by_graph_node` is the only place that
+siblings here. :func:`tier_node_by_graph_node` is the only place that
 correspondence lives. The tier config keys one ``analyze/<framework>`` where the
 graph builds one node per lane, which is ``model_tiers.toml``'s own rule: a
 lane is a framework's internal fact, and all of them run the same judgement on
@@ -1203,9 +1203,8 @@ def prepare_analysis(
     options = STATE_FRAMEWORK_OPTIONS.of(state) or {}
     # Before the fan-out, which is the earliest node that holds the selection and
     # its options together. ``assemble`` checks the same thing, because a graph
-    # entered past here never runs this node — but by then 23 ``strong``-tier
-    # calls have been paid for, and a lane agent has been told to rule at a level
-    # nobody supplied.
+    # entered past here never runs this node — but by then each
+    # lane agent has run, and was told to rule at a level nobody supplied.
     _check_options(frameworks, options)
     inputs, projected_model, projected_record = preparation_inputs(valid_model, record)
     prepared = derive_preparation(

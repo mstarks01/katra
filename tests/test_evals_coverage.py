@@ -98,7 +98,7 @@ def test_an_empty_sweep_reports_six_empty_lanes_not_an_empty_table():
 
     The framework list is what the sweep *built*, so this holds even when no row
     came back at all — which is exactly the run where a reader most needs to see
-    that six lanes produced nothing.
+    that no lane produced anything.
     """
     lanes = aggregate_coverage([], ["stride"])
 

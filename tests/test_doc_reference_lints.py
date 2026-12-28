@@ -68,6 +68,7 @@ import importlib
 import importlib.util
 import os
 import re
+from functools import cache
 from pathlib import Path
 
 import pytest
@@ -112,6 +113,10 @@ SYMBOL_REF = re.compile(
 ROLE_REF = re.compile(
     r":(?:func|data|class|meth|attr|exc|mod|obj|const):`~?([A-Za-z_][A-Za-z0-9_.]*)`"
 )
+
+#: A backticked test name, alone or as the last part of a test ID. A path in front
+#: of the name is the concern of :data:`PATH_REF`.
+TEST_REF = re.compile(r"`{1,2}(?:[\w/]+\.py::)?(?:\w+::)*(test_\w+)`{1,2}")
 
 #: The Python whose rationale is worth holding to the same rule. Tests are in: a
 #: lint's own docstring explains why it exists, and naming a symbol that has
@@ -159,6 +164,18 @@ DELIBERATE: dict[tuple[str, str], str] = {
         "tests/test_doc_reference_lints.py",
         "GLOSSARY-MAP.md",
     ): "this module's own docstring, quoting the exception above it.",
+    (
+        ".claude/skills/quality-audit/templates/experiment-record.md",
+        "test_y",
+    ): "a placeholder: the template shows the form of a test ID.",
+    (
+        "tests/conftest.py",
+        "test_id",
+    ): "a parameter of the module's own code, not a test.",
+    (
+        "tests/test_image_decoder.py",
+        "test_images",
+    ): "a test binary of the image decoder, whose source is Rust.",
 }
 
 
@@ -265,6 +282,58 @@ def test_every_named_symbol_imports(source):
         " or a deleted attribute leaves the prose behind, because nothing else"
         " reads it."
     )
+
+
+@cache
+def _test_names() -> frozenset[str]:
+    """The name of each test function of the tree, and of each test module."""
+    return frozenset(
+        name
+        for path in held_files(*TESTS)
+        if path.suffix == ".py"
+        for name in (
+            path.stem,
+            *(
+                node.name
+                for node in ast.walk(parse(path))
+                if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
+            ),
+        )
+        if name.startswith("test_")
+    )
+
+
+@pytest.mark.parametrize("source", SOURCES, ids=_relative)
+@pytest.mark.per_file
+def test_every_named_test_exists(source):
+    """A test that the prose names in backticks is a test of the tree."""
+    where = _relative(source)
+    text = source.read_text(encoding="utf-8", errors="replace")
+    broken = sorted(
+        {
+            ref
+            for ref in TEST_REF.findall(text)
+            if ref not in _test_names() and (where, ref) not in DELIBERATE
+        }
+    )
+
+    assert not broken, (
+        f"{where} names tests that do not exist: {broken}. Name the test that"
+        " holds the fact now, or remove the claim."
+    )
+
+
+@pytest.mark.parametrize(
+    "prose",
+    [
+        "`test_every_named_test_exists` is that check",
+        "``test_every_named_test_exists`` compares the two",
+        "`tests/test_x.py::TestX::test_every_named_test_exists`",
+    ],
+)
+def test_the_test_scan_reads_each_spelling(prose):
+    """A bare name in either notation, and a full test ID."""
+    assert TEST_REF.findall(prose) == ["test_every_named_test_exists"]
 
 
 def _module_name(source: Path) -> str:
@@ -401,7 +470,8 @@ def test_no_exception_outlives_its_reason():
     stale = sorted(
         f"{document} -> {ref}"
         for document, ref in DELIBERATE
-        if (REPO_ROOT / document).exists() and _resolves(REPO_ROOT / document, ref)
+        if (REPO_ROOT / document).exists()
+        and (_resolves(REPO_ROOT / document, ref) or ref in _test_names())
     )
 
     assert not stale, (

@@ -228,7 +228,7 @@ class TestTheApplicationsFailures:
         assert result_for(report)[EXTRACTION].result is CheckResult.FAILED
 
     def test_a_missing_category_lane_fails_the_analyst_check(self):
-        """Six lanes are what makes the output a STRIDE model.
+        """The output is a STRIDE model only where every lane ran.
 
         A lane that never ran is invisible in the threat count — a lane can
         legitimately find nothing — so absence of the execution is the only

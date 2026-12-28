@@ -228,8 +228,8 @@ class TestBudget:
         a drift alarm (ADR 0016) and moves when a pack is edited, which is not
         a reason for a retrieval ceiling to move.
 
-        Per lane, so it does not move when a package declares more lanes: ASVS's
-        17 lanes each carry this ceiling and none of them carries it 17 times.
+        Per lane, so it does not move when a package declares more lanes: each
+        lane carries this ceiling once.
         """
         worst = MAX_DOCUMENTS * (NOTE_TOKEN_CAP + CASE_TOKEN_CAP)
         assert worst <= RETRIEVED_CORPUS_CEILING

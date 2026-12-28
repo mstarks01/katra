@@ -768,7 +768,7 @@ def test_a_mis_shaped_verdict_is_re_asked_rather_than_killing_the_job():
     A rejection that states no reason is a fault, and not a *fatal* one.
     A rule in ``Verdict``'s validator, which ADK runs on the way into session
     state, would make the critic node raise and take the whole
-    run — six lanes of drafting and the single most expensive call in the graph
+    run — the drafts of every lane and the single most expensive call in the graph
     — with it. The re-ask that exists for exactly this never got to run.
     """
     replies = happy_replies()

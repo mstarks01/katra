@@ -613,7 +613,7 @@ def test_a_stride_lane_reads_its_closing_last(recorded):
     lane_turns = [contents[-1] for _, contents in seen]
     stride_lanes = [turn for turn in lane_turns if turn.parts[-1].text == closing]
 
-    # Two cases, six lanes each; the critic's request carries no closing.
+    # Two cases, each with every STRIDE lane; the critic's request carries no closing.
     assert closing
     assert len(stride_lanes) == 2 * len(FrameworkNodes("stride").lanes)
     assert len(stride_lanes) < len(seen)
