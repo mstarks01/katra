@@ -94,8 +94,8 @@ from katra.system_model import (
     UNKNOWN,
     SystemModel,
     cited_element,
+    derive_node_id,
     id_prefix,
-    make_element_id,
     make_flow_id,
 )
 from katra.validation import parse_and_validate
@@ -815,7 +815,7 @@ def _check_aliases(case_dir: Path, meta: dict) -> Iterator[str]:
                     known[element]["source"], known[element]["destination"], name
                 )
                 if element.startswith("flow:")
-                else make_element_id(id_prefix(element), name)
+                else derive_node_id(id_prefix(element), name)
             )
         except (ValueError, KeyError) as exc:
             yield f"{where}: {name!r} is not a usable element name: {exc}"
