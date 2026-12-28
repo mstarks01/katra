@@ -76,6 +76,7 @@ from katra.claims import (
     Rating,
     derive_severity_level,
 )
+from katra.file_reads import read_json
 from katra.file_writes import replace_file
 from katra.frameworks import PACKAGES, run_precondition
 from katra.frameworks.asvs.catalog import ASVS_LEVELS, requirements_for
@@ -559,8 +560,7 @@ def case_dirs() -> list[Path]:
 
 
 def _load_json(path: Path) -> object:
-    with path.open(encoding="utf-8") as handle:
-        return json.load(handle)
+    return read_json(path, CorpusError)
 
 
 # The two shape-asserting loaders below are for the readers that walk a file's

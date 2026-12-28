@@ -66,7 +66,7 @@ def load_frameworks(path: Path, env: Mapping[str, str]) -> tuple[FrameworkName, 
         raw = tomllib.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError as exc:
         raise FrameworkConfigError(f"{path}: no such file") from exc
-    except (OSError, tomllib.TOMLDecodeError) as exc:
+    except (OSError, ValueError, RecursionError) as exc:
         raise FrameworkConfigError(f"{path}: {exc}") from exc
 
     version = raw.get("version")

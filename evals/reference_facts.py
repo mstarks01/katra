@@ -56,7 +56,6 @@ apart by the row, and admits neither where the model records no assumption.
 
 from __future__ import annotations
 
-import json
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Final, Literal
@@ -78,6 +77,7 @@ from katra.assertions import (
     subject_id,
 )
 from katra.claims import FrameworkName
+from katra.file_reads import read_json
 from katra.parsing import Sha256Hex, Signer
 from katra.system_model import SystemModel, id_prefix
 
@@ -285,9 +285,8 @@ def load_facts(case_dir: Path) -> ReferenceFacts:
     """This case's reference facts, validated, or a corpus error naming why not."""
     path = facts_path(case_dir)
     try:
-        raw = json.loads(path.read_text(encoding="utf-8"))
-        return ReferenceFacts.model_validate(raw)
-    except (OSError, ValueError, ValidationError) as exc:
+        return ReferenceFacts.model_validate(read_json(path, CorpusError))
+    except ValidationError as exc:
         raise CorpusError(f"{path}: {exc}") from exc
 
 

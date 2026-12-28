@@ -147,8 +147,11 @@ def _load(
     path: Path,
 ) -> tuple[tuple[Chapter, ...], tuple[Requirement, ...], str, str]:
     """Read the published catalog off disk: chapters, requirements, version, digest."""
-    raw = path.read_bytes()
-    payload = json.loads(raw.decode("utf-8"))
+    try:
+        raw = path.read_bytes()
+        payload = json.loads(raw.decode("utf-8"))
+    except (OSError, ValueError, RecursionError) as exc:
+        raise FrameworkPackageError(f"{path}: cannot be read: {exc}") from exc
     chapters = tuple(Chapter(**entry) for entry in payload["chapters"])
     requirements = tuple(Requirement(**entry) for entry in payload["requirements"])
     return (

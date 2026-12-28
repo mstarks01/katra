@@ -36,10 +36,12 @@ from pathlib import Path
 
 from evals.harness.archive import case_suffix
 from evals.harness.bundle import read_report
+from evals.harness.modes import EvalRunError
 from evals.harness.run_record import run_record
 from katra.claims import UnknownKey
 from katra.critic import complete_rulings
 from katra.critic_round import rulings_of
+from katra.file_reads import read_json
 from katra.frameworks import SCHEMAS
 from katra.graph_api import RecordGraph
 from katra.questions import (
@@ -230,7 +232,7 @@ def with_rulings(report: Report, rulings: Path) -> Report:
     The sample is parsed by :func:`~katra.critic_round.rulings_of`, as the
     graph parses a critic's emission.
     """
-    emitted = json.loads(rulings.read_text(encoding="utf-8"))["claims"]
+    emitted = read_json(rulings, EvalRunError)["claims"]
     blocks = []
     for block in report.analyses:
         parsed = rulings_of(emitted, SCHEMAS[block.framework])

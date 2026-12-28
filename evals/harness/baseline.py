@@ -94,6 +94,7 @@ from evals.harness.prices import (
     price_calls,
     unit_prices_at,
 )
+from katra.file_reads import read_json
 from katra.report import TokenUsage
 
 BASELINES_DIR = EVALS_ROOT / "baselines"
@@ -810,7 +811,7 @@ def assemble_baseline(root: Path, author: str, artifact_paths: list[Path]) -> Pa
     directory = root / "evals" / "baselines" / identity.name
     manifest_path = directory / "baseline.json"
     manifest: dict[str, Any] = (
-        json.loads(manifest_path.read_text(encoding="utf-8"))
+        read_json(manifest_path, BaselineError)
         if manifest_path.exists()
         else {"name": identity.name, "identity": identity.to_json(), "sweeps": []}
     )
@@ -1000,7 +1001,7 @@ def verify_baseline(directory: Path, root: Path, base_ref: str) -> list[str]:
         return [f"{directory.name}: carries no baseline.json"]
     try:
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, ValueError, RecursionError) as exc:
         return [f"{manifest_path}: cannot be read: {exc}"]
     if shape := manifest_problems(manifest):
         return [f"{directory.name}: {problem}" for problem in shape]

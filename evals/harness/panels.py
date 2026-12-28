@@ -23,6 +23,7 @@ every setting a job sends.
 from __future__ import annotations
 
 import csv
+import io
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
@@ -31,6 +32,7 @@ from typing import Any, Literal, get_args
 
 from evals.harness.audit import Experiment, Phase, changed_since, phase_of
 from evals.harness.delivery import FACT_DELIVERIES, PLACE_FACT_SETS, Delivery
+from evals.harness.modes import EvalRunError
 from evals.harness.paths import REPO_ROOT
 from evals.harness.printable import printable_line
 from evals.harness.rates import mean, shown_figure
@@ -44,6 +46,7 @@ from evals.harness.replay import (
     pooled_extraction,
 )
 from evals.harness.scorecard import Rate
+from katra.file_reads import read_text
 from katra.graph_state import LANE_SHARED_KEYS
 
 #: How a panel's reading stands to what a job runs today.
@@ -260,8 +263,8 @@ def capability_panel(ballot: Path, row: Experiment | None) -> Panel:
     is the ledger row that records the ballot; its revision is the tree the
     statements were read on.
     """
-    with ballot.open(encoding="utf-8", newline="") as handle:
-        verdicts = Counter(row["verdict"] for row in csv.DictReader(handle))
+    rows = csv.DictReader(io.StringIO(read_text(ballot, EvalRunError)))
+    verdicts = Counter(statement["verdict"] for statement in rows)
     right = verdicts["right"]
     ruled = sum(verdicts[verdict] for verdict in BALLOT_VERDICTS)
     path = (

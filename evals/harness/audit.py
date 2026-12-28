@@ -79,6 +79,7 @@ from evals.harness.paths import CORPUS_DIR, REPO_ROOT
 from evals.harness.printable import printable, printable_line
 from evals.harness.reference import load_corpus
 from katra.claims import FrameworkName
+from katra.file_reads import read_text
 from katra.frameworks import PACKAGES
 from katra.parsing import non_negative, strings
 
@@ -892,7 +893,9 @@ def load(directory: Path | None = None) -> tuple[Experiment, ...]:
     found: list[Experiment] = []
     seen: dict[str, str] = {}
     for path in sorted(root.glob("*.jsonl")) if root.is_dir() else ():
-        for number, line in enumerate(path.read_text("utf-8").splitlines(), start=1):
+        for number, line in enumerate(
+            read_text(path, ExperimentError).splitlines(), start=1
+        ):
             if not line.strip():
                 continue
             source = f"{path.name}:{number}"
@@ -1149,7 +1152,7 @@ def load_grants(audit_id: str, directory: Path | None = None) -> tuple[Grant, ..
     path = _audit_file(_grants_dir(directory), audit_id)
     if not path.is_file():
         return ()
-    lines = path.read_text("utf-8").splitlines()
+    lines = read_text(path, ExperimentError).splitlines()
     numbered = (
         (f"{path.name}:{number}", line)
         for number, line in enumerate(lines, start=1)
@@ -1671,7 +1674,9 @@ def record(source: Path) -> str:
     A candidate's paths come from git, not from the row, so the protected-path
     check reads what the change did rather than what its author listed.
     """
-    experiment = parse(_row(source.read_text("utf-8"), str(source)), source=str(source))
+    experiment = parse(
+        _row(read_text(source, ExperimentError), str(source)), source=str(source)
+    )
     ledger = load()
     if experiment.experiment_id in {one.experiment_id for one in ledger}:
         raise ExperimentError(
@@ -1706,7 +1711,7 @@ def command_experiments(args: argparse.Namespace) -> int:
     """Read the experiment ledger, or append one row to it. No credentials."""
     try:
         if args.grant:
-            text = Path(args.grant).read_text("utf-8")
+            text = read_text(args.grant, ExperimentError)
             grant = parse_grant(_row(text, args.grant), source=args.grant)
             print(f"granted {grant.audit_id} in {append_grant(grant)}")
             return 0
@@ -1740,7 +1745,7 @@ def command_experiments(args: argparse.Namespace) -> int:
                 )
             )
         )
-    except (ExperimentError, HistoryError, UnicodeDecodeError, OSError) as error:
+    except (ExperimentError, HistoryError, OSError) as error:
         print(
             f"cannot read the experiment ledger: {printable_line(str(error))}",
             file=sys.stderr,

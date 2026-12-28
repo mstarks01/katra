@@ -63,7 +63,7 @@ from evals.harness.provenance import ProvenanceError
 from evals.harness.rates import jaccard, mean, presence, ratio, rounded_figure
 from evals.harness.reference import MUST_FIND
 from katra.claims import FrameworkName
-from katra.graph_api import RecordGraph, graph_flows
+from katra.graph_api import RecordGraph
 from katra.system_model import SystemModel, cited_model
 
 #: One case of one framework. Stability is per framework because the two
@@ -392,12 +392,7 @@ def _content(
             graph = RecordGraph.of_projected(
                 SystemModel.model_validate(cited_model(raw["system_model"])), None
             )
-            flows = CaseFlows.of_graph(
-                {
-                    flow.id: (flow.source, flow.destination)
-                    for flow in graph_flows(graph)
-                }
-            )
+            flows = CaseFlows.of_system_graph(graph)
             block = next(b for b in raw["analyses"] if b["framework"] == scope[0])
             claims = {claim["id"]: claim for claim in block["claims"]}
             bands: dict[str, set[str]] = {}
@@ -413,7 +408,14 @@ def _content(
                 reference: (frozenset(bands[reference]), frozenset(places[reference]))
                 for reference in bands
             }
-    except (OSError, KeyError, TypeError, ValueError, StopIteration) as exc:
+    except (
+        OSError,
+        KeyError,
+        TypeError,
+        ValueError,
+        RecursionError,
+        StopIteration,
+    ) as exc:
         raise ProvenanceError(
             f"{artifact.path}: cannot read matched content off its reports: {exc}"
         ) from exc

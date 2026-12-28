@@ -296,7 +296,7 @@ def _merged_baselines(root: Path) -> list[tuple[Path, dict[str, Any]]]:
     for path in sorted(directory.glob("*/baseline.json")):
         try:
             manifest = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
+        except (OSError, ValueError, RecursionError):
             continue  # verify() is what refuses a broken Baseline, not the gate
         if not baseline.manifest_problems(manifest):
             baselines.append((path.parent, manifest))

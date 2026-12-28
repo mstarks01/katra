@@ -70,7 +70,6 @@ about 5 s, most of it start-up.
 from __future__ import annotations
 
 import argparse
-import json
 import sys
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
@@ -107,6 +106,7 @@ from katra.claims import (
 from katra.critic_round import CriticRound, Failed
 from katra.errors import error_place
 from katra.fan_in import drop_duplicate_ids, returned_to_deferred
+from katra.file_reads import read_json
 from katra.frameworks import PACKAGES, schemas_for
 from katra.graph_api import RecordGraph
 from katra.system_model import SystemModel
@@ -454,7 +454,7 @@ def replay_artifact(
         except UnreadableReport as error:
             sweep.unreadable.append(str(error))
             continue
-        held = json.loads(drafts_path.read_text(encoding="utf-8"))
+        held = read_json(drafts_path, EvalRunError)
         for block in report.analyses:
             record = PACKAGES[block.framework].record
             drafts = [record.model_validate(d) for d in held.get(block.framework, [])]

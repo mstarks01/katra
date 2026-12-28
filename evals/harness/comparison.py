@@ -41,7 +41,6 @@ case, with how often it was read (:func:`~evals.harness.audit.held_out`).
 from __future__ import annotations
 
 import argparse
-import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -54,6 +53,7 @@ from evals.harness.paths import REPO_ROOT
 from evals.harness.rates import UNAVAILABLE, mean
 from evals.harness.scorer import vote_coverage
 from katra.claims import FrameworkName
+from katra.file_reads import read_json
 
 #: Where the generated table lives, beside the Baselines it reads. Relative,
 #: because every reader here takes a ``root`` — the repo's own tree in CI, a
@@ -195,7 +195,7 @@ def read_baseline(directory: Path, root: Path) -> Row | None:
     manifest_path = directory / "baseline.json"
     if not manifest_path.is_file():
         return None
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest = read_json(manifest_path, BaselineError)
     identity = manifest.get("identity", {})
     entries = manifest.get("sweeps", [])
 
@@ -209,7 +209,7 @@ def read_baseline(directory: Path, root: Path) -> Row | None:
             continue
         if not path.is_file():
             continue
-        raw = json.loads(path.read_text(encoding="utf-8"))
+        raw = read_json(path, BaselineError)
         for series, blocks in _series_blocks(raw).items():
             per_series.setdefault(series, []).append(blocks)
 

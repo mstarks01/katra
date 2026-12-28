@@ -18,6 +18,7 @@ from functools import cache
 from pathlib import Path
 
 from evals.harness.paths import REPO_ROOT
+from katra.file_reads import read_text
 
 __all__ = [
     "COMMIT_ID",
@@ -35,7 +36,8 @@ COMMIT_ID = r"^[0-9a-f]{7,40}$"
 
 
 class HistoryError(ValueError):
-    """A line of a history rewrite map that does not hold two commit IDs."""
+    """A history rewrite map that does not read, or a line of it that does not
+    hold two commit IDs."""
 
 
 def is_commit_id(value: str) -> bool:
@@ -47,10 +49,11 @@ def is_commit_id(value: str) -> bool:
 def _renames(directory: Path) -> dict[str, str]:
     """Every old ID to its new one, across every map in ``directory``.
 
-    Raises :class:`HistoryError` for a line that is not two commit IDs."""
+    Raises :class:`HistoryError` for a file that is not text, or a line that
+    is not two commit IDs."""
     renames: dict[str, str] = {}
     for path in sorted(directory.glob("*.tsv")):
-        lines = path.read_text(encoding="utf-8").splitlines()
+        lines = read_text(path, HistoryError).splitlines()
         for number, line in enumerate(lines[1:], start=2):
             ids = line.split("\t")
             if len(ids) != 2 or not all(map(is_commit_id, ids)):

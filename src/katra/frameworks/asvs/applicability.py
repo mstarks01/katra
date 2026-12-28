@@ -27,7 +27,6 @@ job runs.
 
 from __future__ import annotations
 
-import json
 from collections.abc import Mapping
 from pathlib import Path
 from types import MappingProxyType
@@ -41,6 +40,7 @@ from katra.capabilities import (
     expression_keys,
     resolve,
 )
+from katra.file_reads import read_json
 from katra.frameworks import FrameworkPackageError
 from katra.frameworks.asvs.catalog import (
     ASVS_VERSION,
@@ -54,7 +54,7 @@ _PATH = Path(__file__).with_name("applicability.json")
 
 
 def _load(path: Path) -> tuple[str, list[dict]]:
-    payload = json.loads(path.read_text(encoding="utf-8"))
+    payload = read_json(path, FrameworkPackageError)
     return str(payload.get("version", "")), list(payload["requirements"])
 
 

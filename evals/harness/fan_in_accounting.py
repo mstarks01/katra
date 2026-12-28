@@ -339,7 +339,7 @@ def replay_artifact(artifact: EvalArtifact, cases: Sequence[GoldenCase]) -> FanI
         except UnreadableReport as error:
             sweep.unreadable.append(str(error))
             continue
-        except json.JSONDecodeError as error:
+        except (ValueError, RecursionError) as error:
             sweep.capture_faults.append(f"{case.id}: a capture is not JSON: {error}")
             continue
         blocks = {block.framework for block in report.analyses}

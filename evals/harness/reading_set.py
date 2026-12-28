@@ -40,7 +40,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal, TypeVar, cast, get_args
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field
 
 from evals.harness.alignment import (
     Alignment,
@@ -173,7 +173,7 @@ def load_reading(entry_dir: Path, corpus_dir: Path) -> ReadingCase:
         entry = ReadingEntry.model_validate_json(
             (entry_dir / ENTRY_FILE).read_text(encoding="utf-8")
         )
-    except (OSError, ValidationError) as error:
+    except (OSError, ValueError) as error:
         raise ReadingSetError(f"{entry_dir.name}: {ENTRY_FILE}: {error}") from error
     image = _image(entry_dir)
     beside = entry_dir / ANSWER_FILE
@@ -718,7 +718,7 @@ def command_readings(args: argparse.Namespace) -> int:
         path = args.reads / f"{entry.name}.json"
         try:
             read = ImageRead.model_validate_json(path.read_text(encoding="utf-8"))
-        except (OSError, ValidationError) as error:
+        except (OSError, ValueError) as error:
             print(f"{entry.name}: cannot read {path}: {error}", file=sys.stderr)
             return 1
         scores.append(score_reading(entry, read))

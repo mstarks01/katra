@@ -1,9 +1,9 @@
 """One reader each for the TOML files, the boolean flags, the closed settings
 and the secret files.
 
-Four loaders refuse the same two failures the same way: a file that cannot
-be read, and a file that is not TOML. Each one names its own error class, so
-the caller that handles that loader's failures keeps catching what it caught.
+Each loader of a TOML file refuses the same failures the same way: a file that
+cannot be read, a file that is not UTF-8 text and a file that is not TOML. Each
+one names its own error class, so its caller catches that one class.
 The loader of the framework list keeps its own read, because it names a missing
 file on its own.
 
@@ -33,6 +33,7 @@ from typing import Any, Literal, NamedTuple, TypeVar
 from pydantic import ValidationError
 
 from katra.errors import ConfigError
+from katra.file_reads import read_text
 from katra.file_writes import create_file, make_directory
 
 logger = logging.getLogger(__name__)
@@ -80,12 +81,11 @@ class SettingsEnv(Mapping[str, str]):
 
 def read_toml(path: Path | str, error: type[Exception]) -> dict[str, Any]:
     """Parse one TOML file, or raise ``error`` naming the file and the cause."""
+    text = read_text(path, error)
     try:
-        return tomllib.loads(Path(path).read_text(encoding="utf-8"))
-    except tomllib.TOMLDecodeError as exc:
+        return tomllib.loads(text)
+    except (ValueError, RecursionError) as exc:
         raise error(f"{path}: invalid TOML: {exc}") from exc
-    except OSError as exc:
-        raise error(f"{path}: cannot be read: {exc}") from exc
 
 
 def validation_problems(exc: ValidationError) -> str:

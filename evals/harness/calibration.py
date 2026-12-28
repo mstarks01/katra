@@ -76,7 +76,6 @@ labels and no provider call happens at all.
 from __future__ import annotations
 
 import itertools
-import json
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -98,6 +97,7 @@ from evals.harness.paths import EVALS_ROOT
 from evals.harness.rates import ratio, rounded_figure
 from evals.harness.reference import GoldenCase
 from evals.harness.verbs import UNSEPARATED, same_action
+from katra.file_reads import read_json
 from katra.frameworks import FrameworkName
 from katra.frameworks.stride.record import STRIDE_CATEGORIES, StrideCategory
 from katra.parsing import strings
@@ -309,12 +309,7 @@ def _strings(entry: Mapping[str, Any], name: str) -> tuple[str, ...]:
 def load_pairs(path: Path | str = DEFAULT_PAIRS_PATH) -> tuple[LabelledPair, ...]:
     """Load the generated fixtures, failing closed on anything unexpected."""
     path = Path(path)
-    try:
-        raw = json.loads(path.read_text(encoding="utf-8"))
-    except OSError as exc:
-        raise CalibrationError(f"{path}: cannot be read: {exc}") from exc
-    except json.JSONDecodeError as exc:
-        raise CalibrationError(f"{path}: invalid JSON: {exc}") from exc
+    raw = read_json(path, CalibrationError)
     if not isinstance(raw, list) or not raw:
         raise CalibrationError(f"{path}: expected a non-empty list of pairs")
 

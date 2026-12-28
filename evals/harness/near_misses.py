@@ -27,6 +27,7 @@ the next ballot does not ask the same question again.
 from __future__ import annotations
 
 import csv
+import io
 import json
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -44,6 +45,7 @@ from evals.harness.reference import (
 )
 from evals.harness.scorer import CaseScore, VoteStatus
 from evals.harness.verbs import same_action
+from katra.file_reads import read_text
 from katra.file_writes import replace_file
 from katra.frameworks.stride.record import DraftThreat
 
@@ -205,8 +207,7 @@ def write(ballot: Sequence[Mapping[str, str]], path: Path) -> None:
 
 def read_rows(path: Path) -> list[dict[str, str]]:
     """The rows of a ballot CSV, each keyed by its column."""
-    with path.open(newline="", encoding="utf-8") as handle:
-        return list(csv.DictReader(handle))
+    return list(csv.DictReader(io.StringIO(read_text(path, ValueError))))
 
 
 def returned_rows(issued: Path, returned: Path) -> list[dict[str, str]]:

@@ -38,7 +38,6 @@ than pass.
 from __future__ import annotations
 
 import argparse
-import json
 import sys
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
@@ -59,6 +58,7 @@ from evals.harness.promotion import (
 from evals.harness.rates import complete_mean, mean, shown_figure
 from evals.harness.scorer import review_coverage
 from katra.claims import FrameworkName
+from katra.file_reads import read_json
 from katra.parsing import table_entry
 
 #: One figure, read from one artifact over the cases a selector keeps, or
@@ -430,10 +430,10 @@ def arguments(parser: argparse.ArgumentParser) -> None:
 def command_gain(args: argparse.Namespace) -> int:
     """Read the gain gates against a baseline and a candidate. It runs no model."""
     try:
-        baseline = json.loads(args.baseline.read_text(encoding="utf-8"))
-        candidate = json.loads(args.candidate.read_text(encoding="utf-8"))
+        baseline = read_json(args.baseline, RefusedError)
+        candidate = read_json(args.candidate, RefusedError)
         spread = {} if args.spread is None else read_spread(args.spread, GATES)
-    except (OSError, ValueError) as error:
+    except ValueError as error:
         print(f"cannot read: {error}", file=sys.stderr)
         return 1
     try:

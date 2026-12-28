@@ -105,6 +105,7 @@ from katra.fact_answers import (
     fact_kind,
     key_ref,
 )
+from katra.file_reads import read_json
 from katra.frameworks import (
     PACKAGES,
     PreconditionResult,
@@ -280,7 +281,8 @@ _ELEMENT_TYPES = frozenset(ELEMENT_CLASS_NAMES.values())
 
 
 class PriorError(ValueError):
-    """A prior file no list can be ranked from, naming the file and the key."""
+    """A prior file no list can be ranked from, naming the file, and the key where
+    one is at fault."""
 
 
 def _refuse_prior(path: Path, raw: object) -> None:
@@ -316,7 +318,7 @@ def _refuse_prior(path: Path, raw: object) -> None:
 
 def load_prior(path: Path = QUESTION_PRIOR_PATH) -> Mapping[FrameworkName, PriorRow]:
     """The prior table, one row per framework the file holds."""
-    raw = json.loads(path.read_text(encoding="utf-8"))
+    raw = read_json(path, PriorError)
     _refuse_prior(path, raw)
     return MappingProxyType(
         {

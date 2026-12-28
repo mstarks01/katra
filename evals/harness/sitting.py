@@ -313,7 +313,7 @@ def load_draft(root: Path, login: str, case_id: str) -> Draft | None:
         return None
     try:
         text = path.read_text(encoding="utf-8")
-    except OSError as exc:
+    except (OSError, UnicodeDecodeError) as exc:
         raise DraftError(f"{path}: this draft will not open — {exc}") from exc
     try:
         draft = Draft.model_validate_json(text)

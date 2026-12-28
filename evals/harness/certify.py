@@ -45,6 +45,7 @@ from katra.certification import (
     CertificationError,
     load_manifest,
 )
+from katra.file_reads import read_text
 from katra.identity import execution_fingerprint
 from katra.model_tiers import Binding, is_binding_name
 from katra.sampling import SamplingConfig, SamplingParam, TierSampling
@@ -138,7 +139,7 @@ def promote(
 
     sampling_path = Path(sampling_path)
     rewritten = _rewrite_sampling_values(
-        sampling_path.read_text(encoding="utf-8"), sampling
+        read_text(sampling_path, CertificationError), sampling
     )
 
     base = load_manifest(manifest_path) if Path(manifest_path).exists() else None
