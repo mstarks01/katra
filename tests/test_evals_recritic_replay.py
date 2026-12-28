@@ -84,9 +84,10 @@ def open_facts(monkeypatch, archived):
     ``verdict-shape`` or an ``unresolved-unknown`` fault needs a ruling that
     names an open fact and gives a reason.
     """
-    element = graph_elements(archived.graph)[0]
+    element_id = graph_elements(archived.graph)[0]
     fact = UnknownRef(
-        element_id=element, attribute=archived.graph.attribute_names(element)[0]
+        element_id=element_id,
+        attribute=archived.graph.attribute_names(element_id)[0],
     )
     real = recritic_replay.rulings_from_report
 

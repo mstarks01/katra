@@ -936,7 +936,7 @@ class TestTheReviewedAliases:
         model that wrote the store as its zone still pairs nothing.
         """
         from evals.harness.reference import load_case
-        from katra.system_model import make_element_id
+        from katra.system_model import derive_node_id
 
         case = load_case(CORPUS_DIR / "12-overclaiming-supplier-portal")
         store = next(
@@ -946,7 +946,7 @@ class TestTheReviewedAliases:
         )
         (alias,) = [a for a in case.meta.aliases if a.element == store.id]
 
-        assert make_element_id("store", alias.name) == "store:vendor-platform"
+        assert derive_node_id("store", alias.name) == "store:vendor-platform"
         assert "boundary:vendor-platform" in {
             zone.id for zone in case.model.trust_boundaries
         }
@@ -1008,7 +1008,8 @@ class TestTheTwoReadersOfTheIdRule:
         from katra.system_model import (
             DataFlow,
             derive_element_id,
-            make_element_id,
+            derive_node_id,
+            id_prefix,
             make_flow_id,
         )
 
@@ -1027,7 +1028,7 @@ class TestTheTwoReadersOfTheIdRule:
                 by_prefix = (
                     make_flow_id(element.source, element.destination, element.name)
                     if element.id.startswith("flow:")
-                    else make_element_id(element.id.split(":", 1)[0], element.name)
+                    else derive_node_id(id_prefix(element.id), element.name)
                 )
                 assert by_prefix == derive_element_id(element), element.id
                 assert isinstance(element, DataFlow) == element.id.startswith("flow:")
