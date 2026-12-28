@@ -147,9 +147,9 @@ TOKEN_CAPS: dict[str, int] = {
     # such a subject.
     "prompts/assert": 2000,
     # The capability reader's body alone. The capability table is rendered
-    # from `capabilities.CAPABILITIES` into state for each job, so a
-    # capability added tomorrow moves the instruction digest, which expands
-    # the table whole, and never this file.
+    # from the active Capability keys into state for each job, so an added
+    # capability that a selected package reads moves the instruction digest,
+    # and never this file.
     #
     # Rules 6 to 8 say that a vendor's hosted product is not the application,
     # that `database` needs a named query language or technology, and that

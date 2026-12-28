@@ -91,7 +91,7 @@ def only(answer, *element_ids):
 def after_repair(answer, repaired, diagrams=None, merged=None):
     """The first gate on ``answer``, or on the model ``merged``, then the gate
     on ``repaired`` laid over it."""
-    gate = {"sources": {}, "diagrams": diagrams or {}}
+    gate = {"sources": {}, "diagrams": diagrams or {}, "capabilities": ()}
     refused = judge_extraction(answer, merged, None, **gate)
     assert isinstance(refused, RefusedExtraction)
     passed = judge_extraction(repaired, None, refused.baseline, **gate)
@@ -140,7 +140,9 @@ def test_a_repair_that_corrects_a_type_keeps_the_citations(refused):
             citation=1,
         )
     ]
-    judged = judge_extraction({}, first, None, sources={}, diagrams=drawn(0, "process"))
+    judged = judge_extraction(
+        {}, first, None, sources={}, diagrams=drawn(0, "process"), capabilities=()
+    )
     assert isinstance(judged, RefusedExtraction)
     if refused:
         judged.baseline["refused"] = {
@@ -150,7 +152,12 @@ def test_a_repair_that_corrects_a_type_keeps_the_citations(refused):
 
     repaired = only(with_customer_as_process(emitted_model(dump())), "process:customer")
     passed = judge_extraction(
-        repaired, None, judged.baseline, sources={}, diagrams=drawn(0, "process")
+        repaired,
+        None,
+        judged.baseline,
+        sources={},
+        diagrams=drawn(0, "process"),
+        capabilities=(),
     )
 
     assert isinstance(passed, PassedExtraction)
@@ -180,7 +187,7 @@ def test_the_gate_refuses_a_flow_that_ends_at_a_flow_through_a_moved_element():
         store_order | {"id": "process:ghost"},
         login | {"destination": "process:ghost"},
     ]
-    gate = {"sources": {}, "diagrams": drawn(0, "process")}
+    gate = {"sources": {}, "diagrams": drawn(0, "process"), "capabilities": ()}
 
     refused = judge_extraction(answer, None, None, **gate)
     assert isinstance(refused, RefusedExtraction)
@@ -337,9 +344,13 @@ def test_a_repair_of_refused_text_in_a_name_passes_the_gate():
     answer = with_id(repaired, "process:web-app", "process:www-shop-example")
     answer["processes"][0]["name"] = "www.shop.example"
 
-    refused = judge_extraction(answer, None, None, sources={}, diagrams={})
+    refused = judge_extraction(
+        answer, None, None, sources={}, diagrams={}, capabilities=()
+    )
     assert isinstance(refused, RefusedExtraction)
-    passed = judge_extraction(repaired, None, refused.baseline, sources={}, diagrams={})
+    passed = judge_extraction(
+        repaired, None, refused.baseline, sources={}, diagrams={}, capabilities=()
+    )
 
     assert isinstance(passed, PassedExtraction)
     assert {flow.id for flow in passed.model.data_flows} == {
@@ -367,9 +378,13 @@ def test_a_repair_of_refused_text_in_the_notes_keeps_the_flows(flows, restored):
     else:
         repaired["data_flows"] = []
 
-    refused = judge_extraction(answer, None, None, sources={}, diagrams={})
+    refused = judge_extraction(
+        answer, None, None, sources={}, diagrams={}, capabilities=()
+    )
     assert isinstance(refused, RefusedExtraction)
-    passed = judge_extraction(repaired, None, refused.baseline, sources={}, diagrams={})
+    passed = judge_extraction(
+        repaired, None, refused.baseline, sources={}, diagrams={}, capabilities=()
+    )
 
     assert isinstance(passed, PassedExtraction)
     assert passed.model.data_flows == valid_model().data_flows

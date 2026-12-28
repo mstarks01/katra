@@ -21,12 +21,13 @@ from katra.capabilities import CAPABILITIES
 from katra.capability_reader import (
     CapabilityReading,
     CapabilityRow,
+    reading_schema,
     with_stated_capabilities,
 )
 from katra.claims import ApplicabilityEntry, FrameworkName
 from katra.critic_round import MAX_CRITIC_BATCHES
 from katra.diagram_model import MAX_DIAGRAM_BATCHES
-from katra.frameworks import PACKAGES, lane_calls, reads_capabilities
+from katra.frameworks import PACKAGES, lane_calls, reads_capabilities, vocabulary
 from katra.graph_api import RecordGraph
 from katra.jobs import JobRecord, PipelineAwaiting
 from katra.markdown_loader import MarkdownLoader
@@ -48,6 +49,8 @@ from tests.test_schema_reask import _answered
 
 SOURCES = {DEFAULT_DESCRIPTION_LABEL: DESCRIPTION_TEXT}
 READER = next(name for name in PACKAGES if reads_capabilities((name,)))
+#: The Capability keys that the reader of a job of :data:`READER` gets.
+ACTIVE = vocabulary((READER,)).capabilities
 OTHERS = tuple(name for name in PACKAGES if not reads_capabilities((name,)))
 
 
@@ -67,7 +70,7 @@ def _answer_row(capability):
 def _stated(*rows, model=None):
     model = model or valid_model()
     updated = with_stated_capabilities(
-        model, CapabilityReading(capabilities=list(rows)), SOURCES
+        model, CapabilityReading(capabilities=list(rows)), SOURCES, ACTIVE
     )
     return {s.capability: s for s in updated.capabilities}
 
@@ -89,7 +92,7 @@ class TestTheChecks:
         sources = {**SOURCES, "Kickoff call": "Customers log in, Ana said."}
         row = _row("authentication", "Customers log in", "Kickoff call")
         updated = with_stated_capabilities(
-            valid_model(), CapabilityReading(capabilities=[row]), sources
+            valid_model(), CapabilityReading(capabilities=[row]), sources, ACTIVE
         )
         stated = {s.capability: s for s in updated.capabilities}
         assert stated["authentication"].source_label == "Kickoff call"
@@ -99,7 +102,7 @@ class TestTheChecks:
         sources = {**SOURCES, "Kickoff call": "Customers log in, Ana said."}
         row = _row("authentication", "Customers log in", "A call nobody held")
         updated = with_stated_capabilities(
-            valid_model(), CapabilityReading(capabilities=[row]), sources
+            valid_model(), CapabilityReading(capabilities=[row]), sources, ACTIVE
         )
         assert "authentication" not in {s.capability for s in updated.capabilities}
 
@@ -115,7 +118,7 @@ class TestTheChecks:
         """The re-ask check refuses the key, so the node asks again."""
         answer = json.dumps({"capabilities": [_answer_row("teleport")]})
 
-        errors = schema_errors(CapabilityReading, [_answered(answer)])
+        errors = schema_errors(reading_schema(ACTIVE), [_answered(answer)])
 
         assert errors is not None
         assert "capabilities.0.capability" in errors
@@ -126,14 +129,14 @@ class TestTheChecks:
             {"capabilities": [_answer_row(key) for key in CAPABILITIES]}
         )
 
-        assert schema_errors(CapabilityReading, [_answered(answer)]) is None
+        assert schema_errors(reading_schema(ACTIVE), [_answered(answer)]) is None
 
     def test_a_key_outside_the_table_passes_the_node_s_validation(self):
         """After the last re-ask, a wrong key does not end the job."""
         answer = json.dumps({"capabilities": [_answer_row("teleport")]})
 
-        validate_schema(CapabilityReading, answer)
-        CapabilityReading.model_validate_json(answer)
+        validate_schema(reading_schema(ACTIVE), answer)
+        reading_schema(ACTIVE).model_validate_json(answer)
 
     def test_a_key_outside_the_table_is_dropped_with_a_warning(self, caplog):
         row = _row("teleport", "Customers log in")
@@ -155,6 +158,7 @@ class TestTheChecks:
             valid_model(),
             CapabilityReading(capabilities=[_row("oauth", "yes", ANSWERS_LABEL)]),
             sources,
+            ACTIVE,
         )
         assert "oauth" not in {s.capability for s in updated.capabilities}
 
@@ -190,13 +194,14 @@ class TestTheChecks:
                 ]
             ),
             SOURCES,
+            ACTIVE,
         )
         assert [s.capability for s in stated.capabilities] == ["database"]
 
     def test_the_schema_has_no_state_so_a_row_cannot_state_an_absence(self):
-        assert "state" not in CapabilityRow.model_json_schema()["properties"]
-        enum = CapabilityRow.model_json_schema()["properties"]["capability"]["enum"]
-        assert set(enum) == set(CAPABILITIES)
+        row = reading_schema(ACTIVE).model_json_schema()["$defs"]["CapabilityRow"]
+        assert "state" not in row["properties"]
+        assert set(row["properties"]["capability"]["enum"]) == ACTIVE
 
 
 class TestThePrompt:
@@ -302,7 +307,7 @@ class TestTheGraph:
 
     def test_a_reader_that_wrote_nothing_stops_the_job(self):
         """A completion with no text writes no key; the next node says so."""
-        stated = graph._stated_node_func(graph_state.GraphKeys.of((READER,)))
+        stated = graph._stated_node_func(graph_state.GraphKeys.of((READER,)), (READER,))
         with pytest.raises(graph.SilentNodeError, match="capability reader"):
             stated(valid_model().model_dump(mode="json"), FakeContext(), SOURCES)
 

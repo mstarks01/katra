@@ -154,7 +154,7 @@ def test_the_repair_node_reads_the_model_in_the_shape_it_writes():
     ctx = _Context()
 
     graph.validate_extraction(
-        ctx, graph_state.GraphKeys.of([]), emitted_model(model), {}
+        ctx, graph_state.GraphKeys.of([]), (), emitted_model(model), {}
     )
 
     shown = ctx.state[graph_state.STATE_PREVIOUS_MODEL]

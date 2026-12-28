@@ -347,8 +347,9 @@ STATE_ELEMENT_ROSTER = "element_roster"
 STATE_DOMAIN_SKILLS = "domain_skills"
 STATE_PREVIOUS_MODEL = "previous_model"
 STATE_VALIDATION_ISSUES = "validation_issues"
-# The capability reader's table: each capability no statement answers yet,
-# rendered by the validity gate for the reader that runs next.
+# The capability reader's table: each active capability that no statement answers
+# yet, rendered by the validity gate for the reader that runs next. A job whose
+# packages read no Capability has no reader and no table.
 STATE_CAPABILITY_TABLE = CAPABILITY_TABLE_KEY
 STATE_REPAIR_SCOPE = "repair_scope"
 # The machine-readable half of what ``validate`` parks for ``repair``: the

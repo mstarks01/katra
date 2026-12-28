@@ -25,7 +25,7 @@ from katra.system_model import (
 )
 from katra.validation import validate
 from tests.factories import valid_model
-from tests.test_graph import KEYS, FakeContext
+from tests.test_graph import FRAMEWORKS, KEYS, FakeContext
 
 LOGIN = "flow:entity:customer>process:web-app>login"
 STORE = "flow:process:web-app>store:orders-db>store-order"
@@ -271,7 +271,7 @@ def test_the_gate_publishes_the_model_with_its_field_capabilities():
     reads, and never into what extraction emitted."""
     payload = emitted_model(valid_model().model_dump(mode="json"))
     ctx = FakeContext()
-    event = graph.validate_extraction(ctx, KEYS, payload, source_texts={})
+    event = graph.validate_extraction(ctx, KEYS, FRAMEWORKS, payload, source_texts={})
     assert event.actions.route == graph.ROUTE_VALID
     published = ctx.state[graph_state.STATE_VALID_MODEL]["capabilities"]
     assert "tls-use" in {statement["capability"] for statement in published}

@@ -217,9 +217,13 @@ def a_flow_through_a_renamed_element_that_the_repair_leaves_out_is_lost():
     }
     app["name"] = "Web App\u202e"
 
-    refused = judge_extraction(answer, None, None, sources={}, diagrams={})
+    refused = judge_extraction(
+        answer, None, None, sources={}, diagrams={}, capabilities=()
+    )
     assert isinstance(refused, RefusedExtraction)
-    passed = judge_extraction(repaired, None, refused.baseline, sources={}, diagrams={})
+    passed = judge_extraction(
+        repaired, None, refused.baseline, sources={}, diagrams={}, capabilities=()
+    )
 
     assert isinstance(passed, PassedExtraction)
     assert [process.id for process in passed.model.processes] == ["process:shop"]

@@ -31,8 +31,10 @@ from katra.assertions import (
     CatalogProposal,
     proposal_schema,
 )
+from katra.capability_reader import CapabilityReading, CapabilityRow
 from katra.claims import AnalysisMarks, FrameworkName, ProposedVerdict, UnknownRef
 from katra.critic_round import Accepted, CriticRound, Reask
+from katra.extraction_gate import after_gate
 from katra.frameworks import (
     PACKAGES,
     SCHEMAS,
@@ -40,18 +42,26 @@ from katra.frameworks import (
     reads_capabilities,
     vocabulary,
 )
+from katra.frameworks.asvs.applicability import applicability_for
 from katra.graph_api import RecordGraph
 from katra.graph_state import (
     STATE_ASSERTION_CATALOG,
     STATE_ASSERTION_PROPOSAL,
+    STATE_CAPABILITY_READING,
+    STATE_CAPABILITY_TABLE,
     STATE_SOURCE_TEXTS,
+    STATE_SYSTEM_MODEL,
+    STATE_VALID_MODEL,
     GraphKeys,
 )
 from katra.markdown_loader import MarkdownLoader
 from katra.provider import sent_schema
 from katra.question_kinds import QUESTION_KINDS
+from katra.sources import DEFAULT_DESCRIPTION_LABEL
+from katra.system_model import SystemModel, emitted_model
 from tests.factories import (
     CHECKOUT_ROOT,
+    DESCRIPTION_TEXT,
     repo_package_loaders,
     sample_draft,
     sample_ruling,
@@ -69,6 +79,7 @@ SELECTIONS: tuple[tuple[FrameworkName, ...], ...] = (
 #: The nodes whose input an unselected package does not change.
 ISOLATED = (
     "assert",
+    "capabilities",
     "critic_asvs",
     "critic_stride",
     "recritic_asvs",
@@ -99,6 +110,12 @@ _PREDICATES = "".join(
     for part in PLANTED_PARTS
 )
 
+#: The Capability key of the third package. Its parent is a key that ASVS reads.
+PLANTED_KEY = "profiling"
+
+#: The parent of :data:`PLANTED_KEY`. The shared model does not state it.
+PARENT_KEY = "file-download"
+
 #: The third package itself, after the schemas of STRIDE: the ASVS one under
 #: another name, which reads each planted value.
 THIRD_PACKAGE = f"""
@@ -111,7 +128,7 @@ def _third_package():
     class ThirdRecord(base.record):
         @classmethod
         def capability_keys(cls):
-            return frozenset({{"profiling"}})
+            return frozenset({{{PLANTED_KEY!r}}})
 
     read = dict.fromkeys({(PLANTED_FACT, *PLANTED_PARTS)!r}, "required")
     return replace(
@@ -159,13 +176,13 @@ EDITS: tuple[tuple[str, str, str], ...] = (
             f' reviewed_by=None, answer="facets", predicate=None, facets=({_FACETS})),\n'
         ),
     ),
-    ("capabilities.py", "CapabilityKey = Literal[\n", '    "profiling",\n'),
+    ("capabilities.py", "CapabilityKey = Literal[\n", f'    "{PLANTED_KEY}",\n'),
     (
         "capabilities.py",
         "CAPABILITIES: Mapping[CapabilityKey, Capability] = MappingProxyType(\n    {\n",
         (
-            '"profiling": _row("the application profiles people", "Does it profile'
-            ' people?", reviewed_by=None),\n'
+            f'"{PLANTED_KEY}": _row("the application profiles people", "Does it'
+            f' profile people?", parent="{PARENT_KEY}", reviewed_by=None),\n'
         ),
     ),
     *(
@@ -215,19 +232,60 @@ def _add_after(path: Path, line: str, added: str) -> None:
     path.write_text(text.replace(line, line + added), encoding="utf-8")
 
 
+def reader_run() -> dict[str, Any]:
+    """What an ASVS job makes of a reader row that names :data:`PLANTED_KEY`: the
+    table that the reader gets, the keys that the model then states, and the
+    applicability of each requirement."""
+    selection: tuple[FrameworkName, ...] = ("asvs",)
+    keys = GraphKeys.of(selection)
+    sources = {DEFAULT_DESCRIPTION_LABEL: DESCRIPTION_TEXT}
+    ctx = SimpleNamespace(state={})
+    payload = emitted_model(valid_model().model_dump(mode="json"))
+    graph.validate_extraction(ctx, keys, selection, payload, sources)
+    row = CapabilityRow(
+        capability=PLANTED_KEY,
+        source_label=DEFAULT_DESCRIPTION_LABEL,
+        quote="Customers log in",
+    )
+    reading = CapabilityReading(capabilities=[row])
+    ctx.state[STATE_CAPABILITY_READING] = reading.model_dump(mode="json")
+    stated = graph._stated_node_func(keys, selection)
+    stated(ctx.state[STATE_VALID_MODEL], ctx, sources)
+    model = SystemModel.model_validate(ctx.state[STATE_VALID_MODEL])
+    decisions = applicability_for(3, model.capability_facts())
+    return {
+        "table": ctx.state[STATE_CAPABILITY_TABLE],
+        "stated": sorted(statement.capability for statement in model.capabilities),
+        "applicability": {key: held.state for key, held in decisions.items()},
+    }
+
+
+def _with_each_pass(selection: tuple[FrameworkName, ...]) -> graph.Pipeline:
+    """The graph of ``selection`` with each pass that it can carry."""
+    pipeline, _ = scripted_pipeline(
+        {},
+        frameworks=selection,
+        assertions=True,
+        capability_reader=reads_capabilities(selection),
+    )
+    return pipeline
+
+
+def digests() -> dict[str, str]:
+    """The instruction digest of each selection."""
+    return {
+        "+".join(selection): _with_each_pass(selection).instruction_sha256
+        for selection in SELECTIONS
+    }
+
+
 def model_inputs() -> dict[str, dict[str, str]]:
     """The instructions and the schemas of each node, by selection and node. Each
     schema is its JSON text, because a vendor gets the keys in that order."""
     prompts = MarkdownLoader(CHECKOUT_ROOT / "prompts")
     inputs = {}
     for selection in SELECTIONS:
-        pipeline, _ = scripted_pipeline(
-            {},
-            frameworks=selection,
-            assertions=True,
-            capability_reader=reads_capabilities(selection),
-        )
-        agents: dict[str, Any] = pipeline.model_agents()
+        agents: dict[str, Any] = _with_each_pass(selection).model_agents()
         batches = graph.batch_instructions(prompts, list(agents.values()), selection)
         inputs["+".join(selection)] = {
             name: json.dumps(
@@ -274,10 +332,13 @@ _REPORT = """
 import json
 from katra.assertions import EXTRACTED
 from katra.frameworks import SCHEMAS, vocabulary
-from tests.test_job_vocabulary import model_inputs
+from tests.test_job_vocabulary import digests, model_inputs, reader_run
 kinds = {name: list(held.rulings.question_kinds) for name, held in SCHEMAS.items()}
 read = {name: sorted(vocabulary([name]).predicates & set(EXTRACTED)) for name in SCHEMAS}
-print(json.dumps({"kinds": kinds, "read": read, "inputs": model_inputs()}))
+keys = {name: sorted(vocabulary([name]).capabilities) for name in SCHEMAS}
+print(json.dumps({"kinds": kinds, "read": read, "keys": keys,
+                  "inputs": model_inputs(), "digests": digests(),
+                  "run": reader_run()}))
 """
 
 
@@ -305,6 +366,28 @@ def test_an_unselected_package_changes_no_model_input(installed, node):
 
     assert present
     assert present == {s: installed["inputs"][s][node] for s in present}
+
+
+def test_an_unselected_package_moves_no_instruction_digest(installed):
+    assert installed["digests"] == digests()
+
+
+def test_only_the_package_that_reads_a_key_makes_it_active(installed):
+    """The planted key is active for its own package, so the tests of the reader
+    compare builds that differ."""
+    active = {name for name, keys in installed["keys"].items() if PLANTED_KEY in keys}
+
+    assert active == {"third"}
+
+
+def test_a_reader_row_of_an_unselected_package_changes_nothing(installed):
+    """The table leaves the planted key out, and the row that names it is
+    dropped. So the parent stays unstated, and each ASVS requirement keeps its
+    applicability."""
+    run = reader_run()
+
+    assert PARENT_KEY not in run["stated"]
+    assert installed["run"] == run
 
 
 def test_each_package_has_its_own_rulings_class():
@@ -441,15 +524,15 @@ def _proposed(predicate: str) -> dict[str, Any]:
     ).model_dump(mode="json")
 
 
-def _prepare(ctx: SimpleNamespace) -> None:
+def _prepare(ctx: SimpleNamespace, assertions: bool = True) -> None:
     graph.prepare_analysis(
-        valid_model().model_dump(mode="json"),
+        ctx.state.get(STATE_VALID_MODEL, valid_model().model_dump(mode="json")),
         ctx,
         GraphKeys.of(("stride",)),
         ("stride",),
         MarkdownLoader(CHECKOUT_ROOT / "domains"),
         repo_package_loaders(("stride",)),
-        assertions=True,
+        assertions=assertions,
     )
 
 
@@ -482,3 +565,21 @@ def test_the_gate_drops_a_row_that_no_selected_package_reads(without_a_fact, nod
     assert [(issue.code, issue.row) for issue in record.issues] == [
         ("unknown-predicate", 0)
     ]
+
+
+def test_a_stride_job_keeps_each_field_capability_and_gets_no_table():
+    """STRIDE reads no key, and its lanes still read each Capability that code
+    writes from a closed field."""
+    keys, payload = GraphKeys.of(("stride",)), valid_model().model_dump(mode="json")
+    ctx = SimpleNamespace(state=STATE_SOURCE_TEXTS.entry({}))
+    graph.validate_extraction(ctx, keys, ("stride",), emitted_model(payload), {})
+    written = {
+        statement.capability for statement in after_gate(valid_model()).capabilities
+    }
+
+    _prepare(ctx, assertions=False)
+
+    assert vocabulary(("stride",)).capabilities == frozenset()
+    assert STATE_CAPABILITY_TABLE not in ctx.state
+    assert written
+    assert all(f'"{key}"' in ctx.state[STATE_SYSTEM_MODEL] for key in written)

@@ -29,11 +29,11 @@ from pydantic import BaseModel, ValidationError
 from evals.harness.paths import REPO_ROOT
 from katra.assertions import proposal_schema
 from katra.binding import build_tier_adapters
-from katra.capability_reader import CapabilityReading, CapabilityRow
+from katra.capability_reader import reading_schema
 from katra.claims import REFERENCE_SHAPES
 from katra.conformance import REFERENCE_MODELS
 from katra.diagram_model import DiagramRows
-from katra.frameworks import SCHEMAS, schemas_for
+from katra.frameworks import PACKAGES, SCHEMAS, schemas_for, vocabulary
 from katra.frameworks.stride.record import ThreatRulings
 from katra.model_gate import (
     MAX_GEMINI_ENUM_VALUES,
@@ -70,6 +70,9 @@ CONFIG = REPO_ROOT / "config"
 
 #: A real node schema, so the bounds under test are ones the graph sends.
 SCHEMA = schemas_for("stride").proposals
+
+#: The schema of the capability reader, over the keys of each package.
+READING = reading_schema(vocabulary(PACKAGES).capabilities)
 
 #: The keywords AWS documents as refused, and the one it limits.
 BEDROCK_REFUSED = {"minimum", "maximum", "multipleOf", "minLength", "maxLength"}
@@ -505,12 +508,11 @@ def _patterns(schema: Any) -> set[str]:
 
 def _node_schemas() -> list[type[BaseModel]]:
     """Each output schema that an LLM node of the graph sends."""
-    from katra.frameworks import PACKAGES, vocabulary
 
     schemas: list[type[BaseModel]] = [
         EmittedSystemModel,
         proposal_schema(vocabulary(PACKAGES).predicates),
-        CapabilityReading,
+        READING,
         DiagramRows,
     ]
     for name, package in PACKAGES.items():
@@ -641,12 +643,10 @@ def test_the_vertex_capability_body_holds_no_enum_over_the_limit(monkeypatch):
     Vertex AI refuses the 166 keys of the table in one ``enum`` with a 400
     error.
     """
-    built = CapabilityReading.model_json_schema()
+    built = READING.model_json_schema()
     assert max(map(len, _enums(built))) > MAX_GEMINI_ENUM_VALUES
 
-    wire = _vertex_wire(
-        monkeypatch, CapabilityReading, "global", answer='{"capabilities": []}'
-    )
+    wire = _vertex_wire(monkeypatch, READING, "global", answer='{"capabilities": []}')
 
     sent = _wire_schema(wire)
     assert all(len(values) <= MAX_GEMINI_ENUM_VALUES for values in _enums(sent))
@@ -773,7 +773,9 @@ def test_only_the_capability_key_has_an_enum_over_the_limit():
         if len(values) > MAX_GEMINI_ENUM_VALUES
     }
 
-    capability = CapabilityRow.model_json_schema()["properties"]["capability"]
+    capability = READING.model_json_schema()["$defs"]["CapabilityRow"]["properties"][
+        "capability"
+    ]
     assert over == {tuple(capability["enum"])}
 
 
@@ -788,12 +790,12 @@ def test_a_gemini_asks_again_for_a_key_outside_the_table(monkeypatch):
         }
     )
 
-    sent, responses = _vertex_exchange(monkeypatch, CapabilityReading, "global", answer)
+    sent, responses = _vertex_exchange(monkeypatch, READING, "global", answer)
 
     assert len(sent) == 2
     assert "capabilities.0.capability" in sent[1].content.decode()
     text = "".join(part.text or "" for part in responses[-1].content.parts)
-    validate_schema(CapabilityReading, text)
+    validate_schema(READING, text)
 
 
 #: The root lists of each extraction schema. A model that may leave them out

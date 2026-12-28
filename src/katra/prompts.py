@@ -262,9 +262,10 @@ def compose_capabilities_prompt(loader: MarkdownLoader) -> str:
 
     **The table is rendered from** :data:`~katra.capabilities.CAPABILITIES`,
     never written in the prompt, for the reason the predicate table is: the
-    gate keeps a row only where its key is in that table, and a copy in prose
-    would be a second reader nothing checks. It is the job's, because a key a
-    statement already answers is left out (:func:`render_capabilities`).
+    gate keeps a row only where a selected package reads its key, and a copy in
+    prose would be a second reader nothing checks. It is the job's, because it
+    leaves out each key that no selected package reads, and each key that a
+    statement already answers (:func:`render_capabilities`).
     """
     parts = [loader.load(CAPABILITIES_PROMPT_NAME), f"{{{CAPABILITY_TABLE_KEY}}}"]
     return "\n\n".join(part.strip() for part in parts) + "\n"
