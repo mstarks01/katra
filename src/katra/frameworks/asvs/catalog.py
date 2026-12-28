@@ -232,6 +232,8 @@ def requirement_id(lane: str, key: object) -> str:
     return f"V{table_entry(CHAPTER_NUMBERS, lane)}.{key}"
 
 
+# The rows of the catalog file key these tables: the file, and no type,
+# holds the requirement IDs.
 _REQUIREMENT_IDS: frozenset[str] = frozenset(req.id for req in REQUIREMENTS)
 _TEXT_BY_ID: Mapping[str, str] = MappingProxyType(
     {req.id: req.text for req in REQUIREMENTS}

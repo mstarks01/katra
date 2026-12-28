@@ -70,12 +70,11 @@ constant of one, in its own module or through an import.
 :func:`test_a_closed_set_states_its_literal` asks each closed set for the
 annotation that names its ``Literal``, and the pair check above then holds the
 members to the type. A table that is only iterated, or read by literal keys, is
-not asked. Two tables hold the exceptions, each with a reason:
-
-- :data:`OPEN`: a set whose members come from data, a registry or user input,
-  or whose source the lint cannot decide, such as a fixed list that filters
-  free text, file names, provider errors or corpus data;
-- :data:`PARTIAL`: a set that names part of its ``Literal``.
+not asked. A set that is open on purpose, such as a fixed list that filters
+free text, file names, provider errors or corpus data, or a table keyed by data
+or by a registry, is annotated with its plain type, such as ``frozenset[str]``,
+``Mapping[int, ...]`` or ``Mapping[type[Element], ...]``, and says why at its
+definition. :func:`_declared_open` reads that annotation as the declaration.
 
 The closed-set sweep leaves out :data:`~tests.source_tree.EXPERIMENTS_LEFT_OUT`.
 """
@@ -83,6 +82,7 @@ The closed-set sweep leaves out :data:`~tests.source_tree.EXPERIMENTS_LEFT_OUT`.
 from __future__ import annotations
 
 import ast
+import builtins
 import importlib
 import importlib.util
 import re
@@ -98,7 +98,6 @@ from evals.harness.paths import REPO_ROOT
 from tests.source_tree import (
     EXPERIMENTS_LEFT_OUT,
     PYTHON,
-    SHORTEST_REASON,
     declared_subset,
     imports,
     module_name,
@@ -570,8 +569,7 @@ def _module(path: Path) -> ModuleType:
 
 
 def _literal_members(vocabulary: object) -> tuple[object, ...] | None:
-    """The members a ``Literal``, a union of ``Literal`` types, or an ``Enum``
-    declares.
+    """The members a ``Literal``, an ``Enum``, or a union of them declares.
 
     None for any other type.
     """
@@ -580,9 +578,10 @@ def _literal_members(vocabulary: object) -> tuple[object, ...] | None:
     if get_origin(vocabulary) is Literal:
         return get_args(vocabulary)
     parts = get_args(vocabulary) if get_origin(vocabulary) in UNIONS else ()
-    if not parts or any(get_origin(part) is not Literal for part in parts):
+    members = [_literal_members(part) for part in parts]
+    if not parts or None in members:
         return None
-    return tuple(member for part in parts for member in get_args(part))
+    return tuple(member for one in members if one for member in one)
 
 
 def _pairs() -> list[tuple[str, str, str, frozenset[object], frozenset[object]]]:
@@ -653,15 +652,18 @@ def test_a_constant_enumerates_the_type_it_is_annotated_with(
 
 def test_an_enum_declares_its_members():
     """Positive check on the types, on the shape that got through: a table
-    keyed by an ``Enum``, such as ``CREDENTIALS`` by ``CredentialMode``, is
-    held to the members of the ``Enum``."""
+    keyed by an ``Enum``, such as ``CREDENTIALS`` by ``CredentialMode``, or by
+    a union of an ``Enum`` and a ``Literal``, such as ``FAILURE_WORDS`` by
+    ``JobFailureKind``, is held to the members of each."""
 
     class Mode(Enum):
         A = "a"
         B = "b"
 
     assert _literal_members(Mode) == (Mode.A, Mode.B)
+    assert _literal_members(Mode | Literal["c"]) == (Mode.A, Mode.B, "c")
     assert ("katra.gcs_objects", "CREDENTIALS") in ANNOTATED
+    assert ("webapp.page_words", "FAILURE_WORDS") in ANNOTATED
 
 
 def test_no_declaration_outlives_its_subset():
@@ -712,178 +714,6 @@ Shape = Literal["set", "table"]
 
 #: A module's dotted name and its parsed tree.
 ModuleTree = tuple[str, ast.Module]
-
-#: The reason of each open set or table built from the requirement IDs of a
-#: catalog file.
-_CATALOG_ROW_IDS = (
-    "requirement IDs read from the rows of a catalog file, which holds them as"
-    " data and not as a type"
-)
-
-#: A table that code reads as a set and that is open by design, and why. The
-#: reason is a property of the table: it is a fixed list that filters free text,
-#: file names, provider errors or corpus data, so no value in the code carries
-#: its members as a type. :func:`test_no_open_declaration_outlives_its_table`
-#: refuses an entry that names no such table.
-OPEN: dict[tuple[str, str], str] = {
-    ("katra.sandbox", "_LANDLOCK_STATES"): (
-        "errno values of the Landlock version query, which the errno module and"
-        " not a Literal of the service states; each value is a NoLandlock"
-    ),
-    ("katra.retry", "_CONNECT_ERRNOS"): (
-        "errno values of the operating system, which the errno module and not"
-        " a Literal of the service states"
-    ),
-    ("webapp.page_words", "FAILURE_WORDS"): (
-        "each member of the StrEnum FailureKind, of AnswerFailureKind and of"
-        " RunFailureKind; a StrEnum is no Literal, and test_page_words holds"
-        " the keys to the three"
-    ),
-    ("katra.sampling", "OVERRIDE_PARAMS"): (
-        "the override variables that env_var_for spells, whose str keys and"
-        " not a Literal state them; each value is a SamplingParam"
-    ),
-    ("webapp.settings_page", "LIMIT_FIELDS"): (
-        "the fields of resilience.ENV_OVERRIDES, whose str keys and not a"
-        " Literal state them; a test holds LIMIT_FIELDS to that table"
-    ),
-    ("evals.harness.reading_set", "_UNSTATED"): (
-        "the fields that each System Model element class adds, keyed by the"
-        " class; pydantic and not a Literal states the field names"
-    ),
-    ("katra.source_requests", "METADATA_ADDRESSES"): (
-        "IP addresses of the cloud metadata services, which a resolver gives"
-        " as free text, so no value in the code carries them as a type"
-    ),
-    ("evals.verify_corpus", "PENDING_REFERENCE_SETS"): (
-        "corpus case names, which are directory names under the corpus and not a"
-        " type, so a new case that has no reference set adds a member"
-    ),
-    ("katra.frameworks.asvs.catalog", "DOCUMENTATION_REQUIREMENTS"): (
-        "requirement IDs of the catalog the package loads, which the catalog and"
-        " not a Literal states; a test holds them to its documentation sections"
-    ),
-    ("katra.characters", "EMOJI"): (
-        "code points read from the pinned emoji-data.txt at import, so the file"
-        " and not a Literal states them; ALLOWED_EMOJI is the Literal of the"
-        " characters that the set leaves out"
-    ),
-    ("katra.frameworks.asvs.applicability", "APPLICABILITY"): (_CATALOG_ROW_IDS),
-    ("katra.frameworks.asvs.applicability", "RATIONALES"): (_CATALOG_ROW_IDS),
-    ("katra.frameworks.asvs.catalog", "_LEVEL_BY_ID"): _CATALOG_ROW_IDS,
-    ("katra.frameworks.asvs.catalog", "_REQUIREMENT_IDS"): (_CATALOG_ROW_IDS),
-    ("katra.frameworks.asvs.catalog", "_TEXT_BY_ID"): _CATALOG_ROW_IDS,
-    ("katra.frameworks.asvs.catalog", "_NAME_BY_ID"): (
-        "chapter and section IDs read from the rows of a catalog file, which"
-        " holds them as data and not as a type"
-    ),
-    ("katra.model_tiers", "NODE_TIERS"): (
-        "node names that hold one entry for each role of each framework in the"
-        " registry, so a new framework adds a member"
-    ),
-    ("katra.model_tiers", "VARIABLE_OVERRIDE_NODES"): (
-        "the node names of NODE_TIERS that can carry an override, so a new"
-        " framework adds a member"
-    ),
-    ("katra.sql_store", "_ADAPTERS"): (
-        "column names read off the table schema at import, so the schema and"
-        " not a Literal states them"
-    ),
-    ("katra.sql_store", "_JSON_FIELDS"): (
-        "column names read off the table schema at import, so the schema and"
-        " not a Literal states them"
-    ),
-    ("evals.harness.artifact", "DECLARED_KEYS"): (
-        "keys gathered from each instrument in the registry, so a new"
-        " instrument adds a member"
-    ),
-    ("evals.harness.baseline", "_OPTIONAL_RATES"): (
-        "field names read off a dataclass's type hints at import, so the"
-        " dataclass and not a Literal states them"
-    ),
-    ("webapp.settings_page", "EXAMPLES"): (
-        "setting keys that hold one entry for each tier in the registry, so a"
-        " new tier adds a member"
-    ),
-    ("katra.assertions", "UNIVERSAL_TERMS"): (
-        "the spellings of an absent or unknown value that filter each value a"
-        " model writes into an assertion row"
-    ),
-    ("katra.system_model", "NO_ASSET_TAG"): (
-        "the spellings of no tag that filter each asset tag a model writes"
-    ),
-    ("katra.account_model", "TIMEOUT_RANGES"): (
-        "variable names, which the lint of one spelling keeps out of a"
-        " Literal; the table is the registry that"
-        " account_model.session_timeout_variables reads"
-    ),
-    ("webapp.settings_view", "_FLAG_DEFAULTS"): (
-        "variable names, as in PASS_FLAGS, which it extends with the certified switch"
-    ),
-    ("katra.deployment", "PASS_MOVES_IDENTITY"): (
-        "variable names, as in PASS_FLAGS, whose keys a test holds to PASS_FLAGS"
-    ),
-    ("katra.deployment", "PASS_FLAGS"): (
-        "variable names, which the lint of one spelling keeps out of a"
-        " Literal; the table is the registry that"
-        " deployment.deployment_own_variables reads"
-    ),
-    ("katra.settings_variables", "RETIRED_EXPERIMENTS"): (
-        "variable names of a stored row, which no code of this service states"
-        " elsewhere, so no closed set exists to compare them with"
-    ),
-    ("webapp.settings_page", "_NETWORK_LABELS"): (
-        "variable names, which the lint of one spelling keeps out of a"
-        " Literal; a settings page test holds the keys to the variables"
-        " that network_settings reads"
-    ),
-    ("katra.grounding", "_NEGATIONS"): (
-        "a list of words that filters the tokens of a quoted span of free text"
-    ),
-    ("katra.grounding", "_TYPOGRAPHIC_FOLDS"): (
-        "a list of characters that filters each character of a model's quote"
-    ),
-    ("katra.retry", "_RATE_LIMIT_CLEARS_WITH_TIME"): (
-        "the limit dimensions a provider error names, which a provider can"
-        " extend with a word the table has not met"
-    ),
-    ("katra.sampling", "_BOOL_LITERALS"): (
-        "the spellings that filter the free text of an environment variable"
-    ),
-    ("katra.characters", "FORMATTING_CATEGORIES"): (
-        "the Unicode categories that filter each character of free text"
-    ),
-    ("katra.token_caps", "JOB_VARYING_DIRS"): (
-        "directory names that filter the file names under a framework package"
-    ),
-    ("katra.vendors", "_ENDPOINT_VARIANTS"): (
-        "words that filter the parts of a model identifier that a deployment writes"
-    ),
-    ("katra.vendors", "_FLOATING_WORDS"): (
-        "words that filter the parts of a model identifier that a deployment writes"
-    ),
-    ("katra.characters", "SHOWN_AS_CODE_POINT"): (
-        "code points from the Unicode data that filter each character of text"
-    ),
-    ("evals.build_review_docs", "HAND_WRITTEN"): (
-        "case directory names, which the corpus holds as data and not as a type"
-    ),
-    ("evals.harness.archive", "KIND_NAMES"): (
-        "whole file names that filter the files an archive directory holds"
-    ),
-    ("evals.harness.artifact", "UNGRADED"): (
-        "file names that filter the files a case directory holds"
-    ),
-    ("evals.harness.ledger_isolation", "LEDGER_DIRS"): (
-        "directory paths that filter the file paths a change touches"
-    ),
-    ("evals.harness.promotion", "RECALL_CASES"): (
-        "case directory names, which the corpus holds as data and not as a type"
-    ),
-    ("examples.sync_docs", "FENCE_LANGUAGES"): (
-        "file suffixes that filter the paths a document includes"
-    ),
-}
 
 
 def _string(node: ast.expr | None) -> bool:
@@ -1064,12 +894,60 @@ def _set_reads(
     return read
 
 
-TREES = [
-    (module_name(path), parse(path))
+def _plain(node: ast.expr, module: ModuleType | None) -> bool:
+    """Whether ``node`` names a plain type: a class that is no ``Enum``, such
+    as ``str``, ``int`` or ``ipaddress.IPv4Address``, the ``type`` of a class,
+    or a union of plain types. ``module`` resolves a name that is no builtin."""
+    match node:
+        case ast.BinOp(left=left, op=ast.BitOr(), right=right):
+            return _plain(left, module) and _plain(right, module)
+        case ast.Subscript(value=ast.Name(id="type")):
+            return True
+        case ast.Name(id=name) if hasattr(builtins, name):
+            kind = getattr(builtins, name)
+        case ast.Name() | ast.Attribute() if module is not None:
+            kind = _resolved(module, ast.unparse(node))
+        case _:
+            return False
+    return isinstance(kind, type) and not issubclass(kind, Enum)
+
+
+def _declared_open(
+    modules: Iterable[ModuleTree], load: Callable[[str], ModuleType | None]
+) -> set[tuple[str, str]]:
+    """Each module-level constant annotated as a container of a plain type,
+    such as ``frozenset[str]``: a set that is open on purpose. ``load`` gives
+    the module that resolves a name of the annotation."""
+    found: set[tuple[str, str]] = set()
+    for module, tree in modules:
+        for node in tree.body:
+            match node:
+                case ast.AnnAssign(
+                    target=ast.Name(id=name),
+                    annotation=ast.Subscript(
+                        value=ast.Name(id=container), slice=inside
+                    ),
+                ) if container in _CONTAINERS:
+                    first = inside.elts[0] if isinstance(inside, ast.Tuple) else inside
+                    if _plain(first, load(module)):
+                        found.add((module, name))
+    return found
+
+
+_PATHS = {
+    module_name(path): path
     for path in declared_subset(source_files(*PYTHON), EXPERIMENTS_LEFT_OUT)
-]
+}
+TREES = [(module, parse(path)) for module, path in _PATHS.items()]
 CONSTANTS = _set_constants(TREES)
 READ_AS_SETS = _set_reads(TREES, CONSTANTS)
+#: The modules of each constant read as a set that no Literal annotates.
+_UNPAIRED = {module for module, _ in READ_AS_SETS - ANNOTATED}
+#: Each constant annotated as an open set, in those modules.
+DECLARED_OPEN = _declared_open(
+    [(module, tree) for module, tree in TREES if module in _UNPAIRED],
+    lambda module: _module(_PATHS[module]),
+)
 
 
 def test_the_closed_set_sweep_finds_something():
@@ -1089,23 +967,33 @@ def test_a_closed_set_states_its_literal():
     :func:`test_a_constant_enumerates_the_type_it_is_annotated_with` holds
     to the members.
     """
-    bare = sorted(READ_AS_SETS - ANNOTATED - set(OPEN))
+    bare = sorted(READ_AS_SETS - ANNOTATED - DECLARED_OPEN)
 
     assert not bare, (
         f"{bare} are read as sets and carry no Literal. Annotate each with the"
         " Literal of its members, such as tuple[Kind, ...] = get_args(Kind) or"
-        " dict[Kind, ...], or declare an open table in"
-        " tests/test_vocabulary_lints.py OPEN with the reason it is open."
+        " dict[Kind, ...], or, for a set that is open on purpose, with its plain"
+        " type, such as frozenset[str], and say why at the definition."
     )
 
 
-def test_no_open_declaration_outlives_its_table():
-    """An entry of :data:`OPEN` names a constant read as a set, with no Literal."""
-    stale = sorted(key for key in OPEN if key not in READ_AS_SETS or key in ANNOTATED)
-    thin = sorted(key for key, reason in OPEN.items() if len(reason) < SHORTEST_REASON)
+_OPEN = """
+WORDS = frozenset({"a", "b"})
+OPEN_WORDS: frozenset[str] = frozenset({"a", "b"})
 
-    assert not stale, f"{stale} are no open table read as a set; delete each entry"
-    assert not thin, f"state a reason for {thin}"
+
+def use(name):
+    return name in WORDS, name in OPEN_WORDS
+"""
+
+
+def test_an_annotation_of_a_plain_type_declares_a_set_open():
+    """A set of words read by ``in`` and annotated ``frozenset[str]`` is open,
+    and one with no annotation is not."""
+    trees = [("control", ast.parse(_OPEN))]
+    read = _set_reads(trees, _set_constants(trees))
+
+    assert read - _declared_open(trees, lambda module: None) == {("control", "WORDS")}
 
 
 _CONTROL = """

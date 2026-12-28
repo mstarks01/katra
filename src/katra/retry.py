@@ -534,8 +534,11 @@ def causes(exc: BaseException) -> Iterator[BaseException]:
 
 
 #: The ``errno`` values of a connect phase that failed: no route to the
-#: network, no route to the host, and no listener on the port.
-_CONNECT_ERRNOS = frozenset({errno.ENETUNREACH, errno.EHOSTUNREACH, errno.ECONNREFUSED})
+#: network, no route to the host, and no listener on the port. The ``errno``
+#: module, and no type of this service, states the numbers.
+_CONNECT_ERRNOS: frozenset[int] = frozenset(
+    {errno.ENETUNREACH, errno.EHOSTUNREACH, errno.ECONNREFUSED}
+)
 
 
 #: The status codes that litellm gives a call that never reached the

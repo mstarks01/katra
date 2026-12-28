@@ -1092,8 +1092,9 @@ def _object_keys(row: Row[Any], *, include_unnamed: bool = False) -> list[str]:
 #: The fields of a record that are objects or event rows, not job columns.
 RecordObjectField = Literal["sources", "report", "controls", "events"]
 _OUTSIDE_THE_ROW: frozenset[RecordObjectField] = frozenset(get_args(RecordObjectField))
-#: The fields a job row holds as JSON text.
-_JSON_FIELDS = frozenset(
+#: The fields a job row holds as JSON text, read off the table schema at
+#: import.
+_JSON_FIELDS: frozenset[str] = frozenset(
     column.name for column in jobs.columns if isinstance(column.type, _Json)
 )
 #: How each JSON field is checked and written: as :class:`JobRecord` holds it.

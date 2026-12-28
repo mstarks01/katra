@@ -45,15 +45,18 @@ MAX_ANSWER_SECONDS = 2 * SOURCE_TIMEOUT_SECONDS
 #: metadata service, the Google Cloud IPv6 metadata service, the Alibaba
 #: Cloud metadata service, the Azure wire server and the Oracle Cloud legacy
 #: metadata service. The IPv4 metadata address of each cloud,
-#: ``169.254.169.254``, is link-local.
-METADATA_ADDRESSES = frozenset(
-    ipaddress.ip_address(text)
-    for text in (
-        "fd00:ec2::254",
-        "fd20:ce::254",
-        "100.100.100.200",
-        "168.63.129.16",
-        "192.0.0.192",
+#: ``169.254.169.254``, is link-local. A resolver gives each address as free
+#: text, so no type of this service holds them.
+METADATA_ADDRESSES: frozenset[ipaddress.IPv4Address | ipaddress.IPv6Address] = (
+    frozenset(
+        ipaddress.ip_address(text)
+        for text in (
+            "fd00:ec2::254",
+            "fd20:ce::254",
+            "100.100.100.200",
+            "168.63.129.16",
+            "192.0.0.192",
+        )
     )
 )
 #: The NAT64 prefix of RFC 6052: the low 32 bits of an address in it are an

@@ -604,7 +604,8 @@ class Landlock(NamedTuple):
     value: int
 
 
-#: The state of each errno of the version query that the launcher knows.
+#: The state of each errno of the version query that the launcher knows. The
+#: ``errno`` module, and no type of this service, states the numbers.
 _LANDLOCK_STATES: Mapping[int, NoLandlock] = {
     errno.EOPNOTSUPP: "off",
     errno.ENOSYS: "absent",
