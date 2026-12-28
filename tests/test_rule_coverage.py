@@ -165,9 +165,8 @@ def test_every_exempted_rule_is_a_rule_some_package_declares(models):
 #: whether the material is ever *selected*.
 UNSELECTED: dict[str, str] = {
     "asvs:real-time-media-and-signalling": (
-        "The other reading, and a corpus gap rather than a selection one: its"
-        " only rule is webrtc-real-time-media, which UNEXERCISED already records"
-        " as firing on no corpus case. A document selected by a rule that never"
+        "A corpus gap: its only rule is webrtc-real-time-media, which"
+        " UNEXERCISED already records as firing on no corpus case. A document selected by a rule that never"
         " fires is unreachable for a reason that is fixed one layer down, so"
         " the Golden Case carrying a call or screen-share feature closes both"
         " entries at once."
@@ -230,8 +229,8 @@ def test_no_document_is_unreachable_without_a_stated_reason(models):
     assert not undeclared, (
         f"these knowledge documents reach no lane of any corpus case:"
         f" {undeclared}. No case fires a rule that names them. Add a case, or"
-        " state the reason in UNSELECTED. A document nobody receives is prompt material paying"
-        " maintenance and buying nothing."
+        " state the reason in UNSELECTED. A document that no lane receives needs"
+        " maintenance and has no use."
     )
 
 
