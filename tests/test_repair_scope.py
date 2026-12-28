@@ -1,22 +1,36 @@
 """The repair pass may change what the issues named, and nothing else (#675 D01)."""
 
+import json
 from typing import get_args
 
 import pytest
 
+from katra.extraction_gate import (
+    PassedExtraction,
+    RefusedExtraction,
+    judge_extraction,
+)
+from katra.system_model import emitted_model
 from katra.validation import (
     RENAMING_CODES,
     IssueCode,
     ValidationIssue,
     overlay_repair,
+    refused_text_issues,
     repair_scope,
     shown_citations,
 )
-from tests.factories import valid_model
+from tests.factories import valid_model, valid_reading
 
 
 def dump():
     return valid_model().model_dump(mode="json")
+
+
+def with_id(answer, old, new):
+    """``answer`` with the element ID ``old`` written as ``new`` in each
+    place, the flow IDs included."""
+    return json.loads(json.dumps(answer).replace(old, new))
 
 
 def test_scope_is_the_elements_the_issues_name():
@@ -58,7 +72,7 @@ def test_a_named_element_brings_the_flows_through_it_into_scope():
 
 
 def test_only_a_renaming_code_brings_the_flows_in():
-    """An element named by any other code keeps its ID, so its flows stay pinned."""
+    """An issue of any other code leaves the flows of its element pinned."""
     previous = dump()
     issues = [
         ValidationIssue(
@@ -159,6 +173,94 @@ def test_a_rename_keeps_its_flows_instead_of_dangling():
     }
     assert "process:web-app" not in endpoints
     assert restored == []
+
+
+def test_a_repair_of_a_type_that_differs_from_the_reading_passes_the_gate():
+    """The repair gives the element the drawn type, so its ID changes, and the
+    repair writes the flow through it under its new ID. The gate passes that
+    repair with one copy of the flow."""
+    elements = list(valid_reading().elements)
+    elements[0] = elements[0].model_copy(update={"type": "process"})
+    reading = valid_reading().model_copy(update={"elements": tuple(elements)})
+    answer = emitted_model(dump())
+    repaired = with_id(answer, "entity:customer", "process:customer")
+    customer = repaired["external_entities"].pop()
+    del customer["kind"]
+    repaired["processes"].append({**repaired["processes"][0], **customer})
+
+    refused = judge_extraction(
+        answer, None, None, sources={}, diagrams={"Whiteboard": reading}
+    )
+    assert isinstance(refused, RefusedExtraction)
+    passed = judge_extraction(
+        repaired, None, refused.baseline, sources={}, diagrams={"Whiteboard": reading}
+    )
+
+    assert isinstance(passed, PassedExtraction)
+    assert {flow.id for flow in passed.model.data_flows} == {
+        "flow:process:customer>process:web-app>login",
+        "flow:process:web-app>store:orders-db>store-order",
+    }
+
+
+def test_a_repair_of_refused_text_in_a_name_passes_the_gate():
+    """The repair takes the address out of the name, so the ID changes, and
+    the repair writes each flow through the element under its new ID."""
+    repaired = emitted_model(dump())
+    answer = with_id(repaired, "process:web-app", "process:www-shop-example")
+    answer["processes"][0]["name"] = "www.shop.example"
+
+    refused = judge_extraction(answer, None, None, sources={}, diagrams={})
+    assert isinstance(refused, RefusedExtraction)
+    passed = judge_extraction(repaired, None, refused.baseline, sources={}, diagrams={})
+
+    assert isinstance(passed, PassedExtraction)
+    assert {flow.id for flow in passed.model.data_flows} == {
+        "flow:entity:customer>process:web-app>login",
+        "flow:process:web-app>store:orders-db>store-order",
+    }
+
+
+@pytest.mark.parametrize(
+    ("flows", "restored"),
+    [
+        ("changed", ["flow:entity:customer>process:web-app>login"]),
+        ("left out", []),
+    ],
+)
+def test_a_repair_of_refused_text_in_the_notes_keeps_the_flows(flows, restored):
+    """The ID of the element does not change, so its flows stay out of the
+    scope: a flow that the repair changed is put back and recorded, and a flow
+    that the repair left out stays."""
+    answer = emitted_model(dump())
+    answer["processes"][0]["notes"] = "see www.shop.example"
+    repaired = emitted_model(dump())
+    if flows == "changed":
+        repaired["data_flows"][0]["protocol"] = "FTP"
+    else:
+        repaired["data_flows"] = []
+
+    refused = judge_extraction(answer, None, None, sources={}, diagrams={})
+    assert isinstance(refused, RefusedExtraction)
+    passed = judge_extraction(repaired, None, refused.baseline, sources={}, diagrams={})
+
+    assert isinstance(passed, PassedExtraction)
+    assert passed.model.data_flows == valid_model().data_flows
+    assert passed.repair is not None
+    assert passed.repair.restored == restored
+
+
+def test_refused_text_in_an_assumption_leaves_the_flows_out_of_scope():
+    """The issue names the element of the Assumption, whose name holds no
+    refused text."""
+    model = valid_model()
+    model.assumptions[0].basis = "see www.shop.example"
+    issues = refused_text_issues(model)
+
+    assert repair_scope(issues, model.model_dump(mode="json")) == (
+        "elements",
+        [model.assumptions[0].element_id],
+    )
 
 
 def test_two_things_the_text_names_alike_survive_the_repair():
