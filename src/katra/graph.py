@@ -148,6 +148,7 @@ from katra.assertions import (
     CatalogProposal,
     catalog_of,
     projection_rejections,
+    proposal_schema,
 )
 from katra.basis import (
     UnbasedAttribute,
@@ -216,6 +217,7 @@ from katra.frameworks import (
     package_for,
     reads_capabilities,
     target_batch_sizes,
+    vocabulary,
 )
 from katra.graph_api import RecordGraph, SystemGraph, graph_elements
 from katra.graph_state import (
@@ -1189,7 +1191,7 @@ def prepare_analysis(
     """
     state = keys.state(ctx)
     record = (
-        _resolve_assertions(state, SystemModel.model_validate(valid_model))
+        _resolve_assertions(state, SystemModel.model_validate(valid_model), frameworks)
         if assertions is True
         or (assertions == SEEDED and STATE_ASSERTION_CATALOG.of(state) is not None)
         else None
@@ -1300,9 +1302,12 @@ def preparation_inputs(
     )
 
 
-def _resolve_assertions(state: SessionState, model: SystemModel) -> AssertionRecord:
+def _resolve_assertions(
+    state: SessionState, model: SystemModel, frameworks: Sequence[FrameworkName]
+) -> AssertionRecord:
     """The catalog this job runs on: built once and gated once. The caller
-    parks it.
+    parks it. ``frameworks`` is the selection of the job, and a proposed row that
+    none of them reads is dropped.
 
     **One seam, and two ways to reach it.** ``assert`` leaves a proposal, which
     is resolved here against the model the validity gate passed. A resumed job
@@ -1344,6 +1349,7 @@ def _resolve_assertions(state: SessionState, model: SystemModel) -> AssertionRec
                 ).items()
                 if isinstance(reading, TypedDfd)
             },
+            predicates=vocabulary(frameworks).predicates,
         )
     links = [
         LinkAnswer.model_validate(link) for link in STATE_LINK_ANSWERS.of(state) or []
@@ -2660,7 +2666,9 @@ async def _join_answer(
     return (answers[0][0] if answers[0] else None), response
 
 
-def park_catalog(ctx, keys: GraphKeys, valid_model: dict) -> dict[str, Any]:
+def park_catalog(
+    ctx, keys: GraphKeys, valid_model: dict, frameworks: Sequence[FrameworkName]
+) -> dict[str, Any]:
     """Resolve the catalog this head produced, park it, and stop.
 
     The head-only entry's terminal node, and it decides nothing of its own:
@@ -2670,7 +2678,7 @@ def park_catalog(ctx, keys: GraphKeys, valid_model: dict) -> dict[str, Any]:
     """
     model = SystemModel.model_validate(valid_model)
     state = keys.state(ctx)
-    record = _resolve_assertions(state, model)
+    record = _resolve_assertions(state, model, frameworks)
     state.put(STATE_ASSERTION_CATALOG, record.model_dump(mode="json"))
     # The two counts read the catalog only, so the model needs no projection.
     graph = RecordGraph.of_projected(model, record.catalog)
@@ -2687,17 +2695,21 @@ def _pause(valid_model: dict) -> dict[str, Any]:
     return {"elements": len(graph_elements(graph))}
 
 
-def _catalog_node_func(keys: GraphKeys) -> Callable[..., Any]:
-    """The terminal catalog node, with this graph's key families bound to it."""
+def _catalog_node_func(
+    keys: GraphKeys, frameworks: Sequence[FrameworkName]
+) -> Callable[..., Any]:
+    """The terminal catalog node, with this graph's key families and its
+    selection bound to it."""
 
     def catalog(valid_model: dict, ctx) -> dict[str, Any]:
-        return park_catalog(ctx, keys, valid_model)
+        return park_catalog(ctx, keys, valid_model, frameworks)
 
     return catalog
 
 
 def _assert_node(
     keys: GraphKeys,
+    frameworks: Sequence[FrameworkName],
     prompt_loader: MarkdownLoader,
     resolve_model: ModelResolver,
     resolve_sampling: SamplingResolver,
@@ -2705,17 +2717,21 @@ def _assert_node(
     """The assertion node: the sources and the model in, one flat list out.
 
     The node also answers a job in sections in one section call for each
-    section (:func:`assert_callback`, ADR 0174).
+    section (:func:`assert_callback`, ADR 0174). Its table and its schema hold
+    what ``frameworks``, the selection of the graph, reads (ADR 0182, rule 4).
     """
+    predicates = vocabulary(frameworks).predicates
     return _llm_node(
         name=ASSERT_NODE,
         tier_node=_SHARED_TIER_NODES[ASSERT_NODE],
-        instruction=compose_assert_prompt(prompt_loader),
-        output_schema=CatalogProposal,
+        instruction=compose_assert_prompt(prompt_loader, predicates),
+        output_schema=proposal_schema(predicates),
         output_key=STATE_ASSERTION_PROPOSAL,
         resolve_model=resolve_model,
         resolve_sampling=resolve_sampling,
-        answer=assert_callback(keys, compose_assert_section_prompt(prompt_loader)),
+        answer=assert_callback(
+            keys, compose_assert_section_prompt(prompt_loader, predicates)
+        ),
     )
 
 
@@ -3357,7 +3373,7 @@ def build_pipeline(
     def pipeline(workflow: Workflow, llm_nodes: list[LlmAgent]) -> Pipeline:
         """The metadata every entry shape attests to, composed once."""
         sizes = instruction_sizes(llm_nodes)
-        batch_texts = batch_instructions(prompt_loader, llm_nodes)
+        batch_texts = batch_instructions(prompt_loader, llm_nodes, frameworks)
         return Pipeline(
             workflow=workflow,
             node_models={node.name: _model_name(node.model) for node in llm_nodes},
@@ -3391,7 +3407,9 @@ def build_pipeline(
 
     if entry == ENTRY_ASSERT_ONLY:
         read = _node(_read_model_node_func(keys), READ_MODEL_NODE)
-        catalog = _assert_node(keys, prompt_loader, resolve_model, resolve_sampling)
+        catalog = _assert_node(
+            keys, frameworks, prompt_loader, resolve_model, resolve_sampling
+        )
         return pipeline(
             Workflow(name=PIPELINE_NAME, edges=[(START, read, catalog)]), [catalog]
         )
@@ -3432,7 +3450,7 @@ def build_pipeline(
             for framework in frameworks
         ]
     elif assertions:
-        tail = _node(_catalog_node_func(keys), CATALOG_NODE)
+        tail = _node(_catalog_node_func(keys, frameworks), CATALOG_NODE)
     else:
         tail = _node(_pause, PAUSE_NODE)
     # Where the valid model goes next: straight to ``prepare``, or through the
@@ -3452,7 +3470,9 @@ def build_pipeline(
         passes.append((reader, [reader, stated]))
     if assertions:
         read = _node(_read_model_node_func(keys), READ_MODEL_NODE)
-        assert_node = _assert_node(keys, prompt_loader, resolve_model, resolve_sampling)
+        assert_node = _assert_node(
+            keys, frameworks, prompt_loader, resolve_model, resolve_sampling
+        )
         assertion_nodes.append(assert_node)
         passes.append((read, [read, assert_node]))
     chain = [node for _, nodes in passes for node in nodes]
@@ -3698,7 +3718,9 @@ def _prompt_bounds(
 
 
 def batch_instructions(
-    prompt_loader: MarkdownLoader, llm_nodes: Sequence[LlmAgent]
+    prompt_loader: MarkdownLoader,
+    llm_nodes: Sequence[LlmAgent],
+    frameworks: Sequence[FrameworkName],
 ) -> dict[str, dict[str, str]]:
     """The batch instructions of each node that has some beside its own, by
     node name and then by the call: ``extract``, whose diagram batches (ADR
@@ -3715,7 +3737,11 @@ def batch_instructions(
             "join": compose_extract_join_prompt(prompt_loader),
         }
     if ASSERT_NODE in names:
-        held[ASSERT_NODE] = {"section": compose_assert_section_prompt(prompt_loader)}
+        held[ASSERT_NODE] = {
+            "section": compose_assert_section_prompt(
+                prompt_loader, vocabulary(frameworks).predicates
+            )
+        }
     return held
 
 

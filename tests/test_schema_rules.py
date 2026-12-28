@@ -27,7 +27,7 @@ from google.genai import types
 from pydantic import BaseModel, ValidationError
 
 from evals.harness.paths import REPO_ROOT
-from katra.assertions import CatalogProposal
+from katra.assertions import proposal_schema
 from katra.binding import build_tier_adapters
 from katra.capability_reader import CapabilityReading, CapabilityRow
 from katra.claims import REFERENCE_SHAPES
@@ -505,11 +505,11 @@ def _patterns(schema: Any) -> set[str]:
 
 def _node_schemas() -> list[type[BaseModel]]:
     """Each output schema that an LLM node of the graph sends."""
-    from katra.frameworks import PACKAGES
+    from katra.frameworks import PACKAGES, vocabulary
 
     schemas: list[type[BaseModel]] = [
         EmittedSystemModel,
-        CatalogProposal,
+        proposal_schema(vocabulary(PACKAGES).predicates),
         CapabilityReading,
         DiagramRows,
     ]

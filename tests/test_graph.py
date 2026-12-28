@@ -33,6 +33,7 @@ from katra.assertions import (
     CatalogProposal,
     Subject,
     assertion_id,
+    proposal_schema,
     support_span,
 )
 from katra.binding import NodeBinding
@@ -51,6 +52,7 @@ from katra.frameworks import (
     PRECONDITION_RESULTS,
     PreconditionError,
     package_for,
+    vocabulary,
 )
 from katra.frameworks.stride import STRIDE
 from katra.frameworks.stride.record import (
@@ -444,7 +446,9 @@ def test_every_valid_model_goes_through_the_pass_when_it_is_built_in(
     """Both gates route a valid model to ``read``, and the pass ends at ``prepare``."""
     names = nodes_by_name(assertion_pipeline)
 
-    assert names[graph.ASSERT_NODE].output_schema is CatalogProposal
+    assert names[graph.ASSERT_NODE].output_schema is proposal_schema(
+        vocabulary(FRAMEWORKS).predicates
+    )
     assert names[graph.ASSERT_NODE].output_key == graph_state.STATE_ASSERTION_PROPOSAL
     for gate in (graph.VALIDATE_NODE, graph.REVALIDATE_NODE):
         assert routed_targets(assertion_pipeline, gate)[graph.ROUTE_VALID] == (

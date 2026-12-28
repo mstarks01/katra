@@ -680,11 +680,13 @@ def assertions_from_reports(
 
     Reads ``proposal`` — what ``assert`` emitted — and builds the catalog
     again through :meth:`~katra.assertions.AssertionRecord.of`,
-    the resolver and the gate as one reader, exactly as
+    the resolver and the gate as one reader, as
     :func:`~evals.harness.modes.run_assertions` and the production ``prepare``
-    node do over a live emission. The ``catalog`` beside it is what the sweep
-    counted on the day; the resolver has moved since (#940, #964), and a
-    replay grades the proposal under the resolver that stands.
+    node do over a live emission. This replay does not read the selection
+    of the sweep, so each extracted predicate is active here. The
+    ``catalog`` beside it is what the sweep counted on the day; the resolver has
+    moved since (#940, #964), and a replay grades the proposal under the resolver
+    that stands.
 
     A proposal's subjects are lifted to the flow identity version the case's
     graph is at before it is resolved (#989, ADR 0037 rule 4). A row naming an

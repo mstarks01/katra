@@ -5,7 +5,7 @@ from typing import get_args
 
 import pytest
 
-from katra.assertions import REGISTRY
+from katra.assertions import EXTRACTED, REGISTRY
 from katra.frameworks.stride.record import STRIDE_CATEGORIES
 from katra.markdown_loader import (
     MarkdownLoader,
@@ -184,7 +184,7 @@ class TestThePredicateTableSpeaksItsStageSpelling:
         [("catalog", "the ID or the name of a zone")],
     )
     def test_each_stage_names_the_form_its_resolver_reads(self, stage, spelling):
-        rendered = render_predicates(stage)
+        rendered = render_predicates(stage, EXTRACTED)
 
         assert f"| `network-membership` | component | {spelling} |" in rendered
 
@@ -201,7 +201,7 @@ class TestThePredicateTableSpeaksItsStageSpelling:
     def test_every_composer_renders_a_stage_the_table_holds(self, loader):
         """Each composer names its own stage, because there is no default."""
         for compose in (compose_assert_prompt,):
-            assert "## The predicates" in compose(loader)
+            assert "## The predicates" in compose(loader, EXTRACTED)
 
     def test_a_stated_only_predicate_says_so_in_its_own_row(self):
         """``stated_only`` is a registry field, and the gate refuses an
@@ -212,7 +212,7 @@ class TestThePredicateTableSpeaksItsStageSpelling:
         }
         rows = {
             line.split("`")[1]: line
-            for line in render_predicates("catalog").splitlines()
+            for line in render_predicates("catalog", EXTRACTED).splitlines()
             if line.startswith("| `")
         }
 

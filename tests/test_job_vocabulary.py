@@ -17,18 +17,42 @@ import subprocess
 import sys
 from dataclasses import replace
 from pathlib import Path
+from types import MappingProxyType, SimpleNamespace
 from typing import Any
 
 import pytest
 
+from katra import frameworks, graph
+from katra.assertions import (
+    EXTRACTED,
+    REGISTRY,
+    AssertionProposal,
+    AssertionRecord,
+    CatalogProposal,
+    proposal_schema,
+)
 from katra.claims import AnalysisMarks, FrameworkName, ProposedVerdict, UnknownRef
 from katra.critic_round import Accepted, CriticRound, Reask
-from katra.frameworks import PACKAGES, SCHEMAS, question_kinds_of
+from katra.frameworks import (
+    PACKAGES,
+    SCHEMAS,
+    question_kinds_of,
+    reads_capabilities,
+    vocabulary,
+)
 from katra.graph_api import RecordGraph
+from katra.graph_state import (
+    STATE_ASSERTION_CATALOG,
+    STATE_ASSERTION_PROPOSAL,
+    STATE_SOURCE_TEXTS,
+    GraphKeys,
+)
+from katra.markdown_loader import MarkdownLoader
 from katra.provider import sent_schema
 from katra.question_kinds import QUESTION_KINDS
 from tests.factories import (
     CHECKOUT_ROOT,
+    repo_package_loaders,
     sample_draft,
     sample_ruling,
     scripted_pipeline,
@@ -43,7 +67,13 @@ SELECTIONS: tuple[tuple[FrameworkName, ...], ...] = (
 )
 
 #: The nodes whose input an unselected package does not change.
-ISOLATED = ("critic_asvs", "critic_stride", "recritic_asvs", "recritic_stride")
+ISOLATED = (
+    "assert",
+    "critic_asvs",
+    "critic_stride",
+    "recritic_asvs",
+    "recritic_stride",
+)
 
 #: The question kind of the third package. It has more parts than each
 #: present kind, so it also moves the longest ``facets`` list.
@@ -186,24 +216,31 @@ def _add_after(path: Path, line: str, added: str) -> None:
 
 
 def model_inputs() -> dict[str, dict[str, str]]:
-    """The instruction and the schemas of each node, by selection and node. Each
+    """The instructions and the schemas of each node, by selection and node. Each
     schema is its JSON text, because a vendor gets the keys in that order."""
-
-    def read(agent: Any) -> str:
-        schema = agent.output_schema
-        return json.dumps(
-            [str(agent.instruction), schema.model_json_schema(), sent_schema(schema)]
+    prompts = MarkdownLoader(CHECKOUT_ROOT / "prompts")
+    inputs = {}
+    for selection in SELECTIONS:
+        pipeline, _ = scripted_pipeline(
+            {},
+            frameworks=selection,
+            assertions=True,
+            capability_reader=reads_capabilities(selection),
         )
-
-    return {
-        "+".join(selection): {
-            name: read(agent)
-            for name, agent in scripted_pipeline({}, frameworks=selection)[0]
-            .model_agents()
-            .items()
+        agents: dict[str, Any] = pipeline.model_agents()
+        batches = graph.batch_instructions(prompts, list(agents.values()), selection)
+        inputs["+".join(selection)] = {
+            name: json.dumps(
+                [
+                    str(agent.instruction),
+                    batches.get(name),
+                    agent.output_schema.model_json_schema(),
+                    sent_schema(agent.output_schema),
+                ]
+            )
+            for name, agent in agents.items()
         }
-        for selection in SELECTIONS
-    }
+    return inputs
 
 
 @pytest.fixture(scope="module")
@@ -235,10 +272,12 @@ def installed(tmp_path_factory) -> dict[str, Any]:
 #: What the subprocess of :func:`installed` runs.
 _REPORT = """
 import json
-from katra.frameworks import SCHEMAS
+from katra.assertions import EXTRACTED
+from katra.frameworks import SCHEMAS, vocabulary
 from tests.test_job_vocabulary import model_inputs
 kinds = {name: list(held.rulings.question_kinds) for name, held in SCHEMAS.items()}
-print(json.dumps({"kinds": kinds, "inputs": model_inputs()}))
+read = {name: sorted(vocabulary([name]).predicates & set(EXTRACTED)) for name in SCHEMAS}
+print(json.dumps({"kinds": kinds, "read": read, "inputs": model_inputs()}))
 """
 
 
@@ -250,6 +289,14 @@ def test_only_the_package_that_reads_a_kind_gives_it_to_its_critic(installed):
     }
 
     assert given == {"third"}
+
+
+def test_only_the_package_that_reads_a_predicate_makes_it_active(installed):
+    """The planted fact is extracted and active for its own package, so the
+    isolation test below compares builds that differ."""
+    active = {name for name, read in installed["read"].items() if PLANTED_FACT in read}
+
+    assert active == {"third"}
 
 
 @pytest.mark.parametrize("node", ISOLATED)
@@ -325,3 +372,113 @@ def test_a_critic_is_shown_only_its_own_kinds(without_a_kind):
         fields = next(s["properties"] for s in shapes if "question" in s["properties"])
         assert UNUSED_KIND not in json.dumps(fields["question"])
         assert not parts & set(fields["facets"]["items"]["enum"])
+
+
+@pytest.mark.parametrize("selection", SELECTIONS)
+def test_each_present_selection_reads_each_predicate(selection):
+    assert vocabulary(selection).predicates == set(REGISTRY)
+
+
+#: An extracted predicate that the package of :func:`without_a_fact` classes as
+#: unused.
+UNUSED_FACT = "mfa-requirement"
+
+
+@pytest.fixture
+def without_a_fact(monkeypatch):
+    """A build whose STRIDE package does not read :data:`UNUSED_FACT`. The ASVS
+    package still reads it."""
+    stride = PACKAGES["stride"]
+    package = replace(
+        stride, predicate_classes={**stride.predicate_classes, UNUSED_FACT: "unused"}
+    )
+    monkeypatch.setattr(
+        frameworks, "PACKAGES", MappingProxyType({**PACKAGES, "stride": package})
+    )
+
+
+@pytest.mark.parametrize("selection", SELECTIONS)
+def test_the_assertion_pass_is_shown_only_what_the_selection_reads(
+    without_a_fact, selection
+):
+    """The prompt of one call, the prompt of a section call and the schema leave
+    out a predicate that no selected package reads."""
+    pipeline, _ = scripted_pipeline({}, frameworks=selection, assertions=True)
+    agent = pipeline.model_agents()[graph.ASSERT_NODE]
+    batches = graph.batch_instructions(
+        MarkdownLoader(CHECKOUT_ROOT / "prompts"), [agent], selection
+    )
+    row = sent_schema(agent.output_schema)["$defs"]["AssertionProposal"]
+    shown = {
+        f"`{UNUSED_FACT}`" in str(agent.instruction),
+        f"`{UNUSED_FACT}`" in batches[graph.ASSERT_NODE]["section"],
+        UNUSED_FACT in row["properties"]["predicate"]["enum"],
+    }
+
+    assert shown == {"asvs" in selection}
+
+
+def test_the_schema_lists_the_subject_types_of_its_predicates():
+    """A subject type outside the list still parses, so it refuses one row and
+    not the whole answer."""
+    schema = proposal_schema(frozenset({UNUSED_FACT}))
+    row = schema.model_json_schema()["$defs"]["AssertionProposal"]["properties"]
+    outside = {**_proposed(UNUSED_FACT), "subject_type": "zone"}
+
+    assert set(row["subject_type"]["enum"]) == EXTRACTED[UNUSED_FACT].subjects
+    assert schema.model_validate({"assertions": [outside]})
+
+
+def _proposed(predicate: str) -> dict[str, Any]:
+    """One inferred absence of ``predicate`` for a principal."""
+    return AssertionProposal(
+        subject_type="principal",
+        subject="shopper accounts",
+        predicate=predicate,
+        value="absent",
+        basis="inferred",
+        explanation="the description names password login and nothing else",
+    ).model_dump(mode="json")
+
+
+def _prepare(ctx: SimpleNamespace) -> None:
+    graph.prepare_analysis(
+        valid_model().model_dump(mode="json"),
+        ctx,
+        GraphKeys.of(("stride",)),
+        ("stride",),
+        MarkdownLoader(CHECKOUT_ROOT / "domains"),
+        repo_package_loaders(("stride",)),
+        assertions=True,
+    )
+
+
+def _park(ctx: SimpleNamespace) -> None:
+    graph.park_catalog(
+        ctx,
+        GraphKeys.of(("stride",)),
+        valid_model().model_dump(mode="json"),
+        ("stride",),
+    )
+
+
+@pytest.mark.parametrize("node", [_prepare, _park])
+def test_the_gate_drops_a_row_that_no_selected_package_reads(without_a_fact, node):
+    """The gate checks the predicate again, because a vendor can drop an enum. The
+    other row of the answer stays."""
+    kept = "administrative-authority"
+    rows = [_proposed(UNUSED_FACT), _proposed(kept)]
+    ctx = SimpleNamespace(
+        state=STATE_ASSERTION_PROPOSAL.entry(
+            CatalogProposal(assertions=rows).model_dump(mode="json")
+        )
+        | STATE_SOURCE_TEXTS.entry({})
+    )
+
+    node(ctx)
+
+    record = AssertionRecord.model_validate(ctx.state[STATE_ASSERTION_CATALOG])
+    assert [entry.predicate for entry in record.catalog.entries] == [kept]
+    assert [(issue.code, issue.row) for issue in record.issues] == [
+        ("unknown-predicate", 0)
+    ]

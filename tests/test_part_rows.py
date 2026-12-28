@@ -31,6 +31,7 @@ from katra.assertions import (
     assertion_id,
     catalog_issues,
     missing_value,
+    proposal_schema,
     states_missing,
 )
 from katra.claims import UnknownRef
@@ -190,10 +191,10 @@ class TestTheAssertionPassSeesOnlyTheExtractedParts:
         assert set(EXTRACTED) == PRE_0117 | EXTRACTED_PARTS
 
     def test_the_prompt_table_and_the_schema_name_only_extracted_ones(self):
-        table = render_predicates("catalog")
+        table = render_predicates("catalog", REGISTRY)
         for name in REGISTRY:
             assert (f"| `{name}` |" in table) == (name in EXTRACTED), name
-        schema = CatalogProposal.model_json_schema()
+        schema = proposal_schema(frozenset(REGISTRY)).model_json_schema()
         enum = schema["$defs"]["AssertionProposal"]["properties"]["predicate"]["enum"]
         assert set(enum) == PRE_0117 | EXTRACTED_PARTS
 

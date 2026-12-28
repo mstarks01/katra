@@ -224,8 +224,8 @@ def compose_repair_prompt(loader: MarkdownLoader) -> str:
     return loader.load(REPAIR_PROMPT_NAME).strip() + "\n"
 
 
-def compose_assert_prompt(loader: MarkdownLoader) -> str:
-    """The assertion prompt: the body, then the predicate registry rendered.
+def compose_assert_prompt(loader: MarkdownLoader, predicates: Collection[str]) -> str:
+    """The assertion prompt: the body, then the table of the active ``predicates``.
 
     **The table is rendered from the registry, never written in the prompt.**
     A predicate's meaning, the subjects it takes and the shape of its value are
@@ -233,17 +233,19 @@ def compose_assert_prompt(loader: MarkdownLoader) -> str:
     gate reads them from there. A second copy in prose would be a second reader
     of one rule, and the prompt's copy is the one nothing checks.
     """
-    parts = [loader.load(ASSERT_PROMPT_NAME), render_predicates("catalog")]
+    parts = [loader.load(ASSERT_PROMPT_NAME), render_predicates("catalog", predicates)]
     return "\n\n".join(part.strip() for part in parts) + "\n"
 
 
-def compose_assert_section_prompt(loader: MarkdownLoader) -> str:
+def compose_assert_section_prompt(
+    loader: MarkdownLoader, predicates: Collection[str]
+) -> str:
     """The instruction of one section call of ``assert`` on a job in
     sections: the assertion prompt, then the delta of sections (ADR 0174).
     The body goes first, so the cacheable prefix is the one that the one call
     of a small job sends."""
     return (
-        compose_assert_prompt(loader)
+        compose_assert_prompt(loader, predicates)
         + "\n"
         + loader.load(ASSERT_SECTION_PROMPT_NAME).strip()
         + "\n"
@@ -305,22 +307,23 @@ REFERENCE_FORMS: Mapping[PredicateComposer, str] = MappingProxyType(
 )
 
 
-def render_predicates(stage: PredicateComposer) -> str:
+def render_predicates(stage: PredicateComposer, predicates: Collection[str]) -> str:
     """The predicate registry as the table a model reads.
 
-    One row per extracted predicate, in registry order: what it means, which
-    subjects it takes, and what its value may be. A ``term`` predicate lists its
-    own words beside the two every predicate admits; a ``reference`` one names
-    what it points at, in the spelling ``stage``'s own resolver reads
-    (:data:`REFERENCE_FORMS`); free text says so. ``stage`` is required, because
-    the spelling differs at every one of them and no composer may inherit
-    another's.
+    One row per extracted predicate of ``predicates``, in registry order: what
+    it means, which subjects it takes, and what its value may be. A ``term``
+    predicate lists its own words beside the two every predicate admits; a
+    ``reference`` one names what it points at, in the spelling ``stage``'s own
+    resolver reads (:data:`REFERENCE_FORMS`); free text says so. ``stage`` is
+    required, because the spelling differs at every one of them and no composer
+    may inherit another's.
 
     A ``stated_only`` predicate says so in the same row. That is a registry
     field the gate reads — it refuses an ``inferred`` basis on a predicate
     whose value *identifies* rather than describes — and a row that did not
     carry it made the model lose the whole fact with no way to have known.
     """
+    shown = {name: held for name, held in EXTRACTED.items() if name in predicates}
     rows = [
         "## The predicates",
         "",
@@ -332,7 +335,7 @@ def render_predicates(stage: PredicateComposer) -> str:
         "| Predicate | Subjects | Value | Means |",
         "| --- | --- | --- | --- |",
     ]
-    for name, predicate in EXTRACTED.items():
+    for name, predicate in shown.items():
         subjects = ", ".join(sorted(predicate.subjects))
         meaning = predicate.meaning
         if predicate.stated_only:
@@ -342,7 +345,7 @@ def render_predicates(stage: PredicateComposer) -> str:
         )
     scoped = [
         f"`{name}` needs a scope naming its " + " and ".join(predicate.requires)
-        for name, predicate in EXTRACTED.items()
+        for name, predicate in shown.items()
         if predicate.requires
     ]
     if scoped:

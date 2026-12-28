@@ -62,14 +62,16 @@ import json
 from collections import Counter, defaultdict
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
+from functools import cache
 from types import MappingProxyType
-from typing import Final, Literal, NamedTuple, Protocol, Self, get_args
+from typing import Annotated, Final, Literal, NamedTuple, Protocol, Self, get_args
 
 from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
     ValidationError,
+    create_model,
     field_validator,
     model_validator,
 )
@@ -224,6 +226,7 @@ __all__ = [
     "projected_attribute",
     "projection_fields",
     "projection_rejections",
+    "proposal_schema",
     "qualified",
     "quarantine",
     "referent_type",
@@ -1697,6 +1700,7 @@ class AssertionRecord(BaseModel):
         *,
         readings: Mapping[str, TypedDfd] = MappingProxyType({}),
         calls: Sequence[AssertCall] | None = None,
+        predicates: Collection[str] = EXTRACTED.keys(),
     ) -> AssertionRecord:
         """The record that :meth:`resolved` builds and gates from one proposal.
 
@@ -1704,7 +1708,12 @@ class AssertionRecord(BaseModel):
         the one reader of it.
         """
         record, _ = cls.resolved(
-            proposal, model, sources, readings=readings, calls=calls
+            proposal,
+            model,
+            sources,
+            readings=readings,
+            calls=calls,
+            predicates=predicates,
         )
         return record
 
@@ -1717,12 +1726,16 @@ class AssertionRecord(BaseModel):
         *,
         readings: Mapping[str, TypedDfd] = MappingProxyType({}),
         calls: Sequence[AssertCall] | None = None,
+        predicates: Collection[str] = EXTRACTED.keys(),
     ) -> tuple[AssertionRecord, dict[int, tuple[str, ...]]]:
         """The record of one proposal, resolved and gated, and each proposed
         row the record lost, by index, with its codes.
 
         ``calls`` is each section call that wrote the joined proposal of a
         job in sections, in order, or ``None`` for a job of one call.
+        ``predicates`` is the active vocabulary of the job. A row of another
+        predicate is lost. The default is each extracted predicate, for a
+        reader that has no job.
 
         The gate runs over the resolver's output rather than being assumed:
         the resolver's contract is that its catalog raises nothing, and here
@@ -1738,7 +1751,7 @@ class AssertionRecord(BaseModel):
         sees neither, because neither carries a row.
         """
         catalog, issues, identities = _resolve(
-            proposal, model, sources, readings, calls
+            proposal, model, sources, readings, calls, predicates
         )
         record = cls.over(
             catalog,
@@ -3360,18 +3373,8 @@ class AssertionProposal(BaseModel):
 
     subject_type: SubjectType
     subject: str = Field(min_length=1, max_length=300)
-    # The registry's own names, on the rule :class:`Assumption` follows: a model
-    # asked for a bounded string eventually writes prose into it, and the gate
-    # that reads this field checks it against ``REGISTRY`` a layer later. The
-    # enum is a schema fact and not a validator, so a value outside the set
-    # stays a refusal naming this row rather than a schema fault condemning the
-    # whole object. The set is static, which is what puts it here: a
-    # configurable one is stated in the prompt instead.
-    predicate: str = Field(
-        min_length=1,
-        max_length=60,
-        json_schema_extra={"enum": [*sorted(EXTRACTED)]},
-    )
+    #: A name of the registry. :func:`proposal_schema` gives a model the names.
+    predicate: str = Field(min_length=1, max_length=60)
     value: str = Field(min_length=1, max_length=CONTROL_VALUE_MAX_CHARS)
     reason: ProposedReason | None = None
     scope: list[Qualifier] = Field(default_factory=list, max_length=MAX_QUALIFIERS)
@@ -3403,6 +3406,51 @@ class CatalogProposal(BaseModel):
     assertions: list[AssertionProposal] = Field(default_factory=list)
 
 
+@cache
+def proposal_schema(predicates: frozenset[str]) -> type[CatalogProposal]:
+    """The schema of the assertion pass over the active ``predicates``: the
+    extracted ones, and the types of their subjects.
+
+    The schema lists the names, on the rule :class:`Assumption` follows: a model
+    asked for a bounded string eventually writes prose into it. Both enums are
+    schema facts and not validators. So a value outside one refuses its own row,
+    in :func:`_resolve_row`, and not the whole answer. The names and the
+    docstrings are those of the base classes, because the schema shows both.
+    """
+    active = sorted(EXTRACTED.keys() & predicates)
+    types = {subject for name in active for subject in REGISTRY[name].subjects}
+    row = create_model(
+        "AssertionProposal",
+        __base__=AssertionProposal,
+        __doc__=AssertionProposal.__doc__,
+        subject_type=(
+            Annotated[
+                SubjectType,
+                Field(
+                    json_schema_extra={
+                        "enum": [t for t in get_args(SubjectType) if t in types]
+                    }
+                ),
+            ],
+            ...,
+        ),
+        predicate=(
+            Annotated[
+                str,
+                AssertionProposal.model_fields["predicate"],
+                Field(json_schema_extra={"enum": [*active]}),
+            ],
+            ...,
+        ),
+    )
+    return create_model(
+        "CatalogProposal",
+        __base__=CatalogProposal,
+        __doc__=CatalogProposal.__doc__,
+        assertions=(list[row], Field(default_factory=list)),  # type: ignore[valid-type]
+    )
+
+
 class AssertCall(BaseModel):
     """One call of ``assert`` on a job in sections, as the resolver reads its
     rows (ADR 0174): how many ``rows`` of the joined proposal it wrote, the
@@ -3425,6 +3473,7 @@ def _resolve(
     sources: Mapping[str, str],
     readings: Mapping[str, TypedDfd],
     calls: Sequence[AssertCall] | None,
+    predicates: Collection[str],
 ) -> tuple[AssertionCatalog, list[CatalogIssue], dict[int, str]]:
     """Build the catalog a proposal describes, and say what it cost.
 
@@ -3437,14 +3486,15 @@ def _resolve(
     back as an issue naming why — the shape a **Proposal** already has, where
     an agent selects and the service builds.
 
-    Five things happen to a row, in order. Its predicate is looked up, and an
-    unregistered one drops it. Its subject is resolved: a graph-bound one is
-    snapped against the model's element IDs, and one of this layer's own is
-    slugged from the name written. Its quotes are located in the sources they
-    name, and a ``stated`` row left with no span drops rather than take a
-    fabricated one. **The built row is then put through the gate's own per-row
-    rules**, and one the gate would refuse drops with the gate's reasons — so
-    the contract above holds by construction (#961). Its identity is computed,
+    Five things happen to a row, in order. Its predicate is looked up, and one
+    that is not registered, not extracted or not in ``predicates`` drops it.
+    Its subject is resolved: a graph-bound one is snapped against the model's
+    element IDs, and one of this layer's own is slugged from the name written.
+    Its quotes are located in the sources they name, and a ``stated`` row left
+    with no span drops rather than take a fabricated one. **The built row is
+    then put through the gate's own per-row rules**, and one the gate would
+    refuse drops with the gate's reasons — so the contract above holds by
+    construction (#961). Its identity is computed,
     and two rows that share one are **one row carrying both spans** — which is
     how two sources for one fact keep both provenances, rather than becoming a
     duplicate the gate refuses.
@@ -3519,6 +3569,7 @@ def _resolve(
             _Located(prepared, section),
             checked,
             issues,
+            predicates,
         )
         if resolved is None:
             continue
@@ -3890,13 +3941,16 @@ def _resolve_row(
     located: _Located,
     checked: Mapping[str, _Checked],
     issues: list[CatalogIssue],
+    predicates: Collection[str],
 ) -> tuple[str, Assertion] | None:
     """One proposed row as an assertion, or ``None`` with the reasons recorded.
 
-    Only what construction needs is decided here: the predicate has to be
-    registered for an identity to exist, and the subject and a referent value
-    have to resolve for the row to name them. Everything else is the gate's
-    call, made on the built row, so no rule is written twice.
+    Two things are decided here. The first is the active vocabulary of the job:
+    ``predicates`` has to hold the predicate (ADR 0182, rule 4). The second is
+    what construction needs: the predicate has to be registered for an identity
+    to exist, and the subject and a referent value have to resolve for the row
+    to name them. Everything else is the gate's call, made on the built row, so
+    no rule is written twice.
 
     One value is rewritten: an ``absent`` is written as the predicate's
     :func:`missing_value`.
@@ -3918,6 +3972,9 @@ def _resolve_row(
         return None
     if name not in EXTRACTED:
         drop("unknown-predicate", f"{row.predicate!r} is not extracted")
+        return None
+    if name not in predicates:
+        drop("unknown-predicate", f"no selected package reads {row.predicate!r}")
         return None
     predicate = REGISTRY[name]
 

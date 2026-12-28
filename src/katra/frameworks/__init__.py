@@ -87,6 +87,7 @@ __all__ = [
     "TypeCategories",
     "Unit",
     "UnitGrain",
+    "Vocabulary",
     "check_unit",
     "framework_display_name",
     "framework_names",
@@ -103,6 +104,7 @@ __all__ = [
     "target_batches",
     "unprojected_predicates",
     "validate_package",
+    "vocabulary",
     "widest_fan_out",
 ]
 
@@ -927,7 +929,6 @@ def reads_capabilities(selection: Iterable[FrameworkName]) -> bool:
     return any(PACKAGES[name].record.capability_keys() for name in selection)
 
 
-# test-only: the tests hold each package to the predicates that it reads
 def readers_of_predicates() -> Mapping[str, frozenset[FrameworkName]]:
     """Each predicate with no graph field, and the packages that read it."""
     return MappingProxyType(
@@ -940,6 +941,22 @@ def readers_of_predicates() -> Mapping[str, frozenset[FrameworkName]]:
             for predicate in sorted(unprojected_predicates())
         }
     )
+
+
+@dataclass(frozen=True)
+class Vocabulary:
+    """The active vocabulary of a job: what its packages read (ADR 0182, rule 4)."""
+
+    #: Each predicate that projects into an attribute, and each other predicate
+    #: that a selected package reads.
+    predicates: frozenset[str]
+
+
+def vocabulary(selection: Iterable[FrameworkName]) -> Vocabulary:
+    """The active vocabulary of a job that selects ``selection``."""
+    selected = frozenset(selection)
+    read = {name for name, by in readers_of_predicates().items() if by & selected}
+    return Vocabulary(predicates=frozenset(projection_fields()) | read)
 
 
 # test-only: the tests hold each package to the Capability keys that it reads

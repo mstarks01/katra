@@ -94,6 +94,7 @@ from katra.execution import (
 )
 from katra.extraction_gate import gate_extraction
 from katra.fact_answers import FactAnswer
+from katra.frameworks import vocabulary
 from katra.frameworks.stride.record import DraftThreat
 from katra.graph import (
     ASSERT_NODE,
@@ -1728,6 +1729,7 @@ async def run_assertions(case: GoldenCase, pipeline: Pipeline) -> AssertionResul
         CatalogProposal.model_validate(proposal),
         case.model,
         seeded_source_texts(STATE_SOURCE_TEXTS.of(state)),
+        predicates=vocabulary(pipeline.frameworks).predicates,
     )
     return AssertionResult(
         case_id=case.id,
