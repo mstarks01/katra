@@ -368,6 +368,7 @@ class SubsetVerbIdentity:
         )
 
 
+# test-only: version 1 of the identity rule, the floor of the claim-identity guide
 class MechanicalIdentity:
     """Element equality alone, kept as the floor the frontier is priced against.
 

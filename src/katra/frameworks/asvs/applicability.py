@@ -77,6 +77,7 @@ RATIONALES: Mapping[str, str] = MappingProxyType(
 
 #: Who reviewed each row, or ``None`` where nobody has. An agent drafted every
 #: row, and a row is not reviewed until the maintainer reads it.
+# test-only: the reviewer of each ASVS row; the test holds one entry for each row
 REVIEWED_BY: Mapping[str, str | None] = MappingProxyType(
     {row["id"]: row["reviewed_by"] for row in _ROWS}
 )

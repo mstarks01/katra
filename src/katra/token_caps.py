@@ -199,9 +199,11 @@ TOKEN_CAPS: dict[str, int] = {
 #: Package subdirectories whose files ride in the job-varying block, so the
 #: alarm rule does not reach them. Their caps live with the retrieval ceiling
 #: they answer, in ``tests/test_knowledge_lints.py``.
+# test-only: the package directories that covered_assets leaves out
 JOB_VARYING_DIRS = frozenset({"notes", "cases"})
 
 
+# test-only: the TOKEN_CAPS key that covered_assets gives one package file
 def _package_key(relative: Path) -> str:
     """The table key for one file under ``frameworks/<name>/``."""
     if relative.parts[0] == "lanes":
@@ -209,6 +211,7 @@ def _package_key(relative: Path) -> str:
     return f"package/{relative.stem}"
 
 
+# test-only: the skill lint gives each package file a TOKEN_CAPS key with this walk
 def covered_assets(frameworks_dir: Path) -> Iterator[tuple[Path, str]]:
     """Every package file the alarm covers, with the key it resolves to.
 
@@ -238,6 +241,7 @@ def covered_assets(frameworks_dir: Path) -> Iterator[tuple[Path, str]]:
 #: cannot do that. What the lint over it still catches is
 #: composition adding text of its own — the joins, not the content, since every
 #: part already alarms on its own.
+# test-only: the cap to which the prompt lint holds the whole composed lane instruction
 COMPOSED_ANALYZE_CAP = (
     TOKEN_CAPS[prompt_key("analyze")]
     + TOKEN_CAPS[f"package/{OUTPUT_DOC}"]

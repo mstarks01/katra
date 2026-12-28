@@ -529,6 +529,7 @@ def _render_row(row: Row) -> str:
     return "".join(lines)
 
 
+# test-only: the check of the gate that holds evals/baselines/README.md to the Baselines
 def is_stale(root: Path = REPO_ROOT) -> bool:
     """Whether the committed file disagrees with what the data says today."""
     path = root / TABLE_REL

@@ -110,6 +110,7 @@ CODE_PATHS = (
 #: also where it matches one of these. Each path that matches neither needs it
 #: too, so a new kind of build or tool file needs it with no entry here.
 TEST_PATHS = "tests/*"
+# test-only: the prose and data that needs_security_review leaves out
 DATA_PATHS = (
     TEST_PATHS,
     "*.md",
@@ -131,6 +132,7 @@ DATA_PATHS = (
 #: The GitHub login of the maintainer. The maintainer's own pull request needs a
 #: security review only for the paths that :func:`needs_security_review` names,
 #: and the ``Ledger`` workflow lets no other author change a budget grant.
+# test-only: the author for whom needs_security_review reads the paths
 MAINTAINER = "mstarks01"
 
 PROMPT_HEADING: Heading = "## Prompt read"
@@ -309,6 +311,7 @@ def changes_code(paths: Iterable[str]) -> bool:
     return any(fnmatchcase(path, pattern) for path in paths for pattern in CODE_PATHS)
 
 
+# test-only: the merge gate rule of AGENTS.md, which a person or a local hook applies
 def needs_security_review(
     paths: Iterable[str], *, author: str, from_fork: bool
 ) -> bool:

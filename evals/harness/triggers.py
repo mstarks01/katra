@@ -158,6 +158,7 @@ def case_trigger_recall(
     )
 
 
+# test-only: the trigger recall of each case, which the tests hold to the floors
 def corpus_recall(cases: Iterable[GoldenCase]) -> tuple[CaseTriggerRecall, ...]:
     """Every case scored for every framework it declares, in corpus order.
 
@@ -279,6 +280,7 @@ def summarize(results: Sequence[CaseTriggerRecall]) -> dict[str, float | int | N
     }
 
 
+# test-only: the trigger overlap of each framework, which the tests hold to its floor
 def by_framework(
     results: Sequence[CaseTriggerRecall],
 ) -> dict[FrameworkName, dict[str, float | int | None]]:

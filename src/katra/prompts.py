@@ -48,6 +48,7 @@ from katra.skills import lane_exemplars_doc
 
 # The four fixed H2 sections of an agent prompt, in order. The lints enforce
 # these exact strings.
+# test-only: the four H2 sections that the prompt lints require of each prompt body
 PROMPT_SECTION_HEADINGS: tuple[str, ...] = ("Role", "Input", "Procedure", "Output")
 
 # The prompt bodies, by node kind.
@@ -69,6 +70,7 @@ ASSERT_SECTION_PROMPT_NAME = "assert-section"
 REPAIR_PROMPT_NAME = "repair"
 ASSERT_PROMPT_NAME = "assert"
 CAPABILITIES_PROMPT_NAME = "capabilities"
+# test-only: the prompt bodies that the prompt lints check
 PROMPT_BODY_NAMES: tuple[str, ...] = (
     EXTRACT_PROMPT_NAME,
     EXTRACT_DIAGRAM_PROMPT_NAME,
@@ -85,6 +87,7 @@ PROMPT_BODY_NAMES: tuple[str, ...] = (
 #: one. A delta answers the same lints a body does for size and for content; it
 #: answers none of the ones about section structure, which it deliberately has
 #: none of.
+# test-only: the prompt parts that the prompt lints check, with no sections
 PROMPT_DELTA_NAMES: tuple[str, ...] = (
     EXTRACT_SECTION_PROMPT_NAME,
     ASSERT_SECTION_PROMPT_NAME,

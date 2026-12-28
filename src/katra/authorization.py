@@ -257,6 +257,7 @@ GUARDED_ROLES: frozenset[Role] = PERMISSIONS["accounts.role.change"].roles
 
 #: The recent-login permissions that no route checks. The test of unused
 #: permissions reads this set; a route that checks one removes it here.
+# test-only: the recent-login permissions that the route table test reads
 AWAITING_ROUTES: frozenset[Permission] = frozenset()
 
 #: The verbs of a family.
@@ -796,9 +797,11 @@ class RouteRow:
         return held
 
 
+# test-only: the type of what route_permissions reads
 RouteTable = Mapping[tuple[str, str], RouteRow]
 
 
+# test-only: the test holds the permissions of the routes to the permission table
 def route_permissions(*tables: RouteTable) -> frozenset[Permission]:
     """Each permission that a row of ``tables`` checks."""
     return frozenset(

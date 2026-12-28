@@ -131,6 +131,7 @@ def check_verb(verb: str) -> str:
     return verb
 
 
+# test-only: the prompt lint finds two verbs for one action by the family of each verb
 def family_of(verb: str) -> str:
     """Which family a verb belongs to."""
     check_verb(verb)
@@ -146,6 +147,7 @@ def unknown_verbs(verbs: Iterable[str]) -> tuple[str, ...]:
     return tuple(sorted({verb for verb in verbs if verb not in ACTION_VERBS}))
 
 
+# test-only: the verbs as prompt text, which the prompt lint compares with output.md
 def menu() -> str:
     """The vocabulary as a prompt fragment: one line per family.
 
