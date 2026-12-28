@@ -42,7 +42,7 @@ from katra.frameworks import (
     target_batches,
 )
 from katra.frameworks.stride import LANE_TARGET_TYPES, lane_targets
-from katra.frameworks.stride.record import CATEGORY_LETTERS
+from katra.frameworks.stride.record import CATEGORY_LETTERS, ThreatProposals
 from katra.graph_api import RecordGraph
 from katra.jobs import JobFailure, PipelineCompleted, failure_of
 from katra.markdown_loader import MarkdownLoader
@@ -485,7 +485,14 @@ def test_the_admission_counts_a_stride_lane_at_its_most_target_batches():
 def test_a_change_of_a_target_batch_size_moves_the_instruction_digest(monkeypatch):
     """The size decides which targets each lane call reads, so it is part of
     what the graph was told."""
-    nodes = [LlmAgent(name=SPOOFING.node_name, model="fake", instruction="a")]
+    nodes = [
+        LlmAgent(
+            name=SPOOFING.node_name,
+            model="fake",
+            instruction="a",
+            output_schema=ThreatProposals,
+        )
+    ]
     before = graph.instruction_digest(nodes, {}, ("stride",))
     monkeypatch.setattr(
         frameworks, "PACKAGES", {**PACKAGES, "stride": _stride_sized(14)}

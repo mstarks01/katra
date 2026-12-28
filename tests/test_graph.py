@@ -15,12 +15,13 @@ import re
 from dataclasses import fields
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import pytest
 from google.adk.agents import LlmAgent
 from google.adk.utils import instructions_utils
 from google.adk.workflow import FunctionNode, JoinNode
+from pydantic import BaseModel, create_model
 
 from evals.harness.paths import REPO_ROOT
 from katra import critic, graph, graph_state
@@ -3458,6 +3459,19 @@ class TestIntoReport:
         assert report.analysis_context.domain_packs == ["http-api"]
 
 
+#: The two fields of a row of :data:`_Answer`.
+_FIELDS: dict[str, Any] = {"word": (Literal["yes", "no"], "no"), "text": (str, "")}
+
+
+def _answer(**fields: Any) -> type[BaseModel]:
+    """An output schema that holds a list of rows with ``fields``."""
+    row = create_model("Row", **fields)
+    return create_model("Answer", rows=(list[row], ...))  # type: ignore[valid-type]
+
+
+_Answer = _answer(**_FIELDS)
+
+
 class TestTheInstructionDigest:
     """What the graph was told, digested so a reader can tell two runs apart.
 
@@ -3469,9 +3483,17 @@ class TestTheInstructionDigest:
 
     def nodes(self, **instructions: str):
         return [
-            LlmAgent(name=name, model="fake", instruction=text)
+            LlmAgent(name=name, model="fake", instruction=text, output_schema=_Answer)
             for name, text in instructions.items()
         ]
+
+    def digest_of(self, **schemas: type[BaseModel]) -> str:
+        """The digest of one node for each schema, all with one instruction."""
+        nodes = [
+            LlmAgent(name=name, model="fake", instruction="a", output_schema=schema)
+            for name, schema in schemas.items()
+        ]
+        return graph.instruction_digest(nodes, {}, ("asvs",))
 
     def test_the_same_instructions_digest_the_same(self):
         first = graph.instruction_digest(
@@ -3540,6 +3562,29 @@ class TestTheInstructionDigest:
             self.nodes(extract="b", critic="a"), {}, ("asvs",)
         )
         assert forwards != crossed
+
+    def test_a_change_of_one_enum_moves_it(self):
+        changed = _answer(word=(Literal["yes", "no", "unknown"], "no"), text=(str, ""))
+
+        assert self.digest_of(critic=_answer(**_FIELDS)) == self.digest_of(
+            critic=_Answer
+        )
+        assert self.digest_of(critic=changed) != self.digest_of(critic=_Answer)
+
+    def test_swapping_two_nodes_schemas_moves_it(self):
+        other = _answer(text=(str, ""))
+
+        assert self.digest_of(lane=_Answer, critic=other) != self.digest_of(
+            lane=other, critic=_Answer
+        )
+
+    def test_the_order_of_the_properties_moves_it(self):
+        """A model gets the schema as text, and the order of the properties can
+        change what it writes. ``required`` does not show the order of these
+        two, because each has a default."""
+        turned = _answer(**dict(reversed(_FIELDS.items())))
+
+        assert self.digest_of(critic=turned) != self.digest_of(critic=_Answer)
 
     def test_the_built_graph_digests_its_own_nodes(self, pipeline):
         assert re.fullmatch(r"[0-9a-f]{64}", pipeline.instruction_sha256)
@@ -4057,6 +4102,7 @@ def test_a_change_of_a_critic_batch_size_moves_the_instruction_digest(monkeypatc
             name=graph_state.FrameworkNodes("stride").node(role),
             model="fake",
             instruction="b",
+            output_schema=_Answer,
         )
         for role in (graph_state.CRITIC_ROLE, graph_state.RECRITIC_ROLE)
     ]

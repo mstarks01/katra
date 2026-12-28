@@ -1029,7 +1029,7 @@ still part of the system being examined.
 
 ```python
 class AnalysisContext:  # on the ENVELOPE
-    instruction_sha256: str  # digest of every LLM node's composed instruction
+    instruction_sha256: str  # digest of every LLM node's instruction and output schema
     domain_packs: list[str]  # the reference packs this model earned, in selection order
 ```
 
@@ -1047,12 +1047,13 @@ finding *rests on* (`grounds`). This is the third thing: what the service put in
 front of the agents.
 
 - **`instruction_sha256`** digests every LLM node's composed instruction with the
-  `{placeholders}` still unexpanded, so it identifies the repo-authored text —
-  prompts, category skills, the shared rubric — and carries no submitted bytes.
+  `{placeholders}` still unexpanded, and the output schema that the node must
+  fill. So it identifies the repo-authored text — prompts, category skills, the
+  shared rubric, the schemas — and carries no submitted bytes.
   The submission's own digest is `input.source_sha256` and stays separate,
   because "which instructions ran" and "which text was analysed" are different
   questions. This digest is one of the seven parts of the **Execution
-  Identity**, so a prompt edit moves every fingerprint the run produced, and
+  Identity**, so a prompt or schema edit moves every fingerprint the run produced, and
   this field is what lets a reader recompute one and see which instruction set
   stood behind it.
 - **`domain_packs`** are selected per job from the model's own technology fields,
@@ -1287,7 +1288,7 @@ class NodeRun:
     binding: str | None  # the model setting the node ran on; None for code-only nodes
     instruction_sha256: (
         str | None
-    )  # 64-hex digest of the instructions the graph this node ran in carried
+    )  # 64-hex digest of the instructions and output schemas of the graph
     execution_fingerprint: str | None  # 64-hex hash of the execution identity
     duration_ms: int
     usage: TokenUsage | None  # what the provider says the call cost; None if unmetered
@@ -1332,8 +1333,8 @@ class TokenUsage:
   binding. An archived report can also name `review`.
   The same value keys the node's block in `sampling`. It is `null` on a
   code-only node.
-- **`instruction_sha256`** is the digest of every instruction the graph this
-  node ran in carried, with the job-varying placeholders unexpanded. It contains
+- **`instruction_sha256`** is the digest of every instruction and output schema
+  the graph this node ran in carried, with the job-varying placeholders unexpanded. It contains
   no submitter bytes. On a report it repeats `analysis_context.instruction_sha256`,
   because a report holds one graph — but a `NodeRun` also travels alone in an
   eval sweep that folds several graphs into one list, and there the node's own

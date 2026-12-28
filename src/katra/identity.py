@@ -6,10 +6,10 @@ deployment's manifest blesses.
 
 The payload carries seven parts. Six of them decide what a node's answer could
 be: the requested route, the served build, how far that served build is trusted,
-the resolved decoding params, the digest of every instruction the built graph
-carries, and the installed versions of the three distributions that sit between
-a node and its provider — this service, the agent runtime and the model
-translator. The seventh is the payload's own schema version, so a fingerprint
+the resolved decoding params, the digest of every instruction and output schema
+the built graph carries, and the installed versions of the three distributions
+that sit between a node and its provider — this service, the agent runtime and
+the model translator. The seventh is the payload's own schema version, so a fingerprint
 says which shape it hashed. A hash over fewer of them certifies a run whose
 behaviour a blessed run never had.
 
@@ -30,13 +30,13 @@ rather than an omission: a region names where a request went, not what decided
 the answer, and two regions serving one set of weights would give one run two
 fingerprints for no difference a reader could act on.
 
-A prompt edit, a ``litellm`` bump or a service release moves every hash, so a
-deployment's manifest goes stale and its runs report uncertified until a
-sanctioned sweep blesses the new ones. That is the drawback, and it is the
-point: a run on edited prompts is not the run that was sanctioned, so it does
-not report as certified. It is also why the manifest is versioned. A manifest of
-an older version fails closed, rather than certifying against a payload it never
-saw.
+A prompt edit, an output schema edit, a ``litellm`` bump or a service release
+moves every hash, so a deployment's manifest goes stale and its runs report
+uncertified until a sanctioned sweep blesses the new ones. That is the
+drawback, and it is the point: a run on edited prompts is not the run that
+was sanctioned, so it does not report as certified. It is also why the manifest
+is versioned. A manifest of an older version fails closed, rather than certifying
+against a payload it never saw.
 """
 
 from __future__ import annotations

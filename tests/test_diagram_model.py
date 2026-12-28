@@ -15,6 +15,7 @@ from pathlib import Path
 import pytest
 from google.adk.models.llm_response import LlmResponse
 from google.genai import types
+from pydantic import create_model
 
 from katra import diagram_model, graph, graph_state
 from katra.budgets import tokens_of
@@ -436,6 +437,15 @@ def test_rows_that_do_not_answer_each_part_fail_the_job_as_unmatched_rows(
 def test_a_change_of_the_batch_size_moves_the_instruction_digest(monkeypatch):
     before = build({})[0].instruction_sha256
     monkeypatch.setattr(diagram_model, "DIAGRAM_BATCH_PARTS", DIAGRAM_BATCH_PARTS + 1)
+
+    assert build({})[0].instruction_sha256 != before
+
+
+def test_a_change_of_the_rows_schema_moves_the_instruction_digest(monkeypatch):
+    """A diagram batch asks for its own schema, which no node carries."""
+    before = build({})[0].instruction_sha256
+    changed = create_model("DiagramRows", __base__=DiagramRows, more=(str, ""))
+    monkeypatch.setattr(diagram_model, "DiagramRows", changed)
 
     assert build({})[0].instruction_sha256 != before
 

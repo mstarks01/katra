@@ -54,10 +54,12 @@
   [ruling of 2026-12-28 on links](https://github.com/mstarks01/katra/issues/3105),
   under which one data file links the terms of katra to three standards
 - **Amended by**: the maintainer's rulings of 2026-12-28 on
-  [#3000](https://github.com/mstarks01/katra/issues/3000) and
-  [#3111](https://github.com/mstarks01/katra/issues/3111), under which the work
-  for a third package starts before that package exists, and a test in place of
-  a filter holds two of the rules
+  [#3000](https://github.com/mstarks01/katra/issues/3000),
+  [#3111](https://github.com/mstarks01/katra/issues/3111) and
+  [#3112](https://github.com/mstarks01/katra/issues/3112), under which the work
+  for a third package starts before that package exists, a test in place of
+  a filter holds two of the rules, and the instruction digest covers each output
+  schema
 - **Evidence**: the comments on #2913:
   [test 20](https://github.com/mstarks01/katra/issues/2913#issuecomment-8046792715),
   [test 26](https://github.com/mstarks01/katra/issues/2913#issuecomment-8049409066),
@@ -118,7 +120,7 @@ store a fact that no selected package reads.
 | 6. A Capability key belongs to no package | The key names no package. A test guards the parent of a field row. | `tests/test_field_capabilities.py`. `tests/test_job_vocabulary.py` holds that the capability reader states only an active key. |
 | 7. The Evidence Catalog follows the selection | Holds for the rows of the assertion pass. Each package reads each predicate, so no other row is outside a selection. | The gate, `tests/test_job_vocabulary.py` and `tests/test_predicate_readers.py` |
 | 8. A critic gets the kinds of its package | Holds | `tests/test_job_vocabulary.py` |
-| 9. The digest covers each output schema | Does not hold | A ruling of the maintainer |
+| 9. The digest covers each output schema | Holds for each schema that a node of the graph sends, except the schema of the join, which holds the refs of one job | `tests/test_graph.py::TestTheInstructionDigest` and `tests/test_diagram_model.py` |
 
 ## Decision
 
@@ -519,12 +521,26 @@ of an **Execution Identity**, under the key `instructions` in
 **The instruction digest also covers each output schema that a model is
 given**, by the maintainer's ruling of 2026-12-25. The reason: an Execution
 Identity holds each thing that decided what a node could answer, and a schema
-is one of them. The code for this waits for a ruling of the maintainer, because it
-moves each execution fingerprint.
+is one of them.
 
-Each **Blessed** fingerprint then no longer matches, and each job reads
-`uncertified` until a sanctioned sweep blesses the new ones. That sweep is a
-paid run, and it needs an explicit amount from the maintainer at that time.
+> **Ruling of the maintainer, 2026-12-28.** "do we make a job's fingerprint also
+> cover the output format that the model must follow?" Answer: "yes".
+
+The maintainer accepts two costs:
+
+- Each execution fingerprint moves one time. A deployment with **Blessed**
+  fingerprints reads `uncertified` until its own sanctioned sweep blesses the new
+  ones. That sweep is a paid run. `config/blessed-fingerprints.toml` of this
+  repository holds no fingerprint, so this repository needs no sweep.
+- A new version of pydantic, which writes the schema, moves each fingerprint where
+  the text of a schema changes.
+
+**The digest holds the text of each schema with its keys in the order that a
+model gets.** The order of the properties can change what a model writes. Of the
+261 pairs of adjacent properties in the schemas of the present selections, 151 can
+change places with no change in a text with sorted keys, because one or both of
+the two are not in `required`. The order is stable: a build gives the same text in
+each process, whatever the hash seed.
 
 **No Baseline identity moves.** The digest is not a part of the identity of a
 **Baseline**. `BaselineIdentity` in `evals/harness/baseline.py` holds seven
@@ -534,9 +550,17 @@ upstream pins.
 
 Today the digest covers the composed instruction of each LLM node of the
 built graph, the batch size and the batch instructions of a node that runs in
-batches, and the row of each active key in the capability table. It covers no output schema, so
-on `main` an enum that grows moves no fingerprint. These things compare a
-fingerprint:
+batches, and the row of each active key in the capability table. It also covers
+the output schema of each LLM node, as `provider.sent_schema` gives it, and
+`diagram_model.DiagramRows`, which the diagram batches of `extract` ask for. Two
+schemas stay out:
+
+- The schema of the join (`merge.Assembly.join_schema`) holds the refs of one job.
+- The schema of an image reading (`readings.ImageRead`) belongs to a call that is
+  not a node of the graph. The digest does not hold the instruction of that call
+  either.
+
+These things compare a fingerprint:
 
 - the blessed manifest of a deployment, which `certification.certify` reads
   for the **Certification** of each job and of each sweep that the eval CLI
@@ -548,9 +572,8 @@ fingerprint:
 
 ### 10. What `main` does today against rule 4
 
-Experiment 31 found a gap on each surface below. The row on the instruction digest
-is open, and "The state of each rule" says what it waits for. A test holds the row
-on the parent Capability. A new package states its own rows in its code edit.
+Experiment 31 found a gap on each surface below. A test holds the row on the
+parent Capability. A new package states its own rows in its code edit.
 
 | Surface | Today on `main` | After this ADR |
 | --- | --- | --- |
@@ -559,7 +582,7 @@ on the parent Capability. A new package states its own rows in its code edit.
 | The table of the capability reader | `extraction_gate.judge_extraction` renders the active Capability keys that no statement answers. A job whose packages read no key gets no table | No change |
 | The enum of the capability reader | `capability_reader.reading_schema` lists the active Capability keys, which are each of the 166 for a job that selects ASVS | No change |
 | The prompts and the schemas of the critic and of the re-ask | The kinds of the critic's package (rule 8), which are each of the 15 kinds for each present package | No change |
-| The instruction digest | `graph.instruction_digest` expands the capability table with the active Capability keys, and hashes no schema | Each output schema too (rule 9) |
+| The instruction digest | `graph.instruction_digest` expands the capability table with the active Capability keys, and holds each output schema of a node (rule 9) | No change |
 | The checks of the gate | `assertions._resolve_row` checks a row of the assertion pass against the active vocabulary (`unknown-predicate`), and `assertions.parse_predicate` checks a stored row against the whole `REGISTRY`; the re-ask check of `capability_reader.reading_schema` and `capability_reader.with_stated_capabilities`, which drops such a row, check a key against the active Capability keys; `validation.py` checks a statement of the model against the whole `CAPABILITIES`, because `with_field_capabilities` writes statements in each job, also where no selected package reads a key; `critic.review_issues` checks `UnknownRef.question` against the kinds of the critic's package | No change |
 | The resolution of a parent Capability | `capabilities.resolve` reads each key of `CAPABILITIES`, and a test holds the field rows (rule 6) | The active Capability keys, from the first field row that a package that reads Capabilities does not read |
 | The readers of a predicate | `frameworks.validate_package` refuses a `predicate_classes` table that omits a predicate of `unprojected_predicates()`, so a predicate that a code edit adds forces an edit to each other package. `frameworks.readers_of_predicates` derives the readers from the classes | A class for each predicate (rule 3) |
@@ -623,9 +646,9 @@ packages, so the author of a third package edits them in the same code edit:
 
 - The present output of each job stays as it is. "The state of each rule" says
   which rules hold now.
-- When the digest covers each output schema, each execution fingerprint moves
-  (rule 9). Each Blessed fingerprint then needs a sanctioned sweep, which
-  needs an amount from the maintainer. No Baseline identity moves.
+- A change of an output schema moves each execution fingerprint (rule 9). A
+  deployment with Blessed fingerprints then needs its own sanctioned sweep. No
+  Baseline identity moves.
 - ADR 0010 keeps its three tests for a new part of the catalog. Where no selected
   package reads a predicate, its second test does not give an Assertion of that
   predicate to a lane.

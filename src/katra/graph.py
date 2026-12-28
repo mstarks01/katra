@@ -315,6 +315,7 @@ from katra.prompts import (
     lane_closing,
     render_capabilities,
 )
+from katra.provider import sent_schema
 from katra.readings import TypedDfd
 from katra.report import (
     DEFAULT_DISCLAIMER,
@@ -2144,8 +2145,8 @@ class Pipeline:
 
     ``instruction_sha256`` is the other half of "what produced this report", and
     the half the fingerprint cannot reach: it digests every LLM node's composed
-    instruction, so a prompt or skill edit moves it while the model and sampling
-    stand still. See :func:`instruction_digest`.
+    instruction and output schema, so a prompt, skill or schema edit moves it
+    while the model and sampling stand still. See :func:`instruction_digest`.
     """
 
     workflow: Workflow
@@ -2154,8 +2155,8 @@ class Pipeline:
     node_sampling: dict[str, TierSampling]
     instruction_sha256: str
     #: What each LLM node was told, per node: its size and its own digest. The
-    #: hash above says a prompt edit happened; this says which node moved and by
-    #: how much, which is what a reader comparing two sweeps needs.
+    #: hash above says that a prompt or a schema changed; this says which node's
+    #: instruction moved and by how much. A schema edit moves no row here.
     node_instructions: dict[str, InstructionSize]
     #: What each LLM node is told and how much input its model reads, which
     #: the admission measures a job's rendered sources against (ADR 0156).
@@ -3606,9 +3607,9 @@ class InstructionSize:
     """What one LLM node was told, as a size and its own digest.
 
     The pipeline-wide :func:`instruction_digest` answers *did anything change*.
-    This answers *which node, and by how much* — the two questions a reader
-    comparing two sweeps across a prompt edit actually has, and the second one
-    no hash can answer.
+    For an instruction, this answers *which node, and by how much* — the
+    two questions a reader comparing two sweeps across a prompt edit actually
+    has, and the second one no hash can answer.
 
     ``tokens`` uses the same coarse estimator the caps are written in
     (:func:`~katra.markdown_loader.estimate_tokens`), so a number here
@@ -3629,7 +3630,8 @@ def instruction_sizes(llm_nodes: Sequence[LlmAgent]) -> dict[str, InstructionSiz
 
     Folded here, off the same ``llm_nodes`` list :func:`instruction_digest`
     hashes, so the per-node record and the pipeline-wide hash cannot describe
-    different text. Build time, with the job-varying ``{placeholders}`` still
+    different instructions. The hash also holds each output schema, and this
+    record does not. Build time, with the job-varying ``{placeholders}`` still
     unexpanded, so it carries no submitter bytes for the same reason the digest
     carries none.
     """
@@ -3764,7 +3766,8 @@ def instruction_digest(
     batch_instructions: Mapping[str, Mapping[str, str]],
     frameworks: Sequence[FrameworkName],
 ) -> str:
-    """One hash over what every LLM node was told, before any job reaches it.
+    """One hash over every LLM node's instruction and output schema, before any
+    job reaches it.
 
     Digested at build time, with the job-varying ``{placeholders}`` still
     unexpanded — so this identifies the **repo-authored** text (prompts,
@@ -3779,8 +3782,8 @@ def instruction_digest(
     because a dict ordering is not a fact about the graph.
 
     It is part of certification. The digest is one of the seven parts of the
-    **Execution Identity**, so a prompt edit re-baselines every blessed
-    fingerprint, and runs read as uncertified until a sanctioned sweep blesses
+    **Execution Identity**, so a prompt or schema edit re-baselines every
+    blessed fingerprint, and runs read as uncertified until a sanctioned sweep blesses
     the new ones. The digest gates certification (#504): a run on edited
     prompts is not the run a deployment sanctioned, so it does not report as
     certified.
@@ -3799,26 +3802,35 @@ def instruction_digest(
     each call of the node reads, so a change of a size moves the hash. The
     batch instruction of a node that has one (:func:`batch_instructions`) is
     digested beside it too.
+
+    **The digest covers each output schema that a node sends** (ADR 0182, rule
+    9): the schema of the node, and :class:`~katra.diagram_model.DiagramRows`,
+    which the diagram batches of ``extract`` ask for. Each one is the text of
+    :func:`~katra.provider.sent_schema` with its keys in order, because a model
+    gets the properties in that order. The schema of the join
+    (:meth:`~katra.merge.Assembly.join_schema`) stays out, because it holds the
+    refs of one job.
     """
     full_table = render_capabilities(vocabulary(frameworks).capabilities)
     batched = batched_nodes()
     digested: dict[str, Any] = {}
     for node in llm_nodes:
-        text = str(node.instruction).replace(
-            f"{{{STATE_CAPABILITY_TABLE}}}", full_table
-        )
+        schemas: list[Any] = [node.output_schema]
+        if node.name == EXTRACT_NODE:
+            schemas.append(diagram_model.DiagramRows)
+        digested[node.name] = {
+            "instruction": str(node.instruction).replace(
+                f"{{{STATE_CAPABILITY_TABLE}}}", full_table
+            ),
+            # Text, because ``sort_keys`` below also sorts a nested mapping.
+            "schemas": [json.dumps(sent_schema(schema)) for schema in schemas],
+        }
         if node.name in batched:
-            digested[node.name] = {
-                "instruction": text,
-                "batch_size": batched[node.name].size,
-                **(
-                    {"batch_instructions": dict(batch_instructions[node.name])}
-                    if node.name in batch_instructions
-                    else {}
-                ),
-            }
-        else:
-            digested[node.name] = text
+            digested[node.name]["batch_size"] = batched[node.name].size
+        if node.name in batch_instructions:
+            digested[node.name]["batch_instructions"] = dict(
+                batch_instructions[node.name]
+            )
     payload = json.dumps(digested, sort_keys=True, separators=(",", ":"))
     return text_digest(payload)
 
