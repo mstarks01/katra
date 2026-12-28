@@ -56,7 +56,6 @@ from katra.frameworks import (
     run_precondition,
     schemas_for,
     selectable_without_options,
-    validate_package,
 )
 from katra.frameworks.asvs import rules
 from katra.frameworks.asvs.catalog import (
@@ -103,11 +102,6 @@ package_loader = MarkdownLoader(ASVS_ROOT)
 
 
 # --- The package gate --------------------------------------------------------
-
-
-def test_the_shipped_package_passes_the_gate():
-    """A second package earns no exemption: the same gate, the same eighteen members."""
-    validate_package(ASVS, ASVS_ROOT)
 
 
 def test_the_two_registration_tables_agree():

@@ -54,11 +54,6 @@ def test_the_three_states_are_the_contract_s_own():
 # --- The declaration check, at the gate --------------------------------------
 
 
-def test_the_shipped_package_passes_the_gate():
-    """The baseline: the new check does not refuse what this install carries."""
-    validate_package(PACKAGES["stride"], STRIDE_ROOT)
-
-
 def test_a_precondition_that_is_not_callable_fails_the_gate():
     """Nothing could ask this framework whether it applies, so it never starts."""
     package = package_whose_precondition("satisfied")

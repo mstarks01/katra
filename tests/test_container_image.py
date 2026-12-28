@@ -27,6 +27,7 @@ from image_cuts import read_cuts
 from katra import install_paths
 from tests.factories import wheel_includes
 from tests.source_tree import (
+    NOT_THE_SERVICE,
     PYTHON,
     WHOLE_TREE,
     closure_files,
@@ -984,15 +985,6 @@ def test_the_image_workflow_runs_on_each_path_that_the_image_uses(event):
     assert sorted(workflow_paths(text, event)) == sorted(expected)
 
 
-#: The parts of :data:`~tests.source_tree.PYTHON` that the web app does not
-#: read from the image, with the reason.
-_NOT_IN_THE_IMAGE = {
-    "evals": "the eval harness runs from a checkout, and the image holds no evals",
-    "examples": "the example scripts run from a checkout; the image holds one input",
-    ".github/scripts": "the CI scripts run in a checkout on the CI runner, not in the image",
-}
-
-
 def test_each_literal_repo_root_path_of_the_image_code_is_in_the_context():
     """A literal chain of strings on ``REPO_ROOT`` or ``_REPO_ROOT``, such as
     ``REPO_ROOT / "examples" / "orders.md"``, in the code of the image,
@@ -1006,7 +998,7 @@ def test_each_literal_repo_root_path_of_the_image_code_is_in_the_context():
     """
     named = {
         "/".join(re.findall(r'"([^"]+)"', match))
-        for path in declared_subset(source_files(*PYTHON), _NOT_IN_THE_IMAGE)
+        for path in declared_subset(source_files(*PYTHON), NOT_THE_SERVICE)
         for match in re.findall(
             r'\b_?REPO_ROOT((?:\s*/\s*"[^"]+")+)', path.read_text(encoding="utf-8")
         )
