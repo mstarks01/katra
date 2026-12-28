@@ -209,8 +209,8 @@ this is one job. The failure is a provider `RateLimitError` after the configured
 Two levers, in order of preference:
 
 1. **Raise the quota.** The only route that sweeps every framework at once.
-2. **`--framework stride`** — narrow the selection. Six lanes is a ~72K burst
-   and fits under 200K. It is a pure selection: it names no option and changes
+2. **`--framework stride`** — narrow the selection. The STRIDE lanes alone make
+   a burst that fits under 200K. It is a pure selection: it names no option and changes
    no reference set, so a narrowed sweep measures the same cases the same way
    and simply measures fewer frameworks per case. It prints the cases it skips.
 
@@ -371,8 +371,8 @@ nine rows #867 targets read sd 1.27, so its ceiling of 9 needs **one run each
 side** of the six cases that hold them — against 13 runs each side to see an
 effect of 3 on the corpus total.
 
-ASVS has its own band and nobody has measured it. It has 17 lanes and its own
-scorer, so nothing here carries across — but the instrument reads its record
+ASVS has its own band and nobody has measured it. It has its own lanes and
+its own scorer, so nothing here carries across — but the instrument reads its record
 too, so its first pair of sweeps will report one.
 
 ### Which numbers matter

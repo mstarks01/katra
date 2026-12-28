@@ -1360,8 +1360,8 @@ def case_frameworks(case: GoldenCase) -> tuple[FrameworkName, ...]:
     Read off ``case.json`` rather than fixed for the sweep. A case declares a
     framework when that framework's **Precondition** allows one and it carries a
     reference set, so running the declaration is what makes "every record the
-    corpus holds is graded" true — and what stops a sweep paying for ASVS's 17
-    ``strong``-tier lanes on a case that has nothing to score them against.
+    corpus holds is graded" true — and what stops a sweep paying for each
+    ``strong``-tier lane of ASVS on a case that has nothing to score them against.
     A sweep grades a framework's own claim set (#167), so which frameworks run
     is a property of the case and not of the harness. ``CaseMeta`` requires at
     least one declaration.

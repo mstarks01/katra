@@ -65,8 +65,8 @@ The other selected frameworks can still complete.
 
 ## Specialized analyzer (lane)
 
-A **lane** is one specialized part of a framework. STRIDE has six category
-lanes. ASVS has 17 chapter lanes. Each lane gets its own model call and proposes
+A **lane** is one specialized part of a framework. STRIDE has one lane for
+each category. ASVS has one lane for each chapter. Each lane gets its own model call and proposes
 claims only for its assigned area. A STRIDE lane with many elements and data
 flows to analyze makes one call for each part of them, a target batch, so that
 one answer does not grow with the size of the system.

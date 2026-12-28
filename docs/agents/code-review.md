@@ -187,6 +187,11 @@ Each finding in the report gives the search that the reader ran and each site
 outside the diff, or the reason for no sweep. The author fixes each site in the
 same pull request.
 
+**A guide or a comment states no count that the code decides**, such as the
+number of lanes of a package or of a job; where a reader needs the count, it
+names the code that gives it, such as `katra.frameworks.widest_fan_out`, or
+states a figure that `tests/test_doc_figure_lints.py` recomputes.
+
 **The smell list.** Each smell is a judgement call, and a rule in these guides
 overrides it:
 

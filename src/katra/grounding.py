@@ -197,7 +197,8 @@ _REPAIR_DEADLINE_SECONDS = 4.0
 #: seconds. The three bounds above hold for ONE scan, and a body runs one scan
 #: per quote ground the ladder refused: at 65,536 output tokens a lane emits
 #: about 400 such grounds, so a body of scans that each stop at the deadline
-#: runs 2.9 hours for six lanes and 8.1 for seventeen, on a 440-byte source.
+#: runs 2.9 hours for the STRIDE lanes and 8.1 for the ASVS lanes, on a 440-byte
+#: source.
 #: The job deadline settles the job and the thread runs on, and `graph.py`
 #: names this bound as the reason that is harmless.
 #:

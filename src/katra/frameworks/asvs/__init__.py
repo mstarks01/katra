@@ -11,8 +11,8 @@ One lane is one chapter. The standard's own applicability guidance operates on a
 chapter — "for a machine-to-machine API, the requirements in chapter V3 related
 to web frontends will not be relevant" — so a lane that is a chapter puts the
 standard's unit and this service's unit in the same place. The cost is real: one
-lane is one **Model Tier** call, so an ASVS job runs 17 ``strong``-tier calls
-against STRIDE's 6.
+lane is one **Model Tier** call, so an ASVS job runs a ``strong``-tier call
+for each chapter, more than STRIDE runs.
 
 This package reports no pass. ASVS verification needs source code, configuration
 and the development team, and a job here carries prose. See

@@ -16,8 +16,8 @@ a forty-element one.
 They are keyed by ``(framework, lane)``, never by lane alone. A lane is a
 **Framework Package**'s own vocabulary rather than a shared one, and two
 packages may declare a lane of the same name, so a table keyed by the slug would
-pool two unrelated agents' numbers the day that happens. STRIDE's six categories
-and ASVS's 17 chapters do not collide today, and relying on that is the
+pool two unrelated agents' numbers the day that happens. STRIDE's categories
+and ASVS's chapters do not collide today, and relying on that is the
 one-package assumption ``docs/agents/framework-parity.md`` exists to catch.
 
 It is credential-free, because it folds numbers the service already computed in

@@ -518,7 +518,7 @@ def fan_in_check(sweep: FanInSweep) -> FanInCheck:
 
 @dataclass(frozen=True)
 class Scorecard:
-    """One run's rows, its six lanes and their total, and the replay checks."""
+    """One run's rows, its STRIDE lanes and their total, and the replay checks."""
 
     run: RunIdentity
     rows: tuple[ReferenceRow, ...]

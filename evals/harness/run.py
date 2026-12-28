@@ -339,7 +339,7 @@ async def _run_mode(
     # declares the frameworks whose **Precondition** allows it and whose records
     # it carries, so building the declaration is what makes every record the
     # corpus holds reachable — and what stops a case with no ASVS reference set
-    # paying for 17 ``strong``-tier lanes it has nothing to score. Two sets
+    # paying for ASVS's ``strong``-tier lanes, which it has nothing to score. Two sets
     # today, so this is two builds, and building one runs the credential and
     # supported-param gates that a per-case build would re-run 13 times.
     pipelines: dict[tuple[FrameworkName, ...], Pipeline] = {}

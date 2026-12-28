@@ -171,11 +171,9 @@ max_controls = 50
 #
 # 3 IS SIZED AGAINST THE FAN-OUT, NOT AGAINST DEMAND. One job's burst is one
 # `strong`-tier request per lane of every framework it runs, all fired together
-# at the barrier, and a package's lane count is its own: STRIDE declares 6, ASVS
-# declares 17, so a job naming both is 23 and three of them are 69 concurrent
-# `strong`-tier requests. Those three numbers are checked against the registry
-# by `tests/test_fan_out_lints.py` rather than trusted (#286); see
-# `katra.frameworks.widest_fan_out`. That is the burst a per-minute request quota actually
+# at the barrier, and a package's lane count is its own. So three jobs make
+# three times `katra.frameworks.widest_fan_out()` concurrent `strong`-tier
+# requests (#286). That is the burst a per-minute request quota actually
 # sees. Turn it UP only with a quota that has been checked against the new
 # number times the widest framework selection this deployment offers; turn it
 # DOWN to shed load mid-incident. 1 is legal and makes the service strictly
