@@ -977,6 +977,40 @@ def test_a_closed_set_states_its_literal():
     )
 
 
+def _literal_sets(modules: Iterable[ModuleTree]) -> list[frozenset[object]]:
+    """The members of each module-level ``Literal`` alias of ``modules``."""
+    found: list[frozenset[object]] = []
+    for module, tree in modules:
+        names = [
+            node.targets[0].id
+            for node in tree.body
+            if isinstance(node, ast.Assign)
+            and isinstance(node.targets[0], ast.Name)
+            and isinstance(node.value, ast.Subscript)
+            and ast.unparse(node.value.value) == "Literal"
+        ]
+        if names:
+            loaded = _module(_PATHS[module])
+            found += [frozenset(get_args(getattr(loaded, name))) for name in names]
+    return found
+
+
+def test_an_open_set_is_no_part_of_a_literal():
+    """A set that code reads by membership and that is annotated as open holds
+    a member that no ``Literal`` of the tree holds with the others. A set that
+    one ``Literal`` holds whole is closed, and states its ``Literal``."""
+    literals = _literal_sets(TREES)
+    closed = sorted(
+        (module, name)
+        for module, name in READ_AS_SETS & DECLARED_OPEN
+        if any(
+            frozenset(getattr(_module(_PATHS[module]), name)) <= one for one in literals
+        )
+    )
+
+    assert not closed, f"{closed} are annotated as open and one Literal holds each"
+
+
 _OPEN = """
 WORDS = frozenset({"a", "b"})
 OPEN_WORDS: frozenset[str] = frozenset({"a", "b"})
