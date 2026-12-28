@@ -31,7 +31,7 @@ framework's own findings sit in its own block under `analyses`.
 
 ```python
 class Report:
-    schema_version: str  # "4.11"
+    schema_version: str  # "4.12"
     disclaimer: str  # the SERVICE's: AI-generated, not human-reviewed
     job: Job  # id, status="completed", timestamps, revise_rounds, frameworks
     input: InputRef  # system_name + one ref per submitted source
@@ -448,7 +448,7 @@ attribute that code writes, from a projection of the catalog or from an answer:
 class ExtractedValue:
     element_id: str
     attribute: str
-    value: str  # the extracted value as one line; it can equal the present value
+    value: str  # the extracted value as text; it can equal the present value
 ```
 
 The list also names the `notes` of an element that an answer writes a note on.

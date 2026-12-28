@@ -585,12 +585,12 @@ class ProjectionRecord:
 class AttributeValue:
     """The effective value of one attribute of one element.
 
-    ``value`` is the value after each applied projection, as one line: a
+    ``value`` is the value after each applied projection, as text: a
     control as ``control_text`` spells it, and text as it is. ``reading`` is
     ``stated``, ``absent`` or ``unverified`` by the state of a control or by
     the first word of text (``unknown`` or blank: ``unverified``; ``none``:
     ``absent``). ``extracted`` is the observation of the attribute fact: the
-    value that extraction wrote, as one line, or ``None`` where it is not
+    value that extraction wrote, as text, or ``None`` where it is not
     available. :attr:`projection` is the projection into the attribute, or
     ``None``.
 
@@ -1219,6 +1219,10 @@ class RecordGraph:
         return answers_of(self._catalog)
 
     @cached_property
+    def _answered_places(self) -> frozenset[tuple[str, str]]:
+        return answered_places(self._extracted)
+
+    @cached_property
     def _extracted_values(self) -> dict[tuple[str, str], str]:
         return {
             (entry.element_id, entry.attribute): entry.value
@@ -1242,7 +1246,7 @@ class RecordGraph:
             else self._given_rejected
         )
         guarded = guarded_projections(self._extracted, self._catalog)
-        answered = answered_places(self._extracted)
+        answered = self._answered_places
         outcomes = []
         for projection in project(self._catalog):
             key = (projection.element_id, projection.attribute)
@@ -1426,8 +1430,7 @@ class RecordGraph:
         place = (element_id, attribute)
         extracted = (
             self._extracted_values.get(place)
-            if place in self._extracted_values
-            or place in answered_places(self._extracted)
+            if place in self._extracted_values or place in self._answered_places
             else held_text(getattr(self._extracted_elements[element_id], attribute))
         )
         return AttributeValue(

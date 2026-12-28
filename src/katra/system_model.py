@@ -1299,7 +1299,7 @@ class ExtractedValue(BaseModel):
     """The value that extraction wrote on an attribute that code writes.
 
     Code writes such an attribute from a projection of the catalog or from a
-    submitter's answer. ``value`` is the value as one line
+    submitter's answer. ``value`` is the value as text
     (:func:`~katra.analysis.held_text`), and it can equal the value that the
     element holds. :func:`~katra.assertions.with_extracted_values` is the one
     writer.

@@ -7,7 +7,7 @@ Each job here runs on the real graph from ``prepare``, over the rows of
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
 import pytest
 from pydantic import ValidationError
@@ -314,27 +314,54 @@ def _drop_row(held):
     held["assertions"]["catalog"]["entries"].pop()
 
 
-CUTS = [
-    (_drop_record, "hold no record of the projections"),
-    (_drop_outcome, "does not name each projection"),
-    (_repeat_outcome, "does not name each projection"),
-    (_drop_row, "does not name each projection"),
-    (_other_effect, "the status 'qualified'"),
-    (_other_value, "the status 'guarded'"),
-    (_answered, "the status 'answered'"),
-    (_codes, "the status 'applied'"),
-    (_drop_value, "extracted_values holds no value"),
-    (_repeat_values, "2 times"),
-    (_other_element, "'process:gone', which is not an attribute"),
-    (_other_attribute, "'assets' of"),
+def _applied(held):
+    held["assertions"]["projections"][0]["status"] = "applied"
+
+
+def _model_value(held):
+    """A stated value on the login that no projection of these jobs writes."""
+    (login,) = (f for f in held["system_model"]["data_flows"] if f["id"] == LOGIN)
+    other = {"state": "stated", "detail": "a changed value"}
+    login["authentication"] = login["encryption_in_transit"] = other
+
+
+def _drop_login(held):
+    flows = held["system_model"]["data_flows"]
+    held["system_model"]["data_flows"] = [f for f in flows if f["id"] != LOGIN]
+
+
+#: The status of the job, the change of its Report, and the words of the refusal.
+CUTS: list[tuple[ProjectionStatus, Callable[[dict], None], str]] = [
+    ("applied", _drop_record, "hold no record of the projections"),
+    ("applied", _drop_outcome, "does not name each projection"),
+    ("applied", _repeat_outcome, "does not name each projection"),
+    ("applied", _drop_row, "does not name each projection"),
+    ("applied", _other_effect, "the status 'qualified'"),
+    ("applied", _other_value, "the status 'guarded'"),
+    ("applied", _answered, "the status 'answered'"),
+    ("applied", _codes, "the status 'applied'"),
+    ("applied", _model_value, "the status 'applied'"),
+    ("qualified", _model_value, "the status 'qualified'"),
+    ("guarded", _model_value, "the status 'guarded'"),
+    ("held-back", _applied, "the status 'applied'"),
+    ("answered", _applied, "the status 'applied'"),
+    ("applied", _drop_login, "names no attribute"),
+    ("applied", _drop_value, "extracted_values holds no value"),
+    ("qualified", _drop_value, "extracted_values holds no value"),
+    ("guarded", _drop_value, "extracted_values holds no value"),
+    ("applied", _repeat_values, "2 times"),
+    ("applied", _other_element, "'process:gone', which is not an attribute"),
+    ("applied", _other_attribute, "'assets' of"),
 ]
 
 
 @pytest.mark.parametrize(
-    ("change", "words"), CUTS, ids=lambda one: getattr(one, "__name__", "")
+    ("status", "change", "words"),
+    CUTS,
+    ids=[f"{status}-{change.__name__}" for status, change, _ in CUTS],
 )
-def test_a_cut_or_a_changed_record_does_not_load(change, words):
-    report, _ = job_of("applied")
+def test_a_cut_or_a_changed_record_does_not_load(status, change, words):
+    report, _ = job_of(status)
     held = report.model_dump(mode="json")
     assert Report.model_validate(held) == report
 
