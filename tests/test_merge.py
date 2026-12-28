@@ -22,7 +22,13 @@ from katra.merge import (
     assemble,
 )
 from katra.sections import SectionVoice, Turns
-from katra.system_model import Citation, SystemModel, cited_model, normalize_element_ids
+from katra.system_model import (
+    DESCRIPTION_MAX_CHARS,
+    Citation,
+    SystemModel,
+    cited_model,
+    normalize_element_ids,
+)
 from katra.validation import validate
 from webapp.page_words import failure_line
 
@@ -218,6 +224,94 @@ def test_tags_take_the_union_and_prose_keeps_its_labels():
 
     assert api.assets == ["pii", "financial"]
     assert api.description == "One: Serves orders.\nTwo: Takes cards."
+
+
+def _described(*descriptions: str) -> str:
+    """The description that the merge writes from one part of each text."""
+    units = [
+        _unit(f"D{n}", processes=[_process("API", f"quote {n}", description=text)])
+        for n, text in enumerate(descriptions)
+    ]
+    (api,) = assemble(units, {}).model(None).processes
+    return api.description
+
+
+def test_joined_prose_at_the_limit_stays_whole():
+    room = DESCRIPTION_MAX_CHARS - len("D0: \nD1: end")
+
+    assert _described("x" * room, "end") == f"D0: {'x' * room}\nD1: end"
+
+
+def test_joined_prose_over_the_limit_loses_only_the_part_that_does_not_fit():
+    """Each part that fits stays in its order, and the text ends in an
+    ellipsis, inside the limit."""
+    first, last = (
+        "x" * 1_000,
+        "y" * (DESCRIPTION_MAX_CHARS - 1_000 - len("D0: \nD2: \n…")),
+    )
+
+    joined = _described(first, "z" * 1_500, last)
+
+    assert joined == f"D0: {first}\nD2: {last}\n…"
+    assert len(joined) == DESCRIPTION_MAX_CHARS
+    assert _described(first, "z" * 1_500, f"{last}y") == f"D0: {first}\n…"
+
+
+def test_long_notes_keep_each_claim_and_each_name_of_the_join():
+    """The claims of a disagreement and the names that the join merged take
+    their room in ``notes`` before the notes of the parts."""
+    one = _unit(
+        "One",
+        processes=[_process("Orders API", "a", technology="Go", notes="n" * 1_950)],
+    )
+    two = _unit(
+        "Two",
+        processes=[_process("Orders API", "b", technology="Rust", notes="short")],
+    )
+    three = _unit("Three", processes=[_process("Order Service", "c")])
+    assembly = assemble([one, two, three], {})
+    refs = assembly.refs()
+    pair = [refs["process:orders-api"], refs["process:order-service"]]
+
+    (api,) = assembly.model({"same": {"process": [pair]}}).processes
+
+    assert api.notes == (
+        "Two: short\nOne: technology: Go\nTwo: technology: Rust\n"
+        "Also named 'Order Service' in Three.\n…"
+    )
+
+
+def test_a_note_of_the_join_that_a_part_states_stays_once():
+    same = "Also named 'Order Service' in Two."
+    one = _unit("One", processes=[_process("Orders API", "a", notes=same)])
+    two = _unit("Two", processes=[_process("Order Service", "b")])
+    assembly = assemble([one, two], {})
+    refs = assembly.refs()
+    pair = [refs["process:orders-api"], refs["process:order-service"]]
+
+    (api,) = assembly.model({"same": {"process": [pair]}}).processes
+
+    assert api.notes == same
+
+
+def test_the_join_reads_each_description_whole():
+    text = f"The API. It serves orders. {'x' * 1_900}"
+    assembly = assemble([_unit(processes=[_process("API", "a", description=text)])], {})
+
+    assert text in assembly.join_input(lambda _: True)
+
+
+def test_the_join_input_cuts_descriptions_with_a_sign_until_it_fits():
+    """The input keeps the longest halved length that fits, and one character
+    where none does."""
+    text = "x" * DESCRIPTION_MAX_CHARS
+    assembly = assemble([_unit(processes=[_process("API", "a", description=text)])], {})
+    whole = len(assembly.join_input(lambda _: True))
+
+    joined = assembly.join_input(lambda read: len(read) <= whole - 1_500)
+
+    assert f'"{"x" * 499}…"' in joined
+    assert '"description": "…"' in assembly.join_input(lambda _: False)
 
 
 def test_a_stub_takes_the_cited_element_of_its_slug():

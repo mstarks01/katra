@@ -2619,13 +2619,17 @@ async def _join_answer(
 ) -> tuple[dict[str, Any] | None, LlmResponse]:
     """The join's answer, and its response: one call. Raises
     :class:`~katra.merge.JoinInputLimit` before the call where its
-    instruction and its input are above ``limit``."""
+    instruction and its input are above ``limit``, also with the descriptions
+    cut short (:meth:`~katra.merge.Assembly.join_input`)."""
+
+    def held(joined: str) -> int:
+        return tokens_of(len(template.encode()) + len(joined.encode()))
+
     schema = assembly.join_schema()
-    joined = assembly.join_input()
-    held = tokens_of(len(template.encode()) + len(joined.encode()))
-    if limit is not None and held > limit:
+    joined = assembly.join_input(lambda text: limit is None or held(text) <= limit)
+    if limit is not None and held(joined) > limit:
         raise merge.JoinInputLimit(
-            f"the join input counts as {held:,} tokens, and the model of"
+            f"the join input counts as {held(joined):,} tokens, and the model of"
             f" extract reads at most {limit:,}"
         )
     answers, (response,) = await batch_answers(

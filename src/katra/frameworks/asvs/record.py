@@ -94,6 +94,7 @@ from katra.frameworks.asvs.catalog import (
 )
 from katra.frameworks.asvs.questions import QUESTION_LINES
 from katra.graph_api import SystemGraph
+from katra.model_size import clipped
 from katra.parsing import table_entry
 from katra.question_lines import QuestionLine
 from katra.sources import EvidenceClass
@@ -419,12 +420,12 @@ def _deciding(fact: CapabilityFact) -> DecidingFact:
         capability=fact.key,
         state="present" if fact.state == "present" else "absent",
         derived_from=fact.derived_from,
-        quotes=[quote[:_QUOTE_CHARS] for quote in fact.evidence[:8]],
+        quotes=[clipped(quote, _QUOTE_CHARS) for quote in fact.evidence[:8]],
     )
 
 
 def _stated(fact: CapabilityFact) -> str:
-    quote = "".join(f" ({quote[:_QUOTE_CHARS]})" for quote in fact.evidence[:1])
+    quote = "".join(f" ({clipped(quote, _QUOTE_CHARS)})" for quote in fact.evidence[:1])
     return f"{fact.derived_from or fact.key} is {fact.state}{quote}"
 
 
@@ -439,9 +440,10 @@ def _entry(unit: str, decision: Decision) -> ApplicabilityEntry:
             unit=unit,
             state="unknown",
             missing=list(decision.missing),
-            reason=f"Unknown: {why}, and the input does not say. {asked}"[
-                :REASON_MAX_CHARS
-            ],
+            reason=clipped(
+                f"Unknown: {why}, and the input does not say. {asked}",
+                REASON_MAX_CHARS,
+            ),
         )
     stated = "; ".join(_stated(fact) for fact in decision.deciding)
     if decision.state == "not-applicable":
@@ -455,7 +457,7 @@ def _entry(unit: str, decision: Decision) -> ApplicabilityEntry:
         state=decision.state,
         unconditional=not decision.deciding,
         deciding=[_deciding(fact) for fact in decision.deciding],
-        reason=reason[:REASON_MAX_CHARS],
+        reason=clipped(reason, REASON_MAX_CHARS),
     )
 
 

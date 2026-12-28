@@ -30,6 +30,7 @@ from katra.analysis import zone_facts
 from katra.assertions import PredicateName
 from katra.graph_api import AttributeValue, Crossing, SystemGraph
 from katra.grounding import normalize
+from katra.model_size import clipped
 
 __all__ = [
     "MAX_FACT_CHARS",
@@ -62,9 +63,7 @@ Match = tuple[tuple[str, ...], dict[str, Fact]]
 def clip_fact(value: str) -> str:
     """``value`` cut to :data:`MAX_FACT_CHARS`, with an ellipsis where the cut
     drops words."""
-    if len(value) <= MAX_FACT_CHARS:
-        return value
-    return f"{value[: MAX_FACT_CHARS - 1]}…"
+    return clipped(value, MAX_FACT_CHARS)
 
 
 def graph_crossing_facts(crossing: Crossing) -> dict[str, str | bool]:

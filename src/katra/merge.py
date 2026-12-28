@@ -35,7 +35,10 @@ element, in unit order:
 * a control: its ``state`` by that rule. ``detail`` follows the state, and
   each detail that the state does not keep goes to ``notes`` with its label.
 * ``assets``: the union. ``citations``: the union, in unit order.
-* ``description`` and ``notes``: each part once, with its label.
+* ``description`` and ``notes``: each part once, with its label. Where the
+  parts pass the limit of the field, a part that does not fit goes, and the
+  text ends in an ellipsis. In ``notes``, each claim and each note of the join
+  takes its room first.
 * an assumption on an attribute that the merge leaves ``unknown`` goes, as
   an attribute left ``unknown`` takes no entry.
 
@@ -56,12 +59,13 @@ from pydantic import BaseModel, ConfigDict, Field, create_model
 
 from katra.diagram_model import SYSTEM_ZONE_ID, Roots, node_slugs
 from katra.diagrams import DiagramReading, DiagramStructure
-from katra.model_size import MAX_ELEMENTS
+from katra.model_size import MAX_ELEMENTS, clipped
 from katra.readings import TypedDfd
 from katra.sections import SectionVoice
 from katra.sources import render_fenced
 from katra.system_model import (
     ASSUMPTION_MAX_CHARS,
+    DESCRIPTION_MAX_CHARS,
     ELEMENT_CLASSES,
     ELEMENT_TYPE_ATTRIBUTE,
     ELEMENT_TYPE_NOUNS,
@@ -333,17 +337,30 @@ class Assembly:
         """The ref of each stub ID: ``s1``, ``s2``, and on."""
         return {stub_id: f"s{n}" for n, stub_id in enumerate(self.stubs, 1)}
 
-    def join_input(self) -> str:
+    def join_input(self, fits: Callable[[str], bool]) -> str:
         """What the join call reads in place of the join placeholder: the
         roster, the stubs and the conflicts, fenced, because names and quotes
-        are the caller's words."""
+        are the caller's words.
+
+        A roster row shows its whole description. Where that input does not
+        pass ``fits``, code halves the length that a description can show,
+        until the input fits or a description shows one character.
+        """
+        room = DESCRIPTION_MAX_CHARS
+        while not fits(text := self._join_input(room)) and room > 1:
+            room //= 2
+        return text
+
+    def _join_input(self, room: int) -> str:
+        """The input of the join, with ``room`` characters of each
+        description at most."""
         refs = self.refs()
         roster = [
             {
                 "ref": refs[element_id],
                 "type": ELEMENT_TYPE_NOUNS[_prefix(element_id)],
                 "name": members[0].element.name,
-                "description": _first_sentence(members[0].element.description),
+                "description": clipped(members[0].element.description, room),
                 "technology": getattr(members[0].element, "technology", UNKNOWN),
                 "sources": sorted({m.origin_label for m in members if m.origin_label}),
             }
@@ -814,20 +831,12 @@ def _built(
     built: dict[str, Element] = {}
     for element_id, group in groups.items():
         cls = types.get(element_id) or _class_of(element_id, group)
-        data = merged_element(cls, group, final)
+        data = merged_element(cls, group, final, final_notes.get(element_id, ()))
         data["id"] = element_id
         if element_id in final_names:
             data["name"] = final_names[element_id]
         if element_id in kinds:
             data["kind"] = kinds[element_id]
-        if final_notes.get(element_id):
-            data["notes"] = _joined(
-                [
-                    ("", data.get("notes", "")),
-                    *(("", n) for n in final_notes[element_id]),
-                ],
-                limit=cls.model_fields["notes"].metadata,
-            )
         built[element_id] = cls.model_validate(data)
     dropped_stubs = []
     flow_groups: dict[str, list[_Member]] = {}
@@ -958,10 +967,14 @@ def _class_of(element_id: str, group: Sequence[_Member]) -> type[Element]:
 
 
 def merged_element(
-    cls: type[Element], members: Sequence[_Member], final: Callable[[str], str]
+    cls: type[Element],
+    members: Sequence[_Member],
+    final: Callable[[str], str],
+    join_notes: Sequence[str] = (),
 ) -> dict[str, Any]:
     """One element of ``cls`` from ``members``, in unit order, by the table
-    of this module. ``final`` rewrites an element ID.
+    of this module. ``final`` rewrites an element ID, and ``join_notes`` are
+    the notes of the join on the element, which go last.
 
     A member of another class gives only the fields that ``cls`` shares with
     it: a member of the type that a conflict did not choose gives its name,
@@ -969,7 +982,7 @@ def merged_element(
     """
     first = members[0].element
     data: dict[str, Any] = {"id": first.id, "name": first.name}
-    notes = [_labelled(m, m.element.notes) for m in members]
+    claims: list[_Part] = []
     for name in cls.model_fields:
         stated = [
             (getattr(m.element, name), m)
@@ -983,11 +996,11 @@ def merged_element(
         if isinstance(stated[0][0], ElementControl):
             control, lost = _settled_control(name, stated)
             data[name] = control
-            notes.extend(lost)
+            claims.extend(lost)
         elif _holds_unknown(cls.model_fields[name].annotation):
             value, lost = _settled(name, stated)
             data[name] = value
-            notes.extend(lost)
+            claims.extend(lost)
         else:
             data[name] = stated[0][0]
     if issubclass(cls, DataFlow):
@@ -996,9 +1009,14 @@ def merged_element(
         data["source"], data["destination"] = flow.source, flow.destination
     data["description"] = _joined(
         [_labelled(m, m.element.description) for m in members],
-        limit=cls.model_fields["description"].metadata,
+        DESCRIPTION_MAX_CHARS,
     )
-    data["notes"] = _joined(notes, limit=cls.model_fields["notes"].metadata)
+    data["notes"] = _joined(
+        [_labelled(m, m.element.notes) for m in members],
+        DESCRIPTION_MAX_CHARS,
+        claims,
+        join_notes,
+    )
     data["assets"] = list(
         dict.fromkeys(tag for m in members for tag in m.element.assets)
     )
@@ -1099,23 +1117,45 @@ def _labelled(member: _Member, text: str) -> _Part:
     return member.origin_label, text
 
 
-def _joined(parts: Iterable[_Part], limit: Iterable[Any]) -> str:
-    """Each text of ``parts`` once, in order, one to a line, each after its
-    label, as many as fit the field's ``max_length``. A text that is the
-    only one stays without its label."""
-    bound = next((m.max_length for m in limit if getattr(m, "max_length", None)), None)
-    distinct = list(dict.fromkeys((label, text) for label, text in parts if text))
-    texts = {text for _, text in distinct}
-    if len(texts) == 1:
-        return next(iter(texts))
-    joined = ""
-    for label, text in distinct:
-        part = f"{label}: {text}" if label else text
-        candidate = f"{joined}\n{part}" if joined else part
-        if bound is not None and len(candidate) > bound:
-            break
-        joined = candidate
-    return joined
+#: The last line of a joined text that lost a line.
+_LINES_MISSING = "…"
+
+
+def _joined(
+    parts: Sequence[_Part],
+    limit: int,
+    claims: Sequence[_Part] = (),
+    join_notes: Sequence[str] = (),
+) -> str:
+    """Each text of ``parts``, ``claims`` and ``join_notes`` once, in that
+    order, one to a line, each part and claim after its label. A text that is
+    the only part or claim stays without its label.
+
+    Where the lines pass ``limit`` characters, a line that does not fit goes,
+    each other line stays, and the last line is an ellipsis. The claims of a
+    disagreement and the notes of the join take their room before the parts.
+    """
+    distinct = [part for part in dict.fromkeys([*parts, *claims]) if part[1]]
+    if len({text for _, text in distinct}) == 1:
+        distinct = [("", distinct[0][1])]
+    #: Each line, and whether it takes its room last.
+    lines = {
+        f"{label}: {text}" if label else text: (label, text) not in claims
+        for label, text in distinct
+    }
+    for note in join_notes:
+        lines[note] = False
+    whole = "\n".join(lines)
+    if len(whole) <= limit:
+        return whole
+    room = limit - len(_LINES_MISSING)
+    kept = set()
+    for line in sorted(lines, key=lines.__getitem__):
+        cost = len(line) + len("\n")
+        if cost <= room:
+            kept.add(line)
+            room -= cost
+    return "\n".join([*(line for line in lines if line in kept), _LINES_MISSING])
 
 
 def _kept_assumptions(
@@ -1134,17 +1174,6 @@ def _kept_assumptions(
             continue
         kept.setdefault((moved.element_id, moved.attribute), moved)
     return list(kept.values())
-
-
-#: The most characters of the description of a roster row of the join.
-_ROSTER_DESCRIPTION_MAX_CHARS = 200
-
-
-def _first_sentence(text: str) -> str:
-    """The first sentence of ``text``, at most
-    :data:`_ROSTER_DESCRIPTION_MAX_CHARS` characters."""
-    head = text.split(". ", 1)[0]
-    return head[:_ROSTER_DESCRIPTION_MAX_CHARS]
 
 
 def _first_excerpt(element: Element) -> str:

@@ -3295,6 +3295,29 @@ def _filters_node_types(node: ast.AST, sets: frozenset[str]) -> bool:
     )
 
 
+def _cuts_with_a_sign(node: ast.AST) -> bool:
+    """Whether ``node`` writes the start of a text and an ellipsis after it,
+    as an f-string or as a sum."""
+    if isinstance(node, ast.JoinedStr):
+        parts = [
+            part.value if isinstance(part, ast.FormattedValue) else part
+            for part in node.values
+        ]
+        pairs = list(pairwise(parts))
+    elif isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        pairs = [(node.left, node.right)]
+    else:
+        return False
+    return any(
+        isinstance(text, ast.Subscript)
+        and isinstance(text.slice, ast.Slice)
+        and text.slice.upper is not None
+        and isinstance(sign, ast.Constant)
+        and str(sign.value).startswith(("…", "..."))
+        for text, sign in pairs
+    )
+
+
 #: Each rule a docstring calls "the one reader" of, by the rule's name.
 ONE_READERS: dict[str, _OneReader] = {
     "the flow map of a typed graph": _OneReader(
@@ -5173,6 +5196,17 @@ ONE_READERS: dict[str, _OneReader] = {
         {},
         "src/",
     ),
+    "a text cut to a limit with a sign": _OneReader(
+        _cuts_with_a_sign,
+        ("src/katra/model_size.py", "clipped"),
+        {
+            ("evals/harness/baseline.py", "verify_baseline"): (
+                "it shows the first characters of a digest, which has one length"
+                " and no limit"
+            ),
+        },
+        "",
+    ),
 }
 
 
@@ -5730,6 +5764,20 @@ def test_the_key_lint_reads_each_spelling(expression: str, found: bool):
     ``key.required(state)``. It finds no other key and no write."""
     reads = partial(_reads_the_key, constant="BRAND_NAME_VAR", text=BRAND_NAME_VAR)
     assert any(map(reads, ast.walk(ast.parse(expression)))) is found
+
+
+@pytest.mark.parametrize(
+    ("expression", "found"),
+    [
+        ('f"{text[: limit - 1]}…"', True),
+        ('text[: limit - 1] + "…"', True),
+        ('f"({text[:9]}...)"', True),
+        ('text[:9] + "."', False),
+        ('f"…{text[-9:]}"', False),
+    ],
+)
+def test_the_cut_lint_reads_each_spelling(expression: str, found: bool):
+    assert any(map(_cuts_with_a_sign, ast.walk(ast.parse(expression)))) is found
 
 
 def test_the_brand_has_one_reader():

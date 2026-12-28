@@ -6,12 +6,16 @@ import pytest
 
 from katra.answer_sets import NO_ANSWERS, AnswerSet, SentAnswers
 from katra.answer_state import question_set
-from katra.capabilities import CAPABILITIES
-from katra.claims import UnknownRef
+from katra.capabilities import CAPABILITIES, CapabilityFact, Decision
+from katra.claims import REASON_MAX_CHARS, UnknownRef
 from katra.early_questions import EarlyQuestion, capability_questions
 from katra.fact_answers import FactAnswer, fact_line
 from katra.fact_writes import answered_model, check_fact_answers
-from katra.frameworks.asvs.record import DraftRequirementRuling
+from katra.frameworks.asvs.record import (
+    _QUOTE_CHARS,
+    DraftRequirementRuling,
+    _entry,
+)
 from katra.graph_api import RecordGraph
 from katra.links import with_link_answers
 from katra.sources import ANSWERS_LABEL, Source
@@ -319,6 +323,30 @@ class TestTheReportStatesEachDecision:
             "oauth",
         )
         assert fact.quotes[0].startswith(f"{ANSWERS_LABEL}: Asked")
+
+    @pytest.mark.parametrize("over", [0, 1])
+    def test_a_quote_over_its_limit_shows_the_cut(self, over):
+        """A quote at the limit stays whole. A longer one ends in an ellipsis
+        inside the limit, in the fact and in the reason."""
+        quote = "q" * (_QUOTE_CHARS + over)
+        fact = CapabilityFact("oauth", "absent", (quote,))
+        shown = quote if not over else quote[: _QUOTE_CHARS - 1] + "…"
+
+        entry = _entry("V10.4.1", Decision("not-applicable", deciding=(fact,)))
+
+        assert entry.deciding[0].quotes == [shown]
+        assert f"({shown})" in entry.reason
+
+    def test_a_reason_over_its_limit_shows_the_cut(self):
+        facts = [
+            CapabilityFact(key, "absent", ("q" * _QUOTE_CHARS,))
+            for key in list(CAPABILITIES)[:6]
+        ]
+
+        entry = _entry("V10.4.1", Decision("not-applicable", deciding=tuple(facts)))
+
+        assert len(entry.reason) == REASON_MAX_CHARS
+        assert entry.reason.endswith("…")
 
     def test_ruled_out_is_the_chapter_s_negatives(self):
         graph = RecordGraph.of_projected(
