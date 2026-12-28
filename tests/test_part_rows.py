@@ -599,12 +599,12 @@ class TestAnAttributeAnswerBesideAPart:
         )
         part = kind_answer(PROCESS, "reachability", internet="yes")
         first = written(model, [attribute, part])
-        assert row(first, PROCESS, "internet-exposure") is None
+        assert row(first, PROCESS, "internet-exposure").value == "internal"
         # A parent part row, written before the attribute was answered.
         parent = written(model, [part])
         assert row(parent, PROCESS, "internet-exposure").value == "internet-facing"
         again = written(model, [attribute, part], parent)
-        assert row(again, PROCESS, "internet-exposure") is None
+        assert row(again, PROCESS, "internet-exposure").value == "internal"
 
 
 class TestTheBound:

@@ -1504,10 +1504,18 @@ class StrippedStub(BaseModel):
     attributes: list[str] = Field(min_length=1)
 
 
+#: The ``code`` of a :class:`DroppedCitation` that no issue refused: the model
+#: after the repair holds no element of its ``element_id``.
+ELEMENT_REMOVED = "element-removed"
+
+
 class DroppedCitation(BaseModel):
-    """A citation that the gate refused, that the repair pass did not read,
-    and that code removed after the repair (#2804, ADR 0174). The repair
-    reads one citation of an element, so it could not mend this one. Written
+    """A citation that the repair pass did not read, and that the model after
+    the repair does not hold (#2804, ADR 0174). The repair reads one citation
+    of an element. Code removes another one that the gate refused, because
+    the repair could not mend it. Another one also goes with its element,
+    where the repair removed the element or gave it a new ID that code does
+    not follow (:func:`~katra.validation.follow_new_ids`). Written
     by :func:`~katra.validation.overlay_repair` alone and outside
     :class:`EmittedSystemModel`.
     """
@@ -1519,7 +1527,8 @@ class DroppedCitation(BaseModel):
     #: repair.
     citation: int = Field(ge=0)
     label: str = Field(max_length=MAX_LABEL_CHARS)
-    #: The code of the issue that refused the citation.
+    #: The code of the issue that refused the citation, or
+    #: :data:`ELEMENT_REMOVED`.
     code: str = Field(min_length=1, max_length=100)
 
 
@@ -1570,7 +1579,7 @@ class SystemModel(BaseModel):
     dropped_stubs: list[DroppedStub] = Field(default_factory=list)
     #: Each stub of a section answer whose values code removed.
     stripped_stubs: list[StrippedStub] = Field(default_factory=list)
-    #: Each refused citation that the repair did not read and code removed.
+    #: Each citation that the repair did not read and that the model lost.
     dropped_citations: list[DroppedCitation] = Field(default_factory=list)
     #: The ID of the zone that code wrote to cover the system, where no
     #: section of a merge states a zone (ADR 0174), or ``None``. The zone
@@ -2003,8 +2012,9 @@ def normalize_element_ids(
     source text.
 
     Names are authoritative and IDs follow. An emitted ID is therefore only a
-    *link*: every reference to it — ``trust_zone``, flow endpoints, and
-    ``assumptions[].element_id`` — is rewritten to the derived ID, so a
+    *link*: every reference to it — ``trust_zone``, flow endpoints, and the
+    ``element_id`` of an assumption, an excerpt repair and a dropped citation
+    — is rewritten to the derived ID, so a
     self-consistent model stays self-consistent. A flow endpoint that names no
     element, but whose slug exactly one zoned element carries under another
     type, follows that element through :func:`follow_by_slug`: the model named
@@ -2070,10 +2080,13 @@ def normalize_element_ids(
             )
         _rewrite_id(flow, rewrites, ambiguous)
 
-    for assumption in normalized.assumptions:
-        assumption.element_id = rewrites.get(
-            assumption.element_id, assumption.element_id
-        )
+    records: list[Assumption | ExcerptRepair | DroppedCitation] = [
+        *normalized.assumptions,
+        *normalized.excerpt_repairs,
+        *normalized.dropped_citations,
+    ]
+    for record in records:
+        record.element_id = rewrites.get(record.element_id, record.element_id)
 
     if source_labels:
         for element in normalized.elements():

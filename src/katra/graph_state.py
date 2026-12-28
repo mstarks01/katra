@@ -430,7 +430,8 @@ STATE_FRAMEWORK_OPTIONS = StateKey[dict[str, dict[str, Any]]]("framework_options
 STATE_LINK_ANSWERS = StateKey[list[dict[str, Any]]]("link_answers")
 # The submitter's answers to a report's open facts, seeded the same way. An
 # attribute answer is already written onto the seeded model; ``prepare``
-# writes the assertion answers over the open rows they answer.
+# writes the assertion answers at the places of the rows they answer, and a
+# row for each attribute answer of a pair of ``EQUIVALENT_FACTS``.
 STATE_FACT_ANSWERS = StateKey[list[dict[str, Any]]]("fact_answers")
 # Each fact a Control writes, with the Control's name (ADR 0125), seeded the
 # same way. Each is one line of the answers Source, which ``prepare`` composes

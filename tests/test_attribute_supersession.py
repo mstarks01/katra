@@ -124,6 +124,17 @@ class TestOneValueOfAReferenceOrATerm:
         """The answer and the row are two observations of one assertion."""
         assert not supersedes(component_row(predicate, value), attribute, value)
 
+    def test_a_row_set_aside_is_superseded_only_where_its_value_differs(self):
+        """``exposure`` and ``internet-exposure`` are equivalent, so the answer
+        is at the place of the row. A row that repeats it is a second
+        observation of the assertion."""
+        row = component_row("internet-exposure", "internal").model_copy(
+            update={"assessment": "unsupported", "assessor": "a reviewer"}
+        )
+
+        assert not supersedes(row, "exposure", "internal")
+        assert supersedes(row, "exposure", "internet-facing")
+
     def test_a_reference_of_many_values_is_kept(self):
         assert not supersedes(CREDENTIAL, "authentication", "a hardware token")
 

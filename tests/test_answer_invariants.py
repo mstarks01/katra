@@ -32,7 +32,6 @@ from katra.assertions import (
     project,
     projected_attribute,
     support_span,
-    writes_an_answer,
 )
 from katra.early_questions import early_questions
 from katra.evidence import prepared_view
@@ -186,19 +185,17 @@ def settled_by_the_answer(
 ) -> None:
     """Each row of a Source still reaches the attribute. The answer
     supersedes the unscoped rows that the rule of an attribute answer names,
-    and no other row, and its own row is unscoped."""
+    and no other row, and writes no row."""
     reached = reaching(report, attribute)
     gone = reaching(report, attribute, superseded=True)
     subjects = {subject.id: subject for subject in report.assertions.catalog.subjects}
-    sources = [entry for entry in reached if not writes_an_answer(entry)]
-    assert sorted(map(assertion_id, [*sources, *gone])) == sorted(
+    assert sorted(map(assertion_id, [*reached, *gone])) == sorted(
         map(assertion_id, rows)
     )
-    for entry in [*sources, *gone]:
+    for entry in [*reached, *gone]:
         assert (entry in gone) == attribute_answer_supersedes(
             entry, (FLOW, attribute), value, subjects
         )
-    assert not any(entry.scope for entry in reached if writes_an_answer(entry))
 
 
 def effective(report, attribute: str) -> str:
@@ -245,8 +242,8 @@ def test_an_answer_is_the_fact_every_reader_sees(reason, value_index):
 
 
 def test_an_answer_keeps_a_scoped_fact_beside_it():
-    """Staging-only TLS was removed by an answer about the flow as a whole
-    (#1289, F5). The answer settles the attribute, and the staging row stays."""
+    """An answer about the flow as a whole settles the attribute. The row of
+    the staging environment stays, and the answer writes no row beside it."""
     staging = tls(scope=[Qualifier(kind="environment", value="staging")])
 
     report = resume(
@@ -254,13 +251,7 @@ def test_an_answer_keeps_a_scoped_fact_beside_it():
     )
 
     assert effective(report, "encryption_in_transit") == "none"
-    assert staging in report.assertions.catalog.entries
-    (written,) = [
-        entry
-        for entry in reaching(report, "encryption_in_transit")
-        if writes_an_answer(entry)
-    ]
-    assert (written.origin, written.scope) == ("answer", [])
+    assert reaching(report, "encryption_in_transit") == [staging]
     assert report.assertions.catalog.superseded == []
 
 

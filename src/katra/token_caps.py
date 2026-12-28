@@ -135,10 +135,6 @@ TOKEN_CAPS: dict[str, int] = {
     # to it. It says which half of "change nothing the issues do not cite" the
     # service enforces, because `overlay_repair` restores whole elements and
     # never a field on an implicated one.
-    #
-    # Its sentence on a compact extraction describes no route of this service.
-    # It stays because each byte of this file is in the instruction digest of
-    # each blessed fingerprint; ADR 0175 says when it goes.
     "prompts/repair": 1200,
     # The assertion body alone. The predicate table beside it is rendered from
     # `assertions.REGISTRY` rather than written here, so a predicate added

@@ -46,11 +46,13 @@ LOGIN = "flow:entity:customer>process:web-app>login"
 WEB_APP = "process:web-app"
 INTERNAL = "boundary:internal-network"
 INTERNET = "boundary:internet"
+TOKEN = "credential:session-token"
 SUBJECTS = [
     Subject(id=LOGIN, type="interaction", label="login"),
     Subject(id=WEB_APP, type="component", label="web app"),
     Subject(id=INTERNAL, type="zone", label="internal network"),
     Subject(id=INTERNET, type="zone", label="internet"),
+    Subject(id=TOKEN, type="credential", label="session token"),
 ]
 
 
@@ -95,8 +97,13 @@ def span(value: str):
 def written(rows, answers):
     """The catalog that ``answers`` write over ``rows``, and the model they
     answer."""
+    return saved(AssertionCatalog(subjects=SUBJECTS, entries=list(rows)), answers)
+
+
+def saved(catalog, answers):
+    """The catalog that ``answers`` write over ``catalog``, and the model they
+    answer."""
     model = answered_model(valid_model(), answers)
-    catalog = AssertionCatalog(subjects=SUBJECTS, entries=list(rows))
     held, issues = fact_rows(
         catalog, model, answers, [span(a.value) for a in answers], ()
     )
@@ -173,18 +180,169 @@ class TestAnAnswerThatRepeatsARow:
         ] == ["assertion-pass", "answer"]
 
 
+class TestAnAttributeOutsideTheEquivalentPairs:
+    """An answer to an attribute writes a row of a predicate only for a pair of
+    ``EQUIVALENT_FACTS`` (ADR 0180, section 4)."""
+
+    MECHANISM = OAUTH.model_copy(update={"scope": BACKUPS})
+    PRESENTED = source_row(LOGIN, "credential-presented", TOKEN).model_copy(
+        update={"scope": BACKUPS}
+    )
+
+    @pytest.mark.parametrize("value", ["mutual TLS", "none"])
+    @pytest.mark.parametrize(
+        "rows",
+        [
+            [MECHANISM],
+            [PRESENTED],
+            [MECHANISM, PRESENTED],
+            [PRESENTED, MECHANISM],
+        ],
+        ids=["mechanism", "credential", "mechanism-first", "credential-first"],
+    )
+    def test_the_scoped_rows_stay_and_the_answer_writes_no_row(self, rows, value):
+        held, model = written(rows, [attribute_answer(LOGIN, "authentication", value)])
+
+        assert (held.entries, held.superseded) == (rows, [])
+        assert gate_codes(held, model) == set()
+        assert effective(held, model, LOGIN, "authentication") == value
+
+
+def sets_of(held, model):
+    """The live rows, the superseded rows, the settled rows and the evidence of
+    a catalog."""
+    graph = RecordGraph.of_projected(model, held)
+    return {
+        "live": {(entry.origin, entry.value) for entry in held.entries},
+        "superseded": {entry.value for entry in held.superseded},
+        "settled": {
+            (row.origin, row.value) for row in graph.observations() if row.settled
+        },
+        "evidence": set(graph.evidence()),
+    }
+
+
+class TestASecondIdenticalSave:
+    ROWS = (TLS_13, TLS_13.model_copy(update={"value": "TLS 1.2"}))
+
+    @staticmethod
+    def reply(value):
+        return FactAnswer(key=("", "", place_identity(TLS_13), "", "", ""), value=value)
+
+    def test_a_revision_decides_from_the_current_answer_alone(self):
+        """The row that the earlier answer wrote keeps no row of a Source
+        live."""
+        first, _ = written(self.ROWS, [self.reply("TLS 1.3")])
+
+        revised, model = saved(first, [self.reply("TLS 1.2")])
+
+        sets = sets_of(revised, model)
+        assert sets == sets_of(*written(self.ROWS, [self.reply("TLS 1.2")]))
+        assert sets["live"] == {("assertion-pass", "TLS 1.2"), ("answer", "TLS 1.2")}
+        assert sets["superseded"] == {"TLS 1.3"}
+        assert gate_codes(revised, model) == set()
+
+    @pytest.mark.parametrize("value", ["TLS 1.2", "a VPN"])
+    def test_the_same_save_and_a_reload_change_no_set(self, value):
+        first, _ = written(self.ROWS, [self.reply("TLS 1.3")])
+        revised, model = saved(first, [self.reply(value)])
+        expected = sets_of(revised, model)
+
+        again, model = saved(revised, [self.reply(value)])
+        reloaded = AssertionCatalog.model_validate_json(again.model_dump_json())
+
+        assert sets_of(again, model) == expected
+        assert sets_of(reloaded, model) == expected
+        assert sets_of(*saved(reloaded, [self.reply(value)])) == expected
+
+
 class TestTheEquivalentPair:
+    INTERNAL_ROW = source_row(WEB_APP, "internet-exposure", "internal")
+    SILENT = INTERNAL_ROW.model_copy(update={"value": UNKNOWN, "reason": "silent"})
+    ASIDE = INTERNAL_ROW.model_copy(
+        update={"assessment": "unsupported", "assessor": "a reviewer"}
+    )
+
+    @staticmethod
+    def answers_of(held):
+        return [
+            (entry.subject, entry.predicate, entry.value, entry.scope)
+            for entry in held.entries
+            if entry.origin == "answer"
+        ]
+
+    @pytest.mark.parametrize("graph_of", [RecordGraph, MemoryGraph])
+    @pytest.mark.parametrize("rows", [[], [SILENT], [INTERNAL_ROW]])
+    @pytest.mark.parametrize("value", ["internal", "internet-facing"])
+    def test_an_exposure_answer_is_an_observation_of_the_predicate_fact(
+        self, value, rows, graph_of
+    ):
+        held, model = written(rows, [attribute_answer(WEB_APP, "exposure", value)])
+
+        assert self.answers_of(held) == [(WEB_APP, "internet-exposure", value, [])]
+        assert gate_codes(held, model) == set()
+        facts = graph_of.of_projected(model, held).facts(WEB_APP, "internet-exposure")
+        assert facts.state == "answered"
+        assert {row.value for row in facts.settled} == {value}
+
+    @pytest.mark.parametrize("graph_of", [RecordGraph, MemoryGraph])
+    def test_a_scoped_row_does_not_take_the_answer(self, graph_of):
+        scoped = self.SILENT.model_copy(update={"scope": BACKUPS})
+
+        held, model = written(
+            [scoped], [attribute_answer(WEB_APP, "exposure", "internal")]
+        )
+
+        assert held.superseded == []
+        facts = graph_of.of_projected(model, held).facts(WEB_APP, "internet-exposure")
+        assert [(row.value, bool(row.scope)) for row in facts.settled] == [
+            ("internal", False)
+        ]
+        assert [row.value for row in facts.observations if row.scope] == [UNKNOWN]
+
+    def test_a_row_set_aside_that_repeats_the_answer_stays_live(self):
+        """The rows of one assertion ID are superseded all or none, and the
+        answer row is live."""
+        held, model = written(
+            [self.ASIDE], [attribute_answer(WEB_APP, "exposure", "internal")]
+        )
+
+        assert held.superseded == []
+        assert gate_codes(held, model) == set()
+
+    @pytest.mark.parametrize("rows", [[], [SILENT], [INTERNAL_ROW], [ASIDE]])
+    @pytest.mark.parametrize("value", ["internal", "internet-facing"])
+    def test_i_do_not_know_takes_back_the_row_of_the_earlier_answer(self, value, rows):
+        """The row of the earlier answer goes, and each row of a Source is back
+        in the entries, a row that repeats the earlier answer among them."""
+        first, _ = written(rows, [attribute_answer(WEB_APP, "exposure", value)])
+
+        held, model = saved(first, [attribute_answer(WEB_APP, "exposure", UNKNOWN)])
+
+        assert (held.entries, held.superseded) == (rows, [])
+        assert gate_codes(held, model) == set()
+
+    def test_a_revision_replaces_the_row_and_the_same_save_keeps_it(self):
+        first, _ = written(
+            [self.INTERNAL_ROW], [attribute_answer(WEB_APP, "exposure", "internal")]
+        )
+        revision = [attribute_answer(WEB_APP, "exposure", "internet-facing")]
+
+        revised, _ = saved(first, revision)
+        again, _ = saved(revised, revision)
+
+        assert [entry.value for entry in revised.entries] == ["internet-facing"]
+        assert revised.superseded == [self.INTERNAL_ROW]
+        assert again == revised
+
     def test_an_exposure_answer_supersedes_an_open_internet_exposure_row(self):
         """The answer is at the place of the predicate fact too (the
         maintainer's decision 3 of 2026-12-26 on #2990)."""
-        silent = source_row(WEB_APP, "internet-exposure", UNKNOWN).model_copy(
-            update={"reason": "silent"}
-        )
         answer = attribute_answer(WEB_APP, "exposure", "internal")
 
-        held, model = written([silent], [answer])
+        held, model = written([self.SILENT], [answer])
 
-        assert superseded_of(held) == {assertion_id(silent): True}
+        assert superseded_of(held) == {assertion_id(self.SILENT): True}
         assert "superseded-without-answer" not in gate_codes(held, model)
 
     def test_another_attribute_keeps_its_open_row(self):
