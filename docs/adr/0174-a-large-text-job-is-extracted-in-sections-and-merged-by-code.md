@@ -150,7 +150,7 @@ rows, the whole proposal is refused. In a job in sections:
   section does not hold the quote.
 - Code resolves each row first. Then, where one speaker of one transcript
   states a row in a later call on the same place (`place_identity`: subject,
-  predicate and scope), with another value, the later row stands, and the
+  predicate and scope), with another assertion ID, the later row stands, and the
   earlier row goes with a `superseded-by-speaker` issue. A later `unknown`
   never replaces a stated value. Code keeps the last row of each speaker. The
   rule is `katra.merge.same_voice`.
