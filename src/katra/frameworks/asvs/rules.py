@@ -167,8 +167,8 @@ def _rule_of(test: PresenceTest) -> Rule:
 # 23 rules, with a rule for each lane. The first 17 are the #160 research's 16
 # predicates — ``tech:browser frontend`` appears twice because it leads
 # requirements in two chapters, and a rule belongs to exactly one lane, so the
-# two carry the same terms and put a different question. The last six give each remaining
-# chapter a rule, and so retrieval.
+# two carry the same terms and put a different question. The last six give
+# each remaining chapter a rule, and so retrieval.
 #: The submitter's words for an upload, not the protocol's: a supplier "sends
 #: documents", a user "imports a CSV", a member "sets an avatar". **These raise
 #: a candidate and rule nothing out** (#659): a word nobody listed is a lead
