@@ -21,7 +21,6 @@ from katra.assertions import (
     AssertionCatalog,
     Qualifier,
     Subject,
-    apply_projection,
     assertion_id,
 )
 from katra.claims import (
@@ -62,6 +61,7 @@ from katra.system_model import (
     control_from_text,
 )
 from tests.factories import (
+    applied_projection,
     sample_draft,
     sample_proposal,
     sample_report,
@@ -388,7 +388,7 @@ class TestEvidenceCatalog:
             value="email and password",
         )
         held = assertions(mechanism, subjects=(LOGIN,))
-        model, applied = apply_projection(valid_model(), held)
+        model, applied = applied_projection(valid_model(), held)
         catalog = evidence_catalog(model, held)
 
         assert [projection.reason for projection in applied] == ["stated"]

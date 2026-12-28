@@ -4568,7 +4568,7 @@ _QUALIFIED_BECAUSE: Mapping[ProjectionReason, str] = MappingProxyType(
 def apply_projection(
     model: SystemModel,
     catalog: AssertionCatalog,
-    rejected: ProjectionRejections | None = None,
+    rejected: ProjectionRejections,
 ) -> tuple[SystemModel, tuple[Projection, ...]]:
     """The model with each projection :data:`PROJECTION_EFFECT` applies written in.
 
@@ -4610,11 +4610,8 @@ def apply_projection(
     **The model keeps the extracted value of each attribute that a projection
     writes** (:func:`with_extracted_values`).
 
-    ``rejected`` is what :func:`projection_rejections` gives for the two, for a
-    caller that holds it already.
+    ``rejected`` is what :func:`projection_rejections` gives for the two.
     """
-    if rejected is None:
-        rejected = projection_rejections(model, catalog)
     applied = tuple(
         projection
         for projection in _active(catalog, model)

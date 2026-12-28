@@ -16,7 +16,6 @@ from katra.assertions import (
     UNKNOWN,
     Qualifier,
     Subject,
-    apply_projection,
     assertion_id,
     contradicted,
     contradictions,
@@ -49,7 +48,7 @@ from katra.system_model import (
     control_text,
 )
 from tests import test_assertions
-from tests.factories import sample_draft, sample_ruling, valid_model
+from tests.factories import applied_projection, sample_draft, sample_ruling, valid_model
 from tests.test_assertions import FLOW, stated
 from tests.test_evidence import assertions, row
 from tests.test_fan_in import CROSSING
@@ -423,7 +422,7 @@ class TestARejectedAnswer:
         graph = test_assertions.TestAGraphAttributeAndItsRowsStatingOpposites()
         model = graph.model("unknown")
 
-        updated, _ = apply_projection(model, catalog)
+        updated, _ = applied_projection(model, catalog)
 
         (flow,) = updated.data_flows
         assert control_text(flow.authentication).startswith("unknown")
@@ -447,7 +446,7 @@ def test_an_answer_of_unknown_does_not_lift_the_unchecked_guard():
     )
     graph = test_assertions.TestAGraphAttributeAndItsRowsStatingOpposites()
 
-    updated, _ = apply_projection(graph.model("none"), catalog)
+    updated, _ = applied_projection(graph.model("none"), catalog)
 
     (flow,) = updated.data_flows
     assert control_text(flow.authentication) == "none"
@@ -518,7 +517,7 @@ class TestCompatibleRowsBesideAGraphAbsence:
 
     def test_the_rows_are_open_against_an_extracted_none(self):
         catalog = self.catalog()
-        model, applied = apply_projection(self.model("none"), catalog)
+        model, applied = applied_projection(self.model("none"), catalog)
         offered = evidence_catalog(model, catalog)
 
         assert applied == ()
@@ -568,7 +567,7 @@ class TestADisputedPairUnderARefusedProjection:
     def test_the_field_carries_the_question_where_the_projection_applied(self):
         """The neighbour: the qualified unknown is the question."""
         catalog = self.catalog()
-        model, applied = apply_projection(_with_encryption("none"), catalog)
+        model, applied = applied_projection(_with_encryption("none"), catalog)
         offered = evidence_catalog(model, catalog)
 
         assert [projection.reason for projection in applied] == ["several-values"]
@@ -953,7 +952,7 @@ class TestOneUncheckedRowBesideALead:
         subjects = (Subject(id=app.id, type="component", label=app.name), zone)
 
         def held(entry):
-            updated, applied = apply_projection(
+            updated, applied = applied_projection(
                 model, assertions(entry, subjects=subjects)
             )
             assert len(applied) == 1

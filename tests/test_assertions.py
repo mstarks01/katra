@@ -68,7 +68,6 @@ from katra.assertions import (
     _element_id_by_name,
     admissible,
     answers_of,
-    apply_projection,
     assertion_id,
     catalog_issues,
     conflicts,
@@ -3487,7 +3486,7 @@ class TestTheProjectionBecomesTheGraphsValue:
 
     def test_a_stated_absence_replaces_a_vague_graph_value(self):
         """The 7 corrections: the graph hid an absence the sources stated."""
-        updated, applied = apply_projection(self.model(), self.catalog_of(ABSENT))
+        updated, applied = applied_projection(self.model(), self.catalog_of(ABSENT))
 
         assert control_text(self._flow(updated).authentication) == ABSENT_WORD
         assert [entry.reason for entry in applied] == ["absent"]
@@ -3514,7 +3513,7 @@ class TestTheProjectionBecomesTheGraphsValue:
         assert graph_value("authentication", value) == ElementControl(
             state=state, detail=detail
         )
-        updated, _ = apply_projection(self.model(), self.catalog_of(value))
+        updated, _ = applied_projection(self.model(), self.catalog_of(value))
 
         assert held_state(self._flow(updated).authentication) != "stated"
         assert graph_value("exposure", value) == value
@@ -3539,19 +3538,19 @@ class TestTheProjectionBecomesTheGraphsValue:
                 ("credential:api-key", "credential", "api key"),
             ),
         )
-        updated, applied = apply_projection(self.model(), held)
+        updated, applied = applied_projection(self.model(), held)
 
         assert control_text(self._flow(updated).authentication) == "session cookie"
         assert applied == ()
 
     def test_an_empty_catalog_returns_the_model_unchanged(self):
-        updated, applied = apply_projection(self.model(), AssertionCatalog())
+        updated, applied = applied_projection(self.model(), AssertionCatalog())
 
         assert updated == self.model() and applied == ()
 
     def test_an_inferred_projection_records_an_assumption(self):
         """A value this service inferred into a graph attribute needs its record."""
-        updated, _ = apply_projection(
+        updated, _ = applied_projection(
             self.model(), self.catalog_of(ABSENT, basis="inferred")
         )
 
@@ -3561,7 +3560,7 @@ class TestTheProjectionBecomesTheGraphsValue:
 
     def test_a_stated_projection_records_no_assumption(self):
         """The sources said it, so this service inferred nothing."""
-        updated, _ = apply_projection(self.model(), self.catalog_of(ABSENT))
+        updated, _ = applied_projection(self.model(), self.catalog_of(ABSENT))
 
         assert updated.assumptions == []
 
@@ -3593,7 +3592,7 @@ class TestTheProjectionBecomesTheGraphsValue:
                 ("process:storefront-api", "component", "storefront API"),
             ),
         )
-        updated, applied = apply_projection(self.model(), held)
+        updated, applied = applied_projection(self.model(), held)
 
         assert updated.processes[0].trust_zone == "boundary:app"
         assert control_text(self._flow(updated).authentication) == ABSENT_WORD
@@ -3651,7 +3650,7 @@ class TestTheImplementationAudit:
         ids=["conflict", "scoped", "unsupported"],
     )
     def test_an_unsettled_projection_writes_a_qualified_unknown(self, entries, reason):
-        updated, applied = apply_projection(self.model(), catalog(entries))
+        updated, applied = applied_projection(self.model(), catalog(entries))
 
         (projection,) = applied
         assert projection.reason == reason
@@ -3663,7 +3662,7 @@ class TestTheImplementationAudit:
 
     def test_a_qualified_unknown_names_what_the_rows_state(self):
         scoped = stated(scope=[Qualifier(kind="principal", value="admins")])
-        updated, _ = apply_projection(self.model(), catalog([scoped]))
+        updated, _ = applied_projection(self.model(), catalog([scoped]))
 
         assert "email and password (principal admins)" in (
             control_text(self._flow(updated).authentication)
@@ -3673,7 +3672,7 @@ class TestTheImplementationAudit:
         """The attribute cannot carry it, so the table does."""
         scoped = stated(scope=[Qualifier(kind="principal", value="admins")])
         held = catalog([scoped])
-        updated, _ = apply_projection(self.model(), held)
+        updated, _ = applied_projection(self.model(), held)
 
         assert self._cites(updated, held, scoped)
 
@@ -3695,7 +3694,7 @@ class TestTheImplementationAudit:
                 ("boundary:internet", "zone", "internet"),
             ),
         )
-        updated, applied = apply_projection(self.model(), held)
+        updated, applied = applied_projection(self.model(), held)
 
         assert [p.reason for p in applied] == ["several-values"]
         assert updated.processes[0].trust_zone == UNKNOWN
@@ -3715,7 +3714,7 @@ class TestTheImplementationAudit:
     def test_a_hedge_qualifies_a_definite_value(self):
         """The sources said they are unsure; extraction's value does not stand."""
         held = catalog([self.hedge()])
-        updated, applied = apply_projection(self.model(), held)
+        updated, applied = applied_projection(self.model(), held)
 
         assert [p.reason for p in applied] == ["hedged"]
         written = control_text(self._flow(updated).authentication)
@@ -3726,7 +3725,7 @@ class TestTheImplementationAudit:
         )
 
     def test_a_hedge_without_words_still_qualifies(self):
-        updated, _ = apply_projection(self.model(), catalog([self.hedge(support=[])]))
+        updated, _ = applied_projection(self.model(), catalog([self.hedge(support=[])]))
 
         assert control_text(self._flow(updated).authentication) == (
             f"{UNKNOWN}; the sources voice uncertainty about this"
@@ -3736,7 +3735,7 @@ class TestTheImplementationAudit:
     def test_silence_leaves_the_attribute(self, reason):
         """The pass not finding an answer is not the sources giving none."""
         held = catalog([self.hedge(reason=reason, support=[])])
-        updated, applied = apply_projection(self.model(), held)
+        updated, applied = applied_projection(self.model(), held)
 
         assert [p.reason for p in project(held)] == ["unknown"]
         assert applied == ()
@@ -3803,7 +3802,7 @@ class TestTheImplementationAudit:
         assert codes(record.issues) == ["stale-digest"]
         assert record.catalog.entries == []
         assert record.refused_rows() == 1
-        assert apply_projection(self.model(), record.catalog)[1] == ()
+        assert applied_projection(self.model(), record.catalog)[1] == ()
 
     def test_a_dropped_premise_strands_the_inference_on_it(self):
         """Quarantine runs to a fixed point: a row resting on a refused one goes."""
@@ -3891,7 +3890,7 @@ class TestTheImplementationAudit:
 
     def test_a_projected_row_the_graph_holds_is_not_cited_twice(self):
         held = catalog([stated()])
-        updated, _ = apply_projection(self.model(), held)
+        updated, _ = applied_projection(self.model(), held)
 
         assert control_text(self._flow(updated).authentication) == "email and password"
         assert offered(held, updated) == ()
@@ -3914,7 +3913,7 @@ class TestTheImplementationAudit:
                 ("credential:session-cookie", "credential", "session cookie"),
             ),
         )
-        updated, _ = apply_projection(self.model(), held)
+        updated, _ = applied_projection(self.model(), held)
 
         assert control_text(self._flow(updated).authentication) == "session cookie"
         assert offered(held, updated) == (mechanism, credential)

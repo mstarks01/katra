@@ -71,7 +71,7 @@ from katra.system_model import (
 )
 from katra.validation import ValidationIssue, validate
 from tests import graph_memory
-from tests.factories import sample_report, valid_model
+from tests.factories import applied_projection, sample_report, valid_model
 from tests.graph_memory import MemoryElement, MemoryGraph, MemoryRecord, memory_record
 
 LOGIN = "flow:entity:customer>process:web-app>login"
@@ -1284,7 +1284,7 @@ def test_a_projection_reads_each_row_of_one_assertion():
     Assumption names the ID once."""
     model, catalog = fixture(SHARED_ID)
 
-    projected, _ = assertions.apply_projection(model, catalog)
+    projected, _ = applied_projection(model, catalog)
 
     (assumed,) = (
         found

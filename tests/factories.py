@@ -61,9 +61,13 @@ from katra.answer_sets import AnswerSet
 from katra.answer_state import AnswerState
 from katra.assertions import (
     PROJECTION_EFFECT,
+    AssertionCatalog,
     AssertionRecord,
+    Projection,
     ProjectionOutcome,
+    apply_projection,
     project,
+    projection_rejections,
 )
 from katra.binding import NodeBinding
 from katra.budgets import BudgetPolicy
@@ -1451,6 +1455,14 @@ def sample_analysis(
         summary=StrideAnalysis.summarize(threats, rejected_threats),
         **marks,
     )
+
+
+def applied_projection(
+    model: SystemModel, catalog: AssertionCatalog
+) -> tuple[SystemModel, tuple[Projection, ...]]:
+    """What :func:`~katra.assertions.apply_projection` gives where ``prepare``
+    reads the refusals of the gate for the same two records."""
+    return apply_projection(model, catalog, projection_rejections(model, catalog))
 
 
 def refused_projections(record: AssertionRecord) -> AssertionRecord:

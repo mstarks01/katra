@@ -19,7 +19,7 @@ from katra.assertions import (
     ProjectionStatus,
 )
 from katra.fact_answers import FactAnswer
-from katra.fact_writes import answered_model
+from katra.fact_writes import answered_model, with_current_notes
 from katra.graph_api import RecordGraph
 from katra.jobs import Checkpoint, JobRecord
 from katra.preparation import render_model
@@ -33,7 +33,6 @@ from katra.system_model import (
 )
 from tests.factories import admit, memory_store, sample_selection, valid_model
 from tests.graph_memory import MemoryGraph
-from tests.test_answer_notes import OTHER, followed_up, said
 from tests.test_graph_api import (
     CREDENTIAL,
     LOGIN,
@@ -224,12 +223,14 @@ class TestTheExtractedValue:
     @pytest.mark.parametrize("value", ["TLS 1.3", "unknown"])
     def test_the_notes_that_a_follow_up_writes_on_keep_it(self, value):
         """The submission of a follow-up writes the notes, before its run."""
-        given = said("encryption_in_transit", value, element=OTHER)
-        model = followed_up("", [], [given])
+        given = [answer((LOGIN, "encryption_in_transit"), value)]
+        submitted = with_current_notes(open_transport(), [], given)
 
-        notes = RecordGraph.of_projected(model, None).attribute(OTHER, "notes")
+        model = answered_model(submitted, given, notes=False)
+
+        notes = RecordGraph.of_projected(model, None).attribute(LOGIN, "notes")
         assert notes.value != notes.extracted
-        assert notes.extracted == extracted((OTHER, "notes"))
+        assert notes.extracted == extracted((LOGIN, "notes"))
 
     @pytest.mark.parametrize("graph_of", [RecordGraph, MemoryGraph])
     def test_a_model_that_lost_it_gives_none(self, graph_of):

@@ -256,6 +256,7 @@ def test_one_job_projects_its_catalog_once(monkeypatch):
     counted(assertions, "projection_rejections")
     counted(graph_api, "projection_rejections")
     counted(graph, "projection_rejections")
+    counted(evidence, "projection_rejections")
     replies = happy_replies() | {
         graph.ASSERT_NODE: CatalogProposal(
             assertions=[
