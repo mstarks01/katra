@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from dataclasses import replace
 
 import pytest
 from google.adk.models.llm_request import LlmRequest
@@ -33,6 +34,7 @@ from katra.provider import (
     InProcessExecutor,
     ProviderCallFailed,
     ProviderExecutor,
+    reask_text,
 )
 from katra.refusal_categories import REFUSAL_CATEGORY_METADATA_KEY
 from katra.retry import (
@@ -194,6 +196,34 @@ class TestWhatGoesOut:
         assert rebuilt.config.system_instruction == "you are a node"
         assert rebuilt.contents[0].parts[0].text == "hi"
 
+    def test_the_text_of_a_request_is_its_instruction_its_turns_and_its_schema(self):
+        """The size of a request counts each text that it sends, the turns of a
+        re-ask too, in UTF-8 bytes. An image adds nothing."""
+        request = GenerationRequest(
+            route="x/y",
+            contents=(
+                types.Content(
+                    role="user",
+                    parts=[
+                        types.Part(text="é"),
+                        types.Part.from_bytes(data=b"12345", mime_type="image/png"),
+                    ],
+                ),
+            ),
+            system_instruction="abc",
+            output_schema={"a": 1},
+            sampling={},
+            response_mime_type=None,
+        )
+        answer = types.Content(role="model", parts=[types.Part(text="{}")])
+
+        assert request.text_bytes() == 2 + 3 + len('{"a": 1}')
+        surrogate = replace(request, system_instruction="abc\ud800")
+        assert surrogate.text_bytes() == request.text_bytes() + 3
+        assert request.reasked(
+            answer, "- a: wrong"
+        ).text_bytes() == request.text_bytes() + 2 + len(reask_text("- a: wrong"))
+
 
 class TestWhatComesBack:
     def test_every_fact_the_service_reads_survives_the_result(self):
@@ -341,6 +371,7 @@ class TestTheAdapterOverTheSeam:
             executor=_Scripted(results=[]),
             retry_policy=policy(),
             place=TEST_PLACE,
+            input_limit=None,
         )
 
         assert isinstance(
@@ -355,6 +386,7 @@ class TestTheAdapterOverTheSeam:
             executor=executor,
             retry_policy=policy(),
             place=TEST_PLACE,
+            input_limit=None,
         )
 
         async def drive():

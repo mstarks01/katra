@@ -210,6 +210,12 @@ FAILURE_WORDS: Mapping[JobFailureKind, str] = MappingProxyType(
             " Ask the administrator to check the model of this tier on the"
             " Settings page."
         ),
+        FailureKind.INPUT_TOO_LARGE: (
+            "This analysis is too large for the model{during} ({vendor}, model"
+            " {model}). Split the system into smaller parts, and submit each"
+            " part, or ask the administrator to choose a model with a larger"
+            " input limit for this tier on the Settings page."
+        ),
         FailureKind.MODEL_NOT_SERVED: (
             "{vendor} does not serve the model {model}{at}{during}. Ask the"
             " administrator to check the model of this tier and the saved"

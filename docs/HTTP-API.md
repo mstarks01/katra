@@ -185,7 +185,7 @@ flowchart LR
   its one re-ask, a framework drafted more than its critic reviews, or the
   service failed the job without a run of it,
   `failure` holds the kind and no text of the provider or the model. The `kind` is one of `network`, `timeout`, `invalid_request`,
-  `model_not_served`, `authentication`, `quota_exhausted`, `throttled`, `unavailable`, `unknown`,
+  `input_too_large`, `model_not_served`, `authentication`, `quota_exhausted`, `throttled`, `unavailable`, `unknown`,
   `truncated`, `content_filter`, `empty_answer`, `invalid_answer`,
   `unmatched_rows`, `deadline`, `critic_unreconciled`, `critic_batch_limit`,
   `join_roster_limit`, `join_flow_limit`, `join_input_limit`,

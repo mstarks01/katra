@@ -142,9 +142,10 @@ BYTES_PER_TOKEN = 2.0
 def tokens_of(size: int) -> int:
     """The tokens that ``size`` bytes of a prompt count as, rounded up.
 
-    **The one reader of :data:`BYTES_PER_TOKEN`.** The reservation and the
-    checks against each model's input limit (:mod:`katra.prompt_bounds`)
-    count through it.
+    **The one reader of :data:`BYTES_PER_TOKEN`.** The reservation, the
+    checks against each model's input limit (:mod:`katra.prompt_bounds`) and
+    the size of a refused request (:func:`~katra.retry.sized`) count through
+    it.
     """
     return math.ceil(size / BYTES_PER_TOKEN)
 

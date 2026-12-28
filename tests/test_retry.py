@@ -29,6 +29,7 @@ from google.adk.models.llm_response import LlmResponse
 from google.genai import types
 from litellm import APIConnectionError, RateLimitError
 from litellm.exceptions import RateLimitType
+from pydantic import BaseModel
 
 from evals.harness.paths import REPO_ROOT
 
@@ -36,9 +37,11 @@ from evals.harness.paths import REPO_ROOT
 # anything here reaches litellm's own tables.
 from katra import model_gate  # noqa: F401
 from katra.binding import build_tier_adapters
+from katra.budgets import BYTES_PER_TOKEN
 from katra.call_metrics import CallTiming, CallTokens, Unmeasured
 from katra.conformance import REFERENCE_MODELS
 from katra.connect_limit import CONNECT_TIMEOUT_SECONDS
+from katra.model_gate import input_ceiling
 from katra.provider import (
     NODE_LABEL,
     ExecutedLlm,
@@ -62,6 +65,7 @@ from katra.retry import (
     _is_transient,
     _retry_after_seconds,
     classify,
+    sized,
 )
 from katra.sampling import load_sampling
 from katra.vendors import VENDOR_NAMES, VERTEX_LOCATION_VAR, VendorName, vendor_for
@@ -200,7 +204,11 @@ def drive(base: FakeExecutor, pol: RetryPolicy, stream: bool = False) -> list:
     production, with only what sits on the far side of the seam replaced.
     """
     adapter = ExecutedLlm(
-        model=base.model, executor=base, retry_policy=pol, place=TEST_PLACE
+        model=base.model,
+        executor=base,
+        retry_policy=pol,
+        place=TEST_PLACE,
+        input_limit=None,
     )
 
     async def scenario():
@@ -840,6 +848,7 @@ class TestTruncationIsRefused:
             executor=TwoParts(),
             retry_policy=policy(),
             place=TEST_PLACE,
+            input_limit=None,
         )
         with pytest.raises(TruncatedCompletionError):
             asyncio.run(_drain(adapter))
@@ -899,6 +908,7 @@ class TestAFilterStopIsRefused:
             executor=FakeExecutor(outcomes=[refused()]),
             retry_policy=policy(),
             place=TEST_PLACE,
+            input_limit=None,
         )
 
         async def scenario():
@@ -997,7 +1007,11 @@ class TestTheStormItself:
         executors = [FakeExecutor(outcomes=[rate_limited()] * 10) for _ in range(lanes)]
         adapters = [
             ExecutedLlm(
-                model="fake/model", executor=one, retry_policy=pol, place=TEST_PLACE
+                model="fake/model",
+                executor=one,
+                retry_policy=pol,
+                place=TEST_PLACE,
+                input_limit=None,
             )
             for one in executors
         ]
@@ -1065,9 +1079,13 @@ def _refused_call(
     vendor: VendorName,
     env: Mapping[str, str],
     status: int = 400,
+    words: str = "Request contains an invalid argument",
+    text: str = "x",
+    schema: type[BaseModel] | None = None,
 ) -> tuple[list[httpx.Request], BaseException]:
-    """One ``extract`` call on the base tier of ``vendor``, which the transport
-    refuses with a ``status`` error that quotes :data:`_ECHO`.
+    """One ``extract`` call of ``text`` and ``schema`` on the base tier of
+    ``vendor``, which the transport refuses with a ``status`` error of
+    ``words`` that quotes :data:`_ECHO`.
 
     Each answer comes from the process, and a Vertex token is a fake one, so no
     request leaves the machine.
@@ -1090,7 +1108,7 @@ def _refused_call(
 
     def handle(request: httpx.Request) -> httpx.Response:
         sent.append(request)
-        message = f"Request contains an invalid argument: {_ECHO}"
+        message = f"{words}: {_ECHO}"
         return httpx.Response(
             status,
             json={"error": {"code": status, "message": message, "type": "invalid"}},
@@ -1099,8 +1117,10 @@ def _refused_call(
     inject_transport(adapter, vendor, handle)
     request = LlmRequest(
         model=adapter.model,
-        contents=[types.Content(role="user", parts=[types.Part(text="x")])],
-        config=types.GenerateContentConfig(labels={NODE_LABEL: "extract"}),
+        contents=[types.Content(role="user", parts=[types.Part(text=text)])],
+        config=types.GenerateContentConfig(
+            labels={NODE_LABEL: "extract"}, response_schema=schema
+        ),
     )
     with pytest.raises(Exception) as raised:
         asyncio.run(collected(adapter.generate_content_async(request, False)))
@@ -1201,6 +1221,249 @@ def test_a_failed_call_names_its_place_and_not_the_message(monkeypatch, caplog):
     assert str(raised.__cause__) == f"invalid_request: BadRequestError ({place})"
     assert raised.__cause__.__cause__ is raised, "the chain keeps the cause"
     assert "placeholder-1" not in line
+
+
+def _oversized(vendor: VendorName) -> str:
+    """A text that counts as more tokens than the base model of ``vendor``
+    reads."""
+    limit = input_ceiling(vendor_for(vendor), REFERENCE_MODELS[vendor][0])
+    assert limit is not None
+    return "x" * (int(limit * BYTES_PER_TOKEN) + 1)
+
+
+#: The words of each vendor row for an input over the limit of the model, and
+#: whether litellm reads them. The source of each text:
+#:
+#: * anthropic: the "Context windows" page of the Claude docs gives "prompt is
+#:   too long" with a 400, and the tests of litellm give the whole text.
+#: * vertex and gemini: the mapper of litellm names the text for Gemini, and
+#:   reports on the forum of Google quote it. The error page of Vertex AI
+#:   gives the cause and no text.
+#: * bedrock: the mapper of litellm, and the AWS re:Post article on the
+#:   validation exceptions of Bedrock.
+#: * openai: the error page of litellm for the first text, and the tests of
+#:   litellm for the second one.
+#: * openrouter: a user report. Its error page gives the code
+#:   ``context_length_exceeded`` with a 400 and no text.
+_OVERFLOW_WORDS: tuple[tuple[VendorName, str, bool], ...] = (
+    ("anthropic", "prompt is too long: 210000 tokens > 200000 maximum", True),
+    (
+        "vertex",
+        (
+            "The input token count (1100000) exceeds the maximum number of tokens"
+            " allowed (1048576)."
+        ),
+        True,
+    ),
+    (
+        "gemini",
+        (
+            "The input token count (1100000) exceeds the maximum number of tokens"
+            " allowed (1048576)."
+        ),
+        True,
+    ),
+    ("bedrock", "Input is too long for requested model.", True),
+    (
+        "openai",
+        (
+            "This model's maximum context length is 128000 tokens. However, your"
+            " messages resulted in 142310 tokens."
+        ),
+        True,
+    ),
+    (
+        "openai",
+        (
+            "Your input exceeds the context window of this model. Please adjust your"
+            " input and try again."
+        ),
+        False,
+    ),
+    (
+        "openrouter",
+        (
+            "This endpoint's maximum context length is 8192 tokens. However, you"
+            " requested about 12490 tokens."
+        ),
+        False,
+    ),
+)
+
+#: Whether litellm keeps the status of a 413 of each vendor row. It gives a 413
+#: of Anthropic the status 400.
+_KEEPS_A_413: Mapping[VendorName, bool] = {
+    "anthropic": False,
+    "bedrock": True,
+    "gemini": True,
+    "openai": True,
+    "openrouter": True,
+    "vertex": True,
+}
+
+
+def _kind(raised: BaseException) -> FailureKind:
+    """The kind of the failure that the retry loop put in the chain of
+    ``raised``."""
+    failed = raised.__cause__
+    assert isinstance(failed, ProviderCallFailed)
+    return failed.failure.kind
+
+
+def test_each_vendor_row_has_the_words_of_an_input_that_is_too_large():
+    assert {vendor for vendor, _, _ in _OVERFLOW_WORDS} == set(VENDOR_NAMES)
+
+
+@pytest.mark.usefixtures("supplied_transport")
+@pytest.mark.parametrize(
+    ("vendor", "words"), [(vendor, words) for vendor, words, _ in _OVERFLOW_WORDS]
+)
+def test_an_input_over_the_limit_is_too_large_in_the_words_of_each_vendor(
+    monkeypatch, caplog, vendor, words
+):
+    """The refusal of an oversized input is ``input_too_large`` on each vendor
+    row, after one request. The log line and the error text name the kind and
+    no text of the vendor (OWASP LLM02)."""
+    with caplog.at_level(logging.WARNING, logger="katra.retry"):
+        sent, raised = _refused_call(
+            monkeypatch,
+            vendor,
+            _ADDRESSED[vendor],
+            words=words,
+            text=_oversized(vendor),
+        )
+
+    assert _kind(raised) is FailureKind.INPUT_TOO_LARGE
+    assert len(sent) == 1
+    (line,) = [r.getMessage() for r in caplog.records if r.name == "katra.retry"]
+    assert "(input_too_large: " in line
+    for shown in (line, str(raised.__cause__)):
+        assert words not in shown
+        assert _ECHO not in shown
+
+
+@pytest.mark.usefixtures("supplied_transport")
+@pytest.mark.parametrize(("vendor", "words", "read"), _OVERFLOW_WORDS)
+def test_litellm_reads_the_words_of_an_input_that_is_too_large(
+    monkeypatch, vendor, words, read
+):
+    """The pinned litellm names the words of each row that says so, so the kind
+    needs no count of the request there. The table of litellm can give a limit
+    that is too high."""
+    _, raised = _refused_call(monkeypatch, vendor, _ADDRESSED[vendor], words=words)
+
+    assert (_kind(raised) is FailureKind.INPUT_TOO_LARGE) is read
+
+
+def test_a_schema_refusal_comes_before_a_context_overflow():
+    """A refusal that matches both rules moves down the ladder, so its kind is
+    the one of a schema refusal."""
+    failure = classify(
+        litellm.ContextWindowExceededError(
+            message="response_format: prompt is too long", model="m", llm_provider="x"
+        )
+    )
+
+    assert failure.kind is FailureKind.INVALID_REQUEST
+    assert failure.schema_refusal == "schema_field_refused"
+
+
+@pytest.mark.usefixtures("supplied_transport")
+@pytest.mark.parametrize("vendor", VENDOR_NAMES)
+def test_a_413_of_each_vendor_row_is_an_input_that_is_too_large(monkeypatch, vendor):
+    """A 413 of an oversized request is ``input_too_large`` on each vendor row.
+    A row whose status litellm keeps needs no count of the request."""
+    words = "Request exceeds the maximum size"
+    _, large = _refused_call(
+        monkeypatch,
+        vendor,
+        _ADDRESSED[vendor],
+        status=413,
+        words=words,
+        text=_oversized(vendor),
+    )
+    _, small = _refused_call(
+        monkeypatch, vendor, _ADDRESSED[vendor], status=413, words=words
+    )
+
+    assert _kind(large) is FailureKind.INPUT_TOO_LARGE
+    assert (_kind(small) is FailureKind.INPUT_TOO_LARGE) is _KEEPS_A_413[vendor]
+
+
+@pytest.mark.usefixtures("supplied_transport")
+@pytest.mark.parametrize("vendor", VENDOR_NAMES)
+def test_another_400_of_a_small_request_stays_a_refused_request(monkeypatch, vendor):
+    _, raised = _refused_call(monkeypatch, vendor, _ADDRESSED[vendor])
+
+    assert _kind(raised) is FailureKind.INVALID_REQUEST
+
+
+class _Answer(BaseModel):
+    """The output schema of a call that a vendor refuses."""
+
+    name: str
+
+
+@pytest.mark.usefixtures("supplied_transport")
+@pytest.mark.parametrize("vendor", VENDOR_NAMES)
+def test_a_schema_refusal_of_a_large_request_keeps_its_kind_and_its_ladder(
+    monkeypatch, vendor
+):
+    """A schema refusal moves an oversized request down the ladder as it moves
+    a small one, and the last rung fails as ``invalid_request``."""
+
+    def refused(text: str) -> tuple[int, FailureKind]:
+        sent, raised = _refused_call(
+            monkeypatch,
+            vendor,
+            _ADDRESSED[vendor],
+            words="json_schema is not supported",
+            text=text,
+            schema=_Answer,
+        )
+        return len(sent), _kind(raised)
+
+    small, large = refused("x"), refused(_oversized(vendor))
+
+    assert small == large
+    assert small[0] > 1, "the refusal moved the request down the ladder"
+    assert small[1] is FailureKind.INVALID_REQUEST
+
+
+def test_an_input_that_is_too_large_is_not_retried_and_spends_no_budget():
+    refusal = litellm.ContextWindowExceededError(
+        message="prompt is too long", model="m", llm_provider="anthropic"
+    )
+    executor, pol = FakeExecutor(outcomes=[refusal]), policy()
+
+    with pytest.raises(litellm.ContextWindowExceededError):
+        drive(executor, pol)
+
+    assert executor.calls == 1
+    assert pol.budget.tokens == pol.budget.capacity
+
+
+@pytest.mark.parametrize(
+    ("status", "tokens", "limit", "kind"),
+    [
+        (400, 101, 100, FailureKind.INPUT_TOO_LARGE),
+        (422, 101, 100, FailureKind.INPUT_TOO_LARGE),
+        (400, 100, 100, FailureKind.INVALID_REQUEST),
+        (400, 101, None, FailureKind.INVALID_REQUEST),
+        (401, 101, 100, FailureKind.AUTHENTICATION),
+        (429, 101, 100, FailureKind.THROTTLED),
+        (500, 101, 100, FailureKind.UNAVAILABLE),
+    ],
+)
+def test_the_size_of_a_request_names_only_a_refused_request(
+    status, tokens, limit, kind
+):
+    """The count renames an ``invalid_request`` above the limit. It renames no
+    other kind, and nothing where litellm's table does not hold the model."""
+    exc = ValueError("declined")
+    exc.status_code = status
+
+    assert sized(classify(exc), tokens, limit).kind is kind
 
 
 #: The two ways that a transport refuses the connect phase: no route, no

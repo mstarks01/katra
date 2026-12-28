@@ -78,7 +78,11 @@ def _policy() -> RetryPolicy:
 
 def _ask(executor: _Replies, schema: type[BaseModel] | None = _Answer):
     adapter = ExecutedLlm(
-        model="x/y", executor=executor, retry_policy=_policy(), place=TEST_PLACE
+        model="x/y",
+        executor=executor,
+        retry_policy=_policy(),
+        place=TEST_PLACE,
+        input_limit=None,
     )
     request = LlmRequest(
         model="x/y",
@@ -188,6 +192,7 @@ def test_a_graph_run_survives_one_bad_lane_answer():
         executor=executor,
         retry_policy=_policy(),
         place=TEST_PLACE,
+        input_limit=None,
     )
 
     run = drive(pipeline)
@@ -227,6 +232,7 @@ def test_a_graph_run_records_how_each_schema_reached_the_provider():
         executor=_ToolReplies('{"claims": "not a list"}', replies[lane]),
         retry_policy=_policy(),
         place=TEST_PLACE,
+        input_limit=None,
     )
 
     nodes = by_node(drive(pipeline))
