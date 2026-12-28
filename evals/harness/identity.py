@@ -87,8 +87,7 @@ class CaseFlows(Mapping[str, tuple[str, str]]):
         """One typed graph's map: each Data Flow against its source and its
         destination. A later Data Flow with the same ID wins.
 
-        The one builder of the map from a typed graph. :meth:`of_model` calls
-        this method."""
+        :meth:`of_model` calls this method."""
         return cls.of_graph(
             {flow.id: (flow.source, flow.destination) for flow in graph_flows(graph)}
         )
