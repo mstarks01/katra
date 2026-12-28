@@ -12,12 +12,9 @@ dead rule has too. So this is the one place a rule's own firing is asserted.
 
 The second half asks the mirror question one layer up: which knowledge
 **documents** does any lane of any blessed model actually receive? A document
-registered against rules that fire can still reach nobody, because selection
-ranks by match count and keeps one case and two notes per lane — so a broader
-document wins every lane they share and a narrower one is unreachable but still
-needs full maintenance. The package gate holds that a document exists and its
-rule IDs resolve, and neither it nor ``test_knowledge_lints`` asks whether the
-material is ever selected.
+that no corpus case brings to a lane still needs full maintenance. The package
+gate holds that a document exists and its rule IDs resolve, and neither it nor
+``test_knowledge_lints`` asks whether the material is ever selected.
 
 Deterministic over the blessed ``model.json`` and free of provider calls, which
 is why it gates on every PR rather than waiting for a sweep.
@@ -35,7 +32,7 @@ from katra.assertions import AssertionCatalog
 from katra.candidates import generate_candidates
 from katra.frameworks import PACKAGES
 from katra.graph_api import RecordGraph
-from katra.knowledge import MAX_CASES, MAX_NOTES, select_per_lane
+from katra.knowledge import MAX_DOCUMENTS, select_per_lane
 from katra.system_model import SystemModel
 from katra.validation import parse_and_validate
 
@@ -159,22 +156,17 @@ def test_every_exempted_rule_is_a_rule_some_package_declares(models):
 
 #: Registered knowledge documents no corpus case's selection ever reaches, each
 #: with the reason. **The mirror of :data:`UNEXERCISED`, one layer up.** That
-#: table catches a rule nothing fires; this catches a document whose rules fire
-#: and which the per-lane cap never keeps, so an agent never receives it.
+#: table catches a rule nothing fires; this catches a document that no fired rule
+#: brings to a lane, so an agent never receives it.
 #:
 #: The two failures look identical from every other check in the repo — the
 #: package gate holds that the document exists and its rule IDs resolve, and
 #: ``test_knowledge_lints`` holds that a rule has material — and neither asks
 #: whether the material is ever *selected*.
-#: Over the whole corpus every selection is a tie at one matched rule, and
-#: declaration order alone would send all 39 to the first-declared document.
-#: The tie-break reads what the job has already sent, so a lane that
-#: ties fills its slot with material the job has not sent.
 UNSELECTED: dict[str, str] = {
     "asvs:real-time-media-and-signalling": (
-        "The other reading, and a corpus gap rather than a selection one: its"
-        " only rule is webrtc-real-time-media, which UNEXERCISED already records"
-        " as firing on no corpus case. A document selected by a rule that never"
+        "A corpus gap: its only rule is webrtc-real-time-media, which"
+        " UNEXERCISED already records as firing on no corpus case. A document selected by a rule that never"
         " fires is unreachable for a reason that is fixed one layer down, so"
         " the Golden Case carrying a call or screen-share feature closes both"
         " entries at once."
@@ -206,13 +198,10 @@ def selected_documents(models: list[SystemModel]) -> set[str]:
                 {candidate.rule_id for candidate in fired[lane].candidates}
                 for lane in package.lanes
             ]
-            for table, limit in (
-                (package.knowledge.cases, MAX_CASES),
-                (package.knowledge.notes, MAX_NOTES),
-            ):
+            for table in (package.knowledge.cases, package.knowledge.notes):
                 reached.update(
                     f"{name}:{document}"
-                    for chosen in select_per_lane(table, fired_by_lane, limit)
+                    for chosen in select_per_lane(table, fired_by_lane, MAX_DOCUMENTS)
                     for document in chosen
                 )
     return reached
@@ -230,21 +219,18 @@ def registered_documents() -> set[str]:
 def test_no_document_is_unreachable_without_a_stated_reason(models):
     """Material nobody receives cannot help, and it still needs full maintenance.
 
-    A document registered against rules that fire still reaches no agent when a
-    broader document outranks it in every lane they share — the ranking is
-    match count then declaration order, and the caps are one case and two notes
-    per lane. Nothing else in the repo can see that, because every other check
-    stops at the registration.
+    A document reaches no agent where no corpus case fires a rule that names it.
+    Nothing else in the repo can see that, because every other check stops at
+    the registration.
     """
     unreachable = sorted(registered_documents() - selected_documents(models))
     undeclared = sorted(set(unreachable) - set(UNSELECTED))
 
     assert not undeclared, (
         f"these knowledge documents reach no lane of any corpus case:"
-        f" {undeclared}. Either a case that would select them is missing, or a"
-        " broader document takes their slot in every lane — say which in"
-        " UNSELECTED. A document nobody receives is prompt material paying"
-        " maintenance and buying nothing."
+        f" {undeclared}. No case fires a rule that names them. Add a case, or"
+        " state the reason in UNSELECTED. A document that no lane receives needs"
+        " maintenance and has no use."
     )
 
 

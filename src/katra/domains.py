@@ -2,10 +2,8 @@
 
 ``domains/`` holds subject-matter packs — HTTP APIs, OAuth and OIDC,
 multi-tenancy, data stores — that sharpen a category agent on architectures it
-would otherwise reason about generically. Loading all of them into every
-analysis is the failure this module exists to prevent. They are the largest
-block of text in the longest prompt the graph sends, and most of that text would
-be about a system nobody submitted.
+would otherwise reason about generically. This module sends a pack only where
+an element holds one of its terms or a trust boundary is a tenant boundary.
 
 Selection is structural and keyword-based, and it is deliberately shallow. A
 detector reads a handful of the model's own free-text fields for terms that name
@@ -21,9 +19,12 @@ names against a closed set defined here, the loader only ever reads
 ``domains/<name>.md`` for a name in :data:`DETECTORS`, and no caller byte
 reaches the composed skill text through this path.
 
-:data:`MAX_PACKS` caps the selection. Where more packs match than that, the ones
-with the most matching elements win. The ranking is by evidence in the model,
-with declaration order as the tie-break, so the choice is stable across runs.
+Every pack that matches is sent, and no count cuts the selection. The set is
+closed at the packs of :data:`DETECTORS`, and a lint fails where a pack is larger
+than the ``domain/pack`` entry of :data:`~katra.token_caps.TOKEN_CAPS`. All four
+packs together have about 2,500 tokens. The median of 1,272 archived STRIDE lane
+prompts is 18,658 tokens (measured 2026-12-28). The order is by evidence in the
+model, with declaration order as the tie-break, so it is stable across runs.
 """
 
 from __future__ import annotations
@@ -34,13 +35,7 @@ from collections.abc import Iterable
 from katra.analysis import text_attributes
 from katra.graph_api import Node, SystemGraph, graph_element_nodes
 
-__all__ = ["DETECTORS", "MAX_PACKS", "pack_evidence", "select_domain_packs"]
-
-# At most two packs per analysis. A pack runs to ~700 tokens and rides in the
-# job-varying block of six parallel instructions, so the third pack costs more
-# than a fourth of the whole analysis budget and buys the least relevant of the
-# three. Two is a budget, not a finding about how many domains a system has.
-MAX_PACKS = 2
+__all__ = ["DETECTORS", "pack_evidence", "select_domain_packs"]
 
 # The element fields a detector reads: the ones that name technologies and
 # protocols. Deliberately excludes ``notes``, ``description`` and the
@@ -139,7 +134,7 @@ def pack_evidence(graph: SystemGraph) -> dict[str, int]:
 
 
 def select_domain_packs(graph: SystemGraph) -> tuple[str, ...]:
-    """The packs this model earns, most-evidenced first, capped at :data:`MAX_PACKS`.
+    """The packs this model earns, most-evidenced first.
 
     Ties break on :data:`DETECTORS` order, which is fixed in source, so two
     runs over the same model select the same packs in the same order and the
@@ -147,8 +142,9 @@ def select_domain_packs(graph: SystemGraph) -> tuple[str, ...]:
     """
     order = list(DETECTORS)
     evidence = pack_evidence(graph)
-    ranked = sorted(evidence, key=lambda pack: (-evidence[pack], order.index(pack)))
-    return tuple(ranked[:MAX_PACKS])
+    return tuple(
+        sorted(evidence, key=lambda pack: (-evidence[pack], order.index(pack)))
+    )
 
 
 def _scanned(graph: SystemGraph, node: Node) -> str:

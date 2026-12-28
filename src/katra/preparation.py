@@ -33,8 +33,7 @@ from katra.graph_state import (
     Retrieved,
 )
 from katra.knowledge import (
-    MAX_CASES,
-    MAX_NOTES,
+    MAX_DOCUMENTS,
     compose_cases,
     compose_notes,
     select_per_lane,
@@ -183,8 +182,12 @@ def framework_lane_inputs(
         {candidate.rule_id for candidate in candidates[lane.lane].candidates}
         for lane in nodes.lanes
     ]
-    notes_by_lane = select_per_lane(package.knowledge.notes, fired_by_lane, MAX_NOTES)
-    cases_by_lane = select_per_lane(package.knowledge.cases, fired_by_lane, MAX_CASES)
+    notes_by_lane = select_per_lane(
+        package.knowledge.notes, fired_by_lane, MAX_DOCUMENTS
+    )
+    cases_by_lane = select_per_lane(
+        package.knowledge.cases, fired_by_lane, MAX_DOCUMENTS
+    )
     artifacts: dict[str, dict[LaneArtifact, str]] = {}
     retrieved: list[str] = []
     ruled_out: dict[str, str] = {}

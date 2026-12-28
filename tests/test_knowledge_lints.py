@@ -12,7 +12,8 @@ directions: each document a table names is on disk, each document on disk is
 in a table, and each rule a table names is a rule of the package.
 :func:`test_each_package_passes_the_gate` runs it for each package. The checks
 here are the structure the composition depends on, the rule that each rule
-retrieves something, and the token caps that keep parallel lanes affordable.
+retrieves something, the rule that the count cap drops no matched document, and
+the token caps that bound the text of each lane.
 
 **Over :data:`~katra.frameworks.PACKAGES`, not over one directory.**
 Both packages ship a corpus and every check below runs over both, so a new
@@ -25,8 +26,8 @@ from __future__ import annotations
 import pytest
 
 from evals.harness.paths import REPO_ROOT
-from katra.frameworks import PACKAGES, validate_package
-from katra.knowledge import MAX_CASES, MAX_NOTES
+from katra.frameworks import PACKAGES, FrameworkName, validate_package
+from katra.knowledge import MAX_DOCUMENTS
 from katra.markdown_loader import (
     MarkdownLoader,
     estimate_tokens,
@@ -53,15 +54,15 @@ CASE_SECTION_HEADINGS = ("Pattern", "Considered", "Ruling", "Why", "What decided
 # table alarms on drift over the *static* instruction, where a file growing is
 # only a thing to look at. These two are a real ceiling: a note rides in the
 # job-varying block, lanes retrieve independently, and what one job sends is
-# this number times MAX_NOTES times the lanes that fired. The two halves bound
+# this number times MAX_DOCUMENTS times the lanes that fired. The two halves bound
 # one retrieval, so they belong beside each other and answer to ADR 0008.
 NOTE_TOKEN_CAP = 700
 CASE_TOKEN_CAP = 700
 
 # What one lane may add to its instruction by retrieving, at every cap at once.
-# Room above today's 2100 so the corpus can grow a document without a CI fight,
-# and low enough that raising MAX_NOTES is a decision somebody makes here.
-RETRIEVED_CORPUS_CEILING = 4000
+# It has no room above the present caps, so raising MAX_DOCUMENTS or a token cap
+# is a decision somebody makes here.
+RETRIEVED_CORPUS_CEILING = 4200
 
 
 def documents(framework: str, kind: str) -> list[str]:
@@ -179,6 +180,33 @@ class TestDocumentStructure:
 class TestBudget:
     """Lanes retrieve independently; a document's cost is paid per lane."""
 
+    @pytest.mark.parametrize("kind", ["notes", "cases"])
+    @pytest.mark.parametrize("framework", list(PACKAGES))
+    def test_the_count_cap_drops_no_document(self, framework: FrameworkName, kind: str):
+        """No lane can match more documents than the cap, on any model.
+
+        Each rule of a lane fires here at once, so the count is the most that
+        a lane can match. It includes the rules that read only the assertion
+        catalog, which fire on no corpus case. A lane over the cap would lose a
+        document that its own rules name, and no Report shows that loss.
+        """
+        package = PACKAGES[framework]
+        dropped = {}
+        for lane in package.lanes:
+            rules = {rule.rule_id for rule in package.rules if rule.lane == lane}
+            matched = [
+                document
+                for document, names in getattr(package.knowledge, kind).items()
+                if rules.intersection(names)
+            ]
+            if len(matched) > MAX_DOCUMENTS:
+                dropped[lane] = matched
+
+        assert not dropped, (
+            f"these lanes can match more than {MAX_DOCUMENTS} {kind}: {dropped}."
+            " Raise MAX_DOCUMENTS, or let fewer documents name the rules of the lane."
+        )
+
     @pytest.mark.parametrize("entry", NOTE_DOCUMENTS, ids=document_id)
     def test_a_note_is_within_its_cap(self, entry):
         framework, _, name = entry
@@ -195,7 +223,7 @@ class TestBudget:
         """What one lane's retrieved corpus can carry, at every cap at once.
 
         Retrieval is capped per lane rather than per corpus, so this is the real
-        number: two notes and one case, each at its own cap. The ceiling is
+        number: the most notes and the most cases, each at its own cap. The ceiling is
         stated here rather than derived from the domain-pack cap. That cap is
         a drift alarm (ADR 0016) and moves when a pack is edited, which is not
         a reason for a retrieval ceiling to move.
@@ -203,5 +231,5 @@ class TestBudget:
         Per lane, so it does not move when a package declares more lanes: ASVS's
         17 lanes each carry this ceiling and none of them carries it 17 times.
         """
-        worst = MAX_NOTES * NOTE_TOKEN_CAP + MAX_CASES * CASE_TOKEN_CAP
+        worst = MAX_DOCUMENTS * (NOTE_TOKEN_CAP + CASE_TOKEN_CAP)
         assert worst <= RETRIEVED_CORPUS_CEILING

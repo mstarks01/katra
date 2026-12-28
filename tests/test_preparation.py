@@ -9,9 +9,11 @@ from typing import Any
 
 import pytest
 
-from evals.harness.paths import REPO_ROOT
+from evals.harness.paths import CORPUS_DIR, REPO_ROOT
+from evals.harness.reference import GoldenCase, load_corpus
 from katra.assertions import AssertionProposal, AssertionRecord, CatalogProposal
 from katra.claims import FrameworkName
+from katra.frameworks import PACKAGES
 from katra.frameworks.stride.record import STRIDE_CATEGORIES
 from katra.graph import preparation_inputs
 from katra.graph_api import RecordGraph
@@ -21,6 +23,7 @@ from katra.graph_state import (
     STATE_EVIDENCE_CATALOG,
     STATE_SYSTEM_MODEL,
     Lane,
+    LaneArtifact,
 )
 from katra.markdown_loader import MarkdownLoader
 from katra.preparation import Preparation, derive_preparation, render_crossings
@@ -105,6 +108,32 @@ def test_the_derivation_leaves_its_input_unchanged(projected: bool):
 
     assert given == before
     assert (projected_model is not None) is projected
+
+
+@pytest.mark.parametrize("case", load_corpus(CORPUS_DIR), ids=lambda case: case.id)
+def test_each_lane_reads_each_document_that_its_fired_rules_name(case: GoldenCase):
+    """The preparation drops no matched note and no matched case of a corpus
+    model, so each document is in the text that the lane reads."""
+    prepared = derive(case.model, BOTH, ASVS_OPTIONS)
+    loaders = repo_package_loaders(BOTH)
+
+    kinds: tuple[tuple[str, LaneArtifact], ...] = (
+        ("notes", "reference_notes"),
+        ("cases", "prior_cases"),
+    )
+
+    dropped = [
+        f"{framework} {lane}: {kind}/{document}"
+        for framework, held in prepared.lanes.items()
+        for lane, found in held.inputs.candidates.items()
+        for kind, artifact in kinds
+        for document, rules in getattr(PACKAGES[framework].knowledge, kind).items()
+        if {candidate.rule_id for candidate in found.candidates}.intersection(rules)
+        and loaders[framework].load(f"{kind}/{document}").strip()
+        not in held.inputs.artifacts[lane][artifact]
+    ]
+
+    assert not dropped
 
 
 def test_prepare_derives_crossings_rather_than_trusting_them():
