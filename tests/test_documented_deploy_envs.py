@@ -54,7 +54,7 @@ from katra.network import TLS_CERT_FILE_VAR
 from katra.sql_store import create_database, engine_for
 from katra.store_settings import StoreConfigError
 from tests.sql_stores import PLATFORM_CREDENTIAL
-from tests.test_container_image import docker_runs, stages
+from tests.test_container_image import docker_runs, image_settings, stages
 from tests.test_network import tls_files
 from webapp.main import create_app
 
@@ -158,14 +158,7 @@ def _yaml_env(block: str) -> dict[str, str]:
 
 def _image_env(dockerfile: str) -> dict[str, str]:
     """The ``KATRA_*`` settings of each ``ENV`` of the final stage."""
-    words = [
-        word
-        for line in stages(dockerfile)[-1]
-        if line.startswith("ENV ")
-        for word in line.split()[1:]
-    ]
-    pairs = (word.partition("=") for word in words)
-    env = {name: value for name, _, value in pairs if name.startswith("KATRA_")}
+    env = image_settings(stages(dockerfile)[-1])
     assert env, "the final stage of the Dockerfile sets no KATRA_ setting"
     return env
 

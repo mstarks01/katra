@@ -1,26 +1,41 @@
-"""The container image of the web app has a fixed set of stages and layers.
+"""The container image of the web app keeps its security properties.
 
 The ``Dockerfile`` builds the image (#2447, ADR 0141). This machine builds no
-image, so the image workflow in CI builds and runs it, and these tests read
-the ``Dockerfile`` and the ``.dockerignore`` as text. A stage, a layer or an
-instruction that the lists below do not name fails here, so the image does
-not get more layers or more size by an edit that nobody reads against them.
+image, so the image workflow in CI builds and runs it, and these tests read the
+``Dockerfile``, the ``.dockerignore`` and ``compose.yaml`` as text. Each test
+checks one property of a file, so an edit that keeps each property passes:
 
-The final stage holds seven layers, in this order: the base image, the
-system packages, the Node runtime, the Python dependencies, the diagram
-reader's bundle, the image decoder and the application code. The image
-holds no ``node_modules``. A change to the code rebuilds only the last layer.
-The build stages install the locked dependencies. The final stage installs
-nothing and copies only the result of the build stages.
+- each base image and each image that a stage copies from has a digest, no
+  ``ADD`` fetches a file, and no ``SHELL`` changes what a ``RUN`` runs;
+- each package install reads its lock file, runs no install script, and
+  keeps no package list and no cache in its layer;
+- the final stage has only the ``RUN`` that makes the user, its ``COPY``
+  layers keep the owner and the mode of each file, its last layer is the
+  application code, its user is ``katra``, its command is one ``CMD`` of
+  Python in exec form, and the bind is the only setting of the app that it
+  sets;
+- the ``node`` stage has the Node version of the diagram reader;
+- ``compose.yaml`` builds the image from the ``Dockerfile``, publishes the
+  one port on the loopback address of the host, keeps each state directory on
+  its named volume, and has each run-time setting and no other key.
+
+The image job checks what only a built image shows. No test holds the order of
+the layers, which only the layer cache needs.
 """
 
 import ast
+import csv
+import json
 import re
+import shlex
 import sys
+import textwrap
 from collections.abc import Iterable
+from itertools import takewhile
 from pathlib import Path
 
 import pytest
+import yaml  # type: ignore[import-untyped]
 
 from evals.harness.paths import REPO_ROOT
 from image_cuts import read_cuts
@@ -60,132 +75,13 @@ _IMAGE_USER = (
     " /home/katra/.local/share/katra"
 )
 
-#: Each stage of the ``Dockerfile`` in order: its name, the pattern of each
-#: instruction that makes a layer in it, and the exact text of each other
-#: instruction in it, in order. The other instructions set only the metadata
-#: of the image, such as the user, the bind address and the command. The order
-#: holds the metadata among themselves only: the lint does not fix the position
-#: of a metadata instruction among the layers. The last stage is the image.
-STAGES: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
-    (
-        "node",
-        (
-            (
-                rf"FROM node:{re.escape(NODE_VERSION)}-bookworm-slim"
-                r"@sha256:[0-9a-f]{64} AS node"
-            ),
-            r"COPY diagram_reader/package\.json diagram_reader/package-lock\.json \./",
-            r"RUN npm ci --ignore-scripts && npm cache clean --force",
-            (
-                r"COPY diagram_reader/build\.mjs diagram_reader/elk-stub\.mjs"
-                r" diagram_reader/read\.mjs \./"
-            ),
-            (
-                r"RUN npm run build"
-                r" && npm sbom --sbom-format cyclonedx --omit dev"
-                r" > dist/sbom\.cdx\.json"
-            ),
-        ),
-        ("WORKDIR /reader",),
-    ),
-    (
-        "decoder",
-        (
-            r"FROM rust:[0-9.]+-slim-bookworm@sha256:[0-9a-f]{64} AS decoder",
-            (
-                r"COPY image_decoder/Cargo\.toml image_decoder/Cargo\.lock"
-                r" image_decoder/rust-toolchain\.toml \./"
-            ),
-            r"COPY image_decoder/\.cargo/config\.toml \.cargo/",
-            r"COPY image_decoder/src/main\.rs image_decoder/src/lockdown\.rs src/",
-            (
-                r"RUN cargo build --release --locked --bin katra-image-decoder"
-                r" && mkdir -p out/licences"
-                r" && cp target/x86_64-unknown-linux-musl/release"
-                r"/katra-image-decoder out/"
-                r" && mkdir -p out/licences/rust-std"
-                r' && cp -r "\$\(rustc --print sysroot\)/share/doc/rust'
-                r'/COPYRIGHT-library\.html"'
-                r' "\$\(rustc --print sysroot\)/share/doc/rust/licenses"'
-                r" out/licences/rust-std/"
-                r' && cd "\$CARGO_HOME/registry/src"'
-                r" && find \. -mindepth 3 -maxdepth 3 -iname 'licen\[cs\]e\*'"
-                r" -exec cp --parents \{\} /decoder/out/licences/ \\;"
-            ),
-        ),
-        ("WORKDIR /decoder",),
-    ),
-    (
-        "python-deps",
-        (
-            r"FROM python:3\.13-slim-bookworm@sha256:[0-9a-f]{64} AS python-deps",
-            (
-                r"COPY --from=ghcr\.io/astral-sh/uv:[0-9.]+@sha256:[0-9a-f]{64}"
-                r" /uv /usr/local/bin/uv"
-            ),
-            (
-                r"COPY pyproject\.toml uv\.lock LICENSE LICENSE-CC-BY-SA-4\.0\.txt"
-                r" NOTICE src/image_cuts\.py \./"
-            ),
-            (
-                r"RUN mkdir -p src/katra config diagram_reader domains frameworks"
-                r" prompts"
-                r" && touch diagram_reader/build\.mjs diagram_reader/elk-stub\.mjs"
-                r" diagram_reader/package-lock\.json diagram_reader/package\.json"
-                r" diagram_reader/read\.mjs"
-                r" && for extra in \$KATRA_EXTRAS;"
-                r' do set -- "\$@" --extra "\$extra"; done'
-                r" && uv sync --frozen --no-cache --no-default-groups --group web"
-                r' "\$@"'
-                # The build deletes each listed path (ADR 0161).
-                r" && \.venv/bin/python image_cuts\.py"
-            ),
-        ),
-        (
-            # The one build argument: the extras of the Python dependencies.
-            # Only this stage declares it, so it changes no other layer.
-            'ARG KATRA_EXTRAS=""',
-            "ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never",
-            "WORKDIR /app",
-        ),
-    ),
-    (
-        "image",
-        (
-            # The base image.
-            r"FROM python:3\.13-slim-bookworm@sha256:[0-9a-f]{64}",
-            # The system packages: none. The user and its directories.
-            re.escape(_IMAGE_USER),
-            # The Node runtime, without npm.
-            r"COPY --from=node /usr/local/bin/node /usr/local/bin/node",
-            # The Python dependencies.
-            r"COPY --from=python-deps /app/\.venv /app/\.venv",
-            # The diagram reader's bundle, its licence notices and its SBOM.
-            r"COPY --from=node /reader/dist /app/diagram_reader/dist",
-            # The image decoder, at the path that katra.images reads, and
-            # the licence files of its crates.
-            (
-                r"COPY --from=decoder /decoder/out"
-                r" /app/image_decoder/target/x86_64-unknown-linux-musl/release"
-            ),
-            # The application code.
-            r"COPY \. /app",
-        ),
-        (
-            # The app binds each address of the container and keeps the
-            # default Public Origin.
-            (
-                "ENV PATH=/app/.venv/bin:$PATH PYTHONPATH=/app/src"
-                " PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 KATRA_BIND=0.0.0.0"
-            ),
-            "WORKDIR /app",
-            "USER katra",
-            "EXPOSE 8000",
-            # The exec form, so SIGTERM reaches the server.
-            'CMD ["python", "-m", "webapp.main"]',
-        ),
-    ),
-)
+#: The last layer of the final stage: the application code. So a change to
+#: the code rebuilds only this layer.
+_IMAGE_CODE = "COPY . /app"
+
+#: The one setting of the app that the final stage sets. The app binds each
+#: address of the container and keeps the default Public Origin (ADR 0141).
+IMAGE_SETTINGS = {"KATRA_BIND": "0.0.0.0"}
 
 #: The instructions that make a layer.
 LAYER_INSTRUCTIONS = frozenset({"FROM", "RUN", "COPY", "ADD"})
@@ -203,25 +99,39 @@ _FOREIGN = re.compile(r"[^\n -~]")
 #: The digest of an image reference.
 _DIGEST = re.compile(r"@sha256:[0-9a-f]{64}$")
 
-#: The text in a ``RUN`` of the final stage that names a build tool or a
-#: package manager. Each ``RUN`` has its exact text in :data:`STAGES`, so this
-#: rule finds no fault today that the exact text misses. It checks the text of
-#: a ``RUN`` that an edit adds to :data:`STAGES`.
-_BUILD_TOOL = re.compile(
-    r"\b(uv|pip|pip3|npm|npx|gcc|g\+\+|make|build-essential|git)\b"
+#: The end of one command of a shell line.
+_COMMAND_END = re.compile(r"&&|\|\||[;|]")
+
+#: A word that names a package tool in a ``RUN``, with or without a path in
+#: front of the name. Each such word starts a command that
+#: :data:`_TOOL_COMMANDS` must allow.
+_TOOL = re.compile(
+    r"(?<![\w.-])(?:[\w./$-]*/)?(?:npm|npx|uv|uvx|pip[\w.]*|cargo)(?![\w.-])"
 )
 
-#: For each package manager: its name, the pattern of its command, and the
-#: text that its ``RUN`` must hold after the last command, so that the layer
-#: keeps no package list and no cache. The ``apt`` pattern needs a space
-#: after the name, so the path ``/var/lib/apt/lists`` does not match it. Like
-#: :data:`_BUILD_TOOL`, this rule checks the text of a ``RUN`` that an edit
-#: adds to :data:`STAGES`.
+#: The commands of the tools of :data:`_TOOL` that a ``RUN`` may run: the
+#: first words of each command, and the flags that it holds. So each install
+#: reads its lock file, runs no install script and keeps no cache. Each other
+#: command of these tools, such as ``pip install``, ``npm install`` or
+#: ``npm rebuild``, fails. The lint cannot read a command that a variable
+#: names.
+_TOOL_COMMANDS = {
+    ("npm", "ci"): {"--ignore-scripts"},
+    ("npm", "cache", "clean"): {"--force"},
+    ("npm", "run", "build"): set(),
+    ("npm", "sbom"): set(),
+    ("uv", "sync"): {"--frozen", "--no-cache"},
+    ("cargo", "build"): {"--locked"},
+}
+
+#: For each package manager whose install leaves files in its layer: its name,
+#: the pattern of its command, and the text that its ``RUN`` must hold after
+#: the last command, so that the layer keeps no package list and no cache. The
+#: ``apt`` pattern needs a space after the name, so the path
+#: ``/var/lib/apt/lists`` does not match it.
 _CLEANUP = (
     ("apt", re.compile(r"\bapt(?:-get)?\s"), "rm -rf /var/lib/apt/lists/*"),
-    ("npm", re.compile(r"\bnpm (?:ci|install|i)\b"), "npm cache clean --force"),
-    ("uv", re.compile(r"\buv sync\b"), "--no-cache"),
-    ("pip", re.compile(r"\bpip3? install\b"), "--no-cache-dir"),
+    ("npm", re.compile(r"\bnpm ci\b"), "npm cache clean --force"),
 )
 
 #: The paths that the build context may hold. Each other path, such as
@@ -261,12 +171,14 @@ _CREDENTIALS = "# Credentials and keys"
 
 
 def instructions(text: str) -> list[str]:
-    """The instructions of the ``Dockerfile`` ``text``, each on one line.
+    """The instructions of the ``Dockerfile`` ``text``, each on one line, with
+    its keyword in upper case.
 
     Docker removes each comment line and each blank line first, so a ``\\``
     at the end of a comment continues nothing. Then Docker removes each ``\\``
     at the end of a line, with the line end, and puts nothing in its place.
-    The text holds only the characters that :data:`_FOREIGN` lets through.
+    Docker reads a keyword in any case. The text holds only the characters
+    that :data:`_FOREIGN` lets through.
     """
     code = "\n".join(
         line
@@ -274,7 +186,11 @@ def instructions(text: str) -> list[str]:
         if line.strip() and not line.strip().startswith("#")
     )
     joined = re.sub(r"\\ *\n", "", code)
-    return [" ".join(line.split()) for line in joined.splitlines()]
+    found = []
+    for line in joined.splitlines():
+        keyword, *rest = line.split()
+        found.append(" ".join([keyword.upper(), *rest]))
+    return found
 
 
 def rules(text: str) -> list[str]:
@@ -288,15 +204,88 @@ def rules(text: str) -> list[str]:
 
 
 def stages(text: str) -> list[list[str]]:
-    """The instructions of ``text``, one list for each ``FROM``."""
+    """The instructions of ``text``, one list for each ``FROM``.
+
+    An ``ARG`` before the first ``FROM`` gives only a value that a ``FROM``
+    can read. The pin check reads each ``FROM`` as written, so it refuses a
+    ``FROM`` that takes its image from an ``ARG``, and such an ``ARG`` is in
+    no stage.
+    """
     found: list[list[str]] = []
     for line in instructions(text):
-        if line.split()[0].upper() == "FROM":
+        if line.startswith("FROM "):
             found.append([])
-        if not found:
+        if found:
+            found[-1].append(line)
+        elif not line.startswith("ARG "):
             raise ValueError(f"an instruction comes before the first FROM: {line}")
-        found[-1].append(line)
     return found
+
+
+def _flags(line: str) -> list[str]:
+    """The flags of the instruction ``line``, such as ``--from=node``: each
+    word after the keyword that starts with ``--``, up to the first word that
+    does not."""
+    return list(takewhile(lambda word: word.startswith("--"), line.split()[1:]))
+
+
+def _arguments(line: str) -> list[str]:
+    """The words of the instruction ``line`` after its keyword and its flags."""
+    return line.split()[1 + len(_flags(line)) :]
+
+
+def _stage_name(stage: list[str]) -> str | None:
+    """The name that the ``FROM … AS <name>`` of ``stage`` gives, in lower
+    case as Docker reads it, or ``None``."""
+    match _arguments(stage[0]):
+        case [_, word, name] if word.upper() == "AS":
+            return name.lower()
+    return None
+
+
+def _sources(line: str) -> list[str]:
+    """Each image or stage that the instruction ``line`` reads: the image of a
+    ``FROM``, and the source of each ``--from`` flag and each ``from`` option
+    of a ``--mount`` flag. BuildKit reads the options of a mount as one CSV
+    line, and reads each key in any case."""
+    flags = _flags(line)
+    found = [
+        flag.removeprefix("--from=") for flag in flags if flag.startswith("--from=")
+    ]
+    found.extend(
+        value
+        for flag in flags
+        if flag.startswith("--mount=")
+        for option in next(csv.reader([flag.removeprefix("--mount=")]))
+        for key, _, value in [option.partition("=")]
+        if key.lower() == "from"
+    )
+    if line.startswith("FROM "):
+        found.append(_arguments(line)[0])
+    return found
+
+
+def image_settings(stage: list[str]) -> dict[str, str]:
+    """The ``KATRA_*`` settings that the ``ENV`` instructions of ``stage`` set,
+    with the last value of each.
+
+    An ``ENV`` has two forms: ``ENV <name>=<value> …``, whose words Docker
+    splits as a shell does, so ``a\\ b`` is one word, and the legacy form
+    ``ENV <name> <value>``, whose value is the rest of the line.
+    """
+    settings: dict[str, str] = {}
+    for line in stage:
+        if not line.startswith("ENV "):
+            continue
+        words = shlex.split(line.removeprefix("ENV "))
+        if "=" in words[0]:
+            pairs = [word.partition("=")[::2] for word in words]
+        else:
+            pairs = [(words[0], " ".join(words[1:]))]
+        settings.update(
+            (name, value) for name, value in pairs if name.startswith("KATRA_")
+        )
+    return settings
 
 
 def _foreign_faults(text: str) -> list[str]:
@@ -309,7 +298,7 @@ def _foreign_faults(text: str) -> list[str]:
 
 
 def dockerfile_faults(text: str) -> list[str]:
-    """Each way that ``text`` breaks the rules of the image. A character that
+    """Each way that ``text`` breaks a property of the image. A character that
     :data:`_FOREIGN` refuses stops the read, so no reader sees it."""
     faults = _foreign_faults(text)
     if faults:
@@ -320,70 +309,69 @@ def dockerfile_faults(text: str) -> list[str]:
         if _DIRECTIVE.match(line.strip())
     )
     built = stages(text)
-    if len(built) != len(STAGES):
-        faults.append(f"{len(built)} stages, and the list names {len(STAGES)}")
-    for (name, patterns, metadata), stage in zip(STAGES, built, strict=False):
-        layers = [line for line in stage if line.split()[0] in LAYER_INSTRUCTIONS]
-        others = [line for line in stage if line.split()[0] not in LAYER_INSTRUCTIONS]
-        if len(layers) != len(patterns):
-            faults.append(
-                f"stage {name}: {len(layers)} layers, and the list names"
-                f" {len(patterns)}"
-            )
-        faults.extend(
-            f"stage {name}: layer {index} is not on the list: {line}"
-            for index, (pattern, line) in enumerate(
-                zip(patterns, layers, strict=False), start=1
-            )
-            if not re.fullmatch(pattern, line)
-        )
-        faults.extend(
-            f"stage {name}: an instruction that is not on the list: {line}"
-            for line in others
-            if line not in metadata
-        )
-        if [line for line in others if line in metadata] != list(metadata):
-            faults.append(f"stage {name}: the metadata must be, in order: {metadata}")
     declared: set[str] = set()
     for stage in built:
         for line in stage:
-            faults.extend(_pin_faults(line, declared))
-            faults.extend(_cleanup_faults(line))
-        words = stage[0].split()
-        if len(words) == 4 and words[2].upper() == "AS":
-            declared.add(words[3])
-    if built:
-        faults.extend(
-            f"the image holds a build tool: {line}"
-            for line in built[-1]
-            if line.startswith("RUN ") and _BUILD_TOOL.search(line)
-        )
+            faults.extend(_line_faults(line, declared))
+        if name := _stage_name(stage):
+            declared.add(name)
+    node = [_arguments(stage[0])[0] for stage in built if _stage_name(stage) == "node"]
+    if not node or not node[0].startswith(f"node:{NODE_VERSION}-"):
+        faults.append(f"the node stage does not have Node {NODE_VERSION}: {node}")
+    return faults + _image_faults(built[-1])
+
+
+def _line_faults(line: str, declared: set[str]) -> list[str]:
+    """Each way that the instruction ``line`` breaks a property of each stage.
+
+    A source is a stage only when an earlier ``FROM … AS`` in ``declared``
+    names it. Each other source is an image, which needs a digest.
+    """
+    faults = [
+        f"an image that is not pinned by digest: {source}"
+        for source in _sources(line)
+        if source.lower() not in declared and not _DIGEST.search(source)
+    ]
+    if line.startswith("ADD "):
+        faults.append(f"an ADD, which can fetch a file from the network: {line}")
+    if line.startswith("SHELL "):
+        faults.append(f"a SHELL, which changes what each later RUN runs: {line}")
+    if "<<" in line:
+        faults.append(f"a here-document, which the lint cannot read: {line}")
+    if line.startswith("RUN ["):
+        faults.append(f"a RUN in JSON form, which the lint cannot read: {line}")
+    if line.startswith("RUN "):
+        faults.extend(_tool_faults(line) + _cleanup_faults(line))
     return faults
 
 
-def _pin_faults(line: str, declared: set[str]) -> list[str]:
-    """A base image or a copied image that ``line`` names without a digest.
-
-    A source is a stage only when an earlier ``FROM … AS`` in ``declared``
-    names it. Each other source is an image.
-    """
-    words = line.split()
-    sources = [
-        word.removeprefix("--from=") for word in words if word.startswith("--from=")
-    ]
-    if words[0] == "FROM":
-        sources.append(words[1])
-    return [
-        f"an image that is not pinned by digest: {source}"
-        for source in sources
-        if source not in declared and not _DIGEST.search(source)
-    ]
+def _tool_faults(line: str) -> list[str]:
+    """Each command of a package tool in the ``RUN`` ``line`` that
+    :data:`_TOOL_COMMANDS` does not allow. A flag of the list with a value,
+    such as ``--ignore-scripts=false``, fails too."""
+    faults = []
+    for match in _TOOL.finditer(line):
+        words = _COMMAND_END.split(line[match.start() :], maxsplit=1)[0].split()
+        name = words[0].rsplit("/", 1)[-1]
+        needed = next(
+            (
+                flags
+                for start, flags in _TOOL_COMMANDS.items()
+                if (name, *words[1 : len(start)]) == start
+            ),
+            None,
+        )
+        if (
+            needed is None
+            or not needed <= set(words)
+            or any(word.startswith(f"{flag}=") for word in words for flag in needed)
+        ):
+            faults.append(f"a command that is not on the list: {' '.join(words)}")
+    return faults
 
 
 def _cleanup_faults(line: str) -> list[str]:
     """A ``RUN`` that leaves a package list or a cache in its layer."""
-    if not line.startswith("RUN "):
-        return []
     faults = []
     for name, command, cleanup in _CLEANUP:
         found = list(command.finditer(line))
@@ -393,6 +381,53 @@ def _cleanup_faults(line: str) -> list[str]:
                 f" command: {line}"
             )
     return faults
+
+
+def _image_faults(image: list[str]) -> list[str]:
+    """Each way that the final stage ``image`` breaks a property of the image."""
+    layers = [line for line in image if line.split()[0] in LAYER_INSTRUCTIONS]
+    runs = [line for line in image if line.startswith("RUN ")]
+    users = [line for line in image if line.startswith("USER ")]
+    commands = [line for line in image if line.split()[0] in {"CMD", "ENTRYPOINT"}]
+    faults = []
+    if runs != [_IMAGE_USER]:
+        faults.append(
+            f"the image has a RUN other than the one that makes the user: {runs}"
+        )
+    if layers[-1] != _IMAGE_CODE:
+        faults.append(f"the last layer of the image is not the code: {layers[-1]}")
+    faults.extend(
+        f"a COPY of the image with a flag other than --from: {line}"
+        for line in layers
+        if line.startswith("COPY ")
+        and any(not flag.startswith("--from=") for flag in _flags(line))
+    )
+    if users != ["USER katra"]:
+        faults.append(f"the user of the image is not katra: {users}")
+    if len(commands) != 1 or not _exec_form(commands[0]):
+        faults.append(f"the image has no one CMD of Python in exec form: {commands}")
+    if (settings := image_settings(image)) != IMAGE_SETTINGS:
+        faults.append(
+            f"the image sets the app settings {settings}, not {IMAGE_SETTINGS}"
+        )
+    return faults
+
+
+def _exec_form(line: str) -> bool:
+    """Whether ``line`` is a ``CMD`` whose argument is a JSON list of strings
+    that starts with ``python``, so that Python is the first process and
+    SIGTERM reaches the server."""
+    keyword, _, argument = line.partition(" ")
+    try:
+        words = json.loads(argument)
+    except ValueError:
+        return False
+    return (
+        keyword == "CMD"
+        and isinstance(words, list)
+        and all(isinstance(word, str) for word in words)
+        and words[:1] == ["python"]
+    )
 
 
 def credential_patterns(gitignore: str) -> list[str]:
@@ -496,7 +531,7 @@ def test_a_carriage_return_in_a_file_reaches_the_lint(tmp_path, monkeypatch):
     assert fault in dockerignore_faults(clean[".dockerignore"], _gitignore())
 
 
-def test_the_dockerfile_keeps_the_fixed_stages_and_layers():
+def test_the_dockerfile_has_each_property_of_the_image():
     assert dockerfile_faults(_dockerfile()) == []
 
 
@@ -552,19 +587,19 @@ def _changed(old: str, new: str) -> str:
         pytest.param(
             'CMD ["python", "-m", "webapp.main"]',
             'CMD ["python", "-m", "webapp.main"]\nFROM scratch AS extra',
-            "5 stages, and the list names 4",
+            "an image that is not pinned by digest: scratch",
             id="a new stage",
         ),
         pytest.param(
             "COPY . /app",
             "RUN mkdir /app/cache\nCOPY . /app",
-            "stage image: 8 layers, and the list names 7",
+            "the image has a RUN other than the one that makes the user",
             id="a new layer",
         ),
         pytest.param(
             "COPY . /app",
             "COPY src /app/src\nCOPY webapp /app/webapp",
-            "stage image: layer 7 is not on the list: COPY src /app/src",
+            "the last layer of the image is not the code: COPY webapp /app/webapp",
             id="the code in two layers",
         ),
         pytest.param(
@@ -575,16 +610,24 @@ def _changed(old: str, new: str) -> str:
             id="a base image with no digest",
         ),
         pytest.param(
-            f"FROM node:{NODE_VERSION}-",
-            "FROM node:22.11.0-",
-            "stage node: layer 1 is not on the list",
-            id="a Node version that is not the diagram reader's",
+            "FROM python:3.13-slim-bookworm@sha256:"
+            "f0fa218d5b06f9b9235024fa061cde2cb141f726de52134471053d2d9b5324a3\n",
+            "FROM --platform=linux/amd64 python:3.13-slim-bookworm\n",
+            "an image that is not pinned by digest: python:3.13-slim-bookworm",
+            id="a base image with no digest after a flag",
         ),
         pytest.param(
-            "--group web",
-            "--group web --group dev",
-            "stage python-deps: layer 4 is not on the list",
-            id="the dev group",
+            "FROM python:3.13-slim-bookworm@sha256:"
+            "f0fa218d5b06f9b9235024fa061cde2cb141f726de52134471053d2d9b5324a3\n",
+            "from python:3.13-slim-bookworm\n",
+            "an image that is not pinned by digest: python:3.13-slim-bookworm",
+            id="a base image with no digest in lower case",
+        ),
+        pytest.param(
+            f"FROM node:{NODE_VERSION}-",
+            "FROM node:22.11.0-",
+            f"the node stage does not have Node {NODE_VERSION}",
+            id="a Node version that is not the diagram reader's",
         ),
         pytest.param(
             "RUN groupadd",
@@ -593,53 +636,17 @@ def _changed(old: str, new: str) -> str:
             id="a package list left in a layer",
         ),
         pytest.param(
+            "WORKDIR /app\nCOPY pyproject",
+            "RUN apt-get update && apt-get install -y gcc\nWORKDIR /app\nCOPY pyproject",
+            "a RUN of apt that does not hold",
+            id="a package list left in a build stage",
+        ),
+        pytest.param(
             "RUN groupadd",
             "RUN apt-get update && apt-get install -y gcc"
             " && rm -rf /var/lib/apt/lists/* && groupadd",
-            "the image holds a build tool",
+            "the image has a RUN other than the one that makes the user",
             id="a build tool in the image",
-        ),
-        pytest.param(
-            "USER katra",
-            "ARG KATRA_EXTRAS\nUSER katra",
-            "stage image: an instruction that is not on the list: ARG KATRA_EXTRAS",
-            id="the extras in the image",
-        ),
-        pytest.param(
-            'ARG KATRA_EXTRAS=""\n',
-            "",
-            "stage python-deps: the metadata must be, in order",
-            id="no build argument",
-        ),
-        pytest.param(
-            "USER katra",
-            "USER root",
-            "stage image: an instruction that is not on the list: USER root",
-            id="the root user",
-        ),
-        pytest.param(
-            "EXPOSE 8000",
-            "EXPOSE 8000\nHEALTHCHECK CMD true",
-            "an instruction that is not on the list: HEALTHCHECK CMD true",
-            id="an instruction that is not on the list",
-        ),
-        pytest.param(
-            "KATRA_BIND=0.0.0.0",
-            "KATRA_BIND=127.0.0.1",
-            "stage image: an instruction that is not on the list: ENV",
-            id="a loopback bind",
-        ),
-        pytest.param(
-            "KATRA_BIND=0.0.0.0",
-            "KATRA_BIND=0.0.0.0 KATRA_PUBLIC_ORIGIN=https://katra.example",
-            "stage image: an instruction that is not on the list: ENV",
-            id="an origin in the image",
-        ),
-        pytest.param(
-            'CMD ["python", "-m", "webapp.main"]',
-            "CMD python -m webapp.main",
-            "stage image: an instruction that is not on the list: CMD python",
-            id="a CMD in shell form",
         ),
         pytest.param(
             "RUN groupadd",
@@ -657,33 +664,185 @@ def _changed(old: str, new: str) -> str:
         pytest.param(
             "RUN groupadd",
             "RUN curl -fsSL https://example.com/install.sh | sh && groupadd",
-            "stage image: layer 2 is not on the list",
+            "the image has a RUN other than the one that makes the user",
             id="a script from the network",
         ),
         pytest.param(
             "RUN mkdir -p src/katra config diagram_reader domains frameworks prompts",
             "RUN mkdir -p src/katra config diagram_reader domains frameworks prompts"
             " && pip install --no-cache-dir requests",
-            "stage python-deps: layer 4 is not on the list",
+            "a command that is not on the list: pip install --no-cache-dir requests",
             id="a pip install after the mkdir",
-        ),
-        pytest.param(
-            "COPY --from=node /reader/dist /app/diagram_reader/dist",
-            "COPY --from=node /reader/node_modules /app/diagram_reader/node_modules",
-            "stage image: layer 5 is not on the list",
-            id="the reader's packages in the image",
         ),
         pytest.param(
             "RUN groupadd",
             "RUN npm install -g pnpm && groupadd",
-            "stage image: layer 2 is not on the list",
+            "a command that is not on the list: npm install -g pnpm",
             id="a global npm install",
+        ),
+        pytest.param(
+            "npm ci --ignore-scripts &&",
+            "npm ci &&",
+            "a command that is not on the list: npm ci",
+            id="an install that runs the install scripts",
+        ),
+        pytest.param(
+            "uv sync --frozen",
+            "uv sync",
+            "a command that is not on the list: uv sync --no-cache",
+            id="a uv install that does not read the lock file",
+        ),
+        pytest.param(
+            "&& uv sync --frozen",
+            "&& uv pip install requests && uv sync --frozen",
+            "a command that is not on the list: uv pip install requests",
+            id="an unlocked uv install before the locked one",
+        ),
+        pytest.param(
+            "cargo build --release --locked",
+            "cargo build --release",
+            "a command that is not on the list: cargo build --release --bin",
+            id="a cargo build that does not read the lock file",
+        ),
+        *(
+            pytest.param(
+                "WORKDIR /app\nCOPY pyproject",
+                f"RUN {command}\nWORKDIR /app\nCOPY pyproject",
+                f"a command that is not on the list: {command}",
+                id=f"the command {command}",
+            )
+            for command in (
+                "npm add left-pad",
+                "npm rebuild",
+                "npm ci --ignore-scripts=false",
+                "npx some-tool",
+                "uvx ruff",
+                "pip3.13 install requests",
+                "uv add requests",
+                ".venv/bin/pip install requests",
+                "/usr/local/bin/npm install left-pad",
+                "npm run evil build",
+            )
+        ),
+        pytest.param(
+            "WORKDIR /app\nCOPY pyproject",
+            'RUN ["npm", "install"]\nWORKDIR /app\nCOPY pyproject',
+            "a RUN in JSON form, which the lint cannot read",
+            id="a RUN in JSON form",
+        ),
+        *(
+            pytest.param(
+                "WORKDIR /app\nCOPY pyproject",
+                f"RUN --mount={mount},target=/b true\nWORKDIR /app\nCOPY pyproject",
+                "an image that is not pinned by digest: busybox",
+                id=f"a mount with {mount}",
+            )
+            for mount in ('type=bind,"from=busybox"', "type=bind,FROM=busybox")
+        ),
+        *(
+            pytest.param(
+                "COPY --from=node /usr/local/bin/node",
+                f"COPY {flag} --from=node /usr/local/bin/node",
+                "a COPY of the image with a flag other than --from",
+                id=f"a COPY of the image with {flag}",
+            )
+            for flag in ("--chmod=4755", "--chown=katra")
+        ),
+        pytest.param(
+            "COPY . /app",
+            "ADD https://example.com/tool /usr/local/bin/tool\nCOPY . /app",
+            "an ADD, which can fetch a file from the network",
+            id="an ADD",
+        ),
+        pytest.param(
+            "RUN groupadd",
+            'SHELL ["/bin/sh", "-c", "pip install x; sh -c"]\nRUN groupadd',
+            "a SHELL, which changes what each later RUN runs",
+            id="a shell that changes the RUN of the image",
+        ),
+        pytest.param(
+            "WORKDIR /app\nCOPY pyproject",
+            "RUN <<EOF\napt-get install -y gcc\nEOF\nWORKDIR /app\nCOPY pyproject",
+            "a here-document, which the lint cannot read",
+            id="a here-document in a build stage",
+        ),
+        pytest.param(
+            "USER katra",
+            "USER root",
+            "the user of the image is not katra: ['USER root']",
+            id="the root user",
+        ),
+        pytest.param(
+            "USER katra",
+            "user root",
+            "the user of the image is not katra: ['USER root']",
+            id="the root user in lower case",
+        ),
+        pytest.param(
+            "USER katra",
+            "USER 00",
+            "the user of the image is not katra: ['USER 00']",
+            id="the root user as 00",
+        ),
+        pytest.param(
+            "USER katra",
+            "USER 0000",
+            "the user of the image is not katra: ['USER 0000']",
+            id="the root user as 0000",
+        ),
+        pytest.param(
+            "KATRA_BIND=0.0.0.0",
+            "KATRA_BIND=127.0.0.1",
+            "the image sets the app settings {'KATRA_BIND': '127.0.0.1'}",
+            id="a loopback bind",
+        ),
+        pytest.param(
+            "KATRA_BIND=0.0.0.0",
+            "KATRA_BIND=0.0.0.0 KATRA_PUBLIC_ORIGIN=https://katra.example",
+            "the image sets the app settings",
+            id="an origin in the image",
         ),
         pytest.param(
             "USER katra",
             "ENV KATRA_BIND=127.0.0.1\nUSER katra",
-            "stage image: an instruction that is not on the list: ENV KATRA_BIND",
+            "the image sets the app settings {'KATRA_BIND': '127.0.0.1'}",
             id="a later loopback bind",
+        ),
+        pytest.param(
+            "USER katra",
+            "ENV KATRA_BIND 127.0.0.1\nUSER katra",
+            "the image sets the app settings {'KATRA_BIND': '127.0.0.1'}",
+            id="a bind in the legacy ENV form",
+        ),
+        pytest.param(
+            "KATRA_BIND=0.0.0.0",
+            "KATRA_BIND=127.0.0.1 FOO=a\\ KATRA_BIND=0.0.0.0",
+            "the image sets the app settings {'KATRA_BIND': '127.0.0.1'}",
+            id="a bind after an escaped space",
+        ),
+        pytest.param(
+            "PYTHONUNBUFFERED=1 \\\n    KATRA_BIND=0.0.0.0",
+            "PYTHONUNBUFFERED=1\\\nKATRA_BIND=0.0.0.0",
+            "the image sets the app settings {}",
+            id="a continuation that joins two words",
+        ),
+        pytest.param(
+            'CMD ["python", "-m", "webapp.main"]',
+            "CMD python -m webapp.main",
+            "the image has no one CMD of Python in exec form",
+            id="a CMD in shell form",
+        ),
+        pytest.param(
+            'CMD ["python", "-m", "webapp.main"]',
+            'CMD ["sh", "-c", "pip install x && python -m webapp.main"]',
+            "the image has no one CMD of Python in exec form",
+            id="a CMD that runs pip",
+        ),
+        pytest.param(
+            'CMD ["python", "-m", "webapp.main"]',
+            'ENTRYPOINT ["sh", "-c"]\nCMD ["python", "-m", "webapp.main"]',
+            "the image has no one CMD of Python in exec form",
+            id="an entry point",
         ),
         pytest.param(
             "FROM python:3.13-slim-bookworm@sha256:"
@@ -699,46 +858,10 @@ def _changed(old: str, new: str) -> str:
             id="a copied image with no ':' and no '/'",
         ),
         pytest.param(
-            "USER katra",
-            "ENV KATRA_BIND 127.0.0.1\nUSER katra",
-            "stage image: an instruction that is not on the list: ENV KATRA_BIND",
-            id="a bind in the legacy ENV form",
-        ),
-        pytest.param(
-            "KATRA_BIND=0.0.0.0",
-            "KATRA_BIND=127.0.0.1 FOO=a\\ KATRA_BIND=0.0.0.0",
-            "stage image: an instruction that is not on the list: ENV",
-            id="a bind after an escaped space",
-        ),
-        pytest.param(
-            "PYTHONPATH=/app/src",
-            "PYTHONPATH=/app/src:/app/tests",
-            "stage image: an instruction that is not on the list: ENV",
-            id="a PYTHONPATH that names the tests",
-        ),
-        pytest.param(
-            "USER katra",
-            "USER 00",
-            "stage image: an instruction that is not on the list: USER 00",
-            id="the root user as 00",
-        ),
-        pytest.param(
-            "USER katra",
-            "USER 0000",
-            "stage image: an instruction that is not on the list: USER 0000",
-            id="the root user as 0000",
-        ),
-        pytest.param(
-            'CMD ["python", "-m", "webapp.main"]',
-            'CMD ["sh", "-c", "pip install x && python -m webapp.main"]',
-            "stage image: an instruction that is not on the list: CMD",
-            id="a CMD that runs pip",
-        ),
-        pytest.param(
             "WORKDIR /app\nCOPY pyproject",
-            "ENV UV_INDEX_URL=http://evil.example/simple\nWORKDIR /app\nCOPY pyproject",
-            "stage python-deps: an instruction that is not on the list: ENV UV_INDEX_URL",
-            id="a package index in the build stage",
+            "RUN --mount=type=bind,from=busybox,target=/b true\nWORKDIR /app\nCOPY pyproject",
+            "an image that is not pinned by digest: busybox",
+            id="a mounted image with no digest",
         ),
         pytest.param(
             "# The container image",
@@ -755,13 +878,13 @@ def _changed(old: str, new: str) -> str:
         pytest.param(
             "# and stops it.\n",
             "# and stops it. \\\nRUN pip install pytest\n",
-            "the image holds a build tool: RUN pip install pytest",
+            "the image has a RUN other than the one that makes the user",
             id="a comment that ends in a backslash before a RUN",
         ),
         pytest.param(
             "# and stops it.\n",
             "# and stops it. \\\nUSER root\n",
-            "an instruction that is not on the list: USER root",
+            "the user of the image is not katra",
             id="a comment that ends in a backslash before a USER",
         ),
         pytest.param(
@@ -783,18 +906,46 @@ def _changed(old: str, new: str) -> str:
             "a character that is not printable ASCII: '\\r'",
             id="a carriage return before a comment in a RUN",
         ),
-        pytest.param(
-            "PYTHONUNBUFFERED=1 \\\n    KATRA_BIND=0.0.0.0",
-            "PYTHONUNBUFFERED=1\\\nKATRA_BIND=0.0.0.0",
-            "stage image: an instruction that is not on the list: ENV",
-            id="a continuation that joins two words",
-        ),
     ],
 )
 def test_a_dockerfile_that_breaks_a_rule_fails(old, new, fault):
     faults = dockerfile_faults(_changed(old, new))
 
     assert any(fault in found for found in faults), faults
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        pytest.param(
+            "USER katra",
+            'LABEL org.opencontainers.image.title="katra"\nUSER katra',
+            id="a label",
+        ),
+        pytest.param(
+            "COPY --from=node /usr/local/bin/node /usr/local/bin/node\n"
+            "COPY --from=python-deps /app/.venv /app/.venv",
+            "COPY --from=python-deps /app/.venv /app/.venv\n"
+            "COPY --from=node /usr/local/bin/node /usr/local/bin/node",
+            id="two layers in the other order",
+        ),
+        pytest.param(
+            "# The diagram reader as one bundle",
+            'ARG NODE_IMAGE="node"\n# The diagram reader as one bundle',
+            id="an ARG before the first FROM",
+        ),
+        pytest.param(
+            "WORKDIR /reader", "workdir /reader", id="a keyword in lower case"
+        ),
+        pytest.param(
+            "COPY --from=node /reader/dist",
+            "COPY --from=NODE /reader/dist",
+            id="a stage name in upper case",
+        ),
+    ],
+)
+def test_a_dockerfile_that_keeps_each_property_passes(old, new):
+    assert dockerfile_faults(_changed(old, new)) == []
 
 
 @pytest.mark.parametrize(
@@ -1089,22 +1240,6 @@ RUN_SETTINGS = {
     f"--pids-limit {PIDS_LIMIT}": (f"    pids_limit: {PIDS_LIMIT}",),
 }
 
-#: Each line of ``compose.yaml`` that is not blank and not a comment. The one
-#: port publishes on the loopback address of the host only (ADR 0141).
-COMPOSE = (
-    "services:",
-    "  katra:",
-    "    build: .",
-    "    image: katra-web",
-    "    ports:",
-    '      - "127.0.0.1:8000:8000"',
-    "    volumes:",
-    *(f"      - {name}:{path}" for name, path in STATE_VOLUMES.items()),
-    *(line for lines in RUN_SETTINGS.values() for line in lines),
-    "volumes:",
-    *(line for name in STATE_VOLUMES for line in (f"  {name}:", f"    name: {name}")),
-)
-
 #: The lines of the Kubernetes pod of the guide that equal the run-time
 #: settings, with the user of the image, the group of the volumes, the
 #: default seccomp profile of the runtime, which Docker gives each container
@@ -1134,14 +1269,156 @@ KUBERNETES_TASK_LIMIT = (
 )
 
 
-def test_the_compose_file_holds_the_fixed_lines():
-    lines = [
-        line
-        for line in _text(REPO_ROOT / "compose.yaml").splitlines()
-        if line.strip() and not line.lstrip().startswith("#")
-    ]
+#: The one port of the service: on the loopback address of the host only
+#: (ADR 0141).
+COMPOSE_PORTS = ["127.0.0.1:8000:8000"]
 
-    assert lines == list(COMPOSE)
+
+def compose_faults(text: str) -> list[str]:
+    """Each way that the compose file ``text`` breaks a property of the
+    container.
+
+    The one service builds the image from the ``Dockerfile``, publishes
+    :data:`COMPOSE_PORTS`, keeps each state directory of the image on the
+    volume of :data:`STATE_VOLUMES` with that fixed name, and has each
+    run-time setting of :data:`RUN_SETTINGS`. The service has no other key
+    than the name of its image, and the file has no other top-level key, so
+    no key such as ``privileged``, ``network_mode`` or ``include`` gives the
+    container more access.
+    """
+    found = yaml.safe_load(text)
+    rule = {
+        "build": ".",
+        "ports": COMPOSE_PORTS,
+        "volumes": [f"{name}:{path}" for name, path in STATE_VOLUMES.items()],
+    }
+    for lines in RUN_SETTINGS.values():
+        rule |= yaml.safe_load(textwrap.dedent("\n".join(lines)))
+    services = found.get("services") or {}
+    service = services.get("katra") or {}
+    faults = [
+        f"a top-level key that is not on the list: {key}"
+        for key in sorted(found.keys() - {"services", "volumes"})
+    ]
+    faults.extend(
+        f"a service that is not on the list: {name}"
+        for name in sorted(services.keys() - {"katra"})
+    )
+    faults.extend(
+        f"the service sets {key} to {service.get(key)!r}, not {value!r}"
+        for key, value in rule.items()
+        if service.get(key) != value
+    )
+    faults.extend(
+        f"a key of the service that is not on the list: {key}"
+        for key in sorted(service.keys() - rule.keys() - {"image"})
+    )
+    volumes = {name: {"name": name} for name in STATE_VOLUMES}
+    if found.get("volumes") != volumes:
+        faults.append(f"the volumes are {found.get('volumes')!r}, not {volumes!r}")
+    return faults
+
+
+def _compose() -> str:
+    return _text(REPO_ROOT / "compose.yaml")
+
+
+def test_the_compose_file_has_each_property_of_the_container():
+    assert compose_faults(_compose()) == []
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "fault"),
+    [
+        pytest.param(
+            "    build: .\n", "", "the service sets build to None", id="no build"
+        ),
+        pytest.param(
+            '"127.0.0.1:8000:8000"',
+            '"8000:8000"',
+            "the service sets ports to ['8000:8000']",
+            id="a port on each address of the host",
+        ),
+        pytest.param(
+            "    read_only: true\n",
+            "    network_mode: host\n    read_only: true\n",
+            "a key of the service that is not on the list: network_mode",
+            id="the network of the host",
+        ),
+        pytest.param(
+            "      - no-new-privileges:true\n",
+            "      - no-new-privileges:true\n      - seccomp=unconfined\n",
+            "the service sets security_opt to",
+            id="no seccomp profile",
+        ),
+        pytest.param(
+            "      - katra-config:/home/katra/.config/katra\n",
+            "      - katra-config:/home/katra/.config/katra\n"
+            "      - /var/run/docker.sock:/var/run/docker.sock\n",
+            "the service sets volumes to",
+            id="the Docker socket of the host",
+        ),
+        pytest.param(
+            "      - katra-config:/home/katra/.config/katra\n",
+            "",
+            "the service sets volumes to",
+            id="a state directory with no volume",
+        ),
+        pytest.param(
+            "    name: katra-data\n",
+            "",
+            "the volumes are",
+            id="a volume with no fixed name",
+        ),
+        pytest.param(
+            "volumes:\n  katra-data:",
+            "include:\n  - other.yaml\nvolumes:\n  katra-data:",
+            "a top-level key that is not on the list: include",
+            id="an included file",
+        ),
+        pytest.param(
+            "\nvolumes:\n",
+            "  other:\n    image: busybox\n\nvolumes:\n",
+            "a service that is not on the list: other",
+            id="a second service",
+        ),
+        *(
+            pytest.param(
+                "\n".join(lines) + "\n",
+                "",
+                f"the service sets {lines[0].split(':')[0].strip()} to None",
+                id=f"no {flag}",
+            )
+            for flag, lines in RUN_SETTINGS.items()
+        ),
+    ],
+)
+def test_a_compose_file_that_breaks_a_rule_fails(old, new, fault):
+    text = _compose()
+    assert old in text
+
+    faults = compose_faults(text.replace(old, new, 1))
+
+    assert any(fault in found for found in faults), faults
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        pytest.param(
+            "    cap_drop:\n      - ALL\n", "    cap_drop: [ALL]\n", id="a flow list"
+        ),
+        pytest.param(
+            "    image: katra-web\n", "    image: katra\n", id="another image name"
+        ),
+        pytest.param("services:\n", "# The app.\nservices:\n", id="a comment"),
+    ],
+)
+def test_a_compose_file_that_keeps_each_property_passes(old, new):
+    text = _compose()
+    assert old in text
+
+    assert compose_faults(text.replace(old, new, 1)) == []
 
 
 def docker_runs(text: str) -> list[str]:

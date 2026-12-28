@@ -1,6 +1,6 @@
 # The container image of the web app: CI builds it from the Dockerfile and
-# runs it once. tests/test_container_image.py holds the stages and the layers
-# of the Dockerfile; this job checks what only a running container shows.
+# runs it once. tests/test_container_image.py checks the properties of the
+# Dockerfile; this job checks what only the container shows when it runs.
 #
 # The job pushes the image to no registry. The layer cache of GitHub Actions
 # keeps the build short: a change to the code rebuilds only the last layer.
