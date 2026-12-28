@@ -424,7 +424,8 @@ def test_the_scan_catches_a_requirement_shorter_than_a_fingerprint(
     ]
     copies = {tmp_path / f"copy-{i}.md": words for i, words in enumerate(short)}
     for path, words in copies.items():
-        path.write_text(f"## A heading\n\n- **V0** — {'\n'.join(words).upper()}. More.")
+        copied = "\n".join(words).upper()
+        path.write_text(f"## A heading\n\n- **V0** — {copied}. More.")
         (tmp_path / f"part-of-{path.name}").write_text(" ".join(words[:-1]))
 
     assert copies
