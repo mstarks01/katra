@@ -318,6 +318,15 @@ def _applied(held):
     held["assertions"]["projections"][0]["status"] = "applied"
 
 
+def _held_back(held):
+    held["assertions"]["projections"][0]["status"] = "held-back"
+
+
+def _rejected(held):
+    outcome = held["assertions"]["projections"][0]
+    outcome |= {"status": "rejected", "gate_codes": ["invalid-reference"]}
+
+
 def _model_value(held):
     """A stated value on the login that no projection of these jobs writes."""
     (login,) = (f for f in held["system_model"]["data_flows"] if f["id"] == LOGIN)
@@ -345,6 +354,9 @@ CUTS: list[tuple[ProjectionStatus, Callable[[dict], None], str]] = [
     ("guarded", _model_value, "the status 'guarded'"),
     ("held-back", _applied, "the status 'applied'"),
     ("answered", _applied, "the status 'applied'"),
+    ("applied", _held_back, "the status 'held-back'"),
+    ("qualified", _held_back, "the status 'held-back'"),
+    ("held-back", _rejected, "the status 'rejected'"),
     ("applied", _drop_login, "names no attribute"),
     ("applied", _drop_value, "extracted_values holds no value"),
     ("qualified", _drop_value, "extracted_values holds no value"),
