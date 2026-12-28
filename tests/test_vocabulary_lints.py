@@ -90,7 +90,7 @@ from collections.abc import Callable, Container, Iterable, Mapping, Sequence
 from enum import Enum
 from pathlib import Path
 from types import ModuleType, UnionType
-from typing import Literal, Union, get_args, get_origin
+from typing import Any, Literal, Union, get_args, get_origin
 
 import pytest
 
@@ -895,9 +895,10 @@ def _set_reads(
 
 
 def _plain(node: ast.expr, module: ModuleType | None) -> bool:
-    """Whether ``node`` names a plain type: a class that is no ``Enum``, such
-    as ``str``, ``int`` or ``ipaddress.IPv4Address``, the ``type`` of a class,
-    or a union of plain types. ``module`` resolves a name that is no builtin."""
+    """Whether ``node`` names a plain type: a class that is no ``Enum``, no
+    ``object`` and no ``Any``, such as ``str``, ``int`` or
+    ``ipaddress.IPv4Address``, the ``type`` of a class, or a union of plain
+    types. ``module`` resolves a name that is no builtin."""
     match node:
         case ast.BinOp(left=left, op=ast.BitOr(), right=right):
             return _plain(left, module) and _plain(right, module)
@@ -909,7 +910,11 @@ def _plain(node: ast.expr, module: ModuleType | None) -> bool:
             kind = _resolved(module, ast.unparse(node))
         case _:
             return False
-    return isinstance(kind, type) and not issubclass(kind, Enum)
+    return (
+        isinstance(kind, type)
+        and not issubclass(kind, Enum)
+        and kind not in (object, Any)
+    )
 
 
 def _declared_open(
@@ -1014,20 +1019,28 @@ def test_an_open_set_is_no_part_of_a_literal():
 _OPEN = """
 WORDS = frozenset({"a", "b"})
 OPEN_WORDS: frozenset[str] = frozenset({"a", "b"})
+ANY_WORDS: frozenset[Any] = frozenset({"a", "b"})
+OBJECT_WORDS: frozenset[object] = frozenset({"a", "b"})
 
 
 def use(name):
-    return name in WORDS, name in OPEN_WORDS
+    return name in WORDS, name in OPEN_WORDS, name in ANY_WORDS, name in OBJECT_WORDS
 """
 
 
 def test_an_annotation_of_a_plain_type_declares_a_set_open():
     """A set of words read by ``in`` and annotated ``frozenset[str]`` is open,
-    and one with no annotation is not."""
+    and one with no annotation, or annotated with ``Any`` or ``object``, is
+    not."""
     trees = [("control", ast.parse(_OPEN))]
     read = _set_reads(trees, _set_constants(trees))
+    typing_module = importlib.import_module("typing")
 
-    assert read - _declared_open(trees, lambda module: None) == {("control", "WORDS")}
+    assert read - _declared_open(trees, lambda module: typing_module) == {
+        ("control", "WORDS"),
+        ("control", "ANY_WORDS"),
+        ("control", "OBJECT_WORDS"),
+    }
 
 
 _CONTROL = """
