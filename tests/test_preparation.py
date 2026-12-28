@@ -9,8 +9,8 @@ from typing import Any
 
 import pytest
 
-from evals.harness.bundle import stored_model
 from evals.harness.paths import CORPUS_DIR, REPO_ROOT
+from evals.harness.reference import GoldenCase, load_corpus
 from katra.assertions import AssertionProposal, AssertionRecord, CatalogProposal
 from katra.claims import FrameworkName
 from katra.frameworks import PACKAGES
@@ -109,13 +109,11 @@ def test_the_derivation_leaves_its_input_unchanged(projected: bool):
     assert (projected_model is not None) is projected
 
 
-@pytest.mark.parametrize(
-    "path", sorted(CORPUS_DIR.glob("*/model.json")), ids=lambda path: path.parent.name
-)
-def test_each_lane_reads_each_document_that_its_fired_rules_name(path):
+@pytest.mark.parametrize("case", load_corpus(CORPUS_DIR), ids=lambda case: case.id)
+def test_each_lane_reads_each_document_that_its_fired_rules_name(case: GoldenCase):
     """The preparation drops no matched note and no matched case of a corpus
     model, so each document is in the text that the lane reads."""
-    prepared = derive(stored_model(path), BOTH, ASVS_OPTIONS)
+    prepared = derive(case.model, BOTH, ASVS_OPTIONS)
     loaders = repo_package_loaders(BOTH)
 
     dropped = [
