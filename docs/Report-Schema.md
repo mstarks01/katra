@@ -587,7 +587,7 @@ instead.
 
 An unresolved reference costs its own entry, never the job. Agents compose
 well-formed references — correct grammar, plausible element IDs, absent from the
-set — and discarding six lanes of analysis because one threat named one fact
+set — and discarding the analysis of every lane because one threat named one fact
 that does not exist is the trade `unresolved_mentions` refuses to make. See
 [ADR 0009](adr/0009-a-bad-reference-costs-its-entry.md).
 

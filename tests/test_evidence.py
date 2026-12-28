@@ -825,7 +825,7 @@ class TestABadReferenceCostsItsEntryNotTheJob:
     """The policy #138 narrowed, and the groundless drop that finished it.
 
     Agents compose well-formed references to facts the catalog does not hold,
-    and failing the whole analysis over one would discard six lanes of work to
+    and failing the whole analysis over one would discard the analysis of every lane to
     punish a citation error (2 of 12 jobs on a live sweep). So a bad reference
     is marked per entry and dropped per claim, as an unverified quote is.
     """

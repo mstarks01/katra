@@ -1,17 +1,27 @@
 """Nothing outside a package states the fan-out as a fixed number.
 
 A job fans out to one ``strong``-tier request per lane of every framework the
-job names: :func:`~katra.frameworks.widest_fan_out`, 23 today. No
-bound in the package is *computed* from a fixed count, so a stale count in prose
-fails nothing. But a maintainer reads that prose before turning a knob such as
-the retry budget, the jitter policy or the admission cap.
-[#286](https://github.com/mstarks01/katra/issues/286) records the case.
+job names: :func:`~katra.frameworks.widest_fan_out`. No bound in the
+package is *computed* from a fixed count, so a stale count in prose fails
+nothing. But a maintainer reads that prose before turning a knob such as the
+retry budget, the jitter policy or the admission cap
+([#286](https://github.com/mstarks01/katra/issues/286)).
 
 ## Why a lint rather than care
 
 **The fan-out has no correct fixed number**, so outside a package's own tree,
 any fixed count of lane agents is wrong on its face and needs no judgement to
 reject.
+
+## What the lint reads
+
+The lint reads a count before "lane agents" or "category agents", and a count
+after "<package> declares". It does not read a count before "lanes" alone.
+Outside a package, a count before "lanes" often states the count of one
+package, and that sentence is true: "STRIDE runs six lane analyzers", or a
+measurement of a STRIDE run. The lint cannot tell those sentences from a
+fan-out claim without a read of each one, so a fan-out claim written as "six
+lanes of analysis" passes it.
 
 ## Two exclusions, and the reason for each
 
@@ -50,7 +60,7 @@ LEFT_OUT: dict[str, str] = {
 SEARCHED = declared_subset(source_files(*WHOLE_TREE, suffixes=SUFFIXES), LEFT_OUT)
 
 #: A fixed count of the agents a job fans out. Words as well as digits, because
-#: every instance #286 found was spelled "six" rather than "6".
+#: prose spells a small count in words.
 #:
 #: **"one" and "two" are left out, and they are the interesting exclusion.** In
 #: this codebase they read as quantifiers rather than counts — ``join_drafts``
@@ -109,8 +119,7 @@ def test_no_fixed_count_of_lane_agents_outside_a_package():
     ]
 
     assert not hits, (
-        "these state the fan-out as a fixed number, which stopped being true "
-        f"when a second package registered: {hits}"
+        f"these state the fan-out as a fixed number, which the registry decides: {hits}"
     )
 
 
@@ -118,9 +127,9 @@ def test_every_stated_lane_count_matches_the_registry():
     """A claim about what a package declares has to be what it declares.
 
     The concurrency ceiling's own comment does the arithmetic in prose because
-    the reader turning that knob needs to see it. This is what keeps the prose
-    and ``PACKAGES`` from disagreeing, which is the half of #199 that a comment
-    cannot check about itself.
+    the reader turning that knob needs to see it. This test keeps the prose
+    and ``PACKAGES`` in agreement, because a comment cannot check itself
+    (#199).
     """
     wrong = [
         f"{path.relative_to(REPO_ROOT)}:{number}: says {name} declares {count},"

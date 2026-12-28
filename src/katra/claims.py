@@ -2068,7 +2068,7 @@ class UnresolvedMention(BaseModel):
     describe.
 
     **Marked, never fatal**, for the reason :class:`UnverifiedGround` is: the
-    fan-in has no re-ask path, and discarding six lanes of analysis over a
+    fan-in has no re-ask path, and discarding the analysis of every lane over a
     mistyped ID in prose trades a whole report for a typo. The mark rides
     beside the threats exactly as an unverified quote does, and the same
     argument applies to why it is service-owned rather than a field on
@@ -2118,8 +2118,8 @@ class UnresolvedEvidence(BaseModel):
 
     A dropped claim is marked and the job continues (#138). Agents compose
     well-formed references — correct grammar, plausible element IDs, absent
-    from the set. Discarding six lanes of
-    analysis because one threat named one fact that did not exist trades a
+    from the set. Discarding the analysis of every lane
+    because one threat named one fact that did not exist trades a
     report for a citation error, which is the trade
     :class:`UnresolvedMention` already refused to make.
 
@@ -2305,8 +2305,8 @@ class MissingMitigation(BaseModel):
     mark and not a failure: a finding with no recommended action is still a
     finding, and a reader who can see *which* findings came with nothing to do
     about them knows something the threat list alone does not tell them. The
-    same fan-in argument applies as ever — nothing here is worth six lanes of
-    analysis.
+    same fan-in argument applies as ever — nothing here is worth the analysis
+    of every lane.
     """
 
     model_config = ConfigDict(extra="forbid")

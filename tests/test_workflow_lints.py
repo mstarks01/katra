@@ -253,19 +253,106 @@ def _code_lines(workflow: Path) -> list[str]:
     ]
 
 
-def _triggers(workflow: Path) -> set[str]:
-    """The top-level keys of the workflow's ``on:`` block."""
-    found = set()
-    in_block = False
-    for line in _code_lines(workflow):
-        if line.startswith("on:"):
-            in_block = True
-        elif in_block and line.startswith("  ") and line.strip().endswith(":"):
-            if not line.startswith("    "):
-                found.add(line.strip().removesuffix(":"))
-        elif in_block and line and not line.startswith(" "):
+#: The top-level key of the triggers, bare or quoted, and the rest of its line.
+_ON_KEY = re.compile(r"""^(?:on|"on"|'on')\s*:(?P<value>.*)$""")
+#: One trigger name, bare or quoted.
+_TRIGGER_NAME = re.compile(r"""^(["']?)(?P<name>[a-z_]+)\1$""")
+_TRAILING_COMMENT = re.compile(r"\s+#.*$")
+_BRACKETS = {"[": "]", "{": "}"}
+
+
+def _unread(workflow: Path, text: str) -> AssertionError:
+    return AssertionError(
+        f"{workflow.name}: the lint cannot read {text!r} in `on:`, so it cannot"
+        " tell which triggers run the workflow"
+    )
+
+
+def _trigger_name(workflow: Path, text: str) -> str:
+    match = _TRIGGER_NAME.match(text.strip())
+    if not match:
+        raise _unread(workflow, text.strip())
+    return match["name"]
+
+
+def _flow_items(workflow: Path, text: str) -> list[str]:
+    """The top-level items of the flow list or flow mapping ``text``."""
+    if text[-1] != _BRACKETS[text[0]]:
+        raise _unread(workflow, text)
+    items, item, depth = [], "", 0
+    for char in text[1:-1]:
+        depth += (char in _BRACKETS) - (char in _BRACKETS.values())
+        if char == "," and depth == 0:
+            items.append(item)
+            item = ""
+        else:
+            item += char
+    items.append(item)
+    if text[0] == "{":
+        items = [item.partition(":")[0] for item in items]
+    return [item for item in items if item.strip()]
+
+
+def _flow_text(workflow: Path, first: str, rest: list[str]) -> str:
+    """The flow value that starts with ``first``, joined to its closing bracket."""
+    text = first
+    lines = iter(rest)
+    while text.count("[") + text.count("{") > text.count("]") + text.count("}"):
+        line = next(lines, None)
+        if line is None:
+            raise _unread(workflow, text)
+        text += " " + _TRAILING_COMMENT.sub("", line).strip()
+    return text
+
+
+def _block_items(workflow: Path, rest: list[str]) -> list[str]:
+    """The trigger names of a block mapping or a block list under ``on:``."""
+    filled = [line for line in rest if line.strip()]
+    if not filled:
+        raise _unread(workflow, "")
+    at_margin = filled[0].startswith("-")
+    indent = len(filled[0]) - len(filled[0].lstrip())
+    items = []
+    for line in filled:
+        if not line.startswith(("-", " ") if at_margin else " "):
             break
-    return found
+        if len(line) - len(line.lstrip()) != indent:
+            continue
+        entry = _TRAILING_COMMENT.sub("", line).strip()
+        if entry == "-" or entry.startswith("- "):
+            items.append(entry.removeprefix("-"))
+        else:
+            items.append(entry.partition(":")[0])
+    return items
+
+
+def _triggers(workflow: Path) -> set[str]:
+    """The trigger names of the workflow's ``on:``, in each form that the
+    workflow syntax allows: a string, a flow list, a flow mapping, a block
+    list and a block mapping.
+
+    A form that this read cannot split into trigger names raises, so an
+    unread form fails the lint rather than hiding a trigger.
+    """
+    lines = _code_lines(workflow)
+    found = next(
+        ((i, match) for i, line in enumerate(lines) if (match := _ON_KEY.match(line))),
+        None,
+    )
+    if found is None:
+        raise _unread(workflow, "")
+    start, key = found
+    value = _TRAILING_COMMENT.sub("", key["value"]).strip()
+    rest = lines[start + 1 :]
+    if not value:
+        items = _block_items(workflow, rest)
+    elif value[0] in _BRACKETS:
+        items = _flow_items(workflow, _flow_text(workflow, value, rest))
+    else:
+        items = [value]
+    if not items:
+        raise _unread(workflow, value)
+    return {_trigger_name(workflow, item) for item in items}
 
 
 def _credential_grants(workflow: Path) -> set[str]:
@@ -286,7 +373,7 @@ def _credential_bearing() -> list[Path]:
 
 @pytest.mark.parametrize("workflow", _workflows(), ids=lambda path: path.name)
 def test_no_credential_bearing_workflow_runs_on_a_contributor_ref(workflow):
-    """The invariant #508 was filed for, checked against every workflow.
+    """The rule of ADR 0021, checked against every workflow.
 
     ``pull_request`` skips forks, so it can look sufficient. It does
     not skip a collaborator: someone who can push a branch and open a pull
@@ -325,6 +412,99 @@ def test_every_credential_bearing_job_carries_the_ref_guard(workflow):
         f"`{TRUSTED_REF_GUARD}`. Without it a workflow_dispatch against any "
         f"branch runs unreviewed code with that credential."
     )
+
+
+#: Each form of ``on:`` that the workflow syntax allows, with the triggers it
+#: names: a string, a list and a mapping, in flow style and in block style.
+_TRIGGER_FORMS = {
+    "string": ("on: pull_request\n", {"pull_request"}),
+    "quoted string": ('on: "pull_request_target"\n', {"pull_request_target"}),
+    "quoted key": ('"on": pull_request\n', {"pull_request"}),
+    "flow list": ("on: [push, pull_request]\n", {"push", "pull_request"}),
+    "flow list on lines": (
+        "on: [\n  push,\n  'pull_request',\n]\n",
+        {"push", "pull_request"},
+    ),
+    "flow mapping": ("on: { pull_request: {} }\n", {"pull_request"}),
+    "nested flow mapping": (
+        "on: {push: {branches: [main]}, pull_request_target: {types: [opened]}}\n",
+        {"push", "pull_request_target"},
+    ),
+    "block mapping": (
+        "on:\n  push:\n    branches: [main]\n  pull_request:\n    types: [opened]\n",
+        {"push", "pull_request"},
+    ),
+    "block key with a flow value": (
+        "on:\n  push:\n  pull_request: {branches: [main]}\n",
+        {"push", "pull_request"},
+    ),
+    "block mapping at four spaces": (
+        "on:  # the events\n    pull_request:\n        branches: [main]\n",
+        {"pull_request"},
+    ),
+    "block list": ("on:\n  - push\n  - pull_request\n", {"push", "pull_request"}),
+    "block list at the margin": (
+        "on:\n- push\n- pull_request_target\n",
+        {"push", "pull_request_target"},
+    ),
+}
+
+_CREDENTIAL_JOB = (
+    "jobs:\n  live:\n    if: github.ref == 'refs/heads/main'\n"
+    "    permissions:\n      id-token: write\n"
+)
+
+
+@pytest.mark.parametrize(
+    ("on", "named"), _TRIGGER_FORMS.values(), ids=list(_TRIGGER_FORMS)
+)
+def test_the_trigger_read_names_each_trigger_of_each_form(tmp_path, on, named):
+    """The trigger read returns each trigger that a form of ``on:`` names, and
+    the credential rule refuses a credential with each form that names a
+    contributor's trigger."""
+    workflow = tmp_path / "planted.yml"
+    workflow.write_text(f"name: planted\n{on}\n{_CREDENTIAL_JOB}", encoding="utf-8")
+
+    assert _triggers(workflow) == named
+    with pytest.raises(AssertionError, match="triggers on"):
+        test_no_credential_bearing_workflow_runs_on_a_contributor_ref(workflow)
+
+
+@pytest.mark.parametrize(
+    "on",
+    [
+        "on: *events\n",
+        "on: >\n  pull_request\n",
+        "on: [push, pull_request\n",
+        "on:\n",
+        "on: []\n",
+        "on:\n- push\n-\n  pull_request_target\n",
+    ],
+    ids=[
+        "alias",
+        "block scalar",
+        "unclosed flow list",
+        "no value",
+        "empty list",
+        "list item on the next line",
+    ],
+)
+def test_the_trigger_read_refuses_a_form_that_it_does_not_read(tmp_path, on):
+    """A form of ``on:`` that the read cannot split into trigger names fails
+    the lint, so an unread form cannot hide a trigger."""
+    workflow = tmp_path / "planted.yml"
+    workflow.write_text(f"name: planted\n{on}\n{_CREDENTIAL_JOB}", encoding="utf-8")
+
+    with pytest.raises(AssertionError, match="cannot read"):
+        _triggers(workflow)
+
+
+def test_a_credential_on_the_trusted_trigger_passes(tmp_path):
+    """A credential-bearing workflow that triggers on ``push`` alone passes."""
+    workflow = tmp_path / "planted.yml"
+    workflow.write_text(f"on: [push]\n{_CREDENTIAL_JOB}", encoding="utf-8")
+
+    test_no_credential_bearing_workflow_runs_on_a_contributor_ref(workflow)
 
 
 def test_the_credential_scan_is_not_vacuously_empty():

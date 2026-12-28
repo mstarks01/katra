@@ -460,12 +460,13 @@ def test_a_case_that_cites_an_undeclared_label_is_caught():
 
 
 def test_an_excerpt_that_stitches_across_an_unmarked_cut_is_caught():
-    """The defect this check found in case 03, pinned so it cannot return.
+    """An excerpt that joins two parts of a source sentence across an
+    unmarked cut fails the citation check.
 
     The source reads "They are on the warehouse network and authenticate with
     SSO"; excising the middle and joining subject to predicate makes a sentence
     the source never contains. Marking the cut with ``…`` makes it verbatim
-    again, which is the fix the corpus took.
+    again.
     """
     source = {"Doc": "They are on the warehouse network and authenticate with SSO."}
     stitched = {
@@ -625,13 +626,12 @@ HARNESS_DIR = CORPUS_DIR.parent / "harness"
 
 
 def test_the_harness_table_names_every_module():
-    """The table grew an entry per module, so it is a table and must be keyed.
+    """The harness table holds one row for each module of the harness, keyed
+    by path.
 
-    The failure this exists for: six modules — ``applicability``, ``artifact``,
-    ``instruction``, ``instruction_delta``, ``instruments`` and ``triggers`` —
-    were on disk and in no row. A reference check cannot see that, because
-    every path the table *did* name resolved. An incomplete table is invisible
-    to anything that only asks whether named things exist.
+    A reference check cannot see a module that is on disk and in no row,
+    because every path that the table names resolves. An incomplete table is
+    invisible to anything that only asks whether named things exist.
     """
     documented = set(HARNESS_ROW.findall(README.read_text(encoding="utf-8")))
     actual = {
@@ -750,10 +750,8 @@ def test_the_readme_table_names_the_case_s_own_domain(case_dir):
     """One domain per case, however the two readers see it written.
 
     A reviewer meets ``domain `iot-fleet``` at the top of ``REVIEW.md`` and
-    "IoT fleet" in this table. Those must be one fact. Four cases said
-    otherwise — ``iot`` against "IoT fleet", ``data-pipeline`` against "batch
-    data" — and the slugs were corrected to the prose rather than the reverse,
-    because both places are read by people.
+    "IoT fleet" in this table. Those must be one fact, because people read
+    both places.
     """
     slug = json.loads((case_dir / "case.json").read_text(encoding="utf-8"))["domain"]
     documented = {
@@ -1076,12 +1074,11 @@ def _escalate_record(source: str, destination: str, claim: str) -> dict:
     ids=[case_id for case_id, _, _ in ESCALATE_REGRESSIONS],
 )
 def test_the_claims_that_prompted_the_rule_all_raise(case_id, source, destination):
-    """Each of #1125's eight, rebuilt on its own case's shipped model.
+    """Each pair of :data:`ESCALATE_REGRESSIONS`, on its own case's shipped
+    model, raises an escalate lead (#1125).
 
-    The reader wrote one judgement eight times — a component using the reach it
-    was already issued is blast radius, not escalation — and nothing on the
-    reference side read the rule the lane agents were given. These are the
-    inputs that were missed.
+    A component that uses the reach that it already holds is blast radius, not
+    escalation. The reference side reads the rule that the lane agents read.
     """
     record = _escalate_record(
         source, destination, f"An attacker who compromises {source} reaches everything."
