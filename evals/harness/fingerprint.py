@@ -21,7 +21,7 @@ reached in. Version 6 also reads the endpoint-resolved **Element** IDs
 and says nothing across two: ``store:landing-bucket`` is a slug two corpus
 cases both derive, and without the scope case 03's disclosure claim about
 partner extracts keys identically to case 12's about a supplier extract. Each
-version refuses an empty scope.
+version refuses an empty scope and an empty lane.
 
 Version 6 reads the action beside the place, because place alone has a
 measured drawback: the ``endpoint subset`` row of the frontier merges most of
@@ -55,7 +55,6 @@ from evals.harness.content import stored_version
 from evals.harness.identity import CaseFlows, endpoint_form
 from evals.harness.verbs import canonical_verb, check_verb
 from katra.claims import FrameworkName
-from katra.frameworks import PACKAGES
 from katra.frameworks.asvs.record import requirement_of
 from katra.sources import text_digest
 
@@ -226,28 +225,6 @@ def identifier_of(framework: FrameworkName, claim_id: str) -> str | None:
     return identifier
 
 
-def lane_field(framework: FrameworkName) -> str:
-    """Which field of this package's claim carries its lane.
-
-    Read off the package's ``id_rule``, which is the field the graph stamps the
-    lane into. A package names its lane in its own terms: STRIDE reaches a claim
-    in a category, ASVS in a chapter.
-
-    Raises on a package that declares no lane field, for the same reason
-    :func:`version_for` raises on an unknown package: a claim whose lane cannot
-    be read keys under a constant, so two findings in two lanes at one place
-    become one fingerprint and one vote answers for both.
-    """
-    package = PACKAGES.get(framework)
-    field = package.id_rule.lane_field if package else None
-    if not field:
-        raise FingerprintError(
-            f"no lane field is declared for {framework!r}; its package's"
-            " id_rule must name the field the graph stamps the lane into"
-        )
-    return field
-
-
 def version_for(framework: FrameworkName) -> int:
     """Which fingerprint version keys this framework's findings.
 
@@ -324,6 +301,12 @@ def fingerprint(components: Components, version: int) -> str:
             f"version {version} reads the scope a claim was reached in and"
             " this claim names none; pass the case ID, whose absence would"
             " key two systems' claims about one element slug alike"
+        )
+    if not components.lane:
+        raise FingerprintError(
+            f"version {version} reads the lane a claim was reached in and this"
+            " claim names none, which would key the findings of two lanes at"
+            " one place alike"
         )
     parts.append(components.scope)
     if EXTRA_COMPONENT[version] == "action":

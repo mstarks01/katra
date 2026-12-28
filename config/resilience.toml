@@ -53,13 +53,13 @@ timeout_ms = 300000
 #
 # The per-call knobs cannot substitute for it, and the arithmetic is why:
 # timeout_ms bounds one request at 300 s, attempts allows 3 of them per node,
-# and the graph's longest path runs five LLM stages in series (extract, repair,
-# the lane fan-out, critic, recritic). The calls inside a stage, such as the
-# target batches of a lane and the batches of a critic, run in parallel within
-# the places of the job: each lane call and each critic batch call takes one of
-# `widest_fan_out()` places, so a job never holds more of these calls at once,
-# and a stage that waits for a place takes longer.
-# 300 s x 3 x 5 is 75 minutes, with
+# and the graph's longest path runs seven LLM stages in series (extract,
+# repair, capabilities, assert, the lane fan-out, critic, recritic). The calls
+# inside a stage, such as the target batches of a lane and the batches of a
+# critic, run in parallel within the places of the job: each lane call and each
+# critic batch call takes one of `widest_fan_out()` places, so a job never holds
+# more of these calls at once, and a stage that waits for a place takes longer.
+# 300 s x 3 x 7 is 105 minutes, with
 # every individual bound respected the whole way. That is the point rather
 # than a detail: the product moves whenever any factor does, and only a deadline
 # states the answer directly. A product of numbers nobody chose is not a bound.
@@ -151,9 +151,10 @@ max_controls = 50
 # THE ONLY BOUND ON A CALLER (#113). Everything else in this file bounds one
 # request, one job's input, or one job's duration. None of them bounds the
 # number of jobs, so a caller who respects every one of them and submits a
-# thousand submissions is inside the contract — and each accepted job fans six
-# category agents out on the `strong` tier, so this is the knob standing between
-# one token and the whole deployment's provider quota (OWASP LLM10).
+# thousand submissions is inside the contract — and each accepted job fans out
+# the lanes of every framework it runs on the `strong` tier, so this is the knob
+# standing between one token and the whole deployment's provider quota (OWASP
+# LLM10).
 #
 # It counts jobs IN FLIGHT — `queued` plus `running` — not submissions per
 # interval. A concurrency ceiling is self-clearing, so it needs no window, no
@@ -169,16 +170,19 @@ max_controls = 50
 # instance's share, or register a shared store and get a shared ceiling with no
 # change here.
 #
-# 3 IS SIZED AGAINST THE FAN-OUT, NOT AGAINST DEMAND. One job's burst is one
-# `strong`-tier request per lane of every framework it runs, all fired together
-# at the barrier, and a package's lane count is its own. So three jobs make
-# three times `katra.frameworks.widest_fan_out()` concurrent `strong`-tier
-# requests (#286). That is the burst a per-minute request quota actually
-# sees. Turn it UP only with a quota that has been checked against the new
-# number times the widest framework selection this deployment offers; turn it
-# DOWN to shed load mid-incident. 1 is legal and makes the service strictly
-# serial per caller, matching the first-run web app's gate; 0 is not, because a deployment
-# that accepts no jobs should not be running.
+# 3 IS SIZED AGAINST THE FAN-OUT, NOT AGAINST DEMAND. The lanes of every
+# framework a job runs start together at the barrier, on the `strong` tier, and
+# a package's lane count is its own. A lane with target batches makes one
+# request for each batch, but one job holds at most
+# `katra.frameworks.widest_fan_out()` of these calls at once. So three jobs make
+# at most three times that number of concurrent `strong`-tier requests (#286).
+# A per-minute request quota can see more, because the batches that wait for a
+# place can start in the same minute. Turn it UP only with a quota that has been
+# checked against the new number times `widest_fan_out()`, with room for the
+# batches that start later in the same minute; turn it DOWN to shed load
+# mid-incident. 1 is legal and makes the service strictly serial per caller,
+# matching the first-run web app's gate; 0 is not, because a deployment that
+# accepts no jobs should not be running.
 max_active_jobs = 3
 
 # --------------------------------------------------------------------------

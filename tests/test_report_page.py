@@ -11,11 +11,12 @@ import json
 import re
 import shutil
 import subprocess
+from typing import get_args
 
 import pytest
 
 from katra.brand import DEFAULT_BRAND
-from katra.claims import UnknownRef
+from katra.claims import UnknownRef, UnreconciledKind, UnreconciledRuling
 from katra.fact_answers import FactAnswer
 from katra.frameworks import framework_display_name
 from katra.readings import reading_mermaid
@@ -477,7 +478,6 @@ def test_the_page_rules_out_a_unit_where_the_claim_rules_on_it(step):
     """The page's ``rulesOnUnit`` and ``RuledClaim.rules_on_unit`` are two readers of
     one rule, so each rejection cause is put to both."""
     from types import SimpleNamespace
-    from typing import get_args
 
     from katra.claims import RejectionStep, RuledClaim
     from tests.test_webapp import viewer_javascript
@@ -516,6 +516,29 @@ def test_the_page_rules_out_a_unit_where_the_claim_rules_on_it(step):
 
     claim = SimpleNamespace(verdict=SimpleNamespace(**verdict))
     assert json.loads(done.stdout) is RuledClaim.rules_on_unit(claim)
+
+
+@pytest.mark.parametrize("kind", get_args(UnreconciledKind))
+def test_the_page_counts_a_re_ask_where_the_block_does(kind):
+    """The page and ``FrameworkAnalysis.re_ask_kinds`` each leave out the kinds
+    that code settles, so one mark of each kind is put to both."""
+    mark = UnreconciledRuling.of(claim_id="S-01", kind=kind, message="A problem.")
+    report = sample_report([sample_threat()], unreconciled_rulings=[mark])
+    notes = run_report_page(
+        render_report(
+            report,
+            report_state(report),
+            previous=None,
+            parent=None,
+            controls=(),
+            recent_login=None,
+            brand=DEFAULT_BRAND,
+        ).html
+    )["framework-notes"]
+
+    re_asked = bool(report.analyses[0].re_ask_kinds("S-01"))
+    assert ("1 problem the review left for its re-ask" in notes) is re_asked
+    assert ("1 ruling code dropped without a re-ask" in notes) is not re_asked
 
 
 def test_the_page_names_the_attribute_ground_kinds_the_claims_name():

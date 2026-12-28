@@ -87,7 +87,12 @@ from katra.deployment import Deployment
 from katra.execution import GraphRun
 from katra.frameworks import PACKAGES, FrameworkName, schemas_for
 from katra.graph import ENTRY_EXTRACT_ONLY
-from katra.graph_state import STATE_EXTRACTED_MODEL, Lane
+from katra.graph_state import (
+    CRITIC_ROLE,
+    STATE_EXTRACTED_MODEL,
+    FrameworkNodes,
+    Lane,
+)
 from katra.markdown_loader import MarkdownLoader
 from katra.offline import LiveInferenceRefused
 from katra.pipeline import Pipeline
@@ -108,7 +113,7 @@ COMMAND = "adversarial"
 EXTRACT_NODE = "extract"
 
 #: The graph node of the critic stage.
-CRITIC_NODE = f"critic_{FRAMEWORK}"
+CRITIC_NODE = FrameworkNodes(FRAMEWORK).node(CRITIC_ROLE)
 
 #: The catalog arm of each lane request: none, so the lane reads the golden
 #: model and the source, and the injection reaches it through the source alone.

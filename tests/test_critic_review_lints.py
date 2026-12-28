@@ -341,8 +341,8 @@ def test_no_mitigation_hands_a_negative_fixture_its_own_anchors(fixture):
         assert anchor.lower() not in words, anchor
 
 
-def test_the_cli_resolves_its_critic_tier_through_the_one_reader():
-    """The CLI's node name is the graph's, and `binding_of` is what takes it.
+def test_the_graph_s_name_of_each_critic_node_resolves_to_its_tier():
+    """The graph's name of each critic node is a name that `binding_of` takes.
 
     Two spellings name this node: the graph's ``critic_<framework>`` and the
     tiers file's ``critic/<framework>``.
@@ -354,8 +354,8 @@ def test_the_cli_resolves_its_critic_tier_through_the_one_reader():
     Driven against a real deployment rather than a spelling assertion, so the
     two names are checked against each other and not each against its own idea.
     """
-    from evals.critic_review.__main__ import _critic_node
     from katra.deployment import Deployment
+    from katra.graph_state import CRITIC_ROLE, FrameworkNodes
 
     env = {
         "KATRA_MODEL_BASE_VENDOR": "openrouter",
@@ -367,6 +367,6 @@ def test_the_cli_resolves_its_critic_tier_through_the_one_reader():
     deployment = Deployment.from_env(env=env)
 
     for framework in PACKAGES:
-        node = _critic_node(framework)
+        node = FrameworkNodes(framework).node(CRITIC_ROLE)
         assert deployment.binding_of(node) == "strong"
         assert node in deployment.tier_nodes

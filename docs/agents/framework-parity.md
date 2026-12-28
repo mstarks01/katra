@@ -149,9 +149,11 @@ needs re-asking against the newcomer, not only the change in front of you.
 
 Start at the places where a one-package assumption survives:
 
-- **Fan-out arithmetic.** `config/resilience.toml`'s ceiling and every count in
-  `docs/Configuration.md` are stated as one `strong` request per lane of every
-  framework a job runs. A new lane count changes the product.
+- **Fan-out arithmetic.** `config/resilience.toml`'s ceiling and
+  `docs/Configuration.md` use `katra.frameworks.widest_fan_out()`, the lanes of
+  every carried framework. That number is the most lane calls one job holds at
+  once, and not the number of requests: a lane with target batches makes one
+  request for each batch. A new lane count changes the product.
 - **The eval sweep.** Mechanical: `test_every_package_has_an_instrument`
   and `test_every_package_declares_a_scorer` both fail until the new package is
   named. What they cannot decide is whether the instrument it was attached to

@@ -1310,8 +1310,8 @@ class TestConcurrencyCeiling:
     Every other bound the route enforces is about one submission — its shape,
     its bytes, its duration. A caller who respects all of them and simply keeps
     submitting spends the deployment's whole provider quota, because each
-    accepted job fans six category agents out on the ``strong`` tier
-    (OWASP LLM10).
+    accepted job fans out the lanes of every framework it runs on the
+    ``strong`` tier (OWASP LLM10).
     """
 
     @pytest.mark.parametrize("status", ["queued", "running"])

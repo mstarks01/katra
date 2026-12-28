@@ -1185,11 +1185,12 @@ class TestTheHarnessSeedsFrameworkOptions:
 class TestNarrowingASweepToOneFramework:
     """``--framework`` is a pure selection, added by #291 for capacity.
 
-    One job fans out one ``strong``-tier request per lane of every framework it
-    names, all at the barrier. Where that burst is larger than the provider's
-    token-per-minute quota, a single job cannot complete, and ``max_active_jobs``
-    does not help because it bounds *jobs*. Narrowing the selection is the only
-    lever inside the harness, and a live sweep is what found that out.
+    One job makes at least one ``strong``-tier request per lane of every framework
+    it names, and the lanes start together at the barrier. Where that burst is
+    larger than the provider's token-per-minute quota, a single job cannot
+    complete, and ``max_active_jobs`` does not help because it bounds *jobs*.
+    Narrowing the selection is the only lever inside the harness, and a live sweep
+    is what found that out.
     """
 
     def test_no_narrowing_runs_every_declared_framework(self):

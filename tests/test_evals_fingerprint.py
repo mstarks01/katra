@@ -28,7 +28,6 @@ from evals.harness.fingerprint import (
     fingerprint_version,
     identifier_of,
     key_claim,
-    lane_field,
     version_for,
 )
 from evals.harness.reference import ReferenceRequirement, ReferenceThreat
@@ -193,8 +192,10 @@ def test_the_place_table_and_the_hash_agree(version):
 
 
 @pytest.mark.parametrize("version", SUPPORTED_VERSIONS)
-def test_every_version_refuses_an_empty_scope(version):
-    """A key without its scope names no System Model."""
+@pytest.mark.parametrize("missing", ["scope", "lane"])
+def test_every_version_refuses_an_empty_scope_and_an_empty_lane(version, missing):
+    """A key without its scope names no System Model, and a key without its
+    lane is the key of each lane's finding at one place."""
     full = Components(
         "stride",
         "spoofing",
@@ -203,8 +204,8 @@ def test_every_version_refuses_an_empty_scope(version):
         identifier="V6.2.1",
         scope="01-payments-checkout",
     )
-    with pytest.raises(FingerprintError, match="scope"):
-        fingerprint(replace(full, scope=""), version=version)
+    with pytest.raises(FingerprintError, match=missing):
+        fingerprint(replace(full, **{missing: ""}), version=version)
     assert fingerprint(full, version=version)
 
 
@@ -212,23 +213,6 @@ def test_an_undeclared_framework_raises_rather_than_defaulting():
     """A package quietly keyed under the weaker rule is a ledger nobody can read."""
     with pytest.raises(FingerprintError, match="no fingerprint version"):
         version_for("nothing-declares-this")
-
-
-@pytest.mark.parametrize("framework", sorted(PACKAGES))
-def test_the_lane_field_is_the_one_the_graph_stamps(framework):
-    """The other half of a key, read off the package rather than a copy of it."""
-    assert lane_field(framework) == PACKAGES[framework].id_rule.lane_field
-
-
-def test_a_package_with_no_declared_lane_field_raises():
-    """A fallback would key every finding of one package under one lane."""
-    with pytest.raises(FingerprintError, match="no lane field"):
-        lane_field("nothing-declares-this")
-
-
-def test_each_package_names_its_lane_in_its_own_terms():
-    """STRIDE reaches a claim in a category, ASVS in a chapter."""
-    assert (lane_field("stride"), lane_field("asvs")) == ("category", "chapter")
 
 
 def test_the_declared_versions_follow_from_what_a_claim_carries():

@@ -25,9 +25,9 @@ stays inside the contract while spending the service's whole provider quota.
 Each accepted job fans one lane agent per lane of every framework it names out
 on the ``strong`` tier — see
 :func:`~katra.frameworks.widest_fan_out` — so ten concurrent
-submissions are ten times that against one shared per-minute quota. Per-job
-budgets are not a per-caller budget, and the unbounded-consumption half of OWASP
-LLM10 is the second one.
+submissions hold up to ten times that many calls at once against one shared
+quota. Per-job budgets are not a per-caller budget, and the
+unbounded-consumption half of OWASP LLM10 is the second one.
 
 ``max_active_jobs`` bounds jobs in flight rather than jobs per interval. A
 ceiling on concurrency is self-clearing, because the end of one job is what
