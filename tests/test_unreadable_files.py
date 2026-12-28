@@ -17,6 +17,8 @@ import pytest
 
 from evals import reference_facts, verify_corpus
 from evals.adversarial import runner
+from evals.adversarial.model import load_case
+from evals.critic_review.loading import load_fixtures
 from evals.harness import (
     assembly,
     audit,
@@ -34,6 +36,7 @@ from evals.harness import (
     history,
     lane_replay,
     ledger,
+    near_misses,
     panels,
     promotion,
     question_prior,
@@ -57,6 +60,8 @@ from katra.early_questions import PriorError, load_prior
 from katra.errors import ConfigError
 from katra.file_reads import read_json
 from katra.framework_config import FrameworkConfigError, load_frameworks
+from katra.frameworks import FrameworkPackageError
+from katra.frameworks.asvs import applicability, catalog, questions
 from tests.test_evals_descendants import archive  # noqa: F401  (fixture)
 from tests.test_evals_run_grounds import case  # noqa: F401  (fixture)
 
@@ -140,6 +145,22 @@ JSON_LOADERS: dict[str, tuple[str, Callable[[Path], Any], type[Exception]]] = {
         runner.prior_runs,
         EvalRunError,
     ),
+    "adversarial case": ("case.json", load_case, ValueError),
+    "critic fixtures": (
+        "cases.json",
+        lambda at: load_fixtures(at / "cases.json"),
+        ValueError,
+    ),
+    "requirements": (
+        "requirements.json",
+        lambda at: catalog._load(at / "requirements.json"),
+        FrameworkPackageError,
+    ),
+    "applicability table": (
+        "applicability.json",
+        lambda at: applicability._load(at / "applicability.json"),
+        FrameworkPackageError,
+    ),
     "draft": (
         "ada/01-a-case.json",
         lambda at: sitting.load_draft(at, "ada", "01-a-case"),
@@ -214,8 +235,10 @@ def test_an_unreadable_toml_file_is_the_error_of_its_loader(
             audit.ExperimentError,
         ),
         (audit.record, audit.ExperimentError),
+        (near_misses.read_rows, ValueError),
+        (lane_replay.read_plan, EvalRunError),
     ],
-    ids=["renames", "ballot", "grants", "experiment"],
+    ids=["renames", "ballot", "grants", "experiment", "near misses", "plan"],
 )
 def test_a_text_file_that_is_not_utf8_is_the_error_of_its_reader(load, error, tmp_path):
     folder = audit._grants_dir(tmp_path)
@@ -353,6 +376,14 @@ def test_a_reading_entry_that_is_not_utf8_is_a_reading_set_error(tmp_path):
 
     with pytest.raises(reading_set.ReadingSetError, match="01-a-photo"):
         reading_set.load_reading(folder, tmp_path)
+
+
+def test_unreadable_question_lines_are_a_package_error(tmp_path, monkeypatch):
+    path = _write(tmp_path, "questions.json", NOT_UTF8)
+    monkeypatch.setattr(questions, "_PATH", path)
+
+    with pytest.raises(FrameworkPackageError, match="questions.json"):
+        questions._load()
 
 
 def test_a_captured_model_nested_too_deep_is_refused():

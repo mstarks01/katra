@@ -36,7 +36,8 @@ COMMIT_ID = r"^[0-9a-f]{7,40}$"
 
 
 class HistoryError(ValueError):
-    """A line of a history rewrite map that does not hold two commit IDs."""
+    """A history rewrite map that does not read, or a line of it that does not
+    hold two commit IDs."""
 
 
 def is_commit_id(value: str) -> bool:

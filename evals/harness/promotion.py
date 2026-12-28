@@ -631,7 +631,8 @@ def in_spreads(difference: float, spread: float) -> float:
 
 
 class SpreadError(ValueError):
-    """A ``--spread`` file the gates refuse, naming the file and the key."""
+    """A ``--spread`` file the gates refuse, naming the file, and the key where
+    one is at fault."""
 
 
 def read_spread(path: Path, gates: Collection[str]) -> dict[str, float]:

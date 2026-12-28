@@ -7,13 +7,13 @@ one moves.
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 from evals.critic_review.model import CriticFixture
 from evals.harness.bundle import stored_model
 from evals.harness.paths import CORPUS_DIR, REPO_ROOT
 from evals.harness.reference import load_case
+from katra.file_reads import read_json
 from katra.sources import Source
 from katra.system_model import SystemModel
 
@@ -22,7 +22,7 @@ CASES_FILE = REPO_ROOT / "evals" / "critic_review" / "cases.json"
 
 def load_fixtures(path: Path = CASES_FILE) -> list[CriticFixture]:
     """Every fixture in declared order, validated."""
-    raw = json.loads(path.read_text(encoding="utf-8"))
+    raw = read_json(path, ValueError)
     return [CriticFixture.model_validate(entry) for entry in raw]
 
 

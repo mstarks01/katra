@@ -95,7 +95,7 @@ from katra.claims import FrameworkName, ProposalBatch
 from katra.critic_round import claims_of, rendered_request
 from katra.deployment import Deployment
 from katra.execution import GraphRun, seed_state
-from katra.file_reads import read_text
+from katra.file_reads import read_json, read_text
 from katra.frameworks import PACKAGES, lane_calls, package_for, schemas_for
 from katra.graph import analyze_instruction, prepare_analysis, unfence
 from katra.graph_api import RecordGraph, graph_elements
@@ -153,14 +153,7 @@ def lanes_file(artifact: EvalArtifact, case_id: str) -> Path:
 
 def material_at(path: Path) -> dict[str, Any]:
     """The lane material in one ``<case>.lanes.json``, or a refusal."""
-    try:
-        material = json.loads(path.read_text(encoding="utf-8"))
-    except UnicodeDecodeError as error:
-        raise EvalRunError(f"{path} is not UTF-8 text: {error.reason}") from error
-    except json.JSONDecodeError as error:
-        raise EvalRunError(f"{path} is not JSON: {error.msg}") from error
-    except RecursionError as error:
-        raise EvalRunError(f"{path} holds JSON nested too deep to read") from error
+    material = read_json(path, EvalRunError)
     if not isinstance(material, dict):
         raise EvalRunError(f"{path} holds no JSON object")
     if material.get("prepared") is None:
@@ -516,12 +509,7 @@ class PlannedCall(BaseModel):
 
 def read_plan(path: Path) -> list[PlannedCall]:
     """Each call a ``--plan`` file names, one JSON object a line, or a refusal."""
-    try:
-        lines = path.read_text(encoding="utf-8").splitlines()
-    except OSError as error:
-        raise EvalRunError(f"{path}: {error.strerror}") from error
-    except UnicodeDecodeError as error:
-        raise EvalRunError(f"{path} is not UTF-8 text") from error
+    lines = read_text(path, EvalRunError).splitlines()
     planned = []
     for number, line in enumerate(lines, start=1):
         if not line.strip():

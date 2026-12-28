@@ -100,7 +100,8 @@ class Fixture:
 
 
 class FixtureError(ValueError):
-    """A fixture no reader can trust, naming the file and the field."""
+    """A fixture no reader can trust, naming the file, and the field where one is
+    at fault."""
 
 
 def _refuse_untrusted(path: Path, raw: Mapping[str, Any]) -> None:

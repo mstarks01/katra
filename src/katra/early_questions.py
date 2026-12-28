@@ -281,7 +281,8 @@ _ELEMENT_TYPES = frozenset(ELEMENT_CLASS_NAMES.values())
 
 
 class PriorError(ValueError):
-    """A prior file no list can be ranked from, naming the file and the key."""
+    """A prior file no list can be ranked from, naming the file, and the key where
+    one is at fault."""
 
 
 def _refuse_prior(path: Path, raw: object) -> None:
