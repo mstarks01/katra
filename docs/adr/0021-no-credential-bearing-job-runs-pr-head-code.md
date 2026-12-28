@@ -85,10 +85,13 @@ does not.
 
 `tests/test_workflow_lints.py` reads **every** file in `.github/workflows/` and
 fails when one grants `id-token: write` or references a non-`GITHUB_TOKEN`
-secret while triggering on `pull_request` or `pull_request_target`, or while
-carrying no ref guard. It also asserts that `ci.yml` still triggers on
-`pull_request` and still holds no credential, because the move is only safe
-while that lane exists.
+secret while triggering on `pull_request`, `pull_request_target`,
+`pull_request_review` or `pull_request_review_comment`, or while carrying no ref
+guard. A review event runs on the merge ref of the pull request, as
+`pull_request` does. The lint does not refuse `workflow_call`, because a reusable
+workflow runs on the event of its caller. It also asserts that `ci.yml` still
+triggers on `pull_request` and still holds no credential, because the move is
+only safe while that lane exists.
 
 Reading the directory rather than a list of the three files that hold
 credentials today is the same choice the path-filter lints in that module

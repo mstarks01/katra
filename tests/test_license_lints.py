@@ -17,8 +17,8 @@ condition with it, and ``NOTICE`` no longer describes the distribution.
 
 So the register below is the record, and these lints are what keep it true. The
 scan is the important one: it does not ask anybody to remember the rule. It reads
-the governed files, fingerprints every fifteen-word run in them, and looks for
-those words anywhere else in the tree.
+the upstream sentences, fingerprints every fifteen-word run in them and each
+shorter sentence whole, and looks for those words anywhere else in the tree.
 
 ## Why a register rather than a reading of NOTICE
 
@@ -36,7 +36,8 @@ import os
 import re
 import subprocess
 import tomllib
-from collections.abc import Callable, Collection, Iterable
+from collections import defaultdict
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from importlib.metadata import PackageNotFoundError, distribution
 from pathlib import Path
@@ -75,10 +76,9 @@ REPO_LICENSE = _pyproject()["project"]["license"]
 #: the words and retypes the formatting.
 #:
 #: Fifteen words. Two files in this repo share fifteen consecutive words only by
-#: copying, and the tree scans clean at this length. A requirement of fewer
-#: than fifteen words gives no run of this length, so the scan cannot see a
-#: copy of it: 18 of the 345 ASVS requirements are that short, and the
-#: shortest has seven words.
+#: copying, and the tree scans clean at this length. A sentence of fewer than
+#: fifteen words has one fingerprint, the run of all its words: 18 of the 345
+#: ASVS requirements are that short, and the shortest has seven words.
 FINGERPRINT_WORDS = 15
 
 _WORD = re.compile(r"[a-z0-9]+")
@@ -234,21 +234,20 @@ def _copyleft(licenses: dict[str, str]) -> dict[str, str]:
     }
 
 
-def fingerprints(
-    text: str, first_words: Collection[str] | None = None
-) -> set[tuple[str, ...]]:
-    """Every run of :data:`FINGERPRINT_WORDS` words in ``text``, or each one
-    that starts with one of ``first_words``.
+def _words(text: str) -> list[str]:
+    """The words of ``text``, with no punctuation, case, markup or line break,
+    so the same passage gives the same words whether it arrives as a JSON
+    string value, a markdown bullet or a docstring."""
+    return _WORD.findall(text.lower())
 
-    Punctuation, case, markup and line breaks are all dropped first, so the same
-    passage fingerprints identically whether it arrives as a JSON string value,
-    a markdown bullet or a docstring.
-    """
-    words = _WORD.findall(text.lower())
+
+def fingerprints(sentence: str) -> set[tuple[str, ...]]:
+    """Every run of :data:`FINGERPRINT_WORDS` words in ``sentence``, or the one
+    run of all its words where it has fewer."""
+    words = _words(sentence)
+    length = min(len(words), FINGERPRINT_WORDS)
     return {
-        tuple(words[start : start + FINGERPRINT_WORDS])
-        for start in range(len(words) - FINGERPRINT_WORDS + 1)
-        if first_words is None or words[start] in first_words
+        tuple(words[start : start + length]) for start in range(len(words) - length + 1)
     }
 
 
@@ -306,12 +305,18 @@ def leaks(
     a file took one sentence or forty.
     """
     found: dict[Path, str] = {}
-    first_words = {passage[0] for passage in protected}
+    lengths: defaultdict[str, set[int]] = defaultdict(set)
+    for passage in protected:
+        lengths[passage[0]].add(len(passage))
     for path in sorted(paths):
         if path in governed:
             continue
-        text = path.read_text(errors="ignore")
-        shared = fingerprints(text, first_words) & protected
+        words = _words(path.read_text(errors="ignore"))
+        shared = {
+            tuple(words[start : start + length])
+            for start, word in enumerate(words)
+            for length in lengths.get(word, ())
+        } & protected
         if shared:
             found[path] = " ".join(min(shared))
     return found
@@ -401,6 +406,31 @@ def test_the_scan_catches_a_sentence_pasted_in_another_format(tmp_path):
     found = leaks(tmp_path.iterdir(), frozenset(), fingerprints(borrowed))
 
     assert list(found) == [tmp_path / "copied.md"]
+
+
+def test_the_scan_catches_a_requirement_shorter_than_a_fingerprint(
+    tmp_path, upstream_words
+):
+    """The scan finds a reformatted copy of each requirement that has fewer
+    words than a fingerprint, and it does not find a part of one.
+
+    The test reads each requirement from the governed catalog, so this file
+    holds none of them.
+    """
+    short = [
+        words
+        for text in _asvs_requirements()
+        if len(words := _words(text)) < FINGERPRINT_WORDS
+    ]
+    copies = {tmp_path / f"copy-{i}.md": words for i, words in enumerate(short)}
+    for path, words in copies.items():
+        path.write_text(f"## A heading\n\n- **V0** — {'\n'.join(words).upper()}. More.")
+        (tmp_path / f"part-of-{path.name}").write_text(" ".join(words[:-1]))
+
+    assert copies
+    assert leaks(tmp_path.iterdir(), frozenset(), upstream_words) == {
+        path: " ".join(words) for path, words in copies.items()
+    }
 
 
 def test_a_governed_file_is_not_reported_against_itself(tmp_path):

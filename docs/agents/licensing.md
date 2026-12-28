@@ -26,10 +26,11 @@ Apache-2.0 file, and the distribution stops matching what `NOTICE` says it is.
 
 `test_no_upstream_sentence_appears_in_an_ungoverned_file` catches this. It
 fingerprints every fifteen-word run of the upstream sentences and looks for those
-words anywhere in the tree. Reformatting does not hide a passage from it: case,
-punctuation and markup are all stripped before the comparison. A requirement of
-fewer than fifteen words has no such run, so the lint cannot catch a copy of it.
-The rule applies to that requirement all the same.
+words anywhere in the tree. An upstream sentence of fewer than fifteen words has
+one fingerprint, the run of all its words. Reformatting does not hide a passage
+from the lint: case, punctuation and markup are all stripped before the
+comparison. The lint cannot catch a copy of only a part of a sentence where the
+part has fewer than fifteen words. The rule applies to that part all the same.
 
 **Citing a standard is always fine.** STRIDE's lanes point at OWASP identifiers
 such as `A01` and `ASI08` and carry no obligation, because a short identifier is

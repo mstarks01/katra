@@ -214,8 +214,18 @@ def test_the_contribution_filter_covers_the_roster():
 
 WORKFLOW_DIR = REPO_ROOT / ".github" / "workflows"
 
-#: A trigger that runs code from a ref a contributor controls.
-UNTRUSTED_TRIGGERS = frozenset({"pull_request", "pull_request_target"})
+#: A trigger that runs code from a ref a contributor controls. A review event
+#: runs on the merge ref of the pull request, as ``pull_request`` does.
+#: ``workflow_call`` is not in the set, because a reusable workflow runs on the
+#: event of its caller.
+UNTRUSTED_TRIGGERS = frozenset(
+    {
+        "pull_request",
+        "pull_request_target",
+        "pull_request_review",
+        "pull_request_review_comment",
+    }
+)
 
 #: The condition a credential-bearing job carries so that `workflow_dispatch`,
 #: which can name any ref, cannot reach unreviewed code.
@@ -446,6 +456,11 @@ _TRIGGER_FORMS = {
     "block list at the margin": (
         "on:\n- push\n- pull_request_target\n",
         {"push", "pull_request_target"},
+    ),
+    "review": ("on: pull_request_review\n", {"pull_request_review"}),
+    "review comment": (
+        "on: pull_request_review_comment\n",
+        {"pull_request_review_comment"},
     ),
 }
 

@@ -9,6 +9,7 @@ error class of the loader, with a message that names the file, and never a
 from __future__ import annotations
 
 import argparse
+import dataclasses
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -42,6 +43,7 @@ from evals.harness import (
     reading_set,
     roster,
     rule_applicability,
+    run,
     sitting,
     submit,
     withheld,
@@ -168,6 +170,32 @@ JSON_LOADERS: dict[str, tuple[str, Callable[[Path], Any], type[Exception]]] = {
         lambda at: sitting.load_draft(at, "ada", "01-a-case"),
         sitting.DraftError,
     ),
+}
+
+
+#: A sweep in git whose reports are in git too.
+SWEEP = "evals/baselines/6bff717-gpt-5.6-terra-24dda4db/mstarks01-e32ad9c5.json"
+
+#: A command that lets the error of a loader pass to the command line: the
+#: name of the file it reads, and its arguments for that file. The first word
+#: of a key is the command.
+COMMAND_FILES: dict[str, tuple[str, Callable[[Path], list[str]]]] = {
+    "comparison": ("evals/baselines/x/baseline.json", lambda path: []),
+    "question-prior": (
+        "prior.json",
+        lambda path: [SWEEP, "--framework", "stride", "--out", str(path)],
+    ),
+    "question-prior of an experiment ledger": (
+        "experiments/A.jsonl",
+        lambda path: [SWEEP, "--framework", "stride"],
+    ),
+    "rule-applicability": (
+        "x.json",
+        lambda path: ["--fixtures", str(path.parent)],
+    ),
+    "agreement": ("ada.jsonl", lambda path: ["--ledger", str(path.parent)]),
+    "rekey": ("ada.jsonl", lambda path: ["--ledger", str(path.parent)]),
+    "price-verbs": ("pairs.json", lambda path: ["--pairs", str(path)]),
 }
 
 
@@ -370,6 +398,43 @@ def test_an_unreadable_injection_refuses_the_command(content, tmp_path, capsys):
 
     assert descendants.command_descendants(argparse.Namespace(inject=path)) == 1
     assert "inject.json" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("content", [NOT_UTF8, DEEP_JSON], ids=["not-utf8", "deep"])
+@pytest.mark.parametrize("command", COMMAND_FILES)
+def test_an_unreadable_file_ends_its_command_in_one_line(
+    command, content, tmp_path, monkeypatch, capsys
+):
+    """The command line prints the error of the loader, which names the file,
+    and gives exit status 1."""
+    name, arguments = COMMAND_FILES[command]
+    path = _write(tmp_path, name, content)
+    monkeypatch.setattr(comparison, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(audit, "EXPERIMENTS_DIR", tmp_path / "experiments")
+
+    assert run.main([command.split()[0], *arguments(path)]) == 1
+    assert path.name in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    "error",
+    [CertificationError, history.HistoryError, roster.RosterError],
+    ids=lambda error: error.__name__,
+)
+def test_the_error_of_a_loader_ends_each_command_in_one_line(
+    error, monkeypatch, capsys
+):
+    """The command line refuses for each command, so a command does not catch
+    the error itself."""
+
+    def refuse(args):
+        raise error("a.toml: is not UTF-8 text")
+
+    phases = dataclasses.replace(run.COMMANDS["phases"], run=refuse)
+    monkeypatch.setitem(run.COMMANDS, "phases", phases)
+
+    assert run.main(["phases"]) == 1
+    assert capsys.readouterr().err == "a.toml: is not UTF-8 text\n"
 
 
 def test_a_reading_entry_that_is_not_utf8_is_a_reading_set_error(tmp_path):
