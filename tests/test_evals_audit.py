@@ -559,11 +559,11 @@ class TestALedgerFileIsUntrusted:
     )
     def test_a_line_that_holds_no_row_is_refused_by_place(self, line, tmp_path):
         (tmp_path / "A.jsonl").write_text(line + "\n", "utf-8")
-        with pytest.raises(audit.ExperimentError, match="A.jsonl:1: not "):
+        with pytest.raises(audit.ExperimentError, match="A.jsonl:1: .*JSON"):
             audit.load(tmp_path)
         (tmp_path / "grants").mkdir()
         (tmp_path / "grants" / "A.jsonl").write_text(line + "\n", "utf-8")
-        with pytest.raises(audit.ExperimentError, match="A.jsonl:1: not "):
+        with pytest.raises(audit.ExperimentError, match="A.jsonl:1: .*JSON"):
             audit.load_grants("A", tmp_path)
 
     def test_a_condition_name_that_is_not_a_string_is_refused(self):

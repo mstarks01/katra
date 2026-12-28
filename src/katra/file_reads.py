@@ -45,11 +45,16 @@ def read_json(path: Path | str, error: type[Exception]) -> Any:
     return parse_json(read_text(path, error), str(path), error)
 
 
-def read_json_object(path: Path | str, error: type[Exception]) -> dict[Any, Any]:
-    """The JSON object that the file ``path`` holds, or raise ``error``.
+def parse_json_object(text: str, source: str, error: type[Exception]) -> dict[Any, Any]:
+    """The JSON object of ``text``, or raise ``error`` with the name ``source``.
 
-    The caller checks the keys and the values, and gives each its type."""
-    value = read_json(path, error)
+    It checks no key and no value of the object."""
+    value = parse_json(text, source, error)
     if not isinstance(value, dict):
-        raise error(f"{path}: holds no JSON object")
+        raise error(f"{source}: holds no JSON object")
     return value
+
+
+def read_json_object(path: Path | str, error: type[Exception]) -> dict[Any, Any]:
+    """The JSON object that the file ``path`` holds, or raise ``error``."""
+    return parse_json_object(read_text(path, error), str(path), error)

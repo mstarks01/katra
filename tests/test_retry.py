@@ -1425,7 +1425,7 @@ def test_the_code_of_a_context_overflow_is_no_schema_refusal():
 #: reads as an input over the context window. Each text joins the words
 #: that litellm matches to the name of a field that carries the schema. No page
 #: of a vendor gives the whole text.
-_FIELD_TOO_LONG: tuple[tuple[VendorName, str], ...] = (
+_LONG_FIELD_REFUSALS: tuple[tuple[VendorName, str], ...] = (
     (
         "openai",
         (
@@ -1444,7 +1444,7 @@ _FIELD_TOO_LONG: tuple[tuple[VendorName, str], ...] = (
 
 
 @pytest.mark.usefixtures("supplied_transport")
-@pytest.mark.parametrize(("vendor", "words"), _FIELD_TOO_LONG)
+@pytest.mark.parametrize(("vendor", "words"), _LONG_FIELD_REFUSALS)
 def test_a_schema_field_that_is_too_long_keeps_its_ladder(monkeypatch, vendor, words):
     """litellm gives this refusal the class of a context overflow. It is a
     schema refusal, so it moves the request down the ladder."""

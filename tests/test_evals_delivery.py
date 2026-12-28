@@ -447,7 +447,7 @@ def test_a_refused_lane_capture_reads_as_untraced_with_its_reason(
 
 
 @pytest.mark.parametrize(
-    ("text", "reason"), [("not json", "not JSON"), ("[]", "object")]
+    ("text", "reason"), [("not json", "invalid JSON"), ("[]", "object")]
 )
 def test_a_lanes_file_that_is_not_a_json_object_is_untraced(tmp_path, text, reason):
     artifact = _captured_sweep(tmp_path, {})

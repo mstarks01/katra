@@ -179,6 +179,7 @@ JSON_LOADERS: dict[str, tuple[str, Callable[[Path], Any], type[Exception]]] = {
 #: The loaders of :data:`JSON_LOADERS` that read an object and check its shape
 #: with no schema.
 OBJECT_LOADERS = (
+    "adversarial case",
     "answer file",
     "applicability fixture",
     "applicability table",
@@ -276,6 +277,13 @@ def test_a_list_is_the_error_of_a_loader_that_reads_an_object(loader, tmp_path):
 
     with pytest.raises(error, match=Path(name).stem):
         load(tmp_path)
+
+
+def test_an_object_is_the_error_of_the_loader_of_the_critic_fixtures(tmp_path):
+    path = _write(tmp_path, "cases.json", b"{}")
+
+    with pytest.raises(ValueError, match="cases.json: holds no JSON list"):
+        load_fixtures(path)
 
 
 @pytest.mark.parametrize("content", [NOT_UTF8, DEEP_TOML], ids=["not-utf8", "deep"])

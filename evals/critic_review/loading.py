@@ -23,6 +23,8 @@ CASES_FILE = REPO_ROOT / "evals" / "critic_review" / "cases.json"
 def load_fixtures(path: Path = CASES_FILE) -> list[CriticFixture]:
     """Every fixture in declared order, validated."""
     raw = read_json(path, ValueError)
+    if not isinstance(raw, list):
+        raise ValueError(f"{path}: holds no JSON list")  # noqa: TRY004 - the handlers of a loader catch a ValueError
     return [CriticFixture.model_validate(entry) for entry in raw]
 
 

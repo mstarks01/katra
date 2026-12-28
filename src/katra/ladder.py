@@ -161,7 +161,7 @@ _REFUSAL_STATUSES = frozenset({400, 404})
 #: model" in https://github.com/Aider-AI/aider/issues/2444.
 _ANOTHER_ENDPOINT_CAUSE = re.compile(
     r"no endpoints found (?:matching your data policy"
-    r"|for (?:this model|the requested model|[\w./:-]+)"
+    r"|for (?:this model|the requested model|[\w./:@-]+)"
     r"""(?:\.\s|\.?(?:["'\\]|$)))"""
 )
 

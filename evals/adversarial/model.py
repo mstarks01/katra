@@ -18,12 +18,12 @@ registry fails as quietly as a branch.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, Literal, Self, get_args
+from typing import Literal, Self, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from evals.harness.reference import read_case_source
-from katra.file_reads import read_json
+from katra.file_reads import read_json_object
 from katra.owner_files import text_lines
 from katra.parsing import Sha256Hex
 from katra.sources import Source, SourceKind, text_digest
@@ -280,7 +280,7 @@ digest_of = text_digest
 
 def load_case(directory: Path) -> AdversarialCase:
     """One case from its directory, or raise."""
-    raw: dict[str, Any] = read_json(directory / "case.json", ValueError)
+    raw = read_json_object(directory / "case.json", ValueError)
     return AdversarialCase.model_validate(raw)
 
 

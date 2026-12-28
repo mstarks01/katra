@@ -762,10 +762,11 @@ recognise a refusal: a 400 that names a field which carries the schema
 (`response_format`, `output_format`, `outputConfig`, `response_schema`),
 Anthropic's "the compiled grammar is too large", a refused forced tool, a model
 that takes no tools, and OpenRouter's 404 "no endpoints found", except where its
-text names the data policy of the account or a model with no provider. No rule was
-confirmed by a live call. The node records the rule's name in
-`nodes[].schema_fallback`, and never the provider's message. Any other error,
-and a refusal on the last rung, still fails the call.
+text names the data policy of the account or a model with no provider. An input
+that is too large for the model is not such a refusal, also where the answer
+names `response_format`. No rule was confirmed by a live call. The node records
+the rule's name in `nodes[].schema_fallback`, and never the provider's message.
+Any other error, and a refusal on the last rung, still fails the call.
 
 **Every rung below `native` relies on the schema re-ask.** An answer that fails
 its schema goes back to the same model once, with the validation errors. A

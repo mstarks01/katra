@@ -388,6 +388,7 @@ def test_no_endpoint_moves_the_ladder_where_the_cause_can_be_the_schema(words):
         "No endpoints found matching your data policy (Free model publication).",
         "No endpoints found for a/b-4.1.",
         "No endpoints found for a/b-4.1:free",
+        "No endpoints found for a/b@preset/c.",
         "No endpoints found for a/b. To learn more, visit x.",
         "No endpoints found for this model",
         "No endpoints found for the requested model.",

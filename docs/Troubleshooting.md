@@ -274,8 +274,9 @@ that the analysis is too large for the model.
 the failure this kind in each of these cases:
 
 - LiteLLM reads the answer of the vendor as an input over the context window
-  of the model, or the call fails with the status `413`. LiteLLM gives a `413`
-  of Anthropic the status `400`, so the next case holds it.
+  of the model, the answer holds the code `context_length_exceeded`, or the
+  call fails with the status `413`. LiteLLM gives a `413` of Anthropic the
+  status `400`, so the next case holds it.
 - The vendor refused the request for another reason than its schema, and the
   request counts as more tokens than the input limit of the model. The count
   is one token for each 2 bytes of text, which is mostly too high. So a very
@@ -297,8 +298,9 @@ the line also names the saved location or region.
 
 **Cause.** The vendor answered `404` to the model call. The vendor does not
 serve the model at the saved location or region, the model is retired, or
-the model name is wrong. The service reads only the status code, so a `404`
-for another cause, such as a wrong project, gets the same kind.
+the model name is wrong. A `404` for another cause, such as a wrong project,
+gets the same kind, because the service reads the text of a `404` only to find
+a schema refusal.
 The service does not try the call again, because the same request gets the
 same answer. OpenRouter's `404` "no endpoints found" gives `invalid_request`,
 because it can refuse how the schema was sent. It gives `model_not_served`
@@ -310,7 +312,8 @@ location, region or project of the vendor. Then click "Test connection". The
 test asks the vendor for each selected model, and it names a model that the
 vendor does not serve. A Claude model on Vertex AI gets no model request (see
 [Web App](Web-App.md)). On Vertex AI, choose a location that the
-documentation of the model lists.
+documentation of the model lists. On OpenRouter, also check that the data
+policy of your account allows a provider of the model.
 
 ## A call fails after the full time limit
 
