@@ -233,12 +233,13 @@ def check_fact_answers(
             raise ValueError(
                 f'facts[{at}]: the answer to "{fact_label(answer.key, graph)}" {takes}'
             )
-        if kind == "assertion" and not keeps_text(answer.value):
-            raise ValueError(
-                f'facts[{at}]: the answer to "{fact_label(answer.key, graph)}" is'
-                " only markup, so it states nothing"
-            )
     _check_attribute_values(answers, model)
+    for at, answer in enumerate(answers):
+        if not keeps_text(answer.value):
+            raise ValueError(
+                f"facts[{at}]: the answer is only markup or spaces, so it states"
+                " nothing"
+            )
     _check_capability_lineage(answers, prepared, earlier)
 
 

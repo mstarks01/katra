@@ -100,9 +100,10 @@ def _reference_choices(predicate: Predicate, graph: SystemGraph) -> tuple[str, .
     """The subjects that an answer to the reference ``predicate`` may name.
 
     They are the subjects of the catalog of the types that ``predicate`` refers
-    to. Where no row of a Source names one, they are the elements of the model
-    of those types. An answer adds the subject that it names to the catalog, so
-    a subject that only an answer names does not take the elements away.
+    to. Where no observation of a Source names one, they are the elements of
+    the model of those types. An answer adds the subject that it names to the
+    catalog, so a subject that only an answer names does not take the elements
+    away.
     """
     named = tuple(
         subject.id

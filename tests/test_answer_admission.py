@@ -1895,20 +1895,54 @@ class TestTheEvidenceStays:
             held, earlier = Checkpoint.of_report(report), [fact]
 
 
-@pytest.mark.parametrize("value", ["``", "**", "_"])
-def test_an_answer_that_is_only_markup_is_refused(value):
-    """The gate folds it to nothing and would remove its row."""
-    subject = SUBJECTS["interaction"]
-    row = Assertion(
-        subject=subject.id,
-        predicate="authentication-mechanism",
-        value="unknown",
-        basis="stated",
-        origin="assertion-pass",
-        reason="silent",
-    )
-    catalog = AssertionCatalog(subjects=[subject], entries=[row])
-    fact = FactAnswer(key=("", "", assertion_id(row), "", "", ""), value=value)
+MECHANISM = Assertion(
+    subject=LOGIN,
+    predicate="authentication-mechanism",
+    value="unknown",
+    basis="stated",
+    origin="assertion-pass",
+    reason="silent",
+)
 
-    with pytest.raises(ValueError, match="only markup"):
-        check_fact_answers([fact], valid_model(), catalog)
+
+@pytest.mark.parametrize("value", ["``", "**", "_", "  "])
+@pytest.mark.parametrize(
+    "key",
+    [
+        ("", "", assertion_id(MECHANISM), "", "", ""),
+        (LOGIN, "data_description", "", "", "", ""),
+        (LOGIN, "authentication", "", "", "", ""),
+        ("", "", "", "who rotates the keys?", "", ""),
+    ],
+    ids=["assertion", "attribute", "control", "subject"],
+)
+def test_an_answer_that_is_only_markup_is_refused(key, value):
+    """It states nothing, and the gate would remove the row that it writes."""
+    model = valid_model()
+    (login,) = (flow for flow in model.data_flows if flow.id == LOGIN)
+    login.data_description = "unknown"
+    login.authentication = ElementControl(state="unknown")
+    catalog = AssertionCatalog(subjects=[SUBJECTS["interaction"]], entries=[MECHANISM])
+
+    check_fact_answers([FactAnswer(key=key, value="a token")], model, catalog)
+    with pytest.raises(ValueError, match="only markup|is empty"):
+        check_fact_answers([FactAnswer(key=key, value=value)], model, catalog)
+
+
+def test_a_draft_that_names_nothing_is_refused_at_the_start(tiers):
+    """The answer "I don't know" replaces it."""
+    catalog, key = open_reference("credential-presented")
+    client, store = seeded_client(tiers)
+    job = finished_asking(store, catalog, key)
+    stale = FactAnswer(key=key, value="a session cookie")
+    asyncio.run(
+        store.save_draft(job, WEB_OWNER, SentAnswers(facts=(stale,)), revision=0)
+    )
+    said = {"key": list(key), "value": "unknown", "detail": "a session cookie"}
+
+    refused = answer(client, job, {"links": [], "facts": [], "revision": 1})
+    started = answer(client, job, {"links": [], "facts": [said], "revision": 1})
+
+    assert refused.status_code == 400
+    assert "takes only" in refused.json()["message"]
+    assert started.status_code == 200, started.text

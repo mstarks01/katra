@@ -93,7 +93,10 @@ const answerEditor = (q, { choices, prefill, reopen, changed = () => {} }) => {
     input.setAttribute("aria-label", q.label);
     input.append(optionOf(LEAVE_UNANSWERED, ""));
     for (const { id, name } of choices) input.append(optionOf(name ? `${name} (${id})` : id, id));
-    if (dontKnowOffered) input.append(optionOf(DONT_KNOW_WORDS, DONT_KNOW));
+    // A draft can hold a value that the service does not take. "I don't know"
+    // then replaces it.
+    const refused = !choices.some(({ id }) => id === value);
+    if (dontKnowOffered || refused) input.append(optionOf(DONT_KNOW_WORDS, DONT_KNOW));
     input.addEventListener("change", changed);
     set = (next) => { input.value = next; };
     detail = answerDetail((prefill && prefill.detail) || "", q.label);

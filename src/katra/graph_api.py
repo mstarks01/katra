@@ -44,8 +44,8 @@ The specification uses these terms for an observation:
 one scope are a **group**.
 
 1. Two observations of one group **disagree** where both state a value, they
-   do not state one value, and the predicate holds one value or one of the two states
-   the control missing.
+   do not state one value, and the predicate holds one value or one of the
+   two states the control missing.
 2. A group **conflicts** where two of its observations disagree. For each
    pair of :data:`~katra.assertions.CROSS_CONFLICTS`, at one subject and one
    scope, where an observation of the first predicate states the control

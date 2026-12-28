@@ -1304,6 +1304,7 @@ class TestTheControlForm:
         taken = answer_form(key, RecordGraph.of_projected(valid_model(), None))
 
         assert taken.kind == kind
+        # The exposure and a yes-or-no kind each hold a closed set.
         assert bool(taken.choices) == (kind == "choice")
         assert bool(taken.suggestions) == (kind == "control")
 

@@ -3574,9 +3574,11 @@ def test_answers_that_break_the_input_limits_are_refused_at_once(tiers, save):
     assert "bytes" in sent.json()["message"]
 
 
-def test_a_choice_with_no_choices_offers_only_i_dont_know():
+@pytest.mark.parametrize("draft", [[], ["a session cookie"]], ids=["blank", "draft"])
+def test_a_choice_with_no_choices_offers_only_i_dont_know(draft):
     """The model holds nothing that the answer can name, so the page says
-    so and offers no free text, and the detail takes the submitter's own words."""
+    so and offers no free text, and the detail takes the submitter's own
+    words. A draft that holds text starts the question blank."""
     question = _subject_question("Which credential?", ["stride/S-01"]) | {
         "key": [
             "",
@@ -3593,6 +3595,15 @@ def test_a_choice_with_no_choices_offers_only_i_dont_know():
         "report": {"system_model": valid_model().model_dump(mode="json")},
         "link_questions": [],
         "fact_questions": [question],
+        "earlier": {
+            "answers": [],
+            "links": [],
+            "draft": {
+                "links": [],
+                "shares": [],
+                "facts": [{"key": question["key"], "value": text} for text in draft],
+            },
+        },
     }
     steps = """
 const [select] = box.all("select");
