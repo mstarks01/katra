@@ -169,6 +169,26 @@ def test_a_repair_that_corrects_a_type_keeps_the_citations(refused):
         assert records == []
 
 
+def test_the_gate_refuses_a_flow_that_ends_at_a_flow_through_a_moved_element():
+    """A flow of the repair has the ID of a Process, and a second flow ends at
+    that ID, so the second one derives an ID that the schema refuses. The gate
+    refuses the repair and does not raise."""
+    answer = emitted_model(dump())
+    repaired = with_customer_as_process(answer)
+    login, store_order = repaired["data_flows"]
+    repaired["data_flows"] = [
+        store_order | {"id": "process:ghost"},
+        login | {"destination": "process:ghost"},
+    ]
+    gate = {"sources": {}, "diagrams": drawn(0, "process")}
+
+    refused = judge_extraction(answer, None, None, **gate)
+    assert isinstance(refused, RefusedExtraction)
+    second = judge_extraction(repaired, None, refused.baseline, **gate)
+
+    assert isinstance(second, RefusedExtraction)
+
+
 def test_each_reference_to_an_element_moves_with_its_id():
     """``with_old_ids`` writes another ID in each field that holds an element
     ID, and ``normalize_element_ids`` derives each one again. The model holds

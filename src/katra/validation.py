@@ -1620,7 +1620,8 @@ def follow_new_ids(
     for flow in repaired["data_flows"]:
         moved = _with_ids(flow, old_ids)
         if moved != flow and slug_or_none(flow["name"]) is not None:
-            flow_ids[flow["id"]] = derive_element_id(DataFlow.model_validate(moved))
+            # No validation here: the gate refuses a bad ID after the overlay.
+            flow_ids[flow["id"]] = derive_element_id(DataFlow.model_construct(**moved))
     return old_ids | flow_ids, free
 
 
