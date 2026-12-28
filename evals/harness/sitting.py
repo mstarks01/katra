@@ -79,6 +79,7 @@ from katra.markdown_loader import inside
 #: Where the ``UNREVIEWED`` table lives. It says what each unread case leaves
 #: unchecked; the count itself is derived from the merged submissions by
 #: :func:`evals.review_submission.unreviewed_cases`.
+# test-only: the file of the UNREVIEWED table, which the sitting test reads in a store
 UNREVIEWED_FILE = "tests/test_case_review.py"
 
 #: The shortest own list a sitting accepts, counted over the reader's own

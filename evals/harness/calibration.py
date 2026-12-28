@@ -560,6 +560,7 @@ IDENTITY_VALIDATION: dict[FrameworkName, IdentityValidation] = {
 }
 
 
+# test-only: what measure_direction returns
 @dataclass(frozen=True)
 class DirectionResult:
     """What a direction across the boundary is worth, if the identity read one.
@@ -586,6 +587,7 @@ class DirectionResult:
     candidate_merges: int
 
 
+# test-only: the tests pin the direction figures of ADR 0031 through this aggregation
 def measure_direction(
     corpus: Sequence[GoldenCase],
     pairs: Sequence[LabelledPair],

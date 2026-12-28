@@ -53,15 +53,20 @@ length falls in that many passes.
 A name is used if anything reaches it, tests included. The second lint asks the
 narrower question: which names does nothing but a test reach? Such a name is
 not dead, but nothing ships it either, and each one is a decision -- an
-instrument the tests pin so a figure cannot rot, or a floor a rule is priced
-against. :data:`TEST_ONLY` holds every one with its reason, and a name that
-gains a reader outside the tests, or leaves the tree, fails the table.
+instrument the tests pin so a figure stays current, or a floor that the tests
+measure a rule against. Each one carries a ``# test-only: <reason>`` comment at
+its definition, at the end of the first line or on the line above it. The lint
+refuses a name with no comment, a comment with no reason, a comment on a name
+that production code reaches, and a comment that marks no judged name.
 """
 
 from __future__ import annotations
 
 import ast
-from collections.abc import Iterable
+import io
+import os
+import tokenize
+from collections.abc import Iterable, Iterator, Sequence
 from functools import cache
 from pathlib import Path
 
@@ -102,124 +107,6 @@ NAMED_BY_A_LIBRARY: dict[str, str] = {
 #: Where a use counts for the second lint: every searched file but the tests.
 PRODUCTION = declared_subset(SCOPES, PACKAGE_ROOT_LEFT_OUT)
 
-_PINNED = (
-    "a measurement the tests pin, so the figure in the module docstring is"
-    " regenerated on every pull request rather than asserted in prose"
-)
-
-#: Names only a test reaches, kept on purpose, one reason each. State the reason
-#: as a property of the name, never as a ticket number. Delete the name and its
-#: tests instead when the reason is only that the tests exist.
-TEST_ONLY: dict[str, str] = {
-    "readers_of_predicates": (
-        "the packages that read each predicate with no graph field, derived"
-        " from the declared read classes, which the vocabulary of a job reads"
-        " once a third package exists (ADR 0182)"
-    ),
-    "readers_of_capabilities": (
-        "the packages that read each Capability key, derived from the keys"
-        " that each record reads, which the vocabulary of a job reads once a"
-        " third package exists (ADR 0182)"
-    ),
-    "AWAITING_ROUTES": (
-        "the recent-login permissions that no route checks; the"
-        " route table test reads it, and a route that checks one removes it"
-    ),
-    "route_permissions": (
-        "the permissions that the rows of the route tables check, which the"
-        " route table test holds to the permission table (ADR 0149)"
-    ),
-    "RouteTable": "the type of what route_permissions reads",
-    "needs_security_review": (
-        "the rule of the merge gate in AGENTS.md; a person or a local hook applies"
-        " it before a merge, and neither is code of this repository"
-    ),
-    "DATA_PATHS": "the prose and data that needs_security_review leaves out",
-    "MAINTAINER": (
-        "the author that needs_security_review reads the paths for, which the"
-        " Ledger workflow also reads"
-    ),
-    "measure_direction": (
-        "the one aggregation ADR 0031 pins its direction numbers with, and the"
-        " instrument a later candidate rule is priced through"
-    ),
-    "DirectionResult": "what measure_direction returns",
-    "is_stale": (
-        "backs the gate that holds evals/baselines/README.md to the merged Baselines"
-    ),
-    "MechanicalIdentity": (
-        "version 1 of the identity rule, the floor docs/agents/claim-identity.md"
-        " prices the frontier against"
-    ),
-    "corpus_recall": f"{_PINNED}: trigger recall over the whole corpus",
-    "by_framework": f"{_PINNED}: the trigger overlap of each framework",
-    "kind_of": (
-        "the reader the archive encoding lint classifies every sealed file"
-        " with, so a committed file whose producer nobody declared fails there"
-    ),
-    "KIND_NAMES": "the whole-name half of what kind_of reads",
-    "KIND_SUFFIXES": "the suffix half of what kind_of reads",
-    "UNREVIEWED_FILE": (
-        "where the UNREVIEWED table lives, so the test that reads the table"
-        " and the sitting that names it cannot point at two different files"
-    ),
-    "DIRTY_MARKER": (
-        "the marker a dirty checkout appends to a configuration label, named"
-        " so the test pins the spelling the rule table produces"
-    ),
-    "family_of": (
-        "the family of a verb, by which the prompt lint finds two exemplars that"
-        " name one action by two verbs"
-    ),
-    "CRITERIA": (
-        "the falsification criteria of the assertion layer, the registry that the"
-        " test holds"
-        " PROBES and UNPROBED of evals.harness.falsify against"
-    ),
-    "COMPOSED_ANALYZE_CAP": (
-        "the cap the prompt lint holds one lane's whole composed instruction"
-        " to, the sum of its three part caps so it cannot bind before a part"
-    ),
-    "covered_assets": (
-        "the walk the skill lint uses to give every registered package file a"
-        " TOKEN_CAPS key, so a file with no cap raises"
-    ),
-    "JOB_VARYING_DIRS": (
-        "the package directories covered_assets leaves out, because their"
-        " files ride in the job-varying block"
-    ),
-    "_package_key": "the TOKEN_CAPS key covered_assets gives one package file",
-    "CONTENT_LICENSE": (
-        "the licence of each package's text, which the licence lints hold"
-        " against PACKAGES, NOTICE and the third-party register"
-    ),
-    "PROMPT_SECTION_HEADINGS": (
-        "the four H2 sections the prompt lints require of every prompt body"
-    ),
-    "PROMPT_BODY_NAMES": (
-        "the prompt bodies the prompt lints check for sections, size and"
-        " content, and against the files under prompts/"
-    ),
-    "PROMPT_DELTA_NAMES": (
-        "the prompt parts the prompt lints check for size and content but not"
-        " for sections, because a delta has none"
-    ),
-    "REVIEWED_BY": (
-        "who reviewed each ASVS applicability row, which the applicability test"
-        " holds to one entry per row"
-    ),
-    "default_base_ref": (
-        "the ref the repo-wide Baseline walk measures ancestry against:"
-        " origin/main where the clone has a remote, as in CI, and main where it"
-        " has none"
-    ),
-    "menu": (
-        "the verb vocabulary as prompt text, which the prompt lint compares"
-        " line by line with the copy in frameworks/stride/output.md"
-    ),
-}
-
-
 #: The assignment shapes a module-level constant takes, judged beside
 #: :data:`~tests.source_tree.DEFINITIONS`. A constant is a fact like any other
 #: and needs a reader like any other -- and a lint that looked only at ``def``
@@ -241,16 +128,19 @@ def _assigned_names(node: ast.stmt) -> list[str]:
     return []
 
 
-def _definitions() -> dict[str, str]:
-    """Every module-level name this lint judges, with where it is defined.
+def _where(path: Path) -> str:
+    """The path of a file from the repository root."""
+    return Path(os.path.relpath(path, REPO_ROOT)).as_posix()
+
+
+def _judged(scopes: Iterable[Path]) -> Iterator[tuple[str, Path, ast.stmt]]:
+    """Each module-level name this lint judges, with its file and its statement.
 
     A dunder is excluded: ``__getattr__`` and friends are called by the
     interpreter, which is the same reason methods are out of scope.
     """
-    found: dict[str, str] = {}
-    for path in SCOPES:
-        where = path.relative_to(REPO_ROOT).as_posix()
-        if where.startswith(tuple(NAMED_BY_A_LIBRARY)):
+    for path in scopes:
+        if _where(path).startswith(tuple(NAMED_BY_A_LIBRARY)):
             continue
         for node in parse(path).body:
             if isinstance(node, DEFINITIONS):
@@ -261,8 +151,52 @@ def _definitions() -> dict[str, str]:
                 continue
             for name in names:
                 if not name.startswith("__"):
-                    found[name] = f"{where}:{node.lineno}"
-    return found
+                    yield name, path, node
+
+
+def _definitions(scopes: Sequence[Path] = SCOPES) -> dict[str, str]:
+    """Every module-level name this lint judges, with where it is defined."""
+    return {
+        name: f"{_where(path)}:{node.lineno}" for name, path, node in _judged(scopes)
+    }
+
+
+#: The one spelling of the comment that keeps a name that only a test reaches.
+_TEST_ONLY = "# test-only:"
+
+
+@cache
+def _test_only_comments(path: Path) -> dict[int, str]:
+    """The reason of each test-only comment in one file, at the line it marks.
+
+    A comment at the end of a line of code marks that line. A comment on a line
+    of its own marks the next line.
+    """
+    source = path.read_text(encoding="utf-8")
+    marks: dict[int, str] = {}
+    for token in tokenize.generate_tokens(io.StringIO(source).readline):
+        if token.type == tokenize.COMMENT and token.string.startswith(_TEST_ONLY):
+            line = token.start[0]
+            if token.line.lstrip().startswith("#"):
+                line += 1
+            marks[line] = token.string.removeprefix(_TEST_ONLY).strip()
+    return marks
+
+
+def _first_line(node: ast.stmt) -> int:
+    """The first line of a definition, its decorators included."""
+    decorators = node.decorator_list if isinstance(node, DEFINITIONS) else []
+    return min([node.lineno, *(decorator.lineno for decorator in decorators)])
+
+
+def marked_reasons(scopes: Sequence[Path] = SCOPES) -> dict[str, str]:
+    """The reason of each judged name that a test-only comment marks."""
+    reasons: dict[str, str] = {}
+    for name, path, node in _judged(scopes):
+        reason = _test_only_comments(path).get(_first_line(node))
+        if reason is not None:
+            reasons[name] = reason
+    return reasons
 
 
 _FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
@@ -389,34 +323,77 @@ def _used_names(ignoring: frozenset[str], files: Iterable[Path] = SEARCHED) -> s
     return set().union(*(_names_read(parse(path), ignoring) for path in files))
 
 
-def unreachable() -> dict[str, str]:
+def unreachable(
+    scopes: Sequence[Path] = SCOPES, searched: Sequence[Path] = SEARCHED
+) -> dict[str, str]:
     """The names nothing reaches, to a fixed point."""
-    definitions = _definitions()
+    definitions = _definitions(scopes)
     dead: frozenset[str] = frozenset()
     while True:
-        used = _used_names(ignoring=dead)
+        used = _used_names(ignoring=dead, files=searched)
         found = frozenset(name for name in definitions if name not in used)
         if found == dead:
             return {name: definitions[name] for name in sorted(found)}
         dead = found
 
 
-def only_a_test_reaches() -> dict[str, str]:
+def only_a_test_reaches(
+    scopes: Sequence[Path] = SCOPES,
+    searched: Sequence[Path] = SEARCHED,
+    production: Sequence[Path] = PRODUCTION,
+) -> dict[str, str]:
     """The names only a test reaches, to a fixed point.
 
     What :func:`unreachable` reports is left out, so each name is reported by
     one lint. A name reached only by a test-only name is test-only too: the
     ``Sweep`` class that only ``score_sweep`` built fell with it.
     """
-    definitions = _definitions()
-    dead = frozenset(unreachable())
+    definitions = _definitions(scopes)
+    dead = frozenset(unreachable(scopes, searched))
     found = dead
     while True:
-        used = _used_names(ignoring=found, files=PRODUCTION)
+        used = _used_names(ignoring=found, files=production)
         unshipped = frozenset(name for name in definitions if name not in used)
         if unshipped == found:
             return {name: definitions[name] for name in sorted(unshipped - dead)}
         found = unshipped
+
+
+def refused_marks(
+    scopes: Sequence[Path] = SCOPES,
+    searched: Sequence[Path] = SEARCHED,
+    production: Sequence[Path] = PRODUCTION,
+) -> dict[str, str]:
+    """Each name or line that the test-only rule refuses, with its place and
+    the cause.
+
+    A name that only a test reaches needs a test-only comment with a reason. A
+    name that production code reaches, or that nothing reaches,
+    keeps no such comment. A comment that marks no judged name is refused at
+    the line that it marks.
+    """
+    definitions = _definitions(scopes)
+    reported = only_a_test_reaches(scopes, searched, production)
+    reasons = marked_reasons(scopes)
+    refused = {
+        name: f"{location}: only a test reaches it, and it has no comment"
+        for name, location in reported.items()
+        if name not in reasons
+    }
+    for name, reason in reasons.items():
+        if name not in reported:
+            refused[name] = (
+                f"{definitions[name]}: the comment is on a name that production"
+                " code reaches, or that nothing reaches"
+            )
+        elif not reason:
+            refused[name] = f"{definitions[name]}: the comment gives no reason"
+    starts = {(path, _first_line(node)) for _, path, node in _judged(scopes)}
+    for path in scopes:
+        for line in _test_only_comments(path):
+            if (path, line) not in starts:
+                refused[f"{_where(path)}:{line}"] = "the comment marks no judged name"
+    return refused
 
 
 def test_no_module_level_name_is_unreachable():
@@ -432,30 +409,112 @@ def test_no_module_level_name_is_unreachable():
     )
 
 
-def test_a_name_only_a_test_reaches_is_declared():
-    """The second lint: a name nothing ships needs a stated reason to stay."""
-    undeclared = {
-        name: location
-        for name, location in only_a_test_reaches().items()
-        if name not in TEST_ONLY
-    }
+def test_a_name_only_a_test_reaches_carries_its_reason():
+    """The second lint: a name that only a test reaches carries a test-only
+    comment with a reason, and no other name carries one."""
+    refused = refused_marks()
 
-    assert not undeclared, (
-        "only a test reaches these names: "
-        f"{[f'{location} {name}' for name, location in undeclared.items()]}."
-        " Give each one a reader outside tests/, or delete it with its tests, or"
-        " add it to TEST_ONLY with the reason it stays."
+    assert not refused, (
+        f"{[f'{name} {cause}' for name, cause in refused.items()]}. Give a name"
+        " that only a test reaches a reader outside tests/, or delete it with"
+        " its tests, or write '# test-only: <reason>' at the end of the first"
+        " line of its definition or on the line above it. Remove the comment"
+        " from a name that production code reaches."
     )
 
 
-def test_no_kept_name_outlives_its_reason():
-    """An entry whose name gained a reader, or left the tree, is a stale reason."""
-    stale = sorted(set(TEST_ONLY) - set(only_a_test_reaches()))
+#: A planted module, and a planted test that reads its function ``planted``.
+_PLANTED_TEST = (
+    "from planted import planted\n\n\ndef test_it():\n    assert planted()\n"
+)
 
-    assert not stale, (
-        f"{stale} are in TEST_ONLY but something outside tests/ now reaches them,"
-        " or they are gone; drop the entries"
+
+def _plant(
+    tmp_path: Path, module: str, test: str = _PLANTED_TEST
+) -> dict[str, list[Path]]:
+    """The file sets of the lints over one planted module and one planted test."""
+    source = tmp_path / "planted.py"
+    source.write_text(module, encoding="utf-8")
+    reader = tmp_path / "test_planted.py"
+    reader.write_text(test, encoding="utf-8")
+    return {"scopes": [source], "searched": [source, reader], "production": [source]}
+
+
+def test_a_planted_function_with_no_caller_is_unreachable(tmp_path):
+    """The first lint finds a planted function that nothing calls."""
+    files = _plant(tmp_path, "def planted():\n    return 1\n", test="")
+
+    assert list(unreachable(files["scopes"], files["searched"])) == ["planted"]
+
+
+def test_a_planted_function_only_a_test_calls_needs_the_comment(tmp_path):
+    """With no test-only comment, the second lint refuses the planted function."""
+    refused = refused_marks(**_plant(tmp_path, "def planted():\n    return 1\n"))
+
+    assert list(refused) == ["planted"]
+    assert refused["planted"].endswith("only a test reaches it, and it has no comment")
+
+
+@pytest.mark.parametrize(
+    "module",
+    [
+        "# test-only: a reason\ndef planted():\n    return 1\n",
+        "def planted():  # test-only: a reason\n    return 1\n",
+        (
+            "from functools import cache\n\n\n# test-only: a reason\n@cache\n"
+            "def planted():\n    return 1\n"
+        ),
+        (
+            "PLANTED = 1  # test-only: a reason\n# test-only: a reason\n"
+            "def planted():\n    return PLANTED\n"
+        ),
+    ],
+    ids=["line above", "end of line", "above the decorator", "constant"],
+)
+def test_a_planted_function_only_a_test_calls_passes_with_the_comment(tmp_path, module):
+    """The comment on the first line of the definition, or on the line above
+    it, keeps a name that only a test reaches."""
+    assert refused_marks(**_plant(tmp_path, module)) == {}
+
+
+def test_a_comment_on_a_name_that_production_code_reaches_is_refused(tmp_path):
+    """A test-only comment on a name that production code reaches is stale."""
+    module = (
+        "# test-only: a reason\ndef shipped():\n    return 1\n\n\n"
+        "if __name__ == '__main__':\n    shipped()\n"
     )
+    refused = refused_marks(**_plant(tmp_path, module, test=""))
+
+    assert list(refused) == ["shipped"]
+    assert "production code reaches" in refused["shipped"]
+
+
+@pytest.mark.parametrize(
+    ("module", "line"),
+    [
+        ("# test-only: a reason\n\ndef planted():\n    return 1\n", 2),
+        ("class Planted:\n    # test-only: a reason\n    def planted(self): ...\n", 3),
+    ],
+    ids=["above a blank line", "above a method"],
+)
+def test_a_comment_that_marks_no_judged_name_is_refused(tmp_path, module, line):
+    """A test-only comment that marks no judged name is refused at the line
+    that it marks."""
+    files = _plant(tmp_path, module, test="Planted\nplanted\n")
+    refused = refused_marks(**files)
+
+    marked = f"{_where(files['scopes'][0])}:{line}"
+    assert refused[marked] == "the comment marks no judged name"
+
+
+@pytest.mark.parametrize("comment", ["# test-only:", "# test-only:   "])
+def test_a_comment_with_no_reason_is_refused(tmp_path, comment):
+    """A test-only comment keeps a name only with a reason."""
+    module = f"{comment}\ndef planted():\n    return 1\n"
+    refused = refused_marks(**_plant(tmp_path, module))
+
+    assert list(refused) == ["planted"]
+    assert refused["planted"].endswith("the comment gives no reason")
 
 
 def test_a_public_service_name_only_a_test_reaches_is_reported():

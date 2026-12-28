@@ -798,6 +798,7 @@ SCHEMAS: Mapping[FrameworkName, FrameworkSchemas] = MappingProxyType(
 #: This is a table for the reason every other framework table is one. A default
 #: of ``"Apache-2.0"`` would be silently right for STRIDE and silently wrong for
 #: the next package that quotes a standard, and nothing would raise.
+# test-only: the licence of the text of each package, which the licence lints hold
 CONTENT_LICENSE: Mapping[FrameworkName, str] = MappingProxyType(
     {"asvs": "CC-BY-SA-4.0", "stride": "Apache-2.0"}
 )
@@ -901,6 +902,7 @@ def reads_capabilities(selection: Iterable[FrameworkName]) -> bool:
     return any(PACKAGES[name].record.capability_keys() for name in selection)
 
 
+# test-only: the tests hold each package to the predicates that it reads
 def readers_of_predicates() -> Mapping[str, frozenset[FrameworkName]]:
     """Each predicate with no graph field, and the packages that read it.
 
@@ -918,6 +920,7 @@ def readers_of_predicates() -> Mapping[str, frozenset[FrameworkName]]:
     )
 
 
+# test-only: the tests hold each package to the Capability keys that it reads
 def readers_of_capabilities() -> Mapping[CapabilityKey, frozenset[FrameworkName]]:
     """Each **Capability** key, and the packages that read it.
 

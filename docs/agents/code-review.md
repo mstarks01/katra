@@ -269,6 +269,14 @@ diffs first. Then sweep the whole tree for each finding, as
 Put the result in the pull request, so the record sits with the change. A
 pre-merge review cuts no tag.
 
+A name that only a test reaches has no reader in production code.
+`tests/test_dead_code_lints.py` refuses it, unless its definition carries the
+comment `# test-only: <reason>`. Put the comment at the end of the first line
+of the definition, or on the line above it. The reason tells why the name
+exists for the tests, in the current state. The lint also refuses the comment
+with no reason, the comment on a name that production code reaches, and the
+comment that marks no judged name.
+
 ### What the round reads after that
 
 The round reads the same range. Its question narrows, because each pull request in the

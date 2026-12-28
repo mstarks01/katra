@@ -72,6 +72,7 @@ from katra.system_model import (
 #: keyed by the slug :data:`PROBES` and :data:`UNPROBED` answer it under. The
 #: registry the table is compared against: a line here with neither a probe nor
 #: a recorded reason fails ``tests/test_evals_falsification.py``.
+# test-only: the criteria that the test holds PROBES and UNPROBED to
 CRITERIA: Mapping[str, str] = MappingProxyType(
     {
         "perfect-reading": (

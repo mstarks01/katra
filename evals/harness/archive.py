@@ -108,6 +108,7 @@ ARCHIVE_SPELLINGS: dict[ArchiveKind, Callable[[Any], str]] = {
 #: The kinds a **reader** recognises by a filename's whole name. A manifest is
 #: named ``baseline.json`` exactly, and matching it as a suffix would read any
 #: stray file whose name merely ends that way as one, and sort every key in it.
+# test-only: the whole-name half of what kind_of reads
 KIND_NAMES: dict[str, ArchiveKind] = {"baseline.json": "manifest"}
 
 
@@ -122,6 +123,7 @@ def case_suffix(kind: CaseKind) -> str:
 #: the only honest answer for one is the name a Baseline manifest records in its
 #: ``artifact`` field. A reader that guessed instead would hand the artifact's
 #: spelling to every unrelated file it walked past.
+# test-only: the suffix half of what kind_of reads
 KIND_SUFFIXES: dict[str, CaseKind] = {
     case_suffix(kind): kind for kind in get_args(CaseKind)
 }
@@ -131,6 +133,7 @@ class UnknownArchiveKind(LookupError):
     """A file whose producer this table does not declare."""
 
 
+# test-only: the archive encoding lint finds the kind of each sealed file with it
 def kind_of(name: str) -> ArchiveKind | None:
     """Which kind ``name`` is, or ``None`` where the filename cannot say.
 
