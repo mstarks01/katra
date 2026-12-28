@@ -899,7 +899,9 @@ class TestTheKeyIsComputedNeverStated:
         with pytest.raises(LedgerError):
             Vote(
                 fingerprint="v2:0000000000000000",
-                components=Components("bogus-pkg", "lane", ("process:a",), verb="read"),
+                components=Components(
+                    "bogus-pkg", "lane", ("process:a",), verb="read", scope="01"
+                ),
                 case="01",
                 verdict="up",
                 voter="ada",
@@ -913,7 +915,9 @@ class TestTheKeyIsComputedNeverStated:
         with pytest.raises(LedgerError):
             Vote(
                 fingerprint="v2:0000000000000000",
-                components=Components("stride", "spoofing", (1, 2), verb="read"),
+                components=Components(
+                    "stride", "spoofing", (1, 2), verb="read", scope="01"
+                ),
                 case="01",
                 verdict="up",
                 voter="ada",

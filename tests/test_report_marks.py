@@ -13,7 +13,7 @@ import pytest
 
 from evals.harness.bundle import read_report
 from evals.harness.paths import CORPUS_DIR, REPO_ROOT
-from katra import Report, graph, graph_state, reading_origins
+from katra import Report, graph, graph_state, reading_origins, report_marks
 from katra.api import MAX_SOURCES_PER_BODY
 from katra.assertions import assertion_id
 from katra.basis import unbased_attributes, unbased_controls
@@ -28,10 +28,8 @@ from katra.report_marks import (
     ADDED_BY_ANALYST,
     UNBASED_ATTRIBUTE,
     UNBASED_CONTROL,
-    SourceFacts,
     analyst_added,
     claim_sources,
-    claim_sources_of,
     rest_only_lines,
     sources_line,
     unbased_attribute_line,
@@ -562,28 +560,58 @@ class TestTheSourcesOfAClaim:
         assert found == claim_sources(claims, MemoryGraph.of_projected(model, catalog))
         assert any(entry.quoted or entry.cited for entry in found)
 
-    def test_the_order_of_the_places_of_a_ground_does_not_change_the_sources(self):
+    def test_the_order_of_the_places_of_a_ground_does_not_change_the_sources(
+        self, monkeypatch
+    ):
         """A ground can be about two places, such as the subject and the zone
         of a ``network-membership`` row. The places are a set, so the rule
         reads them in sorted order."""
+        model = valid_model()
+        [entity] = model.external_entities
+        [process] = model.processes
+        relabel = {entity.id: "Network notes", process.id: "Notes"}
+        model = model.model_copy(
+            update={
+                kind: [
+                    element.model_copy(
+                        update={
+                            "citations": [
+                                citation.model_copy(
+                                    update={"label": relabel[element.id]}
+                                )
+                                for citation in element.citations
+                            ]
+                        }
+                    )
+                ]
+                for kind, element in (
+                    ("external_entities", entity),
+                    ("processes", process),
+                )
+            }
+        )
         claims = [
             sample_draft(
-                "S-01", grounds=[Ground(kind="assertion", assertion="assertion:a")]
+                "S-01",
+                grounds=[
+                    Ground(
+                        kind="unknown-attribute",
+                        element_id=process.id,
+                        attribute="technology",
+                    )
+                ],
             )
         ]
-        labels = {"boundary:internet": ["Network notes"], "process:web-app": ["Notes"]}
 
         def sources(order: list[str]) -> list[ClaimSources]:
-            facts = SourceFacts(
-                cited=lambda place: labels[place],
-                supported=lambda _: [],
-                places=lambda _: order,
+            monkeypatch.setattr(
+                report_marks, "graph_ground_places", lambda ground, graph: order
             )
-            return claim_sources_of(claims, facts)
+            return claim_sources(claims, RecordGraph.of_projected(model, None))
 
-        [entry] = sources(["process:web-app", "boundary:internet"])
+        [entry] = sources([process.id, entity.id])
         assert entry.cited == ["Network notes", "Notes"]
-        assert sources(["boundary:internet", "process:web-app"]) == [entry]
+        assert sources([entity.id, process.id]) == [entry]
 
     def test_an_assertion_ground_names_the_sources_of_each_row_of_its_id(self):
         """Two rows can state one assertion (ADR 0180, section 2). The ground

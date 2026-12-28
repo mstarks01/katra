@@ -14,9 +14,8 @@ these words, so the three views of one report say the same thing.
 from __future__ import annotations
 
 from collections import Counter, defaultdict
-from collections.abc import Callable, Iterable, Iterator, Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from typing import NamedTuple
 
 from katra.basis import UnbasedAttribute, UnbasedControl
 from katra.claims import (
@@ -24,7 +23,6 @@ from katra.claims import (
     Claim,
     ClaimSources,
     FrameworkAnalysis,
-    Ground,
     UnverifiedGround,
 )
 from katra.evidence import graph_ground_places
@@ -50,10 +48,8 @@ __all__ = [
     "ADDED_BY_ANALYST",
     "UNBASED_ATTRIBUTE",
     "UNBASED_CONTROL",
-    "SourceFacts",
     "analyst_added",
     "claim_sources",
-    "claim_sources_of",
     "refused_count_line",
     "rest_only_lines",
     "sources_by_claim",
@@ -113,36 +109,21 @@ def refused_count_line(count: int) -> str:
     )
 
 
-class SourceFacts(NamedTuple):
-    """What :func:`claim_sources_of` reads of one model and its catalog.
-
-    ``cited`` gives the label of each citation of an element that has a
-    label, in model order, or nothing for an ID that names no element.
-    ``supported`` gives the label of the Source of each support span of each
-    row of an assertion ID, in record order. ``places`` gives the graph
-    elements that one ground is about
-    (:func:`~katra.evidence.graph_ground_places`).
-    """
-
-    cited: Callable[[str], Iterable[str]]
-    supported: Callable[[str], Iterable[str]]
-    places: Callable[[Ground], Iterable[str]]
-
-
-def claim_sources_of(claims: Iterable[Claim], facts: SourceFacts) -> list[ClaimSources]:
-    """Which Sources each of ``claims`` rests on, as its grounds say.
+def claim_sources(claims: Iterable[Claim], graph: SystemGraph) -> list[ClaimSources]:
+    """Which Sources each of ``claims`` rests on, as its grounds say, from the
+    typed graph ``graph``.
 
     **The one reader of a claim's Sources.** A ``quote`` ground names its
     Source, and an assertion ground names the Sources of the support spans of
     each row of its assertion ID: both are ``quoted``. Every other ground that
-    names a part of the model reaches the Source that the part's excerpt
-    quotes: that is ``cited``, less each Source already ``quoted``. An
-    ``absent-element`` ground names no part, so it adds no Source. Each list
-    keeps the order of first citation. The places of one ground are a set, so
-    the rule reads them in sorted order, and each process gives one order.
-
-    :func:`claim_sources` reads the facts from the typed graph.
+    names an element reaches the Source that the excerpt of each citation of
+    the element quotes: that is ``cited``, less each Source already
+    ``quoted``. An ``absent-element`` ground names no element, so it adds no
+    Source. Each list keeps the order of first citation. The places of one
+    ground are a set (:func:`~katra.evidence.graph_ground_places`), so the
+    rule reads them in sorted order, and each process gives one order.
     """
+    elements = frozenset(graph_elements(graph))
     found = []
     for claim in claims:
         quoted: dict[str, None] = {}
@@ -151,9 +132,15 @@ def claim_sources_of(claims: Iterable[Claim], facts: SourceFacts) -> list[ClaimS
             if ground.kind == "quote":
                 quoted[ground.source_label] = None
             if ground.kind in ASSERTION_GROUNDS:
-                quoted.update(dict.fromkeys(facts.supported(ground.assertion)))
-            for place in sorted(facts.places(ground)):
-                cited.update(dict.fromkeys(facts.cited(place)))
+                for row in graph.observations(ground.assertion):
+                    quoted.update(dict.fromkeys(label for label, _ in row.support))
+            for place in sorted(graph_ground_places(ground, graph)):
+                if place in elements:
+                    cited.update(
+                        dict.fromkeys(
+                            label for label, _ in graph.citations(place) if label
+                        )
+                    )
         found.append(
             ClaimSources(
                 claim_id=claim.id,
@@ -162,29 +149,6 @@ def claim_sources_of(claims: Iterable[Claim], facts: SourceFacts) -> list[ClaimS
             )
         )
     return found
-
-
-def claim_sources(claims: Iterable[Claim], graph: SystemGraph) -> list[ClaimSources]:
-    """Which Sources each of ``claims`` rests on, by the rules of
-    :func:`claim_sources_of`, from the typed graph ``graph``."""
-    elements = frozenset(graph_elements(graph))
-
-    def cited(place: str) -> Iterator[str]:
-        if place in elements:
-            yield from (label for label, _ in graph.citations(place) if label)
-
-    def supported(assertion: str) -> Iterator[str]:
-        for row in graph.observations(assertion):
-            yield from (label for label, _ in row.support)
-
-    return claim_sources_of(
-        claims,
-        SourceFacts(
-            cited=cited,
-            supported=supported,
-            places=lambda ground: graph_ground_places(ground, graph),
-        ),
-    )
 
 
 def sources_by_claim(

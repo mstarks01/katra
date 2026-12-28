@@ -2499,7 +2499,7 @@ class ClaimSources(BaseModel):
     """Which Sources one claim rests on, as code reads its grounds.
 
     A report shows it beside each claim as "Based on: <Source>", and it is
-    never a warning (ADR 0157). :func:`~katra.report_marks.claim_sources_of`
+    never a warning (ADR 0157). :func:`~katra.report_marks.claim_sources`
     computes it, and the report checks it against that reader on load.
     """
 

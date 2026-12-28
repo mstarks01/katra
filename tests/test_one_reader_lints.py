@@ -3483,7 +3483,7 @@ ONE_READERS: dict[str, _OneReader] = {
     ),
     "the Sources a claim rests on (ADR 0157)": _OneReader(
         lambda node: _calls(node, "ClaimSources"),
-        ("src/katra/report_marks.py", "claim_sources_of"),
+        ("src/katra/report_marks.py", "claim_sources"),
         {},
         "",
     ),
@@ -5259,7 +5259,7 @@ def test_the_attributes_the_rows_hold_open_have_one_reader():
     ``open_facts`` and to the ground check of the fan-in."""
     assert _sites(lambda node: _calls(node, "held_open_attributes")) == [
         ("src/katra/evidence.py", "_held_open_attributes"),
-        ("src/katra/evidence.py", "graph_ground_issues"),
+        ("src/katra/evidence.py", "_one_ground_issue"),
         ("src/katra/graph_api.py", "_held_open"),
         ("src/katra/open_facts.py", "fact_routes"),
         ("src/katra/open_facts.py", "open_attribute"),

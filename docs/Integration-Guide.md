@@ -117,6 +117,7 @@ async def analyze(
     system_name: str | None = None,
     caller: str = "in-process",
     on_node: NodeCallback | None = None,
+    ask_questions: bool = False,
 ) -> PipelineOutcome
 ```
 
@@ -143,6 +144,9 @@ async def analyze(
   own life. Pass a per-tenant value if you run multiple callers.
 - `on_node` — optional async callback invoked with each node name as it
   completes, for progress or tracing.
+- `ask_questions` — where `True`, the job stops after extraction, and after
+  the assertion pass where the deployment runs one. `analyze` then returns a
+  `PipelineAwaiting` that carries the checkpoint the answers resume from.
 
 ## Writing the sources
 

@@ -196,11 +196,16 @@ def test_the_place_table_and_the_hash_agree(version):
 def test_every_version_refuses_an_empty_scope(version):
     """A key without its scope names no System Model."""
     full = Components(
-        "stride", "spoofing", ("process:a",), verb="read", identifier="V6.2.1"
+        "stride",
+        "spoofing",
+        ("process:a",),
+        verb="read",
+        identifier="V6.2.1",
+        scope="01-payments-checkout",
     )
     with pytest.raises(FingerprintError, match="scope"):
         fingerprint(replace(full, scope=""), version=version)
-    assert fingerprint(replace(full, scope="01-payments-checkout"), version=version)
+    assert fingerprint(full, version=version)
 
 
 def test_an_undeclared_framework_raises_rather_than_defaulting():
@@ -328,7 +333,11 @@ class TestACatalogIdentifierIsHalfTheKey:
     def test_the_components_carry_the_identifier_through_the_ledger(self):
         """A vote stores its components, so a re-key has to find it again."""
         components = Components(
-            "asvs", "authentication", ("process:web-app",), identifier="V6.2.1"
+            "asvs",
+            "authentication",
+            ("process:web-app",),
+            identifier="V6.2.1",
+            scope="01",
         )
 
         assert Components.from_json(components.to_json()) == components
@@ -454,15 +463,22 @@ def test_a_version_before_6_is_not_computed(version):
     """Each mark and each vote has a key at version 6 or 7, so the code computes
     no older rule."""
     full = Components(
-        "stride", "spoofing", ("process:a",), verb="read", identifier="V6.2.1"
+        "stride",
+        "spoofing",
+        ("process:a",),
+        verb="read",
+        identifier="V6.2.1",
+        scope="01",
     )
     with pytest.raises(FingerprintError, match="not one this build computes"):
-        fingerprint(replace(full, scope="01"), version=version)
+        fingerprint(full, version=version)
 
 
 def test_an_unknown_version_raises_rather_than_falling_back():
     with pytest.raises(FingerprintError, match="not one this build computes"):
-        fingerprint(Components("stride", "spoofing", ("process:a",)), version=99)
+        fingerprint(
+            Components("stride", "spoofing", ("process:a",), scope="01"), version=99
+        )
 
 
 def test_an_unknown_verb_fails_where_the_claim_is_built():

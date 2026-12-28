@@ -276,10 +276,9 @@ ID. A row that names the element of the answer stays in the entries, and so
 does a row of another scope, because the answer is at the unscoped place. An answer row of an
 earlier run is written again in its place.
 
-**A row set aside that repeats the value of the answer stays unmarked, and the
+**A row that repeats the value of the answer stays in the entries, and the
 rows of one assertion ID are superseded all or none**, by the standing
-instruction of the maintainer of 2026-12-26. An unmarked row is a row of the
-entries. The reason: the rule "an answer
+instruction of the maintainer of 2026-12-26. The reason: the rule "an answer
 also supersedes each row at its place that states no value" and the rule "an
 answer that repeats the value of a row does not supersede it" give two results
 for such a row, and the rows of one ID state one value. So where one row of an

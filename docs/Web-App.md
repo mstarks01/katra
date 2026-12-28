@@ -2142,8 +2142,9 @@ does not delete a catalog fact.** A fact of a Source that says which element
 the principal is stays in the catalog. Where that fact is open, or names
 another element, it moves to the list of superseded facts of the catalog,
 also where a reviewer set it aside, and no analysis reads it. Where it names
-the element of your answer, also where a reviewer set it aside, or the sources state it only
-for a scope, such as one environment, it stays beside your answer.
+the element of your answer, also where a reviewer set it aside, or the
+sources state it only for a scope, such as one environment, it stays beside
+your answer.
 
 ### Questions before the analysis
 
