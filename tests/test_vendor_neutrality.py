@@ -29,11 +29,10 @@ is ``AGENTS.md``'s "check the table against its registry" made automatic, so
 that a new table cannot fail as quietly as a branch.
 
 **2. Declaration — is naming a vendor here right?** The literal and identifier
-scans below, which are the framework module's shape. A vendor name in a file
-that :data:`NAMES_A_VENDOR` does not hold fails, so new code that names a vendor
-outside the files that hold a table or one vendor's own fact fails.
-An identifier that :data:`VENDOR_NAMED` holds may carry a vendor's name in any
-file.
+scans below, which are the framework module's shape. A vendor name fails in
+each file that :data:`NAMES_A_VENDOR` does not hold. Each file in the set holds
+a table keyed by vendor or one vendor's own fact. An identifier that
+:data:`VENDOR_NAMED` holds may carry a vendor's name in any file.
 
 **3. Property — is the answer right?** Completeness cannot see a wrong value:
 a short entry still has its key. Those tests live beside the rules they
@@ -159,10 +158,20 @@ NAMES_A_VENDOR = frozenset(
     }
 )
 
-#: Each identifier that may carry a vendor's name in a file outside
-#: :data:`NAMES_A_VENDOR`: the one vendor's own addressing config, and the field
-#: that records its value.
-VENDOR_NAMED = frozenset({"VERTEX_LOCATION_VAR", "vertex_location"})
+#: Each identifier that may carry a vendor's name in any file. A rename of one
+#: of them fails until this set follows it, also in a file of
+#: :data:`NAMES_A_VENDOR`.
+VENDOR_NAMED = frozenset(
+    {
+        "AnthropicConfig",
+        "BEDROCK_REGION_VAR",
+        "VERTEX_LOCATION_VAR",
+        "VERTEX_PROJECT_VAR",
+        "filter_anthropic_output_schema",
+        "openai_reasoning_model",
+        "vertex_location",
+    }
+)
 
 
 # --- Layer 1: completeness, over tables nobody had to remember to list -------
@@ -618,12 +627,7 @@ def test_the_declaration_does_not_rot(literals):
 
 
 def test_each_vendor_named_identifier_is_still_in_use():
-    live = {
-        word
-        for name, words in vendor_named_identifiers().items()
-        if name not in NAMES_A_VENDOR
-        for word in words
-    }
+    live = {word for words in vendor_named_identifiers().values() for word in words}
     stale = sorted(VENDOR_NAMED - live)
     assert not stale, f"these names are gone and are still declared: {stale}"
 
