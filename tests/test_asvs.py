@@ -367,12 +367,12 @@ def test_no_corpus_document_restates_the_catalog(kind, name):
 
 
 def test_the_corpus_covers_every_rule_and_names_no_other():
-    """Leaving the empty corpus put all 17 rules under the retrieval check.
+    """Leaving the empty corpus put every rule under the retrieval check.
 
     ``test_every_rule_can_retrieve_something`` in the neutral lints already says
-    this for whichever packages have a corpus. Asserted here too because the
-    number is the point: ASVS declares 17 rules, and a corpus that covered 16 of
-    them would leave one lane with a lead and nothing behind it.
+    this for whichever packages have a corpus. Asserted here too, because a corpus
+    that left out one rule of ASVS would leave a lane with a lead and nothing
+    behind it.
     """
     rule_ids = {rule.rule_id for rule in ASVS.rules}
     covered = {

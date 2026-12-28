@@ -107,7 +107,7 @@ def test_an_empty_sweep_reports_six_empty_lanes_not_an_empty_table():
 
 
 def test_a_framework_the_sweep_never_ran_contributes_no_rows():
-    """A STRIDE-only sweep prints six rows, not twenty-three.
+    """A STRIDE-only sweep prints the rows of the STRIDE lanes only.
 
     A lane belongs to whichever package declares it, so a package nobody ran has
     no silent lanes to report — and padding the table with them would read as a

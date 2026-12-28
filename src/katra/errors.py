@@ -1,17 +1,19 @@
 """The shared base for every fail-closed configuration error, and the one
 reader of where a request's validation error sits, :func:`error_place`.
 
-Each loader and each startup check that refuses to build on bad config raises a
-subclass of :class:`ConfigError`: for example, the model tiers
+A loader of the :class:`~katra.deployment.Deployment` that refuses bad config
+raises :class:`ConfigError` or a subclass of it: for example, the model tiers
 (:class:`~katra.model_tiers.ModelConfigError`) and vendor credentials
 (:class:`~katra.vendors.ProviderAuthError`). Each subclass names a different
 knob, and code that *handles* them uniformly should not have to enumerate them.
+The settings of the stores raise
+:class:`~katra.store_settings.StoreConfigError`, which is not a subclass.
 
-That caller is the first-run web app, which turns each of them into a
-diagnostic page instead of a traceback. A tuple of the subclasses in its
-``except`` would make it depend on this package's internal error taxonomy, and
-a new loader outside the tuple would give the traceback that the page exists to
-replace.
+That caller is the web app, which shows a diagnostic page in place of a
+traceback for each one that the build of the Deployment raises. A tuple of the
+subclasses in its ``except`` would make it depend on this package's internal
+error taxonomy, and a new loader outside the tuple would give the traceback that
+the page exists to replace.
 
 Catching bare :class:`ValueError` is wrong outright:
 :class:`~katra.engine.EngineInputError` is also a ``ValueError``, and

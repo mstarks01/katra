@@ -213,7 +213,7 @@ class LaneAwareLlm(ScriptedLlm):
 
     Every STRIDE lane runs on one ``analyze/stride`` tier key
     (``model_tiers.toml`` v5), so a tier node does not identify a lane and a
-    resolver keyed on one cannot script six different emissions. The lane is
+    resolver keyed on one cannot script an emission for each lane. The lane is
     recoverable from the instruction the lane agent was built with, which is
     the only place it distinguishes itself.
     """

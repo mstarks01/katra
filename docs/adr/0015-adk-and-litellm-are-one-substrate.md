@@ -85,7 +85,7 @@ mistake at a larger scale, and it fails the same way, which is silently.
 
 ### The sole-adapter rule is a test, not a sentence
 
-`tests/test_conformance.py::test_no_vendor_reaches_its_provider_by_a_different_class`
+`tests/test_conformance.py::TestModelsCanBeBound::test_no_vendor_reaches_its_provider_by_a_different_class`
 builds the tier adapters for all three vendors and compares the class ancestry
 behind the per-call retry subclass. A native path reintroduced for one vendor
 fails there.

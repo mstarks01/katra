@@ -66,7 +66,7 @@ timeout_ms = 300000
 #
 # 900 s IS A BACKSTOP, NOT AN SLO, and it is sized against measured work rather
 # than against that worst case. One observed clean run is ~119 s end to end
-# (extract ~22 s, the six-agent barrier ~38 s, critic ~58 s). The longest
+# (extract ~22 s, the lane barrier ~38 s, critic ~58 s). The longest
 # legitimate path adds a repair pass and a critic re-ask for ~200 s, and one
 # transient retry on the slowest node puts it near 260 s. 900 s is ~3.5x that
 # and ~8x the observed median, so it fires on runs that are wedged rather than

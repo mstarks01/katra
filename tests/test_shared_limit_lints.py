@@ -47,9 +47,7 @@ DEFAULT_POOLS = {
     "anyio.to_thread.run_sync": "the default pool of anyio",
 }
 
-_DIAGRAMS = (
-    "tests/test_execution.py::test_the_reads_of_one_owner_hold_one_token_together"
-)
+_DIAGRAMS = "tests/test_execution.py::TestSourceRendering::test_the_reads_of_one_owner_hold_one_token_together"
 _BUILDS = "tests/test_shared_limits.py::test_the_builds_of_one_account_leave_a_thread"
 _DECODES = "tests/test_shared_limits.py::test_the_decodes_of_one_account_leave_a_thread"
 

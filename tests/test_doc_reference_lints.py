@@ -114,9 +114,9 @@ ROLE_REF = re.compile(
     r":(?:func|data|class|meth|attr|exc|mod|obj|const):`~?([A-Za-z_][A-Za-z0-9_.]*)`"
 )
 
-#: A backticked test name, alone or as the last part of a test ID. A path in front
-#: of the name is the concern of :data:`PATH_REF`.
-TEST_REF = re.compile(r"`{1,2}(?:[\w/]+\.py::)?(?:\w+::)*(test_\w+)`{1,2}")
+#: A backticked test name, alone or with its class or its file in front. The
+#: folder ``tests/`` is no part of the match.
+TEST_REF = re.compile(r"`{1,2}(?:tests/)?((?:\w+\.py::)?(?:\w+::)*test_\w+)`{1,2}")
 
 #: The Python whose rationale is worth holding to the same rule. Tests are in: a
 #: lint's own docstring explains why it exists, and naming a symbol that has
@@ -166,7 +166,7 @@ DELIBERATE: dict[tuple[str, str], str] = {
     ): "this module's own docstring, quoting the exception above it.",
     (
         ".claude/skills/quality-audit/templates/experiment-record.md",
-        "test_y",
+        "test_x.py::test_y",
     ): "a placeholder: the template shows the form of a test ID.",
     (
         "tests/conftest.py",
@@ -286,21 +286,21 @@ def test_every_named_symbol_imports(source):
 
 @cache
 def _test_names() -> frozenset[str]:
-    """The name of each test function of the tree, and of each test module."""
-    return frozenset(
-        name
-        for path in held_files(*TESTS)
-        if path.suffix == ".py"
-        for name in (
-            path.stem,
-            *(
-                node.name
-                for node in ast.walk(parse(path))
-                if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
-            ),
-        )
-        if name.startswith("test_")
-    )
+    """Each spelling of each test of the tree: its name, the name with its class,
+    and the full ID with its file. Each test module is here by its stem."""
+    names = set()
+    for path in held_files(*TESTS):
+        if path.suffix != ".py":
+            continue
+        names.add(path.stem)
+        body = parse(path).body
+        classes = [node for node in body if isinstance(node, ast.ClassDef)]
+        for owner, nodes in [("", body), *((f"{c.name}::", c.body) for c in classes)]:
+            for node in nodes:
+                if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+                    test = f"{owner}{node.name}"
+                    names |= {node.name, test, f"{path.name}::{test}"}
+    return frozenset(names)
 
 
 @pytest.mark.parametrize("source", SOURCES, ids=_relative)
@@ -324,16 +324,20 @@ def test_every_named_test_exists(source):
 
 
 @pytest.mark.parametrize(
-    "prose",
+    ("name", "exists"),
     [
-        "`test_every_named_test_exists` is that check",
-        "``test_every_named_test_exists`` compares the two",
-        "`tests/test_x.py::TestX::test_every_named_test_exists`",
+        ("test_every_named_test_exists", True),
+        ("test_doc_reference_lints.py::test_every_named_test_exists", True),
+        ("test_doc_reference_lints.py::TestX::test_every_named_test_exists", False),
+        ("test_a_retired_name", False),
     ],
 )
-def test_the_test_scan_reads_each_spelling(prose):
-    """A bare name in either notation, and a full test ID."""
-    assert TEST_REF.findall(prose) == ["test_every_named_test_exists"]
+def test_the_test_scan_reads_each_spelling(name, exists):
+    """The scan reads a bare name and a full test ID in either notation, and
+    finds a name that the tree does not hold, a wrong class among them."""
+    for prose in (f"`{name}` is it", f"``{name}`` is it", f"`tests/{name}` is it"):
+        assert TEST_REF.findall(prose) == [name]
+    assert (name in _test_names()) is exists
 
 
 def _module_name(source: Path) -> str:

@@ -7,10 +7,10 @@ deployment's manifest blesses.
 The payload carries seven parts. Six of them decide what a node's answer could
 be: the requested route, the served build, how far that served build is trusted,
 the resolved decoding params, the digest of every instruction and output schema
-the built graph carries, and the installed versions of the three distributions
-that sit between a node and its provider — this service, the agent runtime and
-the model translator. The seventh is the payload's own schema version, so a fingerprint
-says which shape it hashed. A hash over fewer of them certifies a run whose
+the built graph carries, and the installed version of each distribution in
+:data:`BUILD_DISTRIBUTIONS`, whose code sits between a node and its provider.
+The seventh is the payload's own schema version, so a fingerprint says which
+shape it hashed. A hash over fewer of them certifies a run whose
 behaviour a blessed run never had.
 
 Both model identities are bound, rather than the served one alone. The served
@@ -88,7 +88,7 @@ def build_identity() -> Mapping[str, str]:
     Fails closed. A missing distribution raises rather than yielding an identity
     with a hole in it: a payload that silently omits the translator's version
     hashes the same before and after a ``litellm`` bump, which is the drift this
-    field exists to catch. All three are hard dependencies, so an install that
+    field exists to catch. Each one is a hard dependency, so an install that
     cannot answer is broken in a way certification must not paper over.
 
     Cached because it reads installed metadata and cannot change inside a

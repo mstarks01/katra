@@ -1173,7 +1173,7 @@ The kinds. Each is a check the service distinguishes in code:
 | `duplicate-id` | One ID carries two rulings that differ. |
 | `repeated-ruling` | One ID carries a ruling twice, word for word. Code kept one without a re-ask. |
 | `verdict-shape` | A rejection also names open facts, or a rejection or needs-info states no reason. |
-| `unresolved-unknown` | An open fact of a `needs-info` cannot become a question. It names an element or attribute that the model does not hold, or a **Question Kind** that the critic did not get. Or it names one fact in two ways, holds a subject that code cannot quote, or names nothing at all. |
+| `unresolved-unknown` | An open fact of a `needs-info` cannot become a question. It names an element or attribute that the model does not hold, or a **Question Kind** that the critic did not get. Or it names one fact in two ways, names facets on an entry that is not a **Question Kind**, holds a subject that code cannot quote, leaves open which one element its question is about, or names nothing at all. |
 | `refused-text` | A string of a ruling holds a control, formatting or invisible character, a web address or an e-mail address. |
 | `unbriefed-change` | The re-ask changed a ruling no problem named; the first pass's ruling was kept. |
 
