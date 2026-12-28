@@ -42,6 +42,8 @@ class TimeoutRange:
 
 
 #: The range of each session timeout, by its variable.
+#: The keys are variable names, which the lint of one spelling keeps out of a
+#: ``Literal``.
 TIMEOUT_RANGES: dict[str, TimeoutRange] = {
     SESSION_IDLE_VAR: TimeoutRange("minutes", 5, 60, 60),
     SESSION_LIFETIME_VAR: TimeoutRange("hours", 1, 24, 8),

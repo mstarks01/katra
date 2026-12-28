@@ -73,8 +73,9 @@ members to the type. A table that is only iterated, or read by literal keys, is
 not asked. A set that is open on purpose, such as a fixed list that filters
 free text, file names, provider errors or corpus data, or a table keyed by data
 or by a registry, is annotated with its plain type, such as ``frozenset[str]``,
-``Mapping[int, ...]`` or ``Mapping[type[Element], ...]``, and says why at its
-definition. :func:`_declared_open` reads that annotation as the declaration.
+``Mapping[int, ...]`` or ``Mapping[type[Element], ...]``.
+:func:`_declared_open` reads that annotation as the declaration. A comment at
+the definition says why the set is open; no check reads the comment.
 
 The closed-set sweep leaves out :data:`~tests.source_tree.EXPERIMENTS_LEFT_OUT`.
 """
@@ -902,14 +903,22 @@ def _plain(node: ast.expr, module: ModuleType | None) -> bool:
     match node:
         case ast.BinOp(left=left, op=ast.BitOr(), right=right):
             return _plain(left, module) and _plain(right, module)
-        case ast.Subscript(value=ast.Name(id="type")):
-            return True
+        case ast.Subscript(value=ast.Name(id="type"), slice=inside):
+            return _plain(inside, module)
         case ast.Name(id=name) if hasattr(builtins, name):
             kind = getattr(builtins, name)
         case ast.Name() | ast.Attribute() if module is not None:
             kind = _resolved(module, ast.unparse(node))
         case _:
             return False
+    return _plain_kind(kind)
+
+
+def _plain_kind(kind: object) -> bool:
+    """Whether ``kind`` is a class that is no ``Enum``, no ``object`` and no
+    ``Any``, or a union of such classes."""
+    if get_origin(kind) in UNIONS:
+        return all(_plain_kind(part) for part in get_args(kind))
     return (
         isinstance(kind, type)
         and not issubclass(kind, Enum)
@@ -983,20 +992,30 @@ def test_a_closed_set_states_its_literal():
 
 
 def _literal_sets(modules: Iterable[ModuleTree]) -> list[frozenset[object]]:
-    """The members of each module-level ``Literal`` alias of ``modules``."""
+    """The members of each vocabulary that ``modules`` define at module level:
+    each ``Literal``, ``Enum`` and union of them that :func:`_literal_members`
+    reads. An ``Enum`` member counts by its value too."""
     found: list[frozenset[object]] = []
     for module, tree in modules:
-        names = [
-            node.targets[0].id
-            for node in tree.body
-            if isinstance(node, ast.Assign)
-            and isinstance(node.targets[0], ast.Name)
-            and isinstance(node.value, ast.Subscript)
-            and ast.unparse(node.value.value) == "Literal"
-        ]
+        names = []
+        for node in tree.body:
+            match node:
+                case (
+                    ast.ClassDef(name=name)
+                    | ast.Assign(
+                        targets=[ast.Name(id=name)], value=ast.Subscript() | ast.BinOp()
+                    )
+                ):
+                    names.append(name)
         if names:
             loaded = _module(_PATHS[module])
-            found += [frozenset(get_args(getattr(loaded, name))) for name in names]
+            for name in names:
+                members = _literal_members(getattr(loaded, name, None))
+                if members:
+                    found.append(
+                        frozenset(getattr(one, "value", one) for one in members)
+                        | frozenset(members)
+                    )
     return found
 
 
@@ -1020,11 +1039,18 @@ _OPEN = """
 WORDS = frozenset({"a", "b"})
 OPEN_WORDS: frozenset[str] = frozenset({"a", "b"})
 ANY_WORDS: frozenset[Any] = frozenset({"a", "b"})
+ANY_TYPES: frozenset[type[Any]] = frozenset({int})
 OBJECT_WORDS: frozenset[object] = frozenset({"a", "b"})
 
 
 def use(name):
-    return name in WORDS, name in OPEN_WORDS, name in ANY_WORDS, name in OBJECT_WORDS
+    return (
+        name in WORDS,
+        name in OPEN_WORDS,
+        name in ANY_WORDS,
+        name in ANY_TYPES,
+        name in OBJECT_WORDS,
+    )
 """
 
 
@@ -1039,6 +1065,7 @@ def test_an_annotation_of_a_plain_type_declares_a_set_open():
     assert read - _declared_open(trees, lambda module: typing_module) == {
         ("control", "WORDS"),
         ("control", "ANY_WORDS"),
+        ("control", "ANY_TYPES"),
         ("control", "OBJECT_WORDS"),
     }
 

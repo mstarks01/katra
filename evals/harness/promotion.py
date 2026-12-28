@@ -127,6 +127,8 @@ RECALL_RUNS: tuple[tuple[str, str], ...] = tuple(
 
 #: The cases :data:`RECALL_RUNS` covers. A treatment repeat is read over
 #: exactly these, because recall ranges from 0.24 to 1.0 by case.
+#: Each member is a case directory name, which the corpus holds as data and not
+#: as a type.
 RECALL_CASES: frozenset[str] = frozenset(
     {
         "01-payments-checkout",
