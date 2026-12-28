@@ -209,9 +209,8 @@ this is one job. The failure is a provider `RateLimitError` after the configured
 Two levers, in order of preference:
 
 1. **Raise the quota.** The only route that sweeps every framework at once.
-2. **`--framework stride`** — narrow the selection. The STRIDE lanes alone make
-   a smaller burst. It is a pure selection: it names no option and changes
-   no reference set, so a narrowed sweep measures the same cases the same way
+2. **`--framework stride`** — narrow the selection. It is a pure selection: it
+   names no option and changes no reference set, so a narrowed sweep measures the same cases the same way
    and simply measures fewer frameworks per case. It prints the cases it skips.
 
 Check the arithmetic against your own quota before a long sweep rather than
