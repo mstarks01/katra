@@ -13,19 +13,27 @@ from __future__ import annotations
 
 import dataclasses
 from collections import Counter
+from itertools import product
 from types import MappingProxyType
 
 import pytest
 
+import katra.candidates
 from evals.harness.paths import REPO_ROOT
 from katra.assertions import (
     ABSENT,
+    MAX_ASSERTIONS,
     Assertion,
     AssertionCatalog,
+    Qualifier,
     Subject,
     SupportSpan,
 )
-from katra.candidates import generate_candidates
+from katra.candidates import (
+    MAX_FACT_CHARS,
+    generate_candidates,
+    rows_in_one_environment,
+)
 from katra.capabilities import CAPABILITIES
 from katra.claims import FrameworkName
 from katra.frameworks import (
@@ -37,6 +45,7 @@ from katra.frameworks import (
     unprojected_predicates,
     validate_package,
 )
+from katra.frameworks.stride import rules as stride_rules
 from katra.graph_api import RecordGraph
 from katra.sources import text_digest
 from katra.system_model import UNKNOWN
@@ -116,6 +125,65 @@ def catalog_on(flow, predicate, value, *, presented=True):
         if presented:
             entries.append(row(flow.id, "credential-presented", CREDENTIAL))
     return AssertionCatalog(subjects=subjects, entries=entries)
+
+
+def on_a_principal(flow, *entries, environments=()):
+    """A catalog of ``entries``, where the source of ``flow`` stands for the
+    principal in ``environments``."""
+    span = SupportSpan(
+        source_label=SOURCE_LABEL,
+        digest=text_digest(SOURCE),
+        start=0,
+        end=len("Customers"),
+        quote="Customers",
+    )
+    identified = row(
+        PRINCIPAL,
+        "represented-by",
+        flow.source,
+        support=[span],
+        scope=within(*environments),
+    )
+    return AssertionCatalog(
+        subjects=[
+            Subject(id=PRINCIPAL, type="principal", label="customers"),
+            Subject(id=flow.source, type="component", label="Customer"),
+            Subject(id=CREDENTIAL, type="credential", label="API key"),
+        ],
+        entries=[identified, *entries],
+    )
+
+
+def within(*environments):
+    """A scope that names each of ``environments``."""
+    return [Qualifier(kind="environment", value=value) for value in environments]
+
+
+def observed(subject, scope):
+    """The observation of one row on ``subject`` in ``scope``."""
+    held = AssertionCatalog(
+        subjects=[Subject(id=subject, type="credential", label="key")],
+        entries=[row(subject, "credential-rotation", "not-rotated", scope=scope)],
+    )
+    (found,) = RecordGraph.of_projected(valid_model(), held).observations()
+    return found
+
+
+def one_holds(chain):
+    """Whether one of the environments that ``chain`` names holds each row."""
+    named = [{value for _, value in each.scope} for each in chain if each.scope]
+    return not named or bool(set.intersection(*named))
+
+
+def counted(monkeypatch, module, name):
+    """A list that gets one entry for each call of the function ``name`` of
+    ``module``."""
+    calls = []
+    function = getattr(module, name)
+    monkeypatch.setattr(
+        module, name, lambda given: calls.append(given) or function(given)
+    )
+    return calls
 
 
 def named_readers():
@@ -296,24 +364,10 @@ class TestACredentialReachesAFlow:
         self, model, flow
     ):
         """The path the sources usually take: who holds a key, not which call."""
-        span = SupportSpan(
-            source_label=SOURCE_LABEL,
-            digest=text_digest(SOURCE),
-            start=0,
-            end=len("Customers"),
-            quote="Customers",
-        )
-        held = AssertionCatalog(
-            subjects=[
-                Subject(id=PRINCIPAL, type="principal", label="customers"),
-                Subject(id=flow.source, type="component", label="Customer"),
-                Subject(id=CREDENTIAL, type="credential", label="API key"),
-            ],
-            entries=[
-                row(PRINCIPAL, "represented-by", flow.source, support=[span]),
-                row(PRINCIPAL, "credential-presented", CREDENTIAL),
-                row(CREDENTIAL, "credential-sharing", "shared"),
-            ],
+        held = on_a_principal(
+            flow,
+            row(PRINCIPAL, "credential-presented", CREDENTIAL),
+            row(CREDENTIAL, "credential-sharing", "shared"),
         )
         hits = fired(model, "repudiation-shared-credential", held)
         assert [hit.element_ids[0] for hit in hits] == [flow.id]
@@ -331,6 +385,328 @@ class TestACredentialReachesAFlow:
             ],
         )
         assert fired(model, "repudiation-shared-credential", held) == []
+
+
+class TestAJoinHoldsInOneEnvironment:
+    """A rule joins two facts only where one environment can hold both.
+
+    A fact that names no environment can hold in each one. No other kind of
+    qualifier rejects a join: the lead shows it.
+    """
+
+    STANDING = "spoofing-standing-credential"
+    SECOND_FACTOR = "spoofing-second-factor-stated-absent"
+
+    def on_the_flow(self, flow, presented, weak):
+        """The flow presents the credential in the scope ``presented``, and the
+        credential is not rotated in the scope ``weak``."""
+        return AssertionCatalog(
+            subjects=[
+                Subject(id=flow.id, type="interaction", label=flow.name),
+                Subject(id=CREDENTIAL, type="credential", label="API key"),
+            ],
+            entries=[
+                row(flow.id, "credential-presented", CREDENTIAL, scope=presented),
+                row(CREDENTIAL, "credential-rotation", "not-rotated", scope=weak),
+            ],
+        )
+
+    @pytest.mark.parametrize(
+        ("presented", "weak", "leads"),
+        [
+            (["production"], ["production"], True),
+            (["Production "], ["production"], True),
+            (["production"], ["test"], False),
+            (["production", "test"], ["test"], True),
+            ([], ["test"], True),
+            (["production"], [], True),
+            ([], [], True),
+        ],
+        ids=[
+            "same",
+            "same-folded",
+            "different",
+            "one-of-two",
+            "presentation-names-none",
+            "weakness-names-none",
+            "neither-names-one",
+        ],
+    )
+    def test_a_presentation_and_a_weakness(self, model, flow, presented, weak, leads):
+        held = self.on_the_flow(flow, within(*presented), within(*weak))
+        hits = fired(model, self.STANDING, held)
+        assert [hit.element_ids[0] for hit in hits] == ([flow.id] if leads else [])
+
+    def test_a_lead_shows_the_presentation_and_each_scope(self, model, flow):
+        held = self.on_the_flow(flow, within("production"), [])
+        (hit,) = fired(model, self.STANDING, held)
+        assert hit.facts == {
+            "stated": f"{CREDENTIAL} credential-rotation not-rotated",
+            "basis": "stated",
+            "presented": (
+                f"{flow.id} credential-presented {CREDENTIAL},"
+                " where environment is production"
+            ),
+            "presented_basis": "stated",
+        }
+
+    @pytest.mark.parametrize(
+        "kind", ["principal", "operation", "resource", "condition"]
+    )
+    def test_another_kind_of_scope_keeps_the_lead(self, model, flow, kind):
+        held = self.on_the_flow(
+            flow,
+            [Qualifier(kind=kind, value="one")],
+            [Qualifier(kind=kind, value="two")],
+        )
+        (hit,) = fired(model, self.STANDING, held)
+        assert hit.facts["presented"].endswith(f", where {kind} is one")
+        assert hit.facts["stated"].endswith(f", where {kind} is two")
+
+    def test_a_lead_shows_only_the_presentation_that_joins(self, model, flow):
+        """The same credential in two environments, and a weakness in one."""
+        held = self.on_the_flow(flow, within("production"), within("test"))
+        entries = [
+            *held.entries,
+            row(flow.id, "credential-presented", CREDENTIAL, scope=within("test")),
+        ]
+        (hit,) = fired(
+            model, self.STANDING, held.model_copy(update={"entries": entries})
+        )
+        assert "where environment is test" in hit.facts["presented"]
+        assert "production" not in hit.facts["presented"]
+
+    @pytest.mark.parametrize(
+        ("identified", "presented", "weak", "leads"),
+        [
+            (["production"], ["production"], ["production"], True),
+            (["production"], [], [], True),
+            (["production"], [], ["test"], False),
+            (["production"], ["test"], ["test"], False),
+            (["production", "test"], ["test", "staging"], ["staging"], False),
+            (
+                ["production", "test"],
+                ["test", "staging"],
+                ["production", "staging"],
+                False,
+            ),
+            (["production", "test"], ["test", "staging"], ["test"], True),
+        ],
+        ids=[
+            "one-environment",
+            "only-the-identification",
+            "the-ends-differ",
+            "the-first-pair-differs",
+            "the-first-and-last-differ",
+            "each-pair-shares-one-and-the-chain-none",
+            "the-chain-shares-one",
+        ],
+    )
+    def test_the_whole_chain_through_a_principal(
+        self, model, flow, identified, presented, weak, leads
+    ):
+        held = on_a_principal(
+            flow,
+            row(
+                PRINCIPAL, "credential-presented", CREDENTIAL, scope=within(*presented)
+            ),
+            row(CREDENTIAL, "credential-rotation", "not-rotated", scope=within(*weak)),
+            environments=identified,
+        )
+        hits = fired(model, self.STANDING, held)
+        assert [hit.element_ids[0] for hit in hits] == ([flow.id] if leads else [])
+        for hit in hits:
+            assert (
+                f"{PRINCIPAL} represented-by {flow.source}" in hit.facts["identified"]
+            )
+            assert f"{PRINCIPAL} credential-presented" in hit.facts["presented"]
+
+    @pytest.mark.parametrize(
+        ("identified", "absent", "leads"),
+        [
+            (["production"], ["production"], True),
+            (["production"], ["test"], False),
+            ([], ["test"], True),
+            (["production"], [], True),
+            ([], [], True),
+        ],
+        ids=["same", "different", "one-names-none", "other-names-none", "neither"],
+    )
+    def test_a_principal_with_no_second_factor(
+        self, model, flow, identified, absent, leads
+    ):
+        held = on_a_principal(
+            flow,
+            row(PRINCIPAL, "mfa-requirement", ABSENT, scope=within(*absent)),
+            environments=identified,
+        )
+        hits = fired(model, self.SECOND_FACTOR, held)
+        assert [hit.element_ids[0] for hit in hits] == ([flow.id] if leads else [])
+        for hit in hits:
+            assert all(
+                f"where environment is {value}" in hit.facts[fact]
+                for fact, values in (
+                    ("identified", identified),
+                    ("second_factor_stated", absent),
+                )
+                for value in values
+            )
+
+    def test_a_flow_with_no_second_factor_shows_its_scope(self, model, flow):
+        held = AssertionCatalog(
+            subjects=[Subject(id=flow.id, type="interaction", label=flow.name)],
+            entries=[row(flow.id, "mfa-requirement", ABSENT, scope=within("test"))],
+        )
+        (hit,) = fired(model, self.SECOND_FACTOR, held)
+        assert hit.facts["second_factor_stated"] == (
+            f"{flow.id} mfa-requirement absent, where environment is test"
+        )
+
+    def test_a_flow_and_its_principal_each_show_their_absence(self, model, flow):
+        """A row on the flow for one environment hides no row on the principal."""
+        held = on_a_principal(
+            flow,
+            row(PRINCIPAL, "mfa-requirement", ABSENT, scope=within("production")),
+            row(flow.id, "mfa-requirement", ABSENT, scope=within("test")),
+        )
+        (hit,) = fired(model, self.SECOND_FACTOR, held)
+        assert hit.facts["second_factor_subject"] == "interaction, principal"
+        assert "where environment is production" in hit.facts["second_factor_stated"]
+        assert "where environment is test" in hit.facts["second_factor_stated"]
+
+    def test_the_rows_are_those_of_each_chain(self):
+        """The function gives the rows that a walk over each chain gives."""
+        scopes = [(), ("a",), ("b",), ("a", "b"), ("b", "c"), ("a", "c")]
+        steps = [
+            [
+                observed(f"credential:{step}-{at}", within(*scope))
+                for at, scope in enumerate(scopes)
+            ]
+            for step in range(3)
+        ]
+        for picks in product(range(len(scopes)), repeat=3):
+            # Two rows of each step, so a step is no single row.
+            taken = [
+                [step[pick], step[(pick + 2) % len(scopes)]]
+                for step, pick in zip(steps, picks, strict=True)
+            ]
+            chains = [chain for chain in product(*taken) if one_holds(chain)]
+            assert set(rows_in_one_environment(*taken)) == {
+                each for chain in chains for each in chain
+            }
+
+    @pytest.mark.parametrize("rule_id", [STANDING, SECOND_FACTOR])
+    def test_the_work_is_the_sum_of_the_steps(self, model, flow, monkeypatch, rule_id):
+        """At the most rows of one pass, each scope is folded once for a source
+        element, for any count of flows from it."""
+        steps = {
+            self.STANDING: [
+                (PRINCIPAL, "represented-by", flow.source),
+                (PRINCIPAL, "credential-presented", CREDENTIAL),
+                (CREDENTIAL, "credential-rotation", "not-rotated"),
+            ],
+            self.SECOND_FACTOR: [
+                (PRINCIPAL, "represented-by", flow.source),
+                (PRINCIPAL, "mfa-requirement", ABSENT),
+            ],
+        }[rule_id]
+        each = MAX_ASSERTIONS // len(steps)
+        held = self.in_many_environments(flow, steps, each)
+        folded = counted(monkeypatch, katra.candidates, "normalize")
+        assert len(self.over_two_flows(model, flow, held, rule_id)) == 2
+        assert len(folded) == len(steps) * each
+
+    @pytest.mark.parametrize("many", ["principals", "credentials"])
+    def test_a_lead_spells_each_row_once(self, model, flow, monkeypatch, many):
+        """A row that joins through each principal or each credential is one row
+        of the lead."""
+        count = 20
+        pairs = [
+            (f"{PRINCIPAL}-{n}", CREDENTIAL)
+            if many == "principals"
+            else (PRINCIPAL, f"{CREDENTIAL}-{n}")
+            for n in range(count)
+        ]
+        steps = dict.fromkeys(
+            step
+            for principal, credential in pairs
+            for step in (
+                (principal, "represented-by", flow.source),
+                (principal, "credential-presented", credential),
+                (credential, "credential-rotation", "not-rotated"),
+            )
+        )
+        held = self.in_many_environments(flow, steps, 3)
+        spelled = counted(monkeypatch, stride_rules, "graph_scope_text")
+        assert len(self.over_two_flows(model, flow, held, self.STANDING)) == 2
+        assert len(spelled) == 2 * len(held.entries)
+
+    def in_many_environments(self, flow, steps, count):
+        """One row of each step in each of ``count`` environments."""
+        base = on_a_principal(flow)
+        (identified,) = base.entries
+        subjects = {
+            subject: Subject(id=subject, type=subject.split(":")[0], label=subject)
+            for subject, _, _ in steps
+        }
+        return AssertionCatalog(
+            subjects=[*subjects.values(), base.subjects[1]],
+            entries=[
+                identified.model_copy(
+                    update={
+                        "subject": subject,
+                        "predicate": predicate,
+                        "value": value,
+                        "scope": within(f"environment {n}"),
+                    }
+                )
+                for subject, predicate, value in steps
+                for n in range(count)
+            ],
+        )
+
+    def over_two_flows(self, model, flow, held, rule_id):
+        """What the rule fires where two flows leave the source of ``flow``."""
+        again = flow.model_copy(update={"id": f"{flow.id}-again"})
+        more = model.model_copy(update={"data_flows": [*model.data_flows, again]})
+        graph = RecordGraph.of_projected(more, held)
+        (rule,) = [each for each in STRIDE.rules if each.rule_id == rule_id]
+        return rule.fire(graph)
+
+
+@pytest.mark.parametrize(
+    ("predicate", "rule_id"),
+    [
+        (predicate, rule_id)
+        for predicate, rule_id in STRIDE.predicate_readers.items()
+        if LEADS[predicate][0] != "credential" and predicate != "mfa-requirement"
+    ],
+)
+def test_a_lead_on_one_row_shows_its_scope(model, flow, predicate, rule_id):
+    held = catalog_on(flow, predicate, LEADS[predicate][1])
+    scoped = [
+        entry.model_copy(update={"scope": within("test")}) for entry in held.entries
+    ]
+    (hit,) = fired(model, rule_id, held.model_copy(update={"entries": scoped}))
+    assert hit.facts["stated"].endswith(", where environment is test")
+
+
+def test_a_fact_that_does_not_fit_shows_the_cut(model, flow):
+    """A scope that the cut removes is never read as a fact with no scope."""
+    held = AssertionCatalog(
+        subjects=[Subject(id=flow.id, type="interaction", label=flow.name)],
+        entries=[
+            row(
+                flow.id,
+                "origin-verification",
+                ABSENT,
+                scope=[Qualifier(kind="condition", value="x" * MAX_FACT_CHARS)],
+            )
+        ],
+    )
+    (hit,) = fired(model, "spoofing-origin-stated-unverified", held)
+    assert len(hit.facts["stated"]) == MAX_FACT_CHARS
+    assert hit.facts["stated"].endswith("…")
 
 
 def test_a_lead_carries_the_fact_and_its_basis(model, flow):

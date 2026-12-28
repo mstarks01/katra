@@ -49,7 +49,9 @@ question and an attribution question, and the two agents answer differently.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator, Mapping
+from collections import defaultdict
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from functools import cache
 from itertools import islice
 from types import MappingProxyType
 from typing import NamedTuple
@@ -58,11 +60,13 @@ from katra import graph_api
 from katra.analysis import sensitive_assets
 from katra.assertions import ABSENT, PredicateName
 from katra.candidates import (
+    MAX_FACT_CHARS,
     Fact,
     Match,
     Rule,
     clip_fact,
     graph_crossing_facts,
+    rows_in_one_environment,
     verified,
     with_rule_tables,
 )
@@ -76,6 +80,7 @@ from katra.graph_api import (
     graph_elements,
     graph_flows,
     graph_nodes,
+    graph_scope_text,
 )
 from katra.model_size import MAX_ELEMENTS
 from katra.system_model import BoundaryKind
@@ -215,24 +220,39 @@ def _second_factor_stated_absent(graph: SystemGraph) -> Iterator[Match]:
     service infer. The lead then lands on every flow out of
     that element, because that is where a single factor is presented.
     """
+
+    # Once for each source element, because many flows can share one.
+    @cache
+    def absences_of(element_id: str) -> tuple[graph_api.Observation, ...]:
+        return _principal_absences(graph, element_id)
+
     for flow in graph_flows(graph):
-        stated_on = graph.facts(flow.id, "mfa-requirement").holding(ABSENT)
-        held = stated_on or _principal_absence(graph, flow.source)
-        if not held:
+        on_flow = graph.facts(flow.id, "mfa-requirement").holding(ABSENT)
+        rows = [*on_flow, *absences_of(flow.source)]
+        absences = _of(rows, "mfa-requirement")
+        if not absences:
             continue
+        subjects = {
+            "interaction" if row.subject == flow.id else "principal" for row in absences
+        }
         yield (
             (flow.id, flow.source, flow.destination),
             {
                 **_auth_facts(graph.attribute(flow.id, "authentication")),
                 "second_factor": ABSENT,
-                "second_factor_basis": held[0].basis,
-                "second_factor_subject": "interaction" if stated_on else "principal",
+                "second_factor_basis": _bases(absences),
+                "second_factor_subject": ", ".join(sorted(subjects)),
+                "second_factor_stated": _spelled(absences),
+                **_identified(rows),
             },
         )
 
 
-def _principals_of(graph: SystemGraph, element_id: str) -> tuple[str, ...]:
-    """The principals the sources say this element stands for.
+def _identifications(
+    graph: SystemGraph, element_id: str
+) -> Iterator[tuple[str, tuple[graph_api.Observation, ...]]]:
+    """Each principal the sources say this element stands for, with the rows
+    that say so.
 
     The identification is read from the catalog and never guessed here: a
     principal reaches an element only through a settled ``represented-by``,
@@ -240,71 +260,141 @@ def _principals_of(graph: SystemGraph, element_id: str) -> tuple[str, ...]:
     needs a source that states the wrong thing, rather than a rule that decided
     two names looked alike. Every rule that places a fact about a principal
     asks this. It reads each subject of the catalog once, at most
-    ``MAX_SUBJECTS``, and a rule asks it once for each flow.
+    ``MAX_SUBJECTS``, and a rule asks it at most once for each flow.
     """
-    return tuple(
-        principal
-        for principal in graph_nodes(graph, "principal")
-        if element_id
-        in {entry.value for entry in graph.facts(principal, "represented-by").settled}
-    )
+    for principal in graph_nodes(graph, "principal"):
+        rows = graph.facts(principal, "represented-by").holding(element_id)
+        if rows:
+            yield principal, rows
 
 
-def _principal_absence(
+def _principal_absences(
     graph: SystemGraph, element_id: str
 ) -> tuple[graph_api.Observation, ...]:
-    """Rows saying a principal this element stands for needs no second factor."""
+    """The rows saying that a principal this element stands for needs no second
+    factor, with the identification that places each one on the element."""
     return tuple(
         row
-        for principal in _principals_of(graph, element_id)
-        for row in graph.facts(principal, "mfa-requirement").holding(ABSENT)
+        for principal, identified in _identifications(graph, element_id)
+        for row in rows_in_one_environment(
+            identified, graph.facts(principal, "mfa-requirement").holding(ABSENT)
+        )
     )
 
 
-def _presented_on(graph: SystemGraph, flow: GraphFlow) -> frozenset[str]:
-    """The credentials the sources say this flow presents.
-
-    Read from ``credential-presented`` on the flow itself, and on each
-    principal its source element stands for, because a principal presents its
-    credential on every flow it originates. The second path is the one the
-    sources usually take: they say who holds a key more often than which call
-    carries it.
-    """
-    subjects = (flow.id, *_principals_of(graph, flow.source))
-    return frozenset(
-        entry.value
-        for subject in subjects
-        for entry in graph.facts(subject, "credential-presented").settled
-    )
-
-
-def _credential_rows(
-    graph: SystemGraph, weak: tuple[tuple[str, str], ...]
-) -> Iterator[tuple[GraphFlow, tuple[graph_api.Observation, ...]]]:
-    """Each flow that presents a credential, with the rows that hold ``weak``.
+def _presents_a_credential(
+    weak: tuple[tuple[str, str], ...],
+) -> Callable[[SystemGraph], Iterator[Match]]:
+    """A rule that fires where a flow presents a credential that ``weak`` holds of.
 
     ``weak`` pairs a credential predicate with the value that makes it a lead.
-    A flow that presents no such credential is not yielded.
+    The presentation is read from ``credential-presented`` on the flow itself,
+    and on each principal its source element stands for, because a principal
+    presents its credential on every flow it originates. The second path is the
+    one the sources usually take: they say who holds a key more often than
+    which call carries it.
+
+    The lead holds only the rows of the chains that join
+    (:func:`~katra.candidates.rows_in_one_environment`). It does not pair a
+    presentation with a weak row: the scope of each one is what the agent
+    compares.
     """
-    for flow in graph_flows(graph):
-        rows = tuple(
-            row
-            for credential in sorted(_presented_on(graph, flow))
-            for predicate, value in weak
-            for row in graph.facts(credential, predicate).holding(value)
+
+    def find(graph: SystemGraph) -> Iterator[Match]:
+        @cache
+        def weak_rows(credential: str) -> tuple[graph_api.Observation, ...]:
+            return tuple(
+                row
+                for predicate, value in weak
+                for row in graph.facts(credential, predicate).holding(value)
+            )
+
+        def joined(
+            presenter: str, *identified: tuple[graph_api.Observation, ...]
+        ) -> Iterator[graph_api.Observation]:
+            by_credential = defaultdict(list)
+            for row in graph.facts(presenter, "credential-presented").settled:
+                by_credential[row.value].append(row)
+            for credential, presented in by_credential.items():
+                if held := weak_rows(credential):
+                    yield from rows_in_one_environment(*identified, presented, held)
+
+        # Once for each source element, because many flows can share one. Each
+        # call of ``joined`` for a principal reads the identification rows once
+        # for each credential, and the weak rows once for each principal. A
+        # principal and a credential are each one of ``MAX_SUBJECTS``, and the
+        # rows are at most ``MAX_JOB_ASSERTIONS``. The result holds each row once.
+        @cache
+        def through_principals(element_id: str) -> tuple[graph_api.Observation, ...]:
+            return tuple(
+                dict.fromkeys(
+                    row
+                    for principal, identified in _identifications(graph, element_id)
+                    for row in joined(principal, identified)
+                )
+            )
+
+        for flow in graph_flows(graph):
+            rows = [*dict.fromkeys(joined(flow.id)), *through_principals(flow.source)]
+            if not rows:
+                continue
+            presented = _of(rows, "credential-presented")
+            stated = [
+                row
+                for row in rows
+                if row.predicate not in ("represented-by", "credential-presented")
+            ]
+            yield (
+                (flow.id, flow.source, flow.destination),
+                {
+                    **_stated(sorted(stated, key=lambda row: row.subject)),
+                    "presented": _spelled(presented),
+                    "presented_basis": _bases(presented),
+                    **_identified(rows),
+                },
+            )
+
+    return find
+
+
+def _of(
+    rows: Iterable[graph_api.Observation], predicate: PredicateName
+) -> list[graph_api.Observation]:
+    """The rows of ``predicate``."""
+    return [row for row in rows if row.predicate == predicate]
+
+
+def _identified(rows: Iterable[graph_api.Observation]) -> dict[str, Fact]:
+    """The fact that says which principal the element is, where ``rows`` hold
+    one."""
+    identified = _of(rows, "represented-by")
+    return {"identified": _spelled(identified)} if identified else {}
+
+
+def _spelled(rows: Iterable[graph_api.Observation]) -> str:
+    """Each row once, as its subject, predicate, value and scope, which are
+    the four parts of its assertion ID.
+
+    A text that does not fit ends in an ellipsis, so a scope that the cut
+    removes does not read as a fact with no scope.
+    """
+    text = "; ".join(
+        dict.fromkeys(
+            f"{row.subject} {row.predicate} {row.value}{graph_scope_text(row)}"
+            for row in rows
         )
-        if rows:
-            yield flow, rows
+    )
+    return text if len(text) <= MAX_FACT_CHARS else f"{text[: MAX_FACT_CHARS - 1]}…"
 
 
-def _stated(rows: tuple[graph_api.Observation, ...]) -> dict[str, Fact]:
+def _bases(rows: Iterable[graph_api.Observation]) -> str:
+    """Each basis of ``rows``, once."""
+    return ", ".join(sorted({row.basis for row in rows}))
+
+
+def _stated(rows: Sequence[graph_api.Observation]) -> dict[str, Fact]:
     """What a lead from catalog rows tells the agent: each fact and its basis."""
-    return {
-        "stated": _clip(
-            "; ".join(f"{row.subject} {row.predicate} {row.value}" for row in rows)
-        ),
-        "basis": ", ".join(sorted({row.basis for row in rows})),
-    }
+    return {"stated": _spelled(rows), "basis": _bases(rows)}
 
 
 def _stated_on_flow(predicate: str) -> Callable[[SystemGraph], Iterator[Match]]:
@@ -331,12 +421,6 @@ _STAYS_VALID = (
     ("credential-expiry", "does-not-expire"),
     ("credential-revocation", ABSENT),
 )
-
-
-def _standing_credential(graph: SystemGraph) -> Iterator[Match]:
-    """A flow that presents a credential the sources say stays valid."""
-    for flow, rows in _credential_rows(graph, _STAYS_VALID):
-        yield (flow.id, flow.source, flow.destination), _stated(rows)
 
 
 # --- Tampering --------------------------------------------------------------
@@ -424,12 +508,6 @@ def _unattributable_action(graph: SystemGraph) -> Iterator[Match]:
             (flow.id, flow.destination),
             {**_auth_facts(authentication), "destination_assets": ", ".join(assets)},
         )
-
-
-def _shared_credential(graph: SystemGraph) -> Iterator[Match]:
-    """A flow that presents a credential the sources say more than one holds."""
-    for flow, rows in _credential_rows(graph, (("credential-sharing", "shared"),)):
-        yield (flow.id, flow.source, flow.destination), _stated(rows)
 
 
 def _record_names_intermediary(graph: SystemGraph) -> Iterator[Match]:
@@ -838,7 +916,7 @@ _RULES: tuple[Rule, ...] = (
             " could come to hold it, and for how long could they act as its"
             " owner?"
         ),
-        find_on_graph=_standing_credential,
+        find_on_graph=_presents_a_credential(_STAYS_VALID),
     ),
     Rule(
         rule_id="tampering-unprotected-transit-crossing",
@@ -899,7 +977,7 @@ _RULES: tuple[Rule, ...] = (
             " flow presents. Could the record name which holder acted, and"
             " who could deny an action taken with it?"
         ),
-        find_on_graph=_shared_credential,
+        find_on_graph=_presents_a_credential((("credential-sharing", "shared"),)),
     ),
     Rule(
         rule_id="repudiation-record-names-intermediary",

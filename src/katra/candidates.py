@@ -25,9 +25,11 @@ from dataclasses import dataclass, replace
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from katra import graph_api
 from katra.analysis import zone_facts
 from katra.assertions import PredicateName
 from katra.graph_api import AttributeValue, Crossing, SystemGraph
+from katra.grounding import normalize
 
 __all__ = [
     "MAX_FACT_CHARS",
@@ -40,6 +42,7 @@ __all__ = [
     "generate_candidates",
     "graph_crossing_facts",
     "leads",
+    "rows_in_one_environment",
     "verified",
     "with_rule_tables",
 ]
@@ -76,6 +79,52 @@ def verified(control: AttributeValue) -> bool:
     stated absent is a lead: both mean that the model carries no verified
     control, and the facts tell the two apart."""
     return control.reading == "stated"
+
+
+def _environments(fact: graph_api.Observation) -> frozenset[str]:
+    """Each environment that ``fact`` names, folded as the scope key of an
+    assertion ID folds it."""
+    return frozenset(
+        normalize(value) for kind, value in fact.scope if kind == "environment"
+    )
+
+
+def rows_in_one_environment(
+    *steps: Sequence[graph_api.Observation],
+) -> tuple[graph_api.Observation, ...]:
+    """Each row of a join that is in a chain that one environment can hold.
+
+    A chain takes one row of each step, and any row of a step can follow any
+    row of the step before it. One environment holds a chain where each row
+    names it or names no environment, so two facts of a chain that name
+    environments and share none reject the chain (ADR 0034). The rule reads the
+    whole chain, because each two of three facts can share an environment that
+    the third does not name. ``prod`` and ``production`` are two environments.
+    No other kind of qualifier rejects a chain.
+
+    The rows are in the order of the steps. The function reads each row once
+    and builds no chain, so its work is the sum of the steps and not their
+    product.
+    """
+    named = [[_environments(row) for row in step] for step in steps]
+    # A step with a row that names no environment has a row for each one.
+    open_steps = [any(not each for each in step) for step in named]
+    held_by_step = [frozenset[str]().union(*step) for step in named]
+    shared = {
+        environment
+        for environment in frozenset[str]().union(*held_by_step)
+        if all(
+            is_open or environment in held
+            for is_open, held in zip(open_steps, held_by_step, strict=True)
+        )
+    }
+    joins = bool(shared) or all(open_steps)
+    return tuple(
+        row
+        for step, environments in zip(steps, named, strict=True)
+        for row, each in zip(step, environments, strict=True)
+        if (each & shared if each else joins)
+    )
 
 
 class Candidate(BaseModel):

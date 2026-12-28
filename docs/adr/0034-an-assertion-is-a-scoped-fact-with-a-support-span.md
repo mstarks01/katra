@@ -25,10 +25,13 @@
   the element attributes;
   [ADR 0180](0180-a-fact-an-assertion-an-observation-a-projection-and-a-question-stay-apart.md),
   under which an assertion is one value of a fact that one or more
-  observations state; and
+  observations state;
   [ADR 0181](0181-a-relationship-is-the-row-that-states-it-and-a-mention-keeps-its-wording.md),
   under which a relationship has its own computed ID beside the assertion ID,
-  and a resolution is a record beside the row
+  and a resolution is a record beside the row; and
+  [#3091](https://github.com/mstarks01/katra/issues/3091), by the maintainer's
+  ruling of 2026-12-28, under which a rule that joins facts compares their
+  environments
 
 ## Context
 
@@ -82,6 +85,22 @@ stable ID, a display label and its aliases, and the label is never the ID.
 assertion covers. Five kinds: `principal`, `operation`, `resource`,
 `environment`, `condition`. An empty scope means the source stated the fact
 without a qualifier. It never means "every principal".
+
+> **Amended by [#3091](https://github.com/mstarks01/katra/issues/3091), by the
+> maintainer's ruling of 2026-12-28.** A rule that joins facts rejects the join
+> only where the facts name environments and share none.
+>
+> - The rule reads the whole chain of the join. Three facts can share an
+>   environment in each pair and share none together.
+> - A fact that names no environment joins with each other fact. A fact that
+>   names more than one environment holds in each of them.
+> - The other four kinds never reject a join. The lead shows the scope of each
+>   fact that it rests on.
+> - An environment is free text, folded as the scope key folds it. So `prod`
+>   and `production` are two environments, and a true lead can be lost.
+>   The maintainer accepted this cost.
+>
+> `katra.candidates.rows_in_one_environment` is the one reader of the rule.
 
 **Support Span** — where a statement sits in a source. It carries the source
 label, the source's content digest, the exact quote, and Unicode code-point

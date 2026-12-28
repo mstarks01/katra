@@ -141,6 +141,7 @@ from katra.graph_api import (
     Node,
     SystemGraph,
     graph_element_nodes,
+    graph_scope_text,
     graph_text,
 )
 from katra.system_model import (
@@ -917,7 +918,7 @@ def _assertion_gloss(row: graph_api.Observation, subjects: Mapping[str, Node]) -
         value = f"`{referent.label}`"
     else:
         value = f"`{row.value}`"
-    scope = "".join(f", where {kind} is {held}" for kind, held in row.scope)
+    scope = graph_scope_text(row)
     return f"`{row.predicate}` {row.basis} {value} {about}{scope}{_reviewed(row)}"
 
 

@@ -337,6 +337,7 @@ __all__ = [
     "graph_endpoint_nodes",
     "graph_flows",
     "graph_nodes",
+    "graph_scope_text",
     "graph_text",
 ]
 
@@ -946,6 +947,15 @@ def graph_text(graph: SystemGraph) -> ModelText:
 def graph_elements(graph: SystemGraph) -> tuple[str, ...]:
     """The Element ID of each element, in model order."""
     return tuple(node.id for node in graph_element_nodes(graph))
+
+
+def graph_scope_text(observation: Observation) -> str:
+    """The scope of ``observation`` as the words that follow its fact:
+    ``, where <kind> is <value>`` for each qualifier, and blank with none.
+
+    The words of a scope in a row of the Evidence Catalog and in a Candidate.
+    """
+    return "".join(f", where {kind} is {value}" for kind, value in observation.scope)
 
 
 def _scope(entry: Assertion) -> tuple[tuple[QualifierKind, str], ...]:
