@@ -336,10 +336,14 @@ def _triggers(workflow: Path) -> set[str]:
     unread form fails the lint rather than hiding a trigger.
     """
     lines = _code_lines(workflow)
-    start = next((i for i, line in enumerate(lines) if _ON_KEY.match(line)), None)
-    if start is None:
+    found = next(
+        ((i, match) for i, line in enumerate(lines) if (match := _ON_KEY.match(line))),
+        None,
+    )
+    if found is None:
         raise _unread(workflow, "")
-    value = _TRAILING_COMMENT.sub("", _ON_KEY.match(lines[start])["value"]).strip()
+    start, key = found
+    value = _TRAILING_COMMENT.sub("", key["value"]).strip()
     rest = lines[start + 1 :]
     if not value:
         items = _block_items(workflow, rest)
