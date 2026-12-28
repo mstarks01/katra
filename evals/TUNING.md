@@ -211,7 +211,8 @@ uv run python -c "from katra.frameworks import widest_fan_out; print(widest_fan_
 Where the burst is larger than the provider's tokens-per-minute quota, the job
 cannot complete, and no ceiling in `config/resilience.toml` helps:
 `max_active_jobs` bounds *jobs*, and this is one job. The failure is a provider
-`RateLimitError` after the configured `attempts` are spent, mid-sweep, with no artifact written.
+`RateLimitError` after the configured `attempts` are spent, mid-sweep, with no
+artifact written.
 
 Two levers, in order of preference:
 

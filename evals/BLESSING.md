@@ -11,10 +11,10 @@ bookkeeping around it.
 > [`../CONTRIBUTING.md`](../CONTRIBUTING.md).
 
 > **A case can wait for a sitting.** `uv run python webapp/sitting.py --list`
-> names each one. An agent wrote every case in `evals/corpus/`. On 2026-09-21
-> a single **Case Sitting** cleared the first 13, and sittings on 2026-10-03 and 2026-10-04
-> cleared the two holdout cases, and two on 2026-10-10 cleared case 16.
-> Sittings from 2026-11-14 to 2026-11-16 cleared cases 17 and 18, and a
+> names each one. An agent wrote every case in `evals/corpus/`. On 2026-09-21 a
+> single **Case Sitting** cleared the first 13, and sittings on 2026-10-03 and
+> 2026-10-04 cleared the two holdout cases, and two on 2026-10-10 cleared
+> case 16. Sittings from 2026-11-14 to 2026-11-16 cleared cases 17 and 18, and a
 > sitting on 2026-11-16 cleared case 16 with its rewritten alter-in-transit
 > claim. A sitting on 2026-11-17 cleared cases 19 and 20. Case 21, a holdout,
 > waits for its first sitting. Two sittings on 2026-12-23 read case 22, and

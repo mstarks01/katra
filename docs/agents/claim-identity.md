@@ -137,16 +137,16 @@ worse than a model judge. It is not a claim about accuracy, and
 nothing downstream should quote it as one.
 
 **The merges that the verb does not break** are the entries of
-`verbs.UNSEPARATED`, each with its reason. In case 08, one is a repudiation
-lane where no attacker acts so no verb applies, and one is a corpus wording gap. In cases
-17 and 18, five pairs of `flood` findings share elements and exhaust different
-resources; the verb names the exhaustion, and no field names the resource. In
-case 17, two `read` findings reach the plan store, one directly and one through
-a tile-serving check that the source names no component for. In case 22, two
-`impersonate` findings cite one path: in one the caller poses as a client
-application, and in the other as a customer.
-Review 02 labels the disputed case-13 "writes"/"alters" pair `unclear` rather
-than forcing it to move either the rule or the score.
+`verbs.UNSEPARATED`, each with its reason. In case 08, one is a repudiation lane
+where no attacker acts so no verb applies, and one is a corpus wording gap. In
+cases 17 and 18, five pairs of `flood` findings share elements and exhaust
+different resources; the verb names the exhaustion, and no field names the
+resource. In case 17, two `read` findings reach the plan store, one directly and
+one through a tile-serving check that the source names no component for. In case
+22, two `impersonate` findings cite one path: in one the caller poses as a
+client application, and in the other as a customer. Review 02 labels the
+disputed case-13 "writes"/"alters" pair `unclear` rather than forcing it to move
+either the rule or the score.
 
 ### Why no direction enters the identity
 
@@ -453,9 +453,10 @@ no reviewer sees it go. So every package carries a collision rule, and
 | `asvs` | 117 | 0 |
 
 ASVS's denominator is small because the chapter separates almost everything
-first: 833 within-case pairs, of which 117 share a chapter, of which none shares
-a requirement identifier. A rise in the column `Collisions` would mean two
-rulings on one requirement in one lane, and one vote answering for both.
+first: 833 within-case pairs, of which 117 share a chapter. The column
+`Collisions` counts the pairs of those that also share a requirement identifier.
+A rise in that column means two rulings on one requirement in one lane, and one
+vote that answers for both.
 
 ## Where each piece lives
 

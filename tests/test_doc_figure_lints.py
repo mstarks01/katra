@@ -217,7 +217,7 @@ FIGURES: tuple[Figure, ...] = (
                 CLAIM_IDENTITY,
                 (
                     "first: {asvs_within_case} within-case pairs, of which"
-                    " {asvs_pairs} share a chapter"
+                    " {asvs_pairs} share a chapter."
                 ),
             ),
         ),
