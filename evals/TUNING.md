@@ -199,9 +199,8 @@ judge was guessing at.
 ## The fan-out is what a provider quota sees
 
 **One job fires at least one `strong`-tier request per lane of every framework
-it names, all together at the barrier.** That is
-`katra.frameworks.widest_fan_out()` lanes, and this command prints the lane
-count:
+it names, all together at the barrier.** `katra.frameworks.widest_fan_out()`
+gives the lane count, and this command prints it:
 
 ```sh
 uv run python -c "from katra.frameworks import widest_fan_out; print(widest_fan_out())"
