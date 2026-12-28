@@ -916,14 +916,17 @@ against its one reader (`katra.report_marks.claim_sources`) on load. It is
 ```python
 class ModelRepair:
     scope: str  # "elements" or "whole"
-    implicated: list[str]  # the elements the validation issues named
+    implicated: list[str]  # the elements the repair was allowed to change
     restored: list[str]  # elements the repair changed anyway, put back
 ```
 
-`None` where no repair pass ran. The repair prompt asks for every element
-the issues did not name to come back byte-identical; the revalidate gate
-enforces it. When every issue named an element, `scope` is `elements`: the
-repair may change those elements and add elements, and every other element is
+`None` where no repair pass ran. The repair prompt asks for no change to an
+element outside the scope, and the revalidate gate enforces it. When every
+issue named an element, `scope` is `elements`, and `implicated` holds those
+elements. Where the repair of an issue can change the type or the name of its
+element, `implicated` also holds each flow through that element, because the
+ID of a flow holds the IDs of its two ends. The repair may change the
+elements of `implicated` and add elements, and every other element is
 restored from the model the issues were computed against, with its ID in
 `restored`. When an issue named no element, a fault over the whole object,
 `scope` is `whole` and nothing is restored, because no narrower patch could

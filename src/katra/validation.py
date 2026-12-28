@@ -1417,7 +1417,8 @@ def refused_text_issues(model: SystemModel) -> list[ValidationIssue]:
 
     The rule reads every field of each element but its citations, and each
     assumption (:mod:`katra.free_text`). Each issue names its element,
-    so the repair stays on that element. Only a model that arrives from a
+    so the repair stays on that element and the flows through it
+    (:func:`repair_scope`). Only a model that arrives from a
     model meets it: an answer writes the submitter's words into an element's
     notes, and the rule does not judge a person's words.
     """
@@ -1536,15 +1537,18 @@ def _with_unread_citations(
     return {**repaired, CITATIONS_FIELD: citations}, dropped
 
 
-#: The issue codes whose repair can change an element's type or *name*, and
-#: therefore its ID. ``duplicate-id``: two elements hold one ID, and the repair
+#: The issue codes that put the flows through the element in the repair scope,
+#: because the repair can change the element's type or *name*, and therefore
+#: its ID. ``duplicate-id``: two elements hold one ID, and the repair
 #: either names them apart or keeps one of them. ``empty-slug``: the name has no
 #: slug, and the repair gives the element a name that derives an ID.
 #: ``reading-type-differs``: the repair gives the element the type that the
-#: confirmed reading draws. ``refused-text``: the refused text can be in the
+#: confirmed reading draws, or keeps one element of a name. ``refused-text``: the refused text can be in the
 #: name. The set holds the code and not the field, so refused text in another
-#: field puts the flows in the scope too. ``id-mismatch`` is
-#: not here because :func:`~katra.system_model.normalize_element_ids`
+#: field puts the flows in the scope too, and code does not put back a flow
+#: that such a repair changes or leaves out. ``reading-zone-differs`` is not
+#: here, although the message for two elements of one name asks for a new type
+#: or for one element: its flows stay pinned. ``id-mismatch`` is not here because :func:`~katra.system_model.normalize_element_ids`
 #: settles it before this gate runs, so no extraction reaches the repair pass
 #: carrying one. To keep the ID is the safe default: the flows stay pinned.
 # partial: only these codes put the flows through the element in the scope

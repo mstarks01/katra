@@ -301,7 +301,7 @@ def test_an_extracted_name_with_a_bidi_override_goes_to_the_repair():
 
 def test_an_extracted_name_with_an_ideographic_selector_goes_to_the_repair():
     """A report shows the selector as its code point, so the gate refuses the
-    name, names the element, and the repair stays on it."""
+    name, names the element, and the repair stays on it and its flows."""
     model, issues = parse_and_validate(_named("Web App\U000e0100"), normalize_ids=True)
 
     refused = [issue for issue in issues if issue.code == "refused-text"]
