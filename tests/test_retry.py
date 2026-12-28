@@ -1422,7 +1422,9 @@ def test_the_code_of_a_context_overflow_is_no_schema_refusal():
 
 
 #: The refusals of a schema field that is too long, which the pinned litellm
-#: reads as an input over the context window.
+#: reads as an input over the context window. Each text joins the words
+#: that litellm matches to the name of a field that carries the schema. No page
+#: of a vendor gives the whole text.
 _FIELD_TOO_LONG: tuple[tuple[VendorName, str], ...] = (
     (
         "openai",
