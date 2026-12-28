@@ -12,12 +12,9 @@ dead rule has too. So this is the one place a rule's own firing is asserted.
 
 The second half asks the mirror question one layer up: which knowledge
 **documents** does any lane of any blessed model actually receive? A document
-registered against rules that fire can still reach nobody, because selection
-ranks by match count and keeps at most :data:`~katra.knowledge.MAX_DOCUMENTS`
-of each kind per lane. A document outside the cap in every lane is unreachable
-but still needs full maintenance. The package gate holds that a document exists
-and its rule IDs resolve, and neither it nor ``test_knowledge_lints`` asks
-whether the material is ever selected.
+that no corpus case brings to a lane still needs full maintenance. The package
+gate holds that a document exists and its rule IDs resolve, and neither it nor
+``test_knowledge_lints`` asks whether the material is ever selected.
 
 Deterministic over the blessed ``model.json`` and free of provider calls, which
 is why it gates on every PR rather than waiting for a sweep.
@@ -159,8 +156,8 @@ def test_every_exempted_rule_is_a_rule_some_package_declares(models):
 
 #: Registered knowledge documents no corpus case's selection ever reaches, each
 #: with the reason. **The mirror of :data:`UNEXERCISED`, one layer up.** That
-#: table catches a rule nothing fires; this catches a document whose rules fire
-#: and which the per-lane cap never keeps, so an agent never receives it.
+#: table catches a rule nothing fires; this catches a document that no fired rule
+#: brings to a lane, so an agent never receives it.
 #:
 #: The two failures look identical from every other check in the repo — the
 #: package gate holds that the document exists and its rule IDs resolve, and
@@ -223,20 +220,17 @@ def registered_documents() -> set[str]:
 def test_no_document_is_unreachable_without_a_stated_reason(models):
     """Material nobody receives cannot help, and it still needs full maintenance.
 
-    A document registered against rules that fire still reaches no agent when a
-    broader document outranks it in every lane they share — the ranking is
-    match count then declaration order, and the cap is a count per lane. Nothing
-    else in the repo can see that, because every other check stops at the
-    registration.
+    A document reaches no agent where no corpus case fires a rule that names it.
+    Nothing else in the repo can see that, because every other check stops at
+    the registration.
     """
     unreachable = sorted(registered_documents() - selected_documents(models))
     undeclared = sorted(set(unreachable) - set(UNSELECTED))
 
     assert not undeclared, (
         f"these knowledge documents reach no lane of any corpus case:"
-        f" {undeclared}. Either a case that would select them is missing, or a"
-        " broader document takes their slot in every lane — say which in"
-        " UNSELECTED. A document nobody receives is prompt material paying"
+        f" {undeclared}. No case fires a rule that names them. Add a case, or"
+        " state the reason in UNSELECTED. A document nobody receives is prompt material paying"
         " maintenance and buying nothing."
     )
 

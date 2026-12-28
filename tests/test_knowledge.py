@@ -61,7 +61,7 @@ class TestSelection:
         assert "identity-at-a-boundary" not in notes
 
     def test_selection_is_capped_per_lane(self):
-        """The rules of each lane together name more documents than the cap."""
+        """The rules of all the lanes together name more documents than the cap."""
         every_rule = {rule.rule_id for rule in STRIDE.rules}
         assert len(select_notes(every_rule)) == MAX_DOCUMENTS
         assert len(select_cases(every_rule)) == MAX_DOCUMENTS

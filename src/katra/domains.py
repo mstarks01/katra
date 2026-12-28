@@ -3,8 +3,7 @@
 ``domains/`` holds subject-matter packs — HTTP APIs, OAuth and OIDC,
 multi-tenancy, data stores — that sharpen a category agent on architectures it
 would otherwise reason about generically. This module sends a pack only where
-the model names its subject, so a lane reads no pack about a technology that the
-system does not have.
+an element holds one of its terms or a trust boundary is a tenant boundary.
 
 Selection is structural and keyword-based, and it is deliberately shallow. A
 detector reads a handful of the model's own free-text fields for terms that name
@@ -21,9 +20,9 @@ names against a closed set defined here, the loader only ever reads
 reaches the composed skill text through this path.
 
 Every pack that matches is sent, and no count cuts the selection. The set is
-closed at the packs of :data:`DETECTORS`, and the ``domain/pack`` entry of
-:data:`~katra.token_caps.TOKEN_CAPS` bounds the text of each one. All four packs
-together have about 2,500 tokens. The median of 1,272 archived STRIDE lane
+closed at the packs of :data:`DETECTORS`, and a lint fails where a pack is larger
+than the ``domain/pack`` entry of :data:`~katra.token_caps.TOKEN_CAPS`. All four
+packs together have about 2,500 tokens. The median of 1,272 archived STRIDE lane
 prompts is 18,658 tokens (measured 2026-12-28). The order is by evidence in the
 model, with declaration order as the tie-break, so it is stable across runs.
 """

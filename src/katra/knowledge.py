@@ -31,7 +31,7 @@ leads are the deterministic candidates whose rules matched this model, and the
 documents it receives are the ones those same rules name. A lane that triggered
 nothing therefore receives nothing. A lane that looks at an unverified boundary
 gets the note about identity at a boundary. No job carries reference material
-about a technology or a condition nobody's model exhibits. That is the
+about a condition nobody's model exhibits. That is the
 progressive disclosure the alternative avoids, where every document goes into
 every prompt. It needs no scoring function, no index and no query, because the
 model's own structure selected it.
