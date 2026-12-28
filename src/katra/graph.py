@@ -2155,8 +2155,8 @@ class Pipeline:
     node_sampling: dict[str, TierSampling]
     instruction_sha256: str
     #: What each LLM node was told, per node: its size and its own digest. The
-    #: hash above says a prompt edit happened; this says which node moved and by
-    #: how much, which is what a reader comparing two sweeps needs.
+    #: hash above says that a prompt or a schema changed; this says which node's
+    #: instruction moved and by how much. A schema edit moves no row here.
     node_instructions: dict[str, InstructionSize]
     #: What each LLM node is told and how much input its model reads, which
     #: the admission measures a job's rendered sources against (ADR 0156).
@@ -3607,9 +3607,9 @@ class InstructionSize:
     """What one LLM node was told, as a size and its own digest.
 
     The pipeline-wide :func:`instruction_digest` answers *did anything change*.
-    This answers *which node, and by how much* — the two questions a reader
-    comparing two sweeps across a prompt edit actually has, and the second one
-    no hash can answer.
+    For an instruction, this answers *which node, and by how much* — the
+    two questions a reader comparing two sweeps across a prompt edit actually
+    has, and the second one no hash can answer.
 
     ``tokens`` uses the same coarse estimator the caps are written in
     (:func:`~katra.markdown_loader.estimate_tokens`), so a number here
@@ -3630,7 +3630,8 @@ def instruction_sizes(llm_nodes: Sequence[LlmAgent]) -> dict[str, InstructionSiz
 
     Folded here, off the same ``llm_nodes`` list :func:`instruction_digest`
     hashes, so the per-node record and the pipeline-wide hash cannot describe
-    different text. Build time, with the job-varying ``{placeholders}`` still
+    different instructions. The hash also holds each output schema, and this
+    record does not. Build time, with the job-varying ``{placeholders}`` still
     unexpanded, so it carries no submitter bytes for the same reason the digest
     carries none.
     """
@@ -3781,8 +3782,8 @@ def instruction_digest(
     because a dict ordering is not a fact about the graph.
 
     It is part of certification. The digest is one of the seven parts of the
-    **Execution Identity**, so a prompt edit re-baselines every blessed
-    fingerprint, and runs read as uncertified until a sanctioned sweep blesses
+    **Execution Identity**, so a prompt or schema edit re-baselines every
+    blessed fingerprint, and runs read as uncertified until a sanctioned sweep blesses
     the new ones. The digest gates certification (#504): a run on edited
     prompts is not the run a deployment sanctioned, so it does not report as
     certified.
