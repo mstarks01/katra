@@ -58,6 +58,7 @@ from katra.questions import _by_band, fact_questions
 from katra.report_conditions import conditions
 from katra.sources import ANSWERS_LABEL, Source, text_digest
 from katra.system_model import (
+    DESCRIPTION_MAX_CHARS,
     ZONE_ATTRIBUTE,
     Assumption,
     control_from_text,
@@ -392,6 +393,58 @@ def test_an_attribute_answer_is_noted_once_however_many_runs_carry_it():
     twice = answered_model(once, [answer])
 
     assert twice.data_flows[0].notes == once.data_flows[0].notes
+
+
+def _long_answers() -> list[FactAnswer]:
+    """Answers on one flow whose notes together pass the limit of ``notes``."""
+    return [
+        FactAnswer(
+            key=(flow_id(), attribute, "", "", "", ""),
+            value=attribute[0] * 200,
+            detail=attribute[1] * 300,
+        )
+        for attribute in (
+            "authentication",
+            "encryption_in_transit",
+            "protocol",
+            "data_description",
+        )
+    ]
+
+
+def _noted(text: str, answers: list[FactAnswer]) -> str:
+    """The notes of the first flow, which held ``text``, after ``answers``."""
+    model = valid_model()
+    model.data_flows[0].notes = text
+    return answered_model(model, answers).data_flows[0].notes
+
+
+@pytest.mark.parametrize("over", [0, 1])
+def test_notes_over_the_limit_keep_the_newest_answer_whole(over):
+    """Notes at the limit stay whole. Longer notes lose the start of the older
+    text, and an ellipsis shows it."""
+    answer = _long_answers()[0]
+    note = _noted("", [answer])
+    older = "a" + "x" * (DESCRIPTION_MAX_CHARS - len(note) - 2 + over)
+
+    noted = _noted(older, [answer])
+
+    assert len(noted) == DESCRIPTION_MAX_CHARS
+    assert noted == (f"…{older[2:]} {note}" if over else f"{older} {note}")
+
+
+@pytest.mark.parametrize("count", [1, 3, 4])
+def test_a_resumed_job_adds_no_note_twice_after_a_cut(count):
+    """The answers of an earlier run arrive again with the notes that hold
+    them, and a later answer goes last."""
+    answers = _long_answers()[:count]
+    once = _noted("x" * DESCRIPTION_MAX_CHARS, answers)
+
+    assert once.startswith("…")
+    assert _noted(once, answers) == once
+    if count > 1:
+        step = _noted("x" * DESCRIPTION_MAX_CHARS, answers[:-1])
+        assert _noted(step, answers) == once
 
 
 def test_an_assertion_answer_supersedes_its_open_row_and_passes_the_gate():

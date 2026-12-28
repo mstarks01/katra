@@ -352,6 +352,7 @@ def answered_model(model: SystemModel, answers: Sequence[FactAnswer]) -> SystemM
     """
     data = model.model_dump(mode="json")
     by_id = {element["id"]: element for element in dumped_elements(data)}
+    notes: dict[str, list[str]] = defaultdict(list)
     for answer in answers:
         if answer.kind != "attribute":
             continue
@@ -368,11 +369,10 @@ def answered_model(model: SystemModel, answers: Sequence[FactAnswer]) -> SystemM
             note = f'The submitter answered {attribute}: "{answer.value}".'
         else:
             note = f"The submitter does not know {attribute}."
-        note += detail_note(answer.detail)
-        # A resumed job's checkpoint already holds the answers an earlier run wrote.
-        notes = element.get("notes", "")
-        if note not in notes:
-            element["notes"] = f"{notes} {note}".strip()[:DESCRIPTION_MAX_CHARS]
+        notes[element_id].append(note + detail_note(answer.detail))
+    for element_id, added in notes.items():
+        element = by_id[element_id]
+        element["notes"] = _with_notes(element.get("notes", ""), added)
     answered = {
         attribute_place(answer.key)
         for answer in answers
@@ -405,6 +405,26 @@ def answered_model(model: SystemModel, answers: Sequence[FactAnswer]) -> SystemM
         for statement in capability_statements(model.capabilities, answers)
     ]
     return SystemModel.model_validate(data)
+
+
+def _with_notes(text: str, notes: Sequence[str]) -> str:
+    """``text`` with each of ``notes`` that it does not hold, in order.
+
+    A resumed job's checkpoint already holds the notes an earlier run wrote.
+    Where the whole passes the limit of the field, ``notes`` go last, so the
+    older text loses its start, and an ellipsis shows the cut.
+    """
+    whole = text
+    for note in notes:
+        if note not in whole:
+            whole = f"{whole} {note}".strip()
+    if len(whole) <= DESCRIPTION_MAX_CHARS:
+        return whole
+    older = f" {text}"
+    for note in notes:
+        older = older.replace(f" {note}", "")
+    whole = " ".join([older, *notes])
+    return f"…{whole[1 - DESCRIPTION_MAX_CHARS :]}"
 
 
 def capability_statements(
