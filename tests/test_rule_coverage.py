@@ -225,8 +225,9 @@ def test_no_document_is_unreachable_without_a_stated_reason(models):
 
     A document registered against rules that fire still reaches no agent when a
     broader document outranks it in every lane they share — the ranking is
-    match count then declaration order, and the cap is a count per lane. Nothing else in the repo can see that, because every other check
-    stops at the registration.
+    match count then declaration order, and the cap is a count per lane. Nothing
+    else in the repo can see that, because every other check stops at the
+    registration.
     """
     unreachable = sorted(registered_documents() - selected_documents(models))
     undeclared = sorted(set(unreachable) - set(UNSELECTED))

@@ -7,8 +7,9 @@ makes the material follow the model rather than the category, and the cap is
 what bounds the text of each lane as the corpus grows.
 
 What no test here can check is whether the retrieved text improves an analysis.
-That needs paid runs of the corpus with and without the text. These tests establish that the right documents arrive, deterministically,
-and stop exactly there.
+That needs paid runs of the corpus with and without the text. These tests
+establish that the right documents arrive, deterministically, and stop exactly
+there.
 """
 
 from __future__ import annotations
