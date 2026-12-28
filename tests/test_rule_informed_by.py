@@ -67,8 +67,7 @@ def test_a_rule_names_only_registered_predicates(name):
 
 
 def test_every_part_informs_a_rule_of_a_package():
-    """Each part informs a rule of one or more packages, so each kind can rank
-    in a lane (ADR 0182, rule 8).
+    """Each part informs a rule of one or more packages (ADR 0182, rule 8).
 
     Only ``informed_by`` ranks a kind, so a ``predicate_readers`` rule does
     not count here."""
