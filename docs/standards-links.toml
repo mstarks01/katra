@@ -35,8 +35,8 @@ status = "released"
 source = "https://w3c-cg.github.io/dpv/2.3/dpv/"
 checked = 2026-12-28
 
-# An identifier is `<module>.<definition>.<property>`, and `:<value>` names one
-# value of an enum. The version is a commit of the 2.0 development branch. The
+# An identifier is `<module>.<definition>`, then zero or more `.<property>`
+# steps. `:<value>` names one value of an enum. The version is a commit of the 2.0 development branch. The
 # fields of a boundary crossing and of its session apply at a boundary only, so
 # a link to one of them is not exact.
 [standards.cyclonedx]
@@ -224,7 +224,7 @@ oidc-backchannel-logout = {}
 rp-initiated-logout = {}
 restricted-access = { dpv.broader = "AccessControlMethod", cyclonedx.broader = "blueprint.asset.authorization", d3fend.broader = "AccessMediation" }
 multi-tenancy = { cyclonedx.narrower = "blueprint.zone.type:tenant" }
-administrative-interface = { cyclonedx.broader = "blueprint.interface" }
+administrative-interface = { cyclonedx.broader = "blueprint.asset.interfaces" }
 sensitive-data = { dpv.exact = "SensitiveData", cyclonedx.narrower = "data.dataAttribute.sensitive" }
 encryption = { dpv.broader = "Encryption", cyclonedx.narrower = "blueprint.dataSet.placements.encrypted", d3fend.narrower = "DiskEncryption" }
 separate-cipher-and-mac = {}
@@ -238,7 +238,7 @@ separate-service-connections = { cyclonedx.broader = "blueprint.flow" }
 webrtc = {}
 turn-server = {}
 media-server = {}
-media-recording = {}
+media-recording = { dpv.broader = "Record" }
 signaling-server = {}
 dynamic-url-construction = {}
 dynamic-javascript-or-json-output = {}
@@ -258,7 +258,7 @@ http3-messages = { d3fend.broader = "WebNetworkTraffic" }
 http2-request-reception = { d3fend.broader = "HTTPRequestEvent" }
 http3-request-reception = { d3fend.broader = "WebNetworkTraffic" }
 external-facing-http-services = { d3fend.narrower = "InboundInternetWebTraffic" }
-intermediary-client-ip-handling = { cyclonedx.narrower = "blueprint.asset.type:gateway", d3fend.narrower = "ReverseProxyServer" }
+intermediary-client-ip-handling = { d3fend.narrower = "ReverseProxyServer" }
 data-object-responses = {}
 request-object-field-writes = {}
 web-tier-file-serving = { d3fend.broader = "WebServer" }
@@ -269,18 +269,18 @@ authenticity-or-integrity-hashing = { dpv.broader = "HashFunctions", cyclonedx.b
 password-derived-secret-keys = { cyclonedx.broader = "cryptography.cryptoProperties.algorithmProperties.primitive:kdf" }
 unpredictable-values-needed = { cyclonedx.narrower = "cryptography.cryptoProperties.algorithmProperties.primitive:drbg" }
 random-value-generation = { cyclonedx.narrower = "cryptography.cryptoProperties.algorithmProperties.primitive:drbg" }
-non-tls-public-key-operations = { dpv.broader = "AsymmetricCryptography", cyclonedx.narrower = "cryptography.cryptoProperties.algorithmProperties.primitive:signature" }
+non-tls-public-key-operations = { dpv.broader = "AsymmetricCryptography" }
 non-tls-key-exchange = { dpv.broader = "AsymmetricCryptography" }
 tls-use = { dpv.broader = "EncryptionInTransfer", cyclonedx.exact = "cryptography.cryptoProperties.protocolProperties.type:tls" }
 tls-certificates = { cyclonedx.broader = "cryptography.cryptoProperties.assetType:certificate", d3fend.broader = "Certificate" }
 tls-client = { dpv.broader = "EncryptionInTransfer", cyclonedx.broader = "cryptography.cryptoProperties.protocolProperties.type:tls" }
 external-resource-use = {}
 backend-secrets = {}
-secret-assets = { d3fend.narrower = "Credential" }
-third-party-components = {}
+secret-assets = {}
+third-party-components = { dpv.broader = "tech:Component" }
 resource-demanding-functionality = {}
 dangerous-functionality = {}
-risky-third-party-components = {}
+risky-third-party-components = { dpv.broader = "tech:Component" }
 shared-multithreaded-state = { d3fend.broader = "SharedResourceAccessFunction" }
 check-dependent-resource-actions = {}
 concurrency-locks = {}

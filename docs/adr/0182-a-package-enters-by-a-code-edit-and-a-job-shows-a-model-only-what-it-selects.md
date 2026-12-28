@@ -143,9 +143,10 @@ reads `PACKAGES` only.
 > key. A row can link to DPV 2.3, to MITRE D3FEND 1.6.0 and to a pinned commit
 > of the CycloneDX 2.0 development branch. An empty row says that no term
 > matches. People read it. No job loads it and no model reads it, so it changes
-> no prompt, no schema and no fingerprint. The links are not a field of `REGISTRY`, because a digest holds
-> the content of that table to `REGISTRY_VERSION`.
-> `tests/test_standards_links.py` holds the file to the three registries.
+> no prompt, no schema and no fingerprint. The links are not a field of
+> `REGISTRY`, because a digest holds the content of that table to
+> `REGISTRY_VERSION`. `tests/test_standards_links.py` holds the file to the three
+> registries.
 
 ### 3. A package declares a class for each unprojected predicate, and the service derives the readers
 

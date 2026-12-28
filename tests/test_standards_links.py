@@ -85,6 +85,7 @@ def test_each_standard_states_what_was_read(standard):
     entry = LINKS["standards"][standard]
 
     assert entry.keys() == {"name", "version", "status", "source", "checked"}
+    assert entry["name"] and entry["version"]
     assert entry["status"] in get_args(Status)
     assert entry["source"].startswith("https://")
     assert isinstance(entry["checked"], datetime.date)
