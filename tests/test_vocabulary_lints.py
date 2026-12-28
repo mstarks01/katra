@@ -566,6 +566,7 @@ PARTS: tuple[tuple[str, tuple[str, ...], bool], ...] = (
     ),
     ("katra.vendors.SourceVendor", ("katra.vendors.VertexPublisher",), False),
     ("katra.claims.RejectionStep", ("katra.claims.UnitRuling",), False),
+    ("katra.assertions.ProjectionReason", ("katra.assertions.UniversalTerm",), False),
     ("katra.claims.SeverityLevel", ("katra.claims.Rating",), False),
     ("katra.merge.OwnRuleField", ("katra.merge.ProseField",), False),
     (
