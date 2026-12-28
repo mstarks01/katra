@@ -3,7 +3,9 @@
 - **Status**: accepted
 - **Date**: 2026-10-15
 - **Amends**: [ADR 0074](0074-each-framework-has-its-own-question-limit.md),
-  which gives each framework a limit of each kind
+  which gives each framework a limit of each kind, and
+  [ADR 0053](0053-a-paused-job-asks-in-bounded-rounds.md), whose limit on
+  field questions this removes
 - **Relates to**: [ADR 0081](0081-a-question-kind-is-asked-once-for-the-system.md),
   under which a group of field questions takes one place
 - **Evidence**: `tests/test_answer_admission.py`

@@ -15,6 +15,9 @@
   [#3033](https://github.com/mstarks01/katra/issues/3033), under which an
   answer moves a row of a `CROSS_CONFLICTS` pair that disagrees with it to the
   list of superseded rows of the catalog, and does not remove it
+- **Amended by**: [#3091](https://github.com/mstarks01/katra/issues/3091), by
+  the maintainer's ruling of 2026-12-28, under which an answer to an attribute
+  supersedes no row through a `CROSS_CONFLICTS` pair
 
 ## Context
 

@@ -3,7 +3,7 @@
 - **Status**: accepted
 - **Date**: 2026-10-04
 - **Effort**: [#1438](https://github.com/mstarks01/katra/issues/1438)
-- **Relates to**: [ADR 0060](0060-two-mechanisms-at-one-place-are-two-findings.md),
+- **Amends**: [ADR 0060](0060-two-mechanisms-at-one-place-are-two-findings.md),
   whose mechanism this extends.
 - **Amended by**: [ADR 0099](0099-a-flow-is-a-sibling-only-in-its-own-graph.md),
   under which a flow's siblings come from the graph that supplies its

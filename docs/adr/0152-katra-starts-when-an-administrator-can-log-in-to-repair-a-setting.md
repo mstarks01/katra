@@ -4,10 +4,10 @@
 - **Date**: 2026-11-29
 - **Effort**: [#2429](https://github.com/mstarks01/katra/issues/2429), on the
   multi-user accounts map [#2404](https://github.com/mstarks01/katra/issues/2404)
+- **Amends**: [ADR 0093](0093-the-first-run-app-swaps-its-deployment-live.md),
+  [ADR 0139](0139-a-web-app-session-is-a-server-side-record.md)
 - **Relates to**: [ADR 0092](0092-the-settings-directory-and-its-strict-env-file.md),
-  [ADR 0093](0093-the-first-run-app-swaps-its-deployment-live.md),
   [ADR 0138](0138-the-first-administrator-presents-a-setup-code.md),
-  [ADR 0139](0139-a-web-app-session-is-a-server-side-record.md),
   [ADR 0141](0141-the-public-origin-decides-the-network-posture.md),
   [ADR 0150](0150-a-client-secret-is-encrypted-under-a-key-that-the-database-does-not-hold.md)
 - **Amended by**: [ADR 0153](0153-each-instance-reads-the-deployment-settings-from-the-job-store.md),

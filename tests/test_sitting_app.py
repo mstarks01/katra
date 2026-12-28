@@ -2522,6 +2522,105 @@ class TestACorpusThatDoesNotLoad:
         assert printed.out == ""
 
 
+def cut_claims(tree) -> None:
+    """Leave a claims file of ``CASE`` that is not JSON."""
+    claims_file = tree / "evals" / "corpus" / CASE / "claims" / "stride.json"
+    claims_file.write_text("{", encoding="utf-8")
+
+
+def drop_verb(tree) -> str:
+    """Take the verb off one claim of ``CASE``, so no rule keys it, and give
+    the claim sentence."""
+    claims_file = tree / "evals" / "corpus" / CASE / "claims" / "stride.json"
+    claims = json.loads(claims_file.read_text("utf-8"))
+    claim = claims[unruled(tree)]
+    claim["verb"] = None
+    claims_file.write_text(json.dumps(claims, indent=2), encoding="utf-8")
+    return claim["claim"]
+
+
+def test_a_case_that_cannot_be_prepared_prints_one_line(tree, monkeypatch, capsys):
+    """A case that ``--case`` names and nobody can mark refuses the start in
+    one line that names the case and the claim."""
+    claim = drop_verb(tree)
+    monkeypatch.setattr("webapp.sitting.REPO_ROOT", tree)
+    monkeypatch.setattr("evals.harness.sitting.draft_root", lambda: drafts_root(tree))
+
+    assert app_main(["--case", CASE]) == 1
+    printed = capsys.readouterr()
+    assert printed.err.startswith(f"cannot prepare the review: {CASE}:")
+    assert claim in printed.err
+    assert printed.out == ""
+
+
+def test_the_list_of_cases_refuses_a_corpus_that_does_not_load(
+    tree, monkeypatch, capsys
+):
+    """``--list`` prints the one-line refusal that the start of the app prints."""
+    cut_claims(tree)
+    monkeypatch.setattr("webapp.sitting.REPO_ROOT", tree)
+
+    assert app_main(["--list"]) == 1
+    printed = capsys.readouterr()
+    assert printed.err.startswith("cannot read the corpus:")
+    assert "stride.json" in printed.err
+    assert printed.out == ""
+
+
+def test_a_case_that_nobody_can_mark_stays_on_the_list(tree):
+    """A case that no sitting can prepare is a case that nobody read."""
+    drop_verb(tree)
+
+    assert review_submissions.unreviewed_cases(tree) == list(CASES)
+
+
+@pytest.mark.parametrize("path", ["/api/rail", "/api/part-one", "/api/stage"])
+def test_a_corpus_file_that_breaks_under_the_app_is_refused_by_name(client, path):
+    """A file of the corpus that no longer loads while the app runs gives a
+    ``409`` whose sentence names the file."""
+    app, _, tree = client
+    cut_claims(tree)
+
+    refused = API_REQUESTS[path].send(app, path)
+    assert refused.status_code == 409
+    assert refused.json()["detail"].startswith("cannot read the corpus:")
+    assert "stride.json" in refused.json()["detail"]
+
+
+def test_a_configuration_that_breaks_under_the_app_is_refused(
+    client, tmp_path, monkeypatch
+):
+    """A ``resilience.toml`` that no longer loads while the app runs gives a
+    ``409`` with the sentence that the command line prints."""
+    app, _, _ = client
+    broken = tmp_path / "resilience.toml"
+    broken.write_text("[", encoding="utf-8")
+    monkeypatch.setenv("KATRA_RESILIENCE", str(broken))
+
+    refused = app.get("/api/rail")
+    assert refused.status_code == 409
+    assert refused.json()["detail"].startswith("cannot run on this configuration:")
+
+
+@pytest.mark.parametrize("path", ["/api/contribution-preview", "/api/contribute"])
+def test_a_recorded_case_that_nobody_can_mark_is_refused_by_name(
+    client, monkeypatch, path
+):
+    """A contribution whose recorded case can no longer be prepared gives a
+    ``409`` that names the case, and opens no pull request."""
+    app, _, tree = client
+    monkeypatch.setattr("webapp.sitting._gh_login", lambda root: "ada")
+    opened = Mock()
+    monkeypatch.setattr(review_submissions, "open_pull_request", opened)
+    assert read_and_record(app).status_code == 200
+    drop_verb(tree)
+
+    refused = app.post(path, json={"reviewer": "self", "author": "ada"})
+    assert refused.status_code == 409
+    assert refused.json()["detail"].startswith(f"cannot prepare the review: {CASE}:")
+    opened.assert_not_called()
+
+
 class TestThePageParses:
     """A JavaScript string literal never spans a line, so the block parses.
 

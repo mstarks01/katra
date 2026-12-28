@@ -10,6 +10,7 @@ from __future__ import annotations
 import sys
 
 from evals.harness.reference import CorpusError
+from evals.harness.sitting import SittingError
 from katra.errors import ConfigError, config_refusal
 
 
@@ -26,18 +27,28 @@ def corpus_refusal(error: CorpusError) -> str:
 
 
 #: What an entry point refuses in one line through :func:`refuse_entry`: a
-#: corpus that does not load, and a configuration this process cannot run on.
-ENTRY_ERRORS = (CorpusError, ConfigError)
+#: corpus that does not load, a case that no sitting can read, and a
+#: configuration this process cannot run on.
+ENTRY_ERRORS = (CorpusError, SittingError, ConfigError)
 
 
-def refuse_entry(error: CorpusError | ConfigError) -> int:
+def entry_refusal(error: CorpusError | SittingError | ConfigError) -> str:
+    """The one line for ``error``, one of :data:`ENTRY_ERRORS`.
+
+    A command line prints it, and the sitting app answers a request with it.
+    """
+    if isinstance(error, CorpusError):
+        return corpus_refusal(error)
+    if isinstance(error, SittingError):
+        return f"cannot prepare the review: {error}"
+    return config_refusal(error)
+
+
+def refuse_entry(error: CorpusError | SittingError | ConfigError) -> int:
     """Print the one line for ``error`` on stderr, and give exit status 1.
 
     **The one refusal of an entry point that loads the corpus or a
     configuration.** Each one catches :data:`ENTRY_ERRORS` and returns this.
     """
-    if isinstance(error, CorpusError):
-        print(corpus_refusal(error), file=sys.stderr)
-    else:
-        print(config_refusal(error), file=sys.stderr)
+    print(entry_refusal(error), file=sys.stderr)
     return 1

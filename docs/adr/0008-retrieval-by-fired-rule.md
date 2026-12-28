@@ -9,6 +9,8 @@
 - **Amended by**: [ADR 0011](0011-package-text-follows-its-retrieval-key.md),
   under which the retrieval key of a document decides whether it lives in a
   package or in the service
+- **Amended by**: [ADR 0016](0016-the-token-caps-are-drift-alarms.md), under
+  which a token cap is a drift alarm, and the 6-8K envelope is retired
 
 ## Context
 

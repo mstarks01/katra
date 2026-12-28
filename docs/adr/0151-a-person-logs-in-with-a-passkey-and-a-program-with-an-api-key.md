@@ -19,6 +19,8 @@
   [#2464](https://github.com/mstarks01/katra/issues/2464) (2026-12-01),
   the maintainer's ruling of 2026-12-03 on the limiter rows,
   [#2523](https://github.com/mstarks01/katra/issues/2523) (the `answer_posts` row)
+- **Amended by**: [#2680](https://github.com/mstarks01/katra/issues/2680) (the
+  `vendor_tests` row)
 
 ## Context
 

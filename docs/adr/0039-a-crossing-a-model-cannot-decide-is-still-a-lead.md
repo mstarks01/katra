@@ -11,6 +11,8 @@
 - **Effort**: [#1052](https://github.com/mstarks01/katra/issues/1052),
   which reopened [ADR 0038](0038-a-component-reaches-the-graph-only-in-a-zone.md)
   on two of the three numbers that ADR named.
+- **Supersedes**: [ADR 0038](0038-a-component-reaches-the-graph-only-in-a-zone.md), whose
+  decision rule 1 replaces
 - **Relates to**:
   [ADR 0032](0032-a-derived-crossing-names-an-inferred-zone.md), which settles
   how a zone nobody stated is recorded, and

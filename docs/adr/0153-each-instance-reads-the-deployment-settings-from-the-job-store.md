@@ -4,16 +4,16 @@
 - **Date**: 2026-11-29
 - **Effort**: [#2430](https://github.com/mstarks01/katra/issues/2430), on the
   multi-user accounts map [#2404](https://github.com/mstarks01/katra/issues/2404)
-- **Relates to**: [ADR 0092](0092-the-settings-directory-and-its-strict-env-file.md),
+- **Amends**: [ADR 0092](0092-the-settings-directory-and-its-strict-env-file.md),
   [ADR 0093](0093-the-first-run-app-swaps-its-deployment-live.md),
+  [ADR 0108](0108-the-gcs-row-reads-a-service-account-key-in-its-api-key-mode.md),
   [ADR 0138](0138-the-first-administrator-presents-a-setup-code.md),
+  [ADR 0139](0139-a-web-app-session-is-a-server-side-record.md),
   [ADR 0141](0141-the-public-origin-decides-the-network-posture.md),
   [ADR 0142](0142-the-install-limit-queues-a-job-and-the-account-limit-refuses-it.md),
   [ADR 0150](0150-a-client-secret-is-encrypted-under-a-key-that-the-database-does-not-hold.md),
   [ADR 0151](0151-a-person-logs-in-with-a-passkey-and-a-program-with-an-api-key.md),
   [ADR 0152](0152-katra-starts-when-an-administrator-can-log-in-to-repair-a-setting.md)
-- **Amends**: [ADR 0108](0108-the-gcs-row-reads-a-service-account-key-in-its-api-key-mode.md),
-  [ADR 0139](0139-a-web-app-session-is-a-server-side-record.md)
 - **Amended by**: [ADR 0154](0154-the-first-release-builds-one-source-one-instance-and-no-live-network-change.md)
 
 ## Context

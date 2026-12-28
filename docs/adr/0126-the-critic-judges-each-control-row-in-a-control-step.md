@@ -4,6 +4,8 @@
 - **Date**: 2026-11-03
 - **Effort**: [#2117](https://github.com/mstarks01/katra/issues/2117), on the
   Controls map [#2111](https://github.com/mstarks01/katra/issues/2111)
+- **Amends**: [ADR 0123](0123-a-control-writes-facts-and-names-the-units-the-critic-judges.md),
+  on the excerpt ground
 - **Relates to**: [ADR 0013](0013-asvs-rules-applicability-and-never-a-pass.md),
   which rules that no state carries a pass;
   [ADR 0059](0059-the-critic-rules-each-draft-and-rejects-no-duplicate.md),

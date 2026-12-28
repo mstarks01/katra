@@ -12,6 +12,9 @@
   [ADR 0146](0146-v1-serves-only-machine-accounts.md),
   [ADR 0148](0148-a-framework-is-open-to-every-account-until-an-administrator-restricts-it.md)
 - **Amended by**: [#2510](https://github.com/mstarks01/katra/issues/2510)
+- **Amended by**: [#2595](https://github.com/mstarks01/katra/issues/2595), under
+  which the routes of the readings of an image file check `files.change_own` or
+  `files.change_any`
 
 ## Context
 

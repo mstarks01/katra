@@ -4,6 +4,10 @@
 - **Date**: 2026-08-09
 - **Effort**: [#113 — POST /v1/jobs has no per-subject rate or concurrency
   limit](https://github.com/mstarks01/katra/issues/113)
+- **Amended by**: [#286](https://github.com/mstarks01/katra/issues/286), under
+  which `katra.frameworks.widest_fan_out` gives the requests of one job
+- **Amended by**: [#505](https://github.com/mstarks01/katra/issues/505), under
+  which one store method counts the active jobs and admits the new one
 
 ## Context
 

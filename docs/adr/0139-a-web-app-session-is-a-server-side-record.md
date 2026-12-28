@@ -10,6 +10,8 @@
   maintainer, [#2441](https://github.com/mstarks01/katra/issues/2441),
   [ADR 0153](0153-each-instance-reads-the-deployment-settings-from-the-job-store.md),
   [#2510](https://github.com/mstarks01/katra/issues/2510), by a ruling of the maintainer
+- **Amended by**: [#2444](https://github.com/mstarks01/katra/issues/2444), by a
+  ruling of the maintainer, under which an account delete needs a recent login
 
 ## Context
 

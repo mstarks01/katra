@@ -5,6 +5,9 @@
 - **Effort**: [#2406](https://github.com/mstarks01/katra/issues/2406), on the
   multi-user accounts map [#2404](https://github.com/mstarks01/katra/issues/2404)
 - **Amended by**: [#2514](https://github.com/mstarks01/katra/issues/2514), by a ruling of the maintainer
+- **Amended by**: [#2766](https://github.com/mstarks01/katra/issues/2766), under
+  which the write of an Invitation or a Link Code reads the account of its maker
+  in the write transaction
 
 ## Context
 

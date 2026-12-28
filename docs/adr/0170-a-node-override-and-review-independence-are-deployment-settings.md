@@ -7,7 +7,8 @@
 - **Amends**: [ADR 0136](0136-a-node-may-name-its-own-model.md), which gives
   an override no variable, and
   [ADR 0169](0169-the-settings-page-changes-each-sampling-value.md), which
-  keeps review independence shown only
+  keeps review independence shown only, as
+  [ADR 0098](0098-the-settings-page-changes-each-tier-s-thinking-level.md) does
 - **Relates to**: [ADR 0091](0091-the-settings-page-reads-the-loaders-own-rules.md),
   [ADR 0132](0132-independence-compares-the-source-vendor-of-each-model.md),
   [ADR 0153](0153-each-instance-reads-the-deployment-settings-from-the-job-store.md)

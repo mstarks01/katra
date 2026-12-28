@@ -4,6 +4,8 @@
 - **Date**: 2026-11-03
 - **Effort**: [#2116](https://github.com/mstarks01/katra/issues/2116), on the
   Controls map [#2111](https://github.com/mstarks01/katra/issues/2111)
+- **Amends**: [ADR 0123](0123-a-control-writes-facts-and-names-the-units-the-critic-judges.md),
+  on when the owner confirms a match
 - **Relates to**: [ADR 0079](0079-a-new-analysis-can-carry-an-earlier-job-s-answers.md),
   which lays carried answers under own answers;
   [ADR 0082](0082-a-platform-default-that-cannot-be-disabled-is-recorded.md) and

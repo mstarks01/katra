@@ -14,6 +14,14 @@
   [`docs/research/assertion-readers.md`](../research/assertion-readers.md).
 - **Amended by**: [ADR 0041](0041-an-unchecked-assertion-informs-and-a-rejected-one-supports-nothing.md),
   which changes the gloss of a cited row
+- **Amended by**: the implementation audit of
+  [#926](https://github.com/mstarks01/katra/issues/926), under which the catalog
+  also offers a settled row whose predicate has a field that the row cannot
+  reach
+- **Amended by**: the maintainer's rulings of 2026-11-18 on
+  [#2270](https://github.com/mstarks01/katra/issues/2270) and
+  [#2302](https://github.com/mstarks01/katra/issues/2302), under which the
+  catalog offers a row that contradicts the graph attribute as an open question
 
 ## Context
 

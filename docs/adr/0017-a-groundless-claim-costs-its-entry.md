@@ -4,8 +4,9 @@
 - **Date**: 2026-08-27
 - **Amends**: [ADR 0009](0009-a-bad-reference-costs-its-entry.md), which kept
   one whole-job failure on the grounding path, and
-  [ADR 0002](0002-finding-level-attribution.md), which set it.
-- **Relates to**: [ADR 0004](0004-evidence-references.md).
+  [ADR 0002](0002-finding-level-attribution.md), which set it; and
+  [ADR 0004](0004-evidence-references.md), whose threat with no grounds failed
+  the job.
 - **Amended by**: [ADR 0019](0019-one-entry-never-costs-the-job.md), which
   renames the mark `DroppedClaim` and gives it every remaining reason.
 

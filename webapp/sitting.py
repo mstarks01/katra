@@ -257,10 +257,7 @@ def _read_only_payload(session: Session, case_id: str) -> dict[str, object]:
     row = next((row for row in session.refresh() if row.case_id == case_id), None)
     if row is None or row.state != "signed":
         raise HTTPException(status_code=404, detail="that case has no locked review")
-    try:
-        prepared = session.prepare(case_id)
-    except sittings.SittingError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    prepared = session.prepare(case_id)
 
     merged = review_submissions.current_for_case(session.root, case_id)
     if merged is None:
@@ -572,7 +569,10 @@ def main(argv: list[str] | None = None) -> int:
 
     root = REPO_ROOT
     if args.list:
-        print("\n".join(review_submissions.unreviewed_cases(root)))
+        try:
+            print("\n".join(review_submissions.unreviewed_cases(root)))
+        except ENTRY_ERRORS as exc:
+            return refuse_entry(exc)
         return 0
 
     submitted_by = args.submitted_by or LOCAL_SUBMITTER

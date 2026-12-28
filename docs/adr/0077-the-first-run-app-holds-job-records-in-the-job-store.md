@@ -3,12 +3,15 @@
 - **Status**: accepted
 - **Date**: 2026-10-11
 - **Effort**: the architecture review of 2026-10-11, candidate 1
+- **Amends**: [ADR 0070](0070-a-follow-up-saves-a-draft-in-batches.md), whose
+  consequences said the app keeps a draft on its run in memory
 - **Relates to**: [ADR 0045](0045-a-job-that-asks-pauses-after-the-assertion-pass.md),
   which states what a job waiting on answers is;
   [ADR 0066](0066-a-deleted-job-leaves-a-usage-row.md), whose delete the
-  app's retention cap uses; [ADR 0070](0070-a-follow-up-saves-a-draft-in-batches.md),
-  whose consequences said the app keeps a draft on its run in memory
+  app's retention cap uses
 - **Amended by**: [ADR 0111](0111-the-first-run-app-keeps-its-runs-in-sqlite-by-default.md)
+- **Amended by**: [#1676](https://github.com/mstarks01/katra/issues/1676), under
+  which the app builds its job store from the store settings of the service
 
 ## Context
 

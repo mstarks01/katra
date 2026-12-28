@@ -48,6 +48,9 @@
   [#3081](https://github.com/mstarks01/katra/issues/3081), by the
   maintainer's approval of a guard for the harness, under which the plugin
   covers `evals/` (section 4)
+- **Amended by**: the moves of
+  [#2913](https://github.com/mstarks01/katra/issues/2913), after which no module
+  outside the boundary of section 4 reads the records
 - **Evidence**: the comments on #2913:
   [experiments A and A2](https://github.com/mstarks01/katra/issues/2913#issuecomment-8046413637),
   [test 21](https://github.com/mstarks01/katra/issues/2913#issuecomment-8047311894),

@@ -2,8 +2,9 @@
 
 - **Status**: accepted
 - **Date**: 2026-10-30
-- **Relates to**: [ADR 0077](0077-the-first-run-app-holds-job-records-in-the-job-store.md),
-  which this amends; [ADR 0110](0110-the-first-run-app-migrates-a-sqlite-job-store.md),
+- **Amends**: [ADR 0077](0077-the-first-run-app-holds-job-records-in-the-job-store.md),
+  whose app uses the `memory` store where none is set
+- **Relates to**: [ADR 0110](0110-the-first-run-app-migrates-a-sqlite-job-store.md),
   whose migration this default needs
 
 ## Context
