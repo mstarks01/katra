@@ -138,7 +138,14 @@ class TestAnArtifactOutlivesTheSession:
 
     def test_an_artifact_under_tmp_is_refused(self):
         row = _one(artifacts=["evals/experiments/A/kept.json", "/tmp/A/lost.json"])
-        with pytest.raises(audit.ExperimentError, match="/tmp/A/lost.json"):
+        with pytest.raises(audit.ExperimentError, match="artifacts") as refused:
+            audit.admit(row, [], [_grant()], (), audit.holdout_cases(), frozenset())
+        assert "/tmp/A" not in str(refused.value)
+
+    def test_a_machine_path_in_any_field_is_refused(self):
+        """No field of a new row names a path of a developer machine."""
+        row = _one(scope="the run in /home/alice/katra")
+        with pytest.raises(audit.ExperimentError, match="scope"):
             audit.admit(row, [], [_grant()], (), audit.holdout_cases(), frozenset())
 
     def test_an_artifact_in_the_audit_folder_is_admitted(self):

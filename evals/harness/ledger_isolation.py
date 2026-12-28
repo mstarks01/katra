@@ -14,7 +14,8 @@ change touches, and that a revert takes away.
 
 The command then runs :func:`evals.harness.grant_changes.check_grants`, which refuses
 a changed grant unless the maintainer opened the pull request from a branch of
-this repository.
+this repository, and :func:`evals.harness.machine_paths.check_records`, which
+refuses a new line of a record that holds a path of a developer machine.
 
 Standard library only: ``.github/workflows/ledger.yml`` runs the base branch's
 copy with the runner's own Python, before any dependency is installed. The diff
@@ -36,14 +37,12 @@ from fnmatch import fnmatchcase
 from pathlib import PurePosixPath
 
 from evals.harness.grant_changes import check_grants
+from evals.harness.machine_paths import RECORDS, check_records
 from evals.harness.printable import log_line
 
 #: The folders that hold the ledger: one JSONL file of rows for each audit,
 #: and one JSONL file of grants for each audit.
 LEDGER_DIRS = ("evals/experiments", "evals/experiments/grants")
-
-#: The record of each audit: a code path in it is part of the record.
-RECORDS = "evals/experiments/"
 
 #: The code paths, as ``fnmatch`` patterns, in which ``*`` also matches ``/``.
 CODE = (
@@ -97,7 +96,8 @@ def main(base: str, head: str, author: str, head_owner: str, maintainer: str) ->
         print("Ledger:", *map(log_line, ledger), sep="\n  ", file=sys.stderr)
         print("Code:", *map(log_line, code), sep="\n  ", file=sys.stderr)
     refused = check_grants(base, head, author, head_owner, maintainer)
-    return 1 if code or refused else 0
+    machine = check_records(base, head)
+    return 1 if code or refused or machine else 0
 
 
 if __name__ == "__main__":

@@ -24,6 +24,7 @@ import yaml  # type: ignore[import-untyped]
 from evals.harness.audit import EXPERIMENTS_REL
 from evals.harness.grant_changes import GRANTS_DIR, MAX_SUMMARY_BYTES
 from evals.harness.ledger_isolation import LEDGER_DIRS, code_beside_ledger
+from evals.harness.machine_paths import holds_a_machine_path
 from evals.harness.paths import REPO_ROOT
 from evals.harness.submit import run_command
 from tests.test_five_class_read import check as five_class_read
@@ -59,6 +60,7 @@ CHECK_FILES = (
     "evals/harness/__init__.py",
     "evals/harness/ledger_isolation.py",
     "evals/harness/grant_changes.py",
+    "evals/harness/machine_paths.py",
     "evals/harness/git_calls.py",
     "evals/harness/printable.py",
     ".github/scripts/five_class_read.py",
@@ -358,3 +360,79 @@ def test_the_workflow_runs_the_base_copy_of_the_check(repo: Repo) -> None:
     assert refused.returncode == 1
     assert "changes a file of grants" in refused.stderr
     assert len(repo.shown()) == 1
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        '"path": "/tmp/claude-1000/run.json"',
+        "/private/tmp/run.json",
+        "saved in /var/folders/x1/T/run.json",
+        "/private/var/folders/x1/T/run.json",
+        "cd /home/alice/katra",
+        '"cwd": "/home/alice"',
+        "/Users/alice/katra/run.log",
+        json.dumps("ran\n/tmp/claude-1000/run.json"),
+        json.dumps("a\t/home/alice/katra"),
+        json.dumps("\x1b/tmp/claude-1000/run.json", ensure_ascii=False),
+        "PATH=/usr/bin:/home/alice/.local/bin",
+        "alice@box:/home/alice/katra",
+    ],
+)
+def test_a_path_of_a_developer_machine_is_found(text: str) -> None:
+    assert holds_a_machine_path(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "evals/experiments/QA-2026-10-14-03/run.json",
+        "evals/tmp/run.json",
+        "/app/src/katra/graph.py",
+        "/root/.cache/uv",
+        "https://example.com/home/alice/run.json",
+        "file:///tmp/run.json",
+        "~/.config/stride/tiers.toml",
+        "--record /tmp/<experiment>.json",
+        "a folder such as /home/<user>/ or /tmp",
+    ],
+)
+def test_a_path_in_the_tree_an_image_or_a_url_is_no_machine_path(text: str) -> None:
+    assert not holds_a_machine_path(text)
+
+
+RECORD = "evals/experiments/QA-2026-10-14-03/run.log"
+
+
+def test_a_new_record_with_a_machine_path_fails(repo: Repo) -> None:
+    """The log names the file and the line, and none of the text of the line."""
+    repo.write(RECORD, "started\nread /home/alice/katra/run.json\n")
+    repo.commit()
+    refused = repo.check(MAINTAINER)
+    assert refused.returncode == 1
+    assert f"{RECORD}:2" in refused.stderr
+    assert "alice" not in refused.stdout + refused.stderr
+
+
+def test_a_new_record_with_a_path_in_the_tree_passes(repo: Repo) -> None:
+    repo.write(RECORD, "read evals/experiments/QA-2026-10-14-03/run.json\n")
+    repo.commit()
+    assert repo.check(MAINTAINER).returncode == 0
+
+
+def test_a_machine_path_that_the_base_holds_passes(repo: Repo) -> None:
+    """A record keeps what its run wrote: only a new or changed line counts."""
+    repo.write(RECORD, "read /tmp/claude-1000/run.json\n")
+    main = repo.commit()
+    repo.write(RECORD, "read /tmp/claude-1000/run.json\nread run.json\n")
+    repo.commit()
+    assert repo.check(MAINTAINER, base=main).returncode == 0
+
+
+def test_a_new_ledger_row_with_a_machine_path_fails(repo: Repo) -> None:
+    row = json.dumps({"experiment_id": "QA-2026-10-14-03-E1", "scope": "/tmp/x"})
+    repo.write("evals/experiments/QA-2026-10-14-03.jsonl", row + "\n")
+    repo.commit()
+    refused = repo.check(MAINTAINER)
+    assert refused.returncode == 1
+    assert "evals/experiments/QA-2026-10-14-03.jsonl:1" in refused.stderr

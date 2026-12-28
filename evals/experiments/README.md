@@ -37,6 +37,14 @@ claimed, how they tried to be wrong about it, and what came back.
 A row also never carries a reference answer, a holdout, or anything a run would
 be graded against.
 
+A path of a developer machine, such as `/tmp/…`, `/var/folders/…`,
+`/home/<name>/…` or `/Users/<name>/…`, does not belong in a new row or in a new
+line of a record. Name each file by its path in the tree. A record keeps what
+its run wrote, so an older record can still hold such a path.
+`evals/harness/machine_paths.py` holds the rule: `--record` refuses such a row,
+and the `Ledger` workflow refuses each such line that a pull request adds or
+changes under `evals/experiments/`.
+
 ## Staleness
 
 Each row names the repository paths its conclusion reads. The lookup compares

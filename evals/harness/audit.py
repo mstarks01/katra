@@ -74,6 +74,7 @@ from typing import Any, Literal
 
 from evals.harness.git_calls import GitError, git
 from evals.harness.history import HistoryError, current_commit, is_commit_id
+from evals.harness.machine_paths import holds_a_machine_path
 from evals.harness.paths import CORPUS_DIR, REPO_ROOT
 from evals.harness.printable import printable, printable_line
 from evals.harness.reference import load_corpus
@@ -1273,7 +1274,9 @@ def admit(
     * an extension resolves one open ``blocked`` row of its own audit, and a
       blocker an extension raised gets no further extension;
     * a ``blocked`` row carries its extension ticket;
-    * an artifact sits outside ``/tmp``, so a reboot keeps it;
+    * no field names a path of a developer machine
+      (:func:`evals.harness.machine_paths.holds_a_machine_path`), so each file
+      that the row names opens on another machine and outlives a reboot;
     * a rule rests on experiments that are on record;
     * a repeat of another audit's current conclusion says why it reran;
     * a candidate answers for every package in ``PACKAGES``, and for no other;
@@ -1371,11 +1374,16 @@ def admit(
                 f"{where}: {new.resolves} was raised under an extension, and an"
                 " extension may not trigger another"
             )
-    lost = [one for one in new.artifacts if one.startswith("/tmp/")]
-    if lost:
+    machine = [
+        name
+        for name, value in new.to_json().items()
+        if holds_a_machine_path(json.dumps(value, ensure_ascii=False))
+    ]
+    if machine:
         raise ExperimentError(
-            f"{where}: the artifacts {', '.join(lost)} sit under /tmp, which a"
-            f" reboot deletes; keep them in evals/experiments/{new.audit_id}/"
+            f"{where}: {', '.join(machine)} name a path of a developer machine,"
+            " which no other machine opens; keep each file in"
+            f" evals/experiments/{new.audit_id}/ and name it by its path in the tree"
         )
     if new.outcome == "blocked" and new.ticket is None:
         raise ExperimentError(
