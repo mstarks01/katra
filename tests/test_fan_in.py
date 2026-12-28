@@ -411,7 +411,7 @@ class TestGroundReferences:
         """A field name arriving as ``/exposure`` is the field ``exposure``.
 
         The spelling is the provider's, not the prompt's, and refusing it here
-        would kill the job — six lanes of drafts thrown away over a leading
+        would kill the job — the drafts of every lane thrown away over a leading
         slash on a name whose element really does carry the field.
         """
         drafts = {

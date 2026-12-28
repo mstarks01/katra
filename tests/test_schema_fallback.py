@@ -59,7 +59,7 @@ class _Provider:
     async def acompletion(self, **kwargs: Any) -> Any:
         self.calls.append(kwargs)
         outcome = self.outcomes[len(self.calls) - 1]
-        # Yield once, so concurrent calls are in flight together, as six lanes
+        # Yield once, so concurrent calls are in flight together, as the lanes
         # on one tier are.
         await asyncio.sleep(0)
         if isinstance(outcome, Exception):
@@ -261,7 +261,7 @@ def test_a_context_overflow_that_names_the_schema_field_keeps_the_rung():
 
 
 def test_two_lanes_refused_at_once_both_fall_back():
-    """Six lanes share one tier, so two refusals can arrive together."""
+    """The lanes share one tier, so two refusals can arrive together."""
     adapter = _strong_adapter()
     refusal = _bad_request(BEDROCK_REFUSAL)
     provider = _Provider(refusal, refusal, tool_call_message(), tool_call_message())

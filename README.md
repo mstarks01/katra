@@ -29,7 +29,7 @@ The implementation follows this path:
    analyzer what to inspect; they are not findings and cannot become findings
    without a model making the security argument.
 4. When a framework's precondition passes, one specialized analyzer runs for
-   each of its lanes—six STRIDE categories or 17 ASVS chapters. The analyzers
+   each of its lanes: one for each STRIDE category or ASVS chapter. The analyzers
    run in parallel and propose claims with evidence.
 5. Code resolves those evidence references, verifies quoted text against the
    submitted sources, composes claim IDs, and removes individual proposals that
@@ -199,6 +199,6 @@ Two commands do call configured providers:
 - `uv run python -m katra.smoke` runs a small end-to-end analysis.
 - `uv run python -m evals.harness.run run --mode end-to-end` evaluates the corpus.
 
-The code is Apache-2.0. The ASVS catalog and the 17 ASVS lane skill files
+The code is Apache-2.0. The ASVS catalog and the ASVS lane skill files
 reproduce OWASP ASVS 5.0.0 under CC BY-SA 4.0. [NOTICE](NOTICE) records the
 exact scope of third-party material.

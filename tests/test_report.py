@@ -326,7 +326,7 @@ class TestGround:
     """The flat model's ``_check_shape``, which stands in for a union.
 
     The union would forbid a nonsense combination in the schema itself; the
-    flat object is the portable shape across six independently-vendored
+    flat object is the portable shape across independently-vendored
     ``strong``-tier agents, and this validator is what restores the guarantee
     — on arrival rather than at generation time.
     """

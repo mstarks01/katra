@@ -144,7 +144,7 @@ class FakeContext:
 
 
 def analyze_state(**proposals_by_category: list) -> dict[str, object]:
-    """State as STRIDE's six lane agents, all of which ran, leave it.
+    """State as STRIDE's lane agents, all of which ran, leave it.
 
     Proposals, not drafts: a lane agent's node emits this package's own
     :class:`~katra.frameworks.stride.record.ThreatProposals`, and
@@ -1084,7 +1084,7 @@ def test_analyze_instruction_carries_skill_then_prompt_then_contract_then_exempl
 
 
 def test_category_placeholder_is_filled_at_build_time(prompt_loader, package_loader):
-    """Six category agents share one session state, which cannot hold six categories."""
+    """The category agents share one state, so no key can fill the placeholder."""
     for category in STRIDE_CATEGORIES:
         instruction = graph.analyze_instruction(
             package_loader, prompt_loader, STRIDE, graph_state.Lane("stride", category)
@@ -1984,7 +1984,7 @@ def test_merge_fails_closed_when_a_category_agent_emitted_nothing():
     carrying a zero, so nothing downstream can see the hole.
 
     The message names the framework as well as the count, because a run carries
-    one fan-in per selected framework and "1 of 6 lane agents" would not say
+    one fan-in per selected framework and the count alone would not say
     whose.
     """
     state = analyze_state(spoofing=[sample_proposal("S-01", "spoofing")])
@@ -3237,7 +3237,7 @@ def test_prepare_refuses_a_selection_whose_options_are_missing(domain_loader):
     """Refused before the lane agents run, not after.
 
     ``prepare`` is the earliest node holding the selection and its options
-    together. Letting the run continue would tell 17 ASVS lane agents to rule at
+    together. Letting the run continue would tell each ASVS lane agent to rule at
     a level nobody supplied and then fail at assembly, with every call paid for.
     """
     with pytest.raises(graph.MissingFrameworkOptions) as caught:

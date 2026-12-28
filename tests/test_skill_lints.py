@@ -169,8 +169,8 @@ def test_boundary_digest_assembles_within_cap(name):
     One ``## Scope`` section growing is invisible to the lane-skill alarm — the
     skill has room — and lands here, on the text every one of that package's
     critics reads. Parametrized over ``PACKAGES`` because a digest is one per
-    package and its size follows how many lanes that package declares: ASVS's
-    seventeen lanes make a digest ASVS's own alarm has to watch.
+    package and its size follows how many lanes that package declares, so each
+    package has an alarm of its own.
     """
     package = PACKAGES[name]
     loader = MarkdownLoader(FRAMEWORKS_DIR / name)

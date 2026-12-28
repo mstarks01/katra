@@ -193,7 +193,7 @@ def lane_of(instruction: str, lanes) -> str | None:
     """Which lane's agent this instruction belongs to, or ``None``.
 
     Matched on the lane skill's own ``# <Lane>`` H1 rather than on the lane
-    name appearing anywhere: every lane skill names all six categories in its
+    name appearing anywhere: every lane skill names every category in its
     boundaries section, so a bare substring test binds whichever lane is
     mentioned first and silently scripts the wrong emission.
 
@@ -211,9 +211,9 @@ def lane_of(instruction: str, lanes) -> str | None:
 class LaneAwareLlm(ScriptedLlm):
     """One adapter serving every lane, replying by the lane it was asked about.
 
-    All six STRIDE lanes run on one ``analyze/stride`` tier key
+    Every STRIDE lane runs on one ``analyze/stride`` tier key
     (``model_tiers.toml`` v5), so a tier node does not identify a lane and a
-    resolver keyed on one cannot script six different emissions. The lane is
+    resolver keyed on one cannot script an emission for each lane. The lane is
     recoverable from the instruction the lane agent was built with, which is
     the only place it distinguishes itself.
     """

@@ -47,9 +47,7 @@ DEFAULT_POOLS = {
     "anyio.to_thread.run_sync": "the default pool of anyio",
 }
 
-_DIAGRAMS = (
-    "tests/test_execution.py::test_the_reads_of_one_owner_hold_one_token_together"
-)
+_DIAGRAMS = "tests/test_execution.py::TestSourceRendering::test_the_reads_of_one_owner_hold_one_token_together"
 _BUILDS = "tests/test_shared_limits.py::test_the_builds_of_one_account_leave_a_thread"
 _DECODES = "tests/test_shared_limits.py::test_the_decodes_of_one_account_leave_a_thread"
 
@@ -143,7 +141,7 @@ def test_each_limit_of_the_process_has_a_test_or_a_reason():
 def test_each_named_test_exists():
     for named in set(SHARED.values()):
         if named.startswith("tests/"):
-            path, _, test = named.partition("::")
+            path, *_, test = named.split("::")
             assert f"def {test}(" in (REPO_ROOT / path).read_text("utf-8"), named
 
 

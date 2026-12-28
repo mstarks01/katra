@@ -44,11 +44,12 @@ opposite failure is as easy: bare ``log`` matches ``login``, bare
 ``audit`` matches a food safety audit, and bare ``build`` matches building a
 weekly rota. Where a single word is ambiguous, the term here is the phrase.
 
-This is a term table rather than 17 functions. STRIDE writes one function per
-rule, because each reads a different structure. Every rule here runs one matcher
-over one attribute list, so 17 copies of that matcher would be 17 places for it
-to drift. What a maintainer edits is the term list. The matcher is written once
-below, and the table is the whole of what is authored.
+This is a term table rather than one function for each rule. STRIDE writes one
+function per rule, because each reads a different structure. Every rule here
+runs one matcher over one attribute list, so a copy of that matcher for each
+rule would be one more place for it to drift. What a maintainer edits is the
+term list. The matcher is written once below, and the table is the whole of what
+is authored.
 """
 
 from __future__ import annotations
@@ -164,7 +165,7 @@ def _rule_of(test: PresenceTest) -> Rule:
     )
 
 
-# 23 rules, with a rule for each lane. The first 17 are the #160 research's 16
+# Each lane has a rule. The first 17 rules are the #160 research's 16
 # predicates — ``tech:browser frontend`` appears twice because it leads
 # requirements in two chapters, and a rule belongs to exactly one lane, so the
 # two carry the same terms and put a different question. The last six give

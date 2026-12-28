@@ -253,7 +253,7 @@ def test_prepare_strips_the_source_fields_from_the_rendered_model():
 
 
 def test_prepare_renders_each_lanes_candidates_under_its_own_key():
-    """Six agents, one session state: a lane cannot read another's leads."""
+    """One session state for all the lane agents: a lane cannot read another's leads."""
     prepared = derive(valid_model())
 
     for category in STRIDE_CATEGORIES:

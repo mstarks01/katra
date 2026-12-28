@@ -1136,7 +1136,7 @@ class TestTheMisShapeIsUnreachable:
     """A mis-shaped ground cannot be expressed.
 
     A ``derived-fact`` that carries an ``attribute`` and no ``flow_id`` would
-    fail a node, and with it all six lanes. No instruction prevents it: the
+    fail a node, and with it every lane. No instruction prevents it: the
     field does not exist on anything an agent emits.
     """
 
@@ -1194,7 +1194,7 @@ class TestTheMisShapeIsUnreachable:
         An agent that restated its own category and composed an ID whose
         letter had to agree with it would hold two spellings of a constant the
         graph fills in at build time, and a disagreement between them would fail
-        the node and cancel the five sibling lanes.
+        the node and cancel every sibling lane.
         """
         assert "id" not in ThreatProposal.model_fields
         assert "category" not in ThreatProposal.model_fields

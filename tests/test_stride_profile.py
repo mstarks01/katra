@@ -37,8 +37,8 @@ def profile() -> str:
 def test_the_document_names_every_lane_and_no_other(profile):
     """The category table against the package's own lanes, both directions.
 
-    A lane added to the package and missing here leaves a reader with five of
-    six; a lane named here that the package dropped describes a service that
+    A lane added to the package and missing here leaves a reader with a short
+    table; a lane named here that the package dropped describes a service that
     does not exist.
     """
     lanes = set(package_for("stride").lanes)

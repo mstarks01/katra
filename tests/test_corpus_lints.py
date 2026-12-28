@@ -187,8 +187,8 @@ def test_an_unmeasured_lane_fails_the_merge_bar():
     """The bar bites: drop one lane's must-find records and it says so.
 
     Per package, because the bar runs over every carried one: a corpus that
-    measured every STRIDE category and no ASVS chapter would be a corpus paying
-    for 17 ``strong``-tier calls it never graded.
+    measured every STRIDE category and no ASVS chapter would be a corpus that
+    runs the ASVS lanes and never grades them.
     """
     measured = {
         name: set(package.lanes) for name, package in verify_corpus.PACKAGES.items()

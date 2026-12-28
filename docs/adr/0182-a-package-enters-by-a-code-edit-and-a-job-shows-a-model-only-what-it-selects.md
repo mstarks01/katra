@@ -220,8 +220,9 @@ case. Over the 48 predicates of `unprojected_predicates()`:
 The ASVS prior names no **Question Kind**, so its `INFORMED_BY` rows move no
 early question today (`MOVES_THE_EARLY_ORDER` in
 `tests/test_rule_informed_by.py`). The ruling counts them as `required`.
-The vocabulary of each present job is the whole installed vocabulary, and no
-output and no fingerprint moves from this rule.
+The vocabulary of a job that selects ASVS is the whole installed vocabulary. A
+job that selects STRIDE alone reads each predicate and no Capability key, and it
+runs no capability reader. No output and no fingerprint moves from this rule.
 
 **A predicate becomes `unused` only by a change that a person reviews, for
 one package at a time.** The reason: the code shows what a rule reads, and it

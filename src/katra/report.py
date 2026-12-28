@@ -569,11 +569,10 @@ class ExecutionEnvelope(BaseModel):
     report can hold rows with different answers.
 
     ``build`` is the installed version of every distribution whose code sits
-    between a node and its provider — this service, the agent runtime and the
-    model translator. It is here rather than in a deployment note because it is
-    inside the fingerprint: a ``litellm`` bump moves every hash, and a reader
-    who cannot see which version ran cannot tell a sanctioned run from a
-    silently upgraded one.
+    between a node and its provider (:data:`~katra.identity.BUILD_DISTRIBUTIONS`).
+    It is here rather than in a deployment note because it is inside the
+    fingerprint: a ``litellm`` bump moves every hash, and a reader who cannot see
+    which version ran cannot tell a sanctioned run from a silently upgraded one.
 
     ``review_independence`` is how far this deployment required each framework's
     criticism to sit from its own analysis. It is a **statement, never a

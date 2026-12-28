@@ -1949,7 +1949,7 @@ class UnverifiedGround(BaseModel):
 
     **Service-owned, and deliberately outside :class:`Ground`.** ``Ground`` is
     agent-owned and ``extra="forbid"``; a verification field on it would ride
-    into the six ``strong``-tier provider schemas as a field the agent could
+    into the provider schema of each lane as a field the agent could
     set about its own honesty. The same separation keeps :class:`UnknownRef`
     critic-only.
 
@@ -2361,8 +2361,12 @@ UNNAMED_CLAIM = "(unnamed)"
 #: * ``repeated-ruling`` — one ID carries a ruling twice, word for word, and
 #:   code kept one;
 #: * ``verdict-shape`` — a verdict's fields cannot make a coherent verdict;
-#: * ``unresolved-unknown`` — a ``needs-info`` names an element or attribute
-#:   the model does not hold, or names nothing at all;
+#: * ``unresolved-unknown`` — an open fact of a ``needs-info`` cannot become a
+#:   question: it names an element or attribute the model does not hold, or a
+#:   question kind the critic did not get, names one fact in two ways, names
+#:   facets on an entry that is not a question kind, holds a subject code cannot
+#:   quote, leaves open which one element its question is about, or names
+#:   nothing at all;
 #: * ``refused-text`` — a string of a ruling holds a character or an address
 #:   that the free-text rule refuses (:func:`~katra.free_text.free_text_fault`);
 #: * ``unbriefed-change`` — the re-ask changed a ruling no problem named, and
@@ -2607,7 +2611,7 @@ class AnalysisMarks(BaseModel):
         """Both sets of marks, this one's entries first in every list.
 
         The fan-in collects marks from three producers — one per lane's
-        evidence resolution, the join across all six, and the model itself —
+        evidence resolution, the join across all the lanes, and the model itself —
         and this is how they become one value. It walks ``model_fields`` rather
         than naming each list, so a new mark joins by being declared above
         rather than by someone remembering this method.

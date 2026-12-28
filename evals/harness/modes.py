@@ -1637,8 +1637,8 @@ class AssertionScore:
     #:
     #: Only pairs whose blessed value reads as ``stated`` are counted here,
     #: because reaching an attribute the blessed model leaves unverified asks
-    #: nothing of the model. Registry version 2 can reach five attributes; on
-    #: corpus case 01 that is 20 pairs, 13 of them stated.
+    #: nothing of the model. :func:`~katra.assertions.projection_fields` gives the
+    #: attributes that the registry can reach.
     reachable: int
     reached: int
     #: The same pair of counts over the facts the blessed model states as
@@ -1917,8 +1917,7 @@ def reachable_controls(graph: SystemGraph) -> Mapping[tuple[str, str], Stratum]:
     No human review is needed for this to be ground truth, because the blessed
     control attributes are the same reviewed facts the extraction scorer already
     compares. It is not a reference *catalog*: it says nothing about the rows a
-    predicate projecting into no graph field should hold, which is nine of the
-    sixteen in registry version 2.
+    predicate projecting into no graph field should hold.
 
     The attribute set comes from :func:`~katra.assertions.projection_fields`,
     which maps each predicate that projects to its field. ``graph`` is the typed

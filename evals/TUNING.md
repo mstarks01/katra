@@ -459,9 +459,9 @@ artifact:
 
 **And check the lead first.** `evals/harness/triggers.py` reports, per framework,
 whether a deterministic rule fired in a claim's lane on an element it names.
-ASVS sits at 32% against STRIDE's 80%, and eleven of its seventeen chapters draw
-no lead on any reference claim at all
-([#218](https://github.com/mstarks01/katra/issues/218)). A missed
+The rate of ASVS is lower than the rate of STRIDE, and `UNTRIGGERED_LANES` in
+`tests/test_evals_triggers.py` lists each chapter that draws no lead on any
+reference claim ([#218](https://github.com/mstarks01/katra/issues/218)). A missed
 requirement in one of those chapters is not a prompt problem — the agent was
 never handed the lead. **This costs no provider call**, so read it before
 spending a sweep.
@@ -665,7 +665,8 @@ closed vocabulary that rejects `unknown` and said nothing about the exception.
 gpt-4o wrote `unknown`, which fails the whole model. It was following the
 instruction into the one place it does not apply. **Check a new rule against
 every closed vocabulary before shipping it** —
-`test_every_extraction_failure_mode_is_declared` is that check.
+`test_a_vocabulary_that_rejects_unknown_is_named_in_the_prompt` in
+`tests/test_prompt_lints.py` is that check.
 
 **A prompt edit may simply not land, and you cannot tell which kind you have
 written.** Closing the `unknown` contradiction worked: that failure appeared

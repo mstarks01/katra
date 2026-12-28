@@ -336,9 +336,9 @@ def _asvs_route_issues(where: str, record: dict) -> Iterator[str]:
 
 
 #: Whether every lane a package declares must appear in *every* case's reference
-#: set. True where a package's lanes are unconditional — all six STRIDE
-#: categories apply to any system that can be drawn as a graph, so a case
-#: grading five of them is a case quietly missing one.
+#: set. True where a package's lanes are unconditional — every STRIDE
+#: category applies to any system that can be drawn as a graph, so a case with
+#: no reference in one of them is a case quietly missing it.
 #:
 #: False for ASVS, and that is the standard's own position rather than a
 #: concession: it tells an operator to filter out the chapters that do not apply,

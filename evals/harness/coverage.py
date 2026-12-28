@@ -113,7 +113,7 @@ def aggregate_coverage(
     mention, and that is what makes the guarantee hold in both directions. A
     package whose every lane went silent would vanish from the table if the list
     came off the rows — which is the exact finding the table exists to show. And
-    a sweep that ran STRIDE alone prints six rows rather than twenty-three,
+    a sweep that ran STRIDE alone prints the rows of the STRIDE lanes only,
     because a framework nobody ran has no silent lanes to report.
 
     The lane list itself comes from

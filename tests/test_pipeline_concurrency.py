@@ -87,7 +87,7 @@ def _build_shared_pipeline() -> graph.Pipeline:
 
     The stand-ins are named by walking the built graph rather than by inverting
     the tier map, for the reason :func:`tests.factories.scripted_pipeline`
-    documents: six lane agents share one ``analyze/<framework>`` key, so a tier
+    documents: the lane agents share one ``analyze/<framework>`` key, so a tier
     name does not identify a node. What the *tier* still decides is the
     class — ``extract`` is the only node that has to read the job's marker —
     and that is a question the resolver can answer.
@@ -117,7 +117,7 @@ def _build_shared_pipeline() -> graph.Pipeline:
         assertions=False,
         capability_reader=False,
     )
-    # Scripted per node rather than per tier: six lanes share one
+    # Scripted per node rather than per tier: the lanes share one
     # ``analyze/stride`` tier key, so the resolver above cannot tell them apart
     # and the reply has to be set on the built node. The narrowing is a real
     # check: an agent bound to a model name rather than an adapter means this

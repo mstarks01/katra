@@ -348,9 +348,10 @@ AsvsDisposition = Literal[
 #: The disposition that names each kind of evidence a lane agent can ask for,
 #: keyed by the kind as ``RequirementProposal.needs_evidence`` spells it.
 #:
-#: **A table, checked against its registry.** ``test_disposition_vocabulary``
-#: compares the keys here against that field's own closed set, so a kind added
-#: to production without an answer here fails rather than scoring as nothing.
+#: **A table, checked against its registry.**
+#: ``tests/test_asvs_disposition_coverage.py`` compares the keys here against that
+#: field's own closed set, so a kind added to production without an answer here
+#: fails rather than scoring as nothing.
 #: The empty string is absent deliberately: it is the agent saying it *did*
 #: rule, which is ``gap-from-prose`` reached by another route, not a request
 #: for evidence.

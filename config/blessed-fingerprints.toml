@@ -23,10 +23,11 @@
 # this deployment's config rather than from the provider. A version-2 file is
 # refused rather than read: its hashes describe a different payload.
 #
-# EVERY PART RE-BASELINES. A prompt edit, a `litellm` bump or a service release
-# moves every fingerprint here, and runs read as uncertified until a sanctioned
-# sweep blesses the new ones. That is the point: a run on edited prompts is not
-# the run that was sanctioned.
+# EVERY PART RE-BASELINES. A prompt edit, an output schema edit, a `litellm` bump
+# or a service release moves every fingerprint here. So does an upgrade of
+# `pydantic` that changes the text of an output schema. Runs then read as
+# uncertified until a sanctioned sweep blesses the new ones. That is the point: a
+# run on edited prompts is not the run that was sanctioned.
 #
 # KEYED BY TIER, NOT BY NODE (wayfinder #14). A fingerprint's payload contains
 # no node name, and the tier map

@@ -1191,8 +1191,11 @@ class TestAConflictIsAskedFirst:
 
     @pytest.mark.parametrize("value", ["none", "password"])
     def test_an_answer_settles_both_sides_of_a_cross_conflict(self, value):
-        """An answer to the field removes the disagreeing rows of both
-        predicates of the pair, so the conflict does not come back."""
+        """Both predicates of this pair project into the field, so an answer to
+        the field supersedes the row that disagrees with it, on either side, and
+        the conflict does not come back. A pair with a predicate that is not
+        behind the field keeps its conflict:
+        ``tests/test_cross_predicate_conflicts.py`` holds that."""
         from katra.assertions import ABSENT, conflicts, disputed
         from katra.fact_writes import answered_model
         from katra.links import apply_answers
