@@ -38,6 +38,21 @@ not the expression it points at. The question the lint asks is whether a reader
 receives the upstream author's words, never whether the upstream project is
 mentioned.
 
+## The links to other standards
+
+`docs/standards-links.toml` holds identifiers of three standards. It stays under
+Apache-2.0 by the rule for a citation above: it copies no definition and no
+other text of a standard. Each licence below applies to a copy of the work.
+
+| Standard | Licence of the work |
+|---|---|
+| W3C Data Privacy Vocabulary | [W3C Software and Document License](https://github.com/w3c-cg/dpv/blob/165151ba74c94b2049ae4c3aad000ac622dd3a8e/LICENSE.md). A copy of a part keeps the notice and states each change. |
+| CycloneDX | [Apache-2.0](https://github.com/CycloneDX/specification/blob/480d561acd3ef8848f8f2b90a3a25be56c45a450/LICENSE) |
+| MITRE D3FEND | [MITRE terms of use](https://d3fend.mitre.org/tou/). A copy keeps the copyright line and the licence. |
+
+Do not add a definition from a standard to the file. `tests/test_standards_links.py`
+refuses a link identifier that holds a space.
+
 ## When you add a framework package
 
 A package that quotes a published standard inherits that standard's licence.
