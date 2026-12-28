@@ -210,7 +210,7 @@ Two levers, in order of preference:
 
 1. **Raise the quota.** The only route that sweeps every framework at once.
 2. **`--framework stride`** — narrow the selection. The STRIDE lanes alone make
-   a burst that fits under 200K. It is a pure selection: it names no option and changes
+   a smaller burst. It is a pure selection: it names no option and changes
    no reference set, so a narrowed sweep measures the same cases the same way
    and simply measures fewer frameworks per case. It prints the cases it skips.
 

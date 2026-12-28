@@ -964,8 +964,8 @@ def _check_claims(
 
     # Every lane represented in every case, which is stricter than the merge bar
     # below and is what this corpus has always held for STRIDE. The bar asks that
-    # a lane be measured *somewhere*; this asks that no case quietly grades five
-    # of six. :data:`LANES_REQUIRED_PER_CASE` says why ASVS is exempt.
+    # a lane be measured *somewhere*; this asks that no case quietly leaves
+    # out a lane. :data:`LANES_REQUIRED_PER_CASE` says why ASVS is exempt.
     seen_lanes = {record_lane(framework, record) for record in shaped}
     stray = sorted(str(lane) for lane in seen_lanes - set(PACKAGES[framework].lanes))
     if stray:

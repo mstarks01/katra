@@ -2831,7 +2831,7 @@ class LaneCoverage(BaseModel):
     a model, which is the whole reason it is worth recording.
 
     **Per lane, not per category.** A lane is a **Framework Package**'s own
-    unit, and the six STRIDE categories are one package's lane list rather than
+    unit, and the STRIDE categories are one package's lane list rather than
     a fact about the report. The row is keyed by the lane slug the package
     declares.
 

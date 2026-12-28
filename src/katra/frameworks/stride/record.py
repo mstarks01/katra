@@ -107,7 +107,7 @@ AttackerPosition = Literal[
     "authorized-principal",
 ]
 
-# The six categories in canonical STRIDE order, derived from the type itself
+# The categories in canonical STRIDE order, derived from the type itself
 # so the two can never drift. They are this package's ``lanes`` member.
 STRIDE_CATEGORIES: tuple[StrideCategory, ...] = get_args(StrideCategory)
 

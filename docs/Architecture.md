@@ -89,7 +89,7 @@ valid model goes on to the next node.
   submitter words downstream of here are
   the ones a finding chose to quote.
 - **lane agents** (`analyze_<framework>_<lane>`) run in parallel — one per lane
-  of each framework the job selected, which for STRIDE is its six categories.
+  of each framework the job selected, which for STRIDE is one lane for each category.
   Each drafts claims in its own lane, and each claim cites at least one
   **ground**: a quote from the submitted text, an `unknown` attribute, or a
   boundary crossing. A **candidate is never one of those** — it is a structural
