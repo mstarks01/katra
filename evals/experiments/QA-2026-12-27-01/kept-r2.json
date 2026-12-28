@@ -9,11 +9,11 @@
    "framework": "stride",
    "arm": "kept",
    "repeat": 2,
-   "material": "/tmp/claude-1000/-home-me-katra/1c529a1e-65b6-4d87-a658-2209df09f1cd/scratchpad/measure-kept-rows/step_b_kept.material.json"
+   "material": "evals/experiments/QA-2026-12-27-01/step_b_kept.material.json"
   },
   "inputs": [
    {
-    "path": "/tmp/claude-1000/-home-me-katra/1c529a1e-65b6-4d87-a658-2209df09f1cd/scratchpad/measure-kept-rows/step_b_kept.material.json",
+    "path": "evals/experiments/QA-2026-12-27-01/step_b_kept.material.json",
     "sha256": "ff5d1a6895919c535aedef691c85da986653d4e9d02df8fc2215457335c6d290",
     "selections": {}
    },
