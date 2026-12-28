@@ -16,6 +16,7 @@ from katra.validation import (
     IssueCode,
     ValidationIssue,
     overlay_repair,
+    refused_text_issues,
     repair_scope,
     shown_citations,
 )
@@ -218,6 +219,48 @@ def test_a_repair_of_refused_text_in_a_name_passes_the_gate():
         "flow:entity:customer>process:web-app>login",
         "flow:process:web-app>store:orders-db>store-order",
     }
+
+
+@pytest.mark.parametrize(
+    ("flows", "restored"),
+    [
+        ("changed", ["flow:entity:customer>process:web-app>login"]),
+        ("left out", []),
+    ],
+)
+def test_a_repair_of_refused_text_in_the_notes_keeps_the_flows(flows, restored):
+    """The ID of the element does not change, so its flows stay out of the
+    scope: a flow that the repair changed is put back and recorded, and a flow
+    that the repair left out stays."""
+    answer = emitted_model(dump())
+    answer["processes"][0]["notes"] = "see www.shop.example"
+    repaired = emitted_model(dump())
+    if flows == "changed":
+        repaired["data_flows"][0]["protocol"] = "FTP"
+    else:
+        repaired["data_flows"] = []
+
+    refused = judge_extraction(answer, None, None, sources={}, diagrams={})
+    assert isinstance(refused, RefusedExtraction)
+    passed = judge_extraction(repaired, None, refused.baseline, sources={}, diagrams={})
+
+    assert isinstance(passed, PassedExtraction)
+    assert passed.model.data_flows == valid_model().data_flows
+    assert passed.repair is not None
+    assert passed.repair.restored == restored
+
+
+def test_refused_text_in_an_assumption_leaves_the_flows_out_of_scope():
+    """The issue names the element of the Assumption, whose name holds no
+    refused text."""
+    model = valid_model()
+    model.assumptions[0].basis = "see www.shop.example"
+    issues = refused_text_issues(model)
+
+    assert repair_scope(issues, model.model_dump(mode="json")) == (
+        "elements",
+        [model.assumptions[0].element_id],
+    )
 
 
 def test_two_things_the_text_names_alike_survive_the_repair():

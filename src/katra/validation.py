@@ -1417,10 +1417,10 @@ def refused_text_issues(model: SystemModel) -> list[ValidationIssue]:
 
     The rule reads every field of each element but its citations, and each
     assumption (:mod:`katra.free_text`). Each issue names its element,
-    so the repair stays on that element and the flows through it
-    (:func:`repair_scope`). Only a model that arrives from a
-    model meets it: an answer writes the submitter's words into an element's
-    notes, and the rule does not judge a person's words.
+    so the repair stays on that element, and on the flows through it where the
+    refused text is in the name (:func:`repair_scope`). Only a model that
+    arrives from a model meets it: an answer writes the submitter's words into
+    an element's notes, and the rule does not judge a person's words.
     """
     placed = [
         *(
@@ -1544,9 +1544,8 @@ def _with_unread_citations(
 #: and the repair gives the element a name that derives an ID.
 #: ``reading-type-differs``: the repair gives the element the type that the
 #: confirmed reading draws, or keeps one element of a name. ``refused-text``:
-#: the refused text can be in the name. The set holds the code and not the
-#: field, so refused text in another field puts the flows in the scope too, and
-#: code does not put back a flow that such a repair changes or leaves out.
+#: the refused text can be in the name, and :func:`repair_scope` reads this
+#: code only where the ``field`` of the issue is ``name``.
 #: ``reading-zone-differs`` is not here, although the message for two elements
 #: of one name asks for a new type or for one element: its flows stay pinned.
 #: ``id-mismatch`` is not here because
@@ -1590,10 +1589,11 @@ def repair_scope(
     repair's own, which is why they are derived here instead of being asked for
     in the prompt.
 
-    Only :data:`RENAMING_CODES` widens the scope that way. For any other issue
-    the flows stay out of the scope, so a flow that the repair changed on its
-    own initiative is put back, which is the edit the preservation rule exists
-    to stop.
+    Only :data:`RENAMING_CODES` widens the scope that way, and ``refused-text``
+    only where the refused text is in the name, because text in another field
+    is no part of the ID. For any other issue the flows stay out of the scope,
+    so a flow that the repair changed on its own initiative is put back, which
+    is the edit the preservation rule exists to stop.
 
     ``model`` is the parsed model's own dump wherever the gate has one. A
     payload that failed the schema outright reaches here too, and it is read by
@@ -1608,7 +1608,9 @@ def repair_scope(
     renamed = {
         issue.element_id
         for issue in issues
-        if issue.element_id and issue.code in RENAMING_CODES
+        if issue.element_id
+        and issue.code in RENAMING_CODES
+        and (issue.code != "refused-text" or issue.field == "name")
     }
     return "elements", sorted(named | _flows_touching(model, renamed))
 
