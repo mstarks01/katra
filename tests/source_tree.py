@@ -108,6 +108,16 @@ PACKAGE_ROOT_LEFT_OUT: Mapping[str, str] = {
 #: research probes.
 PYTHON: tuple[str, ...] = ("src", "webapp", "evals", "examples", ".github/scripts")
 
+#: The parts of :data:`PYTHON` that are not the service, with the reason, keyed
+#: for :func:`declared_subset`. The rest of :data:`PYTHON` is the service: the
+#: package and its web app, which the image holds and a process of the service
+#: runs.
+NOT_THE_SERVICE: Mapping[str, str] = dict.fromkeys(
+    ("evals", "examples", ".github/scripts"),
+    "an eval tool, an example client or a CI script runs from a checkout, and"
+    " no process of the service runs it",
+)
+
 #: The test modules and the helpers they share.
 TESTS: tuple[str, ...] = ("tests",)
 

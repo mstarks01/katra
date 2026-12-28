@@ -33,7 +33,15 @@ from tests.record_boundary_plugin import (
     WRITERS,
     outside_boundary,
 )
-from tests.source_tree import DEFINITIONS, imports, module_name, parse, source_file
+from tests.source_tree import (
+    DEFINITIONS,
+    NOT_THE_SERVICE,
+    PYTHON,
+    imports,
+    module_name,
+    parse,
+    source_file,
+)
 from tests.test_import_lints import _importers
 
 pytestmark = pytest.mark.lint
@@ -302,6 +310,16 @@ def test_each_run_of_mypy_loads_the_plugin() -> None:
     assert config["tool"]["mypy"]["plugins"] == [
         PLUGIN.relative_to(REPO_ROOT).as_posix()
     ]
+
+
+def test_the_plugin_holds_the_roots_of_the_service():
+    """mypy loads the plugin by its path, so it cannot import
+    :data:`~tests.source_tree.NOT_THE_SERVICE`. Its
+    :data:`~tests.record_boundary_plugin.SCOPE` names a folder under each root
+    of the service, and under no other root."""
+    roots = {Path(folder).parts[0] for folder in record_boundary_plugin.SCOPE}
+
+    assert roots == set(PYTHON) - NOT_THE_SERVICE.keys()
 
 
 def _top_level_names(module: str) -> set[str]:

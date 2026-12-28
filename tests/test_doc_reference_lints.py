@@ -75,7 +75,8 @@ import pytest
 from evals.harness.paths import REPO_ROOT
 from tests.source_tree import (
     DEFINITIONS,
-    FROZEN_PROSE,
+    EXPERIMENTS,
+    NOT_GUIDES,
     PYTHON,
     TESTS,
     WHOLE_TREE,
@@ -130,49 +131,6 @@ ROLES_LEFT_OUT: dict[str, str] = {
 #: with the reason. Not an exemption list to grow past its reasons — a stale
 #: entry fails.
 DELIBERATE: dict[tuple[str, str], str] = {
-    **{
-        (adr, name): (
-            "a live workflow that the repository does not hold, by the ruling on"
-            " #3022;"
-            " the ADR keeps its text as the record of its decision."
-        )
-        for adr, name in (
-            (
-                "docs/adr/0003-no-privileged-vendor.md",
-                ".github/workflows/evals-live-api-key.yml",
-            ),
-            (
-                "docs/adr/0021-no-credential-bearing-job-runs-pr-head-code.md",
-                "evals-live-api-key.yml",
-            ),
-            (
-                "docs/adr/0021-no-credential-bearing-job-runs-pr-head-code.md",
-                "provider-smoke.yml",
-            ),
-        )
-    },
-    **{
-        ("docs/adr/0160-the-diagram-reader-ships-as-one-bundle.md", name): (
-            "a file that `npm run build` or the image build writes into"
-            " diagram_reader/dist/, which git does not hold (ADR 0160)."
-        )
-        for name in ("NOTICES.txt", "dist/sbom.cdx.json", "read.mjs.LEGAL.txt")
-    },
-    **{
-        (
-            "docs/adr/0161-the-image-deletes-the-package-files-that-the-app-does-not-load.md",
-            name,
-        ): (
-            "a file at the root of botocore/data in the installed botocore"
-            " package, which the image keeps (ADR 0161)."
-        )
-        for name in (
-            "_retry.json",
-            "endpoints.json",
-            "partitions.json",
-            "sdk-default-configuration.json",
-        )
-    },
     (
         "docs/HTTP-API.md",
         "/etc/katra/logging.json",
@@ -198,10 +156,6 @@ DELIBERATE: dict[tuple[str, str], str] = {
     ): "asserts the file's absence — 'There is no `GLOSSARY-MAP.md`'. Resolving it"
     " would make the sentence false.",
     (
-        "docs/adr/0013-asvs-rules-applicability-and-never-a-pass.md",
-        "0x04-Assessment_and_Certification.md",
-    ): "a document in the upstream OWASP ASVS repository, not in this tree.",
-    (
         "tests/test_doc_reference_lints.py",
         "GLOSSARY-MAP.md",
     ): "this module's own docstring, quoting the exception above it.",
@@ -218,14 +172,15 @@ def _sources() -> list[Path]:
     Python is included because a docstring drifts exactly as a guide does, and
     the same backticks mark a reference in both. Matching on backticks is what
     keeps ordinary code out: a path in an expression carries none.
+
+    A decision record and an audit report are left out, with the reasons of
+    :data:`~tests.source_tree.NOT_GUIDES`: each names the tree of its day. The
+    walk reads no research tree.
     """
-    return [
-        path
-        for path in source_files(
-            *WHOLE_TREE, suffixes=(".md", ".py"), judged=names_a_change
-        )
-        if not _relative(path).startswith(FROZEN_PROSE)
-    ]
+    return declared_subset(
+        source_files(*WHOLE_TREE, suffixes=(".md", ".py"), judged=names_a_change),
+        {place: NOT_GUIDES[place] for place in ("docs/adr", EXPERIMENTS)},
+    )
 
 
 SOURCES = _sources()

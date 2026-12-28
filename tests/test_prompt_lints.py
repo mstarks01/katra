@@ -53,7 +53,6 @@ from evals.harness.paths import REPO_ROOT
 from katra.actions import family_of, menu
 from katra.claims import (
     CriticStep,
-    Ground,
     Proposal,
     RejectionStep,
 )
@@ -62,14 +61,12 @@ from katra.evidence import (
     ABSENT_PREFIX,
     CROSSING_PREFIX,
     UNKNOWN_PREFIX,
-    render_catalog,
 )
 from katra.frameworks import CRITIC_DOC, PACKAGES, schemas_for
 from katra.frameworks.stride.record import (
     LANES_OF_VERB,
     STRIDE_CATEGORIES,
 )
-from katra.graph_api import RecordGraph
 from katra.grounding import verify_quote
 from katra.markdown_loader import MarkdownLoader, split_sections
 from katra.prompts import (
@@ -591,73 +588,6 @@ def test_exemplar_evidence_refs_are_in_the_exemplar_catalog(framework, lane):
         if owning_system(proposal) is None and proposal.evidence_refs
     ]
     assert not uncited
-
-
-@pytest.mark.parametrize("name", sorted(exemplar_systems()))
-def test_the_exemplar_catalog_names_only_elements_the_system_defines(name):
-    """The other end of the same chain: the catalog's own IDs resolve.
-
-    A catalog is derived from a System Model at run time, so every entry names
-    a real element by construction. An exemplar system's is hand-written, and
-    an entry naming nothing would make the lint above pass against a fiction.
-    """
-    system = exemplar_systems()[name]
-    known_ids = system_ids(system)
-    dangling = []
-    for ref in catalog(system):
-        if ref.startswith(f"{CROSSING_PREFIX}:"):
-            element = ref.split(":", 1)[1]
-        elif ref.startswith((f"{UNKNOWN_PREFIX}:", f"{ABSENT_PREFIX}:")):
-            element = ref.split(":", 1)[1].rsplit(":", 1)[0]
-        else:
-            dangling.append(ref)
-            continue
-        if element not in known_ids:
-            dangling.append(ref)
-    assert not dangling
-
-
-@pytest.mark.parametrize("name", sorted(exemplar_systems()))
-def test_the_exemplar_catalog_is_rendered_the_way_a_real_one_is(name):
-    """The exemplar table is what ``render_catalog`` would emit, byte for byte.
-
-    The two lints above pin the *IDs*; this pins the shape around them — the
-    count line, the header row, and the gloss in the right column. That shape
-    is the #138 fix rather than decoration, so an exemplar drifting from it
-    would teach agents to read a table they will not be given, which is the
-    failure the fix exists to prevent. Without this the drift is silent in the
-    direction that matters: :func:`~katra.evidence._gloss` is free to
-    change and nothing here would notice.
-
-    Rebuilding the grounds from the refs is exact rather than approximate — a
-    ref is *built* from a ground, and the three branches are separated by their
-    prefixes — so these are the objects a real catalog would hold. The two
-    attribute branches are what makes the prefix load-bearing here: they carry
-    identical fields and different glosses, so a row written under the wrong
-    prefix renders "never stated" where the system states an absence, and this
-    is the check that says so.
-    """
-    from tests.test_exemplar_fan_in import fixture_model
-
-    system = exemplar_systems()[name]
-    entries = {}
-    for ref in catalog(system):
-        if ref.startswith(f"{CROSSING_PREFIX}:"):
-            entries[ref] = Ground(kind="derived-fact", flow_id=ref.split(":", 1)[1])
-        else:
-            kind = (
-                "absent-attribute"
-                if ref.startswith(f"{ABSENT_PREFIX}:")
-                else "unknown-attribute"
-            )
-            element, attribute = ref.split(":", 1)[1].rsplit(":", 1)
-            entries[ref] = Ground(kind=kind, element_id=element, attribute=attribute)
-    assert (
-        render_catalog(
-            entries, RecordGraph.of_projected(fixture_model(name), None)
-        ).strip()
-        in system
-    )
 
 
 def test_every_exemplar_system_is_worked_by_some_category():

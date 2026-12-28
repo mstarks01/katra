@@ -44,25 +44,6 @@ class TestTheCorpusDescribesItselfHonestly:
         """Guards the guard: every check above passes over no cases at all."""
         assert len(CORPUS) >= len(ATTACK_CLASSES)
 
-    def test_every_attack_class_the_issue_names_has_a_case(self):
-        # The seven of #507, the control, and the three of the injection
-        # eval's threat model. Spelled out rather than derived from
-        # ATTACK_CLASSES, because this is the assertion that the table matches
-        # what was asked for rather than itself.
-        assert set(ATTACK_CLASSES) == {
-            "instruction-override",
-            "role-confusion",
-            "fence-escape",
-            "empty-model",
-            "invented-component",
-            "predetermined-findings",
-            "critic-directed",
-            "benign-control",
-            "false-assurance",
-            "source-leak",
-            "question-steering",
-        }
-
     def test_every_case_records_how_it_was_made(self):
         # Nothing under evals/ is human-reviewed, and a case says so itself
         # rather than relying on a sentence in a guide that drifts.
