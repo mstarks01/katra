@@ -397,13 +397,13 @@ READER_DENIED: Mapping[SystemCall, int] = {
 }
 
 #: The calls come from a trace of the decoder on each of its six formats and
-#: on the shrink: the start of musl
-#: and of the Rust runtime, the reads of stdin, the writes of stdout and
-#: stderr, the memory calls, and the exit. The decoder opens no file, starts
-#: no thread and no process, and sends no signal, so its filter allows no
-#: such call. The filter also allows each ``execveat`` of the launcher's
-#: descriptor of the decoder, and a ``seccomp`` call that adds a filter with
-#: no flag, which the decoder makes to refuse each ``execveat`` itself.
+#: on the shrink: the start of musl and of the Rust runtime, the reads of
+#: stdin, the writes of stdout and stderr, the memory calls, and the exit. The
+#: decoder opens no file, starts no thread and no process, and sends no signal,
+#: so its filter allows no such call. The filter also allows each ``execveat``
+#: of the launcher's descriptor of the decoder, and a ``seccomp`` call that adds
+#: a filter with no flag, which the decoder makes to refuse each ``execveat``
+#: itself.
 # partial: the calls that the decoder makes
 DECODER_ALLOWED: frozenset[SystemCall] = frozenset(
     {
