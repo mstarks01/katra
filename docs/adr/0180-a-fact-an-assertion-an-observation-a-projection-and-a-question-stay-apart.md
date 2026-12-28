@@ -149,7 +149,9 @@ graph API gives each observation of the assertion.
 > The gate decides the support of each observation too
 > (`assertions._circular_issues`). A row has support where it names no premise,
 > or where each premise names an assertion that a row supports with no help from
-> the ID of this row. The gate refuses each other row as `circular-support`, a
+> the ID of this row. A premise that names no row of the entries does not count
+> here: a superseded row is a legal premise, and a missing one is a
+> `dangling-premise`. The gate refuses each other row as `circular-support`, a
 > row that rests on a circle too. The order of the rows changes no result.
 
 ### 3. The key of a fact uses the original predicate

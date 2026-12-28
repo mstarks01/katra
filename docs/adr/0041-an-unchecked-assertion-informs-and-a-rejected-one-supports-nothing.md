@@ -55,9 +55,10 @@ is needed to keep either.**
    > **Amended by [#3091](https://github.com/mstarks01/katra/issues/3091),
    > finding G07, on 2026-12-28.** A `supported` row lifts the guard only where
    > it is a row that makes the projected value. A `supported` row of `unknown`
-   > lifts nothing. A `supported` row of another value or of another scope makes
-   > the projection write a qualified `unknown`. The typed graph API reports the
-   > status `guarded` where the guard stops a value.
+   > lifts nothing. A `supported` row of another scope, or of a value that
+   > cannot hold beside the first, makes the projection write a qualified
+   > `unknown`. Two values that can both hold write nothing. The typed graph API
+   > reports the status `guarded` where the guard stops a value.
 2. **Reviewed: no reviewer-rejected fact reaches analysis.** A row marked
    `unsupported` or `unresolved` is in neither the evidence nor any attribute.
    `admissible` in `katra.assertions` is the one reader of this rule: the

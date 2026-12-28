@@ -1329,12 +1329,20 @@ class TestTheSupportOfEachObservation:
                 e.model_dump_json() for e in first.catalog.entries
             }
 
-    def test_a_long_chain_of_premises_is_no_circle(self):
-        values = [f"mechanism {index}" for index in range(300)]
-        chain = [stated(value=values[0], support=stated().support)]
+    def test_a_chain_at_the_limit_costs_one_read_and_one_for_each_shared_id(
+        self, monkeypatch
+    ):
+        """The check reads the catalog once for all the IDs with one row, and
+        once more for each ID with a second row and a premise."""
+        reads = Mock(side_effect=assertions._supported)
+        monkeypatch.setattr(assertions, "_supported", reads)
+        values = [f"mechanism {index}" for index in range(MAX_JOB_ASSERTIONS)]
+        chain = [stated(value=values[0])]
         chain += [inferred(b, a) for a, b in itertools.pairwise(values)]
+        spoken = answered(value=values[-1])
 
-        assert codes(self.record(chain[::-1]).issues) == []
+        assert codes(gated(catalog([*chain[::-1], spoken]), sources={})) == []
+        assert reads.call_count == 2
 
 
 class TestTheAuditProbes:

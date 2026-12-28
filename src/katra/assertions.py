@@ -59,7 +59,7 @@ that cannot be made answers with an issue rather than with a pass.
 from __future__ import annotations
 
 import json
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from types import MappingProxyType
@@ -3211,9 +3211,21 @@ def _circular_issues(rows: tuple[tuple[Assertion, str], ...]) -> list[GateIssue]
     circle, and the result does not depend on the order of the rows. A premise
     that names no row of ``rows`` closes no circle: it is a superseded row, or
     :func:`_identity_issues` reports it.
+
+    The one row of an assertion ID gets support only after its premises do, so
+    one read of the catalog decides each such row. Only an ID with a second row
+    needs a read with its own rows left out.
     """
-    live = {identity for _, identity in rows}
-    needs = [(identity, live.intersection(entry.premises)) for entry, identity in rows]
+    counts = Counter(identity for _, identity in rows)
+    needs = [
+        (identity, counts.keys() & set(entry.premises)) for entry, identity in rows
+    ]
+    supported = _supported(needs)
+    supported_without = {
+        identity: _supported(needs, without=identity)
+        for identity in {held for held, premises in needs if premises}
+        if counts[identity] > 1
+    }
     return [
         GateIssue(
             CatalogIssue(
@@ -3227,14 +3239,16 @@ def _circular_issues(rows: tuple[tuple[Assertion, str], ...]) -> list[GateIssue]
         for identity, origin in sorted(
             (identity, entry.origin)
             for (entry, identity), (_, premises) in zip(rows, needs, strict=True)
-            if premises and not premises <= _supported(needs, without=identity)
+            if not premises <= supported_without.get(identity, supported)
         )
     ]
 
 
-def _supported(needs: Sequence[tuple[str, set[str]]], *, without: str) -> set[str]:
+def _supported(
+    needs: Sequence[tuple[str, set[str]]], *, without: str | None = None
+) -> set[str]:
     """The assertion IDs that a row of ``needs`` supports, with the rows of the
-    assertion ID ``without`` left out.
+    assertion ID ``without`` left out where it is given.
 
     Each entry of ``needs`` is the assertion ID of a row and the premises that
     the row needs. Each premise is followed once, so one call costs the size
@@ -3245,18 +3259,18 @@ def _supported(needs: Sequence[tuple[str, set[str]]], *, without: str) -> set[st
     for index, (_, premises) in enumerate(needs):
         for premise in premises:
             resting[premise].append(index)
-    found = {without}
+    found: set[str] = set()
     ready = [identity for identity, premises in needs if not premises]
     while ready:
         identity = ready.pop()
-        if identity in found:
+        if identity == without or identity in found:
             continue
         found.add(identity)
         for index in resting[identity]:
             waiting[index] -= 1
             if not waiting[index]:
                 ready.append(needs[index][0])
-    return found - {without}
+    return found
 
 
 # --- What a model emits, and what code builds from it ------------------------
@@ -4613,8 +4627,7 @@ def guarded_projections(
     return frozenset(
         (projection.element_id, projection.attribute)
         for projection in _active(catalog, model)
-        if projection.reason in SETTLING_REASONS
-        and (element := elements.get(projection.element_id)) is not None
+        if (element := elements.get(projection.element_id)) is not None
         and _unchecked_over_lead(
             projection,
             getattr(element, projection.attribute, ""),
