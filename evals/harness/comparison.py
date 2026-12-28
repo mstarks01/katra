@@ -53,7 +53,7 @@ from evals.harness.paths import REPO_ROOT
 from evals.harness.rates import UNAVAILABLE, mean
 from evals.harness.scorer import vote_coverage
 from katra.claims import FrameworkName
-from katra.file_reads import read_json
+from katra.file_reads import read_json_object
 
 #: Where the generated table lives, beside the Baselines it reads. Relative,
 #: because every reader here takes a ``root`` — the repo's own tree in CI, a
@@ -195,7 +195,7 @@ def read_baseline(directory: Path, root: Path) -> Row | None:
     manifest_path = directory / "baseline.json"
     if not manifest_path.is_file():
         return None
-    manifest = read_json(manifest_path, BaselineError)
+    manifest = read_json_object(manifest_path, BaselineError)
     identity = manifest.get("identity", {})
     entries = manifest.get("sweeps", [])
 
@@ -209,7 +209,7 @@ def read_baseline(directory: Path, root: Path) -> Row | None:
             continue
         if not path.is_file():
             continue
-        raw = read_json(path, BaselineError)
+        raw = read_json_object(path, BaselineError)
         for series, blocks in _series_blocks(raw).items():
             per_series.setdefault(series, []).append(blocks)
 

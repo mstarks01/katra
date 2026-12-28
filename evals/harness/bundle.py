@@ -51,7 +51,7 @@ from katra.claims import FrameworkAnalysis, FrameworkName
 from katra.errors import refusal_text
 from katra.execution import seed_state, source_texts
 from katra.extraction_gate import gate_extraction
-from katra.file_reads import read_json
+from katra.file_reads import read_json_object
 from katra.frameworks import PACKAGES
 from katra.frameworks.stride.record import Threat
 from katra.graph import diagram_readings
@@ -561,7 +561,7 @@ def runs_from_reports(
         # A finished case: finished_file returns each path or raises.
         assert drafts_path is not None and proposals_path is not None
         report = read_report(report_path)
-        raw = read_json(drafts_path, modes.EvalRunError)
+        raw = read_json_object(drafts_path, modes.EvalRunError)
         if stray := sorted(set(raw) - set(PACKAGES)):
             raise modes.EvalRunError(
                 f"{drafts_path}: {stray} is not a framework package"
@@ -572,7 +572,7 @@ def runs_from_reports(
             )
             for framework, claims in raw.items()
         }
-        proposals = read_json(proposals_path, modes.EvalRunError)
+        proposals = read_json_object(proposals_path, modes.EvalRunError)
         runs[case.id] = modes.AnalysisRun(
             report=report, drafts=drafts, proposals=proposals
         )
@@ -608,7 +608,7 @@ def _case_files(
     for case in cases:
         path = finished_file(artifact, case.id, kind)
         if path is not None:
-            found.append((case, read_json(path, modes.EvalRunError)))
+            found.append((case, read_json_object(path, modes.EvalRunError)))
     if not found:
         raise modes.EvalRunError(
             f"{directory} carries no {case_suffix(kind)} file for any case in"

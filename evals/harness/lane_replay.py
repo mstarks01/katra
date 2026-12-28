@@ -95,7 +95,7 @@ from katra.claims import FrameworkName, ProposalBatch
 from katra.critic_round import claims_of, rendered_request
 from katra.deployment import Deployment
 from katra.execution import GraphRun, seed_state
-from katra.file_reads import read_text
+from katra.file_reads import read_json_object, read_text
 from katra.frameworks import PACKAGES, lane_calls, package_for, schemas_for
 from katra.graph import analyze_instruction, prepare_analysis, unfence
 from katra.graph_api import RecordGraph, graph_elements
@@ -153,16 +153,7 @@ def lanes_file(artifact: EvalArtifact, case_id: str) -> Path:
 
 def material_at(path: Path) -> dict[str, Any]:
     """The lane material in one ``<case>.lanes.json``, or a refusal."""
-    try:
-        material = json.loads(path.read_text(encoding="utf-8"))
-    except UnicodeDecodeError as error:
-        raise EvalRunError(f"{path} is not UTF-8 text: {error.reason}") from error
-    except ValueError as error:
-        raise EvalRunError(f"{path} is not JSON: {error}") from error
-    except RecursionError as error:
-        raise EvalRunError(f"{path} holds JSON nested too deep to read") from error
-    if not isinstance(material, dict):
-        raise EvalRunError(f"{path} holds no JSON object")
+    material = read_json_object(path, EvalRunError)
     if material.get("prepared") is None:
         raise EvalRunError(
             f"{path} carries no user turn; a lane's request without the input"

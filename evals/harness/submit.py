@@ -55,7 +55,7 @@ from evals.harness.fingerprint import (
 )
 from evals.harness.git_calls import git
 from evals.harness.paths import REPO_ROOT
-from katra.file_reads import read_json
+from katra.file_reads import read_json_object
 
 #: The fixed point every submission diffs against and branches from. The PR
 #: targets the default branch, so the delta that matters is the delta to it.
@@ -873,7 +873,7 @@ def _baseline_preflight(root: Path, author: str) -> list[Check]:
 
 def _baseline_manifest(root: Path) -> dict:
     name = _baseline_dir(root)
-    return read_json(
+    return read_json_object(
         root / "evals" / "baselines" / str(name) / "baseline.json", SubmitError
     )
 

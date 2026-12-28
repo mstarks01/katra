@@ -3,7 +3,8 @@
 Each loader here reads a file that a person or another process can write. A
 file that is not UTF-8 text, and JSON or TOML nested too deep to read, give the
 error class of the loader, with a message that names the file, and never a
-``UnicodeDecodeError`` or a ``RecursionError``.
+``UnicodeDecodeError`` or a ``RecursionError``. A loader that reads an object
+gives the same error for JSON of another shape.
 """
 
 from __future__ import annotations
@@ -59,7 +60,7 @@ from katra.certification import CertificationError
 from katra.config_files import read_toml
 from katra.early_questions import PriorError, load_prior
 from katra.errors import ConfigError
-from katra.file_reads import read_json
+from katra.file_reads import read_json, read_json_object
 from katra.framework_config import FrameworkConfigError, load_frameworks
 from katra.frameworks import FrameworkPackageError
 from katra.frameworks.asvs import applicability, catalog, questions
@@ -69,6 +70,8 @@ from tests.test_evals_run_grounds import case  # noqa: F401  (fixture)
 NOT_UTF8 = b"\xff\xfe not UTF-8"
 DEEP_JSON = b"[" * 100_000
 DEEP_TOML = b"a = " + DEEP_JSON
+#: JSON that parses and holds no object.
+A_LIST = b'["x"]'
 
 #: A report that no loader here reads, because its own file refuses first.
 UNREAD: Any = None
@@ -173,6 +176,24 @@ JSON_LOADERS: dict[str, tuple[str, Callable[[Path], Any], type[Exception]]] = {
 }
 
 
+#: The loaders of :data:`JSON_LOADERS` that read an object and name the file
+#: where it holds another value.
+OBJECT_LOADERS = (
+    "adversarial case",
+    "answer file",
+    "applicability fixture",
+    "applicability table",
+    "artifact",
+    "assertion sweep",
+    "call file",
+    "manifest of the table",
+    "prior",
+    "requirements",
+    "rulings of a policy",
+    "rulings of the prior",
+    "spread",
+)
+
 #: A sweep in git whose reports are in git too.
 SWEEP = "evals/baselines/6bff717-gpt-5.6-terra-24dda4db/mstarks01-e32ad9c5.json"
 
@@ -241,6 +262,30 @@ def test_an_unreadable_json_file_is_the_error_of_its_loader(loader, content, tmp
         load(tmp_path)
 
 
+@pytest.mark.parametrize("content", [b"[]", b"null", b"1", b'"x"'])
+def test_the_shared_reader_of_an_object_refuses_each_other_value(content, tmp_path):
+    path = _write(tmp_path, "x.json", content)
+
+    with pytest.raises(CorpusError, match="x.json: holds no JSON object"):
+        read_json_object(path, CorpusError)
+
+
+@pytest.mark.parametrize("loader", OBJECT_LOADERS)
+def test_a_list_is_the_error_of_a_loader_that_reads_an_object(loader, tmp_path):
+    name, load, error = JSON_LOADERS[loader]
+    _write(tmp_path, name, A_LIST)
+
+    with pytest.raises(error, match=Path(name).stem):
+        load(tmp_path)
+
+
+def test_an_object_is_the_error_of_the_loader_of_the_critic_fixtures(tmp_path):
+    path = _write(tmp_path, "cases.json", b"{}")
+
+    with pytest.raises(ValueError, match="cases.json: holds no JSON list"):
+        load_fixtures(path)
+
+
 @pytest.mark.parametrize("content", [NOT_UTF8, DEEP_TOML], ids=["not-utf8", "deep"])
 @pytest.mark.parametrize(
     ("load", "error"),
@@ -284,7 +329,9 @@ def test_a_text_file_that_is_not_utf8_is_the_error_of_its_reader(load, error, tm
         load(path)
 
 
-@pytest.mark.parametrize("content", [NOT_UTF8, DEEP_JSON], ids=["not-utf8", "deep"])
+@pytest.mark.parametrize(
+    "content", [NOT_UTF8, DEEP_JSON, A_LIST], ids=["not-utf8", "deep", "list"]
+)
 @pytest.mark.parametrize(
     ("kind", "replay"),
     [
@@ -335,7 +382,9 @@ def test_a_report_nested_too_deep_is_a_provenance_error(archive, case):  # noqa:
         extracted_model(load_artifact(archive), case.id)
 
 
-@pytest.mark.parametrize("content", [NOT_UTF8, DEEP_JSON], ids=["not-utf8", "deep"])
+@pytest.mark.parametrize(
+    "content", [NOT_UTF8, DEEP_JSON, A_LIST], ids=["not-utf8", "deep", "list"]
+)
 def test_an_unreadable_failure_dump_is_an_eval_run_error(
     content,
     monkeypatch,
@@ -354,7 +403,9 @@ def test_an_unreadable_failure_dump_is_an_eval_run_error(
         critic_replay.load_critic_call(None, case.id, "stride")
 
 
-@pytest.mark.parametrize("content", [NOT_UTF8, DEEP_JSON], ids=["not-utf8", "deep"])
+@pytest.mark.parametrize(
+    "content", [NOT_UTF8, DEEP_JSON, A_LIST], ids=["not-utf8", "deep", "list"]
+)
 def test_an_unreadable_capture_is_a_fault_of_its_case(
     content,
     archive,  # noqa: F811
@@ -365,7 +416,8 @@ def test_an_unreadable_capture_is_a_fault_of_its_case(
     sweep = fan_in_accounting.replay_artifact(load_artifact(archive), [case])
 
     [line] = sweep.capture_faults
-    assert line.startswith(f"{case.id}: a capture is not JSON")
+    assert line.startswith(f"{case.id}: ")
+    assert f"{case.id}.proposals.json" in line
 
 
 @pytest.mark.parametrize("content", [NOT_UTF8, DEEP_JSON], ids=["not-utf8", "deep"])
@@ -388,7 +440,9 @@ def test_an_unreadable_manifest_is_a_submit_error(content, tmp_path):
         submit.added_sweeps(tmp_path, "one")
 
 
-@pytest.mark.parametrize("content", [NOT_UTF8, DEEP_JSON], ids=["not-utf8", "deep"])
+@pytest.mark.parametrize(
+    "content", [NOT_UTF8, DEEP_JSON, A_LIST], ids=["not-utf8", "deep", "list"]
+)
 def test_an_unreadable_gain_file_refuses_the_command(content, tmp_path, capsys):
     path = _write(tmp_path, "sweep.json", content)
 
@@ -397,7 +451,9 @@ def test_an_unreadable_gain_file_refuses_the_command(content, tmp_path, capsys):
     assert "cannot read: " in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("content", [NOT_UTF8, DEEP_JSON], ids=["not-utf8", "deep"])
+@pytest.mark.parametrize(
+    "content", [NOT_UTF8, DEEP_JSON, A_LIST], ids=["not-utf8", "deep", "list"]
+)
 def test_an_unreadable_injection_refuses_the_command(content, tmp_path, capsys):
     path = _write(tmp_path, "inject.json", content)
 

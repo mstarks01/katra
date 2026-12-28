@@ -549,7 +549,7 @@ def test_material_without_the_user_turn_is_refused(tmp_path):
     [
         (b"\xff\xfe not UTF-8", "not UTF-8 text"),
         (b"[" * 100_000, "nested too deep"),
-        (b"9" * 5000, "is not JSON"),
+        (b"9" * 5000, "invalid JSON"),
     ],
     ids=["not-utf8", "deep", "digits"],
 )
@@ -559,7 +559,7 @@ def test_an_unreadable_lanes_file_is_refused_by_name(content, message, tmp_path)
     path = tmp_path / "01-payments-checkout.lanes.json"
     path.write_bytes(content)
 
-    with pytest.raises(EvalRunError, match=f"lanes.json .*{message}"):
+    with pytest.raises(EvalRunError, match=f"lanes.json: .*{message}"):
         lane_replay.material_at(path)
 
 

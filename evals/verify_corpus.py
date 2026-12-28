@@ -76,7 +76,7 @@ from katra.claims import (
     Rating,
     derive_severity_level,
 )
-from katra.file_reads import read_json
+from katra.file_reads import read_json, read_json_object
 from katra.file_writes import replace_file
 from katra.frameworks import PACKAGES, run_precondition
 from katra.frameworks.asvs.catalog import ASVS_LEVELS, requirements_for
@@ -571,17 +571,14 @@ def _load_json(path: Path) -> object:
 # an AttributeError several frames from the cause; these say which file.
 def _load_json_object(path: Path) -> dict[str, Any]:
     """A JSON file whose top level this module reads as an object."""
-    value = _load_json(path)
-    if not isinstance(value, dict):
-        raise TypeError(f"{path}: expected a JSON object at the top level")
-    return value
+    return read_json_object(path, CorpusError)
 
 
 def _load_json_array(path: Path) -> list[Any]:
     """A JSON file whose top level this module reads as an array."""
     value = _load_json(path)
     if not isinstance(value, list):
-        raise TypeError(f"{path}: expected a JSON array at the top level")
+        raise CorpusError(f"{path}: expected a JSON array at the top level")
     return value
 
 

@@ -38,7 +38,6 @@ incompatible case is named with its reason and never counted as accounted.
 from __future__ import annotations
 
 import argparse
-import json
 import sys
 from collections import Counter
 from collections.abc import Mapping, Sequence
@@ -69,6 +68,7 @@ from katra.claims import DroppedClaim, FrameworkName, ProposalBatch
 from katra.evidence import invalid_proposal_marks
 from katra.execution import source_texts
 from katra.fan_in import DraftJoinError, FanIn, fan_in
+from katra.file_reads import read_json_object
 from katra.frameworks import PACKAGES, FrameworkPackage, schemas_for
 from katra.frameworks.asvs.record import RequirementProposals
 from katra.frameworks.stride.record import ArchivedThreatProposals
@@ -330,13 +330,13 @@ def replay_artifact(artifact: EvalArtifact, cases: Sequence[GoldenCase]) -> FanI
             continue
         try:
             report = read_report(report_path)
-            stored = json.loads(proposals_path.read_text(encoding="utf-8"))
-            drafts = json.loads(drafts_path.read_text(encoding="utf-8"))
+            stored = read_json_object(proposals_path, EvalRunError)
+            drafts = read_json_object(drafts_path, EvalRunError)
         except UnreadableReport as error:
             sweep.unreadable.append(str(error))
             continue
-        except (ValueError, RecursionError) as error:
-            sweep.capture_faults.append(f"{case.id}: a capture is not JSON: {error}")
+        except EvalRunError as error:
+            sweep.capture_faults.append(f"{case.id}: {error}")
             continue
         blocks = {block.framework for block in report.analyses}
         if stray := sorted((set(stored) | set(drafts)) - blocks):

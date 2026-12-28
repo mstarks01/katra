@@ -79,7 +79,7 @@ from evals.harness.paths import CORPUS_DIR, REPO_ROOT
 from evals.harness.printable import printable, printable_line
 from evals.harness.reference import load_corpus
 from katra.claims import FrameworkName
-from katra.file_reads import read_text
+from katra.file_reads import parse_json_object, read_text
 from katra.frameworks import PACKAGES
 from katra.parsing import non_negative, strings
 
@@ -853,21 +853,6 @@ def _condition(held: object, where: str) -> Condition | None:
     )
 
 
-def _row(text: str, source: str) -> dict[str, Any]:
-    """The JSON object ``text`` holds, or the refusal that names ``source``.
-
-    ``json`` raises ``RecursionError`` for a nesting too deep to parse, and a
-    plain ``ValueError`` for an integer of too many digits.
-    """
-    try:
-        row = json.loads(text)
-    except (ValueError, RecursionError) as exc:
-        raise ExperimentError(f"{source}: not JSON: {exc}") from exc
-    if not isinstance(row, dict):
-        raise ExperimentError(f"{source}: not a JSON object")
-    return row
-
-
 #: An audit ID, which names the audit's files. It holds no path separator and
 #: no dot, so a name built from it stays in its folder.
 _AUDIT_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]*")
@@ -899,7 +884,9 @@ def load(directory: Path | None = None) -> tuple[Experiment, ...]:
             if not line.strip():
                 continue
             source = f"{path.name}:{number}"
-            experiment = parse(_row(line, source), source=source)
+            experiment = parse(
+                parse_json_object(line, source, ExperimentError), source=source
+            )
             first = seen.get(experiment.experiment_id)
             if first is not None:
                 raise ExperimentError(
@@ -1159,7 +1146,8 @@ def load_grants(audit_id: str, directory: Path | None = None) -> tuple[Grant, ..
         if line.strip()
     )
     grants = tuple(
-        parse_grant(_row(line, source), source=source) for source, line in numbered
+        parse_grant(parse_json_object(line, source, ExperimentError), source=source)
+        for source, line in numbered
     )
     for one in grants:
         if one.audit_id != audit_id:
@@ -1675,7 +1663,10 @@ def record(source: Path) -> str:
     check reads what the change did rather than what its author listed.
     """
     experiment = parse(
-        _row(read_text(source, ExperimentError), str(source)), source=str(source)
+        parse_json_object(
+            read_text(source, ExperimentError), str(source), ExperimentError
+        ),
+        source=str(source),
     )
     ledger = load()
     if experiment.experiment_id in {one.experiment_id for one in ledger}:
@@ -1712,7 +1703,9 @@ def command_experiments(args: argparse.Namespace) -> int:
     try:
         if args.grant:
             text = read_text(args.grant, ExperimentError)
-            grant = parse_grant(_row(text, args.grant), source=args.grant)
+            grant = parse_grant(
+                parse_json_object(text, args.grant, ExperimentError), source=args.grant
+            )
             print(f"granted {grant.audit_id} in {append_grant(grant)}")
             return 0
         if args.holdouts:

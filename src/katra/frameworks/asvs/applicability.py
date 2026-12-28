@@ -40,7 +40,7 @@ from katra.capabilities import (
     expression_keys,
     resolve,
 )
-from katra.file_reads import read_json
+from katra.file_reads import read_json_object
 from katra.frameworks import FrameworkPackageError
 from katra.frameworks.asvs.catalog import (
     ASVS_VERSION,
@@ -54,7 +54,7 @@ _PATH = Path(__file__).with_name("applicability.json")
 
 
 def _load(path: Path) -> tuple[str, list[dict]]:
-    payload = read_json(path, FrameworkPackageError)
+    payload = read_json_object(path, FrameworkPackageError)
     return str(payload.get("version", "")), list(payload["requirements"])
 
 

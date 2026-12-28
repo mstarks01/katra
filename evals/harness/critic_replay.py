@@ -72,7 +72,7 @@ from katra.critic import complete_rulings, review_issues
 from katra.critic_round import CriticRound, critic_request, rulings_of
 from katra.deployment import Deployment
 from katra.execution import seed_state
-from katra.file_reads import read_json
+from katra.file_reads import read_json_object
 from katra.frameworks import PACKAGES, schemas_for
 from katra.graph_api import RecordGraph, SystemGraph
 from katra.graph_state import (
@@ -136,7 +136,7 @@ def load_critic_call(
     block = next((b for b in report.analyses if b.framework == framework), None)
     if block is None:
         raise EvalRunError(f"{case_id} carries no {framework} block")
-    held = read_json(drafts_path, EvalRunError)
+    held = read_json_object(drafts_path, EvalRunError)
     record = PACKAGES[framework].record
     marks = AnalysisMarks(
         repaired_quotes=list(block.repaired_quotes),
@@ -187,7 +187,7 @@ def _from_failure(
             f"{case_id}: the artifact records the case as failed, and it kept no"
             " failure dump, so the critic's input cannot be rebuilt"
         )
-    state = read_json(dump, EvalRunError)["state"]
+    state = read_json_object(dump, EvalRunError)["state"]
     nodes = FrameworkNodes(framework)
     record = PACKAGES[framework].record
     assertions = STATE_ASSERTION_CATALOG.of(state)

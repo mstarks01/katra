@@ -20,7 +20,7 @@ from pathlib import Path
 from types import MappingProxyType
 
 from katra.characters import quotable
-from katra.file_reads import read_json
+from katra.file_reads import read_json_object
 from katra.frameworks import FrameworkPackageError
 from katra.frameworks.asvs.catalog import REQUIREMENTS
 from katra.free_text import free_text_fault
@@ -97,9 +97,7 @@ def _follow_up_of(requirement: str, entry: object) -> FollowUp | None:
 
 
 def _load() -> Mapping[str, QuestionLine]:
-    entries = read_json(_PATH, FrameworkPackageError)
-    if not isinstance(entries, dict):
-        raise FrameworkPackageError("questions.json holds one object")
+    entries = read_json_object(_PATH, FrameworkPackageError)
     catalog = {requirement.id for requirement in REQUIREMENTS}
     if set(entries) != catalog:
         raise FrameworkPackageError(

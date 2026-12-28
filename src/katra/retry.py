@@ -77,7 +77,7 @@ from enum import StrEnum
 import httpx
 
 from katra.call_metrics import CallTiming, CallTokens
-from katra.ladder import SchemaRefusal, refusal_of
+from katra.ladder import SchemaRefusal, is_context_overflow, refusal_of
 from katra.model_tiers import Binding, binding_source
 from katra.refusal_categories import (
     CATEGORY_NOT_READ,
@@ -485,11 +485,13 @@ class FailureKind(StrEnum):
     ``model_not_served`` is a ``404``: the vendor does not serve the model at
     the saved location, or with the saved settings. A ``404`` that matches a
     schema refusal is ``invalid_request``. OpenRouter's "no endpoints found"
-    matches one for each cause, also for a model with no provider.
+    matches one, except where its text names the data policy of the account or
+    a model with no provider.
 
     ``input_too_large`` is a request that is too large for its model:
-    litellm says so (:func:`_is_context_overflow`), the call fails with the
-    status ``413``, or :func:`sized` finds it. litellm gives a ``413`` of
+    litellm or the code of the vendor says so
+    (:func:`~katra.ladder.is_context_overflow`), the call fails with the status
+    ``413``, or :func:`sized` finds it. litellm gives a ``413`` of
     Anthropic the status ``400``, so only :func:`sized` finds that one.
     """  # noqa: W505
 
@@ -519,19 +521,6 @@ _KIND_FOR_STATUS: Mapping[int, FailureKind] = {
     422: FailureKind.INVALID_REQUEST,
     504: FailureKind.TIMEOUT,
 }
-
-
-#: The class that litellm raises where it reads the text of a refusal as an
-#: input over the context window of the model. Spelled as a name, because this
-#: module stays free of the provider libraries at import time.
-#: ``tests/test_retry.py`` drives the installed mapper on each vendor row.
-_CONTEXT_OVERFLOW_CLASS = "ContextWindowExceededError"
-
-
-def _is_context_overflow(exc: BaseException) -> bool:
-    """Whether litellm names ``exc`` a refusal of an input that is too large
-    for the model."""
-    return any(cls.__name__ == _CONTEXT_OVERFLOW_CLASS for cls in type(exc).__mro__)
 
 
 def causes(exc: BaseException) -> Iterator[BaseException]:
@@ -705,12 +694,12 @@ def _kind_of(
     throttle, a cap that does not is a spent quota — so the two meanings of one
     status code stay distinguishable in a record. A connect phase that
     failed is ``network`` whatever status code litellm gave it. A schema
-    refusal is ``invalid_request`` whatever its status code, and the ladder
-    reads it first.
+    refusal is ``invalid_request`` whatever its status code.
+    :func:`~katra.ladder.refusal_of` gives none for a context overflow.
     """
     if schema_refusal is not None:
         return FailureKind.INVALID_REQUEST
-    if _is_context_overflow(exc):
+    if is_context_overflow(exc):
         return FailureKind.INPUT_TOO_LARGE
     if _failed_to_connect(exc):
         return FailureKind.NETWORK

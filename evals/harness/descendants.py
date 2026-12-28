@@ -53,7 +53,7 @@ from evals.harness.reference import (
 from evals.harness.scorer import score_case
 from katra.claims import FrameworkName, ProposalBatch
 from katra.fan_in import fan_in
-from katra.file_reads import read_json
+from katra.file_reads import read_json_object
 from katra.frameworks import PACKAGES
 from katra.frameworks.stride.record import (
     DraftThreat,
@@ -224,7 +224,7 @@ def replay_artifact(
         # A finished case: finished_file returns the path or raises.
         assert proposals_path is not None
         report = read_report(report_path)
-        proposals = read_json(proposals_path, EvalRunError)
+        proposals = read_json_object(proposals_path, EvalRunError)
         rows.append(
             replay_case(
                 case, report, proposals.get(FRAMEWORK, {}), injected.get(case.id, {})
@@ -247,7 +247,7 @@ def arguments(parser: argparse.ArgumentParser) -> None:
 def command_descendants(args: argparse.Namespace) -> int:
     """Replay a sweep's fan-in, with anything injected, and print both bounds."""
     try:
-        injected = read_json(args.inject, EvalRunError) if args.inject else {}
+        injected = read_json_object(args.inject, EvalRunError) if args.inject else {}
         artifact = load_artifact(args.artifact)
         cases = [
             case
