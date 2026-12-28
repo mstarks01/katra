@@ -1211,7 +1211,21 @@ def derive_element_id(element: Element) -> str:
     """
     if isinstance(element, DataFlow):
         return make_flow_id(element.source, element.destination, element.name)
-    return make_element_id(element.id_prefix, element.name)
+    return derive_node_id(element.id_prefix, element.name)
+
+
+def derive_node_id(prefix: str, name: str) -> str:
+    """The deterministic ID that an element of the type ``prefix`` and the
+    name ``name`` implies, for each element type except the Data Flow.
+
+    :func:`derive_element_id` calls it for each element that is not a Data
+    Flow. A flow ID also reads the two ends and the identity version of the
+    flow (:func:`make_flow_id`), so a flow prefix raises ValueError. Raises
+    ValueError when a name normalizes to an empty slug.
+    """
+    if prefix == DataFlow.id_prefix:
+        raise ValueError("a data flow ID reads the two ends of the flow too")
+    return make_element_id(prefix, name)
 
 
 # Elements that belong to a trust zone (everything except flows and boundaries).

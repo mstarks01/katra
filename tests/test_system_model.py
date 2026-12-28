@@ -29,6 +29,7 @@ from katra.system_model import (
     attribute_names,
     control_text,
     derive_element_id,
+    derive_node_id,
     element_prefix,
     flow_id_version,
     flow_label,
@@ -117,6 +118,24 @@ class TestIdentity:
 
     def test_make_element_id_is_deterministic_from_type_and_name(self):
         assert make_element_id("process", "Auth Service") == "process:auth-service"
+
+    def test_a_node_id_is_the_id_that_an_element_of_its_type_and_name_derives(
+        self,
+    ):
+        """``derive_node_id`` gives the ID that ``derive_element_id`` gives
+        each element that is not a Data Flow. A flow prefix raises, because a
+        flow ID also reads the two ends of the flow."""
+        model = valid_model()
+        for element in model.elements():
+            if isinstance(element, DataFlow):
+                with pytest.raises(ValueError):
+                    derive_node_id(element.id_prefix, element.name)
+            else:
+                assert derive_node_id(
+                    element.id_prefix, element.name
+                ) == derive_element_id(element)
+        with pytest.raises(ValueError):
+            derive_node_id("process", "!!!")
 
     def test_make_flow_id_carries_both_endpoints_whole(self):
         flow_id = make_flow_id("entity:user", "process:web-app", "Login")

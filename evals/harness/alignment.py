@@ -72,9 +72,9 @@ number an archived sweep reported.
 
 The rules read the typed graph of each model
 (:class:`~katra.graph_api.SystemGraph`), built with
-:meth:`~katra.graph_api.RecordGraph.of_projected` and no catalog. The one
-read of a produced model itself is the alias rule's
-:func:`~katra.system_model.derive_element_id`, which takes an element.
+:meth:`~katra.graph_api.RecordGraph.of_projected` and no catalog. The alias
+rule derives the ID of a node from its type and its name with
+:func:`~katra.system_model.derive_node_id`.
 """
 
 from __future__ import annotations
@@ -88,9 +88,11 @@ from evals.harness.reference import ElementAlias, GoldenCase
 from katra.analysis import states_a_protocol
 from katra.graph_api import (
     GraphFlow,
+    Node,
     RecordGraph,
     SystemGraph,
     graph_element_names,
+    graph_element_nodes,
     graph_elements,
     graph_endpoint_nodes,
     graph_flows,
@@ -100,13 +102,11 @@ from katra.system_model import (
     UNKNOWN,
     ZONE_ATTRIBUTE,
     DataFlow,
-    Element,
     SystemModel,
-    derive_element_id,
+    derive_node_id,
     flow_label,
     id_prefix,
     id_slug,
-    make_element_id,
     normalize_name,
     slug_or_none,
 )
@@ -321,8 +321,7 @@ def align_models(
     """Pair a reference model with a produced one, by the rules above, with
     ``aliases`` as the names a reader ruled supported. The reading eval set
     calls it for an answer that is no corpus case. Each rule reads the typed
-    graph of each model, and the alias rule reads the elements of
-    ``produced`` too."""
+    graph of each model."""
     ours = RecordGraph.of_projected(reference, None)
     reference_ids = graph_elements(ours)
     if produced is None:
@@ -331,7 +330,7 @@ def align_models(
     produced_ids = graph_elements(theirs)
     pairs: list[Pair] = []
     ambiguous: list[Ambiguity] = []
-    _align_nodes(aliases, reference_ids, produced_ids, produced, pairs, ambiguous)
+    _align_nodes(aliases, reference_ids, produced_ids, theirs, pairs, ambiguous)
     _align_zones(ours, theirs, pairs, ambiguous)
     _align_flows(ours, aliases, theirs, pairs, ambiguous)
     aligned = {pair.reference for pair in pairs}
@@ -348,7 +347,7 @@ def _align_nodes(
     aliases: Sequence[ElementAlias],
     reference_ids: Iterable[str],
     produced_ids: Iterable[str],
-    produced: SystemModel,
+    produced: SystemGraph,
     pairs: list[Pair],
     ambiguous: list[Ambiguity],
 ) -> None:
@@ -364,16 +363,17 @@ def _align_nodes(
     ``normalize_element_ids`` states the precedence this follows: names are
     authoritative and IDs follow.
 
-    The rule reads the elements of ``produced``, because
-    :func:`~katra.system_model.derive_element_id` takes an element.
+    The rule reads the type and the name of each node of ``produced``, and
+    :func:`~katra.system_model.derive_node_id` derives the ID from them.
     """
     nodes = frozenset(_nodes(reference_ids))
     held = frozenset(_nodes(produced_ids))
     pairs.extend(Pair(one, one, "exact") for one in sorted(nodes & held))
     by_key = _by_slug_key(
-        (_named_id(element), element.id)
-        for element in produced.elements()
-        if element.id not in nodes and id_prefix(element.id) != DataFlow.id_prefix
+        (_named_id(node), node.id)
+        for node in graph_element_nodes(produced)
+        if node.id not in nodes
+        and DataFlow.id_prefix not in (node.type, id_prefix(node.id))
     )
     # Every produced element under the alias's key is a claim, so two
     # spellings of one slug reach the ambiguity below as two claims.
@@ -381,7 +381,7 @@ def _align_nodes(
     for alias in aliases:
         if alias.element in held or alias.element not in nodes:
             continue
-        key = slug_key(make_element_id(id_prefix(alias.element), alias.name))
+        key = slug_key(derive_node_id(id_prefix(alias.element), alias.name))
         for found in by_key.get(key, ()):
             claims.setdefault((alias.element, found), alias.excerpt)
     # One to one on both sides: a produced element two rulings derive, and a
@@ -445,12 +445,12 @@ def _by_slug_key(spelled: Iterable[tuple[str, str]]) -> dict[str, tuple[str, ...
     return {key: tuple(sorted(ids)) for key, ids in by_key.items()}
 
 
-def _named_id(element: Element) -> str:
-    """The ID an element's name derives today, or its own ID where none derives."""
+def _named_id(node: Node) -> str:
+    """The ID a node's name derives today, or its own ID where none derives."""
     try:
-        return derive_element_id(element)
+        return derive_node_id(node.type, node.label)
     except ValueError:
-        return element.id
+        return node.id
 
 
 def _nodes(element_ids: Iterable[str]) -> Iterable[str]:

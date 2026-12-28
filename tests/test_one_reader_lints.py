@@ -1089,12 +1089,8 @@ def test_a_slug_collision_has_one_reader():
 
 
 #: Each function that builds an element ID from a type and a name without
-#: ``derive_element_id``, and why.
+#: ``derive_element_id`` or ``derive_node_id``, and why.
 ID_DERIVERS: dict[Site, str] = {
-    ("evals/harness/alignment.py", "_align_nodes"): (
-        "an alias is a name and the type of the element it names, not an"
-        " element, and the rule asks for the ID that name derives"
-    ),
     ("evals/harness/falsify.py", "_relabelled"): (
         "it builds a flow ID at the identity version of the ID it relabels,"
         " which ``derive_element_id`` does not take"
@@ -1130,9 +1126,14 @@ def _derives_an_id(node: ast.AST) -> bool:
 
 
 def test_an_element_id_has_one_deriver():
-    """Only ``derive_element_id`` derives the ID an element's name implies."""
+    """Only ``derive_element_id`` derives the ID an element's name implies.
+    For each element that is not a Data Flow, it calls ``derive_node_id``,
+    which derives the ID from the type and the name alone."""
     derivers = set(_sites(_derives_an_id)) - ID_DERIVERS.keys()
-    assert derivers == {("src/katra/system_model.py", "derive_element_id")}
+    assert derivers == {
+        ("src/katra/system_model.py", "derive_element_id"),
+        ("src/katra/system_model.py", "derive_node_id"),
+    }
 
 
 def _slugs_after_a_prefix(node: ast.AST) -> bool:
