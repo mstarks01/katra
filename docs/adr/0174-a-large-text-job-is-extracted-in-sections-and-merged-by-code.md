@@ -8,7 +8,9 @@
   [ADR 0173](0173-code-builds-the-model-of-a-job-whose-sources-are-diagrams.md)
 - **Amended by**: [ADR 0175](0175-the-full-system-model-is-the-one-extraction-format.md),
   which removes the `compact-v4` transport, so each deployment cuts a large
-  text into sections
+  text into sections; and
+  [#3092](https://github.com/mstarks01/katra/issues/3092), which
+  records each citation that goes with its element
 
 ## Context
 
@@ -106,6 +108,11 @@ first, and a first-gate record only where its citation is still held, at its
 final index (`kept_excerpt_repairs`, the one reader). Another boundary that
 the repair adds meets the gate as any boundary does. A model's answer that
 holds one of those keys is refused.
+
+> **Amended by [#3092](https://github.com/mstarks01/katra/issues/3092).**
+> `dropped_citations` also records, with the code `element-removed`, each
+> citation that the repair did not read of an element that the repair removed,
+> or gave a new ID that code does not follow.
 
 **The assertion pass reads the same sections** (`katra.graph.assert_callback`).
 On the `full` transport, a job with a plan of text calls makes one `assert`

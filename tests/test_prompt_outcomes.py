@@ -42,7 +42,12 @@ from katra.claims import AnalysisMarks, ProposedVerdict, Severity, UnknownRef
 from katra.critic import complete_rulings
 from katra.critic_round import CriticRound, Reask, rulings_of
 from katra.evidence import evidence_catalog, ground_gloss
-from katra.extraction_gate import parse_extraction
+from katra.extraction_gate import (
+    PassedExtraction,
+    RefusedExtraction,
+    judge_extraction,
+    parse_extraction,
+)
 from katra.fan_in import join_drafts
 from katra.frameworks import PACKAGES, schemas_for
 from katra.frameworks.asvs.record import RequirementProposal
@@ -201,6 +206,24 @@ def a_failed_extraction_gets_one_repair_pass_then_a_rejection(pipeline):  # noqa
         == graph.REJECT_NODE
     )
     assert routed_targets(pipeline, graph.REJECT_NODE) == {}
+
+
+@decides
+def a_flow_through_a_renamed_element_that_the_repair_leaves_out_is_lost():
+    answer = emitted_model(valid_model().model_dump(mode="json"))
+    app = answer["processes"][0]
+    repaired = {group: [] for group in answer} | {
+        "processes": [{**app, "id": "process:shop", "name": "Shop"}]
+    }
+    app["name"] = "Web App\u202e"
+
+    refused = judge_extraction(answer, None, None, sources={}, diagrams={})
+    assert isinstance(refused, RefusedExtraction)
+    passed = judge_extraction(repaired, None, refused.baseline, sources={}, diagrams={})
+
+    assert isinstance(passed, PassedExtraction)
+    assert [process.id for process in passed.model.processes] == ["process:shop"]
+    assert passed.model.data_flows == []
 
 
 @decides

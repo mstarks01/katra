@@ -28,6 +28,7 @@ The module also holds the load checks of a Report
 from __future__ import annotations
 
 import re
+from collections import Counter
 from collections.abc import (
     Callable,
     Collection,
@@ -75,14 +76,17 @@ from katra.system_model import (
     DROPPED_CITATIONS_FIELD,
     DROPPED_STUBS_FIELD,
     ELEMENT_GROUPS,
+    ELEMENT_REMOVED,
     ELEMENT_TYPE_ATTRIBUTE,
     ELEMENT_TYPE_NOUNS,
+    ENDPOINT_PREFIXES,
     EXCERPT_REPAIRS_FIELD,
     LIVE_CONTEXT,
     STRIPPED_STUBS_FIELD,
     UNKNOWN,
     Assumption,
     CapabilityStatement,
+    DataFlow,
     DataStore,
     DroppedCitation,
     Element,
@@ -99,9 +103,11 @@ from katra.system_model import (
     cited_model,
     derive_element_id,
     dumped_element,
+    dumped_elements,
     dumped_ids,
     duplicate_ids,
     follow_by_slug,
+    id_prefix,
     normalize_element_ids,
     slug_or_none,
     stub_targets,
@@ -561,8 +567,8 @@ def _reading_issues(
         zone = drawn.trust_boundary
         if element is None:
             if kind is not None or zone is not None:
-                issues.append(
-                    _unresolved_issue(source_label, drawn, held, zone is not None)
+                issues += _unresolved_issues(
+                    source_label, drawn, held, zone is not None
                 )
             continue
         if kind is not None and not (
@@ -605,16 +611,17 @@ def _reading_issues(
     return issues
 
 
-def _unresolved_issue(
+def _unresolved_issues(
     source_label: str,
     drawn: DfdElement,
     held: Sequence[ZonedElement],
     placed: bool,
-) -> ValidationIssue:
-    """The one issue of a reading's element that names no one model element
-    of its name (:func:`drawn_elements`): a ``reading-zone-differs`` issue
-    where the reading places it (``placed``), else a
-    ``reading-type-differs`` issue.
+) -> list[ValidationIssue]:
+    """The issues of a reading's element that names no one model element of
+    its name (:func:`drawn_elements`): for each element of that name, a
+    ``reading-zone-differs`` issue where the reading places it (``placed``),
+    else a ``reading-type-differs`` issue. Each element has an issue because
+    the repair can remove or change any of them.
 
     Only a change to the model's elements of that name clears it, so the
     message offers no Assumption and no zone.
@@ -631,12 +638,15 @@ def _unresolved_issue(
             f" and none of the type {words}; keep one element of that name,"
             f" or model exactly one of them as the type {words}"
         )
-    return ValidationIssue(
-        code="reading-zone-differs" if placed else "reading-type-differs",
-        message=message,
-        element_id=held[0].id,
-        field="trust_zone" if placed else "id",
-    )
+    return [
+        ValidationIssue(
+            code="reading-zone-differs" if placed else "reading-type-differs",
+            message=message,
+            element_id=element.id,
+            field="trust_zone" if placed else "id",
+        )
+        for element in held
+    ]
 
 
 class DrawnElement(NamedTuple):
@@ -1417,10 +1427,9 @@ def refused_text_issues(model: SystemModel) -> list[ValidationIssue]:
 
     The rule reads every field of each element but its citations, and each
     assumption (:mod:`katra.free_text`). Each issue names its element,
-    so the repair stays on that element, and on the flows through it where the
-    refused text is in the name (:func:`repair_scope`). Only a model that
-    arrives from a model meets it: an answer writes the submitter's words into
-    an element's notes, and the rule does not judge a person's words.
+    so the repair stays on that element (:func:`repair_scope`). Only a model
+    that arrives from a model meets it: an answer writes the submitter's words
+    into an element's notes, and the rule does not judge a person's words.
     """
     placed = [
         *(
@@ -1537,34 +1546,12 @@ def _with_unread_citations(
     return {**repaired, CITATIONS_FIELD: citations}, dropped
 
 
-#: The issue codes that put the flows through the element in the repair scope,
-#: because the repair can change the element's type or *name*, and therefore
-#: its ID. ``duplicate-id``: two elements hold one ID, and the repair either
-#: names them apart or keeps one of them. ``empty-slug``: the name has no slug,
-#: and the repair gives the element a name that derives an ID.
-#: ``reading-type-differs``: the repair gives the element the type that the
-#: confirmed reading draws, or keeps one element of a name. ``refused-text``:
-#: the refused text can be in the name, and :func:`repair_scope` reads this
-#: code only where the ``field`` of the issue is ``name``.
-#: ``reading-zone-differs`` is not here, although the message for two elements
-#: of one name asks for a new type or for one element: its flows stay pinned.
-#: ``id-mismatch`` is not here because
-#: :func:`~katra.system_model.normalize_element_ids` settles it before this
-#: gate runs, so no extraction reaches the repair pass carrying one. To keep
-#: the ID is the safe default: the flows stay pinned.
-# partial: only these codes put the flows through the element in the scope
-RENAMING_CODES: frozenset[IssueCode] = frozenset(
-    {"duplicate-id", "empty-slug", "reading-type-differs", "refused-text"}
-)
-
 #: What a repair may change (:func:`repair_scope`): the elements that the
 #: issues name, or the whole model.
 RepairScope = Literal["elements", "whole"]
 
 
-def repair_scope(
-    issues: Sequence[ValidationIssue], model: Mapping[str, Any]
-) -> tuple[RepairScope, list[str]]:
+def repair_scope(issues: Sequence[ValidationIssue]) -> tuple[RepairScope, list[str]]:
     """What a repair of these issues may change: the scope, and the elements it names.
 
     ``"elements"`` when every issue names an element: the repair may change
@@ -1574,73 +1561,119 @@ def repair_scope(
     answer it, and a whole re-extraction is the honest reading rather than a
     preservation repair that preserved nothing.
 
-    **The flows through a renamed element are named with it.** An element ID
-    is derived from the type and the name, and a flow ID from its endpoints, so
-    a new type or a new name renames every flow through the element: the
-    repair returns that flow under a new ID, and the model it was given holds
-    it under the ID the rename replaces. Unless that flow is in scope,
-    :func:`overlay_repair` puts the replaced entry back. After a new name, that
-    entry points at an element ID the repaired model does not carry. After a
-    new type, it follows the element by its slug
-    (:func:`~katra.system_model.follow_by_slug`) and takes the ID of the flow
-    the repair returned. The gate reports the dangling reference or the
-    duplicate ID, and the one repair pass goes to a repair that was correct
-    (#1040). The flows are the rename's own half rather than a change of the
-    repair's own, which is why they are derived here instead of being asked for
-    in the prompt.
-
-    Only :data:`RENAMING_CODES` widens the scope that way, and ``refused-text``
-    only where the refused text is in the name, because text in another field
-    is no part of the ID. For any other issue the flows stay out of the scope,
-    so a flow that the repair changed on its own initiative is put back, which
-    is the edit the preservation rule exists to stop.
-
-    ``model`` is the parsed model's own dump wherever the gate has one. A
-    payload that failed the schema outright reaches here too, and it is read by
-    nobody: every issue such a payload raises carries ``code="schema"`` and no
-    ``element_id``, so the guard below returns ``"whole"`` and the flows are
-    never asked for. :func:`_flows_touching` still reads defensively, on the
-    rule that a guard belongs beside the read rather than beside the caller.
+    The flows through a named element are not in the scope.
+    :func:`follow_new_ids` decides after the repair which of them the repair
+    may change.
     """
     if any(issue.element_id is None for issue in issues):
         return "whole", []
-    named = {issue.element_id for issue in issues if issue.element_id}
-    renamed = {
-        issue.element_id
-        for issue in issues
-        if issue.element_id
-        and issue.code in RENAMING_CODES
-        and (issue.code != "refused-text" or issue.field == "name")
-    }
-    return "elements", sorted(named | _flows_touching(model, renamed))
+    return "elements", sorted(
+        {issue.element_id for issue in issues if issue.element_id}
+    )
 
 
-def _flows_touching(model: Mapping[str, Any], element_ids: Collection[str]) -> set[str]:
-    """Every flow ID in ``model`` with an endpoint in ``element_ids``.
+def follow_new_ids(
+    previous: Mapping[str, Any], repaired: Mapping[str, Any], named: Collection[str]
+) -> tuple[dict[str, str], set[str]]:
+    """What the repair did to the IDs of the elements in ``named``: for
+    each new ID, the ID in ``previous`` that it replaces, and the flows that
+    the repair may change.
 
-    Every shape the value can take is handled, because ``model`` is a payload a
-    model wrote: ``data_flows`` need not be a list, an entry need not be a
-    table, and an endpoint need not be a string. An endpoint of any other shape
-    names no element, so it matches nothing — and it is filtered rather than
-    compared, because a list or a table raises ``TypeError`` on the membership
-    test itself.
+    An element is lost where fewer elements of ``repaired`` than of
+    ``previous`` hold its ID. A lost element has a new ID where it and one
+    added element are the same (:func:`_same_element`), and neither of them
+    is the same as a third. A flow of ``repaired`` through that element has a
+    new ID too. An ID that two elements held has no new one, because a
+    reference to it names neither of them.
+
+    The repair may change or leave out a flow through a lost element with no
+    new ID, because the repair removed the element, or gave it a name that
+    code cannot follow.
     """
-    flows = model.get("data_flows")
-    if not isinstance(flows, list):
-        return set()
-    wanted = set(element_ids)
-    touching: set[str] = set()
-    for flow in flows:
-        if not isinstance(flow, dict) or not isinstance(flow.get("id"), str):
-            continue
-        endpoints = [
-            value
-            for value in (flow.get("source"), flow.get("destination"))
-            if isinstance(value, str)
-        ]
-        if wanted.intersection(endpoints):
-            touching.add(flow["id"])
-    return touching
+    held = Counter(element["id"] for element in dumped_elements(previous))
+    kept = Counter(element["id"] for element in dumped_elements(repaired))
+    lost = [
+        element
+        for element in dumped_elements(previous)
+        if element["id"] in named and kept[element["id"]] < held[element["id"]]
+    ]
+    added = [
+        element for element in dumped_elements(repaired) if element["id"] not in held
+    ]
+    pairs = [
+        (old["id"], new["id"])
+        for old in lost
+        for new in added
+        if _same_element(old, new)
+    ]
+    matches = Counter(element_id for pair in pairs for element_id in pair)
+    old_ids = {
+        new: old for old, new in pairs if held[old] == matches[old] == matches[new] == 1
+    }
+    gone = {element["id"] for element in lost} - set(old_ids.values())
+    free = {
+        flow["id"]
+        for flow in previous.get("data_flows", ())
+        if gone & {flow["source"], flow["destination"]}
+    }
+    flow_ids = {}
+    for flow in repaired["data_flows"]:
+        moved = _with_ids(flow, old_ids)
+        if moved != flow and slug_or_none(flow["name"]) is not None:
+            # No validation here: the gate refuses a bad ID after the overlay.
+            flow_ids[flow["id"]] = derive_element_id(DataFlow.model_construct(**moved))
+    return old_ids | flow_ids, free
+
+
+def _same_element(old: Mapping[str, Any], new: Mapping[str, Any]) -> bool:
+    """Whether ``new``, an element that a repair added, is the element ``old``
+    under a new ID.
+
+    An element that a flow can end at is the same where it has the same name
+    and another type. A trust boundary is the same where it cites a quote that
+    ``old`` cites. No other element is matched by its quote: a repair can put
+    a different element in the place of the one it removed, with the same
+    quote, and the flows of the removed element are not the flows of that one.
+    """
+    if {id_prefix(old["id"]), id_prefix(new["id"])} == {TrustBoundary.id_prefix}:
+        return any(
+            quote["excerpt"] and quote in old[CITATIONS_FIELD]
+            for quote in new[CITATIONS_FIELD]
+        )
+    return (
+        id_prefix(new["id"]) in ENDPOINT_PREFIXES
+        and follow_by_slug(old["id"], (), [new["id"]]) == new["id"]
+    )
+
+
+#: The fields of an entry of a dumped System Model that hold an element ID.
+IdField = Literal["id", "source", "destination", "trust_zone", "element_id"]
+_ID_FIELDS: frozenset[IdField] = frozenset(get_args(IdField))
+
+
+def _with_ids(entry: Mapping[str, Any], ids: Mapping[str, str]) -> dict[str, Any]:
+    """``entry``, an entry of a dumped System Model, with the value of ``ids``
+    in place of each element ID that is a key of it."""
+    return {
+        key: ids.get(value, value) if key in _ID_FIELDS else value
+        for key, value in entry.items()
+    }
+
+
+def with_old_ids(
+    repaired: Mapping[str, Any], old_ids: Mapping[str, str]
+) -> dict[str, Any]:
+    """``repaired``, a dumped System Model, with each new ID written as the
+    ID it replaces (:func:`follow_new_ids`), so :func:`overlay_repair` finds each
+    element of the first gate under its ID.
+    :func:`~katra.system_model.normalize_element_ids` then derives the new IDs
+    again."""
+    return {
+        key: [_with_ids(entry, old_ids) for entry in value]
+        if isinstance(value, list)
+        else value
+        for key, value in repaired.items()
+    }
 
 
 def citation_faults(
@@ -1704,9 +1737,10 @@ def overlay_repair(
     once, in order:
 
     1. **Each element is built once.** On the ``elements`` scope an element
-       the issues did not name (``implicated``, as :func:`repair_scope`
-       gives it) reads as ``previous`` holds it: the repair is asked to leave
-       it out, so one it returned changed is put back, and its ID is
+       the repair may not change reads as ``previous`` holds it
+       (``implicated`` holds each one that it may change, from
+       :func:`repair_scope` and :func:`follow_new_ids`): the repair is asked
+       to leave it out, so one it returned changed is put back, and its ID is
        returned so the report can say so (#675 D01). An element that the
        repair read keeps every field the repair returned, deleted included;
        its one citation goes in at the index the view showed (``shown``,
@@ -1723,9 +1757,12 @@ def overlay_repair(
        Assumption and ``covering_zone``, in place of whatever the repair
        returned under its ID, and ``stripped_stubs`` comes back. The gate's
        citation skip then holds only for that unchanged zone.
-    3. **``dropped_stubs``** is each first-gate record for which the final
+    3. **``dropped_citations``** also takes a record of each citation that
+       the repair did not read, of an element whose ID the final model does
+       not hold (:func:`_removed_citations`).
+    4. **``dropped_stubs``** is each first-gate record for which the final
        model holds no element by the stub's ID or slug.
-    4. **``excerpt_repairs``** comes from the final citations, by
+    5. **``excerpt_repairs``** comes from the final citations, by
        :func:`kept_excerpt_repairs`.
 
     Both models are JSON dumps, ``previous`` normalized.
@@ -1735,9 +1772,20 @@ def overlay_repair(
     dropped = list(previous.get(DROPPED_CITATIONS_FIELD, ()))
     restored: list[str] = []
     kept_ids: set[str] = set()
+    # An element that the repair gave another type is in another group.
+    first = {entry["id"]: entry for entry in dumped_elements(previous)}
     for group in ELEMENT_GROUPS:
         before = {entry["id"]: entry for entry in previous.get(group, ())}
         after = {entry["id"]: entry for entry in repaired.get(group, ())}
+        for element_id, entry in after.items():
+            if element_id in first and (named is None or element_id in named):
+                after[element_id], lost = _with_unread_citations(
+                    entry,
+                    first[element_id],
+                    shown.get(element_id, 0),
+                    refused.get(element_id, ()),
+                )
+                dropped.extend(record.model_dump(mode="json") for record in lost)
         built = []
         for element_id, entry in (before if named is not None else after).items():
             if named is not None and element_id not in named:
@@ -1746,18 +1794,7 @@ def overlay_repair(
                 kept_ids.add(element_id)
                 built.append(entry)
                 continue
-            if element_id not in after:
-                continue
-            if element_id in before:
-                read, lost = _with_unread_citations(
-                    after[element_id],
-                    before[element_id],
-                    shown.get(element_id, 0),
-                    refused.get(element_id, ()),
-                )
-                dropped.extend(record.model_dump(mode="json") for record in lost)
-                built.append(read)
-            else:
+            if element_id in after:
                 built.append(after[element_id])
         if named is not None:
             built += [
@@ -1778,7 +1815,6 @@ def overlay_repair(
         if entry["element_id"] not in kept_ids
         or (entry["element_id"], entry["attribute"]) not in kept_pairs
     ]
-    result[DROPPED_CITATIONS_FIELD] = dropped
     result[STRIPPED_STUBS_FIELD] = list(previous.get(STRIPPED_STUBS_FIELD, ()))
     zone_id = previous.get(COVERING_ZONE_FIELD)
     result[COVERING_ZONE_FIELD] = zone_id
@@ -1792,11 +1828,48 @@ def overlay_repair(
         result["assumptions"] = [
             a for a in result["assumptions"] if a["element_id"] != zone_id
         ] + [a for a in previous.get("assumptions", ()) if a["element_id"] == zone_id]
+    result[DROPPED_CITATIONS_FIELD] = dropped + _removed_citations(
+        previous, dumped_ids(result), shown, refused
+    )
     result[DROPPED_STUBS_FIELD] = _unmatched_stubs(
         previous.get(DROPPED_STUBS_FIELD, ()), result
     )
     result[EXCERPT_REPAIRS_FIELD] = kept_excerpt_repairs(previous, repaired, result)
     return result, sorted(restored)
+
+
+def _removed_citations(
+    previous: Mapping[str, Any],
+    held: Collection[str],
+    shown: Mapping[str, int],
+    refused: Mapping[str, Sequence[DroppedCitation]],
+) -> list[dict[str, Any]]:
+    """The record of each citation of ``previous`` that the repair did not
+    read, of an element whose ID is not in ``held``, the IDs of the final
+    model.
+
+    Code cannot tell an element that the repair removed on purpose from one
+    that it gave a new name, so both get their records. A citation that the
+    gate refused keeps the record of that refusal.
+    """
+    records = []
+    for element in dumped_elements(previous):
+        element_id = element["id"]
+        if element_id in held:
+            continue
+        faults = {fault.citation: fault for fault in refused.get(element_id, ())}
+        records += [
+            faults.get(index)
+            or DroppedCitation(
+                element_id=element_id,
+                citation=index,
+                label=citation["label"],
+                code=ELEMENT_REMOVED,
+            )
+            for index, citation in enumerate(element[CITATIONS_FIELD])
+            if index != shown.get(element_id, 0)
+        ]
+    return [record.model_dump(mode="json") for record in records]
 
 
 def control_flag_stated(flag: UnbasedControl, model: SystemModel) -> bool:

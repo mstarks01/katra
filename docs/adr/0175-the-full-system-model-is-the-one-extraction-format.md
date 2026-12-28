@@ -15,7 +15,9 @@
   [ADR 0095](0095-a-stored-part-that-does-not-parse-makes-a-job-unreadable.md)
 - **Amended by**: item 5 of [#3033](https://github.com/mstarks01/katra/issues/3033),
   under which Report schema 4.11 removes the value `compact-v4` of
-  `execution.extraction_format`
+  `execution.extraction_format`; and
+  [#3092](https://github.com/mstarks01/katra/issues/3092), which
+  removes the sentence of `prompts/repair.md` on a compact extraction
 - **Evidence**: the comments on #938, and the ten stored sweeps of
   2026-09-16 that ADR 0035 reads as its fourth application
 
@@ -59,6 +61,10 @@ Two things stay, each for one reason:
   instruction digest of an **Execution Identity**, so an edit of it makes each
   certified run uncertified. The next change of that prompt removes the
   sentence.
+
+  > **Amended by [#3092](https://github.com/mstarks01/katra/issues/3092).**
+  > That change removed the sentence.
+
 - **The name `KATRA_COMPACT_EXTRACTION` in `RETIRED_EXPERIMENTS`**
   (`katra.settings_variables`). A job store can hold a row for it.
 

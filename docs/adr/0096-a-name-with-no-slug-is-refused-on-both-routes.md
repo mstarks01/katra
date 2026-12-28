@@ -3,7 +3,9 @@
 - **Status**: accepted
 - **Date**: 2026-10-17
 - **Amended by**: [ADR 0175](0175-the-full-system-model-is-the-one-extraction-format.md),
-  which removes the compact route, so the rule has the full route only
+  which removes the compact route, so the rule has the full route only; and
+  [#3092](https://github.com/mstarks01/katra/issues/3092), which
+  decides after the repair which flows the repair may change
 - **Related**: [ADR 0089](0089-a-mistyped-flow-endpoint-follows-the-one-element-with-its-slug.md),
   which gives both routes one rule for a mistyped flow endpoint
 - **Evidence**: `tests/test_extraction_gate.py`
@@ -44,6 +46,13 @@ The two extraction routes treated this name in two ways:
 - `empty-slug` is in `RENAMING_CODES`. The repair gives the element a new
   name, and so a new ID, so the flows through the element are in the repair
   scope.
+
+  > **Amended by [#3092](https://github.com/mstarks01/katra/issues/3092).**
+  > There is no `RENAMING_CODES`. The repair scope holds the elements that the
+  > issues name, and `katra.validation.follow_new_ids` compares the element IDs
+  > after the repair. Code cannot follow an element to a new name, so the repair
+  > may change the flows through it, and a flow that it leaves out is lost.
+
 - `prompts/extract.md` rule 3 tells the model that a `name` needs a Latin
   letter or digit, and to keep a name in another script in `notes`.
 

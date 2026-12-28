@@ -606,12 +606,12 @@ class ModelRepair(BaseModel):
 
     Recorded by the revalidate gate. ``scope`` is ``elements`` when every issue
     named an element, and then ``implicated`` is those elements together with
-    the flows that :func:`~katra.validation.repair_scope` puts with them: the
-    repair may change them, add elements, and nothing else, and every other
-    element is put back as it was. The flows are there because a flow ID is
-    derived from its endpoints, so a new type or a new name of an element
-    renames every flow through it (#1040). ``restored`` holds the ID of each
-    one that the repair returned with a change. ``scope`` is ``whole`` when an
+    the flows that :func:`~katra.validation.follow_new_ids` lets the repair
+    change, by their IDs before the repair: the repair may change them, add
+    elements, and nothing else, and every other element is put back as it was.
+    An element that is put back takes the new ID of each element it refers to.
+    ``restored`` holds the ID after the repair of each one that the repair
+    returned with a change. ``scope`` is ``whole`` when an
     issue named no element — a fault over the whole object — and then nothing
     is put back, because no narrower patch could answer it; ``implicated`` and
     ``restored`` are empty.

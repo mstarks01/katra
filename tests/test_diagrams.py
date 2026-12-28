@@ -930,9 +930,9 @@ class TestTheGateOfAReading:
     ):
         """A node names no one element where the model holds two of its name
         and neither of the drawn type. Where the reading states its type or
-        its zone, the gate gives one issue that asks for one element of the
-        name, and code places neither element. An Assumption on one of them
-        does not clear the issue."""
+        its zone, the gate gives one issue for each of the two, which asks for
+        one element of the name, and code places neither element. An
+        Assumption on one of them does not clear the issue."""
         model = self.same_name_store("boundary:internal-network")
         model.assumptions = [
             Assumption(
@@ -956,7 +956,10 @@ class TestTheGateOfAReading:
             )
             if issue.is_diagram
         ]
-        assert [issue.code for issue in issues] == [code]
+        assert [(issue.code, issue.element_id) for issue in issues] == [
+            (code, "process:web-app"),
+            (code, "store:web-app"),
+        ]
         assert "keep one element of that name" in issues[0].message
         assert "Assumption" not in issues[0].message
         assert (offer is None) is ("model exactly one" not in issues[0].message)
