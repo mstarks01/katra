@@ -22,7 +22,6 @@ a code gate would only hide it.
 from __future__ import annotations
 
 import argparse
-import sys
 from dataclasses import dataclass, replace
 from itertools import combinations
 from pathlib import Path
@@ -240,10 +239,6 @@ def command_agreement(args: argparse.Namespace) -> int:
     figure needs a person's judgement rather than a comparison.
     """
     votes = ledger.load_ledger(Path(args.ledger))
-    try:
-        table = roster.load_roster(Path(args.roster))
-    except roster.RosterError as exc:
-        print(exc, file=sys.stderr)
-        return 1
+    table = roster.load_roster(Path(args.roster))
     print(render(agreement(votes, table)))
     return 0

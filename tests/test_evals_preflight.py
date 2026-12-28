@@ -23,7 +23,7 @@ import pytest
 from evals.harness import preflight, run
 from evals.harness.paths import CORPUS_DIR
 from evals.harness.reference import load_case
-from evals.harness.sitting import mark_targets
+from evals.harness.sitting import SittingError, mark_targets
 
 CASE = "05-cookbook-queue-webapp"
 
@@ -165,6 +165,17 @@ class TestAClaimThatSharesItsKey:
         assert "A second claim of the same requirement." in out
         assert "mark_targets" in out
         assert "tests/test_evals_calibration.py refuses the pair" in out
+
+
+def test_a_claim_that_no_rule_can_key_is_refused_by_name(monkeypatch, capsys):
+    def refuse(case_dir):
+        raise SittingError(f"{case_dir.name}: stride cannot key the claim")
+
+    monkeypatch.setattr(preflight, "targets_of", refuse)
+
+    args = argparse.Namespace(base="HEAD", root=preflight.REPO_ROOT)
+    assert preflight.command_preflight(args) == 1
+    assert "stride cannot key the claim" in capsys.readouterr().err
 
 
 def test_the_command_is_reachable():

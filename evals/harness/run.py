@@ -104,7 +104,8 @@ from evals.harness.artifact import (
     rendered_sources,
     repo_commit,
 )
-from evals.harness.baseline import BASELINES_DIR
+from evals.harness.audit import ExperimentError
+from evals.harness.baseline import BASELINES_DIR, BaselineError
 from evals.harness.bundle import (
     assertions_from_reports,
     check_sweep_out,
@@ -123,6 +124,7 @@ from evals.harness.calibration import (
     AGREEMENT_BAR,
     DEFAULT_PAIRS_PATH,
     IDENTITY_VALIDATION,
+    CalibrationError,
     load_pairs,
     measure_agreement,
     measure_merges,
@@ -137,6 +139,7 @@ from evals.harness.grounds import (
     GroundsFailure,
     classify_failure,
 )
+from evals.harness.history import HistoryError
 from evals.harness.identity import CaseFlows, SubsetVerbIdentity
 from evals.harness.instruments import (
     INSTRUMENTS,
@@ -199,6 +202,7 @@ from katra.claims import (
 )
 from katra.critic import CriticOutputError
 from katra.deployment import Deployment
+from katra.early_questions import PriorError
 from katra.frameworks import PACKAGES
 from katra.graph import Pipeline
 from katra.identity import build_identity
@@ -1110,21 +1114,15 @@ def signed_answers(
 def command_run(args: argparse.Namespace) -> int:
     cases = _select(load_corpus(args.corpus), args.case)
     # Before anything is spent, like every check here.
-    try:
-        signed = (
-            signed_proposals(Path(args.corpus), cases)
-            if args.mode == "direct-facts"
-            else None
-        )
-        answers = (
-            signed_answers(cases) if args.mode in ("answered", "withheld") else None
-        )
-        votes, table = _standings_inputs(args)
-        if args.out:
-            check_sweep_out(args.out, [case.id for case in cases])
-    except (modes.EvalRunError, ledger.LedgerError, roster.RosterError) as refusal:
-        print(refusal, file=sys.stderr)
-        return 1
+    signed = (
+        signed_proposals(Path(args.corpus), cases)
+        if args.mode == "direct-facts"
+        else None
+    )
+    answers = signed_answers(cases) if args.mode in ("answered", "withheld") else None
+    votes, table = _standings_inputs(args)
+    if args.out:
+        check_sweep_out(args.out, [case.id for case in cases])
     if args.answer_saves is not None:
         if args.mode != "answered" or answers is None:
             print("--answer-saves narrows the answered mode only", file=sys.stderr)
@@ -1588,11 +1586,7 @@ def scorecard_of(
 def command_scorecard(args: argparse.Namespace) -> int:
     """Print the scorecard of one finished sweep, and write it with ``--out``."""
     artifact = Path(args.artifact)
-    try:
-        votes, table = _standings_inputs(args)
-    except (ledger.LedgerError, roster.RosterError) as refusal:
-        print(refusal, file=sys.stderr)
-        return 1
+    votes, table = _standings_inputs(args)
     # The series ``score`` writes first, so the two commands count one set of
     # votes.
     _name_unrostered(votes, table)
@@ -3192,6 +3186,21 @@ COMMANDS: dict[str, Command] = {
 }
 
 
+#: The error of each loader that a command here does not catch itself. The
+#: message names the file and the fault.
+LOADER_ERRORS = (
+    BaselineError,
+    CalibrationError,
+    CertificationError,
+    ExperimentError,
+    HistoryError,
+    PriorError,
+    ledger.LedgerError,
+    roster.RosterError,
+    rule_applicability.FixtureError,
+)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -3207,7 +3216,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     # the file or the variable to fix, and a traceback over it names neither.
     # A ProvenanceError is a sweep that a command cannot read. An
     # EvalRunError names its own fault, such as a missing part of a sweep, an
-    # argument, a case or a pass that this deployment does not build.
+    # argument, a case or a pass that this deployment does not build. The error
+    # of a loader names the file that the loader cannot read.
     try:
         return args.func(args)
     except ENTRY_ERRORS as exc:
@@ -3215,7 +3225,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     except ProvenanceError as exc:
         print(f"cannot read the sweep: {exc}", file=sys.stderr)
         return 1
-    except modes.EvalRunError as exc:
+    except (modes.EvalRunError, *LOADER_ERRORS) as exc:
         print(exc, file=sys.stderr)
         return 1
 
