@@ -310,18 +310,17 @@ def _block_items(workflow: Path, rest: list[str]) -> list[str]:
     filled = [line for line in rest if line.strip()]
     if not filled:
         raise _unread(workflow, "")
-    at_margin = filled[0].startswith("- ")
+    at_margin = filled[0].startswith("-")
     indent = len(filled[0]) - len(filled[0].lstrip())
     items = []
     for line in filled:
-        in_block = line.startswith("- ") if at_margin else line.startswith(" ")
-        if not in_block:
+        if not line.startswith(("-", " ") if at_margin else " "):
             break
         if len(line) - len(line.lstrip()) != indent:
             continue
         entry = _TRAILING_COMMENT.sub("", line).strip()
-        if entry.startswith("- "):
-            items.append(entry.removeprefix("- "))
+        if entry == "-" or entry.startswith("- "):
+            items.append(entry.removeprefix("-"))
         else:
             items.append(entry.partition(":")[0])
     return items
@@ -479,8 +478,16 @@ def test_the_trigger_read_names_each_trigger_of_each_form(tmp_path, on, named):
         "on: [push, pull_request\n",
         "on:\n",
         "on: []\n",
+        "on:\n- push\n-\n  pull_request_target\n",
     ],
-    ids=["alias", "block scalar", "unclosed flow list", "no value", "empty list"],
+    ids=[
+        "alias",
+        "block scalar",
+        "unclosed flow list",
+        "no value",
+        "empty list",
+        "list item on the next line",
+    ],
 )
 def test_the_trigger_read_refuses_a_form_that_it_does_not_read(tmp_path, on):
     """A form of ``on:`` that the read cannot split into trigger names fails
