@@ -147,7 +147,8 @@ def test_nothing_outside_the_prompt_seam_reads_a_candidate():
     (``early_questions``), which orders questions and writes no finding, and the
     rule definitions: the framework registry and each package's rules module, which
     build a candidate's type and never read one. Neither the critic nor the report
-    can see one, so no code path exists that turns a fired rule into a threat.
+    imports ``candidates``. Both import the framework registry, which imports it,
+    so this lint holds the direct import only.
     """
     package = "src/katra"
     assert _importers("katra.candidates", NOT_A_JOB) == {

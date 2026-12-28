@@ -1,10 +1,12 @@
 """A prompt that lists the forms of an open fact lists every one.
 
-``UnknownRef`` holds one open fact in one of several forms in one flat shape,
-so the provider schema cannot say that an entry uses one. The prompts say it.
-Three prompts list the forms, and each list must name every form. A list that
-names two of four lets the critic write two forms at once (#1476). The forms
-come from the provider schema, so a new form is asked of every list.
+``UnknownRef`` holds one open fact in one of several forms in one flat shape.
+The schema of a critic batch states the forms as closed shapes only where the
+claims hold no question line (:func:`~katra.claims.reference_shapes`); where
+they hold one, the flat shape stays. So the prompts state that an entry uses
+one form. Each prompt list of the forms names every form, because a list that
+names some of them lets the critic write two forms in one entry (#1476). The
+forms come from the provider schema, so a new form is asked of every list.
 """
 
 from __future__ import annotations

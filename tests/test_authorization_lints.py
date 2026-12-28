@@ -56,13 +56,33 @@ def test_a_role_with_more_permissions_holds_each_permission_of_the_other():
                 assert held(other) <= held(one), (one, other)
 
 
-def _compares_with_a_role(node: ast.AST) -> bool:
-    """A compare, or a membership test, of a value with a role name."""
+#: The calls that build a collection of their argument's items.
+_COLLECTIONS = frozenset({"frozenset", "set", "tuple", "list"})
+
+
+def _names(part: ast.expr) -> set[object]:
+    """The constants that ``part`` is: the constant itself, or the items of a
+    tuple, a list or a set literal, or of a call that builds one."""
+    match part:
+        case ast.Constant(value=value):
+            return {value}
+        case ast.Tuple(elts=items) | ast.List(elts=items) | ast.Set(elts=items):
+            return set().union(*(_names(item) for item in items))
+        case ast.Call(func=ast.Name(id=name), args=[argument]) if name in _COLLECTIONS:
+            return _names(argument)
+    return set()
+
+
+def _tests_a_role(node: ast.AST) -> bool:
+    """A compare, or a membership test, of a value with a role name, or a
+    ``case`` of a role name."""
     roles = set(get_args(Role))
-    return isinstance(node, ast.Compare) and any(
-        isinstance(part, ast.Constant) and part.value in roles
-        for part in (node.left, *node.comparators)
-    )
+    match node:
+        case ast.Compare(left=left, comparators=comparators):
+            return any(_names(part) & roles for part in (left, *comparators))
+        case ast.MatchValue(value=ast.Constant(value=value)):
+            return value in roles
+    return False
 
 
 @pytest.mark.per_file
@@ -75,6 +95,47 @@ def test_no_rule_compares_a_role_with_its_name():
         (str(path.relative_to(REPO_ROOT)), node.lineno)
         for path in source_files(*PYTHON)
         for node in ast.walk(parse(path))
-        if _compares_with_a_role(node)
+        if _tests_a_role(node)
     ]
     assert found == []
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        'role == "administrator"',
+        '"member" != role',
+        'role in ("administrator", "owner")',
+        'role not in ["member"]',
+        'role in {"administrator"}',
+        'role in frozenset({"administrator"})',
+        'match role:\n    case "administrator":\n        pass',
+        'match role:\n    case "owner" | "member":\n        pass',
+    ],
+    ids=[
+        "equal",
+        "not equal",
+        "in a tuple",
+        "not in a list",
+        "in a set",
+        "in a frozenset",
+        "match case",
+        "match alternative",
+    ],
+)
+def test_the_lint_finds_each_form_of_a_role_test(source):
+    """The lint finds a compare with a role name, a membership test in a
+    tuple, a list, a set or a ``frozenset`` of role names, and a ``case`` of a
+    role name."""
+    assert any(_tests_a_role(node) for node in ast.walk(ast.parse(source)))
+
+
+@pytest.mark.parametrize(
+    "source",
+    ['kind in ("person", "machine")', 'held("administrator")', 'x = ("member",)'],
+    ids=["other names", "a call", "an assignment"],
+)
+def test_the_lint_leaves_a_value_that_tests_no_role(source):
+    """A test of other names, and a role name that no compare or ``case``
+    reads, are not a role test."""
+    assert not any(_tests_a_role(node) for node in ast.walk(ast.parse(source)))

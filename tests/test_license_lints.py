@@ -75,8 +75,10 @@ REPO_LICENSE = _pyproject()["project"]["license"]
 #: the words and retypes the formatting.
 #:
 #: Fifteen words. Two files in this repo share fifteen consecutive words only by
-#: copying; the tree scans clean at this length, and the shortest ASVS
-#: requirement is longer than it.
+#: copying, and the tree scans clean at this length. A requirement of fewer
+#: than fifteen words gives no run of this length, so the scan cannot see a
+#: copy of it: 18 of the 345 ASVS requirements are that short, and the
+#: shortest has seven words.
 FINGERPRINT_WORDS = 15
 
 _WORD = re.compile(r"[a-z0-9]+")

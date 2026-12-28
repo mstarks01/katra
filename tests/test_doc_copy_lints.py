@@ -763,10 +763,9 @@ EVALS_GUIDES = [path for path in GUIDES if path.parent == REPO_ROOT / "evals"]
 def test_every_instrument_is_described_in_the_guides():
     """An instrument nobody documents is a number nobody can interpret.
 
-    The registry grew an entry per measurement, and the prose beside it is a
-    hand-kept enumeration of the same set — the shape that left
-    ``evals/README.md``'s harness table six modules short. So the enumeration
-    is keyed to the registry rather than remembered.
+    The registry holds an entry per measurement, and the prose beside it is a
+    hand-kept enumeration of the same set. So the enumeration is keyed to the
+    registry rather than remembered.
 
     **Either spelling counts.** Code names a reading with an identifier and
     prose names it in words: ``applicability_yield`` is written "applicability

@@ -488,9 +488,8 @@ def test_a_use_in_a_test_is_not_a_production_use():
 
 
 def test_a_local_that_shares_a_name_is_not_a_use():
-    """Positive check on the scopes, on the shape that got through:
-    ``structural_issues`` had no caller, and a parameter of that name read as
-    one.
+    """Positive check on the scopes: a module-level name with no caller stays
+    unreached when a parameter has the same name.
 
     A parameter, a local, a comprehension target, a closure's free name and a
     keyword argument read no module-level name. An import, a call, an
