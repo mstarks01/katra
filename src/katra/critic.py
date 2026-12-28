@@ -60,13 +60,12 @@ from katra.claims import (
     rests_on,
 )
 from katra.evidence import ground_gloss, held_value
-from katra.frameworks import FrameworkSchemas, package_for
+from katra.frameworks import FrameworkSchemas, package_for, schemas_for
 from katra.free_text import free_text_fault, free_text_faults
 from katra.graph_api import SystemGraph, graph_elements
 from katra.model_size import clipped
 from katra.open_facts import element_names, place_words, places_words
 from katra.parsing import natural_order
-from katra.question_kinds import parse_question_kind
 from katra.question_lines import PLACEHOLDER, SYSTEM_WORDS, QuestionLine
 from katra.references import snap
 
@@ -378,9 +377,13 @@ def _judged_text(ruling: Ruling) -> dict[str, Any]:
 
 
 def _unresolved_unknown_ref_issues(
-    rulings: Iterable[Ruling], graph: SystemGraph
+    drafts: Sequence[Claim], rulings: Iterable[Ruling], graph: SystemGraph
 ) -> list[UnreconciledRuling]:
-    """Every ``related_unknowns`` entry naming an element or attribute not there.
+    """Every ``related_unknowns`` entry naming an element or attribute not there,
+    or a question kind that the critic of its draft did not get.
+
+    The kinds are those of the draft's own package (ADR 0182, rule 8). The
+    schema lists the same ones, and a vendor can drop an enum.
 
     The ``attribute`` half is the element type's security-relevant fields —
     :meth:`~katra.graph_api.SystemGraph.attribute_names`, the list the
@@ -408,6 +411,10 @@ def _unresolved_unknown_ref_issues(
     the job outright.
     """
     element_ids = dict.fromkeys(graph_elements(graph)).keys()
+    kinds = {
+        draft.id: schemas_for(draft.framework).rulings.question_kinds
+        for draft in drafts
+    }
     issues = []
     # Snapped for the check as well as for the report, so the router and
     # assembly agree about which references resolve. Assembly snaps the rulings
@@ -446,10 +453,10 @@ def _unresolved_unknown_ref_issues(
                 )
                 continue
             if ref.kind == "question":
-                # A kind of question about an element: the kind is the
-                # table's, and the element is the model's, so both are checked
-                # and nothing else is.
-                unknown_kind = parse_question_kind(ref.question) is None
+                # A kind of question about an element: the kind is one the
+                # critic got, and the element is the model's, so both are
+                # checked and nothing else is.
+                unknown_kind = ref.question not in kinds[ruling.id]
                 if unknown_kind or ref.element_id not in element_ids:
                     issues.append(
                         UnreconciledRuling.of(
@@ -893,7 +900,7 @@ def review_issues(
         + _verdict_shape_issues(rulings)
         + _unrejected_exclusion_issues(drafts, rulings)
         + _ruled_in_rejection_issues(drafts, rulings, ruled_in)
-        + _unresolved_unknown_ref_issues(rulings, graph)
+        + _unresolved_unknown_ref_issues(drafts, rulings, graph)
         + _refused_text_issues(rulings)
     )
     problems = [

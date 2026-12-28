@@ -34,7 +34,7 @@ therefore share the longest possible cacheable prefix.
 
 from __future__ import annotations
 
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from types import MappingProxyType
 from typing import Literal
 
@@ -43,7 +43,7 @@ from katra.capabilities import CAPABILITIES
 from katra.claims import FrameworkName
 from katra.frameworks import LANE_CLOSING_DOC, OUTPUT_DOC
 from katra.markdown_loader import MarkdownLoader
-from katra.question_kinds import QUESTION_KINDS
+from katra.question_kinds import QUESTION_KINDS, QuestionKindName
 from katra.skills import lane_exemplars_doc
 
 # The four fixed H2 sections of an agent prompt, in order. The lints enforce
@@ -134,7 +134,9 @@ def lane_closing(
     return package_loader.load(doc).strip() if doc else None
 
 
-def compose_critic_prompt(loader: MarkdownLoader) -> str:
+def compose_critic_prompt(
+    loader: MarkdownLoader, kinds: Iterable[QuestionKindName]
+) -> str:
     """The critic's prompt: the judgement steps over one framework's drafts.
 
     No exemplars — the critic rules on drafts it is given rather than
@@ -145,15 +147,16 @@ def compose_critic_prompt(loader: MarkdownLoader) -> str:
     own ``critic.md``, composed into the node's skills by
     :func:`~katra.skills.compose_critic_skills`.
 
-    The question kinds follow the body, rendered from their table for the
-    reason :func:`compose_assert_prompt` gives.
+    ``kinds``, the question kinds that the critic's package reads, follow the
+    body, rendered from their table for the reason
+    :func:`compose_assert_prompt` gives.
     """
-    parts = [loader.load(CRITIC_PROMPT_NAME), render_question_kinds()]
+    parts = [loader.load(CRITIC_PROMPT_NAME), render_question_kinds(kinds)]
     return "\n\n".join(part.strip() for part in parts) + "\n"
 
 
-def render_question_kinds() -> str:
-    """The question kinds as the list the critic reads, one kind to a line.
+def render_question_kinds(kinds: Iterable[QuestionKindName]) -> str:
+    """``kinds`` as the list the critic reads, one kind to a line.
 
     The provider schema lists them too, but a provider may treat a schema as a
     hint and never show the model its descriptions (``QA-2026-09-26-03-E10``),
@@ -162,7 +165,8 @@ def render_question_kinds() -> str:
     ``facets`` where the argument rests on some parts only (ADR 0073).
     """
     rows = ["## The question kinds", ""]
-    for name, kind in QUESTION_KINDS.items():
+    for name in kinds:
+        kind = QUESTION_KINDS[name]
         parts = "; ".join(f"`{facet.id}` ({facet.question})" for facet in kind.facets)
         rows.append(
             f"- `{name}`: {kind.covers}" + (f". Its parts: {parts}" if parts else "")
@@ -170,17 +174,19 @@ def render_question_kinds() -> str:
     return "\n".join(rows)
 
 
-def compose_recritic_prompt(loader: MarkdownLoader) -> str:
+def compose_recritic_prompt(
+    loader: MarkdownLoader, kinds: Iterable[QuestionKindName]
+) -> str:
     """The critic re-ask prompt: a bounded reconciliation of the critic's output.
 
     No exemplars, like the critic — it re-rules the drafts it was given
     against the mechanical problems in its previous output, and the checks it
     must satisfy run in :mod:`katra.critic`.
 
-    The question kinds follow the body as they follow the critic's, because a
+    ``kinds`` follow the body as they follow the critic's, because a
     repaired ``related_unknowns`` entry may have to name one.
     """
-    parts = [loader.load(RECRITIC_PROMPT_NAME), render_question_kinds()]
+    parts = [loader.load(RECRITIC_PROMPT_NAME), render_question_kinds(kinds)]
     return "\n\n".join(part.strip() for part in parts) + "\n"
 
 

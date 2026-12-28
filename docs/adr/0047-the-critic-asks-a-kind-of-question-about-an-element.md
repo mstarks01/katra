@@ -7,7 +7,7 @@
   whose critic section this makes consistent
 - **Amended by**: [ADR 0182](0182-a-package-enters-by-a-code-edit-and-a-job-shows-a-model-only-what-it-selects.md),
   under which a critic gets each Question Kind that has a part that its own
-  package reads. The rule takes effect when a third package exists
+  package reads. Each present package reads a part of each kind
 - **Evidence**: `QA-2026-09-26-03-E7` and `-E8` in `evals/experiments/`
 
 ## Context
@@ -30,7 +30,8 @@ one question with one slot for the element.
 **The critic names such a fact as a kind and an element.** `UnknownRef`
 gains `question`, and the provider schema lists the kinds as an enum, so a
 constrained critic cannot invent one. The kind is part of the fact's key. The
-review seam sends back a kind the table lacks, or an element the model lacks.
+review seam sends back a kind that the critic did not get, or an element the
+model lacks.
 The critic prompt asks for a kind where one fits, and for a `subject` only
 where none does.
 

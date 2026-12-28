@@ -63,7 +63,7 @@ from katra.capabilities import (
 )
 from katra.free_text import free_text_faults
 from katra.grounding import MovedKind, meaning_moved
-from katra.question_kinds import ALL_FACET_IDS, MAX_FACETS, QUESTION_KINDS
+from katra.question_kinds import MAX_FACETS, QUESTION_KINDS, QuestionKindName
 from katra.question_lines import QuestionLine
 from katra.sources import MAX_LABEL_CHARS
 from katra.system_model import (
@@ -348,6 +348,22 @@ _KIND_ORDER: tuple[Spelling, ...] = (
 )
 
 
+def _question_schema(kinds: Iterable[QuestionKindName]) -> dict[str, Any]:
+    """What the schema of :attr:`UnknownRef.question` says of ``kinds``."""
+    held = {name: QUESTION_KINDS[name] for name in kinds}
+    return {
+        "enum": ["", *held],
+        "description": "A kind of question about the element in element_id,"
+        " where the fact has no place in the model: "
+        + "; ".join(f"{name} ({kind.covers})" for name, kind in held.items()),
+    }
+
+
+def _facet_ids(kinds: Iterable[QuestionKindName]) -> list[str]:
+    """Each part ID of ``kinds``, which :attr:`UnknownRef.facets` can name."""
+    return sorted({facet.id for name in kinds for facet in QUESTION_KINDS[name].facets})
+
+
 class UnknownRef(BaseModel):
     """What a ``needs-info`` verdict says has to be answered.
 
@@ -425,14 +441,7 @@ class UnknownRef(BaseModel):
     question: str = Field(
         default="",
         max_length=100,
-        json_schema_extra={
-            "enum": ["", *QUESTION_KINDS],
-            "description": "A kind of question about the element in element_id,"
-            " where the fact has no place in the model: "
-            + "; ".join(
-                f"{name} ({kind.covers})" for name, kind in QUESTION_KINDS.items()
-            ),
-        },
+        json_schema_extra=_question_schema(QUESTION_KINDS),
     )
     #: The parts of the ``question`` kind the argument rests on, by facet ID,
     #: where it rests on some of them and not on all (ADR 0073). Empty where it
@@ -446,7 +455,7 @@ class UnknownRef(BaseModel):
         default_factory=list,
         max_length=MAX_FACETS,
         json_schema_extra={
-            "items": {"type": "string", "enum": [*sorted(ALL_FACET_IDS)]},
+            "items": {"type": "string", "enum": [*_facet_ids(QUESTION_KINDS)]},
             "description": "Where the argument rests on only some parts of the"
             " question kind, those parts' IDs; empty where it rests on the whole"
             " question.",
@@ -1902,12 +1911,16 @@ class RulingBatch(BaseModel):
     #: names its own, and :class:`~katra.frameworks.FrameworkSchemas` reads it.
     ruled_record: ClassVar[type[RuledClaim]]
 
+    #: The question kinds that the critic gets: those that its own package reads
+    #: (ADR 0182, rule 8). :mod:`katra.frameworks` sets them for each package.
+    question_kinds: ClassVar[tuple[QuestionKindName, ...]]
+
     claims: list[Ruling]
 
     @classmethod
     def model_json_schema(cls, *args: Any, **kwargs: Any) -> dict[str, Any]:
-        """The JSON schema of the batch, with the reference shapes where they
-        apply.
+        """The JSON schema of the batch, over :attr:`question_kinds`, with the
+        reference shapes where they apply.
 
         Where the claims of :attr:`ruled_record` hold no question line, each
         :class:`UnknownRef` is one of :func:`reference_shapes`. Where they hold
@@ -1918,7 +1931,15 @@ class RulingBatch(BaseModel):
         built = super().model_json_schema(*args, **kwargs)
         definitions = built.get("$defs", {})
         name = UnknownRef.__name__
-        if name in definitions and not cls.ruled_record.QUESTION_LINES:
+        if name not in definitions:
+            return built
+        fields = definitions[name]["properties"]
+        fields["question"] |= _question_schema(cls.question_kinds)
+        fields["facets"]["items"]["enum"] = _facet_ids(cls.question_kinds)
+        fields["facets"]["maxItems"] = max(
+            len(QUESTION_KINDS[kind].facets) for kind in cls.question_kinds
+        )
+        if not cls.ruled_record.QUESTION_LINES:
             definitions[name] = reference_shapes(definitions[name])
         return built
 

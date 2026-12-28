@@ -25,6 +25,7 @@ from katra.fact_answers import (
 from katra.fact_writes import answered_model
 from katra.graph_api import RecordGraph
 from katra.prompts import render_question_kinds
+from katra.question_kinds import QUESTION_KINDS
 from katra.questions import fact_questions, follow_up_needs
 from katra.report_conditions import conditions
 from tests.factories import asking_threat, sample_analysis, sample_threat, valid_model
@@ -144,7 +145,7 @@ class TestTheFollowUp:
 
 class TestTheCritic:
     def test_its_kinds_list_names_each_kind_s_parts(self):
-        text = render_question_kinds()
+        text = render_question_kinds(QUESTION_KINDS)
         assert "`audit-evidence`" in text and "`records-actor`" in text
         assert "Its parts:" in text
 

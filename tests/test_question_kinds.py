@@ -199,7 +199,7 @@ def rulings_of(*refs: UnknownRef):
 
 @pytest.mark.parametrize("compose", [compose_critic_prompt, compose_recritic_prompt])
 def test_a_review_prompt_lists_every_kind_with_what_it_covers(compose):
-    prompt = compose(test_critic_review_replay.PROMPT_LOADER)
+    prompt = compose(test_critic_review_replay.PROMPT_LOADER, QUESTION_KINDS)
     for name, kind in QUESTION_KINDS.items():
         assert f"- `{name}`: {kind.covers}" in prompt
 

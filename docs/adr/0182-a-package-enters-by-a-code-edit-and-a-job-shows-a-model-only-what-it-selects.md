@@ -30,8 +30,9 @@
   Question Kind that has a part that its own package reads;
   [ADR 0079](0079-a-new-analysis-can-carry-an-earlier-job-s-answers.md), whose
   new job takes each carried answer that its questions ask: a carried answer
-  outside the selection of the new job is set aside and kept. Each change
-  takes effect when a third package exists.
+  outside the selection of the new job is set aside and kept. The change
+  to ADR 0047 is in `main`. Each other change takes effect when a third package
+  exists.
 - **Relates to**: [ADR 0179](0179-the-typed-graph-is-the-canonical-interface-of-the-system-model.md),
   whose typed graph API is the interface that a consumer reads;
   [ADR 0180](0180-a-fact-an-assertion-an-observation-a-projection-and-a-question-stay-apart.md),
@@ -89,6 +90,11 @@ equal to the whole table.
 **No rule of this ADR changes the code now.** Each rule says what `main` does
 today. Each rule takes effect with the code for a third package, except where
 a rule says otherwise.
+
+> **Amended 2026-12-28.** The code for rule 8 is in `main`, by the maintainer's
+> ruling on [#3000](https://github.com/mstarks01/katra/issues/3000): the
+> service prepares for a third package where the quality of a report does not
+> get worse.
 
 ## Decision
 
@@ -261,9 +267,8 @@ Question Kinds of a critic and its re-ask, which rule 8 sets.
 refuses a row that names a value outside it, also where a vendor drops an enum
 from the schema. The gate checks a critic's `UnknownRef.question` against the
 Question Kinds that the critic got, by the maintainer's ruling of 2026-12-25.
-Those are the kinds of its own package. Today `critic.review_issues` checks
-the field with `parse_question_kind` against each of the 15 kinds of
-`QUESTION_KINDS`. The stored schemas stay wide, because a stored record is not an
+Those are the kinds of its own package, and `critic.review_issues` checks the
+field against them. The stored schemas stay wide, because a stored record is not an
 input of a model.
 
 **A job that resumes with another selection checks its rows against its own
@@ -389,10 +394,15 @@ free-text subjects measures that cost. In a framework with **Question Lines**,
 the critic asks its Question Line before it writes a free-text subject
 (ADR 0047).
 
-Today `prompts.compose_critic_prompt` and `compose_recritic_prompt` append
-`render_question_kinds()`, which lists each of the 15 kinds of
-`QUESTION_KINDS`. `UnknownRef.question` lists each kind, and
-`UnknownRef.facets` lists each of the 30 IDs of `ALL_FACET_IDS`.
+Today `frameworks.question_kinds_of` derives the kinds of a package from its
+`predicate_classes`. A part that projects into an attribute counts as read,
+because each package reads the **System Model**. `RulingBatch.question_kinds`
+of the package's rulings holds the result. The prompts of the critic and of
+the re-ask, the schema of the rulings and `critic.review_issues` read it. A
+critic gets each part of each kind that it gets. The stored `UnknownRef` holds
+each kind of `QUESTION_KINDS`. `tests/test_job_vocabulary.py` adds a third
+package to a copy of the code, and holds the prompt and the schema of each
+present critic and re-ask to those of this tree.
 
 ### 9. The instruction digest covers each schema that a model is given
 
@@ -434,7 +444,7 @@ fingerprint:
 ### 10. What `main` does today against rule 4
 
 Experiment 31 found each gap below. Each needs its code when a third package
-exists.
+exists, apart from the rows on the critic, where `main` follows rule 8.
 
 | Surface | Today on `main` | After this ADR |
 | --- | --- | --- |
@@ -442,9 +452,9 @@ exists.
 | The enums of the assertion pass | `AssertionProposal.predicate` lists each predicate of `EXTRACTED`; `AssertionProposal.subject_type` is `SubjectType`, 6 types | The active vocabulary |
 | The table of the capability reader | `extraction_gate.judge_extraction` renders `render_capabilities(CAPABILITIES.keys() - model.capability_facts().keys())` | The active Capability keys that no statement answers |
 | The enum of the capability reader | `capability_reader.CapabilityRow.capability` lists each key of `CAPABILITIES`, 166 keys | The active Capability keys |
-| The prompts and the schemas of the critic and of the re-ask | Each of the 15 kinds (rule 8) | The kinds of the critic's package |
+| The prompts and the schemas of the critic and of the re-ask | The kinds of the critic's package (rule 8), which are each of the 15 kinds for each present package | No change |
 | The instruction digest | `graph.instruction_digest` expands the capability table with `render_capabilities(CAPABILITIES.keys())`, each of 166 keys, and hashes no schema | The active Capability keys, and each output schema (rule 9) |
-| The checks of the gate | `assertions.parse_predicate` checks a row against the whole `REGISTRY` (`unknown-predicate`); `capabilities.parse_capability_key` checks a key against the whole `CAPABILITIES` in `validation.py`, in the re-ask check of `capability_reader.py` and in `capability_reader.with_stated_capabilities`, which drops such a row; `critic.review_issues` checks `UnknownRef.question` against each kind of `QUESTION_KINDS` | The active vocabulary, and for a critic the kinds of its own package |
+| The checks of the gate | `assertions.parse_predicate` checks a row against the whole `REGISTRY` (`unknown-predicate`); `capabilities.parse_capability_key` checks a key against the whole `CAPABILITIES` in `validation.py`, in the re-ask check of `capability_reader.py` and in `capability_reader.with_stated_capabilities`, which drops such a row; `critic.review_issues` checks `UnknownRef.question` against the kinds of the critic's package | The active vocabulary, and for a critic no change |
 | The resolution of a parent Capability | `capabilities.resolve` reads each key of `CAPABILITIES` | The active Capability keys (rule 6) |
 | The readers of a predicate | `frameworks.validate_package` refuses a `predicate_classes` table that omits a predicate of `unprojected_predicates()`, so a predicate that a code edit adds forces an edit to each other package. `frameworks.readers_of_predicates` derives the readers from the classes | A class for each predicate (rule 3) |
 | The rows that the service needs before a job can select a package | `early_questions.QUESTION_PRIOR` from `question_prior.json`, and `VERSION_FOR` and `IDENTIFIER_OF` in `evals/harness/fingerprint.py`, each keyed by `FrameworkName` | A package states each such row in its code edit |
@@ -501,8 +511,9 @@ built.
 
 ## Consequences
 
-- No code changes with this ADR. Each rule takes effect with the code for a
-  third package, and the present output of each job stays as it is.
+- The present output of each job stays as it is. The classes of rule 3 and the
+  code of rule 8 are in `main`. Each other rule takes effect with the code for a
+  third package.
 - When the vocabulary code lands, each execution fingerprint moves once
   (rule 9). Each Blessed fingerprint then needs a sanctioned sweep, which
   needs an amount from the maintainer. No Baseline identity moves.

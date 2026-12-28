@@ -62,6 +62,7 @@ from katra.model_tiers import (
     is_lane_slug,
     lane_key,
 )
+from katra.question_kinds import QUESTION_KINDS, QuestionKindName
 from katra.readings import KnownElementType
 from katra.sequences import batched
 
@@ -92,6 +93,7 @@ __all__ = [
     "lane_calls",
     "lane_of",
     "package_for",
+    "question_kinds_of",
     "readers_of_capabilities",
     "readers_of_predicates",
     "run_precondition",
@@ -660,7 +662,9 @@ class FrameworkSchemas:
         The wrappers a lane agent and a critic emit, narrowing
         :class:`~katra.claims.ProposalBatch` and
         :class:`~katra.claims.RulingBatch` to this framework's own
-        element types. The graph never names the field inside; it unwraps
+        element types. Each package names its own ``rulings`` class, because the
+        class holds the question kinds of the package. The graph never names the
+        field inside; it unwraps
         ``claims``, which is neutral because the prompt that asks for it is
         shared.
     ``ruled_record``
@@ -780,6 +784,29 @@ PACKAGES: Mapping[FrameworkName, FrameworkPackage] = MappingProxyType(
 SCHEMAS: Mapping[FrameworkName, FrameworkSchemas] = MappingProxyType(
     {"asvs": _asvs_schemas(), "stride": _stride_schemas()}
 )
+
+
+def _reads_predicate(package: FrameworkPackage, predicate: str) -> bool:
+    """Whether ``package`` reads ``predicate``: its :data:`ReadClass` is not
+    ``unused``.
+
+    A predicate that projects into an attribute has no class, and each package
+    reads it, because each one reads the **System Model**.
+    """
+    return package.predicate_classes.get(predicate) != "unused"
+
+
+def question_kinds_of(package: FrameworkPackage) -> tuple[QuestionKindName, ...]:
+    """Each question kind with a part that ``package`` reads (ADR 0182, rule 8)."""
+    return tuple(
+        name
+        for name, kind in QUESTION_KINDS.items()
+        if any(_reads_predicate(package, predicate) for _, predicate in kind.parts)
+    )
+
+
+for _name, _schemas in SCHEMAS.items():
+    _schemas.rulings.question_kinds = question_kinds_of(PACKAGES[_name])
 
 
 #: The licence governing each package's *text*, as an SPDX identifier, keyed the
@@ -902,16 +929,13 @@ def reads_capabilities(selection: Iterable[FrameworkName]) -> bool:
 
 # test-only: the tests hold each package to the predicates that it reads
 def readers_of_predicates() -> Mapping[str, frozenset[FrameworkName]]:
-    """Each predicate with no graph field, and the packages that read it.
-
-    A package reads a predicate where its :data:`ReadClass` is not ``unused``.
-    """
+    """Each predicate with no graph field, and the packages that read it."""
     return MappingProxyType(
         {
             predicate: frozenset(
                 name
                 for name, package in PACKAGES.items()
-                if package.predicate_classes[predicate] != "unused"
+                if _reads_predicate(package, predicate)
             )
             for predicate in sorted(unprojected_predicates())
         }

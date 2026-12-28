@@ -1,5 +1,6 @@
 """Tests for prompt composition and the shared Markdown loader."""
 
+from functools import partial
 from typing import get_args
 
 import pytest
@@ -22,6 +23,7 @@ from katra.prompts import (
     compose_repair_prompt,
     render_predicates,
 )
+from katra.question_kinds import QUESTION_KINDS
 from katra.skills import lane_exemplars_doc
 
 
@@ -138,7 +140,7 @@ class TestComposePeerPrompts:
     @pytest.mark.parametrize(
         ("compose", "name"),
         [
-            (compose_critic_prompt, "critic"),
+            (partial(compose_critic_prompt, kinds=QUESTION_KINDS), "critic"),
             (compose_extract_prompt, "extract"),
             (compose_repair_prompt, "repair"),
         ],
@@ -151,7 +153,7 @@ class TestComposePeerPrompts:
             assert f"## {heading}" in composed
 
     def test_critic_gets_no_exemplars(self, loader):
-        assert "Exemplars." not in compose_critic_prompt(loader)
+        assert "Exemplars." not in compose_critic_prompt(loader, QUESTION_KINDS)
 
 
 def test_exemplar_name_is_relative_to_the_package_root(package_loader):
