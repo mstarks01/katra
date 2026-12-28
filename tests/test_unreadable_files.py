@@ -176,8 +176,8 @@ JSON_LOADERS: dict[str, tuple[str, Callable[[Path], Any], type[Exception]]] = {
 }
 
 
-#: The loaders of :data:`JSON_LOADERS` that read an object and check its shape
-#: with no schema.
+#: The loaders of :data:`JSON_LOADERS` that read an object and name the file
+#: where it holds another value.
 OBJECT_LOADERS = (
     "adversarial case",
     "answer file",
