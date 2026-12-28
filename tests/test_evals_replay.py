@@ -1197,6 +1197,33 @@ class TestAnArchivedCatalogIsRedrawnFromItsLabels:
         ]
         assert moved.entries[0].subject == "principal:order-services-own-account"
 
+    def test_a_superseded_row_is_carried_and_redrawn_as_an_entry_is(self):
+        """A superseded row keeps its place on the catalog, under the moved
+        subject ID."""
+        held = self.catalog(
+            (
+                "principal:order-service-s-own-account",
+                "principal",
+                "order service's own account",
+            ),
+        ).model_copy(
+            update={
+                "superseded": [
+                    self.row(
+                        "principal:order-service-s-own-account",
+                        "mfa-requirement",
+                        "absent",
+                    )
+                ]
+            }
+        )
+
+        moved = bundle.redrawn(held)
+
+        assert [row.subject for row in moved.superseded] == [
+            "principal:order-services-own-account"
+        ]
+
     def test_a_graph_bound_subject_is_left_exactly_as_archived(self):
         """No rule here can re-derive an Element ID the run's own model decided."""
         held = self.catalog(

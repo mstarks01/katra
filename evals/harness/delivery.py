@@ -119,11 +119,11 @@ from katra.assertions import (
 from katra.candidates import CandidateSet, leads
 from katra.evidence import catalog_refs
 from katra.graph import unfence
+from katra.graph_api import SystemGraph
 from katra.graph_state import STATE_EVIDENCE_CATALOG, STATE_SYSTEM_MODEL, LaneArtifact
 from katra.report import Report
 from katra.system_model import (
     CONTROL_FIELDS,
-    Element,
     ElementControl,
     read_control,
 )
@@ -432,8 +432,8 @@ class CaseFacts:
     #: The report's catalog against the signed reference, or ``None`` where the
     #: report holds no assertion record.
     replay: AssertionReplay | None
-    #: Each element of the report's model, by its ID.
-    elements: Mapping[str, Element]
+    #: The typed graph of the report (:meth:`~katra.report.Report.graph`).
+    graph: SystemGraph
     #: What each graph attribute the signed rows reach would hold, by element
     #: and attribute.
     projections: Mapping[tuple[str, str], Projection]
@@ -461,7 +461,7 @@ def case_facts(
         reference=reference,
         unread="" if reference is not None else unsigned_reason(corpus, case),
         replay=replayed,
-        elements={element.id: element for element in report.system_model.elements()},
+        graph=report.graph(),
         projections=(
             {}
             if reference is None
@@ -507,6 +507,27 @@ def field_reading(held: object, value: str, attribute: ProjectedField) -> StageR
         f"holds {shown!r}, in the same state as {value!r}; whether it names the"
         " same mechanism is a reader's question",
     )
+
+
+def held_value(
+    graph: SystemGraph, element_id: str, attribute: str
+) -> str | ElementControl | None:
+    """The value of ``attribute`` of the element ``element_id`` of ``graph``, as
+    the field holds it, or ``None`` where the graph holds no such element or the
+    element no such attribute.
+
+    A stated control is its mechanism with the state ``stated``, so a
+    mechanism whose first word is ``none`` or ``unknown`` keeps its state. An
+    absent or unknown control is its text, which starts with its sentinel, and
+    the archive reader reads it back. Text is as the graph holds it.
+    """
+    try:
+        held = graph.attribute(element_id, attribute)
+    except (KeyError, TypeError):
+        return None
+    if attribute in CONTROL_FIELDS and held.reading == "stated":
+        return ElementControl(state="stated", detail=held.value)
+    return held.value
 
 
 def _field_value(held: object, attribute: str) -> str | ElementControl | None:
@@ -631,9 +652,10 @@ def trace_fact(
         )
     else:
         reads_graph = True
-        element = facts.elements.get(entry.subject)
         stages["projected model"] = field_reading(
-            getattr(element, attribute, None), projection.value, attribute
+            held_value(facts.graph, entry.subject, attribute),
+            projection.value,
+            attribute,
         )
         stages["lane system model"] = lane_model_reading(
             entry.subject, attribute, projection.value, facts
