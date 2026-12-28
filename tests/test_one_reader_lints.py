@@ -448,14 +448,21 @@ def test_a_case_file_is_read_through_finished_file():
 
 
 def test_a_claim_matcher_reads_the_flows_flows_by_case_builds():
-    """No function builds a ``SubsetVerbIdentity`` beside a ``CaseFlows.of_model`` map.
+    """No function builds a ``SubsetVerbIdentity`` beside a ``CaseFlows`` map.
 
     ``flows_by_case`` decides which model resolves a cited flow: the blessed
     model, with the run's analysed model filling each gap (#949). A map read
     beside the matcher resolves an end-to-end claim against one model alone.
     """
     matchers = set(_sites(lambda node: _calls(node, "SubsetVerbIdentity")))
-    inline = set(_sites(lambda node: _calls(node, "of_model")))
+    inline = set(
+        _sites(
+            lambda node: any(
+                _calls(node, name)
+                for name in ("of_model", "of_system_graph", "of_graph")
+            )
+        )
+    )
     assert matchers
     assert matchers & inline == set()
 

@@ -387,7 +387,7 @@ def _correspondence(
     key relation is the equality of the unit. An unpaired unit is the unit of
     a Claim that the function leaves ``new`` while a record names the unit.
     """
-    flows = CaseFlows.of_model(case.model)
+    flows = CaseFlows.of_system_graph(case.graph())
     claims = [
         (claim, unit)
         for claim in block.all_claims()

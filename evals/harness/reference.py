@@ -76,6 +76,7 @@ from katra.frameworks.stride.record import (
     AttackerPosition,
     StrideCategory,
 )
+from katra.graph_api import RecordGraph, SystemGraph, graph_elements
 from katra.markdown_loader import inside
 from katra.parsing import Sha256Hex, signer
 from katra.resilience import load_resilience
@@ -739,6 +740,10 @@ class GoldenCase:
     def id(self) -> str:
         return self.meta.id
 
+    def graph(self) -> RecordGraph:
+        """The typed graph of the blessed model (:func:`case_graph`)."""
+        return case_graph(self.model)
+
     @property
     def frameworks(self) -> tuple[FrameworkName, ...]:
         """The frameworks this case is graded for, in declared order."""
@@ -831,8 +836,18 @@ def _read_json(path: Path) -> object:
             return json.load(handle)
     except OSError as exc:
         raise CorpusError(f"{path}: cannot be read: {exc}") from exc
+    except UnicodeDecodeError as exc:
+        raise CorpusError(f"{path}: is not UTF-8 text: {exc.reason}") from exc
     except json.JSONDecodeError as exc:
         raise CorpusError(f"{path}: invalid JSON: {exc}") from exc
+    except RecursionError as exc:
+        raise CorpusError(f"{path}: holds JSON nested too deep to read") from exc
+
+
+def case_graph(model: SystemModel) -> RecordGraph:
+    """The typed graph of the System Model of a case as given, with no catalog
+    (:meth:`~katra.graph_api.RecordGraph.of_projected`)."""
+    return RecordGraph.of_projected(model, None)
 
 
 def load_model_file(path: Path, *, archived: bool) -> SystemModel:
@@ -860,7 +875,7 @@ def claims_path(case_dir: Path | str, framework: FrameworkName) -> Path:
 
 
 def _load_references(
-    case_dir: Path, framework: FrameworkName, model: SystemModel
+    case_dir: Path, framework: FrameworkName, graph: SystemGraph
 ) -> tuple[ReferenceClaim, ...]:
     path = claims_path(case_dir, framework)
     relative = f"{CLAIMS_DIR}/{framework}.json"
@@ -879,7 +894,7 @@ def _load_references(
     except ValidationError as exc:
         raise CorpusError(f"{case_dir.name}: {relative}: {exc}") from exc
 
-    known_ids = {element.id for element in model.elements()}
+    known_ids = set(graph_elements(graph))
     dangling = [
         f"reference {index} cites {element_id!r}"
         for index, reference in enumerate(references)
@@ -956,8 +971,9 @@ def load_case(case_dir: Path | str, limits: SourceLimits | None = None) -> Golde
         )
 
     model = load_model_file(case_path(case_dir, "model.json"), archived=True)
+    graph = case_graph(model)
     references = {
-        declared.name: _load_references(case_dir, declared.name, model)
+        declared.name: _load_references(case_dir, declared.name, graph)
         for declared in meta.frameworks
     }
     return GoldenCase(
@@ -967,7 +983,7 @@ def load_case(case_dir: Path | str, limits: SourceLimits | None = None) -> Golde
         ),
         model=model,
         references=MappingProxyType(references),
-        **_load_rulings(case_dir, model, references.get("stride", ())),
+        **_load_rulings(case_dir, graph, references.get("stride", ())),
     )
 
 
@@ -998,7 +1014,7 @@ def _ruled_reference_index(
 
 
 def _load_rulings(
-    case_dir: Path, model: SystemModel, references: Sequence[ReferenceClaim]
+    case_dir: Path, graph: SystemGraph, references: Sequence[ReferenceClaim]
 ) -> dict[str, Mapping[int, Any]]:
     """The case's ruled readings and positions by reference index, or an error.
 
@@ -1033,7 +1049,7 @@ def _load_rulings(
         raise CorpusError(
             f"{case_dir.name}: {RULINGS_FILE} names case {rulings.case!r}"
         )
-    known_ids = {element.id for element in model.elements()}
+    known_ids = set(graph_elements(graph))
     readings: dict[str, dict[int, tuple[Reading, ...]]] = {
         verdict: {} for verdict in fields
     }
@@ -1113,13 +1129,20 @@ def read_case_source(case_dir: Path, name: str) -> str:
     """The text of the source ``name`` of one case, through :func:`case_path`
     and within :data:`MAX_CORPUS_SOURCE_BYTES`."""
     path = case_path(case_dir, name)
-    size = path.stat().st_size
-    if size > MAX_CORPUS_SOURCE_BYTES:
+    try:
+        size = path.stat().st_size
+        if size > MAX_CORPUS_SOURCE_BYTES:
+            raise CorpusError(
+                f"{case_dir.name}: {name!r} is {size} bytes, over the"
+                f" {MAX_CORPUS_SOURCE_BYTES}-byte source ceiling"
+            )
+        return path.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise CorpusError(f"{case_dir.name}: {name!r} cannot be read: {exc}") from exc
+    except UnicodeDecodeError as exc:
         raise CorpusError(
-            f"{case_dir.name}: {name!r} is {size} bytes, over the"
-            f" {MAX_CORPUS_SOURCE_BYTES}-byte source ceiling"
-        )
-    return path.read_text(encoding="utf-8")
+            f"{case_dir.name}: {name!r} is not UTF-8 text: {exc.reason}"
+        ) from exc
 
 
 def _load_sources(
@@ -1241,13 +1264,13 @@ def flows_by_case(
     extraction flow that names a corpus flow another way runs between the same
     two elements, but it is that flow, not a second channel beside it.
     """
-    return {case.id: _case_flows(case.model, analysed.get(case.id)) for case in cases}
+    return {case.id: _case_flows(case.graph(), analysed.get(case.id)) for case in cases}
 
 
-def _case_flows(blessed: SystemModel, analysed: SystemModel | None) -> CaseFlows:
+def _case_flows(blessed: SystemGraph, analysed: SystemModel | None) -> CaseFlows:
     """One case's map: the blessed flows over the analysed ones, each graph's
     siblings."""
-    corpus = CaseFlows.of_model(blessed)
+    corpus = CaseFlows.of_system_graph(blessed)
     extracted = NO_FLOWS if analysed is None else CaseFlows.of_model(analysed)
     return CaseFlows(
         {**extracted, **corpus},

@@ -195,7 +195,7 @@ def measure(
         report = reports.get(case.id)
         if report is None:
             continue
-        flows = CaseFlows.of_model(case.model)
+        flows = CaseFlows.of_system_graph(case.graph())
         held = report_rows(report)
         rows += [
             measure_case(case.id, block.framework, block.claims, flows, votes, held)

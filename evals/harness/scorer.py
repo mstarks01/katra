@@ -96,6 +96,7 @@ from katra.correspondence import (
     correspond,
 )
 from katra.frameworks.stride.record import DraftThreat, StrideCategory
+from katra.graph_api import graph_elements
 
 if TYPE_CHECKING:
     from evals.harness.instruments import Cases
@@ -534,7 +535,7 @@ def score_case(
         for positions in _match_in_lane(case, produced, matcher, rulings)
     )
     references = case.stride_claims()
-    flows = CaseFlows.of_model(case.model)
+    flows = CaseFlows.of_system_graph(case.graph())
     threats = _threat_occurrences(produced, flows, rows)
     groups = _correspond_twice(case, flows, range(len(references)), threats, own, ruled)
 
@@ -943,8 +944,9 @@ def _status_of_unmatched(
     """
     unlisted: list[UnlistedThreat] = []
     foreign: list[str] = []
-    flows = CaseFlows.of_model(case.model)
-    blessed_ids = {element.id for element in case.model.elements()}
+    graph = case.graph()
+    flows = CaseFlows.of_system_graph(graph)
+    blessed_ids = set(graph_elements(graph))
 
     keyed: list[tuple[DraftThreat, str, Components]] = []
     for position in unmatched_positions:

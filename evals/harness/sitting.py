@@ -684,7 +684,7 @@ def mark_targets(case: GoldenCase) -> tuple[MarkTarget, ...]:
     package carries which, and a package that ships a new record type arrives
     here through its own answers.
     """
-    flows = CaseFlows.of_model(case.model)
+    flows = CaseFlows.of_system_graph(case.graph())
     grouped: dict[str, list[str]] = {}
     frameworks: dict[str, FrameworkName] = {}
     for framework in case.frameworks:

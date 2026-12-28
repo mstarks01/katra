@@ -44,6 +44,7 @@ from katra.claim_identity import (
     sibling_flows,
 )
 from katra.frameworks.stride.record import StrideCategory
+from katra.graph_api import RecordGraph, SystemGraph, graph_flows
 from katra.system_model import SystemModel, is_zone
 
 
@@ -54,8 +55,9 @@ class CaseFlows(Mapping[str, tuple[str, str]]):
     :func:`~evals.harness.reference.flows_by_case` builds it from the blessed
     model and the analysed one. Over the merged map, an extraction flow that
     names a blessed flow another way would count as that flow's sibling, so
-    ``siblings`` is read per graph instead (ADR 0099). :meth:`of_model` builds
-    it from one model, and :meth:`of_graph` from the flow ends of one graph.
+    ``siblings`` is read per graph instead (ADR 0099). :meth:`of_system_graph`
+    builds it from the Data Flows of one typed graph, :meth:`of_model` from the
+    typed graph of one model, and :meth:`of_graph` from a mapping of flow ends.
     The one shape every flow map has, so a reader of a claim's channels reads
     ``siblings`` and nothing else.
     """
@@ -81,12 +83,20 @@ class CaseFlows(Mapping[str, tuple[str, str]]):
         return cls(endpoints, sibling_flows(endpoints))
 
     @classmethod
-    def of_model(cls, model: SystemModel) -> Self:
-        """One model's map: each Data Flow against its source and its
-        destination."""
+    def of_system_graph(cls, graph: SystemGraph) -> Self:
+        """One typed graph's map: each Data Flow against its source and its
+        destination. A later Data Flow with the same ID wins.
+
+        :meth:`of_model` calls this method."""
         return cls.of_graph(
-            {flow.id: (flow.source, flow.destination) for flow in model.data_flows}
+            {flow.id: (flow.source, flow.destination) for flow in graph_flows(graph)}
         )
+
+    @classmethod
+    def of_model(cls, model: SystemModel) -> Self:
+        """The map of the typed graph of ``model`` as given, with no catalog
+        (:meth:`~katra.graph_api.RecordGraph.of_projected`)."""
+        return cls.of_system_graph(RecordGraph.of_projected(model, None))
 
 
 #: The map of a case the caller holds no graph for: every cited flow ID stays raw.

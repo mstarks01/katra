@@ -27,6 +27,7 @@ from typing import ClassVar
 
 import pytest
 
+from evals.harness.bundle import read_report
 from evals.harness.calibration import (
     AGREEMENT_BAR,
     CalibrationError,
@@ -35,6 +36,7 @@ from evals.harness.calibration import (
     measure_direction,
     measure_merges,
 )
+from evals.harness.flow_ids import current_flow_ids, lift_value
 from evals.harness.identity import (
     CaseFlows,
     ClaimPair,
@@ -46,9 +48,11 @@ from evals.harness.identity import (
     endpoint_form,
     endpoint_subset,
 )
-from evals.harness.paths import CORPUS_DIR
+from evals.harness.paths import CORPUS_DIR, REPO_ROOT
 from evals.harness.reference import ReferenceThreat, load_corpus
 from evals.harness.verbs import UNSEPARATED, same_action
+from katra.graph_api import End, RecordGraph, Relationship, graph_elements
+from katra.system_model import SystemModel, cited_model
 
 #: What element agreement alone is worth on the recorded labels, over the 261
 #: scored pairs that carry candidate element IDs and a verb.
@@ -676,3 +680,94 @@ def test_the_shared_merge_measurement_matches_the_frontier(corpus, flows_by_case
     assert {(merge.case, merge.lane) for merge in merges.merges} == {
         (case, lane) for case, lane, _ in UNSEPARATED
     }
+
+
+class TestTheFlowMapReadsTheTypedGraph:
+    """:meth:`CaseFlows.of_system_graph` reads each Data Flow of the typed graph,
+    and a later Data Flow with the same ID wins."""
+
+    class _Graph:
+        """A typed graph that holds only its relationships."""
+
+        def __init__(self, relationships):
+            self._relationships = relationships
+
+        def relationships(self):
+            return self._relationships
+
+    @staticmethod
+    def _flow(flow_id, source, destination):
+        return Relationship(
+            flow_id,
+            "data-flow",
+            (End("source", source, None), End("destination", destination, None)),
+            (),
+            (),
+        )
+
+    def test_the_map_holds_each_data_flow_of_the_graph_and_no_other_relationship(
+        self,
+    ):
+        grant = Relationship(
+            "relationship:authorization-grant~process:api~",
+            "authorization-grant",
+            (End("subject", "process:api", None), End("resource", None, "orders")),
+            (),
+            ("a-1",),
+        )
+        graph = self._Graph(
+            (
+                self._flow("flow:a", "entity:user", "process:api"),
+                self._flow("flow:b", "process:api", "entity:user"),
+                grant,
+            )
+        )
+
+        flows = CaseFlows.of_system_graph(graph)
+
+        assert dict(flows) == {
+            "flow:a": ("entity:user", "process:api"),
+            "flow:b": ("process:api", "entity:user"),
+        }
+        assert flows.siblings == {"flow:a", "flow:b"}
+
+    def test_a_later_flow_with_an_id_wins(self):
+        graph = self._Graph(
+            (
+                self._flow("flow:a", "entity:user", "process:api"),
+                self._flow("flow:a", "entity:user", "store:orders"),
+            )
+        )
+
+        assert dict(CaseFlows.of_system_graph(graph)) == {
+            "flow:a": ("entity:user", "store:orders")
+        }
+
+    def test_each_tracked_model_gives_the_map_of_its_data_flows(self, corpus):
+        """Each corpus case, and each Baseline report as stored and with its
+        version 1 flow IDs lifted, gives the map of its own Data Flows in
+        model order, and the element IDs of its model."""
+        graphs = [(case.model, case.graph()) for case in corpus]
+        reports = sorted(REPO_ROOT.glob("evals/baselines/*/*.reports/*.report.json"))
+        for path in reports:
+            report = read_report(path)
+            raw = report.model_dump(mode="json")["system_model"]
+            lifted = SystemModel.model_validate(
+                cited_model(lift_value(raw, current_flow_ids(raw)))
+            )
+            graphs += [
+                (report.system_model, report.graph()),
+                (lifted, RecordGraph.of_projected(lifted, None)),
+            ]
+
+        assert reports
+        for model, graph in graphs:
+            ends = [
+                (flow.id, (flow.source, flow.destination)) for flow in model.data_flows
+            ]
+            flows = CaseFlows.of_system_graph(graph)
+            assert list(flows.items()) == ends
+            assert dict(CaseFlows.of_model(model)) == dict(flows)
+            assert set(graph_elements(graph)) == {
+                element.id for element in model.elements()
+            }

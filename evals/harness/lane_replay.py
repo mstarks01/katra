@@ -83,6 +83,7 @@ from evals.harness.printable import printable_line
 from evals.harness.reference import (
     CorpusError,
     GoldenCase,
+    case_graph,
     load_case,
     load_model_file,
     refuse_holdout,
@@ -96,7 +97,7 @@ from katra.deployment import Deployment
 from katra.execution import GraphRun, seed_state
 from katra.frameworks import PACKAGES, lane_calls, package_for, schemas_for
 from katra.graph import analyze_instruction, prepare_analysis, unfence
-from katra.graph_api import RecordGraph
+from katra.graph_api import RecordGraph, graph_elements
 from katra.graph_state import (
     STATE_ASSERTION_PROPOSAL,
     STATE_EVIDENCE_CATALOG,
@@ -153,8 +154,12 @@ def material_at(path: Path) -> dict[str, Any]:
     """The lane material in one ``<case>.lanes.json``, or a refusal."""
     try:
         material = json.loads(path.read_text(encoding="utf-8"))
+    except UnicodeDecodeError as error:
+        raise EvalRunError(f"{path} is not UTF-8 text: {error.reason}") from error
     except json.JSONDecodeError as error:
         raise EvalRunError(f"{path} is not JSON: {error.msg}") from error
+    except RecursionError as error:
+        raise EvalRunError(f"{path} holds JSON nested too deep to read") from error
     if not isinstance(material, dict):
         raise EvalRunError(f"{path} holds no JSON object")
     if material.get("prepared") is None:
@@ -361,7 +366,7 @@ def fresh_leads(
     nodes = FrameworkNodes(framework)
     inputs = framework_lane_inputs(
         nodes,
-        RecordGraph.of_projected(case.model, None),
+        case.graph(),
         case.declaration(framework).options,
         package_loader,
     )
@@ -439,8 +444,8 @@ def with_system_model(case: GoldenCase, path: Path) -> GoldenCase:
         model = load_model_file(path, archived=False)
     except CorpusError as error:
         raise EvalRunError(str(error)) from error
-    built = {element.id for element in model.elements()}
-    blessed = {element.id for element in case.model.elements()}
+    built = set(graph_elements(case_graph(model)))
+    blessed = set(graph_elements(case.graph()))
     if built != blessed:
         raise EvalRunError(
             f"{path}: the file must hold the blessed model's element IDs; it"
