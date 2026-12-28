@@ -91,10 +91,10 @@ equal to the whole table.
 today. Each rule takes effect with the code for a third package, except where
 a rule says otherwise.
 
-> **Amended 2026-12-28.** The code for rule 8 is in `main`, by the maintainer's
-> ruling on [#3000](https://github.com/mstarks01/katra/issues/3000): the
-> service prepares for a third package where the quality of a report does not
-> get worse.
+> **Amended 2026-12-28.** The classes of rule 3 and the code of rule 8 are in
+> `main`. The code of rule 8 follows the maintainer's ruling on
+> [#3000](https://github.com/mstarks01/katra/issues/3000): the service prepares
+> for a third package where the quality of a report does not get worse.
 
 ## Decision
 
@@ -289,8 +289,9 @@ Today:
 
 **A job that selects two packages keeps the evidence that the two share.**
 
-Today only the questions follow this rule: they come from the selected
-packages alone (tests 26 and 27). Rule 10 lists each other gap.
+Today the questions follow this rule: they come from the selected packages
+alone (tests 26 and 27). The inputs of the critic and of the re-ask follow it
+too (rule 8). Rule 10 lists each other gap.
 
 ### 5. The shared limits stay for the deployment
 
@@ -350,8 +351,8 @@ Today:
   names the child. Each present statement has a quote or a basis that the gate
   checked (ADR 0085, ADR 0086). `resolve` reads each key of `CAPABILITIES`,
   whatever the selection.
-- Two present tests conflict with this rule. The part "Two tests that
-  conflict" names them.
+- One present test conflicts with this rule. The part "A test that conflicts"
+  names it.
 
 ### 7. The Evidence Catalog is filtered to the packages that the job selects
 
@@ -461,10 +462,9 @@ exists, apart from the rows on the critic, where `main` follows rule 8.
 | The Evidence Catalog | No package filter (ADR 0010) | Rule 7 |
 | The shared limits | `widest_fan_out` and `widest_llm_calls` read each package | No change (rule 5) |
 
-## Two tests that conflict
+## A test that conflicts
 
-Do not change them with this ADR. Change each when the code of its rule is
-built.
+Do not change it with this ADR. Change it when the code of its rule is built.
 
 - `tests/test_asvs_applicability.py::test_every_capability_has_a_reader_in_the_table`
   conflicts with rule 6. It requires that the keys that ASVS applicability names, with their parents,
@@ -472,11 +472,6 @@ built.
   this ADR it must hold that each key that a package declares is in
   `CAPABILITIES`, and that each key of `CAPABILITIES` has one or more readers
   in `PACKAGES`, with the parent rule.
-- `tests/test_rule_informed_by.py::test_every_part_informs_a_stride_rule`
-  conflicts with rule 8. It requires that each part of each Question Kind is in the `informed_by` of a
-  STRIDE rule. A kind that only another package reads fails it. After this ADR
-  it must hold that each part of each Question Kind is in the `informed_by` of
-  a rule of one or more packages in `PACKAGES`.
 
 ## Considered options
 

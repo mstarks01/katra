@@ -260,6 +260,11 @@ def test_an_unselected_package_changes_no_model_input(installed, node):
     assert present == {s: installed["inputs"][s][node] for s in present}
 
 
+def test_each_package_has_its_own_rulings_class():
+    """The class holds the kinds, so a shared one holds the kinds of one package."""
+    assert len({held.rulings for held in SCHEMAS.values()}) == len(SCHEMAS)
+
+
 @pytest.mark.parametrize("framework", sorted(PACKAGES))
 def test_each_present_critic_gets_each_kind(framework):
     assert SCHEMAS[framework].rulings.question_kinds == tuple(QUESTION_KINDS)
