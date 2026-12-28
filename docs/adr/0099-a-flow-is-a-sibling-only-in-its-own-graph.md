@@ -2,7 +2,7 @@
 
 - **Status**: accepted
 - **Date**: 2026-10-22
-- **Relates to**: [ADR 0061](0061-two-sibling-flows-are-two-places.md), which
+- **Amends**: [ADR 0061](0061-two-sibling-flows-are-two-places.md), which
   stays in force for the flows of one graph
 - **Evidence**: ledger rows `QA-2026-10-22-01-E8` and `QA-2026-10-22-01-E11`;
   `tests/test_evals_reference.py`

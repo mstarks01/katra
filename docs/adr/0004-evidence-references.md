@@ -12,6 +12,9 @@
   the service as the owner of the catalog; and
   [ADR 0012](0012-the-catalog-carries-a-stated-absence.md), which adds a stated
   absence as a fourth ground kind
+- **Amended by**: [ADR 0017](0017-a-groundless-claim-costs-its-entry.md), under
+  which a threat with no grounds is dropped and marked, and does not fail the
+  job
 
 ## Context
 

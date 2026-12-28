@@ -32,6 +32,12 @@
   [#3091](https://github.com/mstarks01/katra/issues/3091), by the maintainer's
   ruling of 2026-12-28, under which a rule that joins facts compares their
   environments
+- **Amended by**: [ADR 0036](0036-a-settled-assertion-is-evidence-a-lane-may-cite.md), which
+  settles the first consumer of the assertions
+- **Amended by**: the implementation audit of
+  [#926](https://github.com/mstarks01/katra/issues/926), under which the
+  projection writes a qualified `unknown` where the rows settle no one value
+  (projection version 3)
 
 ## Context
 

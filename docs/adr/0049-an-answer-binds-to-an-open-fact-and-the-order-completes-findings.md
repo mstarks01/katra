@@ -3,10 +3,11 @@
 - **Status**: accepted
 - **Date**: 2026-09-28
 - **Effort**: [#1289](https://github.com/mstarks01/katra/issues/1289)
-- **Relates to**: [ADR 0046](0046-every-open-fact-is-asked-and-code-writes-the-answer.md),
+- **Amends**: [ADR 0046](0046-every-open-fact-is-asked-and-code-writes-the-answer.md),
   whose order and count this changes, and
   [ADR 0048](0048-a-paused-job-ranks-its-open-facts-before-any-finding.md),
-  whose eligibility rule this keeps
+  whose eligibility rule this keeps and whose open-fact rule this shares
+  with the answer check
 - **Amended by**: [ADR 0078](0078-a-paused-job-asks-one-adaptive-list.md),
   which keeps this order and breaks a tie between two capability questions
   by what an answer settles; and by

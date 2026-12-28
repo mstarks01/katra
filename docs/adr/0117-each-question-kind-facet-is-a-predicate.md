@@ -3,14 +3,14 @@
 - **Status**: accepted
 - **Date**: 2026-11-12
 - **Effort**: [#2029](https://github.com/mstarks01/katra/issues/2029)
+- **Amends**: [ADR 0115](0115-an-early-field-question-ranks-by-the-rules-that-read-its-fact.md),
+  whose relevance reads no question kind
 - **Would supersede**: [#1347](https://github.com/mstarks01/katra/issues/1347),
   whose binding of a stated fact to its facet this makes general
 - **Relates to**: [ADR 0047](0047-the-critic-asks-a-kind-of-question-about-an-element.md),
   whose question kinds this regroups;
   [ADR 0073](0073-a-finding-can-wait-on-some-facets-and-an-answer-can-carry-a-detail.md),
   whose facets this makes predicates;
-  [ADR 0115](0115-an-early-field-question-ranks-by-the-rules-that-read-its-fact.md),
-  whose relevance cannot read a question kind today;
   [ADR 0123](0123-a-control-writes-facts-and-names-the-units-the-critic-judges.md)
   and [ADR 0125](0125-a-control-fills-only-an-open-fact.md), whose Control
   writes a question kind's answer and lays it on a rung

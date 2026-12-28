@@ -221,6 +221,23 @@ class TestACorpusThatDoesNotLoad:
         assert printed.err.startswith("cannot read the corpus:")
         assert "03-batch-data-pipeline" in printed.err
 
+    def test_a_case_that_cannot_be_prepared_prints_one_line(
+        self, tmp_path, monkeypatch, capsys
+    ):
+        """A case that ``prepare`` refuses writes no page, and the one line
+        gives the reason."""
+
+        def refuse(case_dir):
+            raise sittings.SittingError(f"{case_dir.name}: stride cannot key the claim")
+
+        monkeypatch.setattr("evals.harness.sitting.prepare", refuse)
+        out = tmp_path / "sitting.html"
+        assert offline_main(["--submitted-by", "sam", "--out", str(out)]) == 1
+        assert not out.exists()
+        printed = capsys.readouterr()
+        assert printed.err.startswith("cannot prepare the review:")
+        assert printed.err.endswith("stride cannot key the claim\n")
+
 
 def test_a_line_holds_no_line_break():
     """One `Line`, and it refuses what its name already promised.

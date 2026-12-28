@@ -3,12 +3,18 @@
 - **Status**: accepted
 - **Date**: 2026-10-09
 - **Effort**: [#1231](https://github.com/mstarks01/katra/issues/1231)
+- **Amends**: [ADR 0051](0051-a-requirement-applies-by-a-rule-over-capabilities.md),
+  where the assertion pass was off by default, and
+  [ADR 0062](0062-a-cited-row-is-part-of-a-claims-mechanism.md), whose cited
+  rows a default job has
 - **Relates to**: [ADR 0036](0036-a-settled-assertion-is-evidence-a-lane-may-cite.md),
   which makes a settled row evidence that a lane may cite, and
   [ADR 0042](0042-every-predicate-states-its-reader.md), whose rules read the
   catalog the pass builds
 - **Evidence**: `QA-2026-10-09-03-E1` to `E3` in `evals/experiments/`; the
   #926 A/B for the cost
+- **Amended by**: [ADR 0076](0076-the-graph-first-route-is-the-one-extraction-route.md), under
+  which the facts-first reading is removed and the pass runs on every job
 
 ## Context
 

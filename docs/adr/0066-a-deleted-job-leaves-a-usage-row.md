@@ -4,8 +4,12 @@
 - **Date**: 2026-10-07
 - **Effort**: [#1530](https://github.com/mstarks01/katra/issues/1530), on the
   persistent storage map [#1522](https://github.com/mstarks01/katra/issues/1522)
-- **Relates to**: [ADR 0065](0065-a-job-record-splits-into-rows-and-two-objects.md),
+- **Amends**: [ADR 0065](0065-a-job-record-splits-into-rows-and-two-objects.md),
   which sets the order of the writes this ADR reverses
+- **Amended by**: [#1698](https://github.com/mstarks01/katra/pull/1698), under
+  which the service keeps each usage row, and the row reserves its job ID
+- **Amended by**: [#1816](https://github.com/mstarks01/katra/issues/1816), under
+  which the `s3` object store refuses a bucket that keeps versions
 
 ## Context
 

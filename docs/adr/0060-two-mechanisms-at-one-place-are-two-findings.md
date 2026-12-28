@@ -3,10 +3,11 @@
 - **Status**: accepted
 - **Date**: 2026-10-04
 - **Effort**: [#1438](https://github.com/mstarks01/katra/issues/1438)
+- **Amends**: [ADR 0059](0059-the-critic-rules-each-draft-and-rejects-no-duplicate.md),
+  where `report_changes` reads the mechanism too, so two mechanisms under one
+  key are two findings
 - **Relates to**: [ADR 0031](0031-a-claim-identity-carries-no-direction.md),
-  whose key this keeps, and
-  [ADR 0059](0059-the-critic-rules-each-draft-and-rejects-no-duplicate.md),
-  which removed the step that deleted one of each pair.
+  whose key this keeps
 - **Amended by**: [ADR 0061](0061-two-sibling-flows-are-two-places.md),
   under which the mechanism also holds the sibling flows a claim cites;
   [ADR 0062](0062-a-cited-row-is-part-of-a-claims-mechanism.md), under which a

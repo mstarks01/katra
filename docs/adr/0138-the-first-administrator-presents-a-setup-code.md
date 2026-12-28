@@ -7,6 +7,8 @@
 - **Amended by**: [ADR 0153](0153-each-instance-reads-the-deployment-settings-from-the-job-store.md),
   [ADR 0154](0154-the-first-release-builds-one-source-one-instance-and-no-live-network-change.md),
   [#2511](https://github.com/mstarks01/katra/issues/2511)
+- **Amended by**: the maintainer's ruling of 2026-12-22, under which each Setup
+  Code expires after 24 hours
 
 ## Context
 

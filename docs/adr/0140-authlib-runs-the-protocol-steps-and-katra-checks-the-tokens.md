@@ -4,6 +4,8 @@
 - **Date**: 2026-11-27
 - **Effort**: [#2410](https://github.com/mstarks01/katra/issues/2410), on the
   multi-user accounts map [#2404](https://github.com/mstarks01/katra/issues/2404)
+- **Amends**: [ADR 0003](0003-no-privileged-vendor.md), whose algorithm allow
+  list this fixes
 - **Amended by**: [#2441](https://github.com/mstarks01/katra/issues/2441)
 
 ## Context

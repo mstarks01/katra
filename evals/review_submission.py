@@ -31,7 +31,7 @@ from evals.harness.envelope import (
 )
 from evals.harness.git_calls import git
 from evals.harness.paths import CORPUS_PATH, REPO_ROOT
-from evals.harness.reference import CorpusError
+from evals.harness.reference import CorpusError, load_case
 
 SUBMISSIONS_PREFIX = f"{SUBMISSIONS_DIR.as_posix()}/"
 
@@ -237,10 +237,10 @@ def current_reviews(root: Path) -> dict[str, dict[str, MergedReview]]:
 def declared(root: Path, case_id: str) -> list[str]:
     """Every **Framework** this case declares, in its own order."""
     try:
-        prepared = sittings.prepare(root / CORPUS_PATH / case_id)
-    except (CorpusError, sittings.SittingError, OSError, ValueError):
+        case = load_case(root / CORPUS_PATH / case_id)
+    except (CorpusError, OSError, ValueError):
         return []
-    return list(prepared.part_two_blocks)
+    return list(case.frameworks)
 
 
 def waiting(

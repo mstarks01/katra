@@ -231,15 +231,17 @@ UNTRUSTED_TRIGGERS = frozenset(
 #: which can name any ref, cannot reach unreviewed code.
 TRUSTED_REF_GUARD = "if: github.ref == 'refs/heads/main'"
 
-#: Grants that make a job worth attacking. ``secrets.GITHUB_TOKEN`` is not one:
-#: it is scoped by the workflow's own ``permissions:`` block and every job gets
-#: one whether it asks or not.
-_OIDC_GRANT = "id-token: write"
-#: Both ways a workflow names a secret. ``secrets.NAME`` is the common one and
-#: ``secrets[expr]`` is how a matrix leg reads its own, which is the form a
-#: workflow reaches for precisely when it is being careful -- so a scan that saw
-#: only the first would miss the most carefully scoped file.
-_SECRET_REFERENCES = ("secrets.", "secrets[")
+#: The grant of an OIDC identity in each YAML spelling. ``write-all`` holds it,
+#: and each value of ``id-token`` but ``none`` counts as it.
+_OIDC_GRANT = re.compile(
+    r"""\bid-token\b["']?\s*:(?!\s*["']?none\b)|\bwrite-all\b""", re.IGNORECASE
+)
+#: The word that each form of a secret holds: ``secrets.NAME``, ``secrets[expr]``,
+#: ``toJSON(secrets)``, and the key of ``secrets: inherit`` in each YAML
+#: spelling. An expression reads a name in any letter case.
+#: ``secrets.GITHUB_TOKEN`` is no grant: the ``permissions:`` block of the
+#: workflow scopes it, and every job gets one whether it asks or not.
+_SECRET_REFERENCE = re.compile(r"\bsecrets\b(?!\.GITHUB_TOKEN\b)", re.IGNORECASE)
 
 
 def _workflows() -> list[Path]:
@@ -252,9 +254,9 @@ def _code_lines(workflow: Path) -> list[str]:
     Whole-line only, deliberately. These files argue with themselves at length
     about which job may hold which credential, so a scan that counted prose
     would find `id-token` in a paragraph explaining why a job must not have one.
-    A trailing comment cannot introduce either marker below, because both are
-    spelled the same way in prose and in code and prose about them lives on its
-    own lines.
+    Prose about a credential lives on its own lines, so a trailing comment
+    that names one makes the lint refuse and never makes it pass. An expression
+    on a line of a script that starts with ``#`` is not read.
     """
     return [
         line
@@ -367,14 +369,11 @@ def _triggers(workflow: Path) -> set[str]:
 
 def _credential_grants(workflow: Path) -> set[str]:
     """Which credential a workflow hands a job, if any."""
-    grants = set()
-    for line in _code_lines(workflow):
-        if _OIDC_GRANT in line:
-            grants.add(_OIDC_GRANT)
-        names_a_secret = any(form in line for form in _SECRET_REFERENCES)
-        if names_a_secret and "secrets.GITHUB_TOKEN" not in line:
-            grants.add(line.strip())
-    return grants
+    return {
+        line.strip()
+        for line in _code_lines(workflow)
+        if _OIDC_GRANT.search(line) or _SECRET_REFERENCE.search(line)
+    }
 
 
 def _credential_bearing() -> list[Path]:
@@ -518,6 +517,62 @@ def test_a_credential_on_the_trusted_trigger_passes(tmp_path):
     """A credential-bearing workflow that triggers on ``push`` alone passes."""
     workflow = tmp_path / "planted.yml"
     workflow.write_text(f"on: [push]\n{_CREDENTIAL_JOB}", encoding="utf-8")
+
+    test_no_credential_bearing_workflow_runs_on_a_contributor_ref(workflow)
+
+
+@pytest.mark.parametrize(
+    "grant",
+    [
+        "    secrets: inherit\n",
+        "    secrets: inherit  # each secret of the caller\n",
+        "    secrets: 'inherit'\n",
+        '    secrets: "inherit"\n',
+        '    "secrets": inherit\n',
+        "    'secrets' : inherit\n",
+        "    secrets:\n      inherit\n",
+        "    secrets: >-\n      inherit\n",
+        "    permissions: write-all\n",
+        "    permissions: {'id-token' :  'write'}\n",
+        "    permissions:\n      id-token:\n        write\n",
+        "    env: {ALL: '${{ toJSON(secrets) }}'}\n",
+        "    env: {A: '${{ secrets.GITHUB_TOKEN }}${{ secrets.PROVIDER_KEY }}'}\n",
+    ],
+)
+def test_each_form_of_a_grant_is_a_credential(tmp_path, grant):
+    """Each form that hands a job more than its own ``GITHUB_TOKEN`` is a
+    credential: ``secrets: inherit`` and the OIDC grant in each YAML spelling,
+    the whole ``secrets`` context, and a secret on the line of the token."""
+    workflow = tmp_path / "planted.yml"
+    called = "    uses: ./.github/workflows/live.yml\n"
+    workflow.write_text(
+        f"on: pull_request\njobs:\n  live:\n{called}{grant}", encoding="utf-8"
+    )
+
+    with pytest.raises(AssertionError, match="triggers on"):
+        test_no_credential_bearing_workflow_runs_on_a_contributor_ref(workflow)
+
+
+def test_a_flow_mapping_that_inherits_the_secrets_holds_a_credential(tmp_path):
+    """``secrets: inherit`` in a job written on one line is a credential."""
+    workflow = tmp_path / "planted.yml"
+    workflow.write_text(
+        "on: pull_request\n"
+        "jobs: {live: {uses: ./.github/workflows/live.yml, secrets: inherit}}\n",
+        encoding="utf-8",
+    )
+
+    with pytest.raises(AssertionError, match="triggers on"):
+        test_no_credential_bearing_workflow_runs_on_a_contributor_ref(workflow)
+
+
+def test_the_token_of_the_run_is_no_credential(tmp_path):
+    """``secrets.GITHUB_TOKEN`` alone grants nothing that the lint refuses."""
+    workflow = tmp_path / "planted.yml"
+    workflow.write_text(
+        "on: pull_request\nenv:\n  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}\n",
+        encoding="utf-8",
+    )
 
     test_no_credential_bearing_workflow_runs_on_a_contributor_ref(workflow)
 

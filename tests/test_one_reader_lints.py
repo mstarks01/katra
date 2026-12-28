@@ -206,7 +206,7 @@ def test_a_case_s_requirement_records_have_one_filter():
 
 
 #: Each entry point that prints a configuration refusal itself, beside
-#: ``refuse_entry``, with the reason: it loads no corpus.
+#: ``entry_refusal``, with the reason: it loads no corpus.
 CONFIG_REFUSERS: dict[Site, str] = {
     ("evals/critic_review/__main__.py", "main"): "it reads the tiers and no corpus",
     ("src/katra/migrations/__main__.py", "main"): (
@@ -216,14 +216,14 @@ CONFIG_REFUSERS: dict[Site, str] = {
 
 
 def test_an_entry_point_refusal_has_one_printer():
-    """Only ``refuse_entry`` prints the refusal of a corpus that does not
+    """Only ``entry_refusal`` writes the refusal of a corpus that does not
     load. Each entry point that loads the corpus catches ``ENTRY_ERRORS`` and
-    returns it, so the pair of refusals is written once."""
+    returns ``refuse_entry``, which prints it, so each refusal is written once."""
     assert _sites(lambda node: _calls(node, "corpus_refusal")) == [
-        ("evals/harness/entry_refusal.py", "refuse_entry")
+        ("evals/harness/entry_refusal.py", "entry_refusal")
     ]
     assert _sites(lambda node: _calls(node, "config_refusal")) == sorted(
-        [("evals/harness/entry_refusal.py", "refuse_entry"), *CONFIG_REFUSERS]
+        [("evals/harness/entry_refusal.py", "entry_refusal"), *CONFIG_REFUSERS]
     )
 
 

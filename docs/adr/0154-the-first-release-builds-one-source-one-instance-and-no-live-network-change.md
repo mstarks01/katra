@@ -7,6 +7,7 @@
 - **Amends**: [ADR 0138](0138-the-first-administrator-presents-a-setup-code.md),
   [ADR 0139](0139-a-web-app-session-is-a-server-side-record.md),
   [ADR 0141](0141-the-public-origin-decides-the-network-posture.md),
+  [ADR 0142](0142-the-install-limit-queues-a-job-and-the-account-limit-refuses-it.md),
   [ADR 0143](0143-an-accounts-work-outlives-each-administrative-change.md),
   [ADR 0144](0144-a-change-of-identity-provider-links-each-account-and-moves-no-work.md),
   [ADR 0145](0145-an-audit-record-is-a-chained-row-and-a-json-log-line.md),

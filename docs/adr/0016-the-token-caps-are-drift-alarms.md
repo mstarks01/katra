@@ -9,6 +9,10 @@
   `git show fb62cb14:.wayfinder/tickets/006-skills-sme-design.md`. The ticket's
   other decisions stand: full skill text into the instruction, stable-first
   order, and a CI lint over the tree.
+- **Amends**: [ADR 0006](0006-two-exemplar-systems.md),
+  [ADR 0008](0008-retrieval-by-fired-rule.md) and
+  [ADR 0012](0012-the-catalog-carries-a-stated-absence.md), each on what it
+  states about the token caps
 
 ## Context
 

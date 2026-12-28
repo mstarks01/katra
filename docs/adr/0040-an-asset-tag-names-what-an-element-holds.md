@@ -11,6 +11,8 @@
   state is worse than no tag
 - **Evidence**: ten extraction runs of 2026-09-12, recorded on #877, and the
   convergence counts in "What replaces it" below
+- **Amended by**: [#1715](https://github.com/mstarks01/katra/issues/1715), under
+  which no hook adds a tag to the vocabulary
 
 ## Context
 

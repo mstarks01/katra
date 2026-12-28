@@ -13,6 +13,8 @@
   widening must pass. This is the first widening argued against them.
 - **Amended by**: [ADR 0134](0134-a-control-carries-its-state.md), which
   moves the three states of a control field from its first word into a field.
+- **Amended by**: [ADR 0016](0016-the-token-caps-are-drift-alarms.md), under
+  which a token cap is a drift alarm, and a raise of a cap needs no deletion
 
 ## Context
 

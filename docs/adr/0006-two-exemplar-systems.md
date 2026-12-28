@@ -5,6 +5,8 @@
 - **Relates to**: [ADR 0004](0004-evidence-references.md), whose evidence catalog
   each worked system must now render, and [ADR 0002](0002-finding-level-attribution.md),
   whose quote ladder the exemplars are held to by the same code the agent is.
+- **Amended by**: [ADR 0016](0016-the-token-caps-are-drift-alarms.md), under
+  which a token cap is a drift alarm, and the 6-8K envelope is retired
 
 ## Context
 

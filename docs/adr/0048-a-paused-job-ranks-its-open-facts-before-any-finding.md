@@ -9,10 +9,10 @@
   whose kinds it asks early
 - **Evidence**: `QA-2026-09-26-03-E5` and `-E13` in `evals/experiments/`
 - **Amended by**: [ADR 0049](0049-an-answer-binds-to-an-open-fact-and-the-order-completes-findings.md),
-  which keeps the prior as the eligibility rule and shares the open-fact rule;
+  which keeps the prior as the eligibility rule and shares the open-fact rule
+  with the answer check;
   [ADR 0115](0115-an-early-field-question-ranks-by-the-rules-that-read-its-fact.md),
-  where the order counts only the rules that read a question's fact
-  with the answer check, and
+  where the order counts only the rules that read a question's fact, and
   [ADR 0078](0078-a-paused-job-asks-one-adaptive-list.md), which keeps the
   prior's order and the prior as the eligibility rule, and breaks a tie
   between two capability questions by what an answer settles

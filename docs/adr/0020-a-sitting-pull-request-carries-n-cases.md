@@ -4,6 +4,9 @@
 - **Amended by**: [ADR 24](0024-a-case-sitting-merges-as-one-file.md), which
   replaces the record this one counts. A sitting merges as one file carrying
   every case a reader read, so there is no per-case directory to count.
+- **Amended by**: [#388](https://github.com/mstarks01/katra/issues/388), under
+  which the allow list names the files of each touched case and is not built
+  from the changed paths
 - **Date**: 2026-08-28
 - **Amends**: [issue #327](https://github.com/mstarks01/katra/issues/327), which put
   one **Case Sitting** and the claim edits it justifies in one pull request. That rule

@@ -57,9 +57,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from evals import review_submission as review_submissions
 from evals.harness import envelope as envelopes
 from evals.harness import sitting as sittings
+from evals.harness.entry_refusal import ENTRY_ERRORS, entry_refusal
 from evals.harness.envelope import Line
+from evals.harness.reference import CorpusError
 from evals.harness.sitting import MIN_OWN_LIST, own_list_is_written
-from katra.errors import MAX_RENDERED_ERRORS
+from katra.errors import MAX_RENDERED_ERRORS, ConfigError
 from katra.frameworks import framework_names
 from webapp.page import (
     LOOPBACK_HOSTS,
@@ -135,6 +137,14 @@ async def _stale_draft(request: Request, exc: StaleDraft) -> JSONResponse:
     return JSONResponse(
         {"detail": STALE_DETAIL, "stale": True, "held": held}, status_code=409
     )
+
+
+async def _refused_read(
+    request: Request, exc: CorpusError | sittings.SittingError | ConfigError
+) -> JSONResponse:
+    """The ``409`` of a corpus or a configuration that no longer loads while
+    the app runs: ``exc`` is one of :data:`ENTRY_ERRORS`."""
+    return JSONResponse({"detail": entry_refusal(exc)}, status_code=409)
 
 
 @dataclass
@@ -259,6 +269,8 @@ def create_app(session: Session, page: str, script: str) -> FastAPI:
     app.add_middleware(SecurityHeaders, hsts=None)
     app.exception_handler(RequestValidationError)(_invalid_request)
     app.exception_handler(StaleDraft)(_stale_draft)
+    for error in ENTRY_ERRORS:
+        app.exception_handler(error)(_refused_read)
 
     @app.get("/", response_class=HTMLResponse)
     def index(request: Request) -> HTMLResponse:
@@ -518,10 +530,7 @@ def require_token(request: Request, session: Session) -> None:
 def open_case(session: Session, case_id: str) -> sittings.Prepared:
     if case_id not in session.offered:
         raise HTTPException(status_code=404, detail="not a case this sitting offers")
-    try:
-        return session.prepare(case_id)
-    except sittings.SittingError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return session.prepare(case_id)
 
 
 def held_draft(session: Session, case_id: str) -> sittings.Draft | None:
@@ -555,10 +564,7 @@ def held_draft(session: Session, case_id: str) -> sittings.Draft | None:
     merged = review_submissions.latest_for_case(session.root, case_id)
     if merged is None:
         return None
-    try:
-        prepared = session.prepare(case_id)
-    except sittings.SittingError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    prepared = session.prepare(case_id)
     resumed = sittings.Draft(
         case=prepared.case_id,
         own_list=list(merged.answers.own_list),

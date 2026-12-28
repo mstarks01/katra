@@ -40,6 +40,16 @@
   [experiment 28](https://github.com/mstarks01/katra/issues/2913#issuecomment-8052731775)
   and [experiment 32](https://github.com/mstarks01/katra/issues/2913#issuecomment-8053224100),
   each a comment on #2913. No person signed a measurement.
+- **Amended by**: [#2953](https://github.com/mstarks01/katra/issues/2953) and
+  [#2990](https://github.com/mstarks01/katra/issues/2990), under which an answer
+  to an attribute removes no row, and the consumers read the observations of the
+  typed graph
+- **Amended by**: [#3053](https://github.com/mstarks01/katra/issues/3053), by
+  the maintainer's ruling of 2026-12-28, under which a superseded row moves to
+  its own list and no row of the entries carries a mark
+- **Amended by**: [#3091](https://github.com/mstarks01/katra/issues/3091), by
+  the maintainer's ruling of 2026-12-28, under which an answer to `exposure`
+  writes an `internet-exposure` row in a job with a catalog
 
 ## Context
 
