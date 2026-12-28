@@ -447,16 +447,24 @@ def test_a_resumed_job_adds_no_note_twice_after_a_cut():
     assert all(noted.count(_noted("", [a])) == 1 for a in (first, second, third))
 
 
-def test_a_revised_answer_is_the_newest_note():
-    """A revised answer keeps the place of the earlier one in the answers, and
-    its note still goes last and whole."""
+@pytest.mark.parametrize(
+    "change", [{"value": "r" * 200}, {"value": "r" * 200, "detail": ""}]
+)
+def test_a_revised_answer_is_the_newest_note(change):
+    """A resumed job does not write again a note that a cut removed. So the
+    note of a revised answer goes last and whole, although the answer keeps
+    the place of the earlier one in the answers."""
     answers = _long_answers()
-    revised = answers[0].model_copy(update={"value": "r" * 200})
-    held = _noted("", answers)
+    answers[-1] = answers[-1].model_copy(update={"value": "d" * 1_000})
+    revised = answers[0].model_copy(update=change)
+    once = answered_model(valid_model(), answers)
 
-    noted = _noted(held, merged_facts(answers, [revised]))
+    again = answered_model(once, answers)
+    last = answered_model(again, merged_facts(answers, [revised]))
 
-    assert _noted("", [revised]) in noted
+    assert once.data_flows[0].notes.startswith("…")
+    assert again == once
+    assert last.data_flows[0].notes.endswith(_noted("", [revised]))
 
 
 def test_an_assertion_answer_supersedes_its_open_row_and_passes_the_gate():

@@ -1144,7 +1144,7 @@ def _joined(
         for label, text in distinct
     }
     for note in join_notes:
-        lines.setdefault(note, False)
+        lines[note] = False
     whole = "\n".join(lines)
     if len(whole) <= limit:
         return whole

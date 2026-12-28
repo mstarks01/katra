@@ -352,6 +352,12 @@ def answered_model(model: SystemModel, answers: Sequence[FactAnswer]) -> SystemM
     """
     data = model.model_dump(mode="json")
     by_id = {element["id"]: element for element in dumped_elements(data)}
+    # A resumed job's checkpoint already names the attributes an earlier run
+    # answered.
+    held = [
+        (entry["element_id"], entry["attribute"])
+        for entry in data.get(ANSWERED_FIELD, [])
+    ]
     notes: dict[str, list[str]] = defaultdict(list)
     for answer in answers:
         if answer.kind != "attribute":
@@ -361,12 +367,21 @@ def answered_model(model: SystemModel, answers: Sequence[FactAnswer]) -> SystemM
         if element is None:
             continue
         if answer.known:
-            element[attribute] = (
+            value = (
                 answered_control(answer.value).model_dump(mode="json")
                 if attribute in CONTROL_FIELDS
                 else answer.value
             )
             note = f'The submitter answered {attribute}: "{answer.value}".'
+            # A cut removed the note that an earlier run wrote for this answer.
+            if (
+                (element_id, attribute) in held
+                and element[attribute] == value
+                and element.get("notes", "").startswith("…")
+                and note not in element["notes"]
+            ):
+                continue
+            element[attribute] = value
         else:
             note = f"The submitter does not know {attribute}."
         notes[element_id].append(note + detail_note(answer.detail))
@@ -382,12 +397,6 @@ def answered_model(model: SystemModel, answers: Sequence[FactAnswer]) -> SystemM
         assumption
         for assumption in data.get("assumptions", [])
         if (assumption["element_id"], assumption["attribute"]) not in answered
-    ]
-    # A resumed job's checkpoint already names the attributes an earlier run
-    # answered.
-    held = [
-        (entry["element_id"], entry["attribute"])
-        for entry in data.get(ANSWERED_FIELD, [])
     ]
     given = [
         place
@@ -411,8 +420,8 @@ def _with_notes(text: str, notes: Sequence[str]) -> str:
     """``text`` with each of ``notes`` that it does not hold after it, in order.
 
     A resumed job's checkpoint already holds the notes an earlier run wrote.
-    Where the whole passes the limit of the field, it loses its start, which
-    is the oldest text, and an ellipsis shows the cut.
+    Where the whole passes the limit of the field, it loses its start, and an
+    ellipsis shows the cut.
     """
     whole = text
     for note in notes:
