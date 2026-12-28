@@ -22,7 +22,7 @@ A miss is the sharper half and stays trustworthy: no rule in the lane named any
 element the claim is about, so there was no structural lead to take up.
 
 It runs per framework, over each package's own rules and its own reference set.
-ASVS's 17 rules matter here more than STRIDE's 11 rather than less: #160
+The rules of ASVS matter here more than the rules of STRIDE, not less: #160
 measured that its predicates are presence tests, which is exactly the kind of
 rule that quietly stops firing when extraction changes what it records.
 

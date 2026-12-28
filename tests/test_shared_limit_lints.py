@@ -141,7 +141,7 @@ def test_each_limit_of_the_process_has_a_test_or_a_reason():
 def test_each_named_test_exists():
     for named in set(SHARED.values()):
         if named.startswith("tests/"):
-            path, _, test = named.partition("::")
+            path, *_, test = named.split("::")
             assert f"def {test}(" in (REPO_ROOT / path).read_text("utf-8"), named
 
 
