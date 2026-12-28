@@ -22,13 +22,13 @@ silent default (A01, deny by default).
 
 from __future__ import annotations
 
-import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal, cast, get_args
 
 from evals.harness import ledger
 from evals.harness.paths import EVALS_ROOT
+from katra.config_files import read_toml
 from katra.parsing import is_version, strings
 
 DEFAULT_ROSTER_PATH = EVALS_ROOT / "review" / "voters.toml"
@@ -92,12 +92,7 @@ class Roster:
 def load_roster(path: Path | str) -> Roster:
     """Read the roster, refusing anything it does not recognise."""
     path = Path(path)
-    try:
-        raw = tomllib.loads(path.read_text(encoding="utf-8"))
-    except OSError as exc:
-        raise RosterError(f"{path}: cannot be read: {exc}") from exc
-    except tomllib.TOMLDecodeError as exc:
-        raise RosterError(f"{path}: invalid TOML: {exc}") from exc
+    raw = read_toml(path, RosterError)
 
     if unknown := set(raw) - {"version", "voters"}:
         raise RosterError(f"{path}: unknown keys: {', '.join(sorted(unknown))}")

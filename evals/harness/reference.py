@@ -41,7 +41,6 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import json
 import os
 import re
 from collections.abc import Mapping, Sequence
@@ -70,6 +69,7 @@ from katra.claims import (
     derive_severity_level,
 )
 from katra.deployment import ConfigPaths
+from katra.file_reads import read_json
 from katra.frameworks.asvs.catalog import AsvsChapter
 from katra.frameworks.stride.record import (
     LANES_OF_VERB,
@@ -830,20 +830,6 @@ class GoldenCase:
         return "\n\n".join(source.text for source in self.sources)
 
 
-def _read_json(path: Path) -> object:
-    try:
-        with path.open(encoding="utf-8") as handle:
-            return json.load(handle)
-    except OSError as exc:
-        raise CorpusError(f"{path}: cannot be read: {exc}") from exc
-    except UnicodeDecodeError as exc:
-        raise CorpusError(f"{path}: is not UTF-8 text: {exc.reason}") from exc
-    except json.JSONDecodeError as exc:
-        raise CorpusError(f"{path}: invalid JSON: {exc}") from exc
-    except RecursionError as exc:
-        raise CorpusError(f"{path}: holds JSON nested too deep to read") from exc
-
-
 def case_graph(model: SystemModel) -> RecordGraph:
     """The typed graph of the System Model of a case as given, with no catalog
     (:meth:`~katra.graph_api.RecordGraph.of_projected`)."""
@@ -862,7 +848,7 @@ def load_model_file(path: Path, *, archived: bool) -> SystemModel:
     reader. False for a lane replay's ``--system-model`` file, which the live
     gate reads.
     """
-    model, issues = parse_and_validate(_read_json(path), archived=archived)
+    model, issues = parse_and_validate(read_json(path, CorpusError), archived=archived)
     if model is None or issues:
         detail = "; ".join(f"{issue.code}: {issue.message}" for issue in issues)
         raise CorpusError(f"{path} is not valid: {detail}")
@@ -884,7 +870,7 @@ def _load_references(
             f"{case_dir.name}: case.json declares {framework!r}, but"
             f" {relative} does not exist"
         )
-    raw = _read_json(case_path(case_dir, relative))
+    raw = read_json(case_path(case_dir, relative), CorpusError)
     if not isinstance(raw, list) or not raw:
         raise CorpusError(f"{case_dir.name}: {relative} must be a non-empty list")
 
@@ -949,7 +935,9 @@ def load_case(case_dir: Path | str, limits: SourceLimits | None = None) -> Golde
         raise CorpusError(f"{case_dir}: missing {', '.join(missing)}")
 
     try:
-        meta = CaseMetadata.model_validate(_read_json(case_path(case_dir, "case.json")))
+        meta = CaseMetadata.model_validate(
+            read_json(case_path(case_dir, "case.json"), CorpusError)
+        )
     except ValidationError as exc:
         raise CorpusError(_case_refusal(case_dir, exc)) from exc
     if meta.id != case_dir.name:
@@ -1041,7 +1029,7 @@ def _load_rulings(
         }
     try:
         rulings = CaseRulings.model_validate(
-            _read_json(case_path(case_dir, RULINGS_FILE))
+            read_json(case_path(case_dir, RULINGS_FILE), CorpusError)
         )
     except ValidationError as exc:
         raise CorpusError(f"{case_dir.name}: {RULINGS_FILE}: {exc}") from exc

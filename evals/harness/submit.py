@@ -55,6 +55,7 @@ from evals.harness.fingerprint import (
 )
 from evals.harness.git_calls import git
 from evals.harness.paths import REPO_ROOT
+from katra.file_reads import read_json
 
 #: The fixed point every submission diffs against and branches from. The PR
 #: targets the default branch, so the delta that matters is the delta to it.
@@ -480,16 +481,14 @@ def _check_your_file_appends(root: Path, author: str) -> Check:
     problems = []
     try:
         new = (root / rel).read_text(encoding="utf-8") if (root / rel).exists() else ""
+        base = base_text(root, rel)
     except UnicodeDecodeError as exc:
         # The same pull request commits this file, so its bytes are a
-        # contributor's and need not be UTF-8. This read sits ahead of every
-        # handler below, so the checklist ended in a traceback rather than in
-        # the sentence that names the file.
+        # contributor's and need not be UTF-8.
         return _check(
             "your file only appends, and adds something",
             [f"{rel}: is not UTF-8 text: {exc}"],
         )
-    base = base_text(root, rel)
     if base is not None and not new.startswith(base):
         problems.append(
             f"{rel} rewrites history; a vote submission only appends, and a"
@@ -501,18 +500,12 @@ def _check_your_file_appends(root: Path, author: str) -> Check:
             if not rows:
                 problems.append(f"{rel} adds no votes; there is nothing to submit")
             problems.extend(_stale_keys(rel, rows))
-        except (ledger.LedgerError, json.JSONDecodeError) as exc:
-            problems.append(f"{rel}: an added row will not parse: {exc}")
-        except UnicodeDecodeError as exc:
-            # The base revision's bytes, which `_vote_rows` reads separately
-            # from the read above.
-            problems.append(f"{rel}: is not UTF-8 text: {exc}")
         except FingerprintError as exc:
-            # `version_for` raises this, and it is neither of the two above. A
-            # row naming a framework outside VERSION_FOR loads fine, because
-            # `fingerprint()` consults no table, and then aborted the whole
-            # preflight with a traceback instead of naming the row.
+            # `version_for` raises this. A row naming a framework outside
+            # VERSION_FOR loads fine, because `fingerprint()` consults no table.
             problems.append(f"{rel}: an added row names no known rule: {exc}")
+        except (ValueError, RecursionError) as exc:
+            problems.append(f"{rel}: an added row will not parse: {exc}")
     return _check("your file only appends, and adds something", problems)
 
 
@@ -561,7 +554,7 @@ def _roster_delta(base_raw: str | None, live: Path) -> list[str]:
     try:
         was = _voters_table(base_raw)
         now = _voters_table(live.read_text(encoding="utf-8"))
-    except (OSError, tomllib.TOMLDecodeError, UnicodeDecodeError):
+    except (OSError, ValueError, RecursionError):
         return []  # the check below reports an unreadable roster
     if was is None or now is None:
         return ["voters: the roster's own table is not a table"]
@@ -598,9 +591,10 @@ def _check_no_self_raise(root: Path, author: str) -> Check:
     refused -- see :func:`_roster_delta`.
     """
     problems = []
-    base_raw = base_text(root, ROSTER_FILE)
+    base_raw = None
     live = root / ROSTER_FILE
     try:
+        base_raw = base_text(root, ROSTER_FILE)
         now = roster.load_roster(live).standing_of(author) if live.exists() else None
         was = None
         if base_raw is not None:
@@ -623,7 +617,7 @@ def _check_no_self_raise(root: Path, author: str) -> Check:
                 " a maintainer line is legitimate only because a maintainer"
                 " merged it"
             )
-    except (roster.RosterError, tomllib.TOMLDecodeError) as exc:
+    except (ValueError, RecursionError) as exc:
         problems.append(str(exc))
     return _check(
         "your roster line does not raise itself",
@@ -723,13 +717,13 @@ def added_sweeps(root: Path, name: str) -> list[Mapping[str, Any]]:
     manifest_rel = f"{KINDS['baseline'].prefix}{name}/baseline.json"
     try:
         raw = json.loads((root / manifest_rel).read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, ValueError, RecursionError) as exc:
         raise SubmitError(f"{manifest_rel}: cannot be read: {exc}") from exc
     manifest = _sweeps_of(raw, manifest_rel)
-    base_raw = base_text(root, manifest_rel)
     try:
+        base_raw = base_text(root, manifest_rel)
         base = json.loads(base_raw) if base_raw else {}
-    except json.JSONDecodeError as exc:
+    except (ValueError, RecursionError) as exc:
         raise SubmitError(
             f"{manifest_rel}: the base copy will not parse: {exc}"
         ) from exc
@@ -879,10 +873,8 @@ def _baseline_preflight(root: Path, author: str) -> list[Check]:
 
 def _baseline_manifest(root: Path) -> dict:
     name = _baseline_dir(root)
-    return json.loads(
-        (root / "evals" / "baselines" / str(name) / "baseline.json").read_text(
-            encoding="utf-8"
-        )
+    return read_json(
+        root / "evals" / "baselines" / str(name) / "baseline.json", SubmitError
     )
 
 

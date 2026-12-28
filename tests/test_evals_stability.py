@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 
 from evals.harness.artifact import ARTIFACT_VERSION, DECLARED_KEYS, load_artifact
+from evals.harness.bundle import reports_dir
 from evals.harness.modes import EvalRunError
 from evals.harness.paths import CORPUS_DIR
 from evals.harness.provenance import ProvenanceError
@@ -343,7 +344,6 @@ def write_reports(
 ) -> None:
     """One report beside ``path``: the corpus model of case 01 and one claim per matched
     index."""
-    from evals.harness.bundle import reports_dir
     from evals.harness.reference import load_case
 
     model = load_case(CORPUS_DIR / case).model
@@ -626,6 +626,21 @@ class TestContentStability:
 
         assert (entry.severity_held, entry.severity_moved) == (2, 1)
         assert (entry.place_held, entry.place_moved) == (1, 2)
+
+    def test_a_report_nested_too_deep_is_refused(
+        self,
+        tmp_path,
+        sampling,  # noqa: F811
+    ):
+        path = write_run(
+            tmp_path, "a.json", provenance(sampling), [score(self.CASE, 1, [0])]
+        )
+        write_reports(path, self.CASE, {0: ("high", ["process:storefront-api"])})
+        [report] = reports_dir(path).glob("*.report.json")
+        report.write_text("[" * 100_000, encoding="utf-8")
+
+        with pytest.raises(ProvenanceError, match="cannot read matched content"):
+            load_runs([path])
 
     def test_a_split_reads_the_set_of_its_bands_and_places(
         self,

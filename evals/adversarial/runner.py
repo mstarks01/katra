@@ -557,7 +557,7 @@ def prior_runs(out: Path) -> list[list[NodeRun]]:
                 attempts=held["attempts"],
                 reported_charge_usd=held["reported_charge_usd"],
             )
-        except (ValueError, KeyError, TypeError) as error:
+        except (ValueError, RecursionError, KeyError, TypeError) as error:
             raise EvalRunError(
                 f"{path} is not a call file, so the cap cannot hold over {out}: {error}"
             ) from error

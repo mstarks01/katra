@@ -273,7 +273,7 @@ def extracted_model(artifact: EvalArtifact, case_id: str) -> SystemModel:
         return normalize_element_ids(
             SystemModel.model_validate(cited_model(raw["system_model"]))
         )
-    except (OSError, ValueError, KeyError, TypeError) as exc:
+    except (OSError, ValueError, RecursionError, KeyError, TypeError) as exc:
         raise ProvenanceError(f"{path}: cannot read its system model: {exc}") from exc
 
 

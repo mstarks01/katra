@@ -3305,6 +3305,12 @@ def _filters_node_types(node: ast.AST, sets: frozenset[str]) -> bool:
 
 #: Each rule a docstring calls "the one reader" of, by the rule's name.
 ONE_READERS: dict[str, _OneReader] = {
+    "the flow map of a typed graph": _OneReader(
+        lambda node: _calls(node, "of_graph"),
+        ("evals/harness/identity.py", "of_system_graph"),
+        {},
+        ("src/", "webapp/", "evals/"),
+    ),
     "the refusal of an acceptance of $0": _OneReader(
         _compares_an_accepted_amount_with_zero,
         ("evals/harness/consent.py", "_above_zero"),

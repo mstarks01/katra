@@ -29,7 +29,6 @@ it reads the proposals of a package that proposes an open claim set.
 from __future__ import annotations
 
 import argparse
-import json
 import sys
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -53,6 +52,7 @@ from evals.harness.reference import (
 from evals.harness.scorer import score_case
 from katra.claims import FrameworkName, ProposalBatch
 from katra.fan_in import fan_in
+from katra.file_reads import read_json
 from katra.frameworks import PACKAGES
 from katra.frameworks.stride.record import (
     DraftThreat,
@@ -219,7 +219,7 @@ def replay_artifact(
         # A finished case: finished_file returns the path or raises.
         assert proposals_path is not None
         report = read_report(report_path)
-        proposals = json.loads(proposals_path.read_text(encoding="utf-8"))
+        proposals = read_json(proposals_path, EvalRunError)
         rows.append(
             replay_case(
                 case, report, proposals.get(FRAMEWORK, {}), injected.get(case.id, {})
@@ -241,10 +241,8 @@ def arguments(parser: argparse.ArgumentParser) -> None:
 
 def command_descendants(args: argparse.Namespace) -> int:
     """Replay a sweep's fan-in, with anything injected, and print both bounds."""
-    injected = (
-        json.loads(args.inject.read_text(encoding="utf-8")) if args.inject else {}
-    )
     try:
+        injected = read_json(args.inject, EvalRunError) if args.inject else {}
         artifact = load_artifact(args.artifact)
         cases = [
             case

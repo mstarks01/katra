@@ -46,6 +46,7 @@ from katra.claims import FrameworkName, UnknownKey, UnknownRef
 from katra.early_questions import capability_questions
 from katra.fact_answers import FactAnswer, key_ref
 from katra.fact_writes import answered_model
+from katra.file_reads import read_json
 from katra.frameworks import PACKAGES
 from katra.graph_api import RecordGraph
 from katra.parsing import signer
@@ -136,7 +137,7 @@ def load_applicability_fixtures(directory: Path = FIXTURES_DIR) -> tuple[Fixture
     """Every fixture in ``directory``, in file-name order."""
     fixtures = []
     for path in sorted(directory.glob("*.json")):
-        raw = json.loads(path.read_text(encoding="utf-8"))
+        raw = read_json(path, FixtureError)
         _refuse_untrusted(path, raw)
         fixtures.append(
             Fixture(

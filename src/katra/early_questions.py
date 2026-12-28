@@ -105,6 +105,7 @@ from katra.fact_answers import (
     fact_kind,
     key_ref,
 )
+from katra.file_reads import read_json
 from katra.frameworks import (
     PACKAGES,
     PreconditionResult,
@@ -316,7 +317,7 @@ def _refuse_prior(path: Path, raw: object) -> None:
 
 def load_prior(path: Path = QUESTION_PRIOR_PATH) -> Mapping[FrameworkName, PriorRow]:
     """The prior table, one row per framework the file holds."""
-    raw = json.loads(path.read_text(encoding="utf-8"))
+    raw = read_json(path, PriorError)
     _refuse_prior(path, raw)
     return MappingProxyType(
         {

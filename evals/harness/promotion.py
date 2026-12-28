@@ -57,7 +57,6 @@ population or applies a review (ADR 0041).
 from __future__ import annotations
 
 import argparse
-import json
 import math
 import sys
 from collections.abc import Callable, Collection, Mapping, Sequence
@@ -81,6 +80,7 @@ from evals.harness.replay import (
     unsigned_reason,
 )
 from katra.assertions import AssertionRecord
+from katra.file_reads import read_json
 from katra.parsing import member, non_negative, table_entry
 from katra.sources import text_digest
 
@@ -641,7 +641,7 @@ def read_spread(path: Path, gates: Collection[str]) -> dict[str, float]:
     more. A negative spread flips the sign of every difference it scales, and
     so turns a failing gate into a passing one.
     """
-    spread = json.loads(path.read_text(encoding="utf-8"))
+    spread = read_json(path, SpreadError)
     if not isinstance(spread, dict):
         raise SpreadError(f"{path}: the spread is not a JSON object")
     for name, value in spread.items():
@@ -723,7 +723,7 @@ def read_recall(repeats: Sequence[Sequence[Path]]) -> PromotionReading:
 
 def _assert_models(path: Path) -> frozenset[str]:
     """The models the ``assert`` node requested in one sweep, from its provenance."""
-    held = json.loads(path.read_text(encoding="utf-8"))
+    held = read_json(path, EvalRunError)
     runs = held.get("provenance", {}).get("node_runs", {}).get("assert", [])
     return frozenset(run["requested_model"] for run in runs)
 
@@ -890,14 +890,14 @@ def command_gates(args: argparse.Namespace) -> int:
     a lost report of a finished case, and a failed case, are refused by name.
     """
     try:
-        artifact = json.loads(args.artifact.read_text(encoding="utf-8"))
+        artifact = read_json(args.artifact, EvalRunError)
         report_path = finished_file(load_artifact(args.artifact), args.case, "report")
         if report_path is None:
             raise EvalRunError(
                 f"{args.case}: the artifact records the case as failed, so it"
                 " has no report to read the gates against"
             )
-        report = json.loads(report_path.read_text(encoding="utf-8"))
+        report = read_json(report_path, EvalRunError)
         spread = {} if args.spread is None else read_spread(args.spread, GATES)
     except (OSError, ValueError, EvalRunError) as error:
         print(f"cannot read: {error}", file=sys.stderr)

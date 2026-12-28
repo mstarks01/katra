@@ -51,6 +51,7 @@ from katra.claims import FrameworkAnalysis, FrameworkName
 from katra.errors import refusal_text
 from katra.execution import seed_state, source_texts
 from katra.extraction_gate import gate_extraction
+from katra.file_reads import read_json
 from katra.frameworks import PACKAGES
 from katra.frameworks.stride.record import Threat
 from katra.graph import diagram_readings
@@ -95,12 +96,17 @@ def stored_model(path: Path) -> SystemModel:
 @contextmanager
 def _unreadable(path: Path, schema: type[BaseModel]) -> Iterator[None]:
     """Raise :class:`UnreadableReport` for a fault in the read of ``path``, in
-    one line that names the file and the fault: no JSON, an element that
-    states its quote twice, or each field ``schema`` refuses."""
+    one line that names the file and the fault: no JSON that the parser can
+    read, an element that states its quote twice, or each field ``schema``
+    refuses."""
     try:
         yield
     except json.JSONDecodeError as error:
         raise UnreadableReport(f"{path}: the file is not JSON: {error.msg}") from None
+    except RecursionError:
+        raise UnreadableReport(
+            f"{path}: the file holds JSON nested too deep to read"
+        ) from None
     except ValidationError as error:
         raise UnreadableReport(
             f"{path}: today's {schema.__name__} refuses {refusal_text(error)}"
@@ -555,7 +561,7 @@ def runs_from_reports(
         # A finished case: finished_file returns each path or raises.
         assert drafts_path is not None and proposals_path is not None
         report = read_report(report_path)
-        raw = json.loads(drafts_path.read_text(encoding="utf-8"))
+        raw = read_json(drafts_path, modes.EvalRunError)
         if stray := sorted(set(raw) - set(PACKAGES)):
             raise modes.EvalRunError(
                 f"{drafts_path}: {stray} is not a framework package"
@@ -566,7 +572,7 @@ def runs_from_reports(
             )
             for framework, claims in raw.items()
         }
-        proposals = json.loads(proposals_path.read_text(encoding="utf-8"))
+        proposals = read_json(proposals_path, modes.EvalRunError)
         runs[case.id] = modes.AnalysisRun(
             report=report, drafts=drafts, proposals=proposals
         )
@@ -602,7 +608,7 @@ def _case_files(
     for case in cases:
         path = finished_file(artifact, case.id, kind)
         if path is not None:
-            found.append((case, json.loads(path.read_text(encoding="utf-8"))))
+            found.append((case, read_json(path, modes.EvalRunError)))
     if not found:
         raise modes.EvalRunError(
             f"{directory} carries no {case_suffix(kind)} file for any case in"

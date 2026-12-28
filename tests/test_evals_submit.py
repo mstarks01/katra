@@ -693,6 +693,37 @@ class TestTheChecklistSurvivesAShapeNobodyListed:
         assert not check.passed
         assert "not UTF-8" in check.problems[0]
 
+    def test_an_added_row_nested_too_deep_is_reported_not_raised(self, repo):
+        votes = prepare_vote(repo)
+        (votes / "ada.jsonl").write_text("[" * 100_000 + "\n", encoding="utf-8")
+        git(repo, "fetch", "origin")
+
+        check = submit._check_your_file_appends(repo, "ada")
+
+        assert not check.passed
+        assert "will not parse" in check.problems[0]
+
+    def test_a_base_file_that_is_not_utf8_is_reported_not_raised(self, repo):
+        """The base revision holds the vote file, the roster and a manifest,
+        each with bytes that are not UTF-8."""
+        bad = b"\xff\xfe\n"
+        votes = prepare_vote(repo)
+        manifest = repo / "evals" / "baselines" / "one" / "baseline.json"
+        manifest.parent.mkdir(parents=True)
+        roster_file = repo / "evals" / "review" / "voters.toml"
+        for path in (votes / "ada.jsonl", roster_file, manifest):
+            path.write_bytes(bad)
+        git(repo, "add", "-A")
+        git(repo, "commit", "-m", "bad bytes")
+        git(repo, "push", "origin", "main")
+        prepare_vote(repo)
+        manifest.write_text('{"sweeps": []}', encoding="utf-8")
+
+        assert not submit._check_your_file_appends(repo, "ada").passed
+        assert not submit._check_no_self_raise(repo, "ada").passed
+        with pytest.raises(submit.SubmitError, match="base copy will not parse"):
+            submit.added_sweeps(repo, "one")
+
     def test_a_roster_that_is_not_utf8_does_not_raise(self, repo, tmp_path):
         live = tmp_path / "voters.toml"
         live.write_bytes(b'version = 1\n[voters.ada]\nstanding = "\xff\xfe"\n')

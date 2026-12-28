@@ -53,6 +53,7 @@ from katra.claims import FrameworkName
 from katra.execution import source_texts
 from katra.fact_answers import FactAnswer, merged_facts
 from katra.fact_writes import check_fact_answers
+from katra.file_reads import read_json
 from katra.parsing import signer, strings
 from katra.sources import Source
 from katra.system_model import SystemModel, cited_model, emitted_model
@@ -108,7 +109,7 @@ def load_answer_file(path: Path) -> AnswerFile | None:
     """The file at ``path``, or ``None`` where it does not exist or nobody signed it."""
     if not path.is_file():
         return None
-    raw: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
+    raw: dict[str, Any] = read_json(path, EvalRunError)
     try:
         signed_by = signer(raw.get("signed_by"))
     except ValueError as exc:

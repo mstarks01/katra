@@ -95,6 +95,7 @@ from katra.claims import FrameworkName, ProposalBatch
 from katra.critic_round import claims_of, rendered_request
 from katra.deployment import Deployment
 from katra.execution import GraphRun, seed_state
+from katra.file_reads import read_text
 from katra.frameworks import PACKAGES, lane_calls, package_for, schemas_for
 from katra.graph import analyze_instruction, prepare_analysis, unfence
 from katra.graph_api import RecordGraph, graph_elements
@@ -239,10 +240,10 @@ def captured_shared(material: Mapping[str, Any]) -> SharedInput:
     if STATE_SYSTEM_MODEL in texts:
         try:
             model = json.loads(unfence(texts[STATE_SYSTEM_MODEL]))
-        except json.JSONDecodeError as error:
+        except (ValueError, RecursionError) as error:
             model = None
             refused[STATE_SYSTEM_MODEL] = (
-                f"the captured system model is not JSON: {error.msg}"
+                f"the captured system model is not JSON: {error}"
             )
         if isinstance(model, dict):
             elements = {
@@ -340,7 +341,7 @@ def captured_model(material: Mapping[str, Any]) -> SystemModel:
         return SystemModel.model_validate(
             {group: captured.get(group) or [] for group in ELEMENT_GROUPS}
         )
-    except (json.JSONDecodeError, AttributeError, ValidationError) as error:
+    except (ValueError, RecursionError, AttributeError) as error:
         raise EvalRunError(
             f"the captured system model holds no elements a lane read: {error}"
         ) from error
@@ -778,7 +779,7 @@ def command_lane_replay(args: argparse.Namespace) -> int:
         cost = consent.replay_estimate(
             [route.selection for route in routes.values()], deployment.tiers
         )
-        appended = args.append.read_text(encoding="utf-8") if args.append else None
+        appended = read_text(args.append, EvalRunError) if args.append else None
         accepted = consent.gate(cost, args.accept_cost, None)
     except (CorpusError, EvalRunError, ProvenanceError, OSError) as error:
         print(error, file=sys.stderr)

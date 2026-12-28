@@ -104,6 +104,7 @@ from katra.correspondence import (
     Occurrence,
     correspond,
 )
+from katra.file_reads import parse_json, read_text
 
 DEFAULT_LEDGER_PATH = EVALS_ROOT / "review" / "votes"
 
@@ -771,19 +772,12 @@ def voter_files(path: Path) -> tuple[Path, ...]:
 def _read_voter_file(path: Path) -> list[Vote]:
     """One voter's history, every row checked against the filename it lives in."""
     login = path.stem
-    try:
-        text = path.read_text(encoding="utf-8")
-    except OSError as exc:
-        raise LedgerError(f"{path}: cannot be read: {exc}") from exc
-
+    text = read_text(path, LedgerError)
     votes: list[Vote] = []
     for number, line in enumerate(text.splitlines(), start=1):
         if not line.strip():
             continue
-        try:
-            raw = json.loads(line)
-        except json.JSONDecodeError as exc:
-            raise LedgerError(f"{path}:{number}: invalid JSON: {exc}") from exc
+        raw = parse_json(line, f"{path}:{number}", LedgerError)
         try:
             vote = Vote.from_json(raw)
         except LedgerError as exc:

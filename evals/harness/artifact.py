@@ -23,7 +23,6 @@ not readings over the claims, which is why no instrument owns them.
 from __future__ import annotations
 
 import hashlib
-import json
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -39,6 +38,7 @@ from evals.harness.provenance import ProvenanceError, RunProvenance, checkout_st
 from evals.harness.reference import GoldenCase
 from katra.certification import CertifyResult
 from katra.execution import seed_state
+from katra.file_reads import read_json
 from katra.graph_state import STATE_INPUT_TEXT
 from katra.identity import IDENTITY_VERSION
 from katra.parsing import is_version
@@ -290,13 +290,7 @@ def load_artifact(path: Path | str) -> EvalArtifact:
     guess at what answered.
     """
     path = Path(path)
-    try:
-        raw = json.loads(path.read_text(encoding="utf-8"))
-    except json.JSONDecodeError as exc:
-        raise ProvenanceError(f"{path}: invalid JSON: {exc}") from exc
-    except OSError as exc:
-        raise ProvenanceError(f"{path}: cannot be read: {exc}") from exc
-
+    raw = read_json(path, ProvenanceError)
     if not isinstance(raw, dict):
         raise NotAnArtifact(f"{path}: not an eval artifact (expected a JSON object)")
 
