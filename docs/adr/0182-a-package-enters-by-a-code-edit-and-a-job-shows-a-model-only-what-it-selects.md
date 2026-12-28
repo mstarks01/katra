@@ -47,6 +47,13 @@
   questions already follow the selection;
   [ADR 0095](0095-a-stored-part-that-does-not-parse-makes-a-job-unreadable.md),
   on the closed sets of a stored record, which stay wide.
+- **Amended by**: the maintainer's
+  [ruling of 2026-12-28 on names](https://github.com/mstarks01/katra/issues/170#issuecomment-8160765517),
+  under which a new privacy fact takes its name from the W3C Data Privacy
+  Vocabulary 2.3 where a term fits
+- **Amended by**: the maintainer's
+  [ruling of 2026-12-28 on links](https://github.com/mstarks01/katra/issues/3105),
+  under which one data file links the terms of katra to three standards
 - **Evidence**: the comments on #2913:
   [test 20](https://github.com/mstarks01/katra/issues/2913#issuecomment-8046792715),
   [test 26](https://github.com/mstarks01/katra/issues/2913#issuecomment-8049409066),
@@ -110,6 +117,13 @@ nothing fail. Three lints of #2919 now hold them:
 - `tests/test_assertions.py::TestSubjectIdentity::test_every_prefix_fits_the_plain_element_id_pattern`
   holds each subject prefix to the pattern of an **Element ID**.
 
+> **Amended 2026-12-28.** The name of a new privacy fact comes from the W3C
+> Data Privacy Vocabulary (DPV) 2.3 where a term of DPV fits. Each definition
+> is in our own words. Each present name stays. The person whom the data is
+> about gets the name `data-subject`, and `principal` keeps its meaning of an
+> actor. The reason: a study of 2026-12-28 found an exact DPV term for 27 of the
+> 36 facts that the LINDDUN threat trees need. No person reviewed those matches.
+
 ### 2. Data needs no core edit
 
 Data is a file with a lint, and it adds no package and no edit to a closed
@@ -123,6 +137,16 @@ set. Data is one of three things:
 Today no loader for a
 versioned data file of concepts exists, and `check_unit` in `katra.frameworks`
 reads `PACKAGES` only.
+
+> **Amended 2026-12-28.** `docs/standards-links.toml` is a table of the second
+> kind. It has a row for each predicate, each subject type and each Capability
+> key. A row can link to DPV 2.3, to MITRE D3FEND 1.6.0 and to a pinned commit
+> of the CycloneDX 2.0 development branch. An empty row says that no term
+> matches. People read it. No job loads it and no model reads it, so it changes
+> no prompt, no schema and no fingerprint. The links are not a field of
+> `REGISTRY`, because a digest holds the content of that table to
+> `REGISTRY_VERSION`. `tests/test_standards_links.py` holds the file to the three
+> registries.
 
 ### 3. A package declares a class for each unprojected predicate, and the service derives the readers
 

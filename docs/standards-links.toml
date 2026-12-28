@@ -1,0 +1,287 @@
+# The links from katra's terms to the terms of three standards.
+#
+# People read this file. No job loads it and no model reads it.
+# `tests/test_standards_links.py` holds it to `REGISTRY`, `SubjectType` and
+# `CAPABILITIES`: a new, removed or renamed term fails until its row is here.
+#
+# A row is `<term> = { <standard>.<fit> = "<identifier>" }`, with one identifier
+# for each standard. `<term> = {}` says that no standard has a match.
+#
+# The fit says how the term of the standard compares with the term of katra:
+#   exact     it names the same fact or thing. The set of values can differ.
+#   broader   it covers more than the term of katra.
+#   narrower  it covers a part of the term of katra.
+#
+# To write a link, read the two definitions. A shared word is not a match. Where
+# the fit is not clear, write the weaker fit or no link. Where each term covers
+# something that the other does not, write no link. Do not link to a term that
+# has no definition. A Capability says that the application has or does a
+# thing, and the link compares that thing.
+#
+# Write identifiers only, and copy no text of a standard
+# (docs/agents/licensing.md).
+
+# The person who reviewed the matches. An empty value says that no person did.
+# Make it empty when you add or change a link.
+reviewed_by = ""
+
+# A name with the prefix `tech:` is in the technology extension of the same
+# release, at https://w3c-cg.github.io/dpv/2.3/tech/. DPV is a report of a W3C
+# Community Group and not a W3C standard.
+[standards.dpv]
+name = "W3C Data Privacy Vocabulary"
+version = "2.3"
+status = "released"
+source = "https://w3c-cg.github.io/dpv/2.3/dpv/"
+checked = 2026-12-28
+
+# An identifier is `<module>.<definition>`, then zero or more `.<property>`
+# steps. `:<value>` names one value of an enum. The version is a commit of the 2.0 development branch. The
+# fields of a boundary crossing and of its session apply at a boundary only, so
+# a link to one of them is not exact.
+[standards.cyclonedx]
+name = "CycloneDX 2.0"
+version = "480d561acd3ef8848f8f2b90a3a25be56c45a450"
+status = "development"
+source = "https://github.com/CycloneDX/specification/tree/480d561acd3ef8848f8f2b90a3a25be56c45a450/schema/2.0/modules"
+checked = 2026-12-28
+
+[standards.d3fend]
+name = "MITRE D3FEND"
+version = "1.6.0"
+status = "released"
+source = "https://d3fend.mitre.org/ontologies/d3fend/1.6.0/d3fend.json"
+checked = 2026-12-28
+
+[predicates]
+authentication-mechanism = { dpv.broader = "AuthenticationProtocols", cyclonedx.exact = "blueprint.flow.authentication", d3fend.broader = "AgentAuthentication" }
+credential-presented = { cyclonedx.broader = "blueprint.flow.authentication", d3fend.broader = "Credential" }
+mfa-requirement = { dpv.broader = "MultiFactorAuthentication", d3fend.exact = "Multi-factorAuthentication" }
+authorization-grant = { dpv.broader = "Permission", cyclonedx.broader = "blueprint.actor.permissions", d3fend.narrower = "UserAccountPermissions" }
+credential-sharing = {}
+credential-rotation = { dpv.broader = "CredentialManagement", cyclonedx.broader = "cryptography.cryptoProperties.relatedCryptoMaterialProperties.rotation", d3fend.narrower = "CredentialRotation" }
+credential-custody = { dpv.broader = "CredentialManagement" }
+credential-expiry = { cyclonedx.narrower = "blueprint.sessionManagement.accessTokenExpires" }
+credential-lifetime = { cyclonedx.narrower = "blueprint.sessionManagement.accessTokenTtl" }
+credential-revocation = { dpv.broader = "CredentialManagement", d3fend.narrower = "CredentialRevocation" }
+transport-encryption = { dpv.exact = "EncryptionInTransfer", cyclonedx.exact = "blueprint.flow.encrypted", d3fend.narrower = "EncryptedTunnels" }
+storage-encryption = { dpv.exact = "EncryptionAtRest", cyclonedx.narrower = "blueprint.dataSet.placements.encrypted", d3fend.narrower = "DiskEncryption" }
+data-classification = { dpv.broader = "hasSensitivityLevel", cyclonedx.exact = "data.dataProfile.classification" }
+signature-verification = { dpv.broader = "DigitalSignatures", d3fend.broader = "MessageAuthentication" }
+origin-verification = { dpv.narrower = "MessageAuthenticationCodes", d3fend.broader = "MessageAuthentication" }
+destination-verification = { d3fend.narrower = "CertificatePinning" }
+internet-exposure = {}
+network-membership = { cyclonedx.exact = "blueprint.asset.zone" }
+administrative-authority = { cyclonedx.broader = "blueprint.actor.permissions" }
+tenant-ownership = { dpv.broader = "hasResponsibleEntity", cyclonedx.broader = "blueprint.asset.ownership", d3fend.broader = "owns" }
+record-attribution = {}
+content-validation = { d3fend.broader = "ContentValidation" }
+represented-by = { cyclonedx.broader = "blueprint.asset.partyRef" }
+capacity-limits-rate = { cyclonedx.narrower = "blueprint.crossingRequirements.rateLimit" }
+capacity-limits-size = {}
+capacity-limits-concurrency = {}
+capacity-limits-quota = {}
+audit-evidence-record-protected = {}
+authorization-scope-checks-each-request = { dpv.broader = "AuthorisationProtocols", cyclonedx.broader = "blueprint.flow.authorization", d3fend.broader = "AccessMediation" }
+authorization-scope-least-privilege = { dpv.broader = "AccessControlMethod", cyclonedx.broader = "blueprint.flow.authorization", d3fend.narrower = "UserAccountPermissions" }
+authorization-scope-checks-ownership = { dpv.broader = "AccessControlMethod", cyclonedx.broader = "blueprint.flow.authorization", d3fend.broader = "AccessMediation" }
+stored-copy-integrity = { dpv.broader = "DataBackupProtocols" }
+stored-copy-access-encrypted = { dpv.broader = "EncryptionAtRest" }
+stored-copy-access-restricted = { dpv.broader = "AccessControlMethod", cyclonedx.broader = "blueprint.dataStore.authorization", d3fend.broader = "AccessMediation" }
+reachability-named-callers = { dpv.broader = "AccessControlMethod", d3fend.broader = "NetworkAccessMediation" }
+provenance-sender = { dpv.narrower = "MessageAuthenticationCodes", d3fend.broader = "MessageAuthentication" }
+provenance-integrity = { dpv.narrower = "MessageAuthenticationCodes", d3fend.broader = "MessageAuthentication" }
+code-execution = {}
+physical-access = {}
+content-validation-validates = { cyclonedx.narrower = "blueprint.crossingRequirements.dataValidation", d3fend.broader = "ContentValidation" }
+content-validation-encodes = {}
+destination = { d3fend.narrower = "CertificatePinning" }
+security-configuration-cookies = { dpv.broader = "WebSecurityProtocols", d3fend.broader = "ApplicationConfigurationHardening" }
+security-configuration-headers = { dpv.broader = "WebSecurityProtocols", d3fend.broader = "ApplicationConfigurationHardening" }
+security-configuration-cross-origin = { dpv.broader = "WebSecurityProtocols", d3fend.broader = "ApplicationConfigurationHardening" }
+security-configuration-secret-store = { dpv.broader = "CredentialManagement", d3fend.narrower = "CredentialScrubbing" }
+failure-handling-fails-closed = { dpv.broader = "FailSafeProtocols" }
+failure-handling-alerts = { dpv.broader = "ActivityMonitoring" }
+failure-handling-recovers = {}
+update-process-scheduled = { d3fend.broader = "SoftwareUpdate" }
+update-process-vulnerability-alerts = {}
+update-process-tested = {}
+data-exposure-minimal-fields = {}
+data-exposure-clean-logs = { dpv.broader = "LoggingPolicy" }
+data-exposure-restricted-readers = { dpv.broader = "AccessControlMethod", d3fend.broader = "AccessMediation" }
+
+[subject-types]
+component = { dpv.narrower = "tech:Component", cyclonedx.broader = "blueprint.asset" }
+interaction = { cyclonedx.broader = "blueprint.flow" }
+zone = { cyclonedx.broader = "blueprint.zone" }
+principal = { dpv.broader = "Entity", cyclonedx.exact = "blueprint.actor", d3fend.broader = "Agent" }
+credential = { cyclonedx.exact = "cryptography.cryptoProperties.relatedCryptoMaterialProperties.type:credential", d3fend.broader = "Credential" }
+artifact = { cyclonedx.broader = "data.dataObject", d3fend.broader = "DigitalArtifact" }
+
+[capabilities]
+browser-frontend = { d3fend.exact = "WebApplication" }
+browser-accessible-http = { d3fend.broader = "WebServerApplication" }
+postmessage-receiver = {}
+external-browser-resources = { d3fend.broader = "WebFileResource" }
+native-client = { dpv.narrower = "tech:SmartphoneApplication", d3fend.broader = "ClientApplication" }
+cookies = { dpv.exact = "tech:Cookie", cyclonedx.narrower = "blueprint.authenticationType:session-cookie", d3fend.narrower = "SessionCookie" }
+cors = {}
+websocket = {}
+graphql = {}
+http-caching = {}
+sensitive-http-requests = { d3fend.broader = "WebNetworkTraffic" }
+javascript-code = { d3fend.broader = "ExecutableScript" }
+memory-unsafe-code = {}
+overflow-capable-arithmetic = {}
+manually-managed-resources = { d3fend.narrower = "MemoryAllocationFunction" }
+database = { dpv.broader = "tech:Database", cyclonedx.broader = "blueprint.dataStore", d3fend.exact = "DatabaseQuery" }
+os-command = { d3fend.broader = "ProcessStartFunction" }
+ldap = { cyclonedx.narrower = "blueprint.authenticationType:ldap", d3fend.broader = "DirectoryService" }
+xpath = {}
+latex = {}
+jndi = {}
+cache-service = { cyclonedx.exact = "blueprint.dataStore.type:cache" }
+memcache = { cyclonedx.broader = "blueprint.dataStore.type:cache" }
+mail-sending = { d3fend.narrower = "MailNetworkTraffic" }
+untrusted-template-input = {}
+dynamic-regex = {}
+xml-parsing = {}
+rich-text-input = {}
+untrusted-html = {}
+untrusted-svg = {}
+untrusted-scriptable-content = {}
+spreadsheet-export = {}
+outbound-http = { d3fend.broader = "OutboundNetworkTraffic" }
+http-request-construction = { d3fend.broader = "WebNetworkTraffic" }
+untrusted-outbound-destination = {}
+multi-step-flow = {}
+human-paced-business-flow = {}
+limited-resource = {}
+high-value-flow = {}
+multi-system-request = {}
+file-upload = {}
+archive-files = { d3fend.broader = "ArchiveFile" }
+image-files = { dpv.broader = "tech:ImageContent", d3fend.broader = "ImageFile" }
+server-side-file-processing = {}
+public-files-from-untrusted-input = { d3fend.broader = "WebFileResource" }
+untrusted-file-path-input = {}
+file-download = { dpv.broader = "Download" }
+untrusted-file-download = { dpv.broader = "Download" }
+authentication = { dpv.broader = "AuthenticationProtocols", cyclonedx.exact = "blueprint.asset.authentication", d3fend.exact = "AgentAuthentication" }
+multiple-authentication-pathways = { cyclonedx.broader = "blueprint.asset.authentication" }
+initial-authentication-secrets = { dpv.broader = "CredentialManagement", d3fend.broader = "Credential" }
+expiring-authentication-mechanisms = {}
+password-authentication = { dpv.narrower = "PasswordAuthentication", cyclonedx.narrower = "blueprint.authenticationType:form", d3fend.narrower = "PasswordAuthentication" }
+password-reset = { dpv.broader = "CredentialManagement", d3fend.broader = "ReissueCredential" }
+administrator-password-reset = { dpv.broader = "CredentialManagement", d3fend.broader = "ReissueCredential" }
+stored-password-verifiers = { d3fend.broader = "PasswordDatabase" }
+multi-factor-authentication = { dpv.exact = "MultiFactorAuthentication", d3fend.narrower = "Multi-factorAuthentication" }
+one-time-codes = { cyclonedx.narrower = "blueprint.authenticationType:totp", d3fend.narrower = "One-timePassword" }
+lookup-secrets = { d3fend.broader = "One-timePassword" }
+stored-lookup-secrets = {}
+lookup-secret-generation = {}
+out-of-band-authentication = { cyclonedx.narrower = "blueprint.authenticationType:push" }
+out-of-band-codes = { d3fend.broader = "One-timePassword" }
+out-of-band-code-generation = {}
+pstn-out-of-band-authentication = {}
+push-authentication = { cyclonedx.exact = "blueprint.authenticationType:push" }
+totp = { cyclonedx.exact = "blueprint.authenticationType:totp", d3fend.broader = "One-timePassword" }
+totp-seed-generation = {}
+biometric-authentication = { dpv.exact = "BiometricAuthentication", cyclonedx.exact = "blueprint.authenticationType:biometric", d3fend.exact = "BiometricAuthentication" }
+cryptographic-authenticators = { dpv.broader = "CryptographicAuthentication", cyclonedx.narrower = "blueprint.authenticationType:fido2", d3fend.narrower = "Certificate-basedAuthentication" }
+authenticator-certificates = { cyclonedx.broader = "blueprint.authenticationType:certificate", d3fend.broader = "Certificate-basedAuthentication" }
+federated-identity = { dpv.broader = "SingleSignOn", cyclonedx.narrower = "blueprint.authenticationType:oidc" }
+multiple-identity-providers = {}
+idp-assurance-policy = {}
+saml = { cyclonedx.broader = "blueprint.authenticationType:saml" }
+mutual-tls = { dpv.broader = "CryptographicAuthentication", cyclonedx.exact = "blueprint.authenticationType:mtls", d3fend.broader = "Certificate-basedAuthentication" }
+sessions = { cyclonedx.narrower = "blueprint.sessionManagement", d3fend.broader = "LoginSession" }
+reference-session-tokens = { cyclonedx.narrower = "blueprint.authenticationType:session-cookie", d3fend.broader = "SessionToken" }
+self-contained-tokens = { cyclonedx.narrower = "blueprint.authenticationType:jwt", d3fend.narrower = "WebIdentityToken" }
+self-contained-token-consumer = { cyclonedx.narrower = "blueprint.authenticationType:jwt" }
+self-contained-token-issuer = {}
+token-validity-period = {}
+shared-signing-key-audiences = {}
+oauth = { cyclonedx.narrower = "blueprint.authenticationType:oauth2" }
+oauth-client = { cyclonedx.broader = "blueprint.authenticationType:oauth2" }
+user-agent-authorization-flow = {}
+multiple-authorization-servers = {}
+client-code-flow = {}
+oidc-relying-party = { cyclonedx.broader = "blueprint.authenticationType:oidc" }
+oauth-resource-server = { cyclonedx.broader = "blueprint.authenticationType:oauth2", d3fend.broader = "WebAccessToken" }
+user-identity-authorization = {}
+resource-server-assurance-policy = {}
+oauth-authorization-server = { cyclonedx.broader = "blueprint.authenticationType:oauth2" }
+server-code-flow = {}
+oidc-provider = { cyclonedx.broader = "blueprint.authenticationType:oidc" }
+refresh-tokens = { cyclonedx.narrower = "blueprint.sessionManagement.refreshToken" }
+public-client-refresh-tokens = {}
+reference-access-tokens = { d3fend.broader = "WebAccessToken" }
+confidential-client-backchannel = {}
+unauthenticated-dynamic-registration = {}
+user-delegated-authorization = {}
+oidc-backchannel-logout = {}
+rp-initiated-logout = {}
+restricted-access = { dpv.broader = "AccessControlMethod", cyclonedx.broader = "blueprint.asset.authorization", d3fend.broader = "AccessMediation" }
+multi-tenancy = { cyclonedx.narrower = "blueprint.zone.type:tenant" }
+administrative-interface = { cyclonedx.broader = "blueprint.asset.interfaces" }
+sensitive-data = { dpv.exact = "SensitiveData", cyclonedx.narrower = "data.dataAttribute.sensitive" }
+encryption = { dpv.broader = "Encryption", cyclonedx.narrower = "blueprint.dataSet.placements.encrypted", d3fend.narrower = "DiskEncryption" }
+separate-cipher-and-mac = {}
+internal-services = {}
+internal-http-connections = { d3fend.broader = "WebNetworkTraffic" }
+internal-tls-connections = { dpv.broader = "EncryptionInTransfer", cyclonedx.broader = "blueprint.flow.encrypted", d3fend.broader = "NetworkTraffic" }
+backend-service-connections = { cyclonedx.broader = "blueprint.flow" }
+service-accounts = { d3fend.narrower = "ServiceAccount" }
+backend-service-credentials = { cyclonedx.broader = "blueprint.flow.authentication", d3fend.broader = "Credential" }
+separate-service-connections = { cyclonedx.broader = "blueprint.flow" }
+webrtc = {}
+turn-server = {}
+media-server = {}
+media-recording = { dpv.broader = "Record" }
+signaling-server = {}
+dynamic-url-construction = {}
+dynamic-javascript-or-json-output = {}
+untrusted-data-in-dangerous-context = {}
+untrusted-format-strings = { d3fend.exact = "StringFormatFunction" }
+regex-processing = {}
+untrusted-data-deserialization = { d3fend.broader = "DeserializationFunction" }
+multiple-parsers-same-data = {}
+related-data-consistency = {}
+business-logic-limits-needed = {}
+atomic-business-operation-needed = {}
+http-response-bodies = { d3fend.broader = "WebNetworkTraffic" }
+intermediary-header-consumption = {}
+http-content-length-generation = {}
+http2-messages = { d3fend.broader = "HTTPEvent" }
+http3-messages = { d3fend.broader = "WebNetworkTraffic" }
+http2-request-reception = { d3fend.broader = "HTTPRequestEvent" }
+http3-request-reception = { d3fend.broader = "WebNetworkTraffic" }
+external-facing-http-services = { d3fend.narrower = "InboundInternetWebTraffic" }
+intermediary-client-ip-handling = { d3fend.narrower = "ReverseProxyServer" }
+data-object-responses = {}
+request-object-field-writes = {}
+web-tier-file-serving = { d3fend.broader = "WebServer" }
+cryptographic-keys = { cyclonedx.narrower = "cryptography.cryptoProperties.relatedCryptoMaterialProperties.type:key", d3fend.exact = "CryptographicKey" }
+cryptographic-operations = { dpv.exact = "CryptographicMethods", cyclonedx.broader = "cryptography.cryptoProperties" }
+cryptographic-hashing = { dpv.broader = "HashFunctions", cyclonedx.exact = "cryptography.cryptoProperties.algorithmProperties.primitive:hash" }
+authenticity-or-integrity-hashing = { dpv.broader = "HashFunctions", cyclonedx.broader = "cryptography.cryptoProperties.algorithmProperties.primitive:hash" }
+password-derived-secret-keys = { cyclonedx.broader = "cryptography.cryptoProperties.algorithmProperties.primitive:kdf" }
+unpredictable-values-needed = { cyclonedx.narrower = "cryptography.cryptoProperties.algorithmProperties.primitive:drbg" }
+random-value-generation = { cyclonedx.narrower = "cryptography.cryptoProperties.algorithmProperties.primitive:drbg" }
+non-tls-public-key-operations = { dpv.broader = "AsymmetricCryptography" }
+non-tls-key-exchange = { dpv.broader = "AsymmetricCryptography" }
+tls-use = { dpv.broader = "EncryptionInTransfer", cyclonedx.exact = "cryptography.cryptoProperties.protocolProperties.type:tls" }
+tls-certificates = { cyclonedx.broader = "cryptography.cryptoProperties.assetType:certificate", d3fend.broader = "Certificate" }
+tls-client = { dpv.broader = "EncryptionInTransfer", cyclonedx.broader = "cryptography.cryptoProperties.protocolProperties.type:tls" }
+external-resource-use = {}
+backend-secrets = {}
+secret-assets = {}
+third-party-components = { dpv.broader = "tech:Component" }
+resource-demanding-functionality = {}
+dangerous-functionality = {}
+risky-third-party-components = { dpv.broader = "tech:Component" }
+shared-multithreaded-state = { d3fend.broader = "SharedResourceAccessFunction" }
+check-dependent-resource-actions = {}
+concurrency-locks = {}
+contended-thread-resources = {}
