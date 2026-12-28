@@ -482,7 +482,8 @@ def fact_rows(
     (:func:`_settled_by`). A row that repeats its value is a second
     observation of one assertion, and stays in the entries. The rows of one
     assertion ID are superseded all or none: where one of them stays in the
-    entries, each stays there.
+    entries, each stays there. The answer "I don't know" writes no row, and the
+    row that an earlier run wrote at the place goes.
 
     **An attribute answer** supersedes each row of a Source behind the
     attribute that :func:`~katra.assertions.attribute_answer_supersedes`
@@ -529,6 +530,10 @@ def fact_rows(
         for place, (answer, span) in asked_attributes.items()
         if answer.known
     }
+    # A link answer of this run writes the row at its own place.
+    asked_places = {
+        key_ref(answer.key).assertion for answer in answers if answer.kind == "assertion"
+    } - {place_identity(row) for row in link_rows}
     subjects = {subject.id: subject for subject in catalog.subjects}
 
     def reached(entry: Assertion) -> tuple[str, str]:
@@ -638,12 +643,12 @@ def fact_rows(
 
     def rewritten_now(entry: Assertion) -> bool:
         """An answer row of an earlier run that this run writes again or
-        drops: one that an assertion answer replaces, one behind an attribute
-        that an answer names, "I don't know" among them, or a part row whose
-        place this run asks and does not write again."""
+        drops: one that an assertion answer replaces, one at a place or behind
+        an attribute that an answer names, "I don't know" among them, or a part
+        row whose place this run asks and does not write again."""
         if not writes_an_answer(entry):
             return False
-        if id(entry) in replaced:
+        if id(entry) in replaced or place_identity(entry) in asked_places:
             return True
         if not entry.scope and reached(entry) in asked_attributes:
             return True

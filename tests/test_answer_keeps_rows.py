@@ -271,7 +271,7 @@ class TestOneValueInTwoSpellings:
         return graph_of.of_projected(model, held).facts(row.subject, row.predicate)
 
     @pytest.mark.parametrize("scope", [[], PRODUCTION], ids=["unscoped", "scoped"])
-    @pytest.mark.parametrize("value", ["tls 1.3", " TLS   1.3 ", "Tls\n1.3"])
+    @pytest.mark.parametrize("value", ["tls 1.3", " TLS   1.3 ", "`TLS 1.3`"])
     def test_the_answer_and_the_row_that_it_repeats_are_settled(
         self, value, scope, graph_of
     ):

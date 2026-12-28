@@ -2238,6 +2238,11 @@ def conflicts(catalog: AssertionCatalog) -> tuple[Conflict, ...]:
     nothing can assert a disagreement the catalog does not hold, or hide one it
     does.
 
+    Two values are one value where the assertion ID gives them one key
+    (:func:`identity_parts`): free text in another case or spacing is one
+    value, and a term or a reference compares exactly. :attr:`Conflict.values`
+    gives each value once, in the text of its first row.
+
     An :data:`UNKNOWN` never conflicts. A row saying nobody stated a fact and a
     row saying somebody did are not two claims about the world; the second
     answers what the first leaves open.
@@ -2283,7 +2288,7 @@ def _disagreements(catalog: AssertionCatalog) -> tuple[Conflict, ...]:
     groups = _value_groups(catalog)
     found = set(_cross_conflicts(groups))
     for (subject, predicate, scope), rows in groups.items():
-        stated = tuple(sorted(rows))
+        stated = tuple(sorted(entry.value for entry in rows.values()))
         if len(stated) < 2:
             continue
         one_only = table_entry(REGISTRY, predicate).multiplicity == "one"
@@ -2338,11 +2343,13 @@ def _value_groups(
     catalog: AssertionCatalog,
 ) -> dict[tuple[str, str, str], dict[str, Assertion]]:
     """The rows that state a value (:func:`states_value`), by
-    :func:`_group_key`, one row for each value."""
+    :func:`_group_key`: the first row of each value, by the key that the
+    assertion ID gives the value (:func:`identity_parts`)."""
     groups: dict[tuple[str, str, str], dict[str, Assertion]] = {}
     for entry in catalog.entries:
         if states_value(entry):
-            groups.setdefault(_group_key(entry), {}).setdefault(entry.value, entry)
+            values = groups.setdefault(_group_key(entry), {})
+            values.setdefault(identity_parts(entry).value, entry)
     return groups
 
 
@@ -2386,10 +2393,10 @@ def _cross_conflicts(
         for (subject, predicate, scope), rows in groups.items():
             if predicate != missing:
                 continue
-            absent = {value for value, row in rows.items() if states_missing(row)}
+            absent = {row.value for row in rows.values() if states_missing(row)}
             there = {
-                value
-                for value, row in groups.get((subject, present, scope), {}).items()
+                row.value
+                for row in groups.get((subject, present, scope), {}).values()
                 if states_present(row)
             }
             if absent and there:
@@ -3492,7 +3499,8 @@ def _without_corrected(
     """``built`` without each row that one speaker corrects in a later call.
 
     Two resolved rows of one place (:func:`place_identity`) with two values,
-    where one speaker of one transcript states each in a later call
+    by their assertion IDs, where one speaker of one transcript states each in
+    a later call
     (:func:`~katra.merge.same_voice`): the later row stands, and the earlier
     row goes with a ``superseded-by-speaker`` issue. A later ``unknown`` never
     corrects a stated value, as in the merge. The speaker of a row is the
@@ -3507,7 +3515,7 @@ def _without_corrected(
         voice = Voice(number, _speaker_of(entry, voices[number]), call.label or "")
         key = (place_identity(entry), voice.speaker, voice.label)
         held = last.get(key)
-        if held is not None and held[1].value != entry.value:
+        if held is not None and assertion_id(held[1]) != assertion_id(entry):
             if entry.value == UNKNOWN or not same_voice(held[2], voice):
                 continue
             dropped.add(held[0])
@@ -4910,7 +4918,9 @@ def _projected(
     ids = tuple(sorted(identity for identity, _ in rows))
     valued = [entry for _, entry in rows if entry.value != UNKNOWN]
     stated = _value_rows([entry for _, entry in rows])
-    crossed = any(assertion_id(entry) in open_rows for entry in stated)
+    # One subject and one attribute, so two unscoped rows of one ID state one value.
+    stated_ids = {assertion_id(entry) for entry in stated}
+    crossed = not stated_ids.isdisjoint(open_rows)
 
     def projected(value: str, reason: ProjectionReason) -> Projection:
         return Projection(element_id, attribute, value, reason, ids)
@@ -4928,7 +4938,7 @@ def _projected(
         return projected(UNKNOWN, "unsupported")
     if any(entry.scope for entry in stated):
         return projected(UNKNOWN, "scoped")
-    if len({(entry.predicate, entry.value) for entry in stated}) > 1:
+    if len(stated_ids) > 1:
         if _compatible(stated):
             return projected(UNKNOWN, "compatible")
         if len({entry.predicate for entry in stated}) > 1:

@@ -291,10 +291,20 @@ class MemoryGraph:
         stating = [row for row in rows if self._states(row)]
         return [row for row in stating if self._drives(row)] or stating
 
+    @staticmethod
+    def _texts(rows: list[MemoryRow]) -> set[str]:
+        """The text of each value of ``rows``: the rows of one assertion ID
+        state one value, and the first of them gives its text."""
+        texts: dict[str, str] = {}
+        for row in rows:
+            texts.setdefault(row.id, row.value)
+        return set(texts.values())
+
     def _disagree(self, first: MemoryRow, second: MemoryRow) -> bool:
         if not (self._states(first) and self._states(second)):
             return False
-        if first.value == second.value:
+        # The callers give two rows of one place, where one ID is one value.
+        if first.id == second.id:
             return False
         one = self.record.predicates[first.predicate].one
         return one or self._missing(first) or self._missing(second)
@@ -317,7 +327,7 @@ class MemoryGraph:
         self._conflict_values: set[
             tuple[ConflictKind, str, str, str, tuple[str, ...]]
         ] = {
-            ("group", *key, tuple(sorted({row.value for row in groups[key]})))
+            ("group", *key, tuple(sorted(self._texts(groups[key]))))
             for key in conflicting
         }
         self._crossed: set[tuple[str, str, str]] = set()
@@ -325,12 +335,9 @@ class MemoryGraph:
             for (subject, predicate, scope), rows in groups.items():
                 if predicate != missing:
                     continue
-                absent = {row.value for row in rows if self._missing(row)}
-                there = {
-                    row.value
-                    for row in groups.get((subject, present, scope), [])
-                    if self._present(row)
-                }
+                absent = self._texts([row for row in rows if self._missing(row)])
+                paired = groups.get((subject, present, scope), [])
+                there = self._texts([row for row in paired if self._present(row)])
                 if absent and there:
                     values = tuple(sorted(absent | there))
                     self._crossed |= {
@@ -382,15 +389,14 @@ class MemoryGraph:
             return "unsupported"
         if any(row.scope for row in value_rows):
             return "scoped"
-        pairs = {(row.predicate, row.value) for row in value_rows}
-        if len(pairs) > 1:
+        if len({row.id for row in value_rows}) > 1:
             many = all(
                 not self.record.predicates[row.predicate].one and not self._missing(row)
                 for row in value_rows
             )
             if many:
                 return "compatible"
-            if len({predicate for predicate, _ in pairs}) > 1:
+            if len({row.predicate for row in value_rows}) > 1:
                 return "cross-conflict" if crossed else "several-predicates"
             return "several-values"
         if crossed:

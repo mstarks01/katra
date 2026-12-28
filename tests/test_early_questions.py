@@ -1055,8 +1055,8 @@ class TestAConflictIsAskedFirst:
             _graph(catalog), {}, _words(catalog)[1], ()
         ).values()
 
-        assert value_ids(found) == (ABSENT, "credential:session-cookie", "Password")
-        assert len(found.values[-1].said) == 2
+        assert value_ids(found) == ("Password", ABSENT, "credential:session-cookie")
+        assert len(found.values[0].said) == 2
 
     def test_a_repaired_boundary_carries_the_reading_zone_to_the_question(self):
         """A model that adds the trust boundary the reading names, and leaves
