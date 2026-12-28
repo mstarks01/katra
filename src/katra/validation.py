@@ -1536,15 +1536,21 @@ def _with_unread_citations(
     return {**repaired, CITATIONS_FIELD: citations}, dropped
 
 
-#: The issue codes whose repair changes an element's *name*, and therefore its
-#: ID. ``duplicate-id``: two elements hold one ID, and the repair either names
-#: them apart or keeps one of them. ``empty-slug``: the name has no slug, and
-#: the repair gives the element a name that derives an ID. ``id-mismatch`` is
+#: The issue codes whose repair can change an element's type or *name*, and
+#: therefore its ID. ``duplicate-id``: two elements hold one ID, and the repair
+#: either names them apart or keeps one of them. ``empty-slug``: the name has no
+#: slug, and the repair gives the element a name that derives an ID.
+#: ``reading-type-differs``: the repair gives the element the type that the
+#: confirmed reading draws. ``refused-text``: the refused text can be in the
+#: name. The set holds the code and not the field, so refused text in another
+#: field puts the flows in the scope too. ``id-mismatch`` is
 #: not here because :func:`~katra.system_model.normalize_element_ids`
 #: settles it before this gate runs, so no extraction reaches the repair pass
 #: carrying one. To keep the ID is the safe default: the flows stay pinned.
 # partial: only these codes put the flows through the element in the scope
-RENAMING_CODES: frozenset[IssueCode] = frozenset({"duplicate-id", "empty-slug"})
+RENAMING_CODES: frozenset[IssueCode] = frozenset(
+    {"duplicate-id", "empty-slug", "reading-type-differs", "refused-text"}
+)
 
 #: What a repair may change (:func:`repair_scope`): the elements that the
 #: issues name, or the whole model.
@@ -1563,21 +1569,25 @@ def repair_scope(
     answer it, and a whole re-extraction is the honest reading rather than a
     preservation repair that preserved nothing.
 
-    **The flows through a renamed element are named with it.** A flow ID is
-    derived from its endpoints, so renaming an element renames every flow
-    through it: the repair returns that flow under a new ID, and the model it
-    was given holds it under the ID the rename replaces. Unless that flow is
-    in scope, :func:`overlay_repair` puts the replaced entry back,
-    pointing at an element ID the repaired model does not carry; the gate
-    reports the dangling reference, and the one repair pass goes to a
-    repair that was correct (#1040). The flows are the rename's own half
-    rather than a change of the repair's own, which is why they are derived
-    here instead of being asked for in the prompt.
+    **The flows through a renamed element are named with it.** An element ID
+    is derived from the type and the name, and a flow ID from its endpoints, so
+    a new type or a new name renames every flow through the element: the
+    repair returns that flow under a new ID, and the model it was given holds
+    it under the ID the rename replaces. Unless that flow is in scope,
+    :func:`overlay_repair` puts the replaced entry back. After a new name, that
+    entry points at an element ID the repaired model does not carry. After a
+    new type, it follows the element by its slug
+    (:func:`~katra.system_model.follow_by_slug`) and takes the ID of the flow
+    the repair returned. The gate reports the dangling reference or the
+    duplicate ID, and the one repair pass goes to a repair that was correct
+    (#1040). The flows are the rename's own half rather than a change of the
+    repair's own, which is why they are derived here instead of being asked for
+    in the prompt.
 
-    Only :data:`RENAMING_CODES` widens the scope that way. An element named by
-    any other issue keeps its ID, so a flow through it that changed did so on
-    the repair's own initiative, which is the edit the preservation rule
-    exists to stop.
+    Only :data:`RENAMING_CODES` widens the scope that way. For any other issue
+    the flows stay out of the scope, so a flow that the repair changed on its
+    own initiative is put back, which is the edit the preservation rule exists
+    to stop.
 
     ``model`` is the parsed model's own dump wherever the gate has one. A
     payload that failed the schema outright reaches here too, and it is read by

@@ -71,7 +71,7 @@ def test_a_named_element_brings_the_flows_through_it_into_scope():
 
 
 def test_only_a_renaming_code_brings_the_flows_in():
-    """An element named by any other code keeps its ID, so its flows stay pinned."""
+    """An issue of any other code leaves the flows of its element pinned."""
     previous = dump()
     issues = [
         ValidationIssue(
