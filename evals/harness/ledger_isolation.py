@@ -42,7 +42,7 @@ from evals.harness.printable import log_line
 
 #: The folders that hold the ledger: one JSONL file of rows for each audit,
 #: and one JSONL file of grants for each audit.
-LEDGER_DIRS = ("evals/experiments", "evals/experiments/grants")
+LEDGER_DIRS: tuple[str, ...] = ("evals/experiments", "evals/experiments/grants")
 
 #: The code paths, as ``fnmatch`` patterns, in which ``*`` also matches ``/``.
 CODE = (

@@ -277,7 +277,7 @@ READ_IMAGE_NODE = "read_image"
 #: The tier each LLM node belongs to. Fixed here and not in the config file:
 #: a deployment that wants a node on another model gives it an override. The
 #: workhorse nodes read sources and write rows; every framework node is
-#: judgement.
+#: judgement. Each role of each framework of the registry adds a key.
 _BASE: TierName = "base"
 _STRONG: TierName = "strong"
 NODE_TIERS: Mapping[str, TierName] = {

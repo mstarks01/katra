@@ -200,7 +200,7 @@ TOKEN_CAPS: dict[str, int] = {
 #: alarm rule does not reach them. Their caps live with the retrieval ceiling
 #: they answer, in ``tests/test_knowledge_lints.py``.
 # test-only: the package directories that covered_assets leaves out
-JOB_VARYING_DIRS = frozenset({"notes", "cases"})
+JOB_VARYING_DIRS: frozenset[str] = frozenset({"notes", "cases"})
 
 
 # test-only: the TOKEN_CAPS key that covered_assets gives one package file

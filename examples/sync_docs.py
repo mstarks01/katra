@@ -50,7 +50,7 @@ DOC_GLOBS = ("README.md", "docs/*.md", "examples/*.md")
 
 # The fence language each source kind renders as. An unlisted extension is an
 # error rather than a guess: a wrong language tag is silent on GitHub.
-FENCE_LANGUAGES = {".py": "python", ".md": "text", ".toml": "toml"}
+FENCE_LANGUAGES: dict[str, str] = {".py": "python", ".md": "text", ".toml": "toml"}
 
 _INCLUDE = re.compile(
     r"<!-- docs-include: (?P<source>[^\s#]+)(?:#(?P<region>[\w./-]+))? -->\n"

@@ -61,6 +61,7 @@ def _load(path: Path) -> tuple[str, list[dict]]:
 _VERSION, _ROWS = _load(_PATH)
 
 #: Each requirement's applicability expression, keyed by the standard's ID.
+#: The rows of the table file hold the IDs as data and not as a type.
 APPLICABILITY: Mapping[str, Expression] = MappingProxyType(
     {row["id"]: row["applies_if"] for row in _ROWS}
 )
@@ -70,7 +71,8 @@ CAPABILITY_KEYS: frozenset[str] = frozenset(
     key for expression in APPLICABILITY.values() for key in expression_keys(expression)
 )
 
-#: Why each row reads what it reads, in this repository's words.
+#: Why each row reads what it reads, in this repository's words, by the ID
+#: of its row.
 RATIONALES: Mapping[str, str] = MappingProxyType(
     {row["id"]: row["rationale"] for row in _ROWS}
 )

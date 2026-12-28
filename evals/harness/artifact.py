@@ -87,7 +87,7 @@ ARTIFACT_VERSION = 7
 #: to a case counts until somebody rules it out, and the cost of being wrong is
 #: a digest that moves too often rather than one that misses a changed
 #: reference set.
-UNGRADED = ("corrections.md",)
+UNGRADED: tuple[str, ...] = ("corrections.md",)
 
 
 def _ungraded(name: str) -> bool:

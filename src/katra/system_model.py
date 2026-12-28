@@ -29,7 +29,7 @@ from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from types import MappingProxyType
-from typing import Annotated, Any, ClassVar, Literal, Self, get_args, get_origin
+from typing import Annotated, Any, ClassVar, Final, Literal, Self, get_args, get_origin
 
 from pydantic import (
     BaseModel,
@@ -57,7 +57,7 @@ from katra.parsing import leading_word, member
 from katra.references import canonical
 from katra.sources import MAX_LABEL_CHARS, check_answer_quotes
 
-UNKNOWN = "unknown"
+UNKNOWN: Final = "unknown"
 
 #: The word that says a control is **not there**, where a value holds a
 #: control as text: an archived control field (:func:`control_from_text`),
@@ -123,7 +123,7 @@ SourceField = Literal[ElementSourceField, CitationsField]
 #: model's ``assets``, compared stripped and lower-cased. The prompt tells the
 #: model to leave the list empty where no tag applies; a model that writes the
 #: absence as a word instead has said the same thing.
-NO_ASSET_TAG = frozenset({"", UNKNOWN})
+NO_ASSET_TAG: frozenset[str] = frozenset({"", UNKNOWN})
 
 
 def assets_field() -> Any:

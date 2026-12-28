@@ -595,7 +595,9 @@ _NETWORK = (
 )
 
 #: The label of each network setting, by its variable.
-_NETWORK_LABELS = {
+#: The keys are variable names, which the lint of one spelling keeps out of a
+#: ``Literal``.
+_NETWORK_LABELS: dict[str, str] = {
     network.PUBLIC_ORIGIN_VAR: "Public Origin",
     network.BIND_VAR: "Bind address",
     network.PORT_VAR: "Port",

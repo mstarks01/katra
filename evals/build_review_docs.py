@@ -46,7 +46,9 @@ from katra.system_model import control_text, read_control
 
 #: Case 01's sitting document is hand-written and is the template of this
 #: generator; regenerating it would overwrite that record.
-HAND_WRITTEN = frozenset({"01-payments-checkout"})
+#: Each member is a case directory name, which the corpus holds as data and not
+#: as a type.
+HAND_WRITTEN: frozenset[str] = frozenset({"01-payments-checkout"})
 
 #: What this generator writes beside each case. Named rather than spelled at
 #: each use, because ``evals/harness/submit.py`` has to know which file under

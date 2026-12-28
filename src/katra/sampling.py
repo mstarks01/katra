@@ -200,7 +200,7 @@ OFFERED_PARAMS: tuple[SamplingParam, ...] = (
 # The only two strings ``constrain_output`` accepts from the environment.
 # Python's own truthiness would read "false" as True, which is the classic way
 # a deployment ends up running the opposite of what its config says.
-_BOOL_LITERALS = {"true": True, "false": False}
+_BOOL_LITERALS: dict[str, bool] = {"true": True, "false": False}
 
 
 #: Each param that a request carries, and its name in LiteLLM's gate.

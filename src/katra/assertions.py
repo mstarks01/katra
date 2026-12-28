@@ -63,7 +63,7 @@ from collections import defaultdict
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from types import MappingProxyType
-from typing import Literal, NamedTuple, Protocol, Self, get_args
+from typing import Final, Literal, NamedTuple, Protocol, Self, get_args
 
 from pydantic import (
     BaseModel,
@@ -337,11 +337,14 @@ PROJECTION_VERSION = 10
 #: The value that says a source stated this fact is **not there**. A positive
 #: statement about an absence, which :attr:`Assertion.basis` then attributes:
 #: ``stated`` is the source saying no, ``inferred`` is this service saying so.
-ABSENT = "absent"
+ABSENT: Final = "absent"
 
-#: Every predicate admits these two beside its own vocabulary. ``UNKNOWN`` is
-#: the same sentinel the System Model uses, imported rather than respelled.
-UNIVERSAL_TERMS: frozenset[str] = frozenset({ABSENT, UNKNOWN})
+#: The two values that every predicate admits beside its own vocabulary.
+UniversalTerm = Literal["absent", "unknown"]
+
+#: Each :data:`UniversalTerm`. ``UNKNOWN`` is the same sentinel the System
+#: Model uses, imported rather than respelled.
+UNIVERSAL_TERMS: frozenset[UniversalTerm] = frozenset({ABSENT, UNKNOWN})
 
 #: What an assertion is about. ``component``, ``interaction`` and ``zone`` are
 #: the graph's, and such a subject's ID **is** an **Element ID** — the binding

@@ -232,12 +232,16 @@ def requirement_id(lane: str, key: object) -> str:
     return f"V{table_entry(CHAPTER_NUMBERS, lane)}.{key}"
 
 
+#: Each requirement ID of the catalog file, which holds the IDs as data and
+#: not as a type.
 _REQUIREMENT_IDS: frozenset[str] = frozenset(req.id for req in REQUIREMENTS)
+#: The text of each requirement, by its ID.
 _TEXT_BY_ID: Mapping[str, str] = MappingProxyType(
     {req.id: req.text for req in REQUIREMENTS}
 )
 
 
+#: The level of each requirement, by its ID.
 _LEVEL_BY_ID: Mapping[str, AsvsLevel] = MappingProxyType(
     {req.id: req.level for req in REQUIREMENTS}
 )
@@ -279,6 +283,8 @@ def requirement_text(requirement_id: str) -> str:
     return _TEXT_BY_ID.get(requirement_id, "")
 
 
+#: The name of each chapter and section, by its ID. The rows of the catalog
+#: file hold the IDs as data and not as a type.
 _NAME_BY_ID: Mapping[str, str] = MappingProxyType(
     {chapter.id: chapter.name for chapter in CHAPTERS}
     | {req.section: req.section_name for req in REQUIREMENTS}

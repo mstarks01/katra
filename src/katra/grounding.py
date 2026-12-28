@@ -224,7 +224,7 @@ _COMPARE_COST = 1
 #: Characters a model routinely substitutes for their ASCII originals when it
 #: believes it is quoting verbatim. NFKC folds most of the width and ligature
 #: cases; these are the ones it leaves alone.
-_TYPOGRAPHIC_FOLDS = {
+_TYPOGRAPHIC_FOLDS: dict[str, str] = {
     "‘": "'",
     "’": "'",
     "‚": "'",
@@ -656,7 +656,9 @@ def _needle_of(quote: str) -> str:
 #: asserts, and a number changes what it measures. Neither is a tidy.
 MovedKind = Literal["negation", "number"]
 
-_NEGATIONS = frozenset(
+#: The words that filter the tokens of a quoted span of free text for a
+#: negation.
+_NEGATIONS: frozenset[str] = frozenset(
     {"not", "no", "never", "none", "nor", "neither", "without", "cannot"}
 )
 _TOKEN_EDGE = ".,;:!?()[]{}\"'"

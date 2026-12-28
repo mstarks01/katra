@@ -928,7 +928,7 @@ def default_base_ref(root: Path) -> str:
 _RATES = tuple(field.name for field in fields(UnitPrices) if field.name != "model")
 
 #: The rates an entry may hold as ``None``, because their field holds ``None``.
-_OPTIONAL_RATES = frozenset(
+_OPTIONAL_RATES: frozenset[str] = frozenset(
     name for name in _RATES if type(None) in get_args(get_type_hints(UnitPrices)[name])
 )
 

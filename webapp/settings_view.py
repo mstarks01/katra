@@ -536,6 +536,8 @@ def _numeric_entry(integer: bool, bounds: NumericBounds) -> NumericEntry:
 
 
 #: The default of each on/off setting, by its variable.
+#: The keys are variable names, which the lint of one spelling keeps out of a
+#: ``Literal``.
 _FLAG_DEFAULTS: Mapping[str, bool] = {
     **PASS_FLAGS,
     REQUIRE_CERTIFIED_VAR: REQUIRE_CERTIFIED_DEFAULT,

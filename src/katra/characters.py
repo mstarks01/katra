@@ -128,8 +128,12 @@ AllowedEmoji = Literal[
 ]
 ALLOWED_EMOJI: frozenset[AllowedEmoji] = frozenset(get_args(AllowedEmoji))
 
-#: Each character that the app does not accept or show.
-EMOJI = (_PROPERTIES["Emoji"] - ALLOWED_EMOJI) | EMOJI_MODIFIERS | {KEYCAP}
+#: Each character that the app does not accept or show. The pinned
+#: ``emoji-data.txt`` states them at import, and :data:`ALLOWED_EMOJI` holds
+#: the characters that the set leaves out.
+EMOJI: frozenset[str] = (
+    (_PROPERTIES["Emoji"] - ALLOWED_EMOJI) | EMOJI_MODIFIERS | {KEYCAP}
+)
 
 
 def _char_class(chars: Iterable[str]) -> str:
@@ -274,7 +278,7 @@ HANGUL_FILLERS = frozenset("\u115f\u1160\u3164\uffa0")
 KHMER_INHERENT_VOWELS = frozenset("\u17b4\u17b5")
 
 #: Each character that a report output writes as its code point.
-SHOWN_AS_CODE_POINT = (
+SHOWN_AS_CODE_POINT: frozenset[str] = (
     (
         frozenset(
             chr(code)
@@ -340,7 +344,7 @@ def visible_values(value: object) -> object:
 # that rots as Unicode grows, and the property is what actually matters. The
 # one set outside the categories is :data:`SHOWN_AS_CODE_POINT`, which
 # :func:`refused_in_a_name` reads.
-FORMATTING_CATEGORIES = frozenset({"Cc", "Cf"})
+FORMATTING_CATEGORIES: frozenset[str] = frozenset({"Cc", "Cf"})
 
 #: The kinds of character that each entry rule refuses, as a refusal sentence
 #: names them: "with no control, formatting, invisible or emoji character".
