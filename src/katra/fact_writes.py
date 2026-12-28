@@ -16,7 +16,7 @@ it, so it admits only what the writer then accepts.
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Iterable, Sequence
 from itertools import combinations
 from typing import Literal, get_args
 
@@ -96,6 +96,7 @@ __all__ = [
     "every_row",
     "fact_rows",
     "refuse_disagreeing_facts",
+    "with_current_notes",
 ]
 
 
@@ -335,15 +336,19 @@ def _check_attribute_values(answers: Sequence[FactAnswer], model: SystemModel) -
             raise ValueError(issue.message)
 
 
-def answered_model(model: SystemModel, answers: Sequence[FactAnswer]) -> SystemModel:
+def answered_model(
+    model: SystemModel, answers: Sequence[FactAnswer], *, notes: bool = True
+) -> SystemModel:
     """The model with every attribute and capability answer written in.
 
     An attribute answer settles the attribute, so an
     :class:`~katra.system_model.Assumption` that named it as inferred
     is removed, and ``answered`` names the attribute, which the projection
-    then does not write (ADR 0180, section 6). The note says who settled it,
-    and no code reads the note. An ``unknown`` answer writes only the note, so
-    the attribute stays open.
+    then does not write (ADR 0180, section 6). The note says who settled it
+    (:func:`_answer_notes`). An ``unknown`` answer writes only the note, so
+    the attribute stays open. ``notes`` is false for the run of a follow-up,
+    whose checkpoint holds the notes of its answers already
+    (:func:`with_current_notes`).
 
     A capability answer replaces every statement about that capability with
     one that quotes the answer's line of the answers Source: "yes" is
@@ -358,36 +363,22 @@ def answered_model(model: SystemModel, answers: Sequence[FactAnswer]) -> SystemM
         (entry["element_id"], entry["attribute"])
         for entry in data.get(ANSWERED_FIELD, [])
     ]
-    notes: dict[str, list[str]] = defaultdict(list)
     for answer in answers:
-        if answer.kind != "attribute":
+        if answer.kind != "attribute" or not answer.known:
             continue
         element_id, attribute = attribute_place(answer.key)
         element = by_id.get(element_id)
-        if element is None:
-            continue
-        if answer.known:
-            value = (
+        if element is not None:
+            element[attribute] = (
                 answered_control(answer.value).model_dump(mode="json")
                 if attribute in CONTROL_FIELDS
                 else answer.value
             )
-            note = f'The submitter answered {attribute}: "{answer.value}".'
-            # A cut removed the note that an earlier run wrote for this answer.
-            if (
-                (element_id, attribute) in held
-                and element[attribute] == value
-                and element.get("notes", "").startswith("…")
-                and note not in element["notes"]
-            ):
-                continue
-            element[attribute] = value
-        else:
-            note = f"The submitter does not know {attribute}."
-        notes[element_id].append(note + detail_note(answer.detail))
-    for element_id, added in notes.items():
-        element = by_id[element_id]
-        element["notes"] = _with_notes(element.get("notes", ""), added)
+    if notes:
+        for element_id, added in _answer_notes(answers).items():
+            element = by_id.get(element_id)
+            if element is not None:
+                element["notes"] = _with_notes(element.get("notes", ""), added.values())
     answered = {
         attribute_place(answer.key)
         for answer in answers
@@ -416,20 +407,90 @@ def answered_model(model: SystemModel, answers: Sequence[FactAnswer]) -> SystemM
     return SystemModel.model_validate(data)
 
 
-def _with_notes(text: str, notes: Sequence[str]) -> str:
-    """``text`` with each of ``notes`` that it does not hold after it, in order.
+def with_current_notes(
+    model: SystemModel, earlier: Sequence[FactAnswer], answers: Sequence[FactAnswer]
+) -> SystemModel:
+    """The model of a finished report, with the notes of ``answers`` in place of
+    the notes that its run wrote for ``earlier``.
 
-    A resumed job's checkpoint already holds the notes an earlier run wrote.
+    A note of ``earlier`` leaves only where ``answers`` holds another answer to
+    the same attribute of the same element. Where ``answers`` holds none, the
+    model still holds the value, so the note stays. The notes that stay keep
+    their order, and the new ones go last, so a cut takes an older text first.
+    """
+    data = model.model_dump(mode="json")
+    before, now = _answer_notes(earlier), _answer_notes(answers)
+    for element in dumped_elements(data):
+        written = before.get(element["id"], {})
+        current = now.get(element["id"], {})
+        if not current:
+            continue
+        replaced = {
+            note
+            for attribute, note in written.items()
+            if current.get(attribute, note) != note
+        }
+        text, held = _without_notes(element.get("notes", ""), written.values())
+        kept = [note for note in held if note not in replaced]
+        added = [note for note in current.values() if note not in kept]
+        element["notes"] = _with_notes(text, [*kept, *added])
+    return SystemModel.model_validate(data)
+
+
+def _answer_notes(answers: Sequence[FactAnswer]) -> dict[str, dict[str, str]]:
+    """The note of each attribute answer, by its element ID and its attribute.
+
+    **The one writer of the text of a note.** :func:`answered_model` writes it,
+    and :func:`with_current_notes` removes it.
+    """
+    notes: dict[str, dict[str, str]] = defaultdict(dict)
+    for answer in answers:
+        if answer.kind != "attribute":
+            continue
+        element_id, attribute = attribute_place(answer.key)
+        said = (
+            f'The submitter answered {attribute}: "{answer.value}".'
+            if answer.known
+            else f"The submitter does not know {attribute}."
+        )
+        notes[element_id][attribute] = said + detail_note(answer.detail)
+    return notes
+
+
+def _with_notes(text: str, notes: Iterable[str]) -> str:
+    """``text`` with ``notes`` after it, in order.
+
     Where the whole passes the limit of the field, it loses its start, and an
     ellipsis shows the cut.
     """
-    whole = text
-    for note in notes:
-        if note not in whole:
-            whole = f"{whole} {note}".strip()
+    whole = " ".join([text, *notes]).strip()
     if len(whole) <= DESCRIPTION_MAX_CHARS:
         return whole
     return f"…{whole[1 - DESCRIPTION_MAX_CHARS :]}"
+
+
+def _without_notes(text: str, notes: Iterable[str]) -> tuple[str, list[str]]:
+    """``text`` without ``notes``, and ``notes`` in the order ``text`` held them.
+
+    :func:`_with_notes` writes the notes at the end of a text, so they are
+    taken from the end, one copy of each. A note that a cut shortened or
+    removed was before each whole one. Where a cut reached a note, the text
+    before the notes is gone, and the ellipsis alone stays.
+    """
+    left, whole = list(notes), list[str]()
+    while left:
+        shortened = [note for note in left if note.endswith(text[1:])]
+        if text.startswith("…") and shortened:
+            left.remove(shortened[-1])
+            return "…", [*left, shortened[-1], *whole]
+        ends = [note for note in left if text.endswith(note)]
+        if not ends:
+            break
+        last = max(ends, key=len)
+        text = text.removesuffix(last).removesuffix(" ")
+        left.remove(last)
+        whole.insert(0, last)
+    return text, [*left, *whole]
 
 
 def capability_statements(

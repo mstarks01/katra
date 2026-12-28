@@ -97,7 +97,12 @@ from katra.fact_answers import (
     merged_facts,
     refuse_repeated_facts,
 )
-from katra.fact_writes import answered_model, check_fact_answers, check_take_back
+from katra.fact_writes import (
+    answered_model,
+    check_fact_answers,
+    check_take_back,
+    with_current_notes,
+)
 from katra.frameworks import PACKAGES, PreconditionResult
 from katra.graph_api import RecordGraph, SystemGraph, graph_element_names
 from katra.job_controls import (
@@ -2084,6 +2089,15 @@ class AnswerState:
                 renames=self.renames,
                 control_facts=controls,
             )
+        checkpoint = self.checkpoint
+        if not self.waiting:
+            # The model of a report holds the notes of the answers its run
+            # wrote, and only this job knows them. The model of a pause holds
+            # none, and the run writes them.
+            model = with_current_notes(
+                checkpoint.system_model, self.answers.facts, written.facts
+            )
+            checkpoint = checkpoint.model_copy(update={"system_model": model})
         # The Resumed Job holds what its run writes, so each reader of a
         # report's answers reads each Control fact too.
         return ResumedJob(
@@ -2091,7 +2105,7 @@ class AnswerState:
             answers=written,
             shown=admitted.shown,
             skipped=admitted.skipped,
-            checkpoint=self.checkpoint,
+            checkpoint=checkpoint,
             follow_up=not self.waiting,
             control_facts=controls,
         )

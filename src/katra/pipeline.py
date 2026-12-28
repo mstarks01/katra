@@ -247,6 +247,8 @@ def answered_state(
     facts: Sequence[FactAnswer],
     controls: ControlLines = (),
     applied: Sequence[AppliedControl] = (),
+    *,
+    notes: bool = True,
 ) -> dict[str, Any]:
     """The state a run starts from with a submitter's answers.
 
@@ -258,7 +260,8 @@ def answered_state(
     list of superseded rows (:func:`~katra.fact_writes.fact_rows`).
     ``controls`` are the Control lines of the answers Source
     (:func:`~katra.links.with_link_answers`), and ``applied`` each Control
-    that applies to ``model``.
+    that applies to ``model``. ``notes`` is false where ``model`` holds the
+    notes of ``facts`` already.
     """
     state = (
         STATE_LINK_ANSWERS.entry([link.model_dump() for link in links])
@@ -272,7 +275,7 @@ def answered_state(
     )
     if model is not None:
         state |= STATE_VALID_MODEL.entry(
-            answered_model(model, facts).model_dump(mode="json")
+            answered_model(model, facts, notes=notes).model_dump(mode="json")
         )
     return state
 
@@ -301,6 +304,9 @@ def _seeded_state(job: JobRecord) -> dict[str, Any]:
                 held.scope_graph(),
             )
         ),
+        # The submission of a follow-up wrote the notes, because only it reads
+        # the answers of the report's own run.
+        notes=not job.final(),
     )
     if held is not None and held.assertions is not None:
         seeded |= STATE_ASSERTION_CATALOG.entry(held.assertions.model_dump(mode="json"))
