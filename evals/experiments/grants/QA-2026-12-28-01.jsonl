@@ -1,0 +1,1 @@
+{"attempts": 0, "audit_id": "QA-2026-12-28-01", "budget_usd": 0.5, "mode": "audit", "recorded": "2026-12-28T17:17:28Z", "words": "\"approved, $0.50 cap\" (the proposal: 40 calls of the assertion pass on openai/gpt-5.6-luna through OpenRouter, four synthetic Sources, two prompts, 5 repeats each)"}
