@@ -415,7 +415,9 @@ class TestAJoinHoldsInOneEnvironment:
             "presented_basis": "stated",
         }
 
-    @pytest.mark.parametrize("kind", ["principal", "operation", "resource", "condition"])
+    @pytest.mark.parametrize(
+        "kind", ["principal", "operation", "resource", "condition"]
+    )
     def test_another_kind_of_scope_keeps_the_lead(self, model, flow, kind):
         held = self.on_the_flow(
             flow,
@@ -473,9 +475,7 @@ class TestAJoinHoldsInOneEnvironment:
             row(
                 PRINCIPAL, "credential-presented", CREDENTIAL, scope=within(*presented)
             ),
-            row(
-                CREDENTIAL, "credential-rotation", "not-rotated", scope=within(*weak)
-            ),
+            row(CREDENTIAL, "credential-rotation", "not-rotated", scope=within(*weak)),
             environments=identified,
         )
         hits = fired(model, self.STANDING, held)

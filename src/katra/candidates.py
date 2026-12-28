@@ -27,7 +27,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from katra.analysis import zone_facts
 from katra.assertions import PredicateName
-from katra.graph_api import AttributeValue, Crossing, SystemGraph
+from katra.graph_api import AttributeValue, Crossing, Observation, SystemGraph
+from katra.grounding import normalize
 
 __all__ = [
     "MAX_FACT_CHARS",
@@ -40,6 +41,7 @@ __all__ = [
     "generate_candidates",
     "graph_crossing_facts",
     "leads",
+    "share_an_environment",
     "verified",
     "with_rule_tables",
 ]
@@ -76,6 +78,25 @@ def verified(control: AttributeValue) -> bool:
     stated absent is a lead: both mean that the model carries no verified
     control, and the facts tell the two apart."""
     return control.reading == "stated"
+
+
+def share_an_environment(*facts: Observation) -> bool:
+    """Whether one environment can hold each of ``facts``.
+
+    A rule that joins facts reads this over the whole chain of the join,
+    because each two of three facts can share an environment that the third
+    does not name (ADR 0034). A fact that names no environment can hold in
+    each one. A fact that names more than one holds in each environment that
+    it names. An environment is free text, folded as the scope key of an
+    assertion ID folds it, so ``prod`` and ``production`` are two environments.
+    No other kind of qualifier rejects a join.
+    """
+    named = [
+        {normalize(value) for kind, value in fact.scope if kind == "environment"}
+        for fact in facts
+    ]
+    stated = [environments for environments in named if environments]
+    return not stated or bool(set.intersection(*stated))
 
 
 class Candidate(BaseModel):
