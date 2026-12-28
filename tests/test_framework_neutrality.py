@@ -46,7 +46,12 @@ from evals.harness.calibration import IDENTITY_VALIDATION
 from evals.harness.instruments import INSTRUMENTS, PACKAGE_SCORERS
 from evals.harness.paths import REPO_ROOT
 from katra.claims import FRAMEWORK_NAMES, Claim, FrameworkAnalysis
-from katra.frameworks import CONTENT_LICENSE, PACKAGES, SCHEMAS
+from katra.frameworks import (
+    CONTENT_LICENSE,
+    PACKAGES,
+    SCHEMAS,
+    unprojected_predicates,
+)
 from katra.graph_api import RecordGraph
 from tests.factories import SCRIPTED_FRAMEWORKS
 from tests.source_tree import (
@@ -54,6 +59,8 @@ from tests.source_tree import (
     PYTHON,
     declared_subset,
     lint_modules,
+    parse,
+    source_file,
     source_files,
 )
 
@@ -1767,3 +1774,32 @@ def test_a_package_that_rules_on_a_unit_declares_a_direction():
             " A package that rules on a unit states a direction; one that"
             " composes an identity from an action states none."
         )
+
+
+def test_a_predicate_that_a_function_of_a_rule_module_names_is_required():
+    """A rule that looks up a row by its predicate loses its lead with no sign
+    where the row is not in the catalog (ADR 0182, rule 7).
+
+    This reads the strings in the functions of the modules that hold the rules
+    of each package. ``tests/test_predicate_readers.py`` holds each predicate that
+    the ``predicate_readers`` of a package names."""
+    named = {
+        name: {
+            node.value
+            for module in {rule.find_on_graph.__module__ for rule in package.rules}
+            for function in ast.walk(parse(source_file(module)))
+            if isinstance(function, ast.FunctionDef | ast.Lambda)
+            for node in ast.walk(function)
+            if isinstance(node, ast.Constant) and isinstance(node.value, str)
+        }
+        & unprojected_predicates()
+        for name, package in PACKAGES.items()
+    }
+    assert any(named.values()), "the walk finds no predicate, so it holds nothing"
+    not_required = {
+        (name, predicate)
+        for name, predicates in named.items()
+        for predicate in predicates
+        if PACKAGES[name].predicate_classes[predicate] != "required"
+    }
+    assert not_required == set()

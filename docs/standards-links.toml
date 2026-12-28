@@ -36,9 +36,9 @@ source = "https://w3c-cg.github.io/dpv/2.3/dpv/"
 checked = 2026-12-28
 
 # An identifier is `<module>.<definition>`, then zero or more `.<property>`
-# steps. `:<value>` names one value of an enum. The version is a commit of the 2.0 development branch. The
-# fields of a boundary crossing and of its session apply at a boundary only, so
-# a link to one of them is not exact.
+# steps. `:<value>` names one value of an enum. The version is a commit of the
+# 2.0 development branch. The fields of a boundary crossing and of its session
+# apply at a boundary only, so a link to one of them is not exact.
 [standards.cyclonedx]
 name = "CycloneDX 2.0"
 version = "480d561acd3ef8848f8f2b90a3a25be56c45a450"

@@ -10,11 +10,15 @@ from __future__ import annotations
 
 import pytest
 
-from katra.assertions import REGISTRY
+from katra.assertions import CROSS_CONFLICTS, REGISTRY
 from katra.candidates import Candidate
 from katra.claims import FrameworkName
 from katra.early_questions import load_prior, reads
-from katra.frameworks import PACKAGES, unprojected_predicates
+from katra.frameworks import (
+    PACKAGES,
+    readers_of_predicates,
+    unprojected_predicates,
+)
 from katra.question_kinds import QUESTION_KINDS, parse_question_kind
 
 #: Each predicate of a part of a question kind.
@@ -74,6 +78,24 @@ def test_every_part_informs_a_rule_of_a_package():
     rules = [rule for package in PACKAGES.values() for rule in package.rules]
     named = set().union(*(rule.informed_by for rule in rules))
     assert sorted(PARTS - named) == []
+
+
+@pytest.mark.parametrize("name", sorted(PACKAGES))
+def test_a_package_reads_both_sides_of_a_conflict_pair_or_neither(name):
+    """Where a package reads one side alone, the conflict of the pair is lost.
+
+    A predicate that projects into an attribute has no class, and each package
+    reads it through the System Model."""
+    readers = readers_of_predicates()
+
+    def is_read(predicate):
+        return predicate not in readers or name in readers[predicate]
+
+    split = [pair for pair in CROSS_CONFLICTS if len(set(map(is_read, pair))) > 1]
+    assert split == [], (
+        f"{name} reads one side of each of these pairs: class both sides as read,"
+        " or both as `unused` (ADR 0182, rule 7)"
+    )
 
 
 def test_every_predicate_with_no_graph_field_is_named_or_listed_unread():
