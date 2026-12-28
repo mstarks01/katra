@@ -389,7 +389,8 @@ BASELINE_RULES: tuple[_BaselineRule, ...] = (
     _BaselineRule(marker="-multiprovider", unmet=_unmet_one_provider),
 )
 
-#: The table above is what appends it, off its own rule's ``marker``.
+#: The marker that the first rule of the table above appends to the label of a
+#: dirty checkout.
 # test-only: the test pins the mark of a dirty checkout without an index into the table
 DIRTY_MARKER = BASELINE_RULES[0].marker
 
