@@ -426,8 +426,7 @@ _TRIGGER_FORMS = {
         {"push", "pull_request_target"},
     ),
     "block mapping": (
-        "on:\n  push:\n    branches: [main]\n  pull_request:\n"
-        "    types: [opened]\n",
+        "on:\n  push:\n    branches: [main]\n  pull_request:\n    types: [opened]\n",
         {"push", "pull_request"},
     ),
     "block key with a flow value": (

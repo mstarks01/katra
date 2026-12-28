@@ -119,8 +119,7 @@ def test_no_fixed_count_of_lane_agents_outside_a_package():
     ]
 
     assert not hits, (
-        "these state the fan-out as a fixed number, which the registry "
-        f"decides: {hits}"
+        f"these state the fan-out as a fixed number, which the registry decides: {hits}"
     )
 
 
