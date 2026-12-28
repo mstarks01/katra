@@ -11,6 +11,8 @@
   package or in the service
 - **Amended by**: [ADR 0016](0016-the-token-caps-are-drift-alarms.md), under
   which a token cap is a drift alarm, and the 6-8K envelope is retired
+- **Amended by**: the maintainer's ruling of 2026-12-28, under which a lane gets
+  at most three notes and three cases, and each domain pack that matches is sent
 
 ## Context
 
