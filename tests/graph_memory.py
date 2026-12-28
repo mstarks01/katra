@@ -11,9 +11,9 @@ validity gate into a :class:`MemoryRecord`, and it decides nothing.
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from copy import copy
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Literal
 
 from katra import graph_api
@@ -29,7 +29,9 @@ from katra.assertions import (
     Origin,
     PredicateName,
     ProjectedField,
+    ProjectionOutcome,
     ProjectionReason,
+    ProjectionStatus,
     QualifierKind,
     SubjectType,
     UnknownReason,
@@ -49,7 +51,6 @@ from katra.graph_api import (
     FactGroup,
     Node,
     ProjectionRecord,
-    ProjectionStatus,
     Relationship,
     ThroughPath,
 )
@@ -190,6 +191,9 @@ class MemoryRecord:
     assumptions: frozenset[tuple[str, str]]
     #: Each element and attribute that a submitter's answer settled.
     answered: frozenset[tuple[str, str]]
+    #: The value that extraction wrote on each element and attribute that code
+    #: writes.
+    kept: Mapping[tuple[str, str], str]
     #: Each Assumption as its element, its attribute and its basis, in model
     #: order.
     assumption_rows: tuple[tuple[str, str, str], ...]
@@ -239,15 +243,30 @@ class MemoryGraph:
 
     @classmethod
     def of_projected(
-        cls, model: SystemModel, catalog: AssertionCatalog | None
+        cls,
+        model: SystemModel,
+        catalog: AssertionCatalog | None,
+        outcomes: Sequence[ProjectionOutcome] = (),
     ) -> MemoryGraph:
         """The graph of a model that ``catalog`` is projected into already.
 
         Each attribute keeps the value of ``model``, and the graph writes no
-        projection into it. The projections keep the status that the gate
-        gives over ``model``.
+        projection into it. Each projection takes its status and its gate
+        codes from ``outcomes``, or no status.
         """
         graph = cls(memory_record(model, catalog))
+        graph._records = tuple(
+            next(
+                (
+                    replace(record, status=held.status, gate_codes=held.gate_codes)
+                    for held in outcomes
+                    if held.element_id == record.element_id
+                    and held.attribute == record.attribute
+                ),
+                replace(record, status=None, gate_codes=()),
+            )
+            for record in graph._records
+        )
         graph._fields = {
             (element.id, name): text
             for element in graph.record.elements
@@ -896,7 +915,7 @@ class MemoryGraph:
             attribute=attribute,
             value=text,
             reading=_reading(text),
-            extracted=element.fields[attribute],
+            extracted=self._extracted(element, attribute),
             find_projection=lambda: next(
                 (
                     record
@@ -906,6 +925,12 @@ class MemoryGraph:
                 None,
             ),
         )
+
+    def _extracted(self, element: MemoryElement, attribute: str) -> str | None:
+        key = (element.id, attribute)
+        if key not in self.record.kept and key in self.record.answered:
+            return None
+        return self.record.kept.get(key, element.fields[attribute])
 
     def assets(self, element_id: str) -> tuple[str, ...]:
         return tuple(sorted(set(self._elements[element_id].assets)))
@@ -1143,6 +1168,10 @@ def memory_record(model: SystemModel, catalog: AssertionCatalog | None) -> Memor
         answered=frozenset(
             (entry.element_id, entry.attribute) for entry in model.answered
         ),
+        kept={
+            (entry.element_id, entry.attribute): entry.value
+            for entry in model.extracted_values
+        },
         attributes={
             prefix: frozenset(element_class.model_fields)
             for prefix, element_class in ELEMENT_CLASSES.items()

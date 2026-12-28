@@ -185,6 +185,20 @@ the result for each attribute that a projection reaches.
     The value of the projection is the proposed value, and
     :attr:`AttributeValue.value` is the effective value.
 
+11. **The status and the gate codes read the extracted model** (rules 7, 9 and
+    10). A graph of a model that the catalog is projected into already gives
+    the two from the record of the job (``AssertionRecord.projections``). Where
+    the graph holds no record of a projection, its status is ``None``: it is
+    not available, and the gate codes are empty.
+
+**The extracted value** of an attribute (:attr:`AttributeValue.extracted`) is
+the first of these that holds:
+
+1. The value that ``SystemModel.extracted_values`` holds for the attribute.
+2. ``None``, where a submitter's answer settled the attribute: the value is
+   not available.
+3. The value that the model holds before a projection of this graph.
+
 **The model against the rows** reads the effective value of each attribute.
 
 1. The **stating rows** of a projection are its value rows (rule 2 of the
@@ -254,7 +268,7 @@ a part of its ID.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, fields
 from functools import cached_property
 from types import MappingProxyType
@@ -289,7 +303,10 @@ from katra.assertions import (
     Origin,
     PredicateName,
     ProjectedField,
+    ProjectionOutcome,
     ProjectionReason,
+    ProjectionRejections,
+    ProjectionStatus,
     QualifierKind,
     SubjectType,
     UnknownReason,
@@ -341,7 +358,6 @@ __all__ = [
     "Observation",
     "ParticipantRole",
     "ProjectionRecord",
-    "ProjectionStatus",
     "RecordGraph",
     "Relationship",
     "RelationshipShape",
@@ -375,12 +391,6 @@ ParticipantRole = Literal[
     "resource",
     "kept-credential",
     "place",
-]
-
-#: What happened to the value of a projection. Rule 10 of the projection in the
-#: module docstring states each status.
-ProjectionStatus = Literal[
-    "applied", "qualified", "guarded", "held-back", "rejected", "answered"
 ]
 
 
@@ -554,9 +564,10 @@ class ProjectionRecord:
     """One projection and its status.
 
     ``value`` is the value that the projection proposes. ``status`` says what
-    happened to it (rule 10 of the projection). :attr:`AttributeValue.value` is
-    the effective value of the attribute. ``observations`` holds the assertion
-    ID of each observation that reaches the attribute, sorted. ``gate_codes``
+    happened to it (rule 10 of the projection), and it is ``None`` where the
+    graph cannot know it (rule 11). :attr:`AttributeValue.value` is the
+    effective value of the attribute. ``observations`` holds the assertion ID
+    of each observation that reaches the attribute, sorted. ``gate_codes``
     holds the sorted codes of the issues of the gate where the status is
     ``rejected``, else nothing.
     """
@@ -565,7 +576,7 @@ class ProjectionRecord:
     attribute: ProjectedField
     value: str
     reason: ProjectionReason
-    status: ProjectionStatus
+    status: ProjectionStatus | None
     observations: tuple[str, ...]
     gate_codes: tuple[str, ...]
 
@@ -579,8 +590,9 @@ class AttributeValue:
     ``stated``, ``absent`` or ``unverified`` by the state of a control or by
     the first word of text (``unknown`` or blank: ``unverified``; ``none``:
     ``absent``). ``extracted`` is the observation of the attribute fact: the
-    value that extraction wrote, as one line. :attr:`projection` is the
-    projection into the attribute, or ``None``.
+    value that extraction wrote, as one line, or ``None`` where it is not
+    available. :attr:`projection` is the projection into the attribute, or
+    ``None``.
 
     ``find_projection`` gives the projection. The graph calls it only when a
     reader asks for the projection, so a reader of the value does not run the
@@ -591,7 +603,7 @@ class AttributeValue:
     attribute: str
     value: str
     reading: ControlState
-    extracted: str
+    extracted: str | None
     find_projection: Callable[[], ProjectionRecord | None] = field(
         repr=False, compare=False
     )
@@ -1035,7 +1047,11 @@ class RecordGraph:
     is the model that the graph reads. Where it is ``None``, as
     :meth:`of_extracted` gives it, the graph reads the model that
     :func:`~katra.evidence.prepared_model` gives for the two, and projects it
-    on its first read of it.
+    on its first read of it. ``rejected`` is what
+    :func:`~katra.assertions.projection_rejections` gives for the two, for a
+    caller that holds it already. ``outcomes`` is the recorded outcome of the
+    projections of a model that the catalog is projected into already, and it
+    is ``None`` where the graph computes the outcomes from ``model``.
     """
 
     def __init__(
@@ -1044,10 +1060,14 @@ class RecordGraph:
         catalog: AssertionCatalog | None,
         *,
         prepared: SystemModel | None,
+        rejected: ProjectionRejections | None = None,
+        outcomes: Sequence[ProjectionOutcome] | None = None,
     ) -> None:
         self._extracted = model
         self._given_catalog = catalog
         self._prepared = prepared
+        self._given_rejected = rejected
+        self._given_outcomes = outcomes
 
     @classmethod
     def of_extracted(
@@ -1063,23 +1083,21 @@ class RecordGraph:
 
     @classmethod
     def of_projected(
-        cls, model: SystemModel, catalog: AssertionCatalog | None
+        cls,
+        model: SystemModel,
+        catalog: AssertionCatalog | None,
+        outcomes: Sequence[ProjectionOutcome] = (),
     ) -> RecordGraph:
         """The typed graph of a model that ``catalog`` is projected into
         already, such as the model of a Report.
 
-        The graph reads ``model`` as the extracted model too. So two members do
-        not give the values that extraction wrote:
-
-        - ``AttributeValue.extracted`` is the value of ``model``, the same as
-          ``value``.
-        - Each :attr:`AttributeValue.projection` holds the element, the
-          attribute, the value, the reason and the observations of the
-          projection of the job. Its status and its gate codes are what rules
-          7, 9 and 10 of the projection give with ``model`` in place of the
-          extracted model.
+        ``model`` holds the extracted value of each attribute that a projection
+        wrote. ``outcomes`` is the record of the projections of the job
+        (:attr:`~katra.assertions.AssertionRecord.projections`), which a Report
+        gives. A caller with no such record gets each projection with the
+        status ``None``.
         """
-        return cls(model, catalog, prepared=model)
+        return cls(model, catalog, prepared=model, outcomes=outcomes)
 
     def record_texts(self) -> tuple[str, str]:
         """The two texts of the record of the graph, for a cache key: the JSON
@@ -1201,11 +1219,31 @@ class RecordGraph:
         return answers_of(self._catalog)
 
     @cached_property
-    def _projections(self) -> dict[tuple[str, str], ProjectionRecord]:
-        rejected = projection_rejections(self._extracted, self._catalog)
+    def _extracted_values(self) -> dict[tuple[str, str], str]:
+        return {
+            (entry.element_id, entry.attribute): entry.value
+            for entry in self._extracted.extracted_values
+        }
+
+    def projection_outcomes(self) -> list[ProjectionOutcome]:
+        """The outcome of each projection of the job, in the order of
+        :func:`~katra.assertions.project`, for the record of the job.
+
+        **The one writer of the outcomes.** ``prepare`` stores them in
+        :attr:`~katra.assertions.AssertionRecord.projections`. A graph of a
+        projected model cannot compute them, so it gives the outcomes that it
+        holds.
+        """
+        if self._given_outcomes is not None:
+            return list(self._given_outcomes)
+        rejected = (
+            projection_rejections(self._extracted, self._catalog)
+            if self._given_rejected is None
+            else self._given_rejected
+        )
         guarded = guarded_projections(self._extracted, self._catalog)
         answered = answered_places(self._extracted)
-        records: dict[tuple[str, str], ProjectionRecord] = {}
+        outcomes = []
         for projection in project(self._catalog):
             key = (projection.element_id, projection.attribute)
             status: ProjectionStatus = (
@@ -1221,16 +1259,36 @@ class RecordGraph:
                 if key in guarded
                 else "applied"
             )
+            outcomes.append(
+                ProjectionOutcome(
+                    element_id=projection.element_id,
+                    attribute=projection.attribute,
+                    status=status,
+                    gate_codes=tuple(
+                        sorted({issue.code for issue in rejected.get(key, ())})
+                    ),
+                )
+            )
+        return outcomes
+
+    @cached_property
+    def _projections(self) -> dict[tuple[str, str], ProjectionRecord]:
+        recorded = {
+            (outcome.element_id, outcome.attribute): outcome
+            for outcome in self.projection_outcomes()
+        }
+        records: dict[tuple[str, str], ProjectionRecord] = {}
+        for projection in project(self._catalog):
+            key = (projection.element_id, projection.attribute)
+            outcome = recorded.get(key)
             records[key] = ProjectionRecord(
                 element_id=projection.element_id,
                 attribute=projection.attribute,
                 value=projection.value,
                 reason=projection.reason,
-                status=status,
+                status=None if outcome is None else outcome.status,
                 observations=projection.rows,
-                gate_codes=tuple(
-                    sorted({issue.code for issue in rejected.get(key, ())})
-                ),
+                gate_codes=() if outcome is None else outcome.gate_codes,
             )
         return records
 
@@ -1315,6 +1373,8 @@ class RecordGraph:
             self._extracted,
             self._given_catalog,
             prepared=self._model.model_copy(update={"capabilities": statements}),
+            rejected=self._given_rejected,
+            outcomes=self._given_outcomes,
         )
 
     def held_open_attributes(self) -> frozenset[tuple[str, str]]:
@@ -1363,15 +1423,20 @@ class RecordGraph:
         if attribute not in type(element).model_fields:
             raise TypeError(f"{element_id} has no attribute {attribute!r}")
         held = getattr(element, attribute)
+        place = (element_id, attribute)
+        extracted = (
+            self._extracted_values.get(place)
+            if place in self._extracted_values
+            or place in answered_places(self._extracted)
+            else held_text(getattr(self._extracted_elements[element_id], attribute))
+        )
         return AttributeValue(
             element_id=element_id,
             attribute=attribute,
             value=held_text(held),
             reading=held_state(held),
-            extracted=held_text(
-                getattr(self._extracted_elements[element_id], attribute)
-            ),
-            find_projection=lambda: self._projections.get((element_id, attribute)),
+            extracted=extracted,
+            find_projection=lambda: self._projections.get(place),
         )
 
     def assets(self, element_id: str) -> tuple[str, ...]:

@@ -147,6 +147,7 @@ from katra.assertions import (
     AssertionRecord,
     CatalogProposal,
     catalog_of,
+    projection_rejections,
 )
 from katra.basis import (
     UnbasedAttribute,
@@ -1200,7 +1201,7 @@ def prepare_analysis(
     # calls have been paid for, and a lane agent has been told to rule at a level
     # nobody supplied.
     _check_options(frameworks, options)
-    inputs, projected_model = preparation_inputs(valid_model, record)
+    inputs, projected_model, projected_record = preparation_inputs(valid_model, record)
     prepared = derive_preparation(
         inputs, options, frameworks, domain_loader, package_loaders
     )
@@ -1211,6 +1212,8 @@ def prepare_analysis(
         # Put back, so the lane agents' model, the report's embedded model and
         # the model a ground resolves against stay one value.
         state.put(STATE_VALID_MODEL, projected_model)
+    if projected_record is not None:
+        state.put(STATE_ASSERTION_CATALOG, projected_record.model_dump(mode="json"))
     state.put(STATE_DOMAIN_PACKS, prepared.domain_packs)
     for key, text in prepared.rendered.items():
         state.prompt(key, text)
@@ -1243,9 +1246,10 @@ def prepare_analysis(
 
 def preparation_inputs(
     valid_model: dict[str, Any], record: AssertionRecord | None
-) -> tuple[PreparationInputs, dict[str, Any] | None]:
+) -> tuple[PreparationInputs, dict[str, Any] | None, AssertionRecord | None]:
     """What :func:`~katra.preparation.derive_preparation` reads of one job, and
-    the projected model that ``prepare`` writes back to the session.
+    the projected model and the assertion record that ``prepare`` writes to the
+    session.
 
     ``valid_model`` is the model that the validity gate passed, as the session
     holds it, and ``record`` is its resolved assertion record, or ``None``
@@ -1253,7 +1257,9 @@ def preparation_inputs(
     job, through :func:`~katra.evidence.prepared_view` (ADR 0034). A zone
     predicate projects into ``trust_zone``, so each crossing comes from the
     projected model. The projected model is ``None`` where the catalog
-    projected nothing and the session's own model stands.
+    projected nothing and the session's own model stands. The third value is
+    ``record`` with the outcome of each projection
+    (:meth:`~katra.graph_api.RecordGraph.projection_outcomes`).
 
     **The projection is here, in the boundary, and ``prepare`` writes the
     projected model** (ADR 0178, as the maintainer's ruling on #2986 amends
@@ -1262,29 +1268,41 @@ def preparation_inputs(
     """
     model = SystemModel.model_validate(valid_model)
     if record is None:
-        return PreparationInputs(
-            valid_model=valid_model,
-            graph=RecordGraph.of_projected(model, None),
-            evidence=evidence_catalog(model),
-            record=None,
-        ), None
+        return (
+            PreparationInputs(
+                valid_model=valid_model,
+                graph=RecordGraph.of_projected(model, None),
+                evidence=evidence_catalog(model),
+                record=None,
+            ),
+            None,
+            None,
+        )
     held = record.catalog
-    prepared, projected, evidence = prepared_view(model, held)
+    rejected = projection_rejections(model, held)
+    prepared, projected, evidence = prepared_view(model, held, rejected)
     projected_model = prepared.model_dump(mode="json") if projected else None
-    return PreparationInputs(
-        valid_model=valid_model if projected_model is None else projected_model,
-        graph=RecordGraph(model, held, prepared=prepared),
-        evidence=evidence,
-        record=RecordInputs(
-            unprojected=RecordGraph.of_projected(model, None),
-            counted=len(held.entries),
-            refused=record.refused_rows(),
+    graph = RecordGraph(model, held, prepared=prepared, rejected=rejected)
+    projections = graph.projection_outcomes()
+    return (
+        PreparationInputs(
+            valid_model=valid_model if projected_model is None else projected_model,
+            graph=graph,
+            evidence=evidence,
+            record=RecordInputs(
+                unprojected=RecordGraph.of_projected(model, None),
+                counted=len(held.entries),
+                refused=record.refused_rows(),
+            ),
         ),
-    ), projected_model
+        projected_model,
+        record.model_copy(update={"projections": projections}),
+    )
 
 
 def _resolve_assertions(state: SessionState, model: SystemModel) -> AssertionRecord:
-    """The catalog this job runs on: built once, gated once, parked once.
+    """The catalog this job runs on: built once and gated once. The caller
+    parks it.
 
     **One seam, and two ways to reach it.** ``assert`` leaves a proposal, which
     is resolved here against the model the validity gate passed. A resumed job
@@ -1362,7 +1380,6 @@ def _resolve_assertions(state: SessionState, model: SystemModel) -> AssertionRec
             quarantined=record.quarantined,
             sections=plan_sections(() if plan is None else plan["texts"]),
         )
-    state.put(STATE_ASSERTION_CATALOG, record.model_dump(mode="json"))
     return record
 
 
@@ -2652,7 +2669,9 @@ def park_catalog(ctx, keys: GraphKeys, valid_model: dict) -> dict[str, Any]:
     would have answered.
     """
     model = SystemModel.model_validate(valid_model)
-    record = _resolve_assertions(keys.state(ctx), model)
+    state = keys.state(ctx)
+    record = _resolve_assertions(state, model)
+    state.put(STATE_ASSERTION_CATALOG, record.model_dump(mode="json"))
     # The two counts read the catalog only, so the model needs no projection.
     graph = RecordGraph.of_projected(model, record.catalog)
     return {

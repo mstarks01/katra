@@ -120,6 +120,7 @@ from katra.system_model import (
     DataClassification,
     DataFlow,
     ElementControl,
+    ExtractedValue,
     SystemModel,
     TrustBoundary,
     ZonedElement,
@@ -130,7 +131,7 @@ from katra.system_model import (
     make_element_id,
     slug_or_none,
 )
-from katra.validation import ValidationIssue, placed_zones, validate
+from katra.validation import IssueCode, ValidationIssue, placed_zones, validate
 
 __all__ = [
     "ABSENT",
@@ -179,7 +180,10 @@ __all__ = [
     "PredicateName",
     "ProjectedField",
     "Projection",
+    "ProjectionOutcome",
     "ProjectionReason",
+    "ProjectionRejections",
+    "ProjectionStatus",
     "ProtectiveAnswer",
     "Qualifier",
     "QualifierKind",
@@ -234,6 +238,7 @@ __all__ = [
     "subject_id",
     "support_span",
     "uncontradicted",
+    "with_extracted_values",
     "writes_an_answer",
 ]
 
@@ -1569,6 +1574,35 @@ class Quarantined(BaseModel):
     codes: list[CatalogIssueCode] = Field(min_length=1)
 
 
+#: What happened to the value of a projection. Rule 10 of the projection in
+#: :mod:`katra.graph_api` states each status.
+ProjectionStatus = Literal[
+    "applied", "qualified", "guarded", "held-back", "rejected", "answered"
+]
+
+
+class ProjectionOutcome(BaseModel):
+    """What ``prepare`` did with one projection of the catalog of a job.
+
+    It holds only what no reader can compute from the stored record: the
+    status and the gate codes read the extracted model, and a Report holds the
+    projected one. :func:`project` gives the proposed value, the reason and the
+    assertion IDs from the catalog. The effective value is the value of the
+    attribute, and the extracted value is in
+    :attr:`~katra.system_model.SystemModel.extracted_values`.
+    :meth:`~katra.graph_api.RecordGraph.projection_outcomes` is the one writer.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    element_id: str = Field(max_length=ELEMENT_ID_MAX_CHARS)
+    attribute: ProjectedField
+    status: ProjectionStatus
+    #: The sorted codes of the issues of the gate, where the status is
+    #: ``rejected``. Left out of a dump where it is empty.
+    gate_codes: tuple[IssueCode, ...] = Field(default=(), exclude_if=_is_empty)
+
+
 class RowRefusal(NamedTuple):
     """One row a record lost, as :meth:`AssertionRecord.refusals` lists it."""
 
@@ -1622,6 +1656,10 @@ class AssertionRecord(BaseModel):
     #: reports it. The issues name a subject where a refusal is about one, and
     #: only this list says which rows that took.
     quarantined: list[Quarantined] = Field(default_factory=list)
+    #: The outcome of each projection of ``catalog``, in the order of
+    #: :func:`project`. ``None`` where no ``prepare`` projected the catalog,
+    #: as in the checkpoint of a paused job. A Report holds the list.
+    projections: list[ProjectionOutcome] | None = None
     projection_version: int = Field(default=PROJECTION_VERSION, ge=1)
 
     @model_validator(mode="after")
@@ -4178,6 +4216,11 @@ class Projection:
     rows: tuple[str, ...]
 
 
+#: The issues of the validity gate for each projection that the gate refuses,
+#: by the element and the attribute (:func:`projection_rejections`).
+ProjectionRejections = Mapping[tuple[str, ProjectedField], tuple[ValidationIssue, ...]]
+
+
 def project(catalog: AssertionCatalog) -> tuple[Projection, ...]:
     """What each graph attribute the catalog reaches would hold.
 
@@ -4520,7 +4563,9 @@ _QUALIFIED_BECAUSE: Mapping[ProjectionReason, str] = MappingProxyType(
 
 
 def apply_projection(
-    model: SystemModel, catalog: AssertionCatalog
+    model: SystemModel,
+    catalog: AssertionCatalog,
+    rejected: ProjectionRejections | None = None,
 ) -> tuple[SystemModel, tuple[Projection, ...]]:
     """The model with each projection :data:`PROJECTION_EFFECT` applies written in.
 
@@ -4558,8 +4603,15 @@ def apply_projection(
     (:func:`~katra.system_model.answered_places`): no projection writes it,
     also where a row of a Source stays live beside the answer (ADR 0180,
     section 5).
+
+    **The model keeps the extracted value of each attribute that a projection
+    writes** (:func:`with_extracted_values`).
+
+    ``rejected`` is what :func:`projection_rejections` gives for the two, for a
+    caller that holds it already.
     """
-    rejected = projection_rejections(model, catalog)
+    if rejected is None:
+        rejected = projection_rejections(model, catalog)
     applied = tuple(
         projection
         for projection in _active(catalog, model)
@@ -4567,12 +4619,55 @@ def apply_projection(
     )
     if not applied:
         return model, ()
-    return _projected_model(model, catalog, applied), applied
+    projected = _projected_model(model, catalog, applied)
+    written = {(projection.element_id, projection.attribute) for projection in applied}
+    return with_extracted_values(model, projected, written), applied
+
+
+def with_extracted_values(
+    before: SystemModel,
+    after: SystemModel,
+    written: Collection[tuple[str, str]] = (),
+) -> SystemModel:
+    """``after`` with the extracted value of each attribute that code wrote.
+
+    **The one writer of** :attr:`~katra.system_model.SystemModel.extracted_values`.
+    ``before`` is the model that code changed into ``after``. The list names
+    each attribute of ``written``, each attribute that an answer settled, and
+    each other attribute of text or of a control whose value changed, such as
+    the notes of an element that an answer writes a note on.
+
+    A value that ``before`` keeps already stays, because ``before`` can hold
+    the value of an earlier projection or answer. An attribute that an answer
+    settled in ``before``, and whose extracted value ``before`` does not keep,
+    gets no entry: its extracted value is not known.
+    """
+    held = {
+        (entry.element_id, entry.attribute): entry for entry in before.extracted_values
+    }
+    lost = answered_places(before) - held.keys()
+    settled_places = {*written, *answered_places(after)}
+    changed = {element.id: element for element in after.elements()}
+    for element in before.elements():
+        for attribute in type(element).model_fields:
+            place = (element.id, attribute)
+            value = getattr(element, attribute)
+            if place in held or place in lost or element.id not in changed:
+                continue
+            if not isinstance(value, str | ElementControl):
+                continue
+            if place in settled_places or value != getattr(
+                changed[element.id], attribute
+            ):
+                held[place] = ExtractedValue(
+                    element_id=element.id, attribute=attribute, value=held_text(value)
+                )
+    return after.model_copy(update={"extracted_values": list(held.values())})
 
 
 def projection_rejections(
     model: SystemModel, catalog: AssertionCatalog
-) -> dict[tuple[str, ProjectedField], tuple[ValidationIssue, ...]]:
+) -> ProjectionRejections:
     """The issues of the validity gate for each projection that the gate
     refuses, keyed by the element and the attribute of the projection.
 

@@ -274,7 +274,14 @@ from katra.vendors import ServedTrust, vendor_for_route
 # is ``compact-v4`` (ADR 0175), and no unreconciled draft is
 # ``confirmed-on-unknown``, ``dismissal-off-grounds`` or ``duplicate-on-unit``.
 # A stored 4.10 job record gets 409 ``UnreadableSchema``.
-SCHEMA_VERSION = "4.11"
+#
+# Version 4.12: ``assertions.projections`` holds the status and the gate codes
+# of each projection of the catalog, and a load refuses a record without it.
+# ``system_model.extracted_values`` holds the value that extraction wrote on
+# each attribute that a projection or an answer writes, and it is left out
+# where it is empty (ADR 0180, section 6). A stored 4.11 job record gets 409
+# ``UnreadableSchema``.
+SCHEMA_VERSION = "4.12"
 
 # The envelope's disclaimer, which is about the *service* rather than about any
 # one framework. It does not say "threat model": that is false of a report
@@ -992,6 +999,11 @@ class Report(BaseModel):
         return None if self.assertions is None else self.assertions.refused_rows()
 
     def graph(self) -> RecordGraph:
-        """The typed graph of the projected model of the report and of its
-        catalog (:meth:`~katra.graph_api.RecordGraph.of_projected`)."""
-        return RecordGraph.of_projected(self.system_model, self.assertion_catalog)
+        """The typed graph of the projected model of the report, of its
+        catalog and of its record of the projections
+        (:meth:`~katra.graph_api.RecordGraph.of_projected`)."""
+        record = self.assertions
+        outcomes = () if record is None else record.projections or ()
+        return RecordGraph.of_projected(
+            self.system_model, self.assertion_catalog, outcomes
+        )

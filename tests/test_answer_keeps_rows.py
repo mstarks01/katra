@@ -528,7 +528,7 @@ class TestTheAnsweredField:
 
         held, model = written([OAUTH], [answer])
 
-        graph = RecordGraph.of_projected(model, held)
+        graph = RecordGraph.of_extracted(model, held)
         found = graph.attribute(LOGIN, "authentication").projection
         assert found is not None
         assert found.status == "answered"
@@ -661,7 +661,7 @@ def test_the_count_that_a_lane_reads_is_the_count_of_the_disclosure(
     )
     record = AssertionRecord(proposed=2, catalog=held)
 
-    inputs, _ = preparation_inputs(model.model_dump(mode="json"), record)
+    inputs, *_ = preparation_inputs(model.model_dump(mode="json"), record)
 
     assert inputs.record is not None
     assert inputs.record.counted == counted

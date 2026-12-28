@@ -64,6 +64,7 @@ from katra.system_model import all_attribute_names, attribute_names
 from tests.eval_factories import unreconciled
 from tests.factories import (
     reading_source,
+    refused_projections,
     sample_draft,
     sample_fingerprint,
     sample_proposal,
@@ -159,8 +160,10 @@ def named_contradicting_record() -> AssertionRecord:
     """The record of :func:`_contradicting_record`, with the contradiction
     that its catalog and ``valid_model`` give in its issues."""
     record = _contradicting_record()
-    return record.model_copy(
-        update={"issues": contradiction_issues(record.catalog, valid_model())}
+    return refused_projections(
+        record.model_copy(
+            update={"issues": contradiction_issues(record.catalog, valid_model())}
+        )
     )
 
 
@@ -607,18 +610,13 @@ class TestReportInvariants:
             origin="assertion-pass",
             explanation="the description names password login only",
         )
-        record = AssertionRecord(
-            proposed=1,
-            catalog=AssertionCatalog(
-                subjects=[
-                    Subject(
-                        id="principal:shopper-accounts",
-                        type="principal",
-                        label="shopper accounts",
-                    )
-                ],
-                entries=[row],
-            ),
+        shoppers = Subject(
+            id="principal:shopper-accounts", type="principal", label="shopper accounts"
+        )
+        record = refused_projections(
+            AssertionRecord(
+                proposed=1, catalog=AssertionCatalog(subjects=[shoppers], entries=[row])
+            )
         )
         threat = sample_threat(
             grounds=[Ground(kind="assertion", assertion=assertion_id(row))]

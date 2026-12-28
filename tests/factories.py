@@ -59,6 +59,12 @@ from pydantic import BaseModel, Field
 from katra import frameworks as framework_registry
 from katra.answer_sets import AnswerSet
 from katra.answer_state import AnswerState
+from katra.assertions import (
+    PROJECTION_EFFECT,
+    AssertionRecord,
+    ProjectionOutcome,
+    project,
+)
 from katra.binding import NodeBinding
 from katra.budgets import BudgetPolicy
 from katra.certification import MANIFEST_VERSION, BlessedManifest
@@ -1445,6 +1451,26 @@ def sample_analysis(
         summary=StrideAnalysis.summarize(threats, rejected_threats),
         **marks,
     )
+
+
+def refused_projections(record: AssertionRecord) -> AssertionRecord:
+    """``record`` as ``prepare`` keeps it where the validity gate refuses each
+    projection that writes an attribute, so the model holds each value that
+    extraction wrote, as ``valid_model()`` does in :func:`sample_report`."""
+    outcomes = [
+        ProjectionOutcome(
+            element_id=found.element_id, attribute=found.attribute, status="held-back"
+        )
+        if PROJECTION_EFFECT[found.reason] == "leave"
+        else ProjectionOutcome(
+            element_id=found.element_id,
+            attribute=found.attribute,
+            status="rejected",
+            gate_codes=("invalid-reference",),
+        )
+        for found in project(record.catalog)
+    ]
+    return record.model_copy(update={"projections": outcomes})
 
 
 def sample_report(

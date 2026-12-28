@@ -58,6 +58,7 @@ from tests.factories import (
     StubPipelineRunner,
     asking_threat,
     memory_store,
+    refused_projections,
     sample_analysis,
     sample_report,
     valid_model,
@@ -110,7 +111,9 @@ class PausingRunner(StubPipelineRunner):
         model = HELD.system_model
         report = outcome.report.model_copy(
             update={
-                "assertions": HELD.assertions if self.catalog else None,
+                "assertions": (
+                    refused_projections(HELD.assertions) if self.catalog else None
+                ),
                 "system_model": model,
                 "boundary_crossings": model.boundary_crossings(),
                 "elements_analyzed": len(model.elements()),

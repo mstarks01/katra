@@ -238,9 +238,8 @@ def test_one_job_projects_its_catalog_once(monkeypatch):
     """The projection of the catalog runs once for one job of the Graph Run.
 
     ``prepare`` projects the catalog and writes the projected model to the
-    session. Each later node builds its typed graph over that model, and the
-    graph runs the gate of the projection only for a reader that asks for a
-    projection.
+    session. The record of the projections reads the same result of the gate.
+    Each later node builds its typed graph over that model.
     """
     calls: Counter[str] = Counter()
 
@@ -256,6 +255,7 @@ def test_one_job_projects_its_catalog_once(monkeypatch):
     counted(evidence, "apply_projection")
     counted(assertions, "projection_rejections")
     counted(graph_api, "projection_rejections")
+    counted(graph, "projection_rejections")
     replies = happy_replies() | {
         graph.ASSERT_NODE: CatalogProposal(
             assertions=[

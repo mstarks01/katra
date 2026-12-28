@@ -108,6 +108,7 @@ from katra.assertions import (
     GRAPH_BOUND,
     AssertionCatalog,
     Projection,
+    ProjectionRejections,
     apply_projection,
     assertion_id,
     contradicted,
@@ -370,7 +371,9 @@ def evidence_catalog(
 
 
 def prepared_view(
-    model: SystemModel, assertions: AssertionCatalog
+    model: SystemModel,
+    assertions: AssertionCatalog,
+    rejected: ProjectionRejections | None = None,
 ) -> tuple[SystemModel, tuple[Projection, ...], EvidenceCatalog]:
     """The model a job's lanes read, what moved it, and the evidence it offers.
 
@@ -379,9 +382,10 @@ def prepared_view(
     predicate moves ``trust_zone``, and the evidence is derived from the model
     it produced. A projection can move a closed field a field capability reads,
     such as ``exposure``, so the field capabilities are written again on the
-    model it produced.
+    model it produced. ``rejected`` is the argument of
+    :func:`~katra.assertions.apply_projection`.
     """
-    projected, applied = apply_projection(model, assertions)
+    projected, applied = apply_projection(model, assertions, rejected)
     if applied:
         projected = with_field_capabilities(projected)
     return projected, applied, evidence_catalog(projected, assertions)

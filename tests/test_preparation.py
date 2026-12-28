@@ -55,7 +55,7 @@ def derive(
     options: Mapping[str, Any] | None = None,
 ) -> Preparation:
     """The preparation of ``model`` with no assertion pass."""
-    inputs, _ = preparation_inputs(model.model_dump(mode="json"), None)
+    inputs, *_ = preparation_inputs(model.model_dump(mode="json"), None)
     return derive_preparation(
         inputs,
         options or {},
@@ -97,7 +97,7 @@ def test_the_derivation_leaves_its_input_unchanged(projected: bool):
     given = (model.model_dump(mode="json"), record, copy.deepcopy(ASVS_OPTIONS))
     before = copy.deepcopy(given)
 
-    inputs, projected_model = preparation_inputs(given[0], given[1])
+    inputs, projected_model, _ = preparation_inputs(given[0], given[1])
     derive_preparation(
         inputs,
         given[2],
