@@ -440,8 +440,8 @@ def with_current_notes(
 def _answer_notes(answers: Sequence[FactAnswer]) -> dict[str, dict[str, str]]:
     """The note of each attribute answer, by its element ID and its attribute.
 
-    **The one writer of the text of a note.** :func:`answered_model` writes it,
-    and :func:`with_current_notes` removes it.
+    :func:`answered_model` writes a note, and :func:`with_current_notes` finds the
+    one to remove by the same text.
     """
     notes: dict[str, dict[str, str]] = defaultdict(dict)
     for answer in answers:

@@ -132,14 +132,15 @@ class TestAFollowUp:
     def test_a_replaced_value_raises_no_presence_test_lead(self):
         """A presence test reads ``notes``, so a replaced value left there would
         raise a lead that no current fact supports."""
-        (websocket,) = [t for t in PRESENCE_TESTS if t.predicate == "websocket"]
+        (oauth,) = [t for t in PRESENCE_TESTS if t.predicate == "oauth"]
 
         def leads(model):
-            return list(_hits(RecordGraph.of_projected(model, None), websocket))
+            return list(_hits(RecordGraph.of_projected(model, None), oauth))
 
-        earlier = [said("protocol", "WebSocket")]
+        earlier = [said("authentication", "OAuth access token")]
+        revised = said("authentication", "mutual TLS")
         assert leads(answered_model(extracted(""), earlier))
-        assert not leads(followed_up("", earlier, [said("protocol", "HTTPS")]))
+        assert not leads(followed_up("", earlier, [revised]))
 
     def test_a_revised_detail_is_whole_where_a_cut_removes_text(self):
         earlier = [said(name, name[0] * 190, name[1] * 300) for name in ATTRIBUTES]
@@ -153,11 +154,16 @@ class TestAFollowUp:
         assert "r" * 300 not in notes
 
     def test_an_i_do_not_know_that_a_cut_removed_goes_before_the_new_note(self):
-        lost = said("data_description", "unknown", "k" * 300)
-        long = [said(name, name[0] * 190, "d" * 300) for name in ATTRIBUTES[:2]]
-        old = said("encryption_in_transit", "TLS 1.2")
+        lost = said("operations", "unknown", "k" * 300)
+        long = [
+            said("data_description", "d" * 600, "d" * 300),
+            said("protocol", "p" * 190, "p" * 300),
+            said("authentication", "a" * 190, "a" * 300),
+        ]
         new = said("encryption_in_transit", "e" * 190, "n" * 300)
-        earlier = [lost, *long, old]
+        earlier = [said("encryption_in_transit", "TLS 1.2"), lost, *long]
+        before = notes_of(answered_model(extracted("x" * 1_900), earlier))
+        assert "does not know" not in before
 
         notes = notes_of(followed_up("x" * 1_900, earlier, [new]))
 
@@ -196,8 +202,12 @@ class TestAFollowUp:
 
     def test_an_answer_about_another_element_leaves_the_notes(self):
         old = said("protocol", "WebSocket")
-        other = said("encryption_in_transit", "TLS 1.3", element=OTHER)
-        model = followed_up("Text. ", [old], [other])
+        before = said("encryption_in_transit", "TLS 1.2", element=OTHER)
+        after = said("encryption_in_transit", "TLS 1.3", element=OTHER)
+        model = followed_up("Text. ", [old, before], [after])
+        assert model.data_flows[1].notes == note(
+            said("encryption_in_transit", "TLS 1.3")
+        )
         assert notes_of(model) == f"Text.  {note(old)}"
 
 

@@ -35,7 +35,7 @@ from katra.assertions import (
     writes_an_answer,
 )
 from katra.claims import FrameworkAnalysis, Ground, UnknownRef, Verdict
-from katra.fact_answers import FactAnswer, fact_kind, merged_facts
+from katra.fact_answers import FactAnswer, fact_kind
 from katra.fact_writes import answered_model, check_fact_answers
 from katra.graph_api import RecordGraph
 from katra.jobs import (

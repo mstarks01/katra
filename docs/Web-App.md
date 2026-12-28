@@ -2497,7 +2497,8 @@ earlier save settled takes back the earlier answer, and the fact is open
 again. The follow-up of a report refuses it: send a value to change it.
 
 The service writes an attribute answer onto the model that the new job
-analyses, and the notes of the element say that you gave it. The attribute
+analyses, and the notes of the element say that you gave it. Where a follow-up
+changes an answer, its note replaces the note of the earlier answer. The attribute
 keeps your answer: no row of the catalog writes over it. **An answer does not
 delete a row of the catalog.** Where your answer supersedes a row of a Source,
 the row moves to the list of superseded rows of the catalog with its value, and
