@@ -374,6 +374,7 @@ def test_the_workflow_runs_the_base_copy_of_the_check(repo: Repo) -> None:
         "/Users/alice/katra/run.log",
         json.dumps("ran\n/tmp/claude-1000/run.json"),
         json.dumps("a\t/home/alice/katra"),
+        json.dumps("\x1b/tmp/claude-1000/run.json", ensure_ascii=False),
         "PATH=/usr/bin:/home/alice/.local/bin",
         "alice@box:/home/alice/katra",
     ],
