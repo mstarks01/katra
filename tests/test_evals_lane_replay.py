@@ -546,16 +546,20 @@ def test_material_without_the_user_turn_is_refused(tmp_path):
 
 @pytest.mark.parametrize(
     ("content", "message"),
-    [(b"\xff\xfe not UTF-8", "not UTF-8 text"), (b"[" * 100_000, "nested too deep")],
-    ids=["not-utf8", "deep"],
+    [
+        (b"\xff\xfe not UTF-8", "not UTF-8 text"),
+        (b"[" * 100_000, "nested too deep"),
+        (b"9" * 5000, "is not JSON"),
+    ],
+    ids=["not-utf8", "deep", "digits"],
 )
 def test_an_unreadable_lanes_file_is_refused_by_name(content, message, tmp_path):
-    """A lanes file that is not UTF-8 text, or JSON nested too deep to read, is
-    an :class:`EvalRunError` that names the file."""
+    """A lanes file that is not UTF-8 text, JSON nested too deep to read, or an
+    integer of too many digits is an :class:`EvalRunError` that names the file."""
     path = tmp_path / "01-payments-checkout.lanes.json"
     path.write_bytes(content)
 
-    with pytest.raises(EvalRunError, match=f"lanes.json: .*{message}"):
+    with pytest.raises(EvalRunError, match=f"lanes.json .*{message}"):
         lane_replay.material_at(path)
 
 
