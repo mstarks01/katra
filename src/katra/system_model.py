@@ -1588,7 +1588,7 @@ class SystemModel(BaseModel):
         down once. A caller that asks for one element for each item of a short
         list, such as the answer check of :mod:`katra.fact_writes`, takes this
         form. A caller that reads many elements of one model builds the index
-        once, as the assertion eval mode does.
+        once.
 
         What the convenience costs is the index's fixed part: 2.4 us on a
         five-element model, against 0.6 us for the element walk alone. The walk
@@ -1758,9 +1758,7 @@ class ModelIndex:
     repeatedly, computed once.
 
     The question walks the whole model to answer. :meth:`SystemModel.get`
-    builds an index for one question. The assertion eval mode builds one for
-    each case and asks it once for each projection of the catalog
-    (``evals.harness.modes``).
+    builds an index for one question.
 
     **Built by an explicit call rather than cached on the model.**
     :func:`normalize_element_ids` rewrites element IDs in place, so an index a

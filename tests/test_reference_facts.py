@@ -43,6 +43,7 @@ from evals.reference_facts import (
 )
 from katra.analysis import held_text
 from katra.assertions import graph_value, project
+from katra.graph_api import RecordGraph
 from katra.parsing import signer
 from katra.sources import text_digest
 
@@ -189,7 +190,7 @@ def test_the_rows_reproduce_every_control_the_blessed_model_states(drafted):
     """
     case, facts, catalog = drafted
     by_id = {element.id: element for element in case.model.elements()}
-    reachable = reachable_controls(case.model)
+    reachable = reachable_controls(RecordGraph.of_projected(case.model, None))
     disputed = {(dispute.element_id, dispute.attribute) for dispute in facts.disputed}
     assumed = {(entry.element_id, entry.attribute) for entry in case.model.assumptions}
     projected = {

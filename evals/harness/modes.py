@@ -46,6 +46,7 @@ from evals.harness.alignment import (
     align,
     protocol_state,
     singular,
+    zones_of,
 )
 from evals.harness.identity import comparable_elements
 from evals.harness.rates import mean, ratio, rounded_figure, shown_figure
@@ -64,11 +65,9 @@ from katra.assertions import (
     CatalogIssue,
     CatalogProposal,
     ProjectionReason,
-    conflicts,
     graph_value,
     project,
     projection_fields,
-    states_missing,
 )
 from katra.basis import (
     IN_SCOPE,
@@ -113,7 +112,14 @@ from katra.graph import (
     result_of,
     tier_node_by_graph_node,
 )
-from katra.graph_api import RecordGraph
+from katra.graph_api import (
+    RecordGraph,
+    SystemGraph,
+    graph_element_names,
+    graph_element_nodes,
+    graph_elements,
+    graph_flows,
+)
 from katra.graph_state import (
     STATE_ASSERTION_CATALOG,
     STATE_ASSERTION_PROPOSAL,
@@ -141,6 +147,7 @@ from katra.sampling import (
 )
 from katra.sources import Source
 from katra.system_model import (
+    CONTROL_FIELDS,
     FLOW_DELIMITER,
     UNKNOWN,
     DataFlow,
@@ -148,7 +155,6 @@ from katra.system_model import (
     ElementPrefix,
     ExternalEntity,
     FlowIdError,
-    ModelIndex,
     SystemModel,
     TrustBoundary,
     flow_id_version,
@@ -285,7 +291,7 @@ class AnalysisRun:
         )
 
 
-def _tags(value: list[str]) -> str:
+def _tags(value: Iterable[str]) -> str:
     """One element's asset tags as a comparable string, order removed.
 
     Every tag counts, on both sides. Every tag names what an element holds,
@@ -1783,33 +1789,39 @@ async def run_heads(case: GoldenCase, pipeline: Pipeline) -> AssertionResult:
 
 
 def score_assertions(case: GoldenCase, result: AssertionResult) -> AssertionScore:
-    """Count what one assertion run produced. Nothing here grades it."""
-    catalog = result.catalog
-    entries = catalog.entries
-    bound = {subject.id for subject in catalog.subjects if ":" in subject.id}
-    element_ids = {element.id for element in case.model.elements()}
-    reached = {entry.subject for entry in entries} & element_ids
+    """Count what one assertion run produced. Nothing here grades it.
+
+    The kept rows and the subjects are read from the typed graph of the
+    blessed model and the run's catalog. The proposal, the refused rows and
+    the reasons of the drops are the record of the run before its gate, which
+    no graph holds."""
+    graph = RecordGraph.of_projected(case.model, result.catalog)
+    rows = graph.observations()
+    subjects = graph.subject_nodes()
+    bound = {subject.id for subject in subjects if ":" in subject.id}
+    element_ids = set(graph_elements(graph))
+    reached = {row.subject for row in rows} & element_ids
     return AssertionScore(
         case_id=result.case_id,
         proposed=len(result.proposal.get("assertions", ())),
-        kept=len(entries),
+        kept=len(rows),
         rejected=result.record.refused_rows(),
         refused=Counter(issue.code for issue in result.issues),
-        subjects=len(catalog.subjects),
+        subjects=len(subjects),
         bound_subjects=len(bound & element_ids),
-        predicates=tuple(sorted({entry.predicate for entry in entries})),
-        span_backed=sum(1 for entry in entries if entry.support),
+        predicates=tuple(sorted({row.predicate for row in rows})),
+        span_backed=sum(1 for row in rows if row.support),
         assessed={
-            assessment: sum(1 for entry in entries if entry.assessment == assessment)
+            assessment: sum(1 for row in rows if row.assessment == assessment)
             for assessment in get_args(Assessment)
         },
-        spans=sum(len(entry.support) for entry in entries),
-        absences=sum(1 for entry in entries if states_missing(entry)),
-        unknowns=sum(1 for entry in entries if entry.value == UNKNOWN),
-        inferred=sum(1 for entry in entries if entry.basis == "inferred"),
-        conflicts=len(conflicts(catalog)),
+        spans=sum(len(row.support) for row in rows),
+        absences=sum(1 for row in rows if row.states_missing),
+        unknowns=sum(1 for row in rows if row.value == UNKNOWN),
+        inferred=sum(1 for row in rows if row.basis == "inferred"),
+        conflicts=len(graph.conflicts()),
         subjects_reached=ratio(len(reached), len(element_ids)),
-        **_projection_counts(case, catalog),
+        **_projection_counts(graph, result.catalog),
     )
 
 
@@ -1846,13 +1858,39 @@ PROJECTION_COMPARED: Mapping[ComparedAttribute, Callable[[Any], str]] = {
     "trust_zone": str,
 }
 
+
+def carries(graph: SystemGraph, element_id: str, attribute: ComparedAttribute) -> bool:
+    """Whether the element ``element_id`` of ``graph`` has ``attribute``. Each
+    element holds asset tags (:meth:`~katra.graph_api.SystemGraph.held_assets`),
+    and the other attributes are those of its element type."""
+    return attribute == "assets" or attribute in graph.attribute_names(element_id)
+
+
+def graph_reduced(
+    graph: SystemGraph, element_id: str, attribute: ComparedAttribute
+) -> str:
+    """``attribute`` of the element ``element_id`` of ``graph``, reduced the way
+    :data:`PROJECTION_COMPARED` compares it.
+
+    The asset tags reduce as the model holds them. A control reduces to its
+    reading, which is what :func:`~katra.analysis.held_state` gives for it.
+    Text reduces by its entry in :data:`PROJECTION_COMPARED`.
+    """
+    if attribute == "assets":
+        return _tags(graph.held_assets(element_id))
+    held = graph.attribute(element_id, attribute)
+    if attribute in CONTROL_FIELDS:
+        return held.reading
+    return PROJECTION_COMPARED[attribute](held.value)
+
+
 #: The blessed states a catalog can be asked to reproduce. ``unverified`` is
 #: outside: reaching an attribute the blessed model leaves unverified asks
 #: nothing of a model, and both sides reading ``unknown`` agree for free.
 Stratum = Literal["stated", "absent"]
 
 
-def reachable_controls(model: SystemModel) -> Mapping[tuple[str, str], Stratum]:
+def reachable_controls(graph: SystemGraph) -> Mapping[tuple[str, str], Stratum]:
     """Every ``(element, attribute)`` pair a catalog can be asked to reproduce, by
     stratum.
 
@@ -1879,22 +1917,26 @@ def reachable_controls(model: SystemModel) -> Mapping[tuple[str, str], Stratum]:
     The attribute set comes from
     :func:`~katra.assertions.projection_fields`, the one reader of
     which field each predicate is authoritative for, rather than folded out of
-    :data:`~katra.assertions.REGISTRY` a second time here.
+    :data:`~katra.assertions.REGISTRY` a second time here. ``graph`` is the
+    typed graph of the blessed model.
     """
     attributes = sorted(set(projection_fields().values()))
     strata: dict[tuple[str, str], Stratum] = {}
-    for element in model.elements():
+    for node in graph_element_nodes(graph):
+        names = graph.attribute_names(node.id)
         for attribute in attributes:
-            if not hasattr(element, attribute):
+            if attribute not in names:
                 continue
-            state = held_state(getattr(element, attribute))
+            state = graph.attribute(node.id, attribute).reading
             if state == "unverified":
                 continue
-            strata[element.id, attribute] = state
+            strata[node.id, attribute] = state
     return strata
 
 
-def _projection_counts(case: GoldenCase, catalog: AssertionCatalog) -> dict[str, int]:
+def _projection_counts(
+    blessed: SystemGraph, catalog: AssertionCatalog
+) -> dict[str, int]:
     """How much of the blessed graph the catalog's own rows reproduce.
 
     **Each field compared the way :data:`PROJECTION_COMPARED` says.** A
@@ -1909,24 +1951,29 @@ def _projection_counts(case: GoldenCase, catalog: AssertionCatalog) -> dict[str,
     and one landing where it states nothing are three counts, because the
     third is trivial for a model to get right and the second is the fact the
     layer exists for.
+
+    ``blessed`` is the typed graph of the blessed model. The projections are
+    those of :func:`~katra.assertions.project` over ``catalog``: a catalog of
+    a head names the elements of the run's own model, and the graph lists no
+    projection onto an element that it does not hold.
     """
-    index = ModelIndex.of(case.model)
-    reachable = reachable_controls(case.model)
+    held = set(graph_elements(blessed))
+    reachable = reachable_controls(blessed)
     reached: dict[Stratum, set[tuple[str, str]]] = {"stated": set(), "absent": set()}
     agrees: Counter[str] = Counter()
     projections = project(catalog)
     for projection in projections:
-        element = index.get(projection.element_id)
-        if element is None:
+        if projection.element_id not in held:
             continue
         key = (projection.element_id, projection.attribute)
         stratum = reachable.get(key)
         if stratum is not None:
             reached[stratum].add(key)
         compared = PROJECTION_COMPARED[projection.attribute]
-        blessed = getattr(element, projection.attribute, UNKNOWN)
         projected = graph_value(projection.attribute, projection.value)
-        if compared(projected) == compared(blessed):
+        if compared(projected) == graph_reduced(
+            blessed, projection.element_id, projection.attribute
+        ):
             agrees[stratum or "unstated"] += 1
     return {
         "reachable": sum(1 for stratum in reachable.values() if stratum == "stated"),
@@ -1984,16 +2031,21 @@ def render_assertions(scores: Sequence[AssertionScore]) -> None:
 
 
 def score_extraction(case: GoldenCase, result: ExtractionResult) -> ExtractionScore:
-    """Compare an extraction to the blessed model, mechanically."""
-    blessed_ids = {element.id for element in case.model.elements()}
-    extracted_ids = (
-        {element.id for element in result.extracted.elements()}
-        if result.extracted
-        else set()
+    """Compare an extraction to the blessed model, mechanically.
+
+    Each figure reads the typed graph of each model, with no catalog.
+    """
+    blessed = RecordGraph.of_projected(case.model, None)
+    produced = (
+        None
+        if result.extracted is None
+        else RecordGraph.of_projected(result.extracted, None)
     )
-    crossings_match = _crossings_match(case.model, result.extracted)
-    unbased, read = _basis(case, result.extracted)
-    unbased_attributes, attributes_read = _attribute_basis(case, result.extracted)
+    blessed_ids = set(graph_elements(blessed))
+    extracted_ids = set() if produced is None else set(graph_elements(produced))
+    crossings_match = _crossings_match(blessed, produced)
+    unbased, read = _basis(case, produced)
+    unbased_attributes, attributes_read = _attribute_basis(case, produced)
     alignment = align(case, result.extracted)
     return ExtractionScore(
         case_id=case.id,
@@ -2002,26 +2054,26 @@ def score_extraction(case: GoldenCase, result: ExtractionResult) -> ExtractionSc
         extra=tuple(sorted(extracted_ids - blessed_ids)),
         crossings_match=crossings_match,
         alignment=alignment,
-        attributes=_check_attributes(case.model, result.extracted, alignment),
-        blessed_scored_fields=_scored_fields(case.model),
-        zone_pairs=_zone_pairs(case.model, result.extracted, alignment),
-        blessed_initiators=tuple(sorted(pure_initiators(case.model))),
-        blessed_crossings=crossing_keys(case.model) or (),
-        extracted_crossings=crossing_keys(result.extracted),
-        extracted_undecidable_crossings=undecidable_crossing_keys(result.extracted),
+        attributes=_check_attributes(blessed, produced, alignment),
+        blessed_scored_fields=_scored_fields(blessed),
+        zone_pairs=_zone_pairs(blessed, produced, alignment),
+        blessed_initiators=tuple(sorted(pure_initiators(blessed))),
+        blessed_crossings=crossing_keys(blessed) or (),
+        extracted_crossings=crossing_keys(produced),
+        extracted_undecidable_crossings=undecidable_crossing_keys(produced),
         uncited=tuple(issue for issue in result.issues if issue.is_citation),
         unbased=unbased,
         unbased_attributes=unbased_attributes,
         attributes_read=attributes_read,
         basis_coverage=read,
         name_tokens_absent_from_source=_name_tokens_absent(
-            case, sorted(extracted_ids - blessed_ids), result.extracted
+            case, sorted(extracted_ids - blessed_ids), produced
         ),
     )
 
 
 def _name_tokens_absent(
-    case: GoldenCase, extra: Sequence[str], extracted: SystemModel | None
+    case: GoldenCase, extra: Sequence[str], extracted: SystemGraph | None
 ) -> tuple[str, ...]:
     """The extra elements with a name token the submitted text never uses.
 
@@ -2058,22 +2110,20 @@ def _name_tokens_absent(
         return ()
     text = re.sub(r"[^a-z0-9 ]", " ", " ".join(s.text for s in case.sources).lower())
     words = {singular(word) for word in text.split()}
-    by_id = {element.id: element for element in extracted.elements()}
+    names = graph_element_names(extracted)
     out = []
     for element_id in extra:
-        element = by_id.get(element_id)
-        if element is None or id_prefix(element_id) not in NAMED_TYPES:
+        name = names.get(element_id)
+        if name is None or id_prefix(element_id) not in NAMED_TYPES:
             continue
-        tokens = [
-            w for w in re.split(r"[^a-z0-9]+", element.name.lower()) if len(w) > 2
-        ]
+        tokens = [w for w in re.split(r"[^a-z0-9]+", name.lower()) if len(w) > 2]
         if tokens and not {singular(token) for token in tokens} <= words:
             out.append(element_id)
     return tuple(out)
 
 
 def _basis(
-    case: GoldenCase, extracted: SystemModel | None
+    case: GoldenCase, extracted: SystemGraph | None
 ) -> tuple[tuple[UnbasedControl, ...], BasisCoverage]:
     """The extraction's unechoed stated controls, and what was read to find them.
 
@@ -2089,12 +2139,12 @@ def _basis(
     if extracted is None:
         return (), BasisCoverage.empty()
     sources = source_texts(case.sources)
-    flags, read = read_controls(RecordGraph.of_projected(extracted, None), sources)
+    flags, read = read_controls(extracted, sources)
     return tuple(flags), read
 
 
 def _attribute_basis(
-    case: GoldenCase, extracted: SystemModel | None
+    case: GoldenCase, extracted: SystemGraph | None
 ) -> tuple[tuple[UnbasedAttribute, ...], int]:
     """The extraction's stated technology and protocol values that its own
     cited source does not echo, as a job's report would mark them, and how
@@ -2102,9 +2152,7 @@ def _attribute_basis(
     from one walk."""
     if extracted is None:
         return (), 0
-    flags, read = read_attributes(
-        RecordGraph.of_projected(extracted, None), source_texts(case.sources)
-    )
+    flags, read = read_attributes(extracted, source_texts(case.sources))
     return tuple(flags), read
 
 
@@ -2140,7 +2188,7 @@ class ZonePairs:
 
 
 def _zone_pairs(
-    blessed: SystemModel, extracted: SystemModel | None, alignment: Alignment
+    blessed: SystemGraph, extracted: SystemGraph | None, alignment: Alignment
 ) -> ZonePairs | None:
     """Every pair of aligned zoned elements, and how many the models agree about.
 
@@ -2167,16 +2215,16 @@ def _zone_pairs(
     if extracted is None:
         return None
     theirs = {
-        element.id: element.trust_zone
-        for element in extracted.zoned_elements()
-        if element.trust_zone != UNKNOWN
+        element_id: zone
+        for element_id, zone in zones_of(extracted).items()
+        if zone != UNKNOWN
     }
     produced_of = alignment.produced_of
-    zoned = blessed.zoned_elements()
+    zoned = zones_of(blessed)
     shared = [
-        (produced_of[element.id], element.trust_zone)
-        for element in zoned
-        if produced_of.get(element.id) in theirs and element.trust_zone != UNKNOWN
+        (produced_of[element_id], zone)
+        for element_id, zone in zoned.items()
+        if produced_of.get(element_id) in theirs and zone != UNKNOWN
     ]
     agreed = Counter[bool]()
     total = Counter[bool]()
@@ -2195,8 +2243,9 @@ def _zone_pairs(
     )
 
 
-def _scored_fields(model: SystemModel) -> int:
-    """How many scored fields this model's elements carry between them.
+def _scored_fields(graph: SystemGraph) -> int:
+    """How many scored fields the elements of ``graph``, the typed graph of
+    one model, carry between them.
 
     The same walk :func:`_check_attributes` makes, over one model rather than
     the pair, so ``compared`` and ``comparable`` count the same population and
@@ -2204,9 +2253,9 @@ def _scored_fields(model: SystemModel) -> int:
     """
     return sum(
         1
-        for element in model.elements()
+        for node in graph_element_nodes(graph)
         for attribute in _SCORED_ATTRIBUTES
-        if attribute in type(element).model_fields
+        if carries(graph, node.id, attribute)
     )
 
 
@@ -2216,7 +2265,7 @@ def reduce_attribute(attribute: ScoredAttribute, value: Any) -> str:
 
 
 def _check_attributes(
-    blessed: SystemModel, extracted: SystemModel | None, alignment: Alignment
+    blessed: SystemGraph, extracted: SystemGraph | None, alignment: Alignment
 ) -> tuple[AttributeCheck, ...]:
     """Compare every scored attribute of the elements the alignment paired.
 
@@ -2233,30 +2282,28 @@ def _check_attributes(
     """
     if extracted is None:
         return ()
-    counterparts = {element.id: element for element in extracted.elements()}
+    counterparts = set(graph_elements(extracted))
     produced_of = alignment.produced_of
     checks = []
-    for element in blessed.elements():
-        counterpart = counterparts.get(produced_of.get(element.id, ""))
-        if counterpart is None:
+    for node in graph_element_nodes(blessed):
+        counterpart = produced_of.get(node.id)
+        if counterpart not in counterparts:
             continue
         for attribute in _SCORED_ATTRIBUTES:
-            if attribute not in type(element).model_fields:
+            if not carries(blessed, node.id, attribute):
                 continue
             checks.append(
                 AttributeCheck(
-                    element_id=element.id,
+                    element_id=node.id,
                     attribute=attribute,
-                    blessed=reduce_attribute(attribute, getattr(element, attribute)),
-                    extracted=reduce_attribute(
-                        attribute, getattr(counterpart, attribute)
-                    ),
+                    blessed=graph_reduced(blessed, node.id, attribute),
+                    extracted=graph_reduced(extracted, counterpart, attribute),
                 )
             )
     return tuple(checks)
 
 
-def _crossings_match(blessed: SystemModel, extracted: SystemModel | None) -> bool:
+def _crossings_match(blessed: SystemGraph, extracted: SystemGraph | None) -> bool:
     """Whether the extraction derives the blessed crossings.
 
     Derivation fails closed on a model whose flow endpoints are not zoned
@@ -2273,12 +2320,12 @@ def _crossings_match(blessed: SystemModel, extracted: SystemModel | None) -> boo
     if extracted is None:
         return False
     try:
-        return extracted.boundary_crossings() == blessed.boundary_crossings()
+        return extracted.crossings() == blessed.crossings()
     except ValueError:
         return False
 
 
-def pure_initiators(model: SystemModel) -> frozenset[str]:
+def pure_initiators(graph: SystemGraph) -> frozenset[str]:
     """Elements that only ever start an interaction, never receive one.
 
     **The failure mode this isolates.** Across five gpt-4o runs on an unchanged
@@ -2299,12 +2346,13 @@ def pure_initiators(model: SystemModel) -> frozenset[str]:
     has an sd of 3.27 on an unchanged config. Measured here it is roughly five
     standard deviations of headroom, which is why this reading exists.
     """
-    sources = {flow.source for flow in model.data_flows}
-    destinations = {flow.destination for flow in model.data_flows}
+    flows = graph_flows(graph)
+    sources = {flow.source for flow in flows}
+    destinations = {flow.destination for flow in flows}
     return frozenset(sources - destinations)
 
 
-def crossing_keys(model: SystemModel | None) -> tuple[str, ...] | None:
+def crossing_keys(graph: SystemGraph | None) -> tuple[str, ...] | None:
     """Each decided crossing as its flow's endpoint pair, or ``None``.
 
     **A crossing means "this interaction has its two endpoints in different
@@ -2334,10 +2382,10 @@ def crossing_keys(model: SystemModel | None) -> tuple[str, ...] | None:
     said nothing at all, and scoring that as perfect agreement with an empty
     blessed set would reward the worst extraction in the sweep.
     """
-    return _crossing_keys(model, decided=True)
+    return _crossing_keys(graph, decided=True)
 
 
-def undecidable_crossing_keys(model: SystemModel | None) -> tuple[str, ...] | None:
+def undecidable_crossing_keys(graph: SystemGraph | None) -> tuple[str, ...] | None:
     """Each undecidable crossing as its flow's endpoint pair, or ``None``.
 
     The complement of :func:`crossing_keys` over the same derivation, on the
@@ -2346,17 +2394,17 @@ def undecidable_crossing_keys(model: SystemModel | None) -> tuple[str, ...] | No
     interactions and placed the components nowhere, which reads on the two
     crossing figures as silence rather than as a wrong answer.
     """
-    return _crossing_keys(model, decided=False)
+    return _crossing_keys(graph, decided=False)
 
 
 def _crossing_keys(
-    model: SystemModel | None, *, decided: bool
+    graph: SystemGraph | None, *, decided: bool
 ) -> tuple[str, ...] | None:
     """One half of the derivation, keyed by endpoint pair. The one reader."""
-    if model is None:
+    if graph is None:
         return None
     try:
-        crossings = model.boundary_crossings()
+        crossings = graph.crossings()
     except ValueError:
         return None
     return tuple(
