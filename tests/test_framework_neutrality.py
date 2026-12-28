@@ -61,6 +61,17 @@ pytestmark = pytest.mark.lint
 
 SEARCHED = source_files(*PYTHON)
 
+
+def literal_pattern(names: Iterable[str]) -> re.Pattern[str]:
+    """A string literal that names one of ``names``, as :data:`LITERAL` reads it."""
+    return re.compile(rf'"[^"]*\b(?:{"|".join(names)})\b[^"]*"', re.IGNORECASE)
+
+
+def in_word_pattern(names: Iterable[str]) -> re.Pattern[str]:
+    """One of ``names`` inside a word, as :data:`IN_WORD` reads it."""
+    return re.compile("|".join(names), re.IGNORECASE)
+
+
 #: A string literal naming a framework. Import paths and module names are not
 #: matched — ``katra`` is this distribution's name, not a package
 #: selection, and ``frameworks.stride.record`` is a module.
@@ -72,7 +83,10 @@ SEARCHED = source_files(*PYTHON)
 #: names one package puts that name in the OpenAPI document every caller reads,
 #: on an install that carries two. #284 records two more spellings a narrower
 #: pattern cannot see.
-LITERAL = re.compile(r'"[^"]*\b(?:stride|asvs)\b[^"]*"', re.IGNORECASE)
+#:
+#: The names come from :data:`~katra.claims.FRAMEWORK_NAMES`, so a package
+#: added to the registry is in the pattern with no edit here.
+LITERAL = literal_pattern(FRAMEWORK_NAMES)
 
 #: A framework's name anywhere inside a word, which is what :data:`LITERAL`
 #: cannot see. ``Engine`` and ``analysis_pipeline`` are both a framework
@@ -83,7 +97,7 @@ IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 #: A framework's name inside a word. Nothing has to be stripped first: the
 #: distribution, the package and the environment prefix all name what this is
 #: rather than which framework it started as, so any hit here is a real one.
-IN_WORD = re.compile(r"stride|asvs", re.IGNORECASE)
+IN_WORD = in_word_pattern(FRAMEWORK_NAMES)
 
 #: Where a framework literal is allowed, and why. Two readings live here and the
 #: reason has to say which:
@@ -784,7 +798,7 @@ def framework_literals() -> dict[str, list[tuple[int, str]]]:
     found: dict[str, list[tuple[int, str]]] = {}
     for path in SEARCHED:
         relative = path.relative_to(REPO_ROOT).as_posix()
-        if "/frameworks/stride/" in relative or "/frameworks/asvs/" in relative:
+        if any(f"/frameworks/{name}/" in relative for name in FRAMEWORK_NAMES):
             continue
         hits = [
             (number, line.strip())
@@ -959,28 +973,21 @@ def test_the_service_carries_no_framework_selection_of_its_own():
     }
 
 
-@pytest.mark.parametrize("framework", ["stride", "asvs"])
-def test_every_registered_package_is_a_declared_name(framework):
-    """The lint's own vocabulary tracks the registry.
-
-    :data:`LITERAL` spells the names, so a third package would be invisible to
-    every check above until this fails and someone widens it.
-    """
-    assert LITERAL.search(f'"{framework}"'), (
-        f"{framework} is registered and LITERAL does not match it, so this"
-        " module is not checking it. Widen the pattern."
-    )
+@pytest.mark.parametrize("framework", FRAMEWORK_NAMES)
+def test_each_registered_name_is_in_both_patterns(framework):
+    """:data:`LITERAL` reads a branch on each registered name, and
+    :data:`IN_WORD` reads each registered name inside a word."""
+    assert LITERAL.search(f'if framework == "{framework}":')
+    assert IN_WORD.search(f"analyze_{framework}_lane")
 
 
-def test_the_pattern_covers_the_whole_registry():
-    """And the parametrize above covers the whole registry, not a fixed pair."""
-    from katra.frameworks import PACKAGES
+def test_a_name_added_to_the_registry_is_in_both_patterns():
+    """The patterns follow the registry: a name that a new package adds is
+    read with no edit to this module."""
+    names = (*FRAMEWORK_NAMES, "linddun")
 
-    assert set(PACKAGES) == {"stride", "asvs"}, (
-        "PACKAGES has changed. Widen LITERAL and the parametrize above it, then"
-        " re-read DECLARED: every entry reading 'this code is that framework's'"
-        " is a dispatch a third package may need adding to."
-    )
+    assert literal_pattern(names).search('if framework == "linddun":')
+    assert in_word_pattern(names).search("analyze_linddun_lane")
 
 
 def test_every_package_has_a_short_display_name():

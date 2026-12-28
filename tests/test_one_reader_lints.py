@@ -368,20 +368,12 @@ NOT_A_KEY: dict[Site, str] = {
 
 
 def _strips_file_suffix(node: ast.AST) -> bool:
+    """A strip of the suffix of a key variable. Only ``refused_var`` strips
+    it."""
     if not (_calls(node, "removesuffix") and len(node.args) == 1):
         return False
     [suffix] = node.args
     return _names_the_key(suffix, "SECRET_FILE_SUFFIX", SECRET_FILE_SUFFIX)
-
-
-def test_the_file_suffix_of_a_key_variable_has_one_reader():
-    """Only ``refused_var`` strips the suffix of a key variable."""
-    readers = set(_sites(_strips_file_suffix)) - NOT_A_KEY.keys()
-    assert readers == {("src/katra/config_files.py", "refused_var")}
-
-
-def test_each_declared_site_still_strips():
-    assert NOT_A_KEY.keys() <= set(_sites(_strips_file_suffix))
 
 
 def _held(node: ast.AST, match: Callable[[ast.AST], bool]) -> bool:
@@ -714,6 +706,11 @@ def _is_a_key(node: ast.AST) -> bool:
 
 
 def _reads_a_key_by_position(node: ast.AST) -> bool:
+    """An index or a slice of an open fact's key, an unpack of a key, or a
+    ``zip`` with :data:`~katra.claims.UNKNOWN_KEY_FIELDS`. A local named
+    ``key`` counts where it is unpacked into six names, because other keys
+    share the name. Only ``key_ref`` says which part of a key is which; a
+    caller reads a part by name."""
     match node:
         case ast.Subscript(value=value, slice=ast.Slice() | ast.Constant(value=int())):
             return _is_a_key(value)
@@ -725,29 +722,6 @@ def _reads_a_key_by_position(node: ast.AST) -> bool:
         case ast.Call(func=ast.Name(id="zip"), args=args):
             return any(_is_name(arg, "UNKNOWN_KEY_FIELDS") for arg in args)
     return False
-
-
-def test_the_layout_of_an_open_facts_key_has_one_reader():
-    """Only ``key_ref`` says which part of a key is which; a caller reads a
-    part by name.
-
-    The lint refuses an index or a slice of a key, an unpack of a key, and a
-    ``zip`` with :data:`~katra.claims.UNKNOWN_KEY_FIELDS`. A local
-    named ``key`` counts where it is unpacked into six names, because other
-    keys share the name. The test modules stay out: a test reads a part of a
-    key to state what it expects of a fixture, and no running code follows it.
-    """
-    sites = set(_sites(_reads_a_key_by_position))
-    assert SENT_KEY_READERS.keys() <= sites
-    assert sites - SENT_KEY_READERS.keys() == {
-        ("src/katra/fact_answers.py", "key_ref")
-    }, "read a key's parts by key_ref"
-
-
-def test_the_place_of_a_pydantic_error_has_one_reader():
-    """Only ``error_place`` joins the ``loc`` of a pydantic error into a place."""
-    readers = set(_sites(_reads_loc)) - LOC_READERS.keys()
-    assert readers == {("src/katra/errors.py", "error_place")}
 
 
 #: The reason of each site that hands a model's own key back to that model.
@@ -798,6 +772,8 @@ LOC_READERS: dict[Site, str] = {
 
 
 def _reads_loc(node: ast.AST) -> bool:
+    """A read of the ``loc`` of a pydantic error. Only ``error_place`` joins it
+    into a place."""
     return isinstance(node, ast.Subscript) and (
         isinstance(node.slice, ast.Constant) and node.slice.value == "loc"
     )
@@ -817,25 +793,6 @@ SHOWN_ERROR_READERS: dict[Site, str] = {
 }
 
 
-def test_the_line_of_a_refusal_has_one_maker():
-    """Only ``refusal_line`` joins the entries of ``shown_errors`` into a line."""
-    readers = set(_sites(lambda node: _calls(node, "shown_errors")))
-    assert readers - SHOWN_ERROR_READERS.keys() == {
-        ("src/katra/errors.py", "refusal_line")
-    }, "make the line of a refusal with refusal_line"
-
-
-def test_an_archived_report_has_one_reader():
-    """Only ``read_report`` parses a report the harness reads from a file.
-
-    A bare parse stops a command with a pydantic traceback on an archive that
-    today's :class:`~katra.report.Report` refuses. ``read_report``
-    refuses it in one line that names the file and the field.
-    """
-    readers = set(_sites(_parses_a_report)) - REPORT_PARSERS.keys()
-    assert readers == {("evals/harness/bundle.py", "read_report")}
-
-
 #: Each function that parses a :class:`~katra.report.Report` and
 #: does not ask ``read_report``, and why.
 REPORT_PARSERS: dict[Site, str] = {
@@ -847,6 +804,10 @@ REPORT_PARSERS: dict[Site, str] = {
 
 
 def _parses_a_report(node: ast.AST) -> bool:
+    """A parse of a :class:`~katra.report.Report`. Only ``read_report`` parses
+    a report that the harness reads from a file. It refuses an archive that
+    today's ``Report`` refuses, in one line that names the file and the field.
+    A bare parse stops a command with a pydantic traceback."""
     return (
         isinstance(node, ast.Call)
         and isinstance(node.func, ast.Attribute)
@@ -857,14 +818,9 @@ def _parses_a_report(node: ast.AST) -> bool:
 
 def test_each_declared_site_still_reads_the_rule_itself():
     assert FIELD_PAIR_READERS.keys() <= set(_sites(_tests_two_spelling_fields))
-    assert LOC_READERS.keys() <= set(_sites(_reads_loc))
-    assert SHOWN_ERROR_READERS.keys() <= set(
-        _sites(lambda node: _calls(node, "shown_errors"))
-    )
     assert CONFIG_DEFAULT_READERS.keys() <= set(_sites(_reads_a_config_default))
     assert ID_DERIVERS.keys() <= set(_sites(_derives_an_id))
     assert STORED_ANSWER_READERS.keys() <= set(_sites(_validates_an_answer))
-    assert REPORT_PARSERS.keys() <= set(_sites(_parses_a_report))
 
 
 def _states_a_direction(node: ast.AST) -> bool:
@@ -1122,6 +1078,7 @@ ID_DERIVERS: dict[Site, str] = {
 
 
 def _derives_an_id(node: ast.AST) -> bool:
+    """A derivation of an element ID or a flow ID."""
     return _calls(node, "make_element_id") or _calls(node, "make_flow_id")
 
 
@@ -1176,22 +1133,14 @@ NOT_THE_PASSWORD_RULE: dict[Site, str] = {
 
 
 def _reads_a_password(node: ast.AST) -> bool:
+    """A read of the password of a URL. Only ``holds_password`` decides whether
+    a URL holds a password, so the Settings page never shows a URL that the
+    startup refuses as one."""
     return _is_attribute(node, "password") or (
         isinstance(node, ast.Compare)
         and isinstance(node.left, ast.Constant)
         and node.left.value == "password"
     )
-
-
-def test_a_url_password_has_one_reader():
-    """Only ``holds_password`` decides whether a URL holds a password, so the
-    Settings page never shows a URL that the startup refuses as one."""
-    readers = set(_sites(_reads_a_password)) - NOT_THE_PASSWORD_RULE.keys()
-    assert readers == {("src/katra/store_settings.py", "holds_password")}
-
-
-def test_each_declared_site_still_reads_a_password():
-    assert NOT_THE_PASSWORD_RULE.keys() <= set(_sites(_reads_a_password))
 
 
 def _words_a_connection(node: ast.AST) -> bool:
@@ -1581,18 +1530,6 @@ NOT_A_LANE_DOC: dict[Site, str] = {
         "a finding's owner: the skill text as one of the places a fix belongs"
     ),
 }
-
-
-def test_a_lane_doc_name_is_spelled_once():
-    """Only ``frameworks`` spells a lane's two file names; the loader names,
-    the package gate and the roster writer read the declarations."""
-    assert set(_sites(_spells_a_lane_doc)) - NOT_A_LANE_DOC.keys() == {
-        ("src/katra/frameworks/__init__.py", MODULE_OWNER)
-    }
-
-
-def test_each_declared_site_still_spells_skill():
-    assert NOT_A_LANE_DOC.keys() <= set(_sites(_spells_a_lane_doc))
 
 
 def _lists_the_ruling_fields(node: ast.AST) -> bool:
@@ -2593,6 +2530,57 @@ def _gates_a_projected_model(node: ast.AST) -> bool:
     )
 
 
+def _names_a_scope(node: ast.AST) -> bool:
+    """Whether ``node`` spells the ``_own`` or the ``_any`` scope, or a
+    permission of the ``_own`` scope."""
+    if not (isinstance(node, ast.Constant) and isinstance(node.value, str)):
+        return False
+    own_permission = node.value.endswith("_own") and node.value in PERMISSIONS
+    return node.value in ("_own", "_any") or own_permission
+
+
+#: Each site that spells a scope and chooses none, with what it does.
+NOT_A_SCOPE_CHOICE: dict[Site, str] = {
+    ("src/katra/authorization.py", MODULE_OWNER): (
+        "the table of permissions, which names each form of each permission"
+    ),
+    ("src/katra/authorization.py", "_install_permission"): (
+        "the install form of a route with no target"
+    ),
+    ("src/katra/authorization.py", "_permission"): (
+        "the type of the scope that it takes, which a caller chooses"
+    ),
+    ("src/katra/authorization.py", "permissions"): (
+        "the two forms that a route row can check, and no choice between them"
+    ),
+}
+
+
+def _compares_with_the_caller_s_account(node: ast.AST) -> bool:
+    """Whether ``node`` compares a value with ``<x>.account.owner_id``."""
+    if not isinstance(node, ast.Compare):
+        return False
+    return any(
+        isinstance(side, ast.Attribute)
+        and side.attr == "owner_id"
+        and isinstance(side.value, ast.Attribute)
+        and side.value.attr == "account"
+        for side in (node.left, *node.comparators)
+    )
+
+
+#: Each site that compares an account with ``<x>.account.owner_id`` for a
+#: rule other than ownership, with the rule.
+NOT_OWNERSHIP: dict[Site, str] = {
+    ("webapp/login.py", "_log_in"): (
+        "a passkey confirms only the account of the Session that asked for it"
+    ),
+    ("webapp/oidc_login.py", "_person_login"): (
+        "an OIDC login confirms only the account of the Session that asked for it"
+    ),
+}
+
+
 @dataclasses.dataclass(frozen=True)
 class _OneReader:
     """A rule that one function reads.
@@ -3318,6 +3306,51 @@ ONE_READERS: dict[str, _OneReader] = {
         ("evals/harness/consent.py", "_above_zero"),
         {},
         "evals/",
+    ),
+    "the file suffix of a key variable": _OneReader(
+        _strips_file_suffix, ("src/katra/config_files.py", "refused_var"), NOT_A_KEY, ""
+    ),
+    "which part of an open fact's key is which": _OneReader(
+        _reads_a_key_by_position,
+        ("src/katra/fact_answers.py", "key_ref"),
+        SENT_KEY_READERS,
+        "",
+    ),
+    "the place of a pydantic error": _OneReader(
+        _reads_loc, ("src/katra/errors.py", "error_place"), LOC_READERS, ""
+    ),
+    "the line of a refusal": _OneReader(
+        lambda node: _calls(node, "shown_errors"),
+        ("src/katra/errors.py", "refusal_line"),
+        SHOWN_ERROR_READERS,
+        "",
+    ),
+    "the parse of an archived report": _OneReader(
+        _parses_a_report, ("evals/harness/bundle.py", "read_report"), REPORT_PARSERS, ""
+    ),
+    "whether a URL holds a password": _OneReader(
+        _reads_a_password,
+        ("src/katra/store_settings.py", "holds_password"),
+        NOT_THE_PASSWORD_RULE,
+        "",
+    ),
+    "the two file names of a lane": _OneReader(
+        _spells_a_lane_doc,
+        ("src/katra/frameworks/__init__.py", MODULE_OWNER),
+        NOT_A_LANE_DOC,
+        "",
+    ),
+    "the scope of a permission": _OneReader(
+        _names_a_scope,
+        ("src/katra/authorization.py", "scoped_permission"),
+        NOT_A_SCOPE_CHOICE,
+        "",
+    ),
+    "whether the caller owns a resource": _OneReader(
+        _compares_with_the_caller_s_account,
+        ("src/katra/authorization.py", "owns"),
+        NOT_OWNERSHIP,
+        "",
     ),
     "the severity bands from the most severe": _OneReader(
         lambda node: (
@@ -5141,16 +5174,14 @@ def test_a_rule_with_one_reader_has_no_second(rule):
     assert found == sorted(declared)
 
 
-@pytest.mark.parametrize(
-    ("rule", "reason"),
-    [
-        (rule, reason)
+def test_each_other_site_of_a_rule_says_why():
+    thin = [
+        (rule, site)
         for rule, row in ONE_READERS.items()
-        for reason in row.others.values()
-    ],
-)
-def test_each_other_site_of_a_rule_says_why(rule, reason):
-    assert len(reason) >= SHORTEST_REASON, rule
+        for site, reason in row.others.items()
+        if len(reason) < SHORTEST_REASON
+    ]
+    assert not thin, f"state why each of these sites is no second reader: {thin}"
 
 
 def _compares_with(node: ast.AST, value: str) -> TypeGuard[ast.Compare]:
@@ -5650,77 +5681,6 @@ def test_the_rows_of_a_refused_known_caller_have_one_bound():
         )
 
     assert _sites(reads_the_bound) == [("src/katra/authorization.py", "bounded_record")]
-
-
-def _names_a_scope(node: ast.AST) -> bool:
-    """Whether ``node`` spells the ``_own`` or the ``_any`` scope, or a
-    permission of the ``_own`` scope."""
-    if not (isinstance(node, ast.Constant) and isinstance(node.value, str)):
-        return False
-    own_permission = node.value.endswith("_own") and node.value in PERMISSIONS
-    return node.value in ("_own", "_any") or own_permission
-
-
-#: Each site that spells a scope and chooses none, with what it does.
-NOT_A_SCOPE_CHOICE: dict[Site, str] = {
-    ("src/katra/authorization.py", MODULE_OWNER): "the table of permissions",
-    ("src/katra/authorization.py", "_install_permission"): (
-        "the install form of a route with no target"
-    ),
-    ("src/katra/authorization.py", "_permission"): (
-        "the type of the scope that it takes"
-    ),
-    ("src/katra/authorization.py", "permissions"): (
-        "the forms that a route row can check"
-    ),
-}
-
-
-def test_the_scope_of_a_permission_has_one_reader():
-    """Only ``scoped_permission`` chooses the ``_own`` or the ``_any`` form
-    of a permission, and every other site calls it."""
-    found = set(_sites(_names_a_scope)) - NOT_A_SCOPE_CHOICE.keys()
-    assert found == {("src/katra/authorization.py", "scoped_permission")}
-
-
-def test_each_declared_spelling_of_a_scope_is_still_one():
-    assert NOT_A_SCOPE_CHOICE.keys() <= set(_sites(_names_a_scope))
-
-
-def _compares_with_the_caller_s_account(node: ast.AST) -> bool:
-    """Whether ``node`` compares a value with ``<x>.account.owner_id``."""
-    if not isinstance(node, ast.Compare):
-        return False
-    return any(
-        isinstance(side, ast.Attribute)
-        and side.attr == "owner_id"
-        and isinstance(side.value, ast.Attribute)
-        and side.value.attr == "account"
-        for side in (node.left, *node.comparators)
-    )
-
-
-#: Each site that compares an account with ``<x>.account.owner_id`` for a
-#: rule other than ownership, with the rule.
-NOT_OWNERSHIP: dict[Site, str] = {
-    ("webapp/login.py", "_log_in"): (
-        "a passkey confirms only the account of the Session that asked for it"
-    ),
-    ("webapp/oidc_login.py", "_person_login"): (
-        "an OIDC login confirms only the account of the Session that asked for it"
-    ),
-}
-
-
-def test_ownership_has_one_reader():
-    """Only ``owns`` compares an owner with the caller's account; every
-    other comparison of an owner with the caller's account calls it."""
-    found = set(_sites(_compares_with_the_caller_s_account)) - NOT_OWNERSHIP.keys()
-    assert found == {("src/katra/authorization.py", "owns")}
-
-
-def test_each_declared_comparison_of_an_account_is_still_one():
-    assert NOT_OWNERSHIP.keys() <= set(_sites(_compares_with_the_caller_s_account))
 
 
 def test_only_the_page_words_spell_the_note_of_a_reading():

@@ -10,17 +10,15 @@ from collections.abc import Iterator, Mapping
 import pytest
 
 from evals.harness.paths import REPO_ROOT
-from tests.source_tree import PYTHON, declared_subset, parse, source_files
+from tests.source_tree import (
+    NOT_THE_SERVICE,
+    PYTHON,
+    declared_subset,
+    parse,
+    source_files,
+)
 
 pytestmark = pytest.mark.lint
-
-#: The parts of :data:`~tests.source_tree.PYTHON` that the rule leaves out,
-#: with the reason. The rule holds the service and its web app.
-NOT_THE_SERVICE: dict[str, str] = dict.fromkeys(
-    ("evals", "examples", ".github/scripts"),
-    "a tool there writes a run artifact or a CI file that a new run makes"
-    " again, and no service process reads it",
-)
 
 #: The one module that writes a named file.
 WRITER = "src/katra/file_writes.py"

@@ -1421,9 +1421,9 @@ def _disk_issues(package: FrameworkPackage, root: Path) -> list[str]:
         if not _readable(loader, root, path):
             issues.append(f"the knowledge tables name {entry}, which is not on disk")
 
-    # Both directions, as the corpus lints already check: unread Markdown under
-    # a package root is either a document nobody selected or a file someone
-    # meant to declare, and neither should ship quietly.
+    # Both directions: unread Markdown under a package root is either a
+    # document nobody selected or a file someone meant to declare, and neither
+    # should ship quietly.
     if root.is_dir():
         unread = sorted(
             str(path.relative_to(root))

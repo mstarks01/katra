@@ -7,16 +7,17 @@ disagree: a document nobody selects is simply never read, and a table entry
 naming a file that does not exist raises at the first job that fires the rule,
 which is a live failure for a repository edit.
 
-So both directions are checked here, along with the structure the composition
-depends on and the token caps that keep parallel lanes affordable.
+The package gate (:func:`~katra.frameworks.validate_package`) checks both
+directions: each document a table names is on disk, each document on disk is
+in a table, and each rule a table names is a rule of the package.
+:func:`test_each_package_passes_the_gate` runs it for each package. The checks
+here are the structure the composition depends on, the rule that each rule
+retrieves something, and the token caps that keep parallel lanes affordable.
 
 **Over :data:`~katra.frameworks.PACKAGES`, not over one directory.**
 Both packages ship a corpus and every check below runs over both, so a new
-package's corpus is linted with no edit here (#272). A package shipping none is
-still covered: it writes two empty tables and the gate passes it vacuously,
-which is the shape :class:`~katra.frameworks.KnowledgeTables`
-describes. A check that names one package's directory would leave another
-package's documents unlinted.
+package's corpus is linted with no edit here (#272). A check that names one
+package's directory would leave another package's documents unlinted.
 """
 
 from __future__ import annotations
@@ -24,7 +25,7 @@ from __future__ import annotations
 import pytest
 
 from evals.harness.paths import REPO_ROOT
-from katra.frameworks import PACKAGES
+from katra.frameworks import PACKAGES, validate_package
 from katra.knowledge import MAX_CASES, MAX_NOTES
 from katra.markdown_loader import (
     MarkdownLoader,
@@ -62,20 +63,6 @@ CASE_TOKEN_CAP = 700
 # and low enough that raising MAX_NOTES is a decision somebody makes here.
 RETRIEVED_CORPUS_CEILING = 4000
 
-#: Packages shipping no corpus at all. Vacuous rather than exempt: every check
-#: below runs and finds nothing to check, which is what
-#: :class:`~katra.frameworks.KnowledgeTables` means by "the gate passes
-#: it vacuously". Recorded so a reader knows the silence is the contract and not
-#: a lint that stopped running.
-#:
-#: **Empty today.** ASVS's lane skills carry the published requirement text for
-#: the whole chapter, so a note that restates a requirement would put the
-#: catalog in a second place to drift.
-#: :func:`~tests.test_license_lints.test_no_upstream_sentence_appears_in_an_ungoverned_file`  # noqa: W505
-#: holds that risk off. A package added here needs its own reason, in this
-#: comment, in the same shape.
-EMPTY_CORPUS: set[str] = set()
-
 
 def documents(framework: str, kind: str) -> list[str]:
     """The document stems on disk for one package's notes or cases."""
@@ -109,76 +96,25 @@ def document_id(entry: tuple[str, str, str]) -> str:
 
 
 @pytest.mark.parametrize("framework", list(PACKAGES))
-class TestTheIndexAndTheFilesAgree:
-    """Neither direction fails visibly at run time, so both are checked here."""
-
-    def test_every_indexed_note_exists(self, framework):
-        assert sorted(PACKAGES[framework].knowledge.notes) == documents(
-            framework, "notes"
-        )
-
-    def test_every_indexed_case_exists(self, framework):
-        assert sorted(PACKAGES[framework].knowledge.cases) == documents(
-            framework, "cases"
-        )
-
-    @pytest.mark.parametrize("kind", ["notes", "cases"])
-    def test_every_named_rule_exists(self, framework, kind):
-        """A document selected by a rule ID nobody fires is unreachable text.
-
-        Rule IDs are edited in a package's own rule table and referenced in its
-        knowledge tables, so a renamed rule silently strands whatever referenced
-        it — the document stays in the tree, passes every other check, and is
-        never retrieved again.
-        """
-        package = PACKAGES[framework]
-        index = getattr(package.knowledge, kind)
-        rule_ids = {rule.rule_id for rule in package.rules}
-        named = {rule_id for rules in index.values() for rule_id in rules}
-        assert named <= rule_ids, f"unknown rule IDs: {sorted(named - rule_ids)}"
-
-    def test_every_rule_can_retrieve_something(self, framework):
-        """A lead with no reference material behind it is a gap in the corpus.
-
-        Not a hard requirement of the design — retrieval is allowed to return
-        nothing — but a corpus is written against the rule table as it stands,
-        so a rule with neither a note nor a case means one was added and its
-        material was not.
-
-        A package in :data:`EMPTY_CORPUS` ships no material for any rule, which
-        is a different statement from having missed one, so it is skipped rather
-        than failed. Adding one document to such a package removes it from that
-        set and puts every one of its rules under this check at once — which is
-        the intended effect of starting a corpus.
-        """
-        if framework in EMPTY_CORPUS:
-            pytest.skip(f"{framework} ships no corpus; the tables are empty by design")
-        package = PACKAGES[framework]
-        rule_ids = {rule.rule_id for rule in package.rules}
-        covered = {
-            rule_id
-            for index in (package.knowledge.notes, package.knowledge.cases)
-            for rules in index.values()
-            for rule_id in rules
-        }
-        assert rule_ids <= covered, f"no material for: {sorted(rule_ids - covered)}"
+def test_each_package_passes_the_gate(framework):
+    """The gate holds the corpus tables and the files to each other."""
+    validate_package(PACKAGES[framework], FRAMEWORKS_DIR / framework)
 
 
-def test_a_package_with_an_empty_corpus_says_so(subtests):
-    """The list cannot rot: a package that starts a corpus has to leave it.
+@pytest.mark.parametrize("framework", list(PACKAGES))
+def test_every_rule_can_retrieve_something(framework):
+    """A lead with no reference material behind it is a gap in the corpus.
 
-    Without this, :data:`EMPTY_CORPUS` would silence
-    ``test_every_rule_can_retrieve_something`` for a package that later shipped
-    three notes and left a fourth rule bare.
+    Not a hard requirement of the design — retrieval is allowed to return
+    nothing — but a corpus is written against the rule table as it stands,
+    so a rule with neither a note nor a case means one was added and its
+    material was not.
     """
-    for framework in EMPTY_CORPUS:
-        with subtests.test(framework=framework):
-            knowledge = PACKAGES[framework].knowledge
-            assert not knowledge.notes and not knowledge.cases, (
-                f"{framework} now ships a corpus and is still in EMPTY_CORPUS."
-                " Remove it; every one of its rules then has to retrieve"
-                " something."
-            )
+    package = PACKAGES[framework]
+    rule_ids = {rule.rule_id for rule in package.rules}
+    assert rule_ids <= package.knowledge.rule_ids(), (
+        f"no material for: {sorted(rule_ids - package.knowledge.rule_ids())}"
+    )
 
 
 class TestDocumentStructure:

@@ -18,8 +18,13 @@ from collections.abc import Iterator
 import pytest
 
 from evals.harness.paths import REPO_ROOT
-from tests.source_tree import PYTHON, declared_subset, parse, source_files
-from tests.test_file_write_lints import NOT_THE_SERVICE
+from tests.source_tree import (
+    NOT_THE_SERVICE,
+    PYTHON,
+    declared_subset,
+    parse,
+    source_files,
+)
 
 pytestmark = pytest.mark.lint
 
