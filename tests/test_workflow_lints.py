@@ -347,6 +347,8 @@ def _triggers(workflow: Path) -> set[str]:
         items = _flow_items(workflow, _flow_text(workflow, value, rest))
     else:
         items = [value]
+    if not items:
+        raise _unread(workflow, value)
     return {_trigger_name(workflow, item) for item in items}
 
 
@@ -467,8 +469,14 @@ def test_the_trigger_read_names_each_trigger_of_each_form(tmp_path, on, named):
 
 @pytest.mark.parametrize(
     "on",
-    ["on: *events\n", "on: >\n  pull_request\n", "on: [push, pull_request\n"],
-    ids=["alias", "block scalar", "unclosed flow list"],
+    [
+        "on: *events\n",
+        "on: >\n  pull_request\n",
+        "on: [push, pull_request\n",
+        "on:\n",
+        "on: []\n",
+    ],
+    ids=["alias", "block scalar", "unclosed flow list", "no value", "empty list"],
 )
 def test_the_trigger_read_refuses_a_form_that_it_does_not_read(tmp_path, on):
     """A form of ``on:`` that the read cannot split into trigger names fails

@@ -19,9 +19,9 @@ The lint reads a count before "lane agents" or "category agents", and a count
 after "<package> declares". It does not read a count before "lanes" alone.
 Outside a package, a count before "lanes" often states the count of one
 package, and that sentence is true: "STRIDE runs six lane analyzers", or a
-measurement of a STRIDE run. To tell those sentences from a fan-out claim
-needs a reading of each one, so a fan-out claim written as "six lanes of
-analysis" passes this lint.
+measurement of a STRIDE run. The lint cannot tell those sentences from a
+fan-out claim without a read of each one, so a fan-out claim written as "six
+lanes of analysis" passes it.
 
 ## Two exclusions, and the reason for each
 
