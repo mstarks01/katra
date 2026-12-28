@@ -82,8 +82,9 @@ from katra.sources import CARRIED_EVIDENCE_KINDS
 if TYPE_CHECKING:
     from evals.harness.instruments import Cases
 
-#: ``rejected`` is the critic ruling that a requirement does not apply, which is
-#: the negative answer rather than a missing one — so it is read, not ignored.
+#: The other verdict, ``rejected``, is the critic ruling that a requirement does
+#: not apply, which is the negative answer rather than a missing one — so it is
+#: read, not ignored.
 # partial: the verdicts that assert that a requirement applies
 APPLIES: frozenset[VerdictStatus] = frozenset({"confirmed", "needs-info"})
 

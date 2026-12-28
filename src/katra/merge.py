@@ -116,7 +116,7 @@ MAX_ROSTER_ROWS = 2 * MAX_ELEMENTS
 #: before any work for each stub (:class:`JoinFlowLimit`).
 MAX_FLOW_ROWS = 2 * MAX_ELEMENTS
 
-#: The element classes in the roster, by ID prefix: each but a flow.
+#: The element classes in the roster, by ID prefix.
 # partial: the ID of a flow follows its endpoints, so no roster holds a flow
 _ROSTER_CLASSES: Mapping[ElementPrefix, type[Element]] = {
     prefix: cls for prefix, cls in ELEMENT_CLASSES.items() if cls is not DataFlow

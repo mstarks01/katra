@@ -386,9 +386,9 @@ RunFailureKind = Literal[
     MergeFailureKind,
 ]
 
-#: The kinds that name a framework and a graph node: the node of the re-ask
-#: of ``critic_unreconciled``, and the critic node of ``critic_batch_limit``.
-# partial: each other kind names no framework and no node
+#: The node is the one of the re-ask for ``critic_unreconciled``, and the critic
+#: node for ``critic_batch_limit``.
+# partial: the kinds that name a framework and a graph node
 REVIEW_FAILURE_KINDS: frozenset[RunFailureKind] = frozenset(
     {"critic_unreconciled", "critic_batch_limit"}
 )

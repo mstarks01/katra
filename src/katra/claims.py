@@ -2366,7 +2366,7 @@ UnreconciledKind = Literal[
     "unbriefed-change",
 ]
 
-#: :func:`~katra.critic.settle_in_code` settles them. A ruling dropped this way
+#: :func:`~katra.critic.settle_in_code` settles these kinds. A ruling dropped this way
 #: changed no claim the block carries, so :meth:`FrameworkAnalysis.re_ask_kinds`
 #: does not count it.
 # partial: the kinds that code settles without a re-ask

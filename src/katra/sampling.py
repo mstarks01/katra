@@ -187,7 +187,7 @@ SamplingParam = Literal[
 # Env override surface: only these params are overridable. A var naming any
 # other param — reserved (``candidate_count``) or forbidden — raises.
 _ENV_PREFIX = "KATRA_SAMPLING_"
-# partial: the params that an environment variable can override
+# partial: another param is reserved or forbidden
 OFFERED_PARAMS: tuple[SamplingParam, ...] = (
     "temperature",
     "top_p",

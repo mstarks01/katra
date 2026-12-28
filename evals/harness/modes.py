@@ -2698,10 +2698,10 @@ MODE_ENTRIES: dict[SweepMode, Entry] = {
     "withheld": ENTRY_PREPARE,
 }
 
-#: The modes whose graph runs ``extract``, and so the ones whose sweep keeps
-#: an emission beside its artifact. Read off the entries rather than listed,
-#: so a mode added tomorrow answers by the entry it builds.
-# partial: the graph of another mode does not run ``extract``
+#: The modes whose sweep keeps an emission beside its artifact. Read off the
+#: entries rather than listed, so a mode added tomorrow answers by the entry it
+#: builds.
+# partial: the modes whose graph runs ``extract``
 EXTRACTING_MODES: frozenset[SweepMode] = frozenset(
     mode for mode, entry in MODE_ENTRIES.items() if entry in EXTRACTING_ENTRIES
 )

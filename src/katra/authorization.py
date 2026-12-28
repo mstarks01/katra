@@ -706,7 +706,7 @@ PresentedCredential = Literal[
 #: browser does not attach a ``/v1`` bearer token to a request by itself, and
 #: a machine client sends no ``Sec-Fetch-Site``.
 #: :meth:`RouteRow.needs_same_origin` reads it.
-# partial: a browser page presents each other credential
+# partial: only a browser page sends a write with another credential
 SAME_ORIGIN_EXEMPT: frozenset[PresentedCredential] = frozenset(
     {"logout_token", "token", "link_token"}
 )

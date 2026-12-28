@@ -578,10 +578,9 @@ STRIDE sweep, that is roughly seventeen times the spend of the head alone.
 It is not the assertion eval mode. That one seeds a blessed model and asks what
 the sources state about it; this one extracts the model too."""
 
-#: The entries whose graph ends in a resolved catalog, and so the ones an
-#: assertion pass has a reader in: "would anything read this pass" is the
-#: question the guard asks.
-# partial: the graph of another entry ends in no resolved catalog
+#: The entries that an assertion pass has a reader in: "would anything read this
+#: pass" is the question the guard asks.
+# partial: another entry runs no assertion pass, or stops at that pass
 CATALOGUING_ENTRIES: frozenset[Entry] = frozenset(
     {ENTRY_EXTRACT, ENTRY_PREPARE, ENTRY_HEAD_ONLY}
 )

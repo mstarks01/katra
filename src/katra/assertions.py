@@ -665,7 +665,7 @@ class Predicate:
 
 #: The subjects a part of a question kind is about: the elements an owner is
 #: asked about, a component or a flow.
-# partial: no question asks about a principal, a credential or a zone
+# partial: no question asks an owner about a subject of another type
 _ASKED_SUBJECTS: frozenset[SubjectType] = frozenset({"component", "interaction"})
 
 
@@ -1453,8 +1453,9 @@ CatalogIssueCode = Literal[
 ]
 
 
-#: None is a refusal, and each is a fact about the answers one run applies, so a
-#: run drops the ones its checkpoint carries and finds its own again.
+#: No answer issue is a refusal. Each one is a fact about the answers one run
+#: applies, so a run drops the ones its checkpoint carries and finds its own
+#: again.
 # partial: the codes that an answer draws when it places nothing
 ANSWER_ISSUES: frozenset[CatalogIssueCode] = frozenset(
     {"unmatched-link", "unknown-link-element", "unmatched-answer"}
@@ -1466,8 +1467,7 @@ SECTION_ISSUES: frozenset[CatalogIssueCode] = frozenset(
     {"call-over-cap", "superseded-by-speaker", "catalog-cut"}
 )
 
-#: Every code that refuses a row or a whole catalog: every code but two, the
-#: section issues and the answer issues.
+#: Every code but two, the section issues and the answer issues.
 #:
 #: :data:`CatalogIssueCode` holds what a report's ``assertions.issues`` can say.
 #: ``graph-contradiction`` is not a refusal: the row stands in the catalog, and

@@ -396,8 +396,8 @@ READER_DENIED: Mapping[SystemCall, int] = {
     "open_by_handle_at": errno.EPERM,
 }
 
-#: Each system call that the image decoder makes, from a trace of the
-#: decoder on each of its six formats and on the shrink: the start of musl
+#: The calls come from a trace of the decoder on each of its six formats and
+#: on the shrink: the start of musl
 #: and of the Rust runtime, the reads of stdin, the writes of stdout and
 #: stderr, the memory calls, and the exit. The decoder opens no file, starts
 #: no thread and no process, and sends no signal, so its filter allows no
@@ -498,7 +498,7 @@ class Target(NamedTuple):
 #: ``kill`` with 0 names the process group of the caller, which holds the
 #: service, so the signals take no 0. ``setpriority`` and ``ioprio_set`` name a
 #: process only with ``PRIO_PROCESS`` and ``IOPRIO_WHO_PROCESS``.
-# partial: the filter lets no other call through by the process that it names
+# partial: the filter checks the process that a call names for no other call
 PROCESS_TARGETS: Mapping[SystemCall, Target] = {
     "kill": Target(0, zero=False),
     "tkill": Target(0, zero=False),
@@ -538,7 +538,7 @@ class Commands(NamedTuple):
 #: file or a folder through a descriptor that is open only to read. A
 #: ``deny`` filter refuses each command, and lets through each other command
 #: of the call.
-# partial: another call takes no command that the filter refuses
+# partial: no other call that the filter reads takes a command that it refuses
 _REFUSED_COMMANDS: dict[SystemCall, Commands] = {
     "fcntl": Commands(1, (8, 10, 15)),
     "ioctl": Commands(
