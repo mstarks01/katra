@@ -71,7 +71,7 @@ import random
 import socket
 import ssl
 from collections.abc import Callable, Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import StrEnum
 
 import httpx
@@ -486,9 +486,15 @@ class FailureKind(StrEnum):
     the saved location, or with the saved settings. A ``404`` that matches a
     schema refusal is ``invalid_request``. OpenRouter's "no endpoints found"
     matches one for each cause, also for a model with no provider.
+
+    ``input_too_large`` is a request that is too large for its model:
+    litellm says so (:func:`_is_context_overflow`), the call fails with the
+    status ``413``, or :func:`sized` finds it. litellm gives a ``413`` of
+    Anthropic the status ``400``, so only :func:`sized` finds that one.
     """  # noqa: W505
 
     AUTHENTICATION = "authentication"
+    INPUT_TOO_LARGE = "input_too_large"
     INVALID_REQUEST = "invalid_request"
     MODEL_NOT_SERVED = "model_not_served"
     NETWORK = "network"
@@ -509,10 +515,23 @@ _KIND_FOR_STATUS: Mapping[int, FailureKind] = {
     403: FailureKind.AUTHENTICATION,
     404: FailureKind.MODEL_NOT_SERVED,
     408: FailureKind.TIMEOUT,
-    413: FailureKind.INVALID_REQUEST,
+    413: FailureKind.INPUT_TOO_LARGE,
     422: FailureKind.INVALID_REQUEST,
     504: FailureKind.TIMEOUT,
 }
+
+
+#: The class that litellm raises where it reads the text of a refusal as an
+#: input over the context window of the model. Spelled as a name, because this
+#: module stays free of the provider libraries at import time.
+#: ``tests/test_retry.py`` drives the installed mapper on each vendor row.
+_CONTEXT_OVERFLOW_CLASS = "ContextWindowExceededError"
+
+
+def _is_context_overflow(exc: BaseException) -> bool:
+    """Whether litellm names ``exc`` a refusal of an input that is too large
+    for the model."""
+    return any(cls.__name__ == _CONTEXT_OVERFLOW_CLASS for cls in type(exc).__mro__)
 
 
 def causes(exc: BaseException) -> Iterator[BaseException]:
@@ -686,10 +705,13 @@ def _kind_of(
     throttle, a cap that does not is a spent quota — so the two meanings of one
     status code stay distinguishable in a record. A connect phase that
     failed is ``network`` whatever status code litellm gave it. A schema
-    refusal is ``invalid_request`` whatever its status code.
+    refusal is ``invalid_request`` whatever its status code, and the ladder
+    reads it first.
     """
     if schema_refusal is not None:
         return FailureKind.INVALID_REQUEST
+    if _is_context_overflow(exc):
+        return FailureKind.INPUT_TOO_LARGE
     if _failed_to_connect(exc):
         return FailureKind.NETWORK
     status = getattr(exc, "status_code", None)
@@ -705,6 +727,31 @@ def _kind_of(
     if code >= _LOWEST_SERVER_STATUS_CODE:
         return FailureKind.UNAVAILABLE
     return FailureKind.UNKNOWN
+
+
+def sized(
+    failure: ProviderFailure, tokens: int, input_limit: int | None
+) -> ProviderFailure:
+    """``failure`` with the kind that the size of its request gives.
+
+    A vendor can refuse an input over the limit of its model in words that
+    litellm does not read. So an ``invalid_request`` that matches no schema
+    refusal is ``input_too_large`` where the request counts as more ``tokens``
+    than ``input_limit``, the input limit of the model. Where the limit is
+    ``None``, litellm's table does not hold the model and the kind stays.
+
+    The count is an estimate that is mostly too high
+    (:func:`~katra.budgets.tokens_of`), so it only names a refusal that the
+    vendor gave. It refuses no request.
+    """
+    if (
+        failure.kind is not FailureKind.INVALID_REQUEST
+        or failure.schema_refusal is not None
+        or input_limit is None
+        or tokens <= input_limit
+    ):
+        return failure
+    return replace(failure, kind=FailureKind.INPUT_TOO_LARGE)
 
 
 def _backoff_seconds(attempt: int) -> float:

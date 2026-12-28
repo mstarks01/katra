@@ -367,6 +367,21 @@ def test_the_truncated_line_names_the_step_and_the_setting():
     )
 
 
+def test_the_line_of_an_input_that_is_too_large_gives_two_ways_out():
+    line = page_words.failure_line(
+        JobFailure(kind=FailureKind.INPUT_TOO_LARGE, place=TEST_PLACE),
+        "Acme",
+        "the STRIDE analysis",
+    )
+
+    assert line == (
+        "This analysis is too large for the model during the STRIDE analysis"
+        " (Anthropic, model fake-strong-001). Split the system into smaller parts,"
+        " and submit each part, or ask the administrator to choose a model with a"
+        " larger input limit for this tier on the Settings page."
+    )
+
+
 def test_a_failure_line_with_no_known_step_names_none():
     line = page_words.failure_line(
         JobFailure(kind=FailureKind.UNAVAILABLE, place=TEST_PLACE), "Acme", None

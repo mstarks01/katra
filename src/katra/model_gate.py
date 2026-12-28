@@ -704,8 +704,9 @@ def input_ceiling(vendor: Vendor, model: str) -> int | None:
 
     Asked of LiteLLM's local model table for the reason :func:`output_ceiling`
     gives. The admission reads it, so a prompt over it is refused before any
-    model call (ADR 0156). ``None`` where the table has no entry: the
-    open-world residual of :func:`output_ceiling`.
+    model call (ADR 0156). The adapter reads it to name a refusal of the
+    vendor (:func:`~katra.retry.sized`). ``None`` where the table has no
+    entry: the open-world residual of :func:`output_ceiling`.
     """
     return _ceiling(vendor, model, "max_input_tokens")
 

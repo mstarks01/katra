@@ -743,6 +743,7 @@ def _adapter(
         executor=build(layers),
         retry_policy=policy,
         place=place,
+        input_limit=input_ceiling(vendor, selection.model),
     )
 
 

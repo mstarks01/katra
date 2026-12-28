@@ -1669,7 +1669,8 @@ def inject_transport(
     reaches a third way raises here rather than quietly running against
     nothing.
 
-    Each call gets a new client over ``handle``, with the event hooks that the
+    Each rung of the adapter's ladder gets the injection. Each call gets a new
+    client over ``handle``, with the event hooks that the
     tier's own client gives that call, so the call log times it as it times a
     real call.
 
@@ -1710,16 +1711,21 @@ def inject_transport(
         return client
 
     # One layer in: the adapter is an ``ExecutedLlm`` over the seam, and the
-    # translator holding the tier's credential is on the provider side of it.
-    translator = translator_of(adapter)
-    inner = translator.llm_client
-    injecting = _injecting_client_class(type(inner), client_for)
-    # ADK's own client takes no arguments; the charge-capturing one carries the
-    # vendor and the arrangement its tier declared. Asked of the instance being
-    # replaced rather than decided from the vendor, so the two stay one seam.
-    translator.llm_client = (
-        injecting(inner.vendor, inner.mode) if hasattr(inner, "vendor") else injecting()
-    )
+    # translators holding the tier's credential are on the provider side of it.
+    # Each rung has its own, and a rung with no injection would reach the
+    # network.
+    for translator in adapter.executor.translators.values():
+        inner = translator.llm_client
+        injecting = _injecting_client_class(type(inner), client_for)
+        # ADK's own client takes no arguments; the charge-capturing one carries
+        # the vendor and the arrangement its tier declared. Asked of the instance
+        # being replaced rather than decided from the vendor, so the two stay one
+        # seam.
+        translator.llm_client = (
+            injecting(inner.vendor, inner.mode)
+            if hasattr(inner, "vendor")
+            else injecting()
+        )
 
 
 def served_build(requested_route: str) -> str:
@@ -2270,6 +2276,7 @@ def on_executed_adapter(
         executor=executor,
         retry_policy=RetryPolicy(attempts=1, budget=RetryBudget(capacity=1, ratio=0.1)),
         place=TEST_PLACE,
+        input_limit=None,
     )
 
 

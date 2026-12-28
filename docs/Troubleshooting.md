@@ -18,6 +18,7 @@ and no traceback. The `/v1` poll response holds the same facts in its
 | `network` | The server could not open a connection to the endpoint host. |
 | `timeout` | The vendor did not answer in the time limit of one call. |
 | `invalid_request` | The vendor refused the request. |
+| `input_too_large` | The vendor refused the request, because the input is too large for the model. |
 | `model_not_served` | The vendor answered `404`: it does not serve the model at the saved location, or with the saved settings. |
 | `authentication` | The vendor refused the credential. |
 | `quota_exhausted` | A quota or a spend limit at the vendor is used up. |
@@ -262,6 +263,30 @@ the capability table`, where `<n>` is the index of the row.
 **Next step.** Read the `katra.retry` line for the node and the model. Check
 that the model name is correct and that the location serves the model. Use the
 `global` location. If the error stays, choose another model for the tier on the
+Settings page.
+
+## A call fails with `input_too_large`
+
+**Symptom.** A job fails with the kind `input_too_large`. The job page says
+that the analysis is too large for the model.
+
+**Cause.** The vendor refused the input of one model call. The service gives
+the failure this kind in each of these cases:
+
+- LiteLLM reads the answer of the vendor as an input over the context window
+  of the model, or the call fails with the status `413`. LiteLLM gives a `413`
+  of Anthropic the status `400`, so the next case holds it.
+- The vendor refused the request for another reason than its schema, and the
+  request counts as more tokens than the input limit of the model. The count
+  is one token for each 2 bytes of text, which is mostly too high. So a very
+  large request that the vendor refuses for another cause can get this kind.
+
+The service sends the request before it knows that the input is too large. So
+the job fails after its earlier calls used tokens. The service does not try
+the call again, because the same request gets the same answer.
+
+**Next step.** Split the system into smaller parts, and submit each part as
+its own job. Or choose a model with a larger input limit for the tier on the
 Settings page.
 
 ## A call fails with `model_not_served`

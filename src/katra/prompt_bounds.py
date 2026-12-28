@@ -49,7 +49,8 @@ that the corpus measures. The reservation counts through it too.
 **What the count leaves out.** A node's instruction also holds job values
 that the graph writes during the run, such as the System Model that a lane
 reads. Their size is not known at the admission, so a prompt can still go over
-its model's limit at the vendor.
+its model's limit at the vendor. The job then fails as ``input_too_large``
+(:class:`~katra.retry.FailureKind`).
 
 A model that litellm's local table does not hold has no input limit here,
 and its nodes are not checked: the same open-world residual as

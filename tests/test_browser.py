@@ -16227,7 +16227,12 @@ _VERTEX_PLACE = CallPlace(
 
 @pytest.mark.parametrize(
     "kind",
-    [FailureKind.NETWORK, FailureKind.INVALID_REQUEST, FailureKind.MODEL_NOT_SERVED],
+    [
+        FailureKind.NETWORK,
+        FailureKind.INVALID_REQUEST,
+        FailureKind.INPUT_TOO_LARGE,
+        FailureKind.MODEL_NOT_SERVED,
+    ],
 )
 def test_a_failed_run_says_what_failed_where_and_the_next_step(browser, tiers, kind):
     """The form and the Reports panel of the reopened analysis each show the

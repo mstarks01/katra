@@ -66,6 +66,7 @@ from google.adk.utils._schema_utils import is_basemodel_schema, validate_schema
 from google.genai import types
 from pydantic import BaseModel, ValidationError
 
+from katra.budgets import tokens_of
 from katra.call_metrics import CallTokens, timed
 from katra.charges import CHARGE_METADATA_KEY, UPSTREAM_METADATA_KEY
 from katra.ladder import (
@@ -87,6 +88,7 @@ from katra.retry import (
     RetryPolicy,
     classify,
     reject_unfinished,
+    sized,
     stamp_attempt,
 )
 
@@ -206,6 +208,23 @@ class GenerationRequest:
         )
         earlier = (answer,) if answer is not None else ()
         return replace(self, contents=(*self.contents, *earlier, follow_up))
+
+    def text_bytes(self) -> int:
+        """The size in bytes of the text that this request sends: the system
+        instruction, each turn and the output schema. An image adds nothing,
+        because its bytes are not text. A lone surrogate counts too, so the
+        count raises on no text."""
+        texts = [
+            self.system_instruction or "",
+            *(
+                part.text or ""
+                for content in self.contents
+                for part in content.parts or ()
+            ),
+        ]
+        if self.output_schema is not None:
+            texts.append(json.dumps(dict(self.output_schema)))
+        return sum(len(text.encode(errors="surrogatepass")) for text in texts)
 
     def into_llm_request(self) -> LlmRequest:
         """This request as the ADK object an in-process adapter expects.
@@ -555,6 +574,9 @@ class ExecutedLlm(BaseLlm):
     #: Where this adapter's calls go. ``node`` is ``None`` here, and each call
     #: names its own node.
     place: CallPlace
+    #: The most input tokens that the model reads, or ``None`` where litellm's
+    #: local table does not hold the model.
+    input_limit: int | None
 
     async def generate_content_async(
         self, llm_request: LlmRequest, stream: bool = False
@@ -614,7 +636,11 @@ class ExecutedLlm(BaseLlm):
                 try:
                     results = await self.executor.generate(request)
                 except ProviderCallFailed as failed:
-                    last = failed.failure
+                    last = sized(
+                        failed.failure,
+                        tokens_of(request.text_bytes()),
+                        self.input_limit,
+                    )
                     timing = clock.timing()
                     # Asked once, and the answer says which rule refused. The
                     # conditions overlap, so a second reader that re-derived it
