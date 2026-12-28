@@ -287,8 +287,7 @@ def applied_requirements(claims: Sequence[RuledClaim]) -> tuple[set[str], set[st
     defect to a metric that is not about it. Neither does a rejection that does
     not rule on its unit — a draft the critic sent back for its lane or as a
     duplicate — because :meth:`~katra.claims.RuledClaim.rules_on_unit`
-    is the one reader of that distinction and it says the requirement was never
-    answered.
+    says that it does not answer the requirement.
     """
     applied: set[str] = set()
     rejected: set[str] = set()
@@ -482,9 +481,8 @@ class Observation:
     Six kinds, and they are the *report's* own vocabulary rather than the
     corpus's: three verdicts a claim can carry, two scope states that answer
     without one, and silence. The corpus speaks in
-    :data:`~evals.harness.reference.AsvsDisposition`, and :func:`satisfies` is
-    the only place the two meet — which is what keeps the mapping relative to
-    what the job carries rather than hard-coded at each comparison.
+    :data:`~evals.harness.reference.AsvsDisposition`, and :func:`satisfies`
+    compares the two, by the kinds of evidence that the job carries.
 
     **``needs_evidence`` is not here, because it is not in the report.** The
     fan-in strips it once it has decided whether a proposal becomes a draft

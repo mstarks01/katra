@@ -373,12 +373,8 @@ def prepared_view(
 ) -> tuple[SystemModel, tuple[Projection, ...], EvidenceCatalog]:
     """The model a job's lanes read, what moved it, and the evidence it offers.
 
-    **The one reader of "what does analysis preparation make of this catalog".**
-    ``prepare`` calls it, the question readers take their model from it through
-    :func:`prepared_model`, and so does every instrument that
-    asks what a catalog does to a job — ``run.py falsify``'s production path
-    and the replay's offered count — so a guarantee tested through one is the
-    guarantee the other runs. The projection is applied first because a zone
+    ``prepare`` calls it, and the question readers take their model from it
+    through :func:`prepared_model`. The projection is applied first because a zone
     predicate moves ``trust_zone``, and the evidence is derived from the model
     it produced. A projection can move a closed field a field capability reads,
     such as ``exposure``, so the field capabilities are written again on the
@@ -415,13 +411,12 @@ def lead_topics(
 ) -> frozenset[str]:
     """What this evidence offers a lane as an open question or an absence.
 
-    **The one reader of "is this still a lead".** A lead is named by what it
-    is about — ``element.attribute`` for an attribute, ``subject.predicate``
-    for an assertion row — never by its reference, so a stated absence that
-    becomes an open question on the same attribute is still a lead a lane can
-    raise, and a lead with nothing left on its topic is one it cannot. The
-    falsification instrument asks it. An assertion with several rows is a lead
-    where one of its rows is.
+    A lead is named by what it is about — ``element.attribute`` for an
+    attribute, ``subject.predicate`` for an assertion row — never by its
+    reference, so a stated absence that becomes an open question on the same
+    attribute is still a lead a lane can raise, and a lead with nothing left on
+    its topic is one it cannot. The falsification instrument asks it. An
+    assertion with several rows is a lead where one of its rows is.
     """
     rows = {} if assertions is None else rows_by_assertion(assertions)
     found = set()
@@ -704,12 +699,11 @@ def catalog_refs(table: str) -> frozenset[str]:
 def ground_gloss(ground: Ground, graph: SystemGraph) -> str:
     """What one ground asserts, in the words the evidence table already uses.
 
-    **The one reader of "what does this ground say".** The lane agent selects
-    a fact out of :func:`render_catalog`'s table, and the critic then rules on
-    whether the argument follows from it — so the two have to read one
-    sentence. An assertion ground is what makes that a live question rather
-    than a tidiness one: it carries a digest of the row's value and scope and
-    nothing else, so a critic handed the ground alone could not see the fact
+    The lane agent selects a fact out of :func:`render_catalog`'s table, and the
+    critic then rules on whether the argument follows from it — so the two have
+    to read one sentence. An assertion ground is what makes that a live question
+    rather than a tidiness one: it carries a digest of the row's value and scope
+    and nothing else, so a critic handed the ground alone could not see the fact
     (#1082).
 
     Raises for an assertion ground with no catalog behind it, exactly as

@@ -213,9 +213,9 @@ class ModeRun:
     stops is not held to the tiers it never routes through.
 
     ``usage`` is the sweep's token cost per node, summed across every case and
-    every execution within a case. A sweep is the only place a real per-node
-    number comes from — a single job's numbers are one sample of one system —
-    so it is folded here rather than left to whoever reads the artifact.
+    every execution within a case. A single job's numbers are one sample of one
+    system, so the sum over the sweep is folded here rather than left to
+    whoever reads the artifact.
 
     ``charges`` is what the providers said they charged for those same
     executions, per node, and it is beside ``usage`` rather than folded into

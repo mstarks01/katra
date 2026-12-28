@@ -202,9 +202,9 @@ NON_LOCKING_STATUSES: frozenset[JobStatus] = frozenset(
 def parent_of(record: JobRecord) -> str | None:
     """The parent of ``record``: the job it resumes, or the one its amendment replaces.
 
-    **The one reader of "which job can this one lock".** A resumed job and a
-    job an amendment started each lock their parent, so the parent takes no
-    answers, while they are in flight or have a report (ADR 0072).
+    A resumed job and a job an amendment started each lock their parent, so the
+    parent takes no answers, while they are in flight or have a report
+    (ADR 0072).
     """
     if record.resumption is not None:
         return record.resumption.parent_id
@@ -301,8 +301,7 @@ def envelope_parts(schema_version: str) -> dict[str, object]:
     each part it leaves out: the field's default, or ``None`` where the
     field has no default.
 
-    **The one reader of "what does an envelope leave out"**, which both job
-    stores ask. It reads :data:`RECORD_FIELDS`. So no envelope parses a part
+    It reads :data:`RECORD_FIELDS`. So no envelope parses a part
     of another version, and the run list and the status route read a record
     of any version.
     """
@@ -2074,12 +2073,11 @@ async def event_frames(
     records them. ``frame`` writes the frame of one event, or gives ``None``
     for an event that gets no frame.
 
-    **The one reader of "when does a job's stream end".** It ends when the job
-    reaches a terminal status, when the store holds no such job, when the
-    store cannot read the job (ADR 0095), when ``gone`` says the client
-    left, or when ``check`` refuses. A job that emits nothing sends nothing,
-    so a send to a client that left never fails: ``gone`` is how such a
-    stream ends and gives its slot back.
+    The stream ends when the job reaches a terminal status, when the store holds
+    no such job, when the store cannot read the job (ADR 0095), when ``gone``
+    says the client left, or when ``check`` refuses. A job that emits nothing
+    sends nothing, so a send to a client that left never fails: ``gone`` is how
+    such a stream ends and gives its slot back.
 
     ``check`` runs before the first frame, before each batch of events
     (ADR 0149), and at least each :data:`CHECK_SECONDS` while no event comes
@@ -2273,8 +2271,8 @@ async def execute_job(
     in the install limit (ADR 0142). A job that holds no place does not run:
     it stays ``queued`` for a claim.
 
-    ``deadline_seconds`` bounds the whole run rather than any one call, which is
-    the only place the bound can hold: the per-request timeout is multiplied by
+    ``deadline_seconds`` bounds the whole run rather than any one call, because
+    a bound on one call does not bound the job: the per-request timeout is multiplied by
     the retry count, and again by the number of LLM stages on the graph's
     longest path, so without it a job's tail is a product of numbers nobody
     chose. It is a required keyword rather than a defaulted one — a default here

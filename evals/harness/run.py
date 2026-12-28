@@ -382,7 +382,8 @@ async def _run_mode(
     failed_states: dict[str, dict[str, Any]] = {}
 
     def record_failure(case: GoldenCase, error: Exception) -> None:
-        """One reader of what a failed case leaves behind, for both ways it fails."""
+        """Record what a failed case leaves behind: the refusal of its output, or
+        its grounds failure. Raise any other error again."""
         if isinstance(error, REFUSED):
             # The graph refused this case's output. In `end-to-end` that is
             # extraction and its one `repair` pass both failing, which is a

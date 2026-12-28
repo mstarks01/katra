@@ -300,8 +300,7 @@ def drafted_cases(corpus_dir: Path) -> list[Path]:
 def signed_proposal(facts: ReferenceFacts) -> CatalogProposal:
     """The case's signed rows as the proposal an ``assert`` node would emit.
 
-    **The one reader of a case's rows as the verified reading.** The
-    ``direct-facts`` eval mode and the lane replay's ``signed`` arm hand it to
+    The ``direct-facts`` eval mode and the lane replay's ``signed`` arm hand it to
     a graph in place of the node's call, so a case with a row nobody signed is
     a :class:`CorpusError` here rather than a draft put in front of the lanes.
     """

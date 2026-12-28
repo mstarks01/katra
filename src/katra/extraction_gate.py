@@ -52,7 +52,7 @@ def parse_extraction(
     diagrams: Mapping[str, DiagramReading],
     archived: bool,
 ) -> tuple[SystemModel | None, list[ValidationIssue]]:
-    """The one reader of what extraction emitted.
+    """The model that extraction emitted, parsed and validated.
 
     The emission is a model's answer, so its IDs are derived again from its
     names, and an element that holds ``citations`` is refused. ``archived`` is

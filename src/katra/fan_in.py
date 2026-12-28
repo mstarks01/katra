@@ -566,11 +566,7 @@ BOUND_HOPS = 2
 
 
 def within_bound(graph: SystemGraph, places: Collection[str]) -> frozenset[str]:
-    """``places`` and every element :data:`BOUND_HOPS` hops from them.
-
-    The one reader of the bound, for both the element check and the ground
-    check.
-    """
+    """``places`` and every element within :data:`BOUND_HOPS` hops of them."""
     reach = frozenset(places)
     for _ in range(BOUND_HOPS):
         reach = _reach(graph, reach)

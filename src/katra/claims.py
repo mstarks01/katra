@@ -944,10 +944,8 @@ class VerdictFields(BaseModel):
         Named for a reference rather than for a pair: an open assertion row is
         one of these and has no element and no attribute to pair.
 
-        **The one reader of that field as a set.**
-        :func:`~katra.critic.complete_rulings` asks it so that a
-        dismissed reference is not handed back as a question, and the
-        critic-review replay asks it to record what the critic ruled on.
+        :func:`~katra.critic.complete_rulings` reads it so that a
+        dismissed reference is not handed back as a question.
         """
         return frozenset(ref.key for ref in self.immaterial_unknowns)
 
@@ -3151,11 +3149,6 @@ class FrameworkAnalysis(BaseModel):
         a change the re-ask made that no problem named (``unbriefed-change``).
         That is the difference between a rejection the critic argued for and
         one that arrived after a repair.
-
-        **The one reader of that join.** Both loss instruments under ``evals/``
-        ask it, keyed by the claim ID each already holds, so neither grows its
-        own fold over the marks and the two cannot disagree about what counts
-        as a re-asked claim.
 
         Deduplicated and ordered by :data:`UnreconciledKind` rather than by
         emission: one claim carries a kind more than once — two broken rules on

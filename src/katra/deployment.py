@@ -338,10 +338,8 @@ class Deployment:
     def job_deadline_seconds(self) -> float:
         """The deadline one job of this deployment runs under.
 
-        The one reader for the engine and the HTTP app, because the answer
-        joins two files: the deadline rows in ``resilience.toml`` and the
-        upstreams the tiers file pins. Two callers composing that join would be
-        two readers of one rule.
+        The answer joins two files: the deadline rows in ``resilience.toml``
+        and the upstreams the tiers file pins.
         """
         return self.resilience.deadline_seconds(self.tiers.pinned_upstreams())
 

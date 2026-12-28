@@ -532,13 +532,13 @@ class ModelTierConfig(BaseModel):
     def bound_tiers(self) -> frozenset[TierName]:
         """The tiers this deployment runs something on.
 
-        **The one reader of "is this tier bound".** A tier is bound while one
-        node runs on it, that is, while one node of the tier has no override.
-        A tier that every one of its nodes overrides needs no selection, no
-        adapter, no credential and no SDK. The loader asks the same question of
-        the raw table before validation, through :func:`tiers_in_use`, and a
-        test holds the two answers equal: this one walks each node's binding,
-        that one the tier of each node with no override.
+        A tier is bound while one node runs on it, that is, while one node of
+        the tier has no override. A tier that every one of its nodes overrides
+        needs no selection, no adapter, no credential and no SDK. The loader
+        asks the same question of the raw table before validation, through
+        :func:`tiers_in_use`, and a test holds the two answers equal: this one
+        walks each node's binding, that one the tier of each node with no
+        override.
         """
         return frozenset(
             tier
@@ -726,9 +726,8 @@ class ModelTierConfig(BaseModel):
     def upstreams_for(self, vendor: VendorName) -> tuple[str, ...]:
         """The upstreams a request on one vendor may reach, or ``()`` unpinned.
 
-        The one reader of the declaration. Empty means the gateway chooses,
-        which is what every direct vendor also reads, because it has no
-        choice to make.
+        Empty means the gateway chooses, which is what every direct vendor also
+        reads, because it has no choice to make.
         """
         return self.upstreams.get(vendor, ())
 
@@ -754,8 +753,7 @@ class ModelTierConfig(BaseModel):
         answer: there is no figure to describe, and the token arithmetic is what
         that vendor's cost is made of.
 
-        The one reader of the declared-arrangement rule, on the same terms as
-        :meth:`credential_mode`: a vendor with a single arrangement needs no
+        As in :meth:`credential_mode`, a vendor with a single arrangement needs no
         declaration, and a vendor with a choice has already been required to
         make one, so the lookup never falls through to a guess.
         """
@@ -768,9 +766,8 @@ class ModelTierConfig(BaseModel):
     def credential_mode(self, vendor: VendorName) -> CredentialMode:
         """The credential mode this deployment uses for one vendor.
 
-        The one reader of the declared-mode rule. A vendor with a single mode
-        needs no declaration and gets that mode; a vendor with a choice has
-        already been required to declare one by
+        A vendor with a single mode needs no declaration and gets that mode; a
+        vendor with a choice has already been required to declare one by
         :meth:`_credential_mode_problems`, so the lookup cannot fall through to
         a guess.
         """

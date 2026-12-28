@@ -34,16 +34,12 @@ describe a reader or a place and claim nothing, and a negative check holds
 each skip. The skip of "the one reader" before a word in ``-ing`` reads the
 word, so it also skips a claim where the next word is a noun such as
 "string", or a word such as "during".
-
-:data:`UNGUARDED_CLAIMS` holds each claim that a ruling keeps without a guard.
-An entry that matches no unguarded claim fails, so it cannot outlive its claim.
 """
 
 from __future__ import annotations
 
 import ast
 import re
-from collections import Counter
 from collections.abc import Iterator
 from dataclasses import dataclass
 from functools import cache
@@ -56,7 +52,6 @@ from tests.source_tree import (
     DEFINITIONS,
     EXPERIMENTS_LEFT_OUT,
     PYTHON,
-    SHORTEST_REASON,
     block_comments,
     comment_runs,
     declared_subset,
@@ -107,97 +102,6 @@ _OWNER_REACH = 2
 
 #: The JavaScript forms that name what a comment above them is about.
 _JS_OWNER = re.compile(r"^\s*(?:export\s+)?(?:async\s+)?(?:function|const|let)\s+(\w+)")
-
-#: The one shared reason for each claim the maintainer's ruling keeps.
-_RULED = (
-    "the maintainer ruled on 2026-11-02 that the older claims of that day's"
-    " sweep that a unit test reads stay as they are, as no defect in them is"
-    " proved"
-)
-
-#: Each claim that a ruling keeps without a guard, by its file and owner.
-UNGUARDED_CLAIMS: dict[Site, str] = dict.fromkeys(
-    [
-        ("evals/critic_review/replay.py", "_reading"),
-        ("evals/harness/alignment.py", "protocol_state"),
-        ("evals/harness/applicability.py", "Observation"),
-        ("evals/harness/applicability.py", "applied_requirements"),
-        ("evals/harness/audit.py", "held_out"),
-        ("evals/harness/baseline.py", "declared_pins"),
-        ("evals/harness/flow_ids.py", MODULE_OWNER),
-        ("evals/harness/flow_ids.py", "rewrite_text"),
-        ("evals/harness/instruments.py", "ModeRun"),
-        ("evals/harness/ledger.py", "verdicts_for"),
-        ("evals/harness/modes.py", "NAMED_TYPES"),
-        ("evals/harness/modes.py", "PROJECTION_COMPARED"),
-        ("evals/harness/modes.py", "reachable_controls"),
-        ("evals/harness/node_call.py", MODULE_OWNER),
-        ("evals/harness/provenance.py", "checkout_state"),
-        ("evals/harness/reference.py", "stride_readings"),
-        ("evals/harness/replay.py", "bind_assertions"),
-        ("evals/harness/run.py", "record_failure"),
-        ("evals/harness/verbs.py", "EQUIVALENT"),
-        ("evals/reference_facts.py", "signed_proposal"),
-        ("evals/review_submission.py", "_case_problems"),
-        ("src/katra/analysis.py", "comparable_asset_tags"),
-        ("src/katra/analysis.py", "crossings_by_flow"),
-        ("src/katra/parsing.py", "leading_word"),
-        ("src/katra/answer_forms.py", "answer_limit"),
-        ("src/katra/answer_sets.py", "within_held_limits"),
-        ("src/katra/answer_state.py", "passes_floor"),
-        ("src/katra/answer_state.py", "recommended"),
-        ("src/katra/assertion_use.py", MODULE_OWNER),
-        ("src/katra/assertions.py", "settled"),
-        ("src/katra/assertions.py", "_one_row"),
-        ("src/katra/assertions.py", "admissible"),
-        ("src/katra/assertions.py", "conflicts"),
-        ("src/katra/assertions.py", "projected_attribute"),
-        ("src/katra/assertions.py", "quarantine"),
-        ("src/katra/bands.py", "band_of"),
-        ("src/katra/charges.py", "recordable_charge"),
-        ("src/katra/charges.py", "records_reported_charge"),
-        ("src/katra/claim_identity.py", "distinct_mechanisms"),
-        ("src/katra/claims.py", "dismissed_refs"),
-        ("src/katra/claims.py", "re_ask_kinds"),
-        ("src/katra/extraction_gate.py", "parse_extraction"),
-        ("src/katra/critic_round.py", "rulings_of"),
-        ("src/katra/deployment.py", "job_deadline_seconds"),
-        ("src/katra/evidence.py", "lead_topics"),
-        ("src/katra/evidence.py", "ground_gloss"),
-        ("src/katra/evidence.py", "prepared_view"),
-        ("src/katra/fan_in.py", "within_bound"),
-        ("src/katra/frameworks/__init__.py", "lane_of"),
-        ("src/katra/graph_state.py", "JOIN_ROLE"),
-        ("src/katra/graph_state.py", "LANE_ARTIFACTS"),
-        ("src/katra/preparation.py", "fired_by_lane"),
-        ("src/katra/preparation.py", "framework_lane_inputs"),
-        ("src/katra/preparation.py", "render_model"),
-        ("src/katra/grounding.py", "match_normalized"),
-        ("src/katra/jobs.py", "envelope_parts"),
-        ("src/katra/jobs.py", "event_frames"),
-        ("src/katra/jobs.py", "execute_job"),
-        ("src/katra/jobs.py", "parent_of"),
-        ("src/katra/knowledge.py", "select_per_lane"),
-        ("src/katra/links.py", "resumed_sources"),
-        ("src/katra/model_gate.py", "library_sends_no_native_schema"),
-        ("src/katra/model_gate.py", "schema_support"),
-        ("src/katra/model_gate.py", "tool_models"),
-        ("src/katra/model_tiers.py", "bound_tiers"),
-        ("src/katra/model_tiers.py", "charge_mode"),
-        ("src/katra/model_tiers.py", "credential_mode"),
-        ("src/katra/model_tiers.py", "upstreams_for"),
-        ("src/katra/open_facts.py", "gaps"),
-        ("src/katra/pipeline.py", "entry_of"),
-        ("src/katra/report_conditions.py", "corrected_findings"),
-        ("src/katra/characters.py", "plain_name"),
-        ("src/katra/settings_variables.py", "secret_vars"),
-        ("src/katra/system_model.py", "capability_facts"),
-        ("src/katra/vendors.py", "litellm_provider"),
-        ("src/katra/vendors.py", "vendor_for_route"),
-        ("webapp/static/report_view.js", "GROUND_KIND"),
-    ],
-    _RULED,
-)
 
 
 @dataclass(frozen=True)
@@ -513,40 +417,14 @@ def unguarded() -> list[OneReaderClaim]:
 
 
 def test_each_one_reader_claim_names_its_guard():
-    """The lint: each claim names a symbol a lint holds, or a ruling keeps it."""
-    found = [
-        f"{claim.path}:{claim.line} {claim.owner}"
-        for claim in unguarded()
-        if claim.key not in UNGUARDED_CLAIMS
-    ]
+    """The lint: each claim names a symbol a lint holds."""
+    found = [f"{claim.path}:{claim.line} {claim.owner}" for claim in unguarded()]
 
     assert not found, (
         f"these claims name no symbol that a lint holds: {found}. Add a row to"
         " ONE_READERS in tests/test_one_reader_lints.py for the rule, or say in"
         " the comment what is true."
     )
-
-
-@pytest.mark.parametrize("key", sorted(UNGUARDED_CLAIMS), ids="/".join)
-def test_each_kept_claim_is_still_an_unguarded_claim(key):
-    """An entry whose claim moved, went away or got a guard is stale."""
-    assert key in {claim.key for claim in unguarded()}, (
-        f"{key} is in UNGUARDED_CLAIMS, but no unguarded claim sits there; drop"
-        " the entry"
-    )
-
-
-def test_a_kept_entry_keeps_one_claim():
-    """An entry keys one claim. A second unguarded claim under a kept owner
-    is a new claim, which the ruling does not cover."""
-    kept = Counter(claim.key for claim in unguarded() if claim.key in UNGUARDED_CLAIMS)
-
-    assert [key for key, count in kept.items() if count > 1] == []
-
-
-@pytest.mark.parametrize("key", sorted(UNGUARDED_CLAIMS), ids="/".join)
-def test_each_kept_claim_states_a_reason(key):
-    assert len(UNGUARDED_CLAIMS[key]) >= SHORTEST_REASON, f"state why {key} stays"
 
 
 def test_the_claim_pattern_finds_a_claim_and_skips_a_description():

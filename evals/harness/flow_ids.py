@@ -17,9 +17,8 @@ under both versions from the endpoints and the label the graph records.
 A reference is a string somewhere in a JSON value, and the sites are of two
 kinds. A field holds an ID alone — a claim's ``affected_element_ids``, a fact's
 ``subject`` — or it holds the ID inside something longer: a rationale, or an
-evidence reference such as ``crossing:flow:...``. :func:`rewrite_text` is the
-one reader of "where does an old ID occur", so no caller has to know which
-fields are which.
+evidence reference such as ``crossing:flow:...``. :func:`rewrite_text` replaces
+an old ID in both kinds, so no caller has to know which fields are which.
 """
 
 from __future__ import annotations
@@ -188,10 +187,9 @@ def _bounded(old: str) -> re.Pattern[str]:
 def rewrite_text(text: str, renames: Mapping[str, str]) -> str:
     """Every old flow ID occurring in ``text`` replaced by its new one.
 
-    The one reader of "where does an old ID occur". A field holding an ID alone
-    and a sentence mentioning one are the same substitution, so nothing here
-    holds a list of which fields are which — a list that would go stale the day
-    a case gains a field.
+    A field holding an ID alone and a sentence mentioning one are the same
+    substitution, so nothing here holds a list of which fields are which — a
+    list that would go stale the day a case gains a field.
 
     Longest old ID first, so a table holding one ID and a longer ID starting
     with it cannot have the short one applied inside the long one. The

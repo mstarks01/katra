@@ -109,12 +109,8 @@ def _leading_word_re(words: tuple[str, ...]) -> re.Pattern[str]:
 def leading_word(value: str, words: Collection[str]) -> str | None:
     """The word ``value`` opens with, lower-cased, if it is one of ``words``.
 
-    **The one reader of "what does this value open with".** A word ends at a
-    word boundary, so ``no-mfa`` and ``no/unknown`` open with ``no`` and
-    ``nobody`` opens with nothing on this list.
-    :func:`~katra.system_model.first_word_state` reads the two sentinels
-    through it, and the validity gate reads the ambiguous negations through
-    it, so the two cannot disagree about where a word ends.
+    A word ends at a word boundary, so where ``words`` holds ``no``, ``no-mfa``
+    and ``no/unknown`` open with it, and ``nobody`` does not.
     """
     match = _leading_word_re(tuple(sorted(words))).match(value)
     return match.group(1).lower() if match else None

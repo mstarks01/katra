@@ -246,8 +246,8 @@
 
   // Each kind named in its own words, so they read as different *kinds* of
   // justification rather than formattings of one. The two attribute kinds
-  // carry identical fields, and so do the two assertion kinds, so this line is
-  // the only place a reader can tell "nobody said" from "somebody said".
+  // carry identical fields, and so do the two assertion kinds, so this line
+  // tells a reader "nobody said" from "somebody said".
   const GROUND_KIND = WORDS.ground_kind;
   // Past this, a quote is clamped to three lines behind a toggle. Short quotes
   // are the common case and get no affordance.

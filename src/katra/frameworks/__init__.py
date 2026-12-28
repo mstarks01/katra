@@ -706,14 +706,12 @@ class FrameworkSchemas:
 def lane_of(claim: Claim) -> str | None:
     """The lane a claim was reached in, read from the field its package stamps.
 
-    ``None`` for a package whose claims carry no lane field. The one reader for
-    the seams that key a claim by its lane:
-    :func:`~katra.claim_identity.finding_key` and the grounds count in
-    ``evals/harness/grounds.py``. A reference record carries its lane in the
-    same declared field, which ``evals/verify_corpus.py`` reads. The scorer
-    keys a claim's identity by its lane too, and the corpus records one action
-    at one place in two lanes as two findings, so a check that ignored the lane
-    deleted what the reference set counts.
+    ``None`` for a package whose claims carry no lane field. A reference record
+    carries its lane in the same declared field, which
+    ``evals/verify_corpus.py`` reads. The scorer keys a claim's identity by its
+    lane too, and the corpus records one action at one place in two lanes as two
+    findings, so a check that ignored the lane deleted what the reference set
+    counts.
     """
     field = PACKAGES[claim.framework].id_rule.lane_field
     return getattr(claim, field) if field else None
@@ -979,11 +977,12 @@ def target_batch_sizes() -> dict[FrameworkName, int]:
 
 
 def widest_fan_out() -> int:
-    """Lane agents one job fires at once when it names every carried framework.
+    """Lane agents one job runs in parallel when it names every carried framework.
 
-    **The burst a provider quota actually sees**, and the number every bound in
-    ``config/resilience.toml`` is sized against: one ``strong``-tier request per
-    lane of every framework a job selects, all fired together at the barrier.
+    This is also the most lane calls and batch calls, together, that one job has
+    in flight at once (:func:`katra.batch_calls.job_places`). It is not the
+    number of requests that the lanes send: a lane with target batches makes
+    one call for each (:func:`target_batches`), so the lanes can send more.
 
     Derived from ``PACKAGES``, because a written count goes stale
     ([#199](https://github.com/mstarks01/katra/issues/199)). A package

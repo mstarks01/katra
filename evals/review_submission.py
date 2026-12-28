@@ -85,7 +85,8 @@ def _case_problems(
     answers: envelopes.CaseAnswers,
     name: sittings.MarkName = sittings.mark_position,
 ) -> list[str]:
-    """This case's answers, against the one reader every surface asks."""
+    """Each problem :func:`~evals.harness.sitting.sitting_problems` finds in
+    this case's answers, or the error that stops the check."""
     try:
         return sittings.sitting_problems(
             root / CORPUS_PATH / case_id,

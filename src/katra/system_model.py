@@ -1620,11 +1620,10 @@ class SystemModel(BaseModel):
     def capability_facts(self) -> dict[str, CapabilityFact]:
         """What the statements say about each capability they name.
 
-        **The one reader of the model's capabilities.** A capability that one
-        statement says is present and another says is absent is ``unknown``:
-        the sources disagree, and this rule does not pick a side. A capability
-        no statement names is left out, which a reader takes as ``unknown``.
-        Each fact's evidence is the quotes that stated it.
+        A capability that one statement says is present and another says is
+        absent is ``unknown``: the sources disagree, and this rule does not pick
+        a side. A capability no statement names is left out, which a reader
+        takes as ``unknown``. Each fact's evidence is the quotes that stated it.
         """
         stated: dict[str, dict[Presence, list[str]]] = {}
         for statement in self.capabilities:

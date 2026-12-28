@@ -35,8 +35,8 @@ NodeRole = Literal[
 
 # The per-framework half. Each of these is a *role*, and a graph carries one
 # node per role per selected framework, named ``<role>_<framework>``; the lane
-# agents are named ``analyze_<framework>_<lane>``. See :class:`Lane` and
-# :class:`FrameworkNodes`, which are the only places those names are spelled.
+# agents are named ``analyze_<framework>_<lane>``. :class:`Lane` and
+# :class:`FrameworkNodes` build those names.
 JOIN_ROLE = "join"
 MERGE_ROLE = "merge"
 # The critic and the re-ask each also run on a tier key of their own role.
@@ -119,10 +119,9 @@ class Retrieved(TypedDict):
 
 
 # The per-lane artifacts, as ``{placeholder}`` in ``analyze.md`` against the
-# state-key prefix it resolves to. **The only place that correspondence
-# lives**: :meth:`Lane.prompt_bindings` reads it to substitute, and
-# :meth:`Lane.state` reads it to write, so the key an agent's instruction reads
-# and the key ``prepare`` wrote cannot be different keys.
+# state-key prefix it resolves to. :meth:`Lane.key` builds each key from it, for
+# the placeholder that :meth:`Lane.prompt_bindings` substitutes and for the
+# entry that :meth:`Lane.state` writes.
 #
 # One key per artifact per ``(framework, lane)`` rather than one, for the reason
 # ``{lane}`` is substituted at build time: the lane agents run in parallel

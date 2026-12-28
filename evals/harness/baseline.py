@@ -300,12 +300,11 @@ def declared_pins(
     """The upstreams each tier's requests were pinned to, as the deployment declared
     them.
 
-    The one reader of the recorded pin. Keyed like
-    :func:`recorded_upstreams`, by the tiers whose vendor reaches more than one
-    provider, because only those have an endpoint to choose. A tier whose
-    record carries no declaration is absent rather than empty: a sweep with
-    no declaration does not state what it ran under, and reading
-    that as "the gateway chose" would give it an identity it cannot support.
+    Keyed like :func:`recorded_upstreams`, by the tiers whose vendor reaches
+    more than one provider, because only those have an endpoint to choose. A
+    tier whose record carries no declaration is absent rather than empty: a
+    sweep with no declaration does not state what it ran under, and reading that
+    as "the gateway chose" would give it an identity it cannot support.
     """
     recorded = _tiers_recorded(artifact)
     pins: dict[str, tuple[str, ...]] = {}

@@ -124,12 +124,11 @@ def select_per_lane(
 ) -> list[tuple[str, ...]]:
     """One table's selection for each of a job's lanes, in the order given.
 
-    **The one reader of the accumulation.** :func:`select_documents` breaks a
-    tie toward material this job has not sent, which means the answer for one
-    lane depends on the lanes before it — so *how* the running set is carried is
-    part of the rule and not a caller's detail. The graph and the offline
-    coverage lint both come through here, or the lint would report a selection
-    the service does not make.
+    :func:`select_documents` breaks a tie toward material this job has not sent,
+    which means the answer for one lane depends on the lanes before it — so
+    *how* the running set is carried is part of the rule and not a caller's
+    detail. The graph and the offline coverage lint both come through here, or
+    the lint would report a selection the service does not make.
 
     ``fired_by_lane`` is the fired rule IDs per lane, in the package's declared
     lane order. That order is fixed in the package's source, so the result is

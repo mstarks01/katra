@@ -7,8 +7,8 @@ catalog row has no support on a job that ran no pass. ``catalog_leads`` is the
 same bound for the rules, measured by ``prepare`` on the model before the
 catalog's projection.
 
-The one reader of these figures. Each finished job logs them, and ``run.py
-assertion-use`` reads them out of archived reports.
+A job that completes with an assertion record logs these figures, and ``run.py
+assertion-use`` computes them from archived reports.
 """
 
 from __future__ import annotations

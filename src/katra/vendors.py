@@ -1290,8 +1290,8 @@ class Vendor:
     def litellm_provider(self) -> str:
         """The provider token LiteLLM dispatches on — the prefix without its slash.
 
-        Derived rather than stored so the prefix stays the single source: the
-        router string and the gate's ``custom_llm_provider`` can never disagree.
+        Derived from :attr:`prefix` rather than stored, so a change of the
+        prefix changes the gate's ``custom_llm_provider`` too.
         """
         return self.prefix.rstrip("/")
 
@@ -2067,10 +2067,8 @@ def require_sdk(name: VendorName) -> None:
 def vendor_for_route(route: str) -> Vendor:
     """The vendor a router string belongs to, by its prefix.
 
-    The **one reader of the route-to-vendor rule**, built by inverting
-    :data:`VENDORS` on :attr:`Vendor.prefix` rather than from a hand-written
-    prefix map. A second map would answer this question differently the first
-    time a prefix changed, and its own test would agree with it.
+    Read from :attr:`Vendor.prefix` of each row in :data:`VENDORS`, so a new
+    row needs no edit here.
 
     Raises on a bare name and on a prefix no vendor claims. Both are a caller
     holding a string that is not a route, and inventing a vendor for one is how

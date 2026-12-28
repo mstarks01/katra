@@ -392,11 +392,10 @@ def gaps(graph: SystemGraph) -> tuple[Gap, ...]:
     """Every attribute the model leaves open, on the most elements first.
 
     Read from the ``unknown-attribute`` entries of the Evidence Catalog
-    (:meth:`~katra.graph_api.SystemGraph.evidence`), the one reader of which
-    attributes a model leaves open. The catalog reads the observations of the
-    job, so a field that hides its qualification is a gap too. Each element
-    carries the key of its open fact, so a page can link it to the question
-    that asks it.
+    (:meth:`~katra.graph_api.SystemGraph.evidence`). The catalog reads the
+    observations of the job, so a field that hides its qualification is a gap
+    too. Each element carries the key of its open fact, so a page can link it to
+    the question that asks it.
     """
     unstated: dict[str, list[str]] = defaultdict(list)
     for ground in graph.evidence().values():

@@ -811,9 +811,7 @@ class GoldenCase:
     ) -> tuple[tuple[str | None, tuple[str, ...]], ...]:
         """Every verb and place STRIDE reference ``index`` accepts, its own first.
 
-        **The one reader of "what may answer this reference".** The scorer's
-        in-lane pass and its cross-lane pass both ask it, so a ruled reading
-        cannot count in one pass and be missing from the other.
+        A reading that a person ruled acceptable follows the reference's own.
         """
         reference = self.stride_claims()[index]
         return (

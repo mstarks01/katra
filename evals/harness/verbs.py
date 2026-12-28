@@ -62,9 +62,9 @@ __all__ = [
 #:
 #: The fingerprint reads a verb through :func:`canonical_verb` at the version
 #: :data:`~evals.harness.fingerprint.VERSION_FOR` names, so a vote on a
-#: ``forge`` claim reaches an ``inject`` one: the matcher and the vote key are
-#: one reader of "one action". ``test_evals_verbs.py`` checks every verb named
-#: here is a real one and that the shipped table is still free on both axes.
+#: ``forge`` claim reaches an ``inject`` one. ``test_evals_verbs.py`` checks
+#: every verb named here is a real one and that the shipped table is still free
+#: on both axes.
 EQUIVALENT: tuple[frozenset[str], ...] = (frozenset({"forge", "inject", "plant"}),)
 
 #: The reference-claim pairs this vocabulary does **not** separate, with why.

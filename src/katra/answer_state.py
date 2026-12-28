@@ -279,18 +279,18 @@ def _early_kind(question: EarlyQuestion) -> EarlyKind:
 def passes_floor(question: EarlyQuestion, listed: Sequence[EarlyQuestion]) -> bool:
     """Whether the list may show this question: at or above its kind's floor.
 
-    **The one reader of the floor.** A question in the highest band of one of
-    its frameworks also passes, where that framework's questions of the kind
-    span more than one band: in an ASVS job above level 1, a capability
-    question that settles one level 1 requirement is asked, where one that
-    settles only level 2 requirements needs the floor (#1289). Where every one
-    of a framework's questions shares one band, as in a level 1 job, the band
-    tells them nothing and the floor alone decides. **Each framework's bands
-    are read apart** (ADR 0071): a framework with more bands, selected beside
-    it, cannot move another framework's questions over the floor. **A
-    question on a fact that the Sources state differently passes** (ADR
-    0163): the person settles the conflict before the analysis, whatever the
-    score. Where no rows compared the Sources, it is an ordinary question.
+    A question in the highest band of one of its frameworks also passes, where
+    that framework's questions of the kind span more than one band: in an ASVS
+    job above level 1, a capability question that settles one level 1
+    requirement is asked, where one that settles only level 2 requirements needs
+    the floor (#1289). Where every one of a framework's questions shares one
+    band, as in a level 1 job, the band tells them nothing and the floor alone
+    decides. **Each framework's bands are read apart** (ADR 0071): a framework
+    with more bands, selected beside it, cannot move another framework's
+    questions over the floor. **A question on a fact that the Sources state
+    differently passes** (ADR 0163): the person settles the conflict before the
+    analysis, whatever the score. Where no rows compared the Sources, it is an
+    ordinary question.
     """
     kind = _early_kind(question)
     compared = question.conflict is not None and question.conflict.compared
@@ -1257,13 +1257,12 @@ def recommended(
     """The list as the page shows it, the questions that wait on a parent, and the
     questions the limits hold back.
 
-    **The one reader of the list's order** (ADR 0078). A question a save
-    answered in full is not asked again. One it answered in part is listed
-    first, and takes no place under the limit, which it already counts
-    toward: each saved answer counts toward its kind's limit, and the limit
-    bounds only the questions not yet answered at all. ``answered_for`` maps
-    each answered question to the frameworks it served. ``done`` is every
-    question answered or skipped.
+    A question a save answered in full is not asked again (ADR 0078). One it
+    answered in part is listed first, and takes no place under the limit, which
+    it already counts toward: each saved answer counts toward its kind's limit,
+    and the limit bounds only the questions not yet answered at all.
+    ``answered_for`` maps each answered question to the frameworks it served.
+    ``done`` is every question answered or skipped.
 
     **Each framework has its own limit.** A question counts toward the limit
     of every framework it serves, and a new question is taken while one of

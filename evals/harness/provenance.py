@@ -413,16 +413,9 @@ def _unique(values: Iterable[str]) -> tuple[str, ...]:
 def checkout_state(root: Path | None = None) -> tuple[str, bool]:
     """The commit this checkout is at, and whether the tree is clean.
 
-    **The one reader of the tree's identity, over one checkout.**
-    :func:`tree_identity` records it and
-    :func:`~evals.harness.artifact.repo_commit` stops a sweep on it, and both
-    ask about :data:`REPO_ROOT`. One command is half of that: two callers
-    running one command over two directories still read two answers, and the
-    artifact would carry a commit from this checkout beside a tree from
-    whichever one the operator happened to stand in.
-
-    ``root`` names another directory, for a test that scripts a checkout.
-    Raises :class:`ProvenanceError` naming the cause where there is no
+    Reads :data:`REPO_ROOT`, never the directory that the operator runs the
+    command from. ``root`` names another directory, for a test that scripts a
+    checkout. Raises :class:`ProvenanceError` naming the cause where there is no
     checkout to ask, and the callers decide what that means.
     """
     where = root if root is not None else REPO_ROOT

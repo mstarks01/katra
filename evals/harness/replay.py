@@ -1117,14 +1117,14 @@ def bind_assertions(
     predicate is the referent, and either is charged to a rename the
     alignment pairs or to an element the graph holds nothing for.
 
-    The proposal is resolved twice through the one reader production uses,
-    once against the blessed model and once against the extracted one, and
-    each row's fate is read off which of the two refused it. A row the
-    blessed model refused is ``refused`` whatever the graph did. A row only
-    the extracted graph refused is a binding failure, and the alignment says
-    which kind: the blessed subject aligned to a produced element is
-    ``renamed``, and one aligned to nothing is a subject the graph
-    ``omitted``.
+    The proposal is resolved twice through
+    :meth:`~katra.assertions.AssertionRecord.resolved`, once against the blessed
+    model and once against the extracted one, and each row's fate is read off
+    which of the two refused it. A row the blessed model refused is ``refused``
+    whatever the graph did. A row only the extracted graph refused is a binding
+    failure, and the alignment says which kind: the blessed subject aligned to a
+    produced element is ``renamed``, and one aligned to nothing is a subject the
+    graph ``omitted``.
 
     **A ``renamed`` row is a statement about extraction, and no ruling in the
     resolver would take it.** It exists because this replay pairs a proposal
