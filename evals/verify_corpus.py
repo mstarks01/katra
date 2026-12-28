@@ -1205,7 +1205,9 @@ def check_case(case_dir: Path, raised: set[tuple[str, tuple[str, ...]]]) -> list
         problems.append("model.json derives no boundary crossing")
 
     problems.extend(framework_issues(case_dir, meta, graph))
-    problems.extend(_check_facts(case_dir, model, declared_sources(case_dir, meta)))
+    problems.extend(
+        _check_facts(case_dir, model, graph, declared_sources(case_dir, meta))
+    )
 
     # Only the packages this build carries: a declaration naming something else
     # has no record shape to check against, and :func:`framework_issues` has
@@ -1240,7 +1242,10 @@ def check_case(case_dir: Path, raised: set[tuple[str, tuple[str, ...]]]) -> list
 
 
 def _check_facts(
-    case_dir: Path, model: SystemModel, sources: Mapping[str, str]
+    case_dir: Path,
+    model: SystemModel,
+    graph: SystemGraph,
+    sources: Mapping[str, str],
 ) -> Iterator[str]:
     """The reference facts, where a case carries them, resolve against the case.
 
@@ -1259,7 +1264,7 @@ def _check_facts(
         yield f"{FACTS_FILE}: {exc}"
         return
     yield from _unheld_issues(case_dir, facts, sources)
-    yield from _placement_issues(facts, RecordGraph.of_projected(model, None))
+    yield from _placement_issues(facts, graph)
 
 
 def _placement_issues(facts: ReferenceFacts, graph: SystemGraph) -> Iterator[str]:

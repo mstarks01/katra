@@ -226,7 +226,7 @@ def test_the_archived_drafts_state_no_position(archived):
     _, run, _, flows = archived
     drafts = list(run.merged_drafts)
 
-    held = capture(run.report.system_model, flows, drafts, (), ())
+    held = capture(run.report.graph(), flows, drafts, (), ())
 
     assert held.stated_positions == {None}
 
@@ -264,7 +264,7 @@ def test_a_matched_reference_is_never_re_keyed(archived):
     matched = set(_matched(case, drafts, matcher))
     empty = type(run.report.system_model)()
     held = replace(
-        capture(empty, flows, drafts, matched, matched),
+        capture(RecordGraph.of_projected(empty, None), flows, drafts, matched, matched),
         stated_positions=frozenset({"outside"}),
     )
 
