@@ -88,8 +88,8 @@ prompts and 17 ASVS lane prompts also changed.
 
 Today no present output depends on this. STRIDE and ASVS together read 55 of
 55 predicates and 166 of 166 Capability keys. STRIDE alone reads no Capability
-key, and a job that selects it alone runs no capability reader. So each table
-that a present job shows to a model is equal to the whole table.
+key, and a job that selects it alone runs no capability reader. So no table that
+a present job shows to a model holds a value that its selection does not read.
 
 **The preparation for a third package does not wait for that package**, by the
 maintainer's ruling of 2026-12-28:
@@ -409,8 +409,8 @@ makes no parent present.
 state a Capability:
 
 - An answer states only a key that a selected package asks.
-- The capability reader gets each key of `CAPABILITIES`. #3110 will give it only
-  the keys that the selected packages read.
+- The capability reader can state each key of `CAPABILITIES`. #3110 will let it
+  state only the keys that the selected packages read.
 - `with_field_capabilities` writes the rows of `FIELD_CAPABILITIES` in each job.
   `tests/test_field_capabilities.py::test_each_package_that_reads_capabilities_reads_each_row`
   holds that each package that reads a Capability reads each of these rows.
@@ -585,8 +585,8 @@ packages, so the author of a third package edits them in the same code edit:
 - `test_the_class_counts_of_each_package`;
 - `test_each_package_reads_each_predicate_with_no_graph_field`, on the first class
   `unused`;
-- `test_a_package_whose_rules_read_capabilities_reads_each_key`, on the first key
-  that ASVS does not read.
+- `test_a_package_whose_rules_read_capabilities_reads_each_key`, which has a row for
+  each package.
 
 ## Considered options
 
