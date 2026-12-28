@@ -116,6 +116,9 @@ def test_the_code_paths_are_the_guides():
         "AGENTS.md",
         "CLAUDE.md",
         ".claude/skills/quality-audit/SKILL.md",
+        ".claude/agents/reviewer.md",
+        ".claude/commands/ship.md",
+        ".claude/hooks/guard.sh",
     ],
 )
 def test_a_code_path_needs_the_read(path):
@@ -175,6 +178,9 @@ def test_a_path_that_holds_no_code_needs_no_read(path):
         "AGENTS.md",
         "CLAUDE.md",
         ".claude/skills/quality-audit/SKILL.md",
+        ".claude/agents/reviewer.md",
+        ".claude/commands/ship.md",
+        ".claude/hooks/guard.sh",
     ],
 )
 def test_a_change_to_what_runs_needs_a_security_review(path):

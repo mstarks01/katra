@@ -56,8 +56,9 @@ Write a marker for each read, each in its own command, only after the read:
   pull request, unless every path that it changes is a test, or is prose or
   recorded data outside the code paths. A prompt, a program under `evals/`, a
   workflow, a git hook, the `Dockerfile`, the roster of the voters, and the
-  instructions for coding agents (`AGENTS.md`, `CLAUDE.md` and
-  `.claude/skills/`) need the review as `src/` does. A pull request from a
+  instructions and hooks of coding agents (`AGENTS.md`, `CLAUDE.md`, and
+  `.claude/skills/`, `.claude/agents/`, `.claude/commands/` and
+  `.claude/hooks/`) need the review as `src/` does. A pull request from a
   fork, or from an author who is not the maintainer, needs it for every change.
   `needs_security_review` in `.github/scripts/five_class_read.py` holds the
   rule. Push a fix for each finding, or show with evidence that the finding is

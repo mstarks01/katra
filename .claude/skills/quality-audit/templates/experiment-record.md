@@ -56,7 +56,9 @@ this field exists to stop.
 
 **`artifacts`** are files the next audit opens. Keep each one in
 `evals/experiments/<audit-id>/`, and commit it with the row. `--record` refuses
-a path under `/tmp`, because a reboot deletes it.
+a row that names a path of a developer machine, such as a path under `/tmp` or
+a home folder, in any field. A reboot deletes a temporary folder, and no other
+machine opens either one.
 
 **`reads`** is what makes staleness decidable. List the repository paths the
 conclusion actually depends on. Leave it out and the row reads `unanchored`

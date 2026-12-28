@@ -8,6 +8,10 @@
 # the job summary.
 # evals/harness/grant_changes.py holds that rule and what it cannot see.
 #
+# It also fails a pull request where a line that it adds or changes under
+# evals/experiments/ holds a path of a developer machine.
+# evals/harness/machine_paths.py holds that rule.
+#
 # Its own workflow, so it runs in seconds and needs no dependency install.
 name: Ledger
 

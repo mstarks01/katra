@@ -45,7 +45,8 @@ section on each pull request that changes a code path:
 `evals/prompts/*`, `frameworks/*`, `domains/*`, `config/*`, `diagram_reader/*`,
 `image_decoder/*`, `tests/*`, `.githooks/*`,
 `.github/workflows/*`, `.github/scripts/*`, `pyproject.toml`, `uv.lock`,
-`AGENTS.md`, `CLAUDE.md` or `.claude/skills/*`. The last three instruct the
+`AGENTS.md`, `CLAUDE.md`, `.claude/skills/*`, `.claude/agents/*`,
+`.claude/commands/*` or `.claude/hooks/*`. The last six instruct or run the
 coding agents, as a prompt instructs a model. An asterisk also matches a slash,
 and a rename counts as a change to its old and its new path.
 The check `Five-class read` (`.github/workflows/five-class.yml`) runs again
