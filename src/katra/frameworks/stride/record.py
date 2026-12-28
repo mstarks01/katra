@@ -90,7 +90,10 @@ PathCategory = Literal[
 ]
 
 StrideCategory = Literal[
-    PathCategory,
+    "spoofing",
+    "tampering",
+    "repudiation",
+    "information-disclosure",
     "denial-of-service",
     "elevation-of-privilege",
 ]

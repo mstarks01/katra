@@ -202,7 +202,8 @@ GroundKind = Literal[
     AttributeGround,
     "derived-fact",
     "absent-element",
-    AssertionGround,
+    "assertion",
+    "unknown-assertion",
 ]
 
 #: Each :data:`ConditionalGround`.
@@ -341,7 +342,7 @@ SUBJECT_MAX_CHARS = 300
 CriticSpelling = Literal["question", "attribute", "assertion", "subject"]
 
 #: The five ways :class:`UnknownRef` names an open fact.
-Spelling = Literal[CriticSpelling, "capability"]
+Spelling = Literal["question", "attribute", "assertion", "subject", "capability"]
 
 #: Which kind a reference names where it uses more than one spelling: the
 #: first here wins. :attr:`UnknownRef.kind` reads it.

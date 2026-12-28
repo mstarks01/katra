@@ -154,7 +154,15 @@ TerminalStatus = Literal[
 #: to answer.
 NoResultStatus = Literal["failed", "rejected", "stopped"]
 
-JobStatus = Literal[InFlightStatus, TerminalStatus]
+JobStatus = Literal[
+    "queued",
+    "running",
+    "completed",
+    "failed",
+    "rejected",
+    "awaiting-answers",
+    "stopped",
+]
 
 # ``awaiting-answers`` ends the job's run: the job stopped after its assertion
 # pass to ask a person, and holds its model and catalog. It is terminal for the
@@ -380,7 +388,8 @@ ReviewFailureKind = Literal["critic_unreconciled", "critic_batch_limit"]
 RunFailureKind = Literal[
     StoreFailureKind,
     "deadline",
-    ReviewFailureKind,
+    "critic_unreconciled",
+    "critic_batch_limit",
     "join_roster_limit",
     "join_flow_limit",
     "join_input_limit",

@@ -68,7 +68,9 @@ ID_PATTERNS: dict[TargetKind, re.Pattern[str]] = {
 DeploymentFamily = Literal["work", "controls", "files"]
 
 Family = Literal[
-    DeploymentFamily,
+    "work",
+    "controls",
+    "files",
     "settings",
     "identity_sources",
     "principals",
@@ -709,7 +711,9 @@ PresentedCredential = Literal[
     "setup",
     "login",
     "session",
-    ExemptCredential,
+    "token",
+    "logout_token",
+    "link_token",
 ]
 
 #: Each :data:`ExemptCredential`.

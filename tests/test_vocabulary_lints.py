@@ -31,11 +31,10 @@ remove.
 Some constants name part of a vocabulary on purpose: the terminal job statuses,
 the labels a rule is graded on, the entries that end in a catalog. Such a
 constant is annotated with the ``Literal`` of its part, which sits beside the
-whole set, so the pair check holds the constant to its part. A part that the
-whole set is composed of, as ``JobStatus = Literal[InFlightStatus,
-TerminalStatus]``, lies in the set by its construction. Each other part is a
-row of :data:`PARTS`, and :func:`test_each_part_lies_in_its_set` holds it to
-its set.
+whole set, so the pair check holds the constant to its part. Each part is a row of
+:data:`PARTS`, and :func:`test_each_part_lies_in_its_set` holds it to its set.
+No set is composed of its parts: a member added to such a part would join the
+set with no check.
 
 A constant of ``evals`` or ``webapp`` that names part of a vocabulary declares
 it in :data:`PARTIAL` with the reason, stated as a property of the subset
@@ -107,16 +106,23 @@ from evals.harness.paths import REPO_ROOT
 from katra import (
     account_model,
     actions,
+    analysis,
     assertions,
+    authorization,
     claims,
+    frameworks,
     graph,
     host_needs,
     jobs,
+    rate_limit,
     sampling,
+    sandbox,
+    sources,
     system_model,
     validation,
     vendors,
 )
+from katra.frameworks.stride import record
 from tests.source_tree import (
     EXPERIMENTS_LEFT_OUT,
     PYTHON,
@@ -450,46 +456,114 @@ def test_no_declaration_outlives_its_subset():
     )
 
 
-#: Each part of a closed set that its set is not composed of: the set, its
-#: parts, and whether the parts split the set. A part that composes its set,
-#: as :data:`~katra.jobs.TerminalStatus` composes
-#: :data:`~katra.jobs.JobStatus`, lies in it by its construction.
+#: Each part of a closed set, which sits beside its set: the set, its parts,
+#: and whether the parts split the set. No set is composed of its parts, so a
+#: member added to a part that its set does not hold fails here.
 PARTS: tuple[tuple[object, tuple[object, ...], bool], ...] = (
     (account_model.Role, (account_model.AdminRole,), False),
     (actions.ActionVerb, (actions.OnPathVerb,), False),
-    (assertions.CatalogIssueCode, (assertions.GateRefusal,), False),
     (
-        assertions.PredicateName,
-        (assertions.PairedPredicate, assertions.RelationshipPredicate),
+        analysis.ControlAttribute,
+        (analysis.MechanismAttribute, analysis.EncryptionAttribute),
         False,
     ),
-    (assertions.ProjectionReason, (assertions.QualifyingReason,), False),
-    (claims.GroundKind, (claims.ConditionalGround,), False),
+    (assertions.Assessment, (assertions.RejectingAssessment,), False),
+    (
+        assertions.CatalogIssueCode,
+        (
+            assertions.CatalogRefusal,
+            assertions.GateRefusal,
+            assertions.LinkRefusal,
+            assertions.AnswerIssue,
+            assertions.SectionIssue,
+        ),
+        False,
+    ),
+    (
+        assertions.PredicateName,
+        (
+            assertions.ExtractedPredicate,
+            assertions.PairedPredicate,
+            assertions.RelationshipPredicate,
+        ),
+        False,
+    ),
+    (
+        assertions.ProjectionReason,
+        (assertions.SettlingReason, assertions.QualifyingReason),
+        False,
+    ),
+    (
+        assertions.SubjectType,
+        (assertions.AskedSubjectType, assertions.ElementSubjectType),
+        False,
+    ),
+    (authorization.Family, (authorization.DeploymentFamily,), False),
+    (authorization.PresentedCredential, (authorization.ExemptCredential,), False),
+    (claims.GroundKind, (claims.AssertionGround, claims.ConditionalGround), False),
+    (claims.Spelling, (claims.CriticSpelling,), False),
     (claims.UnreconciledKind, (claims.SettledKind,), False),
-    (graph.Entry, (graph.CataloguingEntry, graph.ExtractingEntry), False),
+    (frameworks.PreconditionResult, (frameworks.StoppingResult,), False),
+    (record.StrideCategory, (record.PathCategory,), False),
+    (
+        graph.Entry,
+        (graph.CataloguingEntry, graph.ExtractingEntry, graph.ReadingEntry),
+        False,
+    ),
     (graph.SharedNode, (graph.ModelNode,), False),
     (host_needs.Need, (host_needs.DecoderBuildNeed,), False),
+    (jobs.JobStatus, (jobs.InFlightStatus, jobs.TerminalStatus), True),
     (jobs.TerminalStatus, (jobs.NoResultStatus,), False),
+    (jobs.RunFailureKind, (jobs.ReviewFailureKind,), False),
+    (rate_limit.LimitedRoute, (rate_limit.CredentialRoute,), False),
+    (sampling.SamplingParam, (sampling.RequestParam, sampling.FormatParam), True),
+    (sampling.SamplingParam, (sampling.OfferedParam,), False),
     (sampling.RequestParam, (sampling.OptionalParam,), False),
-    (system_model.ElementPrefix, (system_model.RosterPrefix,), False),
-    (validation.IssueCode, (validation.RenamingCode,), False),
+    (
+        sandbox.SystemCall,
+        (
+            sandbox.AllowedCall,
+            sandbox.DeniedCall,
+            sandbox.TargetCall,
+            sandbox.CommandCall,
+            sandbox.OpenCall,
+        ),
+        False,
+    ),
+    (sources.SourceKind, (sources.UploadKind,), False),
+    (
+        system_model.BoundaryKind,
+        (system_model.AuthorityBoundaryKind, system_model.PartyBoundaryKind),
+        False,
+    ),
+    (system_model.ElementGroup, (system_model.ZonedGroup,), False),
+    (
+        system_model.ElementPrefix,
+        (system_model.ZonedPrefix, system_model.RosterPrefix),
+        False,
+    ),
+    (system_model.ElementSourceField, (system_model.CheckedQuoteField,), False),
+    (validation.IssueCode, (validation.DiagramCode, validation.RenamingCode), False),
     (vendors.SourceVendor, (vendors.VertexPublisher,), False),
 )
 
 
 def test_each_part_lies_in_its_set():
-    """Each part names members of its set only, and parts that split their set
-    name each member of it once."""
+    """Each part names fewer members than its set, and none outside it. Parts
+    that split their set name each member of it once."""
     wrong = []
     for whole, parts, split in PARTS:
-        members = _literal_members(whole) or ()
-        named = [member for part in parts for member in get_args(part)]
-        if not set(named) <= set(members):
-            wrong.append(sorted(set(named) - set(members)))
-        if split and sorted(named) != sorted(members):
-            wrong.append(sorted(set(members).symmetric_difference(named)))
+        members = sorted(_literal_members(whole) or ())
+        named = [list(get_args(part)) for part in parts]
+        wrong += [
+            (part, sorted(set(one) - set(members)) or "the whole set")
+            for part, one in zip(parts, named, strict=True)
+            if not set(one) < set(members)
+        ]
+        if split and sorted(member for one in named for member in one) != members:
+            wrong.append((parts, "no split of the set"))
 
-    assert not wrong, f"these members are outside their set, or twice in it: {wrong}"
+    assert not wrong, f"these parts do not lie in their set: {wrong}"
 
 
 def test_every_declaration_names_a_constant_that_exists():

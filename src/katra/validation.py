@@ -146,7 +146,10 @@ IssueCode = Literal[
     "assumption-on-unknown",
     "blank-control",
     "ambiguous-control",
-    DiagramCode,
+    "diagram-node-missing",
+    "diagram-edge-missing",
+    "reading-type-differs",
+    "reading-zone-differs",
     "refused-text",
 ]
 

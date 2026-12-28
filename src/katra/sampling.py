@@ -187,7 +187,18 @@ RequestParam = Literal[
 FormatParam = Literal["constrain_output", "structured_output"]
 
 #: Each field of :class:`TierSampling`, by name.
-SamplingParam = Literal[RequestParam, FormatParam]
+SamplingParam = Literal[
+    "temperature",
+    "top_p",
+    "seed",
+    "max_output_tokens",
+    "candidate_count",
+    "presence_penalty",
+    "frequency_penalty",
+    "thinking",
+    "constrain_output",
+    "structured_output",
+]
 
 #: The request params that can go unset: the request then carries no value,
 #: and the model's own default applies.

@@ -108,7 +108,7 @@ CORE_ASSET_TAGS: frozenset[AssetTag] = frozenset(get_args(AssetTag))
 #: The quote fields that the gate checks against the job's sources.
 CheckedQuoteField = Literal["source_excerpt", "source_label"]
 
-ElementSourceField = Literal[CheckedQuoteField, "source_speaker"]
+ElementSourceField = Literal["source_excerpt", "source_label", "source_speaker"]
 
 #: The three quote fields, in the order a model writes them.
 QUOTE_FIELDS: tuple[ElementSourceField, ...] = get_args(ElementSourceField)
@@ -628,7 +628,7 @@ PartyBoundaryKind = Literal["tenant"]
 #: The boundary kinds that a crossing enters to transfer authority.
 AuthorityBoundaryKind = Literal["privilege", PartyBoundaryKind]
 
-BoundaryKind = Literal["network", AuthorityBoundaryKind, "other"]
+BoundaryKind = Literal["network", "privilege", "tenant", "other"]
 
 #: The ``id_prefix`` of each zoned element: an element that a data flow runs
 #: between and a trust boundary holds.
@@ -636,7 +636,7 @@ ZonedPrefix = Literal["entity", "process", "store"]
 
 #: The ``id_prefix`` of each element class, which also names its type where a
 #: page shows an element.
-ElementPrefix = Literal[ZonedPrefix, "flow", "boundary"]
+ElementPrefix = Literal["entity", "process", "store", "flow", "boundary"]
 
 #: The ``id_prefix`` of each element class but a flow, whose ID follows its
 #: endpoints.
@@ -1878,7 +1878,9 @@ def mentioned_ids(description: str) -> list[str]:
 ZonedGroup = Literal["external_entities", "processes", "data_stores"]
 
 #: A field of a :class:`SystemModel` that holds elements.
-ElementGroup = Literal[ZonedGroup, "data_flows", "trust_boundaries"]
+ElementGroup = Literal[
+    "external_entities", "processes", "data_stores", "data_flows", "trust_boundaries"
+]
 
 #: The five fields of a :class:`SystemModel` that hold elements, in the order
 #: :meth:`SystemModel.elements` walks them. ``tests/test_system_model.py`` holds

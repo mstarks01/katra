@@ -65,7 +65,7 @@ UploadKind = Literal["description", "transcript", "diagram"]
 # Closed and load-bearing: each kind names the register rendered around its
 # text. A new kind needs a register in _REGISTERS, and an edit to
 # prompts/extract.md where the register alone does not say how to read it.
-SourceKind = Literal[UploadKind, "answers"]
+SourceKind = Literal["description", "transcript", "diagram", "answers"]
 
 #: The shape of an Owner File ID: it carries its type, as a job ID does.
 OWNER_FILE_ID = r"^file-[0-9a-f]{32}$"

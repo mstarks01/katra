@@ -526,13 +526,10 @@ def model_nodes(
 
 # --- Routes -----------------------------------------------------------------
 
-#: The entries that build a ``prepare`` node, and so the ones an assertion
-#: pass can sit in front of.
-PreparingEntry = Literal["extract", "prepare"]
-
 #: The entries whose graph ends in a resolved catalog, and so the ones an
-#: assertion pass has a reader in: the two that end in one.
-CataloguingEntry = Literal[PreparingEntry, "head-only"]
+#: assertion pass has a reader in: each entry that builds a ``prepare`` node,
+#: and the head-only entry.
+CataloguingEntry = Literal["extract", "prepare", "head-only"]
 
 #: The entries that extract a model and pass it on, and so the ones the
 #: capability reader can sit behind the validity gate in. An entry that seeds
@@ -544,7 +541,9 @@ ReadingEntry = Literal["extract", "head-only"]
 #: node.
 ExtractingEntry = Literal[ReadingEntry, "extract-only"]
 
-Entry = Literal[PreparingEntry, "extract-only", "assert-only", "head-only", "resume"]
+Entry = Literal[
+    "extract", "prepare", "extract-only", "assert-only", "head-only", "resume"
+]
 
 ENTRY_EXTRACT: Entry = "extract"
 ENTRY_PREPARE: Entry = "prepare"

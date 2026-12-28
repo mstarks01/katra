@@ -112,7 +112,7 @@ LoginPurpose = Literal[
 AdminRole = Literal["administrator"]
 
 #: The two Roles (ADR 0149).
-Role = Literal[AdminRole, "member"]
+Role = Literal["administrator", "member"]
 #: The two kinds of Account.
 AccountKind = Literal["person", "machine"]
 #: How a Principal joined its account: the CHECK ``principal_link_method``.

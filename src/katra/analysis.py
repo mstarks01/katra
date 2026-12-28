@@ -115,7 +115,9 @@ MechanismAttribute = Literal["authentication", EncryptionAttribute]
 # about its type: ``protocol`` and ``technology`` are strings too, and neither
 # is a control whose absence is a finding.
 ControlAttribute = Literal[
-    MechanismAttribute,
+    "authentication",
+    "encryption_in_transit",
+    "encryption_at_rest",
     "exposure",
     "data_classification",
 ]

@@ -360,7 +360,9 @@ AskedSubjectType = Literal["component", "interaction"]
 ElementSubjectType = Literal[AskedSubjectType, "zone"]
 
 SubjectType = Literal[
-    ElementSubjectType,
+    "component",
+    "interaction",
+    "zone",
     "principal",
     "credential",
     "artifact",
@@ -396,7 +398,7 @@ ProposedBasis = Literal["stated", "inferred"]
 #: unresolved by whoever looked, states nothing.
 RejectingAssessment = Literal["unsupported", "unresolved"]
 
-Assessment = Literal["unchecked", "supported", RejectingAssessment]
+Assessment = Literal["unchecked", "supported", "unsupported", "unresolved"]
 
 #: Who wrote a row. ``assertion-pass`` is a row :func:`_resolve` builds
 #: from a proposal: the assertion pass's, or a corpus reference's. ``answer`` is
@@ -491,7 +493,33 @@ PairedPredicate = Literal[
 
 #: The name of each predicate of :data:`REGISTRY`.
 PredicateName = Literal[
-    ExtractedPredicate,
+    "authentication-mechanism",
+    "credential-presented",
+    "mfa-requirement",
+    "authorization-grant",
+    "credential-sharing",
+    "credential-rotation",
+    "credential-custody",
+    "credential-expiry",
+    "credential-lifetime",
+    "credential-revocation",
+    "transport-encryption",
+    "storage-encryption",
+    "data-classification",
+    "signature-verification",
+    "origin-verification",
+    "destination-verification",
+    "internet-exposure",
+    "network-membership",
+    "administrative-authority",
+    "tenant-ownership",
+    "record-attribution",
+    "content-validation",
+    "represented-by",
+    "capacity-limits-rate",
+    "capacity-limits-size",
+    "capacity-limits-concurrency",
+    "capacity-limits-quota",
     "audit-evidence-record-protected",
     "authorization-scope-checks-each-request",
     "authorization-scope-least-privilege",
@@ -1447,9 +1475,60 @@ CatalogRefusal = Literal[
     "too-many-subjects",
 ]
 
-#: The issues that refuse one row of a catalog for its value, its shape, its
-#: subject or its support.
-RowRefusalCode = Literal[
+#: Each code that refuses a row or a whole catalog. A superseded row that no
+#: answer can have superseded is refused too; see :func:`_supersession_issues`.
+GateRefusal = Literal[
+    CatalogRefusal,
+    "duplicate-subject",
+    "duplicate-assertion",
+    "subject-type-mismatch",
+    "dangling-subject",
+    "dangling-binding",
+    "unknown-predicate",
+    "wrong-subject-type",
+    "illegal-value",
+    "missing-reason",
+    "unwanted-reason",
+    "missing-scope",
+    "unsupported-assertion",
+    "too-many-spans",
+    "missing-premise",
+    "dangling-premise",
+    "circular-support",
+    "exclusive-without-support",
+    "dangling-source",
+    "stale-digest",
+    "unverifiable-span",
+    "ambiguous-span",
+    "unassessed-assessor",
+    "inference-refused",
+    "superseded-without-answer",
+]
+
+#: Why a link answer places nothing. Not a refused row: a submitter's link
+#: answer named a principal this catalog does not hold, or a component this
+#: model does not hold; see :mod:`katra.links`.
+LinkRefusal = Literal["unmatched-link", "unknown-link-element"]
+
+#: The issues a submitter's answer draws when it places nothing: each
+#: :data:`LinkRefusal`, and an answer to an open row this catalog does not
+#: hold. None is a refusal, and each is a fact about the answers one run
+#: applies, so a run drops the ones its checkpoint carries and finds its own
+#: again.
+AnswerIssue = Literal[LinkRefusal, "unmatched-answer"]
+
+#: The issues of the resolver of a job in sections (ADR 0174), each about a
+#: row that the resolver removes before the gate and that
+#: :meth:`AssertionRecord.refusals` counts as lost: a row of a section call
+#: that proposed more than :data:`MAX_ASSERTIONS` rows; an earlier row that one
+#: speaker corrects in a later call; and a row that :data:`MAX_JOB_ASSERTIONS`
+#: or :data:`MAX_SUBJECTS` cuts.
+SectionIssue = Literal["call-over-cap", "superseded-by-speaker", "catalog-cut"]
+
+CatalogIssueCode = Literal[
+    "wrong-registry-version",
+    "too-many-assertions",
+    "too-many-subjects",
     "duplicate-subject",
     "duplicate-assertion",
     "subject-type-mismatch",
@@ -1475,35 +1554,6 @@ RowRefusalCode = Literal[
     # A predicate whose value identifies rather than describes, carrying a
     # value this service inferred. See `Predicate.stated_only`.
     "inference-refused",
-]
-
-#: Each code that refuses a row or a whole catalog. A superseded row that no
-#: answer can have superseded is refused too; see :func:`_supersession_issues`.
-GateRefusal = Literal[CatalogRefusal, RowRefusalCode, "superseded-without-answer"]
-
-#: Why a link answer places nothing. Not a refused row: a submitter's link
-#: answer named a principal this catalog does not hold, or a component this
-#: model does not hold; see :mod:`katra.links`.
-LinkRefusal = Literal["unmatched-link", "unknown-link-element"]
-
-#: The issues a submitter's answer draws when it places nothing: each
-#: :data:`LinkRefusal`, and an answer to an open row this catalog does not
-#: hold. None is a refusal, and each is a fact about the answers one run
-#: applies, so a run drops the ones its checkpoint carries and finds its own
-#: again.
-AnswerIssue = Literal[LinkRefusal, "unmatched-answer"]
-
-#: The issues of the resolver of a job in sections (ADR 0174), each about a
-#: row that the resolver removes before the gate and that
-#: :meth:`AssertionRecord.refusals` counts as lost: a row of a section call
-#: that proposed more than :data:`MAX_ASSERTIONS` rows; an earlier row that one
-#: speaker corrects in a later call; and a row that :data:`MAX_JOB_ASSERTIONS`
-#: or :data:`MAX_SUBJECTS` cuts.
-SectionIssue = Literal["call-over-cap", "superseded-by-speaker", "catalog-cut"]
-
-CatalogIssueCode = Literal[
-    CatalogRefusal,
-    RowRefusalCode,
     # Not a refused row. The row stands; this says the graph attribute beside
     # it, before the projection, states the opposite, which is the defect this
     # layer exists to make visible rather than one to drop a fact over.
@@ -1512,9 +1562,24 @@ CatalogIssueCode = Literal[
     # passages between them than a row carries, and the row kept the first
     # :data:`MAX_SPANS`; this names how many it did not keep.
     "support-truncated",
-    AnswerIssue,
+    # Not a refused row. A submitter's link answer named a principal this
+    # catalog does not hold, or a component this model does not hold, so it
+    # placed nothing; see :mod:`katra.links`.
+    "unmatched-link",
+    "unknown-link-element",
+    # A submitter's answer to an open row this catalog does not hold.
+    "unmatched-answer",
+    # A superseded row that no answer can have superseded; see
+    # :func:`_supersession_issues`.
     "superseded-without-answer",
-    SectionIssue,
+    # A row that the resolver of a job in sections removes before the gate
+    # (ADR 0174), which :meth:`AssertionRecord.refusals` counts as lost: a
+    # row of a section call that proposed more than :data:`MAX_ASSERTIONS`
+    # rows; an earlier row that one speaker corrects in a later call; and a
+    # row that :data:`MAX_JOB_ASSERTIONS` or :data:`MAX_SUBJECTS` cuts.
+    "call-over-cap",
+    "superseded-by-speaker",
+    "catalog-cut",
 ]
 
 
@@ -4118,7 +4183,8 @@ QualifyingReason = Literal[
 ]
 
 ProjectionReason = Literal[
-    SettlingReason,
+    "stated",
+    "absent",
     "unknown",
     "hedged",
     "scoped",

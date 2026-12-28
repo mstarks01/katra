@@ -118,7 +118,7 @@ StoppingResult = Literal["refuted", "undecidable"]
 #: means the input never said, and answering it is a matter of submitting more.
 #:
 #: Fails closed — only ``satisfied`` runs the framework.
-PreconditionResult = Literal["satisfied", StoppingResult]
+PreconditionResult = Literal["satisfied", "refuted", "undecidable"]
 
 #: The three states, as a value the run-time gate can check a return against.
 PRECONDITION_RESULTS: tuple[PreconditionResult, ...] = get_args(PreconditionResult)

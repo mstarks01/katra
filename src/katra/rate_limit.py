@@ -44,7 +44,8 @@ from katra.network import TrustedProxies, parse_address
 CredentialRoute = Literal["login", "v1"]
 
 LimitedRoute = Literal[
-    CredentialRoute,
+    "login",
+    "v1",
     "backchannel_logout",
     "login_options",
     "access",
