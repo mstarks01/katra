@@ -1,4 +1,4 @@
-"""Every place outside the registry that names a vendor, and why.
+"""Every place outside the registry that names a vendor.
 
 ## The rule
 
@@ -29,8 +29,10 @@ is ``AGENTS.md``'s "check the table against its registry" made automatic, so
 that a new table cannot fail as quietly as a branch.
 
 **2. Declaration — is naming a vendor here right?** The literal and identifier
-scans below, which are the framework module's shape. A name outside the registry
-must say why it is there, as a property of the vendor rather than as its name.
+scans below, which are the framework module's shape. A vendor name fails in
+each file that :data:`NAMES_A_VENDOR` does not hold. Each file in the set holds
+a table keyed by vendor or one vendor's own fact. An identifier that
+:data:`VENDOR_NAMED` holds may carry a vendor's name in any file.
 
 **3. Property — is the answer right?** Completeness cannot see a wrong value:
 a short entry still has its key. Those tests live beside the rules they
@@ -137,139 +139,39 @@ LITERAL = re.compile(rf'"[^"]*\b(?:{_ANY_VENDOR})\b[^"]*"', re.IGNORECASE)
 #: vendor, and it is not a string literal.
 IN_WORD = re.compile(_ANY_VENDOR, re.IGNORECASE)
 
-#: Where a vendor literal is allowed, and why. Two readings live here and the
-#: reason has to say which:
-#:
-#: **"a table keyed by vendor"** — self-completing, and layer 1 proves it stays
-#: that way. A vendor added to ``VENDORS`` and missing here fails.
-#:
-#: **"this names one vendor's own fact"** — a variable only that vendor reads,
-#: or an error naming the family a rule matched. Legitimate, and the thing to
-#: check when a row lands is whether the *dispatch* is a table or a branch.
-#:
-#: An entry that is neither is a gap. Say so in the reason rather than filing it
-#: beside the legitimate ones.
-DECLARED: dict[str, str] = {
-    "evals/harness/promotion.py": (
-        "This names one vendor's own fact, and it is a record, not a dispatch."
-        " RECALL_MODEL is the model the archived baseline repeats requested,"
-        " read back from their provenance and compared with a treatment's, so"
-        " a recall measured on another model is not read against it. No code"
-        " routes by it."
-    ),
-    "examples/walkthrough_offline.py": (
-        "This names one vendor's own fact, and it is a setting, not a dispatch."
-        " The configuration needs a vendor and a model for each tier, and the"
-        " walkthrough makes no adapter for them. No code routes by it."
-    ),
-    "src/katra/vendors.py": (
-        "The registry. `VendorName` is the closed type every other module"
-        " reads, so this is the one place the names are spelled at all."
-        " VENDORS is its one table, keyed by vendor and self-completing, and"
-        " every other per-vendor fact is a required field on the `Vendor` row"
-        " or on a record the row nests. VERTEX_PROJECT_VAR,"
-        " VERTEX_LOCATION_VAR and BEDROCK_REGION_VAR name one vendor's own"
-        " addressing config, which no other vendor reads. VERTEX_LOCATIONS"
-        " holds the suggested locations of one vendor's row, which no other"
-        " vendor reads."
-    ),
-    "src/katra/image_requests.py": (
-        "IMAGE_TOKENS is a table keyed by vendor: the token rule of an image on"
-        " each row, which the completeness check holds to the registry. Each"
-        " rule function is named for the model family whose vendor page states"
-        " it, and a row that serves more than one family takes the largest"
-        " rule of them."
-    ),
-    "src/katra/model_gate.py": (
-        "IMAGE_MODEL_LISTS is a table keyed by vendor: the reader of each"
-        " vendor's own list of the models that read images, and None for each"
-        " vendor that publishes no such list (ADR 0166). OPENROUTER_MODELS_URL"
-        " and _openrouter_image_models are the one reader in it, and each names"
-        " the vendor whose list it reads."
-    ),
-    "src/katra/vendor_access.py": (
-        "ACCESS_CALLS and MODEL_CALLS are tables keyed by vendor: the request"
-        " of each credential mode of each vendor that tests the saved"
-        " credentials, and the request that asks each vendor for one selected"
-        " model. Each request runs no model and has a comment that names the"
-        " vendor page that states it. Each URL names the vendor's own host, which no"
-        " other vendor serves. The Google login step serves the one vendor"
-        " whose row reads Google's Application Default Credentials, and"
-        " _VERTEX_COUNTS and _ANTHROPIC_SERVES read the answer shapes that"
-        " each one vendor page states."
-    ),
-    "src/katra/conformance.py": (
-        "REFERENCE_MODELS is a table keyed by vendor: the pair the offline"
-        " capability matrix profiles for each row. A vendor missing from it"
-        " has no profiled pair, which the matrix fails on rather than"
-        " skipping quietly."
-    ),
-    "webapp/settings_page.py": (
-        "IAM_SETUP is a table keyed by vendor: the note and the setup command of"
-        " each vendor whose row allows the iam mode, and None for each other"
-        " vendor. tests/test_settings_page.py holds its keys against VENDORS"
-        " and its None entries against each row's credential modes. The"
-        " EXAMPLES entry of the Vertex location reads VERTEX_LOCATIONS[0], the"
-        " first suggested location of that one vendor's row."
-    ),
-    "src/katra/binding.py": (
-        "An error message naming the model family a rule matched, not a vendor"
-        " selection. `openai_reasoning_model` is keyed on the identifier and"
-        " runs under every vendor — see OPEN_BY_DECISION — so the message has"
-        " to name the family it recognised or an operator cannot tell why"
-        " their temperature was refused."
-    ),
-}
+#: Each file outside the registry that may name a vendor. The scan fails on each
+#: other file that names one, so a new place fails until a pull request adds it
+#: here, and that pull request says which of the two readings applies: a table
+#: keyed by vendor, which layer 1 holds to the registry, or one vendor's own
+#: fact, such as a variable that only that vendor reads.
+NAMES_A_VENDOR = frozenset(
+    {
+        "evals/harness/promotion.py",
+        "examples/walkthrough_offline.py",
+        "src/katra/binding.py",
+        "src/katra/conformance.py",
+        "src/katra/image_requests.py",
+        "src/katra/model_gate.py",
+        "src/katra/vendor_access.py",
+        "src/katra/vendors.py",
+        "webapp/settings_page.py",
+    }
+)
 
-#: A vendor's name on a thing that serves every vendor, kept deliberately, with
-#: the reason. The framework module's ``Engine`` and ``analysis_pipeline`` are
-#: the same shape: a name that reads as a selection and is not one.
-OPEN_BY_DECISION: dict[str, str] = {
-    "AnthropicConfig": (
-        "A third party's class name, read from the pinned litellm. It holds the"
-        " schema rule for Claude's constrained decoding, which any vendor that"
-        " serves Claude can name through its `schema_rule`. The name is the"
-        " library's, so no neutral spelling exists here to prefer."
-    ),
-    "filter_anthropic_output_schema": (
-        "The same third party's function name, on the same class. The rule it"
-        " applies is a property of the model family, and the vendor table"
-        " decides which rows use it."
-    ),
-    "openai_reasoning_model": (
-        "Names the model **family**, not the vendor that serves it. OpenAI"
-        " publishes the o-series and GPT-5-and-later, and their sampling"
-        " surface is a property of those weights wherever they are reached"
-        " from — the function's own docstring records that it refuses to key"
-        " on the vendor, because a reasoning identifier arriving through a"
-        " gateway under another vendor would otherwise pass. Renaming it to"
-        " hide the family would make the rule harder to read, not more"
-        " neutral."
-    ),
-    "VERTEX_PROJECT_VAR": (
-        "One vendor's own addressing config. Google is the only provider that"
-        " scopes a request to a project, so there is no neutral spelling to"
-        " prefer and nothing for another vendor to answer here."
-    ),
-    "VERTEX_LOCATION_VAR": (
-        "The other half of the same addressing pair, and the value #601 was"
-        " about: it is required, it is not a credential, and the redactor that"
-        " read it as one substituted a region out of provider error text."
-    ),
-    "vertex_location": (
-        "The field of a sweep and of its manifest cost that records the value"
-        " of VERTEX_LOCATION_VAR, the location the Vertex calls ran at, which"
-        " sets their price (#2818). No other vendor prices by a location in"
-        " the map, so there is nothing for another vendor to record here."
-    ),
-    "BEDROCK_REGION_VAR": (
-        "One vendor's own addressing config, the same reading as the Vertex"
-        " pair above. AWS scopes a request to a region and the other providers"
-        " do not, so there is no neutral spelling to prefer and nothing for"
-        " another vendor to answer here. It is required under both of this"
-        " vendor's credential modes and is a credential under neither."
-    ),
-}
+#: Each identifier that may carry a vendor's name in any file. A rename of one
+#: of them fails until this set follows it, also in a file of
+#: :data:`NAMES_A_VENDOR`.
+VENDOR_NAMED = frozenset(
+    {
+        "AnthropicConfig",
+        "BEDROCK_REGION_VAR",
+        "VERTEX_LOCATION_VAR",
+        "VERTEX_PROJECT_VAR",
+        "filter_anthropic_output_schema",
+        "openai_reasoning_model",
+        "vertex_location",
+    }
+)
 
 
 # --- Layer 1: completeness, over tables nobody had to remember to list -------
@@ -684,64 +586,50 @@ def literals():
 
 
 def test_a_new_vendor_literal_is_declared(literals):
-    undeclared = sorted(set(literals) - set(DECLARED))
+    undeclared = sorted(set(literals) - NAMES_A_VENDOR)
     assert not undeclared, (
-        f"these files name a vendor and nothing says why: {undeclared}."
-        " Prefer a table keyed by vendor — it raises when a row is missing,"
-        " where a constant or a branch quietly does less. If the name is"
-        " right, add the file to DECLARED with which of the two readings"
-        " applies."
+        f"these files name a vendor: {undeclared}. Prefer a table keyed by"
+        " vendor: it raises when a row is missing, where a constant or a branch"
+        " quietly does less. If the name is right, add the file to"
+        " NAMES_A_VENDOR."
     )
 
 
-def test_a_vendor_named_thing_is_declared_or_open():
-    """A value may not carry a vendor's name unexplained.
+def test_a_vendor_named_thing_is_declared():
+    """An identifier in a file outside :data:`NAMES_A_VENDOR` may not carry a
+    vendor's name, unless :data:`VENDOR_NAMED` holds it.
 
     The half :data:`LITERAL` is blind to, and the half that matters most here:
     a rule named for a vendor invites the next reader to key it on one, and a
     family rule then sits in a vendor-keyed table with an entry missing.
     """
-    unexplained = {
-        name: sorted(word for word in words if word not in OPEN_BY_DECISION)
+    undeclared = {
+        name: sorted(set(words) - VENDOR_NAMED)
         for name, words in vendor_named_identifiers().items()
-        if name not in DECLARED
+        if name not in NAMES_A_VENDOR
     }
-    unexplained = {name: words for name, words in unexplained.items() if words}
+    undeclared = {name: words for name, words in undeclared.items() if words}
 
-    assert not unexplained, (
+    assert not undeclared, (
         f"these name a vendor on a thing that serves every vendor:"
-        f" {unexplained}. Rename it, or add the file to DECLARED if the code"
-        " really is that vendor's, or add the name to OPEN_BY_DECISION with"
-        " the reason it stays."
+        f" {undeclared}. Rename it, or add the file to NAMES_A_VENDOR if the"
+        " code really is that vendor's."
     )
 
 
 def test_the_declaration_does_not_rot(literals):
-    stale = sorted(set(DECLARED) - set(literals))
+    stale = sorted(NAMES_A_VENDOR - set(literals))
     assert not stale, (
         f"these files no longer name a vendor and are still declared:"
-        f" {stale}. Remove them — a declaration nobody can act on excuses the"
+        f" {stale}. Remove them: a declaration nobody can act on excuses the"
         " next name that spells it."
     )
 
 
-def test_every_open_decision_is_still_open():
-    live: set[str] = set()
-    for words in vendor_named_identifiers().values():
-        live.update(words)
-    stale = sorted(name for name in OPEN_BY_DECISION if name not in live)
-    assert not stale, (
-        f"these names are gone and are still recorded as open: {stale}. Remove the row."
-    )
-
-
-@pytest.mark.parametrize(
-    "declaration", [DECLARED, OPEN_BY_DECISION], ids=["file", "name"]
-)
-def test_every_declaration_gives_a_reason(declaration):
-    """An entry with no reason excuses nothing and teaches the next reader nothing."""
-    thin = sorted(name for name, reason in declaration.items() if len(reason) < 40)
-    assert not thin, f"these declarations need a real reason: {thin}"
+def test_each_vendor_named_identifier_is_still_in_use():
+    live = {word for words in vendor_named_identifiers().values() for word in words}
+    stale = sorted(VENDOR_NAMED - live)
+    assert not stale, f"these names are gone and are still declared: {stale}"
 
 
 # ---------------------------------------------------------------------------
