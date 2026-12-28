@@ -89,7 +89,7 @@ def _plants(held):
 def test_the_populations_are_the_scorers_matched_and_unmatched_claims(held):
     report = read_report(REPORT)
     case = load_case(CORPUS_DIR / CASE)
-    flows = flows_by_case([case], {CASE: report.system_model})
+    flows = flows_by_case([case], {CASE: report.graph()})
     score = score_case(
         case,
         stride_threats(report),

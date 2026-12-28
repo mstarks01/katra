@@ -67,7 +67,7 @@ def archived():
     loaded = load_artifact(BASELINE)
     (case,) = [c for c in load_corpus(CORPUS_DIR) if c.id == CASE]
     run = runs_from_reports(loaded, [case])[CASE]
-    flows = flows_by_case([case], {CASE: run.report.system_model})
+    flows = flows_by_case([case], {CASE: run.report.graph()})
     return case, run, SubsetVerbIdentity(flows), flows[CASE]
 
 

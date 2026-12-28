@@ -739,7 +739,7 @@ def test_each_lane_scores_the_must_finds_the_run_drafts_match(recorded, case):  
     drafts = json.loads((directory / f"{case.id}.drafts.json").read_text())["stride"]
     prepared = lane_replay.prepare_today(case, "stride", "none")
     references = case.stride_claims()
-    flows = CaseFlows.of_model(case.model)
+    flows = CaseFlows.of_system_graph(case.graph())
 
     by_lane = {
         index

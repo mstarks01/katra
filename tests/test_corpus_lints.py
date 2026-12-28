@@ -16,8 +16,8 @@ from pydantic import ValidationError
 
 from evals import build_review_docs, verify_corpus
 from evals.harness.paths import CORPUS_DIR
-from evals.harness.reference import ReferenceRequirement
-from katra.graph_api import RecordGraph
+from evals.harness.reference import ReferenceRequirement, case_graph
+from katra.graph_api import RecordGraph, SystemGraph
 from katra.grounding import verify_quote
 from katra.report import (
     InputRef,
@@ -1061,13 +1061,13 @@ ESCALATE_REGRESSIONS = [
 ]
 
 
-def _model_of(case_id: str):
+def _graph_of(case_id: str) -> SystemGraph:
     case_dir = CORPUS_DIR / case_id
     model, _ = parse_and_validate(
         verify_corpus._load_json(case_dir / "model.json"), archived=True
     )
     assert model is not None
-    return model
+    return case_graph(model)
 
 
 def _escalate_record(source: str, destination: str, claim: str) -> dict:
@@ -1098,7 +1098,7 @@ def test_the_claims_that_prompted_the_rule_all_raise(case_id, source, destinatio
         source, destination, f"An attacker who compromises {source} reaches everything."
     )
 
-    leads = list(verify_corpus._escalate_leads(case_id, [record], _model_of(case_id)))
+    leads = list(verify_corpus._escalate_leads(case_id, [record], _graph_of(case_id)))
 
     assert len(leads) == 1
     key, message = leads[0]
@@ -1123,7 +1123,7 @@ def test_a_reach_the_model_does_not_carry_is_left_alone():
 
     leads = list(
         verify_corpus._escalate_leads(
-            "07-cicd-store-deploy", [record], _model_of("07-cicd-store-deploy")
+            "07-cicd-store-deploy", [record], _graph_of("07-cicd-store-deploy")
         )
     )
 
@@ -1145,7 +1145,7 @@ def test_a_claim_that_does_not_place_the_attacker_at_the_source_is_left_alone():
 
     leads = list(
         verify_corpus._escalate_leads(
-            "05-cookbook-queue-webapp", [record], _model_of("05-cookbook-queue-webapp")
+            "05-cookbook-queue-webapp", [record], _graph_of("05-cookbook-queue-webapp")
         )
     )
 

@@ -69,7 +69,12 @@ from pydantic import ValidationError
 
 from evals.harness import falsify
 from evals.harness.artifact import load_artifact
-from evals.harness.bundle import assertions_from_reports, finished_file
+from evals.harness.bundle import (
+    UnreadableReport,
+    assertions_from_reports,
+    finished_file,
+    read_report,
+)
 from evals.harness.modes import AssertionResult, EvalRunError
 from evals.harness.paths import CORPUS_DIR
 from evals.harness.rates import UNAVAILABLE, ratio, shown_figure
@@ -81,6 +86,7 @@ from evals.harness.replay import (
 )
 from katra.assertions import AssertionRecord
 from katra.file_reads import read_json
+from katra.graph_api import SystemGraph
 from katra.parsing import member, non_negative, table_entry
 from katra.sources import text_digest
 
@@ -297,8 +303,8 @@ SUPPORT_STATES: tuple[str, ...] = (
 )
 
 
-def support_shares(report: Mapping[str, Any]) -> Mapping[str, float] | None:
-    """Each support state's share of the report's catalog rows, or ``None``.
+def support_shares(graph: SystemGraph) -> Mapping[str, float] | None:
+    """Each support state's share of the observations of ``graph``, or ``None``.
 
     **Semantic support, reported and not gated.** A located quote is not
     support: the gate that read span validity as support passed a flipped MFA
@@ -311,14 +317,13 @@ def support_shares(report: Mapping[str, Any]) -> Mapping[str, float] | None:
     Read over every row the record kept, because no frozen population says
     which rows it should be read over (``review-population``).
     """
-    record = _record(report)
-    if record is None or not record.catalog.entries:
+    rows = graph.observations()
+    if not rows:
         return None
-    rows = record.catalog.entries
     state = {"unchecked": "unreviewed"}
     counts = dict.fromkeys(SUPPORT_STATES, 0)
-    for entry in rows:
-        counts[state.get(entry.assessment, entry.assessment)] += 1
+    for row in rows:
+        counts[state.get(row.assessment, row.assessment)] += 1
     return MappingProxyType({key: count / len(rows) for key, count in counts.items()})
 
 
@@ -919,7 +924,11 @@ def command_gates(args: argparse.Namespace) -> int:
         print(
             f"\n{unreadable or 'Required-fact recall of this report: ' + UNAVAILABLE}"
         )
-    shares = support_shares(report)
+    try:
+        shares = support_shares(read_report(report_path).graph())
+    except UnreadableReport as error:
+        shares = None
+        print(f"\nSupport over every kept row: {error}")
     if shares is not None:
         print(
             "\nSupport over every kept row, reported and not gated: "

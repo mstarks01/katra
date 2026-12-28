@@ -1224,17 +1224,17 @@ def refuse_holdout(case_id: str, corpus_dir: Path | str = DEFAULT_CORPUS) -> Non
 
 def flows_by_case(
     cases: Sequence[GoldenCase],
-    analysed: Mapping[str, SystemModel] = MappingProxyType({}),
+    analysed: Mapping[str, SystemGraph] = MappingProxyType({}),
 ) -> dict[str, CaseFlows]:
     """Each case's **Data Flow** map, which the identity rule resolves against.
 
     Per case rather than pooled: two cases may spell one flow ID differently,
     and a shared map would resolve one case's citation against another's graph.
 
-    ``analysed`` is each case's *analysed* model — the graph the claims being
-    scored were written against. It is the blessed model in every mode that
-    injects one, and the extraction in an end-to-end run, where the two graphs
-    name the same interaction differently.
+    ``analysed`` is the typed graph of each case's *analysed* model — the graph
+    the claims being scored were written against. It is the blessed model in
+    every mode that injects one, and the extraction in an end-to-end run,
+    where the two graphs name the same interaction differently.
     :func:`~evals.harness.identity.endpoint_form` resolves a cited flow by
     looking its ID up here and keeps the raw ID when the lookup misses, so a map
     holding only blessed flows leaves an end-to-end candidate's citation opaque
@@ -1255,11 +1255,11 @@ def flows_by_case(
     return {case.id: _case_flows(case.graph(), analysed.get(case.id)) for case in cases}
 
 
-def _case_flows(blessed: SystemGraph, analysed: SystemModel | None) -> CaseFlows:
+def _case_flows(blessed: SystemGraph, analysed: SystemGraph | None) -> CaseFlows:
     """One case's map: the blessed flows over the analysed ones, each graph's
     siblings."""
     corpus = CaseFlows.of_system_graph(blessed)
-    extracted = NO_FLOWS if analysed is None else CaseFlows.of_model(analysed)
+    extracted = NO_FLOWS if analysed is None else CaseFlows.of_system_graph(analysed)
     return CaseFlows(
         {**extracted, **corpus},
         corpus.siblings | (extracted.siblings - corpus.keys()),

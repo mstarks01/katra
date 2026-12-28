@@ -49,7 +49,6 @@ from evals.harness.reference import (
     read_digest,
 )
 from katra.element_hues import element_hues
-from katra.graph_api import RecordGraph
 from katra.system_model import ELEMENT_TYPE_NOUNS
 from webapp.page import WORKSPACE_STYLE, client_scripts
 
@@ -95,7 +94,7 @@ _DRAW = """([model, hues, crossings, nouns]) => {
 
 def _arguments(case: GoldenCase) -> list[object]:
     model = case.model
-    graph = RecordGraph.of_projected(model, None)
+    graph = case.graph()
     return [
         model.model_dump(mode="json"),
         dict(element_hues(graph)),

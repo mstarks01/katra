@@ -24,7 +24,7 @@ element unticked (ADR 0113), because the page built that box, not the owner.
 ## Decision
 
 **A scope stores the element type, the name and an owner-written alias list.**
-A match is equality of the ID that `make_element_id` builds from the type and
+A match is equality of the ID that `derive_node_id` builds from the type and
 the name with an element ID of the new model. A match tries the name, then
 each alias. A similar name proposes nothing. When the owner maps a scope to
 another element at the pause, the page offers "keep this name", which

@@ -17,6 +17,7 @@ from evals.harness.reference import (
     RULINGS_FILE,
     CorpusError,
     Reading,
+    case_graph,
     flows_by_case,
     load_case,
 )
@@ -187,7 +188,7 @@ def test_a_reading_ruled_on_a_flow_the_extraction_renamed_is_not_asked_again():
     loss = _place_loss(ruled, 3, draft)
 
     assert _ballot(ruled, loss, draft)
-    assert _ballot(ruled, loss, draft, analysed=analysed) == []
+    assert _ballot(ruled, loss, draft, analysed=case_graph(analysed)) == []
 
 
 def test_a_reading_ruled_on_one_sibling_flow_does_not_answer_the_other():

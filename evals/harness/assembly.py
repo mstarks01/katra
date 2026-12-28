@@ -108,8 +108,7 @@ from katra.errors import error_place
 from katra.fan_in import drop_duplicate_ids, returned_to_deferred
 from katra.file_reads import read_json
 from katra.frameworks import PACKAGES, schemas_for
-from katra.graph_api import RecordGraph
-from katra.system_model import SystemModel
+from katra.graph_api import SystemGraph
 
 
 def ruling_type(framework: FrameworkName) -> type[Ruling]:
@@ -258,11 +257,12 @@ def replay_case(
     case: GoldenCase,
     block: FrameworkAnalysis,
     drafts: Sequence[Claim],
-    model: SystemModel,
+    graph: SystemGraph,
     oracle: SeverityOracle,
 ) -> AssemblyReplay:
     """Assembly run again over ``drafts`` and the rulings ``block`` carries.
 
+    ``graph`` is the typed graph of the report, which the round reads.
     ``oracle`` says whether the run's severities can be compared.
     """
     framework = block.framework
@@ -311,11 +311,11 @@ def replay_case(
         rulings = rulings_from_report(with_drafts, ruled_drafts)
     except ArchivedRulingError as error:
         return replace(row, refused=str(error))
-    # The block carries no fan-in marks and no catalog a replay of assembly
-    # reads: the view is not built here, only the rulings are checked and merged.
+    # The block carries no fan-in marks: the view is not built here, only the
+    # rulings are checked and merged.
     critic_round = CriticRound.of(
         framework,
-        RecordGraph.of_projected(model, None),
+        graph,
         ruled_drafts,
         AnalysisMarks(),
         quotes_checked=quote_check_ran(block.quotes_checked),
@@ -458,9 +458,7 @@ def replay_artifact(
         for block in report.analyses:
             record = PACKAGES[block.framework].record
             drafts = [record.model_validate(d) for d in held.get(block.framework, [])]
-            sweep.rows.append(
-                replay_case(case, block, drafts, report.system_model, oracle)
-            )
+            sweep.rows.append(replay_case(case, block, drafts, report.graph(), oracle))
     return sweep
 
 

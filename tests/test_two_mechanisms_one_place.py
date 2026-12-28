@@ -15,6 +15,7 @@ identity and follow-up readers that read the report.
 import json
 
 from evals.harness.identity import CaseFlows
+from evals.harness.reference import case_graph
 from katra import graph_state
 from katra.claim_identity import (
     distinct_mechanisms,
@@ -149,7 +150,7 @@ def test_the_near_duplicate_is_taught_as_no_draft_of_its_own():
 
 def test_both_drafts_survive_the_fan_in_with_their_own_controls():
     result = merged(pair())
-    flows = CaseFlows.of_model(fixture_model("A"))
+    flows = CaseFlows.of_system_graph(case_graph(fixture_model("A")))
     caller, server = result.drafts
 
     assert [draft.id for draft in result.drafts] == ["S-01", "S-02"]
@@ -163,7 +164,7 @@ def test_both_drafts_survive_the_fan_in_with_their_own_controls():
 
 def test_the_near_duplicate_is_one_finding_with_the_first_draft():
     result = merged([spoofing_drafts()[CALLER_DRAFT], near_duplicate()])
-    flows = CaseFlows.of_model(fixture_model("A"))
+    flows = CaseFlows.of_system_graph(case_graph(fixture_model("A")))
     first, again = result.drafts
 
     assert finding_key(first, flows) == finding_key(again, flows)
@@ -179,7 +180,7 @@ def test_the_critic_reads_both_drafts_and_the_report_keeps_both():
     assert critic_instruction.count('"id": "S-01"') == 1
     assert critic_instruction.count('"id": "S-02"') == 1
     assert [claim.id for claim in block(report).claims] == ["S-01", "S-02"]
-    flows = CaseFlows.of_model(report.system_model)
+    flows = CaseFlows.of_system_graph(report.graph())
     rows = report_rows(report)
     caller, server = block(report).claims
     assert finding_key(caller, flows) == finding_key(server, flows)

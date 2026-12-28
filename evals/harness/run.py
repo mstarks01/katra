@@ -205,6 +205,7 @@ from katra.deployment import Deployment
 from katra.early_questions import PriorError
 from katra.frameworks import PACKAGES
 from katra.graph import Pipeline
+from katra.graph_api import SystemGraph
 from katra.identity import build_identity
 from katra.model_tiers import ModelTierConfig, TierSelection
 from katra.questions import question_fallback
@@ -790,7 +791,7 @@ def _scored_sweep(
     # blessed model and the map is unchanged; in an end-to-end run it is the
     # extraction, which names the same interaction differently (#949).
     flow_maps = flows_by_case(
-        cases, {case: run.report.system_model for case, run in runs.items()}
+        cases, {case: run.report.graph() for case, run in runs.items()}
     )
     matcher = SubsetVerbIdentity(flow_maps)
     reports = {case: run.report for case, run in runs.items()}
@@ -1544,7 +1545,7 @@ def scorecard_of(
     left_out = sorted(set(loaded.cases) - {case.id for case in cases})
     runs = runs_from_reports(loaded, cases)
     flow_maps = flows_by_case(
-        cases, {case: run.report.system_model for case, run in runs.items()}
+        cases, {case: run.report.graph() for case, run in runs.items()}
     )
     matcher = SubsetVerbIdentity(flow_maps)
     scores, yields, charged = _score_runs(cases, runs, matcher, votes, flow_maps)
@@ -1737,9 +1738,7 @@ def command_near_misses(args: argparse.Namespace) -> int:
         sweep.scores,
         sweep.losses,
         {case: stride_threats(run.report) for case, run in runs.items()},
-        flows_by_case(
-            cases, {case: run.report.system_model for case, run in runs.items()}
-        ),
+        flows_by_case(cases, {case: run.report.graph() for case, run in runs.items()}),
         source=path.stem,
     )
     near_misses.write(ballot, Path(args.out))
@@ -1806,7 +1805,7 @@ def command_price_verbs(args: argparse.Namespace) -> int:
     corpus = development_cases(load_corpus(args.corpus))
     pairs = load_pairs(args.pairs)
     produced = None
-    analysed: dict[str, Any] = {}
+    analysed: dict[str, SystemGraph] = {}
     if args.artifact is not None:
         path = Path(args.artifact)
         loaded = load_artifact(path)
@@ -1819,7 +1818,7 @@ def command_price_verbs(args: argparse.Namespace) -> int:
         }
         # Same reason as the sweep path: a re-scored claim cites the graph its
         # own run analysed (#949).
-        analysed = {case_id: run.report.system_model for case_id, run in runs.items()}
+        analysed = {case_id: run.report.graph() for case_id, run in runs.items()}
     flow_maps = flows_by_case(corpus, analysed)
     try:
         candidates = [

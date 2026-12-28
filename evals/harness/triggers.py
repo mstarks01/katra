@@ -58,7 +58,7 @@ from evals.harness.reference import MUST_FIND, GoldenCase, ReferenceClaim
 from katra.candidates import CandidateSet, generate_candidates
 from katra.claims import FrameworkName
 from katra.frameworks import package_for
-from katra.graph_api import RecordGraph, SystemGraph
+from katra.graph_api import SystemGraph
 from katra.graph_state import FrameworkNodes
 from katra.markdown_loader import MarkdownLoader
 from katra.preparation import LaneInputs, framework_lane_inputs
@@ -147,7 +147,7 @@ def case_trigger_recall(
 
     The rules read the typed graph of the blessed model as the case gives it.
     """
-    graph = RecordGraph.of_projected(case.model, None)
+    graph = case.graph()
     return CaseTriggerRecall(
         case_id=case.id,
         framework=framework,

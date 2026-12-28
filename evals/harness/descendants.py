@@ -44,6 +44,7 @@ from evals.harness.ledger import Ledger
 from evals.harness.modes import EvalRunError
 from evals.harness.reference import (
     GoldenCase,
+    case_graph,
     corpus_argument,
     development_cases,
     flows_by_case,
@@ -58,6 +59,7 @@ from katra.frameworks.stride.record import (
     DraftThreat,
 )
 from katra.graph import typed_graph
+from katra.graph_api import SystemGraph
 from katra.graph_state import (
     PARKED_RULED_IN,
     PARKED_RULED_OUT,
@@ -91,7 +93,7 @@ class Replayed:
 def _matched(
     case: GoldenCase,
     produced: Sequence[DraftThreat],
-    analysed: SystemModel,
+    analysed: SystemGraph,
 ) -> frozenset[int]:
     flows = flows_by_case([case], {case.id: analysed})
     score = score_case(case, produced, SubsetVerbIdentity(flows), Ledger())
@@ -135,11 +137,12 @@ def replay_case(
         if mark.title in titles
     )
     references = case.stride_claims()
+    analysed = report.graph()
     return Replayed(
         case=case.id,
-        archived=_matched(case, stride_threats(report), report.system_model),
-        lower=_matched(case, kept, report.system_model),
-        upper=_matched(case, [*kept, *unruled], report.system_model),
+        archived=_matched(case, stride_threats(report), analysed),
+        lower=_matched(case, kept, analysed),
+        upper=_matched(case, [*kept, *unruled], analysed),
         must_find=frozenset(
             index for index, reference in enumerate(references) if reference.must_find
         ),
@@ -181,12 +184,14 @@ def lane_must_finds(
     The drafts are :func:`lane_drafts`. The critic does not run, so this is
     the most the lane's drafts could keep.
     """
-    model = SystemModel.model_validate(cited_model(STATE_VALID_MODEL.required(state)))
+    graph = case_graph(
+        SystemModel.model_validate(cited_model(STATE_VALID_MODEL.required(state)))
+    )
     references = case.stride_claims()
     return tuple(
         sorted(
             index
-            for index in _matched(case, lane_drafts(state, lane, batch), model)
+            for index in _matched(case, lane_drafts(state, lane, batch), graph)
             if references[index].must_find
         )
     )

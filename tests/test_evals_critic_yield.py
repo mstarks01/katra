@@ -623,7 +623,7 @@ def test_the_net_kill_count_agrees_with_the_loss_instrument(case):
     reference = _must_find(case)
     killed = _draft_for(case, reference, 1)
     saved = _draft_for(case, _expected(case), 2)
-    flows = CaseFlows.of_model(case.model)
+    flows = CaseFlows.of_system_graph(case.graph())
     matcher = SubsetVerbIdentity({case.id: flows})
     produced = [critiqued(saved)]
     scored = score_case_with_yield(

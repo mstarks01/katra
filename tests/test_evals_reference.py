@@ -24,6 +24,7 @@ from evals.harness.reference import (
     CaseMetadata,
     CorpusError,
     ReferenceThreat,
+    case_graph,
     flows_by_case,
     load_case,
     load_corpus,
@@ -450,7 +451,8 @@ class TestCaseFlowsServesTheCitationsItIsAskedAbout:
 
     @staticmethod
     def _renamed(case):
-        """The case's model with one flow's label changed and nothing else."""
+        """The typed graph of the case's model with one flow's label changed and
+        nothing else, with the ID of that flow before and after the change."""
         raw = case.model.model_dump(mode="json")
         blessed = raw["data_flows"][0]
         original = blessed["id"]
@@ -463,7 +465,7 @@ class TestCaseFlowsServesTheCitationsItIsAskedAbout:
             if (flow.source, flow.destination) == (source, destination)
         )
         assert moved.id != original, "the fixture must actually move the ID"
-        return model, original, moved.id
+        return case_graph(model), original, moved.id
 
     def test_a_renamed_flow_resolves_to_the_same_endpoints_as_the_blessed_one(self):
         corpus = load_corpus(CORPUS_DIR)
@@ -517,7 +519,7 @@ class TestCaseFlowsServesTheCitationsItIsAskedAbout:
             and {one.source, one.destination} == {other.source, other.destination}
         )
 
-        flows = flows_by_case(corpus, {case.id: case.model})[case.id]
+        flows = flows_by_case(corpus, {case.id: case.graph()})[case.id]
 
         assert not endpoint_subset([first], [second], flows)
 
@@ -533,7 +535,7 @@ class TestCaseFlowsServesTheCitationsItIsAskedAbout:
         raw["data_flows"][0]["destination"] = blessed.source
         conflicting = SystemModel.model_validate(raw)
 
-        flows = flows_by_case(corpus, {case.id: conflicting})[case.id]
+        flows = flows_by_case(corpus, {case.id: case_graph(conflicting)})[case.id]
 
         assert flows[blessed.id] == (blessed.source, blessed.destination)
 

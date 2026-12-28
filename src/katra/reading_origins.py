@@ -25,7 +25,7 @@ from katra.readings import (
     ItemOrigin,
     TypedDfd,
 )
-from katra.system_model import ElementPrefix, make_element_id
+from katra.system_model import ElementPrefix, derive_node_id
 from katra.validation import (
     ARROW_DIRECTIONS,
     READING_ARROWS,
@@ -53,11 +53,10 @@ def reading_boundary_id(name: str) -> str | None:
 def _reading_id(prefix: ElementPrefix, name: str) -> str | None:
     """The Element ID of the type ``prefix`` and ``name``, or ``None`` for a
     name with no slug. A reading's item is a name and a type, and not an
-    element: :func:`~katra.system_model.make_element_id` builds its ID, as
-    :func:`~katra.system_model.derive_element_id` builds the ID of each
-    element that is not a data flow. A reading states no data flow ID."""
+    element, so :func:`~katra.system_model.derive_node_id` builds its ID. A
+    reading states no data flow ID."""
     try:
-        return make_element_id(prefix, name)
+        return derive_node_id(prefix, name)
     except ValueError:
         return None
 

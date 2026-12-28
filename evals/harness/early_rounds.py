@@ -43,7 +43,7 @@ from typing import Any, Literal
 from evals.harness.archive import case_suffix
 from evals.harness.bundle import read_report, stored_model
 from evals.harness.rates import ratio
-from evals.harness.reference import corpus_argument
+from evals.harness.reference import case_graph, corpus_argument
 from evals.harness.run_record import Selections, run_record
 from katra.answer_sets import AnswerSet, SentAnswers
 from katra.answer_state import (
@@ -404,7 +404,7 @@ def replays(root: Path, corpus: Path) -> tuple[list[Replay], dict[Path, Selectio
         if not blessed_path.is_file():
             continue
         report = read_report(path)
-        blessed = RecordGraph.of_projected(stored_model(blessed_path), None)
+        blessed = case_graph(stored_model(blessed_path))
         frameworks = {
             selection.name: selection.options for selection in report.job.frameworks
         }

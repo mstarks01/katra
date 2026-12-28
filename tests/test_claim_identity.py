@@ -152,7 +152,7 @@ def identity_key(case: GoldenCase, claim: ReferenceThreat) -> str:
     Resolving here is not a relaxation of the equality rule
     above; it is the same rule over the same spelling of a place.
     """
-    flows = CaseFlows.of_model(case.model)
+    flows = CaseFlows.of_system_graph(case.graph())
     elements = ", ".join(sorted(endpoint_form(claim.affected_element_ids, flows)))
     return f"{case.meta.id} | {claim.category} | {elements}"
 
@@ -231,7 +231,7 @@ class TestTheFourReadersOfOnePlace:
         """The pair with no relation between them: they must simply agree."""
         disagreements = []
         for case in corpus:
-            flows = CaseFlows.of_model(case.model)
+            flows = CaseFlows.of_system_graph(case.graph())
             for claim in case.stride_claims():
                 runtime = endpoint_targets(claim.affected_element_ids, flows)
                 harness = endpoint_form(claim.affected_element_ids, flows)
@@ -319,7 +319,7 @@ class TestTheFourReadersOfOnePlace:
         """
         wider = 0
         for case in corpus:
-            flows = CaseFlows.of_model(case.model)
+            flows = CaseFlows.of_system_graph(case.graph())
             matcher = SubsetVerbIdentity({case.id: flows})
             for left, right in itertools.combinations(case.stride_claims(), 2):
                 if left.category != right.category:
@@ -379,7 +379,7 @@ def _fingerprint_collisions(corpus):
     claims += [
         (
             case.id,
-            CaseFlows.of_model(case.model),
+            CaseFlows.of_system_graph(case.graph()),
             case.stride_claims(),
         )
         for case in corpus
