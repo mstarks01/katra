@@ -382,136 +382,125 @@ _ROOT_SETS = frozenset(
 #: this module, whose tests build a tree of their own to walk.
 _THE_WALK = frozenset({"tests/source_tree.py", "tests/test_source_tree.py"})
 
-#: The walks in tests/ over a tree that holds no source file, keyed
-#: ``path:scope``, with the reason. Every other test reads a named set through
-#: :mod:`tests.source_tree`.
+#: The files in tests/ that walk a tree that holds no source file, with the
+#: reason. Every other test reads a named set through :mod:`tests.source_tree`.
+#: The key is a file, so a new walk anywhere in a file of this table, such as
+#: in a new function, can list a source folder and the lint does not see it;
+#: the ruling of #3061 accepts that gap. A walk in each other file fails. An
+#: entry is stale, and fails, only when its file walks nothing.
 DATA_WALKS: dict[str, str] = {
-    "tests/image_checks.py:check_that_the_reader_reaches_nothing_outside_its_bundle": (
+    "tests/image_checks.py": (
         "lists the temporary folder of the probe's bundle, which the check"
         " makes, to find each file that the probe wrote there"
     ),
-    "tests/test_license_lints.py:_crate_licenses": (
+    "tests/test_license_lints.py": (
         "finds each locked crate in the registry folder of Cargo, which is"
-        " outside the repository"
+        " outside the repository, and reads the eval corpus, which holds case"
+        " data and no source file"
     ),
-    "tests/test_framework_units.py:<module>": (
+    "tests/test_framework_units.py": (
         "replays the archived reports of the Baselines, which are run data"
     ),
-    "tests/test_free_text.py:_honest_texts": (
+    "tests/test_free_text.py": (
         "reads the model-written text of the tracked Baselines, which is run data"
     ),
-    "tests/test_report_marks.py:test_the_old_mark_shape_is_held_by_exactly_the_named_reports": (
-        "names the tracked experiment reports that hold the pre-4.2 mark shape,"
-        " which are run data"
+    "tests/test_report_marks.py": (
+        "reads the tracked experiment reports and Baselines, and the corpus"
+        " sources they name, which are run data"
     ),
-    "tests/test_report_marks.py:test_the_tracked_baselines_show_each_mark_at_its_measured_rate_or_below": (
-        "counts the marks of the tracked Baselines over the corpus sources they"
-        " name, which are run data"
+    "tests/test_asvs.py": (
+        "reads the eval corpus, which holds case data, and the package root the"
+        " way the package gate reads it, so the test and the gate see one tree"
     ),
     **dict.fromkeys(
         (
-            "tests/test_asvs.py:TestNothingIsRuledOutByVocabulary.test_no_corpus_model_loses_a_requirement_to_code",
-            "tests/test_corpus_lints.py:TestTheTwoReadersOfTheIdRule.test_both_readers_choose_one_builder_for_every_blessed_element",
-            "tests/test_early_questions.py:<module>",
-            "tests/test_early_questions.py:TestTheFrameworkGates.test_a_framework_whose_precondition_is_total_asks_no_gate_question",
-            "tests/test_evals_alignment.py:case",
-            "tests/test_evals_flow_ids.py:<module>",
-            "tests/test_evals_modes.py:TestTheHarnessSeedsFrameworkOptions.test_every_declared_framework_gets_an_entry",
-            "tests/test_evals_modes.py:TestTheHarnessSeedsFrameworkOptions.test_the_options_satisfy_every_packages_own_model",
-            "tests/test_evals_modes.py:TestTheInitiatorReadingOfAnExtraction.test_every_corpus_case_has_an_initiator_to_measure",
-            "tests/test_evals_reference.py:_copy_case",
-            "tests/test_evals_replay.py:TestAnUnsignedReferenceGradesNothing.test_a_case_without_a_facts_file_is_none",
-            "tests/test_evals_replay.py:TestAnUnsignedReferenceGradesNothing.test_an_unsigned_row_withholds_the_catalog",
-            "tests/test_evals_replay.py:TestEveryReferenceRowTakesOneFate.test_an_unsigned_alias_rewrites_nothing",
-            "tests/test_extraction_gate.py:<module>",
-            "tests/test_frameworks.py:_undecidable_models",
-            "tests/test_license_lints.py:test_every_corpus_case_from_an_external_source_names_its_license",
-            "tests/test_rule_coverage.py:TestEveryCrossingKeyedRuleNamesItsInference.leads",
-            "tests/test_rule_coverage.py:models",
-            "tests/test_sitting.py:TestASittingReadsEverySource.test_the_reading_document_pins_the_files_the_app_pins",
-            "tests/test_sitting_app.py:build_tree",
-            "tests/test_stride_lanes_of_verb.py:test_no_blessed_reference_is_misfiled_by_the_table",
-            "tests/test_stride_lanes_of_verb.py:test_no_ruled_position_disagrees_with_the_position_a_verb_fixes",
-            "tests/test_webapp_questions.py:test_the_page_opens_the_list_with_the_questions_the_service_counts",
+            "tests/test_corpus_lints.py",
+            "tests/test_early_questions.py",
+            "tests/test_evals_alignment.py",
+            "tests/test_evals_modes.py",
+            "tests/test_evals_reference.py",
+            "tests/test_extraction_gate.py",
+            "tests/test_frameworks.py",
+            "tests/test_rule_coverage.py",
+            "tests/test_stride_lanes_of_verb.py",
+            "tests/test_webapp_questions.py",
         ),
         "reads the eval corpus, which holds case data and no source file",
     ),
     **dict.fromkeys(
         (
-            "tests/test_corpus_diagrams.py:test_each_diagram_is_what_the_generator_writes",
-            "tests/test_sources.py:TestTheDiagramType.test_each_corpus_diagram_passes",
-            "tests/test_diagram_size.py:test_an_honest_diagram_reads_within_twice_its_size",
-            "tests/test_prompt_bounds.py:<module>",
+            "tests/test_evals_flow_ids.py",
+            "tests/test_evals_replay.py",
+        ),
+        "reads the eval corpus and the archived emissions of past runs, which"
+        " are case data and run data",
+    ),
+    **dict.fromkeys(
+        (
+            "tests/test_sitting.py",
+            "tests/test_sitting_app.py",
+        ),
+        "reads the eval corpus, which holds case data, and walks a tree that the"
+        " test builds under its temporary directory",
+    ),
+    **dict.fromkeys(
+        (
+            "tests/test_corpus_diagrams.py",
+            "tests/test_sources.py",
+            "tests/test_diagram_size.py",
+            "tests/test_prompt_bounds.py",
         ),
         "reads the corpus diagrams that a generator writes, which are case data",
     ),
     **dict.fromkeys(
         (
-            "tests/test_browser.py:test_the_diagram_s_flows_and_labels_stay_clear_on_every_archived_model",
-            "tests/test_early_question_tripwires.py:<module>",
-            "tests/test_evals_baseline.py:test_every_submitter_has_a_roster_line",
-            "tests/test_evals_baseline.py:test_the_repo_wide_walk_holds_every_merged_baseline",
-            "tests/test_evals_early_answerers.py:<module>",
-            "tests/test_evals_early_policies.py:<module>",
-            "tests/test_evals_identity.py:TestTheFlowMapReadsTheTypedGraph.test_each_tracked_model_gives_the_map_of_its_data_flows",
-            "tests/test_fixes.py:<module>",
-            "tests/test_open_facts.py:<module>",
-            "tests/test_published_holdout_split.py:_sealed",
+            "tests/test_browser.py",
+            "tests/test_early_question_tripwires.py",
+            "tests/test_evals_early_answerers.py",
+            "tests/test_evals_early_policies.py",
+            "tests/test_evals_identity.py",
+            "tests/test_fixes.py",
+            "tests/test_open_facts.py",
+            "tests/test_published_holdout_split.py",
         ),
         "reads the archived reports of a sealed Baseline, which are run data",
     ),
-    **dict.fromkeys(
-        (
-            "tests/test_evals_flow_ids.py:TestTheArchiveKeepsItsOwnVersion",
-            "tests/test_evals_replay.py:<module>",
-            "tests/test_evals_replay.py:TestTheArchivedEmissionsReplay.test_every_artifact_carries_its_emissions_beside_it",
-            "tests/test_evals_replay.py:TestTheArchivedEmissionsReplay.test_every_extraction_emission_replays",
-        ),
-        "reads the archived emissions of past runs, which are run data",
+    "tests/test_evals_baseline.py": (
+        "reads the archived reports of a sealed Baseline, which are run data,"
+        " and walks a tree that the test builds under its temporary directory"
     ),
     **dict.fromkeys(
         (
-            "tests/test_capability_contrast.py:<module>",
-            "tests/test_evals_rule_applicability.py:test_no_fixture_here_is_signed_by_its_drafter",
-            "tests/test_evals_withheld.py:test_every_answers_file_applies_once_signed",
-            "tests/test_exemplar_fan_in.py:test_every_exemplar_system_has_a_fixture",
+            "tests/test_capability_contrast.py",
+            "tests/test_evals_rule_applicability.py",
+            "tests/test_evals_withheld.py",
+            "tests/test_exemplar_fan_in.py",
         ),
         "reads a fixture set of the tests, which holds data and no source file",
     ),
     **dict.fromkeys(
         (
-            "tests/test_evals_history.py:test_every_map_is_two_full_ids_a_line",
-            "tests/test_ledger_text_lints.py:test_no_experiment_row_lost_an_amount_to_the_shell",
+            "tests/test_evals_history.py",
+            "tests/test_ledger_text_lints.py",
         ),
         "reads records that the repository keeps, such as ledger rows, and no source file",
     ),
     **dict.fromkeys(
         (
-            "tests/test_envelope.py:TestTheRoundTripWritesOneSubmission.test_it_writes_nothing_into_the_case_directory",
-            "tests/test_envelope.py:TestTheRoundTripWritesOneSubmission.test_the_file_is_named_for_its_own_bytes",
-            "tests/test_envelope.py:submitted",
-            "tests/test_envelope.py:written",
-            "tests/test_evals_baseline.py:TestAssembleAndVerify.test_a_refused_later_sweep_copies_nothing",
-            "tests/test_evals_baseline.py:TestAssembleAndVerify.test_an_edited_report_moves_a_digest",
-            "tests/test_evals_leakage.py:test_the_corpus_lint_reports_a_planted_leak",
-            "tests/test_evals_run_reports.py:test_a_case_that_died_leaves_no_report",
-            "tests/test_evals_run_reports.py:test_every_finished_case_keeps_a_report",
-            "tests/test_evals_score.py:TestItRefusesRatherThanScoringHalf.test_an_artifact_with_no_reports_directory_is_refused",
-            "tests/test_evals_submit.py:TestTheCommand.test_a_baseline_runs_end_to_end",
-            "tests/test_object_stores.py:TestTheFilesystemFollowsNoLink.files",
-            "tests/test_offline_sitting.py:TestThePageCarriesTheWholeMethod.test_every_case_rides_in_one_file",
-            "tests/test_sitting.py:snapshot",
-            "tests/test_sitting_app.py:TestDroppingACase.snapshot",
-            "tests/test_sitting_app.py:TestTheDraftStore.test_writes_at_once_leave_one_readable_draft",
-            "tests/test_sitting_app.py:TestTheRail.test_a_drifted_digest_puts_the_case_back_on_the_rail",
-            "tests/test_sitting_app.py:TestTheRailAndTheGateAgree.test_neither_end_reads_the_case_directory",
-            "tests/test_sitting_app.py:TestTheWalkStaysBlind.claims",
-            "tests/test_sitting_app.py:store_bytes",
+            "tests/test_envelope.py",
+            "tests/test_evals_leakage.py",
+            "tests/test_evals_run_reports.py",
+            "tests/test_evals_score.py",
+            "tests/test_evals_submit.py",
+            "tests/test_object_stores.py",
+            "tests/test_offline_sitting.py",
         ),
         "walks a tree that the test builds under its temporary directory",
     ),
-    "tests/test_asvs.py:test_the_package_root_carries_no_stray_markdown": "reads the package root the way the package gate reads it when it loads a package, so the test and the gate see one tree",
-    "tests/test_model_gate.py:test_every_local_only_switch_litellm_defines_is_set": "reads the source of the installed litellm package, which the repository does not hold",
+    "tests/test_model_gate.py": (
+        "reads the source of the installed litellm package, which the repository"
+        " does not hold"
+    ),
 }
 
 
@@ -577,26 +566,8 @@ _WALKS = frozenset({"glob", "rglob", "iterdir", "walk", "iglob"})
 _WALK_MODULES = frozenset({"os", "glob"})
 
 
-def _scope_names(tree: ast.Module) -> dict[ast.AST, str]:
-    """Each node of ``tree`` keyed to the qualified name of the innermost
-    function or class that holds it, or ``<module>``."""
-    names: dict[ast.AST, str] = {}
-
-    def visit(node: ast.AST, scope: str) -> None:
-        for child in ast.iter_child_nodes(node):
-            if isinstance(child, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
-                inner = child.name if scope == "<module>" else f"{scope}.{child.name}"
-            else:
-                inner = scope
-            names[child] = inner
-            visit(child, inner)
-
-    visit(tree, "<module>")
-    return names
-
-
-def _walks(tree: ast.Module) -> list[tuple[str, int]]:
-    """Each call in ``tree`` that lists a directory itself, as its scope and line.
+def _walks(tree: ast.Module) -> list[int]:
+    """Each line of ``tree`` that calls a walk that lists a directory itself.
 
     ``ast.walk`` walks a syntax tree, not a directory, so it is no walk. A
     receiver that names ``tmp_path`` walks the tree that the test builds.
@@ -608,9 +579,8 @@ def _walks(tree: ast.Module) -> list[tuple[str, int]]:
         for alias in node.names
         if alias.name in _WALKS
     }
-    scopes = _scope_names(tree)
     return sorted(
-        (scopes[node], node.lineno)
+        node.lineno
         for node in ast.walk(tree)
         if isinstance(node, ast.Call)
         and (
@@ -630,15 +600,13 @@ def _walks(tree: ast.Module) -> list[tuple[str, int]]:
 
 
 def _own_walks() -> dict[str, list[int]]:
-    """Each test scope that lists a directory itself, keyed ``path:scope``."""
-    found: dict[str, list[int]] = {}
-    for path in source_files(*TESTS):
-        relative = path.relative_to(REPO_ROOT).as_posix()
-        if relative in _THE_WALK:
-            continue
-        for scope, line in _walks(parse(path)):
-            found.setdefault(f"{relative}:{scope}", []).append(line)
-    return found
+    """Each test file that lists a directory itself, with the lines."""
+    return {
+        relative: lines
+        for path in source_files(*TESTS)
+        if (relative := path.relative_to(REPO_ROOT).as_posix()) not in _THE_WALK
+        and (lines := _walks(parse(path)))
+    }
 
 
 @pytest.mark.per_file
@@ -657,9 +625,7 @@ def test_no_test_lists_a_source_tree_itself():
         for line in lines
     )
     stale = sorted(
-        key
-        for key in set(DATA_WALKS) - set(found)
-        if source_tree.in_scope(key.partition(":")[0])
+        key for key in set(DATA_WALKS) - set(found) if source_tree.in_scope(key)
     )
 
     assert not undeclared, (
@@ -691,7 +657,7 @@ def test_the_walk_lint_sees_each_walk_of_its_own():
         "    SCRIPTS = STATIC.glob('*.js')\n"
     )
 
-    assert _walks(tree) == [("Page", 11), ("read", 4), ("read", 5), ("read", 6)]
+    assert _walks(tree) == [4, 5, 6, 11]
 
 
 def test_the_walk_lint_sees_a_root_of_its_own():
