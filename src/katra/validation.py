@@ -1539,18 +1539,20 @@ def _with_unread_citations(
 
 #: The issue codes that put the flows through the element in the repair scope,
 #: because the repair can change the element's type or *name*, and therefore
-#: its ID. ``duplicate-id``: two elements hold one ID, and the repair
-#: either names them apart or keeps one of them. ``empty-slug``: the name has no
-#: slug, and the repair gives the element a name that derives an ID.
+#: its ID. ``duplicate-id``: two elements hold one ID, and the repair either
+#: names them apart or keeps one of them. ``empty-slug``: the name has no slug,
+#: and the repair gives the element a name that derives an ID.
 #: ``reading-type-differs``: the repair gives the element the type that the
-#: confirmed reading draws, or keeps one element of a name. ``refused-text``: the refused text can be in the
-#: name. The set holds the code and not the field, so refused text in another
-#: field puts the flows in the scope too, and code does not put back a flow
-#: that such a repair changes or leaves out. ``reading-zone-differs`` is not
-#: here, although the message for two elements of one name asks for a new type
-#: or for one element: its flows stay pinned. ``id-mismatch`` is not here because :func:`~katra.system_model.normalize_element_ids`
-#: settles it before this gate runs, so no extraction reaches the repair pass
-#: carrying one. To keep the ID is the safe default: the flows stay pinned.
+#: confirmed reading draws, or keeps one element of a name. ``refused-text``:
+#: the refused text can be in the name. The set holds the code and not the
+#: field, so refused text in another field puts the flows in the scope too, and
+#: code does not put back a flow that such a repair changes or leaves out.
+#: ``reading-zone-differs`` is not here, although the message for two elements
+#: of one name asks for a new type or for one element: its flows stay pinned.
+#: ``id-mismatch`` is not here because
+#: :func:`~katra.system_model.normalize_element_ids` settles it before this
+#: gate runs, so no extraction reaches the repair pass carrying one. To keep
+#: the ID is the safe default: the flows stay pinned.
 # partial: only these codes put the flows through the element in the scope
 RENAMING_CODES: frozenset[IssueCode] = frozenset(
     {"duplicate-id", "empty-slug", "reading-type-differs", "refused-text"}

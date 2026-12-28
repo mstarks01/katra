@@ -923,15 +923,15 @@ class ModelRepair:
 `None` where no repair pass ran. The repair prompt asks for no change to an
 element outside the scope, and the revalidate gate enforces it. When every
 issue named an element, `scope` is `elements`, and `implicated` holds those
-elements. Where the repair of an issue can change the type or the name of its
-element, `implicated` also holds each flow through that element, because the
-ID of a flow holds the IDs of its two ends. The repair may change the
-elements of `implicated` and add elements, and every other element is
-restored from the model the issues were computed against, with its ID in
-`restored`. When an issue named no element, a fault over the whole object,
-`scope` is `whole` and nothing is restored, because no narrower patch could
-answer it. A report whose `nodes` name the repair node and carry `None` here
-holds no record of the repair.
+elements. For an issue whose code is in `katra.validation.RENAMING_CODES`,
+`implicated` also holds each flow through the element, because the repair can
+change the ID of the element, and the ID of a flow holds the IDs of its two
+ends. The repair may change the elements of `implicated` and add elements, and
+every other element is restored from the model the issues were computed
+against, with its ID in `restored`. When an issue named no element, a fault
+over the whole object, `scope` is `whole` and nothing is restored, because no
+narrower patch could answer it. A report whose `nodes` name the repair node
+and carry `None` here holds no record of the repair.
 
 ## `coverage` — what each lane was offered
 
