@@ -17,8 +17,13 @@ catches what the others cannot:
   found by reading the modules, not by listing the tables, and must answer for
   every vendor — *including a table added tomorrow*. A `Vendor` field may carry
   no default, because a default is how a new row stays silent about a fact.
-- **Declaration.** A vendor named outside the registry must say why, as a
-  property of the vendor rather than as its name.
+- **Declaration.** A vendor name in a file outside the fixed set
+  `NAMES_A_VENDOR` fails. An identifier that `VENDOR_NAMED` holds may carry a
+  vendor's name in any file. A pull request that adds a file to the set says in
+  its body why the file names a vendor, as a property of the vendor and not as
+  its name: a table keyed by vendor, or one vendor's own fact. In a file of the
+  set, the scan does not see a new constant or a new branch, so the read of the
+  pull request is the check there.
 - **Property.** Completeness cannot see a wrong value: a table such as
   `VENDORS` can hold every key and still hold a wrong entry, such as a wrong
   `form_rules`. Those tests sit beside the rules they check.
