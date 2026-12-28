@@ -286,14 +286,14 @@ DECLARED: dict[str, str] = {
         " every neutral reader goes through `references[framework]`."
     ),
     "evals/harness/fingerprint.py": (
-        "VERSION_FOR and IDENTIFIER_OF are tables keyed by framework, and"
-        " `lane_field` reads the package's id_rule. Self-completing — a package"
-        " missing from either table, or declaring no lane field, raises at"
-        " `version_for`, `lane_field` or `identifier_of` on its first"
-        " finding. VERSION_FOR's entries follow from what a package's claims"
-        " are rather than from preference: an open claim set composes an"
-        " identity from an action and a place (6), a claim carrying a catalog"
-        " identifier is keyed by that identifier, with no place (7)."
+        "VERSION_FOR and IDENTIFIER_OF are tables keyed by framework."
+        " Self-completing — a package missing from either table raises at"
+        " `version_for` or `identifier_of` on its first finding, and one whose"
+        " claims carry no lane raises at `fingerprint`. VERSION_FOR's entries"
+        " follow from what a package's claims are rather than from preference:"
+        " an open claim set composes an identity from an action and a place"
+        " (6), a claim carrying a catalog identifier is keyed by that"
+        " identifier, with no place (7)."
         " IDENTIFIER_OF's entries follow from whether the package owns a"
         " catalog to read."
     ),

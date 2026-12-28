@@ -43,6 +43,7 @@ from evals.harness.run_record import loaded, run_record_for
 from katra.deployment import Deployment
 from katra.errors import ConfigError, config_refusal
 from katra.frameworks import PACKAGES, FrameworkName, schemas_for
+from katra.graph_state import CRITIC_ROLE, FrameworkNodes
 from katra.markdown_loader import MarkdownLoader
 
 
@@ -64,18 +65,6 @@ def _one_case(fixtures: list[CriticFixture]) -> str:
     if len(named) != 1:
         raise SystemExit(f"fixtures name {sorted(named)}; run one case at a time")
     return named.pop()
-
-
-def _critic_node(framework: FrameworkName) -> str:
-    """This package's critic node, as the *graph* names it.
-
-    :meth:`~katra.deployment.Deployment.binding_of` takes this spelling
-    and walks it to a binding — graph node to canonical tier node to binding. The
-    tiers file spells the same node ``critic/<framework>``, so a caller that
-    asked ``tiers.binding_of`` with this name is a second reader of that
-    walk, and a wrong one.
-    """
-    return f"critic_{framework}"
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -131,7 +120,7 @@ def main(argv: list[str] | None = None) -> int:
         # instruction and user turn, rendered by the critic's round.
         node = node_call(
             Deployment.from_env(),
-            _critic_node(framework),
+            FrameworkNodes(framework).node(CRITIC_ROLE),
             schemas_for(framework).rulings,
         )
         score, problems = asyncio.run(

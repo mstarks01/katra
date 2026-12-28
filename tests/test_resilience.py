@@ -405,10 +405,10 @@ def test_env_overrides_the_ceiling(tmp_path):
 def test_the_ceiling_is_sized_against_the_category_fan_out(tmp_path):
     """The arithmetic the number was chosen by, pinned so it stays visible.
 
-    Each accepted job fans the six STRIDE category agents out in parallel on the
-    ``strong`` tier, so the burst a provider's per-minute quota actually sees is
-    six times this ceiling — the reason the knob is small, and the check anyone
-    raising it has to redo.
+    Each accepted STRIDE job fans one lane agent per category out in parallel on
+    the ``strong`` tier, so the lanes of one caller's jobs send at least this
+    ceiling times that number of calls — the reason the knob is small, and the
+    check anyone raising it has to redo.
     """
     loaded = load_resilience(CONFIG_PATH, env={})
     assert loaded.max_active_jobs * len(STRIDE_CATEGORIES) == 18

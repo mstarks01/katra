@@ -83,7 +83,7 @@ from evals.harness import baseline, bundle
 from evals.harness import queue as review_queue
 from evals.harness.artifact import ProvenanceError, load_artifact
 from evals.harness.entry_refusal import ENTRY_ERRORS, refuse_entry
-from evals.harness.fingerprint import FingerprintError, identifier_of, lane_field
+from evals.harness.fingerprint import FingerprintError, identifier_of
 from evals.harness.ledger import (
     DEFAULT_LEDGER_PATH,
     REASON_GLOSS,
@@ -105,7 +105,7 @@ from evals.harness.reference import (
 )
 from katra.claim_identity import report_rows
 from katra.claims import FrameworkName
-from katra.frameworks import PACKAGES
+from katra.frameworks import PACKAGES, lane_of
 from webapp.page import (
     LOOPBACK_HOSTS,
     Grants,
@@ -633,7 +633,7 @@ def findings_from_artifact(path: Path) -> tuple[list[review_queue.Finding], str]
                 review_queue.from_claim(
                     case,
                     claim,
-                    lane=str(getattr(claim, lane_field(block.framework))),
+                    lane=lane_of(claim) or "",
                     # ``None`` for a package that composes none, which is what
                     # its fingerprint version expects.
                     identifier=identifier_of(block.framework, claim.id),

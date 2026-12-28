@@ -47,7 +47,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from evals.harness.content import prose as prose_digest
-from evals.harness.fingerprint import identifier_of, key_claim, lane_field
+from evals.harness.fingerprint import identifier_of, key_claim
 from evals.harness.identity import CaseFlows
 from evals.harness.ledger import STYLE_REASONS, Ledger, occurrence
 from evals.harness.rates import ratio, rounded_figure, shown_figure
@@ -57,6 +57,7 @@ from katra.claims import (
     Claim,
     FrameworkName,
 )
+from katra.frameworks import lane_of
 from katra.report import Report
 
 if TYPE_CHECKING:
@@ -110,15 +111,9 @@ def measure_case(
     components under the same per-framework version, so a vote cast from the
     queue reaches the finding counted here.
 
-    A claim carries its lane in its own package's field —
-    :func:`~evals.harness.fingerprint.lane_field` names which — because the
-    lane is half of the key and a package with no entry there would key every
-    finding of one place alike.
-
     The claims of the block are one assessment of
     :meth:`~evals.harness.ledger.Ledger.verdicts_for`.
     """
-    lane_of = lane_field(framework)
     held = list(claims)
     keyed = [
         occurrence(
@@ -126,7 +121,7 @@ def measure_case(
             *key_claim(
                 framework,
                 case_id,
-                getattr(claim, lane_of),
+                lane_of(claim) or "",
                 tuple(claim.affected_element_ids),
                 flows,
                 verb=claim.verb,

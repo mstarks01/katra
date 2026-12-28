@@ -401,9 +401,9 @@ def record_lane(framework: FrameworkName, record: dict) -> object:
     A record carries its lane in the field the package's ``IdRule`` stamps,
     so this reads that declaration, as
     :func:`~katra.frameworks.lane_of` does for a claim. Read by
-    :func:`lane_coverage_issues`, which is the check that an unmeasured lane —
-    one ``strong`` call per lane, which is the granularity that spends money —
-    cannot reach a deployment.
+    :func:`lane_coverage_issues`, which keeps an unmeasured lane from a
+    deployment. Each lane makes its own ``strong`` calls, so each lane spends
+    money.
     """
     field = PACKAGES[framework].id_rule.lane_field
     return record.get(field) if field else None

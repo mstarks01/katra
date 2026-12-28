@@ -416,6 +416,10 @@ def plain_name(value: str) -> str:
     they are told they are seeing. It must not hold a character that a report
     shows as its code point either (:func:`refused_in_a_name`), or a surrogate
     code point (:func:`carries_surrogate`).
+
+    Call this at each entry point that takes from a caller a name that a person
+    will see. The Brand display name has a narrower rule of its own,
+    :func:`katra.brand.name_refusal`.
     """
     if carries_surrogate(value):
         raise ValueError(NOT_UNICODE)

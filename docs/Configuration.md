@@ -1028,11 +1028,13 @@ than per job, and the others are why it has to exist: a caller who respects ever
 them and simply keeps submitting is inside the contract while spending the
 deployment's whole provider quota. Each accepted job fans out one lane
 agent per lane of every framework it runs, in parallel on the `strong` tier.
-So one caller can hold `max_active_jobs` times that lane count in concurrent
-`strong`-tier requests — the burst a per-minute quota actually sees, and the
-arithmetic to redo before raising the ceiling or carrying another framework.
-`katra.frameworks.widest_fan_out` gives the widest lane count a job
-can name. A submission past
+A lane with target batches makes one request for each batch, and one job holds
+at most `katra.frameworks.widest_fan_out()` of these calls at once: the lanes of
+every carried framework. So one caller can hold `max_active_jobs` times that
+number of concurrent `strong`-tier requests. Redo that arithmetic before you
+raise the ceiling or carry another framework. A per-minute quota can see more
+requests, because the batches that wait can start in the same minute.
+A submission past
 the ceiling is refused with `429`, never queued: a queued job holds the caller's
 place in the quota anyway, so only a refusal sheds load. It counts jobs **in
 flight** (`queued` plus `running`), not submissions per interval, so it is
@@ -2004,11 +2006,11 @@ it cannot find. See [Concepts](Concepts.md#assertion) for what the rows do.
 - **Report.** A report from a job with the pass on carries an `assertions`
   block: the catalog of rows and the rows code refused. With the pass off, the
   block is `null`. See [Report Schema](Report-Schema.md).
-- **Use figures.** Each finished job with the pass on writes one `INFO` log
-  line, `job <id> assertion use: {...}`. The line holds counts only: the rows,
-  the refused rows, the open link questions, the `assert` node's time and
-  charge, and for each framework the claims that cite a row, the claims that
-  rest only on rows, and `catalog_leads`. The job store keeps no history, so
+- **Use figures.** Each completed job whose report has an assertion record writes
+  one `INFO` log line, `job <id> assertion use: {...}`. The line holds counts
+  only: the rows, the refused rows, the open link questions, the `assert` node's
+  time and charge, and for each framework the claims that cite a row, the claims
+  that rest only on rows, and `catalog_leads`. The job store keeps no history, so
   collect these lines from the log. `run.py assertion-use` reads the same
   figures from archived reports.
 - **Turn it off.** Set `KATRA_ASSERTIONS=false` and restart. Nothing stored
