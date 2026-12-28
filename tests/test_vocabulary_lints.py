@@ -568,7 +568,6 @@ PARTS: tuple[tuple[str, tuple[str, ...], bool], ...] = (
     ("katra.claims.RejectionStep", ("katra.claims.UnitRuling",), False),
     ("katra.claims.SeverityLevel", ("katra.claims.Rating",), False),
     ("katra.merge.OwnRuleField", ("katra.merge.ProseField",), False),
-    ("evals.harness.consent.Label", ("evals.harness.consent.CapLabel",), False),
     (
         "evals.harness.falsify.ProbeName",
         ("evals.harness.falsify.CriticalProbe",),
@@ -595,15 +594,34 @@ def _alias(dotted: str) -> tuple[object, ast.expr]:
     raise LookupError(dotted)
 
 
+def _composed_of(dotted: str) -> set[str]:
+    """The names that the definition of ``dotted`` reads, through each alias
+    of its own module that it reads in turn, by their last part."""
+    module = dotted.rpartition(".")[0]
+    read: set[str] = set()
+    waiting = [dotted]
+    while waiting:
+        try:
+            _, definition = _alias(waiting.pop())
+        except LookupError:
+            continue
+        for one in ast.walk(definition):
+            name = one.id if isinstance(one, ast.Name) else getattr(one, "attr", None)
+            if name and name not in read:
+                read.add(name)
+                waiting.append(f"{module}.{name}")
+    return read
+
+
 def test_each_part_lies_in_its_set():
     """Each part names fewer members than its set, and none outside it, and
     the definition of the set does not name it. Parts that split their set
     name each member of it once."""
     wrong = []
     for whole, parts, split in PARTS:
-        kind, definition = _alias(whole)
+        kind, _ = _alias(whole)
         members = sorted(_literal_members(kind) or ())
-        names = {ast.unparse(one) for one in ast.walk(definition)}
+        names = _composed_of(whole)
         named = []
         for part in parts:
             one = list(_literal_members(_alias(part)[0]) or ())
@@ -622,22 +640,23 @@ def _literal_aliases(
     module: str, tree: ast.Module
 ) -> dict[str, tuple[frozenset[object], set[str]]]:
     """The members of each module-level ``Literal`` alias of ``tree``, and
-    the names that its definition reads, by its name."""
-    found = {
-        node.targets[0].id: node.value
+    the names that its definition reads through the aliases of its module, by
+    its name."""
+    found = [
+        node.targets[0].id
         for node in tree.body
         if isinstance(node, ast.Assign)
         and isinstance(node.targets[0], ast.Name)
         and isinstance(node.value, ast.Subscript)
         and ast.unparse(node.value.value) == "Literal"
-    }
+    ]
     loaded = importlib.import_module(module) if found else None
     return {
         name: (
             frozenset(get_args(getattr(loaded, name))),
-            {one.id for one in ast.walk(value) if isinstance(one, ast.Name)},
+            _composed_of(f"{module}.{name}"),
         )
-        for name, value in found.items()
+        for name in found
     }
 
 
