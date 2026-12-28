@@ -19,7 +19,12 @@ from katra.assertions import (
     SupportSpan,
     catalog_issues,
 )
-from katra.candidates import Candidate, generate_candidates
+from katra.candidates import (
+    MAX_FACT_CHARS,
+    Candidate,
+    clip_fact,
+    generate_candidates,
+)
 from katra.claims import Ground
 from katra.frameworks.stride import NOTES, STRIDE
 from katra.frameworks.stride.record import STRIDE_CATEGORIES
@@ -69,6 +74,19 @@ def candidates(model, catalog=None) -> dict:
     return generate_candidates(
         RecordGraph.of_projected(model, catalog), STRIDE.lanes, RULES
     )
+
+
+def test_a_text_at_the_limit_of_a_fact_stays_whole():
+    text = "x" * MAX_FACT_CHARS
+
+    assert clip_fact(text) == text
+
+
+def test_a_text_over_the_limit_of_a_fact_shows_the_cut():
+    """The ellipsis is inside the limit, after the start of the text."""
+    text = "x" * (MAX_FACT_CHARS + 1)
+
+    assert clip_fact(text) == text[: MAX_FACT_CHARS - 1] + "…"
 
 
 def flow(source, destination, label, **overrides):
@@ -528,12 +546,13 @@ class TestShape:
             k: v.model_dump() for k, v in second.items()
         }
 
-    def test_facts_are_clipped(self, model):
+    def test_a_control_at_its_limit_stays_whole(self, model):
+        detail = "x" * CONTROL_VALUE_MAX_CHARS
         model.data_flows[0].authentication = ElementControl(
-            state="unknown", detail="x" * CONTROL_VALUE_MAX_CHARS
+            state="unknown", detail=detail
         )
         hit = fired(model, "spoofing-unverified-boundary-auth")[0]
-        assert len(hit.facts["authentication"]) <= 200
+        assert hit.facts["authentication"] == f"{UNKNOWN}; {detail}"
 
 
 class TestCandidatesAreNotFindings:
