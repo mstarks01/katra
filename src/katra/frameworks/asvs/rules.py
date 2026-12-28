@@ -164,8 +164,8 @@ def _rule_of(test: PresenceTest) -> Rule:
     )
 
 
-# 23 rules, with a rule for each lane. The first 17 are the #160 research's 16 predicates —
-# ``tech:browser frontend`` appears twice because it leads requirements in two
+# 23 rules, with a rule for each lane. The first 17 are the #160 research's 16
+# predicates — ``tech:browser frontend`` appears twice because it leads requirements in two
 # chapters, and a rule belongs to exactly one lane, so the two carry the same
 # terms and put a different question. The last six give each remaining
 # chapter a rule, and so retrieval.
