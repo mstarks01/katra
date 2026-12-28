@@ -169,7 +169,9 @@ EVAL_USER = "eval-harness"
 
 
 class EvalRunError(RuntimeError):
-    """A graph run produced neither the artifact the mode wanted nor a rejection."""
+    """A command of the harness cannot continue, and the text names its fault:
+    a graph run that gave no artifact and no rejection, a file it cannot read,
+    or an argument it refuses."""
 
 
 class CaseFailure(GraphFailed):
