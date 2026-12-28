@@ -117,6 +117,7 @@ from katra.system_model import (
     control_text,
 )
 from katra.validation import validate
+from tests.factories import applied_projection
 
 SOURCE_LABEL = "System description"
 
