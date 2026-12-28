@@ -57,9 +57,9 @@ T = TypeVar("T")
 AnswerReader = Callable[[LlmResponse], list[Any]]
 
 #: The places for batch calls of each running job, by invocation ID. Each job
-#: has :func:`~katra.frameworks.widest_fan_out` places, the burst that the
-#: lanes of a job send, shared by the review nodes of all its frameworks. An
-#: entry lives while a call of the job holds it, so a finished job leaves none.
+#: has :func:`~katra.frameworks.widest_fan_out` places, which its lane calls and
+#: its batch calls share. An entry lives while a call of the job holds it, so a
+#: finished job leaves none.
 _CALL_PLACES: WeakValueDictionary[str, asyncio.Semaphore] = WeakValueDictionary()
 
 

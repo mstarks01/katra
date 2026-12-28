@@ -258,10 +258,9 @@ def comparable_asset_tags(tags: Iterable[str]) -> tuple[str, ...]:
     **It normalises and it selects nothing.** Every shipped tag names what an
     element holds, so there is no half to drop (#877).
 
-    The one reader, so the places that compare an element's tags cannot
-    disagree about what they are comparing. An extraction is scored on the
-    result (:mod:`evals.harness.modes`) and a candidate rule reports it as the
-    fact it read, and neither may depend on the order a model happened to emit.
+    An extraction is scored on the result (:mod:`evals.harness.modes`) and a
+    candidate rule reports it as the fact it read, and neither may depend on the
+    order a model happened to emit.
     """
     return tuple(sorted(set(tags)))
 
@@ -269,9 +268,8 @@ def comparable_asset_tags(tags: Iterable[str]) -> tuple[str, ...]:
 def crossings_by_flow(model: SystemModel) -> Mapping[str, BoundaryCrossing]:
     """Each derived crossing, by the flow it was derived from.
 
-    **The one reader a rule needs to weigh a crossing.** A crossing carries
-    more than the fact that it happened: its two zones, and which of them this
-    service *inferred* rather than read
+    A crossing carries more than the fact that it happened: its two zones, and
+    which of them this service *inferred* rather than read
     ([ADR 0032](../../docs/adr/0032-a-derived-crossing-names-an-inferred-zone.md)).
     A rule given only the flow IDs cannot tell a crossing both sources state
     from one resting on two placements nobody wrote down, and over the thirteen

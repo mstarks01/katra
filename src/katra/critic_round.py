@@ -151,13 +151,13 @@ def claims_of(payload: object) -> list[Any]:
 def rulings_of(ruled: Sequence[Any], schemas: FrameworkSchemas) -> list[Ruling]:
     """One critic's emission, revalidated as this framework's own ruling type.
 
-    The one reader of "what shape is a critic's answer". The graph is not its
-    only caller: ``evals/critic_review`` and ``evals/harness/critic_replay.py``
-    replay a critic outside the graph, and ``evals/harness/follow_up_policies.py``
-    reads an archived critic sample, and each has to parse it the same way.
-    Parsing with the neutral :class:`~katra.claims.Ruling` instead
-    refuses every STRIDE ruling, because ``frameworks/stride/critic.md`` asks
-    for a ``confidence`` the neutral model forbids.
+    The graph is not its only caller: ``evals/critic_review`` and
+    ``evals/harness/critic_replay.py`` replay a critic outside the graph, and
+    ``evals/harness/follow_up_policies.py`` reads an archived critic sample, and
+    each has to parse it the same way. Parsing with the neutral
+    :class:`~katra.claims.Ruling` instead refuses every STRIDE ruling, because
+    ``frameworks/stride/critic.md`` asks for a ``confidence`` the neutral model
+    forbids.
     """
     return list(schemas.rulings.model_validate({"claims": list(ruled)}).claims)
 

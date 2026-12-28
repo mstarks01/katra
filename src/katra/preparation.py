@@ -55,11 +55,8 @@ _SOURCE_FIELDS: tuple[SourceField, ...] = get_args(SourceField)
 def render_model(valid_model: dict) -> str:
     """The model as every agent reads it: stripped, then fenced.
 
-    **The one reader of "what does the model look like to a model".** Two
-    entries write :data:`~katra.graph_state.STATE_SYSTEM_MODEL` — ``prepare`` in the
-    analysing graph and ``read`` in the assertion one — and they call this rather than
-    each fencing a view of their own, so no agent can be shown a model another
-    agent would not recognise.
+    ``prepare``, ``read`` and the section calls of ``assert`` write its result
+    under :data:`~katra.graph_state.STATE_SYSTEM_MODEL`.
     """
     return render_fenced(_without_source_fields(valid_model))
 
@@ -174,17 +171,14 @@ def framework_lane_inputs(
     The Candidates, the record hooks of the package and the scope of a lane
     read it.
 
-    **The one reader of what a lane is given.** The prepare node writes these to
-    session state, and the eval harness's lane replay rebuilds a lane's leads
-    from today's rules with it, so a replay that measures a rule change measures
-    the lead the graph would send.
+    The prepare node writes these to session state, and the eval harness's lane
+    replay rebuilds a lane's leads from today's rules with it, so a replay that
+    measures a rule change measures the lead the graph would send.
     """
     package = nodes.package
     candidates = generate_candidates(graph, package.lanes, package.rules)
     # Selected for every lane at once, because a lane's tie-break reads what
-    # earlier lanes were sent: `select_per_lane` is the one reader of that
-    # accumulation, so the offline coverage lint measures the selection this
-    # job actually makes rather than a second spelling of it.
+    # earlier lanes were sent.
     fired_by_lane = [
         {candidate.rule_id for candidate in candidates[lane.lane].candidates}
         for lane in nodes.lanes

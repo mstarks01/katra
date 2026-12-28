@@ -157,17 +157,15 @@ def _apart(one: frozenset[str], other: frozenset[str]) -> bool:
 def distinct_mechanisms(first: Iterable[str], second: Iterable[str]) -> bool:
     """True where two claims under one key are two findings.
 
-    **The one reader of "two mechanisms at one place"** (ADRs 0060 and 0061).
-    A mechanism holds controls and channels: an attribute name, or a sibling
-    flow's ID, which carries the flow prefix. Two claims are apart where their
-    controls do not overlap at all, or their channels do not. Each side must
-    name something, so a side that one claim leaves empty sets nothing apart,
-    and a claim with no mechanism is one finding with each claim under its
-    key. Overlap
-    rather than equality, because one finding cites a slightly different set
-    of controls from one run to the next: equality split 39 of 165 archived
-    cross-run pairs of one finding, and non-overlap splits 3 (ledger
-    ``QA-2026-10-03-02-E7``).
+    A mechanism holds controls and channels (ADRs 0060 and 0061): an attribute
+    name, or a sibling flow's ID, which carries the flow prefix. Two claims are
+    apart where their controls do not overlap at all, or their channels do not.
+    Each side must name something, so a side that one claim leaves empty sets
+    nothing apart, and a claim with no mechanism is one finding with each claim
+    under its key. Overlap rather than equality, because one finding cites a
+    slightly different set of controls from one run to the next: equality split
+    39 of 165 archived cross-run pairs of one finding, and non-overlap splits 3
+    (ledger ``QA-2026-10-03-02-E7``).
     """
     one, other = frozenset(first), frozenset(second)
     prefix = f"{_FLOW}:"

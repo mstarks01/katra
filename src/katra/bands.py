@@ -33,8 +33,8 @@ def band_of(bands: Sequence[str], label: str) -> Band:
     """The band ``label`` names, where ``bands`` lists a package's bands from the
     highest.
 
-    **The one reader of a band's order.** A label the list does not hold
-    raises, so a package cannot rank a claim into a band it did not declare.
+    A label the list does not hold raises, so a package cannot rank a claim into
+    a band it did not declare.
     """
     return Band(-bands.index(label), label)
 

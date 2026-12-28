@@ -411,13 +411,11 @@ def _carries_a_refused_character(value: str) -> bool:
 def plain_name(value: str) -> str:
     """A caller-supplied name with nothing a renderer reads as structure.
 
-    **The rule, and the one reader of it.** Every entry point that takes a name
-    somebody will see calls this. A value carried into a report somebody reads
-    must not hold a line break or a bidirectional override: either changes what
-    they see without changing what they are told they are seeing. It must not
-    hold a character that a report shows as its code point either
-    (:func:`refused_in_a_name`), or a surrogate code point
-    (:func:`carries_surrogate`).
+    A value carried into a report somebody reads must not hold a line break or a
+    bidirectional override: either changes what they see without changing what
+    they are told they are seeing. It must not hold a character that a report
+    shows as its code point either (:func:`refused_in_a_name`), or a surrogate
+    code point (:func:`carries_surrogate`).
     """
     if carries_surrogate(value):
         raise ValueError(NOT_UNICODE)

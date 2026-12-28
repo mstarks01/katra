@@ -103,10 +103,9 @@ def corrected_findings(
 ) -> tuple[str, ...]:
     """Every finding, as ``framework/claim``, that rests on a fact a correction changed.
 
-    **The one reader of "which findings does a correction reach"** (ADR 0054).
     ``earlier`` is the answers the report's run read, and ``controls`` each
     fact a Control wrote with the Control's name. A finding rests on a
-    corrected fact where it:
+    corrected fact (ADR 0054) where it:
 
     - quotes the answer's words in the fact's line of the answers Source;
     - quotes the answer's words in a Control's line of the same fact,

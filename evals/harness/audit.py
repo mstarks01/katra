@@ -245,7 +245,7 @@ def exhausted(ledger: Sequence[Experiment] | None) -> dict[str, int]:
 def held_out(
     case: str, *, flagged: bool, ledger: Sequence[Experiment] | None = None
 ) -> bool:
-    """Whether ``case`` is still held out: the one reader of the development split.
+    """Whether ``case`` is still held out.
 
     ``flagged`` is the case's ``holdout`` flag, from the corpus or from the
     row a sweep scored. A flagged case that the ledger read

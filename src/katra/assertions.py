@@ -2101,11 +2101,11 @@ def quarantine(
 ) -> tuple[AssertionCatalog, tuple[Quarantined, ...]]:
     """The catalog without every row ``refusals`` names, and each row it removed.
 
-    **The one reader of "which rows does a refusal remove".** A refusal names
-    what it is about: a whole catalog (:data:`CATALOG_REFUSALS`), which keeps
-    nothing; a row, by its identity; or a subject, which takes every row about
-    it or pointing at it, because a row cannot be read without its subject. A
-    row whose predicate is unregistered has no identity and goes by that.
+    A refusal names what it is about: a whole catalog
+    (:data:`CATALOG_REFUSALS`), which keeps nothing; a row, by its identity; or
+    a subject, which takes every row about it or pointing at it, because a row
+    cannot be read without its subject. A row whose predicate is unregistered
+    has no identity and goes by that.
 
     **Fails closed.** Refusals this cannot place on a row — nothing named, or
     naming nothing the catalog holds — would leave the catalog unchanged and
@@ -2234,9 +2234,9 @@ def subjects_of(
 def conflicts(catalog: AssertionCatalog) -> tuple[Conflict, ...]:
     """Every group of assertions that disagree about one subject and scope.
 
-    **The one reader of "do these rows contradict each other".** A conflict is
-    derived from the rows rather than stored beside them, so nothing can assert
-    a disagreement the catalog does not hold, or hide one it does.
+    A conflict is derived from the rows rather than stored beside them, so
+    nothing can assert a disagreement the catalog does not hold, or hide one it
+    does.
 
     An :data:`UNKNOWN` never conflicts. A row saying nobody stated a fact and a
     row saying somebody did are not two claims about the world; the second
@@ -2508,14 +2508,13 @@ def disputed(catalog: AssertionCatalog) -> tuple[Assertion, ...]:
 def settled(catalog: AssertionCatalog) -> tuple[Assertion, ...]:
     """Every row a consumer may rest a definite conclusion on, in catalog order.
 
-    **The one reader of "may a consumer treat this row as a fact".** A row is
-    settled when it holds a value rather than :data:`UNKNOWN`, its predicate
-    is registered, its assessment is one :data:`PROJECTS_UNDER` admits, and no
-    other row disagrees with it at its
-    subject, predicate and scope, or across a :data:`CROSS_CONFLICTS` pair
-    (:func:`conflicts`). A conflict settles nothing on either side
-    until a recorded adjudication does, and an ``unsupported`` or
-    ``unresolved`` row is set aside rather than read as a fact.
+    A row is settled when it holds a value rather than :data:`UNKNOWN`, its
+    predicate is registered, its assessment is one :data:`PROJECTS_UNDER`
+    admits, and no other row disagrees with it at its subject, predicate and
+    scope, or across a :data:`CROSS_CONFLICTS` pair (:func:`conflicts`). A
+    conflict settles nothing on either side until a recorded adjudication does,
+    and an ``unsupported`` or ``unresolved`` row is set aside rather than read
+    as a fact.
 
     The rule reads the catalog alone. Against a model, :func:`contradicted`
     names the settled rows the graph attribute states the opposite of, and
@@ -2547,12 +2546,6 @@ def settled(catalog: AssertionCatalog) -> tuple[Assertion, ...]:
 
 def admissible(entry: Assertion) -> bool:
     """Whether one row, on its own, may state its value to any reader.
-
-    **The one reader of "does this row's basis and assessment count".**
-    :func:`settled` asks it before looking for disagreement, and
-    :func:`project` asks it before a row may supply a graph attribute, so the
-    evidence a lane cites and the attribute a rule reads cannot disagree about
-    which rows count (#926).
 
     A row is admissible when its predicate is registered and its assessment is
     one :data:`PROJECTS_UNDER` admits.
@@ -3708,8 +3701,7 @@ def _one_row(
     rows that it lacks, in that order, and ``exclusive`` holds where any row
     states it.
 
-    **The one reader of "what happens when merged rows cross the span
-    bound".** Rows of one identity each passed :data:`MAX_SPANS` alone and may
+    Rows of one identity each passed :data:`MAX_SPANS` alone and may
     cross it together. The row keeps the first spans, and a
     ``support-truncated`` issue records the cut, rather than refusing a fact
     for being stated too often. The proposal the emission archive keeps still
@@ -4830,13 +4822,12 @@ def _opposed(states: Collection[ControlState]) -> bool:
 def projected_attribute(predicate: str, subject: str) -> ProjectedField | Literal[""]:
     """The graph attribute a row of ``predicate`` about ``subject`` reaches, or ``""``.
 
-    **The one reader of "does this row reach a graph field".** A predicate
-    names a field and a field belongs to an element type, so the answer is a
-    property of the row, never of the predicate alone: ``authentication-mechanism``
-    reaches ``authentication`` on a **Data Flow** and nothing on a **Process**,
-    and a credential a principal presents reaches nothing at all. Routing by
-    predicate would leave a legal row on a Process with neither a projection
-    nor an evidence entry (#926). :func:`project` and :func:`offered` both ask this.
+    A predicate names a field and a field belongs to an element type, so the
+    answer is a property of the row, never of the predicate alone:
+    ``authentication-mechanism`` reaches ``authentication`` on a **Data Flow**
+    and nothing on a **Process**, and a credential a principal presents reaches
+    nothing at all. Routing by predicate would leave a legal row on a Process
+    with neither a projection nor an evidence entry (#926).
     """
     attribute = projection_fields().get(predicate)
     return attribute if attribute and attribute in _attributes_of(subject) else ""

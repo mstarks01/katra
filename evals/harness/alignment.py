@@ -124,9 +124,8 @@ ProtocolState = Literal["stated", "silent"]
 def protocol_state(value: Any) -> ProtocolState:
     """A flow's protocol reduced to whether it says anything: ``stated`` or ``silent``.
 
-    The one reader of that reduction, shared by the scored-attribute table in
-    :mod:`evals.harness.modes` and by :data:`FLOW_DISCRIMINATORS`, so the two
-    cannot disagree about what a silent protocol is.
+    The scored-attribute table in :mod:`evals.harness.modes` and
+    :data:`FLOW_DISCRIMINATORS` compare a protocol by this value.
     """
     return "stated" if states_a_protocol(value) else "silent"
 

@@ -227,8 +227,7 @@ def _suggested_attribute(key: UnknownKey) -> ControlAttribute | None:
 def answer_limit(key: UnknownKey, graph: SystemGraph) -> int:
     """The longest answer this fact admits, in characters.
 
-    **The one reader of "how long may this answer be".** A page's text box
-    takes it, and :func:`~katra.fact_writes.check_fact_answers`
+    A page's text box takes it, and :func:`~katra.fact_writes.check_fact_answers`
     refuses one character more. It is the least of three bounds: an answer's
     own, the line the answer writes into the answers Source, and an
     attribute's field on its element. The line keeps room for the longest

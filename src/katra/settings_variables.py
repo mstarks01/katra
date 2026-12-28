@@ -78,14 +78,13 @@ def deployment_variables() -> tuple[str, ...]:
 def secret_vars() -> frozenset[str]:
     """Every variable that names a secret file.
 
-    **The one reader of that fact.** The Settings page and its write-only key
-    field call it. Each loader reads the file of one of these variables
-    through :func:`~katra.config_files.read_secret_file`, which
-    applies the permission rule of a secret file. It collects the secret
-    credential variables of each vendor and mode, the key files of the ``s3``
-    and ``gcs`` object stores, and the database password file. A ``_FILE``
-    suffix does not make a secret: ``KATRA_TIERS_FILE`` names a config file, and
-    ``KATRA_DATABASE_CA_FILE`` names a certificate.
+    Each loader reads the file of one of these variables through
+    :func:`~katra.config_files.read_secret_file`, which applies the permission
+    rule of a secret file. The set holds the secret credential variables of each
+    vendor and mode, the key files of the ``s3`` and ``gcs`` object stores, and
+    the database password file. A ``_FILE`` suffix does not make a secret:
+    ``KATRA_TIERS_FILE`` names a config file, and ``KATRA_DATABASE_CA_FILE``
+    names a certificate.
     """
     vendor_secrets = {
         var

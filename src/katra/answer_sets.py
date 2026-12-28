@@ -77,8 +77,7 @@ class SentAnswers(_Answers):
 def within_held_limits(answers: AnswerSet) -> AnswerSet:
     """``answers``, or a ``ValueError`` where they break the limits a job holds.
 
-    **The one reader of the held limits.** A submission and a stored job
-    record both ask it. Each element a share covers counts as a fact answer.
+    Each element a share covers counts as a fact answer.
     """
     facts = len(answers.facts)
     if (

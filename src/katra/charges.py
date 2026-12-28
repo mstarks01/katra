@@ -179,9 +179,7 @@ _reported: contextvars.ContextVar[_Reported | None] = contextvars.ContextVar(
 def records_reported_charge(vendor: Vendor, mode: ChargeMode | None) -> bool:
     """Whether a charge this vendor reports is what one of its calls cost.
 
-    The one reader of the rule, asked by :func:`recordable_charge` for every
-    response that carries a figure. Three ways to answer no, and the last is
-    the one this exists for:
+    Three ways to answer no, and the last is the one this exists for:
 
     * the vendor reports no charge, so there is nothing to record;
     * no arrangement is declared, which for a vendor that reports a charge the
@@ -247,12 +245,11 @@ def recordable_charge(
 ) -> float | None:
     """The figure this response may contribute to the record, or ``None``.
 
-    **The one reader of what a response is worth as money**, and it asks two
-    questions in order. First, does the provider contradict the declaration —
-    because a figure recorded under the wrong arrangement is worse than no
-    figure, and the contradiction is about the arrangement rather than about
-    the number, so it is checked even where no charge arrived. Second, does the
-    declared arrangement say the figure covers the whole call.
+    This function asks two questions in order. First, does the provider contradict the
+    declaration — because a figure recorded under the wrong arrangement is worse
+    than no figure, and the contradiction is about the arrangement rather than
+    about the number, so it is checked even where no charge arrived. Second,
+    does the declared arrangement say the figure covers the whole call.
 
     The provider's statement **contradicts** a declaration and never supplies
     one. A deployment that declared nothing is not corrected into an

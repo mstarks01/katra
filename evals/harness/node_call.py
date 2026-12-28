@@ -5,9 +5,8 @@ to reach the provider in the shape the graph gives it, or the replay measures
 a different request: the adapter of the node's binding, the binding's
 sampling, the node's output schema as ``response_schema``, and the instruction
 as the system instruction. ADK builds all four from the ``LlmAgent``; this
-builds the same four from the deployment, through
-:meth:`~katra.deployment.Deployment.binding_of`, which is the one reader of the
-walk from a graph node to its binding.
+builds the same four from the deployment, with the binding that
+:meth:`~katra.deployment.Deployment.binding_of` gives for the graph node.
 
 The user turn is the caller's, because it differs by node: a lane receives
 ``prepare``'s output and a critic receives its fan-in's, each through ADK's

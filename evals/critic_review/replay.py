@@ -523,11 +523,9 @@ class RecommendationReadingLike(Protocol):
 def _reading(ruling: Ruling | None) -> RecommendationReadingLike | None:
     """The critic's reading of the advice, or ``None`` where it made none.
 
-    The one reader of that field, so the verdict on the advice and the words
-    behind it cannot come from two places. Read off whatever the package's
-    ruling declares, never off a package's name: a package whose claims
-    recommend nothing carries no such field, so every row answers ``None`` and
-    the third half has no denominator.
+    Read off whatever the package's ruling declares, never off a package's name:
+    a package whose claims recommend nothing carries no such field, so every row
+    answers ``None`` and the third half has no denominator.
     """
     reading: RecommendationReadingLike | None = getattr(ruling, "recommendation", None)
     return reading

@@ -460,9 +460,9 @@ def _endpoint_keys(ids: Iterable[str]) -> frozenset[str]:
 #: The element types a submitter's own text names, so a name absent from it is
 #: a component nobody described. A flow's name is a label the model coins for an
 #: interaction and a zone is one it invents per implied boundary, so neither is
-#: a name the source was ever going to hold. The one reader of that population:
-#: :func:`_name_tokens_absent` asks its question of these, and
-#: :attr:`ExtractionScore.named_extra` reports the split over them.
+#: a name the source was ever going to hold. :func:`_name_tokens_absent` asks
+#: its question of these, and :attr:`ExtractionScore.named_extra` reports the
+#: extra elements of these types.
 #:
 #: **Subtracted from the registry, never listed.** ``Element`` is the closed set
 #: of element types and each one carries its own ``id_prefix``, so a sixth type
@@ -1341,12 +1341,12 @@ def select_frameworks(
 
     Empty ``only`` means every framework the case declares.
 
-    **Why it exists is capacity, not preference.** One job fans out one
-    ``strong``-tier request per lane of every framework it names, all at the
-    barrier — :func:`~katra.frameworks.widest_fan_out`. Where that burst is larger
-    than the provider's token-per-minute quota, a single job cannot complete,
-    and no per-caller ceiling helps: ``max_active_jobs`` bounds jobs, and this
-    is one job. Narrowing the selection is the only lever inside the harness.
+    **Why it exists is capacity, not preference.** One job makes at least one
+    ``strong``-tier request per lane of every framework it names, and the lanes
+    start together. Where that burst is larger than the provider's
+    token-per-minute quota, a single job cannot complete, and no per-caller
+    ceiling helps: ``max_active_jobs`` bounds jobs, and this is one job.
+    Narrowing the selection is the only lever inside the harness.
 
     A case that declares none of ``only`` yields an empty tuple and its caller
     skips it, which is a case the sweep did not measure rather than one that
@@ -1846,12 +1846,11 @@ ComparedAttribute = Literal[ScoredAttribute, "trust_zone"]
 
 
 #: How a projected value is compared with the blessed attribute, keyed by the
-#: graph field it projects into. :data:`_SCORED_ATTRIBUTES` is the one reader of
-#: how a scored field reduces — a closed vocabulary such as ``exposure`` by its
-#: value, a mechanism by its state — so those entries are taken off it rather
-#: than spelled again. ``trust_zone`` is the one projected field the extraction
-#: scorer does not score, because it reads zones through the crossings; it
-#: holds an **Element ID** and compares by identity.
+#: graph field it projects into. The entry of a scored field is its reduction in
+#: :data:`_SCORED_ATTRIBUTES`: a closed vocabulary such as ``exposure`` reduces
+#: to its value, and a mechanism to its state. ``trust_zone`` is the one
+#: projected field the extraction scorer does not score, because it reads zones
+#: through the crossings; it holds an **Element ID** and compares by identity.
 #:
 #: Reducing every field to a control state made ``internal`` agree with
 #: ``internet-facing``: both are stated (#961). A field a predicate projects
@@ -1919,11 +1918,9 @@ def reachable_controls(graph: SystemGraph) -> Mapping[tuple[str, str], Stratum]:
     predicate projecting into no graph field should hold, which is nine of the
     sixteen in registry version 2.
 
-    The attribute set comes from
-    :func:`~katra.assertions.projection_fields`, the one reader of
-    which field each predicate is authoritative for, rather than folded out of
-    :data:`~katra.assertions.REGISTRY` a second time here. ``graph`` is the
-    typed graph of the blessed model.
+    The attribute set comes from :func:`~katra.assertions.projection_fields`,
+    which maps each predicate that projects to its field. ``graph`` is the typed
+    graph of the blessed model.
     """
     attributes = sorted(set(projection_fields().values()))
     strata: dict[tuple[str, str], Stratum] = {}

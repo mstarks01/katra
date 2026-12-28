@@ -235,11 +235,7 @@ class AdkPipelineRunner:
 
 
 def entry_of(job: JobRecord) -> Entry:
-    """Where a job's run starts: its sources, a paused head, or a checkpoint.
-
-    The one reader of it: the HTTP route and the in-process engine both pick a
-    runner by it.
-    """
+    """Where a job's run starts: its sources, a paused head, or a checkpoint."""
     if job.resumption is not None:
         return ENTRY_RESUME
     return ENTRY_HEAD_ONLY if job.pauses() else ENTRY_EXTRACT

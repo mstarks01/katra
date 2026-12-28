@@ -159,9 +159,9 @@ _litellm = _import_litellm_hermetically()
 def library_sends_no_native_schema(vendor: Vendor, model: str) -> bool:
     """Whether the pinned library will not put a schema on the wire for this pair.
 
-    **The probe's own answer, with no map lookup in it**, and the one reader of
-    it. Two shapes mean the same thing to a caller, and
-    :func:`emulates_structured_output` spells them differently:
+    **The probe's own answer, with no map lookup in it.** Two shapes mean the
+    same thing to a caller, and :func:`emulates_structured_output` spells them
+    differently:
 
     * it returns ``True`` where LiteLLM would satisfy the constraint with a
       synthesised tool, so the model is asked to follow the schema and nothing
@@ -195,9 +195,9 @@ SchemaSupport = Literal["native", "emulated", "refused"]
 def schema_support(vendor: Vendor, model: str) -> SchemaSupport:
     """Whether the pinned library sends a schema natively, emulates it, or refuses it.
 
-    The one reader of the probe. ``emulated`` is LiteLLM's synthesised tool;
-    ``refused`` is a model that does not take ``response_format`` at all, which
-    the call reports by raising ``UnsupportedParamsError``.
+    ``emulated`` is LiteLLM's synthesised tool; ``refused`` is a model that does
+    not take ``response_format`` at all, which the call reports by raising
+    ``UnsupportedParamsError``.
     """
     try:
         return "emulated" if emulates_structured_output(vendor, model) else "native"
@@ -307,12 +307,12 @@ def tool_models(name: VendorName) -> tuple[str, ...]:
     """The chat models that call tools on the vendor ``name``, from the
     pinned map.
 
-    **The one reader of the model list that the Settings page suggests.** A
-    name is listed where the map marks it a chat model that calls tools, the
-    map files it under the vendor's provider or one of its sub-maps (such as
-    ``vertex_ai-anthropic_models``), and :meth:`Vendor.validate_model` passes
-    it (:func:`_tool_entries`). The list only suggests: the map lags each new
-    model, so a name that it does not hold still runs.
+    The Settings page suggests these names. A name is listed where the map marks
+    it a chat model that calls tools, the map files it under the vendor's
+    provider or one of its sub-maps (such as ``vertex_ai-anthropic_models``),
+    and :meth:`Vendor.validate_model` passes it (:func:`_tool_entries`). The
+    list only suggests: the map lags each new model, so a name that it does not
+    hold still runs.
     """
     return tuple(sorted(_tool_entries(name)))
 

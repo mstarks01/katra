@@ -660,17 +660,16 @@ class Ledger:
     ) -> dict[str, dict[str, Vote]]:
         """Each voter's live vote on each finding of one assessment.
 
-        **The one reader of which vote answers a finding.** ``findings`` holds
-        the occurrences of one assessment (:func:`occurrence`), each with a
-        label that is unique in it. For each voter,
-        :func:`~katra.correspondence.correspond` takes the live votes of that
-        voter as the earlier side and ``findings`` as the later side, under
+        ``findings`` holds the occurrences of one assessment
+        (:func:`occurrence`), each with a label that is unique in it. For each
+        voter, :func:`~katra.correspondence.correspond` takes the live votes of
+        that voter as the earlier side and ``findings`` as the later side, under
         the equality of the fingerprint. In a group of a type in
         :data:`JOINING`, the latest vote of the group answers each finding of
-        the group. So a vote answers each finding of a split, and in a merge
-        the later vote answers. A finding of an ambiguous group gets no vote.
-        The vote of one voter never takes a finding from the vote of another
-        voter (rule 9 of ADR 0183).
+        the group. So a vote answers each finding of a split, and in a merge the
+        later vote answers. A finding of an ambiguous group gets no vote. The
+        vote of one voter never takes a finding from the vote of another voter
+        (rule 9 of ADR 0183).
 
         The result maps the label of each answered finding to its voters and
         their votes. ``live`` is :meth:`current` already read, for a caller
