@@ -51,7 +51,9 @@ _WRITES: dict[str | None, frozenset[str]] = {
 
 _WRITE_FLAGS = frozenset({"O_CREAT", "O_WRONLY", "O_RDWR", "O_TRUNC", "O_APPEND"})
 
-_WRITE_MODE = re.compile(r"[rwxabt+]*[wxa+][rwxabt+]*")
+#: A mode that opens to write. ``tarfile`` adds a compression after a ``:`` or
+#: a ``|``, such as ``w:gz``.
+_WRITE_MODE = re.compile(r"[rwxabt+]*[wxa+][rwxabt+]*([:|]\w*)?")
 
 
 def _module(func: ast.expr) -> str | None:
@@ -105,7 +107,10 @@ def _flag_names(call: ast.Call, names: Mapping[str, list[ast.expr]]) -> set[str]
 
 
 def assigned(tree: ast.AST) -> dict[str, list[ast.expr]]:
-    """Each value that ``tree`` assigns to a plain name, in any scope."""
+    """Each value that ``tree`` assigns to a plain name, in any scope. An
+    augmented assignment such as ``flags |= os.O_CREAT`` counts only where it
+    names a write flag: another value, such as ``os.O_CLOEXEC``, does not show
+    that the name opens to read."""
     names: dict[str, list[ast.expr]] = {}
     for node in ast.walk(tree):
         if isinstance(node, ast.Assign | ast.AnnAssign) and node.value is not None:
@@ -113,6 +118,15 @@ def assigned(tree: ast.AST) -> dict[str, list[ast.expr]]:
             for target in targets:
                 if isinstance(target, ast.Name):
                     names.setdefault(target.id, []).append(node.value)
+        elif (
+            isinstance(node, ast.AugAssign)
+            and isinstance(node.target, ast.Name)
+            and any(
+                isinstance(part, ast.Attribute) and part.attr in _WRITE_FLAGS
+                for part in ast.walk(node.value)
+            )
+        ):
+            names.setdefault(node.target.id, []).append(node.value)
     return names
 
 
@@ -220,6 +234,12 @@ def test_each_allowed_function_still_writes():
         "shutil.copy(a, b)",
         "tempfile.NamedTemporaryFile()",
         "path.rename(other)",
+        'import tarfile\ntarfile.open(path, "w:gz")',
+        'import tarfile\ntarfile.open(path, mode="w|gz")',
+        'import tarfile\ntarfile.open(path, "x:xz")',
+        "flags = os.O_RDONLY\nflags |= os.O_CREAT\nos.open(path, flags)",
+        "def make(path, flags):\n    flags |= os.O_CLOEXEC\n    os.open(path, flags)",
+        "flags = 0o1101\nflags |= os.O_CLOEXEC\nos.open(path, flags)",
     ],
 )
 def test_the_lint_finds_each_kind_of_write(source):
@@ -239,6 +259,10 @@ def test_the_lint_finds_each_kind_of_write(source):
         'import gzip\ngzip.open(path, "rb")',
         "import gzip\ngzip.open(path)",
         'text.replace("a", "b")',
+        'import tarfile\ntarfile.open(path, "r:gz")',
+        'import tarfile\ntarfile.open(path, "r|*")',
+        'import tarfile\ntarfile.open(path, mode="r:xz")',
+        "flags = os.O_RDONLY\nflags |= os.O_CLOEXEC\nos.open(path, flags)",
     ],
 )
 def test_the_lint_passes_each_read(source):
