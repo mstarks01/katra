@@ -69,6 +69,9 @@ NOT_UTF8 = b"\xff\xfe not UTF-8"
 DEEP_JSON = b"[" * 100_000
 DEEP_TOML = b"a = " + DEEP_JSON
 
+#: A report that no loader here reads, because its own file refuses first.
+UNREAD: Any = None
+
 #: Each loader of one JSON file: the name of its file under a folder, the read
 #: of that folder, and the error class of the loader.
 JSON_LOADERS: dict[str, tuple[str, Callable[[Path], Any], type[Exception]]] = {
@@ -116,12 +119,12 @@ JSON_LOADERS: dict[str, tuple[str, Callable[[Path], Any], type[Exception]]] = {
     ),
     "rulings of the prior": (
         "x.rulings.json",
-        lambda at: question_prior.replay_findings(at / "x.rulings.json", None),
+        lambda at: question_prior.replay_findings(at / "x.rulings.json", UNREAD),
         EvalRunError,
     ),
     "rulings of a policy": (
         "x.rulings.json",
-        lambda at: follow_up_policies.with_rulings(None, at / "x.rulings.json"),
+        lambda at: follow_up_policies.with_rulings(UNREAD, at / "x.rulings.json"),
         EvalRunError,
     ),
     "prior": ("prior.json", lambda at: load_prior(at / "prior.json"), PriorError),

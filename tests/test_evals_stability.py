@@ -636,7 +636,7 @@ class TestContentStability:
             tmp_path, "a.json", provenance(sampling), [score(self.CASE, 1, [0])]
         )
         write_reports(path, self.CASE, {0: ("high", ["process:storefront-api"])})
-        [report] = reports_dir(path).glob("*.report.json")
+        report = reports_dir(path) / f"{self.CASE}.report.json"
         report.write_text("[" * 100_000, encoding="utf-8")
 
         with pytest.raises(ProvenanceError, match="cannot read matched content"):
