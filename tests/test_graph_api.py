@@ -354,6 +354,26 @@ OVERRULING = answer(LOGIN, "transport-encryption", "TLS 1.3")
 STANDING = row(LOGIN, "transport-encryption", "TLS 1.3")
 
 
+#: The scope of a fact of the test environment.
+TEST = [Qualifier(kind="environment", value="test")]
+
+#: The fixtures with a settled value for production, and a fact of the test
+#: environment that is open, by the state of the group.
+OPEN_ELSEWHERE = {
+    "conflicting": "a settled scope beside a conflict in another scope",
+    "unknown": "a settled scope beside an unknown in another scope",
+}
+FIXTURES[OPEN_ELSEWHERE["conflicting"]] = [
+    row(LOGIN, "transport-encryption", "TLS 1.3", scope=PRODUCTION),
+    row(LOGIN, "transport-encryption", "TLS 1.3", scope=TEST),
+    row(LOGIN, "transport-encryption", "TLS 1.2", scope=TEST),
+]
+FIXTURES[OPEN_ELSEWHERE["unknown"]] = [
+    row(LOGIN, "transport-encryption", "TLS 1.3", scope=PRODUCTION),
+    row(LOGIN, "transport-encryption", "unknown", quote="transport", scope=TEST),
+]
+
+
 def fixture(name: str) -> tuple[SystemModel, AssertionCatalog]:
     model = valid_model()
     if name == INVALID_MODEL:
@@ -550,7 +570,8 @@ def test_two_predicates_on_one_attribute_each_read_alone(graph):
 
     assert [entry.value for entry in mechanism.settled] == ["OAuth bearer token"]
     assert [entry.value for entry in credential.settled] == [TOKEN]
-    assert graph.attribute(LOGIN, "authentication").projection.reason == "compatible"
+    projection = graph.attribute(LOGIN, "authentication").projection
+    assert (projection.reason, projection.status) == ("compatible", "held-back")
 
 
 @pytest.mark.parametrize("graph", graphs("a cross conflict"))
@@ -711,7 +732,7 @@ def test_an_unknown_keeps_its_reason(graph):
 
     assert (found.value, found.reason, found.settled) == ("unknown", "hedged", False)
     assert graph.attribute(LOGIN, "encryption_in_transit").projection.status == (
-        "applied"
+        "qualified"
     )
 
 
@@ -724,6 +745,102 @@ def test_an_unchecked_row_does_not_close_a_lead(graph):
     assert stored.value == (
         "unknown; the sources state this and no reviewer has checked it: AES-256"
     )
+
+
+def _reviewed(value: str, quote: str = "", **fields: object) -> Assertion:
+    """A row about the encryption of the store order that a person supported."""
+    quote = quote or ("transport" if value in ("unknown", "absent") else "")
+    checked = {"assessment": "supported", "assessor": "alice"}
+    return row(STORE_ORDER, "transport-encryption", value, quote, **checked, **fields)
+
+
+#: An unchecked row that states a control.
+UNCHECKED = row(STORE_ORDER, "transport-encryption", "TLS 1.3")
+GUARDED = "unknown; the sources state this and no reviewer has checked it: TLS 1.3"
+TWO_VALUES = "unknown; the sources state values that cannot all hold: "
+
+
+@pytest.mark.parametrize("held", ["absent", "unknown"])
+@pytest.mark.parametrize(
+    ("entries", "status", "value"),
+    [
+        pytest.param([UNCHECKED], "guarded", GUARDED, id="no review"),
+        pytest.param(
+            [UNCHECKED, _reviewed("unknown")],
+            "guarded",
+            GUARDED,
+            id="a supported unknown",
+        ),
+        pytest.param(
+            [UNCHECKED, _reviewed("unknown", scope=PRODUCTION)],
+            "guarded",
+            GUARDED,
+            id="a supported unknown of another scope",
+        ),
+        pytest.param(
+            [UNCHECKED, _reviewed("TLS 1.2")],
+            "qualified",
+            f"{TWO_VALUES}TLS 1.2; TLS 1.3",
+            id="support for another value",
+        ),
+        pytest.param(
+            [UNCHECKED, _reviewed("TLS 1.3", scope=PRODUCTION)],
+            "qualified",
+            "unknown; stated only for part of what this carries: TLS 1.3; TLS 1.3"
+            " (environment production)",
+            id="support for another scope",
+        ),
+        pytest.param(
+            [UNCHECKED, _reviewed("absent")],
+            "qualified",
+            f"{TWO_VALUES}TLS 1.3; none",
+            id="support for the opposite",
+        ),
+        pytest.param(
+            [UNCHECKED, _reviewed("tls 1.3", quote="TLS 1.3", origin="reading")],
+            "applied",
+            "TLS 1.3",
+            id="support for the value from another origin",
+        ),
+        pytest.param([_reviewed("TLS 1.3")], "applied", "TLS 1.3", id="a review"),
+    ],
+)
+def test_only_support_for_the_value_and_the_scope_closes_a_lead(
+    held, entries, status, value
+):
+    """ADR 0041: a review closes a lead only with the value that the
+    projection writes. The status says what happened to that value."""
+    model = valid_model()
+    (flow,) = (flow for flow in model.data_flows if flow.id == STORE_ORDER)
+    flow.encryption_in_transit = ElementControl(state=held)
+    if (held, status) == ("absent", "guarded"):
+        value = "none"
+
+    for graph in _both(model, _catalog(*entries)):
+        found = graph.attribute(STORE_ORDER, "encryption_in_transit")
+        assert (found.projection.status, found.value) == (status, value)
+
+
+def test_an_unchecked_row_writes_over_a_stated_control():
+    """The guard protects a lead only, and a stated control is no lead."""
+    model = valid_model()
+    (flow,) = (flow for flow in model.data_flows if flow.id == STORE_ORDER)
+    flow.encryption_in_transit = ElementControl(state="stated", detail="TLS 1.2")
+
+    for graph in _both(model, _catalog(UNCHECKED)):
+        found = graph.attribute(STORE_ORDER, "encryption_in_transit")
+        assert (found.projection.status, found.value) == ("applied", "TLS 1.3")
+
+
+@pytest.mark.parametrize("state", sorted(OPEN_ELSEWHERE))
+def test_a_settled_scope_does_not_hide_an_open_scope(state):
+    for graph in graphs(OPEN_ELSEWHERE[state]):
+        found = graph.facts(LOGIN, "transport-encryption")
+
+        assert found.state == state
+        assert [entry.scope for entry in found.settled] == [
+            (("environment", "production"),)
+        ]
 
 
 @pytest.mark.parametrize("graph", graphs(CONTRADICTED))
@@ -1009,7 +1126,9 @@ def test_the_gate_accepts_two_rows_of_two_origins_with_one_assertion_id():
 
     codes = {
         issue.code
-        for issue in catalog_issues(catalog, model=model, sources=sources, sections=())
+        for issue, _ in catalog_issues(
+            catalog, model=model, sources=sources, sections=()
+        )
     }
 
     assert "duplicate-assertion" not in codes
@@ -1218,7 +1337,7 @@ def test_the_gate_refuses_a_superseded_row_that_no_answer_supersedes(
 
     codes = {
         issue.code
-        for issue in catalog_issues(
+        for issue, _ in catalog_issues(
             catalog, model=valid_model(), sources=sources, sections=()
         )
     }

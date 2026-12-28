@@ -207,6 +207,7 @@ __all__ = [
     "disputed",
     "graph_subject_type",
     "graph_value",
+    "guarded_projections",
     "held_open_attributes",
     "hidden_qualifications",
     "missing_value",
@@ -1543,6 +1544,20 @@ class CatalogIssue(BaseModel):
     )
 
 
+class GateIssue(NamedTuple):
+    """One issue that the gate finds, and the observation that it refuses.
+
+    ``origin`` is the origin of the row that the issue is about. The rows of
+    one assertion ID have different origins (ADR 0180, section 2), so the
+    assertion ID and the origin name one observation. It is ``None`` where the
+    issue is about each row of the ID, about a subject or about the catalog.
+    A record stores the issue alone.
+    """
+
+    issue: CatalogIssue
+    origin: Origin | None = None
+
+
 class Quarantined(BaseModel):
     """One built row the gate removed, and the codes that removed it."""
 
@@ -1758,7 +1773,7 @@ class AssertionRecord(BaseModel):
         while refusals := catalog_issues(
             admitted, model=model, sources=sources, sections=sections
         ):
-            found.extend(refusals)
+            found.extend(issue for issue, _ in refusals)
             admitted, dropped = quarantine(admitted, refusals)
             removed.extend(dropped)
         return cls(
@@ -2098,15 +2113,16 @@ def spans_for(
 
 
 def quarantine(
-    catalog: AssertionCatalog, refusals: Sequence[CatalogIssue]
+    catalog: AssertionCatalog, refusals: Sequence[GateIssue]
 ) -> tuple[AssertionCatalog, tuple[Quarantined, ...]]:
     """The catalog without every row ``refusals`` names, and each row it removed.
 
     A refusal names what it is about: a whole catalog
-    (:data:`CATALOG_REFUSALS`), which keeps nothing; a row, by its identity; or
-    a subject, which takes every row about it or pointing at it, because a row
-    cannot be read without its subject. A row whose predicate is unregistered
-    has no identity and goes by that.
+    (:data:`CATALOG_REFUSALS`), which keeps nothing; one observation, by its
+    identity and its origin; each row of one identity; or a subject, which takes
+    every row about it or pointing at it, because a row cannot be read without
+    its subject. A row whose predicate is unregistered has no identity and goes
+    by that. So a refused row leaves an answer with its identity in the catalog.
 
     **Fails closed.** Refusals this cannot place on a row — nothing named, or
     naming nothing the catalog holds — would leave the catalog unchanged and
@@ -2118,18 +2134,18 @@ def quarantine(
     round where the whole catalog goes, so no reader re-derives this rule.
     The rule is the same for a row of :attr:`AssertionCatalog.superseded`.
     """
-    codes = {issue.code for issue in refusals}
+    codes = {issue.code for issue, _ in refusals}
     everything = tuple(
         Quarantined(identity=_identity(entry), codes=sorted(codes))
         for entry in (*catalog.entries, *catalog.superseded)
     )
     if codes & CATALOG_REFUSALS:
         return AssertionCatalog(), everything
-    by_row: dict[str, set[CatalogIssueCode]] = {}
+    by_row: dict[tuple[str, Origin | None], set[CatalogIssueCode]] = {}
     by_subject: dict[str, set[CatalogIssueCode]] = {}
-    for issue in refusals:
+    for issue, origin in refusals:
         if issue.assertion:
-            by_row.setdefault(issue.assertion, set()).add(issue.code)
+            by_row.setdefault((issue.assertion, origin), set()).add(issue.code)
         elif issue.subject and issue.code != "unknown-predicate":
             by_subject.setdefault(issue.subject, set()).add(issue.code)
     removed = []
@@ -2140,8 +2156,10 @@ def quarantine(
             if parse_predicate(entry.predicate) is None:
                 reasons: set[CatalogIssueCode] = {"unknown-predicate"}
             else:
+                identity = assertion_id(entry)
                 reasons = (
-                    by_row.get(assertion_id(entry), set())
+                    by_row.get((identity, entry.origin), set())
+                    | by_row.get((identity, None), set())
                     | by_subject.get(entry.subject, set())
                     | by_subject.get(entry.value, set())
                 )
@@ -2452,10 +2470,11 @@ def projection_fields() -> Mapping[str, ProjectedField]:
     )
 
 
-#: What a catalog holds about one subject under one predicate. ``unasked`` is
-#: no row at all; ``unknown`` is rows that all read :data:`UNKNOWN`;
-#: ``conflicting`` is a disagreement and nothing settled beside it;
-#: ``answered`` is at least one row a consumer may rest on.
+#: What a catalog holds about one subject under one predicate, over each scope
+#: of its rows. ``unasked`` is no row at all; ``conflicting`` is a disagreement
+#: at some scope; ``unknown`` is no disagreement and a scope with no settled
+#: row; ``answered`` is a settled row at each scope. So a value that one scope
+#: settles does not hide an open fact of another scope.
 CatalogStatus = Literal["unasked", "answered", "unknown", "conflicting"]
 
 
@@ -2481,11 +2500,12 @@ class Answer:
 
     @property
     def status(self) -> CatalogStatus:
-        if self.settled:
-            return "answered"
         if self.conflicts:
             return "conflicting"
-        return "unknown" if self.rows else "unasked"
+        settled_scopes = {_scope_key(entry.scope) for entry in self.settled}
+        if any(_scope_key(entry.scope) not in settled_scopes for entry in self.rows):
+            return "unknown"
+        return "answered" if self.rows else "unasked"
 
     def holding(self, value: str) -> tuple[Assertion, ...]:
         """The settled rows whose value is ``value``, at any scope."""
@@ -2684,8 +2704,12 @@ def catalog_issues(
     model: SystemModel,
     sources: Mapping[str, str],
     sections: Collection[PlanSection],
-) -> list[CatalogIssue]:
+) -> list[GateIssue]:
     """Every way this catalog is malformed; an empty result means it is ready.
+
+    Each issue comes with the origin of the row that it refuses
+    (:class:`GateIssue`), so :func:`quarantine` removes that row and no other
+    observation of its assertion.
 
     ``model`` is the model each graph binding must resolve in. ``sources`` is
     the text each span must name. ``sections`` gives the label and the
@@ -2700,10 +2724,12 @@ def catalog_issues(
     """
     if catalog.registry_version != REGISTRY_VERSION:
         return [
-            CatalogIssue(
-                code="wrong-registry-version",
-                message=f"registry version {catalog.registry_version} keyed these"
-                f" rows; this service reads version {REGISTRY_VERSION}",
+            GateIssue(
+                CatalogIssue(
+                    code="wrong-registry-version",
+                    message=f"registry version {catalog.registry_version} keyed these"
+                    f" rows; this service reads version {REGISTRY_VERSION}",
+                )
             )
         ]
     # A superseded row is a row of a Source too, and the cap bounds the
@@ -2715,20 +2741,25 @@ def catalog_issues(
     )
     if extracted > MAX_JOB_ASSERTIONS:
         return [
-            CatalogIssue(
-                code="too-many-assertions",
-                message=f"{extracted} assertions; the cap is {MAX_JOB_ASSERTIONS}",
+            GateIssue(
+                CatalogIssue(
+                    code="too-many-assertions",
+                    message=f"{extracted} assertions; the cap is {MAX_JOB_ASSERTIONS}",
+                )
             )
         ]
     if len(catalog.subjects) > MAX_SUBJECTS:
         return [
-            CatalogIssue(
-                code="too-many-subjects",
-                message=f"{len(catalog.subjects)} subjects; the cap is {MAX_SUBJECTS}",
+            GateIssue(
+                CatalogIssue(
+                    code="too-many-subjects",
+                    message=f"{len(catalog.subjects)} subjects; the cap is"
+                    f" {MAX_SUBJECTS}",
+                )
             )
         ]
 
-    issues = _subject_issues(catalog, model)
+    issues = [GateIssue(issue) for issue in _subject_issues(catalog, model)]
     by_id = {subject.id: subject for subject in catalog.subjects}
     checked = _checked(sources, sections)
 
@@ -2745,22 +2776,29 @@ def catalog_issues(
     identities = frozenset(identity for _, identity in rows)
 
     issues.extend(
-        CatalogIssue(
-            code="unknown-predicate",
-            message=f"{entry.predicate!r} is not a registered predicate",
-            subject=entry.subject,
+        GateIssue(
+            CatalogIssue(
+                code="unknown-predicate",
+                message=f"{entry.predicate!r} is not a registered predicate",
+                subject=entry.subject,
+            )
         )
         for entry in (*catalog.entries, *catalog.superseded)
         if parse_predicate(entry.predicate) is None
     )
     for entry, identity in rows:
-        issues.extend(_entry_issues(entry, identity, by_id, checked))
+        issues.extend(
+            GateIssue(issue, entry.origin)
+            for issue in _entry_issues(entry, identity, by_id, checked)
+        )
     # A premise can be a superseded row, which keeps its value.
     issues.extend(
         _identity_issues(rows, identities | {identity for _, identity in superseded})
     )
-    issues.extend(_cycle_issues(rows, identities))
-    issues.extend(_supersession_issues(rows, superseded, model))
+    issues.extend(_circular_issues(rows))
+    issues.extend(
+        GateIssue(issue) for issue in _supersession_issues(rows, superseded, model)
+    )
     return issues
 
 
@@ -3124,7 +3162,7 @@ def _span_issues(
 
 def _identity_issues(
     rows: tuple[tuple[Assertion, str], ...], identities: Collection[str]
-) -> list[CatalogIssue]:
+) -> list[GateIssue]:
     """Repeated identities of one origin, and premises that name no assertion
     here.
 
@@ -3137,19 +3175,25 @@ def _identity_issues(
     for entry, identity in rows:
         if (identity, entry.origin) in seen:
             issues.append(
-                CatalogIssue(
-                    code="duplicate-assertion",
-                    message="two rows of one origin share one identity; one row"
-                    " carries both spans",
-                    assertion=identity,
+                GateIssue(
+                    CatalogIssue(
+                        code="duplicate-assertion",
+                        message="two rows of one origin share one identity; one row"
+                        " carries both spans",
+                        assertion=identity,
+                    ),
+                    entry.origin,
                 )
             )
         seen.add((identity, entry.origin))
         issues.extend(
-            CatalogIssue(
-                code="dangling-premise",
-                message=f"premise {premise!r} is no assertion here",
-                assertion=identity,
+            GateIssue(
+                CatalogIssue(
+                    code="dangling-premise",
+                    message=f"premise {premise!r} is no assertion here",
+                    assertion=identity,
+                ),
+                entry.origin,
             )
             for premise in entry.premises
             if premise not in identities
@@ -3157,51 +3201,62 @@ def _identity_issues(
     return issues
 
 
-def _cycle_issues(
-    rows: tuple[tuple[Assertion, str], ...], identities: Collection[str]
-) -> list[CatalogIssue]:
-    """Every assertion that supports itself, however many steps around.
+def _circular_issues(rows: tuple[tuple[Assertion, str], ...]) -> list[GateIssue]:
+    """Each row whose support comes back to itself, or rests on such a row.
 
-    Support that loops is support that rests on nothing, and it reads as
-    justified from every row on the cycle. The walk is iterative and each edge
-    is followed once, so a catalog at the cap costs its own size rather than
-    its depth.
+    The decision is about one observation. A row has support where it names no
+    premise, or where each of its premises names an assertion that a row
+    supports with no help from this row's own assertion ID. So an answer keeps
+    its own support beside an inferred row with its assertion ID that closes a
+    circle, and the result does not depend on the order of the rows. A premise
+    that names no row of ``rows`` closes no circle: it is a superseded row, or
+    :func:`_identity_issues` reports it.
     """
-    edges = {
-        identity: [premise for premise in entry.premises if premise in identities]
-        for entry, identity in rows
-    }
-    settled: set[str] = set()
-    on_path: set[str] = set()
-    looping: set[str] = set()
-
-    for root in edges:
-        if root in settled:
-            continue
-        stack: list[tuple[str, int]] = [(root, 0)]
-        on_path = {root}
-        while stack:
-            node, index = stack.pop()
-            if index >= len(edges[node]):
-                settled.add(node)
-                on_path.discard(node)
-                continue
-            stack.append((node, index + 1))
-            premise = edges[node][index]
-            if premise in on_path:
-                looping.add(premise)
-            elif premise not in settled:
-                stack.append((premise, 0))
-                on_path.add(premise)
-
+    live = {identity for _, identity in rows}
+    needs = [(identity, live.intersection(entry.premises)) for entry, identity in rows]
     return [
-        CatalogIssue(
-            code="circular-support",
-            message="this assertion is a premise of its own support",
-            assertion=identity,
+        GateIssue(
+            CatalogIssue(
+                code="circular-support",
+                message="the premises of this row rest on the row itself or on a"
+                " circle of rows",
+                assertion=identity,
+            ),
+            origin,
         )
-        for identity in sorted(looping)
+        for identity, origin in sorted(
+            (identity, entry.origin)
+            for (entry, identity), (_, premises) in zip(rows, needs, strict=True)
+            if premises and not premises <= _supported(needs, without=identity)
+        )
     ]
+
+
+def _supported(needs: Sequence[tuple[str, set[str]]], *, without: str) -> set[str]:
+    """The assertion IDs that a row of ``needs`` supports, with the rows of the
+    assertion ID ``without`` left out.
+
+    Each entry of ``needs`` is the assertion ID of a row and the premises that
+    the row needs. Each premise is followed once, so one call costs the size
+    of the catalog and not its depth.
+    """
+    waiting = [len(premises) for _, premises in needs]
+    resting: defaultdict[str, list[int]] = defaultdict(list)
+    for index, (_, premises) in enumerate(needs):
+        for premise in premises:
+            resting[premise].append(index)
+    found = {without}
+    ready = [identity for identity, premises in needs if not premises]
+    while ready:
+        identity = ready.pop()
+        if identity in found:
+            continue
+        found.add(identity)
+        for index in resting[identity]:
+            waiting[index] -= 1
+            if not waiting[index]:
+                ready.append(needs[index][0])
+    return found - {without}
 
 
 # --- What a model emits, and what code builds from it ------------------------
@@ -4544,6 +4599,30 @@ def projection_rejections(
     return rejected
 
 
+def guarded_projections(
+    model: SystemModel, catalog: AssertionCatalog
+) -> frozenset[tuple[str, ProjectedField]]:
+    """The element and the attribute of each projection that ADR 0041's guard
+    (:func:`_unchecked_over_lead`) stops over ``model``.
+
+    The typed graph API reports these as ``guarded``, where the validity gate
+    does not refuse them (:func:`projection_rejections`).
+    """
+    elements = {element.id: element for element in model.elements()}
+    grouped = rows_by_assertion(catalog)
+    return frozenset(
+        (projection.element_id, projection.attribute)
+        for projection in _active(catalog, model)
+        if projection.reason in SETTLING_REASONS
+        and (element := elements.get(projection.element_id)) is not None
+        and _unchecked_over_lead(
+            projection,
+            getattr(element, projection.attribute, ""),
+            _rows_behind(projection, grouped),
+        )
+    )
+
+
 def _rows_behind(
     projection: Projection, grouped: Mapping[str, tuple[Assertion, ...]]
 ) -> list[Assertion]:
@@ -4685,7 +4764,10 @@ def _unchecked_over_lead(
     question, as it offers two rows beside one absence (#2307 N3).
 
     A row a reviewer marked ``supported`` may close the lead; that is what a
-    review is for. A submitter's answer that may state its value
+    review is for. The review counts only for the value and the scope that it
+    supports, so the row must be one that makes the projected value
+    (:func:`_value_rows`): a supported row of ``unknown`` closes no lead. A
+    submitter's answer that may state its value
     (:func:`_drives_value`) closes it too, because an answer settles the fact
     (#1225); an answer a reviewer set aside, or an answer of ``unknown``, does
     not. ADR 0041 records what the guard holds back: over the archived
@@ -4702,7 +4784,7 @@ def _unchecked_over_lead(
         return False
     if held_state(held) == "stated":
         return False
-    return not any(entry.assessment == "supported" for entry in rows)
+    return not any(entry.assessment == "supported" for entry in _value_rows(rows))
 
 
 def qualified(

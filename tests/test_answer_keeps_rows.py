@@ -126,7 +126,7 @@ def superseded_of(catalog) -> dict[str, bool]:
 def gate_codes(catalog, model) -> set[str]:
     return {
         issue.code
-        for issue in catalog_issues(catalog, model=model, sources={}, sections=())
+        for issue, _ in catalog_issues(catalog, model=model, sources={}, sections=())
     }
 
 

@@ -625,7 +625,8 @@ class TestTheBound:
             entries=[entry] * (MAX_JOB_ASSERTIONS + 1),
         )
         codes = {
-            i.code for i in catalog_issues(held, model=model, sources={}, sections=())
+            i.code
+            for i, _ in catalog_issues(held, model=model, sources={}, sections=())
         }
         assert "too-many-assertions" not in codes
         extracted = held.model_copy(
@@ -638,7 +639,7 @@ class TestTheBound:
         )
         codes = {
             i.code
-            for i in catalog_issues(extracted, model=model, sources={}, sections=())
+            for i, _ in catalog_issues(extracted, model=model, sources={}, sections=())
         }
         assert codes == {"too-many-assertions"}
 

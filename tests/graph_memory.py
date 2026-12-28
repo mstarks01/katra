@@ -471,6 +471,7 @@ class MemoryGraph:
         writes: dict[tuple[str, str], str] = {}
         assumes: dict[tuple[str, str], str] = {}
         bases: dict[tuple[str, str], str] = {}
+        stopped: set[tuple[str, str]] = set()
         for want in active:
             key = (want.element_id, want.attribute)
             if EFFECT[want.reason] == "qualify":
@@ -481,9 +482,11 @@ class MemoryGraph:
                 _reading(want.value) == "stated"
                 and not any(map(self._drives, want.rows))
                 and before != "stated"
-                and not any(row.assessment == "supported" for row in want.rows)
+                and "supported"
+                not in {row.assessment for row in self._value_rows(want.rows)}
             )
             if guarded:
+                stopped.add(key)
                 if before != "absent":
                     writes[key] = self._qualified(want, UNCHECKED)
                 continue
@@ -532,6 +535,10 @@ class MemoryGraph:
                 if EFFECT[want.reason] == "leave"
                 else "rejected"
                 if key in codes
+                else "qualified"
+                if EFFECT[want.reason] == "qualify"
+                else "guarded"
+                if key in stopped
                 else "applied"
             )
             records.append(
@@ -858,12 +865,16 @@ class MemoryGraph:
             for index, row in enumerate(self.record.rows)
             if (row.subject, row.predicate) == (subject, predicate)
         )
-        if any(entry.settled for entry in observations):
-            state: CatalogStatus = "answered"
-        elif any(entry.disputed for entry in observations):
+        settled = {entry.scope_key: False for entry in observations}
+        for entry in observations:
+            settled[entry.scope_key] |= entry.settled
+        state: CatalogStatus
+        if any(entry.disputed for entry in observations):
             state = "conflicting"
+        elif not observations:
+            state = "unasked"
         else:
-            state = "unknown" if observations else "unasked"
+            state = "answered" if all(settled.values()) else "unknown"
         return FactGroup(subject, predicate, observations, state)
 
     def observations(
