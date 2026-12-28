@@ -4787,7 +4787,9 @@ def attribute_answer_supersedes(
     the answer. ``unverified`` is neither side, so it supersedes nothing,
     except for a pair of :data:`EQUIVALENT_FACTS`: there the answer is at the
     place of the predicate fact too, so it supersedes a row that states no
-    value (:func:`states_value`), as an answer to a row does.
+    value (:func:`states_value`), as an answer to a row does. A row set aside
+    that repeats the answer stays, because the two are observations of one
+    assertion.
     ``subjects`` spells a reference of the row, by the subjects of its catalog.
     """
     element_id, attribute = place
@@ -4799,7 +4801,7 @@ def attribute_answer_supersedes(
     ):
         return False
     if (attribute, entry.predicate) in EQUIVALENT_FACTS and not states_value(entry):
-        return True
+        return entry.value != value
     spelled = _graph_spelling(entry, subjects)
     states = {_value_state(attribute, spelled), _value_state(attribute, value)}
     if _opposed(states):
