@@ -2612,7 +2612,8 @@ def _value_rows(rows: Sequence[Assertion]) -> list[Assertion]:
     A row states a value where it holds one and :func:`admissible` admits it. Where an
     answer may state its value (:func:`_drives_value`), the answers alone do:
     the rows beside them stay in the catalog as the facts they state.
-    :func:`project` reads the value from these rows, and
+    :func:`project` reads the value from these rows,
+    :func:`_unchecked_over_lead` reads their reviews, and
     :func:`contradictions` compares their states with the graph.
     """
     valued = [entry for entry in rows if states_value(entry)]
