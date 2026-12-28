@@ -315,6 +315,7 @@ from katra.prompts import (
     lane_closing,
     render_capabilities,
 )
+from katra.provider import sent_schema
 from katra.readings import TypedDfd
 from katra.report import (
     DEFAULT_DISCLAIMER,
@@ -2144,8 +2145,8 @@ class Pipeline:
 
     ``instruction_sha256`` is the other half of "what produced this report", and
     the half the fingerprint cannot reach: it digests every LLM node's composed
-    instruction, so a prompt or skill edit moves it while the model and sampling
-    stand still. See :func:`instruction_digest`.
+    instruction and output schema, so a prompt, skill or schema edit moves it
+    while the model and sampling stand still. See :func:`instruction_digest`.
     """
 
     workflow: Workflow
@@ -3764,7 +3765,8 @@ def instruction_digest(
     batch_instructions: Mapping[str, Mapping[str, str]],
     frameworks: Sequence[FrameworkName],
 ) -> str:
-    """One hash over what every LLM node was told, before any job reaches it.
+    """One hash over what every LLM node was told and the output schema it must
+    fill, before any job reaches it.
 
     Digested at build time, with the job-varying ``{placeholders}`` still
     unexpanded — so this identifies the **repo-authored** text (prompts,
@@ -3799,26 +3801,35 @@ def instruction_digest(
     each call of the node reads, so a change of a size moves the hash. The
     batch instruction of a node that has one (:func:`batch_instructions`) is
     digested beside it too.
+
+    **The digest covers each output schema that a node sends** (ADR 0182, rule
+    9): the schema of the node, and :class:`~katra.diagram_model.DiagramRows`,
+    which the diagram batches of ``extract`` ask for. Each one is the text of
+    :func:`~katra.provider.sent_schema` with its keys in order, because a model
+    gets the properties in that order. The schema of the join
+    (:meth:`~katra.merge.Assembly.join_schema`) stays out, because it holds the
+    refs of one job.
     """
     full_table = render_capabilities(vocabulary(frameworks).capabilities)
     batched = batched_nodes()
     digested: dict[str, Any] = {}
     for node in llm_nodes:
-        text = str(node.instruction).replace(
-            f"{{{STATE_CAPABILITY_TABLE}}}", full_table
-        )
+        schemas: list[Any] = [node.output_schema]
+        if node.name == EXTRACT_NODE:
+            schemas.append(diagram_model.DiagramRows)
+        digested[node.name] = {
+            "instruction": str(node.instruction).replace(
+                f"{{{STATE_CAPABILITY_TABLE}}}", full_table
+            ),
+            # Text, because ``sort_keys`` below also sorts a nested mapping.
+            "schemas": [json.dumps(sent_schema(schema)) for schema in schemas],
+        }
         if node.name in batched:
-            digested[node.name] = {
-                "instruction": text,
-                "batch_size": batched[node.name].size,
-                **(
-                    {"batch_instructions": dict(batch_instructions[node.name])}
-                    if node.name in batch_instructions
-                    else {}
-                ),
-            }
-        else:
-            digested[node.name] = text
+            digested[node.name]["batch_size"] = batched[node.name].size
+        if node.name in batch_instructions:
+            digested[node.name]["batch_instructions"] = dict(
+                batch_instructions[node.name]
+            )
     payload = json.dumps(digested, sort_keys=True, separators=(",", ":"))
     return text_digest(payload)
 

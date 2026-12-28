@@ -318,7 +318,12 @@ def installed(tmp_path_factory) -> dict[str, Any]:
     done = subprocess.run(
         [sys.executable, "-c", _REPORT],
         cwd=CHECKOUT_ROOT,
-        env={**os.environ, "PYTHONPATH": f"{root / 'src'}{os.pathsep}{CHECKOUT_ROOT}"},
+        env={
+            **os.environ,
+            "PYTHONPATH": f"{root / 'src'}{os.pathsep}{CHECKOUT_ROOT}",
+            # Another hash seed than this process, so the order of a set shows.
+            "PYTHONHASHSEED": "1",
+        },
         capture_output=True,
         text=True,
         check=False,
