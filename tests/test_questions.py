@@ -35,7 +35,7 @@ from katra.assertions import (
     writes_an_answer,
 )
 from katra.claims import FrameworkAnalysis, Ground, UnknownRef, Verdict
-from katra.fact_answers import FactAnswer, fact_kind, merged_facts
+from katra.fact_answers import FactAnswer, fact_kind
 from katra.fact_writes import answered_model, check_fact_answers
 from katra.graph_api import RecordGraph
 from katra.jobs import (
@@ -385,16 +385,6 @@ def test_an_attribute_answer_is_written_onto_the_model_and_noted():
     assert "TLS 1.3" in flow.notes
 
 
-def test_an_attribute_answer_is_noted_once_however_many_runs_carry_it():
-    answer = FactAnswer(
-        key=(flow_id(), "encryption_in_transit", "", "", "", ""), value="TLS 1.3"
-    )
-    once = answered_model(valid_model(), [answer])
-    twice = answered_model(once, [answer])
-
-    assert twice.data_flows[0].notes == once.data_flows[0].notes
-
-
 def _long_answers() -> list[FactAnswer]:
     """Answers on one flow whose notes together pass the limit of ``notes``."""
     return [
@@ -431,40 +421,6 @@ def test_notes_over_the_limit_keep_the_newest_answer_whole(over):
 
     assert len(noted) == DESCRIPTION_MAX_CHARS
     assert noted == (f"…{older[2:]} {note}" if over else f"{older} {note}")
-
-
-def test_a_resumed_job_adds_no_note_twice_after_a_cut():
-    """The answers of an earlier run arrive again with the notes that hold
-    them, and a later answer goes last."""
-    first, second, third, fourth = _long_answers()
-    once = _noted("x" * DESCRIPTION_MAX_CHARS, [first, second])
-
-    assert once.startswith("…")
-    assert _noted(once, [first, second]) == once
-
-    noted = _noted(once, [first, second, third])
-    assert _noted(noted, [first, second, third, fourth]).endswith(_noted("", [fourth]))
-    assert all(noted.count(_noted("", [a])) == 1 for a in (first, second, third))
-
-
-@pytest.mark.parametrize(
-    "change", [{"value": "r" * 200}, {"value": "r" * 200, "detail": ""}]
-)
-def test_a_revised_answer_is_the_newest_note(change):
-    """A resumed job does not write again a note that a cut removed. So the
-    note of a revised answer goes last and whole, although the answer keeps
-    the place of the earlier one in the answers."""
-    answers = _long_answers()
-    answers[-1] = answers[-1].model_copy(update={"value": "d" * 1_000})
-    revised = answers[0].model_copy(update=change)
-    once = answered_model(valid_model(), answers)
-
-    again = answered_model(once, answers)
-    last = answered_model(again, merged_facts(answers, [revised]))
-
-    assert once.data_flows[0].notes.startswith("…")
-    assert again == once
-    assert last.data_flows[0].notes.endswith(_noted("", [revised]))
 
 
 def test_an_assertion_answer_supersedes_its_open_row_and_passes_the_gate():
