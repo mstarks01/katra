@@ -52,7 +52,9 @@
   writes an `internet-exposure` row in a job with a catalog; and by its
   findings G05 and G07 on 2026-12-28, under which the gate refuses one
   observation and not each row of its assertion ID, and the typed graph API
-  gives a projection the status `qualified` or `guarded`
+  gives a projection the status `qualified` or `guarded`; and by its design
+  item 3 on 2026-12-28, under which a Report keeps the extracted value and the
+  outcome of each projection (section 6)
 
 ## Context
 
@@ -383,6 +385,41 @@ prose of an element says that a submitter gave a value, and no code reads a
 fact from it. A follow-up finds the note by its text to replace it
 (`fact_writes.with_current_notes`).
 
+> **Amended by [#3091](https://github.com/mstarks01/katra/issues/3091), design
+> item 3, on 2026-12-28.** The maintainer said "Consider the design items too"
+> and "Changing the schema is OK if warranted". A Report keeps what a
+> projection did, because the projected model alone cannot give it. In the 18
+> corpus cases with a catalog, 22 of 278 projections write over a value that
+> extraction stated. These are reference models, so the rate in real jobs is
+> not measured.
+>
+> - **The System Model keeps the extracted value.** The field
+>   `SystemModel.extracted_values` holds the value that extraction wrote on
+>   each attribute that a projection or an answer writes, and on the notes that
+>   an answer writes on. `assertions.with_extracted_values` is its one writer.
+>   `apply_projection`, `fact_writes.answered_model` and
+>   `fact_writes.with_current_notes` call it. An entry never changes, so a
+>   follow-up that starts from the model of a Report keeps the value of the
+>   first extraction.
+> - **The assertion record keeps the outcome.** The field
+>   `AssertionRecord.projections` holds the status and the gate codes of each
+>   projection. `RecordGraph.projection_outcomes` computes them from the
+>   extracted model, and `prepare` stores them. The checkpoint of a paused job
+>   holds none, because no projection ran.
+> - **The record leaves out what code can compute again.** The proposed value,
+>   the reason and the assertion IDs come from `project` over the embedded
+>   catalog, and a load refuses a catalog of another `projection_version`. The
+>   effective value is the value of the attribute.
+> - **A value that is not known reads as not available.** The typed graph API
+>   gives `AttributeValue.extracted` as `None` for an answered attribute whose
+>   model holds no extracted value, and `ProjectionRecord.status` as `None` for
+>   a graph with no record of the projections.
+> - **A load checks the record** against the embedded catalog and the embedded
+>   model (`validation._projection_issues` and
+>   `validation._extracted_value_issues`). It cannot check an extracted value,
+>   a refusal of the gate or its codes, because the Report holds each one only
+>   once.
+
 **A question has a state apart from its fact.** The typed graph API keeps the
 state of a question (listed, answered, skipped, "I don't know") apart from the
 state of a fact (settled or open). An "I don't know" answer and the
@@ -562,6 +599,9 @@ never reaches `boundary_crossings`.
   answer supersedes, and that a superseded row stays in the record.
 - The step of `SCHEMA_VERSION` to 4.11 carries the list. A stored job of 4.10
   gets `409`, and no reader of the older form stays.
+- The step of `SCHEMA_VERSION` to 4.12 carries the extracted values and the
+  outcomes of the projections. A stored job of 4.11 gets `409`, and no reader of
+  the older form stays.
 
 **The case against, on record.** The removal of rows by an attribute answer is
 deliberate. A mark on a row is a state that each reader must respect, and a

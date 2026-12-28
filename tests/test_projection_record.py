@@ -328,7 +328,7 @@ CUTS = [
 ]
 
 
-@pytest.mark.parametrize(("change", "words"), CUTS, ids=lambda one: str(one)[:30])
+@pytest.mark.parametrize(("change", "words"), CUTS, ids=lambda one: getattr(one, "__name__", ""))
 def test_a_cut_or_a_changed_record_does_not_load(change, words):
     report, _ = job_of("applied")
     held = report.model_dump(mode="json")

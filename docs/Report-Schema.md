@@ -441,6 +441,39 @@ as an `element_id` and an `attribute`. The report leaves the list out where it
 is empty. The projection of the catalog writes no attribute that it names
 ([ADR 0180](adr/0180-a-fact-an-assertion-an-observation-a-projection-and-a-question-stay-apart.md)).
 
+`system_model.extracted_values` holds the value that extraction wrote on each
+attribute that code writes, from a projection of the catalog or from an answer:
+
+```python
+class ExtractedValue:
+    element_id: str
+    attribute: str
+    value: str  # the extracted value as one line; it can equal the present value
+```
+
+The list also names the `notes` of an element that an answer writes a note on.
+The report leaves the list out where it is empty. An attribute that the list
+does not name holds the extracted value itself. A follow-up keeps the value of
+the first extraction. A `value` is submitted text, as an excerpt is.
+
+`assertions.projections` holds what the job did with each projection of the
+catalog, in the order of the element and the attribute:
+
+```python
+class ProjectionOutcome:
+    element_id: str
+    attribute: str
+    status: str  # applied | qualified | guarded | held-back | rejected | answered
+    gate_codes: list[str]  # the codes of the validity gate, only on "rejected"
+```
+
+The proposed value, the reason and the assertion IDs of a projection are not in
+the record, because `project` in `src/katra/assertions.py` gives them from
+`assertions.catalog`. The effective value is the value of the attribute in
+`system_model`. A load refuses a report whose record is missing, or does not
+agree with the catalog and the model. A load cannot detect a change of an
+extracted `value`, because the report holds that value only once.
+
 `system_model.covering_zone` is the ID of the zone that code wrote to cover
 the system, where no section of a merge states a zone, or `null`. That zone
 cites no quote, its `kind` is `other`, an Assumption on its `kind` says that
@@ -1610,6 +1643,13 @@ version before it. Read it when you load an archived report.
   ([ADR 0172](adr/0172-a-ticked-control-row-is-true-and-code-decides-coverage.md)).
   Not additive: a covered finding leaves `claims` and `rejected_claims`. A route
   that parses a stored 4.3 job record answers `409` (see
+  [HTTP-API](HTTP-API.md#a-job-from-an-older-schema-version)).
+- **Version 4.12:** `assertions.projections` holds the status and the gate codes
+  of each projection of the catalog, and `system_model.extracted_values` holds
+  the value that extraction wrote on each attribute that a projection or an
+  answer writes. A load refuses a record of the assertion pass without
+  `projections`. Additive for a consumer that reads only the 4.11 fields. A
+  route that parses a stored 4.11 job record answers `409` (see
   [HTTP-API](HTTP-API.md#a-job-from-an-older-schema-version)).
 - **Version 4.11:** a catalog row of a Source that an answer supersedes leaves
   `assertions.catalog.entries` and is in `assertions.catalog.superseded`, with

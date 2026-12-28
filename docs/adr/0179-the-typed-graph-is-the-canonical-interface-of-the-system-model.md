@@ -129,6 +129,12 @@ For a fact, the API gives:
 > a conflict at one scope gives `conflicting`, and an open scope gives
 > `unknown`, also where another scope is settled.
 
+> **Amended by [#3091](https://github.com/mstarks01/katra/issues/3091), design
+> item 3, on 2026-12-28.** The graph of a Report gives the extracted value of
+> each attribute, and the status and the gate codes of each projection, from
+> the record of the job (ADR 0180, section 6). A graph that holds no such record
+> gives `None`, which reads as not available.
+
 The ADR of #2921 defines a fact, an observation, a projection and a
 question. The ADR of #2922 defines a relationship and a mention.
 

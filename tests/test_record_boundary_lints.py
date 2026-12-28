@@ -400,6 +400,7 @@ def test_each_table_names_real_modules_and_definitions() -> None:
 PARTS = frozenset(
     {
         "katra.assertions.CatalogIssue",
+        "katra.assertions.ProjectionOutcome",
         "katra.assertions.Qualifier",
         "katra.assertions.Quarantined",
         "katra.assertions.SpanSection",
@@ -411,6 +412,7 @@ PARTS = frozenset(
         "katra.system_model.DroppedStub",
         "katra.system_model.ElementControl",
         "katra.system_model.ExcerptRepair",
+        "katra.system_model.ExtractedValue",
         "katra.system_model.StrippedStub",
     }
 )

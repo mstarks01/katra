@@ -216,7 +216,7 @@ def test_each_reference_to_an_element_moves_with_its_id():
         if {"id", "element_id"} & getattr(entry, "model_fields", {}).keys()
         and not getattr(model, name)
     ]
-    assert empty == ["answered"]
+    assert empty == ["answered", "extracted_values"]
     before = model.model_dump(mode="json")
     other_ids = {element.id: f"{element.id}-x" for element in model.elements()}
 
