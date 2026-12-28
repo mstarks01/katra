@@ -29,6 +29,7 @@ from evals.critic_review.loading import (
 from evals.critic_review.model import CriticFixture, Expectation
 from evals.harness import critic_replay
 from evals.harness.assembly import ruling_type
+from evals.harness.bundle import read_report
 from evals.harness.paths import REPO_ROOT
 from evals.harness.provenance import ProvenanceError
 from evals.harness.run_record import loaded
@@ -111,7 +112,7 @@ def test_the_replays_request_is_the_graphs(recorded, case):  # noqa: F811
     requests = asyncio.run(
         R.compose_critic(
             fixtures,
-            archived.model,
+            read_report(archived.files[0]).system_model,
             case.sources,
             PACKAGE,
             PACKAGE_LOADER,

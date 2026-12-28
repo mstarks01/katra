@@ -29,9 +29,8 @@ from katra.claims import (
 )
 from katra.critic import review_issues
 from katra.frameworks import PACKAGES
-from katra.graph_api import RecordGraph
+from katra.graph_api import RecordGraph, graph_elements
 from katra.markdown_loader import MarkdownLoader
-from katra.system_model import attribute_names
 from tests import test_evals_run_grounds as grounds
 from tests.eval_factories import PRICED_ROUTE, stub_route
 from tests.factories import asvs_draft, valid_model
@@ -85,8 +84,10 @@ def open_facts(monkeypatch, archived):
     ``verdict-shape`` or an ``unresolved-unknown`` fault needs a ruling that
     names an open fact and gives a reason.
     """
-    element = next(iter(archived.model.elements()))
-    fact = UnknownRef(element_id=element.id, attribute=attribute_names(element)[0])
+    element = graph_elements(archived.graph)[0]
+    fact = UnknownRef(
+        element_id=element, attribute=archived.graph.attribute_names(element)[0]
+    )
     real = recritic_replay.rulings_from_report
 
     def with_a_fact(block, drafts):

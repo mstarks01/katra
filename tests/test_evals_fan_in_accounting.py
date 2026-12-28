@@ -20,6 +20,7 @@ from katra.frameworks import PACKAGES, schemas_for
 from katra.frameworks.asvs.record import RequirementProposal
 from katra.frameworks.stride import STRIDE
 from katra.graph_api import RecordGraph
+from katra.report import Report
 from katra.target_batches import joined_proposals
 from tests.factories import sample_proposal, valid_model
 from tests.test_evals_descendants import archive  # noqa: F401  (fixture)
@@ -234,6 +235,34 @@ def test_an_archive_accounts_for_every_proposal(archive, case):  # noqa: F811
     assert row.incompatible == "" and row.proposals
     assert row.accounted == len(row.proposals)
     assert row.unexplained == ()
+
+
+def test_the_replay_reads_the_graph_that_the_report_gives(
+    archive,  # noqa: F811
+    case,  # noqa: F811
+    monkeypatch,
+):
+    """The fan-in replay reads the graph that ``Report.graph`` gives for the
+    stored Report, and builds no graph of its record."""
+    given: list[object] = []
+    read: list[object] = []
+    graph = Report.graph
+
+    def recorded(report):
+        given.append(graph(report))
+        return given[-1]
+
+    def replayed(batches, package, held, *args, **kwargs):
+        read.append(held)
+        return fan_in(batches, package, held, *args, **kwargs)
+
+    monkeypatch.setattr(Report, "graph", recorded)
+    monkeypatch.setattr(fan_in_accounting, "fan_in", replayed)
+
+    fan_in_accounting.replay_artifact(load_artifact(archive), [case])
+
+    assert read
+    assert all(any(held is one for one in given) for held in read)
 
 
 def test_an_archive_whose_drafts_the_replay_does_not_rebuild_is_incompatible(

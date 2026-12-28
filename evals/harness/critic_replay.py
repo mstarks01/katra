@@ -74,7 +74,7 @@ from katra.deployment import Deployment
 from katra.execution import seed_state
 from katra.file_reads import read_json
 from katra.frameworks import PACKAGES, schemas_for
-from katra.graph_api import RecordGraph
+from katra.graph_api import RecordGraph, SystemGraph
 from katra.graph_state import (
     CRITIC_ROLE,
     PARKED_DRAFTS,
@@ -106,10 +106,10 @@ class Archived:
     #: failed before it wrote one, and the material came from its failure dump.
     block: FrameworkAnalysis | None
     shared: dict[str, Any]
-    model: SystemModel
-    #: The fact catalog the critic's drafts cited, or ``None`` where the run
-    #: had no assertion pass.
-    assertions: AssertionRecord | None
+    #: The typed graph of the model and of the fact catalog that the critic's
+    #: drafts cited. The catalog is ``None`` where the run had no assertion
+    #: pass.
+    graph: SystemGraph
     #: The sweep's files this material was read from.
     files: tuple[Path, ...]
 
@@ -153,8 +153,7 @@ def load_critic_call(
         quotes_checked=quote_check_ran(block.quotes_checked),
         block=block,
         shared=shared,
-        model=report.system_model,
-        assertions=report.assertions,
+        graph=report.graph(),
         files=(report_path, drafts_path, lanes_path),
     )
 
@@ -208,11 +207,13 @@ def _from_failure(
                 STATE_INPUT_TEXT
             ],
         },
-        model=SystemModel.model_validate(
-            cited_model(STATE_VALID_MODEL.required(state))
-        ),
-        assertions=(
-            None if assertions is None else AssertionRecord.model_validate(assertions)
+        graph=RecordGraph.of_projected(
+            SystemModel.model_validate(cited_model(STATE_VALID_MODEL.required(state))),
+            catalog_of(
+                None
+                if assertions is None
+                else AssertionRecord.model_validate(assertions)
+            ),
         ),
         files=(dump,),
     )
@@ -220,10 +221,9 @@ def _from_failure(
 
 def round_of(archived: Archived) -> CriticRound:
     """The round the archived critic ran."""
-    record = archived.assertions
     return CriticRound.of(
         archived.framework,
-        RecordGraph.of_projected(archived.model, catalog_of(record)),
+        archived.graph,
         archived.drafts,
         archived.marks,
         quotes_checked=archived.quotes_checked,

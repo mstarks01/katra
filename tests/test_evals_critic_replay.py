@@ -21,7 +21,7 @@ from evals.harness.bundle import case_file, reports_dir, write_failures
 from evals.harness.modes import EvalRunError
 from evals.harness.paths import REPO_ROOT
 from evals.harness.run_record import loaded, recorded_path
-from katra.assertions import AssertionCatalog, AssertionRecord
+from katra.assertions import AssertionCatalog, AssertionRecord, Subject
 from katra.claims import ReturnedClaim
 from katra.graph_state import STATE_ASSERTION_CATALOG
 from katra.markdown_loader import MarkdownLoader
@@ -244,7 +244,7 @@ def test_a_failure_dump_keeps_the_fact_catalog_the_drafts_cited(
     tmp_path,
 ):
     """A dump from a run with the assertion pass holds its catalog, and the
-    replay hands the critic view that catalog rather than none."""
+    graph of the replay reads that catalog rather than none."""
     silent_on_spoofing = json.dumps(
         {
             "claims": [
@@ -258,14 +258,15 @@ def test_a_failure_dump_keeps_the_fact_catalog_the_drafts_cited(
     out = tmp_path / "sweep.json"
     write_failures(str(out), run.failed_states)
     dump = reports_dir(out) / f"{case.id}.failure.json"
-    record = AssertionRecord(proposed=0, catalog=AssertionCatalog())
+    subject = Subject(id="credential:session-cookie", type="credential", label="cookie")
+    record = AssertionRecord(proposed=0, catalog=AssertionCatalog(subjects=[subject]))
     written = json.loads(dump.read_text(encoding="utf-8"))
     written["state"][STATE_ASSERTION_CATALOG] = record.model_dump(mode="json")
     dump.write_text(json.dumps(written), encoding="utf-8")
 
     archived = critic_replay.load_critic_call(failed(out, case.id), case.id, "stride")
 
-    assert archived.assertions == record
+    assert [node.id for node in archived.graph.subject_nodes()] == [subject.id]
 
 
 def test_a_claim_assembly_returned_reads_as_returned(recorded, case):  # noqa: F811

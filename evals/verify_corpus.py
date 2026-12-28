@@ -81,7 +81,7 @@ from katra.file_writes import replace_file
 from katra.frameworks import PACKAGES, run_precondition
 from katra.frameworks.asvs.catalog import ASVS_LEVELS, requirements_for
 from katra.frameworks.stride.record import STRIDE_CATEGORIES
-from katra.graph_api import RecordGraph
+from katra.graph_api import RecordGraph, SystemGraph, graph_elements, graph_flows
 from katra.grounding import verify_quote
 from katra.parsing import strings
 from katra.report import (
@@ -481,7 +481,10 @@ def _escalate_leads(
     ``abuse-grant`` or by an entry in :data:`ESCALATE_DECLARED` saying why the
     reach is an escalation after all. Neither answer is this module's to pick.
     """
-    reaches = {(flow.source, flow.destination) for flow in model.data_flows}
+    reaches = {
+        (flow.source, flow.destination)
+        for flow in graph_flows(RecordGraph.of_projected(model, None))
+    }
     flows = CaseFlows.of_model(model)
     for index, record in enumerate(records):
         if not isinstance(record, dict) or record.get("verb") != ESCALATE:
@@ -1031,7 +1034,7 @@ PENDING_REFERENCE_SETS: dict[str, frozenset[FrameworkName]] = {
 }
 
 
-def framework_issues(case_dir: Path, meta: dict, model: SystemModel) -> Iterator[str]:
+def framework_issues(case_dir: Path, meta: dict, graph: SystemGraph) -> Iterator[str]:
     """The per-case half of the merge bar: two of #167's three checks.
 
     Every registered framework carries a reference file for every case its own
@@ -1058,7 +1061,6 @@ def framework_issues(case_dir: Path, meta: dict, model: SystemModel) -> Iterator
     """
     declared = set(declared_names(meta))
     pending = PENDING_REFERENCE_SETS.get(case_dir.name, frozenset())
-    graph = RecordGraph.of_projected(model, None)
     for name, package in PACKAGES.items():
         result = run_precondition(package, graph)
         if result != "satisfied":
@@ -1190,7 +1192,8 @@ def check_case(case_dir: Path, raised: set[tuple[str, tuple[str, ...]]]) -> list
     if model is None:
         return problems
 
-    element_count = len(model.elements())
+    graph = RecordGraph.of_projected(model, None)
+    element_count = len(graph_elements(graph))
     if not MIN_ELEMENTS <= element_count <= MAX_ELEMENTS:
         problems.append(
             f"model.json has {element_count} elements, outside the"
@@ -1198,16 +1201,16 @@ def check_case(case_dir: Path, raised: set[tuple[str, tuple[str, ...]]]) -> list
         )
     # Derivation fails closed on a malformed model; a case with no crossing at
     # all is a modelling mistake, since crossings are the highest-signal input.
-    if not model.boundary_crossings():
+    if not graph.crossings():
         problems.append("model.json derives no boundary crossing")
 
-    problems.extend(framework_issues(case_dir, meta, model))
+    problems.extend(framework_issues(case_dir, meta, graph))
     problems.extend(_check_facts(case_dir, model, declared_sources(case_dir, meta)))
 
     # Only the packages this build carries: a declaration naming something else
     # has no record shape to check against, and :func:`framework_issues` has
     # already reported it.
-    element_ids = {element.id for element in model.elements()}
+    element_ids = set(graph_elements(graph))
     options = declared_options(meta)
     answers: list[dict[str, Any]] = []
     for name in PACKAGES:
@@ -1256,23 +1259,24 @@ def _check_facts(
         yield f"{FACTS_FILE}: {exc}"
         return
     yield from _unheld_issues(case_dir, facts, sources)
-    yield from _placement_issues(facts, model)
+    yield from _placement_issues(facts, RecordGraph.of_projected(model, None))
 
 
-def _placement_issues(facts: ReferenceFacts, model: SystemModel) -> Iterator[str]:
+def _placement_issues(facts: ReferenceFacts, graph: SystemGraph) -> Iterator[str]:
     """A signed placement agrees with the model's record of it.
 
     A placement the source states carries no ``trust_zone`` assumption. One
     the reference infers, or leaves ``unknown`` because the schema forced a
     zone the source never gave, carries one.
-    :meth:`~katra.system_model.SystemModel.assumed_zone_elements`
-    is the one reader of the model's side, and a signed ``network-membership``
-    row is the reference's own word on the same placement. The replay reads
+    :meth:`~katra.graph_api.SystemGraph.assumed_zones` reads the model's side
+    through :meth:`~katra.system_model.SystemModel.assumed_zone_elements`, the
+    one reader of it. A signed ``network-membership`` row is the reference's
+    own word on the same placement. The replay reads
     the model's side alone, so a row the reference infers with no assumption
     beside it charges a producer for a zone the placement rule tells it not
     to draw.
     """
-    assumed = model.assumed_zone_elements()
+    assumed = graph.assumed_zones()
     for row in facts.rows:
         assertion = row.assertion
         if assertion.predicate != "network-membership" or row.reviewed_by is None:
@@ -1357,7 +1361,9 @@ def calibration_inputs() -> tuple[
             _load_json(case_dir / "model.json"), archived=True
         )
         elements[case_dir.name] = (
-            {element.id for element in model.elements()} if model else set()
+            set(graph_elements(RecordGraph.of_projected(model, None)))
+            if model
+            else set()
         )
     return elements, claims
 

@@ -294,20 +294,15 @@ def report_needs(report: Report) -> Needs:
         for block in report.analyses
         for claim in block.all_claims()
     }
+    graph = report.graph()
     waiting: dict[str, set[UnknownKey]] = defaultdict(set)
-    for question in fact_questions(
-        report.analyses,
-        RecordGraph.of_projected(report.system_model, report.assertion_catalog),
-    ):
+    for question in fact_questions(report.analyses, graph):
         for finding in question.findings:
             waiting[finding].add(question.key)
     units = {}
     for selection in report.job.frameworks:
         record = PACKAGES[selection.name].record
-        for entry in record.applicability(
-            RecordGraph.of_projected(report.system_model, report.assertion_catalog),
-            selection.options,
-        ):
+        for entry in record.applicability(graph, selection.options):
             if entry.state == "unknown":
                 units[entry.unit] = frozenset(entry.missing)
     return Needs(

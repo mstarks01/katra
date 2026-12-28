@@ -1566,7 +1566,7 @@ def scorecard_of(
             run = runs[case.id]
             drafted = score_case(case, run.merged_drafts, matcher, votes)
             held = scorecard.capture(
-                run.report.system_model,
+                run.report.graph(),
                 flow_maps[case.id],
                 run.merged_drafts,
                 (pair.reference_index for pair in drafted.matched),
