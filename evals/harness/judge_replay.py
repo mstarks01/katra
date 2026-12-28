@@ -262,7 +262,7 @@ def case_input(artifact: EvalArtifact, case_id: str, rng: random.Random) -> Case
     report = read_report(path)
     case = load_case(CORPUS_DIR / case_id)
     produced = stride_threats(report)
-    flows = flows_by_case([case], {case.id: report.system_model})
+    flows = flows_by_case([case], {case.id: report.graph()})
     score = score_case(
         case, produced, SubsetVerbIdentity(flows), Ledger(), report_rows(report)
     )

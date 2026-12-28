@@ -81,7 +81,7 @@ from katra.file_writes import replace_file
 from katra.frameworks import PACKAGES, run_precondition
 from katra.frameworks.asvs.catalog import ASVS_LEVELS, requirements_for
 from katra.frameworks.stride.record import STRIDE_CATEGORIES
-from katra.graph_api import RecordGraph, SystemGraph, graph_elements, graph_flows
+from katra.graph_api import RecordGraph, SystemGraph, graph_elements
 from katra.grounding import verify_quote
 from katra.parsing import strings
 from katra.report import (
@@ -457,7 +457,7 @@ ESCALATE_DECLARED: Mapping[tuple[str, tuple[str, ...]], str] = {}
 
 
 def _escalate_leads(
-    case_id: str, records: list[dict], model: SystemModel
+    case_id: str, records: list[dict], graph: SystemGraph
 ) -> Iterator[tuple[tuple[str, tuple[str, ...]], str]]:
     """`escalate` claims whose attacker starts where the grant already reaches.
 
@@ -481,11 +481,8 @@ def _escalate_leads(
     ``abuse-grant`` or by an entry in :data:`ESCALATE_DECLARED` saying why the
     reach is an escalation after all. Neither answer is this module's to pick.
     """
-    reaches = {
-        (flow.source, flow.destination)
-        for flow in graph_flows(RecordGraph.of_projected(model, None))
-    }
-    flows = CaseFlows.of_model(model)
+    flows = CaseFlows.of_system_graph(graph)
+    reaches = set(flows.values())
     for index, record in enumerate(records):
         if not isinstance(record, dict) or record.get("verb") != ESCALATE:
             continue
@@ -547,7 +544,7 @@ def _stale_escalate_declarations(
 VERB_LEADS: Mapping[
     FrameworkName,
     Callable[
-        [str, list[dict], SystemModel],
+        [str, list[dict], SystemGraph],
         Iterator[tuple[tuple[str, tuple[str, ...]], str]],
     ]
     | None,
@@ -1227,7 +1224,7 @@ def check_case(case_dir: Path, raised: set[tuple[str, tuple[str, ...]]]) -> list
         leads = VERB_LEADS[name]
         if leads is None or not isinstance(records, list):
             continue
-        for key, message in leads(case_dir.name, records, model):
+        for key, message in leads(case_dir.name, records, graph):
             raised.add(key)
             if key not in ESCALATE_DECLARED:
                 problems.append(message)

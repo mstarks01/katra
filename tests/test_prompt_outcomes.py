@@ -29,6 +29,7 @@ from pydantic import ValidationError
 
 from evals.harness.identity import CaseFlows
 from evals.harness.paths import REPO_ROOT
+from evals.harness.reference import case_graph
 from katra import graph
 from katra.assertions import assertion_id
 from katra.capabilities import resolve
@@ -322,7 +323,7 @@ def an_empty_control_is_refused():
 @decides
 def two_drafts_at_one_place_that_fail_two_controls_are_two_findings():
     caller, server = merged(pair()).drafts
-    flows = CaseFlows.of_model(fixture_model("A"))
+    flows = CaseFlows.of_system_graph(case_graph(fixture_model("A")))
 
     assert finding_key(caller, flows) == finding_key(server, flows)
     assert distinct_mechanisms(

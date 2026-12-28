@@ -138,7 +138,7 @@ def test_a_flow_is_read_where_the_draft_runs_each_way_that_it_runs(drawn, sent, 
 
 
 def test_a_name_with_no_slug_matches_its_exact_text():
-    """``make_element_id`` gives such a name no Element ID."""
+    """``derive_node_id`` gives such a name no Element ID."""
     data = READ.model_dump(mode="json")
     data["trust_boundaries"].append({"name": "内网", "name_stated": True})
     data["elements"].append(dfd_element("数据库", "data_store", "内网"))
@@ -209,13 +209,13 @@ def test_an_open_end_that_the_analyst_points_at_an_element_in_it_stays_read():
 
 def test_the_match_calls_the_function_that_builds_element_ids(monkeypatch):
     seen: list[str] = []
-    make = system_model.make_element_id
+    make = system_model.derive_node_id
 
     def spy(prefix, name):
         seen.append(name)
         return make(prefix, name)
 
-    monkeypatch.setattr(reading_origins, "make_element_id", spy)
+    monkeypatch.setattr(reading_origins, "derive_node_id", spy)
     decide(READ, READ)
     assert {"Web App", "Internet"} <= set(seen)
 

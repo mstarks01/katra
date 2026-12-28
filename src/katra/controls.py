@@ -54,7 +54,7 @@ from katra.system_model import (
     CONTROL_VALUE_MAX_CHARS,
     ELEMENT_TYPE_NOUNS,
     ZONE_ATTRIBUTE,
-    make_element_id,
+    derive_node_id,
 )
 
 CONTROL_ID = r"^control-[0-9a-f]{32}$"
@@ -333,7 +333,7 @@ def _scope_id(scope_type: ScopeType, name: str) -> str:
     """The element ID that ``name`` gives an element of ``scope_type``.
     **The one deriver of a scope's IDs**, which a match compares with the
     model's element IDs."""
-    return make_element_id(scope_type, name)
+    return derive_node_id(scope_type, name)
 
 
 class ControlRow(BaseModel):

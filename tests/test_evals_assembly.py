@@ -19,10 +19,10 @@ from evals.harness import assembly
 from evals.harness.artifact import RepoCommit, load_artifact
 from evals.harness.bundle import read_report, reports_dir
 from evals.harness.paths import CORPUS_DIR, REPO_ROOT
-from evals.harness.reference import load_case
+from evals.harness.reference import case_graph, load_case
 from evals.harness.run import main
 from katra import graph, graph_state
-from katra.assertions import AssertionCatalog, AssertionRecord
+from katra.assertions import AssertionCatalog, AssertionRecord, assertion_id
 from katra.claims import CLAIM_BOUND_MARKS, Severity, Verdict
 from katra.graph_api import RecordGraph
 from katra.report import Report
@@ -63,6 +63,30 @@ def test_an_archive_assembles_to_its_own_report(archive, case):  # noqa: F811
     assert row.reported and row.replayed == row.reported
     assert row.rejected_replayed == row.rejected_reported
     assert (row.omitted, row.unexplained, row.refused) == ((), (), "")
+
+
+def test_the_round_reads_the_catalog_of_the_report(archive, case, monkeypatch):  # noqa: F811
+    """The Critic round of a replay reads the typed graph of the report, with
+    its assertion catalog, as the service builds it."""
+    path = _report_path(archive, case)
+    catalog = AssertionCatalog(subjects=[SHOPPERS], entries=[ABSENCE])
+    record = AssertionRecord(proposed=1, catalog=catalog)
+    path.write_text(
+        read_report(path).model_copy(update={"assertions": record}).model_dump_json()
+    )
+    read = []
+    outcome = assembly.CriticRound.outcome
+
+    def recording(self, emitted):
+        read.extend(row.id for row in self.graph.observations())
+        return outcome(self, emitted)
+
+    monkeypatch.setattr(assembly.CriticRound, "outcome", recording)
+
+    (row,) = assembly.replay_artifact(load_artifact(archive), [case]).rows
+
+    assert read == [assertion_id(ABSENCE)]
+    assert row.replayed == row.reported
 
 
 def _without_claim(report: Report) -> tuple[Report, str]:
@@ -468,16 +492,16 @@ def _assembled_with_a_return(loader, *, covered: bool = False):
         domain_packs=None,
     )
     [block] = graph.Analysis.from_state(ctx.state[graph_state.STATE_ANALYSIS]).analyses
-    return block, [returned, neighbour], model
+    return block, [returned, neighbour], case_graph(model)
 
 
 def test_a_returned_claim_is_accounted_and_its_neighbour_kept(
     case,  # noqa: F811
     domain_loader,  # noqa: F811
 ):
-    block, (returned, neighbour), model = _assembled_with_a_return(domain_loader)
+    block, (returned, neighbour), typed = _assembled_with_a_return(domain_loader)
 
-    row = assembly.replay_case(case, block, [returned, neighbour], model, "compared")
+    row = assembly.replay_case(case, block, [returned, neighbour], typed, "compared")
 
     assert row.returned_reported == row.returned_replayed == (returned.id,)
     assert row.replayed == row.reported == (neighbour.id,)
@@ -488,11 +512,11 @@ def test_a_mitigated_claim_is_accounted_and_its_neighbour_kept(
     case,  # noqa: F811
     domain_loader,  # noqa: F811
 ):
-    block, (covered, neighbour), model = _assembled_with_a_return(
+    block, (covered, neighbour), typed = _assembled_with_a_return(
         domain_loader, covered=True
     )
 
-    row = assembly.replay_case(case, block, [covered, neighbour], model, "compared")
+    row = assembly.replay_case(case, block, [covered, neighbour], typed, "compared")
 
     assert row.mitigated_reported == row.mitigated_replayed == (covered.id,)
     assert row.returned_reported == row.returned_replayed == ()
@@ -505,12 +529,12 @@ def test_a_return_on_another_unit_than_its_draft_s_is_filed_differently(
     domain_loader,  # noqa: F811
 ):
     """A returned claim carries no ruling, so its unit is what the replay checks."""
-    block, (returned, neighbour), model = _assembled_with_a_return(domain_loader)
+    block, (returned, neighbour), typed = _assembled_with_a_return(domain_loader)
     [entry] = block.returned_claims
     moved = entry.model_copy(update={"unit": "V11.2.2"})
     block = block.model_copy(update={"returned_claims": [moved]})
 
-    row = assembly.replay_case(case, block, [returned, neighbour], model, "compared")
+    row = assembly.replay_case(case, block, [returned, neighbour], typed, "compared")
 
     assert row.unexplained == (returned.id,)
     assert row.replayed == row.reported == (neighbour.id,)
@@ -655,9 +679,9 @@ def test_a_package_that_grades_no_harm_has_no_severity_to_count(
     case,  # noqa: F811
     domain_loader,  # noqa: F811
 ):
-    block, drafts, model = _assembled_with_a_return(domain_loader)
+    block, drafts, typed = _assembled_with_a_return(domain_loader)
 
-    row = assembly.replay_case(case, block, drafts, model, "critic-set")
+    row = assembly.replay_case(case, block, drafts, typed, "critic-set")
 
     assert (row.severity_compared, row.severity_unchecked) == (0, 0)
 

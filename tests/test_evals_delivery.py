@@ -62,7 +62,7 @@ def case():
 
 @pytest.fixture(scope="module")
 def flows(report, case):
-    return flows_by_case([case], {CASE: report.system_model})[CASE]
+    return flows_by_case([case], {CASE: report.graph()})[CASE]
 
 
 @pytest.fixture(scope="module")

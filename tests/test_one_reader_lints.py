@@ -450,8 +450,7 @@ def test_a_claim_matcher_reads_the_flows_flows_by_case_builds():
     inline = set(
         _sites(
             lambda node: any(
-                _calls(node, name)
-                for name in ("of_model", "of_system_graph", "of_graph")
+                _calls(node, name) for name in ("of_system_graph", "of_graph")
             )
         )
     )
@@ -1056,18 +1055,9 @@ ID_DERIVERS: dict[Site, str] = {
         " identity version of the ID it rebuilds, which ``derive_element_id``"
         " does not take, and it holds no element"
     ),
-    ("src/katra/reading_origins.py", "_reading_id"): (
-        "a reading's item is a name and a type, not an element, and a reading"
-        " states no data flow ID; test_reading_origins.py holds the ID against"
-        " the one that ``derive_element_id`` gives"
-    ),
     ("src/katra/assertions.py", "subject_id"): (
         "a non-graph subject is no element, and its ID takes the derivation an"
         " element ID has from its type prefix and its name"
-    ),
-    ("src/katra/controls.py", "_scope_id"): (
-        "a Control's scope holds a name and aliases of an element type, not an"
-        " element, and a match asks for the ID each name derives (ADR 0124)"
     ),
     ("evals/verify_corpus.py", "_check_aliases"): (
         "an alias of a flow is a name, not an element, and the corpus check"

@@ -109,7 +109,7 @@ def test_a_flow_the_extraction_named_resolves_as_the_scorer_resolves_it(
         for element in references[index].affected_element_ids
         if element.startswith("flow:")
     )
-    ends = list(CaseFlows.of_model(case.model)[flow])
+    ends = list(CaseFlows.of_system_graph(case.graph())[flow])
     renamed_flow = f"{flow}-as-extracted"
     path = reports_dir(archive) / f"{case.id}.report.json"
     raw = json.loads(path.read_text(encoding="utf-8").replace(flow, renamed_flow))
@@ -119,7 +119,7 @@ def test_a_flow_the_extraction_named_resolves_as_the_scorer_resolves_it(
                 claim["affected_element_ids"] += ends
     path.write_text(json.dumps(raw), encoding="utf-8")
     report = Report.model_validate(raw)
-    flows = flows_by_case([case], {case.id: report.system_model})
+    flows = flows_by_case([case], {case.id: report.graph()})
     scored = score_case(
         case, stride_threats(report), SubsetVerbIdentity(flows), Ledger()
     )

@@ -57,7 +57,7 @@ def case():
 
 @pytest.fixture(scope="module")
 def flows(case):
-    return CaseFlows.of_model(case.model)
+    return CaseFlows.of_system_graph(case.graph())
 
 
 #: The case that carries two references at one place under one verb, which is
@@ -74,7 +74,7 @@ def merge_case():
 
 @pytest.fixture(scope="module")
 def merge_flows(merge_case):
-    return CaseFlows.of_model(merge_case.model)
+    return CaseFlows.of_system_graph(merge_case.graph())
 
 
 def charge(

@@ -2037,7 +2037,7 @@ def score_extraction(case: GoldenCase, result: ExtractionResult) -> ExtractionSc
 
     Each figure reads the typed graph of each model, with no catalog.
     """
-    blessed = RecordGraph.of_projected(case.model, None)
+    blessed = case.graph()
     produced = (
         None
         if result.extracted is None

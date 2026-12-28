@@ -21,6 +21,7 @@ import pytest
 
 from evals.harness.flow_ids import rewrite_text
 from evals.harness.identity import CaseFlows
+from evals.harness.reference import case_graph
 from katra.candidates import generate_candidates
 from katra.claim_identity import finding_key
 from katra.coverage import build_coverage, unknown_controls
@@ -304,7 +305,10 @@ def test_element_order_changes_no_coverage_row_or_finding_key(seed):
     reordered = SystemModel.model_validate(shuffled(data, seed))
     drafts = {"spoofing": [sample_draft("S-01"), sample_draft("S-02")]}
     keys = [
-        [finding_key(d, CaseFlows.of_model(m)) for d in drafts["spoofing"]]
+        [
+            finding_key(d, CaseFlows.of_system_graph(case_graph(m)))
+            for d in drafts["spoofing"]
+        ]
         for m in (model, reordered)
     ]
     assert keys[0] == keys[1]

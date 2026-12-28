@@ -800,7 +800,7 @@ def trace(
     }
     flows = flows_by_case(
         [by_id[case] for case in traced_cases],
-        {case: report.system_model for case, report in reports.items()},
+        {case: report.graph() for case, report in reports.items()},
     )
 
     # A case's lanes are one file, so a lane the trace refuses refuses its case.

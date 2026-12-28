@@ -14,14 +14,16 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import shutil
 from dataclasses import replace
 
 import pytest
 
 from evals.harness import promotion
+from evals.harness.bundle import reports_dir
 from evals.harness.ledger import Ledger
 from evals.harness.paths import CORPUS_DIR, REPO_ROOT
-from evals.harness.reference import load_case, load_corpus
+from evals.harness.reference import case_graph, load_case, load_corpus
 from evals.harness.replay import signed_reference
 from evals.harness.run import COMMANDS
 from evals.harness.scorer import score_case
@@ -32,8 +34,10 @@ from katra.assertions import (
     CatalogIssue,
     Subject,
 )
+from katra.graph_api import RecordGraph
 from katra.sources import text_digest
 from tests.eval_factories import ScriptedMatcher
+from tests.factories import valid_model
 from tests.test_evals_descendants import archive  # noqa: F401  (fixture)
 from tests.test_evals_run_grounds import case  # noqa: F401  (fixture)
 
@@ -203,11 +207,14 @@ class TestAnAbsentFigureIsNotAZero:
         assert "does not validate" in readings["structural-refusals"].why
 
 
+def _subject() -> Subject:
+    return Subject(id=FLOW, type="interaction", label="place order")
+
+
 def _report(*entries: Assertion, proposed: int, issues=()) -> dict:
-    subject = Subject(id=FLOW, type="interaction", label="place order")
     record = AssertionRecord(
         proposed=proposed,
-        catalog=AssertionCatalog(subjects=[subject], entries=list(entries)),
+        catalog=AssertionCatalog(subjects=[_subject()], entries=list(entries)),
         issues=list(issues),
     )
     return {"assertions": record.model_dump(mode="json")}
@@ -248,14 +255,17 @@ class TestSupportIsNotSpanValidity:
             _row(value="mtls", assessment="unsupported", assessor="human:1"),
             _row(value="key", assessment="unresolved", assessor="human:1"),
         ]
-        shares = promotion.support_shares(_report(*rows, proposed=4))
+        catalog = AssertionCatalog(subjects=[_subject()], entries=rows)
+        shares = promotion.support_shares(
+            RecordGraph.of_projected(valid_model(), catalog)
+        )
 
         assert shares is not None
         assert tuple(shares) == promotion.SUPPORT_STATES
         assert dict(shares) == dict.fromkeys(promotion.SUPPORT_STATES, 0.25)
 
     def test_no_catalog_has_no_shares(self) -> None:
-        assert promotion.support_shares({}) is None
+        assert promotion.support_shares(case_graph(valid_model())) is None
 
 
 class TestTheDesignIsDeclaredBeforeItIsMeasured:
@@ -442,3 +452,30 @@ def test_the_gates_refuse_a_report_of_a_failed_case(archive, case, capsys):  # n
     assert f"{case.id}: the artifact records the case as failed" in (
         capsys.readouterr().err
     )
+
+
+def test_the_gates_name_a_report_that_today_s_report_refuses(
+    tmp_path, capsys, monkeypatch
+):
+    """The verdicts still decide the exit status, and the refusal takes the
+    place of the shares."""
+    shutil.copytree(SEALED.parent, tmp_path / "copy")
+    artifact = tmp_path / "copy" / SEALED.name
+    name = "01-payments-checkout"
+    args = argparse.Namespace(artifact=artifact, case=name, spread=None, recall=[])
+    decide = promotion.decide
+
+    def passed(*given, **options):
+        return [replace(row, verdict="pass") for row in decide(*given, **options)]
+
+    monkeypatch.setattr(promotion, "decide", passed)
+    assert promotion.command_gates(args) == 0
+    path = reports_dir(artifact) / f"{name}.report.json"
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    path.write_text(json.dumps(raw | {"stray": 1}), encoding="utf-8")
+    readings = capsys.readouterr().out
+
+    assert promotion.command_gates(args) == 0
+    printed = capsys.readouterr().out
+    assert printed.startswith(readings)
+    assert "today's Report refuses" in printed
