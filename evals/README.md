@@ -47,6 +47,7 @@ submission, so it does not clear the case (ADR 24).
 `tests/test_case_review.py` fails a case that no sitting clears unless its
 `UNREVIEWED` table names the case, and fails a read file that changes under its
 recorded digest.
+
 **A case can carry signed reference facts.** Such a case carries a `facts.json`,
 one row per fact the sources state, in the shape the assertion node proposes. An
 agent drafted every row, and the maintainer ruled on each against the source and
