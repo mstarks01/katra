@@ -532,9 +532,9 @@ environment wins, then a row that the Settings page saved, then the file.
 cannot list the lanes of a package: set a lane override in the file. See
 [ADR 0170](adr/0170-a-node-override-and-review-independence-are-deployment-settings.md).
 
-**What the keys cost.** ASVS runs one lane per chapter of its standard, so an
-ASVS job makes 17 lane calls against STRIDE's 6, and a job naming both makes
-23. An operator who wants ASVS cheaper than STRIDE gives `analyze/asvs` an
+**What the keys cost.** ASVS makes one lane call for each chapter of its
+standard, and STRIDE makes one or more for each category. A job naming both
+makes the calls of both. An operator who wants ASVS cheaper than STRIDE gives `analyze/asvs` an
 override on a cheaper model.
 
 `config/frameworks.toml` names which packages this install runs. Three sets have

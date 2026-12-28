@@ -68,7 +68,7 @@ __all__ = [
 ]
 
 #: This package's own ruleset version — the candidate rules in
-#: :data:`~katra.frameworks.stride.rules.RULES`, the 6 lanes and
+#: :data:`~katra.frameworks.stride.rules.RULES`, the lanes and
 #: the text under ``frameworks/stride/``. STRIDE is not a published standard with
 #: releases, so the value names **this repo's** ruleset rather than anyone
 #: else's. It is required and non-empty on every claim for the reason a
@@ -107,7 +107,7 @@ AttackerPosition = Literal[
     "authorized-principal",
 ]
 
-# The six categories in canonical STRIDE order, derived from the type itself
+# The categories in canonical STRIDE order, derived from the type itself
 # so the two can never drift. They are this package's ``lanes`` member.
 STRIDE_CATEGORIES: tuple[StrideCategory, ...] = get_args(StrideCategory)
 

@@ -164,11 +164,11 @@ def _rule_of(test: PresenceTest) -> Rule:
     )
 
 
-# 23 rules over 17 lanes. The first 17 are the #160 research's 16 predicates —
-# ``tech:browser frontend`` appears twice because it leads requirements in two
-# chapters, and a rule belongs to exactly one lane, so the two carry the same
-# terms and put a different question. The last six give each remaining
-# chapter a rule, and so retrieval.
+# 23 rules, with a rule for each lane. The first 17 are the #160 research's 16
+# predicates — ``tech:browser frontend`` appears twice because it leads
+# requirements in two chapters, and a rule belongs to exactly one lane, so the
+# two carry the same terms and put a different question. The last six give
+# each remaining chapter a rule, and so retrieval.
 #: The submitter's words for an upload, not the protocol's: a supplier "sends
 #: documents", a user "imports a CSV", a member "sets an avatar". **These raise
 #: a candidate and rule nothing out** (#659): a word nobody listed is a lead
@@ -1026,7 +1026,7 @@ def asvs_precondition(graph: SystemGraph) -> PreconditionResult:
     shipping files over HTTPS is not a web application: ``protocol: "https"``,
     ``interface_kind: "non-web"``." The extraction prompt teaches a model to
     write exactly that pair, so a transport that outranked the interface would
-    read every such model as a web application and open 17 lanes on a system
+    read every such model as a web application and open each lane on a system
     the same repository had just called non-web. The two readers of "is this a
     web application" agree, and ``tests/test_asvs.py`` drives them against
     each other over that sentence.

@@ -204,7 +204,7 @@ Write one entry per threat, against the corrected model's element IDs:
   sentence is what a reviewer and a calibration label read, so a claim written
   as a missing control leaves both with nothing to compare.
 - **Enumerate exhaustively, lane by lane.** Every case must carry at least one
-  reference threat in each of the six STRIDE categories; `verify_corpus.py`
+  reference threat in each STRIDE category; `verify_corpus.py`
   enforces it.
 - **Tier honestly.** `must-find` means *if the tool misses this, it doesn't
   work*. If everything is must-find the bar is unreachable; if nothing is, it's

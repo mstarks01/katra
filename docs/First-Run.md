@@ -695,8 +695,8 @@ queued job.
 4. Click **Prepare analysis**.
 
 The form asks for an analysis name before it submits. The selected frameworks
-affect both the answer and the cost. STRIDE runs six lane analyzers. ASVS runs
-17. Each framework also runs its own reviewer, and a malformed review may cause
+affect both the answer and the cost. STRIDE runs one lane analyzer for each
+category. ASVS runs one for each chapter. Each framework also runs its own reviewer, and a malformed review may cause
 one additional review call. Extraction is shared
 when both frameworks are selected.
 

@@ -936,9 +936,9 @@ A claim count says how much a lane agent found. It cannot say whether a lane
 that found nothing had examined the system and cleared it, or had never looked
 at half of it. `coverage` carries one row **per lane** — every lane the package
 declares, including one that filed nothing. A lane is a package's own unit, so
-for STRIDE that is the six categories; the row is keyed by the lane slug rather
-than by a category, because the six are one package's lane list rather than a
-fact about the report.
+for STRIDE that is a category; the row is keyed by the lane slug rather
+than by a category, because the categories are one package's lane list rather
+than a fact about the report.
 
 ```python
 class LaneCoverage:
