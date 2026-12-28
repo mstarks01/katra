@@ -683,9 +683,8 @@ def test_the_shared_merge_measurement_matches_the_frontier(corpus, flows_by_case
 
 
 class TestTheFlowMapReadsTheTypedGraph:
-    """:meth:`CaseFlows.of_system_graph` is the one builder of the flow map. It
-    reads each Data Flow of the typed graph, and a later Data Flow with the
-    same ID wins."""
+    """:meth:`CaseFlows.of_system_graph` reads each Data Flow of the typed graph,
+    and a later Data Flow with the same ID wins."""
 
     class _Graph:
         """A typed graph that holds only its relationships."""

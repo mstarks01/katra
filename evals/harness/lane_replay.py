@@ -83,7 +83,7 @@ from evals.harness.printable import printable_line
 from evals.harness.reference import (
     CorpusError,
     GoldenCase,
-    blessed_graph,
+    case_graph,
     load_case,
     load_model_file,
     refuse_holdout,
@@ -444,7 +444,7 @@ def with_system_model(case: GoldenCase, path: Path) -> GoldenCase:
         model = load_model_file(path, archived=False)
     except CorpusError as error:
         raise EvalRunError(str(error)) from error
-    built = set(graph_elements(blessed_graph(model)))
+    built = set(graph_elements(case_graph(model)))
     blessed = set(graph_elements(case.graph()))
     if built != blessed:
         raise EvalRunError(

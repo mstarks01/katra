@@ -741,8 +741,8 @@ class GoldenCase:
         return self.meta.id
 
     def graph(self) -> RecordGraph:
-        """The typed graph of the blessed model (:func:`blessed_graph`)."""
-        return blessed_graph(self.model)
+        """The typed graph of the blessed model (:func:`case_graph`)."""
+        return case_graph(self.model)
 
     @property
     def frameworks(self) -> tuple[FrameworkName, ...]:
@@ -844,8 +844,8 @@ def _read_json(path: Path) -> object:
         raise CorpusError(f"{path}: holds JSON nested too deep to read") from exc
 
 
-def blessed_graph(model: SystemModel) -> RecordGraph:
-    """The typed graph of a blessed model as given, with no catalog
+def case_graph(model: SystemModel) -> RecordGraph:
+    """The typed graph of the System Model of a case as given, with no catalog
     (:meth:`~katra.graph_api.RecordGraph.of_projected`)."""
     return RecordGraph.of_projected(model, None)
 
@@ -971,7 +971,7 @@ def load_case(case_dir: Path | str, limits: SourceLimits | None = None) -> Golde
         )
 
     model = load_model_file(case_path(case_dir, "model.json"), archived=True)
-    graph = blessed_graph(model)
+    graph = case_graph(model)
     references = {
         declared.name: _load_references(case_dir, declared.name, graph)
         for declared in meta.frameworks
