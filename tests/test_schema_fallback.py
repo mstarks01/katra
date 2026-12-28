@@ -359,7 +359,7 @@ def test_every_vendor_s_refusal_matches(status, message, rule):
 
 def _no_endpoint(words: str) -> Exception:
     """The 404 of OpenRouter with ``words``, as litellm gives it."""
-    error = _bad_request(
+    error: Any = _bad_request(
         f'OpenrouterException - {{"error":{{"message":"{words}","code":404}}}}'
     )
     error.status_code = 404
