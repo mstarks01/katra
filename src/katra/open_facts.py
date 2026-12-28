@@ -186,6 +186,7 @@ def value_label(
 #: The question an attribute asks where the plain form reads badly: of one
 #: element, and of each element its group lists. Each of these attributes
 #: belongs to one element type: a flow is in transit and a store is at rest.
+# partial: the plain question of another attribute reads well
 _ATTRIBUTE_QUESTIONS: dict[ControlAttribute, tuple[str, str]] = {
     "encryption_in_transit": (
         "Is the connection {element} encrypted?",

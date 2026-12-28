@@ -140,6 +140,7 @@ ROW_DONE: Mapping[RowState, bool] = {
 
 #: The states that :data:`ROW_DONE` calls done. The stage counts the other rows,
 #: and the page gets this tuple to count the rail, so the two counts agree.
+# partial: a row in another state waits on its reader
 DONE_STATES: tuple[RowState, ...] = tuple(
     state for state, done in ROW_DONE.items() if done
 )

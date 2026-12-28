@@ -174,6 +174,7 @@ class Yielded(NamedTuple):
     job_id: str
 
 
+# partial: a job passes through each other status
 TERMINAL_STATUSES: frozenset[JobStatus] = frozenset(
     {"completed", "failed", "rejected", "awaiting-answers", "stopped"}
 )
@@ -192,6 +193,7 @@ _LEGAL_TRANSITIONS: dict[JobStatus, frozenset[JobStatus]] = {
 # The statuses of a resumed job that read none of its answers into a report.
 # A resumed job in one of these does not lock its parent, so the parent takes
 # answers again.
+# partial: a job in another status is not finished, or has a report
 NON_LOCKING_STATUSES: frozenset[JobStatus] = frozenset(
     {"failed", "rejected", "stopped"}
 )
@@ -356,6 +358,7 @@ StoreFailureKind = Literal[QueuedFailureKind, "service_restarted"]
 #: The failure that the restart scan stores on a job of each status that it
 #: fails (ADR 0154): a running job lost its run, and a queued job that names
 #: no app waits in no queue, so no claim starts it.
+# partial: the restart scan keeps a job in each other status
 RESTART_FAILURES: dict[JobStatus, StoreFailureKind] = {
     "running": "service_restarted",
     "queued": "never_started",
@@ -385,6 +388,7 @@ RunFailureKind = Literal[
 
 #: The kinds that name a framework and a graph node: the node of the re-ask
 #: of ``critic_unreconciled``, and the critic node of ``critic_batch_limit``.
+# partial: each other kind names no framework and no node
 REVIEW_FAILURE_KINDS: frozenset[RunFailureKind] = frozenset(
     {"critic_unreconciled", "critic_batch_limit"}
 )

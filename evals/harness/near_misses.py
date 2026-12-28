@@ -57,9 +57,9 @@ VERDICTS: tuple[NearMissVerdict, ...] = get_args(NearMissVerdict)
 #: row is asked again on the next ballot.
 RULED: tuple[RulingVerdict, ...] = get_args(RulingVerdict)
 
-#: The vote statuses a displaced draft may carry and still be asked about. A
-#: ``rejected`` draft is one a person refused; ``None`` means it matched a
-#: reference of its own and nobody was asked.
+#: The vote statuses a displaced draft may carry and still be asked about.
+#: ``None`` means it matched a reference of its own and nobody was asked.
+# partial: a person refused a ``rejected`` draft
 ASKABLE: frozenset[VoteStatus] = frozenset({"pooled", "open", "unvoted", "stale"})
 
 COLUMNS = (

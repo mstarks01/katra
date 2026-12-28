@@ -44,6 +44,7 @@ __all__ = ["model_mermaid", "styled_mermaid"]
 #: The shape of each node type of the typed graph that a diagram draws: an
 #: external entity is a rectangle, a process a rounded box and a data store a
 #: cylinder.
+# partial: a diagram draws a flow as an edge and a boundary as a subgraph
 _NODE_SHAPES: Mapping[ElementPrefix, ElementType] = {
     "entity": "external_entity",
     "process": "process",

@@ -133,6 +133,7 @@ UNREAD_CAUSE: PositionRefusal = "unstated"
 
 #: The causes that name no draft and no proposal at the reference's place:
 #: the lane was led there and wrote nothing, or nothing led it there.
+# partial: each other cause names a draft or a proposal at that place
 SILENT: frozenset[Cause] = frozenset({"place", "unled"})
 
 CAUSES: tuple[Cause, ...] = (

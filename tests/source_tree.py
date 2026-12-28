@@ -340,6 +340,23 @@ def comment_runs(path: Path) -> list[tuple[int, str]]:
     return joined_runs(comments)
 
 
+@cache
+def marked_lines(path: Path, mark: str) -> dict[int, str]:
+    """The reason after each comment that starts with ``mark``, such as
+    ``# test-only:``, in the Python file at ``path``, by the line it marks.
+
+    A comment at the end of a line of code marks that line. A comment on a line
+    of its own marks the next line.
+    """
+    source = path.read_text(encoding="utf-8")
+    marked: dict[int, str] = {}
+    for token in tokenize.generate_tokens(io.StringIO(source).readline):
+        if token.type == tokenize.COMMENT and token.string.startswith(mark):
+            alone = token.line.lstrip().startswith("#")
+            marked[token.start[0] + alone] = token.string.removeprefix(mark).strip()
+    return marked
+
+
 def trailing_comment(line: str, marker: str) -> str | None:
     """The comment that ends a line of code, or None.
 

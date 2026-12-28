@@ -277,6 +277,13 @@ exists for the tests, in the current state. The lint also refuses the comment
 with no reason, the comment on a name that production code reaches, and the
 comment that marks no judged name.
 
+A constant that is annotated with a closed set and holds only a part of it
+carries the comment `# partial: <reason>` in the same place, also where its
+value is computed. The reason tells what separates the part from the other
+members. `tests/test_vocabulary_lints.py` refuses a part with no comment, the
+comment with no reason, the comment on a constant that holds the whole set, and
+the comment that marks no judged constant.
+
 ### What the round reads after that
 
 The round reads the same range. Its question narrows, because each pull request in the

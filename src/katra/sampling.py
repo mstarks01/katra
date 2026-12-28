@@ -187,6 +187,7 @@ SamplingParam = Literal[
 # Env override surface: only these params are overridable. A var naming any
 # other param — reserved (``candidate_count``) or forbidden — raises.
 _ENV_PREFIX = "KATRA_SAMPLING_"
+# partial: the params that an environment variable can override
 OFFERED_PARAMS: tuple[SamplingParam, ...] = (
     "temperature",
     "top_p",
@@ -204,8 +205,7 @@ _BOOL_LITERALS: dict[str, bool] = {"true": True, "false": False}
 
 
 #: Each param that a request carries, and its name in LiteLLM's gate.
-#: ``constrain_output`` and ``structured_output`` choose how the schema is
-#: sent, and the format ladder checks them.
+# partial: the format ladder checks the params that choose how the schema is sent
 GATE_NAMES: dict[SamplingParam, str] = {
     "temperature": "temperature",
     "top_p": "top_p",

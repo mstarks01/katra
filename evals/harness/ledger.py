@@ -495,7 +495,7 @@ def cast(
 
 #: The types of a correspondence in which the earlier occurrences answer for
 #: the later ones: a one-to-one pair, a split and a merge (rule 9 of ADR 0183).
-#: A group that is ambiguous, gone or new joins nothing.
+# partial: a group that is ambiguous, gone or new joins nothing
 JOINING: frozenset[CorrespondenceKind] = frozenset({"one-to-one", "split", "merge"})
 
 #: One finding over one or more assessments: its fingerprint, and the sorted

@@ -179,12 +179,12 @@ LANES_OF_VERB: dict[ActionVerb, tuple[StrideCategory, ...]] = {
 
 #: The attacker position a verb fixes by its own definition (#2369): an
 #: interception or an alteration in transit is done on the path between two
-#: ends. Code writes these; the lane agent decides the position of every other
-#: verb. ``abuse-grant`` is not here: its grant may be used by its holder or by
-#: whoever has taken the holder's place, so the verb does not fix where the
-#: attacker stands. **A table, checked against the corpus**:
+#: ends. Code writes these. ``abuse-grant`` is not here: its grant may be used
+#: by its holder or by whoever has taken the holder's place, so the verb does
+#: not fix where the attacker stands. **A table, checked against the corpus**:
 #: ``tests/test_stride_lanes_of_verb.py`` fails if a ruled position disagrees
 #: with it.
+# partial: the lane agent decides the position of each other verb
 POSITION_OF_VERB: Mapping[ActionVerb, AttackerPosition] = MappingProxyType(
     {
         "intercept": "on-path",

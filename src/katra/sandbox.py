@@ -319,6 +319,7 @@ NEWEST_CALL = _X86_64["fchmodat2"]
 #: and libuv use ``clone``, plain reads and ``openat`` in their place. The
 #: filter cannot read the flags of ``openat2``, which are in a struct, and it
 #: reads the flags of ``open`` and ``openat`` through :data:`_OPEN_FLAGS`.
+# partial: the filter lets each other call through, or reads its arguments
 READER_DENIED: Mapping[SystemCall, int] = {
     "socket": errno.EACCES,
     "socketpair": errno.EACCES,
@@ -403,6 +404,7 @@ READER_DENIED: Mapping[SystemCall, int] = {
 #: such call. The filter also allows each ``execveat`` of the launcher's
 #: descriptor of the decoder, and a ``seccomp`` call that adds a filter with
 #: no flag, which the decoder makes to refuse each ``execveat`` itself.
+# partial: the calls that the decoder makes
 DECODER_ALLOWED: frozenset[SystemCall] = frozenset(
     {
         "read",
@@ -496,6 +498,7 @@ class Target(NamedTuple):
 #: ``kill`` with 0 names the process group of the caller, which holds the
 #: service, so the signals take no 0. ``setpriority`` and ``ioprio_set`` name a
 #: process only with ``PRIO_PROCESS`` and ``IOPRIO_WHO_PROCESS``.
+# partial: the filter lets no other call through by the process that it names
 PROCESS_TARGETS: Mapping[SystemCall, Target] = {
     "kill": Target(0, zero=False),
     "tkill": Target(0, zero=False),
@@ -535,6 +538,7 @@ class Commands(NamedTuple):
 #: file or a folder through a descriptor that is open only to read. A
 #: ``deny`` filter refuses each command, and lets through each other command
 #: of the call.
+# partial: another call takes no command that the filter refuses
 _REFUSED_COMMANDS: dict[SystemCall, Commands] = {
     "fcntl": Commands(1, (8, 10, 15)),
     "ioctl": Commands(
@@ -560,6 +564,7 @@ _REFUSED_COMMANDS: dict[SystemCall, Commands] = {
 #: read it. Node's permission model does not check some files that Node and
 #: V8 write, such as a trace log or a heap snapshot. This rule refuses each
 #: such write.
+# partial: the filter cannot read the flags of ``openat2``, which are in a struct
 _OPEN_FLAGS: dict[SystemCall, int] = {"open": 1, "openat": 2}
 
 #: ``O_WRONLY``, ``O_RDWR``, ``O_CREAT``, ``O_TRUNC`` and ``O_APPEND``. An

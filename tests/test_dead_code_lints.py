@@ -63,9 +63,7 @@ that production code reaches, and a comment that marks no judged name.
 from __future__ import annotations
 
 import ast
-import io
 import os
-import tokenize
 from collections.abc import Iterable, Iterator, Sequence
 from functools import cache
 from pathlib import Path
@@ -80,6 +78,7 @@ from tests.source_tree import (
     PYTHON,
     TESTS,
     declared_subset,
+    marked_lines,
     parse,
     source_files,
 )
@@ -165,24 +164,6 @@ def _definitions(scopes: Sequence[Path] = SCOPES) -> dict[str, str]:
 _TEST_ONLY = "# test-only:"
 
 
-@cache
-def _test_only_comments(path: Path) -> dict[int, str]:
-    """The reason of each test-only comment in one file, at the line it marks.
-
-    A comment at the end of a line of code marks that line. A comment on a line
-    of its own marks the next line.
-    """
-    source = path.read_text(encoding="utf-8")
-    marks: dict[int, str] = {}
-    for token in tokenize.generate_tokens(io.StringIO(source).readline):
-        if token.type == tokenize.COMMENT and token.string.startswith(_TEST_ONLY):
-            line = token.start[0]
-            if token.line.lstrip().startswith("#"):
-                line += 1
-            marks[line] = token.string.removeprefix(_TEST_ONLY).strip()
-    return marks
-
-
 def _first_line(node: ast.stmt) -> int:
     """The first line of a definition, its decorators included."""
     decorators = node.decorator_list if isinstance(node, DEFINITIONS) else []
@@ -193,7 +174,7 @@ def marked_reasons(scopes: Sequence[Path] = SCOPES) -> dict[str, str]:
     """The reason of each judged name that a test-only comment marks."""
     reasons: dict[str, str] = {}
     for name, path, node in _judged(scopes):
-        reason = _test_only_comments(path).get(_first_line(node))
+        reason = marked_lines(path, _TEST_ONLY).get(_first_line(node))
         if reason is not None:
             reasons[name] = reason
     return reasons
@@ -390,7 +371,7 @@ def refused_marks(
             refused[name] = f"{definitions[name]}: the comment gives no reason"
     starts = {(path, _first_line(node)) for _, path, node in _judged(scopes)}
     for path in scopes:
-        for line in _test_only_comments(path):
+        for line in marked_lines(path, _TEST_ONLY):
             if (path, line) not in starts:
                 refused[f"{_where(path)}:{line}"] = "the comment marks no judged name"
     return refused

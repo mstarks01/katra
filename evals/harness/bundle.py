@@ -472,8 +472,8 @@ def write_failures(out: str, failed: Mapping[str, Mapping[str, Any]]) -> None:
 
 
 #: The case files a failed case may carry: the emission its run reached, which
-#: is the record most worth reading back, and what its session held. A failed
-#: case has no report.
+#: is the record most worth reading back, and what its session held.
+# partial: a failed case has no report and no file written beside one
 KEPT_WHEN_FAILED: frozenset[CaseKind] = frozenset(
     {"extraction", "assertions", "failure"}
 )

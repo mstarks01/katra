@@ -88,6 +88,7 @@ ObservedKind = Literal[
 #: return for an applied requirement. ``rejected`` and ``not-applicable`` are
 #: absent on purpose: those requirements are also in the matrix's ``missed``
 #: cell, and one loss must move one row.
+# partial: another kind says nothing, or the matrix also counts it as missed
 STAGE_FOR_OBSERVED: Mapping[ObservedKind, LossStage] = MappingProxyType(
     {
         "confirmed": "verdict",

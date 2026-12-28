@@ -790,6 +790,7 @@ def _credential_settings() -> list[tuple[str, Setting]]:
 #: What the field of an optional sampling param shows while no value is set:
 #: the request then carries no value, and the model's own default applies. A
 #: test holds the keys to the params that the loader lets go unset.
+# partial: the loader schema of another param refuses null
 SAMPLING_UNSET: dict[sampling.SamplingParam, str] = {
     "temperature": "Model default",
     "top_p": "Model default",

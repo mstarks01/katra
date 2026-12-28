@@ -128,6 +128,7 @@ YES_NO: tuple[YesNo, ...] = get_args(YesNo)
 #: ``tests/test_questions.py`` derives from the element classes. The words come
 #: from the corpus's signed models where they name one, and a suggestion is
 #: never an answer until the submitter sends it.
+# partial: an attribute with a closed set of values needs no suggestion
 CONTROL_SUGGESTIONS: Mapping[ControlAttribute, tuple[str, ...]] = MappingProxyType(
     {
         "authentication": (

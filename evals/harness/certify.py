@@ -75,14 +75,17 @@ class TierIdentityKey:
 # The file keys a sweep may re-pin in place, and how each serializes back to
 # TOML. ``top_k`` is absent from every set: it is not part of the sampling
 # config surface, because the build-time gate provably cannot cover it.
+# partial: the params that a sweep re-pins as a float
 _FLOAT_PARAMS: frozenset[SamplingParam] = frozenset(
     {"temperature", "top_p", "presence_penalty", "frequency_penalty"}
 )
+# partial: the params that a sweep re-pins as an integer
 _INT_PARAMS: frozenset[SamplingParam] = frozenset(
     {"seed", "max_output_tokens", "candidate_count"}
 )
 # ``thinking`` is a low/medium/high enum, not a resolved integer budget, so it
 # serializes as a quoted string like any other TOML literal.
+# partial: the params that a sweep re-pins as a string
 _STR_PARAMS: frozenset[SamplingParam] = frozenset({"thinking"})
 
 # On the sampling surface but deliberately outside promotion. ``constrain_output``
@@ -99,6 +102,7 @@ _STR_PARAMS: frozenset[SamplingParam] = frozenset({"thinking"})
 # ``structured_output`` is outside promotion for the same reason: it records how
 # the provider serving this tier carries a schema, which is a property of the
 # deployment. An explicit ``native`` or ``tool`` enters the execution identity.
+# partial: the params that record a property of the deployment
 _NOT_PROMOTABLE: frozenset[SamplingParam] = frozenset(
     {"constrain_output", "structured_output"}
 )

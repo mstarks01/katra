@@ -499,6 +499,7 @@ SUBJECT_PREFIXES: Mapping[SubjectType, frozenset[str]] = MappingProxyType(
 #: The subject types whose ID is an **Element ID**, and whose subject the model
 #: must therefore hold. Derived rather than listed again: a type is graph-bound
 #: exactly when its prefixes are the schema's.
+# partial: the subject of another type belongs to the assertion layer
 GRAPH_BOUND: frozenset[SubjectType] = frozenset(
     subject_type
     for subject_type, prefixes in SUBJECT_PREFIXES.items()
@@ -664,6 +665,7 @@ class Predicate:
 
 #: The subjects a part of a question kind is about: the elements an owner is
 #: asked about, a component or a flow.
+# partial: no question asks about a principal, a credential or a zone
 _ASKED_SUBJECTS: frozenset[SubjectType] = frozenset({"component", "interaction"})
 
 
@@ -1164,6 +1166,7 @@ REGISTRY: Mapping[PredicateName, Predicate] = MappingProxyType(
 #: table, the proposal schema and the resolver read this table, never
 #: :attr:`Predicate.extracted` itself, so a predicate with extraction off
 #: reaches no model input and no proposed row (ADR 0117).
+# partial: the extraction of each other predicate is off
 EXTRACTED: Mapping[PredicateName, Predicate] = MappingProxyType(
     {name: predicate for name, predicate in REGISTRY.items() if predicate.extracted}
 )
@@ -1450,15 +1453,15 @@ CatalogIssueCode = Literal[
 ]
 
 
-#: The issues a submitter's answer draws when it places nothing. None is a
-#: refusal, and each is a fact about the answers one run applies, so a run
-#: drops the ones its checkpoint carries and finds its own again.
+#: None is a refusal, and each is a fact about the answers one run applies, so a
+#: run drops the ones its checkpoint carries and finds its own again.
+# partial: the codes that an answer draws when it places nothing
 ANSWER_ISSUES: frozenset[CatalogIssueCode] = frozenset(
     {"unmatched-link", "unknown-link-element", "unmatched-answer"}
 )
 
-#: The issues of the resolver of a job in sections, each about a row that
-#: the catalog loses before the gate.
+#: The issues of the resolver of a job in sections.
+# partial: the codes about a row that the catalog loses before the gate
 SECTION_ISSUES: frozenset[CatalogIssueCode] = frozenset(
     {"call-over-cap", "superseded-by-speaker", "catalog-cut"}
 )
@@ -1476,6 +1479,7 @@ SECTION_ISSUES: frozenset[CatalogIssueCode] = frozenset(
 #: rather than left to a reader to remember, because ``tests/test_assertions.py``
 #: holds the gate's fixture table to exactly these, and a new code that is a
 #: refusal must fail there rather than quietly join the exception.
+# partial: no other code refuses a row or a whole catalog
 GATE_REFUSALS: frozenset[CatalogIssueCode] = (
     frozenset(get_args(CatalogIssueCode))
     - {"graph-contradiction", "support-truncated"}
@@ -1486,6 +1490,7 @@ GATE_REFUSALS: frozenset[CatalogIssueCode] = (
 #: The refusals of a whole catalog rather than of a row in it: a catalog keyed
 #: by another registry, or one over a count bound. Nothing in such a catalog
 #: can be read, so :func:`quarantine` keeps none of it.
+# partial: another code refuses one row of a catalog, or refuses nothing
 CATALOG_REFUSALS: frozenset[CatalogIssueCode] = frozenset(
     {"wrong-registry-version", "too-many-assertions", "too-many-subjects"}
 )
@@ -4072,6 +4077,7 @@ PROJECTS_UNDER: Mapping[Assessment, bool] = MappingProxyType(
 )
 
 #: The assessments that set a row aside: every one :data:`PROJECTS_UNDER` refuses.
+# partial: a row stands under each other assessment
 REJECTING: frozenset[Assessment] = frozenset(
     assessment for assessment, projects in PROJECTS_UNDER.items() if not projects
 )
@@ -4399,6 +4405,7 @@ PROJECTION_EFFECT: Mapping[ProjectionReason, Literal["write", "qualify", "leave"
 
 #: The projection reasons under which the catalog answers an attribute: its
 #: projected value is the attribute's value. Read off :data:`PROJECTION_EFFECT`.
+# partial: another reason qualifies the value or leaves it
 SETTLING_REASONS: frozenset[ProjectionReason] = frozenset(
     reason for reason, effect in PROJECTION_EFFECT.items() if effect == "write"
 )
@@ -4424,6 +4431,7 @@ QUALIFIED_SPELLING: Mapping[ProjectedField, Literal["prose", "bare"]] = (
 
 #: What a qualified ``unknown`` says happened, keyed by every reason that
 #: qualifies.
+# partial: another reason writes the value or leaves it
 _QUALIFIED_BECAUSE: Mapping[ProjectionReason, str] = MappingProxyType(
     {
         "hedged": "the sources voice uncertainty about this",

@@ -104,6 +104,7 @@ FORMATS: dict[SourceFormat, FormatRow] = {
 #: The format of each kind that an upload allows: the one row of
 #: :data:`FORMATS` whose kinds hold it. ``tests/test_sources.py`` holds each
 #: kind to one row, so the kind gives the format.
+# partial: only the page or the service writes a source of another kind
 KIND_FORMATS: dict[SourceKind, SourceFormat] = {
     kind: name for name, row in FORMATS.items() for kind in row.kinds
 }

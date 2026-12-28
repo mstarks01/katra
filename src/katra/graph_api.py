@@ -383,6 +383,7 @@ class RelationshipShape:
 
 
 #: The shape of each relationship predicate, as the table of ADR 0181 gives it.
+# partial: another predicate states a fact of its subject and connects it to nothing
 RELATIONSHIPS: Mapping[PredicateName, RelationshipShape] = MappingProxyType(
     {
         "credential-presented": RelationshipShape(

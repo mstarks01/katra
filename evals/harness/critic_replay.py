@@ -278,7 +278,7 @@ UNRULED: Literal["unruled"] = "unruled"
 #: :data:`UNRULED` where the case wrote no block.
 ArchivedSide = CriticFate | Literal["unruled"]
 
-#: The archived sides that hold no verdict, in the order the count names them.
+# partial: the sides that hold no verdict, in the order that the count names them
 NO_VERDICT_SIDES: tuple[ArchivedSide, ...] = tuple(sorted({*NO_VERDICT_FATES, UNRULED}))
 
 

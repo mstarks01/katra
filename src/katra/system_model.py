@@ -1868,6 +1868,7 @@ ELEMENT_GROUPS: tuple[ElementGroup, ...] = get_args(ElementGroup)
 
 #: The groups of :data:`ELEMENT_GROUPS` that hold a zoned element: an element
 #: that a data flow runs between and a trust boundary holds.
+# partial: no data flow runs between elements of another group
 ZONED_GROUPS: tuple[ElementGroup, ...] = (
     "external_entities",
     "processes",
@@ -1948,6 +1949,7 @@ def _rewrite_id(
 
 
 #: The type prefixes a flow endpoint may carry: the zoned elements' own.
+# partial: an element of another type sits in no zone
 ENDPOINT_PREFIXES: frozenset[ElementPrefix] = frozenset(
     element.id_prefix for element in get_args(ZonedElement)
 )

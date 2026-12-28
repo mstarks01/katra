@@ -100,6 +100,7 @@ SHARED_DEPENDENCY_MIN = 2
 # network hop. ``network`` and ``other`` are excluded: every boundary crossing
 # is already surfaced to every agent, and a rule that fires on all of them adds
 # no attention anywhere.
+# partial: another kind is no authority boundary
 ENTERED_ZONE_KINDS: frozenset[BoundaryKind] = frozenset({"privilege", "tenant"})
 
 # The zone kind a crossing *leaves* to be one as well, and the asymmetry is the
@@ -109,6 +110,7 @@ ENTERED_ZONE_KINDS: frozenset[BoundaryKind] = frozenset({"privilege", "tenant"})
 # authority to a party we do not control, and outward is a party we do not
 # control reaching a zone we do. That second direction is the multi-tenancy
 # escape, and reading only the destination makes it invisible.
+# partial: another kind separates no parties
 LEFT_ZONE_KINDS: frozenset[BoundaryKind] = frozenset({"tenant"})
 
 #: The most leads that each through-path rule gives for one model. A model
@@ -689,6 +691,7 @@ class _PathLane(NamedTuple):
 #: caller reach, and reach alone is not a higher privilege (#2638). The
 #: package gate holds each lane to the lanes of STRIDE, and
 #: :func:`~katra.candidates.with_rule_tables` holds each rule to its rows.
+# partial: a path gives no privilege, and no resource that the flows do not show
 _PATH_LANES: Mapping[StrideCategory, _PathLane] = MappingProxyType(
     {
         "spoofing": _PathLane(
