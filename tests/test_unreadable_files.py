@@ -194,6 +194,11 @@ COMMAND_FILES: dict[str, tuple[str, Callable[[Path], list[str]]]] = {
         lambda path: ["--fixtures", str(path.parent)],
     ),
     "agreement": ("ada.jsonl", lambda path: ["--ledger", str(path.parent)]),
+    "agreement of a roster": (
+        "roster.toml",
+        lambda path: ["--ledger", str(path.parent), "--roster", str(path)],
+    ),
+    "scorecard": ("ada.jsonl", lambda path: [SWEEP, "--ledger", str(path.parent)]),
     "rekey": ("ada.jsonl", lambda path: ["--ledger", str(path.parent)]),
     "price-verbs": ("pairs.json", lambda path: ["--pairs", str(path)]),
 }
@@ -413,7 +418,8 @@ def test_an_unreadable_file_ends_its_command_in_one_line(
     monkeypatch.setattr(audit, "EXPERIMENTS_DIR", tmp_path / "experiments")
 
     assert run.main([command.split()[0], *arguments(path)]) == 1
-    assert path.name in capsys.readouterr().err
+    (line,) = capsys.readouterr().err.splitlines()
+    assert path.name in line
 
 
 @pytest.mark.parametrize(
@@ -424,8 +430,8 @@ def test_an_unreadable_file_ends_its_command_in_one_line(
 def test_the_error_of_a_loader_ends_each_command_in_one_line(
     error, monkeypatch, capsys
 ):
-    """The command line refuses for each command, so a command does not catch
-    the error itself."""
+    """The command line prints the error for a command that does not catch
+    it."""
 
     def refuse(args):
         raise error("a.toml: is not UTF-8 text")

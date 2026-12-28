@@ -678,7 +678,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         session = build_review_session(runs, args.voter, args.ledger, configs)
     except ENTRY_ERRORS as exc:
         return refuse_entry(exc)
-    except (EvalRunError, ProvenanceError) as exc:
+    except (EvalRunError, LedgerError, ProvenanceError) as exc:
         print(exc, file=sys.stderr)
         return 1
     print(f"{len(session.items)} findings waiting for {args.voter}")

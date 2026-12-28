@@ -41,7 +41,7 @@ from evals.harness.git_calls import GitError, git, git_bytes
 from evals.harness.paths import CORPUS_PATH, REPO_ROOT
 from evals.harness.printable import printable_line
 from evals.harness.reference import load_case
-from evals.harness.sitting import MarkTarget, mark_targets
+from evals.harness.sitting import MarkTarget, SittingError, mark_targets
 from evals.review_submission import ReviewSubmissionError, iter_submissions
 
 __all__ = [
@@ -245,7 +245,7 @@ def command_preflight(args: argparse.Namespace) -> int:
                         case_dir.name, current, base, _merged_marks(root, case_dir)
                     )
                 )
-    except (PreflightError, ReviewSubmissionError) as error:
+    except (PreflightError, ReviewSubmissionError, SittingError) as error:
         print(
             f"cannot run the preflight: {printable_line(str(error))}", file=sys.stderr
         )

@@ -245,6 +245,8 @@ def fingerprints(sentence: str) -> set[tuple[str, ...]]:
     """Every run of :data:`FINGERPRINT_WORDS` words in ``sentence``, or the one
     run of all its words where it has fewer."""
     words = _words(sentence)
+    if not words:
+        return set()
     length = min(len(words), FINGERPRINT_WORDS)
     return {
         tuple(words[start : start + length]) for start in range(len(words) - length + 1)

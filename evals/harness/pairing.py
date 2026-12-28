@@ -47,6 +47,7 @@ from evals.harness.applicability import (
     declared_level,
     score_applicability,
 )
+from evals.harness.modes import EvalRunError
 from evals.harness.paths import REPO_ROOT
 from evals.harness.reference import GoldenCase
 from katra.claims import (
@@ -65,7 +66,7 @@ ATTRIBUTION = (
 )
 
 
-class PairingError(ValueError):
+class PairingError(EvalRunError):
     """A pairing that cannot be built, or would be written somewhere unsafe."""
 
 

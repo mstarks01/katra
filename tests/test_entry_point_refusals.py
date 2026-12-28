@@ -73,6 +73,16 @@ def test_a_missing_resilience_file_ends_in_one_line(
     assert printed.count("\n") == 1
 
 
+def test_an_unreadable_vote_ledger_ends_the_review_in_one_line(tmp_path, capsys):
+    votes = tmp_path / "ada.jsonl"
+    votes.write_bytes(b"\xff\xfe not UTF-8")
+    argv = ["--voter", "ada", "--artifact", str(OLD_BASELINE)]
+
+    assert review.main([*argv, "--ledger", str(tmp_path)]) == 1
+    (line,) = capsys.readouterr().err.splitlines()
+    assert str(votes) in line
+
+
 def test_the_critic_review_refuses_tiers_that_select_no_vendor(monkeypatch, capsys):
     for var in TEST_TIER_ENV:
         monkeypatch.delenv(var)

@@ -17,6 +17,7 @@ from evals.harness.applicability import (
     declared_level,
     score_applicability,
 )
+from evals.harness.modes import EvalRunError
 from evals.harness.pairing import (
     ATTRIBUTION,
     PairingError,
@@ -99,7 +100,9 @@ def test_a_claim_s_prose_reaches_the_page_escaped(case, expected):
 
 
 def test_writing_the_page_into_this_repository_is_refused():
-    """ASVS text is CC BY-SA and this tree is Apache-2.0."""
+    """ASVS text is CC BY-SA and this tree is Apache-2.0. The command line
+    prints an ``EvalRunError`` in one line."""
+    assert issubclass(PairingError, EvalRunError)
     with pytest.raises(PairingError, match="CC BY-SA"):
         refuse_path_inside_repo(REPO_ROOT / "evals" / "pairing.html")
 

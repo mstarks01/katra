@@ -1114,21 +1114,15 @@ def signed_answers(
 def command_run(args: argparse.Namespace) -> int:
     cases = _select(load_corpus(args.corpus), args.case)
     # Before anything is spent, like every check here.
-    try:
-        signed = (
-            signed_proposals(Path(args.corpus), cases)
-            if args.mode == "direct-facts"
-            else None
-        )
-        answers = (
-            signed_answers(cases) if args.mode in ("answered", "withheld") else None
-        )
-        votes, table = _standings_inputs(args)
-        if args.out:
-            check_sweep_out(args.out, [case.id for case in cases])
-    except (modes.EvalRunError, ledger.LedgerError, roster.RosterError) as refusal:
-        print(refusal, file=sys.stderr)
-        return 1
+    signed = (
+        signed_proposals(Path(args.corpus), cases)
+        if args.mode == "direct-facts"
+        else None
+    )
+    answers = signed_answers(cases) if args.mode in ("answered", "withheld") else None
+    votes, table = _standings_inputs(args)
+    if args.out:
+        check_sweep_out(args.out, [case.id for case in cases])
     if args.answer_saves is not None:
         if args.mode != "answered" or answers is None:
             print("--answer-saves narrows the answered mode only", file=sys.stderr)
@@ -1592,11 +1586,7 @@ def scorecard_of(
 def command_scorecard(args: argparse.Namespace) -> int:
     """Print the scorecard of one finished sweep, and write it with ``--out``."""
     artifact = Path(args.artifact)
-    try:
-        votes, table = _standings_inputs(args)
-    except (ledger.LedgerError, roster.RosterError) as refusal:
-        print(refusal, file=sys.stderr)
-        return 1
+    votes, table = _standings_inputs(args)
     # The series ``score`` writes first, so the two commands count one set of
     # votes.
     _name_unrostered(votes, table)
