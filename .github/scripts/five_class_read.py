@@ -74,8 +74,9 @@ RECURRING: tuple[RecurringClass, ...] = get_args(RecurringClass)
 #: and a test can pass on broken code (#1824). ``config/``, ``domains/`` and
 #: ``diagram_reader/`` are read by the analysis, and each path that a live
 #: workflow sweeps must be one (``tests/test_five_class_read.py`` holds them
-#: together). A change to any other path, such as a doc or a ledger row, needs
-#: no five-class read.
+#: together). ``AGENTS.md``, ``CLAUDE.md`` and ``.claude/skills/`` instruct the
+#: coding agents, as a prompt instructs a model. A change to any other path,
+#: such as a doc or a ledger row, needs no five-class read.
 CODE_PATHS = (
     "src/*",
     "webapp/*",
@@ -94,6 +95,9 @@ CODE_PATHS = (
     ".github/scripts/*",
     "pyproject.toml",
     "uv.lock",
+    "AGENTS.md",
+    "CLAUDE.md",
+    ".claude/skills/*",
 )
 
 #: The paths that need no security review from the maintainer: the tests, which

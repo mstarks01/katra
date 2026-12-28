@@ -113,6 +113,9 @@ def test_the_code_paths_are_the_guides():
         "evals/verify_corpus.py",
         "evals/critic_review/score.py",
         "pyproject.toml",
+        "AGENTS.md",
+        "CLAUDE.md",
+        ".claude/skills/quality-audit/SKILL.md",
     ],
 )
 def test_a_code_path_needs_the_read(path):
@@ -133,7 +136,6 @@ def test_every_path_that_changes_the_analysis_is_a_code_path():
     "path",
     [
         "docs/agents/code-review.md",
-        "AGENTS.md",
         "GLOSSARY.md",
         "evals/corpus/x.json",
         "evals/README.md",
@@ -170,6 +172,9 @@ def test_a_path_that_holds_no_code_needs_no_read(path):
         ".gitattributes",
         "docs/research/probe.py",
         "evals/experiments/x/run.sh",
+        "AGENTS.md",
+        "CLAUDE.md",
+        ".claude/skills/quality-audit/SKILL.md",
     ],
 )
 def test_a_change_to_what_runs_needs_a_security_review(path):

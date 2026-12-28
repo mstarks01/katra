@@ -109,6 +109,24 @@ def test_the_populations_are_the_scorers_matched_and_unmatched_claims(held):
     assert held.left_out == {"lane_errors": 0, "foreign": 0}
 
 
+def test_a_threat_that_matches_two_references_enters_the_batch_once(tmp_path):
+    """Each threat is one item of the batch, also where it matches two references."""
+    case = "05-cookbook-queue-webapp"
+    report = read_report(
+        REPO_ROOT
+        / "evals/baselines/d3f1898-gpt-5.6-terra-29929443"
+        / "mstarks01-92560eb2.reports"
+        / f"{case}.report.json"
+    )
+    document = sweep_document(cases=(case,)) | {"mode": "analysis"}
+    sweep = write_report_sweep(tmp_path / "sweep.json", case, report, document)
+
+    held = judge_replay.case_input(load_artifact(sweep), case, random.Random(7))
+
+    keys = [item.key for item in held.items]
+    assert len(keys) == len(set(keys))
+
+
 def test_the_judge_sees_no_critic_verdict_or_reason(held):
     requests = judge_replay.requests_for([held], 2, random.Random(1))
     reasons = [
