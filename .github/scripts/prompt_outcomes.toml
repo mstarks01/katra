@@ -48,6 +48,14 @@ modules = ["src/katra/graph.py"]
 check = "a_failed_extraction_gets_one_repair_pass_then_a_rejection"
 
 [[outcome]]
+prompt = "prompts/repair.md"
+sentence = """When you rename an element, or delete one and repoint its flows,
+emit each flow through it under its new ID: a flow you leave out there can be
+lost."""
+modules = ["src/katra/validation.py", "src/katra/extraction_gate.py"]
+check = "a_flow_through_a_renamed_element_that_the_repair_leaves_out_is_lost"
+
+[[outcome]]
 prompt = "prompts/extract.md"
 sentence = """**Two things of one type that the text calls by one name are the one
 exception**, because they would share an ID and an ID two elements carry names
@@ -305,8 +313,8 @@ reason = "the repair and re-ask routes"
 
 [[reader]]
 module = "src/katra/extraction_gate.py"
-prompts = ["prompts/repair.md", "prompts/capabilities.md"]
-reason = "the refused model, the issues and the scope that the repair reads, and the capability table"
+prompts = ["prompts/capabilities.md"]
+reason = "the capability table"
 
 [[reader]]
 module = "src/katra/preparation.py"
@@ -359,8 +367,3 @@ reason = "the kinds of question a ruling may raise"
 module = "src/katra/system_model.py"
 prompts = ["prompts/analyze.md"]
 reason = "the element and flow shapes and the ID rules"
-
-[[reader]]
-module = "src/katra/validation.py"
-prompts = ["prompts/repair.md"]
-reason = "the validity gate the extraction and the repair pass meet"

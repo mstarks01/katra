@@ -290,6 +290,18 @@ def test_a_repair_that_the_gate_refuses_keeps_its_record():
     )
 
 
+def test_a_repair_of_an_answer_that_did_not_parse_stands_alone():
+    """The first answer gives no element and no code record to put back, so
+    its shape decides nothing about the repair."""
+    first = judged({"processes": "not a list", "covering_zone": "boundary:x"})
+    assert isinstance(first, RefusedExtraction)
+
+    passed = judged(answer(), first.baseline)
+
+    assert isinstance(passed, PassedExtraction)
+    assert passed.model.covering_zone is None
+
+
 def test_a_repair_that_does_not_parse_is_refused_as_it_stands():
     """There is no model to lay over the first one, so there is no record."""
     unparsed = {"processes": "not a list"}
@@ -298,5 +310,5 @@ def test_a_repair_that_does_not_parse_is_refused_as_it_stands():
 
     assert isinstance(refused, RefusedExtraction)
     assert refused.repair is None
-    assert refused.baseline["model"] == unparsed
+    assert refused.baseline["model"] == {}
     assert refused.repair_scope == "`whole`"

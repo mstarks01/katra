@@ -420,16 +420,20 @@ class StrippedStub:
     attributes: list[str]  # the name of each field whose value code removed
 ```
 
-`system_model.dropped_citations` lists each citation that the gate refused,
-that the repair pass did not read, and that code removed after the repair.
-The repair reads one citation of an element, so it could not mend that one:
+`system_model.dropped_citations` lists each citation that the repair pass did
+not read and that the model after the repair does not hold. The repair reads
+one citation of an element. Code removes another citation of that element that
+the gate refused, because the repair could not mend it. The other citations of
+an element also go where the repair removed the element, or gave it a new name
+that code cannot follow. Code cannot tell these two apart, so it records both.
+Where `model_repair.scope` is `whole`, code follows no new ID:
 
 ```python
 class DroppedCitation:
-    element_id: str  # the element that held it
+    element_id: str  # the element that held it; for "element-removed", its ID before the repair
     citation: int  # its index in the element's citations before the repair
     label: str  # the Source it cited
-    code: str  # the code of the issue that refused it
+    code: str  # the code of the issue that refused it, or "element-removed"
 ```
 
 `system_model.answered` lists each attribute that a submitter's answer settled,
@@ -923,13 +927,16 @@ class ModelRepair:
 `None` where no repair pass ran. The repair prompt asks for no change to an
 element outside the scope, and the revalidate gate enforces it. When every
 issue named an element, `scope` is `elements`, and `implicated` holds those
-elements. For an issue whose code is in `katra.validation.RENAMING_CODES`, and
-for `refused-text` only where the refused text is in the name, `implicated`
-also holds each flow through the element, because the repair can change the ID
-of the element, and the ID of a flow holds the IDs of its two ends. The repair
-may change the elements of `implicated` and add elements, and every other
-element is restored from the model the issues were computed against.
-`restored` holds the ID of each one that the repair returned with a change.
+elements. After the repair, code compares the element IDs with those of the
+model the issues were computed against. An element has a new ID where one added
+element has the same name and another type, or, for a trust boundary, cites the
+same quote. Each flow through it, and each element in it, then moves to the new
+ID. Where the repair removed an element, or gave it a name that code cannot
+follow, `implicated` also holds each flow through it. The repair may change the
+elements of `implicated` and add elements, and every other element is restored
+from the model the issues were computed against. `implicated` holds the IDs of
+that model. `restored` holds the ID in the final model of each element that the
+repair returned with a change.
 When an issue named no element, a fault over the whole object, `scope` is
 `whole` and nothing is restored, because no narrower patch could answer it. A
 report whose `nodes` name the repair node and carry `None` here holds no

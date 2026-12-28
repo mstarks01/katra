@@ -38,10 +38,12 @@ from katra.tag_classification import with_tag_classification
 from katra.validation import (
     ValidationIssue,
     citation_faults,
+    follow_new_ids,
     overlay_repair,
     parse_and_validate,
     repair_scope,
     shown_citations,
+    with_old_ids,
 )
 
 
@@ -163,8 +165,8 @@ def judge_extraction(
     :func:`~katra.graph.validate_extraction` writes the result and routes.
 
     ``baseline`` is what the first gate held, and ``None`` on the first gate.
-    With it, ``payload`` is the answer of ``repair``: every element the issues
-    did not name is put back as it was, then the whole is validated again, so a
+    With it, ``payload`` is the answer of ``repair``: every element the repair
+    may not change is put back as it was, then the whole is validated again, so a
     "while I'm here" edit never reaches the report and the repair prompt's rule
     is enforced rather than asked for. Only a parsed model can be overlaid; a
     repair that fails the schema outright is refused as it stands.
@@ -212,14 +214,19 @@ def _repaired(
     """``model``, the answer of ``repair``, laid over what the first gate held,
     with the record of the repair.
 
-    One overlay, on either scope: the elements the issues did not name, the
+    One overlay, on either scope: the elements the repair may not change, the
     citations the repair did not read, and what code wrote come back as the
-    first gate held them.
+    first gate held them. Where the repair gave an element a new ID, the
+    overlay reads the ID that the first gate held, and ``restored`` names the
+    new one.
     """
-    scope, implicated = baseline["scope"], baseline["implicated"]
+    scope, previous = baseline["scope"], baseline["model"]
+    repaired = model.model_dump(mode="json")
+    old_ids, free = follow_new_ids(previous, repaired, baseline["implicated"])
+    implicated = sorted({*baseline["implicated"], *free})
     overlaid, restored = overlay_repair(
-        baseline["model"],
-        model.model_dump(mode="json"),
+        previous,
+        with_old_ids(repaired, old_ids),
         scope,
         implicated,
         baseline["shown"],
@@ -228,10 +235,11 @@ def _repaired(
             for element_id, faults in baseline["refused"].items()
         },
     )
+    new_ids = {old: new for new, old in old_ids.items()}
     return overlaid, ModelRepair(
         scope=scope,
         implicated=implicated,
-        restored=restored if scope == "elements" else [],
+        restored=sorted(new_ids.get(element_id, element_id) for element_id in restored),
     )
 
 
@@ -260,7 +268,7 @@ def _refused(
         if model is None
         else without_code_records(parked) | emitted_model(parked, shown)
     )
-    scope, implicated = repair_scope(issues, parked)
+    scope, implicated = repair_scope(issues)
     return RefusedExtraction(
         issue_count=len(issues),
         previous_model=render_fenced(view),
@@ -272,7 +280,8 @@ def _refused(
         repair_scope=f"`{scope}`"
         + (f"\n\n{render_fenced(implicated)}" if scope == "elements" else ""),
         baseline=RepairBaseline(
-            model=parked,
+            # An answer that did not parse gives no element to put back.
+            model={} if model is None else parked,
             scope=scope,
             implicated=implicated,
             shown=shown,
