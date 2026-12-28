@@ -220,9 +220,15 @@ def _second_factor_stated_absent(graph: SystemGraph) -> Iterator[Match]:
     service infer. The lead then lands on every flow out of
     that element, because that is where a single factor is presented.
     """
+
+    # Once for each source element, because many flows can share one.
+    @cache
+    def absences_of(element_id: str) -> tuple[graph_api.Observation, ...]:
+        return _principal_absences(graph, element_id)
+
     for flow in graph_flows(graph):
         on_flow = graph.facts(flow.id, "mfa-requirement").holding(ABSENT)
-        rows = [*on_flow, *_principal_absences(graph, flow.source)]
+        rows = [*on_flow, *absences_of(flow.source)]
         absences = _of(rows, "mfa-requirement")
         if not absences:
             continue
@@ -310,24 +316,26 @@ def _presents_a_credential(
             for row in graph.facts(presenter, "credential-presented").settled:
                 by_credential[row.value].append(row)
             for credential, presented in by_credential.items():
-                yield from rows_in_one_environment(
-                    *identified, presented, weak_rows(credential)
-                )
+                if held := weak_rows(credential):
+                    yield from rows_in_one_environment(*identified, presented, held)
 
-        # Once for each source element, because many flows can share one. A
-        # principal has a row for each element it stands for, so all the calls
-        # read at most the represented-by rows times the weak rows, whose sum
-        # is at most ``MAX_JOB_ASSERTIONS``.
+        # Once for each source element, because many flows can share one. Each
+        # call of ``joined`` for a principal reads the identification rows once
+        # for each credential, and the weak rows once for each principal. A
+        # principal and a credential are each one of ``MAX_SUBJECTS``, and the
+        # rows are at most ``MAX_JOB_ASSERTIONS``. The result holds each row once.
         @cache
         def through_principals(element_id: str) -> tuple[graph_api.Observation, ...]:
             return tuple(
-                row
-                for principal, identified in _identifications(graph, element_id)
-                for row in joined(principal, identified)
+                dict.fromkeys(
+                    row
+                    for principal, identified in _identifications(graph, element_id)
+                    for row in joined(principal, identified)
+                )
             )
 
         for flow in graph_flows(graph):
-            rows = [*joined(flow.id), *through_principals(flow.source)]
+            rows = [*dict.fromkeys(joined(flow.id)), *through_principals(flow.source)]
             if not rows:
                 continue
             presented = _of(rows, "credential-presented")
@@ -368,9 +376,7 @@ def _spelled(rows: Iterable[graph_api.Observation]) -> str:
     the four parts of its assertion ID.
 
     A text that does not fit ends in an ellipsis, so a scope that the cut
-    removes does not read as a fact with no scope. The lane has the whole of an
-    attribute value in the model, so :func:`~katra.candidates.clip_fact` shows
-    no cut.
+    removes does not read as a fact with no scope.
     """
     text = "; ".join(
         dict.fromkeys(

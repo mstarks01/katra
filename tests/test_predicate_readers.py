@@ -45,6 +45,7 @@ from katra.frameworks import (
     unprojected_predicates,
     validate_package,
 )
+from katra.frameworks.stride import rules as stride_rules
 from katra.graph_api import RecordGraph
 from katra.sources import text_digest
 from katra.system_model import UNKNOWN
@@ -172,6 +173,17 @@ def one_holds(chain):
     """Whether one of the environments that ``chain`` names holds each row."""
     named = [{value for _, value in each.scope} for each in chain if each.scope]
     return not named or bool(set.intersection(*named))
+
+
+def counted(monkeypatch, module, name):
+    """A list that gets one entry for each call of the function ``name`` of
+    ``module``."""
+    calls = []
+    function = getattr(module, name)
+    monkeypatch.setattr(
+        module, name, lambda given: calls.append(given) or function(given)
+    )
+    return calls
 
 
 def named_readers():
@@ -583,49 +595,83 @@ class TestAJoinHoldsInOneEnvironment:
                 each for chain in chains for each in chain
             }
 
-    def test_the_work_is_the_sum_of_the_steps(self, model, flow, monkeypatch):
+    @pytest.mark.parametrize("rule_id", [STANDING, SECOND_FACTOR])
+    def test_the_work_is_the_sum_of_the_steps(self, model, flow, monkeypatch, rule_id):
         """At the most rows of one pass, each scope is folded once for a source
         element, for any count of flows from it."""
-        third = MAX_ASSERTIONS // 3
-        held = on_a_principal(
-            flow,
-            *(
-                row(PRINCIPAL, "credential-presented", CREDENTIAL, scope=within(f"{n}"))
-                for n in range(third)
-            ),
-            *(
-                row(
-                    CREDENTIAL,
-                    "credential-rotation",
-                    "not-rotated",
-                    scope=within(f"{n}"),
-                )
-                for n in range(third)
-            ),
-        )
-        identified = held.entries[0]
-        entries = [
-            *(
-                identified.model_copy(update={"scope": within(f"{n}")})
-                for n in range(third)
-            ),
-            *held.entries[1:],
+        steps = {
+            self.STANDING: [
+                (PRINCIPAL, "represented-by", flow.source),
+                (PRINCIPAL, "credential-presented", CREDENTIAL),
+                (CREDENTIAL, "credential-rotation", "not-rotated"),
+            ],
+            self.SECOND_FACTOR: [
+                (PRINCIPAL, "represented-by", flow.source),
+                (PRINCIPAL, "mfa-requirement", ABSENT),
+            ],
+        }[rule_id]
+        each = MAX_ASSERTIONS // len(steps)
+        held = self.in_many_environments(flow, steps, each)
+        folded = counted(monkeypatch, katra.candidates, "normalize")
+        assert len(self.over_two_flows(model, flow, held, rule_id)) == 2
+        assert len(folded) == len(steps) * each
+
+    @pytest.mark.parametrize("many", ["principals", "credentials"])
+    def test_a_lead_spells_each_row_once(self, model, flow, monkeypatch, many):
+        """A row that joins through each principal or each credential is one row
+        of the lead."""
+        count = 20
+        pairs = [
+            (f"{PRINCIPAL}-{n}", CREDENTIAL)
+            if many == "principals"
+            else (PRINCIPAL, f"{CREDENTIAL}-{n}")
+            for n in range(count)
         ]
+        steps = dict.fromkeys(
+            step
+            for principal, credential in pairs
+            for step in (
+                (principal, "represented-by", flow.source),
+                (principal, "credential-presented", credential),
+                (credential, "credential-rotation", "not-rotated"),
+            )
+        )
+        held = self.in_many_environments(flow, steps, 3)
+        spelled = counted(monkeypatch, stride_rules, "graph_scope_text")
+        assert len(self.over_two_flows(model, flow, held, self.STANDING)) == 2
+        assert len(spelled) == 2 * len(held.entries)
+
+    def in_many_environments(self, flow, steps, count):
+        """One row of each step in each of ``count`` environments."""
+        base = on_a_principal(flow)
+        (identified,) = base.entries
+        subjects = {
+            subject: Subject(id=subject, type=subject.split(":")[0], label=subject)
+            for subject, _, _ in steps
+        }
+        return AssertionCatalog(
+            subjects=[*subjects.values(), base.subjects[1]],
+            entries=[
+                identified.model_copy(
+                    update={
+                        "subject": subject,
+                        "predicate": predicate,
+                        "value": value,
+                        "scope": within(f"environment {n}"),
+                    }
+                )
+                for subject, predicate, value in steps
+                for n in range(count)
+            ],
+        )
+
+    def over_two_flows(self, model, flow, held, rule_id):
+        """What the rule fires where two flows leave the source of ``flow``."""
         again = flow.model_copy(update={"id": f"{flow.id}-again"})
         more = model.model_copy(update={"data_flows": [*model.data_flows, again]})
-        folded = []
-        normalize = katra.candidates.normalize
-        monkeypatch.setattr(
-            katra.candidates,
-            "normalize",
-            lambda text: folded.append(text) or normalize(text),
-        )
-        graph = RecordGraph.of_projected(
-            more, held.model_copy(update={"entries": entries})
-        )
-        (rule,) = [each for each in STRIDE.rules if each.rule_id == self.STANDING]
-        assert len(rule.fire(graph)) == 2
-        assert len(folded) == 3 * third
+        graph = RecordGraph.of_projected(more, held)
+        (rule,) = [each for each in STRIDE.rules if each.rule_id == rule_id]
+        return rule.fire(graph)
 
 
 @pytest.mark.parametrize(
