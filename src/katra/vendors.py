@@ -108,6 +108,10 @@ SourceVendor = Literal[
     "anthropic", "openai", "google", "meta", "mistral", "amazon", "deepseek", "xai"
 ]
 
+#: The source vendors whose models the Vertex AI row serves: the makers of its
+#: model IDs.
+VertexPublisher = Literal["anthropic", "google"]
+
 # The one reasoning knob, uniform across vendors: LiteLLM maps it to adaptive
 # ``thinking`` plus ``output_config.effort`` on Anthropic (identically via
 # Vertex), to ``thinkingConfig`` on Gemini, and passes it through on OpenAI

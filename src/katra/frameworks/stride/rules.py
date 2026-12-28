@@ -52,7 +52,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator, Mapping
 from itertools import islice
 from types import MappingProxyType
-from typing import NamedTuple
+from typing import NamedTuple, get_args
 
 from katra import graph_api
 from katra.analysis import sensitive_assets
@@ -67,7 +67,7 @@ from katra.candidates import (
     with_rule_tables,
 )
 from katra.frameworks import ReadClass
-from katra.frameworks.stride.record import StrideCategory
+from katra.frameworks.stride.record import PathCategory
 from katra.graph_api import (
     AttributeValue,
     Crossing,
@@ -78,7 +78,7 @@ from katra.graph_api import (
     graph_nodes,
 )
 from katra.model_size import MAX_ELEMENTS
-from katra.system_model import BoundaryKind
+from katra.system_model import AuthorityBoundaryKind, PartyBoundaryKind
 
 __all__ = [
     "ENTERED_ZONE_KINDS",
@@ -100,7 +100,9 @@ SHARED_DEPENDENCY_MIN = 2
 # network hop. ``network`` and ``other`` are excluded: every boundary crossing
 # is already surfaced to every agent, and a rule that fires on all of them adds
 # no attention anywhere.
-ENTERED_ZONE_KINDS: frozenset[BoundaryKind] = frozenset({"privilege", "tenant"})
+ENTERED_ZONE_KINDS: frozenset[AuthorityBoundaryKind] = frozenset(
+    get_args(AuthorityBoundaryKind)
+)
 
 # The zone kind a crossing *leaves* to be one as well, and the asymmetry is the
 # point. Entering a ``privilege`` zone is the transition and leaving it is not:
@@ -109,7 +111,7 @@ ENTERED_ZONE_KINDS: frozenset[BoundaryKind] = frozenset({"privilege", "tenant"})
 # authority to a party we do not control, and outward is a party we do not
 # control reaching a zone we do. That second direction is the multi-tenancy
 # escape, and reading only the destination makes it invisible.
-LEFT_ZONE_KINDS: frozenset[BoundaryKind] = frozenset({"tenant"})
+LEFT_ZONE_KINDS: frozenset[PartyBoundaryKind] = frozenset(get_args(PartyBoundaryKind))
 
 #: The most leads that each through-path rule gives for one model. A model
 #: holds at most :data:`~katra.model_size.MAX_ELEMENTS` items, so a rule that
@@ -689,7 +691,7 @@ class _PathLane(NamedTuple):
 #: caller reach, and reach alone is not a higher privilege (#2638). The
 #: package gate holds each lane to the lanes of STRIDE, and
 #: :func:`~katra.candidates.with_rule_tables` holds each rule to its rows.
-_PATH_LANES: Mapping[StrideCategory, _PathLane] = MappingProxyType(
+_PATH_LANES: Mapping[PathCategory, _PathLane] = MappingProxyType(
     {
         "spoofing": _PathLane(
             ask=(

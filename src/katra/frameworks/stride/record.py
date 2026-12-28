@@ -22,7 +22,7 @@ from typing import Literal, Self, get_args
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from pydantic.json_schema import SkipJsonSchema
 
-from katra.actions import ActionVerb
+from katra.actions import ActionVerb, OnPathVerb
 from katra.claims import (
     CONDITIONAL_GROUNDS,
     MAX_ELEMENTS_PER_PROPOSAL,
@@ -46,6 +46,7 @@ from katra.claims import (
     build_block_summary,
     derive_severity_level,
 )
+from katra.parsing import member
 from katra.system_model import is_zone
 
 __all__ = [
@@ -77,11 +78,19 @@ __all__ = [
 #: the lanes or the lane text change in a way that changes what a claim means.
 STRIDE_VERSION = "1.0"
 
-StrideCategory = Literal[
+#: The categories whose threat can land on a path through an element in no
+#: trust boundary. A path gives a caller reach, and reach alone is not a higher
+#: privilege, so elevation of privilege is no such category. A path gives
+#: denial of service no resource that the flows do not already show.
+PathCategory = Literal[
     "spoofing",
     "tampering",
     "repudiation",
     "information-disclosure",
+]
+
+StrideCategory = Literal[
+    PathCategory,
     "denial-of-service",
     "elevation-of-privilege",
 ]
@@ -177,15 +186,14 @@ LANES_OF_VERB: dict[ActionVerb, tuple[StrideCategory, ...]] = {
 }
 
 
-#: The attacker position a verb fixes by its own definition (#2369): an
-#: interception or an alteration in transit is done on the path between two
-#: ends. Code writes these; the lane agent decides the position of every other
-#: verb. ``abuse-grant`` is not here: its grant may be used by its holder or by
-#: whoever has taken the holder's place, so the verb does not fix where the
-#: attacker stands. **A table, checked against the corpus**:
+#: The attacker position that each :data:`OnPathVerb` fixes by its own
+#: definition (#2369). Code writes these; the lane agent decides the position
+#: of every other verb. ``abuse-grant`` is not here: its grant may be used by
+#: its holder or by whoever has taken the holder's place, so the verb does not
+#: fix where the attacker stands. **A table, checked against the corpus**:
 #: ``tests/test_stride_lanes_of_verb.py`` fails if a ruled position disagrees
 #: with it.
-POSITION_OF_VERB: Mapping[ActionVerb, AttackerPosition] = MappingProxyType(
+POSITION_OF_VERB: Mapping[OnPathVerb, AttackerPosition] = MappingProxyType(
     {
         "intercept": "on-path",
         "alter-in-transit": "on-path",
@@ -444,9 +452,9 @@ class ThreatProposal(Proposal):
     def _position_the_verb_fixes(self) -> Self:
         """The position :data:`POSITION_OF_VERB` gives the verb, whatever the
         agent wrote (#2369)."""
-        fixed = POSITION_OF_VERB.get(self.verb)
-        if fixed is not None:
-            self.attacker_position = fixed
+        verb = member(self.verb, POSITION_OF_VERB)
+        if verb is not None:
+            self.attacker_position = POSITION_OF_VERB[verb]
         return self
 
 

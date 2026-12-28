@@ -209,6 +209,7 @@ from katra.frameworks import (
     PACKAGES,
     FrameworkPackage,
     PreconditionResult,
+    StoppingResult,
     block_type_for,
     lane_calls,
     option_fields,
@@ -375,6 +376,10 @@ logger = logging.getLogger(__name__)
 # --- Node names -------------------------------------------------------------
 
 #: The name of each shared node.
+#: The shared nodes that call a model, each against the tier node that the
+#: tier config keys on. Each other shared node runs code only and has no tier.
+ModelNode = Literal["extract", "repair", "assert", "capabilities"]
+
 SharedNode = Literal[
     "extract",
     "assert",
@@ -404,11 +409,11 @@ NodeStep = Literal[SharedNode, NodeRole, "analyze"]
 # The shared half of the topology: one extraction, one validity gate, one
 # preparation, one assembly. #162 ruled that one **Valid System Model** serves
 # every framework a job selects, so nothing here is per-framework.
-EXTRACT_NODE: SharedNode = "extract"
-ASSERT_NODE: SharedNode = "assert"
+EXTRACT_NODE: ModelNode = "extract"
+ASSERT_NODE: ModelNode = "assert"
 #: The capability reader: the sources and the capability table in, the
 #: capabilities the text states out (ADR 0086).
-CAPABILITIES_NODE: SharedNode = "capabilities"
+CAPABILITIES_NODE: ModelNode = "capabilities"
 #: Writes the reader's checked rows into the **Valid System Model**.
 STATED_NODE: SharedNode = "stated"
 #: The head-only entry's terminal node: resolve the catalog this head produced
@@ -419,15 +424,15 @@ CATALOG_NODE: SharedNode = "catalog"
 PAUSE_NODE: SharedNode = "pause"
 READ_MODEL_NODE: SharedNode = "read"
 VALIDATE_NODE: SharedNode = "validate"
-REPAIR_NODE: SharedNode = "repair"
+REPAIR_NODE: ModelNode = "repair"
 REVALIDATE_NODE: SharedNode = "revalidate"
 REJECT_NODE: SharedNode = "reject"
 PREPARE_NODE: SharedNode = "prepare"
 ASSEMBLE_NODE: SharedNode = "assemble"
 
-#: The shared half's LLM nodes, each against the tier node the tier config keys
-#: on. :func:`tier_node_by_graph_node` and each node's builder read it.
-_SHARED_TIER_NODES: Mapping[SharedNode, str] = MappingProxyType(
+#: The tier node of each :data:`ModelNode`. :func:`tier_node_by_graph_node`
+#: and each node's builder read it.
+_SHARED_TIER_NODES: Mapping[ModelNode, str] = MappingProxyType(
     {
         EXTRACT_NODE: "extract",
         REPAIR_NODE: "repair",
@@ -521,9 +526,25 @@ def model_nodes(
 
 # --- Routes -----------------------------------------------------------------
 
-Entry = Literal[
-    "extract", "prepare", "extract-only", "assert-only", "head-only", "resume"
-]
+#: The entries that build a ``prepare`` node, and so the ones an assertion
+#: pass can sit in front of.
+PreparingEntry = Literal["extract", "prepare"]
+
+#: The entries whose graph ends in a resolved catalog, and so the ones an
+#: assertion pass has a reader in: the two that end in one.
+CataloguingEntry = Literal[PreparingEntry, "head-only"]
+
+#: The entries that extract a model and pass it on, and so the ones the
+#: capability reader can sit behind the validity gate in. An entry that seeds
+#: a model reads the capabilities that model already carries.
+ReadingEntry = Literal["extract", "head-only"]
+
+#: The entries whose graph builds an ``extract`` node: each
+#: :data:`ReadingEntry`, and the extraction eval entry, which stops at its one
+#: node.
+ExtractingEntry = Literal[ReadingEntry, "extract-only"]
+
+Entry = Literal[PreparingEntry, "extract-only", "assert-only", "head-only", "resume"]
 
 ENTRY_EXTRACT: Entry = "extract"
 ENTRY_PREPARE: Entry = "prepare"
@@ -560,9 +581,6 @@ seeds one: a row this node could not bind to an element would otherwise be
 unattributable between the two readings, and the question this mode asks is
 what the sources *state*, not whether two calls named one component alike."""
 
-#: The entries that build a ``prepare`` node, and so the ones an assertion
-#: pass can sit in front of.
-PREPARING_ENTRIES: frozenset[Entry] = frozenset({ENTRY_EXTRACT, ENTRY_PREPARE})
 
 ENTRY_HEAD_ONLY: Entry = "head-only"
 """Run the head — the reading node, the validity gate, the bounded repair, and
@@ -581,22 +599,15 @@ STRIDE sweep, that is roughly seventeen times the spend of the head alone.
 It is not the assertion eval mode. That one seeds a blessed model and asks what
 the sources state about it; this one extracts the model too."""
 
-#: The entries whose graph ends in a resolved catalog, and so the ones an
-#: assertion pass has a reader in. Derived from the two that end in one,
-#: because "would anything read this pass" is the question the guard asks.
-CATALOGUING_ENTRIES: frozenset[Entry] = PREPARING_ENTRIES | {ENTRY_HEAD_ONLY}
+#: Each :data:`CataloguingEntry`: "would anything read this pass" is the
+#: question the guard asks.
+CATALOGUING_ENTRIES: frozenset[CataloguingEntry] = frozenset(get_args(CataloguingEntry))
 
-#: The entries whose graph builds an ``extract`` node. The builder asks it to
-#: decide what to build.
-EXTRACTING_ENTRIES: frozenset[Entry] = frozenset(
-    {ENTRY_EXTRACT, ENTRY_EXTRACT_ONLY, ENTRY_HEAD_ONLY}
-)
+#: Each :data:`ExtractingEntry`. The builder asks it to decide what to build.
+EXTRACTING_ENTRIES: frozenset[ExtractingEntry] = frozenset(get_args(ExtractingEntry))
 
-#: The entries that extract a model and pass it on, and so the ones the
-#: capability reader can sit behind the validity gate in. The extraction eval
-#: entry stops at its one node, and an entry that seeds a model reads the
-#: capabilities that model already carries.
-READING_ENTRIES: frozenset[Entry] = EXTRACTING_ENTRIES - {ENTRY_EXTRACT_ONLY}
+#: Each :data:`ReadingEntry`.
+READING_ENTRIES: frozenset[ReadingEntry] = frozenset(get_args(ReadingEntry))
 
 ROUTE_VALID = "valid"
 ROUTE_INVALID = "invalid"
@@ -2055,7 +2066,7 @@ def _framework_block(
 # because the remedy differs: ``refuted`` says do not name this framework for
 # this system, and ``undecidable`` says the input never said, which the
 # submitter answers by submitting more.
-_REFUSALS: Mapping[PreconditionResult, ScopeRefusal] = MappingProxyType(
+_REFUSALS: Mapping[StoppingResult, ScopeRefusal] = MappingProxyType(
     {
         "refuted": ScopeRefusal(
             "not-applicable",
@@ -2086,9 +2097,9 @@ def _refusal(
     model and runs no gate, and reporting a refusal there would describe one that
     never happened.
     """
-    refusal = _REFUSALS.get(result or "satisfied")
-    if refusal is None:
+    if result is None or result == "satisfied":
         return None
+    refusal = _REFUSALS[result]
     return ScopeRefusal(
         refusal.state, refusal.reason.format(framework=package.display_name)
     )

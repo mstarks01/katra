@@ -100,15 +100,22 @@ CONTROL_READING: Mapping[ControlStateWord, ControlState] = MappingProxyType(
     {"stated": "stated", "absent": "absent", "unknown": "unverified"}
 )
 
+#: The control attributes of one element type each: a flow is in transit and a
+#: store is at rest.
+EncryptionAttribute = Literal["encryption_in_transit", "encryption_at_rest"]
+
+#: The control attributes whose value names a mechanism in free text. The
+#: values of ``exposure`` are a closed set, and ``data_classification`` names a
+#: class of a classification scheme.
+MechanismAttribute = Literal["authentication", EncryptionAttribute]
+
 # The five attributes ``prompts/extract.md`` names as security-relevant and
 # defaults to ``unknown``. The list is here rather than derived from the
 # schema because "is a control" is a fact about what the attribute means, not
 # about its type: ``protocol`` and ``technology`` are strings too, and neither
 # is a control whose absence is a finding.
 ControlAttribute = Literal[
-    "authentication",
-    "encryption_in_transit",
-    "encryption_at_rest",
+    MechanismAttribute,
     "exposure",
     "data_classification",
 ]

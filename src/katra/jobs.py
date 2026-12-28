@@ -142,15 +142,19 @@ logger = logging.getLogger(__name__)
 #: against it before the lookup (#1528).
 JOB_ID_PATTERN = re.compile(r"job-[0-9a-f]{32}")
 
-JobStatus = Literal[
-    "queued",
-    "running",
-    "completed",
-    "failed",
-    "rejected",
-    "awaiting-answers",
-    "stopped",
+#: A status of a job in flight: it waits for a run or runs.
+InFlightStatus = Literal["queued", "running"]
+
+#: A status that a job stops in.
+TerminalStatus = Literal[
+    "completed", "failed", "rejected", "awaiting-answers", "stopped"
 ]
+
+#: A terminal status of a job that holds no result: no report and no catalog
+#: to answer.
+NoResultStatus = Literal["failed", "rejected", "stopped"]
+
+JobStatus = Literal[InFlightStatus, TerminalStatus]
 
 # ``awaiting-answers`` ends the job's run: the job stopped after its assertion
 # pass to ask a person, and holds its model and catalog. It is terminal for the
@@ -174,9 +178,7 @@ class Yielded(NamedTuple):
     job_id: str
 
 
-TERMINAL_STATUSES: frozenset[JobStatus] = frozenset(
-    {"completed", "failed", "rejected", "awaiting-answers", "stopped"}
-)
+TERMINAL_STATUSES: frozenset[TerminalStatus] = frozenset(get_args(TerminalStatus))
 
 _LEGAL_TRANSITIONS: dict[JobStatus, frozenset[JobStatus]] = {
     # A restart fails a job that never started (#1529).
@@ -192,9 +194,7 @@ _LEGAL_TRANSITIONS: dict[JobStatus, frozenset[JobStatus]] = {
 # The statuses of a resumed job that read none of its answers into a report.
 # A resumed job in one of these does not lock its parent, so the parent takes
 # answers again.
-NON_LOCKING_STATUSES: frozenset[JobStatus] = frozenset(
-    {"failed", "rejected", "stopped"}
-)
+NON_LOCKING_STATUSES: frozenset[NoResultStatus] = frozenset(get_args(NoResultStatus))
 
 
 def parent_of(record: JobRecord) -> str | None:
@@ -356,10 +356,15 @@ StoreFailureKind = Literal[QueuedFailureKind, "service_restarted"]
 #: The failure that the restart scan stores on a job of each status that it
 #: fails (ADR 0154): a running job lost its run, and a queued job that names
 #: no app waits in no queue, so no claim starts it.
-RESTART_FAILURES: dict[JobStatus, StoreFailureKind] = {
+RESTART_FAILURES: dict[InFlightStatus, StoreFailureKind] = {
     "running": "service_restarted",
     "queued": "never_started",
 }
+
+#: A kind of failure that names a framework and a graph node: the node of the
+#: re-ask of ``critic_unreconciled``, and the critic node of
+#: ``critic_batch_limit``.
+ReviewFailureKind = Literal["critic_unreconciled", "critic_batch_limit"]
 
 #: A kind of failure that names no place of a model call: ``deadline``, a run
 #: that the job deadline stopped, ``critic_unreconciled``, a critic whose
@@ -375,18 +380,16 @@ RESTART_FAILURES: dict[JobStatus, StoreFailureKind] = {
 RunFailureKind = Literal[
     StoreFailureKind,
     "deadline",
-    "critic_unreconciled",
-    "critic_batch_limit",
+    ReviewFailureKind,
     "join_roster_limit",
     "join_flow_limit",
     "join_input_limit",
     MergeFailureKind,
 ]
 
-#: The kinds that name a framework and a graph node: the node of the re-ask
-#: of ``critic_unreconciled``, and the critic node of ``critic_batch_limit``.
-REVIEW_FAILURE_KINDS: frozenset[RunFailureKind] = frozenset(
-    {"critic_unreconciled", "critic_batch_limit"}
+#: Each :data:`ReviewFailureKind`.
+REVIEW_FAILURE_KINDS: frozenset[ReviewFailureKind] = frozenset(
+    get_args(ReviewFailureKind)
 )
 
 #: Why a failed job failed: each kind of failed model call, each

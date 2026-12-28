@@ -34,7 +34,7 @@ from pydantic import (
 
 from katra.characters import REFUSED_CHARACTER_KINDS, carries_surrogate, plain_name
 from katra.images import Size
-from katra.parsing import Sha256Hex
+from katra.parsing import Sha256Hex, member, table_entry
 from katra.sources import (
     DIAGRAM_TYPES,
     FORMATS,
@@ -108,7 +108,7 @@ class OwnerFile(BaseModel):
         held = (
             self.kind == "diagram"
             if self.is_image
-            else KIND_FORMATS[self.kind] == self.format
+            else table_entry(KIND_FORMATS, self.kind) == self.format
         )
         if not held:
             raise ValueError(f"a {self.kind} file is not {self.format}")
@@ -142,13 +142,14 @@ class OwnerFile(BaseModel):
         text: str,
     ) -> Self:
         """The row of a new upload of ``text``, with a new ID."""
+        uploaded = member(kind, KIND_FORMATS)
         return cls(
             id=f"file-{uuid4().hex}",
             owner_id=owner_id,
             name=name,
             kind=kind,
             # The kind's own check refuses a kind that no format allows.
-            format=KIND_FORMATS.get(kind, "text/plain"),
+            format="text/plain" if uploaded is None else KIND_FORMATS[uploaded],
             source_width=None,
             source_height=None,
             sha256=text_digest(text),

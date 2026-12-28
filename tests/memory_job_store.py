@@ -45,6 +45,7 @@ from katra.jobs import (
     report_digest,
     store_failed,
 )
+from katra.parsing import table_entry
 from katra.report import Report
 from katra.sources import Source
 
@@ -592,7 +593,7 @@ class InMemoryJobStore:
             )
             if not fails:
                 continue
-            store_failed(record, RESTART_FAILURES[record.status])
+            store_failed(record, table_entry(RESTART_FAILURES, record.status))
             failed.append(record.id)
         return failed
 

@@ -78,6 +78,7 @@ from katra.system_model import (
     ElementPrefix,
     ExternalEntity,
     Process,
+    RosterPrefix,
     StrippedStub,
     SystemModel,
     TrustBoundary,
@@ -117,8 +118,8 @@ MAX_ROSTER_ROWS = 2 * MAX_ELEMENTS
 MAX_FLOW_ROWS = 2 * MAX_ELEMENTS
 
 #: The element classes in the roster, by ID prefix: each but a flow.
-_ROSTER_CLASSES: Mapping[ElementPrefix, type[Element]] = {
-    prefix: cls for prefix, cls in ELEMENT_CLASSES.items() if cls is not DataFlow
+_ROSTER_CLASSES: Mapping[RosterPrefix, type[Element]] = {
+    prefix: ELEMENT_CLASSES[prefix] for prefix in get_args(RosterPrefix)
 }
 
 #: The classes of a stub: an element a flow can run to.
@@ -953,7 +954,8 @@ def _prefix(element_id: str) -> ElementPrefix:
 
 def _class_of(element_id: str, group: Sequence[_Member]) -> type[Element]:
     """The class of the element ``element_id``: the class of its prefix."""
-    return _ROSTER_CLASSES.get(_prefix(element_id), type(group[0].element))
+    prefix = _prefix(element_id)
+    return type(group[0].element) if prefix == "flow" else _ROSTER_CLASSES[prefix]
 
 
 def merged_element(

@@ -140,11 +140,16 @@ import logging
 import re
 from collections.abc import Iterator, Mapping, Sequence
 from types import MappingProxyType
-from typing import Literal, NamedTuple, get_args
+from typing import Literal, NamedTuple, cast, get_args
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from katra.analysis import CONTROL_ATTRIBUTES, ControlAttribute, matches_term
+from katra.analysis import (
+    CONTROL_ATTRIBUTES,
+    ControlAttribute,
+    MechanismAttribute,
+    matches_term,
+)
 from katra.graph_api import SystemGraph, graph_element_nodes
 from katra.model_size import ATTRIBUTE_VALUE_MAX_CHARS
 from katra.sources import MAX_LABEL_CHARS
@@ -201,10 +206,13 @@ CONTROL_SCOPE: Mapping[ControlAttribute, str | None] = MappingProxyType(
 _UNDECLARED = "undeclared"
 
 #: The attributes the diagnostic reads, in registry order.
-IN_SCOPE: tuple[ControlAttribute, ...] = tuple(
-    attribute
-    for attribute in CONTROL_ATTRIBUTES
-    if CONTROL_SCOPE.get(attribute, _UNDECLARED) is None
+IN_SCOPE: tuple[MechanismAttribute, ...] = cast(
+    tuple[MechanismAttribute, ...],
+    tuple(
+        attribute
+        for attribute in CONTROL_ATTRIBUTES
+        if CONTROL_SCOPE.get(attribute, _UNDECLARED) is None
+    ),
 )
 
 #: English closed-class words: a token that carries no mechanism. Written from

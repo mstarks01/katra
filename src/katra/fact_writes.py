@@ -31,7 +31,7 @@ from katra.assertions import (
     Assertion,
     AssertionCatalog,
     CatalogIssue,
-    PredicateName,
+    PairedPredicate,
     SupportSpan,
     assertion_id,
     attribute_answer_supersedes,
@@ -831,7 +831,7 @@ def _disagreeing_keys(
 
 
 #: Each predicate of a :data:`~katra.assertions.CROSS_CONFLICTS` pair.
-_PAIRED_PREDICATES: frozenset[PredicateName] = frozenset(
+_PAIRED_PREDICATES: frozenset[PairedPredicate] = frozenset(
     name for pair in CROSS_CONFLICTS for name in pair
 )
 

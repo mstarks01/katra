@@ -66,6 +66,10 @@ ActionVerb = Literal[
     "unattributable",
 ]
 
+#: The verbs whose definition fixes the attacker position: an interception or
+#: an alteration in transit is done on the path between two ends.
+OnPathVerb = Literal["intercept", "alter-in-transit"]
+
 #: The same set at runtime, derived from the type rather than spelled twice.
 ACTION_VERBS: frozenset[ActionVerb] = frozenset(get_args(ActionVerb))
 

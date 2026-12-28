@@ -64,15 +64,16 @@ import struct
 import sys
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Literal, NamedTuple, assert_never
+from typing import Literal, NamedTuple, assert_never, get_args
 
 #: The exit code of the launcher where it knows no such parser, or where it
 #: cannot set the memory limit or put on the filter. Node, the reader's
 #: bundle and the image decoder give no such code.
 FAULT_EXIT = 125
 
-#: Each system call that a filter reads, by its Linux name.
-SystemCall = Literal[
+#: Each system call that an ``allow`` filter lets through: the calls that the
+#: image decoder makes (:data:`DECODER_ALLOWED`).
+AllowedCall = Literal[
     "read",
     "write",
     "poll",
@@ -89,66 +90,50 @@ SystemCall = Literal[
     "arch_prctl",
     "set_tid_address",
     "exit_group",
-    "seccomp",
     "getrandom",
-    "fchmodat2",
+]
+
+#: Each system call that a ``deny`` filter refuses with an errno: the calls
+#: that the diagram reader never makes (:data:`READER_DENIED`).
+DeniedCall = Literal[
     "socket",
     "socketpair",
-    "clone",
     "fork",
     "vfork",
-    "kill",
-    "fcntl",
-    "ioctl",
-    "ptrace",
-    "rt_sigqueueinfo",
-    "pivot_root",
-    "mount",
-    "umount2",
-    "tkill",
-    "tgkill",
-    "unshare",
-    "rt_tgsigqueueinfo",
-    "setns",
-    "process_vm_readv",
-    "process_vm_writev",
+    "clone3",
     "execveat",
+    "pidfd_open",
     "pidfd_send_signal",
     "io_uring_setup",
     "io_uring_enter",
     "io_uring_register",
+    "ptrace",
+    "process_vm_readv",
+    "process_vm_writev",
+    "unshare",
+    "setns",
+    "mount",
+    "umount2",
+    "pivot_root",
     "open_tree",
     "move_mount",
     "fsopen",
     "fsconfig",
     "fsmount",
     "fspick",
-    "pidfd_open",
-    "clone3",
     "mount_setattr",
-    "setpriority",
-    "sched_setparam",
-    "sched_setscheduler",
-    "sched_setaffinity",
-    "quotactl",
-    "keyctl",
-    "ioprio_set",
-    "migrate_pages",
-    "get_robust_list",
-    "move_pages",
-    "perf_event_open",
-    "prlimit64",
-    "kcmp",
-    "sched_setattr",
-    "bpf",
     "pidfd_getfd",
     "process_madvise",
-    "quotactl_fd",
     "process_mrelease",
-    "prctl",
-    "open",
-    "openat",
+    "kcmp",
+    "get_robust_list",
+    "perf_event_open",
+    "bpf",
+    "keyctl",
+    "quotactl",
+    "quotactl_fd",
     "openat2",
+    "fchmodat2",
     "creat",
     "mkdir",
     "mkdirat",
@@ -184,6 +169,46 @@ SystemCall = Literal[
     "lremovexattr",
     "fremovexattr",
     "open_by_handle_at",
+]
+
+#: Each system call that names the process that it acts on by an argument
+#: that the filter reads: :data:`PROCESS_TARGETS`.
+TargetCall = Literal[
+    "kill",
+    "tkill",
+    "tgkill",
+    "rt_sigqueueinfo",
+    "rt_tgsigqueueinfo",
+    "prlimit64",
+    "setpriority",
+    "ioprio_set",
+    "sched_setparam",
+    "sched_setscheduler",
+    "sched_setaffinity",
+    "sched_setattr",
+    "migrate_pages",
+    "move_pages",
+]
+
+#: Each system call with commands that the filter refuses:
+#: :data:`_REFUSED_COMMANDS`.
+CommandCall = Literal["fcntl", "ioctl", "prctl"]
+
+#: Each system call that opens a file by its path with its flags in an
+#: argument that the filter reads: :data:`_OPEN_FLAGS`.
+OpenCall = Literal["open", "openat"]
+
+#: Each system call that a filter reads, by its Linux name. The diagram
+#: reader's filter also reads each ``clone``, and the decoder's filter each
+#: ``seccomp``.
+SystemCall = Literal[
+    AllowedCall,
+    "seccomp",
+    DeniedCall,
+    TargetCall,
+    CommandCall,
+    OpenCall,
+    "clone",
 ]
 
 #: The x86_64 number of each system call that the filter reads. Each number
@@ -319,7 +344,7 @@ NEWEST_CALL = _X86_64["fchmodat2"]
 #: and libuv use ``clone``, plain reads and ``openat`` in their place. The
 #: filter cannot read the flags of ``openat2``, which are in a struct, and it
 #: reads the flags of ``open`` and ``openat`` through :data:`_OPEN_FLAGS`.
-READER_DENIED: Mapping[SystemCall, int] = {
+READER_DENIED: Mapping[DeniedCall, int] = {
     "socket": errno.EACCES,
     "socketpair": errno.EACCES,
     "fork": errno.EPERM,
@@ -403,27 +428,7 @@ READER_DENIED: Mapping[SystemCall, int] = {
 #: such call. The filter also allows each ``execveat`` of the launcher's
 #: descriptor of the decoder, and a ``seccomp`` call that adds a filter with
 #: no flag, which the decoder makes to refuse each ``execveat`` itself.
-DECODER_ALLOWED: frozenset[SystemCall] = frozenset(
-    {
-        "read",
-        "write",
-        "poll",
-        "mmap",
-        "mprotect",
-        "munmap",
-        "brk",
-        "rt_sigaction",
-        "rt_sigprocmask",
-        "mremap",
-        "madvise",
-        "exit",
-        "sigaltstack",
-        "arch_prctl",
-        "set_tid_address",
-        "exit_group",
-        "getrandom",
-    }
-)
+DECODER_ALLOWED: frozenset[AllowedCall] = frozenset(get_args(AllowedCall))
 
 #: How a filter reads its table: ``allow`` lets through only the calls of
 #: the table, and ``deny`` refuses only the calls of the table.
@@ -453,7 +458,7 @@ class Confinement(NamedTuple):
     """
 
     mode: FilterMode
-    calls: Mapping[SystemCall, int] | frozenset[SystemCall]
+    calls: Mapping[DeniedCall, int] | frozenset[AllowedCall]
     address_space: int | None
     landlock: bool
 
@@ -496,7 +501,7 @@ class Target(NamedTuple):
 #: ``kill`` with 0 names the process group of the caller, which holds the
 #: service, so the signals take no 0. ``setpriority`` and ``ioprio_set`` name a
 #: process only with ``PRIO_PROCESS`` and ``IOPRIO_WHO_PROCESS``.
-PROCESS_TARGETS: Mapping[SystemCall, Target] = {
+PROCESS_TARGETS: Mapping[TargetCall, Target] = {
     "kill": Target(0, zero=False),
     "tkill": Target(0, zero=False),
     "tgkill": Target(0, zero=False),
@@ -535,7 +540,7 @@ class Commands(NamedTuple):
 #: file or a folder through a descriptor that is open only to read. A
 #: ``deny`` filter refuses each command, and lets through each other command
 #: of the call.
-_REFUSED_COMMANDS: dict[SystemCall, Commands] = {
+_REFUSED_COMMANDS: dict[CommandCall, Commands] = {
     "fcntl": Commands(1, (8, 10, 15)),
     "ioctl": Commands(
         1,
@@ -560,7 +565,7 @@ _REFUSED_COMMANDS: dict[SystemCall, Commands] = {
 #: read it. Node's permission model does not check some files that Node and
 #: V8 write, such as a trace log or a heap snapshot. This rule refuses each
 #: such write.
-_OPEN_FLAGS: dict[SystemCall, int] = {"open": 1, "openat": 2}
+_OPEN_FLAGS: dict[OpenCall, int] = {"open": 1, "openat": 2}
 
 #: ``O_WRONLY``, ``O_RDWR``, ``O_CREAT``, ``O_TRUNC`` and ``O_APPEND``. An
 #: ``O_TMPFILE`` open also needs ``O_WRONLY`` or ``O_RDWR``.
@@ -728,7 +733,7 @@ def filter_program(
             assert_never(confinement.mode)
 
 
-def _allowed(allowed: frozenset[SystemCall], exec_fd: int) -> list[bytes]:
+def _allowed(allowed: frozenset[AllowedCall], exec_fd: int) -> list[bytes]:
     """Let through ``allowed``, the ``execveat`` of ``exec_fd`` and the
     ``seccomp`` call that adds a filter with no flag, and refuse each other
     call with ``EPERM``. A flag of ``seccomp`` can make a descriptor or
@@ -752,7 +757,7 @@ def _allowed(allowed: frozenset[SystemCall], exec_fd: int) -> list[bytes]:
     ]
 
 
-def _denied(denied: Mapping[SystemCall, int], own_pid: int) -> list[bytes]:
+def _denied(denied: Mapping[DeniedCall, int], own_pid: int) -> list[bytes]:
     """Refuse ``denied``, each open of :data:`_OPEN_FLAGS` for a write, and
     each call of :data:`PROCESS_TARGETS` that names a process but
     ``own_pid``, and let through each other call."""
@@ -767,10 +772,10 @@ def _denied(denied: Mapping[SystemCall, int], own_pid: int) -> list[bytes]:
         _op(_RETURN, _ALLOW),
         _op(_RETURN, _ERRNO | errno.EPERM),
     ]
-    for name, commands in _REFUSED_COMMANDS.items():
+    for command_call, commands in _REFUSED_COMMANDS.items():
         count = len(commands.refused)
         ops += [
-            _op(_JUMP_EQUAL, _X86_64[name], 0, count + 3),
+            _op(_JUMP_EQUAL, _X86_64[command_call], 0, count + 3),
             _op(_LOAD_WORD, _arg(commands.argument)),
         ]
         ops += [
@@ -778,17 +783,17 @@ def _denied(denied: Mapping[SystemCall, int], own_pid: int) -> list[bytes]:
             for index, command in enumerate(commands.refused)
         ]
         ops += [_op(_RETURN, _ALLOW), _op(_RETURN, _ERRNO | errno.EPERM)]
-    for name, argument in _OPEN_FLAGS.items():
+    for open_call, argument in _OPEN_FLAGS.items():
         ops += [
-            _op(_JUMP_EQUAL, _X86_64[name], 0, 4),
+            _op(_JUMP_EQUAL, _X86_64[open_call], 0, 4),
             _op(_LOAD_WORD, _arg(argument)),
             _op(_JUMP_ANY_BIT, _WRITE_FLAGS, 0, 1),
             _op(_RETURN, _ERRNO | errno.EPERM),
             _op(_RETURN, _ALLOW),
         ]
-    for name, target in PROCESS_TARGETS.items():
+    for target_call, target in PROCESS_TARGETS.items():
         block = _target_block(target, own_pid)
-        ops += [_op(_JUMP_EQUAL, _X86_64[name], 0, len(block)), *block]
+        ops += [_op(_JUMP_EQUAL, _X86_64[target_call], 0, len(block)), *block]
     return ops + [_op(_RETURN, _ALLOW)]
 
 

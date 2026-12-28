@@ -26,7 +26,7 @@ import re
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Literal, Protocol, get_args
+from typing import Literal, Never, Protocol, cast, get_args
 
 from starlette.requests import HTTPConnection
 
@@ -34,6 +34,7 @@ from katra.account_model import (
     RECENT_LOGIN,
     RECENT_LOGIN_PROMPT,
     Account,
+    AdminRole,
     FrameworkAccess,
     Role,
     SessionView,
@@ -61,10 +62,13 @@ ID_PATTERNS: dict[TargetKind, re.Pattern[str]] = {
 }
 
 #: The family of each permission: the part of its name before the verb.
+#: The families whose routes need the Deployment (ADR 0152). The Frameworks
+#: page reads the carried frameworks from the settings rows, so its family
+#: reads only the store (ADR 0171).
+DeploymentFamily = Literal["work", "controls", "files"]
+
 Family = Literal[
-    "work",
-    "controls",
-    "files",
+    DeploymentFamily,
     "settings",
     "identity_sources",
     "principals",
@@ -167,7 +171,7 @@ class PermissionRow:
 
 
 _EVERY_ROLE: frozenset[Role] = frozenset(get_args(Role))
-_ADMIN: frozenset[Role] = frozenset({"administrator"})
+_ADMIN: frozenset[AdminRole] = frozenset(get_args(AdminRole))
 
 #: Each permission, with its roles and its effect (ADR 0149). The table
 #: answers for every name of :data:`Permission`.
@@ -243,22 +247,28 @@ PERMISSIONS: dict[Permission, PermissionRow] = {
 #: with an OIDC source keeps a way to change its sources that does not
 #: depend on the provider. The rule of an Invitation, the SQL rule of a way
 #: in and the Accounts and Teams page read it.
-PASSKEY_SOURCE_OFF_ROLES: frozenset[Role] = PERMISSIONS["identity_sources.change"].roles
+PASSKEY_SOURCE_OFF_ROLES: frozenset[AdminRole] = cast(
+    frozenset[AdminRole], PERMISSIONS["identity_sources.change"].roles
+)
 
 #: The roles that run each carried framework (ADR 0148): the roles that can
 #: change a restriction, which therefore controls nothing for them.
 #: :func:`runnable_frameworks` reads it.
-UNRESTRICTED_ROLES: frozenset[Role] = PERMISSIONS["framework_restrictions.change"].roles
+UNRESTRICTED_ROLES: frozenset[AdminRole] = cast(
+    frozenset[AdminRole], PERMISSIONS["framework_restrictions.change"].roles
+)
 
 #: The roles of the accounts that the guard of ADR 0143 keeps one of that can
 #: log in: the roles that can change the role of an account, so the install
 #: keeps an account that can give each permission again.
-GUARDED_ROLES: frozenset[Role] = PERMISSIONS["accounts.role.change"].roles
+GUARDED_ROLES: frozenset[AdminRole] = cast(
+    frozenset[AdminRole], PERMISSIONS["accounts.role.change"].roles
+)
 
 #: The recent-login permissions that no route checks. A route that checks one
 #: removes it here.
 # test-only: the test of unused permissions reads this set
-AWAITING_ROUTES: frozenset[Permission] = frozenset()
+AWAITING_ROUTES: frozenset[Never] = frozenset()
 
 #: The verbs of a family.
 Verb = Literal["create", "read", "change", "delete", "stop"]
@@ -678,6 +688,13 @@ async def runnable_frameworks(
     )
 
 
+#: The credentials whose writes need no ``Sec-Fetch-Site: same-origin``
+#: (ADR 0141). A provider, not a browser page, sends a back-channel logout. A
+#: browser does not attach a ``/v1`` bearer token to a request by itself, and
+#: a machine client sends no ``Sec-Fetch-Site``.
+#: :meth:`RouteRow.needs_same_origin` reads them.
+ExemptCredential = Literal["token", "logout_token", "link_token"]
+
 #: Which credential a route takes. ``none`` is a public route; ``probe`` is
 #: the health check, which no check of the setup or of the ``Host`` header
 #: refuses (ADR 0141); ``setup`` is a route of the setup, which the Setup
@@ -692,19 +709,11 @@ PresentedCredential = Literal[
     "setup",
     "login",
     "session",
-    "token",
-    "logout_token",
-    "link_token",
+    ExemptCredential,
 ]
 
-#: The credentials whose writes need no ``Sec-Fetch-Site: same-origin``
-#: (ADR 0141). A provider, not a browser page, sends a back-channel logout. A
-#: browser does not attach a ``/v1`` bearer token to a request by itself, and
-#: a machine client sends no ``Sec-Fetch-Site``.
-#: :meth:`RouteRow.needs_same_origin` reads it.
-SAME_ORIGIN_EXEMPT: frozenset[PresentedCredential] = frozenset(
-    {"logout_token", "token", "link_token"}
-)
+#: Each :data:`ExemptCredential`.
+SAME_ORIGIN_EXEMPT: frozenset[ExemptCredential] = frozenset(get_args(ExemptCredential))
 
 #: The methods of a write, which each need ``Sec-Fetch-Site: same-origin``
 #: unless the credential of the route is in :data:`SAME_ORIGIN_EXEMPT`.
@@ -712,10 +721,8 @@ WriteMethod = Literal["POST", "PUT", "PATCH", "DELETE"]
 WRITE_METHODS: tuple[WriteMethod, ...] = get_args(WriteMethod)
 
 
-#: The families whose routes need the Deployment (ADR 0152). The Frameworks
-#: page reads the carried frameworks from the settings rows, so its family
-#: reads only the store (ADR 0171).
-DEPLOYMENT_FAMILIES: tuple[Family, ...] = ("work", "controls", "files")
+#: Each :data:`DeploymentFamily`.
+DEPLOYMENT_FAMILIES: tuple[DeploymentFamily, ...] = get_args(DeploymentFamily)
 
 
 @dataclass(frozen=True)

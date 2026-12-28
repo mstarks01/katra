@@ -83,10 +83,10 @@ from katra.system_model import (
     UNKNOWN,
     Assumption,
     CapabilityStatement,
+    CheckedQuoteField,
     DataStore,
     DroppedCitation,
     Element,
-    ElementSourceField,
     ExcerptRepair,
     ExternalEntity,
     Process,
@@ -113,6 +113,24 @@ if TYPE_CHECKING:
     from katra.basis import UnbasedAttribute, UnbasedControl
     from katra.report import Report
 
+#: The codes of the rules that read a diagram's structure or a reading.
+DiagramCode = Literal[
+    "diagram-node-missing",
+    "diagram-edge-missing",
+    "reading-type-differs",
+    "reading-zone-differs",
+]
+
+#: The issue codes whose repair changes an element's *name*, and therefore its
+#: ID. ``duplicate-id``: two elements hold one ID, and the repair either names
+#: them apart or keeps one of them. ``empty-slug``: the name has no slug, and
+#: the repair gives the element a name that derives an ID. ``id-mismatch`` is
+#: no such code, because :func:`~katra.system_model.normalize_element_ids`
+#: settles it before this gate runs, so no extraction reaches the repair pass
+#: carrying one. Each other code keeps its element's ID, which is the safe
+#: default: the flows stay pinned.
+RenamingCode = Literal["duplicate-id", "empty-slug"]
+
 #: Every way an extraction is refused.
 IssueCode = Literal[
     "schema",
@@ -128,10 +146,7 @@ IssueCode = Literal[
     "assumption-on-unknown",
     "blank-control",
     "ambiguous-control",
-    "diagram-node-missing",
-    "diagram-edge-missing",
-    "reading-type-differs",
-    "reading-zone-differs",
+    DiagramCode,
     "refused-text",
 ]
 
@@ -209,22 +224,14 @@ class ValidationIssue(BaseModel):
         return self.code in DIAGRAM_CODES
 
 
-#: The codes only :func:`_diagram_issues` and :func:`_reading_issues` write.
-DIAGRAM_CODES: frozenset[IssueCode] = frozenset(
-    {
-        "diagram-node-missing",
-        "diagram-edge-missing",
-        "reading-type-differs",
-        "reading-zone-differs",
-    }
-)
+#: The codes only :func:`_diagram_issues` and :func:`_reading_issues` write:
+#: each :data:`DiagramCode`.
+DIAGRAM_CODES: frozenset[DiagramCode] = frozenset(get_args(DiagramCode))
 
 #: The fields only :func:`_citation_issues` writes. Named beside the rule so the
 #: rule and :attr:`ValidationIssue.is_citation` cannot drift apart;
 #: ``tests/test_validation.py`` drives the gate both ways and holds them to it.
-CITATION_FIELDS: frozenset[ElementSourceField] = frozenset(
-    {"source_label", "source_excerpt"}
-)
+CITATION_FIELDS: frozenset[CheckedQuoteField] = frozenset(get_args(CheckedQuoteField))
 
 
 def validate(
@@ -1534,15 +1541,8 @@ def _with_unread_citations(
     return {**repaired, CITATIONS_FIELD: citations}, dropped
 
 
-#: The issue codes whose repair changes an element's *name*, and therefore its
-#: ID. ``duplicate-id``: two elements hold one ID, and the repair either names
-#: them apart or keeps one of them. ``empty-slug``: the name has no slug, and
-#: the repair gives the element a name that derives an ID. ``id-mismatch`` is
-#: not here because :func:`~katra.system_model.normalize_element_ids`
-#: settles it before this gate runs, so no extraction reaches the repair pass
-#: carrying one. A code absent from this set keeps its element's ID, which is
-#: the safe default: the flows stay pinned.
-RENAMING_CODES: frozenset[IssueCode] = frozenset({"duplicate-id", "empty-slug"})
+#: Each :data:`RenamingCode`.
+RENAMING_CODES: frozenset[RenamingCode] = frozenset(get_args(RenamingCode))
 
 #: What a repair may change (:func:`repair_scope`): the elements that the
 #: issues name, or the whole model.

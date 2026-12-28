@@ -37,14 +37,14 @@ from katra.mermaid_labels import (
 )
 from katra.parsing import table_entry
 from katra.readings import ElementType, shaped_node
-from katra.system_model import ElementPrefix
+from katra.system_model import ZonedPrefix
 
 __all__ = ["model_mermaid", "styled_mermaid"]
 
 #: The shape of each node type of the typed graph that a diagram draws: an
 #: external entity is a rectangle, a process a rounded box and a data store a
 #: cylinder.
-_NODE_SHAPES: Mapping[ElementPrefix, ElementType] = {
+_NODE_SHAPES: Mapping[ZonedPrefix, ElementType] = {
     "entity": "external_entity",
     "process": "process",
     "store": "data_store",

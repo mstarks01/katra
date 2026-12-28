@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Literal, get_args
 
-from katra.analysis import ControlAttribute
+from katra.analysis import MechanismAttribute
 from katra.assertions import ABSENT, REGISTRY, parse_predicate
 from katra.claims import UnknownKey
 from katra.fact_answers import (
@@ -128,7 +128,7 @@ YES_NO: tuple[YesNo, ...] = get_args(YesNo)
 #: ``tests/test_questions.py`` derives from the element classes. The words come
 #: from the corpus's signed models where they name one, and a suggestion is
 #: never an answer until the submitter sends it.
-CONTROL_SUGGESTIONS: Mapping[ControlAttribute, tuple[str, ...]] = MappingProxyType(
+CONTROL_SUGGESTIONS: Mapping[MechanismAttribute, tuple[str, ...]] = MappingProxyType(
     {
         "authentication": (
             "session cookie after a password login",
@@ -218,7 +218,7 @@ def answer_form(key: UnknownKey, graph: SystemGraph) -> AnswerForm:
     )
 
 
-def _suggested_attribute(key: UnknownKey) -> ControlAttribute | None:
+def _suggested_attribute(key: UnknownKey) -> MechanismAttribute | None:
     """The attribute of :data:`CONTROL_SUGGESTIONS` this key names, or ``None``."""
     return member(key_ref(key).attribute, CONTROL_SUGGESTIONS)
 

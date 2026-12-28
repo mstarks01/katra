@@ -81,6 +81,7 @@ __all__ = [
     "PreconditionFacts",
     "PreconditionResult",
     "ReadClass",
+    "StoppingResult",
     "TargetBatches",
     "ThreatCategory",
     "TypeCategories",
@@ -104,6 +105,9 @@ __all__ = [
     "widest_fan_out",
 ]
 
+#: The precondition results that stop a framework.
+StoppingResult = Literal["refuted", "undecidable"]
+
 #: What a package's **Precondition** can answer about a **Valid System Model**.
 #:
 #: **Three results, not two**, and the third is not a rounding of the second.
@@ -114,7 +118,7 @@ __all__ = [
 #: means the input never said, and answering it is a matter of submitting more.
 #:
 #: Fails closed — only ``satisfied`` runs the framework.
-PreconditionResult = Literal["satisfied", "refuted", "undecidable"]
+PreconditionResult = Literal["satisfied", StoppingResult]
 
 #: The three states, as a value the run-time gate can check a return against.
 PRECONDITION_RESULTS: tuple[PreconditionResult, ...] = get_args(PreconditionResult)

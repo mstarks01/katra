@@ -170,8 +170,8 @@ def output_cap(binding: Binding, ceiling: int | None) -> int:
     return target if ceiling is None else min(target, ceiling)
 
 
-#: Each field of :class:`TierSampling`, by name.
-SamplingParam = Literal[
+#: Each param that a request carries.
+RequestParam = Literal[
     "temperature",
     "top_p",
     "seed",
@@ -180,22 +180,27 @@ SamplingParam = Literal[
     "presence_penalty",
     "frequency_penalty",
     "thinking",
-    "constrain_output",
-    "structured_output",
 ]
 
+#: The params that choose how the schema is sent. They are not request params,
+#: and the format ladder checks them.
+FormatParam = Literal["constrain_output", "structured_output"]
+
+#: Each field of :class:`TierSampling`, by name.
+SamplingParam = Literal[RequestParam, FormatParam]
+
+#: The request params that can go unset: the request then carries no value,
+#: and the model's own default applies.
+OptionalParam = Literal["temperature", "top_p", "seed", "thinking", "max_output_tokens"]
+
+#: The params that an environment variable may override. A reserved param,
+#: such as ``candidate_count``, and a forbidden param are no such param.
+OfferedParam = Literal[OptionalParam, FormatParam]
+
 # Env override surface: only these params are overridable. A var naming any
-# other param — reserved (``candidate_count``) or forbidden — raises.
+# other param raises.
 _ENV_PREFIX = "KATRA_SAMPLING_"
-OFFERED_PARAMS: tuple[SamplingParam, ...] = (
-    "temperature",
-    "top_p",
-    "seed",
-    "thinking",
-    "max_output_tokens",
-    "constrain_output",
-    "structured_output",
-)
+OFFERED_PARAMS: tuple[OfferedParam, ...] = get_args(OfferedParam)
 
 # The only two strings ``constrain_output`` accepts from the environment.
 # Python's own truthiness would read "false" as True, which is the classic way
@@ -203,10 +208,8 @@ OFFERED_PARAMS: tuple[SamplingParam, ...] = (
 _BOOL_LITERALS: dict[str, bool] = {"true": True, "false": False}
 
 
-#: Each param that a request carries, and its name in LiteLLM's gate.
-#: ``constrain_output`` and ``structured_output`` choose how the schema is
-#: sent, and the format ladder checks them.
-GATE_NAMES: dict[SamplingParam, str] = {
+#: The name of each :data:`RequestParam` in LiteLLM's gate.
+GATE_NAMES: dict[RequestParam, str] = {
     "temperature": "temperature",
     "top_p": "top_p",
     "seed": "seed",

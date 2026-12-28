@@ -276,6 +276,7 @@ from katra.assertions import (
     ProjectedField,
     ProjectionReason,
     QualifierKind,
+    RelationshipPredicate,
     SubjectType,
     UnknownReason,
     answers_of,
@@ -383,7 +384,7 @@ class RelationshipShape:
 
 
 #: The shape of each relationship predicate, as the table of ADR 0181 gives it.
-RELATIONSHIPS: Mapping[PredicateName, RelationshipShape] = MappingProxyType(
+RELATIONSHIPS: Mapping[RelationshipPredicate, RelationshipShape] = MappingProxyType(
     {
         "credential-presented": RelationshipShape(
             "presenter", "presented-credential", "value", end_in_id=True

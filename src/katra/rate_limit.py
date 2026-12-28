@@ -39,9 +39,12 @@ from katra.network import TrustedProxies, parse_address
 #: caller, which each add an Audit Record up to the bound of the row; the
 #: answer, amendment and correction posts of one account; and the access tests
 #: of a vendor by one account.
+#: The routes whose rows count a refused credential: a refused login or Link
+#: Code, and a refused ``/v1`` token.
+CredentialRoute = Literal["login", "v1"]
+
 LimitedRoute = Literal[
-    "login",
-    "v1",
+    CredentialRoute,
     "backchannel_logout",
     "login_options",
     "access",

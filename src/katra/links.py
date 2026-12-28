@@ -44,7 +44,7 @@ from katra.assertions import (
     Assertion,
     AssertionCatalog,
     CatalogIssue,
-    CatalogIssueCode,
+    LinkRefusal,
     Subject,
     SupportSpan,
     subjects_of,
@@ -67,6 +67,7 @@ from katra.fact_writes import (
     refuse_disagreeing_facts,
 )
 from katra.graph_api import SystemGraph, graph_element_names, graph_endpoint_nodes
+from katra.parsing import table_entry
 from katra.sources import ANSWERS_LABEL, Source
 from katra.system_model import (
     ELEMENT_ID_MAX_CHARS,
@@ -403,7 +404,7 @@ def _linked(
 #: Why a link answer places nothing, by the issue :func:`apply_answers` raises
 #: for it. The issue's own message repeats what the caller sent, which a
 #: report may show its owner and a refusal never repeats.
-_LINK_REFUSALS: Mapping[CatalogIssueCode, str] = MappingProxyType(
+_LINK_REFUSALS: Mapping[LinkRefusal, str] = MappingProxyType(
     {
         "unmatched-link": "no principal in this catalog has that name,"
         " so the answer places nothing",
@@ -467,7 +468,9 @@ def check_answers(
     if catalog is not None:
         for at, link in enumerate(links):
             if issues := _link_issues(catalog, model, link):
-                raise ValueError(f"links[{at}]: {_LINK_REFUSALS[issues[0].code]}")
+                raise ValueError(
+                    f"links[{at}]: {table_entry(_LINK_REFUSALS, issues[0].code)}"
+                )
         refuse_disagreeing_facts(facts, earlier, model, catalog)
 
 

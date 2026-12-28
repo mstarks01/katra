@@ -63,7 +63,7 @@ from collections import defaultdict
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from types import MappingProxyType
-from typing import Final, Literal, NamedTuple, Protocol, Self, get_args
+from typing import Final, Literal, NamedTuple, Protocol, Self, cast, get_args
 
 from pydantic import (
     BaseModel,
@@ -351,10 +351,16 @@ UNIVERSAL_TERMS: frozenset[UniversalTerm] = frozenset({ABSENT, UNKNOWN})
 #: is the identity rather than a second field beside it, so the two can never
 #: disagree. The other three are this layer's own, so a shopper account class
 #: carries a fact without an invented Process to hold it.
+#: The subject types of the elements an owner is asked about: a component and
+#: a flow.
+AskedSubjectType = Literal["component", "interaction"]
+
+#: The subject types whose ID is an **Element ID**, and whose subject the model
+#: must therefore hold.
+ElementSubjectType = Literal[AskedSubjectType, "zone"]
+
 SubjectType = Literal[
-    "component",
-    "interaction",
-    "zone",
+    ElementSubjectType,
     "principal",
     "credential",
     "artifact",
@@ -386,7 +392,11 @@ ProposedBasis = Literal["stated", "inferred"]
 
 #: Whether anything checked that the support *supports* the value. It starts at
 #: ``unchecked`` and no extractor may move it.
-Assessment = Literal["unchecked", "supported", "unsupported", "unresolved"]
+#: The assessments that set a row aside: a row found unsupported, or left
+#: unresolved by whoever looked, states nothing.
+RejectingAssessment = Literal["unsupported", "unresolved"]
+
+Assessment = Literal["unchecked", "supported", RejectingAssessment]
 
 #: Who wrote a row. ``assertion-pass`` is a row :func:`_resolve` builds
 #: from a proposal: the assertion pass's, or a corpus reference's. ``answer`` is
@@ -421,8 +431,9 @@ ValueKind = Literal["text", "term", "reference"]
 #: A graph field a predicate projects into.
 ProjectedField = Literal[ControlAttribute, "trust_zone"]
 
-#: The name of each predicate of :data:`REGISTRY`.
-PredicateName = Literal[
+#: The predicates the assertion pass extracts, in registry order: each
+#: predicate whose :attr:`Predicate.extracted` is true (ADR 0117).
+ExtractedPredicate = Literal[
     "authentication-mechanism",
     "credential-presented",
     "mfa-requirement",
@@ -450,6 +461,37 @@ PredicateName = Literal[
     "capacity-limits-size",
     "capacity-limits-concurrency",
     "capacity-limits-quota",
+]
+
+#: The relationship predicates of ADR 0181: each reference predicate,
+#: ``authorization-grant`` and ``credential-custody``. Each other predicate
+#: states a fact of its subject and connects it to nothing.
+RelationshipPredicate = Literal[
+    "credential-presented",
+    "network-membership",
+    "administrative-authority",
+    "tenant-ownership",
+    "represented-by",
+    "authorization-grant",
+    "credential-custody",
+]
+
+#: The predicates of a :data:`CROSS_CONFLICTS` pair.
+PairedPredicate = Literal[
+    "authentication-mechanism",
+    "credential-presented",
+    "mfa-requirement",
+    "content-validation",
+    "content-validation-validates",
+    "origin-verification",
+    "provenance-sender",
+    "destination-verification",
+    "destination",
+]
+
+#: The name of each predicate of :data:`REGISTRY`.
+PredicateName = Literal[
+    ExtractedPredicate,
     "audit-evidence-record-protected",
     "authorization-scope-checks-each-request",
     "authorization-scope-least-privilege",
@@ -496,13 +538,15 @@ SUBJECT_PREFIXES: Mapping[SubjectType, frozenset[str]] = MappingProxyType(
     }
 )
 
-#: The subject types whose ID is an **Element ID**, and whose subject the model
-#: must therefore hold. Derived rather than listed again: a type is graph-bound
-#: exactly when its prefixes are the schema's.
-GRAPH_BOUND: frozenset[SubjectType] = frozenset(
-    subject_type
-    for subject_type, prefixes in SUBJECT_PREFIXES.items()
-    if prefixes <= frozenset(ELEMENT_CLASSES)
+#: Each :data:`ElementSubjectType`, read off :data:`SUBJECT_PREFIXES`: a type
+#: is graph-bound exactly when its prefixes are the schema's.
+GRAPH_BOUND: frozenset[ElementSubjectType] = cast(
+    frozenset[ElementSubjectType],
+    frozenset(
+        subject_type
+        for subject_type, prefixes in SUBJECT_PREFIXES.items()
+        if prefixes <= frozenset(ELEMENT_CLASSES)
+    ),
 )
 
 
@@ -662,9 +706,8 @@ class Predicate:
         return keeps_text(value)
 
 
-#: The subjects a part of a question kind is about: the elements an owner is
-#: asked about, a component or a flow.
-_ASKED_SUBJECTS: frozenset[SubjectType] = frozenset({"component", "interaction"})
+#: The subjects a part of a question kind is about: each :data:`AskedSubjectType`.
+_ASKED_SUBJECTS: frozenset[AskedSubjectType] = frozenset(get_args(AskedSubjectType))
 
 
 def _owner_only(
@@ -1164,8 +1207,11 @@ REGISTRY: Mapping[PredicateName, Predicate] = MappingProxyType(
 #: table, the proposal schema and the resolver read this table, never
 #: :attr:`Predicate.extracted` itself, so a predicate with extraction off
 #: reaches no model input and no proposed row (ADR 0117).
-EXTRACTED: Mapping[PredicateName, Predicate] = MappingProxyType(
-    {name: predicate for name, predicate in REGISTRY.items() if predicate.extracted}
+EXTRACTED: Mapping[ExtractedPredicate, Predicate] = cast(
+    Mapping[ExtractedPredicate, Predicate],
+    MappingProxyType(
+        {name: predicate for name, predicate in REGISTRY.items() if predicate.extracted}
+    ),
 )
 
 
@@ -1392,10 +1438,18 @@ class AssertionCatalog(BaseModel):
     superseded: list[Assertion] = Field(default_factory=list, exclude_if=_is_empty)
 
 
-CatalogIssueCode = Literal[
+#: The refusals of a whole catalog rather than of a row in it: a catalog keyed
+#: by another registry, or one over a count bound. Nothing in such a catalog
+#: can be read, so :func:`quarantine` keeps none of it.
+CatalogRefusal = Literal[
     "wrong-registry-version",
     "too-many-assertions",
     "too-many-subjects",
+]
+
+#: The issues that refuse one row of a catalog for its value, its shape, its
+#: subject or its support.
+RowRefusalCode = Literal[
     "duplicate-subject",
     "duplicate-assertion",
     "subject-type-mismatch",
@@ -1421,6 +1475,35 @@ CatalogIssueCode = Literal[
     # A predicate whose value identifies rather than describes, carrying a
     # value this service inferred. See `Predicate.stated_only`.
     "inference-refused",
+]
+
+#: Each code that refuses a row or a whole catalog. A superseded row that no
+#: answer can have superseded is refused too; see :func:`_supersession_issues`.
+GateRefusal = Literal[CatalogRefusal, RowRefusalCode, "superseded-without-answer"]
+
+#: Why a link answer places nothing. Not a refused row: a submitter's link
+#: answer named a principal this catalog does not hold, or a component this
+#: model does not hold; see :mod:`katra.links`.
+LinkRefusal = Literal["unmatched-link", "unknown-link-element"]
+
+#: The issues a submitter's answer draws when it places nothing: each
+#: :data:`LinkRefusal`, and an answer to an open row this catalog does not
+#: hold. None is a refusal, and each is a fact about the answers one run
+#: applies, so a run drops the ones its checkpoint carries and finds its own
+#: again.
+AnswerIssue = Literal[LinkRefusal, "unmatched-answer"]
+
+#: The issues of the resolver of a job in sections (ADR 0174), each about a
+#: row that the resolver removes before the gate and that
+#: :meth:`AssertionRecord.refusals` counts as lost: a row of a section call
+#: that proposed more than :data:`MAX_ASSERTIONS` rows; an earlier row that one
+#: speaker corrects in a later call; and a row that :data:`MAX_JOB_ASSERTIONS`
+#: or :data:`MAX_SUBJECTS` cuts.
+SectionIssue = Literal["call-over-cap", "superseded-by-speaker", "catalog-cut"]
+
+CatalogIssueCode = Literal[
+    CatalogRefusal,
+    RowRefusalCode,
     # Not a refused row. The row stands; this says the graph attribute beside
     # it, before the projection, states the opposite, which is the defect this
     # layer exists to make visible rather than one to drop a fact over.
@@ -1429,39 +1512,17 @@ CatalogIssueCode = Literal[
     # passages between them than a row carries, and the row kept the first
     # :data:`MAX_SPANS`; this names how many it did not keep.
     "support-truncated",
-    # Not a refused row. A submitter's link answer named a principal this
-    # catalog does not hold, or a component this model does not hold, so it
-    # placed nothing; see :mod:`katra.links`.
-    "unmatched-link",
-    "unknown-link-element",
-    # A submitter's answer to an open row this catalog does not hold.
-    "unmatched-answer",
-    # A superseded row that no answer can have superseded; see
-    # :func:`_supersession_issues`.
+    AnswerIssue,
     "superseded-without-answer",
-    # A row that the resolver of a job in sections removes before the gate
-    # (ADR 0174), which :meth:`AssertionRecord.refusals` counts as lost: a
-    # row of a section call that proposed more than :data:`MAX_ASSERTIONS`
-    # rows; an earlier row that one speaker corrects in a later call; and a
-    # row that :data:`MAX_JOB_ASSERTIONS` or :data:`MAX_SUBJECTS` cuts.
-    "call-over-cap",
-    "superseded-by-speaker",
-    "catalog-cut",
+    SectionIssue,
 ]
 
 
-#: The issues a submitter's answer draws when it places nothing. None is a
-#: refusal, and each is a fact about the answers one run applies, so a run
-#: drops the ones its checkpoint carries and finds its own again.
-ANSWER_ISSUES: frozenset[CatalogIssueCode] = frozenset(
-    {"unmatched-link", "unknown-link-element", "unmatched-answer"}
-)
+#: Each :data:`AnswerIssue`.
+ANSWER_ISSUES: frozenset[AnswerIssue] = frozenset(get_args(AnswerIssue))
 
-#: The issues of the resolver of a job in sections, each about a row that
-#: the catalog loses before the gate.
-SECTION_ISSUES: frozenset[CatalogIssueCode] = frozenset(
-    {"call-over-cap", "superseded-by-speaker", "catalog-cut"}
-)
+#: Each :data:`SectionIssue`.
+SECTION_ISSUES: frozenset[SectionIssue] = frozenset(get_args(SectionIssue))
 
 #: Every code that refuses a row or a whole catalog: every code but two, the
 #: section issues and the answer issues.
@@ -1476,19 +1537,15 @@ SECTION_ISSUES: frozenset[CatalogIssueCode] = frozenset(
 #: rather than left to a reader to remember, because ``tests/test_assertions.py``
 #: holds the gate's fixture table to exactly these, and a new code that is a
 #: refusal must fail there rather than quietly join the exception.
-GATE_REFUSALS: frozenset[CatalogIssueCode] = (
+GATE_REFUSALS: frozenset[GateRefusal] = (
     frozenset(get_args(CatalogIssueCode))
     - {"graph-contradiction", "support-truncated"}
     - SECTION_ISSUES
     - ANSWER_ISSUES
 )
 
-#: The refusals of a whole catalog rather than of a row in it: a catalog keyed
-#: by another registry, or one over a count bound. Nothing in such a catalog
-#: can be read, so :func:`quarantine` keeps none of it.
-CATALOG_REFUSALS: frozenset[CatalogIssueCode] = frozenset(
-    {"wrong-registry-version", "too-many-assertions", "too-many-subjects"}
-)
+#: Each :data:`CatalogRefusal`.
+CATALOG_REFUSALS: frozenset[CatalogRefusal] = frozenset(get_args(CatalogRefusal))
 
 #: The refusals that say a row's **span** did not hold, as against its value,
 #: its shape or its subject. A quote that does not locate in the source it
@@ -2403,7 +2460,7 @@ def _cross_conflicts(
 #: no credential and asks no second factor. Each extracted verification
 #: predicate and the question part that asks the same control are paired both
 #: ways.
-CROSS_CONFLICTS: tuple[tuple[PredicateName, PredicateName], ...] = (
+CROSS_CONFLICTS: tuple[tuple[PairedPredicate, PairedPredicate], ...] = (
     ("authentication-mechanism", "credential-presented"),
     ("authentication-mechanism", "mfa-requirement"),
     ("content-validation", "content-validation-validates"),
@@ -4046,9 +4103,22 @@ def _merge_rank(entry: Assertion) -> tuple[int, str]:
 #: of projecting is to say what the one string lost: a reader comparing a
 #: projection to the attribute beside it needs to know whether the value is the
 #: catalog's answer or the catalog refusing to answer in one word.
+#: The projection reasons under which the catalog answers an attribute: its
+#: projected value is the attribute's value.
+SettlingReason = Literal["stated", "absent"]
+
+#: The projection reasons that qualify an ``unknown``.
+QualifyingReason = Literal[
+    "hedged",
+    "scoped",
+    "several-values",
+    "several-predicates",
+    "cross-conflict",
+    "unsupported",
+]
+
 ProjectionReason = Literal[
-    "stated",
-    "absent",
+    SettlingReason,
     "unknown",
     "hedged",
     "scoped",
@@ -4072,8 +4142,11 @@ PROJECTS_UNDER: Mapping[Assessment, bool] = MappingProxyType(
 )
 
 #: The assessments that set a row aside: every one :data:`PROJECTS_UNDER` refuses.
-REJECTING: frozenset[Assessment] = frozenset(
-    assessment for assessment, projects in PROJECTS_UNDER.items() if not projects
+REJECTING: frozenset[RejectingAssessment] = cast(
+    frozenset[RejectingAssessment],
+    frozenset(
+        assessment for assessment, projects in PROJECTS_UNDER.items() if not projects
+    ),
 )
 
 
@@ -4397,10 +4470,12 @@ PROJECTION_EFFECT: Mapping[ProjectionReason, Literal["write", "qualify", "leave"
     )
 )
 
-#: The projection reasons under which the catalog answers an attribute: its
-#: projected value is the attribute's value. Read off :data:`PROJECTION_EFFECT`.
-SETTLING_REASONS: frozenset[ProjectionReason] = frozenset(
-    reason for reason, effect in PROJECTION_EFFECT.items() if effect == "write"
+#: Each :data:`SettlingReason`, read off :data:`PROJECTION_EFFECT`.
+SETTLING_REASONS: frozenset[SettlingReason] = cast(
+    frozenset[SettlingReason],
+    frozenset(
+        reason for reason, effect in PROJECTION_EFFECT.items() if effect == "write"
+    ),
 )
 
 #: How a qualified ``unknown`` is spelled in each attribute a predicate
@@ -4424,7 +4499,7 @@ QUALIFIED_SPELLING: Mapping[ProjectedField, Literal["prose", "bare"]] = (
 
 #: What a qualified ``unknown`` says happened, keyed by every reason that
 #: qualifies.
-_QUALIFIED_BECAUSE: Mapping[ProjectionReason, str] = MappingProxyType(
+_QUALIFIED_BECAUSE: Mapping[QualifyingReason, str] = MappingProxyType(
     {
         "hedged": "the sources voice uncertainty about this",
         "scoped": "stated only for part of what this carries",
@@ -4726,7 +4801,7 @@ def qualified(
         scope = ", ".join(f"{q.kind} {q.value}" for q in entry.scope)
         stated.append(f"{value} ({scope})" if scope else value)
     said = "; ".join(dict.fromkeys(stated))
-    reason = f"{because or _QUALIFIED_BECAUSE[projection.reason]}" + (
+    reason = f"{because or table_entry(_QUALIFIED_BECAUSE, projection.reason)}" + (
         f": {said}" if said else ""
     )
     if projection.attribute in CONTROL_FIELDS:

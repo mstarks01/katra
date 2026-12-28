@@ -125,10 +125,10 @@ from katra.claims import (
     GROUND_TERM_MAX_CHARS,
     REFERENCE_MAX_CHARS,
     AnalysisMarks,
+    AssertionGround,
     Claim,
     DroppedClaim,
     Ground,
-    GroundKind,
     InvalidProposal,
     Proposal,
     UnknownClaimIdentity,
@@ -949,7 +949,7 @@ def _reviewed(row: graph_api.Observation) -> str:
 #: sentence below and gloss a resolved row as an unstated attribute.
 #: ``tests/test_evidence.py`` compares the keys against the set.
 ASSERTION_GLOSSES: Mapping[
-    GroundKind, Callable[[graph_api.Observation, Mapping[str, Node]], str]
+    AssertionGround, Callable[[graph_api.Observation, Mapping[str, Node]], str]
 ] = MappingProxyType(
     {
         "assertion": _assertion_gloss,

@@ -44,9 +44,13 @@ __all__ = [
 #: or install. The order is the order of :func:`fix_list`.
 Need = Literal["rustup", "linker", "node", "npm", "kernel", "network"]
 
-#: The needs of a build of the image decoder, which :func:`image_needs`
-#: checks for a decoder that is not built.
-DECODER_BUILD_NEEDS: frozenset[Need] = frozenset({"rustup", "linker", "network"})
+#: The needs of a build of the image decoder. The kernel is a need of each
+#: decoder, and Node and npm are needs of the diagram reader.
+DecoderBuildNeed = Literal["rustup", "linker", "network"]
+
+#: Each :data:`DecoderBuildNeed`, which :func:`image_needs` checks for a
+#: decoder that is not built.
+DECODER_BUILD_NEEDS: frozenset[DecoderBuildNeed] = frozenset(get_args(DecoderBuildNeed))
 
 #: The longest wait of one check that runs a program, in seconds.
 CHECK_TIMEOUT_SECONDS = 10

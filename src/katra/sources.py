@@ -58,10 +58,14 @@ from katra.readings import (
     json_table,
 )
 
+#: The kinds that an upload allows. ``answers`` is a kind that only the page
+#: or the service writes.
+UploadKind = Literal["description", "transcript", "diagram"]
+
 # Closed and load-bearing: each kind names the register rendered around its
 # text. A new kind needs a register in _REGISTERS, and an edit to
 # prompts/extract.md where the register alone does not say how to read it.
-SourceKind = Literal["description", "transcript", "diagram", "answers"]
+SourceKind = Literal[UploadKind, "answers"]
 
 #: The shape of an Owner File ID: it carries its type, as a job ID does.
 OWNER_FILE_ID = r"^file-[0-9a-f]{32}$"
@@ -78,8 +82,8 @@ class FormatRow:
 
     label: str
     extensions: tuple[str, ...]
-    kinds: tuple[SourceKind, ...]
-    default_kind: SourceKind
+    kinds: tuple[UploadKind, ...]
+    default_kind: UploadKind
 
 
 #: **The one format table** (ADR 0120). The direct upload and the Files upload
@@ -104,7 +108,7 @@ FORMATS: dict[SourceFormat, FormatRow] = {
 #: The format of each kind that an upload allows: the one row of
 #: :data:`FORMATS` whose kinds hold it. ``tests/test_sources.py`` holds each
 #: kind to one row, so the kind gives the format.
-KIND_FORMATS: dict[SourceKind, SourceFormat] = {
+KIND_FORMATS: dict[UploadKind, SourceFormat] = {
     kind: name for name, row in FORMATS.items() for kind in row.kinds
 }
 

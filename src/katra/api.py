@@ -38,7 +38,7 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime
 from functools import partial
 from http import HTTPStatus
-from typing import TYPE_CHECKING, Annotated, Any, Literal, TypeVar
+from typing import TYPE_CHECKING, Annotated, Any, Literal, TypeVar, get_args
 from uuid import uuid4
 
 import anyio.to_thread
@@ -136,7 +136,7 @@ from katra.log_lines import REQUEST_ID, BrandLines, RequestIds
 from katra.network import trusted_proxies
 from katra.parsing import ascii_int
 from katra.prompt_bounds import InputRefused
-from katra.rate_limit import LimitedRoute, RateLimiter, client_address
+from katra.rate_limit import CredentialRoute, RateLimiter, client_address
 from katra.secret_key import LoadedKeys, load_keys
 from katra.selection import SelectionError
 from katra.settings_variables import build_revision
@@ -768,7 +768,7 @@ ROUTES: dict[tuple[str, str], RouteRow] = {
 #: The rows of the rate limit that the link of a Machine Account reads: the
 #: ``v1`` row counts a refused token and the ``login`` row a refused Link
 #: Code (ADR 0151).
-_LINK_ROUTES: tuple[LimitedRoute, ...] = ("v1", "login")
+_LINK_ROUTES: tuple[CredentialRoute, ...] = get_args(CredentialRoute)
 
 
 class LinkBody(BaseModel):

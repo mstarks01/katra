@@ -42,15 +42,16 @@ from litellm.llms.vertex_ai.common_utils import get_vertex_base_url
 
 from katra.model_gate import OPENROUTER_MODELS_URL
 from katra.offline import live_call_refusal
+from katra.parsing import member
 from katra.retry import causes
 from katra.vendors import (
     AWS_SUFFIX,
     AmbientCredentialError,
     CredentialMode,
     ProviderAuthError,
-    SourceVendor,
     UnknownPlaceError,
     VendorName,
+    VertexPublisher,
     vendor_for,
 )
 
@@ -353,7 +354,7 @@ class _NoModelCheck:
 #: ``publishers.models.get`` call is not the check, because it answers ``200``
 #: for a model that Vertex AI no longer serves.
 _VERTEX_COUNTS: dict[
-    SourceVendor, Callable[[str], tuple[str, dict[str, Any]]] | _NoModelCheck
+    VertexPublisher, Callable[[str], tuple[str, dict[str, Any]]] | _NoModelCheck
 ] = {
     "google": _gemini_count,
     # https://docs.cloud.google.com/vertex-ai/generative-ai/docs/partner-models/claude/count-tokens
@@ -367,10 +368,11 @@ _VERTEX_COUNTS: dict[
 def _vertex_model(kwargs: _Kwargs, model: str) -> httpx.Request | None:
     """The token count of one word with ``model`` at the saved location, or
     ``None`` where the publisher of ``model`` has no model check."""
-    publisher = vendor_for("vertex").source_vendor_of(model)
-    count = None if publisher is None else _VERTEX_COUNTS.get(publisher)
-    if count is None:
+    maker = vendor_for("vertex").source_vendor_of(model)
+    publisher = None if maker is None else member(maker, _VERTEX_COUNTS)
+    if publisher is None:
         raise ValueError("the model names no publisher that Vertex AI serves")
+    count = _VERTEX_COUNTS[publisher]
     if isinstance(count, _NoModelCheck):
         logger.info("the access test asks Vertex AI for no model: %s", count.reason)
         return None

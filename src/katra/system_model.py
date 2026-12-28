@@ -105,7 +105,10 @@ CORE_ASSET_TAGS: frozenset[AssetTag] = frozenset(get_args(AssetTag))
 #: capability statement holds it: its text, where it came from, and who spoke
 #: it. An element of the System Model holds its quotes as ``citations``
 #: (:class:`Citation`), and :func:`cited_element` maps the three fields into one.
-ElementSourceField = Literal["source_excerpt", "source_label", "source_speaker"]
+#: The quote fields that the gate checks against the job's sources.
+CheckedQuoteField = Literal["source_excerpt", "source_label"]
+
+ElementSourceField = Literal[CheckedQuoteField, "source_speaker"]
 
 #: The three quote fields, in the order a model writes them.
 QUOTE_FIELDS: tuple[ElementSourceField, ...] = get_args(ElementSourceField)
@@ -618,10 +621,26 @@ DATA_CLASSIFICATION_FIELD = Field(
     max_length=CONTROL_VALUE_MAX_CHARS,
     json_schema_extra={"enum": [*get_args(DataClassification)]},
 )
-BoundaryKind = Literal["network", "privilege", "tenant", "other"]
+
+#: The boundary kind that separates parties rather than authority levels.
+PartyBoundaryKind = Literal["tenant"]
+
+#: The boundary kinds that a crossing enters to transfer authority.
+AuthorityBoundaryKind = Literal["privilege", PartyBoundaryKind]
+
+BoundaryKind = Literal["network", AuthorityBoundaryKind, "other"]
+
+#: The ``id_prefix`` of each zoned element: an element that a data flow runs
+#: between and a trust boundary holds.
+ZonedPrefix = Literal["entity", "process", "store"]
+
 #: The ``id_prefix`` of each element class, which also names its type where a
 #: page shows an element.
-ElementPrefix = Literal["entity", "process", "store", "flow", "boundary"]
+ElementPrefix = Literal[ZonedPrefix, "flow", "boundary"]
+
+#: The ``id_prefix`` of each element class but a flow, whose ID follows its
+#: endpoints.
+RosterPrefix = Literal[ZonedPrefix, "boundary"]
 
 #: Every element type prefix.
 _ELEMENT_PREFIXES: tuple[ElementPrefix, ...] = get_args(ElementPrefix)
@@ -1854,10 +1873,12 @@ def mentioned_ids(description: str) -> list[str]:
     return [match.group().rstrip("-") for match in _MENTION_RE.finditer(description)]
 
 
+#: A field of a :class:`SystemModel` that holds a zoned element: an element
+#: that a data flow runs between and a trust boundary holds.
+ZonedGroup = Literal["external_entities", "processes", "data_stores"]
+
 #: A field of a :class:`SystemModel` that holds elements.
-ElementGroup = Literal[
-    "external_entities", "processes", "data_stores", "data_flows", "trust_boundaries"
-]
+ElementGroup = Literal[ZonedGroup, "data_flows", "trust_boundaries"]
 
 #: The five fields of a :class:`SystemModel` that hold elements, in the order
 #: :meth:`SystemModel.elements` walks them. ``tests/test_system_model.py`` holds
@@ -1866,13 +1887,8 @@ ElementGroup = Literal[
 #: together, or fails that test.
 ELEMENT_GROUPS: tuple[ElementGroup, ...] = get_args(ElementGroup)
 
-#: The groups of :data:`ELEMENT_GROUPS` that hold a zoned element: an element
-#: that a data flow runs between and a trust boundary holds.
-ZONED_GROUPS: tuple[ElementGroup, ...] = (
-    "external_entities",
-    "processes",
-    "data_stores",
-)
+#: Each :data:`ZonedGroup`, in the order of :data:`ELEMENT_GROUPS`.
+ZONED_GROUPS: tuple[ZonedGroup, ...] = get_args(ZonedGroup)
 
 
 def answered_places(model: SystemModel) -> frozenset[tuple[str, str]]:
@@ -1948,7 +1964,7 @@ def _rewrite_id(
 
 
 #: The type prefixes a flow endpoint may carry: the zoned elements' own.
-ENDPOINT_PREFIXES: frozenset[ElementPrefix] = frozenset(
+ENDPOINT_PREFIXES: frozenset[ZonedPrefix] = frozenset(
     element.id_prefix for element in get_args(ZonedElement)
 )
 

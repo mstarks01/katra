@@ -21,7 +21,7 @@ from collections import defaultdict
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
-from katra.analysis import ControlAttribute
+from katra.analysis import EncryptionAttribute
 from katra.assertions import (
     REGISTRY,
     PredicateName,
@@ -186,7 +186,7 @@ def value_label(
 #: The question an attribute asks where the plain form reads badly: of one
 #: element, and of each element its group lists. Each of these attributes
 #: belongs to one element type: a flow is in transit and a store is at rest.
-_ATTRIBUTE_QUESTIONS: dict[ControlAttribute, tuple[str, str]] = {
+_ATTRIBUTE_QUESTIONS: dict[EncryptionAttribute, tuple[str, str]] = {
     "encryption_in_transit": (
         "Is the connection {element} encrypted?",
         "Is each connection encrypted? If so, how?",
