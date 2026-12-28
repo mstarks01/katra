@@ -360,8 +360,9 @@ gate accepts a superseded unscoped row behind such an attribute. The typed
 graph API gives such a projection the status `answered`. The field states which
 attribute an answer settled, and `AnswerState.fact_origin` states the rung of
 each held answer; a test holds the two against each other. The note in the
-prose of an element says that a submitter gave a value, and no code reads the
-note.
+prose of an element says that a submitter gave a value, and no code reads a
+fact from it. A follow-up finds the note by its text to replace it
+(`fact_writes.with_current_notes`).
 
 **A question has a state apart from its fact.** The typed graph API keeps the
 state of a question (listed, answered, skipped, "I don't know") apart from the
