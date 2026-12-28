@@ -23,6 +23,7 @@ from katra.graph_state import (
     STATE_EVIDENCE_CATALOG,
     STATE_SYSTEM_MODEL,
     Lane,
+    LaneArtifact,
 )
 from katra.markdown_loader import MarkdownLoader
 from katra.preparation import Preparation, derive_preparation, render_crossings
@@ -116,11 +117,16 @@ def test_each_lane_reads_each_document_that_its_fired_rules_name(case: GoldenCas
     prepared = derive(case.model, BOTH, ASVS_OPTIONS)
     loaders = repo_package_loaders(BOTH)
 
+    kinds: tuple[tuple[str, LaneArtifact], ...] = (
+        ("notes", "reference_notes"),
+        ("cases", "prior_cases"),
+    )
+
     dropped = [
         f"{framework} {lane}: {kind}/{document}"
         for framework, held in prepared.lanes.items()
         for lane, found in held.inputs.candidates.items()
-        for kind, artifact in (("notes", "reference_notes"), ("cases", "prior_cases"))
+        for kind, artifact in kinds
         for document, rules in getattr(PACKAGES[framework].knowledge, kind).items()
         if {candidate.rule_id for candidate in found.candidates}.intersection(rules)
         and loaders[framework].load(f"{kind}/{document}").strip()
