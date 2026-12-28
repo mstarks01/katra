@@ -284,6 +284,11 @@ answer that repeats the value of a row does not supersede it" give two results
 for such a row, and the rows of one ID state one value. So where one row of an
 ID stays live, `fact_rows` moves no row of the ID.
 
+> **Amended by [#3053](https://github.com/mstarks01/katra/issues/3053).** The
+> ruling sentence above names no mark on a row. A superseded row moves to
+> `AssertionCatalog.superseded`, and no row of the entries carries a mark. The
+> maintainer accepted this wording on 2026-12-28.
+
 **Only the writer and the validity gate read the list**, by ruling 1 of
 2026-12-27. The gate (`assertions._supersession_issues`) refuses a row of the
 list with the code `superseded-without-answer` in three cases, and
@@ -292,7 +297,7 @@ list with the code `superseded-without-answer` in three cases, and
 - No answer can have superseded it: no answer row at its subject and scope is
   at its place while it states no value, or disagrees with it, and no answered
   attribute reaches it. The reason: a row in the list that no answer
-  supersedes hides a fact of a Source from each reader.
+  supersedes takes an Observation of a Source away from each reader.
 - It is an answer row. The reason: no answer supersedes an answer.
 - A row of the entries has its assertion ID. The reason: the rows of one ID
   state one value, so they are superseded all or none.
@@ -393,7 +398,7 @@ graph API states them.
    that can set the value is valued, admissible and unscoped (`_drives_value`).
    Under one attribute, the rows that state the value are then the answers
    alone, for the projection and for the contradiction check. The other rows
-   stay in the catalog as the facts that they state, and take no part in the
+   stay in the catalog as Observations of their facts, and take no part in the
    comparison. Where no such answer exists, each valued row counts. Function:
    `assertions._value_rows`, read by `project` and `contradictions`.
 5. **The text of a qualified `unknown`.** An attribute that holds a closed term
@@ -441,8 +446,8 @@ never reaches `boundary_crossings`.
   answer row changes, and each stored catalog with an answer row re-keys.
 - **An attribute answer supersedes each row behind the attribute.** Rejected:
   this is the present behaviour, and it supersedes rows that can be true beside
-  the answer, against the rule of section 5. It removes compatible facts of a
-  Source, also a settled one (40 answers over the corpus, experiment 28).
+  the answer, against the rule of section 5. It removes compatible Observations
+  of a Source, also a settled one (40 answers over the corpus, experiment 28).
 - **An attribute answer supersedes no row.** Rejected: a row that states the
   opposite of the answer could reach a lane.
 - **The narrow rule of an attribute answer for an answer to a row too.**
@@ -488,12 +493,12 @@ never reaches `boundary_crossings`.
   answer that does not say its state, so each control answer reads as `stated`,
   `absent` or `unknown`.
 - A person can mean "only mutual TLS". An OAuth row then stays beside the answer
-  as a fact of a Source.
+  as an Observation of a Source.
 - A second implementation of the settle logic reads section 8, not the code.
   Experiment 32 needed four rounds of corrections to agree with the code without
   it.
-- The page text in `docs/Web-App.md` states which catalog facts an answer
-  supersedes, and that a superseded fact stays in the record.
+- The page text in `docs/Web-App.md` states which rows of the catalog an
+  answer supersedes, and that a superseded row stays in the record.
 - The step of `SCHEMA_VERSION` to 4.11 carries the list. A stored job of 4.10
   gets `409`, and no reader of the older form stays.
 
