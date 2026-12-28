@@ -49,7 +49,10 @@
   its own list and no row of the entries carries a mark
 - **Amended by**: [#3091](https://github.com/mstarks01/katra/issues/3091), by
   the maintainer's ruling of 2026-12-28, under which an answer to `exposure`
-  writes an `internet-exposure` row in a job with a catalog
+  writes an `internet-exposure` row in a job with a catalog; and by its
+  findings G05 and G07 on 2026-12-28, under which the gate refuses one
+  observation and not each row of its assertion ID, and the typed graph API
+  gives a projection the status `qualified` or `guarded`
 
 ## Context
 
@@ -134,6 +137,22 @@ conflict question usually picks the value of one Source.
 The check of the gate is `assertions._identity_issues`. A reader of the rows of
 one ID reads each row of the ID (`assertions.rows_by_assertion`), and the typed
 graph API gives each observation of the assertion.
+
+> **Amended by [#3091](https://github.com/mstarks01/katra/issues/3091), finding
+> G05, on 2026-12-28.** The gate names the observation that an issue refuses, by
+> its assertion ID and its origin (`assertions.GateIssue`), and
+> `assertions.quarantine` removes that row only. So an answer stays where a row
+> of a Source with its ID repeats, has a bad span, or has a premise that is no
+> assertion. A Report stores the issue with no origin. The rule for a superseded
+> row (section 5) still removes each row of the ID.
+>
+> The gate decides the support of each observation too
+> (`assertions._circular_issues`). A row has support where it names no premise,
+> or where each premise names an assertion that a row supports with no help from
+> the ID of this row. A premise that names no row of the entries does not count
+> here: a superseded row is a legal premise, and a missing one is a
+> `dangling-premise`. The gate refuses each other row as `circular-support`, a
+> row that rests on a circle too. The order of the rows changes no result.
 
 ### 3. The key of a fact uses the original predicate
 
@@ -452,6 +471,14 @@ Two more conditions of a projection are not in this list. The ADR 0041 guard
 (`_unchecked_over_lead`) keeps an unchecked row from a change of a lead into a
 control, and ADR 0041 states it. Section 9 states the rule of the gate over
 the projections.
+
+> **Amended by [#3091](https://github.com/mstarks01/katra/issues/3091), finding
+> G07, on 2026-12-28.** The typed graph API gives each projection a status that
+> says what happened to its value. `applied` says that the attribute holds the
+> value. `qualified` says that the attribute holds a qualified `unknown`, and
+> `guarded` says that the ADR 0041 guard stopped the value. `held-back`,
+> `rejected` and `answered` say that the attribute keeps its value. Rule 10 of
+> the projection in `katra.graph_api` states the order of the six.
 
 ### 9. The gate refuses only the projections that fail
 

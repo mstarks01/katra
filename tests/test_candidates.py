@@ -758,7 +758,7 @@ class TestAPrincipalReachesAnElementOnlyWhenTheSourcesSaySo:
             sources={SOURCE_LABEL: SOURCE},
             sections=(),
         )
-        assert "inference-refused" in {issue.code for issue in issues}
+        assert "inference-refused" in {issue.code for issue, _ in issues}
 
 
 class TestTheStoreReadersRule:

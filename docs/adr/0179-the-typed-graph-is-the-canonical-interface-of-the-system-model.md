@@ -47,7 +47,10 @@
   name are removed, and `katra.readings` leaves the boundary;
   [#3081](https://github.com/mstarks01/katra/issues/3081), by the
   maintainer's approval of a guard for the harness, under which the plugin
-  covers `evals/` (section 4)
+  covers `evals/` (section 4);
+  [#3091](https://github.com/mstarks01/katra/issues/3091), by its finding G07
+  and its design item 1, under which a projection has the status `qualified` or
+  `guarded`, and the state of a fact group reads each scope (section 1)
 - **Amended by**: the moves of
   [#2913](https://github.com/mstarks01/katra/issues/2913), after which no module
   outside the boundary of section 4 reads the records
@@ -113,11 +116,18 @@ For a fact, the API gives:
 
 - its effective value, and the observations behind it;
 - each observation that competes with the effective value;
-- the projection into each attribute, with its status: applied, held back,
-  answered, or rejected with the codes of the gate;
+- the projection into each attribute, with its status: applied, qualified,
+  guarded, held back, answered, or rejected with the codes of the gate;
 - its scope;
 - an unknown, with its reason;
 - a mention, with its resolution.
+
+> **Amended by [#3091](https://github.com/mstarks01/katra/issues/3091), finding
+> G07 and design item 1, on 2026-12-28.** The statuses `qualified` and `guarded`
+> are apart from `applied`, so a status says if the attribute holds the
+> proposed value. The state of a fact group (`FactGroup.state`) reads each scope:
+> a conflict at one scope gives `conflicting`, and an open scope gives
+> `unknown`, also where another scope is settled.
 
 The ADR of #2921 defines a fact, an observation, a projection and a
 question. The ADR of #2922 defines a relationship and a mention.

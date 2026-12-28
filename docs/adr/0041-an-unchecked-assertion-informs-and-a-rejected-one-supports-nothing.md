@@ -8,6 +8,9 @@
   (projection version 5) and
   [ADR 0036](0036-a-settled-assertion-is-evidence-a-lane-may-cite.md) (the
   gloss of a cited row)
+- **Amended by**: [#3091](https://github.com/mstarks01/katra/issues/3091), finding
+  G07, on 2026-12-28, under which a review closes a lead only with the value
+  and the scope that it supports
 - **Evidence**: `run.py falsify`'s production-path table, and
   `tests/test_release_blockers.py`
 
@@ -48,6 +51,14 @@ is needed to keep either.**
    offers the row as an open question and the absence as no fact, as it does
    for two rows beside one absence (#2307 N3). A stated absence over an
    unknown still writes, because an absence is itself a lead.
+
+   > **Amended by [#3091](https://github.com/mstarks01/katra/issues/3091),
+   > finding G07, on 2026-12-28.** A `supported` row lifts the guard only where
+   > it is a row that makes the projected value. A `supported` row of `unknown`
+   > lifts nothing. A `supported` row of another scope, or of a value that
+   > cannot hold beside the first, makes the projection write a qualified
+   > `unknown`. Two values that can both hold write nothing. The typed graph API
+   > reports the status `guarded` where the guard stops a value.
 2. **Reviewed: no reviewer-rejected fact reaches analysis.** A row marked
    `unsupported` or `unresolved` is in neither the evidence nor any attribute.
    `admissible` in `katra.assertions` is the one reader of this rule: the

@@ -235,9 +235,8 @@ def gated(held, **reads):
 
     A keyword in ``reads`` replaces the model or the sources for one test.
     """
-    return catalog_issues(
-        held, **{"model": gate_model(), "sources": SOURCES, "sections": (), **reads}
-    )
+    reads = {"model": gate_model(), "sources": SOURCES, "sections": (), **reads}
+    return [issue for issue, _ in catalog_issues(held, **reads)]
 
 
 def span_for(quote):
@@ -1176,6 +1175,176 @@ class TestAnAnswerAdjudicatesAConflict:
         assert not any(entry.origin == "assertion-pass" for entry in settled(held))
 
 
+#: The text of the answers Source that :func:`answered` quotes.
+SAID = "- authentication: company SSO"
+
+
+def answered(**overrides):
+    """A row of a submitter's answer that states ``company SSO``."""
+    span = support_span("company SSO", ANSWERS_LABEL, SAID)
+    return stated(
+        **{"value": "company SSO", "origin": "answer", "support": [span], **overrides}
+    )
+
+
+def inferred(value, *premises, **overrides):
+    """An inferred row of ``value`` that rests on each value of ``premises``."""
+    fields = {
+        "basis": "inferred",
+        "support": [],
+        "explanation": "from the premises",
+        "premises": [assertion_id(stated(value=premise)) for premise in premises],
+    }
+    return stated(value=value, **{**fields, **overrides})
+
+
+#: One catalog for each shape of support, with the codes of the rows that the
+#: gate refuses, each by the index of its row.
+SUPPORT_SHAPES = {
+    "a row that is its own premise, beside an answer": (
+        [inferred("company SSO", "company SSO"), answered()],
+        {0: "circular-support"},
+    ),
+    "two rows that support each other, beside an answer to one": (
+        [
+            inferred("company SSO", "a key"),
+            inferred("a key", "company SSO"),
+            answered(),
+        ],
+        {0: "circular-support"},
+    ),
+    "a circle of three rows, beside an answer to one": (
+        [
+            inferred("company SSO", "a key"),
+            inferred("a key", "a badge"),
+            inferred("a badge", "company SSO"),
+            answered(),
+        ],
+        {0: "circular-support"},
+    ),
+    "a circle with no independent support, and a row that rests on it": (
+        [
+            inferred("a key", "a badge"),
+            inferred("a badge", "a key"),
+            inferred("a token", "a badge"),
+            answered(),
+        ],
+        dict.fromkeys(range(3), "circular-support"),
+    ),
+    "a row that rests on a supported row and on a circle": (
+        [
+            inferred("a key", "a key"),
+            inferred("a token", "a key", "company SSO"),
+            answered(),
+        ],
+        dict.fromkeys(range(2), "circular-support"),
+    ),
+    "two chains of support that meet, with no circle": (
+        [
+            answered(),
+            inferred("a key", "company SSO"),
+            inferred("a badge", "company SSO"),
+            inferred("a token", "a key", "a badge"),
+        ],
+        {},
+    ),
+    "a row with a missing premise, beside an answer": (
+        [inferred("company SSO", "a key"), answered()],
+        {0: "dangling-premise"},
+    ),
+    "a row of a Source with a moved span, beside an answer": (
+        [
+            stated(
+                value="company SSO",
+                support=[
+                    span_for("sign in with email and password")[0].model_copy(
+                        update={"start": 0, "end": 8}
+                    )
+                ],
+            ),
+            answered(),
+        ],
+        {0: "unverifiable-span"},
+    ),
+    "two rows of one origin, beside an answer": (
+        [stated(value="company SSO"), stated(value="company SSO"), answered()],
+        dict.fromkeys(range(2), "duplicate-assertion"),
+    ),
+}
+
+
+class TestTheSupportOfEachObservation:
+    """The gate decides the support of each observation, and a refusal removes
+    only the observation that it names (issue #3091, finding G05)."""
+
+    def record(self, entries):
+        return AssertionRecord.over(
+            catalog(entries),
+            gate_model(),
+            {**SOURCES, ANSWERS_LABEL: SAID},
+            proposed=len(entries),
+            sections=(),
+        )
+
+    @pytest.mark.parametrize("shape", sorted(SUPPORT_SHAPES))
+    def test_each_order_of_the_rows_gives_one_result(self, shape):
+        entries, refused = SUPPORT_SHAPES[shape]
+        kept = [row for index, row in enumerate(entries) if index not in refused]
+        lost = sorted(
+            (assertion_id(entries[index]), [code]) for index, code in refused.items()
+        )
+        found = set()
+
+        for order in itertools.permutations(entries):
+            record = self.record(order)
+            assert record.catalog.entries == [row for row in order if row in kept]
+            assert sorted((q.identity, q.codes) for q in record.quarantined) == lost
+            found.add(tuple(sorted(i.model_dump_json() for i in record.issues)))
+
+        assert len(found) == 1
+
+    def test_the_order_does_not_matter_where_the_shapes_share_one_catalog(self):
+        """A shuffle of one catalog that holds a circle, a chain, a missing
+        premise and an answer keeps the issues and the rows."""
+        entries = [
+            answered(),
+            inferred("company SSO", "a key"),
+            inferred("a key", "company SSO"),
+            inferred("a badge", "a badge"),
+            inferred("a token", "a badge"),
+            inferred("a card", "a fob"),
+        ]
+        first = self.record(entries)
+
+        assert [entry.value for entry in first.catalog.entries] == [
+            "company SSO",
+            "a key",
+        ]
+        for order in itertools.permutations(entries):
+            record = self.record(order)
+            assert {i.model_dump_json() for i in record.issues} == {
+                i.model_dump_json() for i in first.issues
+            }
+            assert {e.model_dump_json() for e in record.catalog.entries} == {
+                e.model_dump_json() for e in first.catalog.entries
+            }
+
+    def test_a_chain_at_the_limit_costs_one_read_and_one_for_each_shared_id(
+        self, monkeypatch
+    ):
+        """The check reads the catalog once for all the IDs with one row, and
+        once more for each ID with a second row and a premise."""
+        reads = Mock(side_effect=assertions._supported)
+        monkeypatch.setattr(assertions, "_supported", reads)
+        values = [f"mechanism {index}" for index in range(MAX_JOB_ASSERTIONS)]
+        chain = [stated(value=values[0])]
+        chain += [inferred(b, a) for a, b in itertools.pairwise(values)]
+        spoken = answered(value=values[-1])
+
+        assert codes(gated(catalog([*chain[::-1], spoken]), sources={})) == []
+        assert reads.call_count == 2
+
+
 class TestTheAuditProbes:
     """What this layer answers of #925's probes, and what it still does not."""
 
@@ -1340,6 +1509,35 @@ class TestWhatAConsumerMayRestOn:
         assert found.settled == (self.row(), admins)
         assert found.holding(ABSENT) == (self.row(),)
         assert not found.holding(ABSENT)[0].scope
+
+    @pytest.mark.parametrize(
+        ("open_rows", "status"),
+        [
+            ([{"value": ABSENT}, {"value": "required"}], "conflicting"),
+            ([{"value": UNKNOWN, "reason": "silent", "support": []}], "unknown"),
+            (
+                [{"assessment": "unsupported", "assessor": "human:test"}],
+                "unknown",
+            ),
+        ],
+    )
+    def test_a_settled_scope_does_not_hide_an_open_one(self, open_rows, status):
+        def at(environment, **fields):
+            scope = [Qualifier(kind="environment", value=environment)]
+            return self.row(scope=scope, **fields)
+
+        settled_row = at("production", value="required")
+        rows = [settled_row, *(at("test", **fields) for fields in open_rows)]
+        found = answers_of(catalog(rows))(FLOW, "mfa-requirement")
+
+        assert found.settled == (settled_row,)
+        assert found.status == status
+
+    def test_a_settled_value_answers_an_unknown_of_its_own_scope(self):
+        silent = self.row(value=UNKNOWN, reason="silent", support=[])
+        found = answers_of(catalog([silent, self.row()]))(FLOW, "mfa-requirement")
+
+        assert found.status == "answered"
 
     def test_an_inference_is_settled_and_labelled_by_its_basis(self):
         inferred = self.row(basis="inferred", support=[], explanation="password only")
@@ -3633,8 +3831,11 @@ class TestTheImplementationAudit:
 
     @pytest.mark.parametrize("code", sorted(CATALOG_REFUSALS))
     def test_a_refused_catalog_keeps_nothing(self, code):
-        _, held, reads = REFUSALS[code]
-        kept, _ = quarantine(held, gated(held, **reads))
+        _, held, _ = REFUSALS[code]
+        refusals = catalog_issues(
+            held, model=gate_model(), sources=SOURCES, sections=()
+        )
+        kept, _ = quarantine(held, refusals)
         assert kept.entries == []
 
     def test_a_refused_subject_counts_every_row_it_takes(self):
@@ -3926,8 +4127,8 @@ def test_a_held_span_that_names_no_section_of_the_plan_is_refused():
         sections=[PlanSection("Call", "transcript", start, len(text))],
     )
 
-    assert "unverifiable-span" in codes(refused)
-    assert codes(kept) == []
+    assert "unverifiable-span" in {issue.code for issue, _ in refused}
+    assert kept == []
 
 
 def test_a_set_section_field_and_a_set_count_dump_and_read_back():

@@ -58,7 +58,7 @@ class TestAnUnregisteredPredicateIsRefusedOnItsRow:
 
         issues = catalog_issues(held, model=gate_model(), sources=SOURCES, sections=())
 
-        refused = [issue for issue in issues if issue.code == "unknown-predicate"]
+        refused = [issue for issue, _ in issues if issue.code == "unknown-predicate"]
         assert [(issue.message, issue.subject) for issue in refused] == [
             ("'vibes' is not a registered predicate", FLOW)
         ]

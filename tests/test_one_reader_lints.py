@@ -5385,9 +5385,10 @@ def test_a_row_value_has_one_graph_spelling():
 
 def test_the_rows_that_make_a_value_have_one_reader():
     """``_value_rows`` names the rows that make an attribute's value, so the
-    projection and the graph comparison read the same rows."""
+    projection, its guard and the graph comparison read the same rows."""
     assert _sites(lambda node: _calls(node, "_value_rows")) == [
         ("src/katra/assertions.py", "_projected"),
+        ("src/katra/assertions.py", "_unchecked_over_lead"),
         ("src/katra/assertions.py", "contradictions"),
     ]
 

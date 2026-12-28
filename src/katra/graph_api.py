@@ -120,10 +120,9 @@ the result for each attribute that a projection reaches.
    subject. Each other projection has the value ``unknown``.
 5. The effect of each reason is :data:`~katra.assertions.PROJECTION_EFFECT`:
    ``write`` writes the value, ``qualify`` writes a qualified ``unknown``,
-   and ``leave`` writes nothing. A projection whose effect is ``leave`` is
-   ``held-back``. **A projection into an attribute that a submitter's answer
-   settled** (``SystemModel.answered``) is ``answered``, whatever its effect:
-   it writes nothing, the attribute keeps the answer, and the gate (rule 9)
+   and ``leave`` writes nothing. **A projection into an attribute that a
+   submitter's answer settled** (``SystemModel.answered``) writes nothing,
+   whatever its effect: the attribute keeps the answer, and the gate (rule 9)
    does not read it.
 6. **A qualified ``unknown``** (rule 5). ``exposure`` and ``trust_zone`` take
    the bare ``unknown``. Each other attribute takes a reason, then ``: ``
@@ -146,20 +145,20 @@ the result for each attribute that a projection reaches.
 7. **The ADR 0041 guard.** A ``write`` whose value reads ``stated`` writes a
    qualified ``unknown`` with the reason of
    :data:`~katra.assertions.UNCHECKED_BECAUSE` in its place, where no
-   observation of the projection drives the value, none has the assessment
-   ``supported``, and the attribute does not read ``stated`` before the
-   write. Where the attribute reads ``absent`` before the write, the guard
-   writes nothing.
+   observation of the projection drives the value, none of its value rows
+   (rule 2) has the assessment ``supported``, and the attribute does not read
+   ``stated`` before the write. Where the attribute reads ``absent`` before the
+   write, the guard writes nothing. A review counts only for the value and the
+   scope of its own row, so a ``supported`` row of ``unknown`` lifts no guard.
 8. A ``write`` that the guard lets through, with an observation of the basis
    ``inferred``, adds an Assumption on the attribute where the model holds
    none. Its basis reads ``inferred by the assertion pass from the sources
    (<IDs>)``, where ``<IDs>`` is each distinct assertion ID of the
    observations of the projection, sorted and joined by ``, ``. The code cuts
    the basis to 1000 characters.
-9. **The gate** (rule 6). Each ``write`` and ``qualify`` projection that is
-   not ``answered`` is ``applied`` or ``rejected``. A ``rejected`` projection
-   carries the codes of its issues, and its attribute keeps what extraction
-   wrote.
+9. **The gate** (rule 6) reads each ``write`` and ``qualify`` projection that
+   is not ``answered``. A ``rejected`` projection carries the codes of its
+   issues, and its attribute keeps what extraction wrote.
 
    - Where the model holds an issue before any projection, each projection
      is ``rejected`` with the codes of those issues.
@@ -169,6 +168,22 @@ the result for each attribute that a projection reaches.
    - Then the gate reads the model with each projection that passed written
      in. Where it finds an issue there, each of those projections is
      ``rejected`` with the codes of those issues too.
+
+10. **The status** says what happened to the value of the projection. It is the
+    first of these that holds:
+
+    - ``answered``: a submitter's answer settled the attribute (rule 5);
+    - ``held-back``: the effect is ``leave``, so the attribute keeps what
+      extraction wrote;
+    - ``rejected``: the gate refuses the projection (rule 9);
+    - ``qualified``: the effect is ``qualify``, so the attribute holds a
+      qualified ``unknown`` (rule 6);
+    - ``guarded``: the guard stops the write (rule 7), so the attribute holds
+      a qualified ``unknown``, or keeps the stated absence;
+    - ``applied``: the attribute holds the value of the projection.
+
+    The value of the projection is the proposed value, and
+    :attr:`AttributeValue.value` is the effective value.
 
 **The model against the rows** reads the effective value of each attribute.
 
@@ -182,7 +197,7 @@ the result for each attribute that a projection reaches.
    the ID of a stating row of a contradicted projection, and no stating row of
    that projection drives the value.
 4. A projection **hides its qualification** where its effect is ``qualify``,
-   it is not ``answered``, and the effective value of its attribute does not
+   its status is not ``answered``, and the effective value of its attribute does not
    read ``unverified``.
 5. An attribute is **held open** where its projection is contradicted or hides
    its qualification.
@@ -283,6 +298,7 @@ from katra.assertions import (
     conflicts,
     contradicted,
     disputed,
+    guarded_projections,
     held_open_attributes,
     identity_parts,
     place_identity,
@@ -361,10 +377,11 @@ ParticipantRole = Literal[
     "place",
 ]
 
-#: What happened to a projection: written in, left by its reason, refused by
-#: the validity gate, or left because a submitter's answer settled the
-#: attribute.
-ProjectionStatus = Literal["applied", "held-back", "rejected", "answered"]
+#: What happened to the value of a projection. Rule 10 of the projection in the
+#: module docstring states each status.
+ProjectionStatus = Literal[
+    "applied", "qualified", "guarded", "held-back", "rejected", "answered"
+]
 
 
 @dataclass(frozen=True)
@@ -474,9 +491,10 @@ class FactGroup:
     ``observations`` holds each observation of the subject and the
     predicate, in record order. The predicate is the original
     predicate, so two predicates that project into one attribute give two
-    groups. ``state`` is ``answered`` where an observation is settled, else
-    ``conflicting`` where one is disputed, else ``unknown`` where an
-    observation exists, else ``unasked``.
+    groups. ``state`` is ``unasked`` where no observation exists, else
+    ``conflicting`` where one is disputed, else ``unknown`` where a scope key of
+    the observations has no settled observation, else ``answered``. So a
+    settled value of one scope hides no open fact of another scope.
     """
 
     subject: str
@@ -535,9 +553,12 @@ class ConflictRecord:
 class ProjectionRecord:
     """One projection and its status.
 
-    ``observations`` holds the assertion ID of each observation that reaches
-    the attribute, sorted. ``gate_codes`` holds the sorted codes of the
-    issues of the gate where the status is ``rejected``, else nothing.
+    ``value`` is the value that the projection proposes. ``status`` says what
+    happened to it (rule 10 of the projection). :attr:`AttributeValue.value` is
+    the effective value of the attribute. ``observations`` holds the assertion
+    ID of each observation that reaches the attribute, sorted. ``gate_codes``
+    holds the sorted codes of the issues of the gate where the status is
+    ``rejected``, else nothing.
     """
 
     element_id: str
@@ -1054,9 +1075,9 @@ class RecordGraph:
           ``value``.
         - Each :attr:`AttributeValue.projection` holds the element, the
           attribute, the value, the reason and the observations of the
-          projection of the job. Its status and its gate codes are what rule 9
-          of the projection gives with ``model`` in place of the extracted
-          model.
+          projection of the job. Its status and its gate codes are what rules
+          7, 9 and 10 of the projection give with ``model`` in place of the
+          extracted model.
         """
         return cls(model, catalog, prepared=model)
 
@@ -1182,6 +1203,7 @@ class RecordGraph:
     @cached_property
     def _projections(self) -> dict[tuple[str, str], ProjectionRecord]:
         rejected = projection_rejections(self._extracted, self._catalog)
+        guarded = guarded_projections(self._extracted, self._catalog)
         answered = answered_places(self._extracted)
         records: dict[tuple[str, str], ProjectionRecord] = {}
         for projection in project(self._catalog):
@@ -1193,6 +1215,10 @@ class RecordGraph:
                 if PROJECTION_EFFECT[projection.reason] == "leave"
                 else "rejected"
                 if key in rejected
+                else "qualified"
+                if PROJECTION_EFFECT[projection.reason] == "qualify"
+                else "guarded"
+                if key in guarded
                 else "applied"
             )
             records[key] = ProjectionRecord(
