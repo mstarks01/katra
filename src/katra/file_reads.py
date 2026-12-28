@@ -2,7 +2,8 @@
 
 A file that nobody can open, a file that is not UTF-8 text and a file that is
 not JSON each raise the error class that the caller gives, and the message
-names the file. So the handler of a loader catches one class, and no fault of
+names the file. So does a JSON file that holds no object, for a loader that
+reads an object. So the handler of a loader catches one class, and no fault of
 the file leaves the loader as a traceback. :func:`katra.config_files.read_toml`
 is the same read for a TOML file.
 """
@@ -42,3 +43,13 @@ def parse_json(text: str, source: str, error: type[Exception]) -> Any:
 def read_json(path: Path | str, error: type[Exception]) -> Any:
     """The JSON value that the file ``path`` holds, or raise ``error``."""
     return parse_json(read_text(path, error), str(path), error)
+
+
+def read_json_object(path: Path | str, error: type[Exception]) -> dict[str, Any]:
+    """The JSON object that the file ``path`` holds, or raise ``error``.
+
+    The keys and the values of the object are for the caller to check."""
+    value = read_json(path, error)
+    if not isinstance(value, dict):
+        raise error(f"{path}: holds no JSON object")
+    return value

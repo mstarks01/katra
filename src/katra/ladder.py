@@ -22,6 +22,7 @@ free of the provider libraries at import time. So :func:`rungs_for` imports
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Mapping, Sequence
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Literal
@@ -108,6 +109,8 @@ SCHEMA_REFUSALS: Mapping[SchemaRefusal, tuple[str, ...]] = {
         "toolconfig",
     ),
     # OpenRouter, where no upstream serves the parameters the request carries.
+    # Each text with these words matches, except the two causes of
+    # :data:`_ANOTHER_ENDPOINT_CAUSE`.
     "no_endpoint": ("no endpoints found",),
     # A 400 that names a field which carries the schema: OpenAI's and
     # OpenRouter's ``response_format``, Anthropic's ``output_format``,
@@ -146,6 +149,40 @@ REFUSAL_SCOPE: Mapping[SchemaRefusal, RefusalScope] = {
 #: when no upstream serves the request.
 _REFUSAL_STATUSES = frozenset({400, 404})
 
+#: The two "no endpoints found" texts of OpenRouter whose cause is not the
+#: schema: the data policy of the account, and a model with no provider. No
+#: rung changes that answer. A text that goes on after the model, such as
+#: "for <model> that support ...", does not match.
+#:
+#: Sources, read 2026-12-28: "matching your data policy" and "for <model>" on
+#: https://help.janitorai.com/en/article/openrouter-error-guide-10ear52/, "for
+#: the requested model" on
+#: https://manifest.build/errors/openrouter/404-model-not-found/, and "for this
+#: model" in https://github.com/Aider-AI/aider/issues/2444.
+_ANOTHER_ENDPOINT_CAUSE = re.compile(
+    r"no endpoints found (?:matching your data policy"
+    r"|for (?:this model|the requested model|[\w./:-]+)"
+    r"""(?:\.\s|\.?(?:["'\\]|$)))"""
+)
+
+#: The class that litellm raises where it reads the text of a refusal as an
+#: input over the context window of the model. Spelled as a name, because this
+#: module stays free of the provider libraries at import time.
+#: ``tests/test_retry.py`` drives the installed mapper on each vendor row.
+_CONTEXT_OVERFLOW_CLASS = "ContextWindowExceededError"
+
+#: The error code of OpenAI and of OpenRouter for the same refusal. litellm
+#: gives no class of its own to each text that carries it.
+_CONTEXT_OVERFLOW_CODE = "context_length_exceeded"
+
+#: The words of a refusal of one field that is too long, from OpenAI and from
+#: Bedrock. litellm gives them :data:`_CONTEXT_OVERFLOW_CLASS`, also where the
+#: field is the name of a schema or of a tool.
+_FIELD_TOO_LONG = (
+    "string too long. expected a string with maximum length",
+    "expected maxlength:",
+)
+
 #: A tool in the shape litellm takes, for the build-time check that this pair
 #: accepts tool calls at all.
 _PROBE_TOOL = {
@@ -154,11 +191,33 @@ _PROBE_TOOL = {
 }
 
 
+def is_context_overflow(exc: BaseException) -> bool:
+    """Whether ``exc`` refuses an input that is too large for the model: by the
+    class that litellm gives it, or by the code of the vendor."""
+    if getattr(exc, "status_code", None) not in _REFUSAL_STATUSES:
+        return False
+    return (
+        any(cls.__name__ == _CONTEXT_OVERFLOW_CLASS for cls in type(exc).__mro__)
+        or getattr(exc, "code", None) == _CONTEXT_OVERFLOW_CODE
+        or _CONTEXT_OVERFLOW_CODE in str(exc)
+    )
+
+
 def refusal_of(exc: BaseException) -> SchemaRefusal | None:
-    """The :data:`SCHEMA_REFUSALS` rule a provider error matches, or ``None``."""
+    """The :data:`SCHEMA_REFUSALS` rule a provider error matches, or ``None``.
+
+    A context overflow matches no rule, because no rung makes the input
+    smaller. Its text can name a schema field: OpenAI counts the tokens of the
+    ``response_format`` schemas in it. A refusal of :data:`_FIELD_TOO_LONG`
+    still matches, whatever class litellm gives it.
+    """
     if getattr(exc, "status_code", None) not in _REFUSAL_STATUSES:
         return None
-    message = str(exc).lower()
+    message = _ANOTHER_ENDPOINT_CAUSE.sub("", str(exc).lower())
+    if is_context_overflow(exc) and not any(
+        words in message for words in _FIELD_TOO_LONG
+    ):
+        return None
     for rule, phrases in SCHEMA_REFUSALS.items():
         if any(phrase in message for phrase in phrases):
             return rule

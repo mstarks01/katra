@@ -41,7 +41,7 @@ from evals.harness.run_record import run_record
 from katra.claims import UnknownKey
 from katra.critic import complete_rulings
 from katra.critic_round import rulings_of
-from katra.file_reads import read_json
+from katra.file_reads import read_json_object
 from katra.frameworks import SCHEMAS
 from katra.questions import (
     FindingRef,
@@ -218,7 +218,7 @@ def with_rulings(report: Report, rulings: Path) -> Report:
     The sample is parsed by :func:`~katra.critic_round.rulings_of`, as the
     graph parses a critic's emission.
     """
-    emitted = read_json(rulings, EvalRunError)["claims"]
+    emitted = read_json_object(rulings, EvalRunError)["claims"]
     blocks = []
     for block in report.analyses:
         parsed = rulings_of(emitted, SCHEMAS[block.framework])

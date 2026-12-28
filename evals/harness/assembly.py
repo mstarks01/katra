@@ -106,7 +106,7 @@ from katra.claims import (
 from katra.critic_round import CriticRound, Failed
 from katra.errors import error_place
 from katra.fan_in import drop_duplicate_ids, returned_to_deferred
-from katra.file_reads import read_json
+from katra.file_reads import read_json_object
 from katra.frameworks import PACKAGES, schemas_for
 from katra.graph_api import SystemGraph
 
@@ -454,7 +454,7 @@ def replay_artifact(
         except UnreadableReport as error:
             sweep.unreadable.append(str(error))
             continue
-        held = read_json(drafts_path, EvalRunError)
+        held = read_json_object(drafts_path, EvalRunError)
         for block in report.analyses:
             record = PACKAGES[block.framework].record
             drafts = [record.model_validate(d) for d in held.get(block.framework, [])]

@@ -152,6 +152,8 @@ def _load(
         payload = json.loads(raw.decode("utf-8"))
     except (OSError, ValueError, RecursionError) as exc:
         raise FrameworkPackageError(f"{path}: cannot be read: {exc}") from exc
+    if not isinstance(payload, dict):
+        raise FrameworkPackageError(f"{path}: holds no JSON object")
     chapters = tuple(Chapter(**entry) for entry in payload["chapters"])
     requirements = tuple(Requirement(**entry) for entry in payload["requirements"])
     return (

@@ -94,7 +94,7 @@ from evals.harness.prices import (
     price_calls,
     unit_prices_at,
 )
-from katra.file_reads import read_json
+from katra.file_reads import read_json_object
 from katra.report import TokenUsage
 
 BASELINES_DIR = EVALS_ROOT / "baselines"
@@ -810,7 +810,7 @@ def assemble_baseline(root: Path, author: str, artifact_paths: list[Path]) -> Pa
     directory = root / "evals" / "baselines" / identity.name
     manifest_path = directory / "baseline.json"
     manifest: dict[str, Any] = (
-        read_json(manifest_path, BaselineError)
+        read_json_object(manifest_path, BaselineError)
         if manifest_path.exists()
         else {"name": identity.name, "identity": identity.to_json(), "sweeps": []}
     )

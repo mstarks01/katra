@@ -26,7 +26,7 @@ from katra.provider import (
     InProcessExecutor,
 )
 from katra.resilience import load_resilience
-from katra.retry import classify
+from katra.retry import FailureKind, classify
 from katra.sampling import load_sampling
 from katra.system_model import SystemModel
 from tests.factories import collected, rungs_of, tiers_for
@@ -242,6 +242,24 @@ def test_another_400_still_fails_the_call():
     assert adapter.executor.ladder.rung == "native"
 
 
+def test_a_context_overflow_that_names_the_schema_field_keeps_the_rung():
+    """One oversized job leaves each later job of the tier on its rung."""
+    adapter = _strong_adapter()
+    overflow = _litellm.exceptions.ContextWindowExceededError(
+        message="maximum context length (57 tokens in the response_format schemas)",
+        model="m",
+        llm_provider="openai",
+    )
+    provider = _Provider(overflow)
+    _wire(adapter, provider)
+
+    with pytest.raises(_litellm.exceptions.ContextWindowExceededError):
+        _ask(adapter)
+
+    assert len(provider.calls) == 1
+    assert adapter.executor.ladder.rung == "native"
+
+
 def test_two_lanes_refused_at_once_both_fall_back():
     """Six lanes share one tier, so two refusals can arrive together."""
     adapter = _strong_adapter()
@@ -337,6 +355,51 @@ def test_every_vendor_s_refusal_matches(status, message, rule):
     error.status_code = status
 
     assert classify(error).schema_refusal == rule
+
+
+def _no_endpoint(words: str) -> Exception:
+    """The 404 of OpenRouter with ``words``, as litellm gives it."""
+    error = _bad_request(
+        f'OpenrouterException - {{"error":{{"message":"{words}","code":404}}}}'
+    )
+    error.status_code = 404
+    return error
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "No endpoints found that support tool use. To learn more, visit x.",
+        "No endpoints found that can handle the requested parameters.",
+        "No endpoints found for a/b-4.1 that support the parameters.",
+        "No endpoints found in words that nobody listed",
+    ],
+)
+def test_no_endpoint_moves_the_ladder_where_the_cause_can_be_the_schema(words):
+    failure = classify(_no_endpoint(words))
+
+    assert failure.schema_refusal == "no_endpoint"
+    assert failure.kind is FailureKind.INVALID_REQUEST
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "No endpoints found matching your data policy (Free model publication).",
+        "No endpoints found for a/b-4.1.",
+        "No endpoints found for a/b-4.1:free",
+        "No endpoints found for a/b. To learn more, visit x.",
+        "No endpoints found for this model",
+        "No endpoints found for the requested model.",
+    ],
+)
+def test_no_endpoint_for_a_cause_outside_the_schema_keeps_the_rung(words):
+    """The data policy of the account and a model with no provider refuse each
+    rung, so the refusal is no schema refusal."""
+    failure = classify(_no_endpoint(words))
+
+    assert failure.schema_refusal is None
+    assert failure.kind is FailureKind.MODEL_NOT_SERVED
 
 
 def test_a_404_that_is_not_a_refusal_does_not_match():

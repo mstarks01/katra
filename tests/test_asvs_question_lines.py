@@ -188,7 +188,7 @@ def test_the_loader_refuses_a_table_that_names_an_extra_requirement(
 
 def test_the_loader_refuses_a_table_that_is_not_an_object(tmp_path, monkeypatch):
     _table(list(_entries().values()), tmp_path, monkeypatch)
-    with pytest.raises(FrameworkPackageError, match="holds one object"):
+    with pytest.raises(FrameworkPackageError, match="holds no JSON object"):
         questions._load()
 
 

@@ -105,7 +105,7 @@ from katra.fact_answers import (
     fact_kind,
     key_ref,
 )
-from katra.file_reads import read_json
+from katra.file_reads import read_json_object
 from katra.frameworks import (
     PACKAGES,
     PreconditionResult,
@@ -285,15 +285,13 @@ class PriorError(ValueError):
     one is at fault."""
 
 
-def _refuse_prior(path: Path, raw: object) -> None:
+def _refuse_prior(path: Path, raw: Mapping[str, Any]) -> None:
     """Refuse a prior a list could not be ranked from, naming the file and the key.
 
     A framework outside ``PACKAGES`` or an element type no model holds would
     load and then rank nothing, so the list would shrink without a word. A row
     with no ``record`` would hide whether a recorded run counted it.
     """
-    if not isinstance(raw, dict):
-        raise PriorError(f"{path}: the prior is not a JSON object")
     for name, row in raw.items():
         if name not in PACKAGES:
             raise PriorError(f"{path}: {name!r} is not a framework package")
@@ -318,7 +316,7 @@ def _refuse_prior(path: Path, raw: object) -> None:
 
 def load_prior(path: Path = QUESTION_PRIOR_PATH) -> Mapping[FrameworkName, PriorRow]:
     """The prior table, one row per framework the file holds."""
-    raw = read_json(path, PriorError)
+    raw = read_json_object(path, PriorError)
     _refuse_prior(path, raw)
     return MappingProxyType(
         {

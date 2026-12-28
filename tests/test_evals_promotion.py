@@ -421,7 +421,7 @@ class TestASpreadFileIsRefusedWhereItIsNotASpread:
             ({"must-find-coverage": True}, "must-find-coverage"),
             ({"must-find-coverage": float("nan")}, "must-find-coverage"),
             ({"must-find-covrage": 0.1}, "must-find-covrage"),
-            ([0.1], "not a JSON object"),
+            ([0.1], "holds no JSON object"),
         ],
     )
     def test_it_is_refused_by_file_and_key(self, tmp_path, spread, named) -> None:

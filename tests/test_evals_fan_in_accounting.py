@@ -329,7 +329,8 @@ def test_a_capture_that_is_not_json_is_named(archive, case):  # noqa: F811
     sweep = fan_in_accounting.replay_artifact(load_artifact(archive), [case])
 
     [line] = sweep.capture_faults
-    assert line.startswith(f"{case.id}: a capture is not JSON")
+    assert line.startswith(f"{case.id}: ")
+    assert "invalid JSON" in line
     assert sweep.rows == []
 
 

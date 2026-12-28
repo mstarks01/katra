@@ -1082,10 +1082,12 @@ def _refused_call(
     words: str = "Request contains an invalid argument",
     text: str = "x",
     schema: type[BaseModel] | None = None,
+    sampling_env: Mapping[str, str] = MappingProxyType({}),
 ) -> tuple[list[httpx.Request], BaseException]:
     """One ``extract`` call of ``text`` and ``schema`` on the base tier of
     ``vendor``, which the transport refuses with a ``status`` error of
-    ``words`` that quotes :data:`_ECHO`.
+    ``words`` that quotes :data:`_ECHO`. ``sampling_env`` overrides the shipped
+    sampling settings.
 
     Each answer comes from the process, and a Vertex token is a fake one, so no
     request leaves the machine.
@@ -1100,7 +1102,7 @@ def _refused_call(
     mode = modes[0]
     adapter = build_tier_adapters(
         tiers_for(vendor, mode if len(modes) > 1 else None),
-        load_sampling(REPO_ROOT / "config" / "sampling.toml", env={}),
+        load_sampling(REPO_ROOT / "config" / "sampling.toml", env=sampling_env),
         load_resilience(REPO_ROOT / "config" / "resilience.toml", env={}),
         env={**declared_env(vendor, mode), **env},
     )["base"]
@@ -1223,6 +1225,12 @@ def test_a_failed_call_names_its_place_and_not_the_message(monkeypatch, caplog):
     assert "placeholder-1" not in line
 
 
+class _Answer(BaseModel):
+    """The output schema of a call that a vendor refuses."""
+
+    name: str
+
+
 def _oversized(vendor: VendorName) -> str:
     """A text that counts as more tokens than the base model of ``vendor``
     reads."""
@@ -1231,8 +1239,17 @@ def _oversized(vendor: VendorName) -> str:
     return "x" * (int(limit * BYTES_PER_TOKEN) + 1)
 
 
+#: The refusal of OpenAI for an input over the limit of the model, where the
+#: request carries a schema. The text names the field of the schema.
+_OVERFLOW_WITH_A_SCHEMA = (
+    "This model's maximum context length is 300000 tokens. However, your messages"
+    " resulted in 330294 tokens (including 57 in the response_format schemas.)."
+    " Please reduce the length of the messages or schemas."
+)
+
 #: The words of each vendor row for an input over the limit of the model, and
-#: whether litellm reads them. The source of each text:
+#: whether they name the kind with no count of the request. The source of each
+#: text:
 #:
 #: * anthropic: the "Context windows" page of the Claude docs gives "prompt is
 #:   too long" with a 400, and the tests of litellm give the whole text.
@@ -1241,10 +1258,12 @@ def _oversized(vendor: VendorName) -> str:
 #:   gives the cause and no text.
 #: * bedrock: the mapper of litellm, and the AWS re:Post article on the
 #:   validation exceptions of Bedrock.
-#: * openai: the error page of litellm for the first text, and the tests of
-#:   litellm for the second one.
-#: * openrouter: a user report. Its error page gives the code
-#:   ``context_length_exceeded`` with a 400 and no text.
+#: * openai: the error page of litellm for the first text, the tests of
+#:   litellm for the second one, and a report on the forum of OpenAI for
+#:   :data:`_OVERFLOW_WITH_A_SCHEMA`.
+#: * openrouter: a user report for the first text. Its error page gives the
+#:   code ``context_length_exceeded`` with a 400 and no text. The second text
+#:   puts the error of OpenAI in the ``raw`` text of a provider error.
 _OVERFLOW_WORDS: tuple[tuple[VendorName, str, bool], ...] = (
     ("anthropic", "prompt is too long: 210000 tokens > 200000 maximum", True),
     (
@@ -1288,6 +1307,15 @@ _OVERFLOW_WORDS: tuple[tuple[VendorName, str, bool], ...] = (
         ),
         False,
     ),
+    ("openai", _OVERFLOW_WITH_A_SCHEMA, True),
+    (
+        "openrouter",
+        (
+            f'Provider returned error: {{"message": "{_OVERFLOW_WITH_A_SCHEMA}",'
+            ' "code": "context_length_exceeded"}'
+        ),
+        True,
+    ),
 )
 
 #: Whether litellm keeps the status of a 413 of each vendor row. It gives a 413
@@ -1322,8 +1350,9 @@ def test_an_input_over_the_limit_is_too_large_in_the_words_of_each_vendor(
     monkeypatch, caplog, vendor, words
 ):
     """The refusal of an oversized input is ``input_too_large`` on each vendor
-    row, after one request. The log line and the error text name the kind and
-    no text of the vendor (OWASP LLM02)."""
+    row, after one request: it moves no request down the ladder, also where its
+    words name the field of the schema. The log line and the error text name
+    the kind and no text of the vendor (OWASP LLM02)."""
     with caplog.at_level(logging.WARNING, logger="katra.retry"):
         sent, raised = _refused_call(
             monkeypatch,
@@ -1331,6 +1360,7 @@ def test_an_input_over_the_limit_is_too_large_in_the_words_of_each_vendor(
             _ADDRESSED[vendor],
             words=words,
             text=_oversized(vendor),
+            schema=_Answer,
         )
 
     assert _kind(raised) is FailureKind.INPUT_TOO_LARGE
@@ -1344,28 +1374,87 @@ def test_an_input_over_the_limit_is_too_large_in_the_words_of_each_vendor(
 
 @pytest.mark.usefixtures("supplied_transport")
 @pytest.mark.parametrize(("vendor", "words", "read"), _OVERFLOW_WORDS)
-def test_litellm_reads_the_words_of_an_input_that_is_too_large(
+def test_the_words_of_an_input_that_is_too_large_need_no_count(
     monkeypatch, vendor, words, read
 ):
-    """The pinned litellm names the words of each row that says so, so the kind
-    needs no count of the request there. The table of litellm can give a limit
-    that is too high."""
+    """The words of each row that says so name the kind with no count of the
+    request: the pinned litellm reads them, or they hold the code of the
+    vendor. The table of litellm can give a limit that is too high."""
     _, raised = _refused_call(monkeypatch, vendor, _ADDRESSED[vendor], words=words)
 
     assert (_kind(raised) is FailureKind.INPUT_TOO_LARGE) is read
 
 
-def test_a_schema_refusal_comes_before_a_context_overflow():
-    """A refusal that matches both rules moves down the ladder, so its kind is
-    the one of a schema refusal."""
-    failure = classify(
-        litellm.ContextWindowExceededError(
-            message="response_format: prompt is too long", model="m", llm_provider="x"
-        )
+@pytest.mark.usefixtures("supplied_transport")
+@pytest.mark.parametrize("setting", ["auto", "native"])
+def test_an_overflow_that_names_the_schema_field_is_too_large_on_each_setting(
+    monkeypatch, setting
+):
+    """The kind of the refusal does not depend on the rungs of the tier."""
+    sent, raised = _refused_call(
+        monkeypatch,
+        "openai",
+        {},
+        words=_OVERFLOW_WITH_A_SCHEMA,
+        schema=_Answer,
+        sampling_env={"KATRA_SAMPLING_BASE_STRUCTURED_OUTPUT": setting},
     )
 
-    assert failure.kind is FailureKind.INVALID_REQUEST
-    assert failure.schema_refusal == "schema_field_refused"
+    (request,) = sent
+    assert b"response_format" in request.content, "the call went on the native rung"
+    assert _kind(raised) is FailureKind.INPUT_TOO_LARGE
+
+
+def test_the_code_of_a_context_overflow_is_no_schema_refusal():
+    """An error whose code is ``context_length_exceeded`` is too large, also
+    where litellm gives it no class of its own."""
+    refusal = litellm.BadRequestError(
+        message="Your input and its response_format exceed the context window",
+        model="m",
+        llm_provider="openai",
+        body={"code": "context_length_exceeded"},
+    )
+
+    failure = classify(refusal)
+
+    assert failure.kind is FailureKind.INPUT_TOO_LARGE
+    assert failure.schema_refusal is None
+
+
+#: The refusals of a schema field that is too long, which the pinned litellm
+#: reads as an input over the context window.
+_FIELD_TOO_LONG: tuple[tuple[VendorName, str], ...] = (
+    (
+        "openai",
+        (
+            "Invalid 'response_format.json_schema.name': string too long. Expected a"
+            " string with maximum length 64, but got a string with length 70 instead."
+        ),
+    ),
+    (
+        "bedrock",
+        (
+            "Malformed input request: #/toolConfig/tools/0/toolSpec/name: expected"
+            " maxLength: 64, actual: 70"
+        ),
+    ),
+)
+
+
+@pytest.mark.usefixtures("supplied_transport")
+@pytest.mark.parametrize(("vendor", "words"), _FIELD_TOO_LONG)
+def test_a_schema_field_that_is_too_long_keeps_its_ladder(monkeypatch, vendor, words):
+    """litellm gives this refusal the class of a context overflow. It is a
+    schema refusal, so it moves the request down the ladder."""
+    sent, raised = _refused_call(
+        monkeypatch, vendor, _ADDRESSED[vendor], words=words, schema=_Answer
+    )
+
+    failed = raised.__cause__
+    assert isinstance(failed, ProviderCallFailed)
+    assert failed.failure.detail == "ContextWindowExceededError"
+    assert failed.failure.kind is FailureKind.INVALID_REQUEST
+    assert len(sent) > 1, "the refusal moved the request down the ladder"
 
 
 @pytest.mark.usefixtures("supplied_transport")
@@ -1396,12 +1485,6 @@ def test_another_400_of_a_small_request_stays_a_refused_request(monkeypatch, ven
     _, raised = _refused_call(monkeypatch, vendor, _ADDRESSED[vendor])
 
     assert _kind(raised) is FailureKind.INVALID_REQUEST
-
-
-class _Answer(BaseModel):
-    """The output schema of a call that a vendor refuses."""
-
-    name: str
 
 
 @pytest.mark.usefixtures("supplied_transport")

@@ -58,7 +58,7 @@ from evals.harness.promotion import (
 from evals.harness.rates import complete_mean, mean, shown_figure
 from evals.harness.scorer import review_coverage
 from katra.claims import FrameworkName
-from katra.file_reads import read_json
+from katra.file_reads import read_json_object
 from katra.parsing import table_entry
 
 #: One figure, read from one artifact over the cases a selector keeps, or
@@ -430,8 +430,8 @@ def arguments(parser: argparse.ArgumentParser) -> None:
 def command_gain(args: argparse.Namespace) -> int:
     """Read the gain gates against a baseline and a candidate. It runs no model."""
     try:
-        baseline = read_json(args.baseline, RefusedError)
-        candidate = read_json(args.candidate, RefusedError)
+        baseline = read_json_object(args.baseline, RefusedError)
+        candidate = read_json_object(args.candidate, RefusedError)
         spread = {} if args.spread is None else read_spread(args.spread, GATES)
     except ValueError as error:
         print(f"cannot read: {error}", file=sys.stderr)
