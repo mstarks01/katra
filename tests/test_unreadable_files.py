@@ -380,6 +380,11 @@ def test_a_reading_entry_that_is_not_utf8_is_a_reading_set_error(tmp_path):
         reading_set.load_reading(folder, tmp_path)
 
 
+def test_a_missing_requirement_catalog_is_a_package_error(tmp_path):
+    with pytest.raises(FrameworkPackageError, match="x.json: cannot be read"):
+        catalog._load(tmp_path / "x.json")
+
+
 def test_unreadable_question_lines_are_a_package_error(tmp_path, monkeypatch):
     path = _write(tmp_path, "questions.json", NOT_UTF8)
     monkeypatch.setattr(questions, "_PATH", path)
