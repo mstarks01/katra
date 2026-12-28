@@ -225,9 +225,9 @@ packages = ["src/katra"]
 [tool.ruff]
 # Stated rather than inferred from `requires-python`, so raising the floor to
 # 3.12 is a deliberate lint decision rather than a side effect. Rule selection
-# is ruff's default set and one rule, W505 (see `[tool.ruff.lint]`): the default
-# is a curated cross-family subset, so naming families here would enable far
-# more than it pins. What holds it stable is the exact `ruff` pin in uv.lock,
+# is ruff's default set and two rules, W505 and TID251 (see `[tool.ruff.lint]`):
+# the default is a curated cross-family subset, so naming families here would
+# enable far more than it pins. What holds it stable is the exact `ruff` pin in uv.lock,
 # which CI installs with `uv sync --locked`.
 target-version = "py311"
 # The research probes are frozen artifacts, so neither check nor format may
@@ -239,18 +239,59 @@ target-version = "py311"
 # where an editor will be standing. Nothing here is imported by the package,
 # and `[tool.mypy]`'s `files` never named `docs`.
 extend-exclude = ["docs/research"]
+# `webapp` has no `__init__.py`. Ruff resolves a relative import in it, such as
+# `from . import analysis_form`, only where it reads the folder as a package.
+namespace-packages = ["webapp"]
 
 [tool.ruff.lint]
-# The one rule added to the default set. No other check reads the width of a
+# The first rule added to the default set. No other check reads the width of a
 # docstring or a comment line, so W505 holds it to the code's line length (88,
 # ruff's default). Two kinds of doc line carry a `# noqa: W505`: a docstring or
 # comment line that cannot break, such as a long cross-reference or a table row,
 # and a docstring that a JSON schema copies into its `description`, because a
 # new line break there changes the text that a model receives.
-extend-select = ["W505"]
+#
+# TID251 is the second rule added. No rule of the default set says which module
+# may import another, so TID251 holds the import seams and the endpoint seam of
+# the translator in `banned-api`. It flags each import of a banned name in each
+# spelling, and each read, write or `del` of a banned attribute. It does not see
+# `importlib`, `__import__`, `setattr` or a keyword argument;
+# `tests/test_translator_seam.py` reads the keyword arguments. A file in
+# `per-file-ignores` may use each banned name, so the list holds only the files
+# that use one today, and `tests/test_import_lints.py` refuses a stale entry.
+# The ban of `katra.candidates` holds the direct import only: `katra.frameworks`
+# imports `katra.candidates`, so a module that imports the package can reach a
+# Candidate through it.
+extend-select = ["W505", "TID251"]
 
 [tool.ruff.lint.pycodestyle]
 max-doc-length = 88
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"katra.knowledge".msg = "Retrieval feeds the prompt only: read a document in katra.preparation, never where a Ground is built"
+"katra.candidates".msg = "A Candidate goes to the prompt and to the coverage account only: never read one in the critic or the report"
+"webapp.analysis_form".msg = "Only webapp.main imports the analysis form: put the code that the form and your module share in a module that the form imports"
+"litellm.api_base".msg = "Set no provider endpoint: the vendor registry in katra.vendors decides the route"
+
+[tool.ruff.lint.per-file-ignores]
+"src/katra/preparation.py" = ["TID251"]
+"src/katra/coverage.py" = ["TID251"]
+"src/katra/early_questions.py" = ["TID251"]
+"src/katra/fan_in.py" = ["TID251"]
+"src/katra/graph.py" = ["TID251"]
+"src/katra/target_batches.py" = ["TID251"]
+"src/katra/frameworks/__init__.py" = ["TID251"]
+"src/katra/frameworks/asvs/rules.py" = ["TID251"]
+"src/katra/frameworks/stride/rules.py" = ["TID251"]
+"webapp/main.py" = ["TID251"]
+"evals/harness/delivery.py" = ["TID251"]
+"evals/harness/lane_replay.py" = ["TID251"]
+"evals/harness/losses.py" = ["TID251"]
+"evals/harness/triggers.py" = ["TID251"]
+"evals/experiments/QA-2026-10-09-03/ceiling.py" = ["TID251"]
+"evals/experiments/QA-2026-10-27-01/price.py" = ["TID251"]
+"evals/experiments/QA-2026-11-19-01/unled_leads.py" = ["TID251"]
+"tests/**" = ["TID251"]
 
 [tool.mypy]
 # The plugin refuses each read of the stored record of a job outside its

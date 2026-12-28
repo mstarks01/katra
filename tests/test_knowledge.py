@@ -183,10 +183,10 @@ class TestTheCorpusCannotBecomeEvidence:
         """Retrieval feeds the prompt and stops there, so no retrieved document
         can become a Ground.
 
-        A narrower, harder-to-fool companion to the allow-list lint
-        ``tests/test_import_lints.py``: it names the two modules that must never
-        import ``knowledge`` and reads them by path, so it keeps failing loud
-        even if the allow-list lint is ever weakened or deleted.
+        A narrower companion to the TID251 ban of ``katra.knowledge`` in
+        ``pyproject.toml``: it names the two modules that must never import
+        ``knowledge`` and reads them by path, so it fails also when a file
+        enters the allow list of the ban.
         """
         package = REPO_ROOT / "src" / "katra"
         for module in ("evidence.py", "critic.py"):

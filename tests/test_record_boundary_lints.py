@@ -67,7 +67,7 @@ def record_imports(path: Path) -> list[str]:
 
 
 def test_only_a_module_of_the_boundary_imports_a_record_class() -> None:
-    importers = {name for module in RECORD_MODULES for name in _importers(module, {})}
+    importers = {name for module in RECORD_MODULES for name in _importers(module)}
     found = {
         name: held
         for name in sorted(importers)

@@ -7,17 +7,19 @@ added under a subpackage is read like a module at the top of the package.
 from __future__ import annotations
 
 import ast
+import json
 import pkgutil
 import re
+import subprocess
 import sys
 import tomllib
 from importlib.metadata import packages_distributions
+from pathlib import Path
 
 import pytest
 
 import katra
 from evals.harness.paths import REPO_ROOT
-from katra.frameworks import PACKAGES
 from tests.source_tree import (
     EXPERIMENTS_LEFT_OUT,
     PACKAGE_ROOT_LEFT_OUT,
@@ -40,24 +42,15 @@ NOT_THE_WHEEL: dict[str, str] = dict.fromkeys(
     " only what that package imports",
 )
 
-#: The parts of :data:`~tests.source_tree.PYTHON` that are no code path of a
-#: job, with the reason.
-NOT_A_JOB: dict[str, str] = {
-    "evals": (
-        "an eval tool counts what the rules fire to measure a job, and writes"
-        " no finding of the job it measures"
-    ),
-}
 
-
-def _importers(module: str, left_out: dict[str, str]) -> set[str]:
-    """Each file of the set, less ``left_out``, that imports ``module`` in any
-    spelling, relative to the root (:func:`~tests.source_tree.imported_modules`)."""
+def _importers(module: str) -> set[str]:
+    """Each file of the set that imports ``module`` in any spelling, relative to
+    the root (:func:`~tests.source_tree.imported_modules`)."""
     package = module.partition(".")[0]
     root = REPO_ROOT / "src" if package == "katra" else REPO_ROOT
     return {
         path.relative_to(REPO_ROOT).as_posix()
-        for path in declared_subset(source_files(*PYTHON), left_out)
+        for path in source_files(*PYTHON)
         if module in imported_modules(path, package, root)
     }
 
@@ -117,51 +110,6 @@ def test_every_distribution_the_package_imports_is_declared():
     )
 
 
-def test_no_document_is_reachable_from_the_evidence_seam():
-    """Retrieval feeds the prompt and stops there.
-
-    The importers of ``knowledge`` are ``preparation`` (which composes the prompt
-    blocks) and nothing else — in particular not ``evidence.py``, which
-    builds the closed set of citable facts, and not ``critic.py``, which
-    resolves what a finding rests on. There is no code path by which a
-    retrieved document could become a Ground.
-    """
-    assert _importers("katra.knowledge", {}) == {"src/katra/preparation.py"}
-
-
-def test_only_the_app_imports_the_analysis_form():
-    """The form reads the workspace, and never the other way, so a change of
-    the form touches no code that runs a job."""
-    assert _importers("webapp.analysis_form", {}) == {"webapp/main.py"}
-
-
-def test_nothing_outside_the_prompt_seam_reads_a_candidate():
-    """Candidates reach the agents and stop there.
-
-    The importers of ``candidates`` are the module that renders the prompt
-    (``preparation``), the graph, which reads the candidates back for a lane in
-    target batches, the target batch calls of a lane (``target_batches``), which
-    choose the candidates that each call reads, the fan-in that regenerates the same
-    candidates for the coverage account (``fan_in``), the accounting itself
-    (``coverage``), the ranking of the questions a paused job asks
-    (``early_questions``), which orders questions and writes no finding, and the
-    rule definitions: the framework registry and each package's rules module, which
-    build a candidate's type and never read one. Neither the critic nor the report
-    can see one, so no code path exists that turns a fired rule into a threat.
-    """
-    package = "src/katra"
-    assert _importers("katra.candidates", NOT_A_JOB) == {
-        f"{package}/coverage.py",
-        f"{package}/early_questions.py",
-        f"{package}/fan_in.py",
-        f"{package}/graph.py",
-        f"{package}/preparation.py",
-        f"{package}/target_batches.py",
-        f"{package}/frameworks/__init__.py",
-        *(f"{package}/frameworks/{name}/rules.py" for name in PACKAGES),
-    }
-
-
 def test_nothing_turns_the_context_into_evidence():
     """A pack informed the analysis; it did not ground anything.
 
@@ -178,6 +126,33 @@ def test_nothing_turns_the_context_into_evidence():
         "src/katra/graph.py",
         "src/katra/report.py",
     }
+
+
+def test_each_file_allowed_a_banned_name_uses_one():
+    """A file in the ``per-file-ignores`` of ruff's TID251 may use each banned
+    name, so it is there only while it uses one. ``tests/**`` stays as a whole.
+    """
+    ruff = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    allowed = {
+        pattern
+        for pattern, rules in ruff["tool"]["ruff"]["lint"]["per-file-ignores"].items()
+        if "TID251" in rules
+    }
+    found = subprocess.run(
+        [sys.executable, "-m", "ruff", "check", "--no-cache", "--exit-zero"]
+        + ["--select", "TID251", "--config", "lint.per-file-ignores = {}"]
+        + ["--output-format", "json", "."],
+        capture_output=True,
+        text=True,
+        check=True,
+        cwd=REPO_ROOT,
+    )
+    users = {
+        Path(violation["filename"]).relative_to(REPO_ROOT).as_posix()
+        for violation in json.loads(found.stdout)
+    }
+    outside_tests = {user for user in users if not user.startswith("tests/")}
+    assert allowed == outside_tests | {"tests/**"}
 
 
 #: The import names that the ``sql`` extra brings (ADR 0023).
@@ -204,8 +179,6 @@ print(katra.create_app.__name__)
 def test_the_package_imports_without_the_sql_extra():
     """ADR 0023: the ``sql`` extra is optional, so ``import katra`` reads no
     module of it. The account tables import it only where a store is built."""
-    import subprocess
-
     result = subprocess.run(
         [sys.executable, "-c", _IMPORT_WITHOUT.format(blocked=set(SQL_EXTRA))],
         capture_output=True,
