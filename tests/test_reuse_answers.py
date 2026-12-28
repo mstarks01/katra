@@ -3,23 +3,32 @@
 An owner who analyses a system again would otherwise answer the same
 questions again. So a submission names one earlier job of its owner, and
 the new job carries every answer that job holds. Its own questions take
-each answer they still ask, as an amended job's questions do (ADR 0072).
+each answer they still ask, as an amended job's questions do (ADR 0072). The
+frameworks that a job selects decide its questions, so an answer outside the
+selection is set aside and kept (ADR 0182, rule 4).
 """
 
 from __future__ import annotations
 
 import asyncio
 
-from katra.answer_sets import AnswerSet, SentAnswers
-from katra.claims import UnknownRef
+from katra.answer_sets import NO_ANSWERS, AnswerSet, SentAnswers
+from katra.answer_state import Answers, AnswerState
+from katra.claims import FrameworkName, UnknownRef
 from katra.fact_answers import MAX_HELD_FACTS, FactAnswer
 from katra.jobs import JobRecord
 from katra.links import LinkAnswer
 from katra.sources import Source
-from tests.factories import DESCRIPTION_TEXT, WEB_OWNER, sample_selection
-from tests.test_job_answers import OWNER, Starts, operations
+from katra.system_model import UNKNOWN
+from tests.factories import (
+    DESCRIPTION_TEXT,
+    WEB_OWNER,
+    memory_store,
+    sample_selection,
+)
+from tests.test_job_answers import OWNER, PICKED, Starts, operations
 from tests.test_job_answers import submission as seam_submission
-from tests.test_pause import waiting
+from tests.test_pause import held, waiting
 from tests.test_webapp import SAME_ORIGIN, posted
 from tests.test_webapp_questions import (  # noqa: F401
     ran,
@@ -217,3 +226,89 @@ class TestTheWebApp:
         ).carried
         assert by_amendment == by_submission == child.held_answers()
         assert GONE in by_amendment.facts
+
+
+WEB_APP = "process:web-app"
+#: A fact that only a package whose rules read **Capabilities** asks.
+OAUTH = FactAnswer(key=UnknownRef(capability="oauth").key, value="yes")
+#: A fact that the question prior of ASVS names and the one of STRIDE does not.
+#: Its answer also writes a row, because the attribute has an equivalent
+#: predicate.
+EXPOSED = FactAnswer(
+    key=UnknownRef(element_id=WEB_APP, attribute="exposure").key,
+    value="internet-facing",
+)
+
+
+class TestAnAnswerOutsideTheSelection:
+    """The questions of the new job decide which carried answers it takes, so
+    an answer that no selected package asks is set aside and kept (ADR 0182,
+    rule 4)."""
+
+    def paused(self, store, name: FrameworkName, carried: AnswerSet) -> str:
+        """The ID of a job that selects ``name``, carries ``carried`` and waits
+        at its pause with the exposure of the web app open."""
+        checkpoint = held()
+        processes = {one.id: one for one in checkpoint.system_model.processes}
+        processes[WEB_APP].exposure = UNKNOWN
+        job = waiting(store, owner=OWNER)
+        record = asyncio.run(store.get(job))
+        selected = [selection for selection in PICKED if selection.name == name]
+        changed = {
+            "frameworks": selected,
+            "carried": carried,
+            "checkpoint": checkpoint,
+        }
+        asyncio.run(store.save(record.model_copy(update=changed)))
+        return job
+
+    def state(self, store, job: str) -> AnswerState:
+        return asyncio.run(operations(store).answerable(job, OWNER)).state()
+
+    def test_it_is_dropped_and_kept_and_a_later_job_that_asks_it_takes_it(self):
+        store = memory_store()
+        earlier = _holding(store, answers=AnswerSet(facts=(OAUTH, EXPOSED)))
+        given = asyncio.run(store.get(carry(store, earlier))).carried
+
+        stride = self.paused(store, "stride", given)
+        carried = self.state(store, stride).carried
+
+        assert carried.taken == NO_ANSWERS
+        assert carried.dropped.facts == (OAUTH, EXPOSED)
+        assert {carried.reason(fact) for fact in carried.dropped.facts} == {"not-taken"}
+        stored = asyncio.run(store.get(stride))
+        assert stored.carried == given
+        assert stored.held_answers() == given
+
+        given_again = asyncio.run(store.get(carry(store, stride))).carried
+        asvs = self.paused(store, "asvs", given_again)
+        assert self.state(store, asvs).carried.taken.facts == (OAUTH, EXPOSED)
+
+    def test_it_writes_no_part_of_an_attribute_answer(self):
+        """The parts are the value, the entry of ``answered``, the extracted
+        values, the note and the catalog row. The job is equal to one that
+        carries nothing."""
+        store = memory_store()
+        given = AnswerSet(facts=(EXPOSED,))
+        carrying = self.state(store, self.paused(store, "stride", given))
+        alone = self.state(store, self.paused(store, "stride", NO_ANSWERS))
+        go = Answers(revision=alone.revision)
+
+        assert carrying.carried.dropped == given
+        assert carrying.questions.model == alone.questions.model
+        assert carrying.questions.catalog == alone.questions.catalog
+        assert carrying.answer(go, limits=None) == alone.answer(go, limits=None)
+
+        taking = self.state(store, self.paused(store, "asvs", given)).questions
+        written = taking.model.get(WEB_APP)
+        assert written.exposure == EXPOSED.value
+        assert "The submitter answered exposure" in written.notes
+        assert (WEB_APP, "exposure") in {
+            (place.element_id, place.attribute) for place in taking.model.answered
+        }
+        assert {(WEB_APP, "exposure"), (WEB_APP, "notes")} == {
+            (held.element_id, held.attribute) for held in taking.model.extracted_values
+        }
+        assert ("internet-exposure", "answer") in {
+            (row.predicate, row.origin) for row in taking.catalog.entries
+        }

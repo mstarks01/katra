@@ -16,6 +16,7 @@ from katra.capabilities import (
     lineage,
     resolve,
 )
+from katra.frameworks import PACKAGES, readers_of_capabilities
 from katra.frameworks.asvs import applicability
 from katra.frameworks.asvs.applicability import (
     APPLICABILITY,
@@ -63,15 +64,20 @@ def test_every_answer_is_deterministic():
     assert applicability_for(3, known) == applicability_for(3, known)
 
 
-def test_every_capability_has_a_reader_in_the_table():
+def test_every_capability_has_a_package_that_reads_it():
     """A parent is read through its children: its answer settles theirs."""
-    read = {
-        key
-        for expression in APPLICABILITY.values()
-        for named in expression_keys(expression)
-        for key in (named, *lineage(named))
+    assert [
+        key for key, readers in readers_of_capabilities().items() if not readers
+    ] == []
+
+
+def test_every_capability_that_a_package_declares_is_in_the_table():
+    declared = {
+        name: package.record.capability_keys() for name, package in PACKAGES.items()
     }
-    assert read == set(CAPABILITIES)
+    assert {
+        name: keys - CAPABILITIES.keys() for name, keys in declared.items()
+    } == dict.fromkeys(PACKAGES, frozenset())
 
 
 def test_every_row_carries_a_rationale_and_a_review_field():

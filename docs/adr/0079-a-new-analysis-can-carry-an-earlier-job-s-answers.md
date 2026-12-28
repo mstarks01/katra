@@ -17,7 +17,8 @@
 - **Amended by**: [ADR 0182](0182-a-package-enters-by-a-code-edit-and-a-job-shows-a-model-only-what-it-selects.md),
   under which a carried answer outside the selection of the new job is set
   aside and kept, and reaches no prompt, no rule and no question of that job.
-  The rule takes effect when a third package exists
+  The questions of the new job decide this, and
+  `tests/test_reuse_answers.py` holds it
 
 ## Context
 

@@ -12,6 +12,7 @@ from katra.field_capabilities import (
     FIELD_CAPABILITIES,
     with_field_capabilities,
 )
+from katra.frameworks import readers_of_capabilities
 from katra.sources import ANSWERS_LABEL
 from katra.system_model import (
     UNKNOWN,
@@ -246,6 +247,23 @@ def test_every_row_names_a_capability_of_the_table_once():
     assert len(names) == len(set(names))
     assert set(names) <= set(CAPABILITIES)
     assert all(row.basis and not row.basis.endswith(".") for row in FIELD_CAPABILITIES)
+
+
+def test_each_package_that_reads_capabilities_reads_each_row():
+    """The rows run for each job, so a row that a selected package does not
+    read could make a parent Capability present for that package."""
+    readers = readers_of_capabilities()
+    each = frozenset().union(*readers.values())
+    unread = {
+        row.capability: sorted(each - readers[row.capability])
+        for row in FIELD_CAPABILITIES
+        if readers[row.capability] != each
+    }
+    assert unread == {}, (
+        "ADR 0182, rule 6: a package reads Capabilities and does not read these"
+        " field rows. Build the filter of that rule, so that a job writes and"
+        " resolves only the keys that its selected packages read"
+    )
 
 
 def test_the_gate_publishes_the_model_with_its_field_capabilities():
