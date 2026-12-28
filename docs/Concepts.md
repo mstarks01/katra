@@ -211,7 +211,7 @@ probabilistic models.
 **Provenance** is the report's record of how it was produced. The report stores:
 
 - a digest of the submitted sources;
-- a digest of the built model instructions;
+- a digest of the built model instructions and output schemas;
 - the configured and provider-returned model identifiers for each model call;
 - resolved sampling settings and a per-call execution fingerprint;
 - node timing and token use when available; and
@@ -226,7 +226,7 @@ system model or findings are correct.
 An **execution fingerprint** hashes what decided one model call: the model
 route the deployment requested, the provider-qualified model identifier that
 answered, how far that identifier is trusted, the resolved sampling settings
-for its tier, the digest of the built model instructions, the installed
+for its tier, the digest of the built model instructions and output schemas, the installed
 versions of the libraries between the service and the provider, and the
 schema version of these parts. It does not include the input or the output.
 Those are represented elsewhere—or, for the full output, by the report itself.

@@ -649,12 +649,12 @@ class AnalysisContext(BaseModel):
     treated an entry here as support for a threat would be reading it exactly
     backwards.
 
-    ``instruction_sha256`` digests the *composed instruction* of every LLM node
-    in the built graph, with the job-varying placeholders still unexpanded. So
-    it identifies the repo-authored text — the shared prompts and every carried
-    package's lane skills, exemplars, critic text and rubric — and carries no
-    submitter bytes at all, which is what makes it
-    publishable beside a report. The digest is also one of the seven parts of
+    ``instruction_sha256`` digests the *composed instruction* and the output
+    schema of every LLM node in the built graph, with the job-varying
+    placeholders still unexpanded. So it identifies the repo-authored text — the
+    shared prompts, the schemas and every carried package's lane skills,
+    exemplars, critic text and rubric — and carries no submitter bytes at all,
+    which is what makes it publishable beside a report. The digest is also one of the seven parts of
     the **Execution Identity**, so two runs told different things cannot share
     a fingerprint, and this field is what lets a reader recompute one and see
     which instruction set stood behind it.

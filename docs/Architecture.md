@@ -276,7 +276,7 @@ probabilistic result reproducible in the strict sense.
 | --- | --- |
 | `NodeRun.requested_model` | The configured route — what was asked for (`vertex_ai/gemini-2.5-pro`). |
 | `NodeRun.model` | The served build — what actually answered (`vertex_ai/gemini-2.5-pro-002`). |
-| `NodeRun.instruction_sha256` | The digest of the instructions the graph this node ran in carried. |
+| `NodeRun.instruction_sha256` | The digest of the instructions and the output schemas the graph this node ran in carried. |
 | `NodeRun.execution_fingerprint` | The identity hash: both routes, the served trust, the tier's decoding params, the instruction digest, the build versions and the identity schema version. |
 | `Report.execution` | The identity schema version, how far the served builds can be trusted, and those build versions. |
 
@@ -292,7 +292,8 @@ what stops the provider's word from selecting a blessed entry on its own: a
 translator that returns an approved build while the deployment asked for
 something cheaper presents a pair no manifest holds.
 
-**A prompt edit, a `litellm` bump or a service release moves every fingerprint.**
+**A prompt edit, an output schema edit, a `litellm` bump or a service release
+moves every fingerprint.**
 Each of those changes what a node can answer, so each re-baselines the manifest
 and runs read as uncertified until a sanctioned sweep blesses the new hashes.
 

@@ -3765,8 +3765,8 @@ def instruction_digest(
     batch_instructions: Mapping[str, Mapping[str, str]],
     frameworks: Sequence[FrameworkName],
 ) -> str:
-    """One hash over what every LLM node was told and the output schema it must
-    fill, before any job reaches it.
+    """One hash over every LLM node's instruction and output schema, before any
+    job reaches it.
 
     Digested at build time, with the job-varying ``{placeholders}`` still
     unexpanded — so this identifies the **repo-authored** text (prompts,
