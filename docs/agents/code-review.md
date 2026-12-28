@@ -46,8 +46,8 @@ section on each pull request that changes a code path:
 `image_decoder/*`, `tests/*`, `.githooks/*`,
 `.github/workflows/*`, `.github/scripts/*`, `pyproject.toml`, `uv.lock`,
 `AGENTS.md`, `CLAUDE.md` or `.claude/skills/*`. The last three instruct the
-coding agents, as a prompt instructs a model. An asterisk also matches a slash, and a rename counts as a change to its old and
-its new path.
+coding agents, as a prompt instructs a model. An asterisk also matches a slash,
+and a rename counts as a change to its old and its new path.
 The check `Five-class read` (`.github/workflows/five-class.yml`) runs again
 when the body is edited. It does not read an HTML comment or a fenced code
 block. `.github/scripts/five_class_read.py` holds the class names and the code

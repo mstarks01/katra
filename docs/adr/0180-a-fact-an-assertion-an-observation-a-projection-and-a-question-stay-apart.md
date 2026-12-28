@@ -285,9 +285,10 @@ for such a row, and the rows of one ID state one value. So where one row of an
 ID stays live, `fact_rows` moves no row of the ID.
 
 > **Amended by [#3053](https://github.com/mstarks01/katra/issues/3053).** The
-> ruling sentence above names no mark on a row. A superseded row moves to
-> `AssertionCatalog.superseded`, and no row of the entries carries a mark. The
-> maintainer accepted this wording on 2026-12-28.
+> ruling of 2026-12-26 on a row that repeats the value of the answer sets no
+> mark on a row. A superseded row moves to `AssertionCatalog.superseded`, and no
+> row of the entries carries a mark. The maintainer accepted this wording on
+> 2026-12-28.
 
 **Only the writer and the validity gate read the list**, by ruling 1 of
 2026-12-27. The gate (`assertions._supersession_issues`) refuses a row of the

@@ -10,7 +10,7 @@ recall figure or a gate. They have their own standing, in the output file.
 
 * the report's unlisted findings: the unmatched claims of
   :func:`~evals.harness.scorer.score_case`;
-* the report's matched findings, as known positives, each threat once also
+* the report's matched findings, as known positives, each threat once, also
   where it matches two references;
 * the plants of :func:`~evals.harness.plants.write_plants`, as known
   negatives (see **Plant**).
