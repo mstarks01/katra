@@ -352,7 +352,9 @@ class TestExecuteJob:
         class CatalogRunner(StubPipelineRunner):
             async def run(self, job, on_node):
                 outcome = await super().run(job, on_node)
-                record = AssertionRecord(proposed=0, catalog=AssertionCatalog())
+                record = AssertionRecord(
+                    proposed=0, catalog=AssertionCatalog(), projections=[]
+                )
                 return PipelineCompleted(
                     report=outcome.report.model_copy(update={"assertions": record})
                 )

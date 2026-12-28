@@ -183,10 +183,10 @@ class TestReadingAJob:
         scope = Checkpoint.scope_graph
 
         class Counted(RecordGraph):
-            def __init__(self, model, catalog, *, prepared):
+            def __init__(self, model, catalog, **held):
                 if catalog is None:
                     given.append(model)
-                super().__init__(model, catalog, prepared=prepared)
+                super().__init__(model, catalog, **held)
 
         def counted(checkpoint):
             given.append(checkpoint.system_model)

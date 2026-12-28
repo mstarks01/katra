@@ -486,21 +486,22 @@ def test_the_effective_value_of_each_attribute_is_the_prepared_model(name):
             assert graph.attribute(element.id, attribute).value == expected
 
 
-def _projected(
-    name: str,
-) -> tuple[SystemModel, AssertionCatalog | None, list[ProjectionOutcome]]:
-    """The projected model of the case, its catalog, and the outcome of each
-    projection."""
+def _projected(name: str) -> tuple[SystemModel, AssertionCatalog | None]:
     model, catalog = corpus_inputs()[name]
-    graph = record_graph(model, catalog)
     held = AssertionCatalog() if catalog is None else catalog
-    return prepared_view(model, held)[0], catalog, graph.projection_outcomes()
+    return prepared_view(model, held)[0], catalog
+
+
+def _outcomes(name: str) -> list[ProjectionOutcome]:
+    """The outcome of each projection of the case, as ``prepare`` records it."""
+    return record_graph(*corpus_inputs()[name]).projection_outcomes()
 
 
 class TestTheGraphOfAProjectedModel:
     @pytest.mark.parametrize("name", sorted(corpus_inputs()))
     def test_the_two_implementations_agree(self, name):
-        projected, catalog, outcomes = _projected(name)
+        projected, catalog = _projected(name)
+        outcomes = _outcomes(name)
 
         assert answers(
             RecordGraph.of_projected(projected, catalog, outcomes), projected, catalog
@@ -513,7 +514,8 @@ class TestTheGraphOfAProjectedModel:
         """The value, the extracted value, and each projection with its status
         and its gate codes are those of the graph of the extracted model."""
         model, catalog = corpus_inputs()[name]
-        projected, _, outcomes = _projected(name)
+        projected, _ = _projected(name)
+        outcomes = _outcomes(name)
 
         def held(graph: SystemGraph) -> list[object]:
             found = answers(graph, projected, catalog).values()

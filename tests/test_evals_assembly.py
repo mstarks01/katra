@@ -70,7 +70,7 @@ def test_the_round_reads_the_catalog_of_the_report(archive, case, monkeypatch): 
     its assertion catalog, as the service builds it."""
     path = _report_path(archive, case)
     catalog = AssertionCatalog(subjects=[SHOPPERS], entries=[ABSENCE])
-    record = AssertionRecord(proposed=1, catalog=catalog)
+    record = AssertionRecord(proposed=1, catalog=catalog, projections=[])
     path.write_text(
         read_report(path).model_copy(update={"assertions": record}).model_dump_json()
     )

@@ -1589,7 +1589,10 @@ class ProjectionOutcome(BaseModel):
     projected one. :func:`project` gives the proposed value, the reason and the
     assertion IDs from the catalog. The effective value is the value of the
     attribute, and the extracted value is in
-    :attr:`~katra.system_model.SystemModel.extracted_values`.
+    :attr:`~katra.system_model.SystemModel.extracted_values`. The outcome is
+    that of the run that wrote the record. A follow-up projects over the model
+    of the earlier Report, so an attribute with the status ``held-back`` or
+    ``rejected`` can hold the value that the earlier run wrote.
     :meth:`~katra.graph_api.RecordGraph.projection_outcomes` is the one writer.
     """
 

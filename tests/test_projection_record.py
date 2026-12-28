@@ -224,7 +224,9 @@ class TestTheExtractedValue:
     @pytest.mark.parametrize("value", ["TLS 1.3", "unknown"])
     def test_the_notes_that_a_follow_up_writes_on_keep_it(self, value):
         """The submission of a follow-up writes the notes, before its run."""
-        model = followed_up("The Source says.", [], [said("authentication", value)])
+        model = followed_up(
+            "The Source says.", [], [said("encryption_in_transit", value)]
+        )
 
         notes = RecordGraph.of_projected(model, None).attribute(FLOW, "notes")
         assert notes.value != "The Source says."
@@ -328,7 +330,9 @@ CUTS = [
 ]
 
 
-@pytest.mark.parametrize(("change", "words"), CUTS, ids=lambda one: getattr(one, "__name__", ""))
+@pytest.mark.parametrize(
+    ("change", "words"), CUTS, ids=lambda one: getattr(one, "__name__", "")
+)
 def test_a_cut_or_a_changed_record_does_not_load(change, words):
     report, _ = job_of("applied")
     held = report.model_dump(mode="json")

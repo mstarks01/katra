@@ -405,7 +405,10 @@ fact from it. A follow-up finds the note by its text to replace it
 >   `AssertionRecord.projections` holds the status and the gate codes of each
 >   projection. `RecordGraph.projection_outcomes` computes them from the
 >   extracted model, and `prepare` stores them. The checkpoint of a paused job
->   holds none, because no projection ran.
+>   holds none, because no projection ran. The outcome is that of the run that
+>   wrote the Report. A follow-up projects over the model of the earlier Report,
+>   so an attribute with the status `held-back` or `rejected` can hold the value
+>   that the earlier run wrote.
 > - **The record leaves out what code can compute again.** The proposed value,
 >   the reason and the assertion IDs come from `project` over the embedded
 >   catalog, and a load refuses a catalog of another `projection_version`. The
