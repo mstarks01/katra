@@ -200,7 +200,7 @@ CONTROL_SCOPE: Mapping[ControlAttribute, str | None] = MappingProxyType(
 #: undeclared attribute reads as out of scope rather than as declared in.
 _UNDECLARED = "undeclared"
 
-#: The attributes the diagnostic reads, in registry order.
+# partial: the attributes that the diagnostic measures, in registry order
 IN_SCOPE: tuple[ControlAttribute, ...] = tuple(
     attribute
     for attribute in CONTROL_ATTRIBUTES

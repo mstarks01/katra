@@ -82,9 +82,10 @@ from katra.sources import CARRIED_EVIDENCE_KINDS
 if TYPE_CHECKING:
     from evals.harness.instruments import Cases
 
-#: The verdicts that assert a requirement applies to this system. ``rejected``
-#: is the critic ruling it does not, which is the negative answer rather than a
-#: missing one — so it is read, not ignored.
+#: The other verdict, ``rejected``, is the critic ruling that a requirement does
+#: not apply, which is the negative answer rather than a missing one — so it is
+#: read, not ignored.
+# partial: the verdicts that assert that a requirement applies
 APPLIES: frozenset[VerdictStatus] = frozenset({"confirmed", "needs-info"})
 
 #: This scorer's package, at the closed type the corpus is keyed by.
@@ -500,9 +501,9 @@ class Observation:
 
 
 #: The evidence kind each disposition asks for, inverted from the corpus table
-#: so the two cannot drift. ``not-applicable`` and ``gap-from-prose`` are absent:
-#: neither asks for evidence, and :func:`satisfies` answers them before it looks
-#: here.
+#: so the two cannot drift. :func:`satisfies` answers each other disposition
+#: before it looks here.
+# partial: each other disposition asks for no evidence
 EVIDENCE_FOR_DISPOSITION: Mapping[AsvsDisposition, str] = MappingProxyType(
     {disposition: kind for kind, disposition in DISPOSITION_FOR_EVIDENCE.items()}
 )

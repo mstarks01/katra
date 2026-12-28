@@ -129,9 +129,8 @@ Label = Literal["match", "no-match", "unclear", "unsupported", "invalid-claim"]
 #:   different STRIDE lane from the fixture that contains it.
 LabelAnnotation = Literal["mixed", "misclassified-lane"]
 
-#: The labels that carry an answer an identity rule can be graded against. The
-#: three dispositions above are absent by construction, which is what keeps
-#: them out of the denominator.
+#: The labels that carry an answer an identity rule can be graded against.
+# partial: a disposition states no answer to grade, so it stays out of the denominator
 SCORED_LABELS: tuple[Label, ...] = ("match", "no-match")
 
 

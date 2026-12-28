@@ -46,6 +46,7 @@ Need = Literal["rustup", "linker", "node", "npm", "kernel", "network"]
 
 #: The needs of a build of the image decoder, which :func:`image_needs`
 #: checks for a decoder that is not built.
+# partial: the reader needs Node and npm, and a decoder needs the kernel only to run
 DECODER_BUILD_NEEDS: frozenset[Need] = frozenset({"rustup", "linker", "network"})
 
 #: The longest wait of one check that runs a program, in seconds.

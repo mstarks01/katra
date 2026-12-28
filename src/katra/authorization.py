@@ -167,6 +167,7 @@ class PermissionRow:
 
 
 _EVERY_ROLE: frozenset[Role] = frozenset(get_args(Role))
+# partial: the roles that hold an administrative permission
 _ADMIN: frozenset[Role] = frozenset({"administrator"})
 
 #: Each permission, with its roles and its effect (ADR 0149). The table
@@ -243,22 +244,25 @@ PERMISSIONS: dict[Permission, PermissionRow] = {
 #: with an OIDC source keeps a way to change its sources that does not
 #: depend on the provider. The rule of an Invitation, the SQL rule of a way
 #: in and the Accounts and Teams page read it.
+# partial: another role cannot change an identity source
 PASSKEY_SOURCE_OFF_ROLES: frozenset[Role] = PERMISSIONS["identity_sources.change"].roles
 
 #: The roles that run each carried framework (ADR 0148): the roles that can
 #: change a restriction, which therefore controls nothing for them.
 #: :func:`runnable_frameworks` reads it.
+# partial: a restriction applies to each other role
 UNRESTRICTED_ROLES: frozenset[Role] = PERMISSIONS["framework_restrictions.change"].roles
 
 #: The roles of the accounts that the guard of ADR 0143 keeps one of that can
 #: log in: the roles that can change the role of an account, so the install
 #: keeps an account that can give each permission again.
+# partial: another role cannot change the role of an account
 GUARDED_ROLES: frozenset[Role] = PERMISSIONS["accounts.role.change"].roles
 
 #: The recent-login permissions that no route checks. A route that checks one
 #: removes it here.
 # test-only: the test of unused permissions reads this set
-AWAITING_ROUTES: frozenset[Permission] = frozenset()
+AWAITING_ROUTES: frozenset[Permission] = frozenset()  # partial: a route checks the rest
 
 #: The verbs of a family.
 Verb = Literal["create", "read", "change", "delete", "stop"]
@@ -702,6 +706,7 @@ PresentedCredential = Literal[
 #: browser does not attach a ``/v1`` bearer token to a request by itself, and
 #: a machine client sends no ``Sec-Fetch-Site``.
 #: :meth:`RouteRow.needs_same_origin` reads it.
+# partial: only a browser page sends a write with another credential
 SAME_ORIGIN_EXEMPT: frozenset[PresentedCredential] = frozenset(
     {"logout_token", "token", "link_token"}
 )
@@ -715,6 +720,7 @@ WRITE_METHODS: tuple[WriteMethod, ...] = get_args(WriteMethod)
 #: The families whose routes need the Deployment (ADR 0152). The Frameworks
 #: page reads the carried frameworks from the settings rows, so its family
 #: reads only the store (ADR 0171).
+# partial: the routes of another family read only the store
 DEPLOYMENT_FAMILIES: tuple[Family, ...] = ("work", "controls", "files")
 
 

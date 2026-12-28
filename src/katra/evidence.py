@@ -948,6 +948,7 @@ def _reviewed(row: graph_api.Observation) -> str:
 #: raises here, where a branch would let it fall through to the attribute
 #: sentence below and gloss a resolved row as an unstated attribute.
 #: ``tests/test_evidence.py`` compares the keys against the set.
+# partial: another ground cites no row of the catalog
 ASSERTION_GLOSSES: Mapping[
     GroundKind, Callable[[graph_api.Observation, Mapping[str, Node]], str]
 ] = MappingProxyType(

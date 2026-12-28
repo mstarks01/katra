@@ -375,6 +375,7 @@ _SCORED_ATTRIBUTES: Mapping[ScoredAttribute, _Scored] = {
 #: The scored fields whose comparison reads a state rather than the fact. Taken
 #: off the table rather than listed beside it, so the two cannot disagree about
 #: which fields those are.
+# partial: each other attribute is compared by its value
 STATE_REDUCED: frozenset[ScoredAttribute] = frozenset(
     name for name, scored in _SCORED_ATTRIBUTES.items() if scored.states
 )
@@ -468,6 +469,7 @@ def _endpoint_keys(ids: Iterable[str]) -> frozenset[str]:
 #: added tomorrow is in this population unless somebody rules it out — the
 #: direction that fails loudly. A hand-typed triple would have left it silently
 #: outside both readers.
+# partial: the model coins the name of an element of another type
 NAMED_TYPES: tuple[ElementPrefix, ...] = tuple(
     sorted(
         element.id_prefix
@@ -1831,6 +1833,7 @@ def score_assertions(case: GoldenCase, result: AssertionResult) -> AssertionScor
 #: Read off the projection's own reasons rather than listed again, so a reason
 #: added to :data:`~katra.assertions.ProjectionReason` is counted the
 #: day it lands.
+# partial: another reason carries the catalog's answer, also an absence or an unknown
 _DEGRADED: frozenset[ProjectionReason] = frozenset(get_args(ProjectionReason)) - {
     "stated",
     "absent",
@@ -2695,9 +2698,10 @@ MODE_ENTRIES: dict[SweepMode, Entry] = {
     "withheld": ENTRY_PREPARE,
 }
 
-#: The modes whose graph runs ``extract``, and so the ones whose sweep keeps
-#: an emission beside its artifact. Read off the entries rather than listed,
-#: so a mode added tomorrow answers by the entry it builds.
+#: The modes whose sweep keeps an emission beside its artifact. Read off the
+#: entries rather than listed, so a mode added tomorrow answers by the entry it
+#: builds.
+# partial: the modes whose graph runs ``extract``
 EXTRACTING_MODES: frozenset[SweepMode] = frozenset(
     mode for mode, entry in MODE_ENTRIES.items() if entry in EXTRACTING_ENTRIES
 )
@@ -2706,6 +2710,7 @@ EXTRACTING_MODES: frozenset[SweepMode] = frozenset(
 #: validity gate and returns an :class:`ExtractionResult`, so a sweep of it has
 #: no report to persist and says so rather than writing an empty file
 #: ([#180](https://github.com/mstarks01/katra/issues/180)).
+# partial: another mode stops at the extraction or at the catalog
 REPORTING_MODES: frozenset[SweepMode] = frozenset(
     {"analysis", "answered", "direct-facts", "end-to-end", "withheld"}
 )

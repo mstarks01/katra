@@ -210,6 +210,7 @@ class ValidationIssue(BaseModel):
 
 
 #: The codes only :func:`_diagram_issues` and :func:`_reading_issues` write.
+# partial: no rule that reads a diagram or a reading writes another code
 DIAGRAM_CODES: frozenset[IssueCode] = frozenset(
     {
         "diagram-node-missing",
@@ -222,6 +223,7 @@ DIAGRAM_CODES: frozenset[IssueCode] = frozenset(
 #: The fields only :func:`_citation_issues` writes. Named beside the rule so the
 #: rule and :attr:`ValidationIssue.is_citation` cannot drift apart;
 #: ``tests/test_validation.py`` drives the gate both ways and holds them to it.
+# partial: the gate checks no other source field against the sources
 CITATION_FIELDS: frozenset[ElementSourceField] = frozenset(
     {"source_label", "source_excerpt"}
 )
@@ -1540,8 +1542,8 @@ def _with_unread_citations(
 #: the repair gives the element a name that derives an ID. ``id-mismatch`` is
 #: not here because :func:`~katra.system_model.normalize_element_ids`
 #: settles it before this gate runs, so no extraction reaches the repair pass
-#: carrying one. A code absent from this set keeps its element's ID, which is
-#: the safe default: the flows stay pinned.
+#: carrying one. To keep the ID is the safe default: the flows stay pinned.
+# partial: only these codes put the flows through the element in the scope
 RENAMING_CODES: frozenset[IssueCode] = frozenset({"duplicate-id", "empty-slug"})
 
 #: What a repair may change (:func:`repair_scope`): the elements that the

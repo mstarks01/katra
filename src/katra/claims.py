@@ -206,6 +206,7 @@ GroundKind = Literal[
 #: A *stated absence* is not here, under either spelling. "The control is not
 #: there" is a fact in hand, and "put the control in" is a countermeasure an
 #: agent can always name.
+# partial: another ground states a fact or its absence
 CONDITIONAL_GROUNDS: frozenset[GroundKind] = frozenset(
     {"unknown-attribute", "unknown-assertion"}
 )
@@ -225,6 +226,7 @@ ATTRIBUTE_GROUNDS: frozenset[AttributeGround] = frozenset(get_args(AttributeGrou
 #: row's value and scope — so a reader holding the ground alone holds no fact.
 #: Here for the reason the pair above is here: every consumer that has to
 #: resolve one back to its row asks the same question of the same catalog.
+# partial: the reference of another ground is no row of the catalog
 ASSERTION_GROUNDS: frozenset[GroundKind] = frozenset({"assertion", "unknown-assertion"})
 
 # How long a claim ID may be. **Not a grammar**: #163 ruled that ``id`` has no
@@ -553,10 +555,10 @@ UNKNOWN_KEY_FIELDS = (
 
 #: The shapes of a sound reference that a critic writes, by spelling, as the
 #: fields each shape holds. Each string field of a shape is required and not
-#: empty; ``facets`` is optional and can be empty. A ``capability`` is not
-#: here, because no critic names one. :func:`reference_shapes` builds the
-#: schema from this table, and a test holds the schema and
-#: :func:`~katra.critic.review_issues` to one rule.
+#: empty; ``facets`` is optional and can be empty.
+#: :func:`reference_shapes` builds the schema from this table, and a test holds
+#: the schema and :func:`~katra.critic.review_issues` to one rule.
+# partial: no critic names a ``capability``
 REFERENCE_SHAPES: Mapping[Spelling, tuple[str, ...]] = MappingProxyType(
     {
         "question": ("element_id", "question", "facets"),
@@ -2364,9 +2366,10 @@ UnreconciledKind = Literal[
     "unbriefed-change",
 ]
 
-#: The kinds code settles without a re-ask (:func:`~katra.critic.settle_in_code`).
-#: A ruling dropped this way changed no claim the block carries, so
-#: :meth:`FrameworkAnalysis.re_ask_kinds` does not count it.
+#: :func:`~katra.critic.settle_in_code` settles these kinds. A ruling dropped this way
+#: changed no claim the block carries, so :meth:`FrameworkAnalysis.re_ask_kinds`
+#: does not count it.
+# partial: the kinds that code settles without a re-ask
 SETTLED_UNRECONCILED_KINDS: frozenset[UnreconciledKind] = frozenset(
     {"invented", "repeated-ruling"}
 )

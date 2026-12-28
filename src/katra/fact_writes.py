@@ -831,6 +831,7 @@ def _disagreeing_keys(
 
 
 #: Each predicate of a :data:`~katra.assertions.CROSS_CONFLICTS` pair.
+# partial: the rows of another predicate cannot disagree across predicates
 _PAIRED_PREDICATES: frozenset[PredicateName] = frozenset(
     name for pair in CROSS_CONFLICTS for name in pair
 )

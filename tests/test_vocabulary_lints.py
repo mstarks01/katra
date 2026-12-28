@@ -29,11 +29,13 @@ remove.
 ## A subset is legitimate and says why
 
 Some constants name part of a vocabulary on purpose: the terminal job statuses,
-the labels a rule is graded on, the entries that end in a catalog. Those are
-declared in :data:`PARTIAL` with the reason, stated as a property of the subset
-rather than as its name. :func:`test_no_declaration_outlives_its_subset` refuses
-an entry whose constant has since grown to the whole vocabulary, so the table
-cannot rot into coverage it no longer provides.
+the labels a rule is graded on, the entries that end in a catalog. Each one
+carries a ``# partial: <reason>`` comment at its definition, at the end of the
+first line or on the line above it. The reason is a property of the subset,
+never its name, so it answers for a member nobody has added yet. The lint
+refuses a part with no comment, a comment with no reason, a comment on a
+constant that holds its whole type, and a comment that marks no constant that
+the sweep judges.
 
 ## A closed set states its Literal
 
@@ -77,7 +79,7 @@ or by a registry, is annotated with its plain type, such as ``frozenset[str]``,
 :func:`_declared_open` reads that annotation as the declaration. A comment at
 the definition says why the set is open; no check reads the comment.
 
-The closed-set sweep leaves out :data:`~tests.source_tree.EXPERIMENTS_LEFT_OUT`.
+Both sweeps leave out :data:`~tests.source_tree.EXPERIMENTS_LEFT_OUT`.
 """
 
 from __future__ import annotations
@@ -91,7 +93,7 @@ from collections.abc import Callable, Container, Iterable, Mapping, Sequence
 from enum import Enum
 from pathlib import Path
 from types import ModuleType, UnionType
-from typing import Any, Literal, Union, get_args, get_origin
+from typing import Any, Literal, NamedTuple, Union, get_args, get_origin
 
 import pytest
 
@@ -101,6 +103,7 @@ from tests.source_tree import (
     PYTHON,
     declared_subset,
     imports,
+    marked_lines,
     module_name,
     parse,
     source_files,
@@ -117,413 +120,49 @@ _CONTAINERS = frozenset({"tuple", "frozenset", "set", "list", "dict", "Mapping"}
 #: The origins ``get_origin`` gives a union, written with ``|`` or with ``Union``.
 UNIONS = (UnionType, Union)
 
-#: A constant that names part of its vocabulary on purpose, and why.
-#:
-#: **The reason is a property of the subset**, never its name, so it answers for
-#: a member nobody has added yet. An entry here is a declaration and not a
-#: suppression: the constant still has to stay a subset, which
-#: :func:`test_no_declaration_outlives_its_subset` checks.
-PARTIAL: dict[tuple[str, str], str] = {
-    ("evals.harness.ledger", "JOINING"): (
-        "the types of a correspondence in which the earlier occurrences answer"
-        " for the later ones; a group that pairs nothing joins nothing"
-    ),
-    ("katra.frameworks.stride.rules", "_PATH_LANES"): (
-        "the lanes whose threat can land on a path through an element in no"
-        " trust boundary; a path gives reach, and reach alone is not a higher"
-        " privilege, so elevation of privilege is not one, and a path gives"
-        " denial of service no resource that the flows do not already show"
-    ),
-    ("katra.graph_api", "RELATIONSHIPS"): (
-        "the relationship predicates of ADR 0181: each reference predicate,"
-        " authorization-grant and credential-custody; another predicate states"
-        " a fact of its subject and connects it to nothing"
-    ),
-    ("katra.mermaid", "_NODE_SHAPES"): (
-        "the node types of the elements that a diagram draws as a node; a data"
-        " flow is an edge and a trust boundary is a subgraph"
-    ),
-    ("katra.host_needs", "DECODER_BUILD_NEEDS"): (
-        "the needs of a build of the image decoder; the kernel is a need of"
-        " each decoder, and Node and npm are needs of the diagram reader"
-    ),
-    ("katra.system_model", "ZONED_GROUPS"): (
-        "the groups of the elements that a data flow runs between; a data"
-        " flow and a trust boundary are no such element"
-    ),
-    ("katra.merge", "_ROSTER_CLASSES"): (
-        "the element types of the join's roster; a flow is in no roster,"
-        " because its ID follows its endpoints"
-    ),
-    ("katra.jobs", "REVIEW_FAILURE_KINDS"): (
-        "the run failures of a review, which name a framework and a node; a"
-        " deadline names neither"
-    ),
-    ("katra.claims", "REFERENCE_SHAPES"): (
-        "the spellings that a critic writes; no critic names a capability, so"
-        " the capability field stays off the schema that a critic receives"
-    ),
-    ("katra.vendor_access", "_VERTEX_COUNTS"): (
-        "the source vendors whose models the Vertex AI row serves; the parity"
-        " test holds the keys to the makers of that row"
-    ),
-    ("webapp.settings_page", "SAMPLING_UNSET"): (
-        "the params whose loader schema allows null; a test holds the keys to them"
-    ),
-    ("katra.sampling", "GATE_NAMES"): (
-        "the params that a request carries; the params that choose how the"
-        " schema is sent are not request params, and the format ladder checks"
-        " them"
-    ),
-    ("katra.sandbox", "READER_DENIED"): (
-        "the system calls that the reader's filter refuses outright; the filter"
-        " reads clone, each call of PROCESS_TARGETS, fcntl, ioctl, prctl, open"
-        " and openat by an argument"
-    ),
-    ("katra.sandbox", "_OPEN_FLAGS"): (
-        "the system calls that open a file by its path with flags in an"
-        " argument that the filter reads; openat2 holds its flags in a struct"
-        " that the filter cannot read"
-    ),
-    ("katra.sandbox", "DECODER_ALLOWED"): (
-        "the system calls that the decoder makes, which its filter lets"
-        " through; the filter refuses each other call"
-    ),
-    ("katra.sandbox", "_REFUSED_COMMANDS"): (
-        "the system calls whose refused commands act on another process or"
-        " change a file; each other call that the filter reads takes no such"
-        " command"
-    ),
-    ("katra.sandbox", "PROCESS_TARGETS"): (
-        "the system calls that name the process that they act on by an argument"
-        " that the filter reads; each other call that the filter reads makes a"
-        " socket, a process, a namespace or a mount, names its target where the"
-        " filter cannot read it, sets the owner of a file's signals, or opens,"
-        " makes, changes or deletes a file"
-    ),
-    ("katra.graph", "_SHARED_TIER_NODES"): (
-        "the shared nodes that call a model; every other shared node runs code"
-        " only and has no tier"
-    ),
-    ("katra.authorization", "SAME_ORIGIN_EXEMPT"): (
-        "the credentials that a provider or a machine client sends and that"
-        " a browser does not attach by itself, which leaves out each"
-        " credential that a browser page presents"
-    ),
-    ("webapp.oidc_login", "OIDC_PURPOSES"): (
-        "the login purposes that end at the OIDC callback, which leaves out"
-        " each purpose that a passkey response or the setup ends"
-    ),
-    ("katra.jobs", "RESTART_FAILURES"): (
-        "the statuses that the restart scan fails, which leaves out each status"
-        " that it keeps"
-    ),
-    ("katra.authorization", "_ADMIN"): (
-        "the roles that hold an administrative permission, which leaves out member"
-    ),
-    ("katra.authorization", "PASSKEY_SOURCE_OFF_ROLES"): (
-        "the roles that hold identity_sources.change, which leaves out each"
-        " role that cannot change an identity source"
-    ),
-    ("katra.authorization", "UNRESTRICTED_ROLES"): (
-        "the roles that hold framework_restrictions.change, which leaves out"
-        " each role that a restriction applies to"
-    ),
-    ("katra.authorization", "GUARDED_ROLES"): (
-        "the roles that hold accounts.role.change, which leaves out each role"
-        " that cannot change the role of an account"
-    ),
-    ("katra.api", "_LINK_ROUTES"): (
-        "the limiter rows of a refused token and a refused Link Code, which"
-        " leaves out the rows of a login start and of an access refusal"
-    ),
-    ("katra.authorization", "DEPLOYMENT_FAMILIES"): (
-        "the families whose routes need the Deployment, which leaves out each"
-        " family whose routes read only the store"
-    ),
-    ("katra.authorization", "AWAITING_ROUTES"): (
-        "the recent-login permissions that no route checks, which"
-        " leaves out each permission that a route checks"
-    ),
-    ("katra.fact_writes", "_PAIRED_PREDICATES"): (
-        "the predicates of a stated pair whose rows can disagree across"
-        " predicates, which leaves out every unpaired predicate"
-    ),
-    ("evals.harness.delivery", "VALUE_KEEPING_FATES"): (
-        "the replay fates that keep the signed value, which leaves out a wrong"
-        " value and a rescoped row"
-    ),
-    ("evals.harness.delivery", "LANE_INPUT"): (
-        "the stages that are the lane input itself: the captured shared keys"
-        " and candidates, which a place fact reaches after the catalog and the"
-        " projected model"
-    ),
-    ("evals.harness.delivery", "GRAPH_STAGES"): (
-        "the stages that read a graph field, which a row that reaches none skips"
-    ),
-    ("katra.assertions", "_ASKED_SUBJECTS"): (
-        "the subject types of the elements an owner is asked about, which are"
-        " a component and a flow and never a principal, a credential or a zone"
-    ),
-    ("katra.assertions", "EXTRACTED"): (
-        "the predicates the assertion pass extracts, which leaves out each"
-        " predicate whose extraction is off (ADR 0117)"
-    ),
-    ("evals.experiments.QA-2026-11-02-05.control_ballot", "CONTROL_CHECKS"): (
-        "the checks of the item 4 comparison arm, which has no spoofing runs"
-    ),
-    ("evals.harness.critic_replay", "NO_VERDICT_SIDES"): (
-        "the archived sides that hold no verdict status, which leaves out each"
-        " status a replay can agree with"
-    ),
-    ("evals.harness.replay", "WRONG_STAGES"): (
-        "the stages of a wrong fact whose raw value was read, which leaves out"
-        " a right fact and a fact with no raw value"
-    ),
-    ("evals.harness.losses", "SILENT"): (
-        "the causes that name no draft and no proposal at the reference's"
-        " place, which leaves out each cause that names one"
-    ),
-    ("katra.answer_forms", "CONTROL_SUGGESTIONS"): (
-        "the control attributes answered in free text, so an attribute with a"
-        " closed set of values is absent by construction"
-    ),
-    ("katra.claims", "SETTLED_UNRECONCILED_KINDS"): (
-        "the kinds code settles without a re-ask, which is fewer than the kinds"
-        " a review writes"
-    ),
-    ("katra.frameworks.stride.record", "POSITION_OF_VERB"): (
-        "the verbs whose definition fixes the attacker position, which is fewer"
-        " than the verbs, because most verbs leave it to the agent"
-    ),
-    ("katra.graph", "CATALOGUING_ENTRIES"): (
-        "the entries whose graph ends in a resolved catalog, which is fewer"
-        " than the entries that exist"
-    ),
-    ("katra.graph", "EXTRACTING_ENTRIES"): (
-        "the entries that extract a model, which an entry starting after"
-        " extraction does not"
-    ),
-    ("katra.graph", "READING_ENTRIES"): (
-        "the entries that extract a model and pass it on, which an entry that"
-        " stops at extraction or starts after it does not"
-    ),
-    ("katra.graph", "PREPARING_ENTRIES"): (
-        "the entries that reach the routing half, which an entry stopping"
-        " before it does not"
-    ),
-    ("katra.sources", "KIND_FORMATS"): (
-        "the kinds that an upload allows, so a kind that only the page or the"
-        " service writes is absent by construction"
-    ),
-    ("katra.jobs", "TERMINAL_STATUSES"): (
-        "the statuses a job stops in, so a status it passes through is absent"
-        " by construction"
-    ),
-    ("katra.jobs", "NON_LOCKING_STATUSES"): (
-        "the statuses a resumed job ends in without a report, so every status"
-        " that runs or ends in one is absent by construction"
-    ),
-    ("katra.validation", "DIAGRAM_CODES"): (
-        "the codes the rules that read a diagram's structure or a reading"
-        " write, which is fewer than the codes every gate rule writes"
-    ),
-    ("evals.harness.bundle", "KEPT_WHEN_FAILED"): (
-        "the case files a failed case may carry, which a report and the files"
-        " written beside a report are not"
-    ),
-    ("evals.harness.calibration", "SCORED_LABELS"): (
-        "the labels carrying an answer an identity rule can be graded against;"
-        " a disposition states why a pair is unscorable and stays out of the"
-        " denominator"
-    ),
-    ("evals.harness.sitting", "DONE_STATES"): (
-        "the states a row needs nothing more in, so a state that still waits on"
-        " its reader is absent by construction"
-    ),
-    ("evals.verify_corpus", "UNMEASURED_LANES"): (
-        "the packages holding a lane no case exercises, which a package whose"
-        " every lane is exercised does not appear in"
-    ),
-    ("katra.assertions", "SECTION_ISSUES"): (
-        "the codes of the assertion pass of a job in sections, about rows the"
-        " catalog does not hold, so a code that refuses a row is absent by"
-        " construction"
-    ),
-    ("katra.assertions", "ANSWER_ISSUES"): (
-        "the codes a submitter's answer draws when it places nothing, so a code"
-        " that refuses a row, or that a row draws whatever the answers, is"
-        " absent by construction"
-    ),
-    ("katra.assertions", "CATALOG_REFUSALS"): (
-        "the codes that refuse a whole catalog, so a code that refuses one row "
-        "of it is absent by construction"
-    ),
-    ("katra.assertions", "GATE_REFUSALS"): (
-        "the codes that refuse a row or a whole catalog, so a code whose row"
-        " stands, whose row an answer replaces, or that a submitter's answer"
-        " draws, is absent by construction"
-    ),
-    ("katra.basis", "IN_SCOPE"): (
-        "the control attributes the diagnostic measures, so an attribute that"
-        " is declared out of scope, or not declared, is absent by construction"
-    ),
-    ("katra.claims", "CONDITIONAL_GROUNDS"): (
-        "the ground kinds that say a fact is unstated, so a ground that states "
-        "a fact or its absence is absent by construction"
-    ),
-    ("katra.claims", "ASSERTION_GROUNDS"): (
-        "the ground kinds whose reference is a row of the assertion catalog, so"
-        " a ground whose reference is not a catalog row is absent by"
-        " construction"
-    ),
-    ("katra.open_facts", "_ATTRIBUTE_QUESTIONS"): (
-        "the control attributes whose plain question reads badly, so an "
-        "attribute whose plain question reads well is absent by construction"
-    ),
-    ("katra.frameworks.stride.rules", "ENTERED_ZONE_KINDS"): (
-        "the boundary kinds that a crossing enters to transfer authority, so a"
-        " kind that is no authority boundary is absent by construction"
-    ),
-    ("katra.frameworks.stride.rules", "LEFT_ZONE_KINDS"): (
-        "the boundary kinds that separate parties rather than authority levels,"
-        " so a kind that separates authority levels within one party, or that is"
-        " no authority boundary, is absent by construction"
-    ),
-    ("katra.sampling", "OFFERED_PARAMS"): (
-        "the sampling params an environment variable may override, so a "
-        "reserved or a forbidden param is absent by construction"
-    ),
-    ("katra.validation", "CITATION_FIELDS"): (
-        "the source fields the gate checks against the job's sources, so a"
-        " field that is never gated is absent by construction"
-    ),
-    ("katra.validation", "RENAMING_CODES"): (
-        "the codes whose repair may rename an element, so a code whose repair "
-        "keeps the element's ID is absent by construction"
-    ),
-    ("evals.harness.applicability", "APPLIES"): (
-        "the verdicts that assert a requirement applies, so the verdict that "
-        "rules it out is absent by construction"
-    ),
-    ("evals.harness.certify", "_FLOAT_PARAMS"): (
-        "the sampling params a sweep re-pins as a float, so a param of another "
-        "type or outside promotion is absent by construction"
-    ),
-    ("evals.harness.certify", "_INT_PARAMS"): (
-        "the sampling params a sweep re-pins as an integer, so a param of "
-        "another type or outside promotion is absent by construction"
-    ),
-    ("evals.harness.certify", "_STR_PARAMS"): (
-        "the sampling params a sweep re-pins as a string, so a param of another "
-        "type or outside promotion is absent by construction"
-    ),
-    ("evals.harness.certify", "_NOT_PROMOTABLE"): (
-        "the sampling params that record a property of the deployment, so a "
-        "decoding value a sweep can tune is absent by construction"
-    ),
-    ("evals.harness.modes", "REPORTING_MODES"): (
-        "the modes whose graph ends in a report, so a mode that stops at "
-        "extraction or at the catalog is absent by construction"
-    ),
-    ("evals.harness.modes", "EXTRACTING_MODES"): (
-        "the modes whose graph runs extract and so keeps an emission, so a mode"
-        " whose graph does not run extract is absent by construction"
-    ),
-    ("evals.harness.modes", "_DEGRADED"): (
-        "the projection reasons that degrade a value, so a reason that carries"
-        " the catalog's own answer, an absence or an unknown included, is"
-        " absent by construction"
-    ),
-    ("evals.harness.near_misses", "ASKABLE"): (
-        "the vote statuses a displaced draft may carry and still be asked "
-        "about, so the status of a draft a person refused is absent by "
-        "construction"
-    ),
-    ("evals.harness.replay", "LOSSES"): (
-        "the fates a prompt change can aim at, so a fate that found the"
-        " reference, or that falls on a zone no producer need draw, is absent"
-        " by construction"
-    ),
-    ("evals.harness.replay", "ROW_LOSSES"): (
-        "the row fates a prompt change can aim at, so a fate that keeps the"
-        " fact, spells it another way, or records a row no producer should"
-        " write is absent by construction"
-    ),
-    ("evals.harness.replay", "BIND_LOSSES"): (
-        "the fates that lose a binding, so a fate that binds the row, falls on"
-        " a subject no graph decides, or refuses the row for a reason that is"
-        " not a binding is absent by construction"
-    ),
-    ("evals.harness.replay", "ROUTES_OF"): (
-        "the modes a replay can place on an arm, so a mode whose sweep keeps"
-        " only a report, which a replay does not read, is absent by"
-        " construction"
-    ),
-    ("katra.assertions", "REJECTING"): (
-        "the assessments that set a row aside, so an assessment under which a"
-        " row stands is absent by construction"
-    ),
-    ("katra.assertions", "SETTLING_REASONS"): (
-        "the projection reasons under which the catalog answers an attribute, so"
-        " a reason that qualifies the value or leaves it is absent by construction"
-    ),
-    ("katra.assertions", "_QUALIFIED_BECAUSE"): (
-        "the projection reasons that qualify an unknown, so a reason that writes"
-        " the value or leaves it is absent by construction"
-    ),
-    ("katra.evidence", "ASSERTION_GLOSSES"): (
-        "the ground kinds that cite a catalog row, so a ground that cites no row"
-        " is absent by construction"
-    ),
-    ("katra.graph", "_REFUSALS"): (
-        "the precondition results that stop a framework, so the result that"
-        " lets it run is absent by construction"
-    ),
-    ("katra.links", "_LINK_REFUSALS"): (
-        "the issue codes raised for a link answer that places nothing, so a"
-        " code raised for anything but a link answer is absent by construction"
-    ),
-    ("katra.system_model", "ENDPOINT_PREFIXES"): (
-        "the element types that sit in a zone, so a type that sits in no zone"
-        " is absent by construction"
-    ),
-    ("evals.harness.applicability", "EVIDENCE_FOR_DISPOSITION"): (
-        "the dispositions that ask for a kind of evidence, so a disposition"
-        " that asks for no evidence is absent by construction"
-    ),
-    ("evals.harness.modes", "NAMED_TYPES"): (
-        "the element types whose name the submitter's text holds, so a type"
-        " whose name the model coins is absent by construction"
-    ),
-    ("evals.harness.replay", "KEEPS"): (
-        "the modes whose sweep keeps an emission or a catalog a replay reads, "
-        "so a mode that keeps only reports is absent by construction"
-    ),
-    ("katra.assertions", "GRAPH_BOUND"): (
-        "the subject types whose ID is an element ID, so a type whose subject is"
-        " this layer's own is absent by construction"
-    ),
-    ("evals.harness.attribution", "STAGE_FOR_OBSERVED"): (
-        "the observation kinds that charge a wrong routing of an applied"
-        " requirement to a stage, so a kind the matrix also counts as missed,"
-        " or that says nothing, is absent by construction"
-    ),
-    ("evals.harness.modes", "STATE_REDUCED"): (
-        "the scored attributes whose comparison reads a state, so an attribute"
-        " compared by its value is absent by construction"
-    ),
+#: The one spelling of the comment that keeps a part of a closed set.
+_PARTIAL = "# partial:"
+
+#: The files that both sweeps read, by module name.
+_PATHS = {
+    module_name(path): path
+    for path in declared_subset(source_files(*PYTHON), EXPERIMENTS_LEFT_OUT)
 }
 
 
-def _annotated_vocabularies() -> list[tuple[Path, str, str]]:
+class Pair(NamedTuple):
+    """A constant, the members it holds, and the members that its type declares."""
+
+    path: Path
+    line: int
+    constant: str
+    type_name: str
+    have: frozenset[object]
+    want: frozenset[object]
+
+    @property
+    def refusal(self) -> str | None:
+        """Why the lint refuses the constant, or None. A constant that holds
+        its whole type has no partial comment, and one that holds a part has a
+        comment with a reason."""
+        reason = marked_lines(self.path, _PARTIAL).get(self.line)
+        if self.have == self.want:
+            return None if reason is None else "the comment is on a whole set"
+        if not self.have < self.want:
+            return f"it holds {self.have - self.want}, which its type does not"
+        if reason is None:
+            return f"it misses {self.want - self.have}, and it has no comment"
+        return None if reason else "the comment gives no reason"
+
+
+def _annotated_vocabularies(paths: Iterable[Path]) -> list[tuple[Path, int, str, str]]:
     """Every ``NAME: container[TheType, ...]`` at a module's top level.
 
     Read off the annotation rather than named, so the pair a module grows
     tomorrow is covered with no edit here.
     """
-    found: list[tuple[Path, str, str]] = []
-    for path in source_files(*PYTHON):
+    found: list[tuple[Path, int, str, str]] = []
+    for path in paths:
         try:
             tree = parse(path)
         except SyntaxError:  # pragma: no cover - the tree parses
@@ -544,7 +183,7 @@ def _annotated_vocabularies() -> list[tuple[Path, str, str]]:
                 continue
             name = ast.unparse(first)
             if name.rpartition(".")[2][0].isupper():
-                found.append((path, node.target.id, name))
+                found.append((path, node.lineno, node.target.id, name))
     return found
 
 
@@ -585,7 +224,7 @@ def _literal_members(vocabulary: object) -> tuple[object, ...] | None:
     return tuple(member for one in members if one for member in one)
 
 
-def _pairs() -> list[tuple[str, str, str, frozenset[object], frozenset[object]]]:
+def _pairs(paths: Iterable[Path]) -> list[Pair]:
     """Each annotated constant beside the members its type declares.
 
     Resolved by importing, because the type may be declared in another module
@@ -594,8 +233,7 @@ def _pairs() -> list[tuple[str, str, str, frozenset[object], frozenset[object]]]
     them. A pair whose type is neither is not one of these and is dropped here.
     """
     resolved = []
-    for path, constant, type_name in _annotated_vocabularies():
-        dotted = module_name(path)
+    for path, line, constant, type_name in _annotated_vocabularies(paths):
         module = _module(path)
         vocabulary = _resolved(module, type_name)
         if not hasattr(module, constant) or vocabulary is None:
@@ -604,8 +242,9 @@ def _pairs() -> list[tuple[str, str, str, frozenset[object], frozenset[object]]]
         if members is None:
             continue
         resolved.append(
-            (
-                dotted,
+            Pair(
+                path,
+                line,
                 constant,
                 type_name,
                 frozenset(getattr(module, constant)),
@@ -615,10 +254,10 @@ def _pairs() -> list[tuple[str, str, str, frozenset[object], frozenset[object]]]
     return resolved
 
 
-PAIRS = _pairs()
+PAIRS = _pairs(_PATHS.values())
 
 #: Each constant annotated with a vocabulary, by module and name.
-ANNOTATED = {(module, constant) for module, constant, *_ in PAIRS}
+ANNOTATED = {(module_name(pair.path), pair.constant) for pair in PAIRS}
 
 
 def test_the_sweep_finds_something():
@@ -630,24 +269,41 @@ def test_the_sweep_finds_something():
 
 
 @pytest.mark.parametrize(
-    "module,constant,type_name,have,want",
-    PAIRS,
-    ids=lambda value: value if isinstance(value, str) else "",
+    "pair", PAIRS, ids=lambda pair: f"{module_name(pair.path)}-{pair.constant}"
 )
-def test_a_constant_enumerates_the_type_it_is_annotated_with(
-    module, constant, type_name, have, want
-):
-    """The constant and its type name the same members, or the subset says why."""
-    if have == want:
-        return
+def test_a_constant_enumerates_the_type_it_is_annotated_with(pair):
+    """The constant and its type name the same members, or a partial comment
+    says why the constant holds a part."""
+    assert not pair.refusal, (
+        f"{pair.path}:{pair.line} {pair.constant} is annotated with"
+        f" {pair.type_name}: {pair.refusal}. Hold each member, for example with"
+        f" get_args({pair.type_name}), and no partial comment. For a part, write"
+        " '# partial: <reason>' on the line above the first line of the"
+        " definition, or at the end of that line, also where the value is"
+        " computed or spans many lines."
+    )
 
-    reason = PARTIAL.get((module, constant))
-    assert reason and have < want, (
-        f"{module}.{constant} is annotated with {type_name} and does not"
-        f" enumerate it: missing {sorted(want - have)},"
-        f" extra {sorted(have - want)}. Either add the member, derive the"
-        f" constant with get_args({type_name}), or declare the subset in"
-        " tests/test_vocabulary_lints.py PARTIAL with the reason it is one."
+
+def _stray_comments(paths: Iterable[Path], pairs: Iterable[Pair]) -> list[str]:
+    """Each line that a partial comment marks and that starts no constant of
+    ``pairs``."""
+    starts = {(pair.path, pair.line) for pair in pairs}
+    return [
+        f"{path}:{line}"
+        for path in paths
+        for line in marked_lines(path, _PARTIAL)
+        if (path, line) not in starts
+    ]
+
+
+def test_each_partial_comment_marks_a_constant_that_the_sweep_judges():
+    """A partial comment anywhere else states a reason that no check reads."""
+    stray = _stray_comments(_PATHS.values(), PAIRS)
+
+    assert not stray, (
+        f"a partial comment marks {stray}, where no constant annotated with a"
+        " Literal or an Enum starts. Put it on the line above the first line of"
+        " the definition, or at the end of that line, or remove it."
     )
 
 
@@ -667,31 +323,58 @@ def test_an_enum_declares_its_members():
     assert ("webapp.page_words", "FAILURE_WORDS") in ANNOTATED
 
 
-def test_no_declaration_outlives_its_subset():
-    """A declared subset that has grown to the whole vocabulary answers nothing.
-
-    The reason it carries is what a later reader trusts, and a constant that now
-    enumerates its type has stopped being the thing that reason describes.
-    """
-    whole = {
-        (module, constant) for module, constant, _, have, want in PAIRS if have == want
-    }
-    stale = sorted(key for key in PARTIAL if key in whole)
-
-    assert not stale, (
-        f"these are declared partial and now enumerate their whole type:"
-        f" {stale}. Delete the PARTIAL entry."
+def _planted(tmp_path: Path, monkeypatch, definition: str) -> tuple[Path, list[Pair]]:
+    """A module with a type of two members and ``definition``, and its pairs."""
+    monkeypatch.setattr("tests.source_tree.REPO_ROOT", tmp_path)
+    path = tmp_path / ".planted" / "planted.py"
+    path.parent.mkdir()
+    path.write_text(
+        "from typing import Literal, get_args\n\n"
+        f'Kind = Literal["a", "b"]\n{definition}\n',
+        encoding="utf-8",
     )
+    return path, _pairs([path])
 
 
-def test_every_declaration_names_a_constant_that_exists():
-    """A declaration for a constant nobody discovers is coverage that checks nothing."""
-    unknown = sorted(key for key in PARTIAL if key not in ANNOTATED)
+@pytest.mark.parametrize(
+    ("definition", "refusal"),
+    [
+        ('KINDS: tuple[Kind, ...] = ("a",)', "it has no comment"),
+        ('# partial:\nKINDS: tuple[Kind, ...] = ("a",)', "gives no reason"),
+        ('KINDS: tuple[Kind, ...] = ("a",)  # partial:  ', "gives no reason"),
+        ("# partial: a reason\nKINDS: tuple[Kind, ...] = get_args(Kind)", "whole set"),
+        ('# partial: a reason\nKINDS: tuple[Kind, ...] = ("a", "c")', "it holds"),
+        ('# partial: a reason\nKINDS: tuple[Kind, ...] = ("a",)', None),
+        ('KINDS: tuple[Kind, ...] = (  # partial: a reason\n    "a",\n)', None),
+    ],
+)
+def test_a_planted_part_needs_a_comment_with_a_reason(
+    tmp_path, monkeypatch, definition, refusal
+):
+    """A part passes only with a reason in the comment, a whole set only with
+    no comment, and a member from outside the type with neither."""
+    path, [pair] = _planted(tmp_path, monkeypatch, definition)
 
-    assert not unknown, (
-        f"PARTIAL names {unknown}, which this sweep does not find. The constant"
-        " was renamed, moved, or lost its annotation."
-    )
+    assert refusal in pair.refusal if refusal else pair.refusal is None
+    assert _stray_comments([path], [pair]) == []
+
+
+@pytest.mark.parametrize(
+    "definition",
+    [
+        '# partial: a reason\n\nKINDS: tuple[Kind, ...] = ("a", "b")',
+        'KINDS: tuple[Kind, ...] = (\n    # partial: a reason\n    "a",\n    "b",\n)',
+        '# partial: a reason\nWORDS: tuple[str, ...] = ("a",)',
+    ],
+    ids=["above a blank line", "inside the value", "on a plain type"],
+)
+def test_a_partial_comment_that_marks_no_judged_constant_is_refused(
+    tmp_path, monkeypatch, definition
+):
+    """A partial comment has to mark the first line of a judged constant."""
+    path, pairs = _planted(tmp_path, monkeypatch, definition)
+
+    assert len(_stray_comments([path], pairs)) == 1
 
 
 # A closed set states its Literal ("The classes that come back in fixes" in
@@ -948,10 +631,6 @@ def _declared_open(
     return found
 
 
-_PATHS = {
-    module_name(path): path
-    for path in declared_subset(source_files(*PYTHON), EXPERIMENTS_LEFT_OUT)
-}
 TREES = [(module, parse(path)) for module, path in _PATHS.items()]
 CONSTANTS = _set_constants(TREES)
 READ_AS_SETS = _set_reads(TREES, CONSTANTS)

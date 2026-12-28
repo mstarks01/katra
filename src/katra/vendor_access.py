@@ -352,6 +352,7 @@ class _NoModelCheck:
 #: runs no model. Google does not document a charge for it. The global
 #: ``publishers.models.get`` call is not the check, because it answers ``200``
 #: for a model that Vertex AI no longer serves.
+# partial: the Vertex AI row serves no model of another vendor
 _VERTEX_COUNTS: dict[
     SourceVendor, Callable[[str], tuple[str, dict[str, Any]]] | _NoModelCheck
 ] = {

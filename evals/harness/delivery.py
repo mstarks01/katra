@@ -271,13 +271,14 @@ PLACE_STAGES: tuple[PlaceStage, ...] = get_args(PlaceStage)
 #: The stages of the lane input: a place fact reached the lane where one of
 #: them holds it. A stage of :data:`GRAPH_STAGES` counts only for a row that
 #: reaches a graph field.
+# partial: a place fact meets each other stage before the lane input
 LANE_INPUT: tuple[PlaceStage, ...] = (
     "lane system model",
     "lane evidence catalog",
     "candidate facts",
 )
 
-#: The stages that read a graph field, which a row that reaches none skips.
+# partial: the stages that read a graph field, which a row that reaches none skips
 GRAPH_STAGES: tuple[PlaceStage, ...] = (
     "projected model",
     "lane system model",
@@ -296,6 +297,7 @@ FACT_DELIVERIES: tuple[FactDelivery, ...] = get_args(FactDelivery)
 
 #: The replay fates that answer a signed row with its value. ``worded`` and
 #: ``wrong_certainty`` keep the value, and differ in its words or its force.
+# partial: a wrong value and a rescoped row do not keep the signed value
 VALUE_KEEPING_FATES: frozenset[AnsweredFate] = frozenset(
     {"found", "worded", "wrong_certainty"}
 )

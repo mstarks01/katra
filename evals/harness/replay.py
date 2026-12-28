@@ -179,6 +179,7 @@ ALIGNMENT_FATES: tuple[Fate, ...] = (
 #: reader ruled a producer need not draw, so nothing stood for it and nothing
 #: had to (:func:`~evals.harness.alignment.placeholder_zones`). A produced
 #: zone that pairs with one still reads ``found`` or ``renamed``.
+# partial: another fate found the reference, or falls on a zone no producer need draw
 LOSSES: frozenset[Fate] = frozenset(ALIGNMENT_FATES) - {
     "found",
     "renamed",
@@ -217,6 +218,7 @@ ROW_FATES: tuple[RowFate, ...] = (
 #: raised, and the prompt tells the model to write no such row, so nobody
 #: produced it and nobody should have. A produced value against one still
 #: reads ``wrong_value``, which is the defect that matters.
+# partial: another fate keeps the fact, or records a row no producer should write
 ROW_LOSSES: frozenset[RowFate] = frozenset(
     {"wrong_certainty", "wrong_value", "rescoped", "omitted"}
 )
@@ -247,8 +249,7 @@ PRODUCED_FATES: tuple[ProducedFate, ...] = (
 )
 
 
-#: The stages a wrong fact with a raw value can take, in the order the printed
-#: table reads them.
+# partial: the stages of a wrong fact with a raw value, in the order of the table
 WRONG_STAGES: tuple[TraceStage, ...] = (
     "wrong-in-raw",
     "changed-by-code",
@@ -1026,7 +1027,7 @@ BindFate = Literal[
 ]
 BIND_FATES: tuple[BindFate, ...] = get_args(BindFate)
 
-#: The binding losses, which the pooled table lists as targets.
+# partial: the fates that lose a binding, which the pooled table lists as targets
 BIND_LOSSES: frozenset[BindFate] = frozenset(
     {"renamed", "omitted", "referent_renamed", "referent_omitted"}
 )
@@ -1273,6 +1274,7 @@ def rendered_digest(rendered: Mapping[str, str]) -> str:
 #:
 #: A table keyed by mode, listing routes: a second route added to a mode is one
 #: entry here, and a sweep that ran it is placed rather than refused.
+# partial: another mode keeps only a report, which a replay does not read
 ROUTES_OF: Mapping[SweepMode, tuple[tuple[str, ...], ...]] = {
     "extraction": (("extract",),),
     "end-to-end": (("extract",),),
@@ -1289,6 +1291,7 @@ Kept = Literal["extraction", "catalog"]
 #: question — which nodes' instructions place the sweep on an arm. The head-only
 #: mode reads through ``extract`` and keeps a catalog, so the two tables answer
 #: apart.
+# partial: another mode keeps only reports, which a replay does not read
 KEEPS: Mapping[SweepMode, Kept] = {
     "extraction": "extraction",
     "end-to-end": "extraction",

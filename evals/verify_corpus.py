@@ -1132,6 +1132,7 @@ def _stale_pending_entries(case_ids: set[str]) -> Iterator[str]:
 #: and delete the line. ``tests/test_corpus_lints.py`` refuses an entry naming a
 #: lane no package declares, and refuses one whose lane *does* carry a
 #: must-find — so a line here cannot outlive the hole it describes.
+# partial: a package whose every lane is exercised has no row
 UNMEASURED_LANES: Mapping[FrameworkName, Mapping[str, str]] = {}
 
 

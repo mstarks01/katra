@@ -319,6 +319,7 @@ NEWEST_CALL = _X86_64["fchmodat2"]
 #: and libuv use ``clone``, plain reads and ``openat`` in their place. The
 #: filter cannot read the flags of ``openat2``, which are in a struct, and it
 #: reads the flags of ``open`` and ``openat`` through :data:`_OPEN_FLAGS`.
+# partial: the filter lets each other call through, or reads its arguments
 READER_DENIED: Mapping[SystemCall, int] = {
     "socket": errno.EACCES,
     "socketpair": errno.EACCES,
@@ -395,14 +396,15 @@ READER_DENIED: Mapping[SystemCall, int] = {
     "open_by_handle_at": errno.EPERM,
 }
 
-#: Each system call that the image decoder makes, from a trace of the
-#: decoder on each of its six formats and on the shrink: the start of musl
-#: and of the Rust runtime, the reads of stdin, the writes of stdout and
-#: stderr, the memory calls, and the exit. The decoder opens no file, starts
-#: no thread and no process, and sends no signal, so its filter allows no
-#: such call. The filter also allows each ``execveat`` of the launcher's
-#: descriptor of the decoder, and a ``seccomp`` call that adds a filter with
-#: no flag, which the decoder makes to refuse each ``execveat`` itself.
+#: The calls come from a trace of the decoder on each of its six formats and
+#: on the shrink: the start of musl and of the Rust runtime, the reads of
+#: stdin, the writes of stdout and stderr, the memory calls, and the exit. The
+#: decoder opens no file, starts no thread and no process, and sends no signal,
+#: so its filter allows no such call. The filter also allows each ``execveat``
+#: of the launcher's descriptor of the decoder, and a ``seccomp`` call that adds
+#: a filter with no flag, which the decoder makes to refuse each ``execveat``
+#: itself.
+# partial: the calls that the decoder makes
 DECODER_ALLOWED: frozenset[SystemCall] = frozenset(
     {
         "read",
@@ -496,6 +498,7 @@ class Target(NamedTuple):
 #: ``kill`` with 0 names the process group of the caller, which holds the
 #: service, so the signals take no 0. ``setpriority`` and ``ioprio_set`` name a
 #: process only with ``PRIO_PROCESS`` and ``IOPRIO_WHO_PROCESS``.
+# partial: the filter checks the process that a call names for no other call
 PROCESS_TARGETS: Mapping[SystemCall, Target] = {
     "kill": Target(0, zero=False),
     "tkill": Target(0, zero=False),
@@ -535,6 +538,7 @@ class Commands(NamedTuple):
 #: file or a folder through a descriptor that is open only to read. A
 #: ``deny`` filter refuses each command, and lets through each other command
 #: of the call.
+# partial: no other call that the filter reads takes a command that it refuses
 _REFUSED_COMMANDS: dict[SystemCall, Commands] = {
     "fcntl": Commands(1, (8, 10, 15)),
     "ioctl": Commands(
@@ -560,6 +564,7 @@ _REFUSED_COMMANDS: dict[SystemCall, Commands] = {
 #: read it. Node's permission model does not check some files that Node and
 #: V8 write, such as a trace log or a heap snapshot. This rule refuses each
 #: such write.
+# partial: the filter cannot read the flags of ``openat2``, which are in a struct
 _OPEN_FLAGS: dict[SystemCall, int] = {"open": 1, "openat": 2}
 
 #: ``O_WRONLY``, ``O_RDWR``, ``O_CREAT``, ``O_TRUNC`` and ``O_APPEND``. An

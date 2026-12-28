@@ -427,6 +427,7 @@ ASSEMBLE_NODE: SharedNode = "assemble"
 
 #: The shared half's LLM nodes, each against the tier node the tier config keys
 #: on. :func:`tier_node_by_graph_node` and each node's builder read it.
+# partial: each other shared node runs code only and has no tier
 _SHARED_TIER_NODES: Mapping[SharedNode, str] = MappingProxyType(
     {
         EXTRACT_NODE: "extract",
@@ -560,10 +561,6 @@ seeds one: a row this node could not bind to an element would otherwise be
 unattributable between the two readings, and the question this mode asks is
 what the sources *state*, not whether two calls named one component alike."""
 
-#: The entries that build a ``prepare`` node, and so the ones an assertion
-#: pass can sit in front of.
-PREPARING_ENTRIES: frozenset[Entry] = frozenset({ENTRY_EXTRACT, ENTRY_PREPARE})
-
 ENTRY_HEAD_ONLY: Entry = "head-only"
 """Run the head — the reading node, the validity gate, the bounded repair, and
 whichever of the two passes this graph carries — then stop: after resolving
@@ -581,13 +578,16 @@ STRIDE sweep, that is roughly seventeen times the spend of the head alone.
 It is not the assertion eval mode. That one seeds a blessed model and asks what
 the sources state about it; this one extracts the model too."""
 
-#: The entries whose graph ends in a resolved catalog, and so the ones an
-#: assertion pass has a reader in. Derived from the two that end in one,
-#: because "would anything read this pass" is the question the guard asks.
-CATALOGUING_ENTRIES: frozenset[Entry] = PREPARING_ENTRIES | {ENTRY_HEAD_ONLY}
+#: The entries that an assertion pass has a reader in: "would anything read this
+#: pass" is the question the guard asks.
+# partial: another entry runs no assertion pass, or stops at that pass
+CATALOGUING_ENTRIES: frozenset[Entry] = frozenset(
+    {ENTRY_EXTRACT, ENTRY_PREPARE, ENTRY_HEAD_ONLY}
+)
 
 #: The entries whose graph builds an ``extract`` node. The builder asks it to
 #: decide what to build.
+# partial: another entry starts after the extraction
 EXTRACTING_ENTRIES: frozenset[Entry] = frozenset(
     {ENTRY_EXTRACT, ENTRY_EXTRACT_ONLY, ENTRY_HEAD_ONLY}
 )
@@ -596,6 +596,7 @@ EXTRACTING_ENTRIES: frozenset[Entry] = frozenset(
 #: capability reader can sit behind the validity gate in. The extraction eval
 #: entry stops at its one node, and an entry that seeds a model reads the
 #: capabilities that model already carries.
+# partial: another entry stops at the extraction or starts after it
 READING_ENTRIES: frozenset[Entry] = EXTRACTING_ENTRIES - {ENTRY_EXTRACT_ONLY}
 
 ROUTE_VALID = "valid"
@@ -2055,6 +2056,7 @@ def _framework_block(
 # because the remedy differs: ``refuted`` says do not name this framework for
 # this system, and ``undecidable`` says the input never said, which the
 # submitter answers by submitting more.
+# partial: the other result lets the framework run
 _REFUSALS: Mapping[PreconditionResult, ScopeRefusal] = MappingProxyType(
     {
         "refuted": ScopeRefusal(

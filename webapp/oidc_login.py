@@ -95,6 +95,7 @@ from webapp.settings_page import SIGN_IN_PATH
 logger = logging.getLogger(__name__)
 
 #: The purposes of a login record that the callback takes.
+# partial: a passkey response or the setup ends each other purpose
 OIDC_PURPOSES: tuple[LoginPurpose, ...] = ("oidc", "invitation", "test_login", "reauth")
 #: A return page: a path of this app, with no host, query or fragment. A
 #: second slash at the start would name another host.
