@@ -48,28 +48,27 @@ submission, so it does not clear the case (ADR 24).
 `UNREVIEWED` table names the case, and fails a read file that changes under its
 recorded digest.
 
-**18 cases carry signed reference facts.** Cases 01 to 13 and 16 to 20 carry a
-`facts.json`, one row per fact the sources state, in the shape the assertion
-node proposes. An agent drafted every row, and the maintainer ruled on each
-against the source and signed it: cases 01, 04, 09, 11 and 13 on 2026-09-16,
-the other eight on 2026-09-18 (#1048), and case 16 on 2026-10-10. The maintainer signed case 16's
-`network-membership` row for `process:library-app` on 2026-10-15, and case 18's
-rows on 2026-11-14, and case 17's rows on 2026-11-14 and 2026-11-16, and the rows of cases 19
-and 20 on 2026-11-17. The rulings and the model
-values they changed are in each case's `corrections.md`. A zone the schema
-requires and the source never gives reads `unknown` there, so a producer's
-placement is not graded as a fact. A file may carry signed alias rulings for
-the principals, credentials and scope values the model spells otherwise; the
-replay reads them the way the alignment reads element aliases. `python
-evals/verify_corpus.py` prints how many rows and alias rulings each file holds
-and how many are unsigned, and
-`tests/test_reference_facts.py` skips its gate for any case with an unsigned
-row (`BLESSING.md` step 7).
+**A case can carry signed reference facts.** Such a case carries a `facts.json`,
+one row per fact the sources state, in the shape the assertion node proposes. An
+agent drafted every row, and the maintainer ruled on each against the source and
+signed it: cases 01, 04, 09, 11 and 13 on 2026-09-16, the other eight of cases
+01 to 13 on 2026-09-18 (#1048), and case 16 on 2026-10-10. The maintainer signed
+case 16's `network-membership` row for `process:library-app` on 2026-10-15, and
+case 18's rows on 2026-11-14, and case 17's rows on 2026-11-14 and 2026-11-16,
+and the rows of cases 19 and 20 on 2026-11-17. The rulings and the model values
+they changed are in each case's `corrections.md`. A zone the schema requires and
+the source never gives reads `unknown` there, so a producer's placement is not
+graded as a fact. A file may carry signed alias rulings for the principals,
+credentials and scope values the model spells otherwise; the replay reads them
+the way the alignment reads element aliases. `python evals/verify_corpus.py`
+prints how many rows and alias rulings each file holds and how many are
+unsigned, and `tests/test_reference_facts.py` skips its gate for any case with
+an unsigned row (`BLESSING.md` step 7).
 
 So every agreement figure the suite produces is **self-consistency, not
 accuracy**: it measures how closely a rule reproduces the recorded
-dispositions. That includes the 90% bar. A rule at 93.5% reproduces those
-dispositions and says nothing about whether they are right; the calibration
+dispositions. That includes the 90% bar. A rule that clears the bar reproduces
+those dispositions and says nothing about whether they are right; the calibration
 review records are the only evidence that those label opinions have been
 checked.
 
@@ -85,30 +84,25 @@ of 2.0% and 3.4%. [`TUNING.md`](TUNING.md#choosing-a-model-to-sweep-with) says
 which questions a cheap model may answer and which it may not.
 
 **There is no model judge.** Claim matching is `SubsetVerbIdentity`, a rule in
-`harness/identity.py`, and it is measured on the two directions it can fail in
-(`python -m evals.harness.run calibrate`), with no provider call:
-**15 false splits of 169, 2 false merges of 92 and 9 false merges of 533.**
-The first two
-denominators are equivalent candidates and candidate negatives; the third is
-distinct reference pairs. Read them
+`harness/identity.py`. `python -m evals.harness.run calibrate` measures it on
+the two directions it can fail in, with no provider call, and prints the
+counts. The frontier table in
+[`docs/agents/claim-identity.md`](../docs/agents/claim-identity.md#why-the-verb-and-what-it-is-worth)
+states them. The false splits are over equivalent candidates. The false merges
+are over candidate negatives, and over distinct reference pairs. Read them
 apart. A false split hands a reviewer one unmatched finding; a false merge
 destroys a finding and inflates recall, and nobody sees it happen. The three
 denominators are different populations and none is a rate over what a live run
 emits.
 
-Equivalently by population: 15 false splits over 169 equivalent candidate pairs,
-2 false merges over 92 candidate negatives, and 9 false merges over 533
-distinct reference pairs.
-
-The 288 calibration fixtures retain their original order and reference claims.
-The candidate merge column arrived with
-[#511](https://github.com/mstarks01/katra/issues/511), which assigned the
-negative half the elements and verbs the rule reads. Before it every candidate
-merge count was structurally zero. A further 27 fixtures are set aside before
-identity scoring: 24 `unsupported`, 2 `unclear`, and 1 `invalid-claim`. The
-matcher therefore answers 261 fixtures, refuses none, and agrees with 244
-of them. Diagnostic `mixed` and `misclassified-lane` annotations preserve
-secondary observations without moving that denominator.
+The calibration fixtures keep their original order and reference claims.
+[#511](https://github.com/mstarks01/katra/issues/511) gives the negative half
+the elements and verbs that the rule reads, and the candidate merge column
+rests on them. A label sets some fixtures aside before identity scoring:
+`unsupported`, `unclear` and `invalid-claim`. `calibrate` prints the count of
+each, and `docs/agents/claim-identity.md` states them. Diagnostic `mixed` and
+`misclassified-lane` annotations keep secondary observations and do not move
+the denominator.
 
 Whether an unmatched finding is real is a question about prose, and a
 person answers it: each unmatched finding is keyed by its fingerprint and
@@ -154,7 +148,7 @@ evals/
     model.json                  the blessed System Model (passes the shipped validator)
     claims/<framework>.json     that framework's reference set, keyed to model.json's IDs
     corrections.md              notes on how the model was corrected, and why
-    facts.json                  the reference facts, per predicate; a draft until signed (18 cases signed)
+    facts.json                  the reference facts, per predicate; a draft until signed
     rulings.json                other readings a person ruled answer a STRIDE claim (optional)
     case.json                   metadata, provenance, and the declared sources
   build_diagrams.py             writes diagrams/ from each case's model.json
@@ -287,7 +281,7 @@ uv run python -m evals.bench.load --jobs 3 --delay 1
 | `harness/triggers.py` | Same-lane target overlap: whether `katra.candidates` fired a rule in a reference claim's own lane, on an element that claim names. Nothing compares the rule's question to the claim's mechanism, so a hit can credit an unrelated concern about the same place — the published keys are `overlap`, not `recall`, for that reason. A miss is the sharper half: no rule in the lane named any element the claim is about. Costs no provider call. |
 | `harness/calibration.py` | Rule-vs-label agreement over the labelled fixtures — the scoreboard any rule change must clear. |
 | `harness/verbs.py` | The closed vocabulary of attacker actions, and what counts as one action. |
-| `harness/identity.py` | Claim identity from the fields a claim carries. `SubsetVerbIdentity` has 15 false splits of 169, 2 false merges of 92 and 9 false merges of 533 with no model call. |
+| `harness/identity.py` | Claim identity from the fields a claim carries. `SubsetVerbIdentity` makes no model call, and `docs/agents/claim-identity.md` states its error counts. |
 | `harness/fingerprint.py` | A **Claim**'s identity as a versioned value code computes. No model call. |
 | `harness/flow_ids.py` | Which **Data Flow** identity version a graph spells, and the table that lifts an archived artifact's old flow IDs to the version the corpus spells. The table comes from the graph's endpoints, because a version 1 ID omits the endpoint types. |
 | `harness/ledger.py` | The append-only record of what a **person** decided about a finding. One file per voter, named by the GitHub login. |
@@ -837,8 +831,9 @@ Three properties make the record worth keeping:
 
 ## The corpus
 
-22 cases, each sized so a person can enumerate its threats exhaustively
-(roughly 8–22 elements).
+Each case is sized so a person can enumerate its threats exhaustively
+(roughly 8–22 elements). `python -m evals.verify_corpus` prints the count of
+cases.
 
 The shipped prompts teach by example, and every lane's `exemplars.md` works its
 threats against one of **two** systems: a payments system, and an event-driven

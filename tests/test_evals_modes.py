@@ -1186,8 +1186,8 @@ class TestNarrowingASweepToOneFramework:
     """``--framework`` is a pure selection, added by #291 for capacity.
 
     One job fans out one ``strong``-tier request per lane of every framework it
-    names, all at the barrier — 23 today. Against a 200,000 token-per-minute
-    quota that burst is over budget on a single job, and ``max_active_jobs``
+    names, all at the barrier. Where that burst is larger than the provider's
+    token-per-minute quota, a single job cannot complete, and ``max_active_jobs``
     does not help because it bounds *jobs*. Narrowing the selection is the only
     lever inside the harness, and a live sweep is what found that out.
     """

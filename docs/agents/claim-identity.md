@@ -67,9 +67,10 @@ the last colon gives a wrong label for a typed endpoint.
 
 Elements alone cannot separate a read from a write against one store. The
 frontier in `tests/test_evals_identity.py` prices every rule on all three ways
-of being wrong — false splits over the 169 labelled match pairs, false merges
-over the 92 scored candidate negatives, and 9 false merges over the 533
-within-lane reference pairs:
+of being wrong: false splits over the labelled match pairs, false merges over
+the scored candidate negatives, and false merges over the within-lane reference
+pairs. This table is the one statement of these counts, and the other guides
+point to it:
 
 | Rule | False splits (of 169) | Candidate merges (of 92) | Reference merges (of 533) |
 |---|---|---|---|
@@ -79,38 +80,39 @@ within-lane reference pairs:
 | overlap | 3 | 66 | 93 |
 | endpoint overlap | 1 | 81 | 248 |
 
-No element-only row is usable: the tightest loses 72 paraphrases and the loosest
-destroys 248 findings. **The verb row is the first one that is.**
+No element-only row is usable: the tightest rule splits too many paraphrases,
+and the loosest destroys too many findings. **The verb row is the first usable
+row.**
 
-**Read the candidate column, not the reference one.** On reference pairs alone
-`endpoint subset` merges 63 of 533 and looks survivable. On the candidate
-paraphrases a live run actually emits it merges **69 of 92** — it is barely a
-rule. The verb takes that to 2, and the splits it adds are its cost — 12 becomes 15,
-which is the whole price in the first column. The candidate column rests on
-the element and verb assignments that
-[#511](https://github.com/mstarks01/katra/issues/511) gives the negative
-half.
+**Read the candidate column, not the reference column.** On reference pairs
+alone, `endpoint subset` looks survivable. On the candidate paraphrases that a
+live run emits, it merges most of the candidate negatives, so it is barely a
+rule. The verb removes almost all of those merges. The splits that it adds,
+from the `endpoint subset` row to the verb row, are its whole cost. The
+candidate column rests on the element and verb assignments that
+[#511](https://github.com/mstarks01/katra/issues/511) gives the negative half.
 
 ### What each column is measured over, and what none of them is
 
 The columns come from **three different populations**, so none is a rate over
 what a live run emits and they do not combine into one figure.
 
-- **False splits** are candidate-vs-reference: 169 paraphrase pairs an agent
-  labelled equivalent.
-- **Candidate merges** are candidate-vs-reference too: 92 hard negatives,
+- **False splits** are candidate-vs-reference: the paraphrase pairs that an
+  agent labelled equivalent.
+- **Candidate merges** are candidate-vs-reference too: the hard negatives,
   weighted toward the same element and lane with a *different attacker action*.
   This is the population a live run resembles most closely.
 - **Reference merges** are reference-vs-reference: every within-lane pair of
   distinct claims the corpus already records as two findings. It needs no label
   to interpret, because every merge is an error by construction.
 
-**Twenty-seven fixtures are not on this axis at all.** Twenty-four assert facts
-the **System Model** does not hold, two cannot be decided cleanly from the claim
-pair alone, and one is not a valid STRIDE threat claim. They carry
-`unsupported`, `unclear`, and `invalid-claim` dispositions respectively, sit
-outside the identity score, and are counted beside it. Nothing here measures
-the groundedness or claim-validity axes they belong to.
+**The labels set 27 fixtures aside, and these are not on this axis at all:**
+24 `unsupported`, 2 `unclear` and 1 `invalid-claim`. An `unsupported` fixture
+asserts a fact that the **System Model** does not hold. An `unclear` fixture
+cannot be decided cleanly from the claim pair alone. An `invalid-claim` fixture
+is not a valid STRIDE threat claim. These fixtures are outside the identity
+score, and `calibrate` counts them beside it. Nothing here measures the
+groundedness or claim-validity axes that they belong to.
 
 ### The agreement ratio, and the one job it has
 
@@ -134,17 +136,17 @@ is the measurement #201's third bullet asks for: that the rule is not obviously
 worse than a model judge. It is not a claim about accuracy, and
 nothing downstream should quote it as one.
 
-**The nine merges the verb does not break** are in `verbs.UNSEPARATED`, as
-six entries, each with the reason. In case 08, one is a repudiation lane where
-no attacker acts so no verb applies, and one is a corpus wording gap. In cases
-17 and 18, five pairs of `flood` findings share elements and exhaust different
-resources; the verb names the exhaustion, and no field names the resource. In
-case 17, two `read` findings reach the plan store, one directly and one through
-a tile-serving check that the source names no component for. In case 22, two
-`impersonate` findings cite one path: in one the caller poses as a client
-application, and in the other as a customer.
-Review 02 labels the disputed case-13 "writes"/"alters" pair `unclear` rather
-than forcing it to move either the rule or the score.
+**The merges that the verb does not break** are the entries of
+`verbs.UNSEPARATED`, each with its reason. In case 08, one is a repudiation lane
+where no attacker acts so no verb applies, and one is a corpus wording gap. In
+cases 17 and 18, five pairs of `flood` findings share elements and exhaust
+different resources; the verb names the exhaustion, and no field names the
+resource. In case 17, two `read` findings reach the plan store, one directly and
+one through a tile-serving check that the source names no component for. In case
+22, two `impersonate` findings cite one path: in one the caller poses as a
+client application, and in the other as a customer. Review 02 labels the
+disputed case-13 "writes"/"alters" pair `unclear` rather than forcing it to move
+either the rule or the score.
 
 ### Why no direction enters the identity
 
@@ -451,9 +453,10 @@ no reviewer sees it go. So every package carries a collision rule, and
 | `asvs` | 117 | 0 |
 
 ASVS's denominator is small because the chapter separates almost everything
-first: 833 within-case pairs, of which 117 share a chapter, of which none shares
-a requirement identifier. A rise in the column `Collisions` would mean two
-rulings on one requirement in one lane, and one vote answering for both.
+first: 833 within-case pairs, of which 117 share a chapter. The column
+`Collisions` counts the pairs of those that also share a requirement identifier.
+A rise in that column means two rulings on one requirement in one lane, and one
+vote that answers for both.
 
 ## Where each piece lives
 
@@ -475,9 +478,8 @@ The rule is the only matcher a scored sweep has. A `match` is a recall hit; a
 `no-match` leaves the finding unmatched, and its fingerprint is looked up in
 the vote ledger — `rejected`, `pooled`, `open`, `unvoted` or `stale`, the last
 being a vote cast on an argument this run has moved past. Nothing asks a
-model. The rule's known error costs are the record above: 15 of 169 labelled
-matches split, 2 of 92 candidate negatives merged, 9 of 533 reference pairs
-merged. A split surfaces as an unvoted finding in the queue rather than
+model. The verb row of the frontier table above gives the known error costs of
+the rule. A split surfaces as an unvoted finding in the queue rather than
 vanishing. A merge does not surface at all, which is why the candidate merge
 column is the one to watch.
 

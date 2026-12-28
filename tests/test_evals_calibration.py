@@ -452,11 +452,12 @@ def test_the_catalog_collision_rule_is_the_fingerprint():
 #: than against a floor. A corpus case or a re-cut element set moves them, and
 #: the author who moves them has to say what the new number is.
 #:
-#: ASVS's denominator is small because the chapter separates almost everything
-#: first: 833 within-case pairs of reference requirements, of which 117 share a
-#: chapter, of which none shares a requirement identifier. That is the shape a
-#: catalog claim set should have, and a rise in the third column would mean two
-#: rulings on one requirement in one lane — one mark answering for both.
+#: ASVS's denominator is small because the chapter separates almost every
+#: within-case pair of reference requirements first, and no pair that shares a
+#: chapter shares a requirement identifier. ``docs/agents/claim-identity.md``
+#: states the counts. That is the shape a catalog claim set should have, and a
+#: rise in the third column would mean two rulings on one requirement in one
+#: lane — one mark answering for both.
 PACKAGE_COLLISIONS = {
     "stride": {"comparable_pairs": 533, "collisions": 9},
     "asvs": {"comparable_pairs": 117, "collisions": 0},

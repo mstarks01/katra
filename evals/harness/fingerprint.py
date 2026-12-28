@@ -24,16 +24,11 @@ partner extracts keys identically to case 12's about a supplier extract. Each
 version refuses an empty scope.
 
 Version 6 reads the action beside the place, because place alone has a
-measured drawback. ``tests/test_evals_identity.py``'s ``endpoint subset``
-row prices element agreement alone at 12 false splits of 169, 69 false merges of 92
-candidate negatives, and the reference merges the frontier table in
-``docs/agents/claim-identity.md`` carries. That table holds the reference
-column, so this module does not state it.
-
-The verb takes the candidate merges from 69 to 2.
-It takes the false splits from 12 to 15 over 169 labelled pairs, which is the
-whole price. Scored against the recorded labels, the verb rule agrees on 244/261.
-Element agreement alone agrees on 169/261.
+measured drawback: the ``endpoint subset`` row of the frontier merges most of
+the candidate negatives. The verb removes almost all of those merges, and the
+false splits that it adds are its whole cost. The frontier table in
+``docs/agents/claim-identity.md`` states the counts, and
+``tests/test_evals_identity.py`` pins them.
 
 Version 6 reads the action through :data:`~evals.harness.verbs.EQUIVALENT`,
 so two verbs the labels cannot separate key alike, as the matcher's
