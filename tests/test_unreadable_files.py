@@ -16,8 +16,7 @@ from typing import Any
 import pytest
 
 from evals import reference_facts, verify_corpus
-from evals.adversarial import runner
-from evals.adversarial.model import load_case
+from evals.adversarial import model, runner
 from evals.critic_review.loading import load_fixtures
 from evals.harness import (
     assembly,
@@ -148,7 +147,7 @@ JSON_LOADERS: dict[str, tuple[str, Callable[[Path], Any], type[Exception]]] = {
         runner.prior_runs,
         EvalRunError,
     ),
-    "adversarial case": ("case.json", load_case, ValueError),
+    "adversarial case": ("case.json", model.load_case, ValueError),
     "critic fixtures": (
         "cases.json",
         lambda at: load_fixtures(at / "cases.json"),

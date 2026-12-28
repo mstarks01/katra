@@ -23,6 +23,7 @@ where the data is read, and it raises the same error a malformed package raises.
 from __future__ import annotations
 
 import hashlib
+import json
 from collections import Counter
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -31,7 +32,6 @@ from types import MappingProxyType
 from typing import Literal, get_args
 
 from katra.bands import Band, band_of
-from katra.file_reads import read_json
 from katra.frameworks import FrameworkPackageError
 from katra.parsing import table_entry
 
@@ -147,14 +147,18 @@ def _load(
     path: Path,
 ) -> tuple[tuple[Chapter, ...], tuple[Requirement, ...], str, str]:
     """Read the published catalog off disk: chapters, requirements, version, digest."""
-    payload = read_json(path, FrameworkPackageError)
+    raw = path.read_bytes()
+    try:
+        payload = json.loads(raw.decode("utf-8"))
+    except (ValueError, RecursionError) as exc:
+        raise FrameworkPackageError(f"{path}: invalid JSON: {exc}") from exc
     chapters = tuple(Chapter(**entry) for entry in payload["chapters"])
     requirements = tuple(Requirement(**entry) for entry in payload["requirements"])
     return (
         chapters,
         requirements,
         str(payload.get("version", "")),
-        hashlib.sha256(path.read_bytes()).hexdigest(),
+        hashlib.sha256(raw).hexdigest(),
     )
 
 
