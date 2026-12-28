@@ -270,7 +270,7 @@ comment `# test-only: <reason>`. Put the comment at the end of the first line
 of the definition, or on the line above it. The reason tells why the name
 exists for the tests, in the current state. The lint also refuses the comment
 with no reason, the comment on a name that production code reaches, and the
-comment that marks no name.
+comment that marks no judged name.
 
 ### What the round reads after that
 

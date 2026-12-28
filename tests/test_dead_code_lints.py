@@ -57,7 +57,7 @@ instrument the tests pin so a figure stays current, or a floor that the tests
 measure a rule against. Each one carries a ``# test-only: <reason>`` comment at
 its definition, at the end of the first line or on the line above it. The lint
 refuses a name with no comment, a comment with no reason, a comment on a name
-that something outside the tests reaches, and a comment that marks no name.
+that production code reaches, and a comment that marks no judged name.
 """
 
 from __future__ import annotations
@@ -368,7 +368,7 @@ def refused_marks(
     the cause.
 
     A name that only a test reaches needs a test-only comment with a reason. A
-    name that something outside the tests reaches, or that nothing reaches,
+    name that production code reaches, or that nothing reaches,
     keeps no such comment. A comment that marks no judged name is refused at
     the line that it marks.
     """
@@ -490,22 +490,21 @@ def test_a_comment_on_a_name_that_production_code_reaches_is_refused(tmp_path):
 
 
 @pytest.mark.parametrize(
-    "module",
+    ("module", "line"),
     [
-        "# test-only: a reason\n\ndef planted():\n    return 1\n",
-        (
-            "class Planted:\n    # test-only: a reason\n    def planted(self):\n"
-            "        return 1\n"
-        ),
+        ("# test-only: a reason\n\ndef planted():\n    return 1\n", 2),
+        ("class Planted:\n    # test-only: a reason\n    def planted(self): ...\n", 3),
     ],
     ids=["above a blank line", "above a method"],
 )
-def test_a_comment_that_marks_no_judged_name_is_refused(tmp_path, module):
-    """A test-only comment that marks no module-level name is refused at the
-    line that it marks."""
-    refused = refused_marks(**_plant(tmp_path, module, test="Planted\nplanted\n"))
+def test_a_comment_that_marks_no_judged_name_is_refused(tmp_path, module, line):
+    """A test-only comment that marks no judged name is refused at the line
+    that it marks."""
+    files = _plant(tmp_path, module, test="Planted\nplanted\n")
+    refused = refused_marks(**files)
 
-    assert list(refused.values()).count("the comment marks no judged name") == 1
+    marked = f"{_where(files['scopes'][0])}:{line}"
+    assert refused[marked] == "the comment marks no judged name"
 
 
 @pytest.mark.parametrize("comment", ["# test-only:", "# test-only:   "])

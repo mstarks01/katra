@@ -255,9 +255,9 @@ UNRESTRICTED_ROLES: frozenset[Role] = PERMISSIONS["framework_restrictions.change
 #: keeps an account that can give each permission again.
 GUARDED_ROLES: frozenset[Role] = PERMISSIONS["accounts.role.change"].roles
 
-#: The recent-login permissions that no route checks. The test of unused
-#: permissions reads this set; a route that checks one removes it here.
-# test-only: the recent-login permissions that the route table test reads
+#: The recent-login permissions that no route checks. A route that checks one
+#: removes it here.
+# test-only: the test of unused permissions reads this set
 AWAITING_ROUTES: frozenset[Permission] = frozenset()
 
 #: The verbs of a family.

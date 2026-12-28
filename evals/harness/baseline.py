@@ -389,10 +389,8 @@ BASELINE_RULES: tuple[_BaselineRule, ...] = (
     _BaselineRule(marker="-multiprovider", unmet=_unmet_one_provider),
 )
 
-#: The table above is what appends it, off its own rule's ``marker``. Named
-#: here so a test can pin the spelling a dirty checkout produces without
-#: reaching into the table by index.
-# test-only: the mark of a dirty checkout in a label; the test pins its spelling
+#: The table above is what appends it, off its own rule's ``marker``.
+# test-only: the test pins the mark of a dirty checkout without an index into the table
 DIRTY_MARKER = BASELINE_RULES[0].marker
 
 
@@ -907,7 +905,7 @@ def corpus_digest_at(commit: str, root: Path) -> str | None:
     return digest.hexdigest()
 
 
-# test-only: the ref of the Baseline walk: origin/main with a remote, else main
+# test-only: the ref of the repo-wide Baseline test: origin/main, or main with no remote
 def default_base_ref(root: Path) -> str:
     """The name the ancestor check measures against in this clone.
 

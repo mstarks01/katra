@@ -311,7 +311,7 @@ def changes_code(paths: Iterable[str]) -> bool:
     return any(fnmatchcase(path, pattern) for path in paths for pattern in CODE_PATHS)
 
 
-# test-only: the merge gate rule of AGENTS.md, which a person or a local hook applies
+# test-only: the merge gate rule of AGENTS.md, which no code of this repository applies
 def needs_security_review(
     paths: Iterable[str], *, author: str, from_fork: bool
 ) -> bool:
