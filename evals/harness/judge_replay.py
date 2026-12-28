@@ -10,7 +10,8 @@ recall figure or a gate. They have their own standing, in the output file.
 
 * the report's unlisted findings: the unmatched claims of
   :func:`~evals.harness.scorer.score_case`;
-* the report's matched findings, as known positives;
+* the report's matched findings, as known positives, each threat once also
+  where it matches two references;
 * the plants of :func:`~evals.harness.plants.write_plants`, as known
   negatives (see **Plant**).
 
@@ -273,10 +274,13 @@ def case_input(artifact: EvalArtifact, case_id: str, rng: random.Random) -> Case
     except MigrationError as error:
         raise EvalRunError(str(error)) from error
     plants = write_plants(case_id, report.system_model, facts, renamed, rng)
+    # A threat that matches two references is in two pairs; it enters once,
+    # at its first pair in the scorer's order of the pairs.
+    matched_ids = dict.fromkeys(pair.threat_id for pair in score.matched)
     items = (
         *(
-            Item(pair.threat_id, "matched", view(by_id[pair.threat_id]))
-            for pair in score.matched
+            Item(threat_id, "matched", view(by_id[threat_id]))
+            for threat_id in matched_ids
         ),
         *(
             Item(entry.threat_id, "unlisted", view(by_id[entry.threat_id]))
