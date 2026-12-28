@@ -700,7 +700,7 @@ def test_a_fact_that_does_not_fit_shows_the_cut(model, flow):
                 flow.id,
                 "origin-verification",
                 ABSENT,
-                scope=[Qualifier(kind="condition", value="x" * MAX_FACT_CHARS)],
+                scope=[Qualifier(kind="condition", value=c * 200) for c in "abc"],
             )
         ],
     )

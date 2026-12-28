@@ -546,12 +546,13 @@ class TestShape:
             k: v.model_dump() for k, v in second.items()
         }
 
-    def test_facts_are_clipped(self, model):
+    def test_a_control_at_its_limit_stays_whole(self, model):
+        detail = "x" * CONTROL_VALUE_MAX_CHARS
         model.data_flows[0].authentication = ElementControl(
-            state="unknown", detail="x" * CONTROL_VALUE_MAX_CHARS
+            state="unknown", detail=detail
         )
         hit = fired(model, "spoofing-unverified-boundary-auth")[0]
-        assert len(hit.facts["authentication"]) <= 200
+        assert hit.facts["authentication"] == f"{UNKNOWN}; {detail}"
 
 
 class TestCandidatesAreNotFindings:
