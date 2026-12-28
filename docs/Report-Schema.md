@@ -928,10 +928,11 @@ elements. For an issue whose code is in `katra.validation.RENAMING_CODES`,
 change the ID of the element, and the ID of a flow holds the IDs of its two
 ends. The repair may change the elements of `implicated` and add elements, and
 every other element is restored from the model the issues were computed
-against, with its ID in `restored`. When an issue named no element, a fault
-over the whole object, `scope` is `whole` and nothing is restored, because no
-narrower patch could answer it. A report whose `nodes` name the repair node
-and carry `None` here holds no record of the repair.
+against. `restored` holds the ID of each one that the repair returned with a
+change. When an issue named no element, a fault over the whole object, `scope`
+is `whole` and nothing is restored, because no narrower patch could answer it.
+A report whose `nodes` name the repair node and carry `None` here holds no
+record of the repair.
 
 ## `coverage` — what each lane was offered
 
