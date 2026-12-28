@@ -3,7 +3,8 @@
 
 Outside :data:`BOUNDARY`, no code of ``src/katra`` or ``webapp`` reads an
 attribute of a value of a record class, calls a method on one, or holds an
-expression that gives one. A module of :data:`WRITERS` touches a record only
+expression that gives one. Under ``evals/``, only a module of
+:data:`HARNESS_READERS` does. A module of :data:`WRITERS` touches a record only
 in the functions and the classes that the table names. A function outside the
 boundary names no :data:`ADAPTER` in its signature, except a site of
 :data:`ADAPTER_SITES`. Each fault fails the ``mypy`` run with the error code
@@ -14,13 +15,20 @@ the pre-push hook and in a worktree loads it. :data:`SCOPE` is relative to the
 folder of that file. mypy keeps the errors of a module in its cache, and it
 checks a module again when a module that it reads changes. A change of this
 file makes the whole cache stale, so the next run checks each module again.
-Thus a run on a warm cache gives the same errors as a run on a cold cache.
+Thus a run on a warm cache gives the same errors as a run on a cold cache, with
+one exception: :meth:`RecordBoundary.get_additional_deps` states it.
+
+A module of :data:`HARNESS_READERS` that reads no record fails the run on its
+line 1 with ``Unused "type: ignore[record-boundary, record-boundary]"
+comment``. Delete the entry: the file holds no such comment, because the plugin
+gives it to mypy (:meth:`RecordBoundary._allow_reads`).
 
 The plugin uses the hooks ``get_attribute_hook``, ``get_method_hook``,
-``get_function_hook``, ``get_method_signature_hook`` and
-``get_function_signature_hook`` of mypy 2.3.0. mypy uses the first hook that
-a plugin gives for a name, so each hook of this plugin also runs the hook of
-mypy's own ``DefaultPlugin``. Thus where the plugin refuses nothing, the types
+``get_function_hook``, ``get_method_signature_hook``,
+``get_function_signature_hook`` and ``get_additional_deps`` of mypy 2.3.0, and
+``MypyFile.ignored_lines``. mypy uses the first hook that a plugin gives for a
+name, so each hook of this plugin also runs the hook of mypy's own
+``DefaultPlugin``. Thus where the plugin refuses nothing, the types
 that mypy infers do not change. A refusal in a trial of mypy, such as the
 inference of a lambda, can bring other errors on the same lines.
 A mypy upgrade must check that these hooks and ``DefaultPlugin`` keep their
@@ -154,9 +162,71 @@ ADAPTER_SITES: dict[str, str] = {
     ),
 }
 
-#: The folders of the code that the rule covers, under the folder of the
-#: configuration file of the run.
-SCOPE = ("src/katra", "webapp")
+#: The modules under ``evals/`` that may read the record, by reason. Each other
+#: module there reads the typed graph. An entry whose module reads no record
+#: fails the run, so no entry stays that no read needs.
+HARNESS_READERS: dict[str, frozenset[str]] = {
+    "checks or scores the record itself, such as before the validity gate": frozenset(
+        {
+            "evals.adversarial.score",
+            "evals.harness.delivery",
+            "evals.harness.fact_trace",
+            "evals.harness.modes",
+            "evals.harness.promotion",
+            "evals.harness.replay",
+            "evals.harness.structural",
+        }
+    ),
+    "builds or changes a record on purpose": frozenset(
+        {
+            "evals.bench.deterministic",
+            "evals.harness.bundle",
+            "evals.harness.early_answerers",
+            "evals.harness.falsify",
+            "evals.harness.reading_set",
+            "evals.harness.rule_applicability",
+            "evals.harness.shared_answers",
+            "evals.harness.withheld",
+            "evals.reference_facts",
+        }
+    ),
+    "builds a record from a stored file": frozenset(
+        {
+            "evals.bench.load",
+            "evals.critic_review.loading",
+            "evals.harness.critic_replay",
+            "evals.harness.descendants",
+            "evals.harness.extraction_losses",
+            "evals.harness.lane_replay",
+            "evals.harness.reference",
+            "evals.harness.stability",
+            "evals.verify_corpus",
+        }
+    ),
+    "gives a stored record, or its JSON, to code that takes the record": frozenset(
+        {
+            "evals.adversarial.runner",
+            "evals.build_reading_exports",
+            "evals.critic_review.__main__",
+            "evals.critic_review.replay",
+            "evals.harness.alignment",
+            "evals.harness.early_policies",
+            "evals.harness.early_rounds",
+            "evals.harness.judge_replay",
+            "evals.harness.run",
+        }
+    ),
+}
+
+#: Each module of :data:`HARNESS_READERS`.
+HARNESS_MODULES = frozenset().union(*HARNESS_READERS.values())
+
+#: The folders of the service, under the folder of the configuration file of
+#: the run.
+SERVICE = ("src/katra", "webapp")
+
+#: The folders of the code that the rule covers.
+SCOPE = (*SERVICE, "evals")
 
 #: The statements that define a name, as ``tests.source_tree.DEFINITIONS``
 #: holds them. mypy loads this file by its path, so it does not import that
@@ -217,8 +287,8 @@ def _held_class(type_: Type, classes: Collection[str]) -> str | None:
 
 def outside_boundary(dotted: str) -> bool:
     """Whether the module, or the name in a module, ``dotted`` is in a
-    package of :data:`SCOPE` and outside :data:`BOUNDARY`."""
-    packages = {Path(folder).name for folder in SCOPE}
+    package of :data:`SERVICE` and outside :data:`BOUNDARY`."""
+    packages = {Path(folder).name for folder in SERVICE}
     return dotted.partition(".")[0] in packages and not any(
         dotted == module or dotted.startswith(f"{module}.") for module in BOUNDARY
     )
@@ -246,15 +316,38 @@ class RecordBoundary(Plugin):
         super().set_modules(modules)
         self._default.set_modules(modules)
 
+    def _allow_reads(self, file: MypyFile) -> None:
+        """Give a module of :data:`HARNESS_READERS` an ignore of
+        ``record-boundary`` on line 1, where :meth:`_check_read` puts each
+        refusal of the module. Thus the reads of the module pass, and
+        ``warn_unused_ignores`` refuses the ignore of a module that has no
+        read. mypy names the code in that error only where the ignore holds
+        more than one, so the ignore holds the code two times."""
+        held = file.ignored_lines.get(1, [])
+        if file.fullname in HARNESS_MODULES and RECORD_BOUNDARY.code not in held:
+            file.ignored_lines[1] = [*held, *[RECORD_BOUNDARY.code] * 2]
+
+    def get_additional_deps(self, file: MypyFile) -> list[tuple[int, str, int]]:
+        """mypy calls this hook for each file that is new or changed. For a
+        cached module whose import changed, it parses the file again and does
+        not call the hook, so :meth:`_check_read` gives the ignore too. Such a
+        run does not refuse the stale entry of a module that holds no attribute
+        read and no call. A run on a cold cache, as in CI, refuses it."""
+        self._allow_reads(file)
+        return self._default.get_additional_deps(file)
+
     def _covers(self, api: CheckerPluginInterface, context: Context) -> bool:
-        """Whether the rule covers the site ``context``: a module of
-        :data:`SCOPE` outside the boundary, or a module of :data:`WRITERS`
-        outside the definitions that the table names."""
+        """Whether the rule covers the site ``context``: each module under
+        ``evals/``, a module of :data:`SERVICE` outside the boundary, or a
+        module of :data:`WRITERS` outside the definitions that the table
+        names."""
         module = _module_of(api.path, self._root)
         if module in WRITERS:
             spans = _spans(api.path, WRITERS[module])
             return not any(context.line in span for span in spans)
-        return module is not None and outside_boundary(module)
+        return module is not None and (
+            module.partition(".")[0] == "evals" or outside_boundary(module)
+        )
 
     def _check_read(
         self,
@@ -268,6 +361,11 @@ class RecordBoundary(Plugin):
         record, or where the read gives the record ``result``."""
         if not self._covers(api, context):
             return
+        module = _module_of(api.path, self._root)
+        file = (self._modules or {}).get(module or "")
+        if file and module in HARNESS_MODULES:
+            self._allow_reads(file)
+            context = Context(line=1)
         if receiver is not None and (held := _held_class(receiver, RECORD_CLASSES)):
             _refuse(api, context, f'A read of "{name}" of a {held}')
         elif held := _held_class(result, RECORD_CLASSES):

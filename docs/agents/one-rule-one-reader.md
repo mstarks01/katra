@@ -97,6 +97,12 @@ of a job (ADR 0179). Write a module that reads the facts of a job as follows.
   the `mypy` run, and
   `test_only_a_module_of_the_boundary_imports_a_record_class` in
   `tests/test_record_boundary_lints.py` refuses the import.
+- **In a module under `evals/`, read the typed graph too.** Where a case is in
+  hand, take `GoldenCase.graph()`, and where a Report is in hand, take
+  `Report.graph()`. Where the module builds a record on purpose or checks
+  the record itself, add its name to `HARNESS_READERS` of the plugin,
+  under the reason that applies. When a module reads no record, delete its
+  entry: `mypy` refuses the entry on line 1 of the module.
 - **Name `SystemGraph` in a signature, not `RecordGraph`.** The plugin refuses
   a call of a consumer whose signature names `RecordGraph`. Where the protocol
   does not serve, name the function in `ADAPTER_SITES` with the reason.

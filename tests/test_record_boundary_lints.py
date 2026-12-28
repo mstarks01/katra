@@ -29,12 +29,15 @@ from tests.record_boundary_plugin import (
     ADAPTER,
     ADAPTER_SITES,
     BOUNDARY,
+    HARNESS_MODULES,
+    HARNESS_READERS,
     RECORD_CLASSES,
     WRITERS,
     outside_boundary,
 )
 from tests.source_tree import (
     DEFINITIONS,
+    EXPERIMENTS,
     NOT_THE_SERVICE,
     PYTHON,
     imports,
@@ -103,8 +106,16 @@ def test_the_import_rule_finds_each_spelling(tmp_path: Path) -> None:
     ]
 
 
+#: The files of two modules of the table of the harness: the fixture gives a
+#: read to the first one, and none to the second one.
+_LISTED, _STALE = (
+    path.relative_to(REPO_ROOT).as_posix()
+    for path in sorted(filter(None, map(source_file, HARNESS_MODULES)))[:2]
+)
+
 #: The fixture tree of the plugin. A line that ends in ``# fault`` holds a
-#: fault, and the plugin refuses no other line.
+#: fault, the module of ``# stale`` reads no record, and the run refuses no
+#: other line.
 _FIXTURE = {
     "src/katra/__init__.py": "",
     "src/katra/system_model.py": """\
@@ -237,6 +248,26 @@ def superseded(catalog: AssertionCatalog) -> int:
 assert_type(Colour.RED.value, Literal[1])
 partial(add, 1)("x")  # type: ignore[arg-type]
 """,
+    "evals/__init__.py": """\
+from katra.jobs import Checkpoint
+
+FLOWS = Checkpoint().system_model.data_flows  # fault
+""",
+    "evals/harness/unlisted.py": """\
+from katra.jobs import Checkpoint
+
+FLOWS = Checkpoint().system_model.data_flows  # fault
+""",
+    _LISTED: """\
+from katra.jobs import Checkpoint
+
+FLOWS = Checkpoint().system_model.data_flows
+""",
+    _STALE: """\
+from katra.jobs import Checkpoint  # stale
+
+COUNT = Checkpoint().flows()
+""",
     "examples/walkthrough.py": """\
 from katra.jobs import Checkpoint
 
@@ -274,12 +305,17 @@ def fixture_tree(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return root
 
 
+#: The code of the error that the run gives on a line with each mark.
+_MARKS = {"# fault": "record-boundary", "# stale": "unused-ignore"}
+
+
 def _faults() -> set[str]:
     return {
-        f"{name}:{number} [record-boundary]"
+        f"{name}:{number} [{code}]"
         for name, text in _FIXTURE.items()
         for number, line in enumerate(text.splitlines(), start=1)
-        if line.endswith("# fault")
+        for mark, code in _MARKS.items()
+        if line.endswith(mark)
     }
 
 
@@ -287,7 +323,9 @@ def test_the_plugin_refuses_exactly_the_faults(fixture_tree: Path) -> None:
     """A read, also of the superseded rows of a catalog, a method call, a class
     call that gives a record, a record that a call hands on, also in a tuple, a
     read outside the definitions of a writer, and a call of a consumer whose
-    signature names the adapter fail. A read inside a definition of a writer,
+    signature names the adapter fail. A read in a module under ``evals/`` that
+    the table of the harness does not name fails, and so does a module of the
+    table that reads no record. A read inside a definition of a writer,
     a lambda in it, an adapter site, and a module outside the scope pass. The
     run gives no other error, so each hook keeps the type that mypy's own
     plugin infers: the ``get`` of a ``TypedDict``, the ``value`` of an
@@ -297,6 +335,18 @@ def test_the_plugin_refuses_exactly_the_faults(fixture_tree: Path) -> None:
 
 def test_the_plugin_refuses_the_faults_on_a_warm_cache(fixture_tree: Path) -> None:
     _run(fixture_tree)
+
+    assert _run(fixture_tree) == _faults()
+
+
+def test_the_plugin_refuses_the_faults_after_a_change_of_an_import(
+    fixture_tree: Path,
+) -> None:
+    """mypy checks a cached module again when a module that it reads changes,
+    and it does not compute the dependencies of that module again."""
+    _run(fixture_tree)
+    with fixture_tree.joinpath("src/katra/jobs.py").open("a") as jobs:
+        jobs.write("\n\nADDED = 1\n")
 
     assert _run(fixture_tree) == _faults()
 
@@ -315,9 +365,9 @@ def test_each_run_of_mypy_loads_the_plugin() -> None:
 def test_the_plugin_holds_the_roots_of_the_service():
     """mypy loads the plugin by its path, so it cannot import
     :data:`~tests.source_tree.NOT_THE_SERVICE`. Its
-    :data:`~tests.record_boundary_plugin.SCOPE` names a folder under each root
+    :data:`~tests.record_boundary_plugin.SERVICE` names a folder under each root
     of the service, and under no other root."""
-    roots = {Path(folder).parts[0] for folder in record_boundary_plugin.SCOPE}
+    roots = {Path(folder).parts[0] for folder in record_boundary_plugin.SERVICE}
 
     assert roots == set(PYTHON) - NOT_THE_SERVICE.keys()
 
@@ -398,6 +448,21 @@ def test_each_model_class_of_a_record_is_a_record_class_or_a_part() -> None:
     records = {name for name in classes if _record_class(name)}
 
     assert classes - records == PARTS
+
+
+def test_each_module_of_the_harness_table_is_in_one_group_and_mypy_checks_it() -> None:
+    """The ``mypy`` run refuses an entry whose module reads no record. It does
+    not see an entry with no file, or one under the experiments, which
+    ``pyproject.toml`` excludes."""
+    unchecked = [
+        module
+        for module in HARNESS_MODULES
+        if (path := source_file(module)) is None
+        or path.is_relative_to(REPO_ROOT / EXPERIMENTS)
+    ]
+
+    assert not unchecked
+    assert sum(map(len, HARNESS_READERS.values())) == len(HARNESS_MODULES)
 
 
 def test_each_adapter_site_names_the_adapter_in_its_signature() -> None:

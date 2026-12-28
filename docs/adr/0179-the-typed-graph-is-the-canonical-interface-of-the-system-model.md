@@ -44,7 +44,10 @@
   [#3036](https://github.com/mstarks01/katra/issues/3036), by the
   maintainer's rulings of 2026-12-27, under which a `mypy` plugin holds the
   boundary of section 4 on the types of the code, the lists of the lint by
-  name are removed, and `katra.readings` leaves the boundary
+  name are removed, and `katra.readings` leaves the boundary;
+  [#3081](https://github.com/mstarks01/katra/issues/3081), by the
+  maintainer's approval of a guard for the harness, under which the plugin
+  covers `evals/` (section 4)
 - **Evidence**: the comments on #2913:
   [experiments A and A2](https://github.com/mstarks01/katra/issues/2913#issuecomment-8046413637),
   [test 21](https://github.com/mstarks01/katra/issues/2913#issuecomment-8047311894),
@@ -73,7 +76,7 @@ STRIDE Candidate rules alone make 57 reads of the records.
 > [ADR 0184](0184-a-module-that-only-writes-or-stores-the-record-joins-the-boundary-and-the-schema-names-are-a-list.md)
 > and the moves of [#2913](https://github.com/mstarks01/katra/issues/2913).**
 > A consumer reads the typed graph API. Outside the boundary of section 4,
-> no module reads the records, and the `mypy` run refuses a read
+> no module of the service reads the records, and the `mypy` run refuses a read
 > ([#3036](https://github.com/mstarks01/katra/issues/3036)). The STRIDE
 > Candidate rules read the typed graph only.
 
@@ -229,7 +232,7 @@ The plugin `tests/record_boundary_plugin.py` lists these modules in
   class, calls a method on one, or holds an expression that gives one**, by
   the maintainer's ruling of 2026-12-27. The scope is `src/katra` and
   `webapp`. `examples/` is outside, because a caller of the public API reads
-  the Report that it gets. `evals/harness` is outside until a later ticket.
+  the Report that it gets.
   - A record class is a class of `RECORD_CLASSES` in
     `tests/record_boundary_plugin.py`, or a class whose MRO holds one. The
     list names `SystemModel`, `ModelIndex`, `_Element`, `Assumption`,
@@ -281,6 +284,28 @@ The plugin `tests/record_boundary_plugin.py` lists these modules in
   `ADAPTER_SITES` names the function with the reason. The one site is
   `katra.early_questions.early_questions`: its cache key reads
   `RecordGraph.record_texts`, which `SystemGraph` does not give.
+- **Under `evals/`, only a module that a table names reads a record**, by the
+  maintainer's approval in
+  [#3081](https://github.com/mstarks01/katra/issues/3081). The table
+  `HARNESS_READERS` of the plugin holds the modules, grouped under the
+  reason: a check or a score of the record itself, such as before the validity
+  gate; a record that the module builds or changes on purpose; a record from a
+  stored file; or a stored record that the module gives to code that takes the
+  record.
+  - The plugin refuses each read in each other module, so a new module fails
+    until it reads the typed graph.
+  - An entry whose module reads no record fails the same run, so no entry
+    stays that no read needs. A run on a warm cache can miss the entry of a
+    module that holds no attribute read and no call, and the run with no cache
+    in CI refuses it. The plugin gives each module of the table an
+    ignore of `record-boundary` on line 1, and it puts each refusal of the
+    module there. The option `warn_unused_ignores` of `mypy` refuses an ignore
+    that no refusal uses. The test
+    `test_each_module_of_the_harness_table_is_in_one_group_and_mypy_checks_it`
+    refuses an entry whose module `mypy` does not check.
+  - The rule covers the files that `mypy` checks. `evals/runs/` and
+    `evals/experiments/` are outside. The import rule and the rule on
+    `RecordGraph` in a signature do not cover `evals/`.
 - **`katra.readings` leaves the boundary**, by the maintainer's ruling of
   2026-12-27. A run of the plugin that put no module in the boundary found no
   site in `katra.readings`, and the module imports no name of a record
@@ -296,26 +321,34 @@ The plugin `tests/record_boundary_plugin.py` lists these modules in
   the read of `Report.assertions` in `katra.assertion_use` that the lint by
   name missed. On `main`, the `mypy` run with the plugin gives the same result
   as before.
-- **The rule on types has known gaps.** It does not see a value of type
-  `Any`, a parameter with no annotation, a read through `getattr`, or a read
-  of a dict that `model_dump` gives. It does not see a method that the code
-  takes as a value and does not call, or a record behind a type alias inside
-  a union, a tuple or a type argument. The signature check sees a function
-  only at a call, and it refuses the call in the file of the caller, also in
-  a file outside the scope. Where the plugin refuses a site in a trial of
-  mypy, such as the inference of a lambda, mypy can give other errors on the
-  same lines. The import rule does not see an import under
-  `if TYPE_CHECKING:` in a file that imports no record module elsewhere,
-  because `_importers` skips that block, or a record module that a plain
-  `import katra.system_model` binds.
+- **The rule on types has known gaps.** It does not see a value of type `Any`,
+  a parameter with no annotation, a read through `getattr`,
+  `operator.attrgetter` or `vars`, or a read of the raw JSON or of a dict that
+  `model_dump` or `dataclasses.asdict` gives. It does not see a method that the
+  code takes as a value and does not call, or a record behind a type alias
+  inside a union, a tuple or a type argument. It does not see a value whose
+  type is a type variable or a base class, such as `BaseModel`. It does not see
+  a record inside a `TypedDict` or a `NamedTuple`, or a record that a parameter
+  gives, where the code only hands it on or makes a text or a dict of it. A
+  `# type: ignore` with no code hides a refusal on its line, and on line 1 it
+  hides each refusal of the file. `mypy` does not check code that it finds
+  unreachable. The signature check sees a function only at a call, and it
+  refuses the call in the file of the caller, also in a file outside the scope.
+  Where the plugin refuses a site in a trial of mypy, such as the inference of
+  a lambda, mypy can give other errors on the same lines. The import rule does
+  not see an import under `if TYPE_CHECKING:` in a file that imports no record
+  module elsewhere, because `_importers` skips that block, or a record module
+  that a plain `import katra.system_model` binds.
 - **A `mypy` run takes more time with the plugin.** In two runs at
   `0eb35e4f3`, with a form of the plugin that searched only a union, a run
   with no cache took 52.5 s without the plugin and 57.9 s with it, and a run
   on a warm cache took 1.1 s in each form. One run with no cache of each form
   of the plugin that also searches tuples and type arguments, on a machine
   with other load, took 62.7 s without the plugin and 72.3 s with it, about
-  15% more. Each edit of the plugin file makes the cache of `mypy` stale, so
-  the next run checks each module again.
+  15% more. One run with no cache at `9156c7617`, with the rule for the service
+  only, took 62.5 s, and one with the rule for `evals/` also took 64.5 s. Each
+  edit of the plugin file makes the cache of `mypy` stale, so the next run
+  checks each module again.
 
 ### 5. Backward compatibility is not necessary
 
