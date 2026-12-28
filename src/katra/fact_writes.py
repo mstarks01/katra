@@ -24,8 +24,8 @@ from pydantic import ValidationError
 
 from katra.answer_forms import answer_choices, answer_limit
 from katra.assertions import (
-    ABSENT,
     CROSS_CONFLICTS,
+    EQUIVALENT_FACTS,
     REGISTRY,
     UNKNOWN,
     Assertion,
@@ -488,10 +488,13 @@ def fact_rows(
     attribute that :func:`~katra.assertions.attribute_answer_supersedes`
     names, and keeps each other row in the entries. The answered model
     (:func:`answered_model`) names the attribute, so no projection writes it.
-    An answer row an earlier run wrote behind the attribute goes, because
-    this run writes the answer again. **A scoped row stays**, because it
-    states a narrower fact that the answer does not settle. Where one stays,
-    the answer is written as an unscoped row beside it.
+    **The answer writes a row only for a pair of**
+    :data:`~katra.assertions.EQUIVALENT_FACTS`: an unscoped row of the
+    predicate, with the value of the answer. An answer row an earlier run
+    wrote behind the attribute goes, because this run writes the answer again.
+    It goes for the answer "I don't know" too, which writes no row. **A scoped
+    row stays**, because it states a narrower fact that the answer does not
+    settle.
 
     **A link row supersedes** each row of a Source at its place that states
     no value or disagrees with it, as an assertion answer does. A row that
@@ -500,10 +503,11 @@ def fact_rows(
     **A question-kind answer writes a row for each part it answers** (ADR
     0117), about the element it asks of, through :func:`_part_rows`. A part
     row supersedes each row of a Source at its place that states no value or
-    disagrees with it. **A row an assertion answer or an attribute answer
-    writes also supersedes each row of a Source of the other predicate of a**
+    disagrees with it. **A row an assertion answer writes also supersedes each
+    row of a Source of the other predicate of a**
     :data:`~katra.assertions.CROSS_CONFLICTS` **pair that disagrees with it**,
-    about the same subject and scope. A part row supersedes none, and a part
+    about the same subject and scope. An attribute answer supersedes only
+    rows behind its attribute. A part row supersedes none, and a part
     writes no row where a source row of its paired predicate disagrees, as it
     writes none where the sources state its own predicate (ADR 0125). A row
     that can hold beside the answer stays in the entries, and so does a row of
@@ -515,10 +519,15 @@ def fact_rows(
     replaced: dict[int, Assertion] = {}
     placed: dict[str, Assertion] = {}
     issues: list[CatalogIssue] = []
-    attributes = {
+    asked_attributes = {
         attribute_place(answer.key): (answer, span)
         for answer, span in zip(answers, spans, strict=True)
-        if answer.kind == "attribute" and answer.known
+        if answer.kind == "attribute"
+    }
+    attributes = {
+        place: (answer, span)
+        for place, (answer, span) in asked_attributes.items()
+        if answer.known
     }
     subjects = {subject.id: subject for subject in catalog.subjects}
 
@@ -536,31 +545,19 @@ def fact_rows(
             entry, reached(entry), attributes[reached(entry)][0].value, subjects
         )
     }
-    scoped = sorted(
-        (
-            entry
-            for entry in catalog.entries
-            if reached(entry) in attributes and entry.scope
-        ),
-        key=assertion_id,
-    )
-    written: dict[tuple[str, str], Assertion] = {}
-    for entry in scoped:
-        answer, span = attributes[reached(entry)]
-        value = (
-            ABSENT if answered_control(answer.value).state == "absent" else answer.value
+    written = [
+        Assertion(
+            subject=element_id,
+            predicate=predicate,
+            value=answer.value,
+            basis="stated",
+            origin="answer",
+            support=[span],
         )
-        written.setdefault(
-            reached(entry),
-            Assertion(
-                subject=entry.subject,
-                predicate=entry.predicate,
-                value=value,
-                basis="stated",
-                origin="answer",
-                support=[span],
-            ),
-        )
+        for (element_id, attribute), (answer, span) in attributes.items()
+        for equivalent, predicate in EQUIVALENT_FACTS
+        if equivalent == attribute
+    ]
     # The observations read the catalog alone, so the graph of the model as
     # given serves, whether or not the catalog is projected into it.
     observations = RecordGraph.of_projected(model, catalog).observations()
@@ -632,20 +629,23 @@ def fact_rows(
     written_here = {
         place_identity(row): row for row in (*link_rows, *answer_rows, *parts.values())
     }
-    # The rows an assertion answer or an attribute answer writes, for the
-    # source rows of the paired predicate they settle (CROSS_CONFLICTS). A part
-    # row settles none: a stated fact stands against it (ADR 0125).
+    # The rows an assertion answer writes, for the source rows of the paired
+    # predicate they settle (CROSS_CONFLICTS). A part row settles none: a
+    # stated fact stands against it (ADR 0125).
     settling_rows: defaultdict[str, list[Assertion]] = defaultdict(list)
-    for row in (*answer_rows, *written.values()):
+    for row in answer_rows:
         settling_rows[row.subject].append(row)
 
     def rewritten_now(entry: Assertion) -> bool:
         """An answer row of an earlier run that this run writes again or
-        drops: one behind an answered attribute, or a part row whose place
-        this run asks and does not write again."""
-        if not writes_an_answer(entry) or id(entry) in replaced:
+        drops: one that an assertion answer replaces, one behind an attribute
+        that an answer names, "I don't know" among them, or a part row whose
+        place this run asks and does not write again."""
+        if not writes_an_answer(entry):
             return False
-        if behind_answer(entry):
+        if id(entry) in replaced:
+            return True
+        if not entry.scope and reached(entry) in asked_attributes:
             return True
         place = (entry.subject, entry.predicate)
         return (
@@ -660,9 +660,9 @@ def fact_rows(
         (:func:`~katra.assertions.place_identity`), the row is superseded
         where it states no value or disagrees with the answer
         (:func:`_settled_by`). Elsewhere, it is superseded where it disagrees
-        with an assertion answer's or an attribute answer's row of another
-        predicate (:data:`~katra.assertions.CROSS_CONFLICTS`), because such an
-        answer settles its fact even against the sources.
+        with an assertion answer's row of another predicate
+        (:data:`~katra.assertions.CROSS_CONFLICTS`), because such an answer
+        settles its fact even against the sources.
         """
         if writes_an_answer(entry):
             return False
@@ -683,13 +683,10 @@ def fact_rows(
         decided[assertion_id(entry)].append(superseded(entry))
     gone = {identity for identity, flags in decided.items() if all(flags)}
     entries = [
-        *(
-            replaced.get(id(entry), entry)
-            for entry in staying
-            if assertion_id(entry) not in gone
-        ),
+        *(entry for entry in staying if assertion_id(entry) not in gone),
+        *replaced.values(),
         *placed.values(),
-        *written.values(),
+        *written,
         *parts.values(),
     ]
     dropped = [entry for entry in staying if assertion_id(entry) in gone]

@@ -60,6 +60,14 @@ back in a later run. A part row of a question kind removes nothing (ADR 0125).
 > both predicates to `AssertionCatalog.superseded`, with its value. A row in
 > that list settles nothing, so the conflict does not come back in a later run.
 > A part row of a question kind supersedes no row of the paired predicate.
+>
+> **Amended by [#3091](https://github.com/mstarks01/katra/issues/3091), finding
+> G02.** This rule holds for an assertion answer. An answer to an attribute
+> supersedes only rows behind that attribute (ADR 0180, section 5), and no row
+> through a `CROSS_CONFLICTS` pair. For example, the answer "none" to
+> `authentication` keeps a row that says that a second factor is required,
+> because `mfa-requirement` projects into no attribute. The maintainer accepted
+> this on 2026-12-28.
 
 **Where no rows compare the Sources, the page shows no values.** With
 `KATRA_ASSERTIONS` off, no code knows that the Sources disagree. A zone

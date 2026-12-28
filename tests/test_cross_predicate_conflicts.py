@@ -169,19 +169,21 @@ class TestNoConflict:
         assert not disagree(first, elsewhere)
 
 
-def test_an_attribute_answer_settles_against_the_paired_source_row():
-    """The attribute step writes an absent mechanism row beside a scoped one;
-    the second factor the sources stated disagrees with it, and the answer
-    supersedes it."""
-    scoped = MECHANISM.model_copy(
+@pytest.mark.parametrize("scoped", [False, True])
+def test_an_attribute_answer_keeps_the_second_factor_that_the_sources_state(scoped):
+    """The answer "none" to ``authentication`` writes no mechanism row, so it
+    supersedes no ``mfa-requirement`` row, with or without a scoped mechanism
+    row beside it."""
+    mechanism = MECHANISM.model_copy(
         update={"scope": [Qualifier(kind="resource", value="backups")]}
     )
+    rows = [mechanism, MFA] if scoped else [MFA]
     answer = FactAnswer(key=(LOGIN, "authentication", "", "", "", ""), value="none")
 
-    written, _ = apply_answers(catalog(scoped, MFA), valid_model(), [], [answer])
+    written, _ = apply_answers(catalog(*rows), valid_model(), [], [answer])
 
-    assert disputed(written) == ()
-    assert ids(written.superseded) == ids([MFA])
+    assert (written.entries, written.superseded) == (rows, [])
+    assert MFA in settled(written)
 
 
 def test_an_assertion_answer_settles_against_the_paired_source_row():

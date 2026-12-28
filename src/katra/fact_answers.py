@@ -10,7 +10,9 @@ them, and :func:`fact_kind` says which.
 
 * An **attribute** of an element the model left ``unknown``. The answer is
   written onto the model the resumed run analyses, and the element's notes say
-  the submitter answered it.
+  the submitter answered it. For a pair of
+  :data:`~katra.assertions.EQUIVALENT_FACTS`, the answer also writes a stated
+  row of the predicate.
 * An **assertion** row the sources left open. The answer replaces the row with
   a stated one, quoting its line of the answers Source.
 * A **question** of one of the kinds in

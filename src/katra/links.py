@@ -370,9 +370,10 @@ def apply_answers(
     ``controls`` are the Control lines the answers Source holds
     (:func:`with_link_answers`), so each quote reads the composed text.
 
-    A fact answer about an attribute is written onto the model instead, by
-    :func:`~katra.fact_writes.answered_model`, and one about a subject
-    has no row; both still quote their lines of the answers Source. A
+    A fact answer about an attribute is written onto the model, by
+    :func:`~katra.fact_writes.answered_model`, and also as a row for a pair of
+    :data:`~katra.assertions.EQUIVALENT_FACTS`. One about a subject has no row.
+    Both still quote their lines of the answers Source. A
     question-kind answer writes a row for each part it answers.
     """
     linked, issues, link_rows, spans = _linked(catalog, model, links, facts, controls)
