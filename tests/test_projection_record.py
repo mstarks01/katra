@@ -33,7 +33,7 @@ from katra.system_model import (
 )
 from tests.factories import admit, memory_store, sample_selection, valid_model
 from tests.graph_memory import MemoryGraph
-from tests.test_answer_notes import FLOW, followed_up, said
+from tests.test_answer_notes import OTHER, followed_up, said
 from tests.test_graph_api import (
     CREDENTIAL,
     LOGIN,
@@ -224,13 +224,12 @@ class TestTheExtractedValue:
     @pytest.mark.parametrize("value", ["TLS 1.3", "unknown"])
     def test_the_notes_that_a_follow_up_writes_on_keep_it(self, value):
         """The submission of a follow-up writes the notes, before its run."""
-        model = followed_up(
-            "The Source says.", [], [said("encryption_in_transit", value)]
-        )
+        given = said("encryption_in_transit", value, element=OTHER)
+        model = followed_up("", [], [given])
 
-        notes = RecordGraph.of_projected(model, None).attribute(FLOW, "notes")
-        assert notes.value != "The Source says."
-        assert notes.extracted == "The Source says."
+        notes = RecordGraph.of_projected(model, None).attribute(OTHER, "notes")
+        assert notes.value != notes.extracted
+        assert notes.extracted == extracted((OTHER, "notes"))
 
     @pytest.mark.parametrize("graph_of", [RecordGraph, MemoryGraph])
     def test_a_model_that_lost_it_gives_none(self, graph_of):
