@@ -200,14 +200,14 @@ roughly seventeen times as much for findings the endpoint never reads.
 The capability reader puts one more `base`-tier call into a job whose selected
 framework applies its units by a rule over capabilities. It runs by default
 (ADR 0087), and `KATRA_CAPABILITY_READER=false` turns it off. The `capabilities` node
-reads the sources and the capability table, which leaves out each capability a
-statement already names, and proposes each capability the
-text says the application has, with the source's own words. The schema check
-of the node refuses a key that is not in the table, and the node asks again.
-The `stated` node then checks each row in code: the key must be in the table,
-the label must name one of the job's sources, and the quote must be in that
-source. It drops a row whose key is not in the table and logs a warning with
-the index of the row. It
+reads the sources and the capability table. The table leaves out each capability
+that no selected framework reads, and each one that a statement already names. The
+node proposes each capability the text says the application has, with the
+source's own words. The schema check of the node refuses a key that no selected
+framework reads, and the node asks again. The `stated` node then checks each row
+in code: a selected framework must read the key, the label must name one of the
+job's sources, and the quote must be in that source. It drops a row whose key no
+selected framework reads, and logs a warning with the index of the row. It
 writes each row that passes into the valid model as `present`. A capability
 that an answer, a closed field or another statement already names stays as it
 is, and a later answer replaces what the reader wrote. The reader states no

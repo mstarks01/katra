@@ -13,7 +13,7 @@ those effects (ADR 0178). This module imports nothing from :mod:`katra.graph`.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -23,7 +23,6 @@ from katra.basis import (
     read_attributes,
     unbased_controls,
 )
-from katra.capabilities import CAPABILITIES
 from katra.diagrams import DiagramReading
 from katra.field_capabilities import with_field_capabilities
 from katra.graph_api import RecordGraph
@@ -127,8 +126,8 @@ class PassedExtraction:
     unbased_attributes: list[UnbasedAttribute]
     #: How many stated values the source check of the attributes read.
     attributes_read: int
-    #: The capabilities that the model does not state, as the prompt of the
-    #: capability reader shows them.
+    #: The active capabilities that the model does not state, as the prompt of
+    #: the capability reader shows them.
     capability_table: str
     #: What the repair pass changed, or ``None`` where no repair ran.
     repair: ModelRepair | None
@@ -156,6 +155,7 @@ def judge_extraction(
     *,
     sources: Mapping[str, str],
     diagrams: Mapping[str, DiagramReading],
+    capabilities: Collection[str],
 ) -> PassedExtraction | RefusedExtraction:
     """What the validity gate makes of one answer.
 
@@ -174,6 +174,9 @@ def judge_extraction(
     Element IDs are derived here rather than demanded of the model (ticket
     037), so ``repair``'s one pass never goes to reconcile an ID with its
     own name.
+
+    ``capabilities`` holds the active Capability keys of the job, which the
+    table of the capability reader takes its rows from.
     """
     model, issues = gate_extraction(
         payload, merged, sources=sources, diagrams=diagrams, archived=False
@@ -202,7 +205,7 @@ def judge_extraction(
         unbased_attributes=attributes,
         attributes_read=attributes_read,
         capability_table=render_capabilities(
-            CAPABILITIES.keys() - model.capability_facts().keys()
+            set(capabilities) - model.capability_facts().keys()
         ),
         repair=repair,
     )

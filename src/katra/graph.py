@@ -168,9 +168,9 @@ from katra.budgets import tokens_of
 from katra.candidates import (
     CandidateSet,
 )
-from katra.capabilities import CAPABILITIES
 from katra.capability_reader import (
     CapabilityReading,
+    reading_schema,
     with_stated_capabilities,
 )
 from katra.claims import (
@@ -1070,6 +1070,7 @@ def diagram_readings(
 def validate_extraction(
     ctx,
     keys: GraphKeys,
+    frameworks: Sequence[FrameworkName],
     extracted_model: dict | None,
     source_texts: dict | None,
 ) -> Event:
@@ -1113,6 +1114,7 @@ def validate_extraction(
         baseline,
         sources=sources,
         diagrams=diagram_readings(STATE_DIAGRAM_READINGS.of(state)),
+        capabilities=vocabulary(frameworks).capabilities,
     )
     if judged.repair is not None:
         state.put(STATE_MODEL_REPAIR, judged.repair.model_dump(mode="json"))
@@ -1138,7 +1140,8 @@ def validate_extraction(
         len(judged.unbased_attributes),
     )
     state.put(STATE_VALID_MODEL, judged.model.model_dump(mode="json"))
-    state.prompt(STATE_CAPABILITY_TABLE, judged.capability_table)
+    if reads_capabilities(frameworks):
+        state.prompt(STATE_CAPABILITY_TABLE, judged.capability_table)
     return _routed(ROUTE_VALID, {"issue_count": 0})
 
 
@@ -2884,23 +2887,28 @@ def section_model(valid_model: Mapping[str, Any], ids: Sequence[str]) -> dict[st
 
 
 def _capabilities_node(
+    frameworks: Sequence[FrameworkName],
     prompt_loader: MarkdownLoader,
     resolve_model: ModelResolver,
     resolve_sampling: SamplingResolver,
 ) -> LlmAgent:
-    """The capability reader: the sources in, the capabilities they state out."""
+    """The capability reader: the sources in, the capabilities they state out.
+    Its schema holds the keys that ``frameworks``, the selection of the graph,
+    reads (ADR 0182, rule 4)."""
     return _llm_node(
         name=CAPABILITIES_NODE,
         tier_node=_SHARED_TIER_NODES[CAPABILITIES_NODE],
         instruction=compose_capabilities_prompt(prompt_loader),
-        output_schema=CapabilityReading,
+        output_schema=reading_schema(vocabulary(frameworks).capabilities),
         output_key=STATE_CAPABILITY_READING,
         resolve_model=resolve_model,
         resolve_sampling=resolve_sampling,
     )
 
 
-def _stated_node_func(keys: GraphKeys) -> Callable[..., Any]:
+def _stated_node_func(
+    keys: GraphKeys, frameworks: Sequence[FrameworkName]
+) -> Callable[..., Any]:
     """Write the reader's checked rows into the **Valid System Model**.
 
     It runs right behind the reader, ahead of every node that reads the valid
@@ -2925,6 +2933,7 @@ def _stated_node_func(keys: GraphKeys) -> Callable[..., Any]:
             model,
             CapabilityReading.model_validate(reading),
             seeded_source_texts(source_texts),
+            vocabulary(frameworks).capabilities,
         )
         state.put(STATE_VALID_MODEL, updated.model_dump(mode="json"))
         return {"stated": len(updated.capabilities) - len(model.capabilities)}
@@ -3379,7 +3388,7 @@ def build_pipeline(
             node_models={node.name: _model_name(node.model) for node in llm_nodes},
             tier_sampling=dict(binding.tier_sampling),
             node_sampling=_node_sampling(llm_nodes, resolve_sampling, tier_nodes),
-            instruction_sha256=instruction_digest(llm_nodes, batch_texts),
+            instruction_sha256=instruction_digest(llm_nodes, batch_texts, frameworks),
             node_instructions=sizes,
             prompt_bounds=_prompt_bounds(sizes, binding, tier_nodes, batch_texts),
             frameworks=tuple(frameworks),
@@ -3464,8 +3473,10 @@ def build_pipeline(
     assertion_nodes: list[LlmAgent] = []
     passes: list[tuple[Any, list[Any]]] = []
     if capability_reader:
-        reader = _capabilities_node(prompt_loader, resolve_model, resolve_sampling)
-        stated = _node(_stated_node_func(keys), STATED_NODE)
+        reader = _capabilities_node(
+            frameworks, prompt_loader, resolve_model, resolve_sampling
+        )
+        stated = _node(_stated_node_func(keys, frameworks), STATED_NODE)
         assertion_nodes.append(reader)
         passes.append((reader, [reader, stated]))
     if assertions:
@@ -3497,8 +3508,8 @@ def build_pipeline(
             resolve_model=resolve_model,
             resolve_sampling=resolve_sampling,
         )
-        validate = _node(_validate_node_func(keys), VALIDATE_NODE)
-        revalidate = _node(_validate_node_func(keys), REVALIDATE_NODE)
+        validate = _node(_validate_node_func(keys, frameworks), VALIDATE_NODE)
+        revalidate = _node(_validate_node_func(keys, frameworks), REVALIDATE_NODE)
         reject = _node(_reject_node_func(keys), REJECT_NODE)
         extraction_nodes = [extract, repair]
         # ``list[tuple[Any, ...]]`` because ADK does not export the alias for
@@ -3541,8 +3552,11 @@ def build_pipeline(
     return pipeline(workflow, llm_nodes)
 
 
-def _validate_node_func(keys: GraphKeys) -> Callable[..., Any]:
-    """The validity gate, with this graph's key families bound to it.
+def _validate_node_func(
+    keys: GraphKeys, frameworks: Sequence[FrameworkName]
+) -> Callable[..., Any]:
+    """The validity gate, with this graph's key families and its selection
+    bound to it.
 
     ADK binds a FunctionNode's parameters from session state, so ``keys`` — a
     fact about the built graph rather than about the job — is closed over rather
@@ -3553,7 +3567,7 @@ def _validate_node_func(keys: GraphKeys) -> Callable[..., Any]:
     def validate(
         ctx, extracted_model: dict | None = None, source_texts: dict | None = None
     ) -> Event:
-        return validate_extraction(ctx, keys, extracted_model, source_texts)
+        return validate_extraction(ctx, keys, frameworks, extracted_model, source_texts)
 
     return validate
 
@@ -3748,6 +3762,7 @@ def batch_instructions(
 def instruction_digest(
     llm_nodes: Sequence[LlmAgent],
     batch_instructions: Mapping[str, Mapping[str, str]],
+    frameworks: Sequence[FrameworkName],
 ) -> str:
     """One hash over what every LLM node was told, before any job reaches it.
 
@@ -3770,12 +3785,12 @@ def instruction_digest(
     prompts is not the run a deployment sanctioned, so it does not report as
     certified.
 
-    **A repo-authored table a job renders is digested whole.** The capability
+    **The digest covers each row that the job can show.** The capability
     reader's table is a ``{capability_table}`` placeholder, because a job
     leaves out what its statements already answer. Its rows are still
-    repo-authored text, so the digest expands the placeholder with every row:
-    an edit to a capability's meaning moves the hash, and the hashed text is
-    the one the instruction carried before the table moved to state.
+    repo-authored text, so the digest expands the placeholder with the row of
+    each key that ``frameworks``, the selection of the graph, reads.
+    So an edit to the meaning of such a key moves the hash.
 
     **The batch size of a node in batches is digested beside its
     instruction.** The size
@@ -3785,7 +3800,7 @@ def instruction_digest(
     batch instruction of a node that has one (:func:`batch_instructions`) is
     digested beside it too.
     """
-    full_table = render_capabilities(CAPABILITIES.keys())
+    full_table = render_capabilities(vocabulary(frameworks).capabilities)
     batched = batched_nodes()
     digested: dict[str, Any] = {}
     for node in llm_nodes:

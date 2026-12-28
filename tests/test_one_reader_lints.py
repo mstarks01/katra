@@ -4128,7 +4128,7 @@ ONE_READERS: dict[str, _OneReader] = {
         _marks_a_read_back,
         ("src/katra/fact_answers.py", "read_back"),
         {
-            ("src/katra/capability_reader.py", "_table_key"): (
+            ("src/katra/capability_reader.py", "active"): (
                 "the context the re-ask check passes, under which a capability"
                 " key outside the table is refused; it says nothing of a"
                 " read-back"

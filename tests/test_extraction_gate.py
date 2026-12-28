@@ -251,7 +251,9 @@ def test_the_id_fence_refuses_a_trailing_newline():
 def judged(
     payload: dict, baseline: RepairBaseline | None = None
 ) -> PassedExtraction | RefusedExtraction:
-    return judge_extraction(payload, None, baseline, sources={}, diagrams={})
+    return judge_extraction(
+        payload, None, baseline, sources={}, diagrams={}, capabilities=()
+    )
 
 
 def with_a_flow_to_nowhere() -> dict:

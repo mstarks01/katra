@@ -1435,6 +1435,7 @@ def test_validate_routes_valid_and_publishes_the_model():
     event = graph.validate_extraction(
         ctx,
         KEYS,
+        FRAMEWORKS,
         emitted_model(valid_model().model_dump(mode="json")),
         source_texts={},
     )
@@ -1459,6 +1460,7 @@ def test_validate_parks_each_stated_control_its_source_never_mentions():
     event = graph.validate_extraction(
         ctx,
         KEYS,
+        FRAMEWORKS,
         emitted_model(valid_model().model_dump(mode="json")),
         {DEFAULT_DESCRIPTION_LABEL: DESCRIPTION_TEXT},
     )
@@ -1482,7 +1484,7 @@ def test_the_repair_prompt_states_its_scope():
     broken = emitted_model(valid_model().model_dump(mode="json"))
     broken["data_flows"][0]["destination"] = "process:does-not-exist"
     ctx = FakeContext()
-    graph.validate_extraction(ctx, KEYS, broken, source_texts={})
+    graph.validate_extraction(ctx, KEYS, FRAMEWORKS, broken, source_texts={})
 
     scope = ctx.state[graph_state.STATE_REPAIR_SCOPE]
     assert scope.startswith("`elements`")
@@ -1492,6 +1494,7 @@ def test_the_repair_prompt_states_its_scope():
     graph.validate_extraction(
         whole,
         KEYS,
+        FRAMEWORKS,
         {"not": "a model"},
         source_texts={},
     )
@@ -1503,7 +1506,7 @@ def test_validate_routes_invalid_and_feeds_the_repair_prompt():
     broken = emitted_model(valid_model().model_dump(mode="json"))
     broken["data_flows"][0]["destination"] = "process:does-not-exist"
     ctx = FakeContext()
-    event = graph.validate_extraction(ctx, KEYS, broken, source_texts={})
+    event = graph.validate_extraction(ctx, KEYS, FRAMEWORKS, broken, source_texts={})
 
     assert event.actions.route == graph.ROUTE_INVALID
     assert "process:does-not-exist" in ctx.state[graph_state.STATE_PREVIOUS_MODEL]
@@ -1516,7 +1519,7 @@ def test_validate_sends_a_name_that_slugs_to_empty_to_repair():
     payload = emitted_model(valid_model().model_dump(mode="json"))
     payload["processes"][0]["name"] = "!!!"
     ctx = FakeContext()
-    event = graph.validate_extraction(ctx, KEYS, payload, {})
+    event = graph.validate_extraction(ctx, KEYS, FRAMEWORKS, payload, {})
 
     assert event.actions.route == graph.ROUTE_INVALID
     assert "empty-slug" in ctx.state[graph_state.STATE_VALIDATION_ISSUES]
@@ -1527,7 +1530,9 @@ def test_validate_derives_ids_rather_than_spending_the_repair_pass():
     abbreviated = emitted_model(valid_model().model_dump(mode="json"))
     abbreviated["processes"][0]["name"] = "Web App Frontend Service"
     ctx = FakeContext()
-    event = graph.validate_extraction(ctx, KEYS, abbreviated, source_texts={})
+    event = graph.validate_extraction(
+        ctx, KEYS, FRAMEWORKS, abbreviated, source_texts={}
+    )
 
     assert event.actions.route == graph.ROUTE_VALID
     published = ctx.state[graph_state.STATE_VALID_MODEL]
@@ -1543,7 +1548,7 @@ def test_validate_parks_the_normalized_model_the_issues_cite():
     broken["processes"][0]["name"] = "Web App Frontend Service"
     broken["data_flows"][0]["source"] = "entity:does-not-exist"
     ctx = FakeContext()
-    event = graph.validate_extraction(ctx, KEYS, broken, source_texts={})
+    event = graph.validate_extraction(ctx, KEYS, FRAMEWORKS, broken, source_texts={})
 
     assert event.actions.route == graph.ROUTE_INVALID
     assert (
@@ -1559,7 +1564,7 @@ def test_revalidate_puts_every_uncited_element_back_and_records_it():
     broken["data_flows"][0]["destination"] = "process:does-not-exist"
     ctx = FakeContext()
     assert graph.validate_extraction(
-        ctx, KEYS, broken, source_texts={}
+        ctx, KEYS, FRAMEWORKS, broken, source_texts={}
     ).actions.route == (graph.ROUTE_INVALID)
     baseline = ctx.state[graph_state.STATE_REPAIR_BASELINE]
     assert baseline["scope"] == "elements"
@@ -1572,7 +1577,7 @@ def test_revalidate_puts_every_uncited_element_back_and_records_it():
 
     repaired = emitted_model(valid_model().model_dump(mode="json"))
     repaired["processes"][0]["technology"] = "rewritten while I was here"
-    event = graph.validate_extraction(ctx, KEYS, repaired, source_texts={})
+    event = graph.validate_extraction(ctx, KEYS, FRAMEWORKS, repaired, source_texts={})
 
     assert event.actions.route == graph.ROUTE_VALID
     published = ctx.state[graph_state.STATE_VALID_MODEL]
@@ -1595,11 +1600,11 @@ def test_the_first_gate_keeps_the_emission_and_the_repair_does_not_write_over_it
     broken = emitted_model(valid_model().model_dump(mode="json"))
     broken["data_flows"][0]["destination"] = "process:does-not-exist"
     ctx = FakeContext()
-    graph.validate_extraction(ctx, KEYS, broken, source_texts={})
+    graph.validate_extraction(ctx, KEYS, FRAMEWORKS, broken, source_texts={})
     assert ctx.state[graph_state.STATE_FIRST_PASS] == broken
 
     repaired = emitted_model(valid_model().model_dump(mode="json"))
-    event = graph.validate_extraction(ctx, KEYS, repaired, source_texts={})
+    event = graph.validate_extraction(ctx, KEYS, FRAMEWORKS, repaired, source_texts={})
 
     assert event.actions.route == graph.ROUTE_VALID
     assert ctx.state[graph_state.STATE_FIRST_PASS] == broken
@@ -1616,7 +1621,7 @@ def test_a_gate_that_raises_leaves_the_first_pass(monkeypatch):
     ctx = FakeContext()
 
     with pytest.raises(RuntimeError, match="the gate broke"):
-        graph.validate_extraction(ctx, KEYS, emitted, source_texts={})
+        graph.validate_extraction(ctx, KEYS, FRAMEWORKS, emitted, source_texts={})
 
     assert ctx.state == {graph_state.STATE_FIRST_PASS: emitted}
 
@@ -1625,10 +1630,10 @@ def test_the_record_of_a_refused_repair_is_parked():
     broken = emitted_model(valid_model().model_dump(mode="json"))
     broken["data_flows"][0]["destination"] = "process:does-not-exist"
     ctx = FakeContext()
-    graph.validate_extraction(ctx, KEYS, broken, source_texts={})
+    graph.validate_extraction(ctx, KEYS, FRAMEWORKS, broken, source_texts={})
     assert graph_state.STATE_MODEL_REPAIR not in ctx.state
 
-    event = graph.validate_extraction(ctx, KEYS, broken, source_texts={})
+    event = graph.validate_extraction(ctx, KEYS, FRAMEWORKS, broken, source_texts={})
 
     assert event.actions.route == graph.ROUTE_INVALID
     assert ctx.state[graph_state.STATE_MODEL_REPAIR]["scope"] == "elements"
@@ -1638,7 +1643,7 @@ def test_a_valid_first_pass_is_kept_the_same_way():
     """One key whichever route the gate took, so a driver has one place to read."""
     emitted = emitted_model(valid_model().model_dump(mode="json"))
     ctx = FakeContext()
-    event = graph.validate_extraction(ctx, KEYS, emitted, source_texts={})
+    event = graph.validate_extraction(ctx, KEYS, FRAMEWORKS, emitted, source_texts={})
 
     assert event.actions.route == graph.ROUTE_VALID
     assert ctx.state[graph_state.STATE_FIRST_PASS] == emitted
@@ -1649,12 +1654,12 @@ def test_revalidate_leaves_a_whole_model_repair_alone():
     broken = emitted_model(valid_model().model_dump(mode="json"))
     broken["trust_boundaries"] = []
     ctx = FakeContext()
-    graph.validate_extraction(ctx, KEYS, broken, source_texts={})
+    graph.validate_extraction(ctx, KEYS, FRAMEWORKS, broken, source_texts={})
     assert ctx.state[graph_state.STATE_REPAIR_BASELINE]["scope"] == "whole"
 
     repaired = emitted_model(valid_model().model_dump(mode="json"))
     repaired["processes"][0]["technology"] = "rewritten"
-    event = graph.validate_extraction(ctx, KEYS, repaired, source_texts={})
+    event = graph.validate_extraction(ctx, KEYS, FRAMEWORKS, repaired, source_texts={})
 
     assert event.actions.route == graph.ROUTE_VALID
     assert ctx.state[graph_state.STATE_VALID_MODEL]["processes"][0]["technology"] == (
@@ -1672,6 +1677,7 @@ def test_validate_routes_invalid_on_unparseable_output():
     event = graph.validate_extraction(
         ctx,
         KEYS,
+        FRAMEWORKS,
         {"processes": "not a list"},
         source_texts={},
     )
@@ -1700,6 +1706,7 @@ def test_validate_names_a_silent_extraction_rather_than_binding_against_it():
         graph.validate_extraction(
             ctx,
             KEYS,
+            FRAMEWORKS,
             extracted_model=None,
             source_texts={},
         )
@@ -1748,6 +1755,7 @@ def test_validate_refuses_a_state_that_holds_no_source_texts():
         graph.validate_extraction(
             FakeContext(),
             KEYS,
+            FRAMEWORKS,
             valid_model().model_dump(mode="json"),
             source_texts=None,
         )
@@ -3466,8 +3474,12 @@ class TestTheInstructionDigest:
         ]
 
     def test_the_same_instructions_digest_the_same(self):
-        first = graph.instruction_digest(self.nodes(extract="a", critic="b"), {})
-        second = graph.instruction_digest(self.nodes(extract="a", critic="b"), {})
+        first = graph.instruction_digest(
+            self.nodes(extract="a", critic="b"), {}, ("asvs",)
+        )
+        second = graph.instruction_digest(
+            self.nodes(extract="a", critic="b"), {}, ("asvs",)
+        )
         assert first == second
 
     def test_the_capability_table_is_digested_whole(self, monkeypatch):
@@ -3485,9 +3497,13 @@ class TestTheInstructionDigest:
         whole = instruction.replace(
             "{capability_table}", render_capabilities(capabilities.CAPABILITIES)
         )
-        before = graph.instruction_digest(self.nodes(capabilities=instruction), {})
+        before = graph.instruction_digest(
+            self.nodes(capabilities=instruction), {}, ("asvs",)
+        )
 
-        assert before == graph.instruction_digest(self.nodes(capabilities=whole), {})
+        assert before == graph.instruction_digest(
+            self.nodes(capabilities=whole), {}, ("asvs",)
+        )
         key = next(iter(capabilities.CAPABILITIES))
         edited = {
             **capabilities.CAPABILITIES,
@@ -3495,12 +3511,19 @@ class TestTheInstructionDigest:
         }
         monkeypatch.setattr(prompts, "CAPABILITIES", edited)
         assert (
-            graph.instruction_digest(self.nodes(capabilities=instruction), {}) != before
+            graph.instruction_digest(
+                self.nodes(capabilities=instruction), {}, ("asvs",)
+            )
+            != before
         )
 
     def test_editing_one_instruction_moves_it(self):
-        before = graph.instruction_digest(self.nodes(extract="a", critic="b"), {})
-        after = graph.instruction_digest(self.nodes(extract="a", critic="b "), {})
+        before = graph.instruction_digest(
+            self.nodes(extract="a", critic="b"), {}, ("asvs",)
+        )
+        after = graph.instruction_digest(
+            self.nodes(extract="a", critic="b "), {}, ("asvs",)
+        )
         assert before != after
 
     def test_swapping_two_nodes_instructions_moves_it(self):
@@ -3510,8 +3533,12 @@ class TestTheInstructionDigest:
         would otherwise digest identically to the correct one, since the same
         bytes are present either way.
         """
-        forwards = graph.instruction_digest(self.nodes(extract="a", critic="b"), {})
-        crossed = graph.instruction_digest(self.nodes(extract="b", critic="a"), {})
+        forwards = graph.instruction_digest(
+            self.nodes(extract="a", critic="b"), {}, ("asvs",)
+        )
+        crossed = graph.instruction_digest(
+            self.nodes(extract="b", critic="a"), {}, ("asvs",)
+        )
         assert forwards != crossed
 
     def test_the_built_graph_digests_its_own_nodes(self, pipeline):
@@ -4033,7 +4060,7 @@ def test_a_change_of_a_critic_batch_size_moves_the_instruction_digest(monkeypatc
         )
         for role in (graph_state.CRITIC_ROLE, graph_state.RECRITIC_ROLE)
     ]
-    before = graph.instruction_digest(nodes, {})
+    before = graph.instruction_digest(nodes, {}, FRAMEWORKS)
     stride = replace(frameworks.PACKAGES["stride"], critic_batch_size=9)
     monkeypatch.setattr(graph, "PACKAGES", {**frameworks.PACKAGES, "stride": stride})
-    assert graph.instruction_digest(nodes, {}) != before
+    assert graph.instruction_digest(nodes, {}, FRAMEWORKS) != before

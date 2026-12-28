@@ -23,8 +23,10 @@ from katra import graph
 from katra.capability_reader import (
     CapabilityReading,
     CapabilityRow,
+    reading_schema,
     with_stated_capabilities,
 )
+from katra.frameworks import vocabulary
 from katra.frameworks.asvs.applicability import applicability_for
 from katra.jobs import JobRecord, PipelineAwaiting
 from katra.markdown_loader import MarkdownLoader
@@ -44,6 +46,9 @@ from tests.factories import (
 CASES = REPO_ROOT / "evals" / "capability_contrast"
 CASE_DIRS = sorted(path for path in CASES.iterdir() if path.is_dir())
 MFA = "multi-factor-authentication"
+
+#: The Capability keys that the reader of an ASVS job gets.
+ACTIVE = vocabulary(("asvs",)).capabilities
 
 
 def _case(path: Path) -> dict[str, Any]:
@@ -129,7 +134,7 @@ class TestEachCase:
         assert rule in instruction
         assert f"- `{MFA}`:" in instruction
         assert _source(path).strip() in instruction
-        assert reader.schemas == [CapabilityReading]
+        assert reader.schemas == [reading_schema(ACTIVE)]
 
     def test_the_reading_survives_the_provenance_check(self, path):
         rows = CapabilityReading.model_validate(_case(path)["reading"]).capabilities
@@ -157,6 +162,6 @@ class TestEachCase:
             capability=MFA, source_label=DEFAULT_DESCRIPTION_LABEL, quote=quote
         )
         model = with_stated_capabilities(
-            SystemModel(), CapabilityReading(capabilities=[row]), sources
+            SystemModel(), CapabilityReading(capabilities=[row]), sources, ACTIVE
         )
         assert _level_three(model)["V6.4.4"] == "applicable"

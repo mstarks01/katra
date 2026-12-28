@@ -950,16 +950,25 @@ class Vocabulary:
     #: Each predicate that projects into an attribute, and each other predicate
     #: that a selected package reads.
     predicates: frozenset[str]
+    #: Each Capability key that a selected package reads. Only the capability
+    #: reader reads this set: code writes a closed field's Capability in each job
+    #: (:func:`~katra.field_capabilities.with_field_capabilities`), so the check
+    #: of a model reads the installed keys.
+    capabilities: frozenset[str]
 
 
 def vocabulary(selection: Iterable[FrameworkName]) -> Vocabulary:
     """The active vocabulary of a job that selects ``selection``."""
     selected = frozenset(selection)
     read = {name for name, by in readers_of_predicates().items() if by & selected}
-    return Vocabulary(predicates=frozenset(projection_fields()) | read)
+    return Vocabulary(
+        predicates=frozenset(projection_fields()) | read,
+        capabilities=frozenset(
+            key for key, by in readers_of_capabilities().items() if by & selected
+        ),
+    )
 
 
-# test-only: the tests hold each package to the Capability keys that it reads
 def readers_of_capabilities() -> Mapping[CapabilityKey, frozenset[FrameworkName]]:
     """Each **Capability** key, and the packages that read it.
 

@@ -10,10 +10,7 @@
   which turns the reader on by default after the gate passed; and by
   [ADR 0182](0182-a-package-enters-by-a-code-edit-and-a-job-shows-a-model-only-what-it-selects.md), under which the
   reader's table and enum hold the Capability keys of the job's selection and
-  not each key of the table.
-  [#3110](https://github.com/mstarks01/katra/issues/3110) will build the rule. On `main`,
-  the enum holds each key of the table, and the reader's table holds each key that
-  no statement answers, whatever the job selects
+  not each key of the table
 - **Relates to**: [ADR 0084](0084-one-choice-answers-no-to-every-capability-question-left.md),
   after which a capability question costs a choice mostly where its answer
   is "yes"

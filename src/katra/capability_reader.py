@@ -12,9 +12,10 @@ silent about most of what an application lacks, and a "no" from one choice
 already costs the owner little (ADR 0084). A wrong "present" makes a
 requirement apply that does not; it cannot rule one out.
 
-**A row names a key of the table.** The re-ask check refuses any other key, so
-the node asks the model again. After the last re-ask, code drops a row whose key
-is not in the table, and logs a warning with the index of the row.
+**A row names an active key**: a key that a package of the job reads (ADR 0182,
+rule 4). The re-ask check refuses any other key, so the node asks the model
+again. After the last re-ask, code drops a row whose key is not active, and logs
+a warning with the index of the row.
 
 **A row carries its words, or it is dropped.** Code keeps a row only where its
 quote is in the submitted source its label names, under the validity gate's own
@@ -35,12 +36,19 @@ for capabilities lost element identity (ADR 0051).
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
+from functools import cache
 from typing import Annotated
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, ValidationInfo
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationInfo,
+    create_model,
+)
 
-from katra.capabilities import CAPABILITIES, parse_capability_key
 from katra.grounding import holding_label, normalize, verify_normalized
 from katra.ladder import REASK_CONTEXT
 from katra.references import canonical
@@ -54,31 +62,13 @@ from katra.system_model import (
 logger = logging.getLogger(__name__)
 
 
-def _table_key(name: str, info: ValidationInfo) -> str:
-    """``name``, refused in the re-ask check where it is not a key of the table.
-
-    The ``keywords_dropped`` rule removes the ``enum`` of the schema for a
-    Gemini model, so this check holds the model to the table. It runs on each
-    vendor row, under :data:`~katra.ladder.REASK_CONTEXT` only: a wrong key
-    gets a re-ask, and after the last re-ask
-    :func:`with_stated_capabilities` drops its row. So a wrong key never ends
-    the job. The error names no key, so a re-ask does not repeat the answer.
-    """
-    if info.context == REASK_CONTEXT and parse_capability_key(name) is None:
-        raise ValueError("the key is not in the capability table")
-    return name
-
-
 class CapabilityRow(BaseModel):
     """One capability the sources state, and the words that state it."""
 
     model_config = ConfigDict(extra="forbid")
 
-    capability: Annotated[str, AfterValidator(_table_key)] = Field(
-        min_length=1,
-        max_length=60,
-        json_schema_extra={"enum": [*sorted(CAPABILITIES)]},
-    )
+    #: A Capability key. :func:`reading_schema` gives a model the keys.
+    capability: str = Field(min_length=1, max_length=60)
     source_label: str = Field(min_length=1, max_length=MAX_LABEL_CHARS)
     quote: str = Field(min_length=1, max_length=EXCERPT_MAX_CHARS)
 
@@ -98,16 +88,60 @@ class CapabilityReading(BaseModel):
     capabilities: list[CapabilityRow] = Field(default_factory=list)
 
 
+@cache
+def reading_schema(keys: frozenset[str]) -> type[CapabilityReading]:
+    """The schema of the reader over ``keys``, the active Capability keys.
+
+    The ``keywords_dropped`` rule removes the ``enum`` of the schema for a
+    Gemini model, so a check holds the model to ``keys``. It runs on each
+    vendor row, under :data:`~katra.ladder.REASK_CONTEXT` only: a wrong key
+    gets a re-ask, and after the last re-ask
+    :func:`with_stated_capabilities` drops its row. So a wrong key never ends
+    the job. The error names no key, so a re-ask does not repeat the answer.
+    The names and the docstring are those of the base classes, because the
+    schema shows them.
+    """
+
+    def active(name: str, info: ValidationInfo) -> str:
+        if info.context == REASK_CONTEXT and name not in keys:
+            raise ValueError("the key is not in the capability table")
+        return name
+
+    row = create_model(
+        "CapabilityRow",
+        __base__=CapabilityRow,
+        __doc__=CapabilityRow.__doc__,
+        capability=(
+            Annotated[
+                str,
+                CapabilityRow.model_fields["capability"],
+                Field(json_schema_extra={"enum": [*sorted(keys)]}),
+                AfterValidator(active),
+            ],
+            ...,
+        ),
+    )
+    return create_model(
+        "CapabilityReading",
+        __base__=CapabilityReading,
+        __doc__=CapabilityReading.__doc__,
+        capabilities=(list[row], Field(default_factory=list)),  # type: ignore[valid-type]
+    )
+
+
 def with_stated_capabilities(
-    model: SystemModel, reading: CapabilityReading, sources: Mapping[str, str]
+    model: SystemModel,
+    reading: CapabilityReading,
+    sources: Mapping[str, str],
+    keys: Collection[str],
 ) -> SystemModel:
     """The model with each checked row of ``reading`` written as present.
 
     **The one writer of a capability the sources state.** A row is dropped
-    where its key is not in the table, a statement already names its
-    capability, or its label's source does not hold its quote and no single
-    other submitted source does. Where exactly one does, that source is the
-    label (:func:`~katra.grounding.holding_label`).
+    where ``keys``, the active Capability keys, does not hold its key, where a
+    statement already names its capability, or where its label's source does not
+    hold its quote and no single other submitted source does. Where exactly
+    one does, that source is the label (:func:`~katra.grounding.holding_label`).
     """
     named = set(model.capability_facts())
     folded = {
@@ -117,7 +151,7 @@ def with_stated_capabilities(
     }
     updated = model.model_copy(deep=True)
     for index, row in enumerate(reading.capabilities):
-        if parse_capability_key(row.capability) is None:
+        if row.capability not in keys:
             logger.warning(
                 "dropped capability row %d: its key is not in the capability table",
                 index,

@@ -22,7 +22,7 @@ from katra.validation import (
     shown_citations,
 )
 from tests.factories import valid_model
-from tests.test_graph import KEYS, FakeContext
+from tests.test_graph import FRAMEWORKS, KEYS, FakeContext
 from tests.test_merge import _process, _store, _unit
 
 SOURCES = {"Doc": "the API serves orders", "Other": "the API again and the DB rows"}
@@ -60,7 +60,9 @@ def test_a_whole_scope_repair_keeps_the_zone_the_records_and_each_citation():
     ]
     ctx = FakeContext(**{graph_state.STATE_MERGED_MODEL: merged})
 
-    first = graph.validate_extraction(ctx, KEYS, emitted_model(merged), SOURCES)
+    first = graph.validate_extraction(
+        ctx, KEYS, FRAMEWORKS, emitted_model(merged), SOURCES
+    )
 
     assert first.actions.route == graph.ROUTE_INVALID
     assert ctx.state[graph_state.STATE_REPAIR_BASELINE]["scope"] == "whole"
@@ -71,7 +73,7 @@ def test_a_whole_scope_repair_keeps_the_zone_the_records_and_each_citation():
         for b in repaired["trust_boundaries"]
     ]
 
-    second = graph.validate_extraction(ctx, KEYS, repaired, SOURCES)
+    second = graph.validate_extraction(ctx, KEYS, FRAMEWORKS, repaired, SOURCES)
 
     assert second.actions.route == graph.ROUTE_VALID
     published = ctx.state[graph_state.STATE_VALID_MODEL]
@@ -147,7 +149,7 @@ def _first_record(ctx: FakeContext, first: dict, repaired: dict) -> list[str]:
     """The ``written`` of each excerpt repair of the web app after the two
     gates."""
     sources = {"System description": SOURCE}
-    issued = graph.validate_extraction(ctx, KEYS, first, sources)
+    issued = graph.validate_extraction(ctx, KEYS, FRAMEWORKS, first, sources)
     assert issued.actions.route == graph.ROUTE_INVALID
     assert [
         r["written"]
@@ -155,7 +157,7 @@ def _first_record(ctx: FakeContext, first: dict, repaired: dict) -> list[str]:
             "excerpt_repairs"
         ]
     ] == [FIRST]
-    graph.validate_extraction(ctx, KEYS, repaired, sources)
+    graph.validate_extraction(ctx, KEYS, FRAMEWORKS, repaired, sources)
     published = ctx.state[graph_state.STATE_VALID_MODEL]
     return [
         r["written"]
