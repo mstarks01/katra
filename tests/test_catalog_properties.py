@@ -77,6 +77,7 @@ from tests.test_graph_api import (
     WEB_APP,
     _subjects,
 )
+from tests.test_predicate_readers import one_holds
 from tests.test_projection_record import answer as attribute_answer
 from tests.test_projection_record import stored
 from tests.test_questions import resume
@@ -332,9 +333,9 @@ def admitted(
     """The answers in force after ``given``, without each answer of ``given``
     that the admission check refuses.
 
-    An answer that names a credential outside the catalog is left out too. The
-    admission check accepts it, and the gate then refuses its row and the open
-    row that it supersedes.
+    Where the catalog holds no credential, the admission check accepts an
+    answer that names one. The gate then refuses its row and the open row that
+    it supersedes. So such an answer is left out.
     """
     now = list(held.answers)
     offered = {subject.id for subject in held.catalog.subjects}
@@ -721,8 +722,10 @@ ENVIRONMENTS = ("a", "b", "c")
 
 @cache
 def joined_catalog(seed: int) -> AssertionCatalog:
-    """Ten facts of :data:`JOINED`, each in at most two environments."""
+    """Ten facts of :data:`JOINED`, each in at most two environments, and some
+    about one resource."""
     rng = random.Random(seed)
+    resources = [(), (), ("x",), ("y",)]
     return _catalog(
         Assertion(
             subject=subject,
@@ -731,6 +734,9 @@ def joined_catalog(seed: int) -> AssertionCatalog:
             scope=[
                 Qualifier(kind="environment", value=name)
                 for name in rng.sample(ENVIRONMENTS, rng.choice([0, 1, 2, 2, 2]))
+            ]
+            + [
+                Qualifier(kind="resource", value=name) for name in rng.choice(resources)
             ],
             basis="stated",
             origin="assertion-pass",
@@ -766,7 +772,7 @@ def test_a_lead_holds_only_the_facts_that_one_environment_can_hold(seed):
                 expected = {
                     f"{row.subject} {row.predicate} {row.value}{graph_scope_text(row)}"
                     for chain in chains(graph, rule_id, flow)
-                    if one_environment(chain)
+                    if one_holds(chain)
                     for row in chain
                 }
                 # A long fact of a Candidate is cut, and then it lacks a row.
@@ -783,9 +789,9 @@ def test_the_seeds_hold_each_kind_of_chain():
         graph = RecordGraph.of_extracted(valid_model(), joined_catalog(seed))
         for rule_id, flow in product(JOIN_RULES, graph_flows(graph)):
             for chain in chains(graph, rule_id, flow):
-                joins = one_environment(chain)
+                joins = one_holds(chain)
                 kinds.add((rule_id, joins))
-                if not joins and all(map(one_environment, combinations(chain, 2))):
+                if not joins and all(map(one_holds, combinations(chain, 2))):
                     kinds.add("only in pairs")
 
     assert kinds == {*product(JOIN_RULES, (True, False)), "only in pairs"}
@@ -818,16 +824,6 @@ def chains(
         if end[0].subject == flow.id:
             yield end
         yield from ((row, *end) for row in named if row.subject == end[0].subject)
-
-
-def one_environment(chain: Sequence[graph_api.Observation]) -> bool:
-    """Whether one environment can hold each fact of ``chain``."""
-    named = [
-        {value.casefold() for kind, value in row.scope if kind == "environment"}
-        for row in chain
-    ]
-    limits = [each for each in named if each]
-    return not limits or bool(set.intersection(*limits))
 
 
 def stated_parts(row: Assertion) -> tuple[object, ...]:

@@ -171,8 +171,11 @@ def observed(subject, scope):
 
 def one_holds(chain):
     """Whether one of the environments that ``chain`` names holds each row."""
-    named = [{value for _, value in each.scope} for each in chain if each.scope]
-    return not named or bool(set.intersection(*named))
+    named = [
+        {value for kind, value in each.scope if kind == "environment"} for each in chain
+    ]
+    limits = [each for each in named if each]
+    return not limits or bool(set.intersection(*limits))
 
 
 def counted(monkeypatch, module, name):
