@@ -1044,6 +1044,20 @@ class TestAConflictIsAskedFirst:
             "password",
         ]
 
+    def test_two_spellings_of_one_value_are_one_value_of_the_field(self):
+        """The field lists the value once, in the text of its first row, with
+        the quote of each row."""
+        from katra.assertions import ABSENT
+        from katra.early_questions import source_conflicts
+
+        catalog = self.cross(ABSENT, "Password", "password")
+        (found,) = source_conflicts(
+            _graph(catalog), {}, _words(catalog)[1], ()
+        ).values()
+
+        assert value_ids(found) == (ABSENT, "credential:session-cookie", "Password")
+        assert len(found.values[-1].said) == 2
+
     def test_a_repaired_boundary_carries_the_reading_zone_to_the_question(self):
         """A model that adds the trust boundary the reading names, and leaves
         the element ``unknown`` for a conflict, passes the gate, and the zone

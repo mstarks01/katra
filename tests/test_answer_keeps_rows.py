@@ -256,6 +256,80 @@ class TestASecondIdenticalSave:
         assert sets_of(*saved(reloaded, [self.reply(value)])) == expected
 
 
+PRODUCTION = [Qualifier(kind="environment", value="production")]
+LIFETIME = source_row(TOKEN, "credential-lifetime", "30 days")
+
+
+@pytest.mark.parametrize("graph_of", [RecordGraph, MemoryGraph])
+class TestOneValueInTwoSpellings:
+    """Two rows whose values the assertion ID reads as one value agree. The
+    settle rules, the conflicts and the writer compare the values as the ID
+    does, and each row keeps its own text."""
+
+    @staticmethod
+    def facts(held, model, row, graph_of):
+        return graph_of.of_projected(model, held).facts(row.subject, row.predicate)
+
+    @pytest.mark.parametrize("scope", [[], PRODUCTION], ids=["unscoped", "scoped"])
+    @pytest.mark.parametrize("value", ["tls 1.3", " TLS   1.3 ", "Tls\n1.3"])
+    def test_the_answer_and_the_row_that_it_repeats_are_settled(
+        self, value, scope, graph_of
+    ):
+        rows = [
+            TLS_13.model_copy(update={"scope": scope}),
+            TLS_13.model_copy(update={"scope": scope, "value": "TLS 1.2"}),
+        ]
+        answer = FactAnswer(
+            key=("", "", place_identity(rows[0]), "", "", ""), value=value
+        )
+
+        held, model = written(rows, [answer])
+
+        assert held.superseded == [rows[1]]
+        assert gate_codes(held, model) == set()
+        facts = self.facts(held, model, TLS_13, graph_of)
+        assert [(row.value, row.settled, row.disputed) for row in facts.settled] == [
+            ("TLS 1.3", True, False),
+            (answer.value, True, False),
+        ]
+        assert graph_of.of_projected(model, held).conflicts() == ()
+
+    def test_a_different_value_still_disagrees(self, graph_of):
+        """A conflict gives each value once, in the text of its first row."""
+        rows = [
+            TLS_13.model_copy(update={"scope": PRODUCTION, **changed})
+            for changed in (
+                {"value": "TLS 1.3"},
+                {"value": "tls 1.3", "origin": "reading"},
+                {"value": "TLS 1.2"},
+            )
+        ]
+        catalog = AssertionCatalog(subjects=SUBJECTS, entries=rows)
+
+        graph = graph_of.of_projected(valid_model(), catalog)
+
+        (conflict,) = graph.conflicts()
+        assert conflict.values == ("TLS 1.2", "TLS 1.3")
+        assert [row.disputed for row in graph.observations()] == [True] * 3
+
+    @pytest.mark.parametrize(
+        ("row", "other"),
+        [
+            (source_row(TOKEN, "credential-rotation", "rotated"), "Rotated"),
+            (MEMBER, "boundary:Internal-Network"),
+        ],
+        ids=["term", "reference"],
+    )
+    def test_a_term_and_a_reference_compare_exactly(self, row, other, graph_of):
+        rows = [row, row.model_copy(update={"value": other})]
+        catalog = AssertionCatalog(subjects=SUBJECTS, entries=rows)
+
+        graph = graph_of.of_projected(valid_model(), catalog)
+
+        assert len({assertion_id(each) for each in rows}) == 2
+        assert [each.disputed for each in graph.observations()] == [True, True]
+
+
 class TestTheEquivalentPair:
     INTERNAL_ROW = source_row(WEB_APP, "internet-exposure", "internal")
     SILENT = INTERNAL_ROW.model_copy(update={"value": UNKNOWN, "reason": "silent"})
@@ -352,6 +426,63 @@ class TestTheEquivalentPair:
         held, _ = written([silent], [answer])
 
         assert superseded_of(held) == {assertion_id(silent): False}
+
+
+class TestAnAssertionAnswerRevisedToIDoNotKnow:
+    """The answer "I don't know" to a place writes no row, and it takes back
+    the row that an earlier answer wrote there."""
+
+    ROWS = (LIFETIME, LIFETIME.model_copy(update={"value": "90 days"}))
+
+    @staticmethod
+    def reply(value):
+        return FactAnswer(
+            key=("", "", place_identity(LIFETIME), "", "", ""), value=value
+        )
+
+    @pytest.mark.parametrize("value", ["30 days", "30 DAYS", "one hour"])
+    @pytest.mark.parametrize(
+        "rows",
+        [ROWS, [LIFETIME.model_copy(update={"value": UNKNOWN, "reason": "silent"})]],
+        ids=["disputed", "silent"],
+    )
+    def test_each_row_of_a_source_is_back(self, rows, value):
+        first, _ = written(rows, [self.reply(value)])
+
+        held, model = saved(first, [self.reply(UNKNOWN)])
+
+        assert held.superseded == []
+        assert sorted(map(assertion_id, held.entries)) == sorted(
+            map(assertion_id, rows)
+        )
+        assert all(entry.origin != "answer" for entry in held.entries)
+        assert gate_codes(held, model) == set()
+        assert saved(held, [self.reply(UNKNOWN)])[0] == held
+
+    def test_the_row_of_a_link_answer_at_the_place_stays(self):
+        """A link answer of the same save wrote the row."""
+        link = Assertion(
+            subject="principal:clerk",
+            predicate="represented-by",
+            value=WEB_APP,
+            basis="stated",
+            origin="answer",
+            support=[span("web app")],
+        )
+        subjects = [*SUBJECTS, Subject(id=link.subject, type="principal", label="clerk")]
+        unsure = FactAnswer(
+            key=("", "", place_identity(link), "", "", ""), value=UNKNOWN
+        )
+
+        held, _ = fact_rows(
+            AssertionCatalog(subjects=subjects, entries=[link]),
+            valid_model(),
+            [unsure],
+            [span(UNKNOWN)],
+            [link],
+        )
+
+        assert held.entries == [link]
 
 
 class TestTheAnsweredField:

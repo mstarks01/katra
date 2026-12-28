@@ -2212,6 +2212,17 @@ class TestCorrectionsAcrossSectionCalls:
         assert codes(record.issues) == ["superseded-by-speaker"]
         assert record.refused_rows() == 1
 
+    def test_a_speaker_who_repeats_a_value_in_another_spelling_corrects_nothing(self):
+        """The two rows are one assertion, so one row keeps both quotes."""
+        first = self.row("a passkey", "Shoppers sign in with email and password")
+        later = self.row("A  Passkey", "Correction, shoppers sign in with a passkey")
+
+        record = self.record([first], [later])
+
+        (entry,) = record.catalog.entries
+        assert len(entry.support) == 2
+        assert record.issues == []
+
     def test_two_speakers_disagree_and_both_rows_stand(self):
         first = self.row(
             "email and password", "Shoppers sign in with email and password"
