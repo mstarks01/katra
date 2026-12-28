@@ -91,14 +91,15 @@ of a job (ADR 0179). Write a module that reads the facts of a job as follows.
 
 - **Read the job through `katra.graph_api`.** Take a `SystemGraph`, and read
   the nodes, the relationships and the facts through its members. Import no
-  record name of `katra.system_model` or `katra.assertions`, and read no
-  attribute of `RECORD_ATTRIBUTES`.
-  `test_no_module_outside_the_boundary_reads_the_records` in
-  `tests/test_record_boundary_lints.py` refuses a direct read.
-- **Do not put the module on `MIGRATING`.** The list holds only a module that
-  `HELD_ON_MIGRATING` names with its reason, and it can only become shorter.
-  `test_each_module_on_the_list_is_held_with_its_reason` and
-  `test_the_list_of_modules_that_migrate_does_not_grow` hold it.
+  record class of `katra.system_model` or `katra.assertions`, read no
+  attribute of a record value, and call no function that gives one. The
+  `mypy` plugin `tests/record_boundary_plugin.py` refuses each such read in
+  the `mypy` run, and
+  `test_only_a_module_of_the_boundary_imports_a_record_class` in
+  `tests/test_record_boundary_lints.py` refuses the import.
+- **Name `SystemGraph` in a signature, not `RecordGraph`.** The plugin refuses
+  a call of a consumer whose signature names `RecordGraph`. Where the protocol
+  does not serve, name the function in `ADAPTER_SITES` with the reason.
 - **Give a new member of the API its specification first.** Write in the
   docstring of the member what it gives, so that a second implementation can
   give the same answer from the docstring alone (ADR 0179, section 2). Then

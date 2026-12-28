@@ -253,6 +253,9 @@ extend-select = ["W505"]
 max-doc-length = 88
 
 [tool.mypy]
+# The plugin refuses each read of the stored record of a job outside its
+# boundary (ADR 0179, section 4). The path is relative to this file.
+plugins = ["tests/record_boundary_plugin.py"]
 # Every Python file in the repository, not just the shipped package. The eval
 # harness and the corpus lints are where a `Literal` vocabulary is most often
 # re-spelled as a bare `str`, and the tests are what pin the Protocol seams --
