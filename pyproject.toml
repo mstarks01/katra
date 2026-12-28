@@ -244,7 +244,7 @@ extend-exclude = ["docs/research"]
 namespace-packages = ["webapp"]
 
 [tool.ruff.lint]
-# The first rule added to the default set. No other check reads the width of a
+# W505 is the first rule added to the default set. No other check reads the width of a
 # docstring or a comment line, so W505 holds it to the code's line length (88,
 # ruff's default). Two kinds of doc line carry a `# noqa: W505`: a docstring or
 # comment line that cannot break, such as a long cross-reference or a table row,
@@ -259,8 +259,8 @@ namespace-packages = ["webapp"]
 # `tests/test_translator_seam.py` reads the keyword arguments. A file in
 # `per-file-ignores` may use each banned name, so the list holds only the files
 # that use one today, and `tests/test_import_lints.py` refuses a stale entry.
-# The ban of `katra.candidates` holds the direct import only: `katra.frameworks`
-# imports `katra.candidates`, so a module that imports the package can reach a
+# The ban sees only the name `katra.candidates`: `katra.frameworks` imports
+# `katra.candidates`, so a module that imports `katra.frameworks` can reach a
 # Candidate through it.
 extend-select = ["W505", "TID251"]
 
@@ -269,9 +269,9 @@ max-doc-length = 88
 
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
 "katra.knowledge".msg = "Retrieval feeds the prompt only: read a document in katra.preparation, never where a Ground is built"
-"katra.candidates".msg = "A Candidate goes to the prompt and to the coverage account only: never read one in the critic or the report"
+"katra.candidates".msg = "Read a Candidate only where a lane prompt or the coverage account is built: never in the critic or the report"
 "webapp.analysis_form".msg = "Only webapp.main imports the analysis form: put the code that the form and your module share in a module that the form imports"
-"litellm.api_base".msg = "Set no provider endpoint: the vendor registry in katra.vendors decides the route"
+"litellm.api_base".msg = "Set no provider endpoint here: add or change the route in the vendor registry in katra.vendors"
 
 [tool.ruff.lint.per-file-ignores]
 "src/katra/preparation.py" = ["TID251"]
