@@ -1,0 +1,98 @@
+"""Four Sources, their models, the expected facts and the pass rule.
+
+Frozen before the first paid call.
+
+An expected fact is (tenant, predicates, value pattern). A row answers it where
+its predicate and value match and the tenant is named in its scope, subject,
+value or quotes. The place that names the tenant decides the class, in this
+order: tenant scope, other scope, subject, unscoped (value or quote only).
+
+PASS needs all three:
+1. arm B states a `tenant` scope for 70% or more of the expected facts;
+2. arm B writes a `tenant` scope on S4, where no fact holds for one tenant, in
+   at most 1 of 5 runs;
+3. the share with the tenant in any scope is 20 points or more above arm A.
+NO NEED: arm A already has the tenant in a scope for 80% or more.
+Any other result is NOT SUPPORTED. Stage 2 runs only after a PASS and a new
+approval of the user.
+"""
+L = "System description"
+NO = r"^absent$|^none|not[- ]|^no |unencrypted|plain"
+YES = r"^(?!absent$|none|unknown|no |not[- ]).+"
+SRC = {
+"S1": ("""Helpdesk service.
+
+Our helpdesk serves many customer companies from one shared app. Each company is
+one tenant. Support agents of a tenant use the helpdesk app in their browser over
+HTTPS and sign in with an email address and a password. The tenant Alder Bank
+requires a second factor for its agents. The tenant Northwind has no second factor
+for its agents.
+
+The helpdesk app keeps all tickets in one ticket database. Each tenant connects its
+own systems with an integration token. The integration token is rotated every month
+for the tenant Alder Bank. It is never rotated for the tenant Northwind.
+""", ("support agent", "helpdesk app", "ticket database", "sign in and handle tickets"), [
+ ("Alder Bank", ("mfa-requirement",), r"^required$"),
+ ("Northwind", ("mfa-requirement",), r"^absent$"),
+ ("Alder Bank", ("credential-rotation",), r"^rotated$"),
+ ("Northwind", ("credential-rotation",), r"^not-rotated$")]),
+"S2": ("""File exchange service.
+
+Companies send us files through one shared upload service. Each company is one
+tenant. A partner system of the tenant connects to the upload service. For the
+tenant Cedar Health the connection uses TLS 1.3. For the tenant Dune Retail the
+connection has no encryption, because its partner system is old.
+
+The upload service writes every file to one file store. The files of the tenant
+Cedar Health are encrypted at rest with AES-256. The files of the tenant Dune Retail
+are not encrypted at rest.
+""", ("partner system", "upload service", "file store", "send files"), [
+ ("Cedar Health", ("transport-encryption",), YES),
+ ("Dune Retail", ("transport-encryption",), NO),
+ ("Cedar Health", ("storage-encryption",), YES),
+ ("Dune Retail", ("storage-encryption",), NO)]),
+"S3": ("""Analytics API.
+
+One analytics API serves all our customers. Each customer is one tenant. A client
+system calls the analytics API over HTTPS and presents an API key. The API key does
+not expire for the tenant Elm Logistics. For the tenant Fjord Energy the API key
+expires after 90 days.
+
+The analytics API stores the events in one event store. All staff of the tenant
+Fjord Energy share the same API key. For the tenant Elm Logistics each staff member
+has their own API key.
+""", ("client system", "analytics API", "event store", "query events"), [
+ ("Elm Logistics", ("credential-expiry",), r"^does-not-expire$"),
+ ("Fjord Energy", ("credential-expiry", "credential-lifetime"), r"^expires$|90"),
+ ("Fjord Energy", ("credential-sharing",), r"^shared$"),
+ ("Elm Logistics", ("credential-sharing",), r"^(?!shared$|unknown$).+")]),
+"S4": ("""Payroll service.
+
+Our payroll app serves many companies. Each company is one tenant, and all tenants
+use the same controls. Payroll clerks sign in to the payroll app over HTTPS with a
+password. A second factor is required for every tenant. In the staging environment
+there is no second factor.
+
+The payroll app keeps the salaries of all tenants in one payroll database. The
+payroll database is encrypted at rest with AES-256 for every tenant.
+""", ("payroll clerk", "payroll app", "payroll database", "run payroll"), []),
+}
+def slug(x): return x.lower().replace(" ", "-")
+def model(key):
+    text, (who, app, store, act), _ = SRC[key]
+    lines = " ".join(text.split())
+    def ex(word):  # a verbatim sentence fragment that names the element
+        i = text.find(word); assert i >= 0, word
+        return text[i:i + len(word)]
+    w, a, s = f"entity:{slug(who)}", f"process:{slug(app)}", f"store:{slug(store)}"
+    base = lambda i, n, word: dict(id=i, name=n, description=f"The {n} of the service.", assets=[], source_excerpt=ex(word), source_label=L)
+    flow = lambda x, y, n, word, op: dict(base(f"flow:{x}>{y}>{slug(n)}", n, word), source=x, destination=y, protocol="unknown", authentication="unknown", data_description="service data", encryption_in_transit="unknown", operations=op)
+    word = {"support agent": "Support agents", "payroll clerk": "Payroll clerks", "client system": "client\nsystem"}.get(who, who)
+    asm = lambda i, z: dict(assumption=f"Placed in {z} because the schema requires a zone.", element_id=i, attribute="trust_zone", basis="The source names no network.")
+    return dict(
+        trust_boundaries=[dict(base("boundary:outside", "outside", word), kind="network"), dict(base("boundary:service", "service", app), kind="network")],
+        external_entities=[dict(base(w, who, word), kind="human" if "system" not in who else "external-system", trust_zone="boundary:outside")],
+        processes=[dict(base(a, app, app), technology="unknown", trust_zone="boundary:service", exposure="unknown", interface_kind="unknown")],
+        data_stores=[dict(base(s, store, store), technology="unknown", trust_zone="boundary:service", data_classification="unknown", encryption_at_rest="unknown")],
+        data_flows=[flow(w, a, act, app, "read-write"), flow(a, s, "read and write records", store, "read-write")],
+        assumptions=[asm(w, "outside"), asm(a, "service"), asm(s, "service")])
