@@ -1021,8 +1021,9 @@ def _literal_sets(modules: Iterable[ModuleTree]) -> list[frozenset[object]]:
 
 def test_an_open_set_is_no_part_of_a_literal():
     """A set that code reads by membership and that is annotated as open holds
-    a member that no ``Literal`` of the tree holds with the others. A set that
-    one ``Literal`` holds whole is closed, and states its ``Literal``."""
+    a member that no ``Literal``, ``Enum`` or union of them in the tree holds
+    with the others. A set that one of them holds whole is closed, and states
+    its type."""
     literals = _literal_sets(TREES)
     closed = sorted(
         (module, name)
@@ -1032,7 +1033,10 @@ def test_an_open_set_is_no_part_of_a_literal():
         )
     )
 
-    assert not closed, f"{closed} are annotated as open and one Literal holds each"
+    assert not closed, (
+        f"{closed} are annotated as open, and one Literal, Enum or union of them"
+        " holds each"
+    )
 
 
 _OPEN = """
