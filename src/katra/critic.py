@@ -63,6 +63,7 @@ from katra.evidence import ground_gloss, held_value
 from katra.frameworks import FrameworkSchemas, package_for
 from katra.free_text import free_text_fault, free_text_faults
 from katra.graph_api import SystemGraph, graph_elements
+from katra.model_size import clipped
 from katra.open_facts import element_names, place_words, places_words
 from katra.parsing import natural_order
 from katra.question_kinds import parse_question_kind
@@ -541,15 +542,10 @@ def _place_words(
     ``subject`` field. Words that cannot sit in a quoted question, after the
     cut, read as the element's ID, cut the same way.
     """
-    words = _cut(place_words(element_id, names, graph), room)
+    words = clipped(place_words(element_id, names, graph), room)
     if not quotable(words) or free_text_fault(words) is not None:
-        words = _cut(element_id, room)
+        words = clipped(element_id, room)
     return words
-
-
-def _cut(words: str, room: int) -> str:
-    """``words`` in ``room`` characters or fewer, with an ellipsis where cut."""
-    return words if len(words) <= room else f"{words[: room - 1]}…"
 
 
 #: The most elements of its claim that a line question names in one place

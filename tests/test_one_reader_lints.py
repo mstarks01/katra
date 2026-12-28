@@ -5732,6 +5732,53 @@ def test_the_key_lint_reads_each_spelling(expression: str, found: bool):
     assert any(map(reads, ast.walk(ast.parse(expression)))) is found
 
 
+def _cuts_with_a_sign(node: ast.AST) -> bool:
+    """Whether ``node`` writes the start of a text and an ellipsis after it,
+    as an f-string or as a sum."""
+    if isinstance(node, ast.JoinedStr):
+        parts = [
+            part.value if isinstance(part, ast.FormattedValue) else part
+            for part in node.values
+        ]
+        pairs = list(pairwise(parts))
+    elif isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        pairs = [(node.left, node.right)]
+    else:
+        return False
+    return any(
+        isinstance(text, ast.Subscript)
+        and isinstance(text.slice, ast.Slice)
+        and text.slice.upper is not None
+        and isinstance(sign, ast.Constant)
+        and str(sign.value).startswith(("…", "..."))
+        for text, sign in pairs
+    )
+
+
+@pytest.mark.parametrize(
+    ("expression", "found"),
+    [
+        ('f"{text[: limit - 1]}…"', True),
+        ('text[: limit - 1] + "…"', True),
+        ('f"({text[:9]}...)"', True),
+        ('text[:9] + "."', False),
+        ('f"…{text[-9:]}"', False),
+    ],
+)
+def test_the_cut_lint_reads_each_spelling(expression: str, found: bool):
+    assert any(map(_cuts_with_a_sign, ast.walk(ast.parse(expression)))) is found
+
+
+def test_a_cut_with_a_sign_has_one_reader():
+    """Only ``clipped`` cuts a text to a limit and writes an ellipsis after it.
+    Each other site calls it with its own limit. ``verify_baseline`` shows the
+    first characters of a digest, which has one length and no limit."""
+    assert _sites(_cuts_with_a_sign) == [
+        ("evals/harness/baseline.py", "verify_baseline"),
+        ("src/katra/model_size.py", "clipped"),
+    ]
+
+
 def test_the_brand_has_one_reader():
     """Only ``_stated_name``, under ``read_brand`` and ``brand_name``, reads
     the display name from the settings, and only ``read_logo`` decodes the

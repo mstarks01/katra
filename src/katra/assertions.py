@@ -94,6 +94,7 @@ from katra.grounding import (
     verify_quote,
 )
 from katra.merge import Voice, same_voice
+from katra.model_size import clipped
 from katra.parsing import Sha256Hex, member, table_entry
 from katra.readings import TypedDfd, reading_nodes
 from katra.references import canonical
@@ -4742,16 +4743,10 @@ def qualified(
         f": {said}" if said else ""
     )
     if projection.attribute in CONTROL_FIELDS:
-        return ElementControl(state="unknown", detail=_cut(reason))
-    return _cut(f"{UNKNOWN}; {reason}")
-
-
-def _cut(text: str) -> str:
-    """``text`` cut to :data:`~katra.system_model.CONTROL_VALUE_MAX_CHARS`,
-    with an ellipsis where the cut drops words."""
-    if len(text) <= CONTROL_VALUE_MAX_CHARS:
-        return text
-    return text[: CONTROL_VALUE_MAX_CHARS - 1] + "…"
+        return ElementControl(
+            state="unknown", detail=clipped(reason, CONTROL_VALUE_MAX_CHARS)
+        )
+    return clipped(f"{UNKNOWN}; {reason}", CONTROL_VALUE_MAX_CHARS)
 
 
 def graph_value(attribute: str, value: str) -> str | ElementControl:

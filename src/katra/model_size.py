@@ -3,7 +3,8 @@
 A leaf module: the System Model (:mod:`katra.system_model`), the validity gate
 (:mod:`katra.validation`) and a reading (:mod:`katra.readings`) all read these
 limits, and a reading imports no module that imports :mod:`katra.sources`.
-:func:`max_length_of` reads the bound that a field of a model class declares.
+:func:`max_length_of` reads the bound that a field of a model class declares, and
+:func:`clipped` cuts a text to a limit with a sign.
 """
 
 from __future__ import annotations
@@ -40,3 +41,10 @@ def max_length_of(model_class: type[BaseModel], field: str) -> int | None:
         (bound.max_length for bound in metadata if hasattr(bound, "max_length")),
         None,
     )
+
+
+def clipped(text: str, limit: int) -> str:
+    """``text`` in ``limit`` characters or fewer, with an ellipsis where the cut
+    drops words. **The one reader of the rule**: each site that cuts a text with
+    a sign gives its own limit."""
+    return text if len(text) <= limit else f"{text[: limit - 1]}…"
