@@ -301,7 +301,7 @@ def envelope_parts(schema_version: str) -> dict[str, object]:
     each part it leaves out: the field's default, or ``None`` where the
     field has no default.
 
-    It reads :data:`RECORD_FIELDS`. So no envelope parses a part
+    The parts come from :data:`RECORD_FIELDS`. So no envelope parses a part
     of another version, and the run list and the status route read a record
     of any version.
     """
@@ -2272,12 +2272,13 @@ async def execute_job(
     it stays ``queued`` for a claim.
 
     ``deadline_seconds`` bounds the whole run rather than any one call, because
-    a bound on one call does not bound the job: the per-request timeout is multiplied by
-    the retry count, and again by the number of LLM stages on the graph's
-    longest path, so without it a job's tail is a product of numbers nobody
-    chose. It is a required keyword rather than a defaulted one — a default here
-    would be a deployment inheriting a deadline it never picked, which is what
-    ``job_deadline_ms`` in ``config/resilience.toml`` exists to prevent.
+    a bound on one call does not bound the job: the per-request timeout is
+    multiplied by the retry count, and again by the number of LLM stages on the
+    graph's longest path, so without this deadline a job's tail is a product of
+    numbers nobody chose. It is a required keyword rather than a defaulted one —
+    a default here would be a deployment inheriting a deadline it never picked,
+    which is what ``job_deadline_ms`` in ``config/resilience.toml`` exists to
+    prevent.
 
     Expiry cancels the graph, so the in-flight provider calls are dropped rather
     than left to finish into a job nobody is waiting on. What the run had

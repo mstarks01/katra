@@ -983,6 +983,7 @@ def widest_fan_out() -> int:
     in flight at once (:func:`katra.batch_calls.job_places`). It is not the
     number of requests that the lanes send: a lane with target batches makes
     one call for each (:func:`target_batches`), so the lanes can send more.
+    ``max_active_jobs`` in ``config/resilience.toml`` is sized against this number.
 
     Derived from ``PACKAGES``, because a written count goes stale
     ([#199](https://github.com/mstarks01/katra/issues/199)). A package

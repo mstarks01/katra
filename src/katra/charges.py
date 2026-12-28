@@ -245,7 +245,7 @@ def recordable_charge(
 ) -> float | None:
     """The figure this response may contribute to the record, or ``None``.
 
-    It asks two questions in order. First, does the provider contradict the
+    This function asks two questions in order. First, does the provider contradict the
     declaration — because a figure recorded under the wrong arrangement is worse
     than no figure, and the contradiction is about the arrangement rather than
     about the number, so it is checked even where no charge arrived. Second,

@@ -1341,12 +1341,12 @@ def select_frameworks(
 
     Empty ``only`` means every framework the case declares.
 
-    **Why it exists is capacity, not preference.** One job fans out one
-    ``strong``-tier request per lane of every framework it names, all at the
-    barrier — :func:`~katra.frameworks.widest_fan_out`. Where that burst is larger
-    than the provider's token-per-minute quota, a single job cannot complete,
-    and no per-caller ceiling helps: ``max_active_jobs`` bounds jobs, and this
-    is one job. Narrowing the selection is the only lever inside the harness.
+    **Why it exists is capacity, not preference.** One job makes at least one
+    ``strong``-tier request per lane of every framework it names, and the lanes
+    start together. Where that burst is larger than the provider's
+    token-per-minute quota, a single job cannot complete, and no per-caller
+    ceiling helps: ``max_active_jobs`` bounds jobs, and this is one job.
+    Narrowing the selection is the only lever inside the harness.
 
     A case that declares none of ``only`` yields an empty tuple and its caller
     skips it, which is a case the sweep did not measure rather than one that
