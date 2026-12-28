@@ -198,15 +198,17 @@ judge was guessing at.
 
 ## The fan-out is what a provider quota sees
 
-**One job fires one `strong`-tier request per lane of every framework it names,
-all together at the barrier.** That is
-`katra.frameworks.widest_fan_out()` lanes. At roughly 14K input per lane, the
-**token burst from a single job is that lane count times 14K**. This command
-prints the lane count:
+**One job fires at least one `strong`-tier request per lane of every framework
+it names, all together at the barrier.** That is
+`katra.frameworks.widest_fan_out()` lanes, and this command prints the lane
+count:
 
 ```sh
 uv run python -c "from katra.frameworks import widest_fan_out; print(widest_fan_out())"
 ```
+
+A lane makes one call for each target batch, so the token burst from a single
+job grows with the lane count and with the size of the model.
 
 Where the burst is larger than the provider's tokens-per-minute quota, the job
 cannot complete, and no ceiling in `config/resilience.toml` helps:
@@ -217,13 +219,13 @@ artifact written.
 Two levers, in order of preference:
 
 1. **Raise the quota.** The only route that sweeps every framework at once.
-2. **`--framework stride`** — narrow the selection. The burst is then the lane
-   count of the selected frameworks times 14K. It is a pure selection: it names
-   no option and changes no reference set, so a narrowed sweep measures the same
+2. **`--framework stride`** — narrow the selection. The burst then holds only
+   the lanes of the selected frameworks. It is a pure selection: it names no
+   option and changes no reference set, so a narrowed sweep measures the same
    cases the same way and simply measures fewer frameworks per case. It prints
    the cases it skips.
 
-Check the arithmetic against your own quota before a long sweep rather than
+Check the burst against your own quota before a long sweep rather than
 after it. A rate-limited run spends real money and produces nothing.
 
 ## Step 2 — Establish a baseline (and its spread)
