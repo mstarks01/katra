@@ -546,7 +546,7 @@ def critic_instruction(
     return _review_instruction(
         package_loader,
         nodes,
-        compose_critic_prompt(prompt_loader),
+        compose_critic_prompt(prompt_loader, nodes.schemas.rulings.question_kinds),
     )
 
 
@@ -559,7 +559,7 @@ def recritic_instruction(
     return _review_instruction(
         package_loader,
         nodes,
-        compose_recritic_prompt(prompt_loader),
+        compose_recritic_prompt(prompt_loader, nodes.schemas.rulings.question_kinds),
     )
 
 

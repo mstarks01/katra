@@ -42,7 +42,6 @@ from katra.assertions import (
 from katra.parsing import member
 
 __all__ = [
-    "ALL_FACET_IDS",
     "MAX_FACETS",
     "QUESTION_KINDS",
     "Facet",
@@ -365,11 +364,6 @@ def parse_question_kind(name: str) -> QuestionKindName | None:
     """
     return member(name, QUESTION_KINDS)
 
-
-#: Every facet ID some kind has, which a reference may name.
-ALL_FACET_IDS: frozenset[str] = frozenset(
-    facet.id for kind in QUESTION_KINDS.values() for facet in kind.facets
-)
 
 #: The most facets one kind has, and so the most one reference names.
 MAX_FACETS = max(len(kind.facets) for kind in QUESTION_KINDS.values())

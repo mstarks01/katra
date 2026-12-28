@@ -66,12 +66,13 @@ def test_a_rule_names_only_registered_predicates(name):
         assert rule.informed_by <= REGISTRY.keys(), rule.rule_id
 
 
-def test_every_part_informs_a_stride_rule():
-    """The STRIDE table holds every part, so each kind can rank in its lanes.
+def test_every_part_informs_a_rule_of_a_package():
+    """Each part informs a rule of one or more packages (ADR 0182, rule 8).
 
     Only ``informed_by`` ranks a kind, so a ``predicate_readers`` rule does
     not count here."""
-    named = set().union(*(rule.informed_by for rule in PACKAGES["stride"].rules))
+    rules = [rule for package in PACKAGES.values() for rule in package.rules]
+    named = set().union(*(rule.informed_by for rule in rules))
     assert sorted(PARTS - named) == []
 
 

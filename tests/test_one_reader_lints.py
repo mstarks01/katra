@@ -2196,6 +2196,13 @@ def _keys_a_crossing(node: ast.AST) -> bool:
     )
 
 
+def _compares_a_read_class(node: ast.AST) -> bool:
+    """A comparison with the class of a predicate that a package does not read."""
+    return isinstance(node, ast.Compare) and any(
+        _is_constant(side, "unused") for side in (node.left, *node.comparators)
+    )
+
+
 def _counts_spellings(node: ast.AST) -> bool:
     """A count of a reference's spellings: ``len`` of them anywhere, or a
     comparison of them with a literal tuple."""
@@ -3941,6 +3948,12 @@ ONE_READERS: dict[str, _OneReader] = {
     ),
     "a decided crossing's endpoint key": _OneReader(
         _keys_a_crossing, ("evals/harness/modes.py", "_crossing_keys"), {}, ""
+    ),
+    "whether a package reads a predicate": _OneReader(
+        _compares_a_read_class,
+        ("src/katra/frameworks/__init__.py", "_reads_predicate"),
+        {},
+        "",
     ),
     "how many spellings a fact reference uses": _OneReader(
         _counts_spellings,
