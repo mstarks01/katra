@@ -13,20 +13,27 @@ from __future__ import annotations
 
 import dataclasses
 from collections import Counter
+from itertools import product
 from types import MappingProxyType
 
 import pytest
 
+import katra.candidates
 from evals.harness.paths import REPO_ROOT
 from katra.assertions import (
     ABSENT,
+    MAX_ASSERTIONS,
     Assertion,
     AssertionCatalog,
     Qualifier,
     Subject,
     SupportSpan,
 )
-from katra.candidates import MAX_FACT_CHARS, generate_candidates
+from katra.candidates import (
+    MAX_FACT_CHARS,
+    generate_candidates,
+    rows_in_one_environment,
+)
 from katra.capabilities import CAPABILITIES
 from katra.claims import FrameworkName
 from katra.frameworks import (
@@ -149,6 +156,22 @@ def on_a_principal(flow, *entries, environments=()):
 def within(*environments):
     """A scope that names each of ``environments``."""
     return [Qualifier(kind="environment", value=value) for value in environments]
+
+
+def observed(subject, scope):
+    """The observation of one row on ``subject`` in ``scope``."""
+    held = AssertionCatalog(
+        subjects=[Subject(id=subject, type="credential", label="key")],
+        entries=[row(subject, "credential-rotation", "not-rotated", scope=scope)],
+    )
+    (found,) = RecordGraph.of_projected(valid_model(), held).observations()
+    return found
+
+
+def one_holds(chain):
+    """Whether one of the environments that ``chain`` names holds each row."""
+    named = [{value for _, value in each.scope} for each in chain if each.scope]
+    return not named or bool(set.intersection(*named))
 
 
 def named_readers():
@@ -481,7 +504,9 @@ class TestAJoinHoldsInOneEnvironment:
         hits = fired(model, self.STANDING, held)
         assert [hit.element_ids[0] for hit in hits] == ([flow.id] if leads else [])
         for hit in hits:
-            assert f"{PRINCIPAL} represented-by {flow.source}" in hit.facts["presented"]
+            assert (
+                f"{PRINCIPAL} represented-by {flow.source}" in hit.facts["identified"]
+            )
             assert f"{PRINCIPAL} credential-presented" in hit.facts["presented"]
 
     @pytest.mark.parametrize(
@@ -507,8 +532,12 @@ class TestAJoinHoldsInOneEnvironment:
         assert [hit.element_ids[0] for hit in hits] == ([flow.id] if leads else [])
         for hit in hits:
             assert all(
-                f"where environment is {value}" in hit.facts["second_factor_stated"]
-                for value in (*identified, *absent)
+                f"where environment is {value}" in hit.facts[fact]
+                for fact, values in (
+                    ("identified", identified),
+                    ("second_factor_stated", absent),
+                )
+                for value in values
             )
 
     def test_a_flow_with_no_second_factor_shows_its_scope(self, model, flow):
@@ -520,6 +549,83 @@ class TestAJoinHoldsInOneEnvironment:
         assert hit.facts["second_factor_stated"] == (
             f"{flow.id} mfa-requirement absent, where environment is test"
         )
+
+    def test_a_flow_and_its_principal_each_show_their_absence(self, model, flow):
+        """A row on the flow for one environment hides no row on the principal."""
+        held = on_a_principal(
+            flow,
+            row(PRINCIPAL, "mfa-requirement", ABSENT, scope=within("production")),
+            row(flow.id, "mfa-requirement", ABSENT, scope=within("test")),
+        )
+        (hit,) = fired(model, self.SECOND_FACTOR, held)
+        assert hit.facts["second_factor_subject"] == "interaction, principal"
+        assert "where environment is production" in hit.facts["second_factor_stated"]
+        assert "where environment is test" in hit.facts["second_factor_stated"]
+
+    def test_the_rows_are_those_of_each_chain(self):
+        """The function gives the rows that a walk over each chain gives."""
+        scopes = [(), ("a",), ("b",), ("a", "b"), ("b", "c"), ("a", "c")]
+        steps = [
+            [
+                observed(f"credential:{step}-{at}", within(*scope))
+                for at, scope in enumerate(scopes)
+            ]
+            for step in range(3)
+        ]
+        for picks in product(range(len(scopes)), repeat=3):
+            # Two rows of each step, so a step is no single row.
+            taken = [
+                [step[pick], step[(pick + 2) % len(scopes)]]
+                for step, pick in zip(steps, picks, strict=True)
+            ]
+            chains = [chain for chain in product(*taken) if one_holds(chain)]
+            assert set(rows_in_one_environment(*taken)) == {
+                each for chain in chains for each in chain
+            }
+
+    def test_the_work_is_the_sum_of_the_steps(self, model, flow, monkeypatch):
+        """At the most rows of one pass, each scope is folded once for a source
+        element, for any count of flows from it."""
+        third = MAX_ASSERTIONS // 3
+        held = on_a_principal(
+            flow,
+            *(
+                row(PRINCIPAL, "credential-presented", CREDENTIAL, scope=within(f"{n}"))
+                for n in range(third)
+            ),
+            *(
+                row(
+                    CREDENTIAL,
+                    "credential-rotation",
+                    "not-rotated",
+                    scope=within(f"{n}"),
+                )
+                for n in range(third)
+            ),
+        )
+        identified = held.entries[0]
+        entries = [
+            *(
+                identified.model_copy(update={"scope": within(f"{n}")})
+                for n in range(third)
+            ),
+            *held.entries[1:],
+        ]
+        again = flow.model_copy(update={"id": f"{flow.id}-again"})
+        more = model.model_copy(update={"data_flows": [*model.data_flows, again]})
+        folded = []
+        normalize = katra.candidates.normalize
+        monkeypatch.setattr(
+            katra.candidates,
+            "normalize",
+            lambda text: folded.append(text) or normalize(text),
+        )
+        graph = RecordGraph.of_projected(
+            more, held.model_copy(update={"entries": entries})
+        )
+        (rule,) = [each for each in STRIDE.rules if each.rule_id == self.STANDING]
+        assert len(rule.fire(graph)) == 2
+        assert len(folded) == 3 * third
 
 
 @pytest.mark.parametrize(

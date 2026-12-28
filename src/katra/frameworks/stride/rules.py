@@ -49,7 +49,9 @@ question and an attribution question, and the two agents answer differently.
 
 from __future__ import annotations
 
+from collections import defaultdict
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from functools import cache
 from itertools import islice
 from types import MappingProxyType
 from typing import NamedTuple
@@ -58,13 +60,12 @@ from katra import graph_api
 from katra.analysis import sensitive_assets
 from katra.assertions import ABSENT, PredicateName
 from katra.candidates import (
-    MAX_FACT_CHARS,
     Fact,
     Match,
     Rule,
     clip_fact,
     graph_crossing_facts,
-    share_an_environment,
+    rows_in_one_environment,
     verified,
     with_rule_tables,
 )
@@ -124,9 +125,6 @@ LEFT_ZONE_KINDS: frozenset[BoundaryKind] = frozenset({"tenant"})
 MAX_PATH_LEADS = MAX_ELEMENTS
 
 _clip = clip_fact
-
-#: The rows that place one fact on a flow, in the order of the join.
-Chain = tuple[graph_api.Observation, ...]
 
 
 def _inbound(graph: SystemGraph, element_id: str) -> tuple[GraphFlow, ...]:
@@ -222,30 +220,32 @@ def _second_factor_stated_absent(graph: SystemGraph) -> Iterator[Match]:
     that element, because that is where a single factor is presented.
     """
     for flow in graph_flows(graph):
-        stated_on = graph.facts(flow.id, "mfa-requirement").holding(ABSENT)
-        chains = [(row,) for row in stated_on] or _principal_absences(
-            graph, flow.source
-        )
-        if not chains:
+        on_flow = graph.facts(flow.id, "mfa-requirement").holding(ABSENT)
+        rows = [*on_flow, *_principal_absences(graph, flow.source)]
+        absences = _of(rows, "mfa-requirement")
+        if not absences:
             continue
+        subjects = {
+            "interaction" if row.subject == flow.id else "principal" for row in absences
+        }
         yield (
             (flow.id, flow.source, flow.destination),
             {
                 **_auth_facts(graph.attribute(flow.id, "authentication")),
                 "second_factor": ABSENT,
-                "second_factor_basis": _bases(chain[-1] for chain in chains),
-                "second_factor_subject": "interaction" if stated_on else "principal",
-                "second_factor_stated": _spelled(
-                    row for chain in chains for row in chain
-                ),
+                "second_factor_basis": _bases(absences),
+                "second_factor_subject": ", ".join(sorted(subjects)),
+                "second_factor_stated": _spelled(absences),
+                **_identified(rows),
             },
         )
 
 
 def _identifications(
     graph: SystemGraph, element_id: str
-) -> tuple[graph_api.Observation, ...]:
-    """The rows in which the sources say that a principal is this element.
+) -> Iterator[tuple[str, tuple[graph_api.Observation, ...]]]:
+    """Each principal the sources say this element stands for, with the rows
+    that say so.
 
     The identification is read from the catalog and never guessed here: a
     principal reaches an element only through a settled ``represented-by``,
@@ -253,43 +253,26 @@ def _identifications(
     needs a source that states the wrong thing, rather than a rule that decided
     two names looked alike. Every rule that places a fact about a principal
     asks this. It reads each subject of the catalog once, at most
-    ``MAX_SUBJECTS``, and a rule asks it once for each flow.
+    ``MAX_SUBJECTS``, and a rule asks it at most once for each flow.
     """
+    for principal in graph_nodes(graph, "principal"):
+        rows = graph.facts(principal, "represented-by").holding(element_id)
+        if rows:
+            yield principal, rows
+
+
+def _principal_absences(
+    graph: SystemGraph, element_id: str
+) -> tuple[graph_api.Observation, ...]:
+    """The rows saying that a principal this element stands for needs no second
+    factor, with the identification that places each one on the element."""
     return tuple(
         row
-        for principal in graph_nodes(graph, "principal")
-        for row in graph.facts(principal, "represented-by").holding(element_id)
+        for principal, identified in _identifications(graph, element_id)
+        for row in rows_in_one_environment(
+            identified, graph.facts(principal, "mfa-requirement").holding(ABSENT)
+        )
     )
-
-
-def _principal_absences(graph: SystemGraph, element_id: str) -> tuple[Chain, ...]:
-    """Each row that says a principal this element stands for needs no second
-    factor, after the identification that places it on the element."""
-    return tuple(
-        (identified, row)
-        for identified in _identifications(graph, element_id)
-        for row in graph.facts(identified.subject, "mfa-requirement").holding(ABSENT)
-        if share_an_environment(identified, row)
-    )
-
-
-def _presentations(graph: SystemGraph, flow: GraphFlow) -> tuple[Chain, ...]:
-    """Each statement that this flow presents a credential, sorted by the
-    credential, which is the value of the last row.
-
-    Read from ``credential-presented`` on the flow itself, and on each
-    principal its source element stands for, because a principal presents its
-    credential on every flow it originates. The second path is the one the
-    sources usually take: they say who holds a key more often than which call
-    carries it. Its chain starts with the identification of the principal.
-    """
-    on_flow = [(row,) for row in graph.facts(flow.id, "credential-presented").settled]
-    on_principal = [
-        (identified, row)
-        for identified in _identifications(graph, flow.source)
-        for row in graph.facts(identified.subject, "credential-presented").settled
-    ]
-    return tuple(sorted([*on_flow, *on_principal], key=lambda chain: chain[-1].value))
 
 
 def _presents_a_credential(
@@ -298,48 +281,98 @@ def _presents_a_credential(
     """A rule that fires where a flow presents a credential that ``weak`` holds of.
 
     ``weak`` pairs a credential predicate with the value that makes it a lead.
-    Each chain, from the presentation to the weak row, joins on its own, and
-    the lead shows only the rows of the chains that join.
+    The presentation is read from ``credential-presented`` on the flow itself,
+    and on each principal its source element stands for, because a principal
+    presents its credential on every flow it originates. The second path is the
+    one the sources usually take: they say who holds a key more often than
+    which call carries it.
+
+    The lead holds only the rows of the chains that join
+    (:func:`~katra.candidates.rows_in_one_environment`). It does not pair a
+    presentation with a weak row: the scope of each one is what the agent
+    compares.
     """
 
     def find(graph: SystemGraph) -> Iterator[Match]:
-        for flow in graph_flows(graph):
-            joined = [
-                (chain, row)
-                for chain in _presentations(graph, flow)
+        @cache
+        def weak_rows(credential: str) -> tuple[graph_api.Observation, ...]:
+            return tuple(
+                row
                 for predicate, value in weak
-                for row in graph.facts(chain[-1].value, predicate).holding(value)
-                if share_an_environment(*chain, row)
-            ]
-            if not joined:
+                for row in graph.facts(credential, predicate).holding(value)
+            )
+
+        def joined(
+            presenter: str, *identified: tuple[graph_api.Observation, ...]
+        ) -> Iterator[graph_api.Observation]:
+            by_credential = defaultdict(list)
+            for row in graph.facts(presenter, "credential-presented").settled:
+                by_credential[row.value].append(row)
+            for credential, presented in by_credential.items():
+                yield from rows_in_one_environment(
+                    *identified, presented, weak_rows(credential)
+                )
+
+        # Once for each source element, because many flows can share one. A
+        # principal has a row for each element it stands for, so all the calls
+        # read at most the represented-by rows times the weak rows, whose sum
+        # is at most ``MAX_JOB_ASSERTIONS``.
+        @cache
+        def through_principals(element_id: str) -> tuple[graph_api.Observation, ...]:
+            return tuple(
+                row
+                for principal, identified in _identifications(graph, element_id)
+                for row in joined(principal, identified)
+            )
+
+        for flow in graph_flows(graph):
+            rows = [*joined(flow.id), *through_principals(flow.source)]
+            if not rows:
                 continue
-            presented = [row for chain, _ in joined for row in chain]
+            presented = _of(rows, "credential-presented")
+            stated = [
+                row
+                for row in rows
+                if row.predicate not in ("represented-by", "credential-presented")
+            ]
             yield (
                 (flow.id, flow.source, flow.destination),
                 {
-                    **_stated([row for _, row in joined]),
+                    **_stated(sorted(stated, key=lambda row: row.subject)),
                     "presented": _spelled(presented),
                     "presented_basis": _bases(presented),
+                    **_identified(rows),
                 },
             )
 
     return find
 
 
+def _of(
+    rows: Iterable[graph_api.Observation], predicate: PredicateName
+) -> list[graph_api.Observation]:
+    """The rows of ``predicate``."""
+    return [row for row in rows if row.predicate == predicate]
+
+
+def _identified(rows: Iterable[graph_api.Observation]) -> dict[str, Fact]:
+    """The fact that says which principal the element is, where ``rows`` hold
+    one."""
+    identified = _of(rows, "represented-by")
+    return {"identified": _spelled(identified)} if identified else {}
+
+
 def _spelled(rows: Iterable[graph_api.Observation]) -> str:
     """Each row once, as its subject, predicate, value and scope, which are
-    the four parts of its assertion ID.
-
-    A text that does not fit ends in an ellipsis, so a scope that the cut
-    removes does not read as a fact with no scope.
-    """
-    text = "; ".join(
-        dict.fromkeys(
-            f"{row.subject} {row.predicate} {row.value}{graph_scope_text(row)}"
-            for row in rows
+    the four parts of its assertion ID."""
+    return _clip(
+        "; ".join(
+            dict.fromkeys(
+                f"{row.subject} {row.predicate} {row.value}{graph_scope_text(row)}"
+                for row in rows
+            )
         )
     )
-    return text if len(text) <= MAX_FACT_CHARS else f"{text[: MAX_FACT_CHARS - 1]}…"
 
 
 def _bases(rows: Iterable[graph_api.Observation]) -> str:

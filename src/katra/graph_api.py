@@ -953,7 +953,7 @@ def graph_scope_text(observation: Observation) -> str:
     """The scope of ``observation`` as the words that follow its fact:
     ``, where <kind> is <value>`` for each qualifier, and blank with none.
 
-    The one spelling of a scope for a lane.
+    The words of a scope in a row of the Evidence Catalog and in a Candidate.
     """
     return "".join(f", where {kind} is {value}" for kind, value in observation.scope)
 

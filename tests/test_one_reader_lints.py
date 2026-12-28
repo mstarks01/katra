@@ -2571,6 +2571,18 @@ NOT_OWNERSHIP: dict[Site, str] = {
 }
 
 
+def _picks_an_environment(node: ast.AST) -> bool:
+    """Whether ``node`` tests a value against ``environment``, alone or in a
+    set, or reads a value at that key."""
+    if isinstance(node, ast.Compare):
+        return any(
+            _is_constant(part, "environment")
+            for side in (node.left, *node.comparators)
+            for part in ast.walk(side)
+        )
+    return _reads_the_key(node, "", "environment")
+
+
 @dataclasses.dataclass(frozen=True)
 class _OneReader:
     """A rule that one function reads.
@@ -5144,12 +5156,12 @@ ONE_READERS: dict[str, _OneReader] = {
         "src/",
     ),
     "which facts one environment can hold (#3091)": _OneReader(
-        lambda node: _compares_with(node, "environment"),
-        ("src/katra/candidates.py", "share_an_environment"),
+        _picks_an_environment,
+        ("src/katra/candidates.py", "_environments"),
         {},
         "src/",
     ),
-    "the words of a scope for a lane (#3091)": _OneReader(
+    "the words of a scope in a Candidate and in the Evidence Catalog (#3091)": _OneReader(
         lambda node: _is_constant(node, ", where "),
         ("src/katra/graph_api.py", "graph_scope_text"),
         {},

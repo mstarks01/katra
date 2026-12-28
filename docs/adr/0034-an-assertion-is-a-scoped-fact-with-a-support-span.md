@@ -100,7 +100,7 @@ without a qualifier. It never means "every principal".
 >   and `production` are two environments, and a true lead can be lost.
 >   The maintainer accepted this cost.
 >
-> `katra.candidates.share_an_environment` is the one reader of the rule.
+> `katra.candidates.rows_in_one_environment` is the one reader of the rule.
 
 **Support Span** — where a statement sits in a source. It carries the source
 label, the source's content digest, the exact quote, and Unicode code-point
