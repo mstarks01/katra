@@ -13,11 +13,11 @@ dead rule has too. So this is the one place a rule's own firing is asserted.
 The second half asks the mirror question one layer up: which knowledge
 **documents** does any lane of any blessed model actually receive? A document
 registered against rules that fire can still reach nobody, because selection
-ranks by match count and keeps one case and two notes per lane — so a broader
-document wins every lane they share and a narrower one is unreachable but still
-needs full maintenance. The package gate holds that a document exists and its
-rule IDs resolve, and neither it nor ``test_knowledge_lints`` asks whether the
-material is ever selected.
+ranks by match count and keeps at most :data:`~katra.knowledge.MAX_DOCUMENTS`
+of each kind per lane. A document outside the cap in every lane is unreachable
+but still needs full maintenance. The package gate holds that a document exists
+and its rule IDs resolve, and neither it nor ``test_knowledge_lints`` asks
+whether the material is ever selected.
 
 Deterministic over the blessed ``model.json`` and free of provider calls, which
 is why it gates on every PR rather than waiting for a sweep.
@@ -35,7 +35,7 @@ from katra.assertions import AssertionCatalog
 from katra.candidates import generate_candidates
 from katra.frameworks import PACKAGES
 from katra.graph_api import RecordGraph
-from katra.knowledge import MAX_CASES, MAX_NOTES, select_per_lane
+from katra.knowledge import MAX_DOCUMENTS, select_per_lane
 from katra.system_model import SystemModel
 from katra.validation import parse_and_validate
 
@@ -166,10 +166,6 @@ def test_every_exempted_rule_is_a_rule_some_package_declares(models):
 #: package gate holds that the document exists and its rule IDs resolve, and
 #: ``test_knowledge_lints`` holds that a rule has material — and neither asks
 #: whether the material is ever *selected*.
-#: Over the whole corpus every selection is a tie at one matched rule, and
-#: declaration order alone would send all 39 to the first-declared document.
-#: The tie-break reads what the job has already sent, so a lane that
-#: ties fills its slot with material the job has not sent.
 UNSELECTED: dict[str, str] = {
     "asvs:real-time-media-and-signalling": (
         "The other reading, and a corpus gap rather than a selection one: its"
@@ -206,13 +202,10 @@ def selected_documents(models: list[SystemModel]) -> set[str]:
                 {candidate.rule_id for candidate in fired[lane].candidates}
                 for lane in package.lanes
             ]
-            for table, limit in (
-                (package.knowledge.cases, MAX_CASES),
-                (package.knowledge.notes, MAX_NOTES),
-            ):
+            for table in (package.knowledge.cases, package.knowledge.notes):
                 reached.update(
                     f"{name}:{document}"
-                    for chosen in select_per_lane(table, fired_by_lane, limit)
+                    for chosen in select_per_lane(table, fired_by_lane, MAX_DOCUMENTS)
                     for document in chosen
                 )
     return reached
@@ -232,8 +225,7 @@ def test_no_document_is_unreachable_without_a_stated_reason(models):
 
     A document registered against rules that fire still reaches no agent when a
     broader document outranks it in every lane they share — the ranking is
-    match count then declaration order, and the caps are one case and two notes
-    per lane. Nothing else in the repo can see that, because every other check
+    match count then declaration order, and the cap is a count per lane. Nothing else in the repo can see that, because every other check
     stops at the registration.
     """
     unreachable = sorted(registered_documents() - selected_documents(models))

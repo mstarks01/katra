@@ -56,26 +56,22 @@ from collections.abc import Collection, Mapping, Sequence
 from katra.markdown_loader import MarkdownLoader
 
 __all__ = [
-    "MAX_CASES",
-    "MAX_NOTES",
+    "MAX_DOCUMENTS",
     "compose_cases",
     "compose_notes",
     "select_documents",
     "select_per_lane",
 ]
 
-# Per lane, per job. Lanes run in parallel and each pays its own tokens, so
-# these caps are multiplied by the lane count before they are a budget: two
-# notes and one case per lane is roughly the size of the domain-pack block
-# beside it. They are budgets rather than findings about how much material is
-# relevant — the ranking below decides which of the matches survive them.
+# The most notes, and the most cases, that one lane reads in one job. No lane of
+# either package can match more than three of a kind, so today the cap drops
+# nothing. It bounds the text of a lane as the corpus grows, and
+# ``test_the_count_cap_drops_no_document`` in ``tests/test_knowledge_lints.py``
+# fails when a lane can match more documents than the cap.
 #
 # **The service's, and identical for every package.** A cap a package set would
-# be the same cost knob by another route, and it would let one framework spend
-# more of a shared budget than another. The per-job corpus cost is paid per
-# (framework, lane), and nobody has measured it: no live sweep ran here.
-MAX_NOTES = 2
-MAX_CASES = 1
+# let one framework spend more of a shared budget than another.
+MAX_DOCUMENTS = 3
 
 
 def select_documents(
@@ -96,15 +92,14 @@ def select_documents(
     identical jobs send different bytes. ``seen`` keeps that, because the caller
     accumulates it over the package's own declared lane order.
 
-    **Match count still decides first, and the tie-break is why ``seen``
-    exists.** Ties are common: over the whole corpus, all 39 selections tie at
-    one matched rule. Declaration order alone would send every one to the
-    first-declared document, so ``seen`` breaks a tie toward material this job
-    has not sent. The same budget then covers more of the corpus, and a
-    better-matched document still wins outright.
+    **Match count decides first, and ``seen`` decides a tie.** Where the limit
+    drops a document, declaration order alone would keep the first-declared one
+    in every lane. ``seen`` breaks a tie toward material this job has not sent,
+    so the same limit covers more of the corpus. Where the limit drops nothing,
+    ``seen`` decides the order only.
 
     ``seen`` is per job and per table, never global: a note and a worked case
-    are different material under different caps, and a document one job sent
+    are different material, each under its own count, and a document one job sent
     says nothing about the next.
     """
     fired_set = set(fired)

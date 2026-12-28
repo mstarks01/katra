@@ -88,6 +88,18 @@ document's cost is paid up to six times on one job. Two notes and one case per
 lane, 700 tokens each, keeps the worst lane at or under the domain-pack block
 already beside it.
 
+> **Amended 2026-12-28.** A lane gets at most three notes and three cases
+> (`MAX_DOCUMENTS` in `katra/knowledge.py`), 700 tokens each. No lane of either
+> package can match more than three of a kind, so today the cap drops nothing,
+> and it bounds the text of a lane as the corpus grows.
+> `test_the_count_cap_drops_no_document` fails when a lane can match more. The
+> smaller caps dropped matched documents and no Report showed it: over 2,988
+> distinct archived System Models of 21 cases, 8,687 of 17,928 STRIDE lanes lost
+> a worked case, and 2,296 lost a note. The archive repeats the same cases, so
+> these are not independent samples. A domain pack has no count cap: each of the
+> four packs that matches is sent. The case against more documents is that more
+> text can distract a lane. No paid run measures the effect on findings.
+
 **Curated, never learned.** Nothing writes back into `knowledge/` from a run.
 Cases are authored and reviewed like any other file in the tree, because a
 library that ingested its own output would let one model's mistake become the

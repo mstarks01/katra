@@ -5,7 +5,6 @@ import pytest
 from evals.harness.paths import REPO_ROOT
 from katra.domains import (
     DETECTORS,
-    MAX_PACKS,
     pack_evidence,
     select_domain_packs,
 )
@@ -121,7 +120,9 @@ class TestDetection:
 
 
 class TestSelection:
-    def test_selection_is_capped(self):
+    def test_each_pack_with_evidence_is_selected(self):
+        """No count cuts the selection: a model that earns each pack gets each
+        one, the pack with the most matching elements first."""
         model = model_with(
             processes=[process("api", technology="FastAPI over HTTPS")],
             stores=[store("orders", "Postgres")],
@@ -135,12 +136,16 @@ class TestSelection:
             ],
             boundaries=[TrustBoundary(id="boundary:t", name="T", kind="tenant")],
         )
-        assert len(pack_evidence(RecordGraph.of_projected(model, None))) > MAX_PACKS
-        assert (
-            len(select_domain_packs(RecordGraph.of_projected(model, None))) == MAX_PACKS
-        )
+        graph = RecordGraph.of_projected(model, None)
+        assert pack_evidence(graph) == {
+            "http-api": 2,
+            "oauth-oidc": 1,
+            "multi-tenant-saas": 1,
+            "databases": 1,
+        }
+        assert select_domain_packs(graph) == tuple(DETECTORS)
 
-    def test_the_best_evidenced_packs_win(self):
+    def test_the_best_evidenced_pack_is_first(self):
         model = model_with(
             stores=[store(f"s{n}", "Postgres") for n in range(3)],
             processes=[process("api", technology="FastAPI")],

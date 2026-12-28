@@ -4,11 +4,10 @@ The mechanism is small on purpose — a closed table, a set intersection and a
 cap — and each of those three is load-bearing in a way worth pinning. The
 table is what keeps caller text out of file selection, the intersection is what
 makes the material follow the model rather than the category, and the cap is
-what keeps six parallel lanes affordable.
+what bounds the text of each lane as the corpus grows.
 
 What no test here can check is whether the retrieved text improves an analysis.
-That needs a live sweep against the corpus, and this repository has never run
-one. These tests establish that the right documents arrive, deterministically,
+That needs paid runs of the corpus with and without the text. These tests establish that the right documents arrive, deterministically,
 and stop exactly there.
 """
 
@@ -17,8 +16,7 @@ from __future__ import annotations
 from evals.harness.paths import REPO_ROOT
 from katra.frameworks.stride import CASES, NOTES, STRIDE
 from katra.knowledge import (
-    MAX_CASES,
-    MAX_NOTES,
+    MAX_DOCUMENTS,
     compose_cases,
     compose_notes,
     select_documents,
@@ -33,12 +31,12 @@ loader = MarkdownLoader(REPO_ROOT / "frameworks" / "stride")
 
 def select_notes(fired) -> tuple[str, ...]:
     """STRIDE's reference notes for one lane's fired rules."""
-    return select_documents(NOTES, fired, MAX_NOTES, ())
+    return select_documents(NOTES, fired, MAX_DOCUMENTS, ())
 
 
 def select_cases(fired) -> tuple[str, ...]:
     """STRIDE's worked cases for one lane's fired rules."""
-    return select_documents(CASES, fired, MAX_CASES, ())
+    return select_documents(CASES, fired, MAX_DOCUMENTS, ())
 
 
 class TestSelection:
@@ -62,23 +60,26 @@ class TestSelection:
         assert "identity-at-a-boundary" not in notes
 
     def test_selection_is_capped_per_lane(self):
-        """Every rule at once is not a realistic lane; the cap is why it is safe."""
+        """The rules of each lane together name more documents than the cap."""
         every_rule = {rule.rule_id for rule in STRIDE.rules}
-        assert len(select_notes(every_rule)) == MAX_NOTES
-        assert len(select_cases(every_rule)) == MAX_CASES
+        assert len(select_notes(every_rule)) == MAX_DOCUMENTS
+        assert len(select_cases(every_rule)) == MAX_DOCUMENTS
 
     def test_the_best_matched_document_wins_the_cap(self):
-        """Ranking by matches, so the cap drops the least relevant document.
+        """Ranking by matches, so a cap drops the least relevant document.
 
-        Both notes below are selected by the fired rules; the first is named by
-        both of them and the second by one, so a cap of two keeps the
-        two-rule note ahead of any single-rule one.
+        The fired rules select two notes. Both rules name the first, and one
+        rule names the second, so a cap of one keeps the first.
         """
         fired = {
             "spoofing-unverified-boundary-auth",
             "spoofing-unverified-external-caller",
         }
-        assert select_notes(fired)[0] == "identity-at-a-boundary"
+        assert select_notes(fired) == (
+            "identity-at-a-boundary",
+            "callback-and-webhook-trust",
+        )
+        assert select_documents(NOTES, fired, 1, ()) == ("identity-at-a-boundary",)
 
     def test_selection_is_stable_across_calls(self):
         """Two runs over one model must send byte-identical instructions.
@@ -96,34 +97,33 @@ class TestSelection:
         """``seen`` is a tie-break and never a re-ranking.
 
         Deprioritising a well-matched document because another lane's agent saw
-        it would fill this lane's slot with worse material. Match count decides
-        first, and only a tie reads what the job has already sent.
+        it would put worse material first. Match count decides first, and only
+        a tie reads what the job has already sent.
         """
         fired = {
             "spoofing-unverified-boundary-auth",
             "spoofing-unverified-external-caller",
         }
-        best = select_documents(NOTES, fired, MAX_NOTES, ())[0]
+        best = select_notes(fired)[0]
 
         assert best == "identity-at-a-boundary"
-        assert select_documents(NOTES, fired, MAX_NOTES, seen=[best])[0] == best, (
+        assert select_documents(NOTES, fired, MAX_DOCUMENTS, seen=[best])[0] == best, (
             "a two-rule match lost its place to a one-rule match"
         )
 
     def test_a_tie_goes_to_material_the_job_has_not_sent(self):
-        """The whole of what ``seen`` gives.
+        """The whole of what ``seen`` gives: the order of a tie.
 
-        Over the blessed corpus every selection is a tie at one matched rule.
-        Declaration order alone would choose all 39 and send every one to the
-        first-declared document, so two registered worked cases would reach no
-        lane of any case. They are not less relevant; they are later in the
-        file.
+        Where a cap drops a document, declaration order alone would keep the
+        first-declared one in each lane. The documents after it are not less
+        relevant; they are later in the file. The cap here is one, so that the
+        tie decides what stays.
         """
         tied = {"spoofing-unverified-boundary-auth"}
-        first = select_documents(CASES, tied, MAX_CASES, ())
+        first = select_documents(CASES, tied, 1, ())
 
         assert first == ("unknown-is-not-absent",)
-        assert select_documents(CASES, tied, MAX_CASES, seen=first) == (
+        assert select_documents(CASES, tied, 1, seen=first) == (
             "stated-control-outside-the-model",
         )
 
@@ -132,10 +132,11 @@ class TestSelection:
 
         A lane's answer depends on the lanes before it, so how the running set
         is carried is part of the rule rather than a caller's detail — the graph
-        and the offline coverage lint both come through here.
+        and the offline coverage lint both come through here. The cap here is
+        one, so that the order of the lanes decides what each one gets.
         """
         boundary = {"spoofing-unverified-boundary-auth"}
-        run = select_per_lane(CASES, [boundary, boundary, boundary], MAX_CASES)
+        run = select_per_lane(CASES, [boundary, boundary, boundary], 1)
 
         assert run == [
             ("unknown-is-not-absent",),
@@ -144,7 +145,7 @@ class TestSelection:
             # and the third lane repeats rather than receiving nothing.
             ("unknown-is-not-absent",),
         ]
-        assert run == select_per_lane(CASES, [boundary] * 3, MAX_CASES)
+        assert run == select_per_lane(CASES, [boundary] * 3, 1)
 
     def test_an_unknown_rule_id_selects_nothing_rather_than_raising(self):
         """A rule with no material is a gap in the corpus, not a failed job.
