@@ -292,6 +292,7 @@ from katra.model_tiers import (
     ReviewIndependence,
 )
 from katra.node_requests import node_instruction
+from katra.parsing import member
 from katra.preparation import (
     PreparationInputs,
     RecordInputs,
@@ -375,11 +376,11 @@ logger = logging.getLogger(__name__)
 
 # --- Node names -------------------------------------------------------------
 
-#: The name of each shared node.
 #: The shared nodes that call a model, each against the tier node that the
 #: tier config keys on. Each other shared node runs code only and has no tier.
 ModelNode = Literal["extract", "repair", "assert", "capabilities"]
 
+#: The name of each shared node.
 SharedNode = Literal[
     "extract",
     "assert",
@@ -2096,9 +2097,10 @@ def _refusal(
     model and runs no gate, and reporting a refusal there would describe one that
     never happened.
     """
-    if result is None or result == "satisfied":
+    stopped = None if result is None else member(result, _REFUSALS)
+    if stopped is None:
         return None
-    refusal = _REFUSALS[result]
+    refusal = _REFUSALS[stopped]
     return ScopeRefusal(
         refusal.state, refusal.reason.format(framework=package.display_name)
     )

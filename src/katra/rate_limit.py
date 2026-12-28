@@ -31,6 +31,10 @@ from starlette.requests import HTTPConnection
 
 from katra.network import TrustedProxies, parse_address
 
+#: The routes whose rows count a refused credential: a refused login or Link
+#: Code, and a refused ``/v1`` token.
+CredentialRoute = Literal["login", "v1"]
+
 #: The routes that a row of :data:`LIMITS` guards: the refused logins,
 #: Setup Codes and passkey responses; the refused ``/v1`` credentials; the
 #: refused back-channel logouts, on a row of their own because a page of
@@ -39,10 +43,6 @@ from katra.network import TrustedProxies, parse_address
 #: caller, which each add an Audit Record up to the bound of the row; the
 #: answer, amendment and correction posts of one account; and the access tests
 #: of a vendor by one account.
-#: The routes whose rows count a refused credential: a refused login or Link
-#: Code, and a refused ``/v1`` token.
-CredentialRoute = Literal["login", "v1"]
-
 LimitedRoute = Literal[
     "login",
     "v1",

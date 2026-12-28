@@ -61,12 +61,12 @@ ID_PATTERNS: dict[TargetKind, re.Pattern[str]] = {
     "account": re.compile(r"[0-9A-Za-z-]{1,64}"),
 }
 
-#: The family of each permission: the part of its name before the verb.
 #: The families whose routes need the Deployment (ADR 0152). The Frameworks
 #: page reads the carried frameworks from the settings rows, so its family
 #: reads only the store (ADR 0171).
 DeploymentFamily = Literal["work", "controls", "files"]
 
+#: The family of each permission: the part of its name before the verb.
 Family = Literal[
     "work",
     "controls",

@@ -103,26 +103,6 @@ from typing import Any, Literal, Union, get_args, get_origin
 import pytest
 
 from evals.harness.paths import REPO_ROOT
-from katra import (
-    account_model,
-    actions,
-    analysis,
-    assertions,
-    authorization,
-    claims,
-    frameworks,
-    graph,
-    host_needs,
-    jobs,
-    rate_limit,
-    sampling,
-    sandbox,
-    sources,
-    system_model,
-    validation,
-    vendors,
-)
-from katra.frameworks.stride import record
 from tests.source_tree import (
     EXPERIMENTS_LEFT_OUT,
     PYTHON,
@@ -418,8 +398,9 @@ def test_a_constant_enumerates_the_type_it_is_annotated_with(
         f"{module}.{constant} is annotated with {type_name} and does not"
         f" enumerate it: missing {sorted(want - have)},"
         f" extra {sorted(have - want)}. Either add the member, derive the"
-        f" constant with get_args({type_name}), or declare the subset in"
-        " tests/test_vocabulary_lints.py PARTIAL with the reason it is one."
+        f" constant with get_args({type_name}), or annotate it with the Literal"
+        " of its part beside its set and add a row of PARTS. A constant of"
+        " evals or webapp may declare the subset in PARTIAL with its reason."
     )
 
 
@@ -459,116 +440,245 @@ def test_no_declaration_outlives_its_subset():
 #: Each part of a closed set, which sits beside its set: the set, its parts,
 #: and whether the parts split the set. No set is composed of its parts, so a
 #: member added to a part that its set does not hold fails here.
-PARTS: tuple[tuple[object, tuple[object, ...], bool], ...] = (
-    (account_model.Role, (account_model.AdminRole,), False),
-    (actions.ActionVerb, (actions.OnPathVerb,), False),
+PARTS: tuple[tuple[str, tuple[str, ...], bool], ...] = (
+    ("katra.account_model.Role", ("katra.account_model.AdminRole",), False),
+    ("katra.actions.ActionVerb", ("katra.actions.OnPathVerb",), False),
     (
-        analysis.ControlAttribute,
-        (analysis.MechanismAttribute, analysis.EncryptionAttribute),
+        "katra.analysis.ControlAttribute",
+        ("katra.analysis.MechanismAttribute", "katra.analysis.EncryptionAttribute"),
         False,
     ),
-    (assertions.Assessment, (assertions.RejectingAssessment,), False),
+    ("katra.assertions.Assessment", ("katra.assertions.RejectingAssessment",), False),
     (
-        assertions.CatalogIssueCode,
+        "katra.assertions.CatalogIssueCode",
         (
-            assertions.CatalogRefusal,
-            assertions.GateRefusal,
-            assertions.LinkRefusal,
-            assertions.AnswerIssue,
-            assertions.SectionIssue,
+            "katra.assertions.CatalogRefusal",
+            "katra.assertions.GateRefusal",
+            "katra.assertions.LinkRefusal",
+            "katra.assertions.AnswerIssue",
+            "katra.assertions.SectionIssue",
         ),
         False,
     ),
     (
-        assertions.PredicateName,
+        "katra.assertions.PredicateName",
         (
-            assertions.ExtractedPredicate,
-            assertions.PairedPredicate,
-            assertions.RelationshipPredicate,
+            "katra.assertions.ExtractedPredicate",
+            "katra.assertions.PairedPredicate",
+            "katra.assertions.RelationshipPredicate",
         ),
         False,
     ),
     (
-        assertions.ProjectionReason,
-        (assertions.SettlingReason, assertions.QualifyingReason),
+        "katra.assertions.ProjectionReason",
+        ("katra.assertions.SettlingReason", "katra.assertions.QualifyingReason"),
         False,
     ),
     (
-        assertions.SubjectType,
-        (assertions.AskedSubjectType, assertions.ElementSubjectType),
+        "katra.assertions.SubjectType",
+        ("katra.assertions.AskedSubjectType", "katra.assertions.ElementSubjectType"),
         False,
     ),
-    (authorization.Family, (authorization.DeploymentFamily,), False),
-    (authorization.PresentedCredential, (authorization.ExemptCredential,), False),
-    (claims.GroundKind, (claims.AssertionGround, claims.ConditionalGround), False),
-    (claims.Spelling, (claims.CriticSpelling,), False),
-    (claims.UnreconciledKind, (claims.SettledKind,), False),
-    (frameworks.PreconditionResult, (frameworks.StoppingResult,), False),
-    (record.StrideCategory, (record.PathCategory,), False),
+    ("katra.authorization.Family", ("katra.authorization.DeploymentFamily",), False),
     (
-        graph.Entry,
-        (graph.CataloguingEntry, graph.ExtractingEntry, graph.ReadingEntry),
+        "katra.authorization.PresentedCredential",
+        ("katra.authorization.ExemptCredential",),
         False,
     ),
-    (graph.SharedNode, (graph.ModelNode,), False),
-    (host_needs.Need, (host_needs.DecoderBuildNeed,), False),
-    (jobs.JobStatus, (jobs.InFlightStatus, jobs.TerminalStatus), True),
-    (jobs.TerminalStatus, (jobs.NoResultStatus,), False),
-    (jobs.RunFailureKind, (jobs.ReviewFailureKind,), False),
-    (rate_limit.LimitedRoute, (rate_limit.CredentialRoute,), False),
-    (sampling.SamplingParam, (sampling.RequestParam, sampling.FormatParam), True),
-    (sampling.SamplingParam, (sampling.OfferedParam,), False),
-    (sampling.RequestParam, (sampling.OptionalParam,), False),
     (
-        sandbox.SystemCall,
+        "katra.claims.GroundKind",
+        ("katra.claims.AssertionGround", "katra.claims.ConditionalGround"),
+        False,
+    ),
+    ("katra.claims.Spelling", ("katra.claims.CriticSpelling",), False),
+    ("katra.claims.UnreconciledKind", ("katra.claims.SettledKind",), False),
+    (
+        "katra.frameworks.PreconditionResult",
+        ("katra.frameworks.StoppingResult",),
+        False,
+    ),
+    (
+        "katra.frameworks.stride.record.StrideCategory",
+        ("katra.frameworks.stride.record.PathCategory",),
+        False,
+    ),
+    (
+        "katra.graph.Entry",
         (
-            sandbox.AllowedCall,
-            sandbox.DeniedCall,
-            sandbox.TargetCall,
-            sandbox.CommandCall,
-            sandbox.OpenCall,
+            "katra.graph.CataloguingEntry",
+            "katra.graph.ExtractingEntry",
+            "katra.graph.ReadingEntry",
         ),
         False,
     ),
-    (sources.SourceKind, (sources.UploadKind,), False),
+    ("katra.graph.SharedNode", ("katra.graph.ModelNode",), False),
+    ("katra.host_needs.Need", ("katra.host_needs.DecoderBuildNeed",), False),
     (
-        system_model.BoundaryKind,
-        (system_model.AuthorityBoundaryKind, system_model.PartyBoundaryKind),
+        "katra.jobs.JobStatus",
+        ("katra.jobs.InFlightStatus", "katra.jobs.TerminalStatus"),
+        True,
+    ),
+    ("katra.jobs.TerminalStatus", ("katra.jobs.NoResultStatus",), False),
+    ("katra.jobs.RunFailureKind", ("katra.jobs.ReviewFailureKind",), False),
+    ("katra.rate_limit.LimitedRoute", ("katra.rate_limit.CredentialRoute",), False),
+    (
+        "katra.sampling.SamplingParam",
+        ("katra.sampling.RequestParam", "katra.sampling.FormatParam"),
+        True,
+    ),
+    ("katra.sampling.SamplingParam", ("katra.sampling.OfferedParam",), False),
+    ("katra.sampling.RequestParam", ("katra.sampling.OfferedRequestParam",), False),
+    (
+        "katra.sandbox.SystemCall",
+        (
+            "katra.sandbox.AllowedCall",
+            "katra.sandbox.DeniedCall",
+            "katra.sandbox.TargetCall",
+            "katra.sandbox.CommandCall",
+            "katra.sandbox.OpenCall",
+        ),
         False,
     ),
-    (system_model.ElementGroup, (system_model.ZonedGroup,), False),
+    ("katra.sources.SourceKind", ("katra.sources.UploadKind",), False),
     (
-        system_model.ElementPrefix,
-        (system_model.ZonedPrefix, system_model.RosterPrefix),
+        "katra.system_model.BoundaryKind",
+        (
+            "katra.system_model.AuthorityBoundaryKind",
+            "katra.system_model.PartyBoundaryKind",
+        ),
         False,
     ),
-    (system_model.ElementSourceField, (system_model.CheckedQuoteField,), False),
-    (validation.IssueCode, (validation.DiagramCode, validation.RenamingCode), False),
-    (vendors.SourceVendor, (vendors.VertexPublisher,), False),
+    ("katra.system_model.ElementGroup", ("katra.system_model.ZonedGroup",), False),
+    (
+        "katra.system_model.ElementPrefix",
+        ("katra.system_model.ZonedPrefix", "katra.system_model.RosterPrefix"),
+        False,
+    ),
+    (
+        "katra.system_model.ElementSourceField",
+        ("katra.system_model.CheckedQuoteField",),
+        False,
+    ),
+    (
+        "katra.validation.IssueCode",
+        ("katra.validation.DiagramCode", "katra.validation.RenamingCode"),
+        False,
+    ),
+    ("katra.vendors.SourceVendor", ("katra.vendors.VertexPublisher",), False),
+    ("katra.claims.RejectionStep", ("katra.claims.UnitRuling",), False),
+    ("katra.claims.SeverityLevel", ("katra.claims.Rating",), False),
+    ("katra.merge.OwnRuleField", ("katra.merge.ProseField",), False),
+    ("evals.harness.consent.Label", ("evals.harness.consent.CapLabel",), False),
+    (
+        "evals.harness.falsify.ProbeName",
+        ("evals.harness.falsify.CriticalProbe",),
+        False,
+    ),
+    (
+        "evals.harness.reading_set.ReadingKind",
+        ("evals.harness.reading_set.GatedKind",),
+        False,
+    ),
+    ("evals.harness.replay.RowFate", ("evals.harness.replay.AnsweredFate",), False),
 )
 
 
+def _alias(dotted: str) -> tuple[object, ast.expr]:
+    """The ``Literal`` that ``dotted``, such as ``katra.jobs.JobStatus``,
+    names, and the expression of its definition."""
+    module, _, name = dotted.rpartition(".")
+    loaded = importlib.import_module(module)
+    for node in parse(Path(str(loaded.__file__))).body:
+        match node:
+            case ast.Assign(targets=[ast.Name(id=found)], value=value) if found == name:
+                return getattr(loaded, name), value
+    raise LookupError(dotted)
+
+
 def test_each_part_lies_in_its_set():
-    """Each part names fewer members than its set, and none outside it. Parts
-    that split their set name each member of it once."""
+    """Each part names fewer members than its set, and none outside it, and
+    the definition of the set does not name it. Parts that split their set
+    name each member of it once."""
     wrong = []
     for whole, parts, split in PARTS:
-        members = sorted(_literal_members(whole) or ())
-        named = [list(get_args(part)) for part in parts]
-        wrong += [
-            (part, sorted(set(one) - set(members)) or "the whole set")
-            for part, one in zip(parts, named, strict=True)
-            if not set(one) < set(members)
-        ]
+        kind, definition = _alias(whole)
+        members = sorted(_literal_members(kind) or ())
+        names = {ast.unparse(one) for one in ast.walk(definition)}
+        named = []
+        for part in parts:
+            one = list(_literal_members(_alias(part)[0]) or ())
+            named.append(one)
+            if not one or not set(one) < set(members):
+                wrong.append((part, sorted(set(one) - set(members)) or "no part"))
+            if part.rpartition(".")[2] in names:
+                wrong.append((part, f"composes {whole}"))
         if split and sorted(member for one in named for member in one) != members:
             wrong.append((parts, "no split of the set"))
 
     assert not wrong, f"these parts do not lie in their set: {wrong}"
 
 
+def _literal_aliases(
+    module: str, tree: ast.Module
+) -> dict[str, tuple[frozenset[object], set[str]]]:
+    """The members of each module-level ``Literal`` alias of ``tree``, and
+    the names that its definition reads, by its name."""
+    found = {
+        node.targets[0].id: node.value
+        for node in tree.body
+        if isinstance(node, ast.Assign)
+        and isinstance(node.targets[0], ast.Name)
+        and isinstance(node.value, ast.Subscript)
+        and ast.unparse(node.value.value) == "Literal"
+    }
+    loaded = importlib.import_module(module) if found else None
+    return {
+        name: (
+            frozenset(get_args(getattr(loaded, name))),
+            {one.id for one in ast.walk(value) if isinstance(one, ast.Name)},
+        )
+        for name, value in found.items()
+    }
+
+
+def test_each_part_beside_its_set_has_a_row():
+    """A ``Literal`` that annotates a paired constant and whose members lie in
+    another ``Literal`` of its own module is a part, and a row of
+    :data:`PARTS` names it, unless that other ``Literal`` is composed of it."""
+    annotating = {type_name.rpartition(".")[2] for *_, type_name, _, _ in PAIRS}
+    rowed = {part for _, parts, _ in PARTS for part in parts}
+    unrowed = []
+    for module, tree in TREES:
+        if module.startswith(".") or not any(
+            isinstance(node, ast.Assign)
+            and getattr(node.targets[0], "id", None) in annotating
+            for node in tree.body
+        ):
+            continue
+        aliases = _literal_aliases(module, tree)
+        unrowed += [
+            f"{module}.{name}"
+            for name, (members, _) in aliases.items()
+            if name in annotating
+            and f"{module}.{name}" not in rowed
+            and any(
+                members < others and name not in reads
+                for others, reads in aliases.values()
+            )
+        ]
+
+    assert not unrowed, (
+        f"{sorted(unrowed)} are parts of a set and no PARTS row names them"
+    )
+
+
 def test_every_declaration_names_a_constant_that_exists():
-    """A declaration for a constant nobody discovers is coverage that checks nothing."""
+    """A declaration for a constant nobody discovers is coverage that checks
+    nothing, and a constant of ``src/katra`` states its part as a type."""
     unknown = sorted(key for key in PARTIAL if key not in ANNOTATED)
+    typed = sorted(key for key in PARTIAL if key[0].startswith("katra."))
+
+    assert not typed, f"{typed} are in src/katra; state each part as a type in PARTS"
 
     assert not unknown, (
         f"PARTIAL names {unknown}, which this sweep does not find. The constant"

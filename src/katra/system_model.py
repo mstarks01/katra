@@ -101,13 +101,13 @@ AssetTag = Literal[
 ]
 CORE_ASSET_TAGS: frozenset[AssetTag] = frozenset(get_args(AssetTag))
 
+#: The quote fields that the gate checks against the job's sources.
+CheckedQuoteField = Literal["source_excerpt", "source_label"]
+
 #: The fields of one quote as a model writes it on an element, and as a
 #: capability statement holds it: its text, where it came from, and who spoke
 #: it. An element of the System Model holds its quotes as ``citations``
 #: (:class:`Citation`), and :func:`cited_element` maps the three fields into one.
-#: The quote fields that the gate checks against the job's sources.
-CheckedQuoteField = Literal["source_excerpt", "source_label"]
-
 ElementSourceField = Literal["source_excerpt", "source_label", "source_speaker"]
 
 #: The three quote fields, in the order a model writes them.

@@ -200,13 +200,16 @@ SamplingParam = Literal[
     "structured_output",
 ]
 
-#: The request params that can go unset: the request then carries no value,
-#: and the model's own default applies.
-OptionalParam = Literal["temperature", "top_p", "seed", "thinking", "max_output_tokens"]
+#: The request params that an environment variable may override. A reserved
+#: param, such as ``candidate_count``, and a forbidden param, such as a penalty,
+#: are no such param.
+OfferedRequestParam = Literal[
+    "temperature", "top_p", "seed", "thinking", "max_output_tokens"
+]
 
-#: The params that an environment variable may override. A reserved param,
-#: such as ``candidate_count``, and a forbidden param are no such param.
-OfferedParam = Literal[OptionalParam, FormatParam]
+#: The params that an environment variable may override: each
+#: :data:`OfferedRequestParam` and each :data:`FormatParam`.
+OfferedParam = Literal[OfferedRequestParam, FormatParam]
 
 # Env override surface: only these params are overridable. A var naming any
 # other param raises.

@@ -2338,6 +2338,11 @@ UNRECONCILED_MESSAGE_MAX_CHARS = 1500
 #: hold, and a required field cannot hold it.
 UNNAMED_CLAIM = "(unnamed)"
 
+#: The kinds code settles without a re-ask (:func:`~katra.critic.settle_in_code`).
+#: A ruling dropped this way changed no claim the block carries, so
+#: :meth:`FrameworkAnalysis.re_ask_kinds` does not count it.
+SettledKind = Literal["invented", "repeated-ruling"]
+
 #: What went wrong with one ruling, as a closed set. Each value is a check
 #: :mod:`katra.critic` distinguishes in code, so a reader counts causes
 #: without parsing the sentence that describes one:
@@ -2362,11 +2367,6 @@ UNNAMED_CLAIM = "(unnamed)"
 #: repairs them. One field carries all of them, because each is a way the
 #: review did not reconcile, and a reader asking "did this run repair itself"
 #: wants one list rather than several.
-#: The kinds code settles without a re-ask (:func:`~katra.critic.settle_in_code`).
-#: A ruling dropped this way changed no claim the block carries, so
-#: :meth:`FrameworkAnalysis.re_ask_kinds` does not count it.
-SettledKind = Literal["invented", "repeated-ruling"]
-
 UnreconciledKind = Literal[
     "dropped",
     "invented",

@@ -54,6 +54,7 @@ from typing import Annotated, Any, Literal, NamedTuple, cast, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, create_model
 
+from katra import parsing
 from katra.diagram_model import SYSTEM_ZONE_ID, Roots, node_slugs
 from katra.diagrams import DiagramReading, DiagramStructure
 from katra.model_size import MAX_ELEMENTS
@@ -954,8 +955,8 @@ def _prefix(element_id: str) -> ElementPrefix:
 
 def _class_of(element_id: str, group: Sequence[_Member]) -> type[Element]:
     """The class of the element ``element_id``: the class of its prefix."""
-    prefix = _prefix(element_id)
-    return type(group[0].element) if prefix == "flow" else _ROSTER_CLASSES[prefix]
+    rostered = parsing.member(_prefix(element_id), _ROSTER_CLASSES)
+    return type(group[0].element) if rostered is None else _ROSTER_CLASSES[rostered]
 
 
 def merged_element(

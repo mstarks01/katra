@@ -346,11 +346,6 @@ UniversalTerm = Literal["absent", "unknown"]
 #: Model uses, imported rather than respelled.
 UNIVERSAL_TERMS: frozenset[UniversalTerm] = frozenset({ABSENT, UNKNOWN})
 
-#: What an assertion is about. ``component``, ``interaction`` and ``zone`` are
-#: the graph's, and such a subject's ID **is** an **Element ID** — the binding
-#: is the identity rather than a second field beside it, so the two can never
-#: disagree. The other three are this layer's own, so a shopper account class
-#: carries a fact without an invented Process to hold it.
 #: The subject types of the elements an owner is asked about: a component and
 #: a flow.
 AskedSubjectType = Literal["component", "interaction"]
@@ -359,6 +354,11 @@ AskedSubjectType = Literal["component", "interaction"]
 #: must therefore hold.
 ElementSubjectType = Literal[AskedSubjectType, "zone"]
 
+#: What an assertion is about. ``component``, ``interaction`` and ``zone`` are
+#: the graph's, and such a subject's ID **is** an **Element ID** — the binding
+#: is the identity rather than a second field beside it, so the two can never
+#: disagree. The other three are this layer's own, so a shopper account class
+#: carries a fact without an invented Process to hold it.
 SubjectType = Literal[
     "component",
     "interaction",
@@ -392,12 +392,12 @@ Basis = Literal["stated", "inferred", "derived"]
 #: so a proposal that claims it is refused by the schema the provider reads.
 ProposedBasis = Literal["stated", "inferred"]
 
-#: Whether anything checked that the support *supports* the value. It starts at
-#: ``unchecked`` and no extractor may move it.
 #: The assessments that set a row aside: a row found unsupported, or left
 #: unresolved by whoever looked, states nothing.
 RejectingAssessment = Literal["unsupported", "unresolved"]
 
+#: Whether anything checked that the support *supports* the value. It starts at
+#: ``unchecked`` and no extractor may move it.
 Assessment = Literal["unchecked", "supported", "unsupported", "unresolved"]
 
 #: Who wrote a row. ``assertion-pass`` is a row :func:`_resolve` builds
@@ -4164,10 +4164,6 @@ def _merge_rank(entry: Assertion) -> tuple[int, str]:
 # --- What the graph's own fields would say ----------------------------------
 
 
-#: Why a projected value reads the way it does. Closed, because the whole point
-#: of projecting is to say what the one string lost: a reader comparing a
-#: projection to the attribute beside it needs to know whether the value is the
-#: catalog's answer or the catalog refusing to answer in one word.
 #: The projection reasons under which the catalog answers an attribute: its
 #: projected value is the attribute's value.
 SettlingReason = Literal["stated", "absent"]
@@ -4182,6 +4178,10 @@ QualifyingReason = Literal[
     "unsupported",
 ]
 
+#: Why a projected value reads the way it does. Closed, because the whole point
+#: of projecting is to say what the one string lost: a reader comparing a
+#: projection to the attribute beside it needs to know whether the value is the
+#: catalog's answer or the catalog refusing to answer in one word.
 ProjectionReason = Literal[
     "stated",
     "absent",
