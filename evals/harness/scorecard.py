@@ -74,7 +74,7 @@ from katra.frameworks.stride.record import (
     DraftThreat,
     StrideCategory,
 )
-from katra.system_model import SystemModel
+from katra.graph_api import SystemGraph, graph_elements
 
 Compatibility = Literal["compatible", "uncaptured", "re-keyed", "position-unstated"]
 
@@ -182,7 +182,8 @@ class CaseCapture:
     over the drafts the critic was handed and over the report's claims.
     """
 
-    analysed: SystemModel
+    #: The typed graph of the model that the run analysed.
+    analysed: SystemGraph
     flows: CaseFlows
     drafted: frozenset[int]
     reported: frozenset[int]
@@ -193,7 +194,7 @@ class CaseCapture:
 
 
 def capture(
-    analysed: SystemModel,
+    analysed: SystemGraph,
     flows: CaseFlows,
     drafts: Sequence[DraftThreat],
     drafted: Iterable[int],
@@ -221,7 +222,7 @@ def _compatibility(
     # through the flow map, so a flow the corpus renamed is not re-keyed. The
     # identity rule accepts a draft whose place the reference's contains, so a
     # reference the matcher matched at some stage was readable.
-    present = {element.id for element in held.analysed.elements()}
+    present = set(graph_elements(held.analysed))
     matched = index in held.drafted or index in held.reported
     if not matched and not endpoint_form(elements, held.flows) <= present:
         return "re-keyed"

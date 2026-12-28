@@ -34,6 +34,7 @@ from katra.graph_api import RecordGraph
 from katra.jobs import Checkpoint
 from katra.open_facts import open_attribute, source_states
 from katra.questions import choices_of, fact_questions
+from katra.report import Report
 from katra.report_conditions import conditions, corrected_findings
 from katra.sources import ANSWERS_LABEL
 from katra.system_model import SystemModel, control_from_text, control_text
@@ -579,6 +580,25 @@ class TestTheEvalReaders:
         filler.rows([report])
         early_policies.report_needs(report)
         follow_up_policies.follow_up_readings("r", report, report)
+
+    def test_the_readers_read_the_graph_that_the_report_gives(self, monkeypatch):
+        """The early policies and the follow-up policies read a stored Report
+        through ``Report.graph``, and build no graph of its record."""
+        report = self.report(MECHANISM, CREDENTIAL)
+        given: list[Report] = []
+        graph = Report.graph
+
+        def recorded(one):
+            given.append(one)
+            return graph(one)
+
+        monkeypatch.setattr(Report, "graph", recorded)
+
+        early_policies.report_needs(report)
+        assert given == [report]
+        given.clear()
+        follow_up_policies.follow_up_readings("r", report, report)
+        assert given and all(one is report for one in given)
 
     def test_the_filler_counts_a_pointer_at_the_attribute(self):
         (row,) = filler.rows([self.report(MECHANISM)])

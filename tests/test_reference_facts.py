@@ -257,7 +257,8 @@ def _unheld_case(tmp_path, quote, claim):
 def _issues(case_dir):
     case = load_case(case_dir)
     sources = {source.label: source.text for source in case.sources}
-    return list(verify_corpus._check_facts(case_dir, case.model, sources))
+    graph = RecordGraph.of_projected(case.model, None)
+    return list(verify_corpus._check_facts(case_dir, case.model, graph, sources))
 
 
 def _stride_claim(index):

@@ -1089,12 +1089,8 @@ def test_a_slug_collision_has_one_reader():
 
 
 #: Each function that builds an element ID from a type and a name without
-#: ``derive_element_id``, and why.
+#: ``derive_element_id`` or ``derive_node_id``, and why.
 ID_DERIVERS: dict[Site, str] = {
-    ("evals/harness/alignment.py", "_align_nodes"): (
-        "an alias is a name and the type of the element it names, not an"
-        " element, and the rule asks for the ID that name derives"
-    ),
     ("evals/harness/falsify.py", "_relabelled"): (
         "it builds a flow ID at the identity version of the ID it relabels,"
         " which ``derive_element_id`` does not take"
@@ -1118,9 +1114,9 @@ ID_DERIVERS: dict[Site, str] = {
         " element, and a match asks for the ID each name derives (ADR 0124)"
     ),
     ("evals/verify_corpus.py", "_check_aliases"): (
-        "an alias is a name and the type of the element it names, not an"
-        " element, and the corpus check asks for the ID that name derives, a"
-        " flow's with the endpoints of the flow it names"
+        "an alias of a flow is a name, not an element, and the corpus check"
+        " asks for the ID that the name derives with the endpoints of the flow"
+        " that it names"
     ),
 }
 
@@ -1130,9 +1126,15 @@ def _derives_an_id(node: ast.AST) -> bool:
 
 
 def test_an_element_id_has_one_deriver():
-    """Only ``derive_element_id`` derives the ID an element's name implies."""
+    """Only ``derive_element_id`` and ``derive_node_id`` derive the ID that
+    the name of an element implies. For each element that is not a Data Flow,
+    ``derive_element_id`` calls ``derive_node_id``, which derives the ID from
+    the type and the name alone."""
     derivers = set(_sites(_derives_an_id)) - ID_DERIVERS.keys()
-    assert derivers == {("src/katra/system_model.py", "derive_element_id")}
+    assert derivers == {
+        ("src/katra/system_model.py", "derive_element_id"),
+        ("src/katra/system_model.py", "derive_node_id"),
+    }
 
 
 def _slugs_after_a_prefix(node: ast.AST) -> bool:

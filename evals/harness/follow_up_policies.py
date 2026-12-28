@@ -43,7 +43,6 @@ from katra.critic import complete_rulings
 from katra.critic_round import rulings_of
 from katra.file_reads import read_json
 from katra.frameworks import SCHEMAS
-from katra.graph_api import RecordGraph
 from katra.questions import (
     FindingRef,
     FollowUpNeeds,
@@ -135,10 +134,7 @@ def _efforts(report: Report) -> Mapping[str, Callable[[UnknownKey], int]]:
     """Each count of a question's choices on the page ``report`` shows."""
     asked = {
         question.key: len(question.asks) or 1
-        for question in fact_questions(
-            report.analyses,
-            RecordGraph.of_projected(report.system_model, report.assertion_catalog),
-        )
+        for question in fact_questions(report.analyses, report.graph())
     }
     return {
         "asked": lambda key: asked.get(key, choices_of(key)),
@@ -174,18 +170,8 @@ def follow_up_readings(
     it is scored on: the same drafts under another critic sample.
     """
     (framework,) = (selection.name for selection in report.job.frameworks)
-    needs = follow_up_needs(
-        report.analyses,
-        RecordGraph.of_projected(report.system_model, report.assertion_catalog),
-    )
-    source = (
-        needs
-        if built is None
-        else follow_up_needs(
-            built.analyses,
-            RecordGraph.of_projected(built.system_model, built.assertion_catalog),
-        )
-    )
+    needs = follow_up_needs(report.analyses, report.graph())
+    source = needs if built is None else follow_up_needs(built.analyses, built.graph())
     labels = {finding: needs.bands[finding].label for finding in needs.waiting}
     efforts = _efforts(report if built is None else built)
     found = []

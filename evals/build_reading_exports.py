@@ -48,7 +48,6 @@ from evals.harness.reference import (
     load_corpus,
     read_digest,
 )
-from katra.analysis import crossings_by_flow
 from katra.element_hues import element_hues
 from katra.graph_api import RecordGraph
 from katra.system_model import ELEMENT_TYPE_NOUNS
@@ -96,12 +95,13 @@ _DRAW = """([model, hues, crossings, nouns]) => {
 
 def _arguments(case: GoldenCase) -> list[object]:
     model = case.model
+    graph = RecordGraph.of_projected(model, None)
     return [
         model.model_dump(mode="json"),
-        dict(element_hues(RecordGraph.of_projected(model, None))),
+        dict(element_hues(graph)),
         [
-            {"flow_id": flow_id, "decided": crossing.decided}
-            for flow_id, crossing in crossings_by_flow(model).items()
+            {"flow_id": crossing.flow_id, "decided": crossing.decided}
+            for crossing in graph.crossings()
         ],
         dict(ELEMENT_TYPE_NOUNS),
     ]

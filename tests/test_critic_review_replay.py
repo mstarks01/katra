@@ -29,6 +29,7 @@ from evals.critic_review.loading import (
 from evals.critic_review.model import CriticFixture, Expectation
 from evals.harness import critic_replay
 from evals.harness.assembly import ruling_type
+from evals.harness.bundle import finished_file, read_report
 from evals.harness.paths import REPO_ROOT
 from evals.harness.provenance import ProvenanceError
 from evals.harness.run_record import loaded
@@ -92,7 +93,8 @@ def test_the_replays_request_is_the_graphs(recorded, case):  # noqa: F811
     from a job, so the two requests can be equal at all.
     """
     out, seen = recorded
-    archived = critic_replay.load_critic_call(finished(out, case.id), case.id, "stride")
+    artifact = finished(out, case.id)
+    archived = critic_replay.load_critic_call(artifact, case.id, "stride")
     assert archived.marks.unverified_grounds == []
     assert archived.marks.repaired_quotes == []
     fixtures = [
@@ -111,7 +113,7 @@ def test_the_replays_request_is_the_graphs(recorded, case):  # noqa: F811
     requests = asyncio.run(
         R.compose_critic(
             fixtures,
-            archived.model,
+            read_report(finished_file(artifact, case.id, "report")).system_model,
             case.sources,
             PACKAGE,
             PACKAGE_LOADER,

@@ -40,6 +40,7 @@ from evals.harness.scorecard import (
 )
 from evals.harness.scorer import none_stated, score_case
 from katra.claims import FrameworkName
+from katra.graph_api import RecordGraph
 
 BASELINE = (
     REPO_ROOT / "evals/baselines/6bff717-gpt-5.6-terra-24dda4db/mstarks01-e32ad9c5.json"
@@ -79,7 +80,7 @@ def _rows(archived, drafted, reported, *, positions=None):
     """Rows of case 02; ``positions`` replaces the positions the drafts state."""
     case, run, matcher, flows = archived
     held = capture(
-        run.report.system_model,
+        run.report.graph(),
         flows,
         drafted,
         _matched(case, drafted, matcher),
@@ -225,7 +226,7 @@ def test_the_archived_drafts_state_no_position(archived):
     _, run, _, flows = archived
     drafts = list(run.merged_drafts)
 
-    held = capture(run.report.system_model, flows, drafts, (), ())
+    held = capture(run.report.graph(), flows, drafts, (), ())
 
     assert held.stated_positions == {None}
 
@@ -242,7 +243,7 @@ def test_a_reference_the_model_no_longer_holds_is_re_keyed(archived):
             ]
         }
     )
-    held = capture(renamed, flows, drafts, (), ())
+    held = capture(RecordGraph.of_projected(renamed, None), flows, drafts, (), ())
 
     rows = case_rows(_identity(), case, held, None)
     entity_rows = [
@@ -263,7 +264,7 @@ def test_a_matched_reference_is_never_re_keyed(archived):
     matched = set(_matched(case, drafts, matcher))
     empty = type(run.report.system_model)()
     held = replace(
-        capture(empty, flows, drafts, matched, matched),
+        capture(RecordGraph.of_projected(empty, None), flows, drafts, matched, matched),
         stated_positions=frozenset({"outside"}),
     )
 

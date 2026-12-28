@@ -17,6 +17,7 @@ from pydantic import ValidationError
 from evals import build_review_docs, verify_corpus
 from evals.harness.paths import CORPUS_DIR
 from evals.harness.reference import ReferenceRequirement
+from katra.graph_api import RecordGraph
 from katra.grounding import verify_quote
 from katra.report import (
     InputRef,
@@ -340,7 +341,11 @@ def test_a_case_that_declares_no_framework_it_runs_is_caught():
     )
     assert model is not None
 
-    problems = list(verify_corpus.framework_issues(case_dir, {"frameworks": []}, model))
+    problems = list(
+        verify_corpus.framework_issues(
+            case_dir, {"frameworks": []}, RecordGraph.of_projected(model, None)
+        )
+    )
 
     assert sorted(problems) == sorted(
         f"case.json does not declare {name!r}, whose precondition satisfies this"
@@ -368,7 +373,11 @@ def test_a_case_declaring_a_framework_its_model_does_not_satisfy_is_caught():
     assert model is not None
 
     meta = {"frameworks": [{"name": "asvs", "options": {"level": 1}}]}
-    problems = list(verify_corpus.framework_issues(case_dir, meta, model))
+    problems = list(
+        verify_corpus.framework_issues(
+            case_dir, meta, RecordGraph.of_projected(model, None)
+        )
+    )
 
     assert any(
         "declares 'asvs', but its precondition answers refuted" in problem
@@ -393,7 +402,11 @@ def test_a_pending_entry_whose_precondition_no_longer_holds_is_caught(monkeypatc
         verify_corpus, "PENDING_REFERENCE_SETS", {case_dir.name: frozenset({"asvs"})}
     )
 
-    problems = list(verify_corpus.framework_issues(case_dir, {"frameworks": []}, model))
+    problems = list(
+        verify_corpus.framework_issues(
+            case_dir, {"frameworks": []}, RecordGraph.of_projected(model, None)
+        )
+    )
 
     assert any(
         "PENDING_REFERENCE_SETS lists 'asvs'" in problem
@@ -923,7 +936,7 @@ class TestTheReviewedAliases:
         model that wrote the store as its zone still pairs nothing.
         """
         from evals.harness.reference import load_case
-        from katra.system_model import make_element_id
+        from katra.system_model import derive_node_id
 
         case = load_case(CORPUS_DIR / "12-overclaiming-supplier-portal")
         store = next(
@@ -933,7 +946,7 @@ class TestTheReviewedAliases:
         )
         (alias,) = [a for a in case.meta.aliases if a.element == store.id]
 
-        assert make_element_id("store", alias.name) == "store:vendor-platform"
+        assert derive_node_id("store", alias.name) == "store:vendor-platform"
         assert "boundary:vendor-platform" in {
             zone.id for zone in case.model.trust_boundaries
         }
@@ -995,7 +1008,8 @@ class TestTheTwoReadersOfTheIdRule:
         from katra.system_model import (
             DataFlow,
             derive_element_id,
-            make_element_id,
+            derive_node_id,
+            id_prefix,
             make_flow_id,
         )
 
@@ -1014,7 +1028,7 @@ class TestTheTwoReadersOfTheIdRule:
                 by_prefix = (
                     make_flow_id(element.source, element.destination, element.name)
                     if element.id.startswith("flow:")
-                    else make_element_id(element.id.split(":", 1)[0], element.name)
+                    else derive_node_id(id_prefix(element.id), element.name)
                 )
                 assert by_prefix == derive_element_id(element), element.id
                 assert isinstance(element, DataFlow) == element.id.startswith("flow:")
