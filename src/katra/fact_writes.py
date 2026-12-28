@@ -532,7 +532,9 @@ def fact_rows(
     }
     # A link answer of this run writes the row at its own place.
     asked_places = {
-        key_ref(answer.key).assertion for answer in answers if answer.kind == "assertion"
+        key_ref(answer.key).assertion
+        for answer in answers
+        if answer.kind == "assertion"
     } - {place_identity(row) for row in link_rows}
     subjects = {subject.id: subject for subject in catalog.subjects}
 

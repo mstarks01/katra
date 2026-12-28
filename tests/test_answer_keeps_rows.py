@@ -469,7 +469,10 @@ class TestAnAssertionAnswerRevisedToIDoNotKnow:
             origin="answer",
             support=[span("web app")],
         )
-        subjects = [*SUBJECTS, Subject(id=link.subject, type="principal", label="clerk")]
+        subjects = [
+            *SUBJECTS,
+            Subject(id=link.subject, type="principal", label="clerk"),
+        ]
         unsure = FactAnswer(
             key=("", "", place_identity(link), "", "", ""), value=UNKNOWN
         )
