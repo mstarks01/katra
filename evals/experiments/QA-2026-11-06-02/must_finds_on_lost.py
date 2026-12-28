@@ -1,4 +1,3 @@
-# mypy: no-check-untyped-defs
 """The must-find claims that name an element the replay lost in at least one sweep."""
 
 import json

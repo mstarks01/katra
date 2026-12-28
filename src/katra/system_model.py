@@ -1588,7 +1588,7 @@ class SystemModel(BaseModel):
         down once. A caller that asks for one element for each item of a short
         list, such as the answer check of :mod:`katra.fact_writes`, takes this
         form. A caller that reads many elements of one model builds the index
-        once.
+        once, as the assertion eval mode does.
 
         What the convenience costs is the index's fixed part: 2.4 us on a
         five-element model, against 0.6 us for the element walk alone. The walk
@@ -1658,10 +1658,9 @@ class SystemModel(BaseModel):
         :func:`~katra.protocol_defaults.with_protocol_defaults` and
         :mod:`katra.field_capabilities` derive a value from a protocol, and a
         value derived from an assumed protocol would be an assumption built on
-        an assumption. A rule that only reads the model, as the ASVS
-        precondition and its candidate rules do, reads every flow's protocol:
-        an assumed one is part of the model a lane reads, with its
-        :class:`Assumption` beside it.
+        an assumption. A rule of a framework reads every flow's protocol
+        through the typed graph: an assumed one is part of the model a lane
+        reads, with its :class:`Assumption` beside it.
         """
         inferred = {a.element_id for a in self.assumptions if a.attribute == "protocol"}
         return (flow for flow in self.data_flows if flow.id not in inferred)
@@ -1758,10 +1757,10 @@ class ModelIndex:
     """The lookup of an element by its ID, which a validated model answers
     repeatedly, computed once.
 
-    The question walks the whole model to answer, and a caller asks it many
-    times. The fan-in asks which two elements a flow runs between of the typed
-    graph (:meth:`~katra.graph_api.SystemGraph.flow_ends`), and asks it which
-    Data Flows touch an element (:meth:`~katra.graph_api.SystemGraph.flows_at`).
+    The question walks the whole model to answer. :meth:`SystemModel.get`
+    builds an index for one question. The assertion eval mode builds one for
+    each case and asks it once for each projection of the catalog
+    (``evals.harness.modes``).
 
     **Built by an explicit call rather than cached on the model.**
     :func:`normalize_element_ids` rewrites element IDs in place, so an index a

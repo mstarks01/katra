@@ -94,9 +94,6 @@ def test_a_sweep_is_its_artifact_and_every_file_beside_it(tmp_path):
     ]
 
 
-#: The eval writers whose file is not a measurement, each with the reason.
-
-
 def test_a_file_of_the_checkout_is_named_from_its_root(tmp_path):
     """The record names a file of the checkout the same way on each host."""
     assert recorded_path(CORPUS_DIR) == str(CORPUS_PATH)

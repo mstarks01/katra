@@ -6,15 +6,16 @@ The topology, for a job selecting frameworks F1..Fn::
                                   |             ^      |                       |
                                   +-invalid-> repair   +-run_Fn-> Fn subgraph -+
                                                  |     |                       |
-                                          revalidate   +-skip_Fx---------------+
+                                          revalidate   +-skip------------------+
                                               |                                |
                                     invalid-> reject                           v
                                                                             assemble
 
 ``prepare`` is also the run-time precondition gate. It runs each selected
 framework's precondition over the one **Valid System Model**, and emits one
-route per framework. ``run_<F>`` reaches that framework's lane agents, and
-``skip_<F>`` reaches ``assemble`` directly. A refused framework still produces a
+route per framework. ``run_<F>`` reaches that framework's lane agents, and the
+one ``skip`` route, which every framework shares, reaches ``assemble`` directly
+(:data:`~katra.graph_state.SKIP_ROUTE`). A refused framework still produces a
 block. That block carries no claims, and its ``scope`` states why each lane did
 not run, because the envelope checks that the analyses answer the job's
 frameworks in order with none dropped. A refusal is therefore not a job failure:
@@ -546,11 +547,19 @@ gates that catalog with the answers written in."""
 ENTRY_EXTRACT_ONLY: Entry = "extract-only"
 """The extraction eval mode: run ``extract`` and stop, leaving its emission at
 :data:`~katra.graph_state.STATE_EXTRACTED_MODEL` for the caller to put through the same
-:func:`~katra.validation.parse_and_validate` gate ``validate`` uses.
+gate ``validate`` uses, :func:`~katra.extraction_gate.gate_extraction`.
 Spending every framework's lane agents and critics to score an extraction would
 be that many kinds of noise on one number."""
 
 ENTRY_ASSERT_ONLY: Entry = "assert-only"
+"""The assertion eval mode: render a **Valid System Model** seeded in state,
+run ``assert`` over it and the sources, and stop.
+
+The model is seeded rather than extracted for the reason :data:`ENTRY_PREPARE`
+seeds one: a row this node could not bind to an element would otherwise be
+unattributable between the two readings, and the question this mode asks is
+what the sources *state*, not whether two calls named one component alike."""
+
 #: The entries that build a ``prepare`` node, and so the ones an assertion
 #: pass can sit in front of.
 PREPARING_ENTRIES: frozenset[Entry] = frozenset({ENTRY_EXTRACT, ENTRY_PREPARE})
@@ -588,13 +597,6 @@ EXTRACTING_ENTRIES: frozenset[Entry] = frozenset(
 #: entry stops at its one node, and an entry that seeds a model reads the
 #: capabilities that model already carries.
 READING_ENTRIES: frozenset[Entry] = EXTRACTING_ENTRIES - {ENTRY_EXTRACT_ONLY}
-"""The assertion eval mode: render a **Valid System Model** seeded in state,
-run ``assert`` over it and the sources, and stop.
-
-The model is seeded rather than extracted for the reason :data:`ENTRY_PREPARE`
-seeds one: a row this node could not bind to an element would otherwise be
-unattributable between the two readings, and the question this mode asks is
-what the sources *state*, not whether two calls named one component alike."""
 
 ROUTE_VALID = "valid"
 ROUTE_INVALID = "invalid"

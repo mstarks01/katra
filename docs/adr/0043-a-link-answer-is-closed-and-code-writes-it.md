@@ -13,9 +13,11 @@
   by a ruling of the maintainer;
   [ADR 0180](0180-a-fact-an-assertion-an-observation-a-projection-and-a-question-stay-apart.md),
   section 5, by the standing instruction of the maintainer of 2026-12-26 on
-  [#2996](https://github.com/mstarks01/katra/issues/2996), under which a link
-  answer marks a `represented-by` row of a Source that it supersedes, and does
-  not remove it
+  [#2996](https://github.com/mstarks01/katra/issues/2996) and the rulings of
+  2026-12-27 on [#3033](https://github.com/mstarks01/katra/issues/3033), under
+  which a link answer moves a `represented-by` row of a Source that it
+  supersedes to the list of superseded rows of the catalog, and does not
+  remove it
 
 ## Context
 
@@ -60,9 +62,11 @@ fact.
 > section 5.** By the standing instruction of the maintainer of 2026-12-26 on
 > [#2996](https://github.com/mstarks01/katra/issues/2996), the answer removes
 > no `represented-by` row of a Source on the principal. `fact_writes.fact_rows`
-> marks each such row that states no value or disagrees with the answer, and
-> the row stays in the catalog with its value. A row that names the element of
-> the answer stays unmarked.
+> moves each such row that states no value or disagrees with the answer to
+> `AssertionCatalog.superseded`, by the rulings of 2026-12-27 on
+> [#3033](https://github.com/mstarks01/katra/issues/3033). The row stays in the
+> catalog with its value, and no reader of the entries sees it. A row that
+> names the element of the answer stays in the entries.
 
 **An answer matches a principal by name.** Subject IDs change between runs, and
 the name is what the question showed, so both sides are folded for case,

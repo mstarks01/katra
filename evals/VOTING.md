@@ -386,7 +386,10 @@ from. A rule change is then arithmetic over the ledger's files.
 4. **Rewrite the merged sittings.** A mark stores only its key, and
    `check_marks` refuses a key that names no recorded finding. So the
    maintainer rewrites each mark under `evals/review/submissions/` to its new
-   key, in a commit of its own, because those files are signed records.
+   key, in a commit of its own, because those files are signed records. The
+   name of a file holds the digest of its bytes, so each rewritten file takes
+   a new name. A note in a file keeps its text, so a note can name another
+   file by its earlier name.
    `test_each_live_merged_mark_names_a_finding` in
    `tests/test_review_submission.py` fails until the maintainer rewrites the
    marks.

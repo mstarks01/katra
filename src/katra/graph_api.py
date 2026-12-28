@@ -32,7 +32,9 @@ The specification uses these terms for an observation:
 - An observation **drives the value** where its origin is ``answer``, it
   states a value, and it has no scope (rule 4).
 - A row that an answer superseded is no observation (ADR 0180, section 5):
-  the graph reads only the entries of the catalog.
+  the observations, the facts and the projections read only the entries of
+  the catalog. The subject nodes read the subjects table, which also holds
+  each subject that only a superseded row names.
 
 **A fact settles by these rules.** The rows of one subject, one predicate and
 one scope are a **group**.

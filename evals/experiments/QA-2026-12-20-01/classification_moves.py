@@ -1,4 +1,3 @@
-# mypy: no-check-untyped-defs
 """List each data_classification check that after_gate moves, per case and store."""
 
 import dataclasses

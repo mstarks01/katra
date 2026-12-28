@@ -13,6 +13,9 @@
 - **Relates to**: [ADR 0076](0076-the-graph-first-route-is-the-one-extraction-route.md),
   which keeps one extraction order, and
   [ADR 0095](0095-a-stored-part-that-does-not-parse-makes-a-job-unreadable.md)
+- **Amended by**: item 5 of [#3033](https://github.com/mstarks01/katra/issues/3033),
+  under which Report schema 4.11 removes the value `compact-v4` of
+  `execution.extraction_format`
 - **Evidence**: the comments on #938, and the ten stored sweeps of
   2026-09-16 that ADR 0035 reads as its fourth application
 
@@ -49,12 +52,8 @@ is not worth $0.0003 for each extraction. The compact schema, its adapter, its
 prompt and its setting are not in the tree. Its route from `validate` to
 `reject` and the script that applied the gate of ADR 0035 are gone too.
 
-Three things stay, each for one reason:
+Two things stay, each for one reason:
 
-- **The value `compact-v4` of `execution.extraction_format`.** A stored report
-  can hold it. A removed value needs a new `schema_version`
-  ([Report Schema](../Report-Schema.md)), and a new version makes each stored
-  job of each deployment unreadable. The service writes `full` or `null`.
 - **One sentence of `prompts/repair.md`**, which says that a compact
   extraction is expanded before the repair. Each byte of that prompt is in the
   instruction digest of an **Execution Identity**, so an edit of it makes each
@@ -62,6 +61,12 @@ Three things stay, each for one reason:
   sentence.
 - **The name `KATRA_COMPACT_EXTRACTION` in `RETIRED_EXPERIMENTS`**
   (`katra.settings_variables`). A job store can hold a row for it.
+
+> **Amended by item 5 of [#3033](https://github.com/mstarks01/katra/issues/3033).**
+> Report schema 4.11 removes the value `compact-v4` of
+> `execution.extraction_format` ([Report Schema](../Report-Schema.md)). The
+> service writes `full` or `null`, and a stored 4.10 job record gets `409`
+> `UnreadableSchema`.
 
 **A deployment that sets the variable starts, and runs the full format.** The
 service ignores the variable in the process environment, as

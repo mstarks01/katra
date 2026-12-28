@@ -11,8 +11,10 @@
   [ADR 0162](0162-a-confirmed-image-reading-is-a-typed-field-of-its-source.md),
   whose zone conflicts this asks about
 - **Amended by**: [ADR 0180](0180-a-fact-an-assertion-an-observation-a-projection-and-a-question-stay-apart.md),
-  under which an answer marks a row of a `CROSS_CONFLICTS` pair that disagrees
-  with it as superseded, and does not remove it
+  and the rulings of 2026-12-27 on
+  [#3033](https://github.com/mstarks01/katra/issues/3033), under which an
+  answer moves a row of a `CROSS_CONFLICTS` pair that disagrees with it to the
+  list of superseded rows of the catalog, and does not remove it
 
 ## Context
 
@@ -50,6 +52,14 @@ field questions have no limit (ADR 0088).
 **An answer settles both sides of a `CROSS_CONFLICTS` pair.** The answer
 removes each disagreeing row of both predicates, so the conflict does not come
 back in a later run. A part row of a question kind removes nothing (ADR 0125).
+
+> **Amended by [ADR 0180](0180-a-fact-an-assertion-an-observation-a-projection-and-a-question-stay-apart.md),
+> section 5.** By the rulings of 2026-12-27 on
+> [#3033](https://github.com/mstarks01/katra/issues/3033), the answer removes
+> no row. `fact_writes.fact_rows` moves each disagreeing row of a Source of
+> both predicates to `AssertionCatalog.superseded`, with its value. A row in
+> that list settles nothing, so the conflict does not come back in a later run.
+> A part row of a question kind supersedes no row of the paired predicate.
 
 **Where no rows compare the Sources, the page shows no values.** With
 `KATRA_ASSERTIONS` off, no code knows that the Sources disagree. A zone

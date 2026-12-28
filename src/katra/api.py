@@ -804,7 +804,9 @@ async def _caller(request: Request, token: str | None) -> Caller:
     revoked key get one ``401``, and each counts against the rate limit of
     its address. A request with no bearer gets the same ``401`` and counts
     nothing: it guesses at no credential, and a page of another site can send
-    it from a visitor's address. An expired key is a ``401`` with
+    it from a visitor's address. The limit runs first, so each request from
+    an address that the limit holds gets ``429``, a request with no bearer
+    included. An expired key is a ``401`` with
     ``key-expired``, and a valid token of a source that is off is a ``401``
     with ``source-off``; each counts too. The refusal that fills a window
     writes the summary Audit Record (ADR 0145). A valid token whose Principal
