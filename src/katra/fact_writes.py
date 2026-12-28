@@ -482,7 +482,8 @@ def fact_rows(
     (:func:`_settled_by`). A row that repeats its value is a second
     observation of one assertion, and stays in the entries. The rows of one
     assertion ID are superseded all or none: where one of them stays in the
-    entries, each stays there.
+    entries, each stays there. The answer "I don't know" writes no row, and the
+    row that an earlier run wrote at the place goes.
 
     **An attribute answer** supersedes each row of a Source behind the
     attribute that :func:`~katra.assertions.attribute_answer_supersedes`
@@ -518,6 +519,7 @@ def fact_rows(
     catalog = every_row(catalog)
     replaced: dict[int, Assertion] = {}
     placed: dict[str, Assertion] = {}
+    taken_back: set[int] = set()
     issues: list[CatalogIssue] = []
     asked_attributes = {
         attribute_place(answer.key): (answer, span)
@@ -565,11 +567,16 @@ def fact_rows(
     # writes over is the row at the place of its observation.
     rows_of = dict(zip(map(id, observations), catalog.entries, strict=True))
     for answer, span in zip(answers, spans, strict=True):
-        if answer.kind != "assertion" or not answer.known:
+        if answer.kind != "assertion":
             continue
         assertion = key_ref(answer.key).assertion
         found = answered_row(observations, assertion)
         row = None if found is None else rows_of[id(found)]
+        if not answer.known:
+            # The row that a link answer of this run wrote stays.
+            if row is not None and writes_an_answer(row) and row not in link_rows:
+                taken_back.add(id(row))
+            continue
         if row is None:
             issues.append(
                 CatalogIssue(
@@ -638,12 +645,12 @@ def fact_rows(
 
     def rewritten_now(entry: Assertion) -> bool:
         """An answer row of an earlier run that this run writes again or
-        drops: one that an assertion answer replaces, one behind an attribute
-        that an answer names, "I don't know" among them, or a part row whose
-        place this run asks and does not write again."""
+        drops: one that an assertion answer replaces or takes back, one behind
+        an attribute that an answer names, "I don't know" among them, or a part
+        row whose place this run asks and does not write again."""
         if not writes_an_answer(entry):
             return False
-        if id(entry) in replaced:
+        if id(entry) in replaced or id(entry) in taken_back:
             return True
         if not entry.scope and reached(entry) in asked_attributes:
             return True

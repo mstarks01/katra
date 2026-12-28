@@ -288,7 +288,15 @@ of both lists as one (`fact_writes.every_row`) and divides them again. So in a
 resumed job, a row that a revised answer no longer supersedes comes back to the
 entries. Only the answers of the present run decide which rows are superseded,
 so a second identical save changes neither list. The answer "I don't know"
-writes no row, and the row that an earlier answer to the attribute wrote goes.
+writes no row, and the row that an earlier answer to the same attribute or the
+same place wrote goes. Each row of a Source that only the earlier answer
+superseded comes back to the entries.
+
+**The assertion ID decides whether two values are one value.** The settle
+rules, the conflicts, `fact_rows` and the correction of a speaker compare the
+canonical values of `identity_parts`. Free text in another case or spacing is
+one value. A term and a reference compare exactly. Each row keeps its own text,
+and a conflict gives each value once, in the text of its first row.
 
 **A link answer deletes no row of a Source**, by the standing instruction of
 the maintainer of 2026-12-26 on

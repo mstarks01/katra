@@ -726,17 +726,20 @@ def source_conflicts(
     other disputed value there. Each value reads the original predicate of
     its first observation. The values of the first conflict, in the order of
     :meth:`~katra.graph_api.SystemGraph.conflicts`, come first, in the order
-    it sorts them; each other value follows in record order. A field with
+    it sorts them; each other value follows in record order. The observations
+    of one assertion ID state one value, in the text of the first. A field with
     fewer than two values gets none. ``subjects`` holds the label of each
     catalog subject
     (:func:`~katra.open_facts.subject_labels`), and ``readings`` the label of
     each Source from a confirmed reading. Empty where the job has no rows.
     """
     stated: dict[tuple[str, str], dict[str, list[graph_api.Observation]]] = {}
+    first_text: dict[str, str] = {}
     for entry in graph.observations():
         if entry.disputed and entry.attribute and not entry.scope:
             place = stated.setdefault((entry.subject, entry.attribute), {})
-            place.setdefault(entry.value, []).append(entry)
+            text = first_text.setdefault(entry.id, entry.value)
+            place.setdefault(text, []).append(entry)
     found: dict[UnknownKey, SourceConflict] = {}
     for conflict in graph.conflicts():
         attribute = projected_attribute(conflict.predicate, conflict.subject)

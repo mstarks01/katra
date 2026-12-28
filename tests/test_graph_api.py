@@ -183,11 +183,40 @@ PLACED = row(
     WEB_APP, "network-membership", "boundary:internet", quote="runs on the internet"
 )
 
+#: The scope of a fact of the production environment.
+PRODUCTION = [Qualifier(kind="environment", value="production")]
+
 #: The hand-made catalogs over the shared valid model, by the shape each holds.
 FIXTURES: dict[str, list[Assertion]] = {
     "conflicting Sources on a Data Flow": [
         row(LOGIN, "transport-encryption", "TLS 1.2"),
         row(LOGIN, "transport-encryption", "TLS 1.3"),
+    ],
+    "two spellings of one value beside another value": [
+        row(LOGIN, "transport-encryption", "TLS 1.3", scope=PRODUCTION),
+        row(LOGIN, "transport-encryption", "TLS 1.2", scope=PRODUCTION),
+        answer(
+            LOGIN,
+            "transport-encryption",
+            "tls 1.3",
+            quote="TLS 1.3",
+            scope=PRODUCTION,
+        ),
+    ],
+    "an answer that repeats a value in another spelling": [
+        row(LOGIN, "transport-encryption", "TLS 1.3"),
+        row(LOGIN, "transport-encryption", "TLS 1.2"),
+        answer(LOGIN, "transport-encryption", "tls 1.3", quote="TLS 1.3"),
+    ],
+    "two origins that spell one value in two ways": [
+        row(LOGIN, "transport-encryption", "TLS 1.3"),
+        row(
+            LOGIN,
+            "transport-encryption",
+            "tls 1.3",
+            quote="TLS 1.3",
+            origin="reading",
+        ),
     ],
     "an answer that adjudicates a conflict": [
         row(LOGIN, "authentication-mechanism", "OAuth bearer token"),
