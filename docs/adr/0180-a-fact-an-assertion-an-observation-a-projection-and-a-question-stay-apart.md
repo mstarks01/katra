@@ -170,6 +170,14 @@ Test 24 measured the one direction that the writers apply today. An answer "yes"
 to the part `internet` of `reachability` settles `exposure` in 24 of 24 cases
 with a catalog. An answer to `exposure` never settles the part.
 
+> **Amended by [#3091](https://github.com/mstarks01/katra/issues/3091), findings
+> G02 and G04.** In a job with a catalog, an answer to `exposure` writes an
+> unscoped `internet-exposure` row with the value of the answer
+> (`fact_writes.fact_rows`), so it settles that predicate fact too, and a lane
+> can cite the row. No other attribute answer writes a row, also where the
+> catalog holds a scoped row behind the attribute. The maintainer accepted this
+> on 2026-12-28.
+
 ### 5. An answer does not delete an observation of a Source
 
 An answer adds an observation and adjudicates. Where an answer supersedes a row
@@ -258,13 +266,17 @@ too, by the same decision.
 
 **The writer.** An attribute answer writes the attribute
 (`fact_writes.answered_model`), and `fact_rows` moves each row of a Source that
-the reader names to the list. An assertion answer writes a row at its place,
-and `fact_rows` moves each row of a Source there that states no value or
-disagrees with the answer (`fact_writes._settled_by`). A row that has the
-identity of the answer stays in the entries. Each run applies every answer
-again, so `fact_rows` reads the rows of both lists as one
-(`fact_writes.every_row`) and divides them again. So in a resumed job, a row
-that a revised answer no longer supersedes comes back to the entries.
+the reader names to the list. For a pair of `EQUIVALENT_FACTS`, `fact_rows` also
+writes an unscoped row of the predicate with the value of the answer. An
+assertion answer writes a row at its place, and `fact_rows` moves each row of a
+Source there that states no value or disagrees with the answer
+(`fact_writes._settled_by`). A row that has the identity of the answer stays in
+the entries. Each run applies every answer again, so `fact_rows` reads the rows
+of both lists as one (`fact_writes.every_row`) and divides them again. So in a
+resumed job, a row that a revised answer no longer supersedes comes back to the
+entries. Only the answers of the present run decide which rows are superseded,
+so a second identical save changes neither list. The answer "I don't know"
+writes no row, and the row that an earlier answer to the attribute wrote goes.
 
 **A link answer deletes no row of a Source**, by the standing instruction of
 the maintainer of 2026-12-26 on

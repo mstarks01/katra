@@ -506,8 +506,8 @@ def fact_rows(
     disagrees with it. **A row an assertion answer writes also supersedes each
     row of a Source of the other predicate of a**
     :data:`~katra.assertions.CROSS_CONFLICTS` **pair that disagrees with it**,
-    about the same subject and scope. An attribute answer supersedes no such
-    row. A part row supersedes none, and a part
+    about the same subject and scope. An attribute answer supersedes only
+    rows behind its attribute. A part row supersedes none, and a part
     writes no row where a source row of its paired predicate disagrees, as it
     writes none where the sources state its own predicate (ADR 0125). A row
     that can hold beside the answer stays in the entries, and so does a row of
