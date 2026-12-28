@@ -555,7 +555,7 @@ def test_an_unreadable_lanes_file_is_refused_by_name(content, message, tmp_path)
     path = tmp_path / "01-payments-checkout.lanes.json"
     path.write_bytes(content)
 
-    with pytest.raises(EvalRunError, match=f"lanes.json .*{message}"):
+    with pytest.raises(EvalRunError, match=f"lanes.json: .*{message}"):
         lane_replay.material_at(path)
 
 
