@@ -113,10 +113,10 @@ store a fact that no selected package reads.
 | 1. A package is a code edit | Holds | The three lints that rule 1 names |
 | 2. Data needs no core edit | Holds for a table | `tests/test_standards_links.py`. No loader for a data file of concepts exists. |
 | 3. A class for each predicate | Holds | The package gate and `tests/test_predicate_readers.py` |
-| 4. An unselected package changes no input of a model | Holds for the questions, for a job that continues another, for the carried answers, and for the critic and its re-ask | The code that rule 4 names, `tests/test_reuse_answers.py` and `tests/test_job_vocabulary.py`. The assertion pass waits for [#3109](https://github.com/mstarks01/katra/issues/3109) and the capability reader for [#3110](https://github.com/mstarks01/katra/issues/3110). |
+| 4. An unselected package changes no input of a model | Holds for the questions, for a job that continues another, for the carried answers, for the assertion pass, and for the critic and its re-ask | The code that rule 4 names, `tests/test_reuse_answers.py` and `tests/test_job_vocabulary.py`. The capability reader waits for [#3110](https://github.com/mstarks01/katra/issues/3110). |
 | 5. The shared limits stay | Holds | It needs no code |
 | 6. A Capability key belongs to no package | The key names no package. A test guards the parent of a field row. | `tests/test_field_capabilities.py`. The capability reader waits for #3110. |
-| 7. The Evidence Catalog follows the selection | Each package reads each predicate, so no row is outside a selection | `tests/test_predicate_readers.py`. A gate on the rows of a model waits for #3109. |
+| 7. The Evidence Catalog follows the selection | Holds for the rows of the assertion pass. Each package reads each predicate, so no other row is outside a selection. | The gate, `tests/test_job_vocabulary.py` and `tests/test_predicate_readers.py` |
 | 8. A critic gets the kinds of its package | Holds | `tests/test_job_vocabulary.py` |
 | 9. The digest covers each output schema | Does not hold | A ruling of the maintainer |
 
@@ -261,8 +261,9 @@ Today:
 - A predicate that projects into an attribute of an **Element** reaches each
   package through the **System Model**.
 - `frameworks.readers_of_predicates` and `frameworks.readers_of_capabilities`
-  derive the readers of a predicate and of a Capability key. Only tests read
-  them.
+  derive the readers of a predicate and of a Capability key.
+  `frameworks.vocabulary` reads `readers_of_predicates` and gives the active
+  predicates of a selection. Only tests read `readers_of_capabilities`.
 
 ### 4. A package that a job does not select changes nothing that the job shows to a model
 
@@ -360,8 +361,9 @@ Today:
 **A job that selects two packages keeps the evidence that the two share.**
 
 Today the questions follow this rule: they come from the selected packages
-alone (tests 26 and 27). The carried answers follow the questions, and the inputs
-of the critic and of the re-ask follow rule 8. Rule 10 lists each gap.
+alone (tests 26 and 27). The carried answers follow the questions, the inputs of
+the assertion pass follow the active vocabulary, and the inputs of the critic and
+of the re-ask follow rule 8. Rule 10 lists each gap.
 
 ### 5. The shared limits stay for the deployment
 
@@ -451,11 +453,11 @@ package reads each predicate, so no row is outside a selection.
 `tests/test_predicate_readers.py::test_each_package_reads_each_predicate_with_no_graph_field`
 holds that. It fails on the first predicate that a package does not read.
 
-**#3109 will build this rule at the gate, and not in the catalog.** `main` does not
-have it. The gate will drop a row of a model whose predicate no selected package
-reads, before the row enters the assertion catalog. The set that an agent chose
-from and the set that its choice resolves against will then stay one set, because
-both read that catalog. On `main` the calls of `evidence.evidence_catalog` are in
+**The rule is at the gate, and not in the catalog.** `assertions._resolve_row`
+drops a row of the assertion pass whose predicate no selected package reads,
+before the row enters the assertion catalog. So the set that an agent chose from
+and the set that its choice resolves against are one set, because both read that
+catalog. On `main` the calls of `evidence.evidence_catalog` are in
 `graph.preparation_inputs`, `evidence.prepared_view` and
 `graph_api.RecordGraph.evidence`, which `fan_in.fan_in` and the load check of a
 Report read.
@@ -554,17 +556,17 @@ package states its own rows in its code edit.
 
 | Surface | Today on `main` | After this ADR |
 | --- | --- | --- |
-| The table of the assertion pass | `prompts.render_predicates` renders each predicate of `assertions.EXTRACTED`, 27 rows | The extracted predicates of the active vocabulary |
-| The enums of the assertion pass | `AssertionProposal.predicate` lists each predicate of `EXTRACTED`; `AssertionProposal.subject_type` is `SubjectType`, 6 types | The active vocabulary |
+| The table of the assertion pass | `prompts.render_predicates` renders the extracted predicates of the active vocabulary, which are each of the 27 for each present selection | No change |
+| The enums of the assertion pass | `assertions.proposal_schema` lists the extracted predicates of the active vocabulary, and the types of their subjects, which are each of the 6 for each present selection | No change |
 | The table of the capability reader | `extraction_gate.judge_extraction` renders `render_capabilities(CAPABILITIES.keys() - model.capability_facts().keys())` | The active Capability keys that no statement answers |
 | The enum of the capability reader | `capability_reader.CapabilityRow.capability` lists each key of `CAPABILITIES`, 166 keys | The active Capability keys |
 | The prompts and the schemas of the critic and of the re-ask | The kinds of the critic's package (rule 8), which are each of the 15 kinds for each present package | No change |
 | The instruction digest | `graph.instruction_digest` expands the capability table with `render_capabilities(CAPABILITIES.keys())`, each of 166 keys, and hashes no schema | The active Capability keys, and each output schema (rule 9) |
-| The checks of the gate | `assertions.parse_predicate` checks a row against the whole `REGISTRY` (`unknown-predicate`); `capabilities.parse_capability_key` checks a key against the whole `CAPABILITIES` in `validation.py`, in the re-ask check of `capability_reader.py` and in `capability_reader.with_stated_capabilities`, which drops such a row; `critic.review_issues` checks `UnknownRef.question` against the kinds of the critic's package | The active vocabulary, and for a critic no change |
+| The checks of the gate | `assertions._resolve_row` checks a row of the assertion pass against the active vocabulary (`unknown-predicate`), and `assertions.parse_predicate` checks a stored row against the whole `REGISTRY`; `capabilities.parse_capability_key` checks a key against the whole `CAPABILITIES` in `validation.py`, in the re-ask check of `capability_reader.py` and in `capability_reader.with_stated_capabilities`, which drops such a row; `critic.review_issues` checks `UnknownRef.question` against the kinds of the critic's package | The active Capability keys. For the assertion pass and for a critic no change |
 | The resolution of a parent Capability | `capabilities.resolve` reads each key of `CAPABILITIES`, and a test holds the field rows (rule 6) | The active Capability keys, from the first field row that a package that reads Capabilities does not read |
 | The readers of a predicate | `frameworks.validate_package` refuses a `predicate_classes` table that omits a predicate of `unprojected_predicates()`, so a predicate that a code edit adds forces an edit to each other package. `frameworks.readers_of_predicates` derives the readers from the classes | A class for each predicate (rule 3) |
 | The rows that the service needs before a job can select a package | `early_questions.QUESTION_PRIOR` from `question_prior.json`, and `VERSION_FOR` and `IDENTIFIER_OF` in `evals/harness/fingerprint.py`, each keyed by `FrameworkName` | A package states each such row in its code edit |
-| The Evidence Catalog | No package filter (ADR 0010), and each package reads each predicate | The gate of #3109 keeps a row of a model out (rule 7) |
+| The Evidence Catalog | No package filter (ADR 0010), and each package reads each predicate | No change: the gate keeps a row of a model out (rule 7) |
 | The shared limits | `widest_fan_out` and `widest_llm_calls` read each package | No change (rule 5) |
 
 ## The tests that a third package meets

@@ -807,7 +807,7 @@ def _root_capped_object_arrays(cls: type[BaseModel]) -> list[str]:
 NODE_OUTPUT_SCHEMAS: dict[str, str] = {
     "output_schema": "the `_llm_node` parameter every node below it passes through",
     "EmittedSystemModel": "named directly: EmittedSystemModel, by `extract` and `repair`",
-    "CatalogProposal": "named directly: CatalogProposal",
+    "proposal_schema(predicates)": "the assertion pass over the predicates of each package",
     "CapabilityReading": "named directly: CapabilityReading",
     "schemas.lane_proposals(lane.lane)": (
         "every package's `lane_proposals` for each of its lanes, read from SCHEMAS"
@@ -845,17 +845,17 @@ def _model_facing_schemas() -> dict[str, type[BaseModel]]:
     Held to the graph's own nodes by
     :func:`test_every_node_s_output_schema_is_one_the_enumerator_reaches`.
     """
-    from katra.assertions import CatalogProposal
+    from katra.assertions import proposal_schema
     from katra.capability_reader import CapabilityReading
     from katra.diagram_model import DiagramRows
-    from katra.frameworks import PACKAGES, schemas_for
+    from katra.frameworks import PACKAGES, schemas_for, vocabulary
     from katra.readings import ImageRead
     from katra.system_model import EmittedSystemModel
 
     found: dict[str, type[BaseModel]] = {
         "EmittedSystemModel": EmittedSystemModel,
     }
-    found["CatalogProposal"] = CatalogProposal
+    found["CatalogProposal"] = proposal_schema(vocabulary(PACKAGES).predicates)
     found["CapabilityReading"] = CapabilityReading
     found["ImageRead"] = ImageRead
     found["DiagramRows"] = DiagramRows

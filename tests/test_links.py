@@ -52,7 +52,7 @@ from katra.system_model import make_element_id
 from tests import test_webapp
 from tests.factories import TOKENS, memory_store, valid_model
 from tests.test_api import auth, make_client, submission
-from tests.test_graph import KEYS, FakeContext
+from tests.test_graph import FRAMEWORKS, KEYS, FakeContext
 
 #: The shipped tier config, as the webapp tests build it.
 tiers = test_webapp.tiers
@@ -509,7 +509,7 @@ class TestThePrepareSeam:
             source_texts=answered([link]),
             link_answers=[link.model_dump()],
         )
-        record = graph._resolve_assertions(KEYS.state(ctx), model)
+        record = graph._resolve_assertions(KEYS.state(ctx), model, FRAMEWORKS)
 
         assert record.issues == []
         assert answers_of(record.catalog)(PRINCIPAL, "represented-by").settled
