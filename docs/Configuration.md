@@ -976,10 +976,10 @@ uv run python -m katra.smoke
 ```
 
 One small system, once, through the shipped graph, on whichever pair your tiers
-select. The input is short, and the number of model calls
-follows the lanes of the packages that it runs. It runs on a developer machine and not in CI, because it holds live provider credentials and
-each model call costs money. In this repository, a run needs an amount from the
-maintainer. It reports eight answers:
+select. The input is short, and the number of model calls follows the lanes of
+the packages that it runs. It runs on a developer machine and not in CI, because
+it holds live provider credentials and each model call costs money. In this
+repository, a run needs an amount from the maintainer. It reports eight answers:
 
 | | |
 | --- | --- |

@@ -1084,7 +1084,7 @@ def test_analyze_instruction_carries_skill_then_prompt_then_contract_then_exempl
 
 
 def test_category_placeholder_is_filled_at_build_time(prompt_loader, package_loader):
-    """The category agents share one session state, which holds one ``category``."""
+    """The category agents share one session state, so no key there can fill it."""
     for category in STRIDE_CATEGORIES:
         instruction = graph.analyze_instruction(
             package_loader, prompt_loader, STRIDE, graph_state.Lane("stride", category)

@@ -226,8 +226,9 @@ to ask a new package, not tests that will ask them for you.
 ## It runs every way, not just outward from STRIDE
 
 An ASVS-first change must answer the same question for STRIDE and every other
-package, and a LINDDUN-first change must answer it for both of them. ASVS's closed catalog and its
-chapters make some work natural there and awkward for an open claim set;
+package, and a LINDDUN-first change must answer it for both of them. ASVS's
+closed catalog and its chapters make some work natural there and awkward for an
+open claim set;
 LINDDUN's unit of analysis is the interaction rather than the element (#170), so
 work that assumes per-element lanes must answer for it too. "The others get this
 for free" is a claim to check, never one to assume.

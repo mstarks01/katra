@@ -26,8 +26,8 @@
 # EVERY PART RE-BASELINES. A prompt edit, an output schema edit, a `litellm` bump
 # or a service release moves every fingerprint here. So does an upgrade of
 # `pydantic` that changes the text of an output schema. Runs then read as
-# uncertified until a sanctioned sweep blesses the new ones. That is the point: a run on edited prompts is not
-# the run that was sanctioned.
+# uncertified until a sanctioned sweep blesses the new ones. That is the point: a
+# run on edited prompts is not the run that was sanctioned.
 #
 # KEYED BY TIER, NOT BY NODE (wayfinder #14). A fingerprint's payload contains
 # no node name, and the tier map
