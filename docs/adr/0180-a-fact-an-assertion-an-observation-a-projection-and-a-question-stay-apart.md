@@ -173,10 +173,12 @@ with a catalog. An answer to `exposure` never settles the part.
 > **Amended by [#3091](https://github.com/mstarks01/katra/issues/3091), findings
 > G02 and G04.** In a job with a catalog, an answer to `exposure` writes an
 > unscoped `internet-exposure` row with the value of the answer
-> (`fact_writes.fact_rows`), so it settles that predicate fact too, and a lane
-> can cite the row. No other attribute answer writes a row, also where the
-> catalog holds a scoped row behind the attribute. The maintainer accepted this
-> on 2026-12-28.
+> (`fact_writes.fact_rows`). So the answer settles that predicate fact, which is
+> the part `internet` of `reachability`, and the last sentence above does not
+> hold. The Evidence Catalog does not offer the row, because the attribute
+> carries its value (`assertions.offered`). No other attribute answer writes a
+> row, also where the catalog holds a scoped row behind the attribute. The
+> maintainer accepted this on 2026-12-28.
 
 ### 5. An answer does not delete an observation of a Source
 
