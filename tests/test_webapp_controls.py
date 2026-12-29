@@ -753,6 +753,8 @@ class TestV1:
 DB_KEY = ["store:orders-db", "encryption_at_rest", "", "", "", ""]
 EDGE_KEY = ["process:web-app", "exposure", "", "", "", ""]
 AUDIT_KEY = ["store:orders-db", "", "", "", "audit-evidence", ""]
+#: A question that takes one value and has no parts.
+INTEGRITY_KEY = ["store:orders-db", "", "", "", "stored-copy-integrity", ""]
 #: A part of a Question Kind that a Control writes.
 ACTOR = {
     "key": ["", "", "", "", "audit-evidence", ""],
@@ -776,12 +778,11 @@ def answered(questions: dict) -> dict[str, dict]:
     return {row["label"]: row for row in questions["answered_early"]}
 
 
-def audit_row(owner, run_id: str) -> dict:
-    """The answered question about the audit record of the orders DB."""
+def audit_row(owner, run_id: str, key: list[str] = AUDIT_KEY) -> dict:
+    """The answered question ``key`` about the orders DB, which is the one
+    about its audit record by default."""
     (row,) = (
-        row
-        for row in owner.questions(run_id)["answered_early"]
-        if row["key"] == AUDIT_KEY
+        row for row in owner.questions(run_id)["answered_early"] if row["key"] == key
     )
     return row
 
@@ -1061,6 +1062,91 @@ class TestTheFacts:
         answer = audit_row(owner, child)["answer"]
         assert (answer["facets"], answer["detail"]) == (no, "we log it")
 
+    def intact(self, owner) -> str:
+        """A Control that answers a question that takes one value."""
+        stated = {"key": ["", *INTEGRITY_KEY[1:]], "value": "yes"}
+        return owner.keep("Intact", ORDERS_DB, facts=[stated])
+
+    @pytest.mark.parametrize(
+        "sent", [{"facets": {}}, {"value": "yes"}], ids=["note", "value and note"]
+    )
+    def test_a_note_makes_no_answer_of_a_control_own(self, owner, sent):
+        """After an untick the question is open again, and the note stays."""
+        run_id = owner.paused(self.intact(owner))
+        noted = [{"key": INTEGRITY_KEY, "detail": "we test it"} | sent]
+        saved = owner.answer(run_id, save=True, revision=0, facts=noted)
+        assert saved.status_code == 200, saved.text
+        row = audit_row(owner, run_id, INTEGRITY_KEY)
+        assert (row["answer"]["value"], row["answer"]["detail"]) == (
+            "yes",
+            "we test it",
+        )
+        assert row["origin"]["rung"] == "control"
+        assert owner.questions(run_id)["early_summary"]["settled"] == 1
+
+        assert owner.save(run_id, [], revision=1).status_code == 200
+        owner.restart()
+        questions = owner.questions(run_id)
+        assert INTEGRITY_KEY in [row["key"] for row in questions["early_below_floor"]]
+        counts = questions["early_summary"]
+        assert (counts["settled"], counts["partial"], counts["unknown"]) == (0, 0, 0)
+        child = owner.resumed(run_id, revision=2)
+        for job in (run_id, child):
+            stored = asyncio.run(owner.store.get(job))
+            (left,) = stored.answers.facts
+            assert (left.only_note, left.detail) == (True, "we test it")
+        (line,) = (one.text for one in stored.sources if one.kind == "answers")
+        assert "there is no answer" in line
+        assert "unknown" not in line
+        carried = asyncio.run(owner.store.get(owner.carrying(child))).carried
+        assert carried.facts == (left,)
+
+    @pytest.mark.parametrize("value", ["yes", "no", "unknown"])
+    def test_a_note_keeps_a_carried_answer_that_a_control_states(self, owner, value):
+        first = owner.paused()
+        own = [{"key": INTEGRITY_KEY, "value": value}]
+        assert owner.answer(first, save=True, revision=0, facts=own).is_success
+        child = owner.carrying(first, self.intact(owner))
+        noted = [{"key": INTEGRITY_KEY, "value": "yes", "detail": "we test it"}]
+        assert owner.answer(child, save=True, revision=0, facts=noted).is_success
+        (dropped,) = owner.questions(child)["carried_dropped"]
+        assert (dropped["value"], dropped["reason"]) == (value, "control-states")
+
+        assert owner.save(child, [], revision=1).status_code == 200
+        answer = audit_row(owner, child, INTEGRITY_KEY)["answer"]
+        assert (answer["value"], answer["detail"]) == (value, "we test it")
+
+    @pytest.mark.parametrize("value", ["yes", "no", "unknown"])
+    def test_an_own_answer_with_a_note_stays_own(self, owner, value):
+        """It differs from the answer of the Control, or the job held it before
+        the Control applied."""
+        intact = self.intact(owner)
+        run_id = owner.paused(intact)
+        assert owner.save(run_id, []).status_code == 200
+        own = [{"key": INTEGRITY_KEY, "value": value}]
+        assert owner.answer(run_id, save=True, revision=1, facts=own).is_success
+        ticked = [{"control": intact, "element": "store:orders-db"}]
+        assert owner.save(run_id, ticked, revision=2).status_code == 200
+        noted = [{"key": INTEGRITY_KEY, "facets": {}, "detail": "we test it"}]
+        assert owner.answer(run_id, save=True, revision=3, facts=noted).is_success
+        assert audit_row(owner, run_id, INTEGRITY_KEY)["origin"]["rung"] == "answer"
+        assert owner.save(run_id, [], revision=4).status_code == 200
+        answer = audit_row(owner, run_id, INTEGRITY_KEY)["answer"]
+        assert (answer["value"], answer["detail"]) == (value, "we test it")
+
+    def test_a_follow_up_takes_a_note_beside_the_answer_of_a_control(self, owner):
+        """The draft holds the note alone, and the follow-up reads it beside
+        the answer. A new analysis carries the note and no answer."""
+        report = owner.resumed(owner.paused(self.intact(owner)))
+        noted = [{"key": INTEGRITY_KEY, "facets": {}, "detail": "we test it"}]
+        saved = owner.answer(report, save=True, revision=0, facts=noted)
+        assert saved.status_code == 200, saved.text
+        final = owner.resumed(report, revision=1)
+        (held,) = asyncio.run(owner.store.get(final)).answers.facts
+        assert (held.value, held.detail) == ("yes", "we test it")
+        (left,) = asyncio.run(owner.store.get(owner.carrying(final))).carried.facts
+        assert (left.only_note, left.detail) == (True, "we test it")
+
     @pytest.mark.parametrize("stage", ["pause", "report", "draft", "corrected"])
     def test_a_new_analysis_carries_only_the_own_parts(self, owner, stage):
         """A new analysis copies no Control of the earlier one, and asks for
@@ -1120,6 +1206,27 @@ class TestTheFacts:
         carried = asyncio.run(owner.store.get(owner.carrying(first))).carried
         (one,) = carried.facts
         assert one.facets["records-actor"] == "yes"
+
+    @pytest.mark.parametrize("changed", ["draft", "correction"])
+    def test_an_answer_that_started_a_job_stays_own(self, owner, changed):
+        """The start of the job sent another answer than the Control. A later
+        change to the answer of the Control is an answer of the submitter."""
+        run_id = owner.paused(owner.keep("Audit", ORDERS_DB, facts=[ACTOR]))
+        no = [{"key": AUDIT_KEY, "facets": {"records-actor": "no"}}]
+        yes = [{"key": AUDIT_KEY, "facets": {"records-actor": "yes"}}]
+        if changed == "draft":
+            job = owner.resumed(run_id, facts=no)
+            sent = owner.answer(job, save=True, revision=0, facts=yes)
+        else:
+            job = owner.resumed(owner.resumed(run_id), facts=no)
+            sent = owner.client.post(
+                f"/correct/{job}",
+                json={"revision": 0, "facts": yes},
+                headers=SAME_ORIGIN,
+            )
+        assert sent.status_code == 200, sent.text
+        carried = asyncio.run(owner.store.get(owner.carrying(job))).carried
+        assert [one.facets for one in carried.facts] == [{"records-actor": "yes"}]
 
     @pytest.mark.parametrize("report", [False, True])
     @pytest.mark.parametrize("actor", ["yes", "no"])

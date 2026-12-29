@@ -272,7 +272,10 @@ def _settled(earlier: Sequence[FactAnswer]) -> dict[UnknownKey, FactAnswer]:
 
 
 def _refuse_reopening(answer: FactAnswer, before: FactAnswer) -> None:
-    """Refuse an ``unknown`` answer to a fact, or to a facet, ``before`` settled."""
+    """Refuse an ``unknown`` answer to a fact, or to a facet, ``before`` settled.
+    A note alone reopens nothing."""
+    if answer.only_note:
+        return
     if answer.facets is None or before.facets is None:
         if not answer.known:
             raise ValueError(
@@ -469,11 +472,12 @@ def _answer_notes(answers: Sequence[FactAnswer]) -> dict[str, dict[str, str]]:
         if answer.kind != "attribute":
             continue
         element_id, attribute = attribute_place(answer.key)
-        said = (
-            f'The submitter answered {attribute}: "{answer.value}".'
-            if answer.known
-            else f"The submitter does not know {attribute}."
-        )
+        if answer.known:
+            said = f'The submitter answered {attribute}: "{answer.value}".'
+        elif answer.only_note:
+            said = f"The submitter gave no answer about {attribute}."
+        else:
+            said = f"The submitter does not know {attribute}."
         notes[element_id][attribute] = said + detail_note(answer.detail)
     return notes
 

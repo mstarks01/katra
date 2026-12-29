@@ -2486,8 +2486,8 @@ Send `facts` beside `links` or in place of them:
 A question kind with facets takes only a `facets` map, or the value
 `unknown`. A facet that you leave out has no answer. In a later save, a facet
 answer adds to the earlier answer: a facet that you leave out keeps its
-earlier answer. An empty map with a `detail` keeps the note and answers no
-facet. An answer whose facets are all `unknown` says that you do not
+earlier answer. Each fact takes an empty map with a `detail`: it keeps the note,
+answers nothing and leaves an earlier answer as it was. An answer whose facets are all `unknown` says that you do not
 know. A finding counts as covered only when each facet of the kind has `yes`,
 `no` or `not applicable`, because the reviewer names the kind that a finding
 waits on, not a facet.
@@ -2586,8 +2586,8 @@ left empty. The service writes the answer as the own answer of each covered
 element, and checks each one as any other answer. The service refuses with
 `400` a body that also gives a covered element its own answer, and a body
 with two shares of one question. A share replaces the earlier share of its
-question. So an element that leaves `covers` loses the answer that the share
-wrote, and an empty `covers` takes the share back. In the follow-up of a
+question. So an element that leaves `covers` loses only the parts and the note
+that the share wrote, and an empty `covers` takes the share back. In the follow-up of a
 report, the service drops a share with an empty `covers`, and the earlier
 share stays. The follow-up of a report also refuses a share that takes an
 element back. It refuses an `unknown` answer to that element in the same way:

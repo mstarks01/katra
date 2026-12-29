@@ -46,7 +46,8 @@ of the answers Source, so the analysis reads it as the submitter's words and a
 capability's quoted evidence holds it. No code reads a fact out of it, so a
 detail never changes which questions are asked. A changed detail counts as new
 information for the follow-up. A later facet answer that sends no detail keeps
-the earlier one, and a detail with no facet leaves each facet as it was. Both pages offer the detail beside a closed answer and beside
+the earlier one. A detail alone (an empty `facets` map) leaves the answer as it
+was, for each kind of fact, and answers nothing. Both pages offer the detail beside a closed answer and beside
 each row of a facet table.
 
 ## Consequences

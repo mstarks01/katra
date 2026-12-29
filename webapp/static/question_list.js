@@ -159,7 +159,7 @@ const questionList = ({
       if (row.kind !== "fact" || row.compact || !row.tick || row.tick.checked) continue;
       const own = row.read();
       // A note alone is no answer.
-      if (row.exception || (own && !(own.facets && !Object.keys(own.facets).length))) continue;
+      if (row.exception || (own && !onlyNote(own))) continue;
       row.tick.checked = true;
       tickChanged(row);
     }
@@ -224,7 +224,7 @@ const questionList = ({
     row.read = answer;
     row.known = known;
     row.detail = readDetail;
-    row.set = (next) => set(next.value);
+    row.set = (next) => set(onlyNote(next) ? "" : next.value);
     row.compact = false;
     const fields = document.createElement("div");
     fields.className = "answer-fields";
@@ -403,13 +403,13 @@ const questionList = ({
       select: inputs[column],
     }));
     // A note that the service holds with no facet can change by itself.
-    const onlyNote = Boolean(prefill && prefill.facets && !Object.keys(prefill.facets).length);
+    const noted = onlyNote(prefill);
     row.read = () => {
       const given = {};
       for (const select of inputs) {
         if (select.value) given[select.dataset.facet] = select.value;
       }
-      return Object.keys(given).length || (onlyNote && detail.value.trim())
+      return Object.keys(given).length || (noted && detail.value.trim())
         ? withDetail({ key: q.key, facets: given }, detail.value.trim())
         : null;
     };
@@ -867,14 +867,18 @@ const sameShare = (a, b) => {
 // What a page sends of `answer`, where the service holds `start`. A facets
 // answer sends only the facets answered otherwise: the service keeps the
 // earlier answer to a facet left out, and a facet that a Control wrote is no
-// answer of the submitter. A changed detail alone sends no facet. Null where
-// nothing changed.
+// answer of the submitter. A changed detail alone sends no facet and no value,
+// for the same reason. Null where nothing changed.
 const changedPart = (answer, start) => {
   if (!answer || sameAnswer(answer, start)) return null;
-  if (!answer.facets || !start || !start.facets) return answer;
+  if (!start) return answer;
+  const note = answer.detail || "";
+  if (!answer.facets && !start.facets) {
+    return note && answer.value === start.value ? { key: answer.key, facets: {}, detail: note } : answer;
+  }
+  if (!answer.facets || !start.facets) return answer;
   const given = Object.fromEntries(Object.entries(answer.facets)
     .filter(([facet, value]) => value !== start.facets[facet]));
-  const note = answer.detail || "";
   if (!Object.keys(given).length && note === (start.detail || "")) return null;
   // The service takes an answer with no facet only where it holds a note.
   return Object.keys(given).length || note ? withDetail({ key: answer.key, facets: given }, note) : answer;

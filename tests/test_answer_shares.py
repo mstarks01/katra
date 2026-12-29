@@ -123,6 +123,37 @@ def test_taking_a_part_out_takes_back_only_the_shared_answer():
     assert held.shares == ()
 
 
+NO = {"records-actor": "no"}
+AUDIT = ("store:orders-db", "", "", "", "audit-evidence", "")
+INTEGRITY = ("store:orders-db", "", "", "", "stored-copy-integrity", "")
+
+
+@pytest.mark.parametrize(
+    ("own", "shared"),
+    [
+        ({"facets": NO}, {"facets": {}, "detail": "we log it"}),
+        ({"facets": NO}, {"facets": {"record-protected": "yes"}}),
+        ({"facets": NO, "detail": "mine"}, {"facets": {"record-protected": "yes"}}),
+        ({"value": "no"}, {"facets": {}, "detail": "we log it"}),
+    ],
+    ids=["a note", "another part", "another part, own note", "a note, one value"],
+)
+def test_an_element_that_leaves_a_share_keeps_what_the_share_did_not_write(own, shared):
+    """This holds at a pause, and in a report's draft over the answers that
+    its run read."""
+    key = AUDIT if own.get("facets") else INTEGRITY
+    mine = FactAnswer(key=key, **own)
+    shape = FactAnswer(key=("", *key[1:]), **shared)
+    share = SharedAnswer(answer=shape, covers=(key[0],))
+    left = SentAnswers(shares=(share.model_copy(update={"covers": ()}),))
+
+    held = _save(AnswerSet(), SentAnswers(facts=(mine,)))
+    held = _save(held, SentAnswers(shares=(share,)))
+    assert held.facts != (mine,)
+    assert left.written().over(held).facts == (mine,)
+    assert _save(held, left).facts == (mine,)
+
+
 def test_a_share_writes_only_its_own_question():
     """An authentication share writes no other attribute of the parts it
     covers, such as who may do what at a service."""

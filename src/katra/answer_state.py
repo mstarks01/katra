@@ -65,7 +65,7 @@ from katra.answer_sets import (
     SentAnswers,
     within_held_limits,
 )
-from katra.answer_shares import check_shares, merged_shares
+from katra.answer_shares import check_shares, merged_shares, without_shares
 from katra.assertions import (
     MAX_SUBJECTS,
     UNKNOWN,
@@ -675,14 +675,16 @@ class QuestionSet:
         links = given.links
         check_shares(given.shares, given.facts)
         shares, taken_back = merged_shares(earlier.shares, given.shares, given.facts)
-        check_take_back(taken_back, earlier.facts, reopen=self.waiting)
+        # A shared note answers nothing, so its take-back reopens nothing.
+        reopened = [key for key, told in taken_back.items() if not told.only_note]
+        check_take_back(reopened, earlier.facts, reopen=self.waiting)
         facts = (
             *given.facts,
             *(fact for share in given.shares for fact in share.facts()),
         )
         earlier = AnswerSet(
             links=earlier.links,
-            facts=tuple(fact for fact in earlier.facts if fact.key not in taken_back),
+            facts=without_shares(earlier.facts, taken_back),
             shares=earlier.shares,
         )
         if save and not (links or facts or given.shares or skips):
@@ -715,7 +717,7 @@ class QuestionSet:
             earlier_links=earlier.links,
             reopen=self.waiting,
         )
-        adds = taken_back or _adds_information(
+        adds = bool(taken_back) or _adds_information(
             earlier, AnswerSet(links=links, facts=facts)
         )
         if not self.waiting and not save and not adds:
@@ -970,12 +972,13 @@ def question_set(
     given = {answer.key: answer for answer in answered.facts}
     gated = {question.key for question in (*first, *listed) if question.gates}
     # An answer counts toward the limit of each framework its question served,
-    # and of every selected framework where no list holds its question.
+    # and of every selected framework where no list holds its question. A note
+    # alone is no answer, so it takes no place.
     served = {question.key: question.frameworks for question in (*first, *listed)}
     answered_for = {
         answer.key: served.get(answer.key, tuple(frameworks))
         for answer in answered.facts
-        if answer.key not in gated
+        if answer.key not in gated and not answer.only_note
     }
     aside: frozenset[SkipKey] = frozenset(skipped)
     gates = framework_gates(graph, frameworks)
@@ -1884,7 +1887,7 @@ class AnswerState:
         )
         for rung, facts in rungs:
             for fact in facts:
-                # A note with no part changes no answer below it.
+                # A note alone changes no answer below it.
                 if not (fact.only_note and fact.key in origins):
                     origins[fact.key] = FactOrigin(rung)
         return origins
@@ -1909,7 +1912,9 @@ class AnswerState:
         split = [
             split_by(unsaved, controlled.get(a.key))
             for a in carried.facts
-            if (unsaved := split_by(a, saved.get(a.key))[0]) is not None
+            # A save of an answer took the carried note already.
+            if not (a.only_note and a.key in saved)
+            and (unsaved := split_by(a, saved.get(a.key))[0]) is not None
         ]
         facts = [left for left, _ in split if left is not None]
         stated = tuple(part for _, part in split if part is not None)
@@ -1951,8 +1956,11 @@ class AnswerState:
     @property
     def held(self) -> AnswerSet:
         """Every answer this job holds: the ones its own saves gave, over each
-        fact its Controls write, over the carried ones its questions take."""
-        return self.answers.over(self.controlled.over(self.carried.taken))
+        fact its Controls write, over the carried ones its questions take. A
+        carried note alone lies over the Controls, which state no note."""
+        taken = self.carried.taken
+        notes = AnswerSet(facts=tuple(fact for fact in taken.facts if fact.only_note))
+        return self.answers.over(notes.over(self.controlled.over(taken)))
 
     @cached_property
     def questions(self) -> QuestionSet:

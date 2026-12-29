@@ -37,14 +37,13 @@ read. Precedence and retraction would hold by construction, but every reader
 would have to read the derived answers, and one missed reader would disagree
 with the rest.
 
-**The precedence is stated.** A covered element holds the share's answer and
-nothing else:
+**The precedence is stated.** A covered element holds the share's answer:
 
 - A submission that gives a covered element its own answer as well is
   refused, and so is a submission with two shares of one question.
 - A later answer of an element's own takes it out of every earlier share.
 - A share replaces the earlier share of its question. An element that leaves
-  `covers` loses only the answer the share wrote, and an empty `covers` takes
+  `covers` loses only the parts and the note the share wrote, and an empty `covers` takes
   the share back from every element.
 
 **Each covered element counts as a fact answer** toward the bound of one

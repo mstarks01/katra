@@ -27,8 +27,9 @@ from katra.fact_answers import (
     merged_facts,
     stated_spans,
 )
-from katra.fact_writes import check_fact_answers
+from katra.fact_writes import answered_model, check_fact_answers
 from katra.graph_api import RecordGraph
+from katra.grounding import normalize
 from katra.jobs import Checkpoint
 from katra.links import with_link_answers
 from katra.open_facts import element_names, label_of
@@ -292,6 +293,38 @@ class TestTheFacets:
         (kept,) = merged_facts([FactAnswer(key=key, value=UNKNOWN)], [note])
         assert (kept.facets, kept.detail) == (None, note.detail)
         assert answered_keys([kept]) == {key}
+
+    @pytest.mark.parametrize(
+        "key",
+        [
+            (STORE, "", "", "", "stored-copy-integrity", ""),
+            (STORE, "encryption_at_rest", "", "", "", ""),
+            ("", "", "sbj:predicate", "", "", ""),
+            ("", "", "", "who signs the release", "", ""),
+            ("", "", "", "", "", "authentication"),
+        ],
+        ids=["question", "attribute", "assertion", "subject", "capability"],
+    )
+    def test_a_detail_alone_answers_a_fact_of_no_kind(self, key):
+        """It reads as no answer and not as "I don't know"."""
+        note = FactAnswer(key=key, facets={}, detail="ask the vendor")
+        assert (note.only_note, note.settles) == (True, False)
+        assert answered_keys([note]) == frozenset()
+        assert fact_status(key, {key: note}, [key], []) == "unanswered"
+        assert " no answer. The submitter adds" in fact_line(note)
+        line = normalize(fact_line(note))
+        assert "unknown" not in line
+        assert [line[start:end] for start, end in stated_spans(note)] == [note.detail]
+
+    def test_a_detail_alone_writes_no_i_do_not_know_on_the_model(self):
+        """The note of an attribute keeps the words of the submitter."""
+        model = valid_model()
+        key = (model.data_stores[0].id, "encryption_at_rest", "", "", "", "")
+        note = FactAnswer(key=key, facets={}, detail="ask the vendor")
+        store = answered_model(model, [note]).data_stores[0]
+        assert "gave no answer about encryption_at_rest" in store.notes
+        assert "ask the vendor" in store.notes
+        assert "does not know" not in store.notes
 
     def test_facets_are_refused_for_a_kind_without_them(self):
         with pytest.raises(ValueError, match="only a question kind that has facets"):

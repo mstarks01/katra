@@ -8623,6 +8623,84 @@ def test_a_note_beside_the_answer_of_a_control_makes_no_part_own(zoned_page):
     page.locator("#earlier p", has_text="a note, and no answer yet").wait_for()
 
 
+def test_a_note_beside_the_one_value_of_a_control_makes_no_answer_own(zoned_page):
+    """A question that takes one value from a list. After an untick, the page
+    asks it again with no value chosen, and keeps the note."""
+    page = zoned_page
+    key = ["", "", "", "", "stored-copy-integrity", ""]
+    scope = {"type": "store", "name": "Orders DB"}
+    fact = {"key": key, "value": "yes"}
+    intact = keep_control(page, "Intact", scope, facts=[fact])
+    submit_with_controls(page)
+    page.click("#earlier summary")
+    row = page.locator("#earlier p", has_text="from Control Intact")
+    row.locator("button", has_text="Change").click()
+    note = page.locator("#earlier .answer-detail")
+    with page.expect_response(_post_to_answer) as noted:
+        note.fill("we test it")
+        note.blur()
+    assert noted.value.ok, noted.value.text()
+    (sent,) = noted.value.request.post_data_json["facts"]
+    asked = ["store:orders-db", *key[1:]]
+    assert sent == {"key": asked, "facets": {}, "detail": "we test it"}
+    (served,) = noted.value.json()["answered_early"]
+    assert (served["answer"]["value"], served["origin"]["rung"]) == ("yes", "control")
+
+    save_offer(page, lambda: page.click(f"#offer-{intact}"))
+    page.reload()
+    page.wait_for_selector("#control-offer .offer-line")
+    page.click("#earlier summary")
+    left = page.locator("#earlier p", has_text="a note, and no answer yet")
+    left.locator("button", has_text="Change").click()
+    assert page.locator("#earlier select").input_value() == ""
+    with page.expect_response(_post_to_answer) as changed:
+        note.fill("we test it each week")
+        note.blur()
+    assert changed.value.ok, changed.value.text()
+    (held,) = changed.value.json()["answered_early"]
+    assert (held["answer"]["facets"], held["answer"]["detail"]) == (
+        {},
+        "we test it each week",
+    )
+
+
+def test_a_draft_note_stands_beside_the_answer_of_a_control(zoned_page):
+    """The follow-up sends the note alone, and a reload shows it beside the
+    value that the report read."""
+    page = zoned_page
+    key = ["", "", "", "", "stored-copy-integrity", ""]
+    scope = {"type": "store", "name": "Orders DB"}
+    keep_control(page, "Intact", scope, facts=[{"key": key, "value": "yes"}])
+    submit_with_controls(page)
+    page.click("#continue")
+    page.wait_for_url("**/report/**")
+    page.goto(page.url.split("?")[0] + "?view=questions")
+    asked = ["store:orders-db", *key[1:]]
+    page.locator("#question-index a", has_text="Answers this report read").click()
+    page.get_by_role("button", name="Change", exact=True).click()
+    page.locator("#list .answer-detail:visible").fill("we test it")
+    with page.expect_response(_post_to_answer) as saved:
+        page.get_by_role("button", name="Save draft").click()
+    assert saved.value.ok, saved.value.text()
+    (sent,) = saved.value.request.post_data_json["facts"]
+    assert sent == {"key": asked, "facets": {}, "detail": "we test it"}
+
+    page.reload()
+    page.locator("#question-index a", has_text="Answers this report read").click()
+    note = page.locator("#list .answer-detail:visible")
+    assert note.input_value() == "we test it"
+    value = page.locator("#list select[data-key]:visible")
+    assert value.input_value() == "yes"
+    # A removed note leaves the draft.
+    note.fill("")
+    with page.expect_response(_post_to_answer) as removed:
+        page.get_by_role("button", name="Save draft").click()
+    assert removed.value.ok, removed.value.text()
+    page.reload()
+    page.locator("#question-index a", has_text="Answers this report read").click()
+    assert page.locator("#list .answer-detail:visible").input_value() == ""
+
+
 def test_an_untick_sends_a_refused_answer_again(zoned_page):
     """An own answer can contradict a Control. The page keeps the refused
     answer, saves the untick, and then sends the answer again."""

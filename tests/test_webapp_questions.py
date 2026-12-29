@@ -4776,6 +4776,8 @@ def test_the_page_marks_each_fact_a_control_writes():
             row("store:log", "encryption_at_rest", "KMS", {"rung": "answer"}),
             row("store:db", "", "", {"rung": "answer"})
             | {"key": audit, "answer": both},
+            # An own answer equal to that of the Control has no mark.
+            row("store:bak", "encryption_at_rest", "AES-256", {"rung": "answer"}),
         ],
         "answered_links": [],
         "revision": 0,
@@ -4795,7 +4797,7 @@ def test_the_page_marks_each_fact_a_control_writes():
                 },
                 "meaning": "",
                 "rows": [],
-                "facts": [0, 1, 2, 3],
+                "facts": [0, 1, 2, 3, 4],
             }
         ],
         "control_facts": [
@@ -4809,6 +4811,7 @@ def test_the_page_marks_each_fact_a_control_writes():
                 "stated": "",
                 "answer": actor,
             },
+            written("store:bak", "encryption_at_rest", "AES-256", "written"),
         ],
         "carried_dropped": [
             {
