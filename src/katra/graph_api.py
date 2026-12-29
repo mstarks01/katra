@@ -31,6 +31,10 @@ The specification uses these terms for an observation:
   (rule 2).
 - An observation **drives the value** where its origin is ``answer``, it
   states a value, and it has no scope (rule 4).
+- Two observations of one predicate **state one value** where the value part
+  of their assertion IDs is one. Free text in another case, spacing, markup
+  or typographic form is one value, as :func:`~katra.grounding.normalize`
+  folds it. A term, a reference, ``absent`` and ``unknown`` compare exactly.
 - A row that an answer superseded is no observation (ADR 0180, section 5):
   the observations, the facts and the projections read only the entries of
   the catalog. The subject nodes read the subjects table, which also holds
@@ -39,9 +43,9 @@ The specification uses these terms for an observation:
 **A fact settles by these rules.** The rows of one subject, one predicate and
 one scope are a **group**.
 
-1. Two observations of one group **disagree** where both state a value, the
-   values differ, and the predicate holds one value or one of the two states
-   the control missing.
+1. Two observations of one group **disagree** where both state a value, they
+   do not state one value, and the predicate holds one value or one of the
+   two states the control missing.
 2. A group **conflicts** where two of its observations disagree. For each
    pair of :data:`~katra.assertions.CROSS_CONFLICTS`, at one subject and one
    scope, where an observation of the first predicate states the control
@@ -72,7 +76,8 @@ conflict. :meth:`SystemGraph.conflicts` gives the records.
 4. Two records with one kind, subject, predicate, scope key and set of values
    are one record. A ``group`` record and a ``cross`` record stay two records,
    also where they hold the same values.
-5. The values of a record are distinct and sorted. Its observations are the
+5. The values of a record hold each value once, in the text of its first
+   observation in record order, and they are sorted. Its observations are the
    assertion IDs of the disputed observations of its group, in record order.
    Its scope is the scope of the first of them.
 6. The records are sorted by subject, predicate, scope key, values and kind.
@@ -100,15 +105,14 @@ the result for each attribute that a projection reaches.
    - ``unknown``: no observation holds a value other than ``unknown``;
    - ``unsupported``: no observation states a value;
    - ``scoped``: a value row has a scope;
-   - ``compatible``: the value rows hold more than one pair of predicate
-     and value, each predicate holds several values, and no row states the
-     control missing;
-   - ``cross-conflict``: the value rows hold more than one pair and more
-     than one predicate, and a value row is in a group that a cross pair
+   - ``compatible``: the value rows hold more than one assertion ID, each
+     predicate holds several values, and no row states the control missing;
+   - ``cross-conflict``: the value rows hold more than one assertion ID and
+     more than one predicate, and a value row is in a group that a cross pair
      makes conflict;
-   - ``several-predicates``: the value rows hold more than one pair and
-     more than one predicate;
-   - ``several-values``: the value rows hold more than one pair;
+   - ``several-predicates``: the value rows hold more than one assertion ID
+     and more than one predicate;
+   - ``several-values``: the value rows hold more than one assertion ID;
    - ``cross-conflict``: a value row is in a group that a cross pair makes
      conflict;
    - ``absent``: the value row states the control missing;
@@ -136,7 +140,8 @@ the result for each attribute that a projection reaches.
    each of its spans, in double quotes. Each other ``unknown`` row gives
    nothing. Each other row gives its value as rule 4 spells it, with
    `` (<kind> <value>, ...)`` after it where it has a scope. Each text
-   appears once, and ``; `` joins them. The control attributes are
+   appears once, and ``; `` joins them. So two spellings of one value both
+   appear. The control attributes are
    ``authentication``, ``encryption_in_transit`` and ``encryption_at_rest``.
    A control attribute holds an ``unknown`` control whose detail is that
    text, and the code cuts that text to 200 characters. A text attribute

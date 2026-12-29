@@ -16,24 +16,35 @@ from typing import get_args
 import pytest
 from pydantic import ValidationError
 
-from katra.answer_forms import answer_choices, answer_limit
+from katra.answer_forms import answer_choices, answer_form, answer_limit
 from katra.answer_sets import NO_ANSWERS, AnswerSet, SentAnswers
 from katra.answer_state import question_set
-from katra.assertions import AssertionCatalog
+from katra.assertions import (
+    GRAPH_BOUND,
+    REGISTRY,
+    Assertion,
+    AssertionCatalog,
+    AssertionRecord,
+    Subject,
+    assertion_id,
+    catalog_issues,
+)
 from katra.capabilities import lineage
-from katra.claims import _KIND_ORDER
+from katra.claims import _KIND_ORDER, UnknownRef, Verdict
 from katra.early_questions import early_questions
 from katra.fact_answers import (
     MAX_DETAIL_CHARS,
     FactAnswer,
     FactKind,
     answered_keys,
+    composed_answers,
     fact_kind,
     fact_line,
     key_ref,
 )
 from katra.fact_writes import check_fact_answers
 from katra.graph_api import RecordGraph
+from katra.jobs import Checkpoint, JobRecord
 from katra.links import (
     LinkAnswer,
     NoCatalogError,
@@ -43,11 +54,28 @@ from katra.links import (
 )
 from katra.open_facts import open_attribute
 from katra.question_kinds import QUESTION_KINDS
-from katra.system_model import EXCERPT_MAX_CHARS, ElementControl, attribute_names
+from katra.sources import ANSWERS_LABEL
+from katra.system_model import (
+    EXCERPT_MAX_CHARS,
+    ElementControl,
+    SystemModel,
+    attribute_names,
+)
 from tests import test_webapp
-from tests.factories import WEB_OWNER, valid_model
+from tests.factories import (
+    WEB_OWNER,
+    refused_projections,
+    sample_report,
+    sample_selection,
+    sample_threat,
+    valid_model,
+)
 from tests.test_api import FailingRunner, RejectingRunner
+from tests.test_api import admit as admit_job
+from tests.test_contradicted_answers import LOGIN
 from tests.test_pause import held, waiting
+from tests.test_projection_record import stored
+from tests.test_questions import DESCRIPTION, resume
 from tests.test_webapp import SAME_ORIGIN
 from tests.test_webapp_questions import (
     asking_report,
@@ -1591,3 +1619,330 @@ def test_a_follow_up_refuses_to_reopen_each_known_facet(before, after, refused):
             check_fact_answers([answer], valid_model(), None, earlier)
     else:
         check_fact_answers([answer], valid_model(), None, earlier)
+
+
+#: Each predicate whose value names a subject of the catalog, by whether an
+#: element of the model is a subject of that type.
+REFERENCES = {
+    bound: sorted(
+        name
+        for name, predicate in REGISTRY.items()
+        if predicate.value == "reference"
+        and bool(predicate.refers_to & GRAPH_BOUND) == bound
+    )
+    for bound in (True, False)
+}
+#: The subject that an open row of each subject type is about.
+SUBJECTS = {
+    "component": Subject(id="process:web-app", type="component", label="Web App"),
+    "interaction": Subject(id=LOGIN, type="interaction", label="login"),
+    "principal": Subject(id="principal:clerk", type="principal", label="clerk"),
+}
+
+
+def open_reference(predicate):
+    """A catalog of one open row of ``predicate``, which holds no subject that
+    an answer can name, and the key of its place."""
+    subject = SUBJECTS[min(REGISTRY[predicate].subjects & SUBJECTS.keys())]
+    row = Assertion(
+        subject=subject.id,
+        predicate=predicate,
+        value="unknown",
+        basis="stated",
+        origin="assertion-pass",
+        reason="silent",
+    )
+    catalog = AssertionCatalog(subjects=[subject], entries=[row])
+    return catalog, ("", "", assertion_id(row), "", "", "")
+
+
+class TestAnAnswerThatCanNameNothing:
+    """An answer to a reference predicate names a subject of the catalog, or an
+    element of the model where the catalog holds no subject of the type. Where
+    the model holds none too, the question takes "I don't know" only."""
+
+    @pytest.mark.parametrize("predicate", REFERENCES[True])
+    def test_an_element_of_the_model_is_a_choice(self, predicate):
+        """Each choice passes the gate, and text does not reach it."""
+        catalog, key = open_reference(predicate)
+        model = valid_model()
+
+        form = answer_form(key, RecordGraph.of_extracted(model, catalog))
+
+        assert form.kind == "choice"
+        assert form.choices
+        for choice in form.choices:
+            fact = FactAnswer(key=key, value=choice)
+            check_fact_answers([fact], model, catalog)
+            written, issues = apply_answers(catalog, model, [], [fact])
+            text = {ANSWERS_LABEL: composed_answers((), [fact], ())[0]}
+            assert issues == []
+            assert catalog_issues(written, model=model, sources=text, sections=()) == []
+            assert [row.value for row in written.entries] == [choice]
+        with pytest.raises(ValueError, match="is not one of"):
+            check_fact_answers([FactAnswer(key=key, value="the DMZ")], model, catalog)
+
+    @pytest.mark.parametrize("predicate", REFERENCES[True])
+    def test_an_answer_can_change_to_each_other_element(self, predicate):
+        """An answer adds its element to the catalog, and so does the row of a
+        Question Kind. The choices stay."""
+        catalog, key = open_reference(predicate)
+        model = valid_model()
+        first = answer_choices(key, RecordGraph.of_extracted(model, catalog))
+        kind = FactAnswer(
+            key=("process:web-app", "", "", "", "code-execution", ""), value="yes"
+        )
+        given = [FactAnswer(key=key, value=first[0]), kind]
+
+        written, _ = apply_answers(catalog, model, [], given)
+
+        assert answer_choices(key, RecordGraph.of_extracted(model, written)) == first
+        again = [FactAnswer(key=key, value=value) for value in first[1:]]
+        assert again
+        for answer_again in again:
+            check_fact_answers([answer_again], model, written, given)
+
+    def test_an_element_whose_name_is_no_label_is_no_choice(self):
+        """The writer makes no subject of it, so the gate would refuse the row."""
+        catalog, key = open_reference("represented-by")
+        model = valid_model()
+        customer = model.external_entities[0]
+        customer.name = "Custo\u202emer"
+
+        choices = answer_choices(key, RecordGraph.of_extracted(model, catalog))
+
+        assert choices
+        assert customer.id not in choices
+
+    @pytest.mark.parametrize("predicate", REFERENCES[False])
+    def test_only_i_dont_know_is_admitted(self, predicate):
+        catalog, key = open_reference(predicate)
+        model = valid_model()
+
+        form = answer_form(key, RecordGraph.of_extracted(model, catalog))
+
+        assert (form.kind, form.choices) == ("choice", ())
+        dont_know = FactAnswer(key=key, value="unknown", detail="a session cookie")
+        check_fact_answers([dont_know], model, catalog)
+        with pytest.raises(ValueError, match="names nothing that the model holds"):
+            check_fact_answers(
+                [FactAnswer(key=key, value="a session cookie")], model, catalog
+            )
+
+    def test_a_zone_of_a_model_with_no_zone_takes_no_text(self):
+        model = SystemModel(processes=valid_model().processes)
+        model.processes[0].trust_zone = "unknown"
+        key = (model.processes[0].id, "trust_zone", "", "", "", "")
+
+        form = answer_form(key, RecordGraph.of_projected(model, None))
+
+        assert (form.kind, form.choices) == ("choice", ())
+        with pytest.raises(ValueError, match="names nothing that the model holds"):
+            check_fact_answers([FactAnswer(key=key, value="the DMZ")], model, None)
+
+    def test_a_report_lists_the_question_and_its_follow_up_refuses_text(self, tiers):
+        """The answer "I don't know" with a detail starts the follow-up, and
+        the detail reaches the answers Source."""
+        catalog, key = open_reference("credential-presented")
+        client, store = seeded_client(tiers)
+        job = finished_asking(store, catalog, key)
+
+        (question,) = served_questions(client, job)["fact_questions"]
+        fact = {"key": question["key"], "value": "a session cookie"}
+        refused = answer(client, job, {"links": [], "facts": [fact]})
+        fact = {**fact, "value": "unknown", "detail": "a session cookie"}
+        admitted = answer(client, job, {"links": [], "facts": [fact]})
+
+        assert question["key"] == list(key)
+        assert (question["form"], question["choices"]) == ("choice", [])
+        assert refused.status_code == 400
+        assert "takes only" in refused.json()["message"]
+        assert admitted.status_code == 200, admitted.text
+        child = asyncio.run(store.get(admitted.json()["run"]))
+        assert "a session cookie" in child.sources[-1].text
+
+
+def finished_asking(store, catalog, key) -> str:
+    """A finished job whose report holds ``catalog`` and waits on ``key``."""
+    claim = sample_threat(
+        verdict=Verdict(
+            status="needs-info",
+            reason="The sources do not name the credential.",
+            related_unknowns=[UnknownRef(assertion=key[2])],
+        )
+    )
+    record = JobRecord.create(
+        caller_role="member",
+        assertion_pass=True,
+        ask_questions=True,
+        owner_id=WEB_OWNER,
+        sources=[DESCRIPTION],
+        frameworks=sample_selection(),
+    )
+    record.transition("running")
+    record.report = sample_report([claim]).model_copy(
+        update={
+            "assertions": refused_projections(
+                AssertionRecord(proposed=len(catalog.entries), catalog=catalog)
+            )
+        }
+    )
+    record.transition("completed")
+    asyncio.run(admit_job(store, record))
+    return record.id
+
+
+CREDENTIALS = ("credential:api-key", "credential:session-token")
+
+
+def with_credentials(count):
+    """The catalog of an open ``credential-presented`` row, with ``count``
+    credentials that another row of the Sources is about, and its key."""
+    catalog, key = open_reference("credential-presented")
+    held = [
+        Subject(id=name, type="credential", label=name) for name in CREDENTIALS[:count]
+    ]
+    rows = [
+        Assertion(
+            subject=subject.id,
+            predicate="credential-rotation",
+            value="unknown",
+            basis="stated",
+            origin="assertion-pass",
+            reason="silent",
+        )
+        for subject in held
+    ]
+    return (
+        AssertionCatalog(
+            subjects=[*held, SUBJECTS["principal"], *catalog.subjects],
+            entries=[*catalog.entries, *rows],
+        ),
+        key,
+    )
+
+
+#: A missing ID, a subject of another type, an element, and text.
+NO_CREDENTIALS = ("credential:gone", "principal:clerk", "process:web-app", "a cookie")
+
+
+@pytest.mark.parametrize("targets", [0, 1, 2])
+class TestTheEvidenceStays:
+    """No answer to a reference removes the open row of the Source with
+    nothing in its place."""
+
+    @pytest.mark.parametrize("value", NO_CREDENTIALS)
+    def test_a_refused_answer_changes_nothing_that_the_store_holds(
+        self, targets, value, tiers
+    ):
+        """A save and a start refuse it, and the draft of the earlier save
+        stays."""
+        catalog, key = with_credentials(targets)
+        client, store = seeded_client(tiers)
+        job = finished_asking(store, catalog, key)
+        before = [*CREDENTIALS[:targets], "unknown"][0]
+        kept = {"key": list(key), "value": before, "detail": "from the owner"}
+        body = {"links": [], "facts": [kept], "save": True, "revision": 0}
+        saved = answer(client, job, body)
+        assert saved.status_code == 200, saved.text
+
+        def held():
+            record = asyncio.run(store.get(job))
+            report = asyncio.run(store.report(job, WEB_OWNER))
+            return record.model_dump_json(), report.model_dump_json()
+
+        state = held()
+        assert "from the owner" in state[0]
+        assert catalog.entries[0].model_dump_json() in state[1]
+
+        fact = {"key": list(key), "value": value}
+        for save in (True, False):
+            sent = {"links": [], "facts": [fact], "save": save, "revision": 1}
+            refused = answer(client, job, sent)
+            assert refused.status_code == 400, refused.text
+            assert "names nothing" in refused.text or "not one of" in refused.text
+
+        assert held() == state
+
+    def test_each_admitted_answer_keeps_the_row_through_a_resume_and_a_reload(
+        self, targets
+    ):
+        """The open row is live beside "I don't know", and superseded beside
+        a credential. A follow-up that names another credential keeps it."""
+        catalog, key = with_credentials(targets)
+        (row, *_) = catalog.entries
+        model = valid_model()
+        paused = Checkpoint(
+            system_model=model,
+            assertions=AssertionRecord(proposed=len(catalog.entries), catalog=catalog),
+        )
+        choices = answer_choices(key, paused.graph())
+        assert choices == CREDENTIALS[:targets]
+
+        unknown = stored(resume(paused, [FactAnswer(key=key, value="unknown")]))
+        assert row in unknown.assertions.catalog.entries
+        assert unknown.graph().facts(LOGIN, "credential-presented").state == "unknown"
+
+        held, earlier = paused, []
+        for value in choices:
+            fact = FactAnswer(key=key, value=value)
+            report = stored(resume(held, [fact], earlier=earlier))
+            facts = report.graph().facts(LOGIN, "credential-presented")
+            assert facts.state == "answered"
+            assert [found.value for found in facts.observations] == [value]
+            assert report.assertions.catalog.superseded == [row]
+            assert report.assertions.quarantined == []
+            held, earlier = Checkpoint.of_report(report), [fact]
+
+
+MECHANISM = Assertion(
+    subject=LOGIN,
+    predicate="authentication-mechanism",
+    value="unknown",
+    basis="stated",
+    origin="assertion-pass",
+    reason="silent",
+)
+
+
+@pytest.mark.parametrize("value", ["``", "**", "_", "  "])
+@pytest.mark.parametrize(
+    "key",
+    [
+        ("", "", assertion_id(MECHANISM), "", "", ""),
+        (LOGIN, "data_description", "", "", "", ""),
+        (LOGIN, "authentication", "", "", "", ""),
+        ("", "", "", "who rotates the keys?", "", ""),
+    ],
+    ids=["assertion", "attribute", "control", "subject"],
+)
+def test_an_answer_that_is_only_markup_is_refused(key, value):
+    """It states nothing, and the gate would remove the row that it writes."""
+    model = valid_model()
+    (login,) = (flow for flow in model.data_flows if flow.id == LOGIN)
+    login.data_description = "unknown"
+    login.authentication = ElementControl(state="unknown")
+    catalog = AssertionCatalog(subjects=[SUBJECTS["interaction"]], entries=[MECHANISM])
+
+    check_fact_answers([FactAnswer(key=key, value="a token")], model, catalog)
+    with pytest.raises(ValueError, match="only markup|is empty"):
+        check_fact_answers([FactAnswer(key=key, value=value)], model, catalog)
+
+
+def test_a_draft_that_names_nothing_is_refused_at_the_start(tiers):
+    """The answer "I don't know" replaces it."""
+    catalog, key = open_reference("credential-presented")
+    client, store = seeded_client(tiers)
+    job = finished_asking(store, catalog, key)
+    stale = FactAnswer(key=key, value="a session cookie")
+    asyncio.run(
+        store.save_draft(job, WEB_OWNER, SentAnswers(facts=(stale,)), revision=0)
+    )
+    said = {"key": list(key), "value": "unknown", "detail": "a session cookie"}
+
+    refused = answer(client, job, {"links": [], "facts": [], "revision": 1})
+    started = answer(client, job, {"links": [], "facts": [said], "revision": 1})
+
+    assert refused.status_code == 400
+    assert "takes only" in refused.json()["message"]
+    assert started.status_code == 200, started.text

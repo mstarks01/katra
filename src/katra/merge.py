@@ -1136,13 +1136,12 @@ def _joined(
     disagreement and the notes of the join take their room before the parts.
     """
     distinct = [part for part in dict.fromkeys([*parts, *claims]) if part[1]]
-    if len({text for _, text in distinct}) == 1:
-        distinct = [("", distinct[0][1])]
+    alone = len({text for _, text in distinct}) == 1
     #: Each line, and whether it takes its room last.
-    lines = {
-        f"{label}: {text}" if label else text: (label, text) not in claims
-        for label, text in distinct
-    }
+    lines: dict[str, bool] = {}
+    for label, text in distinct:
+        line = text if alone or not label else f"{label}: {text}"
+        lines[line] = lines.get(line, True) and (label, text) not in claims
     for note in join_notes:
         lines[note] = False
     whole = "\n".join(lines)

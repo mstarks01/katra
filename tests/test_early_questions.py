@@ -475,7 +475,9 @@ class TestTheChoiceKinds:
 
     def test_a_faceted_kind_has_no_choices_of_its_own(self):
         key = UnknownRef(element_id=STORE, question="audit-evidence").key
-        assert answer_choices(key, RecordGraph.of_projected(valid_model(), None)) == ()
+        assert (
+            answer_choices(key, RecordGraph.of_projected(valid_model(), None)) is None
+        )
 
 
 class TestCapabilityBands:

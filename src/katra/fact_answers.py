@@ -13,8 +13,10 @@ them, and :func:`fact_kind` says which.
   the submitter answered it. For a pair of
   :data:`~katra.assertions.EQUIVALENT_FACTS`, the answer also writes a stated
   row of the predicate.
-* An **assertion** row the sources left open. The answer replaces the row with
-  a stated one, quoting its line of the answers Source.
+* An **assertion** row the sources left open. The answer is a new stated row
+  that quotes its line of the answers Source. Each row of a Source at that
+  place that states no value, or that disagrees with the answer, goes to the
+  list of superseded rows.
 * A **question** of one of the kinds in
   :data:`~katra.question_kinds.QUESTION_KINDS`, about one element.
   Each part of the kind is a predicate (ADR 0117), so the answer writes a

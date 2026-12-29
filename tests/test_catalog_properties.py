@@ -21,6 +21,7 @@ from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass, replace
 from functools import cache
 from itertools import combinations, combinations_with_replacement, product
+from typing import get_args
 
 import pytest
 
@@ -36,6 +37,7 @@ from katra.assertions import (
     AssertionCatalog,
     AssertionRecord,
     CatalogIssue,
+    ProjectionStatus,
     Qualifier,
     QualifierKind,
     Subject,
@@ -49,8 +51,9 @@ from katra.assertions import (
     support_span,
 )
 from katra.candidates import generate_candidates
+from katra.evidence import prepared_model
 from katra.fact_answers import FactAnswer, composed_answers, merged_facts
-from katra.fact_writes import answered_model
+from katra.fact_writes import answered_model, with_current_notes
 from katra.frameworks.stride import STRIDE
 from katra.graph_api import (
     AttributeValue,
@@ -85,8 +88,9 @@ from tests.test_questions import resume
 SEEDS = range(24)
 #: The seeds of a property that makes no save, because it takes little time.
 CATALOG_SEEDS = range(60)
-#: The seeds of the property that runs whole jobs, because a job takes longer.
-JOB_SEEDS = range(6)
+#: The seeds of the property that runs whole jobs: few, because a job takes
+#: longer, and chosen so that they give each status of a projection.
+JOB_SEEDS = (14, 22, 37, 43, 107, 166)
 
 CUSTOMER = "entity:customer"
 ORDERS = "store:orders-db"
@@ -283,6 +287,19 @@ def saved(start: Generated, held: Saved, answers: Sequence[FactAnswer]) -> Saved
     return Saved(tuple(answers), model, record)
 
 
+def followed(held: Saved, given: Sequence[FactAnswer]) -> Saved:
+    """The state after a follow-up that sends ``given`` to the Report of
+    ``held``. The follow-up starts from the model of the Report, which holds
+    the projections and the answers of the run of ``held``."""
+    projected = prepared_model(held.model, held.catalog)
+    answers = admitted(projected, held, given, reopen=False)
+    noted = with_current_notes(projected, held.answers, answers)
+    model = answered_model(noted, answers, notes=False)
+    written, issues = apply_answers(held.catalog, model, [], answers)
+    record = record_of(written, model, answers, issues, held.record)
+    return Saved(tuple(answers), model, record)
+
+
 def unanswered(start: Generated) -> Saved:
     """The state before the first save."""
     return Saved((), start.model, record_of(start.catalog, start.model))
@@ -328,31 +345,28 @@ def _asked(
 
 
 def admitted(
-    start: Generated, held: Saved, given: Sequence[FactAnswer]
+    model: SystemModel,
+    held: Saved,
+    given: Sequence[FactAnswer],
+    *,
+    reopen: bool = True,
 ) -> list[FactAnswer]:
     """The answers in force after ``given``, without each answer of ``given``
-    that the admission check refuses.
-
-    Where the catalog holds no credential, the admission check accepts an
-    answer that names one. The gate then refuses its row and the open row that
-    it supersedes. So such an answer is left out.
-    """
+    that the admission check over ``model`` refuses. ``reopen`` is false for a
+    follow-up, which takes back no answer."""
     now = list(held.answers)
-    offered = {subject.id for subject in held.catalog.subjects}
     for answer in given:
-        if answer.value in {TOKEN, KEY} - offered:
-            continue
         try:
             check_answers(
                 [],
                 [answer],
-                start.model,
+                model,
                 held.catalog,
                 [answer.key],
                 now,
                 asked_links=[],
                 earlier_links=[],
-                reopen=True,
+                reopen=reopen,
             )
         except ValueError:
             continue
@@ -368,7 +382,9 @@ def history(seed: int) -> tuple[Generated, tuple[Saved, ...]]:
     start = generated(rng)
     states = [unanswered(start)]
     for _ in range(4):
-        now = admitted(start, states[-1], _asked(rng, states[0], states[-1].answers))
+        now = admitted(
+            start.model, states[-1], _asked(rng, states[0], states[-1].answers)
+        )
         states.append(saved(start, states[-1], now))
     return start, tuple(states)
 
@@ -518,6 +534,45 @@ def test_only_the_answers_in_force_decide_the_rows(seed):
         assert sets_of(saved(start, state, state.answers)) == sets_of(state)
 
 
+@pytest.mark.parametrize("seed", CATALOG_SEEDS)
+def test_a_follow_up_gives_the_state_of_one_save_of_its_answers(seed):
+    """The rows are those of one save over the Sources, and so is each
+    attribute, whether or not the follow-up changes an answer. Where the
+    projection of the last run writes nothing, the attribute keeps the value
+    of the earlier run (ADR 0180, section 6). The notes hold the same answers
+    in another order, so the test does not compare them."""
+    rng = random.Random(seed)
+    start = generated(rng)
+    before = unanswered(start)
+    first = saved(start, before, admitted(start.model, before, _asked(rng, before)))
+
+    for given in ((), _asked(rng, before, first.answers)):
+        state = followed(first, given)
+        direct = saved(start, before, state.answers)
+        assert rows_of(state) == rows_of(direct)
+        for one, other in zip(
+            graphs(state.model, state.catalog),
+            graphs(direct.model, direct.catalog),
+            strict=True,
+        ):
+            for found, wanted in zip(
+                attributes_of(one, start.model),
+                attributes_of(other, start.model),
+                strict=True,
+            ):
+                held = found.projection
+                kept = held is not None and held.status in {"held-back", "rejected"}
+                kept = kept or found.attribute == "notes"
+                assert folded(found.extracted) == folded(wanted.extracted)
+                assert kept or folded(found.value) == folded(wanted.value)
+
+
+def rows_of(state: Saved) -> dict[str, object]:
+    """:func:`sets_of` without the issues, which also read the attributes that
+    the state starts from."""
+    return {name: rows for name, rows in sets_of(state).items() if name != "issues"}
+
+
 @pytest.mark.parametrize("seed", SEEDS)
 def test_each_row_is_kept_once_and_each_answer_is_in_force(seed):
     """The gate removes each row with a fault and no other row
@@ -642,7 +697,7 @@ def test_a_save_changes_no_observation_of_another_scope(seed):
     rng = random.Random(seed)
     start = generated(rng)
     before = unanswered(start)
-    after = saved(start, before, admitted(start, before, _asked(rng, before)))
+    after = saved(start, before, admitted(start.model, before, _asked(rng, before)))
     touched = {
         read_assertion_id(answer.key[2]).scope if answer.kind == "assertion" else "any"
         for answer in after.answers
@@ -851,7 +906,8 @@ def test_the_assertion_id_decides_whether_two_rows_disagree(seed):
 def test_an_answer_settles_each_row_that_it_does_not_disagree_with(seed):
     """ADR 0163. An answer that repeats a value in another spelling settles
     each row of that assertion ID. An answer with a scope decides nothing, so a
-    row that disagrees with it leaves the place disputed."""
+    row that disagrees with it leaves the place disputed, and a place with no
+    such row stays settled."""
     rng = random.Random(seed)
     start = generated(rng)
     rows = start.catalog.entries
@@ -865,14 +921,15 @@ def test_an_answer_settles_each_row_that_it_does_not_disagree_with(seed):
             if states_value(held) and place_identity(held) == place_identity(answer)
         ]
         opposed = {index for index in at_place if disagree(rows[index], answer)}
+        contested = any(disagree(held, answer) for held in rows)
         for graph in graphs(start.model, _catalog([*rows, answer])):
             found = graph.observations()
             for index in at_place:
                 marks = (found[index].settled, found[index].disputed)
-                if not answer.scope:
+                if answer.scope:
+                    assert marks == (not contested, contested)
+                else:
                     assert marks == (index not in opposed, False)
-                elif opposed:
-                    assert marks == (False, True)
 
 
 @pytest.mark.parametrize("seed", SEEDS)
@@ -886,7 +943,7 @@ def test_an_attribute_answer_writes_only_an_equivalent_row(seed):
         attribute_answer(place, rng.choice(values))
         for place, values in ATTRIBUTE_ANSWERS.items()
     ]
-    state = saved(start, before, admitted(start, before, given))
+    state = saved(start, before, admitted(start.model, before, given))
     expected = {
         (answer.key[0], predicate): answer.value
         for answer in state.answers
@@ -947,17 +1004,36 @@ def outcomes_of(graph: SystemGraph, model: SystemModel) -> list[object]:
     ]
 
 
+def job_of(seed: int) -> tuple[Generated, AssertionRecord, list[FactAnswer]]:
+    """What the Sources of ``seed`` give, the record of its pause, and the
+    answers that its run writes."""
+    rng = random.Random(seed)
+    start = generated(rng)
+    before = unanswered(start)
+    answers = admitted(start.model, before, _asked(rng, before))
+    return start, before.record, answers
+
+
+def test_the_seeds_of_the_jobs_give_each_status_of_a_projection():
+    """So the property below compares each status and the codes of the gate."""
+    found = set()
+    for seed in JOB_SEEDS:
+        start, record, answers = job_of(seed)
+        after = saved(start, Saved((), start.model, record), answers)
+        graph = RecordGraph.of_extracted(after.model, after.catalog)
+        found |= {outcome.status for outcome in graph.projection_outcomes()}
+
+    assert found == set(get_args(ProjectionStatus))
+
+
 @pytest.mark.parametrize("seed", JOB_SEEDS)
 def test_a_stored_report_gives_each_attribute_of_the_job(seed):
     """The value, the extracted value and the outcome of each projection of a
     stored Report are those of the graph of the extracted model, and a
     follow-up keeps the value that extraction wrote."""
-    rng = random.Random(seed)
-    start = generated(rng)
-    before = unanswered(start)
-    answers = admitted(start, before, _asked(rng, before))
+    start, held_record, answers = job_of(seed)
     sources = [Source(kind="description", label=NOTES, text=NOTES_TEXT)]
-    paused = Checkpoint(system_model=start.model, assertions=before.record)
+    paused = Checkpoint(system_model=start.model, assertions=held_record)
 
     report = stored(resume(paused, answers, given=sources))
 

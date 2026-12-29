@@ -211,6 +211,7 @@ __all__ = [
     "contradictions",
     "disagree",
     "disputed",
+    "element_subject",
     "graph_subject_type",
     "graph_value",
     "guarded_projections",
@@ -242,6 +243,7 @@ __all__ = [
     "support_span",
     "uncontradicted",
     "with_extracted_values",
+    "with_values_of_extraction",
     "writes_an_answer",
 ]
 
@@ -342,6 +344,12 @@ REGISTRY_VERSION = 10
 #: Version 10: a row that an answer superseded reaches no attribute, and
 #: :func:`contradictions` does not compare it (ADR 0180, section 5). Such a
 #: row is not in :attr:`AssertionCatalog.entries`.
+#:
+#: **A rule that changes no stored result needs no step.** The unchecked guard
+#: counts a review only for the value and the scope of its own row (#3104).
+#: Version 10 covers that rule: no code of the service writes a reviewed row, so
+#: the rule changes the result of no stored Report. A step makes the load refuse
+#: each stored Report of the earlier version.
 PROJECTION_VERSION = 10
 
 #: The value that says a source stated this fact is **not there**. A positive
@@ -1315,6 +1323,15 @@ def plain_subject(
         if {error_place(fault) for fault in error.errors()} <= _WORDED_FIELDS:
             return None
         raise
+
+
+def element_subject(element_id: str, name: str) -> Subject | None:
+    """The subject that the element ``element_id`` with the name ``name`` is,
+    or ``None`` where it can be none (:func:`plain_subject`)."""
+    subject_type = graph_subject_type(element_id)
+    return (
+        None if subject_type is None else plain_subject(element_id, subject_type, name)
+    )
 
 
 class Assertion(BaseModel):
@@ -4720,6 +4737,35 @@ def with_extracted_values(
                     element_id=element.id, attribute=attribute, value=held_text(value)
                 )
     return after.model_copy(update={"extracted_values": list(held.values())})
+
+
+def with_values_of_extraction(model: SystemModel) -> SystemModel:
+    """``model`` with the value that extraction wrote on each attribute.
+
+    It reads :attr:`~katra.system_model.SystemModel.extracted_values`. The model
+    of a follow-up holds the projections and the answers of the run that wrote
+    its Report, and this gives the model without their values. An Assumption
+    on an attribute that extraction left ``unknown`` goes too: a projection
+    added it, because the validity gate refuses one that extraction writes.
+    The capabilities and the record of the writes stay.
+    """
+    restored = model.model_copy(deep=True)
+    elements = {element.id: element for element in restored.elements()}
+    for entry in model.extracted_values:
+        element = elements.get(entry.element_id)
+        if element is not None:
+            setattr(element, entry.attribute, graph_value(entry.attribute, entry.value))
+    unknown = {
+        (entry.element_id, entry.attribute)
+        for entry in model.extracted_values
+        if _value_state(entry.attribute, entry.value) == "unverified"
+    }
+    restored.assumptions = [
+        found
+        for found in restored.assumptions
+        if (found.element_id, found.attribute) not in unknown
+    ]
+    return restored
 
 
 def projection_rejections(

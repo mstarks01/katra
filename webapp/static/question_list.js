@@ -227,7 +227,7 @@ const questionList = ({
     const fields = document.createElement("div");
     fields.className = "answer-fields";
     fields.append(" ", ...nodes, " ", ...extras(row));
-    row.node.dataset.layout = q.choices?.length ? "split" : "stack";
+    row.node.dataset.layout = q.form === "choice" ? "split" : "stack";
     row.node.replaceChildren(...(row.tick ? [row.tick] : []), title, ...conflictOf(q), ...notes(row), fields);
   };
   // A saved answer, compact and in place, with "Change".

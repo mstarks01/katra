@@ -277,7 +277,7 @@ class TestTheAnswerForms:
     def test_a_mechanism_is_answered_in_words(self):
         assert (
             self.question_for((flow_id(), "encryption_in_transit", "", "", "", ""))
-            == ()
+            is None
         )
 
 
@@ -1304,6 +1304,7 @@ class TestTheControlForm:
         taken = answer_form(key, RecordGraph.of_projected(valid_model(), None))
 
         assert taken.kind == kind
+        # The exposure and a yes-or-no kind each hold a closed set.
         assert bool(taken.choices) == (kind == "choice")
         assert bool(taken.suggestions) == (kind == "control")
 

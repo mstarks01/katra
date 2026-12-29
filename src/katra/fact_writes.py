@@ -36,13 +36,14 @@ from katra.assertions import (
     assertion_id,
     attribute_answer_supersedes,
     disagree,
+    element_subject,
     graph_subject_type,
     place_identity,
-    plain_subject,
     projected_attribute,
     states_value,
     subjects_of,
     with_extracted_values,
+    with_values_of_extraction,
     writes_an_answer,
 )
 from katra.capabilities import lineage, parse_capability_key
@@ -66,7 +67,7 @@ from katra.fact_answers import (
     quotes_answer,
 )
 from katra.graph_api import RecordGraph
-from katra.grounding import normalize
+from katra.grounding import keeps_text, normalize
 from katra.open_facts import (
     open_attribute,
     source_states,
@@ -222,12 +223,23 @@ def check_fact_answers(
         if not answer.known:
             continue
         choices = answer_choices(answer.key, graph)
-        if choices and answer.value not in choices:
+        if choices is not None and answer.value not in choices:
+            takes = (
+                f"is not one of {', '.join(choices)}"
+                if choices
+                else "names nothing that the model holds, so the question takes only"
+                ' "I don\'t know"'
+            )
             raise ValueError(
-                f'facts[{at}]: the answer to "{fact_label(answer.key, graph)}" is'
-                f" not one of {', '.join(choices)}"
+                f'facts[{at}]: the answer to "{fact_label(answer.key, graph)}" {takes}'
             )
     _check_attribute_values(answers, model)
+    for at, answer in enumerate(answers):
+        if not keeps_text(answer.value):
+            raise ValueError(
+                f"facts[{at}]: the answer is only markup or spaces, so it states"
+                " nothing"
+            )
     _check_capability_lineage(answers, prepared, earlier)
 
 
@@ -792,8 +804,7 @@ def fact_rows(
         **{
             element.id: subject
             for element in model.elements()
-            if (subject_type := graph_subject_type(element.id)) is not None
-            and (subject := plain_subject(element.id, subject_type, element.name))
+            if (subject := element_subject(element.id, element.name))
         },
         **{subject.id: subject for subject in catalog.subjects},
     }
@@ -952,6 +963,10 @@ def _part_rows(
     disagrees with it (:data:`~katra.assertions.CROSS_CONFLICTS`): a stated
     fact stands, a Control fills only an open fact (ADR 0125), and an answer
     to the attribute itself is the narrower one.
+
+    The model of a follow-up holds the projections of the earlier run, an
+    earlier answer to the same part among them. So the sources state what
+    extraction wrote (:func:`~katra.assertions.with_values_of_extraction`).
     """
     answered_places = {
         (row.subject, row.predicate) for row in assertion_rows if not row.scope
@@ -981,7 +996,9 @@ def _part_rows(
             ]
         }
     )
-    stated = source_states(RecordGraph.of_extracted(model, sources))
+    stated = source_states(
+        RecordGraph.of_extracted(with_values_of_extraction(model), sources)
+    )
     for fact, span in zip(answers, spans, strict=True):
         element_id = key_ref(fact.key).element_id
         subject_type = graph_subject_type(element_id)

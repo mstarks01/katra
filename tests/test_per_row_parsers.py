@@ -134,7 +134,9 @@ class TestAnUnknownQuestionKindReadsAsWritten:
         key = UnknownRef(element_id=ELEMENT, question="vibes").key
 
         assert answer_facets(key) == ()
-        assert answer_choices(key, RecordGraph.of_projected(SystemModel(), None)) == ()
+        assert (
+            answer_choices(key, RecordGraph.of_projected(SystemModel(), None)) is None
+        )
 
     def test_a_facet_answer_to_an_unknown_kind_is_refused(self):
         key = UnknownRef(element_id=ELEMENT, question="vibes").key
