@@ -24,7 +24,8 @@ The test replaces what it cannot use as the guide gives it:
 - the home directory of the image, ``/home/katra``, by a temporary directory,
   through ``XDG_DATA_HOME`` and ``XDG_CONFIG_HOME``;
 - the metadata server of Google Cloud by a credential of the platform, so the
-  ``iam`` mode of the ``gcs`` object store builds with no server;
+  ``iam`` mode of the ``gcs`` object store and the ``cloudsql`` IAM token of
+  the database build with no server;
 - ``migrate_first_run_database`` by ``create_database``, which makes the
   database file, so no connection opens.
 
@@ -69,6 +70,7 @@ PLACEHOLDERS = {
     "<dns-name>": "db.internal",
     "<bucket>": "katra-jobs",
     "<host>": "katra.example.com",
+    "<project>": "my-project",
 }
 
 
@@ -218,14 +220,28 @@ def _replaced_lines(section: str) -> list[str]:
     return names
 
 
+def _replaced(env: Mapping[str, str], section: str) -> dict[str, str]:
+    """``env`` with the first yaml block of ``section`` in place of the lines
+    that the section names."""
+    replaced = _replaced_lines(section)
+    kept = {name: value for name, value in env.items() if name not in replaced}
+    return kept | _yaml_env(_block(section, "yaml"))
+
+
+def _job_env(section: str) -> dict[str, str]:
+    """The settings of ``--set-env-vars`` in the ``gcloud run jobs create``
+    command of ``section``."""
+    match = re.search(r"--set-env-vars=(\S+)", section)
+    assert match, "the migration job sets no environment"
+    return dict(pair.split("=", 1) for pair in match.group(1).split(","))
+
+
 def _cloud_run(text: str, image: dict[str, str]) -> dict[str, Deploy]:
     """The two stages of each setup of the Cloud Run guide, and the job of
-    the migration."""
+    the migration. The setup with no database password changes no setting of
+    the second stage, so its first stage is enough."""
     guide = _section(text, "### One instance on Cloud Run")
     migration = _section(guide, "#### 5. Run the migration as a Cloud Run job")
-    match = re.search(r"--set-env-vars=(\S+)", _block(migration, "sh"))
-    assert match, "the migration job sets no environment"
-    job = dict(pair.split("=", 1) for pair in match.group(1).split(","))
     first = _yaml_env(_block(_section(guide, "#### 6. Deploy the service"), "yaml"))
     final = re.search(
         r"`(KATRA_PUBLIC_ORIGIN): (\S+)`",
@@ -233,12 +249,17 @@ def _cloud_run(text: str, image: dict[str, str]) -> dict[str, Deploy]:
     )
     assert final, "step 7 gives no origin"
     one = _section(guide, "#### The one-container setup")
-    replaced = _replaced_lines(one)
-    one_first = {
-        name: value for name, value in first.items() if name not in replaced
-    } | _yaml_env(_block(one, "yaml", 0))
+    one_first = _replaced(first, one)
+    login = _section(guide, "#### Cloud Run with no database password")
+    no_password = _replaced(first, login)
     return {
-        "Cloud Run, the migration job": Deploy(image | job, _migration_start),
+        "Cloud Run, the migration job": Deploy(
+            image | _job_env(migration), _migration_start
+        ),
+        "Cloud Run, no password, the migration job": Deploy(
+            image | _job_env(login), _migration_start
+        ),
+        "Cloud Run, no password, step 6": Deploy(image | no_password, _app_start),
         "Cloud Run, two containers, step 6": Deploy(image | first, _app_start),
         "Cloud Run, two containers, step 7": Deploy(
             image | first | {final[1]: final[2]}, _app_start
@@ -355,10 +376,16 @@ _RUN_FLAGS = "--tmpfs /tmp --memory 2g"
         (CONFIGURATION, "### One instance on Cloud Run", "", "no heading"),
         (CONFIGURATION, "#### 6. Deploy the service", "", "no heading"),
         (CONFIGURATION, "#### The one-container setup", "", "no heading"),
+        (CONFIGURATION, "#### Cloud Run with no database password", "", "no heading"),
         (CONFIGURATION, "--set-env-vars=", "", "sets no environment"),
         (CONFIGURATION, "for example `KATRA_PUBLIC_ORIGIN", "", "gives no origin"),
         (CONFIGURATION, "in place of the lines", "", "names the lines"),
-        (CONFIGURATION, "  ```yaml\n  KATRA_PUBLIC_ORIGIN", "", "no yaml block 1"),
+        (
+            CONFIGURATION,
+            "  ```yaml\n  KATRA_PUBLIC_ORIGIN",
+            "  ```sh\n  KATRA_PUBLIC_ORIGIN",
+            "no yaml block 1",
+        ),
         (FIRST_RUN, "docker run", "", "gives no docker run"),
         (FIRST_RUN, "```yaml\nspec:", "", "exactly one yaml block"),
         (FIRST_RUN, "      image: katra-web\n", "      envFrom: []\n", "an envFrom"),

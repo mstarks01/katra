@@ -55,7 +55,7 @@ from collections.abc import (
 )
 from contextlib import asynccontextmanager, contextmanager, suppress
 from dataclasses import asdict, dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from threading import Thread
 from typing import Any, Literal, get_args
@@ -140,6 +140,7 @@ from katra.controls import (
 )
 from katra.fact_answers import STORED, FactAnswer, SkipKey
 from katra.file_writes import is_partial
+from katra.gcp_identity import SQL_LOGIN_SCOPE, platform_credentials
 from katra.images import Size
 from katra.job_controls import (
     ControlFacts,
@@ -1375,6 +1376,10 @@ class DatabaseIam:
 
     #: The extra that installs the library of the provider (ADR 0023).
     extra: str
+    #: The database settings that this provider reads, beside
+    #: ``KATRA_DATABASE_IAM``. :func:`_postgres` refuses each other one, and
+    #: the Settings page shows only these.
+    reads: tuple[str, ...]
     #: Builds the token callable for the database at the URL. It imports the
     #: library of the provider, so a missing library raises
     #: :class:`ModuleNotFoundError` here, at startup.
@@ -1411,10 +1416,52 @@ def _rds_token(url: URL, env: Mapping[str, str]) -> Callable[[], Awaitable[str]]
     return token
 
 
+#: The time before the expiry of a ``cloudsql`` token at which a new connection
+#: refreshes it. The metadata server of Compute Engine gives the same token
+#: until five minutes before the expiry, so a longer margin gets no new token.
+CLOUDSQL_REFRESH_MARGIN = timedelta(minutes=5)
+
+
+def _cloudsql_token(url: URL, env: Mapping[str, str]) -> Callable[[], Awaitable[str]]:
+    """The login token of Cloud SQL for each new connection (ADR 0186).
+
+    The token is an OAuth access token of the metadata server identity
+    (:func:`~katra.gcp_identity.platform_credentials`), so each other identity
+    stops the startup. A token lasts about one hour, and Cloud SQL checks it
+    only when a connection opens. The refresh runs in a worker thread, because
+    it goes over the network, and connections that open together wait for one
+    refresh.
+    """
+    credentials = platform_credentials(
+        f"the cloudsql IAM token of the database ({DATABASE_IAM_VAR})", SQL_LOGIN_SCOPE
+    )
+    from google.auth.transport.requests import Request
+
+    refreshing = asyncio.Lock()
+
+    def is_old() -> bool:
+        # google-auth gives the expiry as a UTC time with no zone.
+        now = datetime.now(UTC).replace(tzinfo=None)
+        return (
+            not credentials.valid
+            or credentials.expiry is None
+            or credentials.expiry - now < CLOUDSQL_REFRESH_MARGIN
+        )
+
+    async def token() -> str:
+        async with refreshing:
+            if is_old():
+                await asyncio.to_thread(credentials.refresh, Request())
+            return credentials.token
+
+    return token
+
+
 #: Each provider of IAM tokens that ``KATRA_DATABASE_IAM`` can name. The
 #: table answers for every name of :data:`DatabaseIamName`.
 DATABASE_IAM: dict[DatabaseIamName, DatabaseIam] = {
-    "rds": DatabaseIam(extra="aws", token=_rds_token),
+    "rds": DatabaseIam(extra="aws", reads=(DATABASE_REGION_VAR,), token=_rds_token),
+    "cloudsql": DatabaseIam(extra="gcp", reads=(), token=_cloudsql_token),
 }
 
 
@@ -1431,19 +1478,39 @@ def _password_file(url: URL, env: Mapping[str, str]) -> Password:
     return password
 
 
-def _iam_token(url: URL, env: Mapping[str, str]) -> Password:
-    """The token callable of the provider that ``KATRA_DATABASE_IAM`` names."""
+@dataclass(frozen=True)
+class PasswordSource:
+    """What gives the password of a connection, after the settings select it."""
+
+    #: The database settings that the source reads, beside those of its row of
+    #: :data:`DATABASE_CREDENTIALS`.
+    reads: tuple[str, ...]
+    #: The password, or the token callable, for the database at the URL.
+    password: Callable[[URL, Mapping[str, str]], Password]
+
+
+def _file_source(env: Mapping[str, str]) -> PasswordSource:
+    """The password file, which needs no other setting."""
+    return PasswordSource(reads=(), password=_password_file)
+
+
+def _iam_source(env: Mapping[str, str]) -> PasswordSource:
+    """The provider of tokens that ``KATRA_DATABASE_IAM`` names."""
     name = closed_setting(
         env.get(DATABASE_IAM_VAR, ""), DATABASE_IAM_VAR, DATABASE_IAM, StoreConfigError
     )
     iam = DATABASE_IAM[name]
-    try:
-        return iam.token(url, env)
-    except ModuleNotFoundError as missing:
-        raise StoreConfigError(
-            f"the {name} IAM token needs {missing.name}, which is not installed:"
-            f" install katra[{iam.extra}]"
-        ) from None
+
+    def token(url: URL, env: Mapping[str, str]) -> Password:
+        try:
+            return iam.token(url, env)
+        except ModuleNotFoundError as missing:
+            raise StoreConfigError(
+                f"the {name} IAM token needs {missing.name}, which is not installed:"
+                f" install katra[{iam.extra}]"
+            ) from None
+
+    return PasswordSource(reads=iam.reads, password=token)
 
 
 @dataclass(frozen=True)
@@ -1454,11 +1521,12 @@ class DatabaseCredentials:
     No field has a default, so a new row states every fact.
     """
 
-    #: The password, or the token callable, for the database at the URL.
-    password: Callable[[URL, Mapping[str, str]], Password]
-    #: The database settings that this mode reads. :func:`_postgres` refuses
-    #: each other one, and the Settings page shows only these.
+    #: The database settings that this mode reads itself, beside those of its
+    #: source. :func:`_postgres` refuses each other one, and the Settings page
+    #: shows only these.
     reads: tuple[str, ...]
+    #: Selects the source of the password from the settings.
+    source: Callable[[Mapping[str, str]], PasswordSource]
 
 
 #: How a connection gets its password, for each value of
@@ -1466,11 +1534,9 @@ class DatabaseCredentials:
 #: :data:`DatabaseCredentialMode`.
 DATABASE_CREDENTIALS: dict[DatabaseCredentialMode, DatabaseCredentials] = {
     "password": DatabaseCredentials(
-        password=_password_file, reads=(DATABASE_PASSWORD_FILE_VAR,)
+        reads=(DATABASE_PASSWORD_FILE_VAR,), source=_file_source
     ),
-    "iam": DatabaseCredentials(
-        password=_iam_token, reads=(DATABASE_IAM_VAR, DATABASE_REGION_VAR)
-    ),
+    "iam": DatabaseCredentials(reads=(DATABASE_IAM_VAR,), source=_iam_source),
 }
 
 
@@ -1526,16 +1592,17 @@ def _postgres(url: URL, env: Mapping[str, str]) -> dict[str, Any]:
         StoreConfigError,
     )
     credentials = DATABASE_CREDENTIALS[name]
+    source = credentials.source(env)
     refuse_unread(
         env,
         ("KATRA_DATABASE_",),
-        DATABASES["postgresql+asyncpg"].reads + credentials.reads,
+        DATABASES["postgresql+asyncpg"].reads + credentials.reads + source.reads,
         f"a PostgreSQL database with {name} credentials",
     )
     return {
         "port": url.port,
         "ssl": _verify_full(env),
-        "password": credentials.password(url, env),
+        "password": source.password(url, env),
     }
 
 
@@ -1691,8 +1758,9 @@ class Database:
     #: where one person owns the database and runs the app (ADR 0110).
     first_run_migrates: bool
     #: The database settings that this database reads itself, beside those of
-    #: its row of :data:`DATABASE_CREDENTIALS`. :attr:`connect` refuses each
-    #: other one, and the Settings page shows only these.
+    #: its row of :data:`DATABASE_CREDENTIALS` and of its
+    #: :class:`PasswordSource`. :attr:`connect` refuses each other one, and the
+    #: Settings page shows only these.
     reads: tuple[str, ...]
 
 
@@ -1767,11 +1835,12 @@ def _database(url: URL) -> Database:
 
 def database_reads(env: Mapping[str, str]) -> tuple[str, ...]:
     """The database settings that the settings in ``env`` select: the reads
-    of the row of :data:`DATABASES` for the driver of the URL, and of the row
-    of :data:`DATABASE_CREDENTIALS` where the database reads a mode.
+    of the row of :data:`DATABASES` for the driver of the URL, and where the
+    database reads a mode, those of the row of :data:`DATABASE_CREDENTIALS` and
+    of its :class:`PasswordSource`.
 
-    The Settings page shows only these. Where the URL or the mode names no
-    row, the list stops at the setting that names none.
+    The Settings page shows only these. Where the URL, the mode or the provider
+    names no row, the list stops at the setting that names none.
     """
     try:
         reads = _database(database_url(env)).reads
@@ -1788,7 +1857,12 @@ def database_reads(env: Mapping[str, str]) -> tuple[str, ...]:
         )
     except StoreConfigError:
         return reads
-    return reads + DATABASE_CREDENTIALS[mode].reads
+    credentials = DATABASE_CREDENTIALS[mode]
+    reads += credentials.reads
+    try:
+        return reads + credentials.source(env).reads
+    except StoreConfigError:
+        return reads
 
 
 def create_database(env: Mapping[str, str]) -> None:

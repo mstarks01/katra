@@ -390,9 +390,11 @@ A token of the account lasts one hour. LiteLLM keeps the credential for the
 life of the process and gets a new token before each token expires. So a
 job that runs for more than one hour needs no other setting.
 
-The `gcs` object store in the `iam` mode accepts only the identity of the
-metadata server. A process that sets `GOOGLE_APPLICATION_CREDENTIALS` cannot
-use that mode. See [The `gcs` object store](HTTP-API.md#the-gcs-object-store).
+The `gcs` object store in the `iam` mode and the `cloudsql` IAM token of a
+database accept only the identity of the metadata server. A process that sets
+`GOOGLE_APPLICATION_CREDENTIALS` cannot use either one. See
+[The `gcs` object store](HTTP-API.md#the-gcs-object-store) and
+[PostgreSQL](HTTP-API.md#postgresql).
 
 **Pinning** means naming a model specifically enough that it won't quietly
 change under you. The check is per model *family* and deliberately loose: it
@@ -1547,7 +1549,10 @@ The app connects to a private IP address of Cloud SQL with TLS and
    ```
 
 6. Make the database `katra`, the migration user `katra_migrate` and the
-   service user `katra`, each user with its own password. Give the grants of
+   service user `katra`, each user with its own password. To use no database
+   password, read
+   [Cloud Run with no database password](#cloud-run-with-no-database-password)
+   first. Give the grants of
    [The migration step](HTTP-API.md#the-migration-step) with a client that
    reaches the private IP address.
 7. Make the bucket, with the settings and the two roles of
@@ -1767,6 +1772,90 @@ one before wider use:
   come through a few addresses of Cloud Run, the rate limit counts all
   clients as one client, so a login limit of one person can stop the others.
   Keep `KATRA_TRUSTED_PROXIES` unset until you know those addresses.
+
+#### Cloud Run with no database password
+
+With `KATRA_DATABASE_IAM=cloudsql`, the service and the migration job log in to
+Cloud SQL as their service accounts ([PostgreSQL](HTTP-API.md#postgresql)). The
+connection keeps the private IP address, the DNS name and `verify-full`. The
+`gcs` extra of step 1 includes the `gcp` extra of this login. Nobody has run
+this setup on Cloud Run. Do the steps above with these changes:
+
+- In step 2, add the flag of the IAM login to the command that makes the Cloud
+  SQL instance: `--database-flags=cloudsql.iam_authentication=on`.
+- In step 2, make a service account for the migration and one for the service,
+  and do not make the users `katra_migrate` and `katra`. The name of the
+  database user is the email address without `.gserviceaccount.com`:
+
+  ```sh
+  for account in katra-migrate katra-run; do
+    gcloud iam service-accounts create "$account"
+    gcloud projects add-iam-policy-binding <project> \
+      --member="serviceAccount:$account@<project>.iam.gserviceaccount.com" \
+      --role=roles/cloudsql.instanceUser
+    gcloud sql users create "$account@<project>.iam" --instance=katra-db \
+      --type=cloud_iam_service_account
+  done
+  ```
+
+- In step 2, give the grants with a client that reaches the private IP address.
+  Run these statements in the database `katra` as a user with the
+  `cloudsqlsuperuser` role. An administrator can be an IAM user too, from
+  `gcloud sql users create` with `--type=cloud_iam_user` and
+  `--database-roles=cloudsqlsuperuser`:
+
+  ```sql
+  GRANT USAGE, CREATE ON SCHEMA public TO "katra-migrate@<project>.iam";
+  GRANT USAGE ON SCHEMA public TO "katra-run@<project>.iam";
+  ```
+
+  Then run this statement as `katra-migrate@<project>.iam`, because it sets the
+  grants on the tables that this user makes:
+
+  ```sql
+  ALTER DEFAULT PRIVILEGES IN SCHEMA public
+    GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO "katra-run@<project>.iam";
+  ```
+
+  The password of that login is the output of this command. Your account needs
+  `roles/iam.serviceAccountTokenCreator` on `katra-migrate` for it:
+
+  ```sh
+  gcloud sql generate-login-token \
+    --impersonate-service-account=katra-migrate@<project>.iam.gserviceaccount.com
+  ```
+
+- In step 3, do not make the secrets `katra-db-password` and
+  `katra-migrate-password`.
+- In step 4, `katra-run` exists. Give it the other roles of the step, with
+  `roles/secretmanager.secretAccessor` on `katra-secret-key` and `katra-db-ca`.
+  Give `katra-migrate` that role on `katra-db-ca` only.
+- In step 5, make the job with the service account `katra-migrate`:
+
+  ```sh
+  gcloud run jobs create katra-migrate --region=<region> \
+    --image=<region>-docker.pkg.dev/<project>/<repository>/katra:<tag> \
+    --network=<network> --subnet=<subnet> --vpc-egress=private-ranges-only \
+    --service-account=katra-migrate@<project>.iam.gserviceaccount.com \
+    --set-secrets=/secrets/ca/server-ca.pem=katra-db-ca:latest \
+    --set-env-vars=KATRA_DATABASE_URL=postgresql+asyncpg://katra-migrate%40<project>.iam@<dns-name>:5432/katra,KATRA_DATABASE_CREDENTIALS=iam,KATRA_DATABASE_IAM=cloudsql,KATRA_DATABASE_CA_FILE=/home/katra/secrets/server-ca.pem \
+    --args=python,-m,katra.migrations
+  ```
+
+- In step 6, put these lines in `katra-env.yaml` in place of the lines
+  `KATRA_DATABASE_URL`, `KATRA_DATABASE_CREDENTIALS` and
+  `KATRA_DATABASE_PASSWORD_FILE`:
+
+  ```yaml
+  KATRA_DATABASE_URL: postgresql+asyncpg://katra-run%40<project>.iam@<dns-name>:5432/katra
+  KATRA_DATABASE_CREDENTIALS: iam
+  KATRA_DATABASE_IAM: cloudsql
+  ```
+
+- In step 6, remove `/secrets/db/katra-db-password=katra-db-password:latest`
+  from `--set-secrets`.
+
+These changes also apply to [the one-container setup](#the-one-container-setup).
 
 ### File permissions
 
@@ -2072,8 +2161,8 @@ default for each one that is unset; see
 | `KATRA_DATABASE_URL` | `sqlite+aiosqlite:///<path>`, `postgresql+asyncpg://<user>@<host>:<port>/<database>` | Required by `sql`. A URL that holds a password stops the startup. |
 | `KATRA_DATABASE_CREDENTIALS` | `password`, `iam` | Required for PostgreSQL. Refused for SQLite. |
 | `KATRA_DATABASE_PASSWORD_FILE` | the path of a file that holds the password | Required by `password`. The only way to give the password. Refused by `iam`. |
-| `KATRA_DATABASE_IAM` | `rds` | Required by `iam`. Refused by `password`. |
-| `KATRA_DATABASE_REGION` | an AWS region that matches `[a-z0-9-]{1,32}`, for example `eu-west-1` | Required by `rds`. Refused by `password`. |
+| `KATRA_DATABASE_IAM` | `rds`, `cloudsql` | Required by `iam`. Refused by `password`. `rds` needs the `aws` extra, and `cloudsql` needs the `gcp` extra. |
+| `KATRA_DATABASE_REGION` | an AWS region that matches `[a-z0-9-]{1,32}`, for example `eu-west-1` | Required by `rds`. Refused by `cloudsql` and by `password`. |
 | `KATRA_DATABASE_CA_FILE` | the path of a PEM file of CA certificates | Optional, for PostgreSQL. Unset trusts the system CA bundle. |
 | `KATRA_OBJECT_ROOT` | an absolute path to a directory | Required by `filesystem`. |
 | `KATRA_OBJECT_BUCKET` | the name of a bucket: 3 to 63 lower-case letters, digits, `.` and `-`, with a letter or a digit at each end. `gcs` also accepts `_` | Required by `s3` and `gcs`. |

@@ -6,7 +6,9 @@
   [#1995](https://github.com/mstarks01/katra/issues/1995)
 - **Relates to**: [ADR 0103](0103-gcs-uses-its-own-row-on-the-native-client.md)
 - **Amended by**: [ADR 0108](0108-the-gcs-row-reads-a-service-account-key-in-its-api-key-mode.md),
-  which gives the row an `api_key` mode
+  which gives the row an `api_key` mode, and by
+  [ADR 0186](0186-the-cloudsql-token-reads-only-the-metadata-server-identity.md),
+  which gives `gcp_identity` a second reader
 
 ## Context
 
@@ -52,6 +54,10 @@ credential from the metadata server.**
 - The `gcs` row is the only reader of `gcp_identity`. The Vertex row keeps
   the ADC chain, as the Bedrock row keeps the `boto3` chain.
 
+  > **Amended by [ADR 0186](0186-the-cloudsql-token-reads-only-the-metadata-server-identity.md).**
+  > The `cloudsql` IAM token of a database also reads `gcp_identity`, and each
+  > reader gives the scope that it needs.
+
 ## Considered options
 
 - **Accept Workload Identity Federation too.** Rejected: the destination
@@ -84,3 +90,6 @@ scope only limits a token that leaks.
 Google's Knative docs show that the metadata token path accepts a `scopes`
 parameter. Nobody has checked that Cloud Run, GKE Workload Identity and GCE
 honour it.
+
+> **Amended by [ADR 0186](0186-the-cloudsql-token-reads-only-the-metadata-server-identity.md).**
+> It records what the docs say for each platform.

@@ -12,7 +12,9 @@ import asyncio
 import os
 import ssl
 import sys
+import time
 import types
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from secrets import token_hex
 from uuid import uuid4
@@ -21,14 +23,18 @@ import asyncpg  # type: ignore[import-untyped]
 import pytest
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
+from google.auth import compute_engine
 from sqlalchemy import select, text
 from sqlalchemy.engine import make_url
 
+from katra.gcp_identity import SQL_LOGIN_SCOPE
 from katra.sql_store import (
+    CLOUDSQL_REFRESH_MARGIN,
     DATABASE_IAM,
     DATABASES,
     METADATA,
     DatabaseIam,
+    database_reads,
     database_url,
     engine_for,
 )
@@ -298,6 +304,155 @@ class TestTheIamCredentials:
         assert rds.requests[0]["Port"] == args["port"] == 5432
 
 
+#: The database user of a service account: its email address without
+#: ``.gserviceaccount.com``.
+LOGIN_USER = "katra-run@my-project.iam"
+
+
+class StubLogin(compute_engine.Credentials):
+    """A metadata server credential that sends no request. Each refresh gives
+    the next token, with a lifetime of one hour. It blocks its thread for a
+    short time, as a request does, so refreshes that do not wait overlap."""
+
+    refreshes = 0
+
+    def refresh(self, request: object) -> None:
+        time.sleep(0.05)
+        self.refreshes += 1
+        self.token = f"login-token-{self.refreshes}"
+        self.expire_in(timedelta(hours=1))
+
+    def expire_in(self, left: timedelta) -> None:
+        """Set the expiry as google-auth does: a UTC time with no zone."""
+        self.expiry = datetime.now(UTC).replace(tzinfo=None) + left
+
+
+@pytest.fixture
+def login(monkeypatch) -> StubLogin:
+    """The credential that ``google.auth.default`` gives."""
+    credential = StubLogin()
+
+    def default(scopes):
+        credential._scopes = scopes
+        return credential, None
+
+    monkeypatch.setattr("google.auth.default", default)
+    return credential
+
+
+@pytest.fixture
+def cloudsql_env(iam_env) -> dict[str, str]:
+    del iam_env["KATRA_DATABASE_REGION"]
+    return iam_env | {
+        "KATRA_DATABASE_IAM": "cloudsql",
+        "KATRA_DATABASE_URL": (
+            "postgresql+asyncpg://katra-run%40my-project.iam@db.internal/katra"
+        ),
+    }
+
+
+class TestTheCloudSqlToken:
+    def test_the_login_token_has_the_one_scope_and_reaches_no_log(
+        self, cloudsql_env, login, caplog
+    ):
+        caplog.set_level("DEBUG")
+        token = connect_args(cloudsql_env)["password"]
+        assert asyncio.run(token()) == "login-token-1"
+        assert login.scopes == [SQL_LOGIN_SCOPE]
+        assert "login-token" not in caplog.text
+
+    @pytest.mark.parametrize(
+        ("left", "refreshes"),
+        [
+            (timedelta(seconds=-1), 1),
+            (CLOUDSQL_REFRESH_MARGIN - timedelta(seconds=30), 1),
+            (CLOUDSQL_REFRESH_MARGIN + timedelta(seconds=30), 0),
+        ],
+    )
+    def test_concurrent_connections_share_one_refresh_of_an_old_token(
+        self, cloudsql_env, login, left, refreshes
+    ):
+        """The token callable exists before the event loop does."""
+        token = connect_args(cloudsql_env)["password"]
+        login.token = "login-token-0"
+        login.expire_in(left)
+
+        async def open_together() -> list[str]:
+            return await asyncio.gather(*(token() for _ in range(5)))
+
+        assert asyncio.run(open_together()) == [f"login-token-{refreshes}"] * 5
+        assert login.refreshes == refreshes
+
+    def test_a_key_file_stops_the_startup(self, cloudsql_env, tmp_path, monkeypatch):
+        """The real chain reads the file, and sends no request to do so."""
+        path = tmp_path / "hunter2.json"
+        path.write_text(
+            '{"type": "authorized_user", "client_id": "client.apps.example",'
+            ' "client_secret": "hunter2", "refresh_token": "hunter2"}'
+        )
+        monkeypatch.setenv("GOOGLE_APPLICATION_CREDENTIALS", str(path))
+        with pytest.raises(StoreConfigError) as refused:
+            engine_for(cloudsql_env)
+        message = str(refused.value)
+        assert "KATRA_DATABASE_IAM" in message
+        assert "found google.oauth2.credentials.Credentials" in message
+        assert "GOOGLE_APPLICATION_CREDENTIALS first, so unset it" in message
+        assert "hunter2" not in message
+
+    def test_a_region_stops_the_startup(self, cloudsql_env, login):
+        cloudsql_env["KATRA_DATABASE_REGION"] = "us-east1"
+        with pytest.raises(
+            StoreConfigError, match="takes no KATRA_DATABASE_REGION; unset it$"
+        ):
+            engine_for(cloudsql_env)
+
+    def test_a_missing_google_auth_names_the_gcp_extra(self, cloudsql_env, monkeypatch):
+        monkeypatch.setitem(sys.modules, "google.auth", None)
+        with pytest.raises(StoreConfigError, match=r"needs google.*katra\[gcp\]"):
+            engine_for(cloudsql_env)
+
+    def test_the_driver_gets_the_user_of_the_service_account(
+        self, cloudsql_env, login, monkeypatch
+    ):
+        class Connected(Exception):
+            """The driver got its arguments. The test opens no connection."""
+
+        driver: dict[str, object] = {}
+
+        async def connect(**kwargs):
+            driver.update(kwargs, password=await kwargs["password"]())
+            raise Connected
+
+        monkeypatch.setattr(asyncpg, "connect", connect)
+        with pytest.raises(Connected):
+            asyncio.run(select_one(cloudsql_env))
+        context = driver.pop("ssl")
+        assert context.check_hostname
+        assert context.verify_mode == ssl.CERT_REQUIRED
+        assert driver == {
+            "user": LOGIN_USER,
+            "host": "db.internal",
+            "port": 5432,
+            "database": "katra",
+            "password": "login-token-1",
+        }
+
+
+@pytest.mark.parametrize(
+    ("change", "last"),
+    [
+        ({}, ("KATRA_DATABASE_IAM", "KATRA_DATABASE_REGION")),
+        ({"KATRA_DATABASE_IAM": "cloudsql"}, ("KATRA_DATABASE_IAM",)),
+        ({"KATRA_DATABASE_IAM": "entra"}, ("KATRA_DATABASE_IAM",)),
+    ],
+)
+def test_the_settings_page_shows_the_settings_of_the_selected_provider(
+    iam_env, change, last
+):
+    mode_reads = DATABASES["postgresql+asyncpg"].reads
+    assert database_reads(iam_env | change) == mode_reads + last
+
+
 def stub_token(monkeypatch, tokens: list[str]) -> list[str]:
     """Make the RDS row return the last of ``tokens``. Each token it returns."""
     returned: list[str] = []
@@ -307,7 +462,9 @@ def stub_token(monkeypatch, tokens: list[str]) -> list[str]:
         return tokens[-1]
 
     monkeypatch.setitem(
-        DATABASE_IAM, "rds", DatabaseIam(extra="aws", token=lambda url, env: token)
+        DATABASE_IAM,
+        "rds",
+        DatabaseIam(extra="aws", reads=(), token=lambda url, env: token),
     )
     return returned
 

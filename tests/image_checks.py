@@ -26,7 +26,7 @@ import sys
 import sysconfig
 import tempfile
 import zlib
-from collections.abc import Callable, Iterator
+from collections.abc import Awaitable, Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
@@ -498,18 +498,42 @@ def send_an_s3_request_on_the_platform_identity() -> None:
     _put_an_object(CredentialMode.IAM)
 
 
+async def _awaited(token: Callable[[], Awaitable[str]]) -> str:
+    """The token that the callable gives, in the shape that ``asyncio.run`` takes."""
+    return await token()
+
+
 def make_an_rds_token() -> None:
     """The ``rds`` IAM token of the database loads the rds model and the sts
     model, and botocore signs the token in the process."""
     url = make_url("postgresql+asyncpg://katra@db.image-check.internal:5432/katra")
-    token = DATABASE_IAM["rds"].token
-
-    async def sign() -> str:
-        return await token(url, {DATABASE_REGION_VAR: _REGION})()
-
     with tempfile.TemporaryDirectory() as folder, _stub_web_identity(Path(folder)):
-        if "X-Amz-Signature=" not in asyncio.run(sign()):
+        token = DATABASE_IAM["rds"].token(url, {DATABASE_REGION_VAR: _REGION})
+        if "X-Amz-Signature=" not in asyncio.run(_awaited(token)):
             raise ImageCheckFailed("botocore made an rds token with no signature")
+
+
+def make_a_cloudsql_token() -> None:
+    """The ``cloudsql`` IAM token of the database loads the metadata server
+    credential of google-auth and the transport of its refresh. The refresh
+    itself is a stub, so no request leaves the process."""
+    # Deferred, as in ``katra.gcp_identity``: google-auth is in an extra.
+    import google.auth
+    from google.auth import compute_engine
+
+    def refresh(credentials: compute_engine.Credentials, request: object) -> None:
+        credentials.token = "image-check"
+
+    url = make_url("postgresql+asyncpg://katra@db.image-check.internal:5432/katra")
+    with (
+        mock.patch.object(
+            google.auth, "default", lambda scopes: (compute_engine.Credentials(), None)
+        ),
+        mock.patch.object(compute_engine.Credentials, "refresh", refresh),
+    ):
+        token = DATABASE_IAM["cloudsql"].token(url, {})
+        if asyncio.run(_awaited(token)) != "image-check":
+            raise ImageCheckFailed("the cloudsql token is not the refreshed one")
 
 
 #: Each path of the app that a deleted listed path can break, by the name that
@@ -527,6 +551,7 @@ RUN_TIME_CHECKS: dict[str, Callable[[], None]] = {
         send_an_s3_request_on_the_platform_identity
     ),
     "the database gets an rds token": make_an_rds_token,
+    "the database gets a cloudsql token": make_a_cloudsql_token,
 }
 
 #: Each check, by the name that the output prints, in the order it runs.

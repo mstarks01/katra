@@ -35,7 +35,7 @@ DATABASE_VARIABLES = (
 DatabaseCredentialMode = Literal["password", "iam"]
 #: Each value of ``KATRA_DATABASE_IAM``: the names of the rows of
 #: :data:`~katra.sql_store.DATABASE_IAM`.
-DatabaseIamName = Literal["rds"]
+DatabaseIamName = Literal["rds", "cloudsql"]
 
 
 class StoreConfigError(ValueError):

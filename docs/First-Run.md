@@ -646,8 +646,8 @@ The default image holds the `web` dependency group and no extra. It works
 with the Anthropic, OpenAI, Gemini, Vertex AI and OpenRouter vendors, a job
 store in SQLite, a job store in PostgreSQL with a password, and the
 `filesystem` object store. A Bedrock tier, the S3 object store, the GCS
-object store and the RDS IAM token of a PostgreSQL job store each need an
-extra. Give the extras to the build in `KATRA_EXTRAS`, separated by spaces:
+object store and each IAM token of a PostgreSQL job store need an extra. Give
+the extras to the build in `KATRA_EXTRAS`, separated by spaces:
 
 | Feature | Extra |
 | --- | --- |
@@ -655,6 +655,7 @@ extra. Give the extras to the build in `KATRA_EXTRAS`, separated by spaces:
 | The S3 object store | `aws` |
 | The GCS object store | `gcs` |
 | The RDS IAM token of a PostgreSQL job store | `aws` |
+| The Cloud SQL IAM token of a PostgreSQL job store | `gcp`, which `gcs` includes |
 
 ```sh
 docker compose build --build-arg KATRA_EXTRAS="bedrock gcs"

@@ -47,7 +47,7 @@ from katra.objects import GCS_KEY_FILE_VAR, S3_KEY_FILES
 from katra.resilience import load_resilience
 from katra.sampling import SamplingConfigError, load_sampling
 from katra.settings_variables import deployment_variables, secret_vars
-from katra.sql_store import DATABASE_CREDENTIALS, DATABASES
+from katra.sql_store import DATABASE_CREDENTIALS, DATABASE_IAM, DATABASES
 from katra.store_settings import (
     DATABASE_PASSWORD_FILE_VAR,
     DATABASE_VARIABLES,
@@ -168,6 +168,7 @@ class TestStorageRows:
         the other."""
         read = {var for database in DATABASES.values() for var in database.reads}
         read |= {var for mode in DATABASE_CREDENTIALS.values() for var in mode.reads}
+        read |= {var for provider in DATABASE_IAM.values() for var in provider.reads}
         assert read == set(DATABASE_VARIABLES)
 
 
