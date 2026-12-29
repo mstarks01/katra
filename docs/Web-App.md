@@ -196,7 +196,8 @@ recommendations follows the verdict: **Recommended actions**, **Potential
 mitigations · if confirmed**, or **Original proposed mitigations · not active
 actions**. **Evidence and justification** holds the grounds: the quotes,
 unknown attributes and boundary crossings the agent raised the finding on, with
-a quote the service could not find in its source marked as such. The confirmed
+a quote the service could not find in its source marked as such. It also names
+the questions that the agent says the finding answers. The confirmed
 findings show open; the conditional and the dismissed findings each sit in a
 closed section. A name that an agent writes, such as an element ID, an
 attribute or an asset tag, shows as words. The name itself shows when you hover

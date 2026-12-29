@@ -31,7 +31,7 @@ fit two or more. One fit does not prove that the Candidate led to the Claim.
 
 **1. The lane agent states the link.** `Proposal.candidate_refs` holds the ID of
 each Candidate that the claim answers, and none is the ordinary answer.
-`with_ids` in `katra.candidates` gives each Candidate its ID: its place in the
+`as_lanes_read` in `katra.candidates` gives each Candidate its ID: its place in the
 whole set of its lane. So the ID is the same in each target batch, and the
 preparation and the fan-in give the same one. A rule gives no ID, so an ID moves
 no digest of the rules and no `candidate_rules_version`.
@@ -58,7 +58,8 @@ mark holds the text of the agent only where that rule admits it.
 **3. The block keeps the link by the rule and the elements.** The two name one
 Candidate in a lane: no two of the 8,046 Candidates of the parity inputs of the
 two packages share both, and no two leads of the scoped fixtures do. The short
-ID has a meaning in one lane input only, so no report holds it. The facts, the
+ID has a meaning in one lane input only, so the link does not hold it. Only the
+mark of a dropped ID holds the text that the agent wrote. The facts, the
 scopes and the open comparisons come from the record again, under the versions of
 the rules that a load already checks.
 

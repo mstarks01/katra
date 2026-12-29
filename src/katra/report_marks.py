@@ -21,7 +21,7 @@ from types import MappingProxyType
 
 from katra.assertions import QualifierKind
 from katra.basis import UnbasedAttribute, UnbasedControl
-from katra.candidates import Candidate, generate_candidates
+from katra.candidates import CONDITIONAL_SCOPES, Candidate, generate_candidates
 from katra.claims import (
     ASSERTION_GROUNDS,
     MAX_REFS_PER_PROPOSAL,
@@ -223,10 +223,7 @@ ANSWERED_NOTE = (
 # partial: a lead with full evidence, or with no joined fact, has nothing open
 _OPEN_SCOPES: Mapping[ScopeEvidence, str] = MappingProxyType(
     {
-        "conditional": (
-            "The facts behind this question hold together only if their scopes"
-            " match, and nothing in the sources settles that."
-        ),
+        "conditional": CONDITIONAL_SCOPES,
         "mixed": (
             "Some facts behind this question hold together. The others do so"
             " only if their scopes match, and nothing in the sources settles"

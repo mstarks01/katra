@@ -573,6 +573,7 @@ class TestCandidatesAreNotFindings:
             "element_ids",
             "facts",
             "scope_evidence",
+            "scope_note",
             "scope_open",
         }
 

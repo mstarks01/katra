@@ -1706,7 +1706,11 @@ version before it. Read it when you load an archived report.
   A load refuses a record of the assertion pass without `scope_rule_version`.
   Additive for a consumer that reads only the 4.12 fields. A route that parses a
   stored 4.12 job record answers `409` (see
-  [HTTP-API](HTTP-API.md#a-job-from-an-older-schema-version)).
+  [HTTP-API](HTTP-API.md#a-job-from-an-older-schema-version)). Two fields of a
+  block with a default joined 4.13 and kept the version: `answered_candidates`,
+  the candidates that a claim answers, and `unresolved_candidates`, the
+  candidate IDs that code dropped
+  ([ADR 0185](adr/0185-a-lane-agent-states-which-candidates-a-claim-answers.md)).
 - **Version 4.12:** `assertions.projections` holds the status and the gate codes
   of each projection of the catalog, and `system_model.extracted_values` holds
   the value that extraction wrote on each attribute that a projection or an

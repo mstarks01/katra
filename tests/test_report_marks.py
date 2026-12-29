@@ -17,7 +17,7 @@ from katra import Report, graph, graph_state, reading_origins, report_marks
 from katra.api import MAX_SOURCES_PER_BODY
 from katra.assertions import assertion_id
 from katra.basis import unbased_attributes, unbased_controls
-from katra.claims import ClaimSources, Ground
+from katra.claims import ClaimSources, Ground, MitigatingRow
 from katra.graph_api import RecordGraph
 from katra.grounding import meaning_moved
 from katra.jobs import Checkpoint, JobRecord, PipelineCompleted, Resumption
@@ -667,6 +667,18 @@ class TestAQuoteThatFailsItsCheck:
         line = unverified_line(mark)
         assert f"  - {line}" in report_markdown("Order Service", report, [])
         assert line in report_csv(report, [])
+
+    @pytest.mark.parametrize("place", ["mitigated_claims", "rejected_claims"])
+    def test_the_markdown_export_shows_the_mark_in_each_list_of_claims(self, place):
+        report = self.report()
+        found = block(report)
+        row = MitigatingRow(claim_id="S-01", control="control-a", unit="spoofing")
+        moved = found.model_copy(
+            update={"claims": [], "mitigating_rows": [row], place: found.claims}
+        )
+        report = report.model_copy(update={"analyses": [moved]})
+        [mark] = found.unverified_grounds
+        assert f"  - {unverified_line(mark)}" in report_markdown("Service", report, [])
 
     def test_an_archived_block_reads_in_today_s_shape(self):
         """A block written before schema 4.2 kept the quote in the grounds and

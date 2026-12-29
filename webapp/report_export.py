@@ -169,6 +169,7 @@ def _findings(
                 )
                 lines += [f"  - Control: {_text(row)}" for row in covering[claim.id]]
                 lines.append(f"  - {_text(sources_line(sources[claim.id]))}")
+                lines += [f"  - {_text(line)}" for line in refused.get(claim.id, [])]
                 lines += questions[claim.id]
         if block.rejected_claims:
             lines += ["", "### Ruled out", ""]

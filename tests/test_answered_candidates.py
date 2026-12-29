@@ -17,12 +17,13 @@ from evals.harness.paths import REPO_ROOT
 from katra import graph, graph_state, report_marks
 from katra.assertions import AssertionCatalog, AssertionRecord, Qualifier
 from katra.candidates import (
+    CONDITIONAL_SCOPES,
     Candidate,
     CandidateSet,
+    as_lanes_read,
     by_id,
     generate_candidates,
     leads,
-    with_ids,
 )
 from katra.claims import (
     MAX_REFS_PER_PROPOSAL,
@@ -36,9 +37,12 @@ from katra.evidence import prepared_model
 from katra.fan_in import FanIn, fan_in
 from katra.frameworks import PACKAGES, FrameworkName, schemas_for
 from katra.frameworks.stride import STRIDE
+from katra.graph import unfence
 from katra.graph_api import RecordGraph, SystemGraph
+from katra.graph_state import FrameworkNodes
 from katra.jobs import Checkpoint, JobRecord, PipelineCompleted, Resumption
 from katra.markdown_loader import MarkdownLoader
+from katra.preparation import LaneInputs, framework_lane_inputs
 from katra.prompts import ANALYZE_PROMPT_NAME
 from katra.report import Report
 from katra.report_marks import (
@@ -67,6 +71,7 @@ from tests.test_control_coverage import _app, _row
 from tests.test_graph_api import CREDENTIAL, LOGIN, TOKEN, _subjects, row
 from tests.test_pipeline import CRITIC, block
 from tests.test_projection_record import SOURCES, stored
+from tests.test_prompt_lints import PACKAGE_LOADERS
 from tests.test_scoped_leads import catalog_of, held
 from tests.test_stride_rule_parity import name_of, parity
 from tests.test_stride_rule_parity import record as parity_record
@@ -106,7 +111,7 @@ STANDING = "spoofing-standing-credential"
 def lane_candidates(graph_: SystemGraph, framework: FrameworkName, lane: str):
     package = PACKAGES[framework]
     return by_id(
-        with_ids(generate_candidates(graph_, package.lanes, package.rules))[lane]
+        as_lanes_read(generate_candidates(graph_, package.lanes, package.rules))[lane]
     )
 
 
@@ -144,7 +149,7 @@ def critic_reads(found: FanIn, framework: FrameworkName) -> str:
 @pytest.mark.parametrize("framework", PACKAGES)
 def test_each_candidate_of_a_lane_has_its_own_id(framework):
     package = PACKAGES[framework]
-    found = with_ids(generate_candidates(GRAPH, package.lanes, package.rules))
+    found = as_lanes_read(generate_candidates(GRAPH, package.lanes, package.rules))
     for held_set in found.values():
         assert len(by_id(held_set)) == len(held_set.candidates)
 
@@ -161,7 +166,9 @@ def test_a_rule_and_its_elements_name_one_candidate_of_a_lane(entry):
 
 
 def test_a_target_batch_shows_the_ids_of_the_whole_lane():
-    whole = with_ids(generate_candidates(GRAPH, STRIDE.lanes, STRIDE.rules))["spoofing"]
+    whole = as_lanes_read(generate_candidates(GRAPH, STRIDE.lanes, STRIDE.rules))[
+        "spoofing"
+    ]
     targets = ("entity:customer", "process:web-app")
     for target in targets:
         for candidate in batch_candidates(whole, (target,), targets).candidates:
@@ -174,6 +181,36 @@ def test_an_id_is_no_part_of_what_a_rule_gives():
     plain = generate_candidates(GRAPH, STRIDE.lanes, STRIDE.rules)["spoofing"]
     assert all("id" not in each for each in plain.model_dump()["candidates"])
     assert CandidateSet.model_validate_json(plain.model_dump_json()) == plain
+
+
+def lane_input(model: SystemModel, catalog: AssertionCatalog | None) -> LaneInputs:
+    """What the STRIDE lanes read, as the prepare node renders it."""
+    return framework_lane_inputs(
+        FrameworkNodes("stride"),
+        RecordGraph.of_projected(model, catalog),
+        {},
+        PACKAGE_LOADERS["stride"],
+    )
+
+
+@pytest.mark.parametrize("name", held()["cases"])
+def test_only_a_conditional_lead_says_that_its_facts_are_not_settled(name):
+    """The lane agent reads one sentence on each conditional lead. Each other
+    lead and each question keep the text that the rules give."""
+    case = held()["cases"][name]
+    catalog = catalog_of(case["rows"])
+    rules = generate_candidates(
+        RecordGraph.of_projected(valid_model(), catalog), STRIDE.lanes, STRIDE.rules
+    )
+    for lane, rendered in lane_input(valid_model(), catalog).artifacts.items():
+        found = json.loads(unfence(rendered["candidates"]))
+        for lead in found["candidates"]:
+            is_open = lead.get("scope_evidence") == "conditional"
+            assert lead.pop("scope_note", None) == (
+                CONDITIONAL_SCOPES if is_open else None
+            )
+            del lead["id"]
+        assert found == rules[lane].model_dump(mode="json")
 
 
 @pytest.mark.parametrize("framework", PACKAGES)

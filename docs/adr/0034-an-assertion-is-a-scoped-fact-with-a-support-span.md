@@ -30,8 +30,12 @@
   under which a relationship has its own computed ID beside the assertion ID,
   and a resolution is a record beside the row; and
   [#3091](https://github.com/mstarks01/katra/issues/3091), by the maintainer's
-  ruling of 2026-12-28, under which a rule that joins facts compares their
-  environments
+  ruling of 2026-12-28, under which only an environment rejects a join of facts
+- **Amended by**: [#3123](https://github.com/mstarks01/katra/issues/3123),
+  sections 1 and 6 of its design, under which a chain of facts has one of three
+  states by its scopes, and a rule joins facts only with `join_scopes`;
+  and the maintainer's ruling of 2026-12-29, under which a conditional lead
+  tells the lane agent in one sentence that the sources do not settle its facts
 - **Amended by**: [ADR 0036](0036-a-settled-assertion-is-evidence-a-lane-may-cite.md), which
   settles the first consumer of the assertions
 - **Amended by**: the implementation audit of
@@ -127,6 +131,16 @@ without a qualifier. It never means "every principal".
 > `katra.scopes.join_scopes` gives the chains of a join as groups, with the facts
 > that work together. A **Candidate** shows the result in `scope_evidence` and
 > `scope_open`.
+>
+> **A conditional lead tells the lane agent in one sentence that the sources do
+> not settle if its facts apply together**, by the maintainer's ruling of
+> 2026-12-29. The question of a rule rides once beside the leads of a lane, and
+> it states the facts of each lead as settled. So `candidates.as_lanes_read`
+> writes `CONDITIONAL_SCOPES` into the `scope_note` of each conditional lead of
+> a lane input, and the report shows the same words. Each other lead and each
+> question keep their exact text. A rule gives no note, so the note moves no
+> digest of the leads and no `candidate_rules_version`. No live run measured the
+> effect on the output of a lane.
 >
 > **A rule of a Framework Package joins facts only with `join_scopes`**, by
 > section 6 of the same design. The `mypy` plugin

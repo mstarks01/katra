@@ -42,6 +42,7 @@ from katra.model_size import clipped
 from katra.scopes import OpenComparison, ScopeEvidence, ScopeJoin, ScopeReason
 
 __all__ = [
+    "CONDITIONAL_SCOPES",
     "MAX_FACT_CHARS",
     "MAX_OPEN_CHARS",
     "Candidate",
@@ -51,6 +52,7 @@ __all__ = [
     "JoinedMatch",
     "Match",
     "Rule",
+    "as_lanes_read",
     "by_id",
     "clip_fact",
     "fact_text",
@@ -58,7 +60,6 @@ __all__ = [
     "graph_crossing_facts",
     "leads",
     "verified",
-    "with_ids",
     "with_rule_tables",
 ]
 
@@ -73,6 +74,13 @@ MAX_FACT_CHARS = 600
 # one lead from the catalog hold three texts at most, so a lead at most doubles.
 # The first comparison is always shown: a join of three steps fits it here.
 MAX_OPEN_CHARS = 3 * MAX_FACT_CHARS
+
+#: What a ``conditional`` lead says about its facts, to the lane agent that
+#: answers its question and to the reader of a report.
+CONDITIONAL_SCOPES = (
+    "The facts behind this question hold together only if their scopes match, and"
+    " nothing in the sources settles that."
+)
 
 Fact = str | int | bool
 Match = tuple[tuple[str, ...], dict[str, Fact]]
@@ -278,9 +286,15 @@ class Candidate(BaseModel):
     rule that joins no facts, so a lead that is read from its JSON has ``None``
     for both.
 
-    ``id`` names the candidate in one lane input (:func:`with_ids`). It is
-    ``None``, and the JSON leaves it out, on a candidate that no lane reads. A
-    rule gives no ID, so the ID is no part of what a rule found.
+    **Code adds two fields to a candidate that a lane reads**
+    (:func:`as_lanes_read`).
+    ``id`` names the candidate in one lane input, and ``scope_note`` is
+    :data:`CONDITIONAL_SCOPES` on a ``conditional`` lead. The question of a rule
+    is one text for all its leads, so it states the facts of a conditional lead
+    as settled, and the note corrects that. Each field is ``None``, and the JSON
+    leaves it out, where no lane reads the candidate, and the note also where
+    the lead is not conditional. A rule gives neither, so they are no part of
+    what a rule found.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -295,6 +309,7 @@ class Candidate(BaseModel):
     scope_evidence: ScopeEvidence | None = Field(
         default=None, exclude_if=_shows_no_scope
     )
+    scope_note: str | None = Field(default=None, exclude_if=_is_none)
     scope_open: ScopeOpen | None = Field(default=None, exclude_if=_is_none)
 
     @model_validator(mode="after")
@@ -438,8 +453,9 @@ def _candidate_set(
     )
 
 
-def with_ids(sets: Mapping[str, CandidateSet]) -> dict[str, CandidateSet]:
-    """``sets``, with an ID on each candidate that is unique in its lane.
+def as_lanes_read(sets: Mapping[str, CandidateSet]) -> dict[str, CandidateSet]:
+    """``sets`` as the lane agents read them: an ID on each candidate that is
+    unique in its lane, and a ``scope_note`` on each ``conditional`` one.
 
     The ID is the place of the candidate in the whole set of its lane, so it is
     the same in each target batch that reads the candidate. The rules give the
@@ -450,7 +466,14 @@ def with_ids(sets: Mapping[str, CandidateSet]) -> dict[str, CandidateSet]:
         lane: held.model_copy(
             update={
                 "candidates": tuple(
-                    candidate.model_copy(update={"id": f"C{place}"})
+                    candidate.model_copy(
+                        update={
+                            "id": f"C{place}",
+                            "scope_note": CONDITIONAL_SCOPES
+                            if candidate.scope_evidence == "conditional"
+                            else None,
+                        }
+                    )
                     for place, candidate in enumerate(held.candidates, start=1)
                 )
             }

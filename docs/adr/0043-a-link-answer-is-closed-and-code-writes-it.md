@@ -17,7 +17,10 @@
   2026-12-27 on [#3033](https://github.com/mstarks01/katra/issues/3033), under
   which a link answer moves a `represented-by` row of a Source that it
   supersedes to the list of superseded rows of the catalog, and does not
-  remove it
+  remove it; and
+  [#3123](https://github.com/mstarks01/katra/issues/3123), section 3 of its
+  design, under which only a settled `represented-by` row with no scope ends
+  the question
 
 ## Context
 
