@@ -525,7 +525,7 @@
   // option is saved at once. 400 ms is the initial target #1632 sets; no
   // measurement of typing chose it.
   const AUTOSAVE_DELAY = 400;
-  // `rowKey` and `sameAnswer` are question_list.js's, shared with the report page.
+  // `rowKey` and `changedPart` are question_list.js's, shared with the report page.
   const say = (node, text) => {
     if (node) node.textContent = text;
   };

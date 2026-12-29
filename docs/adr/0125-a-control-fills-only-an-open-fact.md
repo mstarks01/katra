@@ -51,12 +51,14 @@ writes is dropped and listed with the reason `control-states`.
 > **A waiting job stores as own only what the submitter answered**, part by part
 > (`fact_answers.own_part`). So an untick takes away each part that the Control
 > wrote. A sent part that is equal to the part of the Control is the part of the
-> Control, because a page can send it back beside an answer to another part. It
-> is an own answer where the job held an own answer to that part already, where a
-> share covers the element, and where the submitter wrote a detail beside it and
-> no other part. The state `changed` marks a fact of a Control only where an own answer gives one
-> of its parts another value. A carried answer is split in the same way: the
-> service drops only the parts that a Control writes.
+> Control, because a page can send it back beside an answer to another part.
+> This holds also where the same request unticks the Control. An equal part is an
+> own answer in three cases: the job held an own or a carried answer to that part
+> already, a share covers the element, or the submitter wrote a detail beside it
+> and no other part. The state `changed` marks a fact of a Control only where an
+> own answer gives one of its parts another value. A carried answer is split in
+> the same way: only the parts that a Control writes are dropped, and an untick
+> brings them back.
 
 **A submission with Controls and no questions continues at once.** A job that
 does not pause shows no model before its lanes run, so it has no point where a

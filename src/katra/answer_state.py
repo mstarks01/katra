@@ -1853,9 +1853,11 @@ class AnswerState:
             fact.key: fact for fact in merged_facts(before, self.controlled.facts)
         }
         # A person ticks each element that a share covers, so the answer of a
-        # share is an own answer, also where it is equal to the Control's.
+        # share is an own answer, also where it is equal to the Control's. So is
+        # a carried answer that the job takes.
         shared = [fact for share in answers.shares for fact in share.facts()]
-        held = {fact.key: fact for fact in merged_facts(self.answers.facts, shared)}
+        taken = self.answers.over(self.carried.taken) if self.waiting else self.answers
+        held = {fact.key: fact for fact in merged_facts(taken.facts, shared)}
 
         def left(fact: FactAnswer) -> FactAnswer | None:
             if fact.key not in written:
@@ -1904,20 +1906,20 @@ class AnswerState:
         **Each carried answer passes the answer check of this job's own
         questions**, as a submitter's answer does, so an answer about a part
         the amended model no longer has, or about a fact it now states, is not
-        taken. An answer this job's own saves gave since replaces the carried
-        one.
+        taken. A part that this job's own saves answered since replaces the
+        carried part.
         """
         if self.carried_in.empty:
             return Carried(taken=NO_ANSWERS, dropped=NO_ANSWERS)
         carried = renamed(self.carried_in, self.renames)
         base = self._question_set(self.answers)
-        saved = {answer.key for answer in self.answers.facts}
+        saved = {answer.key: answer for answer in self.answers.facts}
         placed = {fold_principal(link.principal) for link in self.answers.links}
         controlled = {fact.key: fact for fact in self.controlled.facts}
         split = [
-            split_by(a, controlled.get(a.key))
+            split_by(unsaved, controlled.get(a.key))
             for a in carried.facts
-            if a.key not in saved
+            if (unsaved := split_by(a, saved.get(a.key))[0]) is not None
         ]
         facts = [left for left, _ in split if left is not None]
         stated = tuple(part for _, part in split if part is not None)

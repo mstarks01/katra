@@ -950,6 +950,49 @@ class TestTheFacts:
         )
         assert row["answer"]["facets"] == own["facets"]
 
+    @pytest.mark.parametrize("actor", ["no", "yes"])
+    @pytest.mark.parametrize("together", [True, False])
+    def test_a_carried_part_comes_back_after_a_save_and_an_untick(
+        self, owner, actor, together
+    ):
+        """The Control keeps one carried part out while it applies, and an
+        answer to another question changes nothing of that."""
+        audit = owner.keep("Audit", ORDERS_DB, facts=[ACTOR])
+        run_id = owner.paused(audit)
+        parts = {"records-actor": actor, "record-protected": "yes"}
+        facts = [{"key": AUDIT_KEY, "facets": parts}]
+        owner.save(run_id, [])
+        owner.answer(run_id, save=True, revision=1, facts=facts)
+        amended = owner.client.post(
+            f"/amend/{run_id}",
+            json={"text": "The DB sits in the internal network.", "revision": 2},
+            headers=SAME_ORIGIN,
+        )
+        child = amended.json()["run"]
+        assert ran(owner.client, child) == "awaiting-answers"
+        other = [{"key": DB_KEY, "value": "KMS"}]
+        if together:
+            saved = owner.answer(
+                child, save=True, revision=0, facts=other, control_scopes=[]
+            )
+        else:
+            owner.answer(child, save=True, revision=0, facts=other)
+            (dropped,) = owner.questions(child)["carried_dropped"]
+            assert dropped["facets"] == {"records-actor": actor}
+            assert dropped["reason"] == "control-states"
+            saved = owner.save(child, [], revision=1)
+
+        assert saved.status_code == 200, saved.text
+        (row,) = (
+            row
+            for row in owner.questions(child)["answered_early"]
+            if row["key"] == AUDIT_KEY
+        )
+        assert row["answer"]["facets"] == parts
+        run = owner.resumed(child, revision=1 if together else 2)
+        held = asyncio.run(owner.store.get(run))
+        assert parts in [fact.facets for fact in held.answers.facts]
+
     def test_the_follow_up_cannot_take_a_control_fact_back(self, owner):
         child = owner.resumed(owner.paused(owner.keep("Encrypted", ORDERS_DB)))
         refused = owner.answer(
