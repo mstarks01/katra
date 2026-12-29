@@ -53,7 +53,7 @@ from katra.fact_answers import (
 )
 from katra.fixes import fixes_by_framework
 from katra.frameworks import PACKAGES, package_for
-from katra.graph_api import SystemGraph
+from katra.graph_api import SystemGraph, graph_element_names
 from katra.job_answers import (
     Answerable,
     NoSuchJob,
@@ -513,7 +513,8 @@ def _earlier_payload(
     left out, is left to its question, because one submission answers a fact
     once. Its answer is ``retained``, so that question starts from it.
     """
-    options = list(link_options(graph))
+    names = graph_element_names(graph)
+    options = [{"id": option, "name": names[option]} for option in link_options(graph)]
     return {
         "answers": _answer_payloads(
             graph, [answer for answer in answered if answer.key not in asked]

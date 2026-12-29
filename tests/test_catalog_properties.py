@@ -629,8 +629,8 @@ def _rests(row: Assertion, rows: Sequence[Assertion], path: set[str]) -> bool:
 def assert_in_force(state: Saved) -> None:
     """Assert that each known answer of ``state`` gives its fact.
 
-    An answer to a place behind an attribute that an attribute answer settles
-    writes nothing, and an issue names the place
+    An answer to a place behind an answered attribute writes its row, or an
+    issue names the place where the two cannot both hold
     (:func:`~katra.fact_writes.fact_rows`). The answer to a part of a Question
     Kind fills only an open fact (ADR 0125).
     """
@@ -656,8 +656,8 @@ def assert_in_force(state: Saved) -> None:
             assert parts is not None
             reached = projected_attribute(parts.predicate, parts.subject)
             behind = parts.scope == "any" and (parts.subject, reached) in settled
-            assert bool(named) == behind
-            assert behind or (place, answer.value) in written
+            assert behind or not named
+            assert bool(named) != ((place, answer.value) in written)
         if answer.kind == "question":
             assert_parts_in_force(state, answer)
 

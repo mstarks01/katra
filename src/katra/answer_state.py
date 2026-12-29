@@ -101,6 +101,7 @@ from katra.fact_answers import (
     fact_status,
     key_ref,
     merged_facts,
+    part_answers,
     refuse_repeated_facts,
 )
 from katra.fact_writes import (
@@ -127,6 +128,7 @@ from katra.links import (
     AnswerLosses,
     LinkAnswer,
     LinkQuestion,
+    LostPlace,
     apply_answers,
     check_answers,
     fold_principal,
@@ -2204,7 +2206,8 @@ class AnswerState:
         ``written`` is every answer that the job holds after the request, each
         Control fact among them, and ``given`` is what the request sends. The
         refusal names an answer of the request by its position, and another
-        one by the label of its question or by its principal.
+        one by the label of its question or by its principal. Two answers that
+        state two things about one fact are both named by their questions.
         """
         losses = self._losses(written, controls)
         if losses:
@@ -2235,14 +2238,62 @@ class AnswerState:
         def named(answer: LinkAnswer | FactAnswer) -> str:
             if isinstance(answer, LinkAnswer):
                 at = link_at.get(fold_principal(answer.principal))
-                known = f'the answer about "{answer.principal}"'
-                return known if at is None else f"links[{at}]"
+                return worded(answer) if at is None else f"links[{at}]"
             if answer.key in fact_at:
                 return f"facts[{fact_at[answer.key]}]"
-            name, fact = writer.get(answer.key, ("", None))
-            source = f" from the Control “{name}”" if fact == answer else ""
-            return f'the answer to "{fact_label(answer.key, graph)}"{source}'
+            return worded(answer)
 
+        def worded(answer: LinkAnswer | FactAnswer) -> str:
+            if isinstance(answer, LinkAnswer):
+                # The words of the group of link questions on a page, with the
+                # name of the record and not the spelling that the caller sent.
+                key = fold_principal(answer.principal)
+                name = next(
+                    (
+                        node.label
+                        for node in graph.subject_nodes()
+                        if node.type == "principal"
+                        and fold_principal(node.label) == key
+                    ),
+                    answer.principal,
+                )
+                return f'the match of "{name}" to an element of your system'
+            name, fact = writer.get(answer.key, ("", None))
+            return asked(answer.key, name if fact == answer else "")
+
+        def asked(key: UnknownKey, control: str) -> str:
+            source = f" from the Control “{control}”" if control else ""
+            return f'the answer to "{fact_label(key, graph)}"{source}'
+
+        def kept_out(lost: LostPlace) -> str:
+            """An answer in parts names the Control that wrote the part: an
+            own answer to another part is in the same answer."""
+            if not lost.part or isinstance(lost.answer, LinkAnswer):
+                return worded(lost.answer)
+            written = {
+                part
+                for part in part_answers(lost.answer)
+                if part[0] == lost.row.predicate
+            }
+            control = next(
+                (
+                    name
+                    for name, fact in control_lines(controls)
+                    if fact.key == lost.answer.key
+                    and not written.isdisjoint(part_answers(fact))
+                ),
+                "",
+            )
+            return f'{asked(lost.answer.key, control)} in its part "{lost.part}"'
+
+        if losses.places:
+            first = losses.places[0]
+            said = (
+                f"{worded(first.holder)} and {kept_out(first)} state two"
+                " different things about one fact, so the service cannot know which"
+                " one is meant; change one of them"
+            )
+            return said[0].upper() + said[1:]
         places = {(issue.element_id, issue.field) for issue in losses.model}
         lost = [
             *(row.answer for row in losses.rows),

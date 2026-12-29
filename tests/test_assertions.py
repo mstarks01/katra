@@ -78,6 +78,7 @@ from katra.assertions import (
     graph_value,
     identity_parts,
     offered,
+    place_identity,
     project,
     projected_attribute,
     projection_fields,
@@ -1442,14 +1443,14 @@ class TestWhatAConsumerMayRestOn:
     def test_a_predicate_nobody_asked_about_is_unasked(self):
         held = catalog([self.row()])
 
-        assert answers_of(held)(FLOW, "credential-rotation").status == "unasked"
-        assert answers_of(held)(WEBHOOK, "mfa-requirement").status == "unasked"
+        assert answers_of(held)(FLOW, "credential-rotation").at([]).status == "unasked"
+        assert answers_of(held)(WEBHOOK, "mfa-requirement").at([]).status == "unasked"
 
     def test_a_stated_absence_is_answered_and_held(self):
         held = catalog([self.row()])
         found = answers_of(held)(FLOW, "mfa-requirement")
 
-        assert found.status == "answered"
+        assert found.at([]).status == "answered"
         assert found.settled == settled(held) == (self.row(),)
 
     def test_a_mechanism_never_implies_a_second_factor(self):
@@ -1457,8 +1458,8 @@ class TestWhatAConsumerMayRestOn:
         leaves every other predicate on that flow unasked."""
         held = catalog([stated()])
 
-        assert answers_of(held)(FLOW, "mfa-requirement").status == "unasked"
-        assert answers_of(held)(FLOW, "authorization-grant").status == "unasked"
+        assert answers_of(held)(FLOW, "mfa-requirement").at([]).status == "unasked"
+        assert answers_of(held)(FLOW, "authorization-grant").at([]).status == "unasked"
 
     def test_a_control_on_one_interaction_leaves_anothers_unknown_alone(self):
         rows = (
@@ -1475,8 +1476,8 @@ class TestWhatAConsumerMayRestOn:
         )
         held = catalog([self.row(value="required"), unknown], rows=rows)
 
-        assert answers_of(held)(FLOW, "mfa-requirement").status == "answered"
-        assert answers_of(held)(WEBHOOK, "mfa-requirement").status == "unknown"
+        assert answers_of(held)(FLOW, "mfa-requirement").at([]).status == "answered"
+        assert answers_of(held)(WEBHOOK, "mfa-requirement").at([]).status == "unknown"
         assert unknown not in settled(held)
 
     def test_an_unsupported_row_is_set_aside_rather_than_read_as_a_fact(self):
@@ -1485,13 +1486,13 @@ class TestWhatAConsumerMayRestOn:
 
         assert found.rows == (judged,)
         assert found.settled == ()
-        assert found.status == "unknown"
+        assert found.at([]).status == "unknown"
 
     def test_a_conflict_settles_nothing_and_stays_visible(self):
         held = catalog([self.row(), self.row(value="required")])
         found = answers_of(held)(FLOW, "mfa-requirement")
 
-        assert found.status == "conflicting"
+        assert found.at([]).status == "conflicting"
         assert found.settled == ()
         assert len(found.conflicts) == 1
         assert settled(held) == ()
@@ -1504,7 +1505,7 @@ class TestWhatAConsumerMayRestOn:
         held = catalog([self.row(), admins])
         found = answers_of(held)(FLOW, "mfa-requirement")
 
-        assert found.status == "answered"
+        assert found.at([]).status == "answered"
         assert found.settled == (self.row(), admins)
         assert found.at([]).settled == (self.row(),)
         assert found.at(admins.scope).settled == (admins,)
@@ -1530,13 +1531,29 @@ class TestWhatAConsumerMayRestOn:
         found = answers_of(catalog(rows))(FLOW, "mfa-requirement")
 
         assert found.settled == (settled_row,)
-        assert found.status == status
+        assert found.at(settled_row.scope).status == "answered"
+        assert found.at(rows[-1].scope).status == status
+
+    def test_a_scope_that_repeats_a_qualifier_is_the_same_scope(self):
+        """The fold of a value gives one qualifier for two spellings."""
+        prod, again = (
+            Qualifier(kind="environment", value=value) for value in ("prod", "Prod")
+        )
+        one = self.row(scope=[prod])
+        other = self.row(value="required", scope=[prod, again])
+        held = catalog([one, other])
+
+        assert place_identity(one) == place_identity(other)
+        assert answers_of(held)(FLOW, "mfa-requirement").at([prod]).status == (
+            "conflicting"
+        )
+        assert settled(held) == ()
 
     def test_a_settled_value_answers_an_unknown_of_its_own_scope(self):
         silent = self.row(value=UNKNOWN, reason="silent", support=[])
         found = answers_of(catalog([silent, self.row()]))(FLOW, "mfa-requirement")
 
-        assert found.status == "answered"
+        assert found.at([]).status == "answered"
 
     def test_an_inference_is_settled_and_labelled_by_its_basis(self):
         inferred = self.row(basis="inferred", support=[], explanation="password only")
@@ -1963,7 +1980,7 @@ class TestResolvingAProposal:
         )
         assert codes(record.issues) == ["dangling-subject"]
         assert [s.id for s in record.catalog.subjects] == ["principal:shopper-accounts"]
-        answered, issues = fact_rows(record.catalog, model, [], [], ())
+        answered, issues, _ = fact_rows(record.catalog, model, [], [], ())
         assert issues == []
         assert answered.subjects == record.catalog.subjects
 

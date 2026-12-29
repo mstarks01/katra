@@ -16,9 +16,9 @@ it, so it admits only what the writer then accepts.
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Collection, Iterable, Sequence
+from collections.abc import Collection, Hashable, Iterable, Mapping, Sequence
 from itertools import combinations
-from typing import Literal, get_args
+from typing import Literal, NamedTuple, TypeVar, get_args
 
 from pydantic import ValidationError
 
@@ -31,6 +31,7 @@ from katra.assertions import (
     Assertion,
     AssertionCatalog,
     CatalogIssue,
+    OwnerQuestion,
     PredicateName,
     SupportSpan,
     assertion_id,
@@ -38,6 +39,7 @@ from katra.assertions import (
     disagree,
     element_subject,
     graph_subject_type,
+    opposes_attribute_answer,
     place_identity,
     projected_attribute,
     states_value,
@@ -73,6 +75,7 @@ from katra.open_facts import (
     source_states,
     stated_capability,
 )
+from katra.parsing import table_entry
 from katra.question_kinds import parse_question_kind
 from katra.sources import ANSWERS_LABEL, text_digest
 from katra.system_model import (
@@ -89,6 +92,7 @@ from katra.system_model import (
 from katra.validation import validate
 
 __all__ = [
+    "Displaced",
     "LineageConflict",
     "answer_spans",
     "answered_model",
@@ -554,16 +558,37 @@ def every_row(catalog: AssertionCatalog) -> AssertionCatalog:
     )
 
 
+_Key = TypeVar("_Key", bound=Hashable)
+
+
+class Displaced(NamedTuple):
+    """An answer that another answer of the same run keeps out of the catalog,
+    because the two state two things about one fact."""
+
+    #: The row that the answer would write. It quotes the line of the answer.
+    row: Assertion
+    #: The line of the answer that holds the place.
+    holder: SupportSpan
+
+    @property
+    def part(self) -> str:
+        """The predicate of the row as a page asks it as a part of a question,
+        or ``""`` where no page does."""
+        asked = table_entry(REGISTRY, self.row.predicate).asked
+        return (asked.question or "") if asked is not None else ""
+
+
 def fact_rows(
     catalog: AssertionCatalog,
     model: SystemModel,
     answers: Sequence[FactAnswer],
     spans: Sequence[SupportSpan],
     link_rows: Collection[Assertion],
-) -> tuple[AssertionCatalog, list[CatalogIssue]]:
+) -> tuple[AssertionCatalog, list[CatalogIssue], list[Displaced]]:
     """The catalog with each answer written in, and each row of a Source that
     an answer supersedes moved to :attr:`~katra.assertions.AssertionCatalog.superseded`
-    (ADR 0180, section 5).
+    (ADR 0180, section 5). Beside it, the issue of each answer that placed
+    nothing, and each answer that another answer keeps out (:class:`Displaced`).
 
     ``spans`` are where each answer's line sits in the answers Source, in the
     order of ``answers``. ``link_rows`` are the ``represented-by`` rows that
@@ -615,15 +640,21 @@ def fact_rows(
     writes no row where a source row of its paired predicate disagrees, as it
     writes none where the sources state its own predicate (ADR 0125). A row
     that can hold beside the answer stays in the entries, and so does a row of
-    another scope. An assertion answer at an attribute that an attribute
-    answer settles writes nothing, and an ``unmatched-answer`` issue names its
-    place.
+    another scope.
+
+    **Two answers can state one fact through two questions.** Where the two
+    can both hold, each writes its row, or the row of one states both. Where
+    they cannot, one of them writes no row: an attribute answer comes first,
+    then an assertion answer, then a link answer or a part. A
+    :class:`Displaced` and an ``unmatched-answer`` issue then name the place.
+    The admission refuses such a set (:func:`~katra.links.tried_losses`).
     """
     catalog = every_row(catalog)
     replaced: dict[int, Assertion] = {}
     placed: dict[str, Assertion] = {}
     taken_back: set[int] = set()
     issues: list[CatalogIssue] = []
+    displaced: list[Displaced] = []
     asked_attributes = {
         attribute_place(answer.key): (answer, span)
         for answer, span in zip(answers, spans, strict=True)
@@ -700,6 +731,8 @@ def fact_rows(
                     "support": [span],
                 }
             )
+            if row in link_rows and disagree(row, replaced[id(row)]):
+                displaced.append(Displaced(row, span))
             continue
         # The row of a Source at the place stays, so the answer is a new row
         # there, and the row leaves the entries where the answer supersedes it.
@@ -713,27 +746,46 @@ def fact_rows(
             support=[span],
         )
 
-    # An attribute answer settles every unscoped row at its attribute, so an
-    # assertion answer there writes nothing, and an issue names its place.
+    def opposed(row: Assertion) -> bool:
+        """Whether ``row``, the row of another answer, and the answer to the
+        attribute that it reaches cannot both hold."""
+        if not behind_answer(row):
+            return False
+        place = reached(row)
+        return opposes_attribute_answer(
+            row, place[1], attributes[place][0].value, subjects
+        )
+
+    def beside_attribute(rows: Mapping[_Key, Assertion]) -> dict[_Key, Assertion]:
+        """``rows`` without each one that the answer to its attribute opposes,
+        and without each one that the answer to the attribute writes itself."""
+        return {
+            key: row
+            for key, row in rows.items()
+            if not behind_answer(row)
+            or not (
+                opposed(row) or (reached(row)[1], row.predicate) in EQUIVALENT_FACTS
+            )
+        }
+
+    given_rows = (*replaced.values(), *placed.values())
+    replaced, placed = beside_attribute(replaced), beside_attribute(placed)
+    answer_rows = (*replaced.values(), *placed.values())
+    asked, parts, beaten = _part_rows(catalog, model, answers, spans, answer_rows)
+    displaced += beaten
+    displaced += [
+        Displaced(row, attributes[reached(row)][1])
+        for row in (*given_rows, *parts.values())
+        if opposed(row)
+    ]
+    parts = beside_attribute(parts)
     issues.extend(
         CatalogIssue(
             code="unmatched-answer",
-            message=f"an attribute answer settles the attribute of {place!r}, so"
+            message=f"another answer states something else at {place!r}, so"
             " the answer placed nothing",
         )
-        for place in sorted(
-            {
-                place_identity(row)
-                for row in (*replaced.values(), *placed.values())
-                if behind_answer(row)
-            }
-        )
-    )
-    replaced = {key: row for key, row in replaced.items() if not behind_answer(row)}
-    placed = {key: row for key, row in placed.items() if not behind_answer(row)}
-    answer_rows = (*replaced.values(), *placed.values())
-    asked, parts = _part_rows(
-        catalog, model, answers, spans, answer_rows, attributes.keys()
+        for place in sorted({place_identity(found.row) for found in displaced})
     )
     rewritten = {assertion_id(row) for row in answer_rows}
     written_here = {
@@ -765,8 +817,9 @@ def fact_rows(
     def superseded(entry: Assertion) -> bool:
         """A row of a Source that an answer of this run supersedes.
 
-        Behind an answered attribute, the attribute answer alone decides. At
-        the place an answer writes, its subject, predicate and scope
+        Behind an answered attribute, the attribute answer decides, and an
+        answer that writes a row at the same place. At the place an answer
+        writes, its subject, predicate and scope
         (:func:`~katra.assertions.place_identity`), the row is superseded
         where it states no value or disagrees with the answer
         (:func:`_settled_by`). Elsewhere, it is superseded where it disagrees
@@ -776,14 +829,14 @@ def fact_rows(
         """
         if writes_an_answer(entry):
             return False
-        if behind_answer(entry):
-            return id(entry) in by_attribute
         written_row = written_here.get(place_identity(entry))
+        if behind_answer(entry) and written_row is None:
+            return id(entry) in by_attribute
         if written_row is None:
             return any(
                 disagree(entry, row) for row in settling_rows.get(entry.subject, ())
             )
-        return _settled_by(entry, written_row)
+        return id(entry) in by_attribute or _settled_by(entry, written_row)
 
     staying = [entry for entry in catalog.entries if not rewritten_now(entry)]
     # The rows of one assertion ID state one value, so an answer supersedes
@@ -817,6 +870,7 @@ def fact_rows(
             }
         ),
         issues,
+        displaced,
     )
 
 
@@ -909,7 +963,7 @@ def _disagreeing_keys(
     compares the rows of each subject only.
     """
     text, _, spans = composed_answers((), answers, ())
-    written, _ = fact_rows(catalog, model, answers, answer_spans(text, spans), ())
+    written, _, _ = fact_rows(catalog, model, answers, answer_spans(text, spans), ())
     lines = {answer.key: normalize(fact_line(answer)) for answer in answers}
     by_subject: defaultdict[str, list[tuple[Assertion, list[UnknownKey]]]] = (
         defaultdict(list)
@@ -949,27 +1003,27 @@ def _part_rows(
     answers: Sequence[FactAnswer],
     spans: Sequence[SupportSpan],
     assertion_rows: Collection[Assertion],
-    attributes: Collection[tuple[str, str]],
-) -> tuple[frozenset[tuple[str, str]], dict[tuple[str, str], Assertion]]:
-    """The places that question-kind answers ask about, and the rows they write.
+) -> tuple[
+    frozenset[tuple[str, str]], dict[tuple[str, str], Assertion], list[Displaced]
+]:
+    """The places that question-kind answers ask about, the rows they write,
+    and each part that an assertion answer displaces.
 
     A place is an element and a predicate. Each part of a kind that admits the
     element's subject type is asked there, whatever the answer. A part writes
     a stated row where its answer has a value
     (:attr:`~katra.assertions.OwnerQuestion.values`), the sources do not state
     it (:func:`source_states`), no assertion answer in ``assertion_rows``
-    writes the same place, no attribute answer in ``attributes`` settles the
-    attribute it projects into, and no source row of the paired predicate
+    writes the same place, and no source row of the paired predicate
     disagrees with it (:data:`~katra.assertions.CROSS_CONFLICTS`): a stated
-    fact stands, a Control fills only an open fact (ADR 0125), and an answer
-    to the attribute itself is the narrower one.
+    fact stands, and a Control fills only an open fact (ADR 0125).
 
     The model of a follow-up holds the projections of the earlier run, an
     earlier answer to the same part among them. So the sources state what
     extraction wrote (:func:`~katra.assertions.with_values_of_extraction`).
     """
     answered_places = {
-        (row.subject, row.predicate) for row in assertion_rows if not row.scope
+        (row.subject, row.predicate): row for row in assertion_rows if not row.scope
     }
     # A source row an assertion answer of this write settles is no stated
     # fact a part must stand aside for.
@@ -987,6 +1041,7 @@ def _part_rows(
         entries_of[entry.subject].append(entry)
     asked: set[tuple[str, str]] = set()
     rows: dict[tuple[str, str], Assertion] = {}
+    displaced: list[Displaced] = []
     # An earlier run's answer row is written again here, so it settles no
     # disagreement of the sources that this run's part must stand aside for.
     sources = catalog.model_copy(
@@ -1009,12 +1064,7 @@ def _part_rows(
             place = (element_id, name)
             asked.add(place)
             value = predicate.asked.values.get(given)
-            if (
-                value is None
-                or place in answered_places
-                or (element_id, projected_attribute(name, element_id)) in attributes
-                or stated(element_id, name)
-            ):
+            if value is None:
                 continue
             row = Assertion(
                 subject=element_id,
@@ -1024,10 +1074,29 @@ def _part_rows(
                 origin="answer",
                 support=[span],
             )
+            if place in answered_places:
+                holder = answered_places[place]
+                if not _part_agrees(predicate.asked, given, holder.value):
+                    displaced.append(Displaced(row, holder.support[0]))
+                continue
+            if stated(element_id, name):
+                continue
             if not any(
                 disagree(row, entry)
                 for entry in entries_of.get(element_id, ())
                 if entry.predicate != name and stands(entry)
             ):
                 rows[place] = row
-    return frozenset(asked), rows
+    return frozenset(asked), rows, displaced
+
+
+def _part_agrees(asked: OwnerQuestion, given: str, held: str) -> bool:
+    """Whether the answer ``given`` to a part, and an answer that states the
+    value ``held`` of its predicate, can both hold.
+
+    A "no" says only that no other answer to the part is true. So it agrees
+    with a value that no answer to the part writes: records that name only an
+    intermediary do not record who performed each action.
+    """
+    values = asked.values
+    return held == values[given] or (given == "no" and held not in values.values())

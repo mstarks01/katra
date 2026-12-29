@@ -48,9 +48,12 @@ from katra.assertions import (
     AssertionRecord,
     CatalogIssue,
     CatalogIssueCode,
+    IdentityParts,
     Subject,
     SupportSpan,
     assertion_id,
+    identity_parts,
+    settled,
     subjects_of,
     writes_an_answer,
 )
@@ -64,6 +67,7 @@ from katra.fact_answers import (
     refuse_repeated_facts,
 )
 from katra.fact_writes import (
+    Displaced,
     answer_spans,
     answered_model,
     check_fact_answers,
@@ -91,6 +95,7 @@ __all__ = [
     "AnswersLostError",
     "LinkAnswer",
     "LinkQuestion",
+    "LostPlace",
     "LostRow",
     "NoCatalogError",
     "answer_losses",
@@ -334,15 +339,16 @@ def link_questions(graph: SystemGraph) -> tuple[LinkQuestion, ...]:
     settled ``represented-by`` row with no scope and is not asked again; "none
     of these" settles one as ``absent``. An answer writes its row with no scope,
     so a row of one scope settles nothing here. The element that a principal is
-    in staging does not say what it is in production. A ``represented-by`` row
-    is the link and not a fact that an answer places, so
+    in staging does not say what it is in production. The link of one
+    spelling of a principal does not end the question of another spelling,
+    because a rule reads a fact and its link on one subject. A
+    ``represented-by`` row is the link and not a fact that an answer places, so
     :attr:`LinkQuestion.rows` does not count it. An answer may name each element
     of :func:`link_options`. A job with no catalog has no subject, so it asks
     nothing.
     """
     rows: dict[str, int] = defaultdict(int)
     first: dict[str, str] = {}
-    linked: set[str] = set()
     settled_counts = Counter(
         observation.subject
         for observation in graph.observations()
@@ -351,12 +357,11 @@ def link_questions(graph: SystemGraph) -> tuple[LinkQuestion, ...]:
     for subject in graph.subject_nodes():
         if subject.type != "principal":
             continue
-        key = fold_principal(subject.label)
         if graph.facts(subject.id, "represented-by", scope=()).settled:
-            linked.add(key)
             continue
         facts = settled_counts[subject.id]
         if facts:
+            key = fold_principal(subject.label)
             rows[key] += facts
             first.setdefault(key, subject.label)
     options = link_options(graph)
@@ -373,7 +378,6 @@ def link_questions(graph: SystemGraph) -> tuple[LinkQuestion, ...]:
             suggested=named[key][0] if len(named[key]) == 1 else None,
         )
         for key, count in sorted(rows.items(), key=lambda item: (-item[1], item[0]))
-        if key not in linked
     )
 
 
@@ -395,9 +399,21 @@ def apply_answers(
     Both still quote their lines of the answers Source. A
     question-kind answer writes a row for each part it answers.
     """
+    answered, issues, _ = _applied(catalog, model, links, facts, controls)
+    return answered, issues
+
+
+def _applied(
+    catalog: AssertionCatalog,
+    model: SystemModel,
+    links: Sequence[LinkAnswer],
+    facts: Sequence[FactAnswer],
+    controls: ControlLines,
+) -> tuple[AssertionCatalog, list[CatalogIssue], list[Displaced]]:
+    """:func:`apply_answers`, with each answer that another one keeps out."""
     linked, issues, link_rows, spans = _linked(catalog, model, links, facts, controls)
-    answered, unmatched = fact_rows(linked, model, facts, spans, link_rows)
-    return answered, [*issues, *unmatched]
+    answered, unmatched, displaced = fact_rows(linked, model, facts, spans, link_rows)
+    return answered, [*issues, *unmatched], displaced
 
 
 def answered_record(
@@ -450,12 +466,49 @@ class LostRow:
 
 
 @dataclass(frozen=True)
+class LostPlace:
+    """One answer that another answer of the set keeps out, because the two
+    state two things about one fact."""
+
+    answer: LinkAnswer | FactAnswer
+    holder: LinkAnswer | FactAnswer
+    #: The identity of the row that :attr:`answer` would write.
+    row: IdentityParts
+    #: The part of :attr:`answer` that is kept out, as its page asks it, or
+    #: blank where the answer has no parts.
+    part: str
+
+    def repeats(self, other: LostPlace) -> bool:
+        """Whether the two name one disagreement. An answer to another part of
+        the same question, or another detail, does not change it."""
+        return (
+            self.row == other.row
+            and _question(self.answer) == _question(other.answer)
+            and _question(self.holder) == _question(other.holder)
+            and _stated(self.holder) == _stated(other.holder)
+        )
+
+
+def _question(answer: LinkAnswer | FactAnswer) -> str | UnknownKey:
+    """What ``answer`` answers: the key of a principal or of a fact."""
+    if isinstance(answer, LinkAnswer):
+        return fold_principal(answer.principal)
+    return answer.key
+
+
+def _stated(answer: LinkAnswer | FactAnswer) -> str:
+    return answer.element if isinstance(answer, LinkAnswer) else answer.value
+
+
+@dataclass(frozen=True)
 class AnswerLosses:
     """What one set of answers loses, or nothing: a set applies in whole or
     not at all (ADR 0180, section 5)."""
 
     #: Each row of an answer that the gate removes.
     rows: tuple[LostRow, ...] = ()
+    #: Each answer that writes no row because another answer holds its place.
+    places: tuple[LostPlace, ...] = ()
     #: The assertion ID of each row of a Source that the record keeps without
     #: the answers and loses with them.
     sources: frozenset[str] = frozenset()
@@ -463,7 +516,7 @@ class AnswerLosses:
     model: tuple[ValidationIssue, ...] = ()
 
     def __bool__(self) -> bool:
-        return bool(self.rows or self.sources or self.model)
+        return bool(self.rows or self.places or self.sources or self.model)
 
     def beyond(self, held: AnswerLosses) -> AnswerLosses:
         """These losses without each one that ``held`` has too. Where ``held``
@@ -474,6 +527,9 @@ class AnswerLosses:
                 row
                 for row in self.rows
                 if row not in held.rows and whole.isdisjoint(row.codes)
+            ),
+            places=tuple(
+                lost for lost in self.places if not any(map(lost.repeats, held.places))
             ),
             sources=self.sources - held.sources,
             model=tuple(issue for issue in self.model if issue not in held.model),
@@ -528,13 +584,15 @@ def answer_losses(
 
     A row of a Source that the record loses with no answer too, such as a row
     whose quote its Source does not hold, is no loss of the answers. Where the
-    gate removes no row and each row of a Source stays, the answers lose
-    nothing, and nothing more is computed.
+    gate removes no row, each row of a Source stays and no issue names an
+    answer that placed nothing, the answers lose nothing, and nothing more is
+    computed.
     """
     removed = after.quarantined[len(held.quarantined) :]
-    if not removed and _source_rows(held) == _source_rows(after):
+    placed = all(issue.code not in ANSWER_ISSUES for issue in after.issues)
+    if placed and not removed and _source_rows(held) == _source_rows(after):
         return AnswerLosses()
-    written, _ = apply_answers(held.catalog, model, links, facts, controls)
+    written, _, displaced = _applied(held.catalog, model, links, facts, controls)
     _, link_spans, fact_spans = _composed(links, facts, controls)
     # The place of a line in the answers Source names the answer of the line.
     answers: list[LinkAnswer | FactAnswer] = [*links, *facts]
@@ -556,8 +614,23 @@ def answer_losses(
         if answer is not None:
             rows.append(LostRow(answer, identity, codes.get(identity, ())))
     alone = answered_record(held, model, sources, (), (), (), sections=sections)
+    # A link answer writes a row for each spelling of its principal, so one pair
+    # of lines can come more than once.
+    places = {}
+    for lost in displaced:
+        line, holder = lost.row.support[0], lost.holder
+        answer = answer_at[line.digest, line.start]
+        in_parts = isinstance(answer, FactAnswer) and answer.kind == "question"
+        places[line.start, holder.start] = LostPlace(
+            answer,
+            answer_at[holder.digest, holder.start],
+            identity_parts(lost.row),
+            lost.part if in_parts else "",
+        )
     return AnswerLosses(
-        rows=tuple(rows), sources=frozenset(_source_rows(alone) - _source_rows(after))
+        rows=tuple(rows),
+        places=tuple(places.values()),
+        sources=frozenset(_source_rows(alone) - _source_rows(after)),
     )
 
 
@@ -735,7 +808,9 @@ def _link_rows(
     """The catalog with each link answer written as a stated ``represented-by``
     row, the issues of the links, and the rows written.
 
-    An answer reaches every principal subject whose name folds to its own. An
+    An answer reaches every principal subject whose name folds to its own. Where
+    a Source settles the link of one of them, the answer reaches the others
+    only, so it does not replace a link that nobody asked about. An
     answer that reaches no principal, or names a component this model does not hold,
     writes nothing and comes back as an issue, so a reader sees why it did
     nothing. Each row written here has the origin ``answer``. **The answer
@@ -754,10 +829,14 @@ def _link_rows(
     for subject in subjects:
         if subject.type == "principal":
             principals[fold_principal(subject.label)].append(subject.id)
+    spelled = (principals.get(fold_principal(link.principal), ()) for link in links)
+    several = any(len(spellings) > 1 for spellings in spelled)
+    stated = _linked_by_sources(catalog) if several else set[str]()
     issues: list[CatalogIssue] = []
     answered: dict[str, Assertion] = {}
     for link, span in zip(links, spans, strict=True):
         targets = principals.get(fold_principal(link.principal), [])
+        targets = [name for name in targets if name not in stated] or targets
         if not targets:
             issues.append(
                 CatalogIssue(
@@ -811,3 +890,14 @@ def _link_rows(
         issues,
         list(answered.values()),
     )
+
+
+def _linked_by_sources(catalog: AssertionCatalog) -> set[str]:
+    """Each subject whose link with no scope the Sources settle, whatever an
+    answer says."""
+    sources = [row for row in catalog.entries if not writes_an_answer(row)]
+    return {
+        row.subject
+        for row in settled(catalog.model_copy(update={"entries": sources}))
+        if row.predicate == "represented-by" and not row.scope
+    }

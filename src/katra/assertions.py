@@ -61,7 +61,7 @@ from __future__ import annotations
 import json
 from collections import Counter, defaultdict
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from functools import cache
 from types import MappingProxyType
 from typing import Annotated, Final, Literal, NamedTuple, Protocol, Self, get_args
@@ -219,6 +219,7 @@ __all__ = [
     "hidden_qualifications",
     "missing_value",
     "offered",
+    "opposes_attribute_answer",
     "parse_predicate",
     "parse_subject_type",
     "place_identity",
@@ -2072,13 +2073,14 @@ def identity_parts(assertion: Assertion) -> IdentityParts:
 def _scope_key(scope: Collection[Qualifier]) -> str:
     """One scope's canonical key: ``any`` when empty, else a digest of its rows.
 
-    Sorted before it is hashed, so two orderings of one scope are one scope.
+    Sorted before it is hashed, with each qualifier once, so two orderings of
+    one scope are one scope, and so is a scope that repeats a qualifier.
     Digested rather than spelled, because a qualifier holds free text a model
     wrote and an ID that carried it would be unbounded.
     """
     if not scope:
         return "any"
-    rows = sorted((qualifier.kind, normalize(qualifier.value)) for qualifier in scope)
+    rows = sorted({(qualifier.kind, normalize(qualifier.value)) for qualifier in scope})
     return f"s.{_digest(json.dumps(rows, ensure_ascii=False))}"
 
 
@@ -2550,13 +2552,10 @@ def projection_fields() -> Mapping[str, ProjectedField]:
     )
 
 
-#: What a catalog holds about one subject under one predicate, over each scope
-#: of the rows that the reader takes: each scope for :class:`Answer`, and one
-#: scope for :meth:`Answer.at` and a fact group of the typed graph.
-#: ``unasked`` is no row at all; ``conflicting`` is a disagreement at some
-#: scope; ``unknown`` is no disagreement and a scope with no settled row;
-#: ``answered`` is a settled row at each scope. So a value that one scope
-#: settles does not hide an open fact of another scope.
+#: What a catalog holds about one subject under one predicate at one scope
+#: (:attr:`ScopedAnswer.status`). ``unasked`` is no row at all; ``conflicting`` is
+#: a disagreement; ``unknown`` is no disagreement and no settled row;
+#: ``answered`` is a settled row.
 CatalogStatus = Literal["unasked", "answered", "unknown", "conflicting"]
 
 
@@ -2580,25 +2579,29 @@ class Answer:
     settled: tuple[Assertion, ...]
     conflicts: tuple[Conflict, ...]
 
-    @property
-    def status(self) -> CatalogStatus:
-        if self.conflicts:
-            return "conflicting"
-        settled_scopes = {_scope_key(entry.scope) for entry in self.settled}
-        if any(_scope_key(entry.scope) not in settled_scopes for entry in self.rows):
-            return "unknown"
-        return "answered" if self.rows else "unasked"
-
-    def at(self, scope: Collection[Qualifier]) -> Answer:
+    def at(self, scope: Collection[Qualifier]) -> ScopedAnswer:
         """What the catalog says at ``scope`` alone. An empty scope is the
         fact with no qualifier, and never "each scope"."""
         key = _scope_key(scope)
-        return replace(
-            self,
+        return ScopedAnswer(
+            subject=self.subject,
+            predicate=self.predicate,
             rows=tuple(row for row in self.rows if _scope_key(row.scope) == key),
             settled=tuple(row for row in self.settled if _scope_key(row.scope) == key),
             conflicts=tuple(found for found in self.conflicts if found.scope == key),
         )
+
+
+class ScopedAnswer(Answer):
+    """An :class:`Answer` at one scope, which :meth:`Answer.at` gives."""
+
+    @property
+    def status(self) -> CatalogStatus:
+        if self.conflicts:
+            return "conflicting"
+        if self.settled:
+            return "answered"
+        return "unknown" if self.rows else "unasked"
 
 
 #: The :class:`Answer` of one subject and one predicate of a catalog, as
@@ -5121,6 +5124,16 @@ def attribute_answer_supersedes(
         return False
     if (attribute, entry.predicate) in EQUIVALENT_FACTS and not states_value(entry):
         return entry.value != value
+    return opposes_attribute_answer(entry, attribute, value, subjects)
+
+
+def opposes_attribute_answer(
+    entry: Assertion, attribute: str, value: str, subjects: Mapping[str, Subject]
+) -> bool:
+    """Whether ``entry``, a row that reaches ``attribute``, and an answer
+    ``value`` to the attribute cannot both hold: the two cases of
+    :func:`attribute_answer_supersedes`. The row can be a row of a Source or
+    the row of another answer."""
     spelled = _graph_spelling(entry, subjects)
     states = {_value_state(attribute, spelled), _value_state(attribute, value)}
     if _opposed(states):

@@ -242,6 +242,72 @@ class TestTheQuestions:
         (question,) = asked(held, model)
         assert question.rows == 2
 
+    def test_the_link_of_one_principal_hides_no_question_of_another(self, model):
+        """The names of the two fold to one key. The question counts the
+        facts of the principal with no link. Its answer ends it, and the link
+        that the Source states stays."""
+        other = Subject(id="principal:customer", type="principal", label="customer")
+        linked = Subject(id="principal:customers", type="principal", label="customers")
+        web_app = Subject(id="process:web-app", type="component", label="Web App")
+        stated = support_span(
+            "Customers are the web app.", "notes", "Customers are the web app."
+        )
+        link = Assertion(
+            subject=linked.id,
+            predicate="represented-by",
+            value=web_app.id,
+            basis="stated",
+            origin="assertion-pass",
+            support=[stated],
+        )
+        held = AssertionCatalog(
+            subjects=[other, linked, web_app],
+            entries=[
+                inferred(other.id, "mfa-requirement", ABSENT),
+                inferred(linked.id, "mfa-requirement", ABSENT),
+                link,
+            ],
+        )
+
+        (question,) = asked(held, model)
+        answer = LinkAnswer(principal=question.principal, element="store:orders-db")
+        written, issues = apply_answers(held, model, [answer], [])
+
+        assert (question.principal, question.rows) == ("customer", 1)
+        assert issues == []
+        assert written.superseded == []
+        assert {
+            row.subject: row.value
+            for row in written.entries
+            if row.predicate == "represented-by"
+        } == {other.id: "store:orders-db", linked.id: web_app.id}
+        assert asked(written, model) == ()
+
+    def test_a_write_of_many_links_reads_the_links_of_the_sources_once(
+        self, model, monkeypatch
+    ):
+        names = [
+            f"team {at}{end}" for at in "abcdefgh" for end in (" owner", " owners")
+        ]
+        subjects = [
+            Subject(id=f"principal:{at}", type="principal", label=name)
+            for at, name in enumerate(names)
+        ]
+        held = AssertionCatalog(
+            subjects=subjects,
+            entries=[inferred(one.id, "mfa-requirement", ABSENT) for one in subjects],
+        )
+        given = [
+            LinkAnswer(principal=name, element="entity:customer") for name in names[::2]
+        ]
+        read = Mock(wraps=links_module._linked_by_sources)
+        monkeypatch.setattr(links_module, "_linked_by_sources", read)
+
+        written, _ = apply_answers(held, model, given, [])
+
+        assert read.call_count == 1
+        assert sum(row.origin == "answer" for row in written.entries) == len(names)
+
     def test_the_one_element_whose_name_folds_to_the_principal_is_suggested(
         self, model
     ):

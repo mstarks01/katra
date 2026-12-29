@@ -1408,9 +1408,14 @@ def _fail_on_losses(quarantined: Collection[str], losses: AnswerLosses) -> None:
     and the admission of a follow-up admits it. A job that builds its own
     catalog, as an eval of signed answers does, has no record that the answers
     were tried on, so no loss fails it.
+
+    An answer that another answer displaces fails no run. The admission of a
+    follow-up admits a pair that the run of the parent held, and an
+    ``unmatched-answer`` issue of this run names its place.
     """
     losses = replace(
         losses,
+        places=(),
         rows=tuple(row for row in losses.rows if row.identity not in quarantined),
     )
     if losses:

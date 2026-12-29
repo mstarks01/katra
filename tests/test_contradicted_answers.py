@@ -12,6 +12,8 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
 from evals.harness import early_policies, filler, follow_up_policies
 from evals.harness.question_prior import replay_findings, report_findings
 from katra import evidence
@@ -351,7 +353,7 @@ class TestAnAnswerToADisputedPlace:
         line = f"Customer accounts: {value}."
         span = support_span(line, ANSWERS_LABEL, line)
         answer = FactAnswer(key=PLACE_KEY, value=value)
-        return fact_rows(catalog, valid_model(), [answer], [span], ())
+        return fact_rows(catalog, valid_model(), [answer], [span], ())[:2]
 
     def test_the_side_that_disagrees_is_superseded_in_either_order(self):
         """The side that repeats the answer is a second observation of the
@@ -492,26 +494,31 @@ class TestAnAnswerBesideAnOpenRow:
 
         assert written.superseded == [self.SILENT, NOT_REQUIRED]
 
-    def test_an_answer_at_an_answered_attribute_is_named(self):
+    @pytest.mark.parametrize(("value", "named"), [(ABSENT, True), ("a card", False)])
+    def test_an_answer_at_an_answered_attribute(self, value, named):
+        """An answer that denies the answer to the attribute writes no row, and
+        an issue names it. Another mechanism writes its row."""
         silent = MECHANISM.model_copy(
             update={"value": UNKNOWN, "reason": "silent", "explanation": ""}
         )
         catalog = AssertionCatalog(subjects=SUBJECTS, entries=[silent])
-        line = "Login: a client certificate."
         place = FactAnswer(
-            key=("", "", place_identity(silent), "", "", ""),
-            value="a client certificate",
+            key=("", "", place_identity(silent), "", "", ""), value=value
         )
         spans = [
             support_span(text, ANSWERS_LABEL, text)
-            for text in ("Login: a hardware token.", line)
+            for text in ("Login: a hardware token.", f"Login: {value}.")
         ]
 
-        _, issues = fact_rows(
+        written, issues, displaced = fact_rows(
             catalog, model_with("unknown"), [ANSWER, place], spans, ()
         )
 
-        assert "unmatched-answer" in [issue.code for issue in issues]
+        assert [issue.code for issue in issues] == ["unmatched-answer"] * named
+        assert [found.holder for found in displaced] == spans[:1] * named
+        assert [row.value for row in written.entries if row.origin == "answer"] == (
+            [] if named else [value]
+        )
 
 
 def test_a_later_answer_writes_over_the_earlier_answer_at_its_place():

@@ -44,7 +44,7 @@ from katra.jobs import (
     PipelineAwaiting,
     PipelineCompleted,
 )
-from katra.links import NONE_OF_THESE, LinkAnswer, fold_principal
+from katra.links import NONE_OF_THESE, LinkAnswer, LinkQuestion, fold_principal
 from katra.open_facts import group_of
 from katra.question_kinds import QUESTION_KINDS
 from katra.rate_limit import LIMITS
@@ -1533,7 +1533,7 @@ def test_the_report_page_sends_both_kinds_of_answer_and_follows_the_run():
             {
                 "principal": "customer accounts",
                 "rows": 1,
-                "options": ["entity:customer"],
+                "options": [{"id": "entity:customer", "name": "Customer"}],
             }
         ],
         "fact_questions": [
@@ -1606,6 +1606,52 @@ def test_the_served_draft_keys_each_link_by_its_fold():
     assert drafted["key"] == fold_principal("Customer Account")
 
 
+def test_the_report_page_offers_each_element_of_a_link_by_its_name():
+    """The page draws the options that the service serves, of a question that
+    the report asks and of a link that its run read."""
+    from tests import test_report_page
+    from tests.factories import report_state
+    from webapp.report_page import render_report
+
+    report = sample_report()
+    question = LinkQuestion(
+        key="clerk", principal="clerk", rows=1, options=("entity:customer",)
+    )
+    earlier = LinkAnswer(principal="driver", element="entity:customer")
+    state = replace(report_state(report), answers=AnswerSet(links=(earlier,)))
+    asked = replace(state.questions, links=(question,)).to_json()
+    served = test_report_page.payloads_of(
+        render_report(
+            report,
+            state,
+            previous=None,
+            parent=None,
+            controls=(),
+            recent_login=None,
+            brand=DEFAULT_BRAND,
+        ).html
+    )
+    (read,) = json.loads(served["earlier"])["links"]
+    payloads = {
+        "report": {"system_model": valid_model().model_dump(mode="json")},
+        "link_questions": [
+            asked["link_questions"][0],
+            {**read, "rows": 1},
+        ],
+        "fact_questions": [],
+    }
+    steps = """
+for (const select of box.all("select")) {
+  calls.push(select.children.map((option) => [option.value, option.textContent]));
+}
+"""
+    drawn = _run_answer_block(payloads, steps)["calls"]
+
+    assert len(drawn) == 2
+    for options in drawn:
+        assert ["entity:customer", "Customer (entity:customer)"] in options
+
+
 def test_a_draft_link_starts_the_question_that_folds_to_its_principal():
     """The draft keys a link by :func:`fold_principal`, as every other link map."""
     payloads = {
@@ -1615,7 +1661,7 @@ def test_a_draft_link_starts_the_question_that_folds_to_its_principal():
                 "key": fold_principal("customer accounts"),
                 "principal": "customer accounts",
                 "rows": 1,
-                "options": ["entity:customer"],
+                "options": [{"id": "entity:customer", "name": "Customer"}],
             }
         ],
         "fact_questions": [],
@@ -2783,7 +2829,7 @@ def test_the_report_page_offers_one_optional_follow_up():
             {
                 "principal": "customer accounts",
                 "rows": 1,
-                "options": ["entity:customer"],
+                "options": [{"id": "entity:customer", "name": "Customer"}],
             }
         ],
         "fact_questions": [],
@@ -3801,7 +3847,7 @@ class TestEarlierAnswers:
         (row,) = self.earlier(client, report)["links"]
         assert row["principal"] == LINK["principal"]
         assert row["answer"]["element"] == LINK["element"]
-        assert LINK["element"] in row["options"]
+        assert LINK["element"] in [option["id"] for option in row["options"]]
 
         moved = {"principal": LINK["principal"], "element": "none"}
         response = self.follow_up(client, report, links=[moved])
@@ -3896,7 +3942,7 @@ EARLIER_ROW = {
 }
 EARLIER_LINK = {
     "principal": "customer accounts",
-    "options": ["entity:customer"],
+    "options": [{"id": "entity:customer", "name": "Customer"}],
     "answer": LINK,
 }
 
