@@ -385,6 +385,22 @@ meets each check there.
 >   fails on no row that the record names as quarantined already. A run that
 >   builds its own catalog, such as the `answered` mode of the evals, has no
 >   record that the answers were tried on, so no loss fails it.
+> - **Two answers can state one fact through two questions**, such as a link
+>   answer and an answer to an open `represented-by` row. The service refuses
+>   the whole request where the two cannot both hold, and the refusal names both
+>   questions. Two terms, two references or two free texts of a predicate of one
+>   value cannot both hold at one place. An answer to an attribute and an answer
+>   to a row behind it cannot both hold in the two cases of an attribute answer,
+>   above. A "no" to a part of a Question Kind agrees with each value that no
+>   answer to the part writes: records that name only an intermediary do not
+>   record who performed each action.
+> - **Two answers that can both hold apply.** An answer to a row behind an
+>   answered attribute writes its row beside the answer to the attribute.
+>   Where the two answers state one thing, one row states both.
+> - **An own answer lies over the fact of a Control** (ADR 0125), also where the
+>   two answer different questions. So an own answer that keeps out a part of a
+>   Control refuses nothing, and an `unmatched-answer` issue of the run names
+>   the place.
 > - **An answer whose place the catalog does not hold is no loss.** It writes
 >   no row, and an `unmatched-answer` issue names it.
 > - **A write from an older revision lands nowhere.** The store writes only at

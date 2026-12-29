@@ -16,9 +16,9 @@ it, so it admits only what the writer then accepts.
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Callable, Collection, Iterable, Sequence
+from collections.abc import Collection, Hashable, Iterable, Mapping, Sequence
 from itertools import combinations
-from typing import Literal, NamedTuple, get_args
+from typing import Literal, NamedTuple, TypeVar, get_args
 
 from pydantic import ValidationError
 
@@ -557,6 +557,9 @@ def every_row(catalog: AssertionCatalog) -> AssertionCatalog:
     )
 
 
+_Key = TypeVar("_Key", bound=Hashable)
+
+
 class Displaced(NamedTuple):
     """An answer that another answer of the same run keeps out of the catalog,
     because the two state two things about one fact."""
@@ -735,26 +738,39 @@ def fact_rows(
             support=[span],
         )
 
-    def kept_out(row: Assertion) -> bool:
-        """Whether the answer to the attribute of ``row``, another answer's
-        row, leaves it out: the two cannot both hold, or the answer to the
-        attribute writes that row itself."""
+    def opposed(row: Assertion) -> bool:
+        """Whether ``row``, the row of another answer, and the answer to the
+        attribute that it reaches cannot both hold."""
         if not behind_answer(row):
             return False
         place = reached(row)
-        answer, span = attributes[place]
-        if opposes_attribute_answer(row, place[1], answer.value, subjects):
-            displaced.append(Displaced(row, span))
-            return True
-        return (place[1], row.predicate) in EQUIVALENT_FACTS
+        return opposes_attribute_answer(
+            row, place[1], attributes[place][0].value, subjects
+        )
 
-    replaced = {key: row for key, row in replaced.items() if not kept_out(row)}
-    placed = {key: row for key, row in placed.items() if not kept_out(row)}
+    def beside_attribute(rows: Mapping[_Key, Assertion]) -> dict[_Key, Assertion]:
+        """``rows`` without each one that the answer to its attribute opposes,
+        and without each one that the answer to the attribute writes itself."""
+        return {
+            key: row
+            for key, row in rows.items()
+            if not behind_answer(row)
+            or not (
+                opposed(row) or (reached(row)[1], row.predicate) in EQUIVALENT_FACTS
+            )
+        }
+
+    given_rows = (*replaced.values(), *placed.values())
+    replaced, placed = beside_attribute(replaced), beside_attribute(placed)
     answer_rows = (*replaced.values(), *placed.values())
-    asked, parts, beside = _part_rows(
-        catalog, model, answers, spans, answer_rows, kept_out
-    )
-    displaced += beside
+    asked, parts, beaten = _part_rows(catalog, model, answers, spans, answer_rows)
+    displaced += beaten
+    displaced += [
+        Displaced(row, attributes[reached(row)][1])
+        for row in (*given_rows, *parts.values())
+        if opposed(row)
+    ]
+    parts = beside_attribute(parts)
     issues.extend(
         CatalogIssue(
             code="unmatched-answer",
@@ -979,7 +995,6 @@ def _part_rows(
     answers: Sequence[FactAnswer],
     spans: Sequence[SupportSpan],
     assertion_rows: Collection[Assertion],
-    kept_out: Callable[[Assertion], bool],
 ) -> tuple[
     frozenset[tuple[str, str]], dict[tuple[str, str], Assertion], list[Displaced]
 ]:
@@ -991,11 +1006,9 @@ def _part_rows(
     a stated row where its answer has a value
     (:attr:`~katra.assertions.OwnerQuestion.values`), the sources do not state
     it (:func:`source_states`), no assertion answer in ``assertion_rows``
-    writes the same place, no answer to the attribute it projects into leaves
-    it out (``kept_out``), and no source row of the paired predicate
+    writes the same place, and no source row of the paired predicate
     disagrees with it (:data:`~katra.assertions.CROSS_CONFLICTS`): a stated
-    fact stands, a Control fills only an open fact (ADR 0125), and an answer
-    to the attribute itself is the narrower one.
+    fact stands, and a Control fills only an open fact (ADR 0125).
 
     The model of a follow-up holds the projections of the earlier run, an
     earlier answer to the same part among them. So the sources state what
@@ -1058,7 +1071,7 @@ def _part_rows(
                 if not _part_agrees(predicate.asked, given, holder.value):
                     displaced.append(Displaced(row, holder.support[0]))
                 continue
-            if kept_out(row) or stated(element_id, name):
+            if stated(element_id, name):
                 continue
             if not any(
                 disagree(row, entry)
