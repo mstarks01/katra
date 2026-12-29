@@ -13,9 +13,10 @@ table against the typed graph of one model.
 
 There is a line this module does not cross: a candidate is never evidence. It
 carries no severity, no attacker story and no claim that anything is wrong, and
-it cannot become a :class:`~katra.claims.Claim`. Nothing downstream
-of the prompt reads a candidate at all. A rule's whole contribution is
-attention.
+it cannot become a :class:`~katra.claims.Claim`. A lane agent can say
+which candidates a claim answers. A report keeps that statement beside the
+claim (:class:`~katra.claims.AnsweredCandidate`), and no critic, no ruling and
+no count reads it. A rule's whole contribution is attention.
 """
 
 from __future__ import annotations
@@ -50,12 +51,14 @@ __all__ = [
     "JoinedMatch",
     "Match",
     "Rule",
+    "by_id",
     "clip_fact",
     "fact_text",
     "generate_candidates",
     "graph_crossing_facts",
     "leads",
     "verified",
+    "with_ids",
     "with_rule_tables",
 ]
 
@@ -274,10 +277,17 @@ class Candidate(BaseModel):
     The JSON leaves out both fields where the evidence is ``full``, and for a
     rule that joins no facts, so a lead that is read from its JSON has ``None``
     for both.
+
+    ``id`` names the candidate in one lane input (:func:`with_ids`). It is
+    ``None``, and the JSON leaves it out, on a candidate that no lane reads. A
+    rule gives no ID, so the ID is no part of what a rule found.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
+    id: str | None = Field(
+        default=None, min_length=1, max_length=20, exclude_if=_is_none
+    )
     rule_id: str = Field(min_length=1, max_length=100)
     lane: str = Field(min_length=1, max_length=100)
     element_ids: tuple[str, ...] = Field(min_length=1)
@@ -426,6 +436,36 @@ def _candidate_set(
         },
         candidates=tuple(fired),
     )
+
+
+def with_ids(sets: Mapping[str, CandidateSet]) -> dict[str, CandidateSet]:
+    """``sets``, with an ID on each candidate that is unique in its lane.
+
+    The ID is the place of the candidate in the whole set of its lane, so it is
+    the same in each target batch that reads the candidate. The rules give the
+    same candidates in the same order for one graph, so the preparation and the
+    fan-in give each candidate the same ID.
+    """
+    return {
+        lane: held.model_copy(
+            update={
+                "candidates": tuple(
+                    candidate.model_copy(update={"id": f"C{place}"})
+                    for place, candidate in enumerate(held.candidates, start=1)
+                )
+            }
+        )
+        for lane, held in sets.items()
+    }
+
+
+def by_id(candidate_set: CandidateSet) -> dict[str, Candidate]:
+    """Each candidate of ``candidate_set`` that has an ID, by its ID."""
+    return {
+        candidate.id: candidate
+        for candidate in candidate_set.candidates
+        if candidate.id is not None
+    }
 
 
 def leads(sets: Mapping[str, CandidateSet]) -> set[tuple[str, str, tuple[str, ...]]]:

@@ -2,12 +2,12 @@
 one CSV file.
 
 The Markdown file holds each framework's findings with the Sources each rests
-on, the findings a Control row covers, the findings it ruled out, the marks
-on the system model and the report's Controls section. It names each
-framework by its display name. Each value a submitter, an owner or a model
-wrote is escaped, so it forms no Markdown markup, no HTML, no Markdown link
-and no GFM autolink. A viewer that links any bare domain name can still link
-one.
+on and the questions that its lane agent says it answers, the findings a
+Control row covers, the findings it ruled out, the marks on the system model
+and the report's Controls section. It names each framework by its display name.
+Each value a submitter, an owner or a model wrote is escaped, so it forms no
+Markdown markup, no HTML, no Markdown link and no GFM autolink. A viewer that
+links any bare domain name can still link one.
 
 The CSV file holds one row for each finding of each framework, the findings a
 Control row covers and the findings it ruled out too. It names each framework
@@ -45,6 +45,13 @@ from katra.job_controls import (
 from katra.open_facts import element_names
 from katra.report_marks import (
     ADDED_BY_ANALYST,
+    ANSWERED_HEADING,
+    ANSWERED_NOTE,
+    AnsweredLead,
+    answered_leads,
+    dropped_candidate_lines,
+    first_claims,
+    open_elsewhere,
     refused_count_line,
     rest_only_lines,
     sources_by_claim,
@@ -78,13 +85,55 @@ def _rejection_clause(verdict: Verdict) -> str:
     return "" if step is None else f", because {REJECTION_MEANINGS[step]}"
 
 
+def _answered_lines(
+    claim_id: str,
+    leads: Sequence[AnsweredLead],
+    dropped: Sequence[str],
+    names: Mapping[str, str],
+    first: Mapping[AnsweredLead, str],
+) -> list[str]:
+    """The questions that a finding answers, as the agent stated them, with what
+    each leaves open, and the ones that the service dropped.
+
+    ``first`` is the finding that shows the comparisons of each lead
+    (:func:`~katra.report_marks.first_claims`).
+    """
+    lines = [f"  - {ANSWERED_HEADING}. {ANSWERED_NOTE}"] if leads else []
+    for lead in leads:
+        about = ", ".join(_text(names.get(one, one)) for one in lead.element_ids)
+        lines.append(f"    - {_text(lead.question)} ({about})")
+        lines += [f"      - {_text(line)}" for line in (lead.scopes,) if line]
+        if first[lead] != claim_id and lead.comparisons:
+            lines.append(f"      - {_text(open_elsewhere(first[lead]))}.")
+            continue
+        for each in lead.comparisons:
+            lines.append(f"      - {_text(each.reason)}:")
+            lines += [f"        - {_text(fact)}" for fact in each.facts]
+        lines += [f"      - {_text(line)}." for line in (lead.left_out,) if line]
+    return lines + [f"  - {_text(line)}" for line in dropped]
+
+
 def _findings(
     report: Report, graph: SystemGraph, section: Sequence[SectionEntry]
 ) -> list[str]:
     lines: list[str] = []
+    names = element_names(graph)
     for block in report.analyses:
         sources = sources_by_claim(block, graph)
         refused = unverified_by_claim(block)
+        answered = answered_leads(block, graph)
+        dropped = dropped_candidate_lines(block)
+        first = first_claims(answered)
+        questions = {
+            claim.id: _answered_lines(
+                claim.id,
+                answered.get(claim.id, []),
+                dropped.get(claim.id, []),
+                names,
+                first,
+            )
+            for claim in block.all_claims()
+        }
         lines += [
             "",
             (
@@ -101,6 +150,7 @@ def _findings(
             )
             lines.append(f"  - {_text(sources_line(sources[claim.id]))}")
             lines += [f"  - {_text(line)}" for line in refused.get(claim.id, [])]
+            lines += questions[claim.id]
         if not block.claims:
             lines.append("No finding.")
         if block.unverified_grounds:
@@ -119,6 +169,7 @@ def _findings(
                 )
                 lines += [f"  - Control: {_text(row)}" for row in covering[claim.id]]
                 lines.append(f"  - {_text(sources_line(sources[claim.id]))}")
+                lines += questions[claim.id]
         if block.rejected_claims:
             lines += ["", "### Ruled out", ""]
             for claim in block.rejected_claims:
@@ -129,6 +180,7 @@ def _findings(
                 )
                 lines.append(f"  - {_text(sources_line(sources[claim.id]))}")
                 lines += [f"  - {_text(line)}" for line in refused.get(claim.id, [])]
+                lines += questions[claim.id]
     return lines
 
 

@@ -31,7 +31,7 @@ from katra import (
     graph_state,
 )
 from katra.budgets import llm_calls_for
-from katra.candidates import Candidate, CandidateSet
+from katra.candidates import Candidate, CandidateSet, with_ids
 from katra.execution import seed_state
 from katra.frameworks import (
     PACKAGES,
@@ -252,6 +252,7 @@ def test_code_keeps_the_proposals_on_the_targets_of_their_batch():
         "spoofing",
         batches,
         [[own, other, through, unnamed], [folded, "text"]],
+        with_ids({"spoofing": CANDIDATES})["spoofing"],
     )
 
     assert kept == [own, through, unnamed, folded, "text"]
@@ -264,7 +265,9 @@ def test_code_keeps_the_proposals_on_the_targets_of_their_batch():
 
 def test_joined_proposals_needs_one_answer_for_each_batch():
     with pytest.raises(ValueError, match="1 lane answers for 2 batches"):
-        joined_proposals("stride", "spoofing", [(CUSTOMER,), (WEB_APP,)], [[]])
+        joined_proposals(
+            "stride", "spoofing", [(CUSTOMER,), (WEB_APP,)], [[]], CANDIDATES
+        )
 
 
 def test_the_lane_callback_reads_the_candidates_that_prepare_rendered():

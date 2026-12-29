@@ -18,6 +18,7 @@ The exclusion, resting on the authentication mechanisms the model states across 
     "oauth",
     "oidc"
   ],
+  "candidate_refs": [],
   "quotes": [
     {
       "text": "Customers sign in with an email and password and get a session cookie",
@@ -44,6 +45,7 @@ A second requirement in the chapter, excluded on the absence of the party it is 
   "absent_elements": [
     "oauth"
   ],
+  "candidate_refs": [],
   "quotes": [
     {
       "text": "Customers sign in with an email and password and get a session cookie",

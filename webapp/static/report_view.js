@@ -329,7 +329,15 @@
     const unchecked = block.quotes_checked !== true;
     // The "Based on" line of each claim: the Sources its grounds name.
     const sources = new Map(Object.entries(MARK_WORDS.sources[block.framework] || {}));
-    return { unverified, repaired, references, mentions, composed, unmitigated, unknown, groundless, unreconciled, settled, returned, unchecked, sources };
+    // The questions of the rules that the agent says each claim answers, and the
+    // ones it named that the service dropped (answered_leads,
+    // dropped_candidate_lines).
+    const { leads, by_claim: byClaim } = MARK_WORDS.answered[block.framework] || { leads: [], by_claim: {} };
+    const answered = new Map(Object.entries(byClaim).map(([claim, places]) => [claim, places.map(i => leads[i])]));
+    const notAsked = new Map(Object.entries(MARK_WORDS.dropped_candidates[block.framework] || {}));
+    const asked = new Set([...(block.answered_candidates || []), ...(block.unresolved_candidates || [])]
+      .map(m => m.claim_id));
+    return { asked, answered, notAsked, unverified, repaired, references, mentions, composed, unmitigated, unknown, groundless, unreconciled, settled, returned, unchecked, sources };
   }
 
   // The label of each severity level.
@@ -464,6 +472,42 @@
       cite.append(warningIcon(), line);
       block.append(cite);
     });
+    return block;
+  }
+
+  // The questions that the agent says a finding answers, with what the scopes
+  // of the facts behind each one leave open. The first finding that answers a
+  // lead shows its comparisons, and each other one names that finding. The
+  // words are the service's, and a fact quotes the submission, so each string
+  // goes in as text.
+  function answeredBlock(marks, t) {
+    const block = h("div", { class: "field answered" });
+    const leads = marks.answered.get(t.id) || [];
+    if (leads.length) {
+      block.append(h("div", { class: "lbl" }, MARK_WORDS.answered_heading));
+      block.append(h("p", { class: "meta" }, MARK_WORDS.answered_note));
+    }
+    const list = h("ul");
+    leads.forEach(lead => {
+      const item = proseEl("li", null, lead.question);
+      const about = h("div", { class: "refs" });
+      lead.element_ids.forEach((id, i) => about.append(...(i ? [" | "] : []), ref(id)));
+      item.append(about);
+      if (lead.scopes) item.append(h("p", { class: "unknown" }, lead.scopes));
+      const here = lead.shown_in === t.id;
+      if (!here && lead.comparisons.length) item.append(h("p", { class: "meta" }, `${lead.elsewhere}.`));
+      (here ? lead.comparisons : []).forEach(each => {
+        const open = h("div", { class: "comparison" });
+        const facts = h("ul");
+        each.facts.forEach(fact => facts.append(h("li", { class: "meta" }, fact)));
+        open.append(`${each.reason}:`, facts);
+        item.append(open);
+      });
+      if (here && lead.left_out) item.append(h("p", { class: "meta" }, `${lead.left_out}.`));
+      list.append(item);
+    });
+    if (leads.length) block.append(list);
+    (marks.notAsked.get(t.id) || []).forEach(line => block.append(caveat(line)));
     return block;
   }
 
@@ -616,6 +660,7 @@
       prov.append(reason);
     }
     prov.append(groundsBlock(marks, t));
+    if (marks.asked.has(t.id)) prov.append(answeredBlock(marks, t));
     const references = marks.references.get(t.id);
     if (references && references.length) {
       const note = caveat("Named as affected but not in the system model, so dropped from this claim: ");

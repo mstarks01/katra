@@ -5187,8 +5187,19 @@ ONE_READERS: dict[str, _OneReader] = {
             ("src/katra/assertions.py", MODULE_OWNER): (
                 "it declares the kinds of qualifier, and gives none a rule"
             ),
+            ("src/katra/report_marks.py", MODULE_OWNER): (
+                "it names each kind in words, and gives none a rule"
+            ),
         },
         "src/",
+    ),
+    "the Candidates that a captured lane read (#3129)": _OneReader(
+        lambda node: (
+            _calls(node, "model_validate_json") and "CandidateSet" in ast.dump(node)
+        ),
+        ("evals/harness/lane_replay.py", "captured_candidates"),
+        {},
+        ("src/", "evals/"),
     ),
     "the words of a scope in a Candidate and in the Evidence Catalog (#3091)": _OneReader(
         lambda node: _is_constant(node, ", where "),

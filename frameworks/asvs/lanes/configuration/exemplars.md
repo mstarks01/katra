@@ -23,7 +23,8 @@ A backend link, and the credential on it is stated outright: one password, share
       "text": "a single shared password out of an environment variable",
       "source_label": "Payments platform notes"
     }
-  ]
+  ],
+  "candidate_refs": []
 }
 ```
 ## V13.3.1 — Whether a secrets manager holds the database credential is never stated
@@ -46,6 +47,7 @@ The same sentence, and a different requirement. An environment variable is how t
       "text": "a single shared password out of an environment variable",
       "source_label": "Payments platform notes"
     }
-  ]
+  ],
+  "candidate_refs": []
 }
 ```

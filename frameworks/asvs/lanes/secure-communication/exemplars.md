@@ -21,7 +21,8 @@ The state `absent` on an internal crossing between two HTTP-based services — g
     "absent:flow:process:web-api>process:ledger-service>post-transfer:encryption_in_transit",
     "crossing:flow:process:web-api>process:ledger-service>post-transfer"
   ],
-  "quotes": []
+  "quotes": [],
+  "candidate_refs": []
 }
 ```
 ## V12.3.1 — Transport protection on the database link is never stated
@@ -42,6 +43,7 @@ A database connection is not an HTTP service, so the requirement for it is the o
   "evidence_refs": [
     "unknown:flow:process:ledger-service>store:accounts-db>read-write-balances:encryption_in_transit"
   ],
-  "quotes": []
+  "quotes": [],
+  "candidate_refs": []
 }
 ```

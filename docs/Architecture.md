@@ -93,8 +93,10 @@ valid model goes on to the next node.
   Each drafts claims in its own lane, and each claim cites at least one
   **ground**: a quote from the submitted text, an `unknown` attribute, or a
   boundary crossing. A **candidate is never one of those** — it is a structural
-  lead code found, which an agent may investigate and reject, and which nothing
-  downstream of the prompt reads.
+  lead code found, which an agent may investigate and reject. A claim can name
+  the candidates it answers, and the report keeps that as the word of the agent.
+  No critic reads it
+  ([ADR 0185](adr/0185-a-lane-agent-states-which-candidates-a-claim-answers.md)).
   A STRIDE lane files claims on each of its analysis targets, the elements and
   data flows of the types its category applies to, so the output of one call
   grows with the system. A package that files claims on each element sets a
@@ -108,7 +110,9 @@ valid model goes on to the next node.
   call reads the whole model, the candidates that concern its targets, and a
   line that names its targets. Code joins the proposals in batch order, and
   drops a proposal that names a target of another batch and none of its own as
-  a `dropped_claims` entry with the cause `other-target-batch`. A target
+  a `dropped_claims` entry with the cause `other-target-batch`. An ID of a
+  candidate that only another batch read leaves the proposal, with a mark, and
+  the proposal stays. A target
   batch call whose answer holds no text fails the lane, as a lane whose one
   call wrote nothing fails. The token reservation counts each such lane at its
   most target batches: a model at the element limit (`MAX_ELEMENTS`). An

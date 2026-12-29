@@ -198,6 +198,13 @@ modules = ["src/katra/evidence.py"]
 check = "a_disputed_row_is_open_whichever_value_it_states"
 
 [[outcome]]
+prompt = "prompts/analyze.md"
+sentence = """It records which lead the claim took up and is no evidence:
+nothing rests on it, and no critic reads it."""
+modules = ["src/katra/fan_in.py", "src/katra/critic.py"]
+check = "a_named_candidate_holds_no_claim_up_and_reaches_no_critic"
+
+[[outcome]]
 prompt = "prompts/capabilities.md"
 sentence = """A capability with a parent includes the parent, and code records
 the parent from the child."""
@@ -292,7 +299,7 @@ reason = "the evidence catalog and the ground glosses an exemplar cites"
 
 [[reader]]
 module = "src/katra/fan_in.py"
-prompts = ["prompts/analyze.md", "frameworks/*/lanes/*/exemplars.md"]
+prompts = ["frameworks/*/lanes/*/exemplars.md"]
 reason = "the checks every draft meets after the lanes answer"
 
 [[reader]]

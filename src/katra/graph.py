@@ -3070,7 +3070,9 @@ def lane_callback(
         )
         if (silent := silent_answer(responses)) is not None:
             return silent
-        kept, strays = joined_proposals(package.name, lane.lane, batches, answers)
+        kept, strays = joined_proposals(
+            package.name, lane.lane, batches, answers, candidate_set
+        )
         state.put(lane.strays_key, [stray.model_dump(mode="json") for stray in strays])
         return one_answer(kept, responses)
 

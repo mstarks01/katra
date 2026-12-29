@@ -136,7 +136,7 @@ def test_only_the_app_imports_the_analysis_form():
 
 
 def test_nothing_outside_the_prompt_seam_reads_a_candidate():
-    """Candidates reach the agents and stop there.
+    """No evidence seam, no critic and no report module reads a candidate.
 
     The importers of ``candidates`` are the module that renders the prompt
     (``preparation``), the graph, which reads the candidates back for a lane in
@@ -146,9 +146,12 @@ def test_nothing_outside_the_prompt_seam_reads_a_candidate():
     (``coverage``), the ranking of the questions a paused job asks
     (``early_questions``), which orders questions and writes no finding, and the
     rule definitions: the framework registry and each package's rules module, which
-    build a candidate's type and never read one. Neither the critic nor the report
-    imports ``candidates``. Both import the framework registry, which imports it,
-    so this lint holds the direct import only.
+    build a candidate's type and never read one. The fan-in also checks which
+    candidates a proposal says it answers, and ``report_marks`` puts that
+    statement in words for the report page and the Markdown export (ADR 0185).
+    Neither the evidence seam, the critic nor the report imports ``candidates``.
+    They import the framework registry, which imports it, so this lint holds the
+    direct import only.
     """
     package = "src/katra"
     assert _importers("katra.candidates", NOT_A_JOB) == {
@@ -157,6 +160,7 @@ def test_nothing_outside_the_prompt_seam_reads_a_candidate():
         f"{package}/fan_in.py",
         f"{package}/graph.py",
         f"{package}/preparation.py",
+        f"{package}/report_marks.py",
         f"{package}/target_batches.py",
         f"{package}/frameworks/__init__.py",
         *(f"{package}/frameworks/{name}/rules.py" for name in PACKAGES),

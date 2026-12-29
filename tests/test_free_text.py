@@ -11,7 +11,7 @@ from pydantic import ValidationError
 from evals.harness.paths import REPO_ROOT
 from katra.answer_bodies import BodyRefused, read_answers
 from katra.claims import (
-    PROPOSAL_QUOTE_FIELDS,
+    PROPOSAL_VERBATIM_FIELDS,
     Mitigation,
     Proposal,
     ProposedVerdict,
@@ -131,8 +131,8 @@ def test_honest_text_passes(text):
     assert free_text_fault(text) is None
 
 
-def test_the_quote_fields_name_a_proposal_field():
-    assert PROPOSAL_QUOTE_FIELDS <= Proposal.model_fields.keys()
+def test_the_fields_the_rule_skips_name_a_proposal_field():
+    assert PROPOSAL_VERBATIM_FIELDS <= Proposal.model_fields.keys()
 
 
 def _honest_texts() -> list[tuple[str, object, frozenset[str]]]:

@@ -11,20 +11,21 @@ its targets.
 Code then joins the proposals in batch order. It drops, with a mark, each
 proposal that names a target of another batch and no target of its own: that
 proposal is a claim on the targets of another call, so two calls could file it
-twice. A proposal that names no target of the lane stays, because the lane
-skills let a claim name the elements it acts through, which need not be
-targets.
+twice. It also moves each Candidate ID that only another batch read out of the
+IDs that a proposal states (:func:`joined_proposals`). A proposal that names no
+target of the lane stays, because the lane skills let a claim name the elements
+it acts through, which need not be targets.
 """
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from typing import Any
 
 from google.genai import types
 
-from katra.candidates import CandidateSet
-from katra.claims import DroppedClaim
+from katra.candidates import CandidateSet, by_id
+from katra.claims import DroppedClaim, candidate_ids
 from katra.critic_round import BatchRequest
 from katra.frameworks import FrameworkPackage, target_batches
 from katra.graph_api import SystemGraph
@@ -141,6 +142,7 @@ def joined_proposals(
     lane: str,
     batches: Sequence[Sequence[str]],
     answers: Sequence[Sequence[Any]],
+    candidate_set: CandidateSet,
 ) -> tuple[list[Any], list[DroppedClaim]]:
     """The proposals of each target batch, in batch order, less each proposal
     that names a target of another batch and no target of its own, and a mark
@@ -149,6 +151,11 @@ def joined_proposals(
     ``answers`` holds the raw entries of each batch's answer, in batch order.
     An entry that is not an object, or that names no element at all, stays for
     the lane's schema to judge.
+
+    ``candidate_set`` is the lane's whole set. A proposal can answer only a
+    Candidate that its own call read, so an ID of another one goes to
+    ``other_batch_candidate_refs`` for the fan-in to mark, and the proposal
+    stays.
     """
     if len(answers) != len(batches):
         raise ValueError(f"{len(answers)} lane answers for {len(batches)} batches")
@@ -158,6 +165,9 @@ def joined_proposals(
     for number, (batch, answer) in enumerate(
         zip(batches, answers, strict=True), start=1
     ):
+        unread = by_id(candidate_set).keys() - by_id(
+            batch_candidates(candidate_set, batch, targets)
+        )
         for place, entry in enumerate(answer):
             if _names_another_batch(entry, batch, targets):
                 dropped.append(
@@ -175,7 +185,7 @@ def joined_proposals(
                     )
                 )
             else:
-                kept.append(entry)
+                kept.append(_with_own_candidates(entry, unread))
     return kept, dropped
 
 
@@ -193,3 +203,18 @@ def _names_another_batch(
     own = any(canonical(name, batch) for name in names)
     other = any(canonical(name, targets) for name in names)
     return other and not own
+
+
+def _with_own_candidates(entry: Any, unread: Collection[str]) -> Any:
+    """``entry`` with each Candidate ID of ``unread`` moved to
+    ``other_batch_candidate_refs``, or ``entry`` itself where it states none."""
+    if not isinstance(entry, dict):
+        return entry
+    stated = candidate_ids(entry.get("candidate_refs"))
+    other = [ref for ref in stated if ref in unread]
+    if not other:
+        return entry
+    return entry | {
+        "candidate_refs": [ref for ref in stated if ref not in unread],
+        "other_batch_candidate_refs": other,
+    }

@@ -19,6 +19,7 @@ The chapter needs an upload path. The model has none — no flow carries a file 
     "multipart",
     "attachment"
   ],
+  "candidate_refs": [],
   "quotes": []
 }
 ```
@@ -38,6 +39,7 @@ The same absence decides a second requirement, and the draft says so in one clau
   "absent_elements": [
     "upload"
   ],
+  "candidate_refs": [],
   "quotes": []
 }
 ```

@@ -30,6 +30,7 @@ from katra.claims import (
     SEVERITY_MATRIX,
     UNTITLED,
     AnalysisMarks,
+    AnsweredCandidate,
     ClaimMark,
     DropCause,
     DroppedClaim,
@@ -42,6 +43,7 @@ from katra.claims import (
     ReturnedClaim,
     Severity,
     UnknownRef,
+    UnresolvedCandidate,
     UnresolvedEvidence,
     UnresolvedMention,
     UnresolvedReference,
@@ -881,6 +883,18 @@ class TestEveryClaimMarkPointsAtAThreat:
                 "unresolved evidence",
             ),
             (
+                "answered_candidates",
+                AnsweredCandidate(
+                    claim_id="S-09", rule_id="rule", element_ids=("process:web-app",)
+                ),
+                "answered candidate",
+            ),
+            (
+                "unresolved_candidates",
+                UnresolvedCandidate(claim_id="S-09", reference="C9", cause="unknown"),
+                "unresolved candidate",
+            ),
+            (
                 "missing_mitigations",
                 MissingMitigation(claim_id="S-09"),
                 "missing mitigation",
@@ -898,6 +912,8 @@ class TestEveryClaimMarkPointsAtAThreat:
             UnresolvedReference,
             UnresolvedMention,
             UnresolvedEvidence,
+            AnsweredCandidate,
+            UnresolvedCandidate,
             MissingMitigation,
         }
         assert set(get_args(ClaimMark)) == covered

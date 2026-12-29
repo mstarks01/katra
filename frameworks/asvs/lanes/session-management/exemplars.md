@@ -23,7 +23,8 @@ Termination is the subject, not lifetime: what the backend does once logout or e
       "text": "get a session cookie",
       "source_label": "Payments platform notes"
     }
-  ]
+  ],
+  "candidate_refs": []
 }
 ```
 ## V7.2.3 — The session token's generation is never described
@@ -46,6 +47,7 @@ Generation is the requirement the input can least often settle, and assuming a f
       "text": "get a session cookie",
       "source_label": "Payments platform notes"
     }
-  ]
+  ],
+  "candidate_refs": []
 }
 ```

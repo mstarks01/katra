@@ -23,7 +23,8 @@ The audit record is described and its content is stated to be incomplete. That i
       "text": "Every transfer is written to the audit bucket, but the entry names the ledger service and never the customer.",
       "source_label": "Payments platform notes"
     }
-  ]
+  ],
+  "candidate_refs": []
 }
 ```
 
@@ -47,6 +48,7 @@ Error handling is a requirement that applies to every system and that a working-
       "text": "They submit payments through the web API, which is the only thing we expose to the internet.",
       "source_label": "Payments platform notes"
     }
-  ]
+  ],
+  "candidate_refs": []
 }
 ```

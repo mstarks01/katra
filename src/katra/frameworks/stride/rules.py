@@ -16,10 +16,10 @@ package's for the same reason.
 There is a line this module does not cross: a candidate is never evidence. It
 carries no severity, no attacker story and no claim that anything is wrong, and
 it cannot become a
-:class:`~katra.frameworks.stride.record.Threat`. Nothing downstream
-of the prompt reads a candidate at all. What grounds a finding is still the
-submitter's words, an ``unknown`` attribute, or a derived crossing. A rule's
-whole contribution is attention.
+:class:`~katra.frameworks.stride.record.Threat`. A lane agent can say which
+candidates a threat answers, and no critic reads that. What grounds a finding is
+still the submitter's words, an ``unknown`` attribute, or a derived crossing. A
+rule's whole contribution is attention.
 
 The representation is deliberately small. It is a tuple of
 :class:`~katra.candidates.Rule` values, each holding a rule ID, the

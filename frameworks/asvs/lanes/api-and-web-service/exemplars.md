@@ -20,7 +20,8 @@ The API exists — the model says so through the flows' protocols — and nothin
   "evidence_refs": [
     "crossing:flow:entity:payments-provider>process:web-api>settlement-webhook"
   ],
-  "quotes": []
+  "quotes": [],
+  "candidate_refs": []
 }
 ```
 ## V4.4.1 — No WebSocket surface exists in this system
@@ -38,6 +39,7 @@ The WebSocket requirement, ruled out on the stated protocols. Note what the draf
   "absent_elements": [
     "websocket"
   ],
+  "candidate_refs": [],
   "quotes": []
 }
 ```

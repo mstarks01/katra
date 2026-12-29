@@ -4582,6 +4582,59 @@ def _drawn(browser, report, **options):
     return page, errors
 
 
+@pytest.mark.parametrize("width", [1280, 390])
+def test_a_finding_shows_the_questions_that_its_agent_says_it_answers(browser, width):
+    """The page names the statement as the agent's, shows the question, the open
+    comparison with its facts and the ID that the service dropped, and shows
+    each text as text."""
+    from katra.claims import UnresolvedCandidate
+    from katra.report_marks import ANSWERED_HEADING, ANSWERED_NOTE
+    from tests import test_answered_candidates as answered
+
+    start = answered.open_checkpoint()
+    report, _ = answered.run_job(start, answered.open_refs(start))
+    (block,) = report.analyses
+    markup = UnresolvedCandidate(
+        claim_id="S-01", reference="<img src=x>", cause="other-target-batch"
+    )
+    block.unresolved_candidates.append(markup)
+    page, errors = _drawn(browser, report, viewport={"width": width, "height": 900})
+    page.click("#report-tab")
+    row = page.locator("#finding-stride-S-01")
+    row.locator("summary").first.click()
+    row.get_by_text("Evidence and justification").click()
+    shown = row.locator(".answered")
+    shown.wait_for()
+    text = shown.inner_text()
+    images = row.locator("img").count()
+    wide = page.evaluate("document.documentElement.scrollWidth")
+    page.close()
+
+    assert errors == []
+    assert ANSWERED_HEADING.lower() in text.lower()
+    assert ANSWERED_NOTE in text
+    assert "hold together only if their scopes match" in text
+    assert "where environment is production" in text
+    assert "another call of its lane read: <img src=x>" in text
+    assert images == 0
+    assert wide <= width
+
+
+def test_the_page_writes_the_comparisons_of_a_lead_once(browser):
+    """Three findings answer one lead. The first one shows its comparisons, and
+    each other one names the first."""
+    from tests import test_answered_candidates as answered
+
+    report = answered.scoped_report("two principals, and one is open", 3)
+    page, errors = _drawn(browser, report)
+    text = page.evaluate("document.getElementById('report-view').textContent")
+    page.close()
+
+    assert errors == []
+    assert text.count("where environment is staging") == 1
+    assert text.count("S-01 shows what is open.") == 2
+
+
 #: Each drawn element's box and the box of the zone it is drawn in.
 _PLACED = """() => [...document.querySelectorAll('#model-diagram > svg g.element')].map(g => {
   const zone = g.dataset.zone;

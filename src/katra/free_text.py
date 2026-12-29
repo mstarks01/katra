@@ -25,7 +25,8 @@ bounded re-ask of its node: the critic's ``recritic``, the lane's schema
 re-ask, and the extraction's repair.
 
 A verbatim quote is not model-written text. It must match its source, and a
-source can hold an address, so each caller names the fields that quote.
+source can hold an address, so each caller names the fields that the rule does
+not read.
 """
 
 from __future__ import annotations
@@ -73,7 +74,7 @@ def free_text_faults(
     """Each string in the JSON value ``data`` that the rule refuses: its
     place, as dotted keys and list indexes, and the reason.
 
-    A key in ``verbatim`` holds quoted words, and the walk skips its value.
+    The walk skips the value of each key in ``verbatim``, such as a quote.
     """
     match data:
         case str():

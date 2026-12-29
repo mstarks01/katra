@@ -25,7 +25,8 @@ A session cookie is named outright. Its attributes and its name are not, and eac
       "text": "Customers sign in with an email and password and get a session cookie; we never added MFA.",
       "source_label": "Payments platform notes"
     }
-  ]
+  ],
+  "candidate_refs": []
 }
 ```
 
@@ -45,6 +46,7 @@ The HSTS requirement, one header rather than the family. The chapter's precondit
   "evidence_refs": [
     "crossing:flow:entity:customer>process:web-api>submit-payment"
   ],
-  "quotes": []
+  "quotes": [],
+  "candidate_refs": []
 }
 ```

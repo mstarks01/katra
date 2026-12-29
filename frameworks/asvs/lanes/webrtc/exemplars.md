@@ -18,6 +18,7 @@ The exclusion, resting on the terms no element in the model names.
     "webrtc",
     "srtp"
   ],
+  "candidate_refs": [],
   "quotes": []
 }
 ```
@@ -38,6 +39,7 @@ A second requirement excluded on the same fact, stated once rather than argued a
     "webrtc",
     "signalling"
   ],
+  "candidate_refs": [],
   "quotes": []
 }
 ```

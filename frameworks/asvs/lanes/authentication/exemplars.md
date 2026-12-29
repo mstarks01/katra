@@ -25,7 +25,8 @@ The notes settle that MFA was never added. That answers a different requirement;
       "text": "Customers sign in with an email and password and get a session cookie; we never added MFA.",
       "source_label": "Payments platform notes"
     }
-  ]
+  ],
+  "candidate_refs": []
 }
 ```
 ## V6.2.1 — No password length policy is stated for customer accounts
@@ -48,6 +49,7 @@ A password exists, so the password requirements apply. Their subject is a parame
       "text": "Customers sign in with an email and password",
       "source_label": "Payments platform notes"
     }
-  ]
+  ],
+  "candidate_refs": []
 }
 ```

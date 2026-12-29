@@ -9,7 +9,8 @@ value goes into the page through :func:`~webapp.page.script_json`.
 
 from __future__ import annotations
 
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Mapping, Sequence
+from dataclasses import asdict
 from pathlib import Path
 
 from fastapi import FastAPI, Request
@@ -78,6 +79,13 @@ from katra.report_changes import report_changes
 from katra.report_conditions import conditions, corrected_findings
 from katra.report_marks import (
     ADDED_BY_ANALYST,
+    ANSWERED_HEADING,
+    ANSWERED_NOTE,
+    AnsweredLead,
+    answered_leads,
+    dropped_candidate_lines,
+    first_claims,
+    open_elsewhere,
     refused_count_line,
     rest_only_lines,
     sources_by_claim,
@@ -306,12 +314,31 @@ def render_report(
     )
 
 
+def _answered_payload(
+    answered: Mapping[str, Sequence[AnsweredLead]],
+) -> dict[str, object]:
+    """Each lead that a claim answers, once, with the claim that shows its
+    comparisons, and for each claim the places of its leads in that list."""
+    first = first_claims(answered)
+    place = {lead: index for index, lead in enumerate(first)}
+    return {
+        "leads": [
+            asdict(lead) | {"shown_in": claim, "elsewhere": open_elsewhere(claim)}
+            for lead, claim in first.items()
+        ],
+        "by_claim": {
+            claim: [place[lead] for lead in found] for claim, found in answered.items()
+        },
+    }
+
+
 def _marks_payload(report: Report, graph: SystemGraph) -> dict[str, object]:
     """The words of each mark the page shows, from :mod:`katra.report_marks`.
 
     By framework, the payload holds the "Based on" line of each claim, the
     marks of the quotes that left each claim's grounds, the count of those
-    quotes, and the Sources that some findings rest on alone. It also holds
+    quotes, the Sources that some findings rest on alone, and the questions
+    that a lane agent says each claim answers. It also holds
     the mark of each stated control that no Source states, and the words of
     the mark on each element that the analyst added.
     """
@@ -323,6 +350,15 @@ def _marks_payload(report: Report, graph: SystemGraph) -> dict[str, object]:
         "sources": {
             framework: {claim: sources_line(entry) for claim, entry in found.items()}
             for framework, found in sources.items()
+        },
+        "answered_heading": ANSWERED_HEADING,
+        "answered_note": ANSWERED_NOTE,
+        "answered": {
+            block.framework: _answered_payload(answered_leads(block, graph))
+            for block in report.analyses
+        },
+        "dropped_candidates": {
+            block.framework: dropped_candidate_lines(block) for block in report.analyses
         },
         "unverified": {
             block.framework: unverified_by_claim(block) for block in report.analyses

@@ -971,16 +971,20 @@ class Resolution(NamedTuple):
     beside drafts — and carrying the same
     :class:`~katra.claims.AnalysisMarks`, so the fan-in merges what
     every lane and the join produced without knowing which mark came from where.
-    Only ``unresolved_evidence`` is ever populated here; the other four lists
-    have no producer this early.
+    Only ``unresolved_evidence`` and ``dropped_claims`` are populated here; the
+    other lists have no producer this early.
 
     The drafts are the package's own record type; they are typed as the neutral
     :class:`~katra.claims.Claim` here because this module builds them
     from a contract rather than from a framework it knows.
+
+    ``proposals`` holds the proposal of each draft, in the order of the drafts,
+    for the fan-in to read what a draft does not carry (:data:`_ROUTED_AWAY`).
     """
 
     drafts: list[Claim]
     marks: AnalysisMarks
+    proposals: list[Proposal]
 
 
 def _grounds_of(
@@ -1060,7 +1064,13 @@ _RESOLVED_AWAY = frozenset({"evidence_refs", "quotes", "absent_elements"})
 #: is *not* here: the fan-in reads it to refuse a gap that rests on absence
 #: alone, and then the draft carries it on, because the critic rules an
 #: ``excluded`` draft by it.
-_ROUTED_AWAY = frozenset({"needs_evidence"})
+#:
+#: The two lists of Candidate IDs are the others. The fan-in checks them and
+#: keeps the result beside the claim. This module does not read them, because a
+#: Candidate is never evidence.
+_ROUTED_AWAY = frozenset(
+    {"needs_evidence", "candidate_refs", "other_batch_candidate_refs"}
+)
 
 
 def resolve_proposals(
@@ -1123,6 +1133,7 @@ def resolve_proposals(
     drafts: list[Claim] = []
     unresolved_evidence: list[UnresolvedEvidence] = []
     groundless: list[DroppedClaim] = []
+    drafted: list[Proposal] = []
     for proposal in proposals:
         key = getattr(proposal, key_field)
         claim_id = package.compose_id(lane, key)
@@ -1160,6 +1171,7 @@ def resolve_proposals(
             **package.lane_fields(lane),
             **proposal.model_dump(exclude=set(carried)),
         }
+        drafted.append(proposal)
         drafts.append(
             package.record(
                 id=claim_id,
@@ -1175,6 +1187,7 @@ def resolve_proposals(
             unresolved_evidence=unresolved_evidence,
             dropped_claims=groundless,
         ),
+        drafted,
     )
 
 

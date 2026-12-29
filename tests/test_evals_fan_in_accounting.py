@@ -14,6 +14,7 @@ from evals.harness import fan_in_accounting
 from evals.harness.artifact import load_artifact
 from evals.harness.bundle import reports_dir
 from evals.harness.run import main
+from katra.candidates import CandidateSet
 from katra.claims import QuoteCandidate
 from katra.fan_in import fan_in
 from katra.frameworks import PACKAGES, schemas_for
@@ -69,6 +70,7 @@ def test_a_proposal_the_target_batch_join_dropped_is_accounted():
         "spoofing",
         [("entity:customer",), ("process:web-app",)],
         [[{"title": "other", "affected_element_ids": ["process:web-app"]}], []],
+        CandidateSet(lane="spoofing"),
     )[1]
 
     row = fan_in_accounting.account("case", stride_batches, STRIDE, merged, [stray])

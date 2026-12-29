@@ -42,23 +42,28 @@ from collections.abc import Collection, Iterable, Mapping, Sequence
 from types import MappingProxyType
 from typing import NamedTuple
 
-from katra.candidates import generate_candidates
+from katra.candidates import Candidate, by_id, generate_candidates, with_ids
 from katra.claims import (
     ATTRIBUTE_GROUNDS,
     BEYOND_GROUNDS,
     ELEMENT_REF_MAX_CHARS,
     MAX_CLAIMS_PER_BATCH,
+    MAX_REFS_PER_PROPOSAL,
     MENTION_MAX_CHARS,
     REFERENCE_MAX_CHARS,
     AnalysisMarks,
+    AnsweredCandidate,
     Claim,
     DroppedClaim,
     Ground,
     LaneCoverage,
+    Proposal,
     ProposalBatch,
     RepairedQuote,
     ReturnedClaim,
     RuledClaim,
+    UnresolvedCandidate,
+    UnresolvedCandidateCause,
     UnresolvedEvidence,
     UnresolvedMention,
     UnresolvedReference,
@@ -68,6 +73,7 @@ from katra.claims import (
 )
 from katra.coverage import build_coverage
 from katra.evidence import (
+    Resolution,
     evidence_ref,
     graph_ground_issues,
     graph_ground_places,
@@ -320,18 +326,25 @@ def fan_in(
     )
     for lane, resolution in resolutions.items():
         marks = marks.merged_with(invalid[lane]).merged_with(resolution.marks)
-    # Narrowed to the drafts that survived every pass above, once, after the
-    # last producer. The block refuses a mark on a claim it does not carry.
-    marks = marks.on_claims({draft.id for draft in merged})
     # The candidates are regenerated rather than read back from state: they are
     # a pure function of the same validated model, the same package rules and
     # the same catalog, so the two derivations cannot disagree. The typed graph
     # holds the catalog too, so a rule that reads a fact of the catalog fires
     # here as it fired in ``prepare``. Without the catalog, the coverage would
-    # under-count the lanes that the assertion layer feeds.
+    # under-count the lanes that the assertion layer feeds. Each candidate
+    # has the ID that its lane read, because one function gives it.
+    candidates = with_ids(generate_candidates(graph, package.lanes, package.rules))
+    marks = marks.merged_with(
+        _candidate_marks(
+            resolutions, {lane: by_id(candidates[lane]) for lane in resolutions}
+        )
+    )
+    # Narrowed to the drafts that survived every pass above, once, after the
+    # last producer. The block refuses a mark on a claim it does not carry.
+    marks = marks.on_claims({draft.id for draft in merged})
     coverage = build_coverage(
         drafts_by_lane,
-        generate_candidates(graph, package.lanes, package.rules),
+        candidates,
         graph,
         package,
     )
@@ -344,6 +357,61 @@ def fan_in(
         deferred_ids=deferred_ids,
         quotes_checked=joined.quotes_checked,
     )
+
+
+def _candidate_marks(
+    resolutions: Mapping[str, Resolution],
+    read: Mapping[str, Mapping[str, Candidate]],
+) -> AnalysisMarks:
+    """The Candidates that each draft says it answers, and a mark for each ID
+    that code dropped.
+
+    ``read`` is each Candidate of a lane by its ID, which an ID matches exactly.
+    A repeated ID counts once. No result here costs a claim
+    (:data:`~katra.claims.UnresolvedCandidateCause`). Where two drafts have one
+    claim ID, the join keeps the first one (:func:`drop_duplicate_ids`), so only
+    the IDs of the first are read.
+    """
+    answered: list[AnsweredCandidate] = []
+    unresolved: list[UnresolvedCandidate] = []
+    seen: set[str] = set()
+    for lane, resolution in resolutions.items():
+        for draft, proposal in zip(
+            resolution.drafts, resolution.proposals, strict=True
+        ):
+            if draft.id in seen:
+                continue
+            seen.add(draft.id)
+            stated = _stated_candidates(proposal)
+            for ref, cause in stated[:MAX_REFS_PER_PROPOSAL]:
+                found = read[lane].get(ref) if cause == "unknown" else None
+                if found is None:
+                    unresolved.append(UnresolvedCandidate.of(draft.id, ref, cause))
+                    continue
+                answered.append(
+                    AnsweredCandidate(
+                        claim_id=draft.id,
+                        rule_id=found.rule_id,
+                        element_ids=found.element_ids,
+                    )
+                )
+            for ref, _ in stated[MAX_REFS_PER_PROPOSAL:][:1]:
+                unresolved.append(UnresolvedCandidate.of(draft.id, ref, "over-limit"))
+    return AnalysisMarks(answered_candidates=answered, unresolved_candidates=unresolved)
+
+
+def _stated_candidates(
+    proposal: Proposal,
+) -> list[tuple[str, UnresolvedCandidateCause]]:
+    """Each Candidate ID of ``proposal`` once, with why it would give no
+    Candidate. Those of its own call come first, so an ID of another target batch
+    takes no place from a good one."""
+    stated: dict[str, UnresolvedCandidateCause] = {}
+    for ref in proposal.candidate_refs:
+        stated[ref] = "unknown"
+    for ref in proposal.other_batch_candidate_refs:
+        stated.setdefault(ref, "other-target-batch")
+    return list(stated.items())
 
 
 class Returned(NamedTuple):

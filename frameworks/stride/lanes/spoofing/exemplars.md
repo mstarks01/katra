@@ -28,6 +28,7 @@ Note the phrasing. "The login flow lacks MFA" is a control observation and would
       "source_label": "Payments platform notes"
     }
   ],
+  "candidate_refs": [],
   "severity": {
     "likelihood": "high",
     "impact": "high",
@@ -70,6 +71,7 @@ Written against exemplar system B, to show the same reasoning on an event-driven
       "source_label": "Fleet telemetry platform notes"
     }
   ],
+  "candidate_refs": [],
   "severity": {
     "likelihood": "high",
     "impact": "high",
@@ -108,6 +110,7 @@ Written against exemplar system B, to show the same reasoning on an event-driven
     "unknown:flow:entity:payments-provider>process:web-api>settlement-webhook:authentication"
   ],
   "quotes": [],
+  "candidate_refs": [],
   "severity": {
     "likelihood": "medium",
     "impact": "high",
@@ -144,6 +147,7 @@ Lane contrast: altering an instruction the web API sent is tampering, and reachi
     "absent:flow:process:web-api>process:ledger-service>post-transfer:authentication"
   ],
   "quotes": [],
+  "candidate_refs": [],
   "severity": {
     "likelihood": "medium",
     "impact": "high",
@@ -178,6 +182,7 @@ This draft shares its verb and its elements with the one above, and it is still 
     "absent:flow:process:web-api>process:ledger-service>post-transfer:encryption_in_transit"
   ],
   "quotes": [],
+  "candidate_refs": [],
   "severity": {
     "likelihood": "medium",
     "impact": "medium",

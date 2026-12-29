@@ -22,7 +22,8 @@ The honest ruling for a component-currency requirement. The model names the fram
       "text": "They submit payments through the web API, which is the only thing we expose to the internet.",
       "source_label": "Payments platform notes"
     }
-  ]
+  ],
+  "candidate_refs": []
 }
 ```
 ## V15.3.1 — What the web API returns of an account record is never stated
@@ -42,6 +43,7 @@ The notes describe what a customer sends and never what comes back. Whether a re
   "evidence_refs": [
     "crossing:flow:entity:customer>process:web-api>submit-payment"
   ],
-  "quotes": []
+  "quotes": [],
+  "candidate_refs": []
 }
 ```
