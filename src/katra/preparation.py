@@ -17,9 +17,9 @@ from typing import Any, get_args
 
 from katra.candidates import (
     CandidateSet,
+    as_lanes_read,
     catalog_leads,
     generate_candidates,
-    with_ids,
 )
 from katra.claims import FrameworkName, Ground
 from katra.coverage import lane_scope
@@ -180,7 +180,7 @@ def framework_lane_inputs(
     measures a rule change measures the lead the graph would send.
     """
     package = nodes.package
-    candidates = with_ids(generate_candidates(graph, package.lanes, package.rules))
+    candidates = as_lanes_read(generate_candidates(graph, package.lanes, package.rules))
     # Selected for every lane at once, because a lane's tie-break reads what
     # earlier lanes were sent.
     fired_by_lane = [

@@ -31,7 +31,7 @@ from katra import (
     graph_state,
 )
 from katra.budgets import llm_calls_for
-from katra.candidates import Candidate, CandidateSet, with_ids
+from katra.candidates import Candidate, CandidateSet, as_lanes_read
 from katra.execution import seed_state
 from katra.frameworks import (
     PACKAGES,
@@ -252,7 +252,7 @@ def test_code_keeps_the_proposals_on_the_targets_of_their_batch():
         "spoofing",
         batches,
         [[own, other, through, unnamed], [folded, "text"]],
-        with_ids({"spoofing": CANDIDATES})["spoofing"],
+        as_lanes_read({"spoofing": CANDIDATES})["spoofing"],
     )
 
     assert kept == [own, through, unnamed, folded, "text"]

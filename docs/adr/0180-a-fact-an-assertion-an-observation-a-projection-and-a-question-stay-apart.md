@@ -55,6 +55,13 @@
   gives a projection the status `qualified` or `guarded`; and by its design
   item 3 on 2026-12-28, under which a Report keeps the extracted value and the
   outcome of each projection (section 6)
+- **Amended by**: [#3123](https://github.com/mstarks01/katra/issues/3123), on
+  2026-12-29, under which a set of answers applies in whole or not at all
+  (section 5), and the record names the versions of the rules that give a
+  **Candidate** (section 6)
+- **Amended by**: [ADR 0185](0185-a-lane-agent-states-which-candidates-a-claim-answers.md),
+  under which the record states the link from a **Claim** to a **Candidate**
+  that a lane agent stated (section 6)
 
 ## Context
 

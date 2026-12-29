@@ -42,7 +42,7 @@ from collections.abc import Collection, Iterable, Mapping, Sequence
 from types import MappingProxyType
 from typing import NamedTuple
 
-from katra.candidates import Candidate, by_id, generate_candidates, with_ids
+from katra.candidates import Candidate, as_lanes_read, by_id, generate_candidates
 from katra.claims import (
     ATTRIBUTE_GROUNDS,
     BEYOND_GROUNDS,
@@ -317,10 +317,8 @@ def fan_in(
     ]
     refused_ids = {dropped.claim_id for dropped in refused}
     merged = [draft for draft in joined.drafts if draft.id not in refused_ids]
-    # Every mark this framework's fan-in produced, from all of its producers:
-    # the join across its lanes, each lane's own evidence resolution, and the
-    # refusals above. One value, because they share an owner, a standing and a
-    # policy.
+    # Every mark this framework's fan-in produced, from each of its passes, as
+    # one value, because they share an owner, a standing and a policy.
     marks = joined.marks.merged_with(
         AnalysisMarks(dropped_claims=[*unsupported, *refused])
     )
@@ -333,7 +331,7 @@ def fan_in(
     # here as it fired in ``prepare``. Without the catalog, the coverage would
     # under-count the lanes that the assertion layer feeds. Each candidate
     # has the ID that its lane read, because one function gives it.
-    candidates = with_ids(generate_candidates(graph, package.lanes, package.rules))
+    candidates = as_lanes_read(generate_candidates(graph, package.lanes, package.rules))
     marks = marks.merged_with(
         _candidate_marks(
             resolutions, {lane: by_id(candidates[lane]) for lane in resolutions}

@@ -2215,8 +2215,9 @@ class AnsweredCandidate(BaseModel):
 
     ``rule_id`` and ``element_ids`` name one Candidate in the lane of the claim,
     as :func:`~katra.candidates.leads` counts them. The ID that the agent wrote
-    has a meaning in one lane input only, so no report holds it. The facts and
-    the scopes come from the record again
+    has a meaning in one lane input only, so this entry does not hold it. An
+    :class:`UnresolvedCandidate` holds an ID that code dropped, as the agent
+    wrote it. The facts and the scopes come from the record again
     (:func:`~katra.report_marks.answered_leads`).
     """
 
@@ -2728,11 +2729,9 @@ class AnalysisMarks(BaseModel):
     def merged_with(self, other: AnalysisMarks) -> AnalysisMarks:
         """Both sets of marks, this one's entries first in every list.
 
-        The fan-in collects marks from three producers — one per lane's
-        evidence resolution, the join across all the lanes, and the model itself —
-        and this is how they become one value. It walks ``model_fields`` rather
-        than naming each list, so a new mark joins by being declared above
-        rather than by someone remembering this method.
+        This joins the marks of two producers into one value. It walks
+        ``model_fields`` rather than naming each list, so a new mark joins by
+        being declared above rather than by someone remembering this method.
         """
         return AnalysisMarks(
             **{

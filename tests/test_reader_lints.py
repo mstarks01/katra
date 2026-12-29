@@ -12,8 +12,9 @@ Each lint reads the tree rather than a list somebody remembered, in the shape
 ``test_dead_code_lints.py`` uses: a reader is anything under
 :data:`SEARCHED` that reaches the name, tests included. Where a fact is for a
 person rather than for code — provenance, a payload consumer reads outside
-this repository — it is declared in :data:`DECLARED_FIELDS` with the reason,
-and a declaration that stops being needed fails too.
+this repository — or for a model that reads it in its input, it is declared in
+:data:`DECLARED_FIELDS` with the reason, and a declaration that stops being
+needed fails too.
 
 **The limit worth stating.** The answer-key lint holds a key read *anywhere*
 in the page's script as read, because a grep cannot tell which response a
@@ -87,9 +88,10 @@ SCRIPTS: tuple[str, ...] = tuple(
     if path.parent == REPO_ROOT / "webapp" / "static"
 )
 
-#: Fields no code reads, kept on purpose, with the reason. Two readings live
+#: Fields no code reads, kept on purpose, with the reason. Three readings live
 #: here: a fact for a person (provenance, a demand a reader of a failure needs
-#: in one sentence), and a payload a consumer outside this repository reads.
+#: in one sentence), a payload a consumer outside this repository reads, and a
+#: text that a model reads in its input.
 #: An entry whose field gains a reader in code fails below, so the table
 #: cannot rot into an excuse.
 DECLARED_FIELDS: dict[str, str] = {
@@ -110,6 +112,10 @@ DECLARED_FIELDS: dict[str, str] = {
     "Expectations.min_claims": (
         "An expectation that `UNMEASURED` names: no graded stage writes a claim,"
         " so only an end-to-end run answers it."
+    ),
+    "Candidate.scope_note": (
+        "The lane agent reads it in the JSON of its lane input. Code reads"
+        " `scope_evidence`, which holds the same fact as a closed set."
     ),
 }
 
@@ -324,7 +330,7 @@ def test_every_model_field_has_a_reader():
     assert not unread, (
         f"these fields are read by nothing under {SEARCHED}: {unread}. Give the"
         " fact a reader, delete the field, or add it to DECLARED_FIELDS with the"
-        " reason it is for a person or a consumer outside this repository."
+        " reason it is for a person, a model or a consumer outside this repository."
     )
 
 

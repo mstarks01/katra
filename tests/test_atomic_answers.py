@@ -282,6 +282,25 @@ class TestTheAdmission:
         assert 'the answer about "clerk"' in said
         assert "links[0]" in placed
 
+    def test_a_lost_row_of_a_source_is_a_loss(self):
+        """The record loses a row of a Source and no row of an answer. The test
+        makes the loss."""
+        start = checkpoint(Subject(id="credential:key", type="credential", label="key"))
+        held = start.assertions
+        lost = held.catalog.entries[-1]
+        catalog = held.catalog.model_copy(update={"entries": held.catalog.entries[:-1]})
+        after = held.model_copy(update={"catalog": catalog})
+
+        losses = links.answer_losses(
+            held, after, start.system_model, {}, (), (), (), sections=()
+        )
+
+        assert losses
+        assert losses == links.AnswerLosses(sources=frozenset({assertion_id(lost)}))
+        assert "the analysis would lose these answers" in paused()._loss_refusal(
+            losses, AnswerSet(), (), NO_SENT_ANSWERS
+        )
+
     def test_a_row_of_a_section_passes_the_gate_of_the_trial(self, seen):
         """The trial splits the Source as the run does, so the quote names a
         section of the job."""

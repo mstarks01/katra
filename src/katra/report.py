@@ -286,7 +286,8 @@ from katra.vendors import ServedTrust, vendor_for_route
 # scopes of the facts, and a load refuses an assertion record without it. Each
 # block carries ``candidate_rules_version``, the version of the Candidate rules
 # of its package (ADR 0180). A stored 4.12 job record gets 409
-# ``UnreadableSchema``.
+# ``UnreadableSchema``. ``answered_candidates`` and ``unresolved_candidates`` of
+# a block have defaults, so they joined this version with no step (ADR 0185).
 SCHEMA_VERSION = "4.13"
 
 # The envelope's disclaimer, which is about the *service* rather than about any
