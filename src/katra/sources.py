@@ -756,3 +756,13 @@ def _block(
             raise ValueError(f"the diagram {source.label!r} has no reading")
         block += f"\n\n{reading_block(diagrams[source.label])}"
     return block
+
+
+def source_texts(sources: Sequence[Source]) -> dict[str, str]:
+    """Each source's label against its text: what a quote's label resolves to.
+
+    The one map of a job's sources to their texts.
+    :func:`~katra.execution.seed_state` stores it for the run. A reader that
+    needs only the texts calls this, and renders nothing and reads no diagram.
+    """
+    return {source.label: source.text for source in sources}

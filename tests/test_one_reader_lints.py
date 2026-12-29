@@ -2868,7 +2868,7 @@ def _reads_absent_source_texts(node: ast.AST) -> bool:
 def test_a_job_s_source_texts_are_mapped_once():
     """Only ``source_texts`` maps a job's sources to their texts; the service
     and the harness call it."""
-    assert _sites(_maps_label_to_text) == [("src/katra/execution.py", "source_texts")]
+    assert _sites(_maps_label_to_text) == [("src/katra/sources.py", "source_texts")]
 
 
 def test_only_the_run_origin_reads_what_a_run_does_first():

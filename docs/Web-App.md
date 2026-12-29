@@ -215,6 +215,8 @@ keeps which elements that answer covers. Each question says what became of it
 before, names the findings that use it, and explains under its **?** what the
 answer informs. A link from a finding opens its question, and a link from a
 question opens its finding. **Save draft** keeps the answers and runs nothing.
+A save, a draft or a start keeps all of its answers or none of them: where the
+analysis would lose one, the page shows which one and nothing changes.
 **Update report** starts the report's one follow-up. A final report shows its
 answers here to correct instead, and a correction runs nothing.
 

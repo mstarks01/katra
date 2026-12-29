@@ -50,10 +50,10 @@ from katra.candidates import (
     generate_candidates,
 )
 from katra.evidence import prepared_view
-from katra.execution import source_texts
 from katra.frameworks import PACKAGES, FrameworkPackage
 from katra.graph_api import RecordGraph, SystemGraph
 from katra.parsing import table_entry
+from katra.sources import source_texts
 from katra.system_model import SystemModel
 from tests.graph_memory import MemoryGraph, memory_record
 from tests.test_graph_api import FIXTURES, fixture, record_graph

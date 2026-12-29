@@ -102,7 +102,7 @@ from katra.retry import (
     TruncatedCompletionError,
 )
 from katra.sections import plan_state, reserved_assert_calls
-from katra.sources import Source, SourceLimits, render_sources
+from katra.sources import Source, SourceLimits, render_sources, source_texts
 from katra.vendors import join_served
 
 # Awaited with each node name as it lands. Structurally the same callable as
@@ -406,16 +406,6 @@ async def measured_input(
     calls = check_sections(plan) if batched else 1
     asserts = reserved_assert_calls(plan) if batched else 1
     return MeasuredInput(input_bytes, batch_bytes, calls, asserts, plan_waves(plan))
-
-
-def source_texts(sources: Sequence[Source]) -> dict[str, str]:
-    """Each source's label against its text: what a quote's label resolves to.
-
-    The one map of a job's sources to their texts. :func:`seed_state` stores
-    it as ``STATE_SOURCE_TEXTS``; an offline reader that needs only the texts
-    calls this, and renders nothing and reads no diagram.
-    """
-    return {source.label: source.text for source in sources}
 
 
 def read_diagrams(sources: Sequence[Source]) -> dict[str, DiagramReading]:

@@ -66,7 +66,12 @@ from katra.answer_sets import (
     within_held_limits,
 )
 from katra.answer_shares import check_shares, merged_shares
-from katra.assertions import UNKNOWN, AssertionCatalog
+from katra.assertions import (
+    MAX_SUBJECTS,
+    UNKNOWN,
+    AssertionCatalog,
+    CatalogIssueCode,
+)
 from katra.bands import UNRANKED
 from katra.capabilities import CapabilityFact, lineage, resolve
 from katra.carried_renames import (
@@ -91,6 +96,7 @@ from katra.fact_answers import (
     SkipKey,
     answer_facets,
     answered_keys,
+    attribute_place,
     fact_label,
     fact_status,
     key_ref,
@@ -118,6 +124,7 @@ from katra.job_controls import (
 from katra.links import (
     MAX_HELD_LINKS,
     MAX_LINK_ANSWERS,
+    AnswerLosses,
     LinkAnswer,
     LinkQuestion,
     apply_answers,
@@ -125,6 +132,7 @@ from katra.links import (
     fold_principal,
     link_questions,
     resumed_sources,
+    tried_losses,
     with_link_answers,
 )
 from katra.open_facts import (
@@ -260,6 +268,18 @@ POLICY_VERSION: PolicyVersion = "adaptive-1"
 
 #: The most skips one save names: every fact and link answer it could carry.
 MAX_SKIPS = MAX_FACT_ANSWERS + MAX_LINK_ANSWERS
+
+#: What the owner reads where the gate would remove the row of an answer, by
+#: the code of the gate.
+# partial: another code has no advice of its own
+_LOSS_REASONS: Mapping[CatalogIssueCode, str] = MappingProxyType(
+    {
+        "ambiguous-span": "another answer repeats its text, so the service"
+        " cannot tell the two apart; change the words or the detail of one of them",
+        "too-many-subjects": "the answers name more elements than the"
+        f" {MAX_SUBJECTS} subjects that one analysis holds; answer fewer questions",
+    }
+)
 
 #: The answer ceilings a client is told, so a page can split its answers into
 #: batches the service admits: one request's facts, links and skips, every
@@ -1760,6 +1780,10 @@ class AnswerState:
     #: it, because its model holds each Control fact written already; a
     #: waiting job reads its Controls against its model.
     stored_facts: tuple[ControlFacts, ...] | None = None
+    #: The state as the job holds it, where this one holds the renames or the
+    #: resolution of the Controls that a save sends, or ``None`` where this one
+    #: is that state.
+    stored: AnswerState | None = None
 
     def _question_set(self, answers: AnswerSet) -> QuestionSet:
         return question_set(
@@ -1989,6 +2013,11 @@ class AnswerState:
         sends them. A save names the revision it read, as a waiting job's
         every answer does; a run that names one is checked against it.
 
+        **A set of answers applies in whole or not at all** (ADR 0180, section
+        5). Each save, draft and start is tried on a copy with every answer
+        that the job would hold (:meth:`_refuse_losses`), before the caller
+        stores one of them.
+
         A refusal raises: :class:`MissingRevision` or :class:`StaleRevision`
         for the revision, :class:`AlreadyResumed` where these answers already
         started a job that locks this one,
@@ -2016,10 +2045,15 @@ class AnswerState:
                 self.carried_in,
                 self.checkpoint.scope_graph(),
             )
-            renaming = replace(self, renames=tuple(answers.renames))
+            renaming = replace(
+                self, renames=tuple(answers.renames), stored=self.stored or self
+            )
             if answers.given.empty and not answers.skips:
                 # A rename alone is a change: the job keeps its own answers.
                 self._refuse_disagreement()
+                renaming._refuse_losses(
+                    renaming.held, self.control_facts, NO_SENT_ANSWERS, save=True
+                )
                 return SavedAnswers(
                     answers=self.answers,
                     shown=tuple(self.shown),
@@ -2039,6 +2073,9 @@ class AnswerState:
             # A Control's resolution alone is a change: the job keeps its own
             # answers.
             self._refuse_disagreement()
+            self._refuse_losses(
+                self.held, self.control_facts, NO_SENT_ANSWERS, save=True
+            )
             return SavedAnswers(
                 answers=self.answers,
                 shown=tuple(self.shown),
@@ -2078,6 +2115,7 @@ class AnswerState:
         breach = None if limits is None else limits.breach(sources)
         if breach is not None:
             raise SourcesOverLimit(breach)
+        self._refuse_losses(written, controls, answers.given, save=answers.save)
         if answers.save and not self.waiting:
             return SavedDraft(draft=given, revision=self.revision)
         if answers.save:
@@ -2091,13 +2129,9 @@ class AnswerState:
             )
         checkpoint = self.checkpoint
         if not self.waiting:
-            # The model of a report holds the notes of the answers its run
-            # wrote, and only this job knows them. The model of a pause holds
-            # none, and the run writes them.
-            model = with_current_notes(
-                checkpoint.system_model, self.answers.facts, written.facts
+            checkpoint = checkpoint.model_copy(
+                update={"system_model": self._model_for(written)}
             )
-            checkpoint = checkpoint.model_copy(update={"system_model": model})
         # The Resumed Job holds what its run writes, so each reader of a
         # report's answers reads each Control fact too.
         return ResumedJob(
@@ -2108,6 +2142,126 @@ class AnswerState:
             checkpoint=checkpoint,
             follow_up=not self.waiting,
             control_facts=controls,
+        )
+
+    def _model_for(self, written: AnswerSet) -> SystemModel:
+        """The model that a run of ``written`` starts from. The model of a
+        report holds the notes of the answers its run wrote, and only this job
+        knows them. The model of a pause holds none, and the run writes them."""
+        model = self.checkpoint.system_model
+        if self.waiting:
+            return model
+        return with_current_notes(model, self.answers.facts, written.facts)
+
+    def _losses(
+        self, written: AnswerSet, controls: Sequence[ControlFacts]
+    ) -> AnswerLosses:
+        """What a run of ``written`` loses (:func:`~katra.links.tried_losses`),
+        with ``controls`` as what the Controls write of it."""
+        if not (written.links or written.facts):
+            return AnswerLosses()
+        lines = control_lines(controls)
+        given = [source for source in self.sources if source.kind != "answers"]
+        return tried_losses(
+            self._model_for(written),
+            self.checkpoint.assertions,
+            with_link_answers(given, written.links, written.facts, lines),
+            written.links,
+            written.facts,
+            lines,
+            notes=self.waiting,
+        )
+
+    def _held_losses(self, *, save: bool) -> AnswerLosses:
+        """What the answers that the job holds lose already, which refuses no
+        other answer.
+
+        A save compares with each answer that the job holds, a draft among
+        them. The start of a follow-up compares with the answers that the run
+        of its report wrote, because that run lost those rows too. The
+        continue of a pause compares with nothing: no run lost a row yet, and
+        the submitter can change each answer there.
+        """
+        held = self.stored or self
+        if self.waiting:
+            return (
+                held._losses(held.held, held.control_facts) if save else AnswerLosses()
+            )
+        answers = held.draft.written().over(held.answers) if save else held.answers
+        return held._losses(answers, held.control_facts)
+
+    def _refuse_losses(
+        self,
+        written: AnswerSet,
+        controls: Sequence[ControlFacts],
+        given: SentAnswers,
+        *,
+        save: bool,
+    ) -> None:
+        """Refuse the whole request where a run of ``written`` would lose a
+        part of it (ADR 0180, section 5).
+
+        ``written`` is every answer that the job holds after the request, each
+        Control fact among them, and ``given`` is what the request sends. The
+        refusal names an answer of the request by its position, and another
+        one by the label of its question or by its principal.
+        """
+        losses = self._losses(written, controls)
+        if losses:
+            losses = losses.beyond(self._held_losses(save=save))
+        if losses:
+            raise ValueError(self._loss_refusal(losses, written, controls, given))
+
+    def _loss_refusal(
+        self,
+        losses: AnswerLosses,
+        written: AnswerSet,
+        controls: Sequence[ControlFacts],
+        given: SentAnswers,
+    ) -> str:
+        """The message of :meth:`_refuse_losses`."""
+        graph = RecordGraph.of_projected(
+            self.checkpoint.system_model, self.checkpoint.assertion_catalog
+        )
+        fact_at = {fact.key: at for at, fact in enumerate(given.facts)}
+        link_at = {
+            fold_principal(link.principal): at for at, link in enumerate(given.links)
+        }
+        # The row of an answer quotes the first line that writes it.
+        writer = {
+            fact.key: (name, fact) for name, fact in reversed(control_lines(controls))
+        }
+
+        def named(answer: LinkAnswer | FactAnswer) -> str:
+            if isinstance(answer, LinkAnswer):
+                at = link_at.get(fold_principal(answer.principal))
+                known = f'the answer about "{answer.principal}"'
+                return known if at is None else f"links[{at}]"
+            if answer.key in fact_at:
+                return f"facts[{fact_at[answer.key]}]"
+            name, fact = writer.get(answer.key, ("", None))
+            source = f" from the Control “{name}”" if fact == answer else ""
+            return f'the answer to "{fact_label(answer.key, graph)}"{source}'
+
+        places = {(issue.element_id, issue.field) for issue in losses.model}
+        lost = [
+            *(row.answer for row in losses.rows),
+            *(
+                fact
+                for fact in written.facts
+                if fact.kind == "attribute" and attribute_place(fact.key) in places
+            ),
+        ]
+        names = list(dict.fromkeys(map(named, lost))) or ["these answers"]
+        more = f" and {len(names) - 3} more" if len(names) > 3 else ""
+        codes = {code for row in losses.rows for code in row.codes}
+        reason = next(
+            (words for code, words in _LOSS_REASONS.items() if code in codes),
+            "the analysis cannot hold the result",
+        )
+        return (
+            "the service refuses the whole request, because the analysis would"
+            f" lose {', '.join(names[:3])}{more}: {reason}"
         )
 
     def _refuse_disagreement(self) -> None:

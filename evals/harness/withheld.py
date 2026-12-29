@@ -50,12 +50,11 @@ from evals.harness.reference import GoldenCase
 from katra.answer_sets import AnswerSet
 from katra.answer_state import question_set
 from katra.claims import FrameworkName
-from katra.execution import source_texts
 from katra.fact_answers import FactAnswer, merged_facts
 from katra.fact_writes import check_fact_answers
 from katra.file_reads import read_json_object
 from katra.parsing import signer, strings
-from katra.sources import Source
+from katra.sources import Source, source_texts
 from katra.system_model import SystemModel, cited_model, emitted_model
 from katra.validation import validate
 

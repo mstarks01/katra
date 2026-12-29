@@ -360,6 +360,36 @@ The gate checks no other part of a row of the list, such as its spans, because
 no other reader reads it. A row that the writer brings back to the entries
 meets each check there.
 
+> **Amended by [#3123](https://github.com/mstarks01/katra/issues/3123),
+> section 4, on 2026-12-29.** A set of answers applies in whole or not at all.
+>
+> - **The service tries the whole set on a copy.** Before a save, a draft or a
+>   start, `AnswerState.answer` builds the result of every answer that the job
+>   would hold: the answers of the request, the earlier answers and each fact
+>   of a Control. `links.tried_losses` takes the steps of the run in their
+>   order: `fact_writes.answered_model`, the validity gate of the model, and
+>   `links.answered_record`, which writes the rows and runs the gate.
+> - **The service refuses the whole request** where the gate removes a row of
+>   an answer, where the record loses a row of a Source that it keeps without
+>   the answers, or where the answers bring an issue to the System Model. The
+>   refusal names the first three answers at fault and counts the others, and
+>   nothing is stored.
+> - **An old fault blocks no other answer.** A save compares with the answers
+>   that the job holds. The start of a follow-up compares with the answers of
+>   the run of its report. The continue of a pause compares with nothing,
+>   because the submitter can change each answer there. Where the held
+>   answers lose the whole catalog, such as over the subject limit, a save of
+>   another answer lands too.
+> - **A loss in the run of a resumed job is a defect of the service.** The run
+>   fails with `links.AnswersLostError`, and drops no answer in silence. It
+>   fails on no row that the record names as quarantined already. A run that
+>   builds its own catalog, such as the `answered` mode of the evals, has no
+>   record that the answers were tried on, so no loss fails it.
+> - **An answer whose place the catalog does not hold is no loss.** It writes
+>   no row, and an `unmatched-answer` issue names it.
+> - **A write from an older revision lands nowhere.** The store writes only at
+>   the revision that the request read, under a lock on the row of the job.
+
 ### 6. The origin of an attribute value and the state of a question
 
 **The origin of an attribute value is derived.** The typed graph API derives it

@@ -1,0 +1,758 @@
+"""A set of answers applies in whole or not at all (ADR 0180, section 5).
+
+The service tries every answer that a job would hold on a copy, before it
+stores one of them. The run takes the same steps, and fails where a part of
+its answers is lost.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from dataclasses import replace
+
+import pytest
+
+from katra import graph, links
+from katra.answer_sets import NO_SENT_ANSWERS, AnswerSet, SentAnswers
+from katra.answer_state import Answers, AnswerState, ResumedJob, SavedAnswers
+from katra.assertions import (
+    MAX_SUBJECTS,
+    Assertion,
+    AssertionCatalog,
+    AssertionRecord,
+    SpanSection,
+    Subject,
+    assertion_id,
+    support_span,
+)
+from katra.carried_renames import ElementRename
+from katra.execution import GraphFailed
+from katra.fact_answers import (
+    FactAnswer,
+    fact_line,
+    key_ref,
+    merged_facts,
+    with_element,
+)
+from katra.job_answers import (
+    AnswersSaved,
+    DraftSaved,
+    JobSaveConflict,
+    NotAdmitted,
+    Started,
+)
+from katra.job_controls import CopiedControl, LeftOutScope, resolutions
+from katra.jobs import Checkpoint, JobRecord
+from katra.links import (
+    AnswersLostError,
+    LinkAnswer,
+    new_model_issues,
+    tried_losses,
+    with_link_answers,
+)
+from katra.pipeline import answered_state
+from katra.question_kinds import QUESTION_KINDS
+from katra.sections import sections_of
+from katra.sources import Source, SourceLimits
+from katra.system_model import SystemModel
+from tests import test_job_store, test_webapp
+from tests.factories import (
+    HANG_SECONDS,
+    WEB_OWNER,
+    admit,
+    asking_threat,
+    memory_store,
+    sample_report,
+    sample_selection,
+    valid_model,
+)
+from tests.test_answer_admission import (
+    CREDENTIALS,
+    answer,
+    finished_asking,
+    with_credentials,
+)
+from tests.test_answer_state import ENCRYPTED, _copied, waiting
+from tests.test_job_answers import operations
+from tests.test_links import FRAMEWORKS, KEYS, FakeContext
+from tests.test_projection_record import stored
+from tests.test_questions import DESCRIPTION, resume
+from tests.test_webapp_questions import seeded_client
+
+#: The shipped tier config, as the webapp tests build it.
+tiers = test_webapp.tiers
+#: A store of each backend pair, as the store tests build it.
+new_store = test_job_store.new_store
+store = test_job_store.store
+
+ROOMY = SourceLimits(max_total_bytes=1_000_000, max_sources=10)
+WEB_APP = "process:web-app"
+EXPOSURE = (WEB_APP, "exposure", "", "", "", "")
+REACHABILITY = (WEB_APP, "", "", "", "reachability", "")
+CLASSIFICATION = ("store:orders-db", "data_classification", "", "", "", "")
+
+
+def in_parts(key, facets, detail=""):
+    """An answer to a Question Kind, by its parts."""
+    return FactAnswer(key=key, facets=facets, detail=detail)
+
+
+INTERNAL = FactAnswer(key=EXPOSURE, value="internal")
+#: An answer whose detail repeats the line of :data:`INTERNAL`, so that a quote
+#: of that line names two places of the answers Source.
+REPEATS = in_parts(REACHABILITY, {"named-callers": "yes"}, detail=fact_line(INTERNAL))
+PUBLIC = FactAnswer(key=CLASSIFICATION, value="public")
+#: An earlier "I don't know" to each of the three, which a pause can change.
+UNSURE = (
+    FactAnswer(key=EXPOSURE, value="unknown"),
+    in_parts(REACHABILITY, {"named-callers": "unknown"}),
+    FactAnswer(key=CLASSIFICATION, value="unknown"),
+)
+
+#: A report whose finding waits on each fact of the three answers.
+ASKING = sample_report(
+    [asking_threat(*(key_ref(fact.key) for fact in (INTERNAL, REPEATS, PUBLIC)))]
+)
+
+#: What the Source leaves open about the web app.
+OPEN_EXPOSURE = Assertion(
+    subject=WEB_APP,
+    predicate="internet-exposure",
+    value="unknown",
+    basis="stated",
+    origin="assertion-pass",
+    reason="silent",
+)
+
+
+def open_model() -> SystemModel:
+    """The shared model with an open exposure and an open classification."""
+    model = valid_model()
+    model.processes[0].exposure = "unknown"
+    model.data_stores[0].data_classification = "unknown"
+    model.assumptions = []
+    return model
+
+
+def checkpoint(*others: Subject) -> Checkpoint:
+    """A checkpoint whose catalog holds :data:`OPEN_EXPOSURE`, and one row
+    about each of ``others``."""
+    rows = [
+        OPEN_EXPOSURE.model_copy(
+            update={"subject": subject.id, "predicate": "credential-rotation"}
+        )
+        for subject in others
+    ]
+    web_app = Subject(id=WEB_APP, type="component", label="Web App")
+    return Checkpoint(
+        system_model=open_model(),
+        assertions=AssertionRecord(
+            proposed=1 + len(rows),
+            catalog=AssertionCatalog(
+                subjects=[web_app, *others], entries=[OPEN_EXPOSURE, *rows]
+            ),
+        ),
+    )
+
+
+def paused(*held: FactAnswer, **changes) -> AnswerState:
+    """A job at its pause whose earlier saves gave ``held``."""
+    changes = {
+        "checkpoint": checkpoint(),
+        "sources": (DESCRIPTION,),
+        "answers": AnswerSet(facts=held),
+        **changes,
+    }
+    return waiting(**changes)
+
+
+def sent(*facts: FactAnswer, save: bool = True, revision: int = 3) -> Answers:
+    return Answers(given=SentAnswers(facts=facts), save=save, revision=revision)
+
+
+def reported(earlier=(), start: Checkpoint | None = None):
+    """The stored Report of a run that answered ``earlier``."""
+    return stored(resume(checkpoint() if start is None else start, earlier))
+
+
+def of_report(report, *earlier: FactAnswer, **changes) -> AnswerState:
+    """The state of the job that wrote ``report`` from ``earlier``, whose
+    questions name each fact of this module."""
+    return paused(
+        *earlier,
+        checkpoint=Checkpoint.of_report(report),
+        analyses=ASKING.analyses,
+        waiting=False,
+        **changes,
+    )
+
+
+AUDIT = ("store:orders-db", "", "", "", "audit-evidence", "")
+AUDITED = in_parts(AUDIT, {"records-actor": "yes"})
+UNAUDITED = in_parts(AUDIT, {"records-actor": "unknown"})
+
+
+def full() -> Checkpoint:
+    """A checkpoint at the subject limit, which :data:`AUDITED` goes over."""
+    return checkpoint(
+        *(
+            Subject(id=f"credential:key-{at}", type="credential", label=f"key {at}")
+            for at in range(MAX_SUBJECTS - 1)
+        )
+    )
+
+
+def twins() -> tuple[CopiedControl, CopiedControl]:
+    """Two Controls that write one fact, with one name in two cases."""
+    document = ENCRYPTED | {
+        "scope": {"type": "process", "name": "Web App", "aliases": []},
+        "facts": [{"key": ["", "exposure", "", "", "", ""], "value": "internal"}],
+    }
+    other = document | {"id": f"control-{'b' * 32}", "name": "ENCRYPTED"}
+    return _copied(document), _copied(other)
+
+
+class TestTheAdmission:
+    @pytest.mark.parametrize("save", [True, False])
+    def test_an_answer_that_the_gate_would_remove_refuses_the_whole_request(self, save):
+        with pytest.raises(ValueError, match="another answer repeats its text") as said:
+            paused(*UNSURE).answer(
+                sent(PUBLIC, INTERNAL, REPEATS, save=save), limits=ROOMY
+            )
+
+        assert "facts[1]" in str(said.value)
+        assert "facts[0]" not in str(said.value)
+        assert INTERNAL.value not in str(said.value)
+
+    def test_the_same_answers_without_the_repeat_are_stored_and_started(self):
+        plain = REPEATS.model_copy(update={"detail": ""})
+        facts = (INTERNAL, plain, PUBLIC)
+
+        kept = paused(*UNSURE).answer(sent(*facts), limits=ROOMY)
+        begun = paused(*UNSURE).answer(sent(*facts, save=False), limits=ROOMY)
+
+        assert isinstance(kept, SavedAnswers)
+        assert isinstance(begun, ResumedJob)
+        assert kept.answers.facts == begun.answers.facts == facts
+
+    def test_an_answer_of_an_earlier_save_is_named_by_its_question(self):
+        """The new answer takes the row of the answer that the job holds."""
+        with pytest.raises(ValueError, match='would lose the answer to "') as said:
+            paused(INTERNAL, UNSURE[1]).answer(sent(REPEATS), limits=ROOMY)
+        assert "facts[" not in str(said.value)
+
+    def test_a_draft_that_the_follow_up_would_lose_is_refused(self):
+        state = of_report(reported())
+        kept = state.answer(sent(INTERNAL), limits=ROOMY)
+
+        later = replace(state, draft=kept.draft)
+        with pytest.raises(ValueError, match="another answer repeats its text"):
+            later.answer(sent(REPEATS), limits=ROOMY)
+
+    def test_an_answer_over_the_subject_limit_is_refused(self):
+        """The gate would drop the whole catalog."""
+        state = paused(*UNSURE, UNAUDITED, checkpoint=full())
+
+        assert isinstance(state.answer(sent(INTERNAL), limits=ROOMY), SavedAnswers)
+        with pytest.raises(ValueError, match=f"{MAX_SUBJECTS} subjects"):
+            state.answer(sent(AUDITED), limits=ROOMY)
+
+    def test_two_controls_whose_lines_read_alike_are_refused_by_name(self):
+        """The line of a Control ends with its name, and the gate folds the
+        case. The continue of a job that asks nobody is refused too."""
+        state = paused(controls=twins(), asks=False)
+
+        with pytest.raises(ValueError, match="from the Control “Encrypted”"):
+            state.answer(Answers(revision=3), limits=ROOMY)
+        one = replace(state, controls=state.controls[:1])
+        assert isinstance(one.answer(Answers(revision=3), limits=ROOMY), ResumedJob)
+
+    def test_a_link_answer_is_named_by_its_position(self):
+        """The gate removes no link row of a valid set, so the test makes the
+        loss."""
+        link = LinkAnswer(principal="clerk", element=WEB_APP)
+        lost = links.AnswerLosses(rows=(links.LostRow(link, "", ()),))
+        state = paused()
+
+        said = state._loss_refusal(lost, AnswerSet(links=(link,)), (), NO_SENT_ANSWERS)
+        placed = state._loss_refusal(
+            lost, AnswerSet(links=(link,)), (), SentAnswers(links=(link,))
+        )
+
+        assert 'the answer about "clerk"' in said
+        assert "links[0]" in placed
+
+    def test_a_row_of_a_section_passes_the_gate_of_the_trial(self, seen):
+        """The trial splits the Source as the run does, so the quote names a
+        section of the job."""
+        text = "\n\n".join(f"Key {at} rotates each month." for at in range(200))
+        source = Source(kind="description", label="Keys", text=text)
+        _, section, *_ = sections_of(source)
+        quote = support_span(section.text.split("\n")[0], "Keys", text)
+        place = SpanSection(start=section.start, end=section.end)
+        row = OPEN_EXPOSURE.model_copy(
+            update={
+                "subject": "credential:key",
+                "predicate": "credential-rotation",
+                "value": "rotated",
+                "reason": None,
+                "support": [quote.model_copy(update={"section": place})],
+            }
+        )
+        held = checkpoint(Subject(id="credential:key", type="credential", label="key"))
+        held.assertions.catalog.entries[1] = row
+
+        state = paused(*UNSURE, checkpoint=held, sources=(source,))
+        assert isinstance(state.answer(sent(INTERNAL), limits=ROOMY), SavedAnswers)
+
+        ((_, record),) = seen
+        assert record.quarantined == []
+        assert row in record.catalog.entries
+
+    def test_a_fault_of_the_stored_record_refuses_no_answer(self):
+        """The quote of the row is in no Source, so the record loses the row
+        with no answer too."""
+        quote = support_span("Keys rotate.", "gone", "Keys rotate.")
+        broken = OPEN_EXPOSURE.model_copy(
+            update={
+                "subject": "credential:key",
+                "predicate": "credential-rotation",
+                "value": "rotated",
+                "reason": None,
+                "support": [quote],
+            }
+        )
+        held = checkpoint(Subject(id="credential:key", type="credential", label="key"))
+        held.assertions.catalog.entries[1] = broken
+
+        kept = paused(*UNSURE, checkpoint=held).answer(sent(INTERNAL), limits=ROOMY)
+
+        assert isinstance(kept, SavedAnswers)
+
+
+CAPACITY = (WEB_APP, "", "", "", "capacity-limits", "")
+
+
+class TestTheSavesWithNoAnswer:
+    """A save of the renames alone, or of the resolution of the Controls
+    alone, changes the answers that the job would hold."""
+
+    def renamed(self, *held: FactAnswer) -> tuple[AnswerState, Answers]:
+        """A job that carries an answer about an element that its model names
+        otherwise, and the save that renames it."""
+        facets = {QUESTION_KINDS["capacity-limits"].facets[0].id: "yes"}
+        old = in_parts(with_element(CAPACITY, "process:old-app"), facets)
+        rename = ElementRename(earlier="process:old-app", element=WEB_APP)
+        state = paused(*held, carried_in=AnswerSet(facts=(old,)))
+        return state, Answers(renames=[rename], save=True, revision=3)
+
+    def test_a_rename(self):
+        facets = {QUESTION_KINDS["capacity-limits"].facets[0].id: "yes"}
+        line = fact_line(in_parts(CAPACITY, facets))
+        repeats = FactAnswer(key=CLASSIFICATION, value="public", detail=line)
+
+        state, save = self.renamed(PUBLIC)
+        assert isinstance(state.answer(save, limits=ROOMY), SavedAnswers)
+        state, save = self.renamed(repeats)
+        with pytest.raises(ValueError, match="another answer repeats its text"):
+            state.answer(save, limits=ROOMY)
+        with_answer = replace(save, given=SentAnswers(facts=(repeats,)))
+        with pytest.raises(ValueError, match="another answer repeats its text"):
+            state.answer(with_answer, limits=ROOMY)
+
+    def test_a_resolution_of_the_controls(self):
+        """A twin that the save ticks is refused. Where the job applies both
+        already, a save that keeps them lands."""
+        applied = paused(controls=twins())
+        given = applied.checkpoint.scope_graph()
+        first, second = resolutions(applied.controls, None, given)
+        left_out = LeftOutScope(control=second.control, reason="unticked")
+        before = replace(applied, scopes=(first, left_out))
+        save = Answers(save=True, resolves_controls=True, revision=3)
+
+        now = replace(before, scopes=(first, second), stored=before)
+        with pytest.raises(ValueError, match="from the Control “Encrypted”"):
+            now.answer(save, limits=ROOMY)
+        kept = replace(applied, scopes=(first, second), stored=applied)
+        assert isinstance(kept.answer(save, limits=ROOMY), SavedAnswers)
+
+
+class TestAnswersFromBeforeTheCheck:
+    """A stored job can hold a set that the check refuses. The submitter can
+    always send another answer, and can change the one at fault."""
+
+    def test_a_save_lands_where_the_held_answers_are_over_the_subject_limit(self):
+        """The gate drops the whole catalog, so the row of the new answer is
+        lost for the reason that the held answers give."""
+        state = paused(*UNSURE, AUDITED, checkpoint=full())
+
+        assert isinstance(state.answer(sent(INTERNAL), limits=ROOMY), SavedAnswers)
+        with pytest.raises(ValueError, match=f"{MAX_SUBJECTS} subjects"):
+            state.answer(sent(INTERNAL, save=False), limits=ROOMY)
+        way_out = sent(UNAUDITED, INTERNAL, save=False)
+        assert isinstance(state.answer(way_out, limits=ROOMY), ResumedJob)
+
+    def test_a_save_of_another_answer_lands_and_the_start_names_the_fault(self):
+        state = paused(INTERNAL, REPEATS, UNSURE[2])
+
+        kept = state.answer(sent(PUBLIC), limits=ROOMY)
+        assert kept.answers.facts == (INTERNAL, REPEATS, PUBLIC)
+
+        with pytest.raises(ValueError, match="another answer repeats its text"):
+            state.answer(Answers(revision=3), limits=ROOMY)
+
+    @pytest.mark.parametrize(
+        "way_out",
+        [
+            FactAnswer(key=EXPOSURE, value="unknown"),
+            FactAnswer(key=EXPOSURE, value="internet-facing"),
+            REPEATS.model_copy(update={"detail": "only staff"}),
+        ],
+        ids=["i-dont-know", "another-value", "another-detail"],
+    )
+    def test_a_change_of_the_answer_starts_the_job(self, way_out):
+        state = paused(INTERNAL, REPEATS)
+        started = state.answer(sent(way_out, save=False), limits=ROOMY)
+        assert isinstance(started, ResumedJob)
+
+    def test_a_draft_takes_another_answer_and_a_changed_one_starts(self):
+        state = of_report(reported(), draft=SentAnswers(facts=(INTERNAL, REPEATS)))
+
+        assert state.answer(sent(PUBLIC), limits=ROOMY).draft.facts[-1] == PUBLIC
+        with pytest.raises(ValueError, match="another answer repeats its text"):
+            state.answer(sent(PUBLIC, save=False), limits=ROOMY)
+        changed = FactAnswer(key=EXPOSURE, value="internet-facing")
+        started = state.answer(sent(changed, save=False), limits=ROOMY)
+        assert isinstance(started, ResumedJob)
+
+    def test_a_follow_up_of_a_report_that_lost_an_answer_runs(self, monkeypatch):
+        """The run of the report lost the row, and says so. The follow-up
+        starts, and its run does not fail on that row."""
+        with monkeypatch.context() as before:
+            before.setattr("katra.graph._fail_on_losses", lambda *_: None)
+            report = reported([INTERNAL, REPEATS])
+        assert [row.codes for row in report.assertions.quarantined] == [
+            ["ambiguous-span"]
+        ]
+        state = of_report(report, INTERNAL, REPEATS)
+
+        started = state.answer(sent(PUBLIC, save=False), limits=ROOMY)
+        second = resume(started.checkpoint, started.answers.facts, given=[DESCRIPTION])
+
+        assert second.system_model.data_stores[0].data_classification == "public"
+
+
+@pytest.fixture
+def seen(monkeypatch):
+    """The model and the record of each pass of the gate."""
+    passes = []
+    gate = AssertionRecord.over.__func__
+
+    def over(cls, catalog, model, *args, **kwargs):
+        record = gate(cls, catalog, model, *args, **kwargs)
+        passes.append((model, record))
+        return record
+
+    monkeypatch.setattr(AssertionRecord, "over", classmethod(over))
+    return passes
+
+
+class TestTheRun:
+    @pytest.mark.parametrize(
+        "facts", [(INTERNAL,), (INTERNAL, PUBLIC), (INTERNAL, REPEATS)]
+    )
+    def test_the_run_writes_what_the_admission_tried(self, facts, seen):
+        """The two take the same steps, so the record and the model are equal,
+        and a set with a loss fails the run."""
+        start = checkpoint()
+        losses = tried_losses(
+            start.system_model,
+            start.assertions,
+            with_link_answers([DESCRIPTION], [], facts),
+            [],
+            facts,
+            (),
+            notes=True,
+        )
+        tried = seen[0]
+        seen.clear()
+        assert bool(losses) == (REPEATS in facts)
+        if losses:
+            with pytest.raises(GraphFailed, match="ambiguous-span"):
+                resume(start, facts)
+        else:
+            resume(start, facts)
+        assert seen[0] == tried
+
+    def test_a_run_that_builds_its_own_catalog_keeps_the_loss_as_an_issue(self):
+        """No admission tried the answers on that catalog, so the run of the
+        ``answered`` mode of the evals does not fail."""
+        facts = [INTERNAL, REPEATS]
+        sources = with_link_answers([DESCRIPTION], [], facts)
+        state = answered_state(open_model(), [], facts)
+        ctx = FakeContext(
+            assertion_proposal={"assertions": []},
+            source_texts={source.label: source.text for source in sources},
+            fact_answers=state["fact_answers"],
+        )
+        model = SystemModel.model_validate(state["valid_model"])
+
+        record = graph._resolve_assertions(KEYS.state(ctx), model, FRAMEWORKS)
+
+        assert [issue.code for issue in record.issues] == ["ambiguous-span"]
+        assert answered_state(open_model(), [], [NO_ZONE])["valid_model"]
+
+    def test_the_failure_says_no_word_of_an_answer(self):
+        with pytest.raises(GraphFailed) as failed:
+            resume(checkpoint(), [INTERNAL, REPEATS])
+        assert isinstance(failed.value.cause, AnswersLostError)
+        assert "1 answer rows" in str(failed.value)
+        assert WEB_APP not in str(failed.value)
+
+
+NO_ZONE = FactAnswer(key=(WEB_APP, "trust_zone", "", "", "", ""), value="boundary:gone")
+
+
+class TestTheAnsweredModel:
+    """The validity gate reads the model with each answer in it."""
+
+    def test_a_held_answer_that_the_gate_refuses_starts_no_job(self):
+        """The check of one answer refuses this value, so only an answer that
+        the job holds already can have it."""
+        state = paused(NO_ZONE, *UNSURE)
+
+        with pytest.raises(ValueError, match="the whole request") as said:
+            state.answer(Answers(revision=3), limits=ROOMY)
+        assert "trust zone" in str(said.value) or "trust boundary" in str(said.value)
+        assert NO_ZONE.value not in str(said.value)
+        assert isinstance(state.answer(sent(PUBLIC), limits=ROOMY), SavedAnswers)
+        with pytest.raises(AnswersLostError, match="1 new issues"):
+            resume(checkpoint(), [NO_ZONE])
+
+    def test_an_issue_of_the_model_itself_is_not_new(self):
+        model = open_model()
+        model.data_stores[0].assets = ["a tag of the deployment"]
+        answered = model.model_copy(deep=True)
+        assert new_model_issues(open_model(), answered) != ()
+        assert new_model_issues(model, answered) == ()
+
+
+def two_references() -> tuple[AssertionCatalog, tuple[str, ...], tuple[str, ...]]:
+    """The catalog of two open references, and the key of each."""
+    catalog, first = with_credentials(2)
+    clerk = catalog.entries[0].model_copy(update={"subject": "principal:clerk"})
+    catalog = catalog.model_copy(update={"entries": [*catalog.entries, clerk]})
+    return catalog, first, ("", "", assertion_id(clerk), "", "", "")
+
+
+class TestTheStoredJobStays:
+    @pytest.mark.parametrize("save", [True, False])
+    def test_a_valid_revision_beside_an_invalid_reference_changes_nothing(
+        self, tiers, save
+    ):
+        """The draft, the live and the superseded rows, the facts and the
+        projections are equal after the refusal and a reload."""
+        catalog, key, _ = two_references()
+        client, store = seeded_client(tiers)
+        report = resume(
+            Checkpoint(
+                system_model=valid_model(),
+                assertions=AssertionRecord(
+                    proposed=len(catalog.entries), catalog=catalog
+                ),
+            ),
+            [FactAnswer(key=key, value=CREDENTIALS[0])],
+        )
+        assert report.assertions.catalog.superseded
+        job = finished_asking(store, report.assertions.catalog, key)
+        first = {"key": list(key), "value": CREDENTIALS[1]}
+        body = {"links": [], "facts": [first], "save": True, "revision": 0}
+        assert answer(client, job, body).status_code == 200
+        before = _held(store, job)
+
+        wrong = {"key": ["", "", "", "who rotates the keys?", "", ""], "value": "x"}
+        facts = [{**first, "value": CREDENTIALS[0]}, wrong]
+        body = {"links": [], "facts": facts, "save": save, "revision": 1}
+        refused = answer(client, job, body)
+        body["facts"] = [{**first, "value": CREDENTIALS[0]}, {**first, "value": "gone"}]
+        twice = answer(client, job, body)
+
+        assert (refused.status_code, twice.status_code) == (400, 400)
+        assert _held(store, job) == before
+
+    def test_a_replacement_that_the_gate_would_refuse_changes_nothing(self):
+        report = reported([INTERNAL])
+        record = _finished(report, INTERNAL)
+        store = memory_store()
+        asyncio.run(admit(store, record))
+        answers = operations(store)
+        before = _held(store, record.id)
+
+        for save in (True, False):
+            request = sent(REPEATS, PUBLIC, save=save, revision=0)
+            with pytest.raises(ValueError, match="another answer repeats its text"):
+                asyncio.run(answering(answers, record.id, request))
+
+        assert _held(store, record.id) == before
+
+
+def _finished(report, *earlier: FactAnswer) -> JobRecord:
+    """A finished job that holds ``report``, and whose questions name each
+    fact of this module."""
+    record = JobRecord.create(
+        caller_role="member",
+        assertion_pass=True,
+        ask_questions=True,
+        owner_id=WEB_OWNER,
+        sources=[DESCRIPTION],
+        frameworks=sample_selection(),
+        answers=AnswerSet(facts=earlier),
+    )
+    record.transition("running")
+    record.report = ASKING.model_copy(
+        update={
+            "system_model": report.system_model,
+            "assertions": report.assertions,
+        }
+    )
+    record.transition("completed")
+    return record
+
+
+async def answering(answers, job: str, request: Answers):
+    """``request`` to ``job``, with a start that runs nothing."""
+    return await answers.answer(
+        job, WEB_OWNER, request, start=lambda *_: None, caller_role="member"
+    )
+
+
+def _held(store, job: str) -> tuple[object, ...]:
+    """What a reload of the job gives: the record, the live and the superseded
+    rows, the settled facts and the outcome of each projection."""
+    record = asyncio.run(store.get(job))
+    report = asyncio.run(store.report(job, WEB_OWNER))
+    read = report.graph()
+    return (
+        record.model_dump_json(),
+        report.model_dump_json(),
+        report.assertions.catalog.entries,
+        report.assertions.catalog.superseded,
+        report.assertions.projections,
+        read.observations(),
+        read.evidence(),
+    )
+
+
+class AtOnce:
+    """A store that holds each write of a request until two requests came to
+    their write, so that both read the revision that neither one changed."""
+
+    def __init__(self, store) -> None:
+        self._store = store
+        self._both = asyncio.Barrier(2)
+
+    def __getattr__(self, name: str):
+        return getattr(self._store, name)
+
+    async def save_answers(self, *args, **kwargs):
+        await self._both.wait()
+        return await self._store.save_answers(*args, **kwargs)
+
+    async def save_draft(self, *args, **kwargs):
+        await self._both.wait()
+        return await self._store.save_draft(*args, **kwargs)
+
+    async def reserve(self, *args, **kwargs):
+        await self._both.wait()
+        return await self._store.reserve(*args, **kwargs)
+
+
+def _paused_record() -> JobRecord:
+    record = JobRecord.create(
+        caller_role="member",
+        assertion_pass=True,
+        ask_questions=True,
+        owner_id=WEB_OWNER,
+        sources=[DESCRIPTION],
+        frameworks=sample_selection(),
+        answers=AnswerSet(facts=UNSURE),
+    )
+    record.transition("running")
+    record.checkpoint = checkpoint()
+    record.transition("awaiting-answers")
+    return record
+
+
+class TestTwoWritersFromOneRevision:
+    """One write lands, and the stale one leaves no change after a reload."""
+
+    @pytest.fixture(params=["pause", "report"])
+    def job(self, request, store) -> JobRecord:
+        record = (
+            _paused_record()
+            if request.param == "pause"
+            else _finished(reported([INTERNAL]), INTERNAL)
+        )
+        asyncio.run(admit(store, record))
+        return record
+
+    def race(self, store, job: str, *requests: Answers) -> list[object]:
+        async def both():
+            answers = operations(AtOnce(store))
+            async with asyncio.timeout(HANG_SECONDS):
+                return await asyncio.gather(
+                    *(answering(answers, job, request) for request in requests),
+                    return_exceptions=True,
+                )
+
+        return asyncio.run(both())
+
+    def test_two_saves(self, store, job):
+        plain = REPEATS.model_copy(update={"detail": ""})
+        given = (PUBLIC, plain)
+
+        outcomes = self.race(store, job.id, *(sent(fact, revision=0) for fact in given))
+
+        (lost,) = [found for found in outcomes if isinstance(found, JobSaveConflict)]
+        won = given[1 - outcomes.index(lost)]
+        assert isinstance(
+            outcomes[given.index(won)],
+            DraftSaved if job.status == "completed" else AnswersSaved,
+        )
+        self.assert_holds_only(store, job, won)
+
+    def test_a_save_against_a_start(self, store, job):
+        plain = REPEATS.model_copy(update={"detail": ""})
+
+        saved, started = self.race(
+            store,
+            job.id,
+            sent(PUBLIC, revision=0),
+            sent(plain, save=False, revision=0),
+        )
+
+        if isinstance(started, Started):
+            assert isinstance(saved, JobSaveConflict)
+            child = asyncio.run(store.get(started.job_id))
+            assert plain in child.answers.facts
+            assert PUBLIC not in child.answers.facts
+            self.assert_holds_only(store, job)
+        else:
+            assert isinstance(saved, DraftSaved | AnswersSaved)
+            assert isinstance(started, NotAdmitted)
+            assert started.admission.outcome == "parent_stale"
+            assert asyncio.run(store.resumed_by(job.id, WEB_OWNER)) is None
+            self.assert_holds_only(store, job, PUBLIC)
+
+    def assert_holds_only(self, store, job: JobRecord, *won: FactAnswer) -> None:
+        """The reloaded job is ``job`` with ``won``, one revision later."""
+        held = asyncio.run(store.get(job.id))
+        assert held.revision == len(won)
+        if job.status == "completed":
+            assert held.answers == job.answers
+            assert held.draft.facts == won
+        else:
+            assert held.draft == NO_SENT_ANSWERS
+            assert held.answers.facts == tuple(merged_facts(job.answers.facts, won))
+        assert held.checkpoint == job.checkpoint
+        assert asyncio.run(store.report(job.id, WEB_OWNER)) == job.report

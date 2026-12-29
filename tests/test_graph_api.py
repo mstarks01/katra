@@ -41,7 +41,6 @@ from katra.evidence import (
     prepared_view,
     render_catalog,
 )
-from katra.execution import source_texts
 from katra.fact_answers import FactAnswer, fact_line
 from katra.frameworks import PACKAGES
 from katra.graph_api import (
@@ -60,7 +59,7 @@ from katra.graph_api import (
 )
 from katra.jobs import Checkpoint
 from katra.links import link_questions
-from katra.sources import ANSWERS_LABEL
+from katra.sources import ANSWERS_LABEL, source_texts
 from katra.system_model import (
     Assumption,
     CapabilityStatement,

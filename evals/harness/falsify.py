@@ -58,8 +58,8 @@ from katra.assertions import (
 )
 from katra.assertions import without as retracted
 from katra.evidence import lead_topics, prepared_view
-from katra.execution import source_texts
 from katra.graph_api import RecordGraph, graph_elements
+from katra.sources import source_texts
 from katra.system_model import (
     SystemModel,
     flow_id_version,
