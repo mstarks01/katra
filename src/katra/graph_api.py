@@ -1324,6 +1324,10 @@ class RecordGraph:
         return groups
 
     @cached_property
+    def _observations(self) -> tuple[Observation, ...]:
+        return tuple(map(self._observation, self._catalog.entries))
+
+    @cached_property
     def _by_assertion(self) -> dict[str, tuple[Assertion, ...]]:
         return rows_by_assertion(self._catalog)
 
@@ -1547,12 +1551,9 @@ class RecordGraph:
         )
 
     def observations(self, assertion: str | None = None) -> tuple[Observation, ...]:
-        rows = (
-            self._catalog.entries
-            if assertion is None
-            else self._by_assertion.get(assertion, ())
-        )
-        return tuple(map(self._observation, rows))
+        if assertion is None:
+            return self._observations
+        return tuple(map(self._observation, self._by_assertion.get(assertion, ())))
 
     def attribute(self, element_id: str, attribute: str) -> AttributeValue:
         element = self._elements[element_id]

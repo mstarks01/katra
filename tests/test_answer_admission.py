@@ -12,6 +12,7 @@ from dataclasses import replace
 from itertools import pairwise
 from types import SimpleNamespace
 from typing import get_args
+from unittest.mock import Mock
 
 import pytest
 from pydantic import ValidationError
@@ -1682,6 +1683,17 @@ class TestAnAnswerThatCanNameNothing:
             assert [row.value for row in written.entries] == [choice]
         with pytest.raises(ValueError, match="is not one of"):
             check_fact_answers([FactAnswer(key=key, value="the DMZ")], model, catalog)
+
+    def test_the_forms_of_a_page_build_each_observation_once(self, monkeypatch):
+        catalog, key = open_reference("represented-by")
+        graph = RecordGraph.of_extracted(valid_model(), catalog)
+        built = Mock(wraps=graph._observation)
+        monkeypatch.setattr(graph, "_observation", built)
+
+        for _ in range(3):
+            assert answer_form(key, graph).choices
+
+        assert built.call_count == len(catalog.entries)
 
     @pytest.mark.parametrize("predicate", REFERENCES[True])
     def test_an_answer_can_change_to_each_other_element(self, predicate):

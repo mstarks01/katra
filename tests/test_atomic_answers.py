@@ -289,7 +289,7 @@ class TestTheAdmission:
             lost, AnswerSet(links=(link,)), (), SentAnswers(links=(link,))
         )
 
-        assert 'the answer about "clerk"' in said
+        assert 'which element of your system "clerk" is' in said
         assert "links[0]" in placed
 
     def test_a_row_of_a_section_passes_the_gate_of_the_trial(self, seen):
@@ -808,7 +808,7 @@ class TestAnAnswerBesideTheAnswerOfAnother:
         ] == ["a token"]
         assert held.issues == []
         assert (
-            report.system_model.attribute_value(login, "authentication").text == "SSO"
+            report.system_model.attribute_value(login, "authentication").detail == "SSO"
         )
 
     def test_an_own_answer_lies_over_the_part_of_a_control(self):

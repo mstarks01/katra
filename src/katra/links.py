@@ -42,6 +42,7 @@ from katra.assertions import (
     ABSENT,
     ANSWER_ISSUES,
     CATALOG_REFUSALS,
+    REGISTRY,
     SUBJECT_PREFIXES,
     Assertion,
     AssertionCatalog,
@@ -73,6 +74,7 @@ from katra.fact_writes import (
     refuse_disagreeing_facts,
 )
 from katra.graph_api import SystemGraph, graph_element_names, graph_endpoint_nodes
+from katra.parsing import table_entry
 from katra.sections import PlanSection, plan_sections, sections_of
 from katra.sources import ANSWERS_LABEL, Source, source_texts
 from katra.system_model import (
@@ -336,15 +338,16 @@ def link_questions(graph: SystemGraph) -> tuple[LinkQuestion, ...]:
     settled ``represented-by`` row with no scope and is not asked again; "none
     of these" settles one as ``absent``. An answer writes its row with no scope,
     so a row of one scope settles nothing here. The element that a principal is
-    in staging does not say what it is in production. A ``represented-by`` row
-    is the link and not a fact that an answer places, so
+    in staging does not say what it is in production. The link of a principal
+    settles nothing for another principal whose name folds to the same key,
+    because no rule reads a fact of one through the link of the other. A
+    ``represented-by`` row is the link and not a fact that an answer places, so
     :attr:`LinkQuestion.rows` does not count it. An answer may name each element
     of :func:`link_options`. A job with no catalog has no subject, so it asks
     nothing.
     """
     rows: dict[str, int] = defaultdict(int)
     first: dict[str, str] = {}
-    linked: set[str] = set()
     settled_counts = Counter(
         observation.subject
         for observation in graph.observations()
@@ -353,12 +356,11 @@ def link_questions(graph: SystemGraph) -> tuple[LinkQuestion, ...]:
     for subject in graph.subject_nodes():
         if subject.type != "principal":
             continue
-        key = fold_principal(subject.label)
         if graph.facts(subject.id, "represented-by", scope=()).settled:
-            linked.add(key)
             continue
         facts = settled_counts[subject.id]
         if facts:
+            key = fold_principal(subject.label)
             rows[key] += facts
             first.setdefault(key, subject.label)
     options = link_options(graph)
@@ -375,7 +377,6 @@ def link_questions(graph: SystemGraph) -> tuple[LinkQuestion, ...]:
             suggested=named[key][0] if len(named[key]) == 1 else None,
         )
         for key, count in sorted(rows.items(), key=lambda item: (-item[1], item[0]))
-        if key not in linked
     )
 
 
@@ -470,6 +471,9 @@ class LostPlace:
 
     answer: LinkAnswer | FactAnswer
     holder: LinkAnswer | FactAnswer
+    #: The part of :attr:`answer` that is kept out, as its page asks it, or
+    #: blank where the answer has no parts.
+    part: str
 
 
 @dataclass(frozen=True)
@@ -592,12 +596,20 @@ def answer_losses(
         places[line.start, holder.start] = LostPlace(
             answer_at[line.digest, line.start],
             answer_at[holder.digest, holder.start],
+            _part_question(row),
         )
     return AnswerLosses(
         rows=tuple(rows),
         places=tuple(places.values()),
         sources=frozenset(_source_rows(alone) - _source_rows(after)),
     )
+
+
+def _part_question(row: Assertion) -> str:
+    """The question of the part that ``row`` answers, or ``""`` where a page
+    does not ask it as a part."""
+    asked = table_entry(REGISTRY, row.predicate).asked
+    return (asked.question or "") if asked is not None else ""
 
 
 def _source_rows(record: AssertionRecord) -> Counter[str]:

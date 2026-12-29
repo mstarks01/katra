@@ -2267,15 +2267,19 @@ class AnswerState:
 
         def worded(answer: LinkAnswer | FactAnswer) -> str:
             if isinstance(answer, LinkAnswer):
-                return f'the answer about "{answer.principal}"'
+                return (
+                    f'the answer to which element of your system "{answer.principal}"'
+                    " is"
+                )
             name, fact = writer.get(answer.key, ("", None))
             source = f" from the Control “{name}”" if fact == answer else ""
             return f'the answer to "{fact_label(answer.key, graph)}"{source}'
 
         if losses.places:
             first = losses.places[0]
+            part = f' in its part "{first.part}"' if first.part else ""
             return (
-                f"{worded(first.holder)} and {worded(first.answer)} state two"
+                f"{worded(first.holder)} and {worded(first.answer)}{part} state two"
                 " different things about one fact, so the service cannot know which"
                 " one is meant; change one of them"
             )

@@ -118,7 +118,7 @@ ASSUMPTION_CUT = 1000
 
 def _qualifiers(scope: FactScope) -> list[tuple[str, str]]:
     """The qualifiers of a scope, for a comparison of two scopes."""
-    return sorted((kind, normalize(value)) for kind, value in scope)
+    return sorted({(kind, normalize(value)) for kind, value in scope})
 
 
 #: The validity gate over the model with the given attributes written, and with
