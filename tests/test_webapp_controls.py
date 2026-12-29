@@ -858,6 +858,16 @@ class TestTheFacts:
             assert [fact.facets for fact in held.answers.facts] == [facets]
         assert "perform" not in "".join(owner.answers_source(child))
 
+    def test_a_share_equal_to_the_part_of_a_control_stays(self, owner):
+        """A person ticks each element that a share covers."""
+        run_id = owner.paused(owner.keep("Audit", ORDERS_DB, facts=[ACTOR]))
+        share = {"answer": ACTOR, "covers": ["store:orders-db"]}
+        saved = owner.answer(run_id, save=True, revision=0, shares=[share])
+        assert saved.status_code == 200, saved.text
+        assert owner.save(run_id, [], revision=1).status_code == 200
+        held = asyncio.run(owner.store.get(run_id))
+        assert [fact.facets for fact in held.answers.facts] == [ACTOR["facets"]]
+
     def test_an_own_part_equal_to_the_part_of_a_control_stays(self, owner):
         """The job held the answer before the Control applied to it."""
         audit = owner.keep("Audit", ORDERS_DB, facts=[ACTOR])

@@ -1847,7 +1847,10 @@ class AnswerState:
         answers its run wrote, Control facts included, and its own answers are
         those that differ from the Control's."""
         written = {fact.key: fact for fact in self.controlled.facts}
-        held = {fact.key: fact for fact in self.answers.facts} if self.waiting else {}
+        # A person ticks each element that a share covers, so the answer of a
+        # share is an own answer, also where it is equal to the Control's.
+        shared = [fact for share in answers.shares for fact in share.facts()]
+        held = {fact.key: fact for fact in merged_facts(self.answers.facts, shared)}
 
         def left(fact: FactAnswer) -> FactAnswer | None:
             if fact.key not in written:

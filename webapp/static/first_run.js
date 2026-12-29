@@ -1617,6 +1617,9 @@
           kept.textContent += ` (from Control ${q.origin.name})`;
         } else if (control && control.state === "changed") {
           kept.textContent += ` (was “${answerText(control.answer)}” from Control ${control.name})`;
+        } else if (control && control.answer.facets) {
+          // The own answer holds other parts of the question.
+          kept.textContent += ` (in part from Control ${control.name})`;
         }
       }
       row.append(kept);

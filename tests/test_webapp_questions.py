@@ -4620,9 +4620,9 @@ calls.push({{ said: text(ids.questions), earlier: text(ids.earlier) }});
 
 def test_the_page_marks_each_fact_a_control_writes():
     """A Control's fact is marked with the Control's name, an own answer over
-    one shows the Control's value as "was", a fact no question asks is
-    listed, and the change review counts what the Controls answered (ADR
-    0125, #2155)."""
+    one shows the Control's value as "was", an own answer to another part names
+    the Control too, a fact no question asks is listed, and the change review
+    counts what the Controls answered (ADR 0125, #2155)."""
 
     def row(element: str, attribute: str, value: str, origin: dict) -> dict:
         key = [element, attribute, "", "", "", ""]
@@ -4651,6 +4651,9 @@ def test_the_page_marks_each_fact_a_control_writes():
             "answer": {"key": key, "value": value},
         }
 
+    audit = ["store:db", "", "", "", "audit-evidence", ""]
+    actor = {"key": audit, "facets": {"records-actor": "yes"}}
+    both = {"key": audit, "facets": actor["facets"] | {"record-protected": "yes"}}
     control = {"rung": "control", "control": "control-" + "a" * 32, "name": "Encrypted"}
     payload = {
         "run": "r1",
@@ -4661,6 +4664,8 @@ def test_the_page_marks_each_fact_a_control_writes():
         "answered_early": [
             row("store:db", "encryption_at_rest", "AES-256", control),
             row("store:log", "encryption_at_rest", "KMS", {"rung": "answer"}),
+            row("store:db", "", "", {"rung": "answer"})
+            | {"key": audit, "answer": both},
         ],
         "answered_links": [],
         "revision": 0,
@@ -4680,13 +4685,20 @@ def test_the_page_marks_each_fact_a_control_writes():
                 },
                 "meaning": "",
                 "rows": [],
-                "facts": [0, 1, 2],
+                "facts": [0, 1, 2, 3],
             }
         ],
         "control_facts": [
             written("store:db", "encryption_at_rest", "AES-256", "written"),
             written("store:log", "encryption_at_rest", "AES-256", "changed"),
             written("store:db", "technology", "Postgres 16", "written"),
+            {
+                "label": "What record shows who acted on DB?",
+                "state": "written",
+                "meaning": "",
+                "stated": "",
+                "answer": actor,
+            },
         ],
         "carried_dropped": [
             {
@@ -4706,7 +4718,7 @@ calls.push({{ said: text(ids.questions), earlier: text(ids.earlier) }});
 """
     seen = next(c for c in _run_form_script(steps)["calls"] if "said" in c)
     assert (
-        "2 facts are answered by a Control and marked under Your answers."
+        "3 facts are answered by a Control and marked under Your answers."
         in (seen["said"])
     )
     assert "because a Control states the fact" in seen["said"]
@@ -4714,6 +4726,7 @@ calls.push({{ said: text(ids.questions), earlier: text(ids.earlier) }});
     assert "AES-256 (from Control Encrypted)" in seen["earlier"]
     assert "KMS (was \u201cAES-256\u201d from Control Encrypted)" in seen["earlier"]
     assert "Postgres 16 (from Control Encrypted)" in seen["earlier"]
+    assert "record-protected: yes (in part from Control Encrypted)" in seen["earlier"]
 
 
 def test_the_pause_lists_what_the_description_says():
