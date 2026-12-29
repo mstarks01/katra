@@ -1684,6 +1684,11 @@ class AssertionRecord(BaseModel):
     #: as in the checkpoint of a paused job. A Report holds the list.
     projections: list[ProjectionOutcome] | None = None
     projection_version: int = Field(default=PROJECTION_VERSION, ge=1)
+    #: The :data:`~katra.scopes.SCOPE_RULE_VERSION` of the service that built
+    #: this record (:meth:`over`): the rules that join the scopes of its rows,
+    #: for each package. ``None`` where another code built it. A Report holds
+    #: the version.
+    scope_rule_version: int | None = Field(default=None, ge=1)
 
     @model_validator(mode="after")
     def _check_registered(self) -> Self:
@@ -1838,6 +1843,9 @@ class AssertionRecord(BaseModel):
         found again here or no longer true. A record passed through more than
         once would otherwise carry one more copy each time.
         """
+        # katra.scopes imports this module.
+        from katra.scopes import SCOPE_RULE_VERSION
+
         found: list[CatalogIssue] = []
         removed = list(quarantined)
         admitted = catalog
@@ -1856,6 +1864,7 @@ class AssertionRecord(BaseModel):
                 *contradiction_issues(admitted, model),
             ],
             quarantined=removed,
+            scope_rule_version=SCOPE_RULE_VERSION,
         )
 
     def refusals(self) -> tuple[RowRefusal, ...]:

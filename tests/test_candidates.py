@@ -571,6 +571,8 @@ class TestCandidatesAreNotFindings:
             "lane",
             "element_ids",
             "facts",
+            "scope_evidence",
+            "scope_open",
         }
 
 

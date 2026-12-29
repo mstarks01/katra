@@ -59,6 +59,7 @@ from katra.graph import disclaimer_for
 from katra.graph_api import RecordGraph
 from katra.report import DEFAULT_DISCLAIMER, InputRef, Report
 from katra.sampling import TierSampling
+from katra.scopes import SCOPE_RULE_VERSION
 from katra.sources import Source
 from katra.system_model import all_attribute_names, attribute_names
 from tests.eval_factories import unreconciled
@@ -137,6 +138,7 @@ _CONTRADICTED_FLOW = "flow:entity:customer>process:web-app>login"
 
 def _contradicting_record() -> AssertionRecord:
     return AssertionRecord(
+        scope_rule_version=SCOPE_RULE_VERSION,
         proposed=1,
         catalog=AssertionCatalog(
             subjects=[
@@ -615,7 +617,9 @@ class TestReportInvariants:
         )
         record = refused_projections(
             AssertionRecord(
-                proposed=1, catalog=AssertionCatalog(subjects=[shoppers], entries=[row])
+                scope_rule_version=SCOPE_RULE_VERSION,
+                proposed=1,
+                catalog=AssertionCatalog(subjects=[shoppers], entries=[row]),
             )
         )
         threat = sample_threat(
@@ -653,6 +657,40 @@ class TestReportInvariants:
             f"the embedded assertions are of projection version"
             f" {PROJECTION_VERSION + 1}, and this service reads version"
             f" {PROJECTION_VERSION} only"
+        ) in str(refused.value)
+
+    @pytest.mark.parametrize(
+        ("version", "named"), [(SCOPE_RULE_VERSION + 1, None), (None, "none")]
+    )
+    def test_a_record_from_another_scope_rule_version_is_refused(self, version, named):
+        """A reader computes the leads of a Report again with the scope rules of
+        this service only. So a load refuses a record of another version, and a
+        record that names none."""
+        foreign = named_contradicting_record().model_copy(
+            update={"scope_rule_version": version}
+        )
+
+        with pytest.raises(ValidationError) as refused:
+            sample_report(assertions=foreign)
+
+        assert (
+            f"the embedded assertions are of scope rule version {named or version},"
+            f" and this service reads version {SCOPE_RULE_VERSION} only"
+        ) in str(refused.value)
+
+    def test_a_block_from_another_candidate_rules_version_is_refused(self):
+        """The rules of each package have a version of their own. A block with no
+        version loads, and the version of its rules is not known."""
+        version = PACKAGES["stride"].candidate_rules_version
+        assert sample_report(candidate_rules_version=version)
+        assert sample_report(candidate_rules_version=None)
+
+        with pytest.raises(ValidationError) as refused:
+            sample_report(candidate_rules_version=version + 1)
+
+        assert (
+            f"the stride block is of candidate rules version {version + 1}, and this"
+            f" service reads version {version} only"
         ) in str(refused.value)
 
     def test_a_catalog_row_with_an_unregistered_predicate_is_refused(self):

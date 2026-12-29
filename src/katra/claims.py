@@ -2989,8 +2989,8 @@ class FrameworkAnalysis(BaseModel):
     the envelope; per-framework fields sit here. ``analysis_context`` splits on
     the same rule — the instruction digest describes the built graph and the
     domain packs describe the model, so both sit on the envelope, while ``fired_rules`` names *this*
-    package's **Candidate** rules and ``knowledge_docs`` names what those rules
-    retrieved, so both are here.
+    package's **Candidate** rules, ``candidate_rules_version`` names their version
+    and ``knowledge_docs`` names what those rules retrieved, so they are here.
 
     **Self-contained against the shared model, never against a second copy of
     it.** Every element ID a claim here references resolves in the envelope's
@@ -3063,6 +3063,12 @@ class FrameworkAnalysis(BaseModel):
     #: schema 4.2, or a stub's block.
     claim_sources: list[ClaimSources] | None = None
     fired_rules: list[str] = Field(default_factory=list)
+    #: The version of the **Candidate** rules of this package that gave the
+    #: leads of the job
+    #: (:attr:`~katra.frameworks.FrameworkPackage.candidate_rules_version`).
+    #: ``None`` where the version is not known: the block of a report written
+    #: before schema 4.13, or of a stub.
+    candidate_rules_version: int | None = Field(default=None, ge=1)
     knowledge_docs: list[str] = Field(default_factory=list)
     #: How many **Candidates** fire only because of the assertion catalog: the
     #: leads this job's rules give that the same rules give no lane on the model

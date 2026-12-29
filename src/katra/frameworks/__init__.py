@@ -416,7 +416,7 @@ class TargetBatches:
 class FrameworkPackage:
     """One security framework as an object the service can run.
 
-    Nineteen members, plus text under one root by convention.
+    Twenty-one members, plus text under one root by convention.
 
     ``name``
         The closed :data:`~katra.claims.FrameworkName`. A package
@@ -434,6 +434,13 @@ class FrameworkPackage:
     ``rules``
         The deterministic **Candidate** table. Each rule names a lane this
         package declares.
+    ``candidate_rules_version``
+        The version of ``rules``, which each analysis block of this package
+        keeps. A package steps it with each change of the leads that its rules
+        give for the same facts. The parity fixture of the package
+        (``tests/fixtures/<name>-rule-parity.json``) holds the version with the
+        digest of the leads, and its writer refuses changed leads under one
+        version.
     ``record``
         The Pydantic subclass of :class:`Claim` this package's agents produce.
     ``id_rule``
@@ -542,6 +549,7 @@ class FrameworkPackage:
     version: str
     lanes: tuple[str, ...]
     rules: tuple[Rule, ...]
+    candidate_rules_version: int
     record: type[Claim]
     id_rule: IdRule
     options: type[BaseModel]

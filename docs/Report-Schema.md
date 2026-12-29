@@ -31,7 +31,7 @@ framework's own findings sit in its own block under `analyses`.
 
 ```python
 class Report:
-    schema_version: str  # "4.12"
+    schema_version: str  # "4.13"
     disclaimer: str  # the SERVICE's: AI-generated, not human-reviewed
     job: Job  # id, status="completed", timestamps, revise_rounds, frameworks
     input: InputRef  # system_name + one ref per submitted source
@@ -68,8 +68,9 @@ class Report:
 job or the shared model sits on the envelope. A field that describes one
 framework's output sits on the block. `analysis_context` follows the same rule: the
 instruction digest describes the built graph and the domain packs describe the
-model, so both sit on the envelope, while `fired_rules` and `knowledge_docs`
-name *one package's* rules and what they retrieved, so both sit on the block.
+model, so both sit on the envelope, while `fired_rules`,
+`candidate_rules_version` and `knowledge_docs` name *one package's* rules, their
+version and what they retrieved, so they sit on the block.
 
 **`analyses` is an ordered list, not a map.** It is ordered by the job's own
 selection, and the envelope re-checks that the blocks answer exactly the
@@ -109,6 +110,7 @@ class FrameworkAnalysis:
     mitigating_rows: list[MitigatingRow]  # {claim_id, control, unit}; one or more per mitigated claim
     claim_sources: list[ClaimSources] | None  # the Sources each claim rests on; null before 4.2
     fired_rules: list[str]  # this package's deterministic rules that matched
+    candidate_rules_version: int | None  # the version of those rules; null before 4.13
     knowledge_docs: list[str]  # local-corpus documents those rules retrieved
     catalog_leads: int | None  # leads only the assertion catalog gave; null with no pass
     summary: BlockSummary
@@ -347,8 +349,9 @@ each 3.0 report carries the field — `assertions: null` means a deployment that
 ran no pass, never a file with no such field. A load refuses an assertion record
 whose catalog holds a row with a predicate that the registry does not hold. The
 refusal names the index, the subject and the predicate of the row. A load also
-refuses an assertion record of another `projection_version`, and names the two
-versions.
+refuses an assertion record of another `projection_version` or of another
+`scope_rule_version`, and a block of another `candidate_rules_version`. Each
+refusal names the two versions.
 
 [Schema versions](#schema-versions), at the end of this page, states what each
 version holds.
@@ -1033,11 +1036,12 @@ class AnalysisContext:  # on the ENVELOPE
     domain_packs: list[str]  # the reference packs this model earned, in selection order
 ```
 
-Two more fields answer the same question **per framework**, and sit on the block
+These fields answer the same question **per framework**, and sit on the block
 for the reason the split gives above — they name one package's own rules:
 
 ```python
 fired_rules: list[str]  # this package's deterministic rules that matched, sorted
+candidate_rules_version: int | None  # the version of those rules
 knowledge_docs: list[str]  # local-corpus documents those rules retrieved
 catalog_leads: int | None  # leads only the assertion catalog gave; null where no pass ran
 ```
@@ -1060,6 +1064,11 @@ front of the agents.
   so the same deployment gives two submissions different reference material.
 - **`fired_rules`** names the deterministic triggers that matched, where
   `coverage` counts them.
+- **`candidate_rules_version`** is the version of the rules of the package. The
+  report holds no candidate: a reader computes them again from `system_model`
+  and `assertions.catalog`, under the version that wrote the report. It is
+  `null` where the version is not known: on a report written before schema 4.13,
+  and on the block of a stub.
 - **`knowledge_docs`** names what those rules retrieved from the local corpus —
   `notes/<id>` for reference material, `cases/<id>` for a worked judgement,
   unioned across that framework's lanes. A note and a case live **inside the
@@ -1644,6 +1653,14 @@ version before it. Read it when you load an archived report.
   ([ADR 0172](adr/0172-a-ticked-control-row-is-true-and-code-decides-coverage.md)).
   Not additive: a covered finding leaves `claims` and `rejected_claims`. A route
   that parses a stored 4.3 job record answers `409` (see
+  [HTTP-API](HTTP-API.md#a-job-from-an-older-schema-version)).
+- **Version 4.13:** `assertions.scope_rule_version` names the rules that join
+  the scopes of the facts of a candidate, and each block carries
+  `candidate_rules_version`, the version of the candidate rules of its package
+  ([ADR 0180](adr/0180-a-fact-an-assertion-an-observation-a-projection-and-a-question-stay-apart.md)).
+  A load refuses a record of the assertion pass without `scope_rule_version`.
+  Additive for a consumer that reads only the 4.12 fields. A route that parses a
+  stored 4.12 job record answers `409` (see
   [HTTP-API](HTTP-API.md#a-job-from-an-older-schema-version)).
 - **Version 4.12:** `assertions.projections` holds the status and the gate codes
   of each projection of the catalog, and `system_model.extracted_values` holds

@@ -32,6 +32,7 @@ from katra.jobs import (
     Resumption,
 )
 from katra.links import LinkAnswer, with_link_answers
+from katra.scopes import SCOPE_RULE_VERSION
 from katra.sources import Source
 from tests import test_webapp
 from tests.factories import (
@@ -130,7 +131,11 @@ class TestTheResumedRun:
                 parent_id="job-parent",
                 checkpoint=Checkpoint(
                     system_model=valid_model(),
-                    assertions=AssertionRecord(proposed=1, catalog=parent_catalog()),
+                    assertions=AssertionRecord(
+                        scope_rule_version=SCOPE_RULE_VERSION,
+                        proposed=1,
+                        catalog=parent_catalog(),
+                    ),
                 ),
             ),
         )
@@ -192,7 +197,12 @@ class TestTheAnswerRoute:
             answers=AnswerSet(links=tuple(links)),
         )
         record.transition("running")
-        held = AssertionRecord(proposed=1, catalog=parent_catalog(), projections=[])
+        held = AssertionRecord(
+            scope_rule_version=SCOPE_RULE_VERSION,
+            proposed=1,
+            catalog=parent_catalog(),
+            projections=[],
+        )
         record.report = sample_report().model_copy(
             update={"assertions": held if assertions else None}
         )

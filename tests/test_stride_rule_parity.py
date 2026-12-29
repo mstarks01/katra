@@ -18,7 +18,13 @@ The digest is the SHA-256 of the JSON form of the Candidate sets of each lane,
 as ``preparation`` fires them on the prepared model. A change to a rule, to a
 corpus model or to the reference facts of a case changes a digest on purpose.
 After such a change, read the new Candidates, then write each digest again
-with ``python -m tests.test_stride_rule_parity --write``. A change that adds,
+with ``python -m tests.test_stride_rule_parity --write``.
+
+The fixture also holds the version of the rules
+(``FrameworkPackage.candidate_rules_version``) and, for each input, the digest
+of the records that the rules read. The writer refuses a new digest of
+Candidates for records that did not change, where the version did not change
+either. So a rule that changes its leads steps the version. A change that adds,
 removes or reorders an item of a corpus case changes what an index of a change
 names, so the digest of each such input of the answer path fails too.
 """
@@ -28,6 +34,7 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Callable
+from dataclasses import replace
 from functools import cache
 from pathlib import Path
 from typing import Any
@@ -46,10 +53,11 @@ from katra.assertions import (
 )
 from katra.candidates import (
     CandidateSet,
+    JoinedMatch,
     Match,
     generate_candidates,
 )
-from katra.evidence import prepared_view
+from katra.evidence import prepared_model
 from katra.frameworks import PACKAGES, FrameworkPackage
 from katra.graph_api import RecordGraph, SystemGraph
 from katra.parsing import table_entry
@@ -172,12 +180,20 @@ def candidates(
 ) -> str:
     """The digest of the Candidates of ``package`` on the prepared model, as
     ``preparation`` fires the rules."""
-    prepared = model if catalog is None else prepared_view(model, catalog)[0]
     return digest(
         generate_candidates(
-            RecordGraph.of_projected(prepared, catalog), package.lanes, package.rules
+            RecordGraph.of_projected(prepared_model(model, catalog), catalog),
+            package.lanes,
+            package.rules,
         )
     )
+
+
+def records_read(model: SystemModel, catalog: AssertionCatalog | None) -> str:
+    """The digest of the two records that the rules read."""
+    held = None if catalog is None else catalog.model_dump(mode="json")
+    text = json.dumps([prepared_model(model, catalog).model_dump(mode="json"), held])
+    return hashlib.sha256(text.encode()).hexdigest()
 
 
 def name_of(entry: dict[str, Any]) -> str:
@@ -187,19 +203,94 @@ def name_of(entry: dict[str, Any]) -> str:
 @pytest.mark.parametrize("entry", parity(), ids=name_of)
 def test_the_candidates_of_each_parity_input_hold_their_digest(entry):
     assert candidates(*record(entry), STRIDE) == read_digests(PARITY)[name_of(entry)], (
-        "the Candidates of this input changed; read them, then run"
+        "the Candidates of this input changed; read them, step"
+        " candidate_rules_version of the package if a rule changed, then run"
         " python -m tests.test_stride_rule_parity --write"
     )
+
+
+@pytest.mark.parametrize("package", PACKAGES.values(), ids=PACKAGES)
+def test_the_parity_fixture_is_of_the_version_of_the_rules(package):
+    """A step of the version writes the fixture again, and each input of the
+    fixture is the one that the rules read."""
+    held = json.loads(rule_parity(package).read_text())
+    assert held["candidate_rules_version"] == package.candidate_rules_version
+    assert held["read"] == {
+        name_of(entry): records_read(*record(entry)) for entry in parity()
+    }
+
+
+def test_the_writer_refuses_changed_leads_of_one_version(tmp_path):
+    """A rule that gives other leads for the same records steps the version. A
+    change of the records alone needs no step."""
+    name = name_of(parity()[0])
+    held = json.loads(PARITY.read_text())
+    held["digests"][name] = "of another rule"
+    path = tmp_path / "parity.json"
+    path.write_text(json.dumps(held))
+
+    with pytest.raises(SystemExit, match="step candidate_rules_version of stride"):
+        write_rule_digests(STRIDE, path)
+    assert json.loads(path.read_text()) == held
+
+    stepped = replace(
+        STRIDE, candidate_rules_version=STRIDE.candidate_rules_version + 1
+    )
+    write_rule_digests(stepped, path)
+    written = json.loads(path.read_text())
+    assert written["digests"] == read_digests(PARITY)
+    assert written["candidate_rules_version"] == stepped.candidate_rules_version
+
+    held["read"][name] = "other records"
+    path.write_text(json.dumps(held))
+    write_rule_digests(STRIDE, path)
+    assert path.read_text() == PARITY.read_text()
 
 
 def write_digests(path: Path, digest_of: Callable[[Record], str]) -> None:
     """Write to the fixture at ``path`` the digest that ``digest_of`` gives on
     each parity input."""
+    path.write_text('{"digests": ' + rows_text(digest_of) + "}\n")
+
+
+def rows_text(digest_of: Callable[[Record], str]) -> str:
+    """The digest that ``digest_of`` gives on each parity input, as a JSON
+    object with one line for each input."""
     rows = ",\n".join(
         f"{json.dumps(name_of(entry))}:{json.dumps(digest_of(record(entry)))}"
         for entry in parity()
     )
-    path.write_text('{"digests": {\n' + rows + "\n}}\n")
+    return "{\n" + rows + "\n}"
+
+
+def rule_parity(package: FrameworkPackage) -> Path:
+    """The parity fixture of the Candidate rules of ``package``."""
+    return FIXTURES_DIR / f"{package.name}-rule-parity.json"
+
+
+def write_rule_digests(package: FrameworkPackage, path: Path) -> None:
+    """Write to ``path`` the parity fixture of the rules of ``package``, or
+    refuse where a rule changed its leads under one version."""
+    held = json.loads(path.read_text())
+    version = package.candidate_rules_version
+    read = rows_text(lambda each: records_read(*each))
+    digests = rows_text(lambda each: candidates(*each, package))
+    now_read, now = json.loads(read), json.loads(digests)
+    changed_leads = [
+        name
+        for name, before in held["digests"].items()
+        if held["read"].get(name) == now_read.get(name) and before != now[name]
+    ]
+    if changed_leads and held["candidate_rules_version"] == version:
+        raise SystemExit(
+            f"step candidate_rules_version of {package.name}: the rules give other"
+            f" leads for the same records of {changed_leads[0]} and"
+            f" {len(changed_leads) - 1} other inputs"
+        )
+    path.write_text(
+        f'{{"candidate_rules_version": {version},\n"read": {read},\n'
+        f'"digests": {digests}}}\n'
+    )
 
 
 @pytest.mark.parametrize(
@@ -227,7 +318,9 @@ def test_the_parity_inputs_hold_each_kind():
     }
 
 
-def fired(graph: SystemGraph, package: FrameworkPackage) -> list[list[Match]]:
+def fired(
+    graph: SystemGraph, package: FrameworkPackage
+) -> list[list[Match | JoinedMatch]]:
     """What each rule of ``package`` finds on ``graph``, in rule order."""
     return [list(rule.find_on_graph(graph)) for rule in package.rules]
 
@@ -255,4 +348,4 @@ if __name__ == "__main__":
 
     if sys.argv[1:] != ["--write"]:
         raise SystemExit("usage: python -m tests.test_stride_rule_parity --write")
-    write_digests(PARITY, lambda held: candidates(*held, STRIDE))
+    write_rule_digests(STRIDE, PARITY)

@@ -50,7 +50,7 @@ from katra.assertions import (
     states_value,
     support_span,
 )
-from katra.candidates import generate_candidates
+from katra.candidates import Candidate, fact_text, generate_candidates
 from katra.evidence import prepared_model
 from katra.fact_answers import FactAnswer, composed_answers, merged_facts
 from katra.fact_writes import answered_model, with_current_notes
@@ -61,11 +61,11 @@ from katra.graph_api import (
     RecordGraph,
     SystemGraph,
     graph_flows,
-    graph_scope_text,
 )
 from katra.jobs import Checkpoint
 from katra.links import apply_answers, check_answers
 from katra.parsing import table_entry
+from katra.scopes import ChainState, ScopeEvidence, chain_state
 from katra.sources import ANSWERS_LABEL, Source, text_digest
 from katra.system_model import ControlStateWord, ElementControl, SystemModel
 from katra.validation import validate
@@ -80,7 +80,6 @@ from tests.test_graph_api import (
     WEB_APP,
     _subjects,
 )
-from tests.test_predicate_readers import one_holds
 from tests.test_projection_record import answer as attribute_answer
 from tests.test_projection_record import stored
 from tests.test_questions import resume
@@ -802,56 +801,115 @@ def joined_catalog(seed: int) -> AssertionCatalog:
     )
 
 
+def join_leads(graph: SystemGraph) -> dict[tuple[str, str], Candidate]:
+    """The lead of each rule of :data:`JOIN_RULES` on each flow."""
+    return {
+        (candidate.rule_id, candidate.element_ids[0]): candidate
+        for found in generate_candidates(graph, STRIDE.lanes, STRIDE.rules).values()
+        for candidate in found.candidates
+        if candidate.rule_id in JOIN_RULES
+    }
+
+
+def whole(texts: Iterable[object]) -> tuple[set[str], bool]:
+    """Each fact in ``texts``, and whether none is cut."""
+    found = {fact for text in texts for fact in str(text).split("; ")}
+    kept = {fact for fact in found if not fact.endswith("…")}
+    return kept, kept == found
+
+
 @pytest.mark.parametrize("seed", CATALOG_SEEDS)
-def test_a_lead_holds_only_the_facts_that_one_environment_can_hold(seed):
-    """ADR 0034: only an environment rejects a join, and a fact that names none
-    joins with each other fact. The test walks each whole chain."""
+def test_a_lead_shows_what_the_scopes_of_its_facts_settle(seed):
+    """ADR 0034: the facts of a lead are those of its compatible chains, and
+    its open comparisons hold each fact of its other chains. The test walks
+    each whole chain."""
     for graph in graphs(valid_model(), joined_catalog(seed)):
-        leads = {
-            (candidate.rule_id, candidate.element_ids[0]): candidate.facts
-            for found in generate_candidates(graph, STRIDE.lanes, STRIDE.rules).values()
-            for candidate in found.candidates
-        }
-        for rule_id in JOIN_RULES:
-            for flow in graph_flows(graph):
-                shown = leads.get((rule_id, flow.id), {})
-                texts = {
-                    text
-                    for name in (
-                        "identified",
-                        "presented",
-                        "stated",
-                        "second_factor_stated",
-                    )
-                    if name in shown
-                    for text in str(shown[name]).split("; ")
-                }
-                expected = {
-                    f"{row.subject} {row.predicate} {row.value}{graph_scope_text(row)}"
-                    for chain in chains(graph, rule_id, flow)
-                    if one_holds(chain)
-                    for row in chain
-                }
-                # A long fact of a Candidate is cut, and then it lacks a row.
-                whole = {text for text in texts if not text.endswith("…")}
-                assert whole <= expected
-                assert whole == expected or whole != texts
+        leads = join_leads(graph)
+        for rule_id, flow in product(JOIN_RULES, graph_flows(graph)):
+            states = defaultdict(set)
+            for chain in chains(graph, rule_id, flow):
+                states[chain_state(chain)[0]] |= set(chain)
+            compatible, open_facts = states["compatible"], states["indeterminate"]
+            lead = leads.get((rule_id, flow.id))
+            if lead is None:
+                assert not compatible | open_facts
+                continue
+            assert lead.scope_evidence == (
+                "mixed"
+                if compatible and open_facts
+                else "full"
+                if compatible
+                else "conditional"
+            )
+            shown, all_shown = whole(
+                lead.facts[name]
+                for name in (
+                    "identified",
+                    "presented",
+                    "stated",
+                    "second_factor_stated",
+                )
+                if name in lead.facts
+            )
+            expected = {fact_text(row) for row in compatible}
+            assert shown == expected if all_shown else shown <= expected
+            if lead.scope_open is None:
+                continue
+            shown, all_shown = whole(
+                text for each in lead.scope_open.comparisons for text in each.facts
+            )
+            named = [
+                {f"{fact_text(row)} ({row.basis}, {row.origin})" for row in rows}
+                for rows in (open_facts, compatible | open_facts)
+            ]
+            assert shown <= named[1]
+            if all_shown and not lead.scope_open.left_out:
+                assert named[0] <= shown
+
+
+@pytest.mark.parametrize("seed", CATALOG_SEEDS)
+def test_the_order_of_the_rows_changes_no_lead(seed):
+    start = joined_catalog(seed)
+    rows = random.Random(seed).sample(start.entries, len(start.entries))
+    for first, second in zip(
+        graphs(valid_model(), start), graphs(valid_model(), _catalog(rows)), strict=True
+    ):
+        one, other = join_leads(first), join_leads(second)
+        assert one.keys() == other.keys()
+        for place, lead in one.items():
+            assert lead.scope_evidence == other[place].scope_evidence
+            assert open_count(lead) == open_count(other[place])
+            if lead.scope_open and not lead.scope_open.left_out:
+                assert Counter(lead.scope_open.comparisons) == Counter(
+                    other[place].scope_open.comparisons
+                )
+
+
+def open_count(lead: Candidate) -> int:
+    held = lead.scope_open
+    return 0 if held is None else len(held.comparisons) + held.left_out
 
 
 def test_the_seeds_hold_each_kind_of_chain():
-    """Each rule gets a chain that joins and one that does not. One chain
-    joins in each pair of its facts, and not as a whole."""
-    kinds = set()
+    """Each rule gets a chain of each state and a lead of each evidence. One
+    chain joins in each pair of its facts, and not as a whole."""
+    kinds: set[object] = set()
     for seed in CATALOG_SEEDS:
         graph = RecordGraph.of_extracted(valid_model(), joined_catalog(seed))
+        kinds |= {
+            (rule_id, lead.scope_evidence)
+            for (rule_id, _), lead in join_leads(graph).items()
+        }
         for rule_id, flow in product(JOIN_RULES, graph_flows(graph)):
             for chain in chains(graph, rule_id, flow):
-                joins = one_holds(chain)
-                kinds.add((rule_id, joins))
-                if not joins and all(map(one_holds, combinations(chain, 2))):
+                state, _ = chain_state(chain)
+                kinds.add((rule_id, state))
+                pairs = [chain_state(pair)[0] for pair in combinations(chain, 2)]
+                if state == "incompatible" and state not in pairs:
                     kinds.add("only in pairs")
 
-    assert kinds == {*product(JOIN_RULES, (True, False)), "only in pairs"}
+    wanted = (*get_args(ChainState), *get_args(ScopeEvidence))
+    assert kinds == {*product(JOIN_RULES, wanted), "only in pairs"}
 
 
 def chains(

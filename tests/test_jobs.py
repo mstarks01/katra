@@ -35,6 +35,7 @@ from katra.report import (
     TokenUsage,
 )
 from katra.retry import FailureKind
+from katra.scopes import SCOPE_RULE_VERSION
 from katra.sources import Source
 from katra.sql_store import SqlJobStore
 from katra.store_backends import build_store
@@ -353,7 +354,10 @@ class TestExecuteJob:
             async def run(self, job, on_node):
                 outcome = await super().run(job, on_node)
                 record = AssertionRecord(
-                    proposed=0, catalog=AssertionCatalog(), projections=[]
+                    scope_rule_version=SCOPE_RULE_VERSION,
+                    proposed=0,
+                    catalog=AssertionCatalog(),
+                    projections=[],
                 )
                 return PipelineCompleted(
                     report=outcome.report.model_copy(update={"assertions": record})

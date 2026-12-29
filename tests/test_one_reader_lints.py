@@ -2578,18 +2578,6 @@ NOT_OWNERSHIP: dict[Site, str] = {
 }
 
 
-def _picks_an_environment(node: ast.AST) -> bool:
-    """Whether ``node`` tests a value against ``environment``, alone or in a
-    set, or reads a value at that key."""
-    if isinstance(node, ast.Compare):
-        return any(
-            _is_constant(part, "environment")
-            for side in (node.left, *node.comparators)
-            for part in ast.walk(side)
-        )
-    return _reads_the_key(node, "", "environment")
-
-
 @dataclasses.dataclass(frozen=True)
 class _OneReader:
     """A rule that one function reads.
@@ -5191,10 +5179,15 @@ ONE_READERS: dict[str, _OneReader] = {
         {},
         "src/",
     ),
-    "which facts one environment can hold (#3091)": _OneReader(
-        _picks_an_environment,
-        ("src/katra/candidates.py", "_environments"),
-        {},
+    "which kinds of qualifier reject a join (#3123)": _OneReader(
+        # The table ``QUALIFIER_EXCLUDES``, and each code that names the kind.
+        lambda node: _is_constant(node, "environment"),
+        ("src/katra/scopes.py", MODULE_OWNER),
+        {
+            ("src/katra/assertions.py", MODULE_OWNER): (
+                "it declares the kinds of qualifier, and gives none a rule"
+            ),
+        },
         "src/",
     ),
     "the words of a scope in a Candidate and in the Evidence Catalog (#3091)": _OneReader(

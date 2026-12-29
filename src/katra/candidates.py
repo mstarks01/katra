@@ -20,30 +20,41 @@ attention.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, replace
+from itertools import chain
+from typing import Self
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from katra import graph_api
 from katra.analysis import zone_facts
-from katra.assertions import PredicateName
-from katra.graph_api import AcrossScopes, AttributeValue, Crossing, SystemGraph
-from katra.grounding import normalize
+from katra.assertions import PredicateName, QualifierKind
+from katra.graph_api import (
+    AttributeValue,
+    Crossing,
+    SystemGraph,
+    graph_scope_text,
+)
 from katra.model_size import clipped
+from katra.scopes import OpenComparison, ScopeEvidence, ScopeJoin, ScopeReason
 
 __all__ = [
     "MAX_FACT_CHARS",
+    "MAX_OPEN_CHARS",
     "Candidate",
     "CandidateSet",
     "Fact",
+    "JoinedFacts",
+    "JoinedMatch",
     "Match",
     "Rule",
     "clip_fact",
+    "fact_text",
     "generate_candidates",
     "graph_crossing_facts",
     "leads",
-    "rows_in_one_environment",
     "verified",
     "with_rule_tables",
 ]
@@ -54,6 +65,11 @@ __all__ = [
 # a word shows the word there. A ``description`` holds up to 2,000 characters of
 # submitted text, and several leads can repeat it, so a limit stays.
 MAX_FACT_CHARS = 600
+
+# The longest texts of the open comparisons of one lead together. The facts of
+# one lead from the catalog hold three texts at most, so a lead at most doubles.
+# The first comparison is always shown: a join of three steps fits it here.
+MAX_OPEN_CHARS = 3 * MAX_FACT_CHARS
 
 Fact = str | int | bool
 Match = tuple[tuple[str, ...], dict[str, Fact]]
@@ -85,51 +101,156 @@ def verified(control: AttributeValue) -> bool:
     return control.reading == "stated"
 
 
-def _environments(fact: graph_api.Observation) -> frozenset[str]:
-    """Each environment that ``fact`` names, folded as the scope key of an
-    assertion ID folds it."""
-    return frozenset(
-        normalize(value) for kind, value in fact.scope if kind == "environment"
-    )
+def fact_text(fact: graph_api.Observation) -> str:
+    """The words of one fact of the catalog in a Candidate: its subject, its
+    predicate, its value and its scope, the four parts of its assertion ID."""
+    scope = graph_scope_text(fact)
+    return f"{fact.subject} {fact.predicate} {fact.value}{scope}"
 
 
-def rows_in_one_environment(
-    *steps: AcrossScopes,
-) -> tuple[graph_api.Observation, ...]:
-    """Each row of a join that is in a chain that one environment can hold.
+@dataclass(frozen=True)
+class JoinedFacts:
+    """What one lead takes from the joins that it rests on.
 
-    A chain takes one row of each step, and any row of a step can follow any
-    row of the step before it. One environment holds a chain where each row
-    names it or names no environment, so two facts of a chain that name
-    environments and share none reject the chain (ADR 0034). The rule reads the
-    whole chain, because each two of three facts can share an environment that
-    the third does not name. ``prod`` and ``production`` are two environments.
-    No other kind of qualifier rejects a chain.
-
-    The rows are in the order of the steps. The function reads each row once
-    and builds no chain, so its work is the sum of the steps and not their
-    product.
+    ``supported`` holds the facts of the compatible chains, which the facts of
+    the lead show. ``compared`` holds the first open comparisons of the joins,
+    as many as a lead shows, and ``open_count`` is the count of all of them.
+    ``evidence`` is ``full`` where it is full for each join, ``conditional``
+    where it is conditional for each join, else ``mixed``. It is ``None`` where
+    no join has a chain, and then the rule gives no lead.
     """
-    rows = [step.each_scope() for step in steps]
-    named = [[_environments(row) for row in step] for step in rows]
-    # A step with a row that names no environment has a row for each one.
-    open_steps = [any(not each for each in step) for step in named]
-    held_by_step = [frozenset[str]().union(*step) for step in named]
-    shared = {
-        environment
-        for environment in frozenset[str]().union(*held_by_step)
-        if all(
-            is_open or environment in held
-            for is_open, held in zip(open_steps, held_by_step, strict=True)
+
+    supported: tuple[graph_api.Observation, ...] = ()
+    compared: tuple[ScopeComparison, ...] = ()
+    open_count: int = 0
+    evidence: ScopeEvidence | None = None
+
+    @classmethod
+    def of(cls, joins: Iterable[ScopeJoin]) -> JoinedFacts:
+        """The facts of ``joins``, with each supported fact once.
+
+        It reads one join at a time and keeps none, because the comparisons of
+        many joins can hold one fact many times.
+        """
+        supported: dict[graph_api.Observation, None] = {}
+        compared: tuple[ScopeComparison, ...] = ()
+        open_count = 0
+        found: set[ScopeEvidence | None] = set()
+        for join in joins:
+            if join.evidence is None:
+                continue
+            found.add(join.evidence)
+            supported.update(dict.fromkeys(join.supported))
+            if len(compared) == open_count:
+                compared = _that_fit(
+                    chain(compared, map(ScopeComparison.of, join.open))
+                )
+            open_count += len(join.open)
+        return cls(tuple(supported), compared, open_count, _together(found))
+
+    def __add__(self, other: JoinedFacts) -> JoinedFacts:
+        """The facts of this value, then those of ``other``."""
+        whole = len(self.compared) == self.open_count
+        return JoinedFacts(
+            self.supported + other.supported,
+            _that_fit(chain(self.compared, other.compared if whole else ())),
+            self.open_count + other.open_count,
+            _together({self.evidence, other.evidence}),
         )
-    }
-    joins = bool(shared) or all(open_steps)
-    return tuple(
-        row
-        for step, environments in zip(rows, named, strict=True)
-        for row, each in zip(step, environments, strict=True)
-        if (each & shared if each else joins)
+
+    def scope_open(self) -> ScopeOpen | None:
+        """The open comparisons as a lead shows them, or ``None`` with none."""
+        if not self.compared:
+            return None
+        return ScopeOpen(
+            comparisons=self.compared, left_out=self.open_count - len(self.compared)
+        )
+
+
+def _together(found: AbstractSet[ScopeEvidence | None]) -> ScopeEvidence | None:
+    """The evidence of several joins, where ``None`` is a join with no chain."""
+    kinds = found - {None}
+    return next(iter(kinds)) if len(kinds) == 1 else "mixed" if kinds else None
+
+
+def _that_fit(found: Iterable[ScopeComparison]) -> tuple[ScopeComparison, ...]:
+    """The first of ``found`` whose texts together fit :data:`MAX_OPEN_CHARS`.
+
+    The first one is always here, so a lead never has open comparisons and
+    shows none. It reads one more than it gives, and no other one.
+    """
+    shown: list[ScopeComparison] = []
+    chars = 0
+    for each in found:
+        chars += sum(map(len, each.facts))
+        if shown and chars > MAX_OPEN_CHARS:
+            break
+        shown.append(each)
+    return tuple(shown)
+
+
+@dataclass(frozen=True)
+class JoinedMatch:
+    """One hit of a rule that joins facts of the catalog. ``facts`` shows the
+    supported facts of ``joined`` only."""
+
+    element_ids: tuple[str, ...]
+    facts: dict[str, Fact]
+    joined: JoinedFacts
+
+
+class ScopeComparison(BaseModel):
+    """One open comparison of a lead: facts that hold together only if their
+    scopes do, and ``kind`` does not settle that.
+
+    ``facts`` holds one text for each step of the join. The text names each
+    fact of the step as :func:`fact_text` does, with its basis and its origin.
+    So it names each observation, because an assertion ID and an origin name one
+    (ADR 0180).
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    kind: QualifierKind
+    reason: ScopeReason
+    facts: tuple[str, ...]
+
+    @classmethod
+    def of(cls, found: OpenComparison) -> ScopeComparison:
+        """``found`` as a lead shows it."""
+        texts = tuple(map(_step_text, found.steps))
+        return cls(kind=found.kind, reason=found.reason, facts=texts)
+
+
+class ScopeOpen(BaseModel):
+    """The open comparisons of a lead, and the count of those that it leaves
+    out for :data:`MAX_OPEN_CHARS`."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    comparisons: tuple[ScopeComparison, ...] = Field(min_length=1)
+    left_out: int = Field(ge=0)
+
+
+def _step_text(facts: Iterable[graph_api.Observation]) -> str:
+    """The facts of one step of an open comparison, in an order that does not
+    depend on the order of the rows."""
+    return clip_fact(
+        "; ".join(
+            sorted(
+                {f"{fact_text(fact)} ({fact.basis}, {fact.origin})" for fact in facts}
+            )
+        )
     )
+
+
+def _shows_no_scope(evidence: ScopeEvidence | None) -> bool:
+    """Whether the JSON of a lead leaves out its ``scope_evidence``."""
+    return evidence is None or evidence == "full"
+
+
+def _is_none(value: object) -> bool:
+    return value is None
 
 
 class Candidate(BaseModel):
@@ -143,6 +264,16 @@ class Candidate(BaseModel):
     ``lane`` is a plain string rather than a typed enum, because the legal set
     is whatever package declared the rule. The package gate checks that every
     rule names a lane its package declares.
+
+    **``scope_evidence`` says whether the scopes of the facts let them hold
+    together** (:mod:`katra.scopes`), for a rule that joins facts of the
+    catalog. It is ``full`` where each chain of facts is compatible,
+    ``conditional`` where none is, and ``mixed`` where only some are.
+    ``scope_open`` then holds what is not settled. A ``conditional`` lead shows
+    its joined facts in ``scope_open`` only, so ``facts`` states none of them.
+    The JSON leaves out both fields where the evidence is ``full``, and for a
+    rule that joins no facts, so a lead that is read from its JSON has ``None``
+    for both.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -151,6 +282,21 @@ class Candidate(BaseModel):
     lane: str = Field(min_length=1, max_length=100)
     element_ids: tuple[str, ...] = Field(min_length=1)
     facts: dict[str, Fact] = Field(default_factory=dict)
+    scope_evidence: ScopeEvidence | None = Field(
+        default=None, exclude_if=_shows_no_scope
+    )
+    scope_open: ScopeOpen | None = Field(default=None, exclude_if=_is_none)
+
+    @model_validator(mode="after")
+    def _check_scope(self) -> Self:
+        """Refuse a lead that is not settled and does not say so, or the
+        opposite."""
+        if _shows_no_scope(self.scope_evidence) != (self.scope_open is None):
+            raise ValueError(
+                f"a lead with scope_evidence {self.scope_evidence!r} has"
+                f" {'no' if self.scope_open is None else 'an'} open comparison"
+            )
+        return self
 
 
 def with_rule_tables(
@@ -202,15 +348,16 @@ class Rule:
     """One deterministic trigger: its lane, its question, and how it fires.
 
     ``find_on_graph`` reads the typed graph (:mod:`katra.graph_api`) only. It
-    yields :data:`Match` values rather than :class:`Candidate` ones, so a rule
-    cannot file under a lane that is not its own: :meth:`fire` stamps the ID
-    and the lane from the fields of the rule.
+    yields :data:`Match` values, or :class:`JoinedMatch` ones where the rule
+    joins facts. It yields no :class:`Candidate`, so a rule cannot file under a
+    lane that is not its own: :meth:`fire` stamps the ID and the lane from the
+    fields of the rule.
     """
 
     rule_id: str
     lane: str
     question: str
-    find_on_graph: Callable[[SystemGraph], Iterator[Match]]
+    find_on_graph: Callable[[SystemGraph], Iterator[Match | JoinedMatch]]
     #: What an answer about a fact the rule reads informs, as the early list
     #: shows it to the owner (:func:`with_rule_tables`). ``question`` is what the
     #: lane reads.
@@ -223,14 +370,20 @@ class Rule:
     def fire(self, graph: SystemGraph) -> list[Candidate]:
         """Every candidate this rule produces for the typed graph ``graph``,
         in model order."""
+        found = (
+            hit if isinstance(hit, JoinedMatch) else JoinedMatch(*hit, JoinedFacts())
+            for hit in self.find_on_graph(graph)
+        )
         return [
             Candidate(
                 rule_id=self.rule_id,
                 lane=self.lane,
-                element_ids=element_ids,
-                facts=facts,
+                element_ids=hit.element_ids,
+                facts=hit.facts,
+                scope_evidence=hit.joined.evidence,
+                scope_open=hit.joined.scope_open(),
             )
-            for element_ids, facts in self.find_on_graph(graph)
+            for hit in found
         ]
 
 

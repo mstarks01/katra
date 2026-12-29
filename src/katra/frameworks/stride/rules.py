@@ -61,11 +61,13 @@ from katra.analysis import sensitive_assets
 from katra.assertions import ABSENT, PredicateName
 from katra.candidates import (
     Fact,
+    JoinedFacts,
+    JoinedMatch,
     Match,
     Rule,
     clip_fact,
+    fact_text,
     graph_crossing_facts,
-    rows_in_one_environment,
     verified,
     with_rule_tables,
 )
@@ -81,9 +83,9 @@ from katra.graph_api import (
     graph_elements,
     graph_flows,
     graph_nodes,
-    graph_scope_text,
 )
 from katra.model_size import MAX_ELEMENTS
+from katra.scopes import ScopedStep, ScopeJoin, join_scopes
 from katra.system_model import BoundaryKind
 
 __all__ = [
@@ -193,7 +195,7 @@ def _unverified_external_caller(graph: SystemGraph) -> Iterator[Match]:
         )
 
 
-def _second_factor_stated_absent(graph: SystemGraph) -> Iterator[Match]:
+def _second_factor_stated_absent(graph: SystemGraph) -> Iterator[JoinedMatch]:
     """A flow the sources say needs no second factor.
 
     **A rule that reads the observations of the graph, and it has to.**
@@ -219,38 +221,51 @@ def _second_factor_stated_absent(graph: SystemGraph) -> Iterator[Match]:
     such a row reaches a flow only through a settled ``represented-by``: which
     element the principal *is*, which the sources must state rather than this
     service infer. The lead then lands on every flow out of
-    that element, because that is where a single factor is presented.
+    that element, because that is where a single factor is presented. Where the
+    scopes do not settle that the identification and the absence hold together,
+    the lead is conditional and its facts state no absence.
     """
 
     # Once for each source element, because many flows can share one.
     @cache
-    def absences_of(element_id: str) -> tuple[graph_api.Observation, ...]:
-        return _principal_absences(graph, element_id)
+    def absences_of(element_id: str) -> JoinedFacts:
+        return JoinedFacts.of(_principal_absences(graph, element_id))
 
     for flow in graph_flows(graph):
         on_flow = graph.facts(flow.id, "mfa-requirement", scope=ANY_SCOPE)
         # A join of one step: the join rule gives each row of this lead.
-        rows = [
-            *rows_in_one_environment(on_flow.holding(ABSENT)),
-            *absences_of(flow.source),
-        ]
-        absences = _of(rows, "mfa-requirement")
-        if not absences:
+        joined = JoinedFacts.of([join_scopes(on_flow.holding(ABSENT))])
+        joined += absences_of(flow.source)
+        if joined.evidence is None:
             continue
-        subjects = {
-            "interaction" if row.subject == flow.id else "principal" for row in absences
-        }
-        yield (
+        yield JoinedMatch(
             (flow.id, flow.source, flow.destination),
             {
                 **_auth_facts(graph.attribute(flow.id, "authentication")),
-                "second_factor": ABSENT,
-                "second_factor_basis": _bases(absences),
-                "second_factor_subject": ", ".join(sorted(subjects)),
-                "second_factor_stated": _spelled(absences),
-                **_identified(rows),
+                **_absence_facts(flow.id, joined.supported),
             },
+            joined,
         )
+
+
+def _absence_facts(
+    flow_id: str, rows: Sequence[graph_api.Observation]
+) -> dict[str, Fact]:
+    """What the ``rows`` that a lead rests on say about the second factor, and
+    nothing where the lead rests on none."""
+    absences = _of(rows, "mfa-requirement")
+    if not absences:
+        return {}
+    subjects = {
+        "interaction" if row.subject == flow_id else "principal" for row in absences
+    }
+    return {
+        "second_factor": ABSENT,
+        "second_factor_basis": _bases(absences),
+        "second_factor_subject": ", ".join(sorted(subjects)),
+        "second_factor_stated": _spelled(absences),
+        **_identified(rows),
+    }
 
 
 def _identifications(
@@ -273,24 +288,17 @@ def _identifications(
             yield principal, identified
 
 
-def _principal_absences(
-    graph: SystemGraph, element_id: str
-) -> tuple[graph_api.Observation, ...]:
-    """The rows saying that a principal this element stands for needs no second
-    factor, with the identification that places each one on the element."""
-    return tuple(
-        row
-        for principal, identified in _identifications(graph, element_id)
-        for row in rows_in_one_environment(
-            identified,
-            graph.facts(principal, "mfa-requirement", scope=ANY_SCOPE).holding(ABSENT),
-        )
-    )
+def _principal_absences(graph: SystemGraph, element_id: str) -> Iterator[ScopeJoin]:
+    """For each principal this element stands for, the join of the
+    identification with the rows saying that it needs no second factor."""
+    for principal, identified in _identifications(graph, element_id):
+        absences = graph.facts(principal, "mfa-requirement", scope=ANY_SCOPE)
+        yield join_scopes(identified, absences.holding(ABSENT))
 
 
 def _presents_a_credential(
     weak: tuple[tuple[str, str], ...],
-) -> Callable[[SystemGraph], Iterator[Match]]:
+) -> Callable[[SystemGraph], Iterator[JoinedMatch]]:
     """A rule that fires where a flow presents a credential that ``weak`` holds of.
 
     ``weak`` pairs a credential predicate with the value that makes it a lead.
@@ -300,67 +308,73 @@ def _presents_a_credential(
     one the sources usually take: they say who holds a key more often than
     which call carries it.
 
-    The lead holds only the rows of the chains that join
-    (:func:`~katra.candidates.rows_in_one_environment`). It does not pair a
-    presentation with a weak row: the scope of each one is what the agent
-    compares.
+    The facts of the lead hold only the rows of the compatible chains
+    (:func:`~katra.scopes.join_scopes`). They do not pair a presentation with a
+    weak row: the scope of each one is what the agent compares. A chain that
+    the scopes do not settle is in the open comparisons of the lead.
     """
 
-    def find(graph: SystemGraph) -> Iterator[Match]:
+    def find(graph: SystemGraph) -> Iterator[JoinedMatch]:
         @cache
-        def weak_rows(credential: str) -> AcrossScopes:
-            return reduce(
+        def weak_rows(credential: str) -> ScopedStep | None:
+            rows = reduce(
                 add,
                 (
                     graph.facts(credential, predicate, scope=ANY_SCOPE).holding(value)
                     for predicate, value in weak
                 ),
             )
+            return ScopedStep.of(rows) if rows else None
 
-        def joined(
-            presenter: str, *identified: AcrossScopes
-        ) -> Iterator[graph_api.Observation]:
+        def joins(presenter: str, *identified: ScopedStep) -> Iterator[ScopeJoin]:
             held_here = graph.facts(presenter, "credential-presented", scope=ANY_SCOPE)
             for credential, presented in held_here.settled.by_value().items():
                 if held := weak_rows(credential):
-                    yield from rows_in_one_environment(*identified, presented, held)
+                    yield join_scopes(*identified, presented, held)
 
-        # Once for each source element, because many flows can share one. Each
-        # call of ``joined`` for a principal reads the identification rows once
-        # for each credential, and the weak rows once for each principal. A
-        # principal and a credential are each one of ``MAX_SUBJECTS``, and the
-        # rows are at most ``MAX_JOB_ASSERTIONS``. The result holds each row once.
+        # Once for each source element, because many flows can share one. The
+        # scopes of the weak rows are read once for a credential, and each
+        # principal joins these rows with its own. A principal and a credential
+        # are each one of ``MAX_SUBJECTS``, and the rows are at most
+        # ``MAX_JOB_ASSERTIONS``. The result holds each row once.
         @cache
-        def through_principals(element_id: str) -> tuple[graph_api.Observation, ...]:
-            return tuple(
-                dict.fromkeys(
-                    row
-                    for principal, identified in _identifications(graph, element_id)
-                    for row in joined(principal, identified)
-                )
+        def through_principals(element_id: str) -> JoinedFacts:
+            return JoinedFacts.of(
+                join
+                for principal, identified in _identifications(graph, element_id)
+                for join in joins(principal, ScopedStep.of(identified))
             )
 
         for flow in graph_flows(graph):
-            rows = [*dict.fromkeys(joined(flow.id)), *through_principals(flow.source)]
-            if not rows:
+            joined = JoinedFacts.of(joins(flow.id)) + through_principals(flow.source)
+            if joined.evidence is None:
                 continue
-            presented = _of(rows, "credential-presented")
-            stated = [
-                row
-                for row in rows
-                if row.predicate not in ("represented-by", "credential-presented")
-            ]
-            yield (
+            yield JoinedMatch(
                 (flow.id, flow.source, flow.destination),
-                {
-                    **_stated(sorted(stated, key=lambda row: row.subject)),
-                    "presented": _spelled(presented),
-                    "presented_basis": _bases(presented),
-                    **_identified(rows),
-                },
+                _credential_facts(joined.supported),
+                joined,
             )
 
     return find
+
+
+def _credential_facts(rows: Sequence[graph_api.Observation]) -> dict[str, Fact]:
+    """What the ``rows`` that a lead rests on say about a presented credential,
+    and nothing where the lead rests on none."""
+    if not rows:
+        return {}
+    presented = _of(rows, "credential-presented")
+    stated = [
+        row
+        for row in rows
+        if row.predicate not in ("represented-by", "credential-presented")
+    ]
+    return {
+        **_stated(sorted(stated, key=lambda row: row.subject)),
+        "presented": _spelled(presented),
+        "presented_basis": _bases(presented),
+        **_identified(rows),
+    }
 
 
 def _of(
@@ -378,20 +392,12 @@ def _identified(rows: Iterable[graph_api.Observation]) -> dict[str, Fact]:
 
 
 def _spelled(rows: Iterable[graph_api.Observation]) -> str:
-    """Each row once, as its subject, predicate, value and scope, which are
-    the four parts of its assertion ID.
+    """The words of each row (:func:`~katra.candidates.fact_text`), once.
 
     A text that does not fit ends in an ellipsis, so a scope that the cut
     removes does not read as a fact with no scope.
     """
-    return _clip(
-        "; ".join(
-            dict.fromkeys(
-                f"{row.subject} {row.predicate} {row.value}{graph_scope_text(row)}"
-                for row in rows
-            )
-        )
-    )
+    return _clip("; ".join(dict.fromkeys(fact_text(row) for row in rows)))
 
 
 def _bases(rows: Iterable[graph_api.Observation]) -> str:

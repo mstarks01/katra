@@ -27,6 +27,7 @@ from katra.claims import CLAIM_BOUND_MARKS, Severity, Verdict
 from katra.graph_api import RecordGraph
 from katra.report import Report
 from katra.report_marks import claim_sources
+from katra.scopes import SCOPE_RULE_VERSION
 from tests.factories import repo_package_loaders, valid_model
 from tests.test_assertion_use import ABSENCE, SHOPPERS
 from tests.test_control_coverage import (
@@ -70,7 +71,12 @@ def test_the_round_reads_the_catalog_of_the_report(archive, case, monkeypatch): 
     its assertion catalog, as the service builds it."""
     path = _report_path(archive, case)
     catalog = AssertionCatalog(subjects=[SHOPPERS], entries=[ABSENCE])
-    record = AssertionRecord(proposed=1, catalog=catalog, projections=[])
+    record = AssertionRecord(
+        scope_rule_version=SCOPE_RULE_VERSION,
+        proposed=1,
+        catalog=catalog,
+        projections=[],
+    )
     path.write_text(
         read_report(path).model_copy(update={"assertions": record}).model_dump_json()
     )
@@ -251,9 +257,9 @@ def unreadable_sweep(tmp_path) -> Path:
     path = reports_dir(sweep) / f"{UNREADABLE_CASE}.report.json"
     payload = json.loads(path.read_text(encoding="utf-8"))
     catalog = AssertionCatalog(subjects=[SHOPPERS], entries=[ABSENCE])
-    payload["assertions"] = AssertionRecord(proposed=1, catalog=catalog).model_dump(
-        mode="json"
-    )
+    payload["assertions"] = AssertionRecord(
+        scope_rule_version=SCOPE_RULE_VERSION, proposed=1, catalog=catalog
+    ).model_dump(mode="json")
     del payload["assertions"]["catalog"]["entries"][0]["origin"]
     path.write_text(json.dumps(payload), encoding="utf-8")
     return sweep

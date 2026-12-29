@@ -92,21 +92,41 @@ assertion covers. Five kinds: `principal`, `operation`, `resource`,
 `environment`, `condition`. An empty scope means the source stated the fact
 without a qualifier. It never means "every principal".
 
-> **Amended by [#3091](https://github.com/mstarks01/katra/issues/3091), by the
-> maintainer's ruling of 2026-12-28.** A rule that joins facts rejects the join
-> only where the facts name environments and share none.
+> **Amended by [#3123](https://github.com/mstarks01/katra/issues/3123), section
+> 1 of its [design](https://github.com/mstarks01/katra/issues/3123#issuecomment-8168635494),
+> on 2026-12-29, over the maintainer's ruling of 2026-12-28 on
+> [#3091](https://github.com/mstarks01/katra/issues/3091).** A rule that joins
+> facts reads their scopes as a whole chain, with one fact of each step. The
+> chain has one of three states:
 >
-> - The rule reads the whole chain of the join. Three facts can share an
->   environment in each pair and share none together.
-> - A fact that names no environment joins with each other fact. A fact that
->   names more than one environment holds in each of them.
-> - The other four kinds never reject a join. The lead shows the scope of each
->   fact that it rests on.
-> - An environment is free text, folded as the scope key folds it. So `prod`
->   and `production` are two environments, and a true lead can be lost.
->   The maintainer accepted this cost.
+> | Qualifiers of one kind in the chain | `environment` | The other four kinds |
+> |---|---|---|
+> | No fact names the kind | no effect | no effect |
+> | Each fact names it, and all share a value | compatible | compatible |
+> | Some facts name it and share a value, and others do not name it | indeterminate | indeterminate |
+> | The facts that name it share no value | **incompatible** | indeterminate |
 >
-> `katra.candidates.rows_in_one_environment` is the one reader of the rule.
+> - The strongest kind decides the chain: an incompatible kind first, then an
+>   indeterminate one. Three facts can share a value in each pair and share none
+>   together, so the rule reads the chain.
+> - **Only an environment rejects a join**, by the ruling of 2026-12-28. An
+>   environment is free text, folded as the scope key folds it. So `prod` and
+>   `production` are two environments, and a true lead can be lost. The
+>   maintainer accepted this cost.
+> - The values of the other four kinds are free text too, and no field says that
+>   two of them exclude each other: "tenant A" and "administrators" can be one
+>   principal. So the chain is indeterminate, and the lead stays as a
+>   conditional one that says what is not settled.
+> - **"This holds everywhere" and a fact with no scope are two cases.** The
+>   record holds only the second one, and a missing scope never proves the first
+>   one. A chain where no fact names a scope is compatible, because its facts
+>   have one scope. A chain where only some facts name a scope is indeterminate.
+> - A fact that names more than one value of a kind holds at each of them.
+>
+> `katra.scopes.QUALIFIER_EXCLUDES` is the table of the kinds, and
+> `katra.scopes.join_scopes` gives the chains of a join as groups, with the facts
+> that work together. A **Candidate** shows the result in `scope_evidence` and
+> `scope_open`.
 
 **Support Span** — where a statement sits in a source. It carries the source
 label, the source's content digest, the exact quote, and Unicode code-point

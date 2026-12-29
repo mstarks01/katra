@@ -2090,6 +2090,7 @@ def _framework_block(
         mitigating_rows=split.rows,
         quotes_checked=critic_round.quotes_checked,
         fired_rules=retrieved["fired_rules"],
+        candidate_rules_version=package.candidate_rules_version,
         knowledge_docs=retrieved["knowledge_docs"],
         catalog_leads=retrieved["catalog_leads"],
         summary=schemas.block.summarize(claims, rejected),

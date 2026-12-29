@@ -572,6 +572,7 @@ by more than one instance, a session backend, and observability.
 | `katra.correspondence` | Which **Occurrence**s of two assessments are one finding. One pure function, `correspond`, pairs them for `katra.report_changes`, for the scorers and for the **Ledger** ([ADR 0183](adr/0183-a-catalog-claim-is-keyed-by-its-unit-and-one-function-gives-the-correspondence.md)). |
 | `katra.analysis` | Deterministic traversal of a validated model: flows, reachability, paths, unknown controls. No security claims. |
 | `katra.candidates` | The rule table. Structural conditions an agent should investigate — leads, never findings, never evidence. |
+| `katra.scopes` | The rule for facts of different scopes. It says which facts of a join hold together, which are open and which an environment rejects (ADR 0034). |
 | `katra.domains` | Which `domains/` packs a model earns, decided from its own technology fields. |
 | `katra.coverage` | Per-lane accounting: what each agent was offered, and what its drafts cite. |
 | `katra.claims` | The neutral `Claim`, its grounds, the proposal and ruling wrappers, the marks, the severity model and the `FrameworkAnalysis` block. |
