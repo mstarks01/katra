@@ -1,0 +1,17 @@
+# Step 2 of the #3129 test: written 2026-12-29, after step 1 and before any answer of step 2
+
+Question: did the text of #3130 make a large change in the findings of the STRIDE lanes?
+Run: `plan2.jsonl`, the 24 lanes that step 1 answered, same order, one pass, prompt and code of eb3809910 (the parent of #3130), same model and settings. Cap $1.40. Compare only the lanes that both runs answered.
+
+Step 1 (new prompt), known before this run: 163 claims, 28 must-finds matched, 0 invalid.
+
+| Figure | Large harm of the new prompt | No large change |
+|---|---|---|
+| Must-finds matched | the new prompt matches 4 or more fewer | a difference of 3 or less |
+| Claims | the new prompt gives 15% or more fewer or more | a difference under 15% |
+
+- "No large change" on both: keep the text. This does not show that the text has no effect.
+- A large harm on one: read each lost must-find, tell the user, and price a repeat before any conclusion. One pass cannot tell a prompt effect from the spread between runs.
+- 4 or more must-finds MORE with the new prompt is not a measured gain, for the same reason.
+
+It cannot show a small change, the verdict of the critic, ASVS, or the scope rule of #3123.
