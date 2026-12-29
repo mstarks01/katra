@@ -1,0 +1,17 @@
+# Repeat on the tampering lanes: written 2026-12-29, after steps 1 and 2 and before any answer of this run
+
+Question: does the text of #3130 remove the tampering claims about data that changes in transit?
+Run: the five tampering lanes of steps 1 and 2 (cases 06, 11, 12, 08, 13, in this order), two passes for each prompt. Old = eb3809910, new = d7408f2f9. Same model and settings. For each lane, one call pair for each prompt; the first prompt alternates. Hard total cap $1.00: no pair starts with less than $0.15 left. Compare only the lanes where both prompts gave both answers.
+
+Figure: the claims with the verb `alter-in-transit`. Only the new answers count. Steps 1 and 2 raised the question, so they are not evidence for it.
+
+| Result | Rule |
+|---|---|
+| The loss repeats | the old prompt gives 5 or more, and the new prompt gives a third of that or less |
+| The loss does not repeat | the old prompt gives 5 or more, and the new prompt gives two thirds of that or more |
+| Not decided | each other result |
+
+- The loss repeats: correct the prompt text, and ask for an amount to test the correction.
+- It does not repeat: keep the text.
+- Not decided: report it, and give a recommendation.
+Also reported, with no rule: total claims, must-finds, and links to the transit lead.
