@@ -11,6 +11,10 @@
   [ADR 0082](0082-a-platform-default-that-cannot-be-disabled-is-recorded.md) and
   [ADR 0083](0083-a-vendor-default-is-asked-and-a-protocol-definition-is-recorded.md),
   whose stated defaults stand
+- **Amended by**: [ADR 0180](0180-a-fact-an-assertion-an-observation-a-projection-and-a-question-stay-apart.md),
+  section 5, by the maintainer's ruling of 2026-12-29, under which the service
+  refuses an own answer that contradicts a fact that a Control gives to another
+  question
 
 ## Context
 
@@ -35,6 +39,14 @@ answers. A pause answer or a follow-up correction can change a value a
 Control wrote. An `unknown` answer at the pause can take a Control's fact back
 for this job, and the follow-up cannot. A carried answer to a fact a Control
 writes is dropped and listed with the reason `control-states`.
+
+> **Amended by [ADR 0180](0180-a-fact-an-assertion-an-observation-a-projection-and-a-question-stay-apart.md),
+> section 5, by the maintainer's ruling of 2026-12-29.** The rung holds for one
+> question: an own answer to the question of the Control replaces the fact of
+> the Control. For a question in parts, it replaces only the parts that it
+> answers. Where an own answer to another question contradicts the fact of the
+> Control, the service refuses the whole request. The submitter then changes the
+> own answer, answers the question of the Control, or unticks the Control.
 
 **A submission with Controls and no questions continues at once.** A job that
 does not pause shows no model before its lanes run, so it has no point where a

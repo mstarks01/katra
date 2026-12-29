@@ -56,6 +56,7 @@ __all__ = [
     "by_id",
     "clip_fact",
     "fact_text",
+    "facts_text",
     "generate_candidates",
     "graph_crossing_facts",
     "leads",
@@ -117,6 +118,13 @@ def fact_text(fact: graph_api.Observation) -> str:
     predicate, its value and its scope, the four parts of its assertion ID."""
     scope = graph_scope_text(fact)
     return f"{fact.subject} {fact.predicate} {fact.value}{scope}"
+
+
+def facts_text(texts: Iterable[str]) -> str:
+    """Several facts as one text of a Candidate: each of ``texts`` once, in
+    sorted order, so that the text and its cut do not follow the order of the
+    rows of the catalog."""
+    return clip_fact("; ".join(sorted(set(texts))))
 
 
 @dataclass(frozen=True)
@@ -244,14 +252,9 @@ class ScopeOpen(BaseModel):
 
 
 def _step_text(facts: Iterable[graph_api.Observation]) -> str:
-    """The facts of one step of an open comparison, in an order that does not
-    depend on the order of the rows."""
-    return clip_fact(
-        "; ".join(
-            sorted(
-                {f"{fact_text(fact)} ({fact.basis}, {fact.origin})" for fact in facts}
-            )
-        )
+    """The facts of one step of an open comparison."""
+    return facts_text(
+        f"{fact_text(fact)} ({fact.basis}, {fact.origin})" for fact in facts
     )
 
 

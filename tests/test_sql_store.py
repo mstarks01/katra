@@ -43,6 +43,7 @@ from katra.budgets import BudgetPolicy
 from katra.carried_renames import ElementRename
 from katra.certification import CertifyResult
 from katra.fact_answers import FactAnswer
+from katra.frameworks import PACKAGES
 from katra.job_controls import AppliedScope, ControlFact, ControlFacts
 from katra.job_deadline import JobDeadline
 from katra.jobs import (
@@ -112,12 +113,18 @@ from tests.test_api import (
     auth,
 )
 from tests.test_controls import CONTROL_ID, copied_control
-from tests.test_job_store import DeletingReads, follow_up, new_record, reserve
+from tests.test_job_store import (
+    DeletingReads,
+    completed,
+    follow_up,
+    new_record,
+    reserve,
+)
 from tests.test_pause import waiting
 from tests.test_report import named_contradicting_record
 from tests.test_resume import LINK
 from tests.test_reuse_answers import carry
-from tests.test_webapp import LOOPBACK, SAME_ORIGIN, startup_for
+from tests.test_webapp import LOOPBACK, SAME_ORIGIN, _island, startup_for
 from tests.test_webapp_questions import PausingRunner, ran, tiers  # noqa: F401
 from webapp.main import create_app as create_web_app
 from webapp.settings_view import _withheld
@@ -1101,6 +1108,45 @@ class TestAStoredValueThisServiceDoesNotList:
 
         with pytest.raises(UnreadableSchema):
             asyncio.run(store.report(record.id, "alice"))
+
+    def test_a_stored_report_of_other_candidate_rules_is_unreadable(
+        self,
+        env,
+        tiers,  # noqa: F811
+    ):
+        """The web app answers in words, and ``/v1`` serves the report as it is
+        stored. The report of a follow-up shows no comparison with it."""
+        store = build_store(env)
+        on_the_web, on_v1 = completed_job(store, WEB_OWNER), completed_job(store)
+        child = completed(
+            store,
+            WEB_OWNER,
+            resumption=follow_up(on_the_web.id).resumption,
+            parent_revision=0,
+        )
+        version = PACKAGES["stride"].candidate_rules_version
+        report = sample_report(candidate_rules_version=version).model_dump(mode="json")
+        report["analyses"][0]["candidate_rules_version"] = version - 1
+        stored = json.dumps(report)
+        for record in (on_the_web, on_v1):
+            report_file(env, record).write_text(stored, encoding="utf-8")
+            with sqlite_file(database_of(env)) as connection:
+                connection.execute(
+                    "UPDATE jobs SET report_sha256 = ? WHERE id = ?",
+                    (hashlib.sha256(stored.encode()).hexdigest(), record.id),
+                )
+
+        with web_over(store, tiers) as client:
+            page = client.get(f"/report/{on_the_web.id}")
+            later = client.get(f"/report/{child}")
+        with TestClient(app_over(store)) as client:
+            served = client.get(f"/v1/jobs/{on_v1.id}/report", headers=auth())
+
+        words = f"{DEFAULT_NAME} could not read this analysis. Submit it again."
+        assert (page.status_code, page.json()["message"]) == (409, words)
+        assert later.status_code == 200, later.text
+        assert _island(later.text, "changes") == {}
+        assert (served.status_code, served.json()) == (200, report)
 
     def test_a_stored_checkpoint_with_an_unregistered_predicate_is_unreadable(
         self, env

@@ -54,6 +54,7 @@ from katra.candidates import Candidate, fact_text, generate_candidates
 from katra.evidence import prepared_model
 from katra.fact_answers import FactAnswer, composed_answers, merged_facts
 from katra.fact_writes import answered_model, with_current_notes
+from katra.frameworks import PACKAGES
 from katra.frameworks.stride import STRIDE
 from katra.graph_api import (
     AttributeValue,
@@ -869,25 +870,81 @@ def test_a_lead_shows_what_the_scopes_of_its_facts_settle(seed):
 
 @pytest.mark.parametrize("seed", CATALOG_SEEDS)
 def test_the_order_of_the_rows_changes_no_lead(seed):
+    """Each lead of each package has the same text in each order."""
     start = joined_catalog(seed)
     rows = random.Random(seed).sample(start.entries, len(start.entries))
     for first, second in zip(
         graphs(valid_model(), start), graphs(valid_model(), _catalog(rows)), strict=True
     ):
-        one, other = join_leads(first), join_leads(second)
-        assert one.keys() == other.keys()
-        for place, lead in one.items():
-            assert lead.scope_evidence == other[place].scope_evidence
-            assert open_count(lead) == open_count(other[place])
-            if lead.scope_open and not lead.scope_open.left_out:
-                assert Counter(lead.scope_open.comparisons) == Counter(
-                    other[place].scope_open.comparisons
-                )
+        for package in PACKAGES.values():
+            assert generate_candidates(
+                first, package.lanes, package.rules
+            ) == generate_candidates(second, package.lanes, package.rules)
 
 
-def open_count(lead: Candidate) -> int:
-    held = lead.scope_open
-    return 0 if held is None else len(held.comparisons) + held.left_out
+def test_the_order_of_the_rows_changes_no_cut_text():
+    """A lead whose facts and open comparisons do not fit shows the same part
+    of them in each order of the rows."""
+    rows = [
+        Assertion(
+            subject=subject,
+            predicate=predicate,
+            value=value,
+            scope=[Qualifier(kind="resource", value=f"site {at}")],
+            basis="stated",
+            origin="assertion-pass",
+        )
+        for at in range(40)
+        for subject, predicate, value in (
+            (LOGIN, "credential-presented", (TOKEN, KEY)[at % 2]),
+            ((TOKEN, KEY)[at % 2], "credential-rotation", "not-rotated"),
+        )
+    ]
+    for one, other in zip(
+        graphs(valid_model(), _catalog(rows)),
+        graphs(valid_model(), _catalog(reversed(rows))),
+        strict=True,
+    ):
+        assert join_leads(one) == join_leads(other)
+        (lead,) = join_leads(one).values()
+        assert str(lead.facts["presented"]).endswith("…")
+        assert str(lead.facts["stated"]).endswith("…")
+        assert lead.scope_open is not None
+
+
+def test_the_order_of_the_principals_changes_no_lead():
+    """Each of two principals of one element gives a join with an open
+    comparison."""
+    guest = Subject(id="principal:guest", type="principal", label="guest")
+    rows = [
+        Assertion(
+            subject=subject,
+            predicate=predicate,
+            value=value,
+            scope=[Qualifier(kind="resource", value=subject)] if scoped else [],
+            basis="stated",
+            origin="assertion-pass",
+        )
+        for subject, predicate, value, scoped in (
+            (CLERK, "represented-by", CUSTOMER, True),
+            (guest.id, "represented-by", CUSTOMER, True),
+            (CLERK, "credential-presented", TOKEN, False),
+            (guest.id, "credential-presented", TOKEN, False),
+            (TOKEN, "credential-rotation", "not-rotated", False),
+        )
+    ]
+    subjects = _subjects(CREDENTIAL, PRINCIPAL, guest)
+    start, other = (
+        AssertionCatalog(subjects=order, entries=rows)
+        for order in (subjects, subjects[::-1])
+    )
+    for one, two in zip(
+        graphs(valid_model(), start), graphs(valid_model(), other), strict=True
+    ):
+        assert join_leads(one) == join_leads(two)
+        (lead,) = join_leads(one).values()
+        assert lead.scope_open is not None
+        assert len(lead.scope_open.comparisons) == 2
 
 
 def test_the_seeds_hold_each_kind_of_chain():

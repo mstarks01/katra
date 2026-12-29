@@ -1,4 +1,4 @@
-{"candidate_rules_version": 1,
+{"candidate_rules_version": 2,
 "read": {
 "with-catalog|01-payments-checkout|0":"bc526357d00a51abfcfbc840fe92c27633bd16e9cb314f52e98af1f9e11f1e55",
 "stress|01-payments-checkout|0":"7a7923b1158a14f9db98f2f84071837cb97a327a67a8406237cd1e0ad8db89e4",

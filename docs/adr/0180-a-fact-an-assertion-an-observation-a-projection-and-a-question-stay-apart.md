@@ -18,8 +18,10 @@
   where an answer replaces a row and a note says who gave a value;
   [ADR 0163](0163-an-answer-is-the-adjudication-of-a-conflict.md), where an
   answer removes each row of a `CROSS_CONFLICTS` pair that disagrees with it;
-  and [ADR 0043](0043-a-link-answer-is-closed-and-code-writes-it.md), where a
-  link answer replaces the `represented-by` row of the sources
+  [ADR 0043](0043-a-link-answer-is-closed-and-code-writes-it.md), where a
+  link answer replaces the `represented-by` row of the sources;
+  and [ADR 0125](0125-a-control-fills-only-an-open-fact.md), on an own answer
+  that contradicts a fact that a Control gives to another question
 - **Relates to**: [ADR 0041](0041-an-unchecked-assertion-informs-and-a-rejected-one-supports-nothing.md),
   whose guard this names as a condition of a projection;
   [ADR 0075](0075-the-assertion-pass-runs-by-default.md), which runs the
@@ -405,9 +407,11 @@ meets each check there.
 >   answered attribute writes its row beside the answer to the attribute.
 >   Where the two answers state one thing, one row states both.
 > - **A fact of a Control is one of the answers.** An own answer to the same
->   question replaces it (ADR 0125). Where the two answer different questions and
->   cannot both hold, the service refuses the request too. The submitter then
->   answers the question of the Control, or unticks the Control.
+>   question replaces it (ADR 0125), and for a question in parts it replaces only
+>   the parts that it answers. Where the two answer different questions and
+>   cannot both hold, the service refuses the request too, by the maintainer's
+>   ruling of 2026-12-29. The submitter then changes the own answer, answers the
+>   question of the Control, or unticks the Control.
 > - **A link that a Source settles stays.** Where a Source links one spelling of
 >   a principal, a link answer reaches the other spellings only.
 > - **An answer whose place the catalog does not hold is no loss.** It writes
@@ -496,6 +500,15 @@ fact from it. A follow-up finds the note by its text to replace it
 >   record, use the revision of the code that wrote it. A block with no version
 >   loads, and the version of its rules is not known. The blocks of the archived
 >   Baselines are such blocks, and so is the block of a stub.
+> - **The order of the rows and of the subjects of the catalog changes no fact
+>   and no open comparison that a Candidate shows**, by the maintainer's ruling
+>   of 2026-12-29. `candidates.facts_text` sorts the facts of a text before the
+>   cut, and a rule reads the joins of a flow in sorted order, because a lead
+>   shows the first open comparisons. A projected attribute keeps the spelling
+>   of its first row, so a lead on the attribute shows that spelling. The rules of
+>   STRIDE with this order are version 2. No reader of version 1 exists, so a
+>   Report with a STRIDE block of version 1 does not load. The web app answers
+>   `409` and asks for a new submission, and `/v1` returns the stored report.
 > - An Observation is named by its assertion ID and its origin. The groups of a
 >   join hold the Observations, so two of them with one assertion ID stay apart.
 > - The record states the link from a Claim to a Candidate that a lane agent

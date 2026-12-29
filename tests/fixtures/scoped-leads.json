@@ -1,7 +1,7 @@
 {
  "versions": {
   "scope_rule_version": 1,
-  "candidate_rules_version": 1
+  "candidate_rules_version": 2
  },
  "cases": {
   "no fact names a scope": {

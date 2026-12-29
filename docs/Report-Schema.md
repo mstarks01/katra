@@ -1113,7 +1113,9 @@ front of the agents.
   report holds the facts of no candidate: a reader computes them again from
   `system_model` and `assertions.catalog`, under the version that wrote the
   report. It is `null` where the version is not known: on a report written before
-  schema 4.13, and on the block of a stub.
+  schema 4.13, and on the block of a stub. A service with other rules cannot
+  load the report: the web app answers `409` and asks for a new submission. The
+  report route of `/v1` returns the report as it is stored.
 - **`knowledge_docs`** names what those rules retrieved from the local corpus —
   `notes/<id>` for reference material, `cases/<id>` for a worked judgement,
   unioned across that framework's lanes. A note and a case live **inside the
