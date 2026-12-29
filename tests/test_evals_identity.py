@@ -703,6 +703,7 @@ class TestTheFlowMapReadsTheTypedGraph:
             (End("source", source, None), End("destination", destination, None)),
             (),
             (),
+            (),
         )
 
     def test_the_map_holds_each_data_flow_of_the_graph_and_no_other_relationship(
@@ -714,6 +715,7 @@ class TestTheFlowMapReadsTheTypedGraph:
             (End("subject", "process:api", None), End("resource", None, "orders")),
             (),
             ("a-1",),
+            (),
         )
         graph = self._Graph(
             (

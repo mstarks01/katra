@@ -268,7 +268,10 @@ class TestOneValueInTwoSpellings:
 
     @staticmethod
     def facts(held, model, row, graph_of):
-        return graph_of.of_projected(model, held).facts(row.subject, row.predicate)
+        scope = tuple((held.kind, held.value) for held in row.scope)
+        return graph_of.of_projected(model, held).facts(
+            row.subject, row.predicate, scope=scope
+        )
 
     @pytest.mark.parametrize("scope", [[], PRODUCTION], ids=["unscoped", "scoped"])
     @pytest.mark.parametrize("value", ["tls 1.3", " TLS   1.3 ", "`TLS 1.3`"])
@@ -287,7 +290,7 @@ class TestOneValueInTwoSpellings:
 
         assert held.superseded == [rows[1]]
         assert gate_codes(held, model) == set()
-        facts = self.facts(held, model, TLS_13, graph_of)
+        facts = self.facts(held, model, rows[0], graph_of)
         assert [(row.value, row.settled, row.disputed) for row in facts.settled] == [
             ("TLS 1.3", True, False),
             (answer.value, True, False),
@@ -355,7 +358,9 @@ class TestTheEquivalentPair:
 
         assert self.answers_of(held) == [(WEB_APP, "internet-exposure", value, [])]
         assert gate_codes(held, model) == set()
-        facts = graph_of.of_projected(model, held).facts(WEB_APP, "internet-exposure")
+        facts = graph_of.of_projected(model, held).facts(
+            WEB_APP, "internet-exposure", scope=()
+        )
         assert facts.state == "answered"
         assert {row.value for row in facts.settled} == {value}
 
@@ -368,11 +373,11 @@ class TestTheEquivalentPair:
         )
 
         assert held.superseded == []
-        facts = graph_of.of_projected(model, held).facts(WEB_APP, "internet-exposure")
-        assert [(row.value, bool(row.scope)) for row in facts.settled] == [
-            ("internal", False)
-        ]
-        assert [row.value for row in facts.observations if row.scope] == [UNKNOWN]
+        facts = graph_of.of_projected(model, held).facts(
+            WEB_APP, "internet-exposure", scope=()
+        )
+        assert [row.value for row in facts.observations] == ["internal"]
+        assert [row.value for row in held.entries if row.scope] == [UNKNOWN]
 
     def test_a_row_set_aside_that_repeats_the_answer_stays_live(self):
         """The rows of one assertion ID are superseded all or none, and the

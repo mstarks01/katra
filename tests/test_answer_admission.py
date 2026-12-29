@@ -1878,16 +1878,17 @@ class TestTheEvidenceStays:
         )
         choices = answer_choices(key, paused.graph())
         assert choices == CREDENTIALS[:targets]
+        presented = (LOGIN, "credential-presented")
 
         unknown = stored(resume(paused, [FactAnswer(key=key, value="unknown")]))
         assert row in unknown.assertions.catalog.entries
-        assert unknown.graph().facts(LOGIN, "credential-presented").state == "unknown"
+        assert unknown.graph().facts(*presented, scope=()).state == "unknown"
 
         held, earlier = paused, []
         for value in choices:
             fact = FactAnswer(key=key, value=value)
             report = stored(resume(held, [fact], earlier=earlier))
-            facts = report.graph().facts(LOGIN, "credential-presented")
+            facts = report.graph().facts(*presented, scope=())
             assert facts.state == "answered"
             assert [found.value for found in facts.observations] == [value]
             assert report.assertions.catalog.superseded == [row]

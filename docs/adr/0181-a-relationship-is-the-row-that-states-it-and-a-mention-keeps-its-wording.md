@@ -23,6 +23,8 @@
   the **Typed Graph** and its API; and
   [ADR 0180](0180-a-fact-an-assertion-an-observation-a-projection-and-a-question-stay-apart.md),
   which keeps a fact, an assertion and an observation apart
+- **Amended by**: [#3123](https://github.com/mstarks01/katra/issues/3123),
+  section 3 of its design, under which a relationship names its settled rows
 - **Evidence**: [experiment A and its follow-up A2](https://github.com/mstarks01/katra/issues/2913#issuecomment-8046413637),
   [test 24](https://github.com/mstarks01/katra/issues/2913#issuecomment-8047656239),
   [test 27](https://github.com/mstarks01/katra/issues/2913#issuecomment-8050473807),
@@ -232,6 +234,15 @@ relationship:**
 - the ends with their participant roles;
 - the scope;
 - each unresolved end with its wording.
+
+> **Amended by [#3123](https://github.com/mstarks01/katra/issues/3123), section
+> 3 of its [design](https://github.com/mstarks01/katra/issues/3123#issuecomment-8168635494),
+> on 2026-12-29.** The API also gives the rows of a relationship.
+> `Relationship.observations` holds the assertion ID of each row, a disputed one
+> among them. `Relationship.settled` names each settled row, so a reader does not
+> take a disputed row for an established one. It names a row by its assertion ID
+> and its origin. Two rows of one assertion ID have two origins (ADR 0180,
+> section 2), and one of them can be settled alone.
 
 The API of ADR 0179 computes them from the row, so the API needs no stored
 field.

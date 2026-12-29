@@ -61,7 +61,7 @@ from __future__ import annotations
 import json
 from collections import Counter, defaultdict
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import cache
 from types import MappingProxyType
 from typing import Annotated, Final, Literal, NamedTuple, Protocol, Self, get_args
@@ -2542,9 +2542,11 @@ def projection_fields() -> Mapping[str, ProjectedField]:
 
 
 #: What a catalog holds about one subject under one predicate, over each scope
-#: of its rows. ``unasked`` is no row at all; ``conflicting`` is a disagreement
-#: at some scope; ``unknown`` is no disagreement and a scope with no settled
-#: row; ``answered`` is a settled row at each scope. So a value that one scope
+#: of the rows that the reader takes: each scope for :class:`Answer`, and one
+#: scope for :meth:`Answer.at` and a fact group of the typed graph.
+#: ``unasked`` is no row at all; ``conflicting`` is a disagreement at some
+#: scope; ``unknown`` is no disagreement and a scope with no settled row;
+#: ``answered`` is a settled row at each scope. So a value that one scope
 #: settles does not hide an open fact of another scope.
 CatalogStatus = Literal["unasked", "answered", "unknown", "conflicting"]
 
@@ -2560,7 +2562,7 @@ class Answer:
 
     A scoped row is settled **for its scope** and answers nothing wider: a
     second factor required for administrators says nothing about shoppers,
-    and a reader that needs the unscoped fact reads ``scope`` on each row.
+    and a reader that needs the fact of one scope asks :meth:`at`.
     """
 
     subject: str
@@ -2578,9 +2580,16 @@ class Answer:
             return "unknown"
         return "answered" if self.rows else "unasked"
 
-    def holding(self, value: str) -> tuple[Assertion, ...]:
-        """The settled rows whose value is ``value``, at any scope."""
-        return tuple(entry for entry in self.settled if entry.value == value)
+    def at(self, scope: Collection[Qualifier]) -> Answer:
+        """What the catalog says at ``scope`` alone. An empty scope is the
+        fact with no qualifier, and never "each scope"."""
+        key = _scope_key(scope)
+        return replace(
+            self,
+            rows=tuple(row for row in self.rows if _scope_key(row.scope) == key),
+            settled=tuple(row for row in self.settled if _scope_key(row.scope) == key),
+            conflicts=tuple(found for found in self.conflicts if found.scope == key),
+        )
 
 
 #: The :class:`Answer` of one subject and one predicate of a catalog, as

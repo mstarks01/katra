@@ -46,7 +46,7 @@ from katra.frameworks import (
     validate_package,
 )
 from katra.frameworks.stride import rules as stride_rules
-from katra.graph_api import RecordGraph
+from katra.graph_api import AcrossScopes, RecordGraph
 from katra.sources import text_digest
 from katra.system_model import CONTROL_VALUE_MAX_CHARS, UNKNOWN
 from tests.factories import valid_model
@@ -590,11 +590,11 @@ class TestAJoinHoldsInOneEnvironment:
         for picks in product(range(len(scopes)), repeat=3):
             # Two rows of each step, so a step is no single row.
             taken = [
-                [step[pick], step[(pick + 2) % len(scopes)]]
+                (step[pick], step[(pick + 2) % len(scopes)])
                 for step, pick in zip(steps, picks, strict=True)
             ]
             chains = [chain for chain in product(*taken) if one_holds(chain)]
-            assert set(rows_in_one_environment(*taken)) == {
+            assert set(rows_in_one_environment(*map(AcrossScopes, taken))) == {
                 each for chain in chains for each in chain
             }
 

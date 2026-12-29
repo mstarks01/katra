@@ -53,6 +53,12 @@ the submitter's words. A caller may not submit an `answers` Source itself, so
 the quoted text is always the text code wrote. `none` writes the link as
 `absent`, which settles the question without placing the principal.
 
+> **Amended by [#3123](https://github.com/mstarks01/katra/issues/3123), section
+> 3 of its [design](https://github.com/mstarks01/katra/issues/3123#issuecomment-8168635494),
+> on 2026-12-29.** Only a settled `represented-by` row with no scope ends the
+> question, because the answer writes its row with no scope. A row of one scope,
+> such as a staging environment, places the principal in that scope alone.
+
 **The answer settles the link.** It replaces any `represented-by` row the
 `assert` node wrote for that principal, following the maintainer's decision of
 2026-09-25 on #1225 that an answer to the service's own question settles the

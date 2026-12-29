@@ -49,10 +49,10 @@ question and an attribution question, and the two agents answer differently.
 
 from __future__ import annotations
 
-from collections import defaultdict
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
-from functools import cache
+from functools import cache, reduce
 from itertools import islice
+from operator import add
 from types import MappingProxyType
 from typing import NamedTuple
 
@@ -72,6 +72,8 @@ from katra.candidates import (
 from katra.frameworks import ReadClass
 from katra.frameworks.stride.record import StrideCategory
 from katra.graph_api import (
+    ANY_SCOPE,
+    AcrossScopes,
     AttributeValue,
     Crossing,
     GraphFlow,
@@ -204,7 +206,7 @@ def _second_factor_stated_absent(graph: SystemGraph) -> Iterator[Match]:
     a contradiction, because the two facts agree: there is one factor.
 
     It asks the typed graph for the settled observations of the fact
-    (:meth:`~katra.graph_api.FactGroup.holding`) rather than walking the rows,
+    (:meth:`~katra.graph_api.AcrossScopes.holding`) rather than walking the rows,
     so which rows count is ``settled``'s rule and not a second one here.
     An absence is a positive claim about the world, so ``basis`` rides in the
     facts: what the source stated and what this service inferred are different
@@ -226,8 +228,12 @@ def _second_factor_stated_absent(graph: SystemGraph) -> Iterator[Match]:
         return _principal_absences(graph, element_id)
 
     for flow in graph_flows(graph):
-        on_flow = graph.facts(flow.id, "mfa-requirement").holding(ABSENT)
-        rows = [*on_flow, *absences_of(flow.source)]
+        on_flow = graph.facts(flow.id, "mfa-requirement", scope=ANY_SCOPE)
+        # A join of one step: the join rule gives each row of this lead.
+        rows = [
+            *rows_in_one_environment(on_flow.holding(ABSENT)),
+            *absences_of(flow.source),
+        ]
         absences = _of(rows, "mfa-requirement")
         if not absences:
             continue
@@ -249,7 +255,7 @@ def _second_factor_stated_absent(graph: SystemGraph) -> Iterator[Match]:
 
 def _identifications(
     graph: SystemGraph, element_id: str
-) -> Iterator[tuple[str, tuple[graph_api.Observation, ...]]]:
+) -> Iterator[tuple[str, AcrossScopes]]:
     """Each principal the sources say this element stands for, with the rows
     that say so.
 
@@ -262,9 +268,9 @@ def _identifications(
     ``MAX_SUBJECTS``, and a rule asks it at most once for each flow.
     """
     for principal in graph_nodes(graph, "principal"):
-        rows = graph.facts(principal, "represented-by").holding(element_id)
-        if rows:
-            yield principal, rows
+        links = graph.facts(principal, "represented-by", scope=ANY_SCOPE)
+        if identified := links.holding(element_id):
+            yield principal, identified
 
 
 def _principal_absences(
@@ -276,7 +282,8 @@ def _principal_absences(
         row
         for principal, identified in _identifications(graph, element_id)
         for row in rows_in_one_environment(
-            identified, graph.facts(principal, "mfa-requirement").holding(ABSENT)
+            identified,
+            graph.facts(principal, "mfa-requirement", scope=ANY_SCOPE).holding(ABSENT),
         )
     )
 
@@ -301,20 +308,20 @@ def _presents_a_credential(
 
     def find(graph: SystemGraph) -> Iterator[Match]:
         @cache
-        def weak_rows(credential: str) -> tuple[graph_api.Observation, ...]:
-            return tuple(
-                row
-                for predicate, value in weak
-                for row in graph.facts(credential, predicate).holding(value)
+        def weak_rows(credential: str) -> AcrossScopes:
+            return reduce(
+                add,
+                (
+                    graph.facts(credential, predicate, scope=ANY_SCOPE).holding(value)
+                    for predicate, value in weak
+                ),
             )
 
         def joined(
-            presenter: str, *identified: tuple[graph_api.Observation, ...]
+            presenter: str, *identified: AcrossScopes
         ) -> Iterator[graph_api.Observation]:
-            by_credential = defaultdict(list)
-            for row in graph.facts(presenter, "credential-presented").settled:
-                by_credential[row.value].append(row)
-            for credential, presented in by_credential.items():
+            held_here = graph.facts(presenter, "credential-presented", scope=ANY_SCOPE)
+            for credential, presented in held_here.settled.by_value().items():
                 if held := weak_rows(credential):
                     yield from rows_in_one_environment(*identified, presented, held)
 
@@ -408,8 +415,8 @@ def _stated_on_flow(predicate: str) -> Callable[[SystemGraph], Iterator[Match]]:
 
     def find(graph: SystemGraph) -> Iterator[Match]:
         for flow in graph_flows(graph):
-            rows = graph.facts(flow.id, predicate).holding(ABSENT)
-            if rows:
+            held = graph.facts(flow.id, predicate, scope=ANY_SCOPE)
+            if rows := held.holding(ABSENT).each_scope():
                 yield (flow.id, flow.source, flow.destination), _stated(rows)
 
     return find
@@ -519,11 +526,8 @@ def _record_names_intermediary(graph: SystemGraph) -> Iterator[Match]:
     is at the far end of one of those flows.
     """
     for element in graph_elements(graph):
-        rows = tuple(
-            row
-            for value in ("intermediary", ABSENT)
-            for row in graph.facts(element, "record-attribution").holding(value)
-        )
+        held = graph.facts(element, "record-attribution", scope=ANY_SCOPE)
+        rows = (held.holding("intermediary") + held.holding(ABSENT)).each_scope()
         if rows:
             writers = tuple(flow.id for flow in _inbound(graph, element))
             yield (element, *writers), _stated(rows)
