@@ -135,6 +135,7 @@ __all__ = [
     "quotes_answer",
     "refuse_repeated_facts",
     "routed_facts",
+    "split_by",
     "stated_spans",
     "with_element",
 ]
@@ -692,6 +693,23 @@ def own_part(
     if facets:
         return _with_facets(fact, facets)
     return fact if fact.detail else None
+
+
+def split_by(
+    fact: FactAnswer, controlled: FactAnswer | None
+) -> tuple[FactAnswer | None, FactAnswer | None]:
+    """``fact`` as what no Control states of it, and what ``controlled``, the
+    fact that the Controls write, states too, whatever the values are."""
+    if controlled is None:
+        return fact, None
+    if fact.facets is None or controlled.facets is None:
+        return None, fact
+    left = {part: a for part, a in fact.facets.items() if part not in controlled.facets}
+    stated = {part: a for part, a in fact.facets.items() if part in controlled.facets}
+    return (
+        _with_facets(fact, left) if left else None,
+        _with_facets(fact, stated) if stated else None,
+    )
 
 
 def answered_keys(answers: Sequence[FactAnswer]) -> frozenset[UnknownKey]:

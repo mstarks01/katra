@@ -662,6 +662,14 @@
     [...rows.values()]
       .filter((row) => row.kind === "fact" && row.listed)
       .map((row) => row.q.key);
+  // What an edit of a fact starts from: the answer its row was drawn from,
+  // with each facet that the service holds now. A save can land while the row
+  // is in use, and an untick can take a facet of a Control away.
+  const baseOf = (edit) => {
+    const now = answersOf(view || {}).get(questionKey(edit.q.key));
+    if (!edit.base || !edit.base.facets || !now || !now.facets) return now || edit.base;
+    return { ...now, facets: { ...edit.base.facets, ...now.facets } };
+  };
   // The edits a request sends: every unacknowledged one that is not refused
   // and not in conflict. Returns the request body, or null where nothing is
   // left to send.
@@ -676,7 +684,7 @@
       if (edit.kind === "link") links.push(edit.answer);
       else if (edit.kind === "share") shares.push(edit.answer);
       // An edit that only blanks a facet sends the others, as it stands.
-      else facts.push(changedPart(edit.answer, edit.base) || edit.answer);
+      else facts.push(changedPart(edit.answer, baseOf(edit)) || edit.answer);
     }
     if (!facts.length && !links.length && !shares.length && !skip.length) return null;
     return {
@@ -1315,7 +1323,9 @@
   const unsaved = "Your last Control change was not saved. The list shows the choices the service kept. Make the change again.";
   const sendScopes = async (scopes) => {
     await flush();
-    if (edits.size) {
+    // A refused answer can wait for this change: an own answer can contradict
+    // the Control.
+    if (sendable().size) {
       refuse(UNSAVED_ANSWERS);
       return false;
     }
@@ -1349,6 +1359,9 @@
       answerProblem.hidden = true;
       formControls.accepted(scopes);
       if (data.early_questions) reconcile(data);
+      const waiting = [...edits.values()].filter((edit) => edit.refused);
+      for (const edit of waiting) delete edit.refused;
+      if (waiting.length) scheduleSave(0);
       return true;
     } finally {
       answered();
@@ -1617,8 +1630,9 @@
           kept.textContent += ` (from Control ${q.origin.name})`;
         } else if (control && control.state === "changed") {
           kept.textContent += ` (was “${answerText(control.answer)}” from Control ${control.name})`;
-        } else if (control && control.answer.facets) {
-          // The own answer is to another facet of the question.
+        } else if (control && before.facets
+          && Object.keys(before.facets).length > Object.keys(control.answer.facets).length) {
+          // The answer holds a facet that the Control does not state.
           kept.textContent += ` (with an answer from Control ${control.name})`;
         }
       }

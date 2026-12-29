@@ -3368,6 +3368,52 @@ await ids.continue.listeners.click(); await settle();
     assert sent["body"]["facts"] == [{"key": fact["key"], "facets": {"size": "no"}}]
 
 
+def test_an_edit_made_during_a_save_sends_what_the_service_does_not_hold():
+    """The service took "no" for the rate while the person set it back to
+    "yes", so the next request sends both facets."""
+    store = valid_model().data_stores[0]
+    fact = facet_fact(store)
+
+    def held(rate: str) -> dict:
+        return {**fact, "answer": {"key": fact["key"], "facets": {"rate": rate}}}
+
+    def payload(rate: str) -> str:
+        return json.dumps(
+            {
+                "run": "r1",
+                "element_hues": {},
+                "link_questions": [],
+                "early_questions": [fact],
+                "answered_early": [held(rate)],
+                "revision": 1,
+            }
+        )
+
+    steps = f"""
+await ids.analyze.listeners.submit({{ preventDefault() {{}} }}); await settle();
+streams[0].listeners.questions({{ data: JSON.stringify({payload("yes")}) }});
+const [table] = ids.questions.querySelectorAll("table");
+const [rate, size] = [1, 2].map((at) => table.children[1].children[at].children[0]);
+let land;
+globalThis.fetch = (url, init) => {{
+  calls.push({{ url, body: JSON.parse(init.body) }});
+  return new Promise((resolve) => {{ land = resolve; }});
+}};
+rate.value = "no";
+ids.save.listeners.click(); await settle();
+rate.value = "yes"; size.value = "no";
+ids.save.listeners.click(); await settle();
+land({{ ok: true, status: 200, json: async () => ({payload("no")}) }}); await settle();
+"""
+    calls = _run_form_script(steps)["calls"]
+    sent = [c["body"]["facts"] for c in calls if c.get("url") == "/answer/r1"]
+
+    assert [fact["facets"] for (fact,) in sent] == [
+        {"rate": "no"},
+        {"rate": "yes", "size": "no"},
+    ]
+
+
 def test_a_follow_up_question_says_why_it_is_asked():
     """What became of it before the analysis, or new from it (ADR 0054). A
     skip is told apart from a blank and from a part answer (#1542 F4)."""
@@ -4726,7 +4772,10 @@ calls.push({{ said: text(ids.questions), earlier: text(ids.earlier) }});
     assert "AES-256 (from Control Encrypted)" in seen["earlier"]
     assert "KMS (was \u201cAES-256\u201d from Control Encrypted)" in seen["earlier"]
     assert "Postgres 16 (from Control Encrypted)" in seen["earlier"]
-    assert "record-protected: yes (with an answer from Control Encrypted)" in seen["earlier"]
+    assert (
+        "record-protected: yes (with an answer from Control Encrypted)"
+        in seen["earlier"]
+    )
 
 
 def test_the_pause_lists_what_the_description_says():

@@ -868,6 +868,30 @@ class TestTheFacts:
         held = asyncio.run(owner.store.get(run_id))
         assert [fact.facets for fact in held.answers.facts] == [ACTOR["facets"]]
 
+    def test_a_share_of_another_part_keeps_the_part_of_the_control(self, owner):
+        run_id = owner.paused(owner.keep("Audit", ORDERS_DB, facts=[ACTOR]))
+        answer = {"key": ACTOR["key"], "facets": {"record-protected": "yes"}}
+        share = {"answer": answer, "covers": ["store:orders-db"]}
+        saved = owner.answer(run_id, save=True, revision=0, shares=[share])
+        assert saved.status_code == 200, saved.text
+        held = asyncio.run(owner.store.get(run_id))
+        both = answer["facets"] | ACTOR["facets"]
+        assert [fact.facets for fact in held.answers.facts] == [answer["facets"]]
+        assert [fact.facets for fact in held.written_answers().facts] == [both]
+        child = asyncio.run(owner.store.get(owner.resumed(run_id, revision=1)))
+        assert [fact.facets for fact in child.answers.facts] == [both]
+
+    def test_an_untick_that_sends_the_part_back_keeps_none_of_it(self, owner):
+        run_id = owner.paused(owner.keep("Audit", ORDERS_DB, facts=[ACTOR]))
+        own = {"record-protected": "yes"}
+        both = {"key": AUDIT_KEY, "facets": ACTOR["facets"] | own}
+        saved = owner.answer(
+            run_id, save=True, revision=0, control_scopes=[], facts=[both]
+        )
+        assert saved.status_code == 200, saved.text
+        held = asyncio.run(owner.store.get(run_id))
+        assert [fact.facets for fact in held.answers.facts] == [own]
+
     def test_an_own_part_equal_to_the_part_of_a_control_stays(self, owner):
         """The job held the answer before the Control applied to it."""
         audit = owner.keep("Audit", ORDERS_DB, facts=[ACTOR])
@@ -915,6 +939,9 @@ class TestTheFacts:
         assert ran(owner.client, child) == "awaiting-answers"
         carried = asyncio.run(owner.store.get(child)).carried
         assert [fact.facets for fact in carried.facts] == [own["facets"]]
+        questions = owner.questions(child)
+        assert questions["carried_kept"] == [AUDIT_KEY]
+        assert questions["carried_dropped"] == []
         assert owner.save(child, []).status_code == 200
         (row,) = (
             row

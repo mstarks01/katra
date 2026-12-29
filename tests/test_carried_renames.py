@@ -199,7 +199,7 @@ class TestTheRoute:
         assert saved.status_code == 200, saved.text
         assert read["carried_renames"][0]["earlier"] == OLD_STORE
         assert read["carried_dropped"] == []
-        held = asyncio.run(store.get(job)).held_answers()
+        held = asyncio.run(store.get(job)).held_answers(controls=True)
         assert [a.key[0] for a in held.facts] == ["store:orders-db"]
 
     @pytest.mark.member

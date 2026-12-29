@@ -928,7 +928,7 @@ class JobRecord(BaseModel):
         """Whether this job's report is final: the one follow-up wrote it (ADR 0054)."""
         return is_follow_up(self.resumption)
 
-    def held_answers(self, *, controls: bool = True) -> AnswerSet:
+    def held_answers(self, *, controls: bool) -> AnswerSet:
         """Every answer this job holds, each later one over the earlier.
 
         **The one reader of what a new analysis carries**, whether a
