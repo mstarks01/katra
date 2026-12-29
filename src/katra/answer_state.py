@@ -2243,8 +2243,19 @@ class AnswerState:
 
         def worded(answer: LinkAnswer | FactAnswer) -> str:
             if isinstance(answer, LinkAnswer):
-                # The words of the group of link questions on a page.
-                return f'the match of "{answer.principal}" to an element of your system'
+                # The words of the group of link questions on a page, with the
+                # name of the record and not the spelling that the caller sent.
+                key = fold_principal(answer.principal)
+                name = next(
+                    (
+                        node.label
+                        for node in graph.subject_nodes()
+                        if node.type == "principal"
+                        and fold_principal(node.label) == key
+                    ),
+                    answer.principal,
+                )
+                return f'the match of "{name}" to an element of your system'
             name, fact = writer.get(answer.key, ("", None))
             source = f" from the Control “{name}”" if fact == answer else ""
             return f'the answer to "{fact_label(answer.key, graph)}"{source}'
@@ -2252,12 +2263,12 @@ class AnswerState:
         if losses.places:
             first = losses.places[0]
             part = f' in its part "{first.part}"' if first.part else ""
-            holder = worded(first.holder)
-            return (
-                f"{holder[0].upper()}{holder[1:]} and {worded(first.answer)}{part} state two"
+            said = (
+                f"{worded(first.holder)} and {worded(first.answer)}{part} state two"
                 " different things about one fact, so the service cannot know which"
                 " one is meant; change one of them"
             )
+            return said[0].upper() + said[1:]
         places = {(issue.element_id, issue.field) for issue in losses.model}
         lost = [
             *(row.answer for row in losses.rows),

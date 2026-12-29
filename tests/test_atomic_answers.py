@@ -817,9 +817,8 @@ class TestAnAnswerBesideTheAnswerOfAnother:
         """A job with one Control that writes ``fact``, and no own answer to
         its question."""
         key = [*fact.pop("key")]
-        scope = {"type": "process", "name": "Web App", "aliases": []}
-        if key[4]:
-            scope = ENCRYPTED["scope"]
+        named = ("store", "Orders DB") if key[4] else ("process", "Web App")
+        scope = {**dict(zip(("type", "name"), named, strict=True)), "aliases": []}
         document = ENCRYPTED | {"scope": scope, "facts": [{"key": key, **fact}]}
         state = two_ways(*earlier, controls=(_copied(document),))
         kept = tuple(
