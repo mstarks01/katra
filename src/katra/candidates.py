@@ -28,7 +28,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from katra import graph_api
 from katra.analysis import zone_facts
 from katra.assertions import PredicateName
-from katra.graph_api import AttributeValue, Crossing, SystemGraph
+from katra.graph_api import AcrossScopes, AttributeValue, Crossing, SystemGraph
 from katra.grounding import normalize
 from katra.model_size import clipped
 
@@ -94,7 +94,7 @@ def _environments(fact: graph_api.Observation) -> frozenset[str]:
 
 
 def rows_in_one_environment(
-    *steps: Sequence[graph_api.Observation],
+    *steps: AcrossScopes,
 ) -> tuple[graph_api.Observation, ...]:
     """Each row of a join that is in a chain that one environment can hold.
 
@@ -110,7 +110,8 @@ def rows_in_one_environment(
     and builds no chain, so its work is the sum of the steps and not their
     product.
     """
-    named = [[_environments(row) for row in step] for step in steps]
+    rows = [step.each_scope() for step in steps]
+    named = [[_environments(row) for row in step] for step in rows]
     # A step with a row that names no environment has a row for each one.
     open_steps = [any(not each for each in step) for step in named]
     held_by_step = [frozenset[str]().union(*step) for step in named]
@@ -125,7 +126,7 @@ def rows_in_one_environment(
     joins = bool(shared) or all(open_steps)
     return tuple(
         row
-        for step, environments in zip(steps, named, strict=True)
+        for step, environments in zip(rows, named, strict=True)
         for row, each in zip(step, environments, strict=True)
         if (each & shared if each else joins)
     )

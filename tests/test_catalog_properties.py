@@ -439,7 +439,9 @@ def read(graph: SystemGraph, model: SystemModel) -> dict[str, object]:
     return {
         "observations": Counter(map(folded, rows)),
         "states": {
-            (row.subject, row.predicate): graph.facts(row.subject, row.predicate).state
+            (row.subject, row.predicate, row.scope_key): graph.facts(
+                row.subject, row.predicate, scope=row.scope
+            ).state
             for row in rows
         },
         "conflicts": {
@@ -962,8 +964,8 @@ def test_an_attribute_answer_writes_only_an_equivalent_row(seed):
     ):
         assert outside(first, {"any"}) == outside(graph, {"any"})
         for (subject, predicate), value in expected.items():
-            settled = graph.facts(subject, predicate).settled
-            assert {row.value for row in settled if not row.scope} == {value}
+            settled = graph.facts(subject, predicate, scope=()).settled
+            assert {row.value for row in settled} == {value}
 
 
 @pytest.mark.parametrize("seed", CATALOG_SEEDS)

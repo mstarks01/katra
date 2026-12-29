@@ -348,8 +348,8 @@ def test_two_predicates_behind_authentication_read_apart_and_take_its_route():
         row(subject=login, predicate="credential-presented", value=COOKIE.id),
     )
     graph = RecordGraph.of_extracted(valid_model(), catalog)
-    mechanism = graph.facts(login, "authentication-mechanism").observations
-    credential = graph.facts(login, "credential-presented").observations
+    mechanism = graph.facts(login, "authentication-mechanism", scope=()).observations
+    credential = graph.facts(login, "credential-presented", scope=()).observations
     routes = fact_routes(graph)
 
     assert {row.predicate for row in mechanism} == {"authentication-mechanism"}

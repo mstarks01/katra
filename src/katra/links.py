@@ -316,9 +316,13 @@ def link_questions(graph: SystemGraph) -> tuple[LinkQuestion, ...]:
     """Every principal with a settled fact and no link, the most rows first.
 
     A principal already answered, by a source or by an earlier answer, holds a
-    settled ``represented-by`` row and is not asked again; "none of these"
-    settles one as ``absent``. An answer may name each element of
-    :func:`link_options`. A job with no catalog has no subject, so it asks
+    settled ``represented-by`` row with no scope and is not asked again; "none
+    of these" settles one as ``absent``. An answer writes its row with no
+    scope, so a row of one scope settles nothing here: the element that a
+    principal is in staging does not say what it is in production. A
+    ``represented-by`` row is the link and not a fact that an answer places, so
+    :attr:`LinkQuestion.rows` does not count it. An answer may name each
+    element of :func:`link_options`. A job with no catalog has no subject, so it asks
     nothing.
     """
     rows: dict[str, int] = defaultdict(int)
@@ -327,13 +331,13 @@ def link_questions(graph: SystemGraph) -> tuple[LinkQuestion, ...]:
     settled_counts = Counter(
         observation.subject
         for observation in graph.observations()
-        if observation.settled
+        if observation.settled and observation.predicate != "represented-by"
     )
     for subject in graph.subject_nodes():
         if subject.type != "principal":
             continue
         key = fold_principal(subject.label)
-        if graph.facts(subject.id, "represented-by").settled:
+        if graph.facts(subject.id, "represented-by", scope=()).settled:
             linked.add(key)
             continue
         facts = settled_counts[subject.id]

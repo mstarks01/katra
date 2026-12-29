@@ -60,6 +60,22 @@ one scope are a **group**.
 5. An observation is **disputed** where it states a value, its group
    conflicts, and no answer adjudicates its group.
 
+**A lookup of facts names its scope.** :meth:`SystemGraph.facts` has no
+default for it.
+
+1. Two scopes are **one scope** where they hold the same qualifiers in any
+   order. The kinds compare exactly, and the values compare as
+   :func:`~katra.grounding.normalize` folds them. The empty scope ``()`` is one
+   scope: the fact that names no qualifier. It does not say that the fact
+   holds everywhere.
+2. A lookup with a scope gives the observations of that scope alone
+   (:class:`FactGroup`). An observation of another scope changes neither the
+   observations nor the state.
+3. A lookup with :data:`ANY_SCOPE` gives the observations of each scope as an
+   :class:`AcrossScopes`, which has no state. A reader that joins two facts
+   gives it to :func:`~katra.candidates.rows_in_one_environment`. A reader of
+   one fact reads :meth:`AcrossScopes.each_scope`.
+
 **A conflict record** names one group that conflicts and what makes it
 conflict. :meth:`SystemGraph.conflicts` gives the records.
 
@@ -251,7 +267,8 @@ this order. A reference that comes again keeps its first place.
 **A relationship** (ADR 0181) is a Data Flow, or the rows of one relationship
 predicate that have one ID. :data:`RELATIONSHIPS` gives the participant roles
 of each predicate, the place of its second end, and whether the second end is
-a part of its ID.
+a part of its ID. A disputed row is among the observations of its relationship,
+and not among the settled ones.
 
 **The structure of the Data Flows** reads the effective value of each
 ``trust_zone``:
@@ -275,9 +292,18 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, fields
+from enum import Enum
 from functools import cached_property
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Literal, NamedTuple, Protocol, get_args
+from typing import (
+    TYPE_CHECKING,
+    Final,
+    Literal,
+    NamedTuple,
+    Protocol,
+    get_args,
+    overload,
+)
 from weakref import WeakKeyDictionary
 
 from katra.analysis import (
@@ -312,6 +338,7 @@ from katra.assertions import (
     ProjectionReason,
     ProjectionRejections,
     ProjectionStatus,
+    Qualifier,
     QualifierKind,
     SubjectType,
     UnknownReason,
@@ -350,7 +377,10 @@ if TYPE_CHECKING:
     from katra.fact_answers import FactAnswer
 
 __all__ = [
+    "ANY_SCOPE",
     "RELATIONSHIPS",
+    "AcrossScopes",
+    "AnyScope",
     "AssumedValue",
     "AttributeValue",
     "ConflictRecord",
@@ -366,6 +396,7 @@ __all__ = [
     "RecordGraph",
     "Relationship",
     "RelationshipShape",
+    "Scope",
     "SystemGraph",
     "ThroughPath",
     "graph_element_names",
@@ -444,6 +475,21 @@ RELATIONSHIPS: Mapping[PredicateName, RelationshipShape] = MappingProxyType(
 )
 
 
+#: The scope of a fact: each qualifier as its kind and its value. The empty
+#: scope is the fact that names no qualifier.
+Scope = tuple[tuple[QualifierKind, str], ...]
+
+
+class AnyScope(Enum):
+    """The type of :data:`ANY_SCOPE`, which is its one member."""
+
+    ANY_SCOPE = "any scope"
+
+
+#: The scope of a lookup that reads the facts of every scope.
+ANY_SCOPE: Final = AnyScope.ANY_SCOPE
+
+
 #: The type of a node: an element type, or a subject type of the catalog.
 NodeType = Literal[ElementPrefix, SubjectType]
 
@@ -484,7 +530,7 @@ class Observation:
     place: str
     subject: str
     predicate: str
-    scope: tuple[tuple[QualifierKind, str], ...]
+    scope: Scope
     scope_key: str
     support: tuple[tuple[str, str], ...]
     value: str
@@ -501,15 +547,14 @@ class Observation:
 
 @dataclass(frozen=True)
 class FactGroup:
-    """The facts of one subject under one predicate, at each scope.
+    """The facts of one subject under one predicate, at one scope.
 
     ``observations`` holds each observation of the subject and the
-    predicate, in record order. The predicate is the original
-    predicate, so two predicates that project into one attribute give two
-    groups. ``state`` is ``unasked`` where no observation exists, else
-    ``conflicting`` where one is disputed, else ``unknown`` where a scope key of
-    the observations has no settled observation, else ``answered``. So a
-    settled value of one scope hides no open fact of another scope.
+    predicate at the scope of the lookup, in record order. The predicate is
+    the original predicate, so two predicates that project into one attribute
+    give two groups. ``state`` is ``unasked`` where no observation exists, else
+    ``conflicting`` where one is disputed, else ``unknown`` where none is
+    settled, else ``answered``.
     """
 
     subject: str
@@ -522,13 +567,55 @@ class FactGroup:
         """The effective value: each settled observation, in record order."""
         return tuple(entry for entry in self.observations if entry.settled)
 
-    def holding(self, value: str) -> tuple[Observation, ...]:
-        """Each settled observation whose value is ``value``, at any scope."""
-        return tuple(
-            entry
-            for entry in self.observations
-            if entry.settled and entry.value == value
+
+@dataclass(frozen=True)
+class AcrossScopes:
+    """Observations of any scope, such as one step of a join.
+
+    Two of them can hold in different scopes, so the value does not show them:
+    it narrows, splits and adds them, and each result is an ``AcrossScopes``.
+    :func:`~katra.candidates.rows_in_one_environment` reads the steps of a
+    join, and :meth:`each_scope` serves a reader of one fact. The truth value
+    says whether it holds an observation. Each member keeps the order.
+    """
+
+    _observations: tuple[Observation, ...]
+
+    def __bool__(self) -> bool:
+        return bool(self._observations)
+
+    def __add__(self, other: AcrossScopes) -> AcrossScopes:
+        """The observations of this value, then those of ``other``."""
+        return AcrossScopes(self._observations + other._observations)
+
+    @property
+    def settled(self) -> AcrossScopes:
+        """The settled observations."""
+        return AcrossScopes(
+            tuple(entry for entry in self._observations if entry.settled)
         )
+
+    def holding(self, value: str) -> AcrossScopes:
+        """The settled observations whose value is ``value``."""
+        return AcrossScopes(
+            tuple(
+                entry
+                for entry in self._observations
+                if entry.settled and entry.value == value
+            )
+        )
+
+    def by_value(self) -> dict[str, AcrossScopes]:
+        """The observations of each value, in the order of the first one."""
+        found: dict[str, list[Observation]] = {}
+        for entry in self._observations:
+            found.setdefault(entry.value, []).append(entry)
+        return {value: AcrossScopes(tuple(rows)) for value, rows in found.items()}
+
+    def each_scope(self) -> tuple[Observation, ...]:
+        """Each observation with its scope, for a reader that joins it with no
+        other fact."""
+        return self._observations
 
 
 @dataclass(frozen=True)
@@ -558,7 +645,7 @@ class ConflictRecord:
     kind: ConflictKind
     subject: str
     predicate: str
-    scope: tuple[tuple[QualifierKind, str], ...]
+    scope: Scope
     scope_key: str
     values: tuple[str, ...]
     observations: tuple[str, ...]
@@ -662,13 +749,17 @@ class Relationship:
     value, and whose value is ``unknown`` or ``absent``, names no second end
     and is in no relationship. ``scope`` is the scope of the first row.
     ``observations`` holds the assertion ID of each row, in record order.
+    ``settled`` names each settled row, in record order, by its assertion ID
+    and its origin. Two rows of one assertion ID have two origins, and one of
+    them can be settled alone.
     """
 
     id: str
     type: PredicateName | Literal["data-flow"]
     ends: tuple[End, ...]
-    scope: tuple[tuple[QualifierKind, str], ...]
+    scope: Scope
     observations: tuple[str, ...]
+    settled: tuple[tuple[str, Origin], ...]
 
 
 @dataclass(frozen=True)
@@ -842,9 +933,21 @@ class SystemGraph(Protocol):
         docstring states."""
         ...
 
-    def facts(self, subject: str, predicate: str) -> FactGroup:
+    @overload
+    def facts(self, subject: str, predicate: str, *, scope: Scope) -> FactGroup: ...
+
+    @overload
+    def facts(
+        self, subject: str, predicate: str, *, scope: AnyScope
+    ) -> AcrossScopes: ...
+
+    def facts(
+        self, subject: str, predicate: str, *, scope: Scope | AnyScope
+    ) -> FactGroup | AcrossScopes:
         """The observations of one subject under one original predicate, with
-        the result of the settle rules."""
+        the result of the settle rules: those of ``scope`` alone, or those of
+        each scope for :data:`ANY_SCOPE`. The module docstring states when two
+        scopes are one."""
         ...
 
     def observations(self, assertion: str | None = None) -> tuple[Observation, ...]:
@@ -996,7 +1099,7 @@ def graph_scope_text(observation: Observation) -> str:
     return "".join(f", where {kind} is {value}" for kind, value in observation.scope)
 
 
-def _scope(entry: Assertion) -> tuple[tuple[QualifierKind, str], ...]:
+def _scope(entry: Assertion) -> Scope:
     return tuple((qualifier.kind, qualifier.value) for qualifier in entry.scope)
 
 
@@ -1161,10 +1264,13 @@ class RecordGraph:
                 ),
                 scope=(),
                 observations=(),
+                settled=(),
             )
             for flow in self._model.data_flows
         )
-        held: dict[str, tuple[PredicateName, Assertion, list[End], list[str]]] = {}
+        held: dict[
+            str, tuple[PredicateName, Assertion, list[End], list[Assertion]]
+        ] = {}
         for entry in self._catalog.entries:
             name = member(entry.predicate, RELATIONSHIPS)
             if name is None:
@@ -1178,14 +1284,19 @@ class RecordGraph:
                 (name, entry, [End(shape.subject_role, entry.subject, None)], []),
             )
             found.extend(end for end in ends if end not in found)
-            rows.append(assertion_id(entry))
+            rows.append(entry)
         rows_of = tuple(
             Relationship(
                 id=identity,
                 type=name,
                 ends=tuple(found),
                 scope=_scope(first),
-                observations=tuple(rows),
+                observations=tuple(map(assertion_id, rows)),
+                settled=tuple(
+                    (assertion_id(entry), entry.origin)
+                    for entry in rows
+                    if id(entry) in self._settled
+                ),
             )
             for identity, (name, first, found, rows) in held.items()
         )
@@ -1413,10 +1524,23 @@ class RecordGraph:
             for found in conflicts(self._catalog)
         )
 
-    def facts(self, subject: str, predicate: str) -> FactGroup:
+    @overload
+    def facts(self, subject: str, predicate: str, *, scope: Scope) -> FactGroup: ...
+
+    @overload
+    def facts(
+        self, subject: str, predicate: str, *, scope: AnyScope
+    ) -> AcrossScopes: ...
+
+    def facts(
+        self, subject: str, predicate: str, *, scope: Scope | AnyScope
+    ) -> FactGroup | AcrossScopes:
         found = self._answers(subject, predicate)
+        if scope is ANY_SCOPE:
+            return AcrossScopes(tuple(map(self._observation, found.rows)))
+        here = found.at([Qualifier(kind=kind, value=value) for kind, value in scope])
         return FactGroup(
-            subject, predicate, tuple(map(self._observation, found.rows)), found.status
+            subject, predicate, tuple(map(self._observation, here.rows)), here.status
         )
 
     def observations(self, assertion: str | None = None) -> tuple[Observation, ...]:

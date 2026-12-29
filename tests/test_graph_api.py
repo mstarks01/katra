@@ -45,6 +45,7 @@ from katra.execution import source_texts
 from katra.fact_answers import FactAnswer, fact_line
 from katra.frameworks import PACKAGES
 from katra.graph_api import (
+    ANY_SCOPE,
     RELATIONSHIPS,
     AssumedValue,
     AttributeValue,
@@ -426,9 +427,11 @@ def answers(graph: SystemGraph, model: SystemModel, catalog: AssertionCatalog | 
             except TypeError:
                 continue
     for entry in [] if catalog is None else catalog.entries:
-        found[entry.subject, entry.predicate] = graph.facts(
-            entry.subject, entry.predicate
-        )
+        place = (entry.subject, entry.predicate)
+        scope = tuple((held.kind, held.value) for held in entry.scope)
+        found[place] = graph.facts(*place, scope=ANY_SCOPE)
+        found[*place, "unscoped"] = graph.facts(*place, scope=())
+        found[*place, scope] = graph.facts(*place, scope=scope)
         found["observations", assertion_id(entry)] = graph.observations(
             assertion_id(entry)
         )
@@ -542,7 +545,7 @@ class TestTheGraphOfAProjectedModel:
 
 @pytest.mark.parametrize("graph", graphs("conflicting Sources on a Data Flow"))
 def test_two_sources_that_disagree_are_each_disputed(graph):
-    found = graph.facts(LOGIN, "transport-encryption")
+    found = graph.facts(LOGIN, "transport-encryption", scope=())
 
     assert found.state == "conflicting"
     assert [entry.disputed for entry in found.observations] == [True, True]
@@ -553,7 +556,7 @@ def test_two_sources_that_disagree_are_each_disputed(graph):
 
 @pytest.mark.parametrize("graph", graphs("an answer that adjudicates a conflict"))
 def test_an_answer_settles_the_rows_that_agree_with_it(graph):
-    found = graph.facts(LOGIN, "authentication-mechanism")
+    found = graph.facts(LOGIN, "authentication-mechanism", scope=())
 
     assert [(entry.value, entry.settled) for entry in found.observations] == [
         ("OAuth bearer token", True),
@@ -572,8 +575,8 @@ def test_an_observation_names_who_assessed_its_row(graph):
 
 @pytest.mark.parametrize("graph", graphs("two predicates on one attribute"))
 def test_two_predicates_on_one_attribute_each_read_alone(graph):
-    mechanism = graph.facts(LOGIN, "authentication-mechanism")
-    credential = graph.facts(LOGIN, "credential-presented")
+    mechanism = graph.facts(LOGIN, "authentication-mechanism", scope=())
+    credential = graph.facts(LOGIN, "credential-presented", scope=())
 
     assert [entry.value for entry in mechanism.settled] == ["OAuth bearer token"]
     assert [entry.value for entry in credential.settled] == [TOKEN]
@@ -583,8 +586,10 @@ def test_two_predicates_on_one_attribute_each_read_alone(graph):
 
 @pytest.mark.parametrize("graph", graphs("a cross conflict"))
 def test_a_cross_conflict_disputes_both_predicates(graph):
-    assert graph.facts(LOGIN, "authentication-mechanism").state == "conflicting"
-    assert graph.facts(LOGIN, "credential-presented").state == "conflicting"
+    assert (
+        graph.facts(LOGIN, "authentication-mechanism", scope=()).state == "conflicting"
+    )
+    assert graph.facts(LOGIN, "credential-presented", scope=()).state == "conflicting"
     assert graph.attribute(LOGIN, "authentication").projection.reason == (
         "cross-conflict"
     )
@@ -636,10 +641,11 @@ def test_a_group_that_an_answer_adjudicates_gives_no_record(graph):
 
 @pytest.mark.parametrize("graph", graphs("a scoped fact"))
 def test_a_scoped_fact_keeps_its_scope_and_qualifies_the_attribute(graph):
-    (found,) = graph.facts(LOGIN, "transport-encryption").observations
+    production = (("environment", "production"),)
+    (found,) = graph.facts(LOGIN, "transport-encryption", scope=production).observations
     attribute = graph.attribute(LOGIN, "encryption_in_transit")
 
-    assert found.scope == (("environment", "production"),)
+    assert found.scope == production
     assert attribute.value == (
         "unknown; stated only for part of what this carries:"
         " TLS 1.3 (environment production)"
@@ -681,7 +687,8 @@ def test_a_rejected_projection_shows_its_codes_and_the_answer_applies(graph):
         "mutual TLS",
     )
     assert [
-        entry.value for entry in graph.facts(LOGIN, "authentication-mechanism").settled
+        entry.value
+        for entry in graph.facts(LOGIN, "authentication-mechanism", scope=()).settled
     ] == ["mutual TLS"]
 
 
@@ -735,7 +742,7 @@ def test_a_gate_issue_before_the_projection_rejects_each_projection(graph):
 
 @pytest.mark.parametrize("graph", graphs("an unknown with its reason"))
 def test_an_unknown_keeps_its_reason(graph):
-    (found,) = graph.facts(LOGIN, "transport-encryption").observations
+    (found,) = graph.facts(LOGIN, "transport-encryption", scope=()).observations
 
     assert (found.value, found.reason, found.settled) == ("unknown", "hedged", False)
     assert graph.attribute(LOGIN, "encryption_in_transit").projection.status == (
@@ -840,14 +847,62 @@ def test_an_unchecked_row_writes_over_a_stated_control():
 
 
 @pytest.mark.parametrize("state", sorted(OPEN_ELSEWHERE))
-def test_a_settled_scope_does_not_hide_an_open_scope(state):
+def test_a_lookup_reads_the_scope_that_it_names_and_no_other_one(state):
+    """The settled production value, the open test fact and the unscoped fact
+    that no row states each have their own state."""
+    production, test = (("environment", "production"),), (("environment", "test"),)
     for graph in graphs(OPEN_ELSEWHERE[state]):
-        found = graph.facts(LOGIN, "transport-encryption")
+        found = {
+            scope: graph.facts(LOGIN, "transport-encryption", scope=scope)
+            for scope in (production, test, ())
+        }
 
-        assert found.state == state
-        assert [entry.scope for entry in found.settled] == [
-            (("environment", "production"),)
-        ]
+        assert {scope: group.state for scope, group in found.items()} == {
+            production: "answered",
+            test: state,
+            (): "unasked",
+        }
+        assert [entry.value for entry in found[production].settled] == ["TLS 1.3"]
+        assert found[test].settled == found[()].observations == ()
+        for scope, group in found.items():
+            assert {entry.scope for entry in group.observations} <= {scope}
+
+
+def test_two_spellings_and_two_orders_of_a_scope_are_one_scope():
+    held = [Qualifier(kind="environment", value="Production"), *TEST]
+    entry = row(LOGIN, "transport-encryption", "TLS 1.3", scope=held)
+    for graph in _both(valid_model(), _catalog(entry)):
+
+        def rows(*scope, graph=graph):
+            found = graph.facts(LOGIN, "transport-encryption", scope=scope)
+            return len(found.observations)
+
+        production, test = ("environment", "production "), ("environment", "test")
+        assert rows(production, test) == rows(test, production) == 1
+        assert rows(production) == rows(("principal", "production"), test) == 0
+
+
+@pytest.mark.parametrize("graph", graphs(OPEN_ELSEWHERE["conflicting"]))
+def test_a_lookup_across_the_scopes_narrows_splits_and_adds(graph):
+    found = graph.facts(LOGIN, "transport-encryption", scope=ANY_SCOPE)
+    production, one, other = graph.observations()
+
+    assert found.each_scope() == (production, one, other)
+    assert found.settled.each_scope() == (production,)
+    assert found.holding("TLS 1.3").each_scope() == (production,)
+    assert {value: held.each_scope() for value, held in found.by_value().items()} == {
+        "TLS 1.3": (production, one),
+        "TLS 1.2": (other,),
+    }
+    assert (found.settled + found).each_scope() == (production, production, one, other)
+    assert found
+    assert not found.holding("TLS 1.2")
+
+
+@pytest.mark.parametrize("graph", graphs(OPEN_ELSEWHERE["conflicting"]))
+def test_a_lookup_with_no_scope_named_is_refused(graph):
+    with pytest.raises(TypeError, match="scope"):
+        graph.facts(LOGIN, "transport-encryption")
 
 
 @pytest.mark.parametrize("graph", graphs(CONTRADICTED))
@@ -1051,7 +1106,7 @@ def test_a_data_flow_is_a_relationship_and_the_subject_of_a_fact():
         "data-flow",
         ["source", "destination"],
     )
-    assert len(graph.facts(flow.id, "transport-encryption").observations) == 2
+    assert len(graph.facts(flow.id, "transport-encryption", scope=()).observations) == 2
 
 
 def _both(model: SystemModel, catalog: AssertionCatalog) -> list[SystemGraph]:
@@ -1084,6 +1139,64 @@ def test_an_answer_that_corrects_the_second_end_keeps_the_relationship_id(graph)
         "boundary:internal-network",
     ]
     assert len(placed.observations) == 2
+
+
+@pytest.mark.parametrize("graph", _both(*_corrected()))
+def test_a_relationship_names_its_settled_rows_apart(graph):
+    """The row that the answer corrects stays visible, and is not settled."""
+    (placed,) = [
+        found for found in graph.relationships() if found.type == "network-membership"
+    ]
+
+    assert placed.settled == ((placed.observations[1], "answer"),)
+
+
+@pytest.mark.parametrize(
+    "graph",
+    _both(
+        valid_model(),
+        AssertionCatalog(
+            subjects=_subjects(),
+            entries=[
+                row(WEB_APP, "network-membership", zone, quote="runs on the internet")
+                for zone in ("boundary:internet", "boundary:internal-network")
+            ],
+        ),
+    ),
+)
+def test_a_disputed_row_of_a_relationship_is_visible_and_not_settled(graph):
+    (placed,) = [
+        found for found in graph.relationships() if found.type == "network-membership"
+    ]
+
+    assert (len(placed.observations), len(placed.ends)) == (2, 3)
+    assert placed.settled == ()
+
+
+def _one_assertion_of_two_origins() -> tuple[SystemModel, AssertionCatalog]:
+    """Two rows of one assertion ID, of which a reviewer set the first aside."""
+    given = row(
+        WEB_APP, "network-membership", "boundary:internet", quote="runs on the internet"
+    )
+    aside = {"assessment": "unsupported", "assessor": "a reviewer"}
+    return valid_model(), AssertionCatalog(
+        subjects=_subjects(),
+        entries=[
+            given.model_copy(update=aside),
+            given.model_copy(update={"origin": "reading"}),
+        ],
+    )
+
+
+@pytest.mark.parametrize("graph", _both(*_one_assertion_of_two_origins()))
+def test_a_settled_row_is_named_apart_from_the_other_row_of_its_assertion(graph):
+    (placed,) = [
+        found for found in graph.relationships() if found.type == "network-membership"
+    ]
+    identity = placed.observations[0]
+
+    assert placed.observations == (identity, identity)
+    assert placed.settled == ((identity, "reading"),)
 
 
 SECOND = Subject(id="credential:bearer-token", type="credential", label="bearer token")

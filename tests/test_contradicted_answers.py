@@ -29,9 +29,10 @@ from katra.assertions import (
 )
 from katra.claims import FrameworkAnalysis, UnknownRef, Verdict
 from katra.fact_answers import FactAnswer
-from katra.fact_writes import check_fact_answers, fact_rows
+from katra.fact_writes import answered_model, check_fact_answers, fact_rows
 from katra.graph_api import RecordGraph
 from katra.jobs import Checkpoint
+from katra.links import apply_answers
 from katra.open_facts import open_attribute, source_states
 from katra.questions import choices_of, fact_questions
 from katra.report import Report
@@ -372,6 +373,29 @@ class TestAnAnswerToADisputedPlace:
 
         (row,) = [row for row in written.entries if row.origin == "answer"]
         assert row.explanation == ""
+
+
+def test_an_answer_of_one_scope_does_not_speak_for_the_fact_with_no_scope():
+    """An answer to a scoped open row writes a row of that scope. The attribute
+    is settled with no scope, so the scoped answer row does not open it."""
+    scoped = MECHANISM.model_copy(
+        update={
+            "value": UNKNOWN,
+            "reason": "silent",
+            "scope": [Qualifier(kind="environment", value="staging")],
+        }
+    )
+    held = AssertionCatalog(subjects=SUBJECTS, entries=[scoped])
+    place = FactAnswer(key=("", "", assertion_id(scoped), "", "", ""), value="a token")
+    model = answered_model(model_with("unknown"), [ANSWER])
+    written, issues = apply_answers(held, model, [], [place, ANSWER])
+    graph = RecordGraph.of_extracted(model, written)
+
+    assert issues == []
+    assert [(row.origin, row.scope) for row in written.entries] == [
+        ("answer", scoped.scope)
+    ]
+    assert source_states(graph)(LOGIN, "authentication-mechanism")
 
 
 def test_a_scoped_disagreement_is_asked_at_its_place():

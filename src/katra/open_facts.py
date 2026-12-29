@@ -523,18 +523,19 @@ def source_states(graph: SystemGraph) -> Callable[[str, PredicateName], bool]:
     A row an answer wrote is not the sources'. A predicate that projects into
     an attribute is stated too where the attribute is not open
     (:func:`open_attribute`, which reads the rows that hold it open) and no
-    answer wrote a row of it here. Any answer row counts
-    here, not only one that makes the projected value: the question is
-    whether the submitter already spoke to this fact, so a later answer may
-    replace theirs.
+    answer wrote an unscoped row of it here. Any such answer row counts, not
+    only one that makes the projected value: the question is whether the
+    submitter already spoke to this fact, so a later answer may replace
+    theirs. An answer about one scope speaks to a narrower fact, so it does
+    not count.
     """
 
     contradicted = graph.contradicted()
 
     def states(element_id: str, predicate: PredicateName) -> bool:
-        held = graph.facts(element_id, predicate)
+        held = graph.facts(element_id, predicate, scope=())
         if any(
-            not row.scope and not writes_an_answer(row) and row.id not in contradicted
+            not writes_an_answer(row) and row.id not in contradicted
             for row in held.settled
         ):
             return True

@@ -61,7 +61,7 @@ from __future__ import annotations
 import json
 from collections import Counter, defaultdict
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import cache
 from types import MappingProxyType
 from typing import Annotated, Final, Literal, NamedTuple, Protocol, Self, get_args
@@ -2560,7 +2560,7 @@ class Answer:
 
     A scoped row is settled **for its scope** and answers nothing wider: a
     second factor required for administrators says nothing about shoppers,
-    and a reader that needs the unscoped fact reads ``scope`` on each row.
+    and a reader that needs the fact of one scope asks :meth:`at`.
     """
 
     subject: str
@@ -2577,6 +2577,17 @@ class Answer:
         if any(_scope_key(entry.scope) not in settled_scopes for entry in self.rows):
             return "unknown"
         return "answered" if self.rows else "unasked"
+
+    def at(self, scope: Collection[Qualifier]) -> Answer:
+        """What the catalog says at ``scope`` alone. An empty scope is the
+        fact with no qualifier, and never "each scope"."""
+        key = _scope_key(scope)
+        return replace(
+            self,
+            rows=tuple(row for row in self.rows if _scope_key(row.scope) == key),
+            settled=tuple(row for row in self.settled if _scope_key(row.scope) == key),
+            conflicts=tuple(found for found in self.conflicts if found.scope == key),
+        )
 
     def holding(self, value: str) -> tuple[Assertion, ...]:
         """The settled rows whose value is ``value``, at any scope."""

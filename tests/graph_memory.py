@@ -14,7 +14,7 @@ import re
 from collections.abc import Callable, Mapping, Sequence
 from copy import copy
 from dataclasses import dataclass, field, replace
-from typing import Literal
+from typing import Literal, overload
 
 from katra import graph_api
 from katra.analysis import CONTROL_ATTRIBUTES
@@ -44,7 +44,10 @@ from katra.claims import Ground
 from katra.fact_answers import FactAnswer, fact_line, key_ref
 from katra.field_capabilities import with_field_capabilities
 from katra.graph_api import (
+    ANY_SCOPE,
     RELATIONSHIPS,
+    AcrossScopes,
+    AnyScope,
     AttributeValue,
     Crossing,
     End,
@@ -52,8 +55,10 @@ from katra.graph_api import (
     Node,
     ProjectionRecord,
     Relationship,
+    Scope,
     ThroughPath,
 )
+from katra.grounding import normalize
 from katra.parsing import member
 from katra.sources import ANSWERS_LABEL
 from katra.system_model import (
@@ -109,6 +114,12 @@ UNCHECKED = "the sources state this and no reviewer has checked it"
 BASIS_ORDER = ("stated", "derived", "inferred")
 CUT = 200
 ASSUMPTION_CUT = 1000
+
+
+def _qualifiers(scope: Scope) -> list[tuple[str, str]]:
+    """The qualifiers of a scope, for a comparison of two scopes."""
+    return sorted((kind, normalize(value)) for kind, value in scope)
+
 
 #: The validity gate over the model with the given attributes written, and with
 #: an Assumption on each attribute of the second mapping: the sorted codes of
@@ -784,12 +795,13 @@ class MemoryGraph:
                 ),
                 (),
                 (),
+                (),
             )
             for element in self.record.elements
             if element.type == "flow"
         )
-        held: dict[str, tuple[PredicateName, MemoryRow, list[End], list[str]]] = {}
-        for row in self.record.rows:
+        held: dict[str, tuple[PredicateName, MemoryRow, list[End], list[int]]] = {}
+        for index, row in enumerate(self.record.rows):
             name = member(row.predicate, RELATIONSHIPS)
             if name is None:
                 continue
@@ -815,9 +827,20 @@ class MemoryGraph:
                 identity, (name, row, [End(shape.subject_role, row.subject, None)], [])
             )
             found.extend(end for end in ends if end not in found)
-            ids.append(row.id)
+            ids.append(index)
         return flows + tuple(
-            Relationship(identity, name, tuple(found), first.scope, tuple(ids))
+            Relationship(
+                identity,
+                name,
+                tuple(found),
+                first.scope,
+                tuple(self.record.rows[index].id for index in ids),
+                tuple(
+                    (self.record.rows[index].id, self.record.rows[index].origin)
+                    for index in ids
+                    if index in self._settled
+                ),
+            )
             for identity, (name, first, found, ids) in held.items()
         )
 
@@ -878,22 +901,37 @@ class MemoryGraph:
             )
         )
 
-    def facts(self, subject: str, predicate: str) -> FactGroup:
+    @overload
+    def facts(self, subject: str, predicate: str, *, scope: Scope) -> FactGroup: ...
+
+    @overload
+    def facts(
+        self, subject: str, predicate: str, *, scope: AnyScope
+    ) -> AcrossScopes: ...
+
+    def facts(
+        self, subject: str, predicate: str, *, scope: Scope | AnyScope
+    ) -> FactGroup | AcrossScopes:
         observations = tuple(
             self._observation(index)
             for index, row in enumerate(self.record.rows)
             if (row.subject, row.predicate) == (subject, predicate)
         )
-        settled = {entry.scope_key: False for entry in observations}
-        for entry in observations:
-            settled[entry.scope_key] |= entry.settled
+        if scope is ANY_SCOPE:
+            return AcrossScopes(observations)
+        observations = tuple(
+            entry
+            for entry in observations
+            if _qualifiers(entry.scope) == _qualifiers(scope)
+        )
         state: CatalogStatus
         if any(entry.disputed for entry in observations):
             state = "conflicting"
         elif not observations:
             state = "unasked"
         else:
-            state = "answered" if all(settled.values()) else "unknown"
+            settled = any(entry.settled for entry in observations)
+            state = "answered" if settled else "unknown"
         return FactGroup(subject, predicate, observations, state)
 
     def observations(

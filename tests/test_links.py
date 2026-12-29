@@ -478,26 +478,107 @@ class TestALinkAnswerKeepsTheRowsOfASource:
         assert again.superseded == [CUSTOMER_ROW]
 
 
+class TestALinkOfOneScopeSettlesNoQuestion:
+    """A link question asks for the element that a principal is with no scope,
+    which is the place that its answer writes."""
+
+    ABSENT_ROW = link_row(ABSENT)
+
+    @staticmethod
+    def scoped(*rows):
+        return [row.model_copy(update={"scope": STAGING_ROW.scope}) for row in rows]
+
+    @pytest.mark.parametrize(
+        "rows",
+        [[WEB_APP_ROW], [ABSENT_ROW], [WEB_APP_ROW, CUSTOMER_ROW], [OPEN_ROW]],
+        ids=["linked", "absent", "disputed", "unknown"],
+    )
+    def test_a_principal_with_a_scoped_link_is_asked(self, model, rows):
+        """The question counts the facts that an answer places, and not the
+        link rows."""
+        absence = inferred(PRINCIPAL, "mfa-requirement", ABSENT)
+
+        (question,) = asked(catalog(*self.scoped(*rows), absence), model)
+
+        assert (question.principal, question.rows) == ("customer accounts", 1)
+
+    @pytest.mark.parametrize(
+        ("rows", "asks"),
+        [
+            ([WEB_APP_ROW], False),
+            ([ABSENT_ROW], False),
+            ([WEB_APP_ROW, CUSTOMER_ROW], True),
+            ([OPEN_ROW], True),
+            ([SET_ASIDE_ROW], True),
+        ],
+        ids=["linked", "absent", "disputed", "unknown", "set-aside"],
+    )
+    def test_a_settled_link_with_no_scope_ends_the_question(self, model, rows, asks):
+        absence = inferred(PRINCIPAL, "mfa-requirement", ABSENT)
+
+        for held in (rows, [*self.scoped(WEB_APP_ROW), *rows]):
+            assert bool(asked(catalog(*held, absence), model)) is asks
+
+    def test_a_principal_with_a_scoped_link_and_no_fact_is_not_asked(self, model):
+        """An answer would place nothing."""
+        assert asked(catalog(STAGING_ROW), model) == ()
+
+
 class TestTheRuleTheLinkFeeds:
     """The reason a link exists: a principal's fact reaches a rule."""
 
+    @staticmethod
+    def fired(model, held):
+        return [
+            candidate
+            for candidates in generate_candidates(
+                RecordGraph.of_projected(model, held), STRIDE.lanes, STRIDE.rules
+            ).values()
+            for candidate in candidates.candidates
+            if candidate.rule_id == "spoofing-second-factor-stated-absent"
+        ]
+
     def test_a_linked_principal_s_absent_mfa_leads_the_spoofing_lane(self, model):
-        rule = "spoofing-second-factor-stated-absent"
-
-        def fired(held):
-            return [
-                candidate
-                for candidates in generate_candidates(
-                    RecordGraph.of_projected(model, held), STRIDE.lanes, STRIDE.rules
-                ).values()
-                for candidate in candidates.candidates
-                if candidate.rule_id == rule
-            ]
-
         link = LinkAnswer(principal="customer accounts", element="entity:customer")
         linked, _ = apply_answers(catalog(), model, [link], [])
-        assert fired(catalog()) == []
-        assert fired(linked)
+        assert self.fired(model, catalog()) == []
+        assert self.fired(model, linked)
+
+    def test_a_staging_link_does_not_hide_a_production_absence(self, model):
+        """The question is asked, its answer is admitted and written with no
+        scope, the row of the Source stays, and the absence leads. A second
+        write of the answer changes nothing."""
+        absence = inferred(PRINCIPAL, "mfa-requirement", ABSENT).model_copy(
+            update={"scope": [Qualifier(kind="environment", value="production")]}
+        )
+        held = catalog(STAGING_ROW, absence)
+        assert self.fired(model, held) == []
+        (question,) = asked(held, model)
+        link = LinkAnswer(principal=question.principal, element="entity:customer")
+        sent = {"asked": (), "earlier": (), "earlier_links": (), "reopen": True}
+        check_answers([link], [], model, held, asked_links=[question.key], **sent)
+
+        for _ in range(2):
+            linked, issues = apply_answers(held, model, [link], [])
+            record = AssertionRecord.over(
+                linked, model, answered([link]), proposed=2, sections=()
+            )
+            held = record.catalog
+
+            assert (issues, record.issues, held.superseded) == ([], [], [])
+            assert [
+                (row.value, row.origin, bool(row.scope))
+                for row in held.entries
+                if row.predicate == "represented-by"
+            ] == [
+                ("process:web-app", "assertion-pass", True),
+                ("entity:customer", "answer", False),
+            ]
+            assert asked(held, model) == ()
+            (lead,) = self.fired(model, held)
+            assert lead.element_ids[1] == "entity:customer"
+            assert "entity:customer" in lead.facts["identified"]
+            assert "production" in lead.facts["second_factor_stated"]
 
 
 class TestThePrepareSeam:
