@@ -490,8 +490,14 @@ class TestALinkOfOneScopeSettlesNoQuestion:
 
     @pytest.mark.parametrize(
         "rows",
-        [[WEB_APP_ROW], [ABSENT_ROW], [WEB_APP_ROW, CUSTOMER_ROW], [OPEN_ROW]],
-        ids=["linked", "absent", "disputed", "unknown"],
+        [
+            [WEB_APP_ROW],
+            [ABSENT_ROW],
+            [WEB_APP_ROW, CUSTOMER_ROW],
+            [OPEN_ROW],
+            [SET_ASIDE_ROW],
+        ],
+        ids=["linked", "absent", "disputed", "unknown", "set-aside"],
     )
     def test_a_principal_with_a_scoped_link_is_asked(self, model, rows):
         """The question counts the facts that an answer places, and not the

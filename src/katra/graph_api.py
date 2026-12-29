@@ -70,8 +70,8 @@ default for it.
    holds everywhere.
 2. A lookup with a scope gives the observations of that scope alone
    (:class:`FactGroup`). An observation of another scope changes neither the
-   observations nor the state. A scope that no observation can hold, such as
-   one with a blank value, gives an ``unasked`` group.
+   observations nor the state. A scope that no observation has, such as one
+   with a kind that no qualifier takes, gives an ``unasked`` group.
 3. A lookup with :data:`ANY_SCOPE` gives the observations of each scope as an
    :class:`AcrossScopes`, which has no state. A reader that joins two facts
    gives it to :func:`~katra.candidates.rows_in_one_environment`. A reader of
