@@ -241,8 +241,8 @@ relationship:**
 > `Relationship.observations` holds the assertion ID of each row, a disputed one
 > among them. `Relationship.settled` names each settled row, so a reader does not
 > take a disputed row for an established one. It names a row by its assertion ID
-> and its origin, because two rows of one assertion ID have two origins (ADR
-> 0180, section 2), and one of them can be settled alone.
+> and its origin. Two rows of one assertion ID have two origins (ADR 0180,
+> section 2), and one of them can be settled alone.
 
 The API of ADR 0179 computes them from the row, so the API needs no stored
 field.

@@ -229,6 +229,7 @@ def _second_factor_stated_absent(graph: SystemGraph) -> Iterator[Match]:
 
     for flow in graph_flows(graph):
         on_flow = graph.facts(flow.id, "mfa-requirement", scope=ANY_SCOPE)
+        # A join of one step: the join rule gives each row of this lead.
         rows = [
             *rows_in_one_environment(on_flow.holding(ABSENT)),
             *absences_of(flow.source),

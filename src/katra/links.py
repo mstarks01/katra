@@ -319,7 +319,7 @@ def link_questions(graph: SystemGraph) -> tuple[LinkQuestion, ...]:
     A principal already answered, by a source or by an earlier answer, holds a
     settled ``represented-by`` row with no scope and is not asked again; "none
     of these" settles one as ``absent``. An answer writes its row with no scope,
-    so a row of one scope settles nothing here: the element that a principal is
+    so a row of one scope settles nothing here. The element that a principal is
     in staging does not say what it is in production. A ``represented-by`` row
     is the link and not a fact that an answer places, so
     :attr:`LinkQuestion.rows` does not count it. An answer may name each element

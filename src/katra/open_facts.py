@@ -524,7 +524,7 @@ def source_states(graph: SystemGraph) -> Callable[[str, PredicateName], bool]:
     an attribute is stated too where the attribute is not open
     (:func:`open_attribute`, which reads the rows that hold it open) and no
     answer wrote an unscoped row of it here. Any such answer row counts, not
-    only one that makes the projected value: the question is whether the
+    only one that makes the projected value. The question is whether the
     submitter already spoke to this fact, so a later answer may replace
     theirs. An answer about one scope speaks to a narrower fact, so it does
     not count.

@@ -70,7 +70,8 @@ default for it.
    holds everywhere.
 2. A lookup with a scope gives the observations of that scope alone
    (:class:`FactGroup`). An observation of another scope changes neither the
-   observations nor the state.
+   observations nor the state. A scope that no observation can hold, such as
+   one with a blank value, gives an ``unasked`` group.
 3. A lookup with :data:`ANY_SCOPE` gives the observations of each scope as an
    :class:`AcrossScopes`, which has no state. A reader that joins two facts
    gives it to :func:`~katra.candidates.rows_in_one_environment`. A reader of
@@ -572,10 +573,11 @@ class FactGroup:
 class AcrossScopes:
     """Observations of any scope, such as one step of a join.
 
-    Two of them can hold in different scopes, so the value does not show them:
-    it narrows, splits and adds them, and each result is an ``AcrossScopes``.
+    Two of them can hold in different scopes, so only :meth:`each_scope` gives
+    them, for a reader of one fact. The other members narrow, split and add
+    them, and each result is an ``AcrossScopes``.
     :func:`~katra.candidates.rows_in_one_environment` reads the steps of a
-    join, and :meth:`each_scope` serves a reader of one fact. The truth value
+    join. The truth value
     says whether it holds an observation. Each member keeps the order.
     """
 
@@ -1538,7 +1540,9 @@ class RecordGraph:
         found = self._answers(subject, predicate)
         if scope is ANY_SCOPE:
             return AcrossScopes(tuple(map(self._observation, found.rows)))
-        here = found.at([Qualifier(kind=kind, value=value) for kind, value in scope])
+        here = found.at(
+            [Qualifier.model_construct(kind=kind, value=value) for kind, value in scope]
+        )
         return FactGroup(
             subject, predicate, tuple(map(self._observation, here.rows)), here.status
         )

@@ -880,6 +880,7 @@ def test_two_spellings_and_two_orders_of_a_scope_are_one_scope():
         production, test = ("environment", "production "), ("environment", "test")
         assert rows(production, test) == rows(test, production) == 1
         assert rows(production) == rows(("principal", "production"), test) == 0
+        assert rows(("environment", "")) == rows(("no-kind", "test")) == 0
 
 
 @pytest.mark.parametrize("graph", graphs(OPEN_ELSEWHERE["conflicting"]))

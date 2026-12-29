@@ -2542,9 +2542,11 @@ def projection_fields() -> Mapping[str, ProjectedField]:
 
 
 #: What a catalog holds about one subject under one predicate, over each scope
-#: of its rows. ``unasked`` is no row at all; ``conflicting`` is a disagreement
-#: at some scope; ``unknown`` is no disagreement and a scope with no settled
-#: row; ``answered`` is a settled row at each scope. So a value that one scope
+#: of the rows that the reader takes: each scope for :class:`Answer`, and one
+#: scope for :meth:`Answer.at` and a fact group of the typed graph.
+#: ``unasked`` is no row at all; ``conflicting`` is a disagreement at some
+#: scope; ``unknown`` is no disagreement and a scope with no settled row;
+#: ``answered`` is a settled row at each scope. So a value that one scope
 #: settles does not hide an open fact of another scope.
 CatalogStatus = Literal["unasked", "answered", "unknown", "conflicting"]
 
@@ -2588,10 +2590,6 @@ class Answer:
             settled=tuple(row for row in self.settled if _scope_key(row.scope) == key),
             conflicts=tuple(found for found in self.conflicts if found.scope == key),
         )
-
-    def holding(self, value: str) -> tuple[Assertion, ...]:
-        """The settled rows whose value is ``value``, at any scope."""
-        return tuple(entry for entry in self.settled if entry.value == value)
 
 
 #: The :class:`Answer` of one subject and one predicate of a catalog, as

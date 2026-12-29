@@ -1450,8 +1450,7 @@ class TestWhatAConsumerMayRestOn:
         found = answers_of(held)(FLOW, "mfa-requirement")
 
         assert found.status == "answered"
-        assert found.holding(ABSENT) == (self.row(),)
-        assert settled(held) == (self.row(),)
+        assert found.settled == settled(held) == (self.row(),)
 
     def test_a_mechanism_never_implies_a_second_factor(self):
         """The registry keys the question, so a stated mechanism on a flow
@@ -1507,8 +1506,8 @@ class TestWhatAConsumerMayRestOn:
 
         assert found.status == "answered"
         assert found.settled == (self.row(), admins)
-        assert found.holding(ABSENT) == (self.row(),)
-        assert not found.holding(ABSENT)[0].scope
+        assert found.at([]).settled == (self.row(),)
+        assert found.at(admins.scope).settled == (admins,)
 
     @pytest.mark.parametrize(
         ("open_rows", "status"),
