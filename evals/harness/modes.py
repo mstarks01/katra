@@ -90,7 +90,6 @@ from katra.execution import (
     GraphFailed,
     GraphRun,
     emitted_state,
-    source_texts,
 )
 from katra.extraction_gate import gate_extraction
 from katra.fact_answers import FactAnswer
@@ -146,7 +145,7 @@ from katra.report import (
 from katra.sampling import (
     SamplingConfig,
 )
-from katra.sources import Source
+from katra.sources import Source, source_texts
 from katra.system_model import (
     CONTROL_FIELDS,
     FLOW_DELIMITER,

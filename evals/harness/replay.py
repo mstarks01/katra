@@ -135,10 +135,9 @@ from katra.assertions import (
     subject_type_of,
 )
 from katra.evidence import prepared_view
-from katra.execution import source_texts
 from katra.grounding import normalize
 from katra.parsing import table_entry
-from katra.sources import text_digest
+from katra.sources import source_texts, text_digest
 from katra.system_model import (
     FLOW_DELIMITER,
     DataFlow,

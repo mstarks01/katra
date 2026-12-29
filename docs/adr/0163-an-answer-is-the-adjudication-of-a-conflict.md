@@ -18,6 +18,8 @@
 - **Amended by**: [#3091](https://github.com/mstarks01/katra/issues/3091), by
   the maintainer's ruling of 2026-12-28, under which an answer to an attribute
   supersedes no row through a `CROSS_CONFLICTS` pair
+- **Amended by**: [#3123](https://github.com/mstarks01/katra/issues/3123),
+  section 4, under which a set of answers applies in whole or not at all
 
 ## Context
 
@@ -73,6 +75,13 @@ back in a later run. A part row of a question kind removes nothing (ADR 0125).
 > `authentication-mechanism` as `absent`, that row agrees with the answer and
 > stays too, so the two conflicts of the pair, one for each predicate, stay
 > open. The maintainer accepted this on 2026-12-28.
+
+> **Amended by [#3123](https://github.com/mstarks01/katra/issues/3123),
+> section 4, on 2026-12-29.** An answer that adjudicates a conflict applies
+> with every other answer of its set, or none of them applies. The service
+> refuses a set in which the gate would remove one row of an answer, so the
+> rows of a conflict never leave the entries without the answer that settles
+> them (ADR 0180, section 5).
 
 **Where no rows compare the Sources, the page shows no values.** With
 `KATRA_ASSERTIONS` off, no code knows that the Sources disagree. A zone

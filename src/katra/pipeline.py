@@ -76,7 +76,12 @@ from katra.jobs import (
     PipelineOutcome,
     PipelineRejected,
 )
-from katra.links import LinkAnswer
+from katra.links import (
+    AnswerLosses,
+    AnswersLostError,
+    LinkAnswer,
+    new_model_issues,
+)
 from katra.report import (
     InputRef,
     Job,
@@ -287,6 +292,10 @@ def _seeded_state(job: JobRecord) -> dict[str, Any]:
     in a full run, so the resumed graph's ``prepare`` reads them exactly as it
     reads its own, with each Control that applies to the held model. A job
     that starts from its sources carries only its answers.
+
+    Raises :class:`~katra.links.AnswersLostError` where the answers bring an
+    issue of the validity gate to the held model, which the admission refuses
+    (:func:`~katra.links.tried_losses`).
     """
     held = None if job.resumption is None else job.resumption.checkpoint
     controls = job.control_facts or []
@@ -308,6 +317,11 @@ def _seeded_state(job: JobRecord) -> dict[str, Any]:
         # the answers of the report's own run.
         notes=not job.final(),
     )
+    if held is not None:
+        answered = SystemModel.model_validate(STATE_VALID_MODEL.required(seeded))
+        issues = new_model_issues(held.system_model, answered)
+        if issues:
+            raise AnswersLostError(AnswerLosses(model=issues))
     if held is not None and held.assertions is not None:
         seeded |= STATE_ASSERTION_CATALOG.entry(held.assertions.model_dump(mode="json"))
     if held is not None and held.unbased_controls is not None:

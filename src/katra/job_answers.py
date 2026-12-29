@@ -1061,7 +1061,7 @@ class JobAnswers:
                 ),
             )
             scopes = stated
-            state = replace(state, scopes=tuple(stated))
+            state = replace(state, scopes=tuple(stated), stored=state)
         sent = replace(answers, resolves_controls=control_scopes is not None)
         outcome = await built_off_loop(
             owner_id, partial(self._refusing, state.answer, sent, limits=self.limits)

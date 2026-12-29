@@ -4,7 +4,7 @@ The fan-in merges a framework's lane batches into the drafts its critic reads.
 It is deterministic, so it can run again on an archived case: the batches are
 ``<case>.proposals.json``, and :func:`replay_fan_in` hands them to the shipped
 :func:`~katra.fan_in.fan_in` with the case's own model, its sources
-as :func:`~katra.execution.source_texts` maps them, and the
+as :func:`~katra.sources.source_texts` maps them, and the
 assertion catalog its report holds. ``descendants`` replays through the same
 function.
 
@@ -66,13 +66,13 @@ from evals.harness.reference import (
 )
 from katra.claims import DroppedClaim, FrameworkName, ProposalBatch
 from katra.evidence import invalid_proposal_marks
-from katra.execution import source_texts
 from katra.fan_in import DraftJoinError, FanIn, fan_in
 from katra.file_reads import read_json_object
 from katra.frameworks import PACKAGES, FrameworkPackage, schemas_for
 from katra.frameworks.asvs.record import RequirementProposals
 from katra.frameworks.stride.record import ArchivedThreatProposals
 from katra.report import Report
+from katra.sources import source_texts
 
 #: Each package's batch type for a stored lane batch: the agent's own schema,
 #: or an archived reading of it that tolerates a field the run did not store.

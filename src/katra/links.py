@@ -33,20 +33,24 @@ from __future__ import annotations
 import re
 from collections import Counter, defaultdict
 from collections.abc import Collection, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from types import MappingProxyType
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from katra.assertions import (
     ABSENT,
+    ANSWER_ISSUES,
+    CATALOG_REFUSALS,
     SUBJECT_PREFIXES,
     Assertion,
     AssertionCatalog,
+    AssertionRecord,
     CatalogIssue,
     CatalogIssueCode,
     Subject,
     SupportSpan,
+    assertion_id,
     subjects_of,
     writes_an_answer,
 )
@@ -61,28 +65,36 @@ from katra.fact_answers import (
 )
 from katra.fact_writes import (
     answer_spans,
+    answered_model,
     check_fact_answers,
     every_row,
     fact_rows,
     refuse_disagreeing_facts,
 )
 from katra.graph_api import SystemGraph, graph_element_names, graph_endpoint_nodes
-from katra.sources import ANSWERS_LABEL, Source
+from katra.sections import PlanSection, plan_sections, sections_of
+from katra.sources import ANSWERS_LABEL, Source, source_texts
 from katra.system_model import (
     ELEMENT_ID_MAX_CHARS,
     PLAIN_ID_RE,
     SystemModel,
     id_prefix,
 )
+from katra.validation import ValidationIssue, validate
 
 __all__ = [
     "ANSWERS_LABEL",
     "MAX_HELD_LINKS",
     "MAX_LINK_ANSWERS",
     "NONE_OF_THESE",
+    "AnswerLosses",
+    "AnswersLostError",
     "LinkAnswer",
     "LinkQuestion",
+    "LostRow",
     "NoCatalogError",
+    "answer_losses",
+    "answered_record",
     "apply_answers",
     "check_answers",
     "fold_principal",
@@ -90,9 +102,11 @@ __all__ = [
     "link_questions",
     "merged_facts",
     "merged_links",
+    "new_model_issues",
     "refuse_answers_source",
     "refuse_service_fields",
     "resumed_sources",
+    "tried_losses",
     "with_link_answers",
 ]
 
@@ -384,6 +398,229 @@ def apply_answers(
     linked, issues, link_rows, spans = _linked(catalog, model, links, facts, controls)
     answered, unmatched = fact_rows(linked, model, facts, spans, link_rows)
     return answered, [*issues, *unmatched]
+
+
+def answered_record(
+    record: AssertionRecord,
+    model: SystemModel,
+    sources: Mapping[str, str],
+    links: Sequence[LinkAnswer],
+    facts: Sequence[FactAnswer],
+    controls: ControlLines,
+    *,
+    sections: Collection[PlanSection],
+) -> AssertionRecord:
+    """``record`` with every answer written in, and the gate run on the result.
+
+    The run calls it in ``prepare``, and :func:`tried_losses` calls it before
+    the service stores the answers. ``model`` holds the answers already
+    (:func:`~katra.fact_writes.answered_model`). ``sources`` maps each label to
+    its text, the answers Source among them, and ``sections`` is each section
+    of the plan of the job.
+
+    A held record is gated only after the write: the catalog of a resumed job
+    holds the answer rows of its parent, and their quotes read the answers
+    Source that the parent composed until this function writes them again. The
+    record carries the issues of its parent, and each answer is applied again,
+    so what placed nothing comes from this write alone.
+    """
+    written, unplaced = apply_answers(record.catalog, model, links, facts, controls)
+    return AssertionRecord.over(
+        written,
+        model,
+        sources,
+        proposed=record.proposed,
+        issues=[
+            *(issue for issue in record.issues if issue.code not in ANSWER_ISSUES),
+            *unplaced,
+        ],
+        quarantined=record.quarantined,
+        sections=sections,
+    )
+
+
+@dataclass(frozen=True)
+class LostRow:
+    """One row that an answer wrote and the gate removed, by its assertion ID,
+    with the codes that removed it."""
+
+    answer: LinkAnswer | FactAnswer
+    identity: str
+    codes: tuple[CatalogIssueCode, ...]
+
+
+@dataclass(frozen=True)
+class AnswerLosses:
+    """What one set of answers loses, or nothing: a set applies in whole or
+    not at all (ADR 0180, section 5)."""
+
+    #: Each row of an answer that the gate removes.
+    rows: tuple[LostRow, ...] = ()
+    #: The assertion ID of each row of a Source that the record keeps without
+    #: the answers and loses with them.
+    sources: frozenset[str] = frozenset()
+    #: Each issue that the answers bring to the System Model.
+    model: tuple[ValidationIssue, ...] = ()
+
+    def __bool__(self) -> bool:
+        return bool(self.rows or self.sources or self.model)
+
+    def beyond(self, held: AnswerLosses) -> AnswerLosses:
+        """These losses without each one that ``held`` has too. Where ``held``
+        loses the whole catalog, each row of these is lost for that reason."""
+        whole = {code for row in held.rows for code in row.codes} & CATALOG_REFUSALS
+        return AnswerLosses(
+            rows=tuple(
+                row
+                for row in self.rows
+                if row not in held.rows and whole.isdisjoint(row.codes)
+            ),
+            sources=self.sources - held.sources,
+            model=tuple(issue for issue in self.model if issue not in held.model),
+        )
+
+
+class AnswersLostError(RuntimeError):
+    """A run would lose a part of its answers.
+
+    The admission tries the whole set before it starts the job
+    (:meth:`~katra.answer_state.AnswerState.answer`), so this is a defect of
+    this service and fails the job. The message gives counts and codes, and no
+    word of an answer.
+    """
+
+    def __init__(self, losses: AnswerLosses) -> None:
+        codes: set[str] = {code for row in losses.rows for code in row.codes}
+        codes |= {issue.code for issue in losses.model}
+        super().__init__(
+            f"the answers of this job do not apply in whole: {len(losses.rows)}"
+            f" answer rows and {len(losses.sources)} rows of the sources are lost,"
+            f" and the answered model has {len(losses.model)} new issues"
+            f" ({', '.join(sorted(codes)) or 'no code'})"
+        )
+
+
+def new_model_issues(
+    before: SystemModel, answered: SystemModel
+) -> tuple[ValidationIssue, ...]:
+    """Each issue of the validity gate in ``answered`` that ``before``, the
+    model with no answer of this write, does not have."""
+    issues = validate(answered)
+    if not issues:
+        return ()
+    held = validate(before)
+    return tuple(issue for issue in issues if issue not in held)
+
+
+def answer_losses(
+    held: AssertionRecord,
+    after: AssertionRecord,
+    model: SystemModel,
+    sources: Mapping[str, str],
+    links: Sequence[LinkAnswer],
+    facts: Sequence[FactAnswer],
+    controls: ControlLines,
+    *,
+    sections: Collection[PlanSection],
+) -> AnswerLosses:
+    """What ``after`` lost of ``held`` and of the answers, where ``after`` is
+    :func:`answered_record` of ``held`` and of the other arguments.
+
+    A row of a Source that the record loses with no answer too, such as a row
+    whose quote its Source does not hold, is no loss of the answers. Where the
+    gate removes no row and each row of a Source stays, the answers lose
+    nothing, and nothing more is computed.
+    """
+    removed = after.quarantined[len(held.quarantined) :]
+    if not removed and _source_rows(held) == _source_rows(after):
+        return AnswerLosses()
+    written, _ = apply_answers(held.catalog, model, links, facts, controls)
+    _, link_spans, fact_spans = _composed(links, facts, controls)
+    # The place of a line in the answers Source names the answer of the line.
+    answers: list[LinkAnswer | FactAnswer] = [*links, *facts]
+    answer_at = {
+        (span.digest, span.start): answer
+        for span, answer in zip((*link_spans, *fact_spans), answers, strict=True)
+    }
+    codes = {row.identity: tuple(row.codes) for row in removed}
+    kept = {assertion_id(row) for row in after.catalog.entries if writes_an_answer(row)}
+    rows = []
+    for row in written.entries:
+        identity = assertion_id(row)
+        if not writes_an_answer(row) or identity in kept:
+            continue
+        span = row.support[0]
+        # A row of an earlier run that no answer of this set writes again
+        # quotes another answers Source, and the set loses nothing with it.
+        answer = answer_at.get((span.digest, span.start))
+        if answer is not None:
+            rows.append(LostRow(answer, identity, codes.get(identity, ())))
+    alone = answered_record(held, model, sources, (), (), (), sections=sections)
+    return AnswerLosses(
+        rows=tuple(rows), sources=frozenset(_source_rows(alone) - _source_rows(after))
+    )
+
+
+def _source_rows(record: AssertionRecord) -> Counter[str]:
+    """How many rows of the Sources the record holds of each assertion ID, live
+    and superseded."""
+    return Counter(
+        assertion_id(row)
+        for row in every_row(record.catalog).entries
+        if not writes_an_answer(row)
+    )
+
+
+def tried_losses(
+    model: SystemModel,
+    record: AssertionRecord | None,
+    sources: Sequence[Source],
+    links: Sequence[LinkAnswer],
+    facts: Sequence[FactAnswer],
+    controls: ControlLines,
+    *,
+    notes: bool,
+) -> AnswerLosses:
+    """What these answers lose in a run from ``model`` and ``record``.
+
+    It takes the steps of the run in the order of the run: the answered model
+    and its validity gate (:mod:`katra.pipeline`), then the answered record
+    and its gate (:func:`answered_record`). It changes neither
+    ``model`` nor ``record``. ``sources`` are the Sources of the run, the
+    answers Source among them (:func:`with_link_answers`), and ``notes`` is
+    false for a follow-up, as in the run.
+    """
+    answered = answered_model(model, facts, notes=notes)
+    issues = new_model_issues(model, answered)
+    if record is None:
+        return AnswerLosses(model=issues)
+    # Only a job in sections has rows that name a section, and the bound on the
+    # text of such a job bounds the split.
+    split = {
+        span.source_label
+        for row in every_row(record.catalog).entries
+        for span in row.support
+        if span.section is not None
+    }
+    sections = plan_sections(
+        {
+            "label": source.label,
+            "kind": source.kind,
+            "start": section.start,
+            "end": section.end,
+        }
+        for source in sources
+        if source.label in split
+        for section in sections_of(source)
+    )
+    texts = source_texts(sources)
+    after = answered_record(
+        record, answered, texts, links, facts, controls, sections=sections
+    )
+    losses = answer_losses(
+        record, after, answered, texts, links, facts, controls, sections=sections
+    )
+    return replace(losses, model=issues)
 
 
 def _linked(

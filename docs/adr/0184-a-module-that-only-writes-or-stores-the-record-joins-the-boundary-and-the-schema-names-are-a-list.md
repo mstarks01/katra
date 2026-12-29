@@ -145,7 +145,9 @@ behind it. The table of ADR 0179, section 4, gains one kind:
   each row of a Source that a link answer supersedes to the list of
   superseded rows. The table `WRITERS` of the plugin names `apply_answers`,
   `_link_rows`, `_linked`, the link step, and `_link_issues`, which
-  `check_answers` runs.
+  `check_answers` runs. It also names the writer of a set of answers into a
+  record, `answered_record`, and its check: `tried_losses`, `answer_losses`
+  and `_source_rows` (ADR 0180, section 5).
 - **The load checks of `katra.report` are a part of the validity gate**, by
   the maintainer's ruling of 2026-12-25. They are in `katra.validation`. By
   the maintainer's ruling of 2026-12-27 on

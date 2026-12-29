@@ -117,8 +117,8 @@ import asyncio
 import functools
 import json
 import logging
-from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Collection, Mapping, Sequence
+from dataclasses import dataclass, replace
 from types import MappingProxyType
 from typing import (
     TYPE_CHECKING,
@@ -140,7 +140,6 @@ from pydantic import TypeAdapter, ValidationError
 
 from katra import diagram_model, job_deadline, merge, sections
 from katra.assertions import (
-    ANSWER_ISSUES,
     REJECTING,
     AssertCall,
     AssertionCatalog,
@@ -287,7 +286,13 @@ from katra.graph_state import (
 )
 from katra.identity import IDENTITY_VERSION, build_identity
 from katra.job_controls import AppliedControl, covered_units, mitigated
-from katra.links import LinkAnswer, apply_answers
+from katra.links import (
+    AnswerLosses,
+    AnswersLostError,
+    LinkAnswer,
+    answer_losses,
+    answered_record,
+)
 from katra.markdown_loader import MarkdownLoader, estimate_tokens
 from katra.model_tiers import (
     Binding,
@@ -1370,26 +1375,46 @@ def _resolve_assertions(
     plan = STATE_EXTRACT_PLAN.of(state)
     if held is not None or links or facts:
         # The submitter's answers settle what they answer, so they are written
-        # over whatever the node proposed and gated with the rest. A held
-        # record is gated only after that: a resumed job's catalog holds its
-        # parent's answered rows, and their quotes read the answers Source the
-        # parent composed until this run writes them again.
-        linked, unplaced = apply_answers(record.catalog, model, links, facts, controls)
-        record = AssertionRecord.over(
-            linked,
-            model,
-            sources,
-            proposed=record.proposed,
-            # A resumed job's catalog carries its parent's issues. This run
-            # applies every answer again, so what placed nothing is its own.
-            issues=[
-                *(issue for issue in record.issues if issue.code not in ANSWER_ISSUES),
-                *unplaced,
-            ],
-            quarantined=record.quarantined,
-            sections=plan_sections(() if plan is None else plan["texts"]),
+        # over whatever the node proposed and gated with the rest.
+        sections = plan_sections(() if plan is None else plan["texts"])
+        answered = answered_record(
+            record, model, sources, links, facts, controls, sections=sections
         )
+        if held is not None:
+            _fail_on_losses(
+                {row.identity for row in record.quarantined},
+                answer_losses(
+                    record,
+                    answered,
+                    model,
+                    sources,
+                    links,
+                    facts,
+                    controls,
+                    sections=sections,
+                ),
+            )
+        record = answered
     return record
+
+
+def _fail_on_losses(quarantined: Collection[str], losses: AnswerLosses) -> None:
+    """Raise :class:`~katra.links.AnswersLostError` where the answers of a
+    resumed job lose a row that its held record did not lose already.
+
+    The admission tried the answers over the same record, so a loss here is a
+    defect of this service. ``quarantined`` is the assertion ID of each row
+    that the held record names as quarantined: the run of the parent lost it,
+    and the admission of a follow-up admits it. A job that builds its own
+    catalog, as an eval of signed answers does, has no record that the answers
+    were tried on, so no loss fails it.
+    """
+    losses = replace(
+        losses,
+        rows=tuple(row for row in losses.rows if row.identity not in quarantined),
+    )
+    if losses:
+        raise AnswersLostError(losses)
 
 
 def held_controls(state: SessionState) -> list[AppliedControl]:

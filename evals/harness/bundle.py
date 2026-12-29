@@ -49,7 +49,7 @@ from katra.assertions import (
 )
 from katra.claims import FrameworkAnalysis, FrameworkName
 from katra.errors import refusal_text
-from katra.execution import seed_state, source_texts
+from katra.execution import seed_state
 from katra.extraction_gate import gate_extraction
 from katra.file_reads import read_json_object
 from katra.frameworks import PACKAGES
@@ -57,6 +57,7 @@ from katra.frameworks.stride.record import Threat
 from katra.graph import diagram_readings
 from katra.graph_state import STATE_DIAGRAM_READINGS
 from katra.report import Report
+from katra.sources import source_texts
 from katra.system_model import SystemModel, cited_model, cited_report
 
 
