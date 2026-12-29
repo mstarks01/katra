@@ -127,6 +127,30 @@ without a qualifier. It never means "every principal".
 > `katra.scopes.join_scopes` gives the chains of a join as groups, with the facts
 > that work together. A **Candidate** shows the result in `scope_evidence` and
 > `scope_open`.
+>
+> **A rule of a Framework Package joins facts only with `join_scopes`**, by
+> section 6 of the same design. The `mypy` plugin
+> `tests/record_boundary_plugin.py` holds this in `katra.frameworks`, with the
+> error code `scope-boundary`:
+>
+> - No code reads the attributes `scope` and `scope_key` of a fact, or a private
+>   name of `AcrossScopes` or `ScopedStep`.
+> - No code reads a member of `UNSCOPED_MEMBERS`, such as
+>   `SystemGraph.observations` or `SystemGraph.relationships`. Each one gives
+>   facts of every scope, and not as an `AcrossScopes`.
+> - Only a definition of `JOIN_SITES` or of `EACH_SCOPE_SITES` holds an
+>   expression that gives an `AcrossScopes`, a `ScopedStep`, or what a join of
+>   them gives. So a rule cannot join two facts by the truth values of two
+>   lookups, or by the keys of `by_value`.
+> - Each site holds the count of lookups that its table gives. A site of
+>   `EACH_SCOPE_SITES` holds one, because it reads one fact and joins nothing.
+>   Only such a site calls `each_scope`.
+>
+> The plugin does not see how a listed site combines its facts, and its
+> docstring names the other shapes that it does not see. `JOINS` of
+> `tests/test_rule_joins.py` holds the chains of each join, and the test runs
+> each one with compatible, indeterminate and incompatible scopes. A call of
+> `join_scopes` with no row there fails.
 
 **Support Span** — where a statement sits in a source. It carries the source
 label, the source's content digest, the exact quote, and Unicode code-point

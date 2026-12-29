@@ -1,14 +1,32 @@
-"""The mypy plugin that holds the boundary of the stored record of a job (ADR
-0179, section 4).
+"""The mypy plugin that holds two boundaries: the stored record of a job (ADR
+0179, section 4), and the scopes of the facts that a rule joins (ADR 0034).
 
-Outside :data:`BOUNDARY`, no code of ``src/katra`` or ``webapp`` reads an
-attribute of a value of a record class, calls a method on one, or holds an
-expression that gives one. Under ``evals/``, only a module of
+**The stored record.** Outside :data:`BOUNDARY`, no code of ``src/katra`` or
+``webapp`` reads an attribute of a value of a record class, calls a method on
+one, or holds an expression that gives one. Under ``evals/``, only a module of
 :data:`HARNESS_READERS` does. A module of :data:`WRITERS` touches a record only
 in the functions and the classes that the table names. A function outside the
 boundary names no :data:`ADAPTER` in its signature, except a site of
 :data:`ADAPTER_SITES`. Each fault fails the ``mypy`` run with the error code
 ``record-boundary``.
+
+**The scopes.** In ``katra.frameworks``, no code reads the attributes ``scope``
+and ``scope_key`` of a fact, or a member of :data:`UNSCOPED_MEMBERS`. Only
+a definition of :data:`JOIN_SITES` or of :data:`EACH_SCOPE_SITES` holds an
+expression that gives a value of :data:`SCOPED_CLASSES`. So a rule cannot test
+the truth value of two such lookups, or match their ``by_value`` keys, in place
+of a join. Each site holds the count of lookups that its table gives, so a new
+lookup fails until its author changes the table. ``each_scope`` is legal in
+:data:`EACH_SCOPE_SITES` only. Each fault fails the run with the error code
+``scope-boundary``.
+
+The plugin does not see how a listed site combines its facts, so
+``tests/test_rule_joins.py`` runs each join. It does not see these shapes
+either: a function that a listed site gives two ``AcrossScopes`` and that reads
+only their names; the scope in the text of an assertion ID, of a place or of
+``graph_scope_text``; the assertion IDs of every scope in the projection of an
+attribute; two lookups that each name another scope; one lookup in a loop over
+several subjects; and a value of the type ``Any``.
 
 ``pyproject.toml`` loads the plugin by its path, so ``uv run mypy`` in CI, in
 the pre-push hook and in a worktree loads it. :data:`SCOPE` is relative to the
@@ -237,13 +255,64 @@ SERVICE = ("src/katra", "webapp")
 #: The folders of the code that the rule covers.
 SCOPE = (*SERVICE, "evals")
 
+#: The classes that hold the facts of several scopes, or what a join of them
+#: gives. The truth value of each one can say that a fact of some scope exists.
+SCOPED_CLASSES = frozenset(
+    {
+        "katra.graph_api.AcrossScopes",
+        "katra.scopes.ScopedStep",
+        "katra.scopes.ScopeJoin",
+        "katra.candidates.JoinedFacts",
+    }
+)
+
+#: The class of a fact. ``katra.scopes`` decides on its scope, and
+#: ``graph_scope_text`` spells it.
+FACT = "katra.graph_api.Observation"
+
+#: The classes whose ``facts`` is a lookup.
+GRAPHS = frozenset({"katra.graph_api.SystemGraph", ADAPTER})
+
+#: The members of :data:`GRAPHS` that give facts of every scope at once, and
+#: not as an ``AcrossScopes``.
+UNSCOPED_MEMBERS = frozenset(
+    {"conflicts", "contradicted", "evidence", "observations", "relationships"}
+)
+
+#: Each definition of a **Framework Package** that reads one fact in each scope
+#: through ``each_scope``, with the reason that it joins nothing. It holds one
+#: lookup.
+EACH_SCOPE_SITES: dict[str, str] = {
+    "katra.frameworks.stride.rules._record_names_intermediary": (
+        "a lead rests on one fact, the record attribution of one component"
+    ),
+    "katra.frameworks.stride.rules._stated_on_flow": (
+        "a lead rests on one fact, a check that one flow lacks"
+    ),
+}
+
+#: Each definition of a **Framework Package** that reads the steps of a join or
+#: joins them, with the count of its lookups. ``JOINS`` of
+#: ``tests/test_rule_joins.py`` holds the chains of each join.
+JOIN_SITES: dict[str, int] = {
+    "katra.frameworks.stride.rules._identifications": 1,
+    "katra.frameworks.stride.rules._presents_a_credential": 2,
+    "katra.frameworks.stride.rules._principal_absences": 1,
+    "katra.frameworks.stride.rules._second_factor_stated_absent": 1,
+}
+
 #: The statements that define a name, as ``tests.source_tree.DEFINITIONS``
 #: holds them. mypy loads this file by its path, so it does not import that
 #: module, and a test holds the two equal.
 DEFINITIONS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
+Definition = ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef
 
 RECORD_BOUNDARY = ErrorCode(
     "record-boundary", "Read the stored record only in its boundary", "General"
+)
+
+SCOPE_BOUNDARY = ErrorCode(
+    "scope-boundary", "Join the facts of several scopes with join_scopes", "General"
 )
 
 
@@ -260,15 +329,33 @@ def _module_of(path: str, root: Path) -> str | None:
 
 
 @cache
-def _spans(path: str, names: tuple[str, ...]) -> tuple[range, ...]:
-    """The lines of each definition at the top level of the file at ``path``
-    that ``names`` names. A nested function, a lambda and a method are in the
-    lines of the definition that holds them."""
+def _definitions(path: str) -> tuple[Definition, ...]:
+    """Each definition at the top level of the file at ``path``."""
     tree = ast.parse(Path(path).read_text(encoding="utf-8"))
-    return tuple(
-        range(node.lineno, (node.end_lineno or node.lineno) + 1)
-        for node in tree.body
-        if isinstance(node, DEFINITIONS) and node.name in names
+    return tuple(node for node in tree.body if isinstance(node, DEFINITIONS))
+
+
+def _definition_at(path: str, line: int) -> Definition | None:
+    """The definition at the top level of the file at ``path`` that holds
+    ``line``. A nested function, a lambda and a method are in the lines of the
+    definition that holds them."""
+    return next(
+        (
+            node
+            for node in _definitions(path)
+            if node.lineno <= line <= (node.end_lineno or node.lineno)
+        ),
+        None,
+    )
+
+
+def lookups(definition: ast.AST) -> int:
+    """The count of the attributes with the name ``facts`` in ``definition``.
+    The lookup of a graph has this name. The ``facts`` of a Candidate counts
+    too, and no listed definition reads one."""
+    return sum(
+        isinstance(node, ast.Attribute) and node.attr == "facts"
+        for node in ast.walk(definition)
     )
 
 
@@ -312,6 +399,40 @@ def _refuse(api: CheckerPluginInterface, context: Context, fault: str) -> None:
     )
 
 
+def _holds(type_: Type | None, classes: Collection[str]) -> bool:
+    return type_ is not None and _held_class(type_, classes) is not None
+
+
+def _scope_fault(
+    site: str, count: int, receiver: Type | None, name: str, result: Type
+) -> str | None:
+    """The fault of the read ``name`` of ``receiver``, or of the call of the
+    function ``name`` where there is no receiver, in the definition ``site`` of
+    a **Framework Package** that holds ``count`` lookups."""
+    of_scoped = _holds(receiver, SCOPED_CLASSES)
+    gives_scoped = _holds(result, SCOPED_CLASSES)
+    if name in ("scope", "scope_key") and _holds(receiver, {FACT}):
+        return f'A read of "{name}" of a fact'
+    if name in UNSCOPED_MEMBERS and _holds(receiver, GRAPHS):
+        return f'A read of "{name}", which gives facts of every scope'
+    if of_scoped and name.startswith("_") and not name.startswith("__"):
+        return f'A read of the private name "{name}"'
+    if of_scoped and name == "each_scope" and site not in EACH_SCOPE_SITES:
+        return f'"each_scope" in {site}, which is not in EACH_SCOPE_SITES'
+    if not (of_scoped or gives_scoped):
+        return None
+    if site not in EACH_SCOPE_SITES and site not in JOIN_SITES:
+        return (
+            f'"{name}" handles facts of several scopes in {site}, which no table names'
+        )
+    if site in EACH_SCOPE_SITES and receiver is None:
+        return f'"{name}" gives a second fact to {site}, which joins nothing'
+    allowed = JOIN_SITES.get(site, 1)
+    if _holds(receiver, GRAPHS) and count != allowed:
+        return f"{site} holds {count} lookups, and its table gives {allowed}"
+    return None
+
+
 class RecordBoundary(Plugin):
     """Each hook runs the hook of mypy's ``DefaultPlugin`` for the name, and
     then checks the site."""
@@ -352,8 +473,8 @@ class RecordBoundary(Plugin):
         names."""
         module = _module_of(api.path, self._root)
         if module in WRITERS:
-            spans = _spans(api.path, WRITERS[module])
-            return not any(context.line in span for span in spans)
+            held = _definition_at(api.path, context.line)
+            return held is None or held.name not in WRITERS[module]
         return module is not None and (
             module.partition(".")[0] == "evals" or outside_boundary(module)
         )
@@ -367,7 +488,9 @@ class RecordBoundary(Plugin):
         result: Type,
     ) -> None:
         """Refuse the read ``name`` of ``receiver`` where ``receiver`` is a
-        record, or where the read gives the record ``result``."""
+        record, or where the read gives the record ``result``. Refuse it too
+        where :func:`_scope_fault` finds a fault in a **Framework Package**."""
+        self._check_scopes(api, context, receiver, name, result)
         if not self._covers(api, context):
             return
         module = _module_of(api.path, self._root)
@@ -379,6 +502,29 @@ class RecordBoundary(Plugin):
             _refuse(api, context, f'A read of "{name}" of a {held}')
         elif held := _held_class(result, RECORD_CLASSES):
             _refuse(api, context, f'"{name}" gives a {held}')
+
+    def _check_scopes(
+        self,
+        api: CheckerPluginInterface,
+        context: Context,
+        receiver: Type | None,
+        name: str,
+        result: Type,
+    ) -> None:
+        module = _module_of(api.path, self._root)
+        if module is None or not f"{module}.".startswith("katra.frameworks."):
+            return
+        held = _definition_at(api.path, context.line)
+        site = f"{module}.{held.name}" if held else module
+        count = lookups(held) if held else 0
+        if fault := _scope_fault(site, count, receiver, name, result):
+            api.fail(
+                f"{fault}. Join facts with katra.scopes.join_scopes. A new join"
+                " needs a row in JOIN_SITES of tests/record_boundary_plugin.py and"
+                " in JOINS of tests/test_rule_joins.py (ADR 0034)",
+                context,
+                code=SCOPE_BOUNDARY,
+            )
 
     def get_attribute_hook(
         self, fullname: str

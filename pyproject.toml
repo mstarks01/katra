@@ -254,7 +254,9 @@ max-doc-length = 88
 
 [tool.mypy]
 # The plugin refuses each read of the stored record of a job outside its
-# boundary (ADR 0179, section 4). The path is relative to this file.
+# boundary (ADR 0179, section 4). It also refuses code of a Framework Package
+# that can combine facts of several scopes with no join (ADR 0034). The path is
+# relative to this file.
 plugins = ["tests/record_boundary_plugin.py"]
 # Every Python file in the repository, not just the shipped package. The eval
 # harness and the corpus lints are where a `Literal` vocabulary is most often
