@@ -283,6 +283,31 @@ class TestTheQuestions:
         } == {other.id: "store:orders-db", linked.id: web_app.id}
         assert asked(written, model) == ()
 
+    def test_a_write_of_many_links_reads_the_links_of_the_sources_once(
+        self, model, monkeypatch
+    ):
+        names = [
+            f"team {at}{end}" for at in "abcdefgh" for end in (" owner", " owners")
+        ]
+        subjects = [
+            Subject(id=f"principal:{at}", type="principal", label=name)
+            for at, name in enumerate(names)
+        ]
+        held = AssertionCatalog(
+            subjects=subjects,
+            entries=[inferred(one.id, "mfa-requirement", ABSENT) for one in subjects],
+        )
+        given = [
+            LinkAnswer(principal=name, element="entity:customer") for name in names[::2]
+        ]
+        read = Mock(wraps=links_module._linked_by_sources)
+        monkeypatch.setattr(links_module, "_linked_by_sources", read)
+
+        written, _ = apply_answers(held, model, given, [])
+
+        assert read.call_count == 1
+        assert sum(row.origin == "answer" for row in written.entries) == len(names)
+
     def test_the_one_element_whose_name_folds_to_the_principal_is_suggested(
         self, model
     ):

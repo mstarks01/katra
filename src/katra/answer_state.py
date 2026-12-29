@@ -101,6 +101,7 @@ from katra.fact_answers import (
     fact_status,
     key_ref,
     merged_facts,
+    part_answers,
     refuse_repeated_facts,
 )
 from katra.fact_writes import (
@@ -127,6 +128,7 @@ from katra.links import (
     AnswerLosses,
     LinkAnswer,
     LinkQuestion,
+    LostPlace,
     apply_answers,
     check_answers,
     fold_principal,
@@ -2257,14 +2259,37 @@ class AnswerState:
                 )
                 return f'the match of "{name}" to an element of your system'
             name, fact = writer.get(answer.key, ("", None))
-            source = f" from the Control “{name}”" if fact == answer else ""
-            return f'the answer to "{fact_label(answer.key, graph)}"{source}'
+            return asked(answer.key, name if fact == answer else "")
+
+        def asked(key: UnknownKey, control: str) -> str:
+            source = f" from the Control “{control}”" if control else ""
+            return f'the answer to "{fact_label(key, graph)}"{source}'
+
+        def kept_out(lost: LostPlace) -> str:
+            """An answer in parts names the Control that wrote the part: an
+            own answer to another part is in the same answer."""
+            if not lost.part or isinstance(lost.answer, LinkAnswer):
+                return worded(lost.answer)
+            written = {
+                part
+                for part in part_answers(lost.answer)
+                if part[0] == lost.row.predicate
+            }
+            control = next(
+                (
+                    name
+                    for name, fact in control_lines(controls)
+                    if fact.key == lost.answer.key
+                    and not written.isdisjoint(part_answers(fact))
+                ),
+                "",
+            )
+            return f'{asked(lost.answer.key, control)} in its part "{lost.part}"'
 
         if losses.places:
             first = losses.places[0]
-            part = f' in its part "{first.part}"' if first.part else ""
             said = (
-                f"{worded(first.holder)} and {worded(first.answer)}{part} state two"
+                f"{worded(first.holder)} and {kept_out(first)} state two"
                 " different things about one fact, so the service cannot know which"
                 " one is meant; change one of them"
             )

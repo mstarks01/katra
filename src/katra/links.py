@@ -48,9 +48,11 @@ from katra.assertions import (
     AssertionRecord,
     CatalogIssue,
     CatalogIssueCode,
+    IdentityParts,
     Subject,
     SupportSpan,
     assertion_id,
+    identity_parts,
     settled,
     subjects_of,
     writes_an_answer,
@@ -470,8 +472,8 @@ class LostPlace:
 
     answer: LinkAnswer | FactAnswer
     holder: LinkAnswer | FactAnswer
-    #: The assertion ID of the row that :attr:`answer` would write.
-    identity: str
+    #: The identity of the row that :attr:`answer` would write.
+    row: IdentityParts
     #: The part of :attr:`answer` that is kept out, as its page asks it, or
     #: blank where the answer has no parts.
     part: str
@@ -480,7 +482,7 @@ class LostPlace:
         """Whether the two name one disagreement. An answer to another part of
         the same question, or another detail, does not change it."""
         return (
-            self.identity == other.identity
+            self.row == other.row
             and _question(self.answer) == _question(other.answer)
             and _question(self.holder) == _question(other.holder)
             and _stated(self.holder) == _stated(other.holder)
@@ -622,7 +624,7 @@ def answer_losses(
         places[line.start, holder.start] = LostPlace(
             answer,
             answer_at[holder.digest, holder.start],
-            assertion_id(lost.row),
+            identity_parts(lost.row),
             lost.part if in_parts else "",
         )
     return AnswerLosses(
@@ -827,13 +829,14 @@ def _link_rows(
     for subject in subjects:
         if subject.type == "principal":
             principals[fold_principal(subject.label)].append(subject.id)
+    spelled = (principals.get(fold_principal(link.principal), ()) for link in links)
+    several = any(len(spellings) > 1 for spellings in spelled)
+    stated = _linked_by_sources(catalog) if several else set[str]()
     issues: list[CatalogIssue] = []
     answered: dict[str, Assertion] = {}
     for link, span in zip(links, spans, strict=True):
         targets = principals.get(fold_principal(link.principal), [])
-        if len(targets) > 1:
-            stated = _linked_by_sources(catalog)
-            targets = [name for name in targets if name not in stated] or targets
+        targets = [name for name in targets if name not in stated] or targets
         if not targets:
             issues.append(
                 CatalogIssue(

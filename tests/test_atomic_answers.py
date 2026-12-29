@@ -840,6 +840,15 @@ class TestAnAnswerBesideTheAnswerOfAnother:
         way_out = sending(own, recorded("no"), save=False)
         assert isinstance(state.answer(way_out, limits=ROOMY), ResumedJob)
 
+    def test_a_part_of_a_control_beside_an_own_part_names_the_control(self):
+        """The two parts are one held answer."""
+        other = in_parts(AUDIT, {"record-protected": "yes"})
+        state = self.controlled(key=("", *AUDIT[1:]), facets={"records-actor": "yes"})
+        own = at_row("record-attribution", ABSENT)
+
+        with pytest.raises(ValueError, match="from the Control “Encrypted” in its"):
+            state.answer(sending(own, other), limits=ROOMY)
+
     def test_an_attribute_of_a_control_is_one_of_the_answers(self):
         state = self.controlled(key=("", *EXPOSURE[1:]), value="internal")
         own = reached("yes")
