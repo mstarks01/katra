@@ -24,8 +24,9 @@ The plugin does not see how a listed site combines its facts, so
 ``tests/test_rule_joins.py`` runs each join. It does not see these shapes
 either: a function that a listed site gives two ``AcrossScopes`` and that reads
 only their names; the scope in the text of an assertion ID, of a place or of
-``graph_scope_text``; two lookups that each name another scope; one lookup in a
-loop over several subjects; and a value of the type ``Any``.
+``graph_scope_text``; the assertion IDs of every scope in the projection of an
+attribute; two lookups that each name another scope; one lookup in a loop over
+several subjects; and a value of the type ``Any``.
 
 ``pyproject.toml`` loads the plugin by its path, so ``uv run mypy`` in CI, in
 the pre-push hook and in a worktree loads it. :data:`SCOPE` is relative to the

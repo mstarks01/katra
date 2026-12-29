@@ -26,6 +26,7 @@ from mypy import api
 from pydantic import BaseModel
 
 from evals.harness.paths import REPO_ROOT
+from katra import graph_api
 from katra.assertions import AssertionRecord
 from katra.system_model import SystemModel
 from tests import record_boundary_plugin
@@ -34,10 +35,14 @@ from tests.record_boundary_plugin import (
     ADAPTER_SITES,
     BOUNDARY,
     EACH_SCOPE_SITES,
+    FACT,
+    GRAPHS,
     HARNESS_MODULES,
     HARNESS_READERS,
     JOIN_SITES,
     RECORD_CLASSES,
+    SCOPED_CLASSES,
+    UNSCOPED_MEMBERS,
     WRITERS,
     lookups,
     outside_boundary,
@@ -554,6 +559,21 @@ def test_each_table_names_real_modules_and_definitions() -> None:
     assert all(_record_class(name) for name in RECORD_CLASSES)
     assert adapter in _top_level(adapter_module)
     assert record_boundary_plugin.DEFINITIONS == DEFINITIONS
+
+
+def test_the_scope_rules_name_real_classes_and_members() -> None:
+    """The plugin compares names, and its fixture tree has classes of its own,
+    so only this test sees a new name in the service."""
+    absent = [
+        name
+        for name in (*SCOPED_CLASSES, *GRAPHS, FACT)
+        if name.rpartition(".")[2] not in _top_level(name.rpartition(".")[0])
+    ]
+
+    assert not absent
+    assert {"facts", *UNSCOPED_MEMBERS} <= set(dir(graph_api.SystemGraph))
+    assert {"scope", "scope_key"} <= get_type_hints(graph_api.Observation).keys()
+    assert "each_scope" in dir(graph_api.AcrossScopes)
 
 
 def test_each_scope_site_holds_the_lookups_of_its_table() -> None:

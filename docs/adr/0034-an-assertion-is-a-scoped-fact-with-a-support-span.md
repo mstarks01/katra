@@ -139,9 +139,9 @@ without a qualifier. It never means "every principal".
 >   `SystemGraph.observations` or `SystemGraph.relationships`. Each one gives
 >   facts of every scope, and not as an `AcrossScopes`.
 > - Only a definition of `JOIN_SITES` or of `EACH_SCOPE_SITES` holds an
->   expression that gives an `AcrossScopes`, a `ScopedStep`, or what a join of them gives.
->   So a rule cannot join two facts by the truth values of two lookups, or by
->   the keys of `by_value`.
+>   expression that gives an `AcrossScopes`, a `ScopedStep`, or what a join of
+>   them gives. So a rule cannot join two facts by the truth values of two
+>   lookups, or by the keys of `by_value`.
 > - Each site holds the count of lookups that its table gives. A site of
 >   `EACH_SCOPE_SITES` holds one, because it reads one fact and joins nothing.
 >   Only such a site calls `each_scope`.
