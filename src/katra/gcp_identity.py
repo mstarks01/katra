@@ -1,4 +1,4 @@
-"""The platform identity that the ``iam`` mode of the ``gcs`` object store reads.
+"""The platform identity that each ``iam`` mode on Google Cloud reads.
 
 ``google.auth.default()`` reads ``GOOGLE_APPLICATION_CREDENTIALS`` first, then
 the gcloud user file, then the metadata server, and no parameter limits that
@@ -8,10 +8,11 @@ Cloud Run, GKE Workload Identity and GCE gives (ADR 0105), so a key file, a
 user login, an impersonated credential and Workload Identity Federation each
 stop the startup.
 
-The ``gcs`` extra holds the client (ADR 0103). :func:`platform_credentials`
+The ``gcp`` extra holds ``google-auth``. :func:`platform_credentials`
 imports ``google.auth`` on each call, so a missing library raises
-:class:`ModuleNotFoundError` in the caller's startup. The ``gcs`` row reads
-this module. The Vertex vendor row keeps the ADC chain.
+:class:`ModuleNotFoundError` in the caller's startup. The ``iam`` mode of the
+``gcs`` object store and the ``cloudsql`` token of a database read this module
+(ADR 0186). The Vertex vendor row keeps the ADC chain.
 """
 
 from __future__ import annotations
@@ -25,16 +26,24 @@ from katra.vendors import APPLICATION_CREDENTIALS_VAR
 if TYPE_CHECKING:
     from google.auth.compute_engine import Credentials
 
-#: The one OAuth scope of the token: read and write of objects, and no other
-#: API of the identity.
+#: The one OAuth scope of the token of the ``gcs`` object store: read and write
+#: of objects, and no other API of the identity.
 STORAGE_SCOPE = "https://www.googleapis.com/auth/devstorage.read_write"
+
+#: The one OAuth scope of the ``cloudsql`` token of a database: a login to a
+#: Cloud SQL instance.
+SQL_LOGIN_SCOPE = "https://www.googleapis.com/auth/sqlservice.login"
 
 #: The type that the metadata server gives, as the refusal names it.
 ACCEPTED_TYPE = "google.auth.compute_engine.Credentials"
 
 
-def platform_credentials(setting: str) -> Credentials:
-    """The credential of the metadata server, with :data:`STORAGE_SCOPE` only.
+def platform_credentials(setting: str, scope: str) -> Credentials:
+    """The credential of the metadata server, which asks for ``scope`` only.
+
+    Cloud Run gives a token of that scope. On Compute Engine the metadata
+    server ignores the request, and the token has the access scopes of the
+    instance.
 
     Each other type that ``google.auth.default()`` returns stops the startup,
     and so does a chain that finds no credential. The error names ``setting``,
@@ -46,7 +55,7 @@ def platform_credentials(setting: str) -> Credentials:
     from google.auth.exceptions import DefaultCredentialsError
 
     try:
-        credentials, _ = google.auth.default(scopes=[STORAGE_SCOPE])
+        credentials, _ = google.auth.default(scopes=[scope])
     except DefaultCredentialsError:
         found = "no credential"
     else:

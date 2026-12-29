@@ -46,7 +46,8 @@ RUN cargo build --release --locked --bin katra-image-decoder \
 # The locked Python dependencies of the web app: the `web` group, and each
 # extra that KATRA_EXTRAS names, separated by spaces: `bedrock` for the
 # Bedrock vendor, `aws` for the S3 object store, `gcs` for the GCS object
-# store. uv refuses a name that pyproject.toml does not define.
+# store, `gcp` for the Cloud SQL IAM token. uv refuses a name that
+# pyproject.toml does not define.
 # The empty directories and files let the build backend record the `katra`
 # distribution, whose version the execution identity reads. They are the
 # package directory and the `force-include` paths of pyproject.toml. The code

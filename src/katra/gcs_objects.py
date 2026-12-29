@@ -101,7 +101,7 @@ def make_client(credentials: Credentials) -> storage.Client:
 def _platform_identity(env: Mapping[str, str]) -> Credentials:
     """``iam``: the identity of the metadata server, by
     :func:`~katra.gcp_identity.platform_credentials`."""
-    return platform_credentials("the iam mode of the gcs object store")
+    return platform_credentials("the iam mode of the gcs object store", STORAGE_SCOPE)
 
 
 #: The most bytes of a key file. A service account key is about 2.4 KB.

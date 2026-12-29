@@ -77,12 +77,18 @@ dependencies = [
 # version range.
 aws = ["boto3>=1.43.1,<2.0", "botocore"]
 bedrock = ["katra[aws]"]
+# The identity of the Google Cloud metadata server. The `cloudsql` IAM token of
+# the `sql` store (ADR 0186) and the `gcs` object store read it. The `requests`
+# extra of google-auth holds the transport that the token refresh uses. It has
+# no range of its own, for the reason that `botocore` has none in the `aws`
+# extra. google-genai also requires both. The extra stays, because the token
+# needs them and a google-genai bump can drop that requirement.
+gcp = ["google-auth[requests]"]
 # The `gcs` object store (ADR 0103). It stays out of `BUILD_DISTRIBUTIONS`
 # for the reason that `boto3` does: it stores bytes and never changes what a
-# node answers. The store imports `google-api-core` and `google-auth` by name,
-# so the extra names them, with no range of their own, for the reason that the
-# `aws` extra names `botocore`.
-gcs = ["google-cloud-storage>=3.17.1,<4.0", "google-api-core", "google-auth"]
+# node answers. The store imports `google-api-core` by name, so the extra names
+# it, with no range of its own.
+gcs = ["katra[gcp]", "google-cloud-storage>=3.17.1,<4.0", "google-api-core"]
 # The `sql` job store (ADR 0065): SQLAlchemy async Core with one code path for
 # PostgreSQL and SQLite, and Alembic for the schema. A `memory` deployment
 # installs none of them. The upper bounds keep a new minor release out of the

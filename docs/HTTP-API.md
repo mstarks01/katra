@@ -598,8 +598,8 @@ does not read also stops the startup.
 | `KATRA_DATABASE_URL` | `sqlite+aiosqlite:///<path>`, `postgresql+asyncpg://<user>@<host>:<port>/<database>` | Required by `sql`. A URL that holds a password stops the startup. |
 | `KATRA_DATABASE_CREDENTIALS` | `password`, `iam` | Required for PostgreSQL. Refused for SQLite. |
 | `KATRA_DATABASE_PASSWORD_FILE` | the path of a file that holds the password | Required by `password`. The only way to give the password. Refused by `iam`. |
-| `KATRA_DATABASE_IAM` | `rds` | Required by `iam`. Refused by `password`. |
-| `KATRA_DATABASE_REGION` | an AWS region that matches `[a-z0-9-]{1,32}`, for example `eu-west-1` | Required by `rds`. Refused by `password`. |
+| `KATRA_DATABASE_IAM` | `rds`, `cloudsql` | Required by `iam`. Refused by `password`. `rds` needs the `aws` extra, and `cloudsql` needs the `gcp` extra. |
+| `KATRA_DATABASE_REGION` | an AWS region that matches `[a-z0-9-]{1,32}`, for example `eu-west-1` | Required by `rds`. Refused by `cloudsql` and by `password`. |
 | `KATRA_DATABASE_CA_FILE` | the path of a PEM file of CA certificates | Optional, for PostgreSQL. Unset trusts the system CA bundle. |
 | `KATRA_OBJECT_ROOT` | an absolute path to a directory | Required by `filesystem`. |
 | `KATRA_OBJECT_BUCKET` | the name of a bucket: 3 to 63 lower-case letters, digits, `.` and `-`, with a letter or a digit at each end. `gcs` also accepts `_` | Required by `s3` and `gcs`. |
@@ -677,19 +677,55 @@ that CA only. For Amazon RDS, give it the RDS `global-bundle.pem`.
   `KATRA_DATABASE_PASSWORD`, because an environment variable passes to
   each child process.
 - `iam`: the deployment holds no password. `KATRA_DATABASE_IAM` names the
-  provider of the token. The provider today is `rds`: the service signs an
-  Amazon RDS IAM token with the AWS credentials of its platform identity.
-  The service accepts the same identities as the `iam` mode of the `s3`
-  object store, and refuses the same static credentials. It
-  needs `KATRA_DATABASE_REGION` and the `aws` extra
-  (`pip install 'katra[sql,aws]'`). Without the extra, the startup
-  stops with a message that names it. The database user needs the
-  `rds_iam` role.
+  provider of the token, `rds` or `cloudsql`. An extra holds the library of
+  each provider. Where the library is not installed, the startup stops with a
+  message that names the extra.
 
-The service keeps a pool of connections. It gets a new token for each new
-connection. A token lasts 15 minutes, and the server checks it only when a
-connection opens, so an open connection stays usable after its token
-expires.
+With `rds`, the service signs an Amazon RDS IAM token with the AWS credentials
+of its platform identity. The service accepts the same identities as the `iam`
+mode of the `s3` object store, and refuses the same static credentials. It
+needs `KATRA_DATABASE_REGION` and the `aws` extra
+(`pip install 'katra[sql,aws]'`). The database user needs the `rds_iam` role.
+A token lasts 15 minutes, and the service signs a new one for each new
+connection.
+
+With `cloudsql`, the service logs in to Cloud SQL for PostgreSQL with an OAuth
+access token of its service account. It needs the `gcp` extra
+(`pip install 'katra[sql,gcp]'`), which the `gcs` extra includes:
+
+- The service accepts only the identity of the metadata server
+  ([ADR 0186](adr/0186-the-cloudsql-token-reads-only-the-metadata-server-identity.md)):
+  the service account of a Cloud Run service, of a GKE workload or of a Compute
+  Engine instance. A key file, a user login, an impersonated service account
+  and Workload Identity Federation each stop the startup. So a process that
+  sets `GOOGLE_APPLICATION_CREDENTIALS` cannot use this provider.
+- The user in `KATRA_DATABASE_URL` is the email address of the service account
+  without `.gserviceaccount.com`. Write its `@` as `%40`, for example
+  `postgresql+asyncpg://katra-run%40my-project.iam@<dns-name>:5432/katra`.
+- The Cloud SQL instance needs the flag `cloudsql.iam_authentication=on`, and a
+  database user of the type `cloud_iam_service_account`. The service account
+  needs the role `roles/cloudsql.instanceUser`. The rights on the tables are
+  ordinary grants to that database user.
+- The service asks for a token of the scope
+  `https://www.googleapis.com/auth/sqlservice.login` only. On Compute Engine,
+  the metadata server ignores that request, and the token has the access scopes
+  of the instance. Give such an instance the `cloud-platform` access scope, and
+  limit the service account with its IAM roles.
+- On GKE, link the Kubernetes service account to an IAM service account, because
+  the database user is an IAM service account. The link needs an IAM allow policy
+  with `roles/iam.workloadIdentityUser` and the annotation
+  `iam.gke.io/gcp-service-account`, as
+  [the GKE guide](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/workload-identity)
+  says.
+- A token lasts about one hour. Connections share it, and the service gets a new
+  one for a connection that opens less than five minutes before the token
+  expires.
+
+[Cloud Run with no database password](Configuration.md#cloud-run-with-no-database-password)
+gives the commands.
+
+The service keeps a pool of connections. The server checks a token only when a
+connection opens, so an open connection stays usable after its token expires.
 
 Admission takes the PostgreSQL advisory lock `pg_advisory_xact_lock(1525)`
 in its transaction, so the service admits one job at a time. Do not use this

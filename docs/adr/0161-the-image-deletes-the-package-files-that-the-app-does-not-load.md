@@ -115,11 +115,11 @@ the paths of the app that a deleted listed path can break: a scripted job
 through the shipped graph, a diagram read, a Bedrock request through litellm,
 a token count of each model of `REFERENCE_MODELS`, a put through the `s3`
 object store in the `api_key` mode and in the `iam` mode on a web identity,
-and an `rds` IAM token on a web identity. Each AWS request and the Bedrock
-request go to a stub transport. So a litellm, ADK or botocore update that
-starts to load a listed path fails the image job. The path filter of the
-image job holds `tests/image_checks.py`, each file of `tests/` that it
-imports, and `src/`.
+an `rds` IAM token on a web identity, and a `cloudsql` IAM token with a stubbed
+refresh. Each AWS request and the Bedrock request go to a stub transport. So a
+litellm, ADK or botocore update that starts to load a listed path fails the
+image job. The path filter of the image job holds `tests/image_checks.py`, each
+file of `tests/` that it imports, and `src/`.
 `tests/test_image_checks.py` runs the same run-time checks in the offline
 suite.
 
