@@ -675,7 +675,8 @@
       if (!edit.answer) continue;
       if (edit.kind === "link") links.push(edit.answer);
       else if (edit.kind === "share") shares.push(edit.answer);
-      else facts.push(edit.answer);
+      // An edit that only blanks a facet sends the others, as it stands.
+      else facts.push(changedPart(edit.answer, edit.base) || edit.answer);
     }
     if (!facts.length && !links.length && !shares.length && !skip.length) return null;
     return {

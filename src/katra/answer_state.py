@@ -101,6 +101,7 @@ from katra.fact_answers import (
     fact_status,
     key_ref,
     merged_facts,
+    own_part,
     part_answers,
     refuse_repeated_facts,
 )
@@ -1837,16 +1838,25 @@ class AnswerState:
         return control_answers(self._written_by_controls)
 
     def own(self, answers: AnswerSet) -> AnswerSet:
-        """``answers`` without each fact as a Control wrote it (ADR 0125). A
-        waiting job saves only these, so a later save that unticks the
-        Control takes the fact away. A report's job holds the answers its run
-        wrote, Control facts included, and its own answers are these.
+        """What of ``answers``, every answer that the job holds after a
+        request, is the submitter's own (ADR 0125).
 
-        An answer that differs from the Control's stays, and
-        :func:`~katra.job_controls.with_own_answers` marks it
-        ``changed`` by its key alone."""
+        A waiting job stores only these, part by part
+        (:func:`~katra.fact_answers.own_part`), so a later save that unticks
+        the Control takes each of its parts away. A report's job holds the
+        answers its run wrote, Control facts included, and its own answers are
+        those that differ from the Control's."""
         written = {fact.key: fact for fact in self.controlled.facts}
-        own = tuple(fact for fact in answers.facts if written.get(fact.key) != fact)
+        held = {fact.key: fact for fact in self.answers.facts} if self.waiting else {}
+
+        def left(fact: FactAnswer) -> FactAnswer | None:
+            if fact.key not in written:
+                return fact
+            if self.waiting:
+                return own_part(fact, written[fact.key], held.get(fact.key))
+            return None if fact == written[fact.key] else fact
+
+        own = tuple(one for fact in answers.facts if (one := left(fact)) is not None)
         return answers.model_copy(update={"facts": own})
 
     def _controls_of(self, own: AnswerSet) -> tuple[ControlFacts, ...]:
@@ -2230,6 +2240,12 @@ class AnswerState:
         link_at = {
             fold_principal(link.principal): at for at, link in enumerate(given.links)
         }
+        # A question names its principal, and an answer that no question asks
+        # again keeps the name that the job holds.
+        principals = {
+            fold_principal(link.principal): link.principal
+            for link in self.answers.links
+        } | {question.key: question.principal for question in link_questions(graph)}
         # The row of an answer quotes the first line that writes it.
         writer = {
             fact.key: (name, fact) for name, fact in reversed(control_lines(controls))
@@ -2246,17 +2262,9 @@ class AnswerState:
         def worded(answer: LinkAnswer | FactAnswer) -> str:
             if isinstance(answer, LinkAnswer):
                 # The words of the group of link questions on a page, with the
-                # name of the record and not the spelling that the caller sent.
+                # principal as the page names it.
                 key = fold_principal(answer.principal)
-                name = next(
-                    (
-                        node.label
-                        for node in graph.subject_nodes()
-                        if node.type == "principal"
-                        and fold_principal(node.label) == key
-                    ),
-                    answer.principal,
-                )
+                name = principals.get(key, answer.principal)
                 return f'the match of "{name}" to an element of your system'
             name, fact = writer.get(answer.key, ("", None))
             return asked(answer.key, name if fact == answer else "")

@@ -36,7 +36,9 @@ own answer check, as a submitter's answer would. An answer about a part that
 the amended model no longer has, or about a fact that it now states, is not
 taken. The first-run page lists those answers, and the questions route
 returns them as `carried_dropped`. An answer that the new rounds give
-replaces the carried one.
+replaces the carried one. The amended job copies the Controls of the paused job,
+so it does not carry a fact that a Control wrote
+(`JobRecord.held_answers`).
 
 **No list of dropped answers comes before the amendment starts.** Only the
 amended job's extraction builds the amended model, so before it the service

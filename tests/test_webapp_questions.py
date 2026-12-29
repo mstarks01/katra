@@ -3286,9 +3286,7 @@ await ids.save.listeners.click(); await settle();
     _, earlier, kept, sent = _run_form_script(steps)["calls"]
     assert earlier == {"earlier": 0}
     assert kept == {"kept": "yes"}
-    assert sent["body"]["facts"] == [
-        {"key": key, "facets": {"rate": "yes", "size": "no"}}
-    ]
+    assert sent["body"]["facts"] == [{"key": key, "facets": {"size": "no"}}]
 
 
 def test_a_link_answered_and_skipped_has_one_editor():
@@ -3347,7 +3345,9 @@ await ids.continue.listeners.click(); await settle();
 
 
 def test_a_table_that_comes_back_keeps_its_earlier_facets():
-    """A size answer in a later save keeps the earlier rate answer (#1289, F2)."""
+    """The page shows the earlier rate answer, which a Control can have
+    written, and sends the size answer alone. The service keeps the rate
+    answer (#1289, F2)."""
     store = valid_model().data_stores[0]
     fact = facet_fact(store)
     earlier = {**fact, "answer": {"key": fact["key"], "facets": {"rate": "yes"}}}
@@ -3365,9 +3365,7 @@ await ids.continue.listeners.click(); await settle();
     sent = next(c for c in seen if c.get("url") == "/answer/r1")
 
     assert {"rate": "yes"} in seen, "the earlier facet is filled in"
-    assert sent["body"]["facts"] == [
-        {"key": fact["key"], "facets": {"rate": "yes", "size": "no"}}
-    ]
+    assert sent["body"]["facts"] == [{"key": fact["key"], "facets": {"size": "no"}}]
 
 
 def test_a_follow_up_question_says_why_it_is_asked():

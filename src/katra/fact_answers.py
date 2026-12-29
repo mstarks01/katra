@@ -130,6 +130,7 @@ __all__ = [
     "merged_facts",
     "needed_facets",
     "needs_of",
+    "own_part",
     "part_answers",
     "quotes_answer",
     "refuse_repeated_facts",
@@ -656,14 +657,41 @@ def merged_facts(
             # unless it gives one of its own.
             facets = {**before.facets, **fact.facets}
             detail = fact.detail or before.detail
-            # Both answers passed the checks, so their facets are not checked
-            # again: a job's Controls can merge thousands of them.
-            value = _facet_words(answer_facets(fact.key), facets)
-            fact = fact.model_copy(
-                update={"facets": facets, "value": value, "detail": detail}
-            )
+            fact = _with_facets(fact, facets).model_copy(update={"detail": detail})
         merged[fact.key] = fact
     return list(merged.values())
+
+
+def _with_facets(fact: FactAnswer, facets: Mapping[str, str]) -> FactAnswer:
+    """``fact`` with ``facets``, which passed the checks. They are not checked
+    again: a job's Controls can merge thousands of them."""
+    value = _facet_words(answer_facets(fact.key), facets)
+    return fact.model_copy(update={"facets": dict(facets), "value": value})
+
+
+def own_part(
+    fact: FactAnswer, controlled: FactAnswer, own: FactAnswer | None
+) -> FactAnswer | None:
+    """What of ``fact`` the submitter answered, or ``None`` for nothing.
+
+    ``fact`` holds a request over ``own``, the own answer that the job held,
+    over ``controlled``, what the Controls write. A part that ``own`` holds is
+    the submitter's, and so is a part that differs from the part of the
+    Controls. A page can send a part of a Control back beside an answer to
+    another part, so another equal part is the Control's. A Control states no
+    detail, so a detail is the submitter's, with the parts it stands beside.
+    """
+    if fact.facets is None or controlled.facets is None:
+        return fact if own is not None or fact != controlled else None
+    held = own.facets if own is not None and own.facets is not None else {}
+    facets = {
+        part: answer
+        for part, answer in fact.facets.items()
+        if part in held or controlled.facets.get(part) != answer
+    }
+    if facets:
+        return _with_facets(fact, facets)
+    return fact if fact.detail else None
 
 
 def answered_keys(answers: Sequence[FactAnswer]) -> frozenset[UnknownKey]:

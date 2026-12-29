@@ -47,6 +47,14 @@ writes is dropped and listed with the reason `control-states`.
 > answers. Where an own answer to another question contradicts the fact of the
 > Control, the service refuses the whole request. The submitter then changes the
 > own answer, answers the question of the Control, or unticks the Control.
+>
+> **A waiting job stores as own only what the submitter answered**, part by part
+> (`fact_answers.own_part`). So an untick takes away each part that the Control
+> wrote. A sent part that is equal to the part of the Control is the part of the
+> Control, because a page can send it back beside an answer to another part. It
+> is an own answer where the job held an own answer to that part already. The
+> state `changed` marks a fact of a Control only where an own answer gives one
+> of its parts another value.
 
 **A submission with Controls and no questions continues at once.** A job that
 does not pause shows no model before its lanes run, so it has no point where a
