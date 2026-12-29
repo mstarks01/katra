@@ -123,6 +123,103 @@ def test_taking_a_part_out_takes_back_only_the_shared_answer():
     assert held.shares == ()
 
 
+NO = {"records-actor": "no"}
+AUDIT = ("store:orders-db", "", "", "", "audit-evidence", "")
+INTEGRITY = ("store:orders-db", "", "", "", "stored-copy-integrity", "")
+
+
+@pytest.mark.parametrize(
+    ("own", "shared"),
+    [
+        ({"facets": NO}, {"facets": {}, "detail": "we log it"}),
+        ({"facets": NO}, {"facets": {"record-protected": "yes"}}),
+        ({"facets": NO, "detail": "mine"}, {"facets": {"record-protected": "yes"}}),
+        ({"value": "no"}, {"facets": {}, "detail": "we log it"}),
+    ],
+    ids=["a note", "another part", "another part, own note", "a note, one value"],
+)
+def test_an_element_that_leaves_a_share_keeps_what_the_share_did_not_write(own, shared):
+    """This holds at a pause, and in a report's draft over the answers that
+    its run read."""
+    key = AUDIT if own.get("facets") else INTEGRITY
+    mine = FactAnswer(key=key, **own)
+    shape = FactAnswer(key=("", *key[1:]), **shared)
+    share = SharedAnswer(answer=shape, covers=(key[0],))
+    left = SentAnswers(shares=(share.model_copy(update={"covers": ()}),))
+
+    held = _save(AnswerSet(), SentAnswers(facts=(mine,)))
+    held = _save(held, SentAnswers(shares=(share,)))
+    assert held.facts != (mine,)
+    assert left.written().over(held).facts == (mine,)
+    assert _save(held, left).facts == (mine,)
+
+
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [
+        ({"facets": NO | {"record-protected": "yes"}}, {"facets": NO}),
+        ({"value": "yes"}, {"facets": {}, "detail": "we test it"}),
+    ],
+    ids=["parts", "one value"],
+)
+def test_a_share_that_replaces_another_leaves_nothing_of_it(first, second):
+    """A part that only the replaced share answered goes with that share, and
+    no part stays after the element leaves."""
+    key = AUDIT if first.get("facets") else INTEGRITY
+
+    def share(told, *covers):
+        answer = FactAnswer(key=("", *key[1:]), **told)
+        return SentAnswers(shares=(SharedAnswer(answer=answer, covers=covers),))
+
+    held = _save(AnswerSet(), share(first, key[0]))
+    held = _save(held, share(second, key[0]))
+    assert held.facts == (FactAnswer(key=key, **second),)
+    assert _save(held, share(second)) == AnswerSet()
+
+
+@pytest.mark.parametrize("covers", [(), INTEGRITY[:1]], ids=["taken back", "replaced"])
+def test_a_start_reads_a_carried_answer_that_a_share_hid(covers):
+    """A start gives the run the answers that a save and a start give it."""
+    carried = AnswerSet(facts=(FactAnswer(key=INTEGRITY, value="no"),))
+    state = replace(paused_state(MODEL, {"stride": {}}, (), ()), carried_in=carried)
+    shape = ("", *INTEGRITY[1:])
+
+    def after(state, save, *covers, **told):
+        share = SharedAnswer(answer=FactAnswer(key=shape, **told), covers=covers)
+        given = SentAnswers(shares=(share,))
+        answers = Answers(given=given, save=save, revision=0)
+        return state.answer(answers, limits=None).answers
+
+    state = replace(state, answers=after(state, True, INTEGRITY[0], value="yes"))
+    note = {"facets": {}, "detail": "we test it"}
+    begun = after(state, False, *covers, **note)
+    saved = replace(state, answers=after(state, True, *covers, **note))
+    later = saved.answer(Answers(revision=0), limits=None)
+    assert begun.facts == later.answers.facts
+    assert [fact.value for fact in begun.facts] == ["no"]
+
+
+def test_a_draft_share_keeps_the_part_that_it_leaves_out():
+    """The follow-up of a report reopens no part, so a new analysis carries the
+    part that the share of the report answered."""
+
+    def shared(**facets):
+        answer = FactAnswer(key=("", *AUDIT[1:]), facets=facets)
+        return SentAnswers(shares=(SharedAnswer(answer=answer, covers=AUDIT[:1]),))
+
+    record = JobRecord.create(
+        caller_role="member",
+        assertion_pass=True,
+        owner_id="alice",
+        sources=[DESCRIPTION],
+        frameworks=sample_selection(),
+        answers=shared(**{"records-actor": "yes", "record-protected": "no"}).written(),
+    )
+    record.draft = shared(**{"record-protected": "yes"})
+    (held,) = record.held_answers([]).facts
+    assert held.facets == {"records-actor": "yes", "record-protected": "yes"}
+
+
 def test_a_share_writes_only_its_own_question():
     """An authentication share writes no other attribute of the parts it
     covers, such as who may do what at a service."""

@@ -1396,6 +1396,11 @@
     if (wantedScopes) return;
     formControls.drawOffer(controlsBox, data, { save: saveScopes, refuse });
   };
+  // Whether the row of the own answer `own` shows no mark of the Control that
+  // states `stated`. The row shows one only where the answer holds more facets.
+  // The page cannot see which of the same facets the submitter gave.
+  const hidesControl = (own, stated) => Boolean(own) && !(own.facets && stated.facets
+    && Object.keys(own.facets).length > Object.keys(stated.facets).length);
   // Whether a dropped answer waits for the submitter to choose an element, by its
   // reason (CarriedReason).
   const waitsForElement = {
@@ -1421,9 +1426,13 @@
       review.textContent = `From the earlier analysis: ${parts.join(", ")}.`;
       carried.append(review);
     }
-    // The change review counts what the Controls answered (ADR 0125).
+    // The change review counts what the Controls answered (ADR 0125). An own
+    // answer with the same value takes the place of that of a Control.
+    const own = new Map((data.answered_early || [])
+      .filter((a) => a.origin && a.origin.rung !== "control")
+      .map((a) => [questionKey(a.key), a.answer]));
     const byControl = new Set((data.control_facts || [])
-      .filter((f) => f.state === "written")
+      .filter((f) => f.state === "written" && !hidesControl(own.get(questionKey(f.answer.key)), f.answer))
       .map((f) => questionKey(f.answer.key))).size;
     if (byControl) {
       const review = document.createElement("p");
@@ -1630,8 +1639,7 @@
           kept.textContent += ` (from Control ${q.origin.name})`;
         } else if (control && control.state === "changed") {
           kept.textContent += ` (was “${answerText(control.answer)}” from Control ${control.name})`;
-        } else if (control && before.facets
-          && Object.keys(before.facets).length > Object.keys(control.answer.facets).length) {
+        } else if (control && !hidesControl(before, control.answer)) {
           // The answer holds a facet that the Control does not state.
           kept.textContent += ` (with an answer from Control ${control.name})`;
         }

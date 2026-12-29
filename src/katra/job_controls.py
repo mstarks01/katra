@@ -928,7 +928,9 @@ def control_lines(entries: Sequence[ControlFacts]) -> ControlLines:
 
 def _disagree(one: FactAnswer, other: FactAnswer) -> bool:
     """Whether two answers to one fact hold two values. Facets disagree
-    only where one facet holds two answers."""
+    only where one facet holds two answers. A note alone holds no value."""
+    if one.only_note or other.only_note:
+        return False
     if one.facets is not None and other.facets is not None:
         return any(
             other.facets.get(facet, answer) != answer

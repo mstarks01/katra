@@ -18,10 +18,15 @@ const LEAVE_UNANSWERED = "(leave unanswered)";
 // A count with its noun, and its verb where one follows: "1 finding waits",
 // "2 findings wait". Every page that loads this file words a count with it.
 const counted = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-// A fact answer as one line of text. A note can stand beside no facet.
-const answerText = (answer) => (answer.facets
-  ? Object.entries(answer.facets).map(([facet, value]) => `${facet}: ${value}`).join("; ") || "a note, and no answer yet"
-  : (answer.value === DONT_KNOW ? DONT_KNOW_WORDS : answer.value));
+// Whether an answer is a note alone (FactAnswer.only_note): it answers
+// nothing, and does not say "I don't know".
+const onlyNote = (answer) => Boolean(answer && answer.facets && !Object.keys(answer.facets).length);
+// A fact answer as one line of text.
+const answerText = (answer) => {
+  if (onlyNote(answer)) return "a note, and no answer yet";
+  if (answer.facets) return Object.entries(answer.facets).map(([facet, value]) => `${facet}: ${value}`).join("; ");
+  return answer.value === DONT_KNOW ? DONT_KNOW_WORDS : answer.value;
+};
 // The answers a facet takes, from the service (fact_answers.FACET_ANSWERS),
 // each under its own words, and then the answer that leaves the facet open.
 const FACET_CHOICES = [
@@ -79,7 +84,7 @@ let suggestLists = 0;
 // `set` writes a value into the input; `answer` is the answer as the service
 // takes it, or null; `known` is whether it says more than "I don't know".
 const answerEditor = (q, { choices, prefill, reopen, changed = () => {} }) => {
-  const value = (prefill && prefill.value) || "";
+  const value = (prefill && !onlyNote(prefill) && prefill.value) || "";
   const dontKnowOffered = offersDontKnow(value, reopen);
   let input;
   let read = () => input.value.trim();
@@ -179,7 +184,11 @@ const answerEditor = (q, { choices, prefill, reopen, changed = () => {} }) => {
     read,
     set,
     readDetail,
-    answer: () => (read() ? withDetail({ key: q.key, value: read() }, readDetail()) : null),
+    answer: () => {
+      if (read()) return withDetail({ key: q.key, value: read() }, readDetail());
+      // A note that the service holds with no answer can change by itself.
+      return onlyNote(prefill) && readDetail() ? { key: q.key, facets: {}, detail: readDetail() } : null;
+    },
     known: () => Boolean(read()) && read() !== DONT_KNOW,
   };
 };

@@ -53,8 +53,11 @@ from its own answers, so its extraction and its catalog pass never read them.
 > A Resumed Job holds the facts of its Controls among its answers, and no
 > carried answer that a Control kept out. So `JobAnswers` reads the job that it
 > resumed, and the new job carries both the equal answer that the submitter gave
-> and the carried answer that a Control kept out. Where that job is deleted, an
-> equal answer counts as that of the Control. A job that holds only facts of Controls holds
+> and the carried answer that a Control kept out. An own answer that started a job
+> stays own where a draft or a correction then changes it to the answer of the
+> Control. Where the job that it resumed is deleted, an equal answer counts as
+> that of the Control, and each carried answer that a Control kept out is lost,
+> also where the two differ. A job that holds only facts of Controls holds
 > no answer, so the service refuses it as the rules below say.
 
 > **Amended by [#2435](https://github.com/mstarks01/katra/issues/2435).** By a

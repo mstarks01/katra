@@ -22,7 +22,7 @@ from typing import Annotated, Self
 
 from pydantic import AfterValidator, BaseModel, ConfigDict
 
-from katra.answer_shares import SharedAnswer, merged_shares
+from katra.answer_shares import SharedAnswer, merged_shares, without_shares
 from katra.claims import UnknownKey
 from katra.fact_answers import MAX_HELD_FACTS, FactAnswer, merged_facts, own_part
 from katra.links import MAX_HELD_LINKS, LinkAnswer, merged_links
@@ -46,11 +46,17 @@ class _Answers(BaseModel):
         """These answers over ``earlier``, a set in the same state: each one
         replaces the earlier answer to its question (:func:`merged_links`,
         :func:`merged_facts`), and each share the earlier share of its shape
-        (:func:`merged_shares`). An answer that a share takes back leaves
-        ``earlier``, and so does each fact that :meth:`_unwritten` names."""
-        shares, taken_back = merged_shares(earlier.shares, self.shares, self.facts)
-        gone = taken_back | self._unwritten()
-        kept = [fact for fact in earlier.facts if fact.key not in gone]
+        (:func:`merged_shares`). Where a new share leaves out an element of the
+        earlier share, ``earlier`` loses what that share wrote there. An element
+        that the new share covers keeps a part that the new share leaves out,
+        because an :class:`AnswerSet` holds the answer of a share as a fact too.
+        :meth:`~katra.answer_state.QuestionSet.admit` removes such a part at a
+        pause. ``earlier`` also loses each fact that :meth:`_unwritten` names."""
+        shares, past = merged_shares(earlier.shares, self.shares, self.facts)
+        gone = self._unwritten()
+        kept = [
+            fact for fact in without_shares(earlier.facts, past) if fact.key not in gone
+        ]
         return type(self)(
             links=tuple(merged_links(earlier.links, self.links)),
             facts=tuple(merged_facts(kept, self.facts)),
@@ -59,7 +65,8 @@ class _Answers(BaseModel):
 
     def _unwritten(self) -> frozenset[UnknownKey]:
         """The question of each element that a share covers, where the set does
-        not hold the answer of the share as a fact."""
+        not hold the answer of the share as a fact. An own answer that a draft
+        holds there leaves it, also where the share answers another part."""
         return frozenset()
 
 

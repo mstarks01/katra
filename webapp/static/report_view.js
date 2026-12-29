@@ -77,6 +77,7 @@
     const drafted = DRAFT_FACTS.get(questionKey(key));
     if (!drafted) return kept || null;
     if (!drafted.facets) return drafted;
+    if (kept && onlyNote(drafted)) return { ...kept, detail: drafted.detail };
     return { ...drafted, facets: { ...((kept && kept.facets) || {}), ...drafted.facets } };
   };
   // Where each finding's facts came from, built server-side: the label of the

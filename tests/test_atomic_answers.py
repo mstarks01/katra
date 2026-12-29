@@ -201,6 +201,8 @@ def of_report(report, *earlier: FactAnswer, **changes) -> AnswerState:
 
 
 AUDIT = ("store:orders-db", "", "", "", "audit-evidence", "")
+#: A question that takes one value and has no parts.
+INTEGRITY = ("store:orders-db", "", "", "", "stored-copy-integrity", "")
 AUDITED = in_parts(AUDIT, {"records-actor": "yes"})
 UNAUDITED = in_parts(AUDIT, {"records-actor": "unknown"})
 
@@ -952,6 +954,57 @@ class TestAnAnswerBesideTheAnswerOfAnother:
                 for name, value in carried.items()
                 if name in stated and name not in own
             }
+
+    @pytest.mark.parametrize("seed", range(60))
+    def test_one_value_is_own_over_control_over_carried(self, seed):
+        """A random job against a simple model of a question that takes one
+        value. A request ticks or unticks the Control, and sends a value with
+        its note, or a note alone. A value equal to that of the Control is own
+        only where the job held a value. A value that replaces another one
+        replaces its note too."""
+        draw = random.Random(seed)
+
+        def value(*more: str) -> str:
+            return draw.choice(["yes", "no", "unknown", *more])
+
+        def given(said: str, note: str) -> tuple[FactAnswer, ...]:
+            if said:
+                return (FactAnswer(key=INTEGRITY, value=said, detail=note),)
+            return (in_parts(INTEGRITY, {}, note),) if note else ()
+
+        carried = value(""), draw.choice(["", "the earlier note"])
+        state = self.controlled(key=("", *INTEGRITY[1:]), value="yes")
+        state = replace(state, carried_in=AnswerSet(facts=given(*carried)))
+        unticked = (LeftOutScope(control=ENCRYPTED["id"], reason="unticked"),)
+        own, ticked = ("", ""), True
+        for step in range(8):
+            before, ticked = ticked, draw.random() < 0.5
+            sent = value("", ""), draw.choice(["", f"note {step}"])
+            tick = replace(state, scopes=None if ticked else unticked, stored=state)
+            request = replace(sending(*given(*sent)), resolves_controls=True)
+            saved = tick.answer(request, limits=ROOMY)
+            state = replace(tick, answers=saved.answers, stored=None)
+
+            if any(sent):
+                kept_out = own[0] or (ticked and carried[0])
+                said = own[0] or ("" if kept_out else carried[0])
+                own = (sent[0] or said, sent[1])
+                if own[0] == "yes" and (before or ticked) and not said:
+                    own = ("", own[1])
+            stated = "yes" if ticked else ""
+            taken = ("", "") if own[0] or (ticked and carried[0]) else carried
+            said = own[0] or stated or taken[0]
+            note = own[1] or taken[1]
+            held = {fact.key: fact for fact in state.held.facts}.get(INTEGRITY)
+            assert (held,) == (given(said, note) or (None,))
+            stored = [one for one in state.answers.facts if one.key == INTEGRITY]
+            assert stored == list(given(*own))
+            dropped = [
+                one for one in state.carried.dropped.facts if one.key == INTEGRITY
+            ]
+            assert dropped == (
+                list(given(*carried)) if ticked and carried[0] and not own[0] else []
+            )
 
     def test_an_attribute_of_a_control_is_one_of_the_answers(self):
         state = self.controlled(key=("", *EXPOSURE[1:]), value="internal")

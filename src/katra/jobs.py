@@ -937,7 +937,9 @@ class JobRecord(BaseModel):
         the job that this one resumed, then the one that that job resumed, and
         so on, with ``None`` at the end for a deleted one. A Resumed Job holds
         each fact of a Control among its answers, so only the job that it
-        resumed says which equal answer the submitter gave.
+        resumed says which equal answer the submitter gave. An own answer that
+        started this job stays own where a draft or a correction changes it to
+        the answer of the Control.
         """
         corrected = AnswerSet(facts=tuple(self.corrections))
         given = corrected.over(self.draft.written().over(self.answers))
@@ -948,7 +950,8 @@ class JobRecord(BaseModel):
             held = NO_ANSWERS
         else:
             held = earlier[0].own_answers(earlier[1:])
-        return given.own(written.facts, held.facts)
+        started = self.answers.own(written.facts, held.facts)
+        return given.own(written.facts, started.facts)
 
     def held_answers(self, earlier: Sequence[JobRecord | None]) -> AnswerSet:
         """Every answer a new analysis carries from this job.
@@ -959,8 +962,9 @@ class JobRecord(BaseModel):
         ``earlier``) lie over every answer the job carried under its renames, a
         dropped one included. A Resumed Job stores none of those. It holds what
         the questions of the job that waited took, and the Controls kept their
-        facts out of that, so those come from the job that waited. No fact of a
-        Control is among them. An amendment
+        facts out of that, so those come from the job that waited. Where that
+        job is deleted, each carried answer that a Control kept out is lost. No
+        fact of a Control is among them. An amendment
         copies the Controls, which write their facts again, and a new analysis
         asks for the facts that its own Controls do not state.
         Nothing is checked here: the job that carries them checks each one

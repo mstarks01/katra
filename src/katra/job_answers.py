@@ -1234,7 +1234,9 @@ class JobAnswers:
     async def _resumed_from(self, record: JobRecord) -> list[JobRecord | None]:
         """The job that ``record`` resumed, then the one that that job resumed,
         and so on. ``None`` ends the list where one is deleted or unreadable:
-        an answer equal to that of a Control then counts as the Control's."""
+        an answer equal to that of a Control then counts as the Control's, and
+        each carried answer that a Control kept out is lost, also where the two
+        differ."""
         earlier: list[JobRecord | None] = []
         job: JobRecord | None = record
         while job is not None:

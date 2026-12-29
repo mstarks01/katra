@@ -54,10 +54,14 @@ writes is dropped and listed with the reason `control-states`.
 > Control, because a page can send it back beside an answer to another part.
 > This holds also where the same request unticks the Control. An equal part is an
 > own answer in two cases: the job held an own or a carried answer to that part
-> already, or a share covers the element. A note (`FactAnswer.detail`) belongs to
-> the whole answer and makes no part own. The job keeps the note also where the
-> answer has no own part, and `facets` is then empty. An answer that has no parts
-> is one statement with its note, so the note makes the whole answer own. An
+> already, or a share covers the element. An answer in one value has one part,
+> and the same rule holds for it.
+>
+> **A note makes no answer own**, for each form of question, by the maintainer's
+> ruling of 2026-12-29. A note (`FactAnswer.detail`) belongs to the whole answer.
+> The job keeps the note also where the answer has no own part, and `facets` is
+> then empty (`FactAnswer.only_note`). So a person who writes a note to confirm
+> the answer of a Control gets the question again after an untick. An
 > amendment and a new analysis carry only the own answers ([ADR
 > 0079](0079-a-new-analysis-can-carry-an-earlier-job-s-answers.md)). The state `changed` marks a fact of a Control only where an
 > own answer gives one of its parts another value. A carried answer is split in
