@@ -161,6 +161,7 @@ WRITERS: dict[str, tuple[str, ...]] = {
     ),
     "katra.jobs": ("Checkpoint",),
     "katra.links": (
+        "_applied",
         "_link_issues",
         "_link_rows",
         "_linked",

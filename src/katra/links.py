@@ -42,7 +42,6 @@ from katra.assertions import (
     ABSENT,
     ANSWER_ISSUES,
     CATALOG_REFUSALS,
-    REGISTRY,
     SUBJECT_PREFIXES,
     Assertion,
     AssertionCatalog,
@@ -74,7 +73,6 @@ from katra.fact_writes import (
     refuse_disagreeing_facts,
 )
 from katra.graph_api import SystemGraph, graph_element_names, graph_endpoint_nodes
-from katra.parsing import table_entry
 from katra.sections import PlanSection, plan_sections, sections_of
 from katra.sources import ANSWERS_LABEL, Source, source_texts
 from katra.system_model import (
@@ -591,25 +589,18 @@ def answer_losses(
     # A link answer writes a row for each spelling of its principal, so one pair
     # of lines can come more than once.
     places = {}
-    for row, holder in displaced:
-        line = row.support[0]
+    for lost in displaced:
+        line, holder = lost.row.support[0], lost.holder
         places[line.start, holder.start] = LostPlace(
             answer_at[line.digest, line.start],
             answer_at[holder.digest, holder.start],
-            _part_question(row),
+            lost.part,
         )
     return AnswerLosses(
         rows=tuple(rows),
         places=tuple(places.values()),
         sources=frozenset(_source_rows(alone) - _source_rows(after)),
     )
-
-
-def _part_question(row: Assertion) -> str:
-    """The question of the part that ``row`` answers, or ``""`` where a page
-    does not ask it as a part."""
-    asked = table_entry(REGISTRY, row.predicate).asked
-    return (asked.question or "") if asked is not None else ""
 
 
 def _source_rows(record: AssertionRecord) -> Counter[str]:

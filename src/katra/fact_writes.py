@@ -75,6 +75,7 @@ from katra.open_facts import (
     source_states,
     stated_capability,
 )
+from katra.parsing import table_entry
 from katra.question_kinds import parse_question_kind
 from katra.sources import ANSWERS_LABEL, text_digest
 from katra.system_model import (
@@ -568,6 +569,13 @@ class Displaced(NamedTuple):
     row: Assertion
     #: The line of the answer that holds the place.
     holder: SupportSpan
+
+    @property
+    def part(self) -> str:
+        """The question of the part that the row answers, or ``""`` where a
+        page does not ask it as a part."""
+        asked = table_entry(REGISTRY, self.row.predicate).asked
+        return (asked.question or "") if asked is not None else ""
 
 
 def fact_rows(

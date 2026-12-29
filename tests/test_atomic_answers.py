@@ -289,7 +289,7 @@ class TestTheAdmission:
             lost, AnswerSet(links=(link,)), (), SentAnswers(links=(link,))
         )
 
-        assert 'which element of your system "clerk" is' in said
+        assert 'the match of "clerk" to an element of your system' in said
         assert "links[0]" in placed
 
     def test_a_row_of_a_section_passes_the_gate_of_the_trial(self, seen):
@@ -694,8 +694,10 @@ def sending(*given, save: bool = True) -> Answers:
 def answers_in(state: AnswerState, outcome) -> list[Assertion]:
     """The answer rows that a run of ``outcome`` writes."""
     held = outcome.draft if isinstance(outcome, SavedDraft) else outcome.answers
+    catalog = state.checkpoint.assertion_catalog
+    assert catalog is not None
     written, issues = apply_answers(
-        state.checkpoint.assertion_catalog,
+        catalog,
         state.checkpoint.system_model,
         held.links,
         held.facts,
@@ -720,7 +722,7 @@ class TestTwoAnswersToOneFact:
             state.answer(sending(*given, save=save), limits=ROOMY)
 
         labels = [
-            "clerk"
+            'the match of "clerk" to an element of your system'
             if isinstance(one, LinkAnswer)
             else fact_label(one.key, state.checkpoint.graph())
             for one in given

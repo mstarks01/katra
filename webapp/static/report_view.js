@@ -1039,10 +1039,9 @@
     if (el("list").children.length) selectGroup(el("list").children[0]);
     return list;
   };
-  // A link question as a row of the list: its options with their names.
+  // A link question as a row of the list.
   const linkQuestion = (q) => ({
     ...q,
-    options: q.options.map(id => ({ id, name: NAMES[id] })),
     group: "links",
     group_heading: LINK_GROUP_HEADING,
   });
