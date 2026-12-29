@@ -1,0 +1,20 @@
+# Step 1 of the #3129 test: written 2026-12-29, before any answer exists
+
+Question: does the lane model name the Candidates that a claim answers, and only those?
+Run: `plan.jsonl`, 25 STRIDE lanes, one pass, new prompt, signed facts, gpt-5.6-terra flex. Cap $1.45. The order mixes cases and lanes, so a stop at the cap leaves a balanced part.
+
+Labels: a reader gets each claim and the Candidates of its lane, and not the links of the model. It names each Candidate whose question the claim answers. "Answers" means: the claim is about the condition that the rule states, on the elements of the Candidate. I then compare the links with the labels, and I read each difference myself.
+
+| Figure | Good | Poor |
+|---|---|---|
+| Precision: links that agree with the label, after my read | 90% or more | under 75% |
+| Recall: labelled pairs that the model named | 70% or more | under 50% |
+| Claims that name more than 3 Candidates | 10% or less | over 25% |
+| IDs that name no Candidate | 2% or less | over 10% |
+| Claims with no labelled Candidate that have an empty list | 90% or more | under 75% |
+
+- Each figure good: the links are useful. Ask for step 2.
+- One figure poor: the prompt text needs a correction, or the list goes away. No step 2.
+- Between: report the figures and give a recommendation.
+
+It cannot show: ASVS, the effect on the findings, and Candidates that join facts, because no signed corpus catalog gives one.

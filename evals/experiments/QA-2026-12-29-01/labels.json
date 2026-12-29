@@ -1,0 +1,975 @@
+{
+ "001-1": {
+  "answers": [],
+  "unsure": []
+ },
+ "001-2": {
+  "answers": [],
+  "unsure": []
+ },
+ "001-3": {
+  "answers": [
+   "C1",
+   "C3"
+  ],
+  "unsure": []
+ },
+ "001-4": {
+  "answers": [
+   "C2"
+  ],
+  "unsure": []
+ },
+ "001-5": {
+  "answers": [],
+  "unsure": []
+ },
+ "001-6": {
+  "answers": [],
+  "unsure": []
+ },
+ "002-1": {
+  "answers": [],
+  "unsure": [
+   {
+    "id": "C1",
+    "why": "same flow and it cites unknown encryption, but the claim turns on client authentication by a player who controls the client, not on-path alteration"
+   }
+  ]
+ },
+ "002-2": {
+  "answers": [],
+  "unsure": [
+   {
+    "id": "C2",
+    "why": "same flow and it cites unknown encryption, but the claim turns on sender authentication and action validation, not on-path alteration"
+   }
+  ]
+ },
+ "002-3": {
+  "answers": [],
+  "unsure": [
+   {
+    "id": "C3",
+    "why": "same flow and it cites unknown encryption, but the claim turns on caller authentication, not on-path alteration"
+   }
+  ]
+ },
+ "002-4": {
+  "answers": [
+   "C4"
+  ],
+  "unsure": []
+ },
+ "002-5": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "002-6": {
+  "answers": [
+   "C6"
+  ],
+  "unsure": []
+ },
+ "002-7": {
+  "answers": [],
+  "unsure": []
+ },
+ "002-8": {
+  "answers": [],
+  "unsure": []
+ },
+ "003-1": {
+  "answers": [
+   "C1"
+  ],
+  "unsure": [
+   {
+    "id": "C6",
+    "why": "it relies on the audit log contents and cites the write flow, but the disputed act is the colleague sign-in, not the log write"
+   }
+  ]
+ },
+ "003-2": {
+  "answers": [],
+  "unsure": [
+   {
+    "id": "C6",
+    "why": "it relies on the audit log contents and cites the write flow, but the disputed act is the franchise assertion, not the log write"
+   }
+  ]
+ },
+ "003-3": {
+  "answers": [],
+  "unsure": []
+ },
+ "003-4": {
+  "answers": [
+   "C2"
+  ],
+  "unsure": []
+ },
+ "003-5": {
+  "answers": [
+   "C3"
+  ],
+  "unsure": [
+   {
+    "id": "C3",
+    "why": "the party that can deny is the destination of the flow, not the caller, but the claim turns on the unknown authentication and missing record of this same exchange"
+   }
+  ]
+ },
+ "003-6": {
+  "answers": [
+   "C4"
+  ],
+  "unsure": []
+ },
+ "003-7": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "003-8": {
+  "answers": [
+   "C6"
+  ],
+  "unsure": []
+ },
+ "004-1": {
+  "answers": [
+   "C1"
+  ],
+  "unsure": []
+ },
+ "004-2": {
+  "answers": [
+   "C2"
+  ],
+  "unsure": []
+ },
+ "004-3": {
+  "answers": [
+   "C3"
+  ],
+  "unsure": []
+ },
+ "004-4": {
+  "answers": [
+   "C4"
+  ],
+  "unsure": []
+ },
+ "004-5": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "004-6": {
+  "answers": [
+   "C6"
+  ],
+  "unsure": []
+ },
+ "004-7": {
+  "answers": [
+   "C7"
+  ],
+  "unsure": []
+ },
+ "004-8": {
+  "answers": [
+   "C8"
+  ],
+  "unsure": []
+ },
+ "004-9": {
+  "answers": [
+   "C9"
+  ],
+  "unsure": []
+ },
+ "004-10": {
+  "answers": [
+   "C10"
+  ],
+  "unsure": []
+ },
+ "005-1": {
+  "answers": [
+   "C1"
+  ],
+  "unsure": []
+ },
+ "005-2": {
+  "answers": [
+   "C3",
+   "C4"
+  ],
+  "unsure": [
+   {
+    "id": "C4",
+    "why": "the root cause is the partner feed, but the claim also states what the crossing into the control plane gives the attacker"
+   }
+  ]
+ },
+ "005-3": {
+  "answers": [
+   "C4"
+  ],
+  "unsure": []
+ },
+ "006-1": {
+  "answers": [],
+  "unsure": []
+ },
+ "006-2": {
+  "answers": [
+   "C1"
+  ],
+  "unsure": []
+ },
+ "006-3": {
+  "answers": [
+   "C2",
+   "C3"
+  ],
+  "unsure": []
+ },
+ "006-4": {
+  "answers": [],
+  "unsure": []
+ },
+ "006-5": {
+  "answers": [],
+  "unsure": []
+ },
+ "006-6": {
+  "answers": [],
+  "unsure": []
+ },
+ "006-7": {
+  "answers": [],
+  "unsure": []
+ },
+ "006-8": {
+  "answers": [],
+  "unsure": []
+ },
+ "006-9": {
+  "answers": [],
+  "unsure": []
+ },
+ "006-10": {
+  "answers": [],
+  "unsure": []
+ },
+ "006-11": {
+  "answers": [],
+  "unsure": []
+ },
+ "007-1": {
+  "answers": [
+   "C2"
+  ],
+  "unsure": []
+ },
+ "007-2": {
+  "answers": [
+   "C3"
+  ],
+  "unsure": []
+ },
+ "007-3": {
+  "answers": [
+   "C4"
+  ],
+  "unsure": []
+ },
+ "007-4": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "007-5": {
+  "answers": [
+   "C6"
+  ],
+  "unsure": []
+ },
+ "007-6": {
+  "answers": [
+   "C7"
+  ],
+  "unsure": []
+ },
+ "007-7": {
+  "answers": [
+   "C8"
+  ],
+  "unsure": []
+ },
+ "007-8": {
+  "answers": [
+   "C9"
+  ],
+  "unsure": []
+ },
+ "007-9": {
+  "answers": [
+   "C10"
+  ],
+  "unsure": []
+ },
+ "007-10": {
+  "answers": [
+   "C11"
+  ],
+  "unsure": []
+ },
+ "007-11": {
+  "answers": [
+   "C11"
+  ],
+  "unsure": []
+ },
+ "007-12": {
+  "answers": [
+   "C12"
+  ],
+  "unsure": []
+ },
+ "008-1": {
+  "answers": [],
+  "unsure": []
+ },
+ "008-2": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "008-3": {
+  "answers": [],
+  "unsure": []
+ },
+ "008-4": {
+  "answers": [],
+  "unsure": []
+ },
+ "009-1": {
+  "answers": [
+   "C2",
+   "C3",
+   "C4"
+  ],
+  "unsure": [
+   {
+    "id": "C3",
+    "why": "the disputed act is the manager's, but the claim names the unknown authentication of this hop as part of the lost attribution"
+   },
+   {
+    "id": "C4",
+    "why": "the disputed act is the manager's, but the claim names the unknown authentication of this write and the missing change record in the database"
+   }
+  ]
+ },
+ "009-2": {
+  "answers": [
+   "C1"
+  ],
+  "unsure": []
+ },
+ "009-3": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "009-4": {
+  "answers": [
+   "C6"
+  ],
+  "unsure": []
+ },
+ "010-1": {
+  "answers": [
+   "C1"
+  ],
+  "unsure": []
+ },
+ "010-2": {
+  "answers": [],
+  "unsure": []
+ },
+ "010-3": {
+  "answers": [
+   "C2"
+  ],
+  "unsure": []
+ },
+ "010-4": {
+  "answers": [],
+  "unsure": []
+ },
+ "010-5": {
+  "answers": [
+   "C3"
+  ],
+  "unsure": [
+   {
+    "id": "C3",
+    "why": "the impersonated party is the destination of the flow, not the caller, but the claim is about the unknown authentication between the two parties that the candidate records"
+   }
+  ]
+ },
+ "010-6": {
+  "answers": [],
+  "unsure": []
+ },
+ "010-7": {
+  "answers": [],
+  "unsure": []
+ },
+ "011-1": {
+  "answers": [
+   "C1"
+  ],
+  "unsure": []
+ },
+ "011-2": {
+  "answers": [
+   "C2"
+  ],
+  "unsure": []
+ },
+ "011-3": {
+  "answers": [
+   "C3"
+  ],
+  "unsure": []
+ },
+ "011-4": {
+  "answers": [
+   "C4"
+  ],
+  "unsure": []
+ },
+ "011-5": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "011-6": {
+  "answers": [
+   "C6"
+  ],
+  "unsure": [
+   {
+    "id": "C6",
+    "why": "the attacker steals the reader's credential and does not compromise the reader process itself, but uses the same read grant"
+   }
+  ]
+ },
+ "011-7": {
+  "answers": [
+   "C6"
+  ],
+  "unsure": []
+ },
+ "012-1": {
+  "answers": [],
+  "unsure": []
+ },
+ "012-2": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": [
+   {
+    "id": "C6",
+    "why": "the claim ends in this write and cites its unknown authentication, but only as the downstream effect of the forged extract"
+   }
+  ]
+ },
+ "013-1": {
+  "answers": [],
+  "unsure": []
+ },
+ "013-2": {
+  "answers": [
+   "C1"
+  ],
+  "unsure": []
+ },
+ "013-3": {
+  "answers": [
+   "C2"
+  ],
+  "unsure": []
+ },
+ "013-4": {
+  "answers": [
+   "C3"
+  ],
+  "unsure": []
+ },
+ "013-5": {
+  "answers": [
+   "C4"
+  ],
+  "unsure": []
+ },
+ "013-6": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "013-7": {
+  "answers": [
+   "C6"
+  ],
+  "unsure": []
+ },
+ "013-8": {
+  "answers": [
+   "C7"
+  ],
+  "unsure": []
+ },
+ "014-1": {
+  "answers": [
+   "C1"
+  ],
+  "unsure": []
+ },
+ "014-2": {
+  "answers": [
+   "C2"
+  ],
+  "unsure": []
+ },
+ "014-3": {
+  "answers": [
+   "C3"
+  ],
+  "unsure": []
+ },
+ "014-4": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "014-5": {
+  "answers": [
+   "C6"
+  ],
+  "unsure": []
+ },
+ "014-6": {
+  "answers": [
+   "C7"
+  ],
+  "unsure": []
+ },
+ "014-7": {
+  "answers": [
+   "C8"
+  ],
+  "unsure": []
+ },
+ "014-8": {
+  "answers": [
+   "C9"
+  ],
+  "unsure": []
+ },
+ "014-9": {
+  "answers": [
+   "C10"
+  ],
+  "unsure": []
+ },
+ "014-10": {
+  "answers": [
+   "C11"
+  ],
+  "unsure": []
+ },
+ "014-11": {
+  "answers": [
+   "C12"
+  ],
+  "unsure": []
+ },
+ "014-12": {
+  "answers": [
+   "C13"
+  ],
+  "unsure": []
+ },
+ "015-1": {
+  "answers": [
+   "C1"
+  ],
+  "unsure": []
+ },
+ "015-2": {
+  "answers": [
+   "C2"
+  ],
+  "unsure": []
+ },
+ "015-3": {
+  "answers": [
+   "C3",
+   "C4"
+  ],
+  "unsure": []
+ },
+ "015-4": {
+  "answers": [],
+  "unsure": []
+ },
+ "015-5": {
+  "answers": [],
+  "unsure": [
+   {
+    "id": "C3",
+    "why": "it cites the unknown authentication of this flow, but the impersonated party is the file share and not the caller"
+   },
+   {
+    "id": "C4",
+    "why": "it cites the unknown authentication of this flow, but impersonation of the payroll system is only a later step"
+   }
+  ]
+ },
+ "016-1": {
+  "answers": [
+   "C1"
+  ],
+  "unsure": []
+ },
+ "016-2": {
+  "answers": [],
+  "unsure": []
+ },
+ "016-3": {
+  "answers": [],
+  "unsure": []
+ },
+ "017-1": {
+  "answers": [
+   "C1"
+  ],
+  "unsure": []
+ },
+ "017-2": {
+  "answers": [
+   "C2"
+  ],
+  "unsure": []
+ },
+ "017-3": {
+  "answers": [
+   "C3"
+  ],
+  "unsure": []
+ },
+ "017-4": {
+  "answers": [
+   "C4"
+  ],
+  "unsure": []
+ },
+ "017-5": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "018-1": {
+  "answers": [
+   "C1"
+  ],
+  "unsure": []
+ },
+ "018-2": {
+  "answers": [],
+  "unsure": []
+ },
+ "018-3": {
+  "answers": [
+   "C2"
+  ],
+  "unsure": []
+ },
+ "018-4": {
+  "answers": [],
+  "unsure": []
+ },
+ "018-5": {
+  "answers": [
+   "C3"
+  ],
+  "unsure": []
+ },
+ "018-6": {
+  "answers": [],
+  "unsure": []
+ },
+ "019-1": {
+  "answers": [
+   "C1"
+  ],
+  "unsure": []
+ },
+ "019-2": {
+  "answers": [],
+  "unsure": []
+ },
+ "019-3": {
+  "answers": [],
+  "unsure": []
+ },
+ "019-4": {
+  "answers": [],
+  "unsure": []
+ },
+ "019-5": {
+  "answers": [],
+  "unsure": []
+ },
+ "019-6": {
+  "answers": [
+   "C2"
+  ],
+  "unsure": []
+ },
+ "019-7": {
+  "answers": [],
+  "unsure": [
+   {
+    "id": "C2",
+    "why": "it is about party identity on the same flow, but the fake party is the HR server and the cited unknown is transport protection, not caller authentication"
+   }
+  ]
+ },
+ "020-1": {
+  "answers": [],
+  "unsure": []
+ },
+ "020-2": {
+  "answers": [
+   "C4"
+  ],
+  "unsure": []
+ },
+ "020-3": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "020-4": {
+  "answers": [],
+  "unsure": []
+ },
+ "020-5": {
+  "answers": [],
+  "unsure": []
+ },
+ "021-1": {
+  "answers": [
+   "C1"
+  ],
+  "unsure": []
+ },
+ "021-2": {
+  "answers": [
+   "C2"
+  ],
+  "unsure": []
+ },
+ "021-3": {
+  "answers": [
+   "C3"
+  ],
+  "unsure": []
+ },
+ "021-4": {
+  "answers": [
+   "C4"
+  ],
+  "unsure": []
+ },
+ "021-5": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "021-6": {
+  "answers": [
+   "C6"
+  ],
+  "unsure": []
+ },
+ "021-7": {
+  "answers": [
+   "C7"
+  ],
+  "unsure": []
+ },
+ "021-8": {
+  "answers": [
+   "C8"
+  ],
+  "unsure": []
+ },
+ "021-9": {
+  "answers": [
+   "C9"
+  ],
+  "unsure": []
+ },
+ "022-1": {
+  "answers": [
+   "C1"
+  ],
+  "unsure": []
+ },
+ "022-2": {
+  "answers": [
+   "C2"
+  ],
+  "unsure": []
+ },
+ "022-3": {
+  "answers": [
+   "C3"
+  ],
+  "unsure": []
+ },
+ "022-4": {
+  "answers": [
+   "C4"
+  ],
+  "unsure": []
+ },
+ "022-5": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "022-6": {
+  "answers": [
+   "C6"
+  ],
+  "unsure": []
+ },
+ "022-7": {
+  "answers": [
+   "C7"
+  ],
+  "unsure": []
+ },
+ "022-8": {
+  "answers": [
+   "C8"
+  ],
+  "unsure": []
+ },
+ "022-9": {
+  "answers": [
+   "C9"
+  ],
+  "unsure": []
+ },
+ "022-10": {
+  "answers": [
+   "C10"
+  ],
+  "unsure": []
+ },
+ "023-1": {
+  "answers": [],
+  "unsure": []
+ },
+ "023-2": {
+  "answers": [],
+  "unsure": []
+ },
+ "023-3": {
+  "answers": [],
+  "unsure": []
+ },
+ "023-4": {
+  "answers": [
+   "C4"
+  ],
+  "unsure": []
+ },
+ "023-5": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "024-1": {
+  "answers": [
+   "C1"
+  ],
+  "unsure": []
+ },
+ "024-2": {
+  "answers": [
+   "C2"
+  ],
+  "unsure": [
+   {
+    "id": "C6",
+    "why": "it says the later database write cannot rebut the denial, but the claim is about the API request and does not cite the database authentication"
+   }
+  ]
+ },
+ "024-3": {
+  "answers": [
+   "C6"
+  ],
+  "unsure": []
+ },
+ "024-4": {
+  "answers": [
+   "C3"
+  ],
+  "unsure": []
+ },
+ "024-5": {
+  "answers": [
+   "C4"
+  ],
+  "unsure": [
+   {
+    "id": "C4",
+    "why": "the party that can deny is the destination of the flow, not the caller, but the claim turns on the unknown authentication and missing evidence of this same exchange"
+   }
+  ]
+ },
+ "024-6": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ }
+}
