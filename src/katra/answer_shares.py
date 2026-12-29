@@ -123,38 +123,36 @@ def merged_shares(
     shares: Sequence[SharedAnswer],
     facts: Sequence[FactAnswer],
 ) -> tuple[tuple[SharedAnswer, ...], dict[UnknownKey, FactAnswer]]:
-    """The shares after a submission, and the shared answer that it takes back
-    from each key (:func:`without_shares`).
+    """The shares after a submission, and the shared answer that it replaces at
+    each key (:func:`without_shares`).
 
-    A submitted share replaces the earlier share of its shape; an element the
-    earlier share covered and the new one does not loses the answer the share
-    wrote. An answer ``facts`` gives an element of its own takes the element out of
-    every earlier share, and keeps its own answer. A share that covers nothing
-    is dropped.
+    A submitted share replaces the earlier share of its shape. So each element
+    that the earlier share covered loses the answer the share wrote, also where
+    the new share covers it and writes another one. An answer ``facts`` gives an
+    element of its own takes the element out of every earlier share, and keeps
+    its own answer. A share that covers nothing is dropped.
     """
     replaced = {share.shape: share for share in shares}
     own = {fact.key for fact in facts}
-    taken_back: dict[UnknownKey, FactAnswer] = {}
+    past: dict[UnknownKey, FactAnswer] = {}
     kept = []
     for share in earlier:
         if share.shape in replaced:
-            left = share.keys() - replaced[share.shape].keys() - own
-            taken_back |= dict.fromkeys(left, share.answer)
+            past |= dict.fromkeys(share.keys() - own, share.answer)
             continue
         covers = tuple(e for e in share.covers if share.key_of(e) not in own)
         kept.append(share.model_copy(update={"covers": covers}))
     merged = tuple(share for share in (*kept, *shares) if share.covers)
-    return merged, taken_back
+    return merged, past
 
 
 def without_shares(
-    facts: Sequence[FactAnswer], taken_back: Mapping[UnknownKey, FactAnswer]
+    facts: Sequence[FactAnswer], past: Mapping[UnknownKey, FactAnswer]
 ) -> tuple[FactAnswer, ...]:
-    """``facts`` without what each shared answer of ``taken_back`` wrote. An
+    """``facts`` without what each shared answer of ``past`` wrote. An
     answer to another part, and a detail that the share did not write, stay
     (:func:`~katra.fact_answers.left_of`)."""
     kept = (
-        left_of(fact, taken_back[fact.key]) if fact.key in taken_back else fact
-        for fact in facts
+        left_of(fact, past[fact.key]) if fact.key in past else fact for fact in facts
     )
     return tuple(fact for fact in kept if fact is not None)

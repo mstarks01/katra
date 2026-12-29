@@ -42,7 +42,10 @@ with the rest.
 - A submission that gives a covered element its own answer as well is
   refused, and so is a submission with two shares of one question.
 - A later answer of an element's own takes it out of every earlier share.
-- A share replaces the earlier share of its question. An element that leaves
+- In a draft of a report, a share takes the place of the element's own draft
+  answer, also where the share answers another part.
+- A share replaces the earlier share of its question, and at a pause a part that
+  only the earlier share answered goes. An element that leaves
   `covers` loses only the parts and the note the share wrote, and an empty `covers` takes
   the share back from every element.
 

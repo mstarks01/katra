@@ -581,7 +581,7 @@ const questionList = ({
       const { key, ...rest } = answer;
       return rest;
     };
-    box.sharedSet = (answer) => shared.set(answer.value);
+    box.sharedSet = (answer) => shared.set(onlyNote(answer) ? "" : answer.value);
     // The box's heading asks the question for every element it lists, so it
     // names each control; a second control adds what it takes.
     shared.controls.forEach((control, at) => control.setAttribute("aria-label",

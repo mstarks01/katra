@@ -1396,8 +1396,9 @@
     if (wantedScopes) return;
     formControls.drawOffer(controlsBox, data, { save: saveScopes, refuse });
   };
-  // Whether the own answer `own` hides the equal answer `stated` of a Control.
-  // One that holds more facets than the Control states does not.
+  // Whether the row of the own answer `own` shows no mark of the Control that
+  // states `stated`. The row shows one only where the answer holds more facets.
+  // The page cannot see which of the same facets the submitter gave.
   const hidesControl = (own, stated) => Boolean(own) && !(own.facets && stated.facets
     && Object.keys(own.facets).length > Object.keys(stated.facets).length);
   // Whether a dropped answer waits for the submitter to choose an element, by its

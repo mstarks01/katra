@@ -46,14 +46,12 @@ class _Answers(BaseModel):
         """These answers over ``earlier``, a set in the same state: each one
         replaces the earlier answer to its question (:func:`merged_links`,
         :func:`merged_facts`), and each share the earlier share of its shape
-        (:func:`merged_shares`). What a share takes back leaves
+        (:func:`merged_shares`). What a replaced share wrote leaves
         ``earlier``, and so does each fact that :meth:`_unwritten` names."""
-        shares, taken_back = merged_shares(earlier.shares, self.shares, self.facts)
+        shares, past = merged_shares(earlier.shares, self.shares, self.facts)
         gone = self._unwritten()
         kept = [
-            fact
-            for fact in without_shares(earlier.facts, taken_back)
-            if fact.key not in gone
+            fact for fact in without_shares(earlier.facts, past) if fact.key not in gone
         ]
         return type(self)(
             links=tuple(merged_links(earlier.links, self.links)),
@@ -63,7 +61,8 @@ class _Answers(BaseModel):
 
     def _unwritten(self) -> frozenset[UnknownKey]:
         """The question of each element that a share covers, where the set does
-        not hold the answer of the share as a fact."""
+        not hold the answer of the share as a fact. An own answer that a draft
+        holds there leaves it, also where the share answers another part."""
         return frozenset()
 
 

@@ -154,6 +154,29 @@ def test_an_element_that_leaves_a_share_keeps_what_the_share_did_not_write(own, 
     assert _save(held, left).facts == (mine,)
 
 
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [
+        ({"facets": NO | {"record-protected": "yes"}}, {"facets": NO}),
+        ({"value": "yes"}, {"facets": {}, "detail": "we test it"}),
+    ],
+    ids=["parts", "one value"],
+)
+def test_a_share_that_replaces_another_leaves_nothing_of_it(first, second):
+    """A part that only the replaced share answered goes with that share, and
+    no part stays after the element leaves."""
+    key = AUDIT if first.get("facets") else INTEGRITY
+
+    def share(told, *covers):
+        answer = FactAnswer(key=("", *key[1:]), **told)
+        return SentAnswers(shares=(SharedAnswer(answer=answer, covers=covers),))
+
+    held = _save(AnswerSet(), share(first, key[0]))
+    held = _save(held, share(second, key[0]))
+    assert held.facts == (FactAnswer(key=key, **second),)
+    assert _save(held, share(second)) == AnswerSet()
+
+
 def test_a_share_writes_only_its_own_question():
     """An authentication share writes no other attribute of the parts it
     covers, such as who may do what at a service."""

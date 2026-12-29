@@ -2433,6 +2433,40 @@ await settle();
     ]
 
 
+def test_a_shared_note_alone_does_not_read_as_i_do_not_know():
+    """The input of the shared answer is blank, so a tick of an element copies
+    no "I don't know" to it."""
+    first, second = valid_model().data_flows[:2]
+    third = first.model_copy(
+        update={"id": "flow:process:web-app>store:orders-db>read", "name": "read"}
+    )
+    template = ["", "encryption_in_transit", "", "", "", ""]
+    note = {"value": "unknown", "facets": {}, "detail": "ask the vendor"}
+    held = {"answer": {"key": template, **note}, "covers": [first.id]}
+    answered = _control_row(first) | {
+        "answer": {"key": [first.id, *template[1:]], **note}
+    }
+    steps = f"""
+await ids.analyze.listeners.submit({{ preventDefault() {{}} }}); await settle();
+streams[0].listeners.questions({{ data: JSON.stringify({{ run: "r1", element_hues: {{}}, link_questions: [],
+  early_questions: {json.dumps([_control_row(second), _control_row(third)])},
+  answered_early: [{json.dumps(answered)}], answered_shares: [{json.dumps(held)}],
+  answered_links: [], revision: 1 }}) }});
+const text = (n) => typeof n === "string" ? n : [n.textContent || "", ...(n.children || []).map(text)].join("");
+calls.push({{ earlier: text(ids.earlier) }});
+const group = ids.questions.querySelectorAll("details").find((d) => d.className === "question-group");
+const each = group.children.find(c => c.className === "each-one");
+const child = (r, tag) => r.children.find(c => typeof c === "object" && c.tag === tag);
+const [row] = each.children.filter(c => c.tag === "p");
+const tick = child(row, "input"); tick.checked = true; tick.listeners.change();
+await settle();
+"""
+    seen = _run_form_script(steps)["calls"]
+    earlier = next(c["earlier"] for c in seen if "earlier" in c)
+    assert "a note, and no answer yet (shared answer)" in earlier
+    assert "unknown" not in json.dumps([c.get("body") for c in seen])
+
+
 def test_the_box_says_which_elements_its_answer_covers():
     """The line beside the shared answer names each ticked element, and follows
     a tick and an untick (ADR 0114)."""

@@ -674,7 +674,9 @@ class QuestionSet:
             )
         links = given.links
         check_shares(given.shares, given.facts)
-        shares, taken_back = merged_shares(earlier.shares, given.shares, given.facts)
+        shares, past = merged_shares(earlier.shares, given.shares, given.facts)
+        covered = frozenset().union(*(share.keys() for share in given.shares))
+        taken_back = {key: told for key, told in past.items() if key not in covered}
         # A shared note answers nothing, so its take-back reopens nothing.
         reopened = [key for key, told in taken_back.items() if not told.only_note]
         check_take_back(reopened, earlier.facts, reopen=self.waiting)
@@ -689,7 +691,10 @@ class QuestionSet:
         )
         if save and not (links or facts or given.shares or skips):
             raise ValueError("a save answers or skips at least one question")
-        merged = merged_facts(earlier.facts, facts)
+        # A follow-up reopens no part, so there a part that a new share leaves out
+        # keeps its answer.
+        kept = without_shares(earlier.facts, past) if self.waiting else earlier.facts
+        merged = merged_facts(kept, facts)
         complete: frozenset[SkipKey] = answered_keys(merged) & {
             fact.key for fact in facts
         } | {fold_principal(link.principal) for link in links}
@@ -727,7 +732,7 @@ class QuestionSet:
                 " has not run, and it is still available"
             )
         composed, all_links, all_facts = resumed_sources(
-            sources, earlier.links, links, earlier.facts, facts
+            sources, earlier.links, links, kept, facts
         )
         return AdmittedAnswers(
             sources=composed,
