@@ -860,6 +860,19 @@ const sameShare = (a, b) => {
   const covers = (share) => [...share.covers].sort().join("\n");
   return sameAnswer(a.answer, b.answer) && covers(a) === covers(b);
 };
+// What a page sends of `answer`, where the service holds `start`. A facets
+// answer sends only the facets answered otherwise: the service keeps the
+// earlier answer to a facet left out, and a facet that a Control wrote is no
+// answer of the submitter. A changed detail alone sends the facets it stands
+// beside. Null where nothing changed.
+const changedPart = (answer, start) => {
+  if (!answer || sameAnswer(answer, start)) return null;
+  if (!answer.facets || !start || !start.facets) return answer;
+  const given = Object.fromEntries(Object.entries(answer.facets)
+    .filter(([facet, value]) => value !== start.facets[facet]));
+  if (Object.keys(given).length) return withDetail({ key: answer.key, facets: given }, answer.detail || "");
+  return (answer.detail || "") !== (start.detail || "") ? answer : null;
+};
 // Two answers are one answer when the fields the submitter gives agree. The
 // service serves every field, with its defaults and with the value it
 // writes from a facets answer; a page builds only the fields given.

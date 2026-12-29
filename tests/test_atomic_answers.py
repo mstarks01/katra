@@ -868,6 +868,36 @@ class TestAnAnswerBesideTheAnswerOfAnother:
         with pytest.raises(ValueError, match="from the Control “Encrypted” in its"):
             state.answer(sending(own, other), limits=ROOMY)
 
+    @pytest.mark.parametrize("save", [True, False])
+    @pytest.mark.parametrize("way", ["own answer", "question", "untick"])
+    def test_each_way_out_of_a_contradiction_with_a_control(self, way, save):
+        """The own answer to another part is saved, and its save keeps no part
+        of the Control."""
+        state = self.controlled(key=("", *AUDIT[1:]), facets={"records-actor": "yes"})
+        other = in_parts(AUDIT, {"record-protected": "yes"})
+        row = at_row("record-attribution", ABSENT)
+        state = replace(
+            state, answers=state.answer(sending(other), limits=ROOMY).answers
+        )
+        with pytest.raises(ValueError, match="from the Control “Encrypted”"):
+            state.answer(sending(row), limits=ROOMY)
+
+        given = [row]
+        if way == "own answer":
+            given = [at_row("record-attribution", "principal")]
+        elif way == "question":
+            given = [row, recorded("no")]
+        else:
+            unticked = LeftOutScope(control=ENCRYPTED["id"], reason="unticked")
+            state = replace(state, scopes=(unticked,), stored=state)
+        kept = state.answer(sending(*given, save=save), limits=ROOMY)
+
+        assert isinstance(kept, SavedAnswers if save else ResumedJob)
+        (audit,) = (fact for fact in kept.answers.facts if fact.key == AUDIT)
+        assert audit.facets.get("records-actor") == (
+            {"own answer": None if save else "yes", "question": "no"}.get(way)
+        )
+
     def test_an_attribute_of_a_control_is_one_of_the_answers(self):
         state = self.controlled(key=("", *EXPOSURE[1:]), value="internal")
         own = reached("yes")
@@ -900,6 +930,39 @@ class TestAnAnswerBesideTheAnswerOfAnother:
             "an attribute and a row": False,
             "an attribute and a part": True,
         }
+
+    def test_a_refusal_names_the_principal_that_the_page_asks_about(self):
+        """A Source links the first spelling of the principal, so the question
+        names the other one."""
+        start = twice_asked()
+        catalog = start.assertions.catalog
+        other = Subject(id="principal:clerks", type="principal", label="clerks")
+        catalog.subjects.append(other)
+        catalog.entries[1] = catalog.entries[1].model_copy(
+            update={
+                "value": WEB_APP,
+                "reason": None,
+                "support": [support_span("web app", "overview", "A web app.")],
+            }
+        )
+        catalog.entries += [
+            CLERK_FACT.model_copy(update={"subject": other.id}),
+            open_row(other.id, "represented-by"),
+        ]
+        place = ("", "", assertion_id(catalog.entries[-1]), "", "", "")
+        state = two_ways(checkpoint=start)
+        state = replace(
+            state,
+            answers=AnswerSet(facts=(FactAnswer(key=place, value="unknown"),)),
+        )
+        (question,) = state.questions.links
+        given = [
+            LinkAnswer(principal=question.principal, element=ORDERS_DB),
+            FactAnswer(key=place, value=WEB_APP),
+        ]
+
+        with pytest.raises(ValueError, match='the match of "clerks" to'):
+            state.answer(sending(*given), limits=ROOMY)
 
     def test_a_stored_contradiction_blocks_only_the_start(self):
         """A job can hold one from before the check. Another answer lands, and

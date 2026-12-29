@@ -1179,7 +1179,7 @@ class JobAnswers:
                 self._refusing, state.amend, text, revision=revision, limits=self.limits
             ),
         )
-        carried = await self._held_by(parent)
+        carried = await self._held_by(parent, controls=False)
         record = JobRecord.create(
             owner_id=owner_id,
             caller_role=caller_role,
@@ -1215,18 +1215,21 @@ class JobAnswers:
                 " questions, so only an analysis that asks questions carries them"
             )
         earlier = await self.parsable(job_id, owner_id)
-        held = await self._held_by(earlier)
+        held = await self._held_by(earlier, controls=True)
         if held.empty:
             raise Refused("the earlier analysis holds no answers to carry")
         return held
 
-    async def _held_by(self, record: JobRecord) -> AnswerSet:
+    async def _held_by(self, record: JobRecord, *, controls: bool) -> AnswerSet:
         """The answers that a new job carries from ``record``, refused where
-        they are more than one job may hold. The merge reads each fact that
+        they are more than one job may hold. ``controls`` is that of
+        :meth:`~katra.jobs.JobRecord.held_answers`. The merge reads each fact that
         the job's Controls write, so it runs off the event loop."""
         return await built_off_loop(
             record.owner_id,
-            lambda: self._refusing(within_held_limits, record.held_answers()),
+            lambda: self._refusing(
+                within_held_limits, record.held_answers(controls=controls)
+            ),
         )
 
     async def correct(

@@ -22,6 +22,7 @@ from typing import Annotated, Self
 from pydantic import AfterValidator, BaseModel, ConfigDict
 
 from katra.answer_shares import SharedAnswer, merged_shares
+from katra.claims import UnknownKey
 from katra.fact_answers import MAX_HELD_FACTS, FactAnswer, merged_facts
 from katra.links import MAX_HELD_LINKS, LinkAnswer, merged_links
 
@@ -44,16 +45,21 @@ class _Answers(BaseModel):
         """These answers over ``earlier``, a set in the same state: each one
         replaces the earlier answer to its question (:func:`merged_links`,
         :func:`merged_facts`), and each share the earlier share of its shape
-        (:func:`merged_shares`). An answer a share takes back, and an earlier
-        answer of an element a share here covers, leave ``earlier``."""
+        (:func:`merged_shares`). An answer that a share takes back leaves
+        ``earlier``, and so does each fact that :meth:`_unwritten` names."""
         shares, taken_back = merged_shares(earlier.shares, self.shares, self.facts)
-        gone = taken_back.union(*(share.keys() for share in self.shares))
+        gone = taken_back | self._unwritten()
         kept = [fact for fact in earlier.facts if fact.key not in gone]
         return type(self)(
             links=tuple(merged_links(earlier.links, self.links)),
             facts=tuple(merged_facts(kept, self.facts)),
             shares=shares,
         )
+
+    def _unwritten(self) -> frozenset[UnknownKey]:
+        """The question of each element that a share covers, where the set does
+        not hold the answer of the share as a fact."""
+        return frozenset()
 
 
 class AnswerSet(_Answers):
@@ -62,6 +68,9 @@ class AnswerSet(_Answers):
 
 class SentAnswers(_Answers):
     """Answers with each share held as a request sent it."""
+
+    def _unwritten(self) -> frozenset[UnknownKey]:
+        return frozenset().union(*(share.keys() for share in self.shares))
 
     def written(self) -> AnswerSet:
         """These answers with each share's answer written as each covered

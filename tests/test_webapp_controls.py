@@ -744,6 +744,12 @@ class TestV1:
 
 DB_KEY = ["store:orders-db", "encryption_at_rest", "", "", "", ""]
 EDGE_KEY = ["process:web-app", "exposure", "", "", "", ""]
+AUDIT_KEY = ["store:orders-db", "", "", "", "audit-evidence", ""]
+#: A part of a Question Kind that a Control writes.
+ACTOR = {
+    "key": ["", "", "", "", "audit-evidence", ""],
+    "facets": {"records-actor": "yes"},
+}
 DB_LINE = (
     'The encryption_at_rest of store:orders-db is "AES-256". From the Control'
     ' "Encrypted".'
@@ -820,6 +826,173 @@ class TestTheFacts:
         assert states(held)[0][3] == "changed"
         assert [fact.value for fact in held.written_answers().facts] == ["unknown"]
 
+    @pytest.mark.parametrize("sent", [{}, {"records-actor": "yes"}])
+    def test_an_own_part_takes_no_part_of_the_control(self, owner, sent):
+        """The job stores the part that the submitter answered. A client can
+        send the part of the Control back with it. After an untick, no part of
+        the Control stays, in the save, the start and the follow-up."""
+        run_id = owner.paused(owner.keep("Audit", ORDERS_DB, facts=[ACTOR]))
+        facets = {"record-protected": "yes"}
+        saved = owner.answer(
+            run_id,
+            save=True,
+            revision=0,
+            facts=[{"key": AUDIT_KEY, "facets": sent | facets}],
+        )
+        assert saved.status_code == 200, saved.text
+        held = asyncio.run(owner.store.get(run_id))
+        assert [fact.facets for fact in held.answers.facts] == [facets]
+        assert states(held)[0][3] == "written"
+        (row,) = (
+            row
+            for row in owner.questions(run_id)["answered_early"]
+            if row["key"] == AUDIT_KEY
+        )
+        assert row["answer"]["facets"] == {"records-actor": "yes"} | facets
+
+        assert owner.save(run_id, [], revision=1).status_code == 200
+        owner.restart()
+        child = owner.resumed(run_id, revision=2)
+        for job in (run_id, child):
+            held = asyncio.run(owner.store.get(job))
+            assert [fact.facets for fact in held.answers.facts] == [facets]
+        assert "perform" not in "".join(owner.answers_source(child))
+
+    def test_a_share_equal_to_the_part_of_a_control_stays(self, owner):
+        """A person ticks each element that a share covers."""
+        run_id = owner.paused(owner.keep("Audit", ORDERS_DB, facts=[ACTOR]))
+        share = {"answer": ACTOR, "covers": ["store:orders-db"]}
+        saved = owner.answer(run_id, save=True, revision=0, shares=[share])
+        assert saved.status_code == 200, saved.text
+        assert owner.save(run_id, [], revision=1).status_code == 200
+        held = asyncio.run(owner.store.get(run_id))
+        assert [fact.facets for fact in held.answers.facts] == [ACTOR["facets"]]
+
+    def test_a_share_of_another_part_keeps_the_part_of_the_control(self, owner):
+        run_id = owner.paused(owner.keep("Audit", ORDERS_DB, facts=[ACTOR]))
+        answer = {"key": ACTOR["key"], "facets": {"record-protected": "yes"}}
+        share = {"answer": answer, "covers": ["store:orders-db"]}
+        saved = owner.answer(run_id, save=True, revision=0, shares=[share])
+        assert saved.status_code == 200, saved.text
+        held = asyncio.run(owner.store.get(run_id))
+        both = answer["facets"] | ACTOR["facets"]
+        assert [fact.facets for fact in held.answers.facts] == [answer["facets"]]
+        assert [fact.facets for fact in held.written_answers().facts] == [both]
+        child = asyncio.run(owner.store.get(owner.resumed(run_id, revision=1)))
+        assert [fact.facets for fact in child.answers.facts] == [both]
+
+    def test_an_untick_that_sends_the_part_back_keeps_none_of_it(self, owner):
+        run_id = owner.paused(owner.keep("Audit", ORDERS_DB, facts=[ACTOR]))
+        own = {"record-protected": "yes"}
+        both = {"key": AUDIT_KEY, "facets": ACTOR["facets"] | own}
+        saved = owner.answer(
+            run_id, save=True, revision=0, control_scopes=[], facts=[both]
+        )
+        assert saved.status_code == 200, saved.text
+        held = asyncio.run(owner.store.get(run_id))
+        assert [fact.facets for fact in held.answers.facts] == [own]
+
+    def test_an_own_part_equal_to_the_part_of_a_control_stays(self, owner):
+        """The job held the answer before the Control applied to it."""
+        audit = owner.keep("Audit", ORDERS_DB, facts=[ACTOR])
+        run_id = owner.paused(audit)
+        owner.save(run_id, [])
+        answer = {"key": AUDIT_KEY, "facets": {"records-actor": "yes"}}
+        assert (
+            owner.answer(run_id, save=True, revision=1, facts=[answer]).status_code
+            == 200
+        )
+        ticked = [{"control": audit, "element": "store:orders-db"}]
+        assert owner.save(run_id, ticked, revision=2).status_code == 200
+        assert owner.save(run_id, [], revision=3).status_code == 200
+
+        held = asyncio.run(owner.store.get(run_id))
+        assert [fact.facets for fact in held.answers.facts] == [answer["facets"]]
+
+    def test_an_own_value_that_returns_to_the_value_of_a_control_stays(self, owner):
+        run_id = owner.paused(owner.keep("Encrypted", ORDERS_DB))
+        for revision, value in enumerate(("KMS", "AES-256")):
+            saved = owner.answer(
+                run_id,
+                save=True,
+                revision=revision,
+                facts=[{"key": DB_KEY, "value": value}],
+            )
+            assert saved.status_code == 200, saved.text
+        held = asyncio.run(owner.store.get(run_id))
+        assert states(held)[0][3] == "written"
+        assert [fact.value for fact in held.answers.facts] == ["AES-256"]
+
+    def test_an_amendment_carries_only_the_own_part(self, owner):
+        """The amended job copies the Control itself, so an untick there
+        leaves no part of it."""
+        run_id = owner.paused(owner.keep("Audit", ORDERS_DB, facts=[ACTOR]))
+        own = {"key": AUDIT_KEY, "facets": {"record-protected": "yes"}}
+        owner.answer(run_id, save=True, revision=0, facts=[own])
+        amended = owner.client.post(
+            f"/amend/{run_id}",
+            json={"text": "The DB sits in the internal network.", "revision": 1},
+            headers=SAME_ORIGIN,
+        )
+        assert amended.status_code == 200, amended.text
+        child = amended.json()["run"]
+        assert ran(owner.client, child) == "awaiting-answers"
+        carried = asyncio.run(owner.store.get(child)).carried
+        assert [fact.facets for fact in carried.facts] == [own["facets"]]
+        questions = owner.questions(child)
+        assert questions["carried_kept"] == [AUDIT_KEY]
+        assert questions["carried_dropped"] == []
+        assert owner.save(child, []).status_code == 200
+        (row,) = (
+            row
+            for row in owner.questions(child)["answered_early"]
+            if row["key"] == AUDIT_KEY
+        )
+        assert row["answer"]["facets"] == own["facets"]
+
+    @pytest.mark.parametrize("actor", ["no", "yes"])
+    @pytest.mark.parametrize("together", [True, False])
+    def test_a_carried_part_comes_back_after_a_save_and_an_untick(
+        self, owner, actor, together
+    ):
+        """The Control keeps one carried part out while it applies, and an
+        answer to another question changes nothing of that."""
+        audit = owner.keep("Audit", ORDERS_DB, facts=[ACTOR])
+        run_id = owner.paused(audit)
+        parts = {"records-actor": actor, "record-protected": "yes"}
+        facts = [{"key": AUDIT_KEY, "facets": parts}]
+        owner.save(run_id, [])
+        owner.answer(run_id, save=True, revision=1, facts=facts)
+        amended = owner.client.post(
+            f"/amend/{run_id}",
+            json={"text": "The DB sits in the internal network.", "revision": 2},
+            headers=SAME_ORIGIN,
+        )
+        child = amended.json()["run"]
+        assert ran(owner.client, child) == "awaiting-answers"
+        other = [{"key": DB_KEY, "value": "KMS"}]
+        if together:
+            saved = owner.answer(
+                child, save=True, revision=0, facts=other, control_scopes=[]
+            )
+        else:
+            owner.answer(child, save=True, revision=0, facts=other)
+            (dropped,) = owner.questions(child)["carried_dropped"]
+            assert dropped["facets"] == {"records-actor": actor}
+            assert dropped["reason"] == "control-states"
+            saved = owner.save(child, [], revision=1)
+
+        assert saved.status_code == 200, saved.text
+        (row,) = (
+            row
+            for row in owner.questions(child)["answered_early"]
+            if row["key"] == AUDIT_KEY
+        )
+        assert row["answer"]["facets"] == parts
+        run = owner.resumed(child, revision=1 if together else 2)
+        held = asyncio.run(owner.store.get(run))
+        assert parts in [fact.facets for fact in held.answers.facts]
+
     def test_the_follow_up_cannot_take_a_control_fact_back(self, owner):
         child = owner.resumed(owner.paused(owner.keep("Encrypted", ORDERS_DB)))
         refused = owner.answer(
@@ -892,7 +1065,7 @@ class TestTheFacts:
             "Again",
         ]
 
-    def test_an_amendment_that_carries_too_many_answers_is_refused(
+    def test_an_analysis_that_carries_too_many_answers_is_refused(
         self, owner, monkeypatch
     ):
         """The facts of the Controls count toward the limit of what one job
@@ -903,11 +1076,7 @@ class TestTheFacts:
         saved = owner.answer(run_id, save=True, revision=0, control_scopes=scopes)
         assert saved.status_code == 200, saved.text
         monkeypatch.setattr(answer_sets, "MAX_HELD_FACTS", 0)
-        refused = owner.client.post(
-            f"/amend/{run_id}",
-            json={"text": "A cache too.", "revision": 1},
-            headers=SAME_ORIGIN,
-        )
+        refused = owner.submit(answers_from=run_id)
         assert refused.status_code == 400, refused.text
         assert "a job holds at most 0 fact answers" in refused.json()["message"]
 

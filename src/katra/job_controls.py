@@ -836,17 +836,17 @@ def control_facts(
 def with_own_answers(
     entries: Sequence[ControlFacts], own: Sequence[FactAnswer]
 ) -> list[ControlFacts]:
-    """``entries`` with each fact an own answer of ``own`` lies over marked
-    ``changed``, and each other fact it writes marked ``written``. ``own``
-    holds no fact as a Control wrote it
-    (:meth:`~katra.answer_state.AnswerState.own`). Entries that share a fact
-    share the marked one."""
-    said = {answer.key for answer in own}
+    """``entries`` with each fact that an own answer of ``own`` changes marked
+    ``changed``, and each other fact it writes marked ``written``. An own
+    answer to another part, or with the same value, changes nothing. Entries
+    that share a fact share the marked one."""
+    said = {answer.key: answer for answer in own}
 
     def state(fact: ControlFact) -> ControlFact:
         if fact.state == "stated":
             return fact
-        changed = fact.answer.key in said
+        answer = said.get(fact.answer.key)
+        changed = answer is not None and _disagree(fact.answer, answer)
         return fact.model_copy(update={"state": "changed" if changed else "written"})
 
     marked = {id(fact): state(fact) for fact in _distinct(entries)}

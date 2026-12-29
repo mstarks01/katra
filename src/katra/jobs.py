@@ -928,7 +928,7 @@ class JobRecord(BaseModel):
         """Whether this job's report is final: the one follow-up wrote it (ADR 0054)."""
         return is_follow_up(self.resumption)
 
-    def held_answers(self) -> AnswerSet:
+    def held_answers(self, *, controls: bool) -> AnswerSet:
         """Every answer this job holds, each later one over the earlier.
 
         **The one reader of what a new analysis carries**, whether a
@@ -937,14 +937,15 @@ class JobRecord(BaseModel):
         the draft over the answers the job's run read or its pause saved, and
         those over each fact the job's Controls write, and those over every
         answer the job carried under its renames, a dropped one included.
+        ``controls`` is false for an amendment, which copies the Controls: they
+        write their facts again, and an untick there takes each one away.
         Nothing is checked here: the job that carries them checks each one
         against its own questions.
         """
         corrected = AnswerSet(facts=tuple(self.corrections))
         carried = renamed(self.carried, self.carried_renames)
-        return corrected.over(
-            self.draft.written().over(self.written_answers().over(carried))
-        )
+        given = self.written_answers() if controls else self.answers
+        return corrected.over(self.draft.written().over(given.over(carried)))
 
     def written_answers(self) -> AnswerSet:
         """The answers this job's run writes: its answers over each fact its

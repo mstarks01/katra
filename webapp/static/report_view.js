@@ -1082,26 +1082,12 @@
   status.setAttribute("role", "status");
   const problem = h("p", { class: "problem" });
   problem.hidden = true;
-  // What a row sends: its answer where it differs from the one it started
-  // from. A facets answer sends only the facets answered otherwise: the
-  // service keeps the earlier answer to a facet left out. A changed detail
-  // alone sends the facets it starts from, which the service keeps as they
-  // are.
-  const sendable = (row, answer) => {
-    if (!answer || sameAnswer(answer, row.start)) return null;
-    if (!answer.facets || !row.start || !row.start.facets) return answer;
-    const before = row.start.facets;
-    const given = Object.fromEntries(Object.entries(answer.facets)
-      .filter(([facet, value]) => value !== before[facet]));
-    if (Object.keys(given).length) return withDetail({ key: answer.key, facets: given }, answer.detail || "");
-    return (answer.detail || "") !== (row.start.detail || "") ? answer : null;
-  };
   // Every row whose answer would be sent, with what it sends and the whole
   // answer it read, which a save keeps as the row's start.
   const changes = () => [...QUESTION_ROWS.values()]
     .map(row => {
       const read = row.read ? row.read() : null;
-      return { row, read, answer: sendable(row, read) };
+      return { row, read, answer: changedPart(read, row.start) };
     })
     .filter(({ answer }) => answer);
 

@@ -2494,7 +2494,8 @@ def test_a_page_builds_an_answer_input_with_the_shared_builder(page):
 SHARED_ROW_RULES: dict[str, tuple[str, ...]] = {
     "questionKey": ("report_view.js", "first_run.js"),
     "rowKey": ("report_view.js", "first_run.js"),
-    "sameAnswer": ("report_view.js", "first_run.js"),
+    "sameAnswer": ("first_run.js",),
+    "changedPart": ("report_view.js", "first_run.js"),
     "linkAnswerText": ("report_view.js", "first_run.js"),
     "keyRef": ("question_list.js", "first_run.js"),
     "shareKey": ("question_list.js", "report_view.js", "first_run.js"),

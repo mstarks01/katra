@@ -93,7 +93,9 @@ class TestWhatAJobHolds:
         record.draft = SentAnswers(facts=(_fact("drafted"),))
         record.corrections = [_fact("corrected")]
 
-        held_facts = {fact.key[1]: fact.value for fact in record.held_answers().facts}
+        held_facts = {
+            fact.key[1]: fact.value for fact in record.held_answers(controls=True).facts
+        }
 
         assert held_facts == {"encryption_at_rest": "corrected", "protocol": "kept"}
 
@@ -107,7 +109,7 @@ class TestWhatAJobHolds:
             frameworks=sample_selection(),
             answers=AnswerSet(links=(link,)),
         )
-        assert record.held_answers().links == (link,)
+        assert record.held_answers(controls=True).links == (link,)
 
 
 class TestTheRefusals:
@@ -224,7 +226,7 @@ class TestTheWebApp:
         by_submission = asyncio.run(
             store.get(carry(store, child_id, WEB_OWNER))
         ).carried
-        assert by_amendment == by_submission == child.held_answers()
+        assert by_amendment == by_submission == child.held_answers(controls=True)
         assert GONE in by_amendment.facts
 
 
@@ -278,7 +280,7 @@ class TestAnAnswerOutsideTheSelection:
         assert {carried.reason(fact) for fact in carried.dropped.facts} == {"not-taken"}
         stored = asyncio.run(store.get(stride))
         assert stored.carried == given
-        assert stored.held_answers() == given
+        assert stored.held_answers(controls=True) == given
 
         given_again = asyncio.run(store.get(carry(store, stride))).carried
         asvs = self.paused(store, "asvs", given_again)

@@ -101,8 +101,10 @@ from katra.fact_answers import (
     fact_status,
     key_ref,
     merged_facts,
+    own_part,
     part_answers,
     refuse_repeated_facts,
+    split_by,
 )
 from katra.fact_writes import (
     answered_model,
@@ -1624,8 +1626,8 @@ class Carried:
     #: For each element a dropped answer names and the model does not have,
     #: the elements a rename can map it to.
     choices: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
-    #: Each fact the job's Controls write (ADR 0125).
-    controlled_keys: frozenset[UnknownKey] = frozenset()
+    #: What of the dropped facts the job's Controls state (ADR 0125).
+    controlled: tuple[FactAnswer, ...] = ()
 
     def reason(self, fact: FactAnswer) -> CarriedReason:
         """Why a dropped fact is not taken: ``control-states`` where a
@@ -1633,7 +1635,7 @@ class Carried:
         model does not have, and ``not-taken`` where the job's questions
         refuse it, because the sources state the fact or no question asks
         it."""
-        if fact.key in self.controlled_keys:
+        if fact in self.controlled:
             return "control-states"
         if key_ref(fact.key).element_id in self.choices:
             return "missing-element"
@@ -1686,8 +1688,8 @@ class Carried:
 class AmendedJob:
     """The job an amendment starts: what it extracts.
 
-    What it carries is :meth:`~katra.jobs.JobRecord.held_answers`,
-    the one reader of what a new analysis carries.
+    What it carries is :meth:`~katra.jobs.JobRecord.held_answers`, the one
+    reader of what a new analysis carries, without the facts of the Controls.
     """
 
     sources: list[Source]
@@ -1837,16 +1839,34 @@ class AnswerState:
         return control_answers(self._written_by_controls)
 
     def own(self, answers: AnswerSet) -> AnswerSet:
-        """``answers`` without each fact as a Control wrote it (ADR 0125). A
-        waiting job saves only these, so a later save that unticks the
-        Control takes the fact away. A report's job holds the answers its run
-        wrote, Control facts included, and its own answers are these.
+        """What of ``answers``, every answer that the job holds after a
+        request, is the submitter's own (ADR 0125).
 
-        An answer that differs from the Control's stays, and
-        :func:`~katra.job_controls.with_own_answers` marks it
-        ``changed`` by its key alone."""
-        written = {fact.key: fact for fact in self.controlled.facts}
-        own = tuple(fact for fact in answers.facts if written.get(fact.key) != fact)
+        A waiting job stores only these, part by part
+        (:func:`~katra.fact_answers.own_part`), so a later save that unticks
+        the Control takes each of its parts away. A report's job holds the
+        answers its run wrote, Control facts included, and its own answers are
+        those that differ from the Control's."""
+        # One request can untick a Control and send its part back.
+        before = self.stored.controlled.facts if self.stored else ()
+        written = {
+            fact.key: fact for fact in merged_facts(before, self.controlled.facts)
+        }
+        # A person ticks each element that a share covers, so the answer of a
+        # share is an own answer, also where it is equal to the Control's. So is
+        # a carried answer that the job takes.
+        shared = [fact for share in answers.shares for fact in share.facts()]
+        taken = self.answers.over(self.carried.taken) if self.waiting else self.answers
+        held = {fact.key: fact for fact in merged_facts(taken.facts, shared)}
+
+        def left(fact: FactAnswer) -> FactAnswer | None:
+            if fact.key not in written:
+                return fact
+            if self.waiting:
+                return own_part(fact, written[fact.key], held.get(fact.key))
+            return None if fact == written[fact.key] else fact
+
+        own = tuple(one for fact in answers.facts if (one := left(fact)) is not None)
         return answers.model_copy(update={"facts": own})
 
     def _controls_of(self, own: AnswerSet) -> tuple[ControlFacts, ...]:
@@ -1886,26 +1906,30 @@ class AnswerState:
         **Each carried answer passes the answer check of this job's own
         questions**, as a submitter's answer does, so an answer about a part
         the amended model no longer has, or about a fact it now states, is not
-        taken. An answer this job's own saves gave since replaces the carried
-        one.
+        taken. A part that this job's own saves answered since replaces the
+        carried part.
         """
         if self.carried_in.empty:
             return Carried(taken=NO_ANSWERS, dropped=NO_ANSWERS)
         carried = renamed(self.carried_in, self.renames)
         base = self._question_set(self.answers)
-        saved = {answer.key for answer in self.answers.facts}
+        saved = {answer.key: answer for answer in self.answers.facts}
         placed = {fold_principal(link.principal) for link in self.answers.links}
-        controlled = frozenset(fact.key for fact in self.controlled.facts)
-        facts = [a for a in carried.facts if a.key not in saved]
+        controlled = {fact.key: fact for fact in self.controlled.facts}
+        split = [
+            split_by(unsaved, controlled.get(a.key))
+            for a in carried.facts
+            if (unsaved := split_by(a, saved.get(a.key))[0]) is not None
+        ]
+        facts = [left for left, _ in split if left is not None]
+        stated = tuple(part for _, part in split if part is not None)
         links = [
             link
             for link in carried.links
             if fold_principal(link.principal) not in placed
         ]
         taken_facts = tuple(
-            a
-            for a in facts
-            if a.key not in controlled and self._admits(base, SentAnswers(facts=(a,)))
+            a for a in facts if self._admits(base, SentAnswers(facts=(a,)))
         )
         taken_links = tuple(
             link for link in links if self._admits(base, SentAnswers(links=(link,)))
@@ -1914,7 +1938,7 @@ class AnswerState:
             taken=AnswerSet(links=taken_links, facts=taken_facts),
             dropped=AnswerSet(
                 links=tuple(link for link in links if link not in taken_links),
-                facts=tuple(a for a in facts if a not in taken_facts),
+                facts=(*stated, *(a for a in facts if a not in taken_facts)),
             ),
             renames=self.renames,
             choices=rename_choices(
@@ -1922,7 +1946,7 @@ class AnswerState:
                 self.checkpoint.scope_graph(),
                 self.renames,
             ),
-            controlled_keys=controlled,
+            controlled=stated,
         )
 
     def _admits(self, base: QuestionSet, given: SentAnswers) -> bool:
@@ -1968,8 +1992,9 @@ class AnswerState:
         wrongly, writes what is true. The new job extracts the paused job's
         sources with the amendment added as one more description, and pauses
         again. It carries every answer this job holds
-        (:meth:`~katra.jobs.JobRecord.held_answers`), and its own
-        questions take each one they still ask (:attr:`carried`). The amendment
+        (:meth:`~katra.jobs.JobRecord.held_answers`) and copies the Controls
+        in place of their facts, and its own questions take each answer they
+        still ask (:attr:`carried`). The amendment
         names the revision it read, as a save does.
         """
         if not self.asks:
@@ -2230,6 +2255,12 @@ class AnswerState:
         link_at = {
             fold_principal(link.principal): at for at, link in enumerate(given.links)
         }
+        # A question names its principal, and an answer that no question asks
+        # again keeps the name that the job holds.
+        principals = {
+            fold_principal(link.principal): link.principal
+            for link in self.answers.links
+        } | {question.key: question.principal for question in link_questions(graph)}
         # The row of an answer quotes the first line that writes it.
         writer = {
             fact.key: (name, fact) for name, fact in reversed(control_lines(controls))
@@ -2246,17 +2277,9 @@ class AnswerState:
         def worded(answer: LinkAnswer | FactAnswer) -> str:
             if isinstance(answer, LinkAnswer):
                 # The words of the group of link questions on a page, with the
-                # name of the record and not the spelling that the caller sent.
+                # principal as the page names it.
                 key = fold_principal(answer.principal)
-                name = next(
-                    (
-                        node.label
-                        for node in graph.subject_nodes()
-                        if node.type == "principal"
-                        and fold_principal(node.label) == key
-                    ),
-                    answer.principal,
-                )
+                name = principals.get(key, answer.principal)
                 return f'the match of "{name}" to an element of your system'
             name, fact = writer.get(answer.key, ("", None))
             return asked(answer.key, name if fact == answer else "")

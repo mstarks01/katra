@@ -217,7 +217,10 @@ def test_a_draft_share_reaches_what_a_new_analysis_carries():
     record = record.model_copy(
         update={"draft": SentAnswers(shares=(_share("mutual TLS", STORE, READ),))}
     )
-    assert _values(record.held_answers()) == {STORE: "mutual TLS", READ: "mutual TLS"}
+    assert _values(record.held_answers(controls=True)) == {
+        STORE: "mutual TLS",
+        READ: "mutual TLS",
+    }
 
 
 def test_a_draft_counts_each_covered_element_toward_the_held_limit():

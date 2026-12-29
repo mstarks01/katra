@@ -393,7 +393,10 @@ meets each check there.
 >   fails with `links.AnswersLostError`, and drops no answer in silence. It
 >   fails on no row that the record names as quarantined already. A run that
 >   builds its own catalog, such as the `answered` mode of the evals, has no
->   record that the answers were tried on, so no loss fails it.
+>   record that the answers were tried on, so no loss fails it. An answer that
+>   another answer keeps out fails no run either: the run of a follow-up can hold
+>   a pair that the run of its report held. An `unmatched-answer` issue names the
+>   place.
 > - **Two answers can state one fact through two questions**, such as a link
 >   answer and an answer to an open `represented-by` row. The service refuses
 >   the whole request where the two cannot both hold, and the refusal names both

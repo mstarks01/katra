@@ -8584,6 +8584,42 @@ def test_a_question_save_during_a_control_save_takes_the_next_revision(zoned_pag
     assert question["revision"] == scope["revision"] + 1
 
 
+def test_an_untick_sends_a_refused_answer_again(zoned_page):
+    """An own answer can contradict a Control. The page keeps the refused
+    answer, saves the untick, and then sends the answer again."""
+    page = zoned_page
+    first = keep_control(page, "First", {"type": "application"})
+    submit_with_controls(page)
+    page.route(
+        "**/answer/*",
+        lambda route: route.fulfill(status=400, json={"message": "A contradiction."}),
+        times=1,
+    )
+    with page.expect_response(_post_to_answer):
+        page.locator("#list select").first.select_option(index=1)
+    page.locator("#answer-problem", has_text="A contradiction.").wait_for()
+    sent = []
+    page.on(
+        "response",
+        lambda answered: (
+            sent.append((answered.status, answered.request.post_data_json))
+            if _post_to_answer(answered)
+            else None
+        ),
+    )
+    page.click(f"#offer-{first}")
+    page.wait_for_selector("#answer-problem", state="hidden")
+    for _ in range(100):
+        if len(sent) == 2:
+            break
+        page.wait_for_timeout(20)
+
+    (scoped, untick), (saved, question) = sent
+    assert (scoped, saved) == (200, 200)
+    assert untick["control_scopes"] == []
+    assert question["facts"] or question["links"]
+
+
 def test_a_double_toggle_saves_the_control_ticked(zoned_page):
     page = zoned_page
     first = keep_control(page, "First", {"type": "application"})

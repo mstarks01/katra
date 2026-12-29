@@ -3286,9 +3286,7 @@ await ids.save.listeners.click(); await settle();
     _, earlier, kept, sent = _run_form_script(steps)["calls"]
     assert earlier == {"earlier": 0}
     assert kept == {"kept": "yes"}
-    assert sent["body"]["facts"] == [
-        {"key": key, "facets": {"rate": "yes", "size": "no"}}
-    ]
+    assert sent["body"]["facts"] == [{"key": key, "facets": {"size": "no"}}]
 
 
 def test_a_link_answered_and_skipped_has_one_editor():
@@ -3347,7 +3345,9 @@ await ids.continue.listeners.click(); await settle();
 
 
 def test_a_table_that_comes_back_keeps_its_earlier_facets():
-    """A size answer in a later save keeps the earlier rate answer (#1289, F2)."""
+    """The page shows the earlier rate answer, which a Control can have
+    written, and sends the size answer alone. The service keeps the rate
+    answer (#1289, F2)."""
     store = valid_model().data_stores[0]
     fact = facet_fact(store)
     earlier = {**fact, "answer": {"key": fact["key"], "facets": {"rate": "yes"}}}
@@ -3365,8 +3365,52 @@ await ids.continue.listeners.click(); await settle();
     sent = next(c for c in seen if c.get("url") == "/answer/r1")
 
     assert {"rate": "yes"} in seen, "the earlier facet is filled in"
-    assert sent["body"]["facts"] == [
-        {"key": fact["key"], "facets": {"rate": "yes", "size": "no"}}
+    assert sent["body"]["facts"] == [{"key": fact["key"], "facets": {"size": "no"}}]
+
+
+def test_an_edit_made_during_a_save_sends_what_the_service_does_not_hold():
+    """The service took "no" for the rate while the person set it back to
+    "yes", so the next request sends both facets."""
+    store = valid_model().data_stores[0]
+    fact = facet_fact(store)
+
+    def held(rate: str) -> dict:
+        return {**fact, "answer": {"key": fact["key"], "facets": {"rate": rate}}}
+
+    def payload(rate: str) -> str:
+        return json.dumps(
+            {
+                "run": "r1",
+                "element_hues": {},
+                "link_questions": [],
+                "early_questions": [fact],
+                "answered_early": [held(rate)],
+                "revision": 1,
+            }
+        )
+
+    steps = f"""
+await ids.analyze.listeners.submit({{ preventDefault() {{}} }}); await settle();
+streams[0].listeners.questions({{ data: JSON.stringify({payload("yes")}) }});
+const [table] = ids.questions.querySelectorAll("table");
+const [rate, size] = [1, 2].map((at) => table.children[1].children[at].children[0]);
+let land;
+globalThis.fetch = (url, init) => {{
+  calls.push({{ url, body: JSON.parse(init.body) }});
+  return new Promise((resolve) => {{ land = resolve; }});
+}};
+rate.value = "no";
+ids.save.listeners.click(); await settle();
+rate.value = "yes"; size.value = "no";
+ids.save.listeners.click(); await settle();
+land({{ ok: true, status: 200, json: async () => ({payload("no")}) }}); await settle();
+"""
+    calls = _run_form_script(steps)["calls"]
+    sent = [c["body"]["facts"] for c in calls if c.get("url") == "/answer/r1"]
+
+    assert [fact["facets"] for (fact,) in sent] == [
+        {"rate": "no"},
+        {"rate": "yes", "size": "no"},
     ]
 
 
@@ -4622,9 +4666,9 @@ calls.push({{ said: text(ids.questions), earlier: text(ids.earlier) }});
 
 def test_the_page_marks_each_fact_a_control_writes():
     """A Control's fact is marked with the Control's name, an own answer over
-    one shows the Control's value as "was", a fact no question asks is
-    listed, and the change review counts what the Controls answered (ADR
-    0125, #2155)."""
+    one shows the Control's value as "was", an own answer to another part names
+    the Control too, a fact no question asks is listed, and the change review
+    counts what the Controls answered (ADR 0125, #2155)."""
 
     def row(element: str, attribute: str, value: str, origin: dict) -> dict:
         key = [element, attribute, "", "", "", ""]
@@ -4653,6 +4697,9 @@ def test_the_page_marks_each_fact_a_control_writes():
             "answer": {"key": key, "value": value},
         }
 
+    audit = ["store:db", "", "", "", "audit-evidence", ""]
+    actor = {"key": audit, "facets": {"records-actor": "yes"}}
+    both = {"key": audit, "facets": actor["facets"] | {"record-protected": "yes"}}
     control = {"rung": "control", "control": "control-" + "a" * 32, "name": "Encrypted"}
     payload = {
         "run": "r1",
@@ -4663,6 +4710,8 @@ def test_the_page_marks_each_fact_a_control_writes():
         "answered_early": [
             row("store:db", "encryption_at_rest", "AES-256", control),
             row("store:log", "encryption_at_rest", "KMS", {"rung": "answer"}),
+            row("store:db", "", "", {"rung": "answer"})
+            | {"key": audit, "answer": both},
         ],
         "answered_links": [],
         "revision": 0,
@@ -4682,13 +4731,20 @@ def test_the_page_marks_each_fact_a_control_writes():
                 },
                 "meaning": "",
                 "rows": [],
-                "facts": [0, 1, 2],
+                "facts": [0, 1, 2, 3],
             }
         ],
         "control_facts": [
             written("store:db", "encryption_at_rest", "AES-256", "written"),
             written("store:log", "encryption_at_rest", "AES-256", "changed"),
             written("store:db", "technology", "Postgres 16", "written"),
+            {
+                "label": "What record shows who acted on DB?",
+                "state": "written",
+                "meaning": "",
+                "stated": "",
+                "answer": actor,
+            },
         ],
         "carried_dropped": [
             {
@@ -4708,7 +4764,7 @@ calls.push({{ said: text(ids.questions), earlier: text(ids.earlier) }});
 """
     seen = next(c for c in _run_form_script(steps)["calls"] if "said" in c)
     assert (
-        "2 facts are answered by a Control and marked under Your answers."
+        "3 facts are answered by a Control and marked under Your answers."
         in (seen["said"])
     )
     assert "because a Control states the fact" in seen["said"]
@@ -4716,6 +4772,10 @@ calls.push({{ said: text(ids.questions), earlier: text(ids.earlier) }});
     assert "AES-256 (from Control Encrypted)" in seen["earlier"]
     assert "KMS (was \u201cAES-256\u201d from Control Encrypted)" in seen["earlier"]
     assert "Postgres 16 (from Control Encrypted)" in seen["earlier"]
+    assert (
+        "record-protected: yes (with an answer from Control Encrypted)"
+        in seen["earlier"]
+    )
 
 
 def test_the_pause_lists_what_the_description_says():
