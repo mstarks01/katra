@@ -101,7 +101,6 @@ from katra.fact_answers import (
     fact_status,
     key_ref,
     merged_facts,
-    own_part,
     part_answers,
     refuse_repeated_facts,
     split_by,
@@ -1263,7 +1262,11 @@ def _summary(
             for known, full in zip(content, settles, strict=True)
             if known and not full
         ),
-        unknown=sum(1 for known in content if not known),
+        unknown=sum(
+            1
+            for known, answer in zip(content, answered, strict=True)
+            if not (known or answer.only_note)
+        ),
         skipped=skipped,
         held_back=held_back,
         below_floor=below_floor,
@@ -1688,8 +1691,8 @@ class Carried:
 class AmendedJob:
     """The job an amendment starts: what it extracts.
 
-    What it carries is :meth:`~katra.jobs.JobRecord.held_answers`, the one
-    reader of what a new analysis carries, without the facts of the Controls.
+    What it carries is :meth:`~katra.jobs.JobRecord.held_answers`,
+    the one reader of what a new analysis carries.
     """
 
     sources: list[Source]
@@ -1842,32 +1845,16 @@ class AnswerState:
         """What of ``answers``, every answer that the job holds after a
         request, is the submitter's own (ADR 0125).
 
-        A waiting job stores only these, part by part
-        (:func:`~katra.fact_answers.own_part`), so a later save that unticks
-        the Control takes each of its parts away. A report's job holds the
-        answers its run wrote, Control facts included, and its own answers are
-        those that differ from the Control's."""
+        A waiting job stores only these (:meth:`AnswerSet.own`), so a later
+        save that unticks the Control takes each of its parts away. A carried
+        answer that the job takes is an own answer. A report's job holds the
+        answers its run wrote, Control facts included, so what it holds says
+        nothing of an answer equal to the Control's."""
         # One request can untick a Control and send its part back.
         before = self.stored.controlled.facts if self.stored else ()
-        written = {
-            fact.key: fact for fact in merged_facts(before, self.controlled.facts)
-        }
-        # A person ticks each element that a share covers, so the answer of a
-        # share is an own answer, also where it is equal to the Control's. So is
-        # a carried answer that the job takes.
-        shared = [fact for share in answers.shares for fact in share.facts()]
-        taken = self.answers.over(self.carried.taken) if self.waiting else self.answers
-        held = {fact.key: fact for fact in merged_facts(taken.facts, shared)}
-
-        def left(fact: FactAnswer) -> FactAnswer | None:
-            if fact.key not in written:
-                return fact
-            if self.waiting:
-                return own_part(fact, written[fact.key], held.get(fact.key))
-            return None if fact == written[fact.key] else fact
-
-        own = tuple(one for fact in answers.facts if (one := left(fact)) is not None)
-        return answers.model_copy(update={"facts": own})
+        written = merged_facts(before, self.controlled.facts)
+        held = self.answers.over(self.carried.taken).facts if self.waiting else ()
+        return answers.own(written, held)
 
     def _controls_of(self, own: AnswerSet) -> tuple[ControlFacts, ...]:
         return tuple(with_own_answers(self._written_by_controls, own.facts))
@@ -1896,7 +1883,10 @@ class AnswerState:
             ("correction", self.corrections),
         )
         for rung, facts in rungs:
-            origins.update((fact.key, FactOrigin(rung)) for fact in facts)
+            for fact in facts:
+                # A note with no part changes no answer below it.
+                if not (fact.only_note and fact.key in origins):
+                    origins[fact.key] = FactOrigin(rung)
         return origins
 
     @cached_property
@@ -1991,7 +1981,7 @@ class AnswerState:
         that the model misses a component or a flow, or reads a stated fact
         wrongly, writes what is true. The new job extracts the paused job's
         sources with the amendment added as one more description, and pauses
-        again. It carries every answer this job holds
+        again. It carries every answer the submitter gave this job
         (:meth:`~katra.jobs.JobRecord.held_answers`) and copies the Controls
         in place of their facts, and its own questions take each answer they
         still ask (:attr:`carried`). The amendment

@@ -8584,6 +8584,45 @@ def test_a_question_save_during_a_control_save_takes_the_next_revision(zoned_pag
     assert question["revision"] == scope["revision"] + 1
 
 
+def test_a_note_beside_the_answer_of_a_control_makes_no_part_own(zoned_page):
+    """The page sends the note alone and still names the Control. After an
+    untick, the question is open again and keeps the note."""
+    page = zoned_page
+    both = {"records-actor": "yes", "record-protected": "yes"}
+    key = ["", "", "", "", "audit-evidence", ""]
+    scope = {"type": "store", "name": "Orders DB"}
+    audit = keep_control(page, "Audit", scope, facts=[{"key": key, "facets": both}])
+    submit_with_controls(page)
+    page.click("#earlier summary")
+    row = page.locator("#earlier p", has_text="from Control Audit")
+    row.locator("button", has_text="Change").click()
+    note = page.locator("#earlier .answer-detail")
+    with page.expect_response(_post_to_answer) as noted:
+        note.fill("we log it")
+        note.blur()
+    assert noted.value.ok, noted.value.text()
+    (sent,) = noted.value.request.post_data_json["facts"]
+    assert (sent["facets"], sent["detail"]) == ({}, "we log it")
+    served = noted.value.json()
+    assert [
+        (one["answer"]["facets"], one["origin"]["rung"])
+        for one in served["answered_early"]
+    ] == [(both, "control")]
+
+    unticked = save_offer(page, lambda: page.click(f"#offer-{audit}"))
+    assert unticked["control_scopes"] == []
+    page.reload()
+    page.wait_for_selector("#control-offer .offer-line")
+    run = page.url.split("run=")[1].split("&")[0]
+    questions = page.evaluate(
+        "(run) => fetch('/workspace/runs/' + run).then((r) => r.json())", run
+    )["questions"]
+    (left,) = questions["answered_early"]
+    assert (left["answer"]["facets"], left["answer"]["detail"]) == ({}, "we log it")
+    page.click("#earlier summary")
+    page.locator("#earlier p", has_text="a note, and no answer yet").wait_for()
+
+
 def test_an_untick_sends_a_refused_answer_again(zoned_page):
     """An own answer can contradict a Control. The page keeps the refused
     answer, saves the untick, and then sends the answer again."""

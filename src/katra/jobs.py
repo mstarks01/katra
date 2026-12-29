@@ -89,7 +89,7 @@ from katra.controls import (
 from katra.critic import CriticNotReconciled
 from katra.critic_round import CriticBatchLimit
 from katra.execution import AnswerFailureKind, GraphFailed, ModelAnswerFailed
-from katra.fact_answers import MAX_HELD_FACTS, FactAnswer, SkipKey
+from katra.fact_answers import MAX_HELD_FACTS, FactAnswer, SkipKey, split_by
 from katra.graph_api import RecordGraph, SystemGraph
 from katra.job_controls import (
     ControlFacts,
@@ -928,24 +928,56 @@ class JobRecord(BaseModel):
         """Whether this job's report is final: the one follow-up wrote it (ADR 0054)."""
         return is_follow_up(self.resumption)
 
-    def held_answers(self, *, controls: bool) -> AnswerSet:
-        """Every answer this job holds, each later one over the earlier.
+    def own_answers(self, earlier: Sequence[JobRecord | None]) -> AnswerSet:
+        """Every answer that the submitter gave this job, without the facts of
+        its Controls (:meth:`~katra.answer_sets.AnswerSet.own`).
+
+        A final report's corrections lie over a report's draft, and the draft
+        over the answers the job's run read or its pause saved. ``earlier`` is
+        the job that this one resumed, then the one that that job resumed, and
+        so on, with ``None`` at the end for a deleted one. A Resumed Job holds
+        each fact of a Control among its answers, so only the job that it
+        resumed says which equal answer the submitter gave.
+        """
+        corrected = AnswerSet(facts=tuple(self.corrections))
+        given = corrected.over(self.draft.written().over(self.answers))
+        written = control_answers(self.control_facts or [])
+        if not earlier:
+            held = self.answers
+        elif earlier[0] is None:
+            held = NO_ANSWERS
+        else:
+            held = earlier[0].own_answers(earlier[1:])
+        return given.own(written.facts, held.facts)
+
+    def held_answers(self, earlier: Sequence[JobRecord | None]) -> AnswerSet:
+        """Every answer a new analysis carries from this job.
 
         **The one reader of what a new analysis carries**, whether a
         submission names this job (ADR 0079) or an amendment starts from it
-        (ADR 0072). A final report's corrections lie over a report's draft,
-        the draft over the answers the job's run read or its pause saved, and
-        those over each fact the job's Controls write, and those over every
-        answer the job carried under its renames, a dropped one included.
-        ``controls`` is false for an amendment, which copies the Controls: they
-        write their facts again, and an untick there takes each one away.
+        (ADR 0072). The own answers (:meth:`own_answers`, which reads
+        ``earlier``) lie over every answer the job carried under its renames, a
+        dropped one included. A Resumed Job stores none of those. It holds what
+        the questions of the job that waited took, and the Controls kept their
+        facts out of that, so those come from the job that waited. No fact of a
+        Control is among them. An amendment
+        copies the Controls, which write their facts again, and a new analysis
+        asks for the facts that its own Controls do not state.
         Nothing is checked here: the job that carries them checks each one
         against its own questions.
         """
-        corrected = AnswerSet(facts=tuple(self.corrections))
-        carried = renamed(self.carried, self.carried_renames)
-        given = self.written_answers() if controls else self.answers
-        return corrected.over(self.draft.written().over(given.over(carried)))
+        first = earlier[-1] if earlier else self
+        carried = (
+            NO_ANSWERS
+            if first is None
+            else renamed(first.carried, first.carried_renames)
+        )
+        if earlier:
+            written = control_answers(self.control_facts or [])
+            controls = {fact.key: fact for fact in written.facts}
+            stated = (split_by(one, controls.get(one.key))[1] for one in carried.facts)
+            carried = AnswerSet(facts=tuple(one for one in stated if one is not None))
+        return self.own_answers(earlier).over(carried)
 
     def written_answers(self) -> AnswerSet:
         """The answers this job's run writes: its answers over each fact its

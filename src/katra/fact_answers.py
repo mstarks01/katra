@@ -239,7 +239,9 @@ class FactAnswer(BaseModel):
     value: str = Field(min_length=1, max_length=FACT_VALUE_MAX_CHARS)
     #: A ``facets`` kind's answer: each facet's ID and one of
     #: :data:`FACET_ANSWERS` or ``unknown``. The service writes ``value`` from
-    #: it, so a submission sends one or the other.
+    #: it, so a submission sends one or the other. It is empty only where
+    #: ``detail`` holds a note: the note belongs to the whole answer, and
+    #: answers no facet.
     facets: dict[str, str] | None = None
     #: The submitter's own words beside a closed answer: an exception, a scope
     #: or a detail the answer alone would overstate, such as "yes, except the
@@ -266,8 +268,10 @@ class FactAnswer(BaseModel):
         kind = None if name is None else QUESTION_KINDS[name]
         if kind is None or kind.answer != "facets":
             raise ValueError("facets answer only a question kind that has facets")
-        if not isinstance(facets, dict) or not facets:
-            raise ValueError("a facet answer names at least one facet")
+        if not isinstance(facets, dict) or not (
+            facets or str(data.get("detail", "")).strip()
+        ):
+            raise ValueError("a facet answer names at least one facet, or a detail")
         ids = {facet.id for facet in kind.facets}
         for facet, answer in facets.items():
             if facet not in ids:
@@ -353,6 +357,12 @@ class FactAnswer(BaseModel):
         return self.value != UNKNOWN
 
     @property
+    def only_note(self) -> bool:
+        """True where the answer holds a detail and answers no facet. It does
+        not say that the submitter does not know."""
+        return self.facets == {}
+
+    @property
     def settles(self) -> bool:
         """True where the answer settles its fact for a finding that waits on it.
 
@@ -425,7 +435,8 @@ _WORDS_END = '".'
 def fact_line(fact: FactAnswer) -> str:
     """The answer as its line of the answers Source, which its span quotes.
 
-    A detail follows the answer in the submitter's own words (ADR 0073).
+    A detail follows the answer in the submitter's own words (ADR 0073). A
+    detail alone (:attr:`FactAnswer.only_note`) states no answer.
     """
     ref = key_ref(fact.key)
     if fact.kind == "capability":
@@ -434,6 +445,8 @@ def fact_line(fact: FactAnswer) -> str:
     elif fact.kind == "question":
         kind = table_entry(QUESTION_KINDS, ref.question)
         asked = kind.template.format(element=ref.element_id)
+        if fact.only_note:
+            return f'Asked "{asked}", there is no answer.{detail_note(fact.detail)}'
         head = f'Asked "{asked}", the answer is "'
     elif fact.kind == "attribute":
         head = f'The {ref.attribute} of {ref.element_id} is "'
@@ -457,6 +470,8 @@ def stated_spans(fact: FactAnswer) -> tuple[tuple[int, int], ...]:
     line = fact_line(fact)
     ends = [len(line) - len(detail_note(fact.detail)) - len(_WORDS_END)]
     words = [fact.value]
+    if fact.only_note:
+        ends, words = [], []
     if fact.detail:
         ends.append(len(line) - len(_WORDS_END))
         words.append(fact.detail)
@@ -653,12 +668,14 @@ def merged_facts(
         if fact is before:
             # Controls that state one fact share it, so it adds nothing.
             continue
-        if fact.facets is not None and before is not None and before.facets:
+        if fact.facets is not None and before and before.facets is not None:
             # A later facet answer that adds facets keeps the earlier detail
             # unless it gives one of its own.
             facets = {**before.facets, **fact.facets}
             detail = fact.detail or before.detail
             fact = _with_facets(fact, facets).model_copy(update={"detail": detail})
+        elif before and fact.only_note:
+            fact = before.model_copy(update={"detail": fact.detail})
         merged[fact.key] = fact
     return list(merged.values())
 
@@ -671,7 +688,7 @@ def _with_facets(fact: FactAnswer, facets: Mapping[str, str]) -> FactAnswer:
 
 
 def own_part(
-    fact: FactAnswer, controlled: FactAnswer, own: FactAnswer | None
+    fact: FactAnswer, controlled: FactAnswer | None, own: FactAnswer | None
 ) -> FactAnswer | None:
     """What of ``fact`` the submitter answered, or ``None`` for nothing.
 
@@ -679,9 +696,12 @@ def own_part(
     over ``controlled``, what the Controls write. A part that ``own`` holds is
     the submitter's, and so is a part that differs from the part of the
     Controls. A page can send a part of a Control back beside an answer to
-    another part, so another equal part is the Control's. A Control states no
-    detail, so a detail is the submitter's, with the parts it stands beside.
+    another part or beside a note, so another equal part is the Control's. A
+    Control states no detail, so a detail is the submitter's, and it stays also
+    where no part is. An answer with no parts is one statement with its detail.
     """
+    if controlled is None:
+        return fact
     if fact.facets is None or controlled.facets is None:
         return fact if own is not None or fact != controlled else None
     held = own.facets if own is not None and own.facets is not None else {}
@@ -690,16 +710,15 @@ def own_part(
         for part, answer in fact.facets.items()
         if part in held or controlled.facets.get(part) != answer
     }
-    if facets:
-        return _with_facets(fact, facets)
-    return fact if fact.detail else None
+    return _with_facets(fact, facets) if facets or fact.detail else None
 
 
 def split_by(
     fact: FactAnswer, controlled: FactAnswer | None
 ) -> tuple[FactAnswer | None, FactAnswer | None]:
     """``fact`` as what no Control states of it, and what ``controlled``, the
-    fact that the Controls write, states too, whatever the values are."""
+    fact that the Controls write, states too, whatever the values are. A detail
+    with no part is stated by no Control."""
     if controlled is None:
         return fact, None
     if fact.facets is None or controlled.facets is None:
@@ -707,7 +726,7 @@ def split_by(
     left = {part: a for part, a in fact.facets.items() if part not in controlled.facets}
     stated = {part: a for part, a in fact.facets.items() if part in controlled.facets}
     return (
-        _with_facets(fact, left) if left else None,
+        _with_facets(fact, left) if left or not stated else None,
         _with_facets(fact, stated) if stated else None,
     )
 
@@ -754,7 +773,7 @@ def fact_status(
     ``answered`` for that finding, though other parts stay open.
     """
     answer = said.get(key)
-    if answer is None:
+    if answer is None or answer.only_note:
         if key in skipped:
             return "skipped"
         return "unanswered" if key in shown else "open"

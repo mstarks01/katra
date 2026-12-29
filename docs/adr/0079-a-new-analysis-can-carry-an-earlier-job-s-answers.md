@@ -19,6 +19,9 @@
   aside and kept, and reaches no prompt, no rule and no question of that job.
   The questions of the new job decide this, and
   `tests/test_reuse_answers.py` holds it
+- **Amended by**: [#3123](https://github.com/mstarks01/katra/issues/3123),
+  by a ruling of the maintainer of 2026-12-29, under which the facts of the
+  Controls of the earlier job stay out
 
 ## Context
 
@@ -37,6 +40,22 @@ one reader of what a job holds: a final report's corrections over a report's
 draft, the draft over the answers its run read or its pause saved, and those
 over what it carried. The new job keeps them in `JobRecord.carried`, apart
 from its own answers, so its extraction and its catalog pass never read them.
+
+> **Amended by [#3123](https://github.com/mstarks01/katra/issues/3123).** By a
+> ruling of the maintainer of 2026-12-29, the new job carries only what the
+> submitter answered, and no fact that a Control of the earlier job wrote. Where
+> one answer holds an own part and a part of a Control, only the own part comes.
+> Where the submitter gave the same value as the Control, the rule of
+> [ADR 0125](0125-a-control-fills-only-an-open-fact.md) decides
+> (`AnswerSet.own`). The new job asks for each such fact that its own Controls
+> do not state.
+>
+> A Resumed Job holds the facts of its Controls among its answers, and no
+> carried answer that a Control kept out. So `JobAnswers` reads the job that it
+> resumed, and the new job carries both the equal answer that the submitter gave
+> and the carried answer that a Control kept out. Where that job is deleted, an
+> equal answer counts as that of the Control. A job that holds only facts of Controls holds
+> no answer, so the service refuses it as the rules below say.
 
 > **Amended by [#2435](https://github.com/mstarks01/katra/issues/2435).** By a
 > ruling of the maintainer, `POST /v1/jobs` refuses `answers_from` with `422`,
@@ -85,4 +104,5 @@ refusals, an answer taken and an answer dropped), the carried set of a new
 submission in `tests/test_job_answers.py`, the `/analyze` tests in
 `tests/test_webapp.py`, the submit test in `tests/test_webapp_questions.py`
 and `test_a_new_analysis_reuses_the_answers_of_an_earlier_one` in
-`tests/test_browser.py`.
+`tests/test_browser.py`. `TestTheFacts` in `tests/test_webapp_controls.py` holds
+the rule for the facts of the Controls.

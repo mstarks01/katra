@@ -53,9 +53,13 @@ writes is dropped and listed with the reason `control-states`.
 > wrote. A sent part that is equal to the part of the Control is the part of the
 > Control, because a page can send it back beside an answer to another part.
 > This holds also where the same request unticks the Control. An equal part is an
-> own answer in three cases: the job held an own or a carried answer to that part
-> already, a share covers the element, or the submitter wrote a detail beside it
-> and no other part. The state `changed` marks a fact of a Control only where an
+> own answer in two cases: the job held an own or a carried answer to that part
+> already, or a share covers the element. A note (`FactAnswer.detail`) belongs to
+> the whole answer and makes no part own. The job keeps the note also where the
+> answer has no own part, and `facets` is then empty. An answer that has no parts
+> is one statement with its note, so the note makes the whole answer own. An
+> amendment and a new analysis carry only the own answers ([ADR
+> 0079](0079-a-new-analysis-can-carry-an-earlier-job-s-answers.md)). The state `changed` marks a fact of a Control only where an
 > own answer gives one of its parts another value. A carried answer is split in
 > the same way: only the parts that a Control writes are dropped, and an untick
 > brings them back.
@@ -105,7 +109,7 @@ a fact's rung.** `control_facts` holds one entry per applied Control: the
 Control's ID and the fact answers it wrote after scope resolution. The row of
 a waiting job holds a shared fact once, as the paragraph on the Controls
 section says.
-`held_answers` lays the list on its rung. `fact_origin` returns `correction`,
+`JobRecord.written_answers` lays the list on its rung. `fact_origin` returns `correction`,
 `draft`, `answer`, `control` with the Control's ID, or `carried`. The answers
 Source carries one line per Control fact, and the line names the Control. A
 fact a Control wrote and an owner later changed has two lines, and the model

@@ -157,7 +157,9 @@ const questionList = ({
   const coverAll = (box) => {
     for (const row of box.rows) {
       if (row.kind !== "fact" || row.compact || !row.tick || row.tick.checked) continue;
-      if (row.exception || row.read()) continue;
+      const own = row.read();
+      // A note alone is no answer.
+      if (row.exception || (own && !(own.facets && !Object.keys(own.facets).length))) continue;
       row.tick.checked = true;
       tickChanged(row);
     }
@@ -400,12 +402,14 @@ const questionList = ({
       cell: selects[column],
       select: inputs[column],
     }));
+    // A note that the service holds with no facet can change by itself.
+    const onlyNote = Boolean(prefill && prefill.facets && !Object.keys(prefill.facets).length);
     row.read = () => {
       const given = {};
       for (const select of inputs) {
         if (select.value) given[select.dataset.facet] = select.value;
       }
-      return Object.keys(given).length
+      return Object.keys(given).length || (onlyNote && detail.value.trim())
         ? withDetail({ key: q.key, facets: given }, detail.value.trim())
         : null;
     };
@@ -863,15 +867,17 @@ const sameShare = (a, b) => {
 // What a page sends of `answer`, where the service holds `start`. A facets
 // answer sends only the facets answered otherwise: the service keeps the
 // earlier answer to a facet left out, and a facet that a Control wrote is no
-// answer of the submitter. A changed detail alone sends the facets it stands
-// beside. Null where nothing changed.
+// answer of the submitter. A changed detail alone sends no facet. Null where
+// nothing changed.
 const changedPart = (answer, start) => {
   if (!answer || sameAnswer(answer, start)) return null;
   if (!answer.facets || !start || !start.facets) return answer;
   const given = Object.fromEntries(Object.entries(answer.facets)
     .filter(([facet, value]) => value !== start.facets[facet]));
-  if (Object.keys(given).length) return withDetail({ key: answer.key, facets: given }, answer.detail || "");
-  return (answer.detail || "") !== (start.detail || "") ? answer : null;
+  const note = answer.detail || "";
+  if (!Object.keys(given).length && note === (start.detail || "")) return null;
+  // The service takes an answer with no facet only where it holds a note.
+  return Object.keys(given).length || note ? withDetail({ key: answer.key, facets: given }, note) : answer;
 };
 // Two answers are one answer when the fields the submitter gives agree. The
 // service serves every field, with its defaults and with the value it

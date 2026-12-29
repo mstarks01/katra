@@ -2497,6 +2497,26 @@ calls.push({ line: line(), ticks: ticks(), rows: rowsOf().map(r => own(r).value)
     ]
 
 
+def test_cover_every_element_ticks_an_element_that_holds_only_a_note():
+    facts = [facet_fact(flow) for flow in valid_model().data_flows[:2]]
+    held = {"key": facts[1]["key"], "facets": {}, "detail": "a note"}
+    answered = [{**facts[1], "answer": held}]
+    steps = f"""
+await ids.analyze.listeners.submit({{ preventDefault() {{}} }}); await settle();
+streams[0].listeners.questions({{ data: JSON.stringify({{ run: "r1", element_hues: {{}}, link_questions: [],
+  early_questions: {json.dumps(facts)}, answered_early: {json.dumps(answered)} }}) }});
+const shared = ids.questions.querySelectorAll("div").find(d => d.className === "shared-controls");
+const [rate] = shared.querySelectorAll("select");
+rate.value = "yes"; rate.listeners.change();
+const walk = (n) => (n.children || []).flatMap(c => typeof c === "object" ? [c, ...walk(c)] : []);
+walk(shared).find(c => c.tag === "button" && textOf(c) === "Cover every element").listeners.click();
+const ticks = ids.questions.querySelectorAll("input").filter(i => i.type === "checkbox" && i.checked);
+calls.push({{ ticked: ticks.length }});
+"""
+    seen = _run_form_script(steps)["calls"]
+    assert {"ticked": 2} in seen
+
+
 def test_cover_every_element_waits_for_a_shared_answer():
     """With an empty shared answer, "Cover every element" is disabled, so it
     ticks no element and copies no empty value. A value enables it, and an
@@ -3366,6 +3386,50 @@ await ids.continue.listeners.click(); await settle();
 
     assert {"rate": "yes"} in seen, "the earlier facet is filled in"
     assert sent["body"]["facts"] == [{"key": fact["key"], "facets": {"size": "no"}}]
+
+
+@pytest.mark.parametrize(
+    ("before", "note", "sent"),
+    [
+        ("", "at the gateway", {"facets": {}, "detail": "at the gateway"}),
+        ("at the gateway", "", {"facets": {"rate": "yes"}}),
+    ],
+    ids=["written", "removed"],
+)
+def test_a_note_alone_sends_no_facet(before, note, sent):
+    """The earlier facet can be that of a Control, so the page does not send it
+    back beside the note. The service refuses an answer with no facet and no
+    note."""
+    fact = facet_fact(valid_model().data_stores[0])
+    answer = {"key": fact["key"], "facets": {"rate": "yes"}, "detail": before}
+    earlier = {**fact, "answer": answer}
+    steps = f"""
+await ids.analyze.listeners.submit({{ preventDefault() {{}} }}); await settle();
+streams[0].listeners.questions({{ data: JSON.stringify({{ run: "r1", element_hues: {{}}, link_questions: [],
+  early_questions: [{json.dumps(fact)}], answered_early: [{json.dumps(earlier)}] }}) }});
+const [note] = ids.questions.querySelectorAll("input").filter(i => i.className === "answer-detail");
+note.value = {json.dumps(note)}; note.listeners.input({{ type: "input" }});
+await ids.continue.listeners.click(); await settle();
+"""
+    seen = _run_form_script(steps)["calls"]
+    body = next(c for c in seen if c.get("url") == "/answer/r1")["body"]
+    assert body["facts"] == [{"key": fact["key"], **sent}]
+
+
+def test_a_note_with_no_facet_can_change():
+    fact = facet_fact(valid_model().data_stores[0])
+    held = {"key": fact["key"], "facets": {}, "detail": "the old note"}
+    steps = f"""
+await ids.analyze.listeners.submit({{ preventDefault() {{}} }}); await settle();
+streams[0].listeners.questions({{ data: JSON.stringify({{ run: "r1", element_hues: {{}}, link_questions: [],
+  early_questions: [{json.dumps(fact)}], answered_early: [{json.dumps({**fact, "answer": held})}] }}) }});
+const [note] = ids.questions.querySelectorAll("input").filter(i => i.className === "answer-detail");
+note.value = "the new note"; note.listeners.input({{ type: "input" }});
+await ids.continue.listeners.click(); await settle();
+"""
+    seen = _run_form_script(steps)["calls"]
+    body = next(c for c in seen if c.get("url") == "/answer/r1")["body"]
+    assert body["facts"] == [held | {"detail": "the new note"}]
 
 
 def test_an_edit_made_during_a_save_sends_what_the_service_does_not_hold():

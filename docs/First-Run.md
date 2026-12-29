@@ -912,6 +912,8 @@ earlier analysis under **Reuse answers from**, then click **Prepare
 analysis**. The new analysis takes each earlier answer that one of its own
 questions still asks. A line above the list counts the earlier answers it
 kept, those it did not keep, and those that wait for you to choose an element.
+The new analysis does not take the facts that the Controls of the earlier
+analysis stated. Tick those Controls again, or answer the questions.
 **Your answers** marks each kept one "(from the earlier analysis)"; change it
 there to make it this analysis's own answer. An answer about an element of your
 system carries where the new description gives that element the same name. Where the new system model

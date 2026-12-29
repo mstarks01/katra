@@ -217,7 +217,7 @@ def test_a_draft_share_reaches_what_a_new_analysis_carries():
     record = record.model_copy(
         update={"draft": SentAnswers(shares=(_share("mutual TLS", STORE, READ),))}
     )
-    assert _values(record.held_answers(controls=True)) == {
+    assert _values(record.held_answers([])) == {
         STORE: "mutual TLS",
         READ: "mutual TLS",
     }

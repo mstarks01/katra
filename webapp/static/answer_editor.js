@@ -18,9 +18,9 @@ const LEAVE_UNANSWERED = "(leave unanswered)";
 // A count with its noun, and its verb where one follows: "1 finding waits",
 // "2 findings wait". Every page that loads this file words a count with it.
 const counted = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-// A fact answer as one line of text.
+// A fact answer as one line of text. A note can stand beside no facet.
 const answerText = (answer) => (answer.facets
-  ? Object.entries(answer.facets).map(([facet, value]) => `${facet}: ${value}`).join("; ")
+  ? Object.entries(answer.facets).map(([facet, value]) => `${facet}: ${value}`).join("; ") || "a note, and no answer yet"
   : (answer.value === DONT_KNOW ? DONT_KNOW_WORDS : answer.value));
 // The answers a facet takes, from the service (fact_answers.FACET_ANSWERS),
 // each under its own words, and then the answer that leaves the facet open.

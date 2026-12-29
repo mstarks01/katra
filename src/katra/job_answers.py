@@ -1179,7 +1179,7 @@ class JobAnswers:
                 self._refusing, state.amend, text, revision=revision, limits=self.limits
             ),
         )
-        carried = await self._held_by(parent, controls=False)
+        carried = await self._held_by(parent)
         record = JobRecord.create(
             owner_id=owner_id,
             caller_role=caller_role,
@@ -1215,22 +1215,36 @@ class JobAnswers:
                 " questions, so only an analysis that asks questions carries them"
             )
         earlier = await self.parsable(job_id, owner_id)
-        held = await self._held_by(earlier, controls=True)
+        held = await self._held_by(earlier)
         if held.empty:
             raise Refused("the earlier analysis holds no answers to carry")
         return held
 
-    async def _held_by(self, record: JobRecord, *, controls: bool) -> AnswerSet:
-        """The answers that a new job carries from ``record``, refused where
-        they are more than one job may hold. ``controls`` is that of
-        :meth:`~katra.jobs.JobRecord.held_answers`. The merge reads each fact that
-        the job's Controls write, so it runs off the event loop."""
+    async def _held_by(self, record: JobRecord) -> AnswerSet:
+        """The answers that a new job carries from ``record``
+        (:meth:`~katra.jobs.JobRecord.held_answers`), refused where they are
+        more than one job may hold. The merge reads each fact that the job's
+        Controls write, so it runs off the event loop."""
+        earlier = await self._resumed_from(record)
         return await built_off_loop(
             record.owner_id,
-            lambda: self._refusing(
-                within_held_limits, record.held_answers(controls=controls)
-            ),
+            lambda: self._refusing(within_held_limits, record.held_answers(earlier)),
         )
+
+    async def _resumed_from(self, record: JobRecord) -> list[JobRecord | None]:
+        """The job that ``record`` resumed, then the one that that job resumed,
+        and so on. ``None`` ends the list where one is deleted or unreadable:
+        an answer equal to that of a Control then counts as the Control's."""
+        earlier: list[JobRecord | None] = []
+        job: JobRecord | None = record
+        while job is not None:
+            resumption = await self.store.resumption(job.id, job.owner_id)
+            if resumption is None:
+                break
+            held = await self.store.owned(resumption.parent_id, job.owner_id)
+            job = held if held is not None and readable(held) else None
+            earlier.append(job)
+        return earlier
 
     async def correct(
         self,
