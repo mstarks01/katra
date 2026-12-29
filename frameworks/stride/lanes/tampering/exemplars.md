@@ -28,6 +28,7 @@ Two shapes, one test: what does the fix protect? This draft is `alter-in-transit
     "absent:flow:process:web-api>process:ledger-service>post-transfer:encryption_in_transit"
   ],
   "quotes": [],
+  "candidate_refs": [],
   "severity": {
     "likelihood": "medium",
     "impact": "high",
@@ -68,6 +69,7 @@ Two shapes, one test: what does the fix protect? This draft is `alter-in-transit
       "source_label": "Payments platform notes"
     }
   ],
+  "candidate_refs": [],
   "severity": {
     "likelihood": "medium",
     "impact": "high",
@@ -116,6 +118,7 @@ Written against exemplar system B. The submitter's own words are the trigger her
       "source_label": "Fleet telemetry platform notes"
     }
   ],
+  "candidate_refs": [],
   "severity": {
     "likelihood": "medium",
     "impact": "high",

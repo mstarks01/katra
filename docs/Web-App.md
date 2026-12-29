@@ -302,7 +302,9 @@ Markdown**, **Download as JSON** and **Download as CSV**. They send
 `GET /report/{run}/export.md`, `GET /report/{run}/export.json` and
 `GET /report/{run}/export.csv`. The
 Markdown file holds the findings, the findings ruled out and the Controls
-section. It labels each verdict in the words the report page shows, and it
+section. Under each finding, it names the questions that the agent says the
+finding answers, as the report page does under **Evidence and justification**.
+It labels each verdict in the words the report page shows, and it
 says in words which check of the critic ruled a finding out. It escapes each
 value, so a value forms no Markdown markup, no HTML, no Markdown link and no
 GFM autolink. A viewer that links any bare domain name

@@ -24,6 +24,7 @@ Same path, two lanes: rewriting those messages is tampering, reading them is you
     "absent:flow:process:web-api>process:ledger-service>post-transfer:encryption_in_transit"
   ],
   "quotes": [],
+  "candidate_refs": [],
   "severity": {
     "likelihood": "medium",
     "impact": "high",
@@ -64,6 +65,7 @@ Same path, two lanes: rewriting those messages is tampering, reading them is you
       "source_label": "Payments platform notes"
     }
   ],
+  "candidate_refs": [],
   "severity": {
     "likelihood": "medium",
     "impact": "high",
@@ -104,6 +106,7 @@ Written against exemplar system B, and worth comparing with the canonical draft 
       "source_label": "Fleet telemetry platform notes"
     }
   ],
+  "candidate_refs": [],
   "severity": {
     "likelihood": "medium",
     "impact": "high",
@@ -147,6 +150,7 @@ Written against exemplar system B, and worth comparing with the canonical draft 
       "source_label": "Payments platform notes"
     }
   ],
+  "candidate_refs": [],
   "severity": {
     "likelihood": "medium",
     "impact": "high",

@@ -20,7 +20,8 @@ The requirement asks which side enforces a validation rule. The model answers wh
   "evidence_refs": [
     "crossing:flow:entity:customer>process:web-api>submit-payment"
   ],
-  "quotes": []
+  "quotes": [],
+  "candidate_refs": []
 }
 ```
 
@@ -40,6 +41,7 @@ A documentation requirement. The subject is an artifact of the organization, not
   "evidence_refs": [
     "crossing:flow:entity:customer>process:web-api>submit-payment"
   ],
-  "quotes": []
+  "quotes": [],
+  "candidate_refs": []
 }
 ```

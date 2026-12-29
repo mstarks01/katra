@@ -25,7 +25,8 @@ The store's technology is named outright, so the requirement about parameterized
       "text": "The ledger service talks to the accounts database with a single shared password out of an environment variable, and that account has full read/write on every table.",
       "source_label": "Payments platform notes"
     }
-  ]
+  ],
+  "candidate_refs": []
 }
 ```
 
@@ -44,6 +45,7 @@ The opposite ruling. No element in this model parses XML and no flow names SOAP,
   "absent_elements": [
     "xml"
   ],
+  "candidate_refs": [],
   "quotes": []
 }
 ```

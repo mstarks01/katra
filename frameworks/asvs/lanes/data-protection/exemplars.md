@@ -22,7 +22,8 @@ Two stores carry a label. The data in motion carries none, and nothing says the 
     "crossing:flow:entity:customer>process:web-api>submit-payment",
     "crossing:flow:process:web-api>process:ledger-service>post-transfer"
   ],
-  "quotes": []
+  "quotes": [],
+  "candidate_refs": []
 }
 ```
 ## V14.3.1 — Nothing says client-held account data is cleared when the customer session ends
@@ -43,6 +44,7 @@ A browser-facing requirement, applying on the same evidence chapter V3 uses. Its
   "evidence_refs": [
     "crossing:flow:entity:customer>process:web-api>submit-payment"
   ],
-  "quotes": []
+  "quotes": [],
+  "candidate_refs": []
 }
 ```

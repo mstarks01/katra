@@ -50,6 +50,7 @@ from pydantic import (
     SerializeAsAny,
     ValidationError,
     ValidationInfo,
+    field_validator,
     model_validator,
 )
 from pydantic.json_schema import SkipJsonSchema
@@ -61,7 +62,7 @@ from katra.capabilities import (
     CapabilityNeed,
     StatedPresence,
 )
-from katra.free_text import free_text_faults
+from katra.free_text import free_text_fault, free_text_faults
 from katra.grounding import MovedKind, meaning_moved
 from katra.question_kinds import MAX_FACETS, QUESTION_KINDS, QuestionKindName
 from katra.question_lines import QuestionLine
@@ -1567,6 +1568,29 @@ class QuoteCandidate(BaseModel):
     source_label: str = Field(min_length=1, max_length=MAX_LABEL_CHARS)
 
 
+#: What :func:`candidate_ids` gives for an entry that is not text.
+NOT_A_CANDIDATE_ID = "(a value that is not text)"
+
+
+def candidate_ids(value: Any) -> list[str]:
+    """The Candidate IDs in ``value``, whatever its shape.
+
+    A list gives each of its entries, one text gives itself, and ``None`` gives
+    none. A text loses the white space around it, and a blank one names nothing,
+    so it is left out. An entry that is not text gives
+    :data:`NOT_A_CANDIDATE_ID`, which names no Candidate, so the fan-in marks
+    it and the claim stays.
+    """
+    if value is None:
+        return []
+    entries = value if isinstance(value, list) else [value]
+    texts = [
+        entry.strip() if isinstance(entry, str) else NOT_A_CANDIDATE_ID
+        for entry in entries
+    ]
+    return [text for text in texts if text]
+
+
 class Proposal(BaseModel):
     """What a lane agent actually emits: a finding that *names* its evidence.
 
@@ -1601,6 +1625,10 @@ class Proposal(BaseModel):
     ``absent_elements`` is named rather than selected because a catalog can
     enumerate what a model holds and never what it lacks. It is checked rather
     than trusted: the service drops a term the model does in fact name.
+
+    ``candidate_refs`` is no evidence list. It says which leads of the lane the
+    claim answers, and nothing rests on it: a claim that names none is as good
+    as one that names several, and no critic reads it.
 
     What is given up: the agent does not state the branch. That is the
     point — the trigger dictates the branch, so an agent choosing it would be
@@ -1659,6 +1687,24 @@ class Proposal(BaseModel):
     absent_elements: list[str] = Field(
         default_factory=list, max_length=MAX_ABSENT_PER_PROPOSAL
     )
+    # The ID of each Candidate that the claim answers, as the lane input shows
+    # it. It is the agent's statement and no evidence, so no value of it may
+    # cost the claim: :func:`candidate_ids` reads each shape, and the schema
+    # alone states the bound of the sibling lists, because a bound of the field
+    # drops the claim. The fan-in applies the bound and marks what it drops.
+    candidate_refs: list[str] = Field(
+        default_factory=list, json_schema_extra={"maxItems": MAX_REFS_PER_PROPOSAL}
+    )
+    # Each ID of ``candidate_refs`` that names a Candidate of another target
+    # batch. :func:`~katra.target_batches.joined_proposals` moves it here, and
+    # the schema of the agent does not show the field. An agent that writes the
+    # field anyway loses no claim.
+    other_batch_candidate_refs: SkipJsonSchema[list[str]] = Field(default_factory=list)
+
+    @field_validator("candidate_refs", "other_batch_candidate_refs", mode="before")
+    @classmethod
+    def _candidate_ids(cls, value: Any) -> list[str]:
+        return candidate_ids(value)
 
     @model_validator(mode="after")
     def _check_shape(self) -> Self:
@@ -1671,9 +1717,13 @@ class Proposal(BaseModel):
         return self
 
 
-#: The fields of a :class:`Proposal` that quote a source, which the
-#: free-text rule does not read: a quote must match its source.
-PROPOSAL_QUOTE_FIELDS: frozenset[Literal["quotes"]] = frozenset({"quotes"})
+#: The fields of a :class:`Proposal` that the free-text rule does not read. A
+#: quote must match its source. A Candidate ID is no text that a person reads,
+#: and a wrong one must not fail the lane: :meth:`UnresolvedCandidate.of` applies
+#: the rule to the text that it keeps.
+PROPOSAL_VERBATIM_FIELDS: frozenset[
+    Literal["quotes", "candidate_refs", "other_batch_candidate_refs"]
+] = frozenset({"quotes", "candidate_refs", "other_batch_candidate_refs"})
 
 # How many top-level fields an invalid proposal keeps as text. A proposal has
 # under ten; the bound is against an emission that is not a proposal at all.
@@ -1768,8 +1818,9 @@ class ProposalBatch(BaseModel):
     (:mod:`katra.free_text`). The salvage does not keep it as an invalid
     entry, because an invalid entry's title reaches the report as a dropped
     claim. So the node's schema re-ask (ADR 0058) asks the lane once more,
-    with the place and the reason. A quote is the submitter's words, and the
-    rule does not read it. The rule reads only an emission, before the
+    with the place and the reason. A quote is the submitter's words, and a
+    wrong Candidate ID must not cost the lane, so the rule reads neither
+    (:data:`PROPOSAL_VERBATIM_FIELDS`). The rule reads only an emission, before the
     salvage, so a batch read back from state keeps what the node admitted. It
     reads each emitted item whole, valid or not, at its emitted place.
 
@@ -1812,7 +1863,7 @@ class ProposalBatch(BaseModel):
         if emitted:
             faults = list(
                 free_text_faults(
-                    {"claims": data["claims"]}, verbatim=PROPOSAL_QUOTE_FIELDS
+                    {"claims": data["claims"]}, verbatim=PROPOSAL_VERBATIM_FIELDS
                 )
             )
             if faults:
@@ -2154,6 +2205,65 @@ class UnresolvedEvidence(BaseModel):
     reference: str = Field(min_length=1, max_length=REFERENCE_MAX_CHARS)
 
 
+class AnsweredCandidate(BaseModel):
+    """One **Candidate** that a claim answers, as the lane agent stated it.
+
+    Code checked that the call of the agent read this Candidate. Code did not
+    check that the Candidate led to the claim, and no code can. It is never a
+    :class:`Ground`, no ruling reads it, and code never adds a link that the
+    agent did not state.
+
+    ``rule_id`` and ``element_ids`` name one Candidate in the lane of the claim,
+    as :func:`~katra.candidates.leads` counts them. The ID that the agent wrote
+    has a meaning in one lane input only, so no report holds it. The facts and
+    the scopes come from the record again
+    (:func:`~katra.report_marks.answered_leads`).
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    claim_id: str = Field(min_length=1, max_length=CLAIM_ID_MAX_CHARS)
+    rule_id: str = Field(min_length=1, max_length=100)
+    element_ids: tuple[str, ...] = Field(min_length=1)
+
+
+#: Why a Candidate ID that a proposal states gives no :class:`AnsweredCandidate`.
+#:
+#: - ``unknown``: no Candidate of the lane has the ID.
+#: - ``other-target-batch``: a Candidate of the lane has it, and only another
+#:   target batch read that Candidate.
+#: - ``over-limit``: it is past the first :data:`MAX_REFS_PER_PROPOSAL` IDs of
+#:   the proposal, where each ID of another target batch comes last. One entry
+#:   stands for each ID past the limit, and it holds the first of them.
+UnresolvedCandidateCause = Literal["unknown", "other-target-batch", "over-limit"]
+
+#: What an :class:`UnresolvedCandidate` holds in place of a text that the
+#: free-text rule refuses.
+REFUSED_REFERENCE = "(a text that this service does not store)"
+
+
+class UnresolvedCandidate(BaseModel):
+    """One Candidate ID of a claim that code dropped. The claim stays, and
+    nothing about it changes."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    claim_id: str = Field(min_length=1, max_length=CLAIM_ID_MAX_CHARS)
+    reference: str = Field(min_length=1, max_length=REFERENCE_MAX_CHARS)
+    cause: UnresolvedCandidateCause
+
+    @classmethod
+    def of(
+        cls, claim_id: str, reference: str, cause: UnresolvedCandidateCause
+    ) -> UnresolvedCandidate:
+        """The mark, with the text of the agent cut to its bound and held to the
+        free-text rule."""
+        shown = reference[:REFERENCE_MAX_CHARS]
+        if free_text_fault(shown) is not None:
+            shown = REFUSED_REFERENCE
+        return cls(claim_id=claim_id, reference=shown, cause=cause)
+
+
 class UnknownClaimIdentity(BaseModel):
     """A claim naming an identifier its own framework does not recognise.
 
@@ -2461,11 +2571,13 @@ ClaimMark = (
     | UnresolvedReference
     | UnresolvedMention
     | UnresolvedEvidence
+    | AnsweredCandidate
+    | UnresolvedCandidate
     | MissingMitigation
 )
 
 #: Every :class:`AnalysisMarks` field whose entries annotate a claim the block
-#: must carry: the five :data:`ClaimMark` kinds and the indexed mark. The
+#: must carry: each :data:`ClaimMark` kind and the indexed mark. The
 #: block's own checks refuse an entry here that names a claim it does not hold.
 #: ``dropped_claims``, ``unknown_claim_identities`` and
 #: ``unreconciled_rulings`` name a claim that may be absent on purpose, so they
@@ -2477,6 +2589,8 @@ CLAIM_BOUND_MARKS: tuple[str, ...] = (
     "unresolved_references",
     "unresolved_mentions",
     "unresolved_evidence",
+    "answered_candidates",
+    "unresolved_candidates",
     "missing_mitigations",
 )
 
@@ -2598,6 +2712,10 @@ class AnalysisMarks(BaseModel):
     unresolved_references: list[UnresolvedReference] = Field(default_factory=list)
     unresolved_mentions: list[UnresolvedMention] = Field(default_factory=list)
     unresolved_evidence: list[UnresolvedEvidence] = Field(default_factory=list)
+    #: Each Candidate that a claim answers, as its lane agent stated it. It
+    #: marks no fault.
+    answered_candidates: list[AnsweredCandidate] = Field(default_factory=list)
+    unresolved_candidates: list[UnresolvedCandidate] = Field(default_factory=list)
     unknown_claim_identities: list[UnknownClaimIdentity] = Field(default_factory=list)
     dropped_claims: list[DroppedClaim] = Field(default_factory=list)
     missing_mitigations: list[MissingMitigation] = Field(default_factory=list)
@@ -3048,6 +3166,11 @@ class FrameworkAnalysis(BaseModel):
     unresolved_references: list[UnresolvedReference] = Field(default_factory=list)
     unresolved_mentions: list[UnresolvedMention] = Field(default_factory=list)
     unresolved_evidence: list[UnresolvedEvidence] = Field(default_factory=list)
+    #: Each Candidate that a claim of :meth:`all_claims` answers, as its lane
+    #: agent stated it. ``None`` on a block with no record of the links, such as
+    #: a stub's block. An empty list says that no claim names a Candidate.
+    answered_candidates: list[AnsweredCandidate] | None = None
+    unresolved_candidates: list[UnresolvedCandidate] = Field(default_factory=list)
     unknown_claim_identities: list[UnknownClaimIdentity] = Field(default_factory=list)
     dropped_claims: list[DroppedClaim] = Field(default_factory=list)
     #: Each claim the critic kept on a unit that only a Control row kept from
@@ -3306,6 +3429,12 @@ class FrameworkAnalysis(BaseModel):
             ),
             *self._claim_mark_issues(self.unresolved_mentions, "unresolved mention"),
             *self._claim_mark_issues(self.unresolved_evidence, "unresolved evidence"),
+            *self._claim_mark_issues(
+                self.answered_candidates or (), "answered candidate"
+            ),
+            *self._claim_mark_issues(
+                self.unresolved_candidates, "unresolved candidate"
+            ),
             *self._summary_issues(),
             *self._scope_issues(),
             *self._applicability_issues(),
@@ -3385,6 +3514,13 @@ class FrameworkAnalysis(BaseModel):
                 for ref in refs
                 if ref not in known
             ]
+        issues += [
+            f"an answered candidate of claim {link.claim_id!r} names element"
+            f" {ref!r}, which is not in the embedded system model"
+            for link in self.answered_candidates or ()
+            for ref in link.element_ids
+            if ref not in known
+        ]
         return issues
 
     def _identity_issues(self) -> list[str]:

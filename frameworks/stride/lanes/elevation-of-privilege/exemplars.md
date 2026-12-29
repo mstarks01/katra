@@ -30,6 +30,7 @@ Two verbs, and the fix decides between them: narrow a grant and it is `abuse-gra
       "source_label": "Payments platform notes"
     }
   ],
+  "candidate_refs": [],
   "severity": {
     "likelihood": "medium",
     "impact": "high",
@@ -79,6 +80,7 @@ Written against exemplar system B. Elevation does not need a privilege bug when 
       "source_label": "Fleet telemetry platform notes"
     }
   ],
+  "candidate_refs": [],
   "severity": {
     "likelihood": "high",
     "impact": "high",
@@ -116,6 +118,7 @@ Written against exemplar system B. Elevation does not need a privilege bug when 
     "unknown:process:ledger-service:exposure"
   ],
   "quotes": [],
+  "candidate_refs": [],
   "severity": {
     "likelihood": "medium",
     "impact": "high",

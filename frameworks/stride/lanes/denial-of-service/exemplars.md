@@ -28,6 +28,7 @@ The model states no rate limiting. Silence is not a control — rate likelihood 
       "source_label": "Payments platform notes"
     }
   ],
+  "candidate_refs": [],
   "severity": {
     "likelihood": "high",
     "impact": "medium",
@@ -68,6 +69,7 @@ The exemplar is the cascade. `store:accounts-db` is a shared dependency: its con
       "source_label": "Payments platform notes"
     }
   ],
+  "candidate_refs": [],
   "severity": {
     "likelihood": "medium",
     "impact": "high",
@@ -106,6 +108,7 @@ Written against exemplar system B. The trigger is an `unknown` on an element rat
     "crossing:flow:process:mqtt-broker>process:stream-processor>consume-topic"
   ],
   "quotes": [],
+  "candidate_refs": [],
   "severity": {
     "likelihood": "low",
     "impact": "medium",

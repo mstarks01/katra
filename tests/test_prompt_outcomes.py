@@ -514,6 +514,17 @@ def a_disputed_row_is_open_whichever_value_it_states():
 
 
 @decides
+def a_named_candidate_holds_no_claim_up_and_reaches_no_critic():
+    from tests.test_answered_candidates import SPOOFING, critic_reads, merged
+
+    alone = merged(list(SPOOFING), evidence_refs=[], quotes=[])
+    assert alone.drafts == []
+    named = merged(list(SPOOFING))
+    assert named.marks.answered_candidates
+    assert critic_reads(named, "stride") == critic_reads(merged([]), "stride")
+
+
+@decides
 def code_records_the_parent_from_a_present_child():
     facts = resolve(_facts(turn_server="present"))
 

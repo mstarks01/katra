@@ -473,8 +473,9 @@ fact from it. A follow-up finds the note by its text to replace it
 >   Baselines are such blocks, and so is the block of a stub.
 > - An Observation is named by its assertion ID and its origin. The groups of a
 >   join hold the Observations, so two of them with one assertion ID stay apart.
-> - The record states no link from a Claim to a Candidate, because no part of the
->   service knows one.
+> - The record states the link from a Claim to a Candidate that a lane agent
+>   stated ([ADR 0185](0185-a-lane-agent-states-which-candidates-a-claim-answers.md)).
+>   Code computes no link, because it cannot know one.
 
 **A question has a state apart from its fact.** The typed graph API keeps the
 state of a question (listed, answered, skipped, "I don't know") apart from the

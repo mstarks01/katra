@@ -83,7 +83,9 @@ authentication is unknown.
 
 A candidate is not a finding, not evidence, and not copied into the report as a
 claim. It only directs the lane analyzer's attention. The analyzer must decide
-whether a security claim follows and must ground that claim separately.
+whether a security claim follows and must ground that claim separately. The
+analyzer can say which candidates a claim answers. The report shows that as the
+word of the analyzer, and it supports nothing.
 
 ## Ground
 

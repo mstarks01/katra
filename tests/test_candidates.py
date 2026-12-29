@@ -567,6 +567,7 @@ class TestCandidatesAreNotFindings:
     def test_a_candidate_carries_no_verdict_severity_or_prose(self):
         """It states a condition. It says nothing about whether it is bad."""
         assert set(Candidate.model_fields) == {
+            "id",
             "rule_id",
             "lane",
             "element_ids",

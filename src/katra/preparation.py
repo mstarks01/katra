@@ -15,7 +15,12 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, get_args
 
-from katra.candidates import CandidateSet, catalog_leads, generate_candidates
+from katra.candidates import (
+    CandidateSet,
+    catalog_leads,
+    generate_candidates,
+    with_ids,
+)
 from katra.claims import FrameworkName, Ground
 from katra.coverage import lane_scope
 from katra.domains import select_domain_packs
@@ -175,7 +180,7 @@ def framework_lane_inputs(
     measures a rule change measures the lead the graph would send.
     """
     package = nodes.package
-    candidates = generate_candidates(graph, package.lanes, package.rules)
+    candidates = with_ids(generate_candidates(graph, package.lanes, package.rules))
     # Selected for every lane at once, because a lane's tie-break reads what
     # earlier lanes were sent.
     fired_by_lane = [
@@ -337,9 +342,9 @@ def derive_preparation(
       its choice resolves against cannot differ.
     * **Candidates** (:mod:`katra.candidates`) — the structural
       conditions each lane's rules fire on, kept per ``(framework, lane)`` so
-      an agent reads only its own. They are *leads*, and nothing downstream of
-      the prompt reads them: a candidate cannot become a claim, cannot ground
-      one, and does not appear in the report.
+      an agent reads only its own. They are *leads*: a candidate cannot become
+      a claim and cannot ground one. Each has an ID, by which a proposal names
+      the candidates it answers, and the report keeps that statement.
     * **Domain packs** (:mod:`katra.domains`) — the reference
       material this model earns. Selected here rather than composed into the
       instruction because the selection is per-job and the graph is built once.

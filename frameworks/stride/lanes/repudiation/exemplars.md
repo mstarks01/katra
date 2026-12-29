@@ -30,6 +30,7 @@ The lane test: the harm here is not that someone impersonated a customer (spoofi
       "source_label": "Payments platform notes"
     }
   ],
+  "candidate_refs": [],
   "severity": {
     "likelihood": "high",
     "impact": "medium",
@@ -78,6 +79,7 @@ Written against exemplar system B. Repudiation does not require anyone to tamper
       "source_label": "Fleet telemetry platform notes"
     }
   ],
+  "candidate_refs": [],
   "severity": {
     "likelihood": "high",
     "impact": "medium",
@@ -116,6 +118,7 @@ Written against exemplar system B. Repudiation does not require anyone to tamper
     "unknown:flow:entity:payments-provider>process:web-api>settlement-webhook:authentication"
   ],
   "quotes": [],
+  "candidate_refs": [],
   "severity": {
     "likelihood": "medium",
     "impact": "medium",

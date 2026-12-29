@@ -104,6 +104,10 @@ class FrameworkAnalysis:
     unresolved_references: list[UnresolvedReference]
     unresolved_mentions: list[UnresolvedMention]
     unresolved_evidence: list[UnresolvedEvidence]
+    answered_candidates: (
+        list[AnsweredCandidate] | None
+    )  # the candidates each claim answers, as the agent stated them
+    unresolved_candidates: list[UnresolvedCandidate]  # candidate IDs that named none
     unknown_claim_identities: list[UnknownClaimIdentity]
     dropped_claims: list[DroppedClaim]
     returned_claims: list[ReturnedClaim]  # kept, no row covers it, unit deferred
@@ -634,6 +638,47 @@ that does not exist is the trade `unresolved_mentions` refuses to make. See
 A returned job does not mean that every citation resolved. Read this list for
 the references that did not.
 
+## `answered_candidates` — the leads a claim answers, as the agent stated them
+
+```python
+class AnsweredCandidate:
+    claim_id: str
+    rule_id: str  # the candidate rule that fired
+    element_ids: list[str]  # the elements it fired on, in the order of the rule
+
+
+class UnresolvedCandidate:
+    claim_id: str
+    reference: str  # the ID as written, cut to 300 characters
+    cause: str  # unknown | other-target-batch | over-limit
+```
+
+A lane agent reads the [candidates](#coverage--what-each-lane-was-offered) of its
+lane and can say which ones a claim answers. Each entry of `answered_candidates`
+is one such statement, for a claim in `claims`, `mitigated_claims` or
+`rejected_claims`. Code checked that the agent read the candidate. **Code did not
+check that the candidate led to the claim**, so read an entry as the word of the
+agent. It is never evidence: `grounds` alone supports a claim, no critic reads
+the entry, and a claim with no entry has equal standing.
+
+`rule_id` and `element_ids` name one candidate in the lane of the claim. To read
+its facts, its scopes and its open comparisons, compute the candidates again from
+`system_model` and `assertions.catalog`, under `candidate_rules_version`
+(`katra.report_marks.answered_leads`).
+
+`answered_candidates` is `null` on a block with no record of the links, such as
+the block of a report from before the field or of a stub. An empty list says that
+no claim of the block names a candidate.
+
+An ID that names no candidate of the call is dropped, and the claim stays as it
+is. `unresolved_candidates` holds it with its cause: `unknown` names no
+candidate of the lane, `other-target-batch` names one that only another call of
+the lane read, and `over-limit` stands for each ID past the first 20 of a claim,
+where the IDs of another call come last.
+A text that the service does not store reads "(a text that this service does not
+store)". See
+[ADR 0185](adr/0185-a-lane-agent-states-which-candidates-a-claim-answers.md).
+
 ## `repaired_quotes` — quotes rewritten to the source's own span
 
 ```python
@@ -1065,10 +1110,10 @@ front of the agents.
 - **`fired_rules`** names the deterministic triggers that matched, where
   `coverage` counts them.
 - **`candidate_rules_version`** is the version of the rules of the package. The
-  report holds no candidate: a reader computes them again from `system_model`
-  and `assertions.catalog`, under the version that wrote the report. It is
-  `null` where the version is not known: on a report written before schema 4.13,
-  and on the block of a stub.
+  report holds the facts of no candidate: a reader computes them again from
+  `system_model` and `assertions.catalog`, under the version that wrote the
+  report. It is `null` where the version is not known: on a report written before
+  schema 4.13, and on the block of a stub.
 - **`knowledge_docs`** names what those rules retrieved from the local corpus —
   `notes/<id>` for reference material, `cases/<id>` for a worked judgement,
   unioned across that framework's lanes. A note and a case live **inside the

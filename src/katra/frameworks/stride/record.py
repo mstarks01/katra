@@ -403,7 +403,8 @@ class ThreatProposal(Proposal):
     """What a category agent emits: a finding that *names* its evidence.
 
     The neutral :class:`~katra.claims.Proposal` carries the title, the
-    description, the element refs and the three evidence lists. STRIDE adds its
+    description, the element refs, the three evidence lists and the Candidate IDs.
+    STRIDE adds its
     own ID key and its own judgement fields.
     """
 

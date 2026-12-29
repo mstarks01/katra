@@ -17,6 +17,7 @@ No element of this model names a self-contained token. That absence is the fact 
   "absent_elements": [
     "jwt"
   ],
+  "candidate_refs": [],
   "quotes": [
     {
       "text": "get a session cookie",
@@ -45,6 +46,7 @@ The webhook is the one place a token might have hidden, and its `authentication`
   "absent_elements": [
     "jwt"
   ],
+  "candidate_refs": [],
   "quotes": []
 }
 ```

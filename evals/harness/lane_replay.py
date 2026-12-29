@@ -304,7 +304,7 @@ async def compose_batches(
         RecordGraph.of_projected(captured_model(material), None),
         lane_name,
         lane.key("candidates"),
-        CandidateSet.model_validate_json(unfence(artifacts["candidates"])),
+        captured_candidates(artifacts, lane_name),
         turn,
         lane_closing(package_loader, framework),
     )
@@ -313,6 +313,23 @@ async def compose_batches(
     return batches, [
         await rendered_request(template, state, request) for request in requests
     ]
+
+
+def captured_candidates(
+    artifacts: Mapping[LaneArtifact, str], lane_name: str
+) -> CandidateSet:
+    """The Candidate set that a captured lane read, or a refusal.
+
+    The one reader of the captured Candidates. An archived set whose Candidates
+    hold no ID reads too, and no proposal of its run names one.
+    """
+    try:
+        return CandidateSet.model_validate_json(unfence(artifacts["candidates"]))
+    except ValidationError as error:
+        raise EvalRunError(
+            f"the {lane_name} lane's captured candidates are not a candidate set:"
+            f" {error.error_count()} error(s)"
+        ) from error
 
 
 def captured_model(material: Mapping[str, Any]) -> SystemModel:
@@ -485,7 +502,13 @@ async def replay(
     for raw in raws:
         parse(raw, framework)
     answers = [claims_of(json.loads(raw)) for raw in raws]
-    kept, _ = joined_proposals(framework, lane_name, batches, answers)
+    kept, _ = joined_proposals(
+        framework,
+        lane_name,
+        batches,
+        answers,
+        captured_candidates(captured_lane(material, framework, lane_name), lane_name),
+    )
     return parse(json.dumps({"claims": kept}), framework)
 
 

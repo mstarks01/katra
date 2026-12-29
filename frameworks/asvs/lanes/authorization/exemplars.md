@@ -21,7 +21,8 @@ Two callers reach the web API on different flows with different payloads, so the
     "crossing:flow:entity:customer>process:web-api>submit-payment",
     "crossing:flow:entity:payments-provider>process:web-api>settlement-webhook"
   ],
-  "quotes": []
+  "quotes": [],
+  "candidate_refs": []
 }
 ```
 ## V8.1.1 — Documented authorization rules cannot be settled from this input
@@ -41,6 +42,7 @@ A documentation requirement again. It applies — there are rules to document, b
     "crossing:flow:entity:customer>process:web-api>submit-payment",
     "crossing:flow:entity:payments-provider>process:web-api>settlement-webhook"
   ],
-  "quotes": []
+  "quotes": [],
+  "candidate_refs": []
 }
 ```

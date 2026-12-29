@@ -81,6 +81,7 @@ from evals.harness.bundle import finished_file, read_report, stride_block
 from evals.harness.identity import CaseFlows
 from evals.harness.lane_replay import (
     SharedInput,
+    captured_candidates,
     captured_lane,
     captured_shared,
     lanes_file,
@@ -118,7 +119,6 @@ from katra.assertions import (
 )
 from katra.candidates import CandidateSet, leads
 from katra.evidence import catalog_refs
-from katra.graph import unfence
 from katra.graph_api import SystemGraph
 from katra.graph_state import STATE_EVIDENCE_CATALOG, STATE_SYSTEM_MODEL, LaneArtifact
 from katra.report import Report
@@ -200,14 +200,7 @@ class SentLane:
 def sent_lane(material: Mapping[str, Any], lane: str) -> SentLane:
     """The STRIDE ``lane`` as ``material`` captured it, or a refusal."""
     artifacts = captured_lane(material, "stride", lane)
-    try:
-        candidates = CandidateSet.model_validate_json(unfence(artifacts["candidates"]))
-    except ValidationError as error:
-        raise EvalRunError(
-            f"the {lane} lane's captured candidates are not a candidate set:"
-            f" {error.error_count()} error(s)"
-        ) from error
-    return SentLane(artifacts, candidates)
+    return SentLane(artifacts, captured_candidates(artifacts, lane))
 
 
 def _agreement(sent: object, rebuilt: object) -> Agreement:

@@ -6,26 +6,35 @@ quote that its check does not find. Every other judgement that a model makes
 and that code cannot prove keeps its place in the report, with a mark and
 the evidence for the mark (ADR 0157). No mark here is a warning.
 
-This module computes the Sources each claim rests on, and writes the words
-of each mark once. The report page and the Markdown and CSV exports read
-these words, so the three views of one report say the same thing.
+This module computes the Sources each claim rests on and the leads that its
+lane agent says it answers, and writes the words of each mark once. The report
+page and the Markdown and CSV exports read these words, so the three views of
+one report say the same thing. The CSV export holds no lead.
 """
 
 from __future__ import annotations
 
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from types import MappingProxyType
 
+from katra.assertions import QualifierKind
 from katra.basis import UnbasedAttribute, UnbasedControl
+from katra.candidates import Candidate, generate_candidates
 from katra.claims import (
     ASSERTION_GROUNDS,
+    MAX_REFS_PER_PROPOSAL,
+    AnsweredCandidate,
     Claim,
     ClaimSources,
     FrameworkAnalysis,
+    UnresolvedCandidate,
+    UnresolvedCandidateCause,
     UnverifiedGround,
 )
 from katra.evidence import graph_ground_places
+from katra.frameworks import package_for
 from katra.graph_api import (
     GraphFlow,
     Node,
@@ -37,6 +46,7 @@ from katra.graph_api import (
 )
 from katra.reading_origins import reading_boundary_id, reading_element_id
 from katra.readings import ItemOrigin, TypedDfd
+from katra.scopes import ScopeEvidence, ScopeReason
 from katra.system_model import ElementPrefix
 from katra.validation import (
     READING_ARROWS,
@@ -46,10 +56,16 @@ from katra.validation import (
 
 __all__ = [
     "ADDED_BY_ANALYST",
+    "ANSWERED_HEADING",
+    "ANSWERED_NOTE",
     "UNBASED_ATTRIBUTE",
     "UNBASED_CONTROL",
     "analyst_added",
+    "answered_leads",
     "claim_sources",
+    "dropped_candidate_lines",
+    "first_claims",
+    "open_elsewhere",
     "refused_count_line",
     "rest_only_lines",
     "sources_by_claim",
@@ -193,6 +209,180 @@ def rest_only_lines(
         f"{count} {'finding rests' if count == 1 else 'findings rest'} only on {label}"
         for label, count in alone.items()
     ]
+
+
+#: The heading over the questions that a finding answers, and the words that say
+#: whose statement they are.
+ANSWERED_HEADING = "Questions this finding answers, as the agent stated them"
+ANSWERED_NOTE = (
+    "The agent named these questions. The service did not check that any of them"
+    " led to the finding. A question is not evidence."
+)
+
+#: What a lead says about the scopes of its facts, where they are not settled.
+# partial: a lead with full evidence, or with no joined fact, has nothing open
+_OPEN_SCOPES: Mapping[ScopeEvidence, str] = MappingProxyType(
+    {
+        "conditional": (
+            "The facts behind this question hold together only if their scopes"
+            " match, and nothing in the sources settles that."
+        ),
+        "mixed": (
+            "Some facts behind this question hold together. The others do so"
+            " only if their scopes match, and nothing in the sources settles"
+            " that."
+        ),
+    }
+)
+
+#: Why a comparison is open, by its reason.
+# partial: only these two reasons leave a comparison open
+_OPEN_REASONS: Mapping[ScopeReason, str] = MappingProxyType(
+    {
+        "scope-on-some-facts": "A fact names {one}, and another fact names none",
+        "different-values": "The facts name different {many}",
+    }
+)
+
+_SCOPE_NOUNS: Mapping[QualifierKind, tuple[str, str]] = MappingProxyType(
+    {
+        "principal": ("a principal", "principals"),
+        "operation": ("an operation", "operations"),
+        "resource": ("a resource", "resources"),
+        "environment": ("an environment", "environments"),
+        "condition": ("a condition", "conditions"),
+    }
+)
+
+_DROPPED_CANDIDATE: Mapping[UnresolvedCandidateCause, str] = MappingProxyType(
+    {
+        "unknown": "The agent named a question that this service did not ask it",
+        "other-target-batch": (
+            "The agent named a question that another call of its lane read"
+        ),
+        "over-limit": (
+            f"The agent named more than {MAX_REFS_PER_PROPOSAL} questions, and the"
+            " service dropped each one past the limit. The first of them is"
+        ),
+    }
+)
+
+
+@dataclass(frozen=True)
+class OpenLine:
+    """One open comparison of a lead: why it is open, and its facts."""
+
+    reason: str
+    facts: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class AnsweredLead:
+    """One lead that a finding answers, in the words that a report shows."""
+
+    question: str
+    element_ids: tuple[str, ...]
+    #: Why the scopes of its facts are not settled, or ``""`` where they are.
+    scopes: str
+    comparisons: tuple[OpenLine, ...]
+    #: How many more comparisons are open, or ``""`` where none is.
+    left_out: str
+
+
+def answered_leads(
+    block: FrameworkAnalysis, graph: SystemGraph
+) -> dict[str, list[AnsweredLead]]:
+    """The leads that each claim of ``block`` answers, by claim ID, as its lane
+    agent stated them (:class:`~katra.claims.AnsweredCandidate`).
+
+    The rules of the package give each lead again from ``graph``, the typed
+    graph of the report. A load refuses a block of other rules, so a lead has
+    the facts and the scopes that the lane read. A block that states no link
+    runs no rule, and the rules run once for a block. Claims that answer one
+    lead share one :class:`AnsweredLead`, and :func:`first_claims` says which
+    claim shows its comparisons.
+    """
+    links = block.answered_candidates
+    if not links:
+        return {}
+    package = package_for(block.framework)
+    questions = {rule.rule_id: rule.question for rule in package.rules}
+    fired = {
+        (candidate.rule_id, candidate.element_ids): candidate
+        for held in generate_candidates(graph, package.lanes, package.rules).values()
+        for candidate in held.candidates
+    }
+    in_words: dict[tuple[str, tuple[str, ...]], AnsweredLead] = {}
+    found: dict[str, list[AnsweredLead]] = {}
+    for link in links:
+        key = (link.rule_id, link.element_ids)
+        if key not in in_words:
+            question = questions.get(link.rule_id)
+            in_words[key] = _answered_lead(link, question, fired.get(key))
+        found.setdefault(link.claim_id, []).append(in_words[key])
+    return found
+
+
+def first_claims(
+    answered: Mapping[str, Sequence[AnsweredLead]],
+) -> dict[AnsweredLead, str]:
+    """The first claim that answers each lead of ``answered``.
+
+    The report page and the Markdown export write the comparisons of a lead
+    under this claim only, and :func:`open_elsewhere` under each other one. So
+    their text grows with the leads, and not with the links, whose count the
+    agents control.
+    """
+    first: dict[AnsweredLead, str] = {}
+    for claim_id, found in answered.items():
+        for lead in found:
+            first.setdefault(lead, claim_id)
+    return first
+
+
+def open_elsewhere(claim_id: str) -> str:
+    """The line that names the claim that shows the comparisons of a lead."""
+    return f"{claim_id} shows what is open"
+
+
+def _answered_lead(
+    link: AnsweredCandidate, question: str | None, candidate: Candidate | None
+) -> AnsweredLead:
+    """``link`` in words. Where the rules give no such lead, the line says so
+    and names the rule, because the statement of the agent still stands."""
+    if question is None or candidate is None:
+        gone = f"The rules of this service do not give this question again ({link.rule_id})"
+        return AnsweredLead(gone, link.element_ids, "", (), "")
+    if candidate.scope_evidence is None or candidate.scope_open is None:
+        return AnsweredLead(question, link.element_ids, "", (), "")
+    comparisons = []
+    for each in candidate.scope_open.comparisons:
+        one, many = _SCOPE_NOUNS[each.kind]
+        reason = _OPEN_REASONS[each.reason].format(one=one, many=many)
+        comparisons.append(OpenLine(reason, each.facts))
+    more = candidate.scope_open.left_out
+    return AnsweredLead(
+        question,
+        link.element_ids,
+        _OPEN_SCOPES[candidate.scope_evidence],
+        tuple(comparisons),
+        f"{more} more open {'comparison' if more == 1 else 'comparisons'}"
+        if more
+        else "",
+    )
+
+
+def dropped_candidate_lines(block: FrameworkAnalysis) -> dict[str, list[str]]:
+    """The mark of each question that a claim named and code dropped, by claim
+    ID."""
+    found: dict[str, list[str]] = {}
+    for mark in block.unresolved_candidates:
+        found.setdefault(mark.claim_id, []).append(_dropped_candidate_line(mark))
+    return found
+
+
+def _dropped_candidate_line(mark: UnresolvedCandidate) -> str:
+    return f"{_DROPPED_CANDIDATE[mark.cause]}: {mark.reference}"
 
 
 #: The mark beside an element or a data flow that the analyst added to a

@@ -18,7 +18,8 @@ Two drafts against exemplar system A. The first rests on an `unknown` attribute 
   "evidence_refs": [
     "unknown:store:accounts-db:encryption_at_rest"
   ],
-  "quotes": []
+  "quotes": [],
+  "candidate_refs": []
 }
 ```
 
@@ -44,6 +45,7 @@ A different primitive from the cipher. The login and the cookie are stated; the 
       "text": "Customers sign in with an email and password and get a session cookie",
       "source_label": "Payments platform notes"
     }
-  ]
+  ],
+  "candidate_refs": []
 }
 ```
