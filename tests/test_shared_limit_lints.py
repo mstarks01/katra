@@ -88,8 +88,9 @@ SHARED: dict[str, str] = {
     "src/katra/store_backends.py:_memory_store": "It belongs to one start.",
     "src/katra/sql_store.py:refreshing": (
         "Each new connection of the database needs the one login token that it"
-        " guards, for every account. A refresh is one request to the metadata"
-        " server, about once in an hour, and no account can start another."
+        " guards, for every account. A refresh runs about once in an hour. While"
+        " the metadata server does not answer, no account can open a new"
+        " connection, and the connect timeout bounds each wait."
     ),
     "src/katra/brand.py:_ICON_LOCK": (
         "It guards the default icon, which the process renders one time."

@@ -645,9 +645,8 @@ the service, in an override file of Compose beside `compose.yaml`.
 The default image holds the `web` dependency group and no extra. It works
 with the Anthropic, OpenAI, Gemini, Vertex AI and OpenRouter vendors, a job
 store in SQLite, a job store in PostgreSQL with a password, and the
-`filesystem` object store. A Bedrock tier, the S3 object store, the GCS
-object store and each IAM token of a PostgreSQL job store need an extra. Give
-the extras to the build in `KATRA_EXTRAS`, separated by spaces:
+`filesystem` object store. For each feature in this table, give its extra to the
+build in `KATRA_EXTRAS`. Separate the extras by spaces:
 
 | Feature | Extra |
 | --- | --- |

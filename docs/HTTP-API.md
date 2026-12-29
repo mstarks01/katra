@@ -711,9 +711,12 @@ access token of its service account. It needs the `gcp` extra
   the metadata server ignores that request, and the token has the access scopes
   of the instance. Give such an instance the `cloud-platform` access scope, and
   limit the service account with its IAM roles.
-- On GKE, link the Kubernetes service account to an IAM service account with
-  the annotation `iam.gke.io/gcp-service-account`, because the database user is
-  an IAM service account.
+- On GKE, link the Kubernetes service account to an IAM service account, because
+  the database user is an IAM service account. The link needs an IAM allow policy
+  with `roles/iam.workloadIdentityUser` and the annotation
+  `iam.gke.io/gcp-service-account`, as
+  [the GKE guide](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/workload-identity)
+  says.
 - A token lasts about one hour. Connections share it, and the service gets a new
   one for a connection that opens less than five minutes before the token
   expires.
