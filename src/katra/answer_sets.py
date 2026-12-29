@@ -46,8 +46,12 @@ class _Answers(BaseModel):
         """These answers over ``earlier``, a set in the same state: each one
         replaces the earlier answer to its question (:func:`merged_links`,
         :func:`merged_facts`), and each share the earlier share of its shape
-        (:func:`merged_shares`). What a replaced share wrote leaves
-        ``earlier``, and so does each fact that :meth:`_unwritten` names."""
+        (:func:`merged_shares`). Where a new share leaves out an element of the
+        earlier share, ``earlier`` loses what that share wrote there. An element
+        that the new share covers keeps a part that the new share leaves out,
+        because an :class:`AnswerSet` holds the answer of a share as a fact too.
+        :meth:`~katra.answer_state.QuestionSet.admit` removes such a part at a
+        pause. ``earlier`` also loses each fact that :meth:`_unwritten` names."""
         shares, past = merged_shares(earlier.shares, self.shares, self.facts)
         gone = self._unwritten()
         kept = [

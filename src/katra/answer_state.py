@@ -2133,7 +2133,13 @@ class AnswerState:
             self._refuse_disagreement()
         # The answers Source holds each Control fact on a line that names the
         # Control, as the run composes it again (ADR 0125).
-        written = within_held_limits(held.over(control_answers(controls)))
+        # A share that the request replaces or takes back can hide a carried
+        # answer, which applies again.
+        if self.waiting and not self.carried_in.empty:
+            whole = replace(self, answers=held).held
+        else:
+            whole = held.over(control_answers(controls))
+        written = within_held_limits(whole)
         sources = with_link_answers(
             [source for source in admitted.sources if source.kind != "answers"],
             written.links,

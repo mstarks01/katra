@@ -128,7 +128,8 @@ def merged_shares(
 
     A submitted share replaces the earlier share of its shape. So each element
     that the earlier share covered loses the answer the share wrote, also where
-    the new share covers it and writes another one. An answer ``facts`` gives an
+    the new share covers it and writes another one. An element that ``facts``
+    answers loses nothing. An answer ``facts`` gives an
     element of its own takes the element out of every earlier share, and keeps
     its own answer. A share that covers nothing is dropped.
     """
