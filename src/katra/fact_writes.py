@@ -572,8 +572,8 @@ class Displaced(NamedTuple):
 
     @property
     def part(self) -> str:
-        """The question of the part that the row answers, or ``""`` where a
-        page does not ask it as a part."""
+        """The predicate of the row as a page asks it as a part of a question,
+        or ``""`` where no page does."""
         asked = table_entry(REGISTRY, self.row.predicate).asked
         return (asked.question or "") if asked is not None else ""
 

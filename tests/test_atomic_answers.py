@@ -813,32 +813,66 @@ class TestAnAnswerBesideTheAnswerOfAnother:
             report.system_model.attribute_value(login, "authentication").detail == "SSO"
         )
 
-    def test_an_own_answer_lies_over_the_part_of_a_control(self):
-        """A Control fills only an open fact (ADR 0125), so its part is no
-        answer that the job loses."""
-        document = ENCRYPTED | {
-            "facts": [
-                {
-                    "key": ["", "", "", "", "audit-evidence", ""],
-                    "value": "",
-                    "facets": {"records-actor": "yes"},
-                }
-            ]
-        }
-        document["facts"][0].pop("value")
-        state = two_ways(controls=(_copied(document),))
-        state = replace(
-            state,
-            answers=AnswerSet(
-                facts=tuple(f for f in state.answers.facts if f.key != AUDIT)
-            ),
+    def controlled(self, *earlier, **fact) -> AnswerState:
+        """A job with one Control that writes ``fact``, and no own answer to
+        its question."""
+        key = [*fact.pop("key")]
+        scope = {"type": "process", "name": "Web App", "aliases": []}
+        if key[4]:
+            scope = ENCRYPTED["scope"]
+        document = ENCRYPTED | {"scope": scope, "facts": [{"key": key, **fact}]}
+        state = two_ways(*earlier, controls=(_copied(document),))
+        kept = tuple(
+            answer
+            for answer in state.answers.facts
+            if answer.known or answer.key[1:] != tuple(key[1:])
         )
+        return replace(state, answers=state.answers.model_copy(update={"facts": kept}))
 
+    def test_a_part_of_a_control_is_one_of_the_answers(self):
+        """The refusal names the Control. An own answer to its question
+        replaces its part."""
+        facets = {"records-actor": "yes"}
+        state = self.controlled(key=("", *AUDIT[1:]), facets=facets)
         own = at_row("record-attribution", ABSENT)
-        started = state.answer(sending(own, save=False), limits=ROOMY)
 
+        with pytest.raises(ValueError, match="from the Control “Encrypted”"):
+            state.answer(sending(own, save=False), limits=ROOMY)
+        way_out = sending(own, recorded("no"), save=False)
+        assert isinstance(state.answer(way_out, limits=ROOMY), ResumedJob)
+
+    def test_an_attribute_of_a_control_is_one_of_the_answers(self):
+        state = self.controlled(key=("", *EXPOSURE[1:]), value="internal")
+        own = reached("yes")
+
+        with pytest.raises(ValueError, match="from the Control “Encrypted”"):
+            state.answer(sending(own), limits=ROOMY)
+        facing = FactAnswer(key=EXPOSURE, value="internet-facing")
+        way_out = sending(own, facing)
+        assert isinstance(state.answer(way_out, limits=ROOMY), SavedAnswers)
+
+    def test_an_answer_to_another_part_lands_beside_a_stored_contradiction(self):
+        pair = CONTRADICTIONS["a row and a part"]
+        other = in_parts(AUDIT, {"record-protected": "yes"})
+
+        kept = two_ways(*pair).answer(sending(other), limits=ROOMY)
+        assert isinstance(kept, SavedAnswers)
+        report = two_ways(*pair, waiting=False)
+        started = report.answer(sending(other, save=False), limits=ROOMY)
         assert isinstance(started, ResumedJob)
-        assert any(fact.key == AUDIT for fact in started.answers.facts)
+
+    def test_only_an_answer_in_parts_names_its_part(self):
+        said = {}
+        for name in ("an attribute and a row", "an attribute and a part"):
+            with pytest.raises(ValueError, match="two different things") as refused:
+                two_ways().answer(sending(*CONTRADICTIONS[name]), limits=ROOMY)
+            said[name] = 'in its part "Can the internet reach it?"' in str(
+                refused.value
+            )
+        assert said == {
+            "an attribute and a row": False,
+            "an attribute and a part": True,
+        }
 
     def test_a_stored_contradiction_blocks_only_the_start(self):
         """A job can hold one from before the check. Another answer lands, and

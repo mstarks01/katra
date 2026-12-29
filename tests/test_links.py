@@ -244,7 +244,8 @@ class TestTheQuestions:
 
     def test_the_link_of_one_principal_hides_no_question_of_another(self, model):
         """The names of the two fold to one key. The question counts the
-        facts of the principal with no link, and its answer ends it."""
+        facts of the principal with no link. Its answer ends it, and the link
+        that the Source states stays."""
         other = Subject(id="principal:customer", type="principal", label="customer")
         linked = Subject(id="principal:customers", type="principal", label="customers")
         web_app = Subject(id="process:web-app", type="component", label="Web App")
@@ -269,11 +270,17 @@ class TestTheQuestions:
         )
 
         (question,) = asked(held, model)
-        answer = LinkAnswer(principal=question.principal, element=web_app.id)
+        answer = LinkAnswer(principal=question.principal, element="store:orders-db")
         written, issues = apply_answers(held, model, [answer], [])
 
         assert (question.principal, question.rows) == ("customer", 1)
         assert issues == []
+        assert written.superseded == []
+        assert {
+            row.subject: row.value
+            for row in written.entries
+            if row.predicate == "represented-by"
+        } == {other.id: "store:orders-db", linked.id: web_app.id}
         assert asked(written, model) == ()
 
     def test_the_one_element_whose_name_folds_to_the_principal_is_suggested(

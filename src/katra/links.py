@@ -51,6 +51,7 @@ from katra.assertions import (
     Subject,
     SupportSpan,
     assertion_id,
+    settled,
     subjects_of,
     writes_an_answer,
 )
@@ -336,9 +337,9 @@ def link_questions(graph: SystemGraph) -> tuple[LinkQuestion, ...]:
     settled ``represented-by`` row with no scope and is not asked again; "none
     of these" settles one as ``absent``. An answer writes its row with no scope,
     so a row of one scope settles nothing here. The element that a principal is
-    in staging does not say what it is in production. The link of a principal
-    settles nothing for another principal whose name folds to the same key,
-    because no rule reads a fact of one through the link of the other. A
+    in staging does not say what it is in production. The link of one
+    spelling of a principal does not end the question of another spelling,
+    because a rule reads a fact and its link on one subject. A
     ``represented-by`` row is the link and not a fact that an answer places, so
     :attr:`LinkQuestion.rows` does not count it. An answer may name each element
     of :func:`link_options`. A job with no catalog has no subject, so it asks
@@ -469,9 +470,32 @@ class LostPlace:
 
     answer: LinkAnswer | FactAnswer
     holder: LinkAnswer | FactAnswer
+    #: The assertion ID of the row that :attr:`answer` would write.
+    identity: str
     #: The part of :attr:`answer` that is kept out, as its page asks it, or
     #: blank where the answer has no parts.
     part: str
+
+    def repeats(self, other: LostPlace) -> bool:
+        """Whether the two name one disagreement. An answer to another part of
+        the same question, or another detail, does not change it."""
+        return (
+            self.identity == other.identity
+            and _question(self.answer) == _question(other.answer)
+            and _question(self.holder) == _question(other.holder)
+            and _stated(self.holder) == _stated(other.holder)
+        )
+
+
+def _question(answer: LinkAnswer | FactAnswer) -> str | UnknownKey:
+    """What ``answer`` answers: the key of a principal or of a fact."""
+    if isinstance(answer, LinkAnswer):
+        return fold_principal(answer.principal)
+    return answer.key
+
+
+def _stated(answer: LinkAnswer | FactAnswer) -> str:
+    return answer.element if isinstance(answer, LinkAnswer) else answer.value
 
 
 @dataclass(frozen=True)
@@ -502,7 +526,9 @@ class AnswerLosses:
                 for row in self.rows
                 if row not in held.rows and whole.isdisjoint(row.codes)
             ),
-            places=tuple(lost for lost in self.places if lost not in held.places),
+            places=tuple(
+                lost for lost in self.places if not any(map(lost.repeats, held.places))
+            ),
             sources=self.sources - held.sources,
             model=tuple(issue for issue in self.model if issue not in held.model),
         )
@@ -591,10 +617,13 @@ def answer_losses(
     places = {}
     for lost in displaced:
         line, holder = lost.row.support[0], lost.holder
+        answer = answer_at[line.digest, line.start]
+        in_parts = isinstance(answer, FactAnswer) and answer.kind == "question"
         places[line.start, holder.start] = LostPlace(
-            answer_at[line.digest, line.start],
+            answer,
             answer_at[holder.digest, holder.start],
-            lost.part,
+            assertion_id(lost.row),
+            lost.part if in_parts else "",
         )
     return AnswerLosses(
         rows=tuple(rows),
@@ -777,7 +806,9 @@ def _link_rows(
     """The catalog with each link answer written as a stated ``represented-by``
     row, the issues of the links, and the rows written.
 
-    An answer reaches every principal subject whose name folds to its own. An
+    An answer reaches every principal subject whose name folds to its own. Where
+    a Source settles the link of one of them, the answer reaches the others
+    only, so it does not replace a link that nobody asked about. An
     answer that reaches no principal, or names a component this model does not hold,
     writes nothing and comes back as an issue, so a reader sees why it did
     nothing. Each row written here has the origin ``answer``. **The answer
@@ -800,6 +831,9 @@ def _link_rows(
     answered: dict[str, Assertion] = {}
     for link, span in zip(links, spans, strict=True):
         targets = principals.get(fold_principal(link.principal), [])
+        if len(targets) > 1:
+            stated = _linked_by_sources(catalog)
+            targets = [name for name in targets if name not in stated] or targets
         if not targets:
             issues.append(
                 CatalogIssue(
@@ -853,3 +887,14 @@ def _link_rows(
         issues,
         list(answered.values()),
     )
+
+
+def _linked_by_sources(catalog: AssertionCatalog) -> set[str]:
+    """Each subject whose link with no scope the Sources settle, whatever an
+    answer says."""
+    sources = [row for row in catalog.entries if not writes_an_answer(row)]
+    return {
+        row.subject
+        for row in settled(catalog.model_copy(update={"entries": sources}))
+        if row.predicate == "represented-by" and not row.scope
+    }

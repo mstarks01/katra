@@ -397,10 +397,12 @@ meets each check there.
 > - **Two answers that can both hold apply.** An answer to a row behind an
 >   answered attribute writes its row beside the answer to the attribute.
 >   Where the two answers state one thing, one row states both.
-> - **An own answer lies over the fact of a Control** (ADR 0125), also where the
->   two answer different questions. So an own answer that keeps out a part of a
->   Control refuses nothing, and an `unmatched-answer` issue of the run names
->   the place.
+> - **A fact of a Control is one of the answers.** An own answer to the same
+>   question replaces it (ADR 0125). Where the two answer different questions and
+>   cannot both hold, the service refuses the request too. The submitter then
+>   answers the question of the Control, or unticks the Control.
+> - **A link that a Source settles stays.** Where a Source links one spelling of
+>   a principal, a link answer reaches the other spellings only.
 > - **An answer whose place the catalog does not hold is no loss.** It writes
 >   no row, and an `unmatched-answer` issue names it.
 > - **A write from an older revision lands nowhere.** The store writes only at
