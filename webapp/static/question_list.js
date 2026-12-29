@@ -157,7 +157,9 @@ const questionList = ({
   const coverAll = (box) => {
     for (const row of box.rows) {
       if (row.kind !== "fact" || row.compact || !row.tick || row.tick.checked) continue;
-      if (row.exception || row.read()) continue;
+      const own = row.read();
+      // A note alone is no answer.
+      if (row.exception || (own && !(own.facets && !Object.keys(own.facets).length))) continue;
       row.tick.checked = true;
       tickChanged(row);
     }

@@ -2497,6 +2497,26 @@ calls.push({ line: line(), ticks: ticks(), rows: rowsOf().map(r => own(r).value)
     ]
 
 
+def test_cover_every_element_ticks_an_element_that_holds_only_a_note():
+    facts = [facet_fact(flow) for flow in valid_model().data_flows[:2]]
+    held = {"key": facts[1]["key"], "facets": {}, "detail": "a note"}
+    answered = [{**facts[1], "answer": held}]
+    steps = f"""
+await ids.analyze.listeners.submit({{ preventDefault() {{}} }}); await settle();
+streams[0].listeners.questions({{ data: JSON.stringify({{ run: "r1", element_hues: {{}}, link_questions: [],
+  early_questions: {json.dumps(facts)}, answered_early: {json.dumps(answered)} }}) }});
+const shared = ids.questions.querySelectorAll("div").find(d => d.className === "shared-controls");
+const [rate] = shared.querySelectorAll("select");
+rate.value = "yes"; rate.listeners.change();
+const walk = (n) => (n.children || []).flatMap(c => typeof c === "object" ? [c, ...walk(c)] : []);
+walk(shared).find(c => c.tag === "button" && textOf(c) === "Cover every element").listeners.click();
+const ticks = ids.questions.querySelectorAll("input").filter(i => i.type === "checkbox" && i.checked);
+calls.push({{ ticked: ticks.length }});
+"""
+    seen = _run_form_script(steps)["calls"]
+    assert {"ticked": 2} in seen
+
+
 def test_cover_every_element_waits_for_a_shared_answer():
     """With an empty shared answer, "Cover every element" is disabled, so it
     ticks no element and copies no empty value. A value enables it, and an
