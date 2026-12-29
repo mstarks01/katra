@@ -4726,7 +4726,7 @@ calls.push({{ said: text(ids.questions), earlier: text(ids.earlier) }});
     assert "AES-256 (from Control Encrypted)" in seen["earlier"]
     assert "KMS (was \u201cAES-256\u201d from Control Encrypted)" in seen["earlier"]
     assert "Postgres 16 (from Control Encrypted)" in seen["earlier"]
-    assert "record-protected: yes (in part from Control Encrypted)" in seen["earlier"]
+    assert "record-protected: yes (with an answer from Control Encrypted)" in seen["earlier"]
 
 
 def test_the_pause_lists_what_the_description_says():
