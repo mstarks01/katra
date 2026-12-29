@@ -1,18 +1,22 @@
-"""The boundary of the stored record of a job (ADR 0179, section 4).
+"""The boundary of the stored record of a job (ADR 0179, section 4), and the
+boundary of the scopes that a rule joins (ADR 0034).
 
 A consumer reads the System Model and the assertion catalog through
 :mod:`katra.graph_api`. The mypy plugin :mod:`tests.record_boundary_plugin`
 refuses each read of a record outside its :data:`BOUNDARY`, and it holds the
-tables. This module holds the import rule, the tests of the plugin, and the
-check that each table names real modules and definitions.
+tables. It also refuses code of a **Framework Package** that can combine the
+facts of several scopes with no :func:`~katra.scopes.join_scopes`. This module
+holds the import rule, the tests of the plugin, and the checks of each table.
 """
 
 from __future__ import annotations
 
+import ast
 import importlib
 import importlib.util
 import inspect
 import tomllib
+from collections import Counter
 from collections.abc import Iterator
 from pathlib import Path
 from typing import get_args, get_type_hints
@@ -29,10 +33,13 @@ from tests.record_boundary_plugin import (
     ADAPTER,
     ADAPTER_SITES,
     BOUNDARY,
+    EACH_SCOPE_SITES,
     HARNESS_MODULES,
     HARNESS_READERS,
+    JOIN_SITES,
     RECORD_CLASSES,
     WRITERS,
+    lookups,
     outside_boundary,
 )
 from tests.source_tree import (
@@ -46,6 +53,7 @@ from tests.source_tree import (
     source_file,
 )
 from tests.test_import_lints import _importers
+from tests.test_rule_joins import JOINS
 
 pytestmark = pytest.mark.lint
 
@@ -113,8 +121,9 @@ _LISTED, _STALE = (
     for path in sorted(filter(None, map(source_file, HARNESS_MODULES)))[:2]
 )
 
-#: The fixture tree of the plugin. A line that ends in ``# fault`` holds a
-#: fault, the module of ``# stale`` reads no record, and the run refuses no
+#: The fixture tree of the plugin. A line that ends in ``# fault`` reads a
+#: record, a line that ends in ``# scope`` can combine the facts of several
+#: scopes, the module of ``# stale`` reads no record, and the run refuses no
 #: other line.
 _FIXTURE = {
     "src/katra/__init__.py": "",
@@ -143,9 +152,149 @@ class AssertionCatalog:
     superseded: list[Assertion] = []
 """,
     "src/katra/graph_api.py": """\
+from typing import Protocol
+
+
+class Observation:
+    value: str = ""
+    scope: tuple[str, ...] = ()
+    scope_key: str = ""
+
+
+class FactGroup:
+    observations: tuple[Observation, ...] = ()
+
+
+class AcrossScopes:
+    _observations: tuple[Observation, ...] = ()
+
+    def by_value(self) -> dict[str, "AcrossScopes"]:
+        return {}
+
+    def each_scope(self) -> tuple[Observation, ...]:
+        return self._observations
+
+
+class SystemGraph(Protocol):
+    def facts(self, predicate: str) -> AcrossScopes: ...
+    def group(self, predicate: str) -> FactGroup: ...
+    def observations(self) -> tuple[Observation, ...]: ...
+    def relationships(self) -> tuple[str, ...]: ...
+    def conflicts(self) -> tuple[str, ...]: ...
+    def contradicted(self) -> frozenset[str]: ...
+    def evidence(self) -> dict[str, str]: ...
+
+
 class RecordGraph:
     def record_texts(self) -> str:
         return ""
+""",
+    "src/katra/scopes.py": """\
+from katra.graph_api import AcrossScopes, Observation
+
+
+class ScopeJoin:
+    supported: tuple[Observation, ...] = ()
+    evidence: str | None = None
+
+
+class ScopedStep:
+    _facts: tuple[Observation, ...] = ()
+
+
+def join_scopes(*steps: AcrossScopes | ScopedStep) -> ScopeJoin:
+    return ScopeJoin()
+""",
+    "src/katra/candidates.py": """\
+from katra.graph_api import AcrossScopes
+
+
+def rows(facts: AcrossScopes) -> int:
+    return len(facts.each_scope())
+""",
+    "src/katra/frameworks/stride/rules.py": """\
+from collections.abc import Iterator
+
+from katra.graph_api import AcrossScopes, Observation, SystemGraph
+from katra.scopes import ScopedStep, join_scopes
+
+
+def _stated_on_flow(graph: SystemGraph) -> list[str]:
+    return [row.value for row in graph.facts("a").each_scope()]
+
+
+def _record_names_intermediary(graph: SystemGraph) -> object:
+    login = graph.facts("a").each_scope()  # scope
+    token = graph.facts("b").each_scope()  # scope
+    return login and token
+
+
+def _identifications(graph: SystemGraph) -> Iterator[AcrossScopes]:
+    yield graph.facts("a")
+
+
+def _presents_a_credential(graph: SystemGraph) -> object:
+    def joins(*identified: AcrossScopes) -> object:
+        for token, held in graph.facts("a").by_value().items():
+            yield join_scopes(*identified, held, graph.facts(token)).supported
+
+    return [joins(each) for each in _identifications(graph)]
+
+
+def _principal_absences(graph: SystemGraph) -> bool:
+    login = graph.facts("a")  # scope
+    token = graph.facts("b")  # scope
+    return bool(login and token)
+
+
+def _second_factor_stated_absent(graph: SystemGraph) -> object:
+    held = graph.facts("a")
+    step = ScopedStep()
+    return held.each_scope(), step._facts, held._observations  # scope
+
+
+def truth_values(graph: SystemGraph) -> bool:
+    login = graph.facts("a")  # scope
+    token = graph.facts("b")  # scope
+    return bool(login and token)
+
+
+def shared_keys(graph: SystemGraph) -> object:
+    first = graph.facts("a").by_value()  # scope
+    return first.keys() & graph.facts("b").by_value().keys()  # scope
+
+
+def two_joins(graph: SystemGraph) -> bool:
+    return all(join_scopes(each).evidence for each in _identifications(graph))  # scope
+
+
+def same_scope(one: Observation, other: Observation) -> bool:
+    if one.scope_key == other.scope_key:  # scope
+        return True
+    return one.scope == other.scope  # scope
+
+
+def each_row(graph: SystemGraph) -> Iterator[object]:
+    yield graph.observations()  # scope
+    yield graph.relationships()  # scope
+    yield graph.conflicts()  # scope
+    yield graph.contradicted()  # scope
+    yield graph.evidence()  # scope
+
+
+def one_scope(graph: SystemGraph) -> list[str]:
+    return [row.value for row in graph.group("a").observations]
+
+
+STATED = _stated_on_flow
+""",
+    "src/katra/frameworks/stride/helper.py": """\
+from katra.frameworks.stride.rules import _identifications
+from katra.graph_api import SystemGraph
+
+
+def _stated_on_flow(graph: SystemGraph) -> object:
+    return [each for each in _identifications(graph)]  # scope
 """,
     "src/katra/jobs.py": """\
 from katra.system_model import SystemModel
@@ -306,7 +455,11 @@ def fixture_tree(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 #: The code of the error that the run gives on a line with each mark.
-_MARKS = {"# fault": "record-boundary", "# stale": "unused-ignore"}
+_MARKS = {
+    "# fault": "record-boundary",
+    "# scope": "scope-boundary",
+    "# stale": "unused-ignore",
+}
 
 
 def _faults() -> set[str]:
@@ -329,7 +482,14 @@ def test_the_plugin_refuses_exactly_the_faults(fixture_tree: Path) -> None:
     a lambda in it, an adapter site, and a module outside the scope pass. The
     run gives no other error, so each hook keeps the type that mypy's own
     plugin infers: the ``get`` of a ``TypedDict``, the ``value`` of an
-    ``Enum`` member, and a call of a ``partial``."""
+    ``Enum`` member, and a call of a ``partial``.
+
+    In a **Framework Package**, these fail: a read of the scope of a fact, the
+    facts of every scope from another member of the graph, a private name of a
+    step, ``each_scope`` outside its table, the truth values and the shared keys
+    of two lookups, the evidence of two joins, and a listed site with one lookup
+    more than its table gives. A listed join, a site of ``each_scope`` with one
+    lookup, the rows of one scope, and a module outside the packages pass."""
     assert _run(fixture_tree) == _faults()
 
 
@@ -372,10 +532,12 @@ def test_the_plugin_holds_the_roots_of_the_service():
     assert roots == set(PYTHON) - NOT_THE_SERVICE.keys()
 
 
-def _top_level_names(module: str) -> set[str]:
+def _top_level(module: str) -> dict[str, ast.stmt]:
     path = source_file(module)
     assert path is not None, module
-    return {node.name for node in parse(path).body if isinstance(node, DEFINITIONS)}
+    return {
+        node.name: node for node in parse(path).body if isinstance(node, DEFINITIONS)
+    }
 
 
 def test_each_table_names_real_modules_and_definitions() -> None:
@@ -383,15 +545,43 @@ def test_each_table_names_real_modules_and_definitions() -> None:
         f"{module}.{name}"
         for module, names in WRITERS.items()
         for name in names
-        if name not in _top_level_names(module)
+        if name not in _top_level(module)
     ]
     adapter_module, _, adapter = ADAPTER.rpartition(".")
 
     assert WRITERS.keys() <= BOUNDARY and not absent, absent
     assert all(importlib.util.find_spec(module) for module in BOUNDARY)
     assert all(_record_class(name) for name in RECORD_CLASSES)
-    assert adapter in _top_level_names(adapter_module)
+    assert adapter in _top_level(adapter_module)
     assert record_boundary_plugin.DEFINITIONS == DEFINITIONS
+
+
+def test_each_scope_site_holds_the_lookups_of_its_table() -> None:
+    """``mypy`` compares the counts at each lookup, so it does not see an entry
+    whose definition has none or does not exist."""
+    allowed = {**JOIN_SITES, **dict.fromkeys(EACH_SCOPE_SITES, 1)}
+    found = {}
+    for site in allowed:
+        module, _, name = site.rpartition(".")
+        found[site] = lookups(_top_level(module)[name])
+
+    assert found == allowed
+    assert not JOIN_SITES.keys() & EACH_SCOPE_SITES.keys()
+    assert all(EACH_SCOPE_SITES.values())
+
+
+def test_each_join_has_its_chains_in_the_table() -> None:
+    """Each site calls ``join_scopes`` at most once, and ``JOINS`` holds the
+    chains of each call, so a new join fails until it has a row."""
+    calls: Counter[str] = Counter()
+    for site in JOIN_SITES:
+        module, _, name = site.rpartition(".")
+        calls[site] = sum(
+            "join_scopes" in (getattr(node, "id", None), getattr(node, "attr", None))
+            for node in ast.walk(_top_level(module)[name])
+        )
+
+    assert +calls == Counter(JOINS.keys())
 
 
 #: The model classes that a field of a record holds, at each depth, and that

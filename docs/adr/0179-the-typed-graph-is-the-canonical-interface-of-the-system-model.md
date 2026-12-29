@@ -146,6 +146,8 @@ For a fact, the API gives:
 >   `each_scope`, for a reader of one fact. A reader that joins two facts gives
 >   it to `katra.scopes.join_scopes`, which applies the join rule of ADR 0034 and
 >   returns the facts with the decision.
+> - The plugin `tests/record_boundary_plugin.py` holds this rule in
+>   `katra.frameworks`. ADR 0034 gives its parts.
 
 > **Amended by [#3091](https://github.com/mstarks01/katra/issues/3091), design
 > item 3, on 2026-12-28.** The graph of a Report gives the extracted value of
