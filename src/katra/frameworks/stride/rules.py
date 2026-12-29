@@ -67,6 +67,7 @@ from katra.candidates import (
     Rule,
     clip_fact,
     fact_text,
+    facts_text,
     graph_crossing_facts,
     verified,
     with_rule_tables,
@@ -280,9 +281,10 @@ def _identifications(
     needs a source that states the wrong thing, rather than a rule that decided
     two names looked alike. Every rule that places a fact about a principal
     asks this. It reads each subject of the catalog once, at most
-    ``MAX_SUBJECTS``, and a rule asks it at most once for each flow.
+    ``MAX_SUBJECTS``, in sorted order, because a lead shows the first open
+    comparisons. A rule asks it at most once for each flow.
     """
-    for principal in graph_nodes(graph, "principal"):
+    for principal in sorted(graph_nodes(graph, "principal")):
         links = graph.facts(principal, "represented-by", scope=ANY_SCOPE)
         if identified := links.holding(element_id):
             yield principal, identified
@@ -328,7 +330,8 @@ def _presents_a_credential(
 
         def joins(presenter: str, *identified: ScopedStep) -> Iterator[ScopeJoin]:
             held_here = graph.facts(presenter, "credential-presented", scope=ANY_SCOPE)
-            for credential, presented in held_here.settled.by_value().items():
+            # In sorted order, because a lead shows the first open comparisons.
+            for credential, presented in sorted(held_here.settled.by_value().items()):
                 if held := weak_rows(credential):
                     yield join_scopes(*identified, presented, held)
 
@@ -370,7 +373,7 @@ def _credential_facts(rows: Sequence[graph_api.Observation]) -> dict[str, Fact]:
         if row.predicate not in ("represented-by", "credential-presented")
     ]
     return {
-        **_stated(sorted(stated, key=lambda row: row.subject)),
+        **_stated(stated),
         "presented": _spelled(presented),
         "presented_basis": _bases(presented),
         **_identified(rows),
@@ -397,7 +400,7 @@ def _spelled(rows: Iterable[graph_api.Observation]) -> str:
     A text that does not fit ends in an ellipsis, so a scope that the cut
     removes does not read as a fact with no scope.
     """
-    return _clip("; ".join(dict.fromkeys(fact_text(row) for row in rows)))
+    return facts_text(map(fact_text, rows))
 
 
 def _bases(rows: Iterable[graph_api.Observation]) -> str:

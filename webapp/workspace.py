@@ -434,9 +434,9 @@ async def job_or_none(read: Awaitable[_Read]) -> _Read | None:
 def served(answers: JobAnswers, record: EnvelopeRead) -> bool:
     """True where this app can read the job's record and
     :meth:`~katra.job_answers.JobAnswers.servable` lets its report be served.
-    Each view that links to a report or shows one asks it. The report page
-    refuses a record that :func:`readable` refuses, so no view links to its
-    report."""
+    Each view that links to a report or shows one asks it. It reads the record
+    and not the report. So a view can link to a report that does not load, such
+    as one of other Candidate rules, and the report page then refuses it."""
     if not readable(record):
         return False
     try:

@@ -10,6 +10,7 @@ value goes into the page through :func:`~webapp.page.script_json`.
 from __future__ import annotations
 
 from collections.abc import Collection, Mapping, Sequence
+from contextlib import suppress
 from dataclasses import asdict
 from pathlib import Path
 
@@ -69,7 +70,7 @@ from katra.job_controls import (
     row_names,
     section_summary,
 )
-from katra.jobs import Checkpoint, JobRecord
+from katra.jobs import Checkpoint, JobRecord, UnreadableSchema
 from katra.links import LinkAnswer, fold_principal, link_options
 from katra.mermaid import styled_mermaid
 from katra.open_facts import gaps, reference_labels
@@ -606,9 +607,9 @@ def add_report_routes(app: FastAPI, cell: Cell, workspace: Workspace) -> None:
         answers = cell.read().answers
         owner_id = answerable.record.owner_id
         # The page compares with the report before it where the store holds
-        # that report under this service's schema version and
-        # :meth:`~katra.job_answers.JobAnswers.servable` lets it be served,
-        # and else shows none, as for a parent that is gone.
+        # that report under this service's schema version,
+        # :meth:`~katra.job_answers.JobAnswers.servable` lets it be served and
+        # it loads, and else shows none, as for a parent that is gone.
         resumption = answerable.record.resumption
         parent = (
             None
@@ -617,7 +618,8 @@ def add_report_routes(app: FastAPI, cell: Cell, workspace: Workspace) -> None:
         )
         previous = None
         if parent is not None and served(answers, parent):
-            previous = await workspace.store.report(parent.id, owner_id)
+            with suppress(UnreadableSchema):
+                previous = await workspace.store.report(parent.id, owner_id)
         recent_login = _recent_login(request, owner_id)
         brand = brand_of(request)
         page = await built_off_loop(

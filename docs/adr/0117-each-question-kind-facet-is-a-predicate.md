@@ -86,7 +86,9 @@ row through the same writer, with a span on the Control's line of the answers
 Source. The rung of ADR 0125 holds without change: a row the sources stated
 stands, an own answer lies over a Control, and a Control lies over a carried
 answer. `fact_origin` stays the one reader of a fact's rung, so a row adds no
-origin field.
+origin field. Section 5 of
+[ADR 0180](0180-a-fact-an-assertion-an-observation-a-projection-and-a-question-stay-apart.md)
+gives the rule for two questions that state two things about one fact.
 
 **A predicate says whether the assertion pass extracts it.** Each new row
 starts with extraction off. The assertion pass asks only for the predicates
