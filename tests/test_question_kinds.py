@@ -18,7 +18,15 @@ from katra.answer_forms import FormKind, answer_form
 from katra.assertions import AssertionCatalog, AssertionRecord
 from katra.claims import ProposedVerdict, UnknownRef
 from katra.critic import review_issues, snap_rulings
-from katra.fact_answers import STORED, FactAnswer
+from katra.fact_answers import (
+    STORED,
+    FactAnswer,
+    answered_keys,
+    fact_line,
+    fact_status,
+    merged_facts,
+    stated_spans,
+)
 from katra.fact_writes import check_fact_answers
 from katra.graph_api import RecordGraph
 from katra.jobs import Checkpoint
@@ -258,6 +266,32 @@ class TestTheFacets:
     def test_a_bad_facet_answer_is_refused(self, facets, error):
         with pytest.raises(ValueError, match=error):
             FactAnswer(key=(STORE, "", "", "", "capacity-limits", ""), facets=facets)
+
+    def test_a_detail_alone_answers_no_facet(self):
+        """The note belongs to the whole answer, and each facet stays open."""
+        key = (STORE, "", "", "", "capacity-limits", "")
+        note = FactAnswer(key=key, facets={}, detail="at the gateway")
+        assert (note.value, note.settles) == (UNKNOWN, False)
+        assert answered_keys([note]) == frozenset()
+        assert FactAnswer.model_validate(note.model_dump()) == note
+        with pytest.raises(ValueError, match="or a detail"):
+            FactAnswer(key=key, facets={}, detail=" ")
+
+    def test_a_detail_alone_does_not_read_as_i_do_not_know(self):
+        key = (STORE, "", "", "", "capacity-limits", "")
+        note = FactAnswer(key=key, facets={}, detail="at the gateway")
+        line = fact_line(note)
+        assert "unknown" not in line
+        assert [line[start:end] for start, end in stated_spans(note)] == [note.detail]
+        assert fact_status(key, {key: note}, [key], []) == "unanswered"
+        assert fact_status(key, {key: note}, [key], [key]) == "skipped"
+
+    def test_a_detail_alone_keeps_an_answer_that_nobody_knows(self):
+        key = (STORE, "", "", "", "capacity-limits", "")
+        note = FactAnswer(key=key, facets={}, detail="at the gateway")
+        (kept,) = merged_facts([FactAnswer(key=key, value=UNKNOWN)], [note])
+        assert (kept.facets, kept.detail) == (None, note.detail)
+        assert answered_keys([kept]) == {key}
 
     def test_facets_are_refused_for_a_kind_without_them(self):
         with pytest.raises(ValueError, match="only a question kind that has facets"):

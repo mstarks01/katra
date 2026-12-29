@@ -8,6 +8,7 @@ its answers is lost.
 from __future__ import annotations
 
 import asyncio
+import random
 from dataclasses import replace
 
 import pytest
@@ -107,6 +108,8 @@ def in_parts(key, facets, detail=""):
     return FactAnswer(key=key, facets=facets, detail=detail)
 
 
+#: The parts of the question :data:`AUDIT`.
+PARTS = ("records-actor", "record-protected")
 INTERNAL = FactAnswer(key=EXPOSURE, value="internal")
 #: An answer whose detail repeats the line of :data:`INTERNAL`, so that a quote
 #: of that line names two places of the answers Source.
@@ -897,6 +900,58 @@ class TestAnAnswerBesideTheAnswerOfAnother:
         assert audit.facets.get("records-actor") == (
             {"own answer": None if save else "yes", "question": "no"}.get(way)
         )
+
+    @pytest.mark.parametrize("seed", range(60))
+    def test_each_part_is_own_over_control_over_carried(self, seed):
+        """A random job against a simple model of each part. A request ticks or
+        unticks the Control, and sends parts, a note, or both. A sent part that
+        is equal to that of the Control is own only where the job held it. The
+        last note that was sent stays."""
+        draw = random.Random(seed)
+
+        def parts(least: int) -> dict[str, str]:
+            names = draw.sample(PARTS, draw.randint(least, len(PARTS)))
+            return {name: draw.choice(["yes", "no", "unknown"]) for name in names}
+
+        # A Control states only a protection.
+        control, carried = dict.fromkeys(parts(1), "yes"), parts(0)
+        state = self.controlled(key=("", *AUDIT[1:]), facets=control)
+        first = draw.choice(["", "the earlier note"])
+        earlier = (in_parts(AUDIT, carried, first),) if carried else ()
+        state = replace(state, carried_in=AnswerSet(facts=earlier))
+        unticked = (LeftOutScope(control=ENCRYPTED["id"], reason="unticked"),)
+        own: dict[str, str] = {}
+        note, ticked = "", True
+        for step in range(8):
+            before, ticked = ticked, draw.random() < 0.5
+            sent, detail = parts(0), draw.choice(["", f"note {step}"])
+            tick = replace(state, scopes=None if ticked else unticked, stored=state)
+            given = [in_parts(AUDIT, sent, detail)] if sent or detail else []
+            request = replace(sending(*given), resolves_controls=True)
+            saved = tick.answer(request, limits=ROOMY)
+            state = replace(tick, answers=saved.answers, stored=None)
+
+            stated = control if ticked else {}
+            taken = {k: v for k, v in carried.items() if k not in stated | own}
+            if given:
+                # A save keeps each carried part that the job takes.
+                own |= taken
+                note = detail or note or (first if taken else "")
+                known = control if before or ticked else {}
+                own |= {
+                    name: value
+                    for name, value in sent.items()
+                    if name in own or known.get(name) != value
+                }
+            held = {fact.key: fact for fact in state.held.facts}.get(AUDIT)
+            assert (held.facets if held else {}) == carried | stated | own
+            assert (held.detail if held else "") == (note or (first if taken else ""))
+            dropped = {fact.key: fact for fact in state.carried.dropped.facts}
+            assert (dropped[AUDIT].facets if AUDIT in dropped else {}) == {
+                name: value
+                for name, value in carried.items()
+                if name in stated and name not in own
+            }
 
     def test_an_attribute_of_a_control_is_one_of_the_answers(self):
         state = self.controlled(key=("", *EXPOSURE[1:]), value="internal")

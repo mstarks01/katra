@@ -2351,13 +2351,15 @@ refused as [What you select](#what-you-select) tells.
 choose an earlier analysis. `POST /analyze` then sends `answers_from`, the ID
 of that job, beside `"questions": true`. The new job carries each answer that
 the earlier job holds: its saved answers, a report's draft and a final
-report's corrections, each later one over the earlier one. Its own questions
+report's corrections, each later one over the earlier one. It carries no fact
+that a Control of the earlier job stated, so it asks for that fact unless one of
+its own Controls states it. Its own questions
 take each answer that they still ask, and `carried_dropped` and
 `carried_dropped_links` list the others. An answer names an element by its
 ID, and an ID follows the element's name. So an answer carries where the new
 description gives the element the same name. A job that you do not own reads
 as `404`. The service refuses with `400` where `questions` is off, or where
-the earlier job holds no answer. The earlier job does not change, and a later
+the earlier job holds no answer of yours. The earlier job does not change, and a later
 delete of it does not change what the new job carries. See
 [ADR 0079](adr/0079-a-new-analysis-can-carry-an-earlier-job-s-answers.md).
 
@@ -2484,7 +2486,8 @@ Send `facts` beside `links` or in place of them:
 A question kind with facets takes only a `facets` map, or the value
 `unknown`. A facet that you leave out has no answer. In a later save, a facet
 answer adds to the earlier answer: a facet that you leave out keeps its
-earlier answer. An answer whose facets are all `unknown` says that you do not
+earlier answer. An empty map with a `detail` keeps the note and answers no
+facet. An answer whose facets are all `unknown` says that you do not
 know. A finding counts as covered only when each facet of the kind has `yes`,
 `no` or `not applicable`, because the reviewer names the kind that a finding
 waits on, not a facet.

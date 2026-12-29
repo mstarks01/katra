@@ -3368,6 +3368,50 @@ await ids.continue.listeners.click(); await settle();
     assert sent["body"]["facts"] == [{"key": fact["key"], "facets": {"size": "no"}}]
 
 
+@pytest.mark.parametrize(
+    ("before", "note", "sent"),
+    [
+        ("", "at the gateway", {"facets": {}, "detail": "at the gateway"}),
+        ("at the gateway", "", {"facets": {"rate": "yes"}}),
+    ],
+    ids=["written", "removed"],
+)
+def test_a_note_alone_sends_no_facet(before, note, sent):
+    """The earlier facet can be that of a Control, so the page does not send it
+    back beside the note. The service refuses an answer with no facet and no
+    note."""
+    fact = facet_fact(valid_model().data_stores[0])
+    answer = {"key": fact["key"], "facets": {"rate": "yes"}, "detail": before}
+    earlier = {**fact, "answer": answer}
+    steps = f"""
+await ids.analyze.listeners.submit({{ preventDefault() {{}} }}); await settle();
+streams[0].listeners.questions({{ data: JSON.stringify({{ run: "r1", element_hues: {{}}, link_questions: [],
+  early_questions: [{json.dumps(fact)}], answered_early: [{json.dumps(earlier)}] }}) }});
+const [note] = ids.questions.querySelectorAll("input").filter(i => i.className === "answer-detail");
+note.value = {json.dumps(note)}; note.listeners.input({{ type: "input" }});
+await ids.continue.listeners.click(); await settle();
+"""
+    seen = _run_form_script(steps)["calls"]
+    body = next(c for c in seen if c.get("url") == "/answer/r1")["body"]
+    assert body["facts"] == [{"key": fact["key"], **sent}]
+
+
+def test_a_note_with_no_facet_can_change():
+    fact = facet_fact(valid_model().data_stores[0])
+    held = {"key": fact["key"], "facets": {}, "detail": "the old note"}
+    steps = f"""
+await ids.analyze.listeners.submit({{ preventDefault() {{}} }}); await settle();
+streams[0].listeners.questions({{ data: JSON.stringify({{ run: "r1", element_hues: {{}}, link_questions: [],
+  early_questions: [{json.dumps(fact)}], answered_early: [{json.dumps({**fact, "answer": held})}] }}) }});
+const [note] = ids.questions.querySelectorAll("input").filter(i => i.className === "answer-detail");
+note.value = "the new note"; note.listeners.input({{ type: "input" }});
+await ids.continue.listeners.click(); await settle();
+"""
+    seen = _run_form_script(steps)["calls"]
+    body = next(c for c in seen if c.get("url") == "/answer/r1")["body"]
+    assert body["facts"] == [held | {"detail": "the new note"}]
+
+
 def test_an_edit_made_during_a_save_sends_what_the_service_does_not_hold():
     """The service took "no" for the rate while the person set it back to
     "yes", so the next request sends both facets."""

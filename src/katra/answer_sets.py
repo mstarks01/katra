@@ -17,13 +17,14 @@ draft where a reader needs the written answers.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Annotated, Self
 
 from pydantic import AfterValidator, BaseModel, ConfigDict
 
 from katra.answer_shares import SharedAnswer, merged_shares
 from katra.claims import UnknownKey
-from katra.fact_answers import MAX_HELD_FACTS, FactAnswer, merged_facts
+from katra.fact_answers import MAX_HELD_FACTS, FactAnswer, merged_facts, own_part
 from katra.links import MAX_HELD_LINKS, LinkAnswer, merged_links
 
 
@@ -64,6 +65,27 @@ class _Answers(BaseModel):
 
 class AnswerSet(_Answers):
     """Answers with each share's answer written as each covered element's own."""
+
+    def own(
+        self, written: Sequence[FactAnswer], held: Sequence[FactAnswer]
+    ) -> AnswerSet:
+        """What of these answers is the submitter's own, part by part
+        (:func:`~katra.fact_answers.own_part`).
+
+        **The one reader of "what did the submitter answer" (ADR 0125).**
+        ``written`` is each fact that the Controls write, and ``held`` the own
+        answers that the job held before. A person ticks each element that a
+        share covers, so the answer of a share is an own answer, also where it
+        is equal to the Control's."""
+        controls = {fact.key: fact for fact in written}
+        shared = [fact for share in self.shares for fact in share.facts()]
+        before = {fact.key: fact for fact in merged_facts(held, shared)}
+        parts = (
+            own_part(fact, controls.get(fact.key), before.get(fact.key))
+            for fact in self.facts
+        )
+        own = tuple(part for part in parts if part is not None)
+        return self.model_copy(update={"facts": own})
 
 
 class SentAnswers(_Answers):

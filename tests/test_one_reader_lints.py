@@ -4052,6 +4052,12 @@ ONE_READERS: dict[str, _OneReader] = {
         {},
         "",
     ),
+    "what the submitter answered": _OneReader(
+        lambda node: _calls(node, "own_part"),
+        ("src/katra/answer_sets.py", "own"),
+        {},
+        "",
+    ),
     "what a new analysis carries": _OneReader(
         _renames_the_carried_answers,
         ("src/katra/jobs.py", "held_answers"),
