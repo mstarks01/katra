@@ -52,10 +52,10 @@ from katra.graph_api import (
     Crossing,
     End,
     FactGroup,
+    FactScope,
     Node,
     ProjectionRecord,
     Relationship,
-    Scope,
     ThroughPath,
 )
 from katra.grounding import normalize
@@ -116,7 +116,7 @@ CUT = 200
 ASSUMPTION_CUT = 1000
 
 
-def _qualifiers(scope: Scope) -> list[tuple[str, str]]:
+def _qualifiers(scope: FactScope) -> list[tuple[str, str]]:
     """The qualifiers of a scope, for a comparison of two scopes."""
     return sorted((kind, normalize(value)) for kind, value in scope)
 
@@ -902,7 +902,7 @@ class MemoryGraph:
         )
 
     @overload
-    def facts(self, subject: str, predicate: str, *, scope: Scope) -> FactGroup: ...
+    def facts(self, subject: str, predicate: str, *, scope: FactScope) -> FactGroup: ...
 
     @overload
     def facts(
@@ -910,7 +910,7 @@ class MemoryGraph:
     ) -> AcrossScopes: ...
 
     def facts(
-        self, subject: str, predicate: str, *, scope: Scope | AnyScope
+        self, subject: str, predicate: str, *, scope: FactScope | AnyScope
     ) -> FactGroup | AcrossScopes:
         observations = tuple(
             self._observation(index)

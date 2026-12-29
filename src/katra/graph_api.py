@@ -388,6 +388,7 @@ __all__ = [
     "Crossing",
     "End",
     "FactGroup",
+    "FactScope",
     "GraphFlow",
     "Node",
     "NodeType",
@@ -397,7 +398,6 @@ __all__ = [
     "RecordGraph",
     "Relationship",
     "RelationshipShape",
-    "Scope",
     "SystemGraph",
     "ThroughPath",
     "graph_element_names",
@@ -478,7 +478,7 @@ RELATIONSHIPS: Mapping[PredicateName, RelationshipShape] = MappingProxyType(
 
 #: The scope of a fact: each qualifier as its kind and its value. The empty
 #: scope is the fact that names no qualifier.
-Scope = tuple[tuple[QualifierKind, str], ...]
+FactScope = tuple[tuple[QualifierKind, str], ...]
 
 
 class AnyScope(Enum):
@@ -531,7 +531,7 @@ class Observation:
     place: str
     subject: str
     predicate: str
-    scope: Scope
+    scope: FactScope
     scope_key: str
     support: tuple[tuple[str, str], ...]
     value: str
@@ -647,7 +647,7 @@ class ConflictRecord:
     kind: ConflictKind
     subject: str
     predicate: str
-    scope: Scope
+    scope: FactScope
     scope_key: str
     values: tuple[str, ...]
     observations: tuple[str, ...]
@@ -759,7 +759,7 @@ class Relationship:
     id: str
     type: PredicateName | Literal["data-flow"]
     ends: tuple[End, ...]
-    scope: Scope
+    scope: FactScope
     observations: tuple[str, ...]
     settled: tuple[tuple[str, Origin], ...]
 
@@ -936,7 +936,7 @@ class SystemGraph(Protocol):
         ...
 
     @overload
-    def facts(self, subject: str, predicate: str, *, scope: Scope) -> FactGroup: ...
+    def facts(self, subject: str, predicate: str, *, scope: FactScope) -> FactGroup: ...
 
     @overload
     def facts(
@@ -944,7 +944,7 @@ class SystemGraph(Protocol):
     ) -> AcrossScopes: ...
 
     def facts(
-        self, subject: str, predicate: str, *, scope: Scope | AnyScope
+        self, subject: str, predicate: str, *, scope: FactScope | AnyScope
     ) -> FactGroup | AcrossScopes:
         """The observations of one subject under one original predicate, with
         the result of the settle rules: those of ``scope`` alone, or those of
@@ -1101,7 +1101,7 @@ def graph_scope_text(observation: Observation) -> str:
     return "".join(f", where {kind} is {value}" for kind, value in observation.scope)
 
 
-def _scope(entry: Assertion) -> Scope:
+def _scope(entry: Assertion) -> FactScope:
     return tuple((qualifier.kind, qualifier.value) for qualifier in entry.scope)
 
 
@@ -1527,7 +1527,7 @@ class RecordGraph:
         )
 
     @overload
-    def facts(self, subject: str, predicate: str, *, scope: Scope) -> FactGroup: ...
+    def facts(self, subject: str, predicate: str, *, scope: FactScope) -> FactGroup: ...
 
     @overload
     def facts(
@@ -1535,7 +1535,7 @@ class RecordGraph:
     ) -> AcrossScopes: ...
 
     def facts(
-        self, subject: str, predicate: str, *, scope: Scope | AnyScope
+        self, subject: str, predicate: str, *, scope: FactScope | AnyScope
     ) -> FactGroup | AcrossScopes:
         found = self._answers(subject, predicate)
         if scope is ANY_SCOPE:
