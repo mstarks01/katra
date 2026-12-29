@@ -1802,7 +1802,8 @@ this setup on Cloud Run. Do the steps above with these changes:
   Run these statements in the database `katra` as a user with the
   `cloudsqlsuperuser` role. An administrator can be an IAM user too, from
   `gcloud sql users create` with `--type=cloud_iam_user` and
-  `--database-roles=cloudsqlsuperuser`:
+  `--database-roles=cloudsqlsuperuser`. That user needs
+  `roles/cloudsql.instanceUser` too:
 
   ```sql
   GRANT USAGE, CREATE ON SCHEMA public TO "katra-migrate@<project>.iam";
@@ -1817,8 +1818,10 @@ this setup on Cloud Run. Do the steps above with these changes:
     GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO "katra-run@<project>.iam";
   ```
 
-  The password of that login is the output of this command. Your account needs
-  `roles/iam.serviceAccountTokenCreator` on `katra-migrate` for it:
+  The password of that login is the output of this command. Give it to `psql` in
+  the `PGPASSWORD` variable, because it is too long for a password prompt. Your
+  account needs `roles/iam.serviceAccountTokenCreator` on `katra-migrate` for
+  the command:
 
   ```sh
   gcloud sql generate-login-token \

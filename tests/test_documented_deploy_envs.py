@@ -260,6 +260,9 @@ def _cloud_run(text: str, image: dict[str, str]) -> dict[str, Deploy]:
             image | _job_env(login), _migration_start
         ),
         "Cloud Run, no password, step 6": Deploy(image | no_password, _app_start),
+        "Cloud Run, no password, one container, step 6": Deploy(
+            image | _replaced(one_first, login), _app_start
+        ),
         "Cloud Run, two containers, step 6": Deploy(image | first, _app_start),
         "Cloud Run, two containers, step 7": Deploy(
             image | first | {final[1]: final[2]}, _app_start

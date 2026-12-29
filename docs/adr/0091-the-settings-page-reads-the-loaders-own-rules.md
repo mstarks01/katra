@@ -3,7 +3,8 @@
 - **Status**: accepted
 - **Date**: 2026-10-16
 - **Amended by**: [ADR 0108](0108-the-gcs-row-reads-a-service-account-key-in-its-api-key-mode.md),
-  [#2511](https://github.com/mstarks01/katra/issues/2511)
+  [#2511](https://github.com/mstarks01/katra/issues/2511),
+  [ADR 0186](0186-the-cloudsql-token-reads-only-the-metadata-server-identity.md)
 - **Relates to**: map [#1760](https://github.com/mstarks01/katra/issues/1760),
   ticket [#1761](https://github.com/mstarks01/katra/issues/1761)
 
@@ -66,6 +67,10 @@ the form. It never validates a value.
   `DATABASE_CREDENTIALS`) declares a `reads` tuple. `refuse_unread` and the
   page both read it, so the page shows only the fields of the selected
   backend.
+
+  > **Amended by [ADR 0186](0186-the-cloudsql-token-reads-only-the-metadata-server-identity.md).**
+  > Each row of `DATABASE_IAM` declares a `reads` tuple too.
+
 - `deployment_variables()` in `katra` collects the variable names
   that each loader family exports. A test requires one page-module entry for
   each name. A loader that reads a new variable must export it, or the test

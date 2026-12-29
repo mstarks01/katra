@@ -402,7 +402,11 @@ class TestTheCloudSqlToken:
     def test_a_region_stops_the_startup(self, cloudsql_env, login):
         cloudsql_env["KATRA_DATABASE_REGION"] = "us-east1"
         with pytest.raises(
-            StoreConfigError, match="takes no KATRA_DATABASE_REGION; unset it$"
+            StoreConfigError,
+            match=(
+                "^the cloudsql PostgreSQL database with iam credentials takes no"
+                " KATRA_DATABASE_REGION; unset it$"
+            ),
         ):
             engine_for(cloudsql_env)
 

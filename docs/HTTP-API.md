@@ -677,8 +677,9 @@ that CA only. For Amazon RDS, give it the RDS `global-bundle.pem`.
   `KATRA_DATABASE_PASSWORD`, because an environment variable passes to
   each child process.
 - `iam`: the deployment holds no password. `KATRA_DATABASE_IAM` names the
-  provider of the token, `rds` or `cloudsql`. Each provider needs an extra.
-  Without the extra, the startup stops with a message that names it.
+  provider of the token, `rds` or `cloudsql`. An extra holds the library of
+  each provider. Where the library is not installed, the startup stops with a
+  message that names the extra.
 
 With `rds`, the service signs an Amazon RDS IAM token with the AWS credentials
 of its platform identity. The service accepts the same identities as the `iam`

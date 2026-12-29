@@ -81,7 +81,8 @@ bedrock = ["katra[aws]"]
 # the `sql` store (ADR 0186) and the `gcs` object store read it. The `requests`
 # extra of google-auth holds the transport that the token refresh uses. It has
 # no range of its own, for the reason that `botocore` has none in the `aws`
-# extra.
+# extra. google-genai also requires both. The extra stays, because the token
+# needs them and a google-genai bump can drop that requirement.
 gcp = ["google-auth[requests]"]
 # The `gcs` object store (ADR 0103). It stays out of `BUILD_DISTRIBUTIONS`
 # for the reason that `boto3` does: it stores bytes and never changes what a

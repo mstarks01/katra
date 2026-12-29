@@ -58,7 +58,7 @@ from dataclasses import asdict, dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from threading import Thread
-from typing import Any, Literal, get_args
+from typing import Any, Literal, cast, get_args
 
 from alembic.migration import MigrationContext
 from alembic.util import CommandError
@@ -1430,7 +1430,7 @@ def _cloudsql_token(url: URL, env: Mapping[str, str]) -> Callable[[], Awaitable[
     stops the startup. A token lasts about one hour, and Cloud SQL checks it
     only when a connection opens. The refresh runs in a worker thread, because
     it goes over the network, and connections that open together wait for one
-    refresh.
+    refresh. An engine and its pool run on one event loop, and so does the lock.
     """
     credentials = platform_credentials(
         f"the cloudsql IAM token of the database ({DATABASE_IAM_VAR})", SQL_LOGIN_SCOPE
@@ -1452,7 +1452,8 @@ def _cloudsql_token(url: URL, env: Mapping[str, str]) -> Callable[[], Awaitable[
         async with refreshing:
             if is_old():
                 await asyncio.to_thread(credentials.refresh, Request())
-            return credentials.token
+            # A refresh that gets no token raises.
+            return cast(str, credentials.token)
 
     return token
 
@@ -1465,7 +1466,7 @@ DATABASE_IAM: dict[DatabaseIamName, DatabaseIam] = {
 }
 
 
-def _password_file(url: URL, env: Mapping[str, str]) -> Password:
+def _password_file(env: Mapping[str, str]) -> Password:
     """The password in the file that ``KATRA_DATABASE_PASSWORD_FILE`` names.
 
     This file is the only way to give the password.
@@ -1485,13 +1486,20 @@ class PasswordSource:
     #: The database settings that the source reads, beside those of its row of
     #: :data:`DATABASE_CREDENTIALS`.
     reads: tuple[str, ...]
+    #: The database as :func:`_postgres` names it where it refuses a setting
+    #: that this source does not read.
+    database: str
     #: The password, or the token callable, for the database at the URL.
-    password: Callable[[URL, Mapping[str, str]], Password]
+    password: Callable[[URL], Password]
 
 
 def _file_source(env: Mapping[str, str]) -> PasswordSource:
     """The password file, which needs no other setting."""
-    return PasswordSource(reads=(), password=_password_file)
+    return PasswordSource(
+        reads=(),
+        database="a PostgreSQL database",
+        password=lambda url: _password_file(env),
+    )
 
 
 def _iam_source(env: Mapping[str, str]) -> PasswordSource:
@@ -1501,7 +1509,7 @@ def _iam_source(env: Mapping[str, str]) -> PasswordSource:
     )
     iam = DATABASE_IAM[name]
 
-    def token(url: URL, env: Mapping[str, str]) -> Password:
+    def token(url: URL) -> Password:
         try:
             return iam.token(url, env)
         except ModuleNotFoundError as missing:
@@ -1510,7 +1518,9 @@ def _iam_source(env: Mapping[str, str]) -> PasswordSource:
                 f" install katra[{iam.extra}]"
             ) from None
 
-    return PasswordSource(reads=iam.reads, password=token)
+    return PasswordSource(
+        reads=iam.reads, database=f"the {name} PostgreSQL database", password=token
+    )
 
 
 @dataclass(frozen=True)
@@ -1597,12 +1607,12 @@ def _postgres(url: URL, env: Mapping[str, str]) -> dict[str, Any]:
         env,
         ("KATRA_DATABASE_",),
         DATABASES["postgresql+asyncpg"].reads + credentials.reads + source.reads,
-        f"a PostgreSQL database with {name} credentials",
+        f"{source.database} with {name} credentials",
     )
     return {
         "port": url.port,
         "ssl": _verify_full(env),
-        "password": source.password(url, env),
+        "password": source.password(url),
     }
 
 

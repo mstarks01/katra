@@ -4,7 +4,9 @@
 - **Date**: 2026-12-29
 - **Effort**: [#3136](https://github.com/mstarks01/katra/issues/3136)
 - **Amends**: [ADR 0105](0105-the-gcs-row-accepts-only-the-metadata-server-identity.md):
-  `gcp_identity` has a second reader, and the caller gives the scope
+  `gcp_identity` has a second reader, and the caller gives the scope;
+  [ADR 0091](0091-the-settings-page-reads-the-loaders-own-rules.md):
+  `DATABASE_IAM` is one more table whose rows declare `reads`
 
 ## Context
 

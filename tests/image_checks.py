@@ -517,7 +517,7 @@ def make_a_cloudsql_token() -> None:
     """The ``cloudsql`` IAM token of the database loads the metadata server
     credential of google-auth and the transport of its refresh. The refresh
     itself is a stub, so no request leaves the process."""
-    # Deferred, as in ``katra.gcp_identity``: google-auth is in an extra.
+    # Deferred, as in ``katra.gcp_identity``.
     import google.auth
     from google.auth import compute_engine
 
