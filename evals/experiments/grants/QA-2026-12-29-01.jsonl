@@ -1,0 +1,2 @@
+{"attempts": 0, "audit_id": "QA-2026-12-29-01", "budget_usd": 1.45, "mode": "audit", "recorded": "2026-12-29T17:17:22Z", "words": "\"Run the new prompt first, for about $1.45\" (the run: one pass of 25 planned STRIDE lanes with the prompt of #3130, on openai/gpt-5.6-terra through OpenRouter, with a spend cap of $1.45)"}
+{"attempts": 0, "audit_id": "QA-2026-12-29-01", "budget_usd": 1.4, "mode": "audit", "recorded": "2026-12-29T17:34:46Z", "words": "\"yes\" (the question: \"shall I run step 2, the old prompt on the same lanes, for about $1.40?\")"}
