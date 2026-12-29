@@ -144,7 +144,8 @@ For a fact, the API gives:
 > - A reader that wants the facts of every scope says so with `ANY_SCOPE`, and
 >   gets an `AcrossScopes`. This value gives its facts only through
 >   `each_scope`, for a reader of one fact. A reader that joins two facts gives
->   it to `rows_in_one_environment`, which applies the join rule of ADR 0034.
+>   it to `katra.scopes.join_scopes`, which applies the join rule of ADR 0034 and
+>   returns the facts with the decision.
 
 > **Amended by [#3091](https://github.com/mstarks01/katra/issues/3091), design
 > item 3, on 2026-12-28.** The graph of a Report gives the extracted value of

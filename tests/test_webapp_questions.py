@@ -48,6 +48,7 @@ from katra.links import NONE_OF_THESE, LinkAnswer, fold_principal
 from katra.open_facts import group_of
 from katra.question_kinds import QUESTION_KINDS
 from katra.rate_limit import LIMITS
+from katra.scopes import SCOPE_RULE_VERSION
 from katra.selection import SelectionError, resolve_names
 from katra.sources import FORMATS
 from katra.system_model import ABSENT_WORD, ELEMENT_TYPE_NOUNS
@@ -75,7 +76,9 @@ tiers = test_webapp.tiers
 
 HELD = Checkpoint(
     system_model=valid_model(),
-    assertions=AssertionRecord(proposed=1, catalog=parent_catalog()),
+    assertions=AssertionRecord(
+        scope_rule_version=SCOPE_RULE_VERSION, proposed=1, catalog=parent_catalog()
+    ),
 )
 
 #: The fact a finished report asks: the valid model's first flow's transport.

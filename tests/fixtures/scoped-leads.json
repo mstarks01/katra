@@ -1,0 +1,927 @@
+{
+ "versions": {
+  "scope_rule_version": 1,
+  "candidate_rules_version": 1
+ },
+ "cases": {
+  "no fact names a scope": {
+   "rows": [
+    {
+     "subject": "flow:entity:customer>process:web-app>login",
+     "predicate": "credential-presented",
+     "value": "credential:session-token",
+     "scope": []
+    },
+    {
+     "subject": "credential:session-token",
+     "predicate": "credential-rotation",
+     "value": "not-rotated",
+     "scope": []
+    }
+   ],
+   "leads": [
+    {
+     "rule_id": "spoofing-standing-credential",
+     "lane": "spoofing",
+     "element_ids": [
+      "flow:entity:customer>process:web-app>login",
+      "entity:customer",
+      "process:web-app"
+     ],
+     "facts": {
+      "stated": "credential:session-token credential-rotation not-rotated",
+      "basis": "stated",
+      "presented": "flow:entity:customer>process:web-app>login credential-presented credential:session-token",
+      "presented_basis": "stated"
+     }
+    }
+   ]
+  },
+  "each fact names one environment": {
+   "rows": [
+    {
+     "subject": "flow:entity:customer>process:web-app>login",
+     "predicate": "credential-presented",
+     "value": "credential:session-token",
+     "scope": [
+      [
+       "environment",
+       "production"
+      ]
+     ]
+    },
+    {
+     "subject": "credential:session-token",
+     "predicate": "credential-rotation",
+     "value": "not-rotated",
+     "scope": [
+      [
+       "environment",
+       "Production"
+      ]
+     ]
+    }
+   ],
+   "leads": [
+    {
+     "rule_id": "spoofing-standing-credential",
+     "lane": "spoofing",
+     "element_ids": [
+      "flow:entity:customer>process:web-app>login",
+      "entity:customer",
+      "process:web-app"
+     ],
+     "facts": {
+      "stated": "credential:session-token credential-rotation not-rotated, where environment is Production",
+      "basis": "stated",
+      "presented": "flow:entity:customer>process:web-app>login credential-presented credential:session-token, where environment is production",
+      "presented_basis": "stated"
+     }
+    }
+   ]
+  },
+  "two environments": {
+   "rows": [
+    {
+     "subject": "flow:entity:customer>process:web-app>login",
+     "predicate": "credential-presented",
+     "value": "credential:session-token",
+     "scope": [
+      [
+       "environment",
+       "production"
+      ]
+     ]
+    },
+    {
+     "subject": "credential:session-token",
+     "predicate": "credential-rotation",
+     "value": "not-rotated",
+     "scope": [
+      [
+       "environment",
+       "staging"
+      ]
+     ]
+    }
+   ],
+   "leads": []
+  },
+  "one of two rotations is open": {
+   "rows": [
+    {
+     "subject": "flow:entity:customer>process:web-app>login",
+     "predicate": "credential-presented",
+     "value": "credential:session-token",
+     "scope": [
+      [
+       "environment",
+       "production"
+      ]
+     ]
+    },
+    {
+     "subject": "flow:entity:customer>process:web-app>login",
+     "predicate": "credential-presented",
+     "value": "credential:session-token",
+     "scope": [
+      [
+       "environment",
+       "staging"
+      ]
+     ]
+    },
+    {
+     "subject": "credential:session-token",
+     "predicate": "credential-rotation",
+     "value": "not-rotated",
+     "scope": [
+      [
+       "environment",
+       "production"
+      ]
+     ]
+    },
+    {
+     "subject": "credential:session-token",
+     "predicate": "credential-rotation",
+     "value": "not-rotated",
+     "scope": []
+    }
+   ],
+   "leads": [
+    {
+     "rule_id": "spoofing-standing-credential",
+     "lane": "spoofing",
+     "element_ids": [
+      "flow:entity:customer>process:web-app>login",
+      "entity:customer",
+      "process:web-app"
+     ],
+     "facts": {
+      "stated": "credential:session-token credential-rotation not-rotated, where environment is production",
+      "basis": "stated",
+      "presented": "flow:entity:customer>process:web-app>login credential-presented credential:session-token, where environment is production",
+      "presented_basis": "stated"
+     },
+     "scope_evidence": "mixed",
+     "scope_open": {
+      "comparisons": [
+       {
+        "kind": "environment",
+        "reason": "scope-on-some-facts",
+        "facts": [
+         "flow:entity:customer>process:web-app>login credential-presented credential:session-token, where environment is production (stated, assertion-pass)",
+         "credential:session-token credential-rotation not-rotated (stated, assertion-pass); credential:session-token credential-rotation not-rotated, where environment is production (stated, assertion-pass)"
+        ]
+       },
+       {
+        "kind": "environment",
+        "reason": "scope-on-some-facts",
+        "facts": [
+         "flow:entity:customer>process:web-app>login credential-presented credential:session-token, where environment is staging (stated, assertion-pass)",
+         "credential:session-token credential-rotation not-rotated (stated, assertion-pass)"
+        ]
+       }
+      ],
+      "left_out": 0
+     }
+    }
+   ]
+  },
+  "only one fact names an environment": {
+   "rows": [
+    {
+     "subject": "flow:entity:customer>process:web-app>login",
+     "predicate": "credential-presented",
+     "value": "credential:session-token",
+     "scope": []
+    },
+    {
+     "subject": "credential:session-token",
+     "predicate": "credential-rotation",
+     "value": "not-rotated",
+     "scope": [
+      [
+       "environment",
+       "production"
+      ]
+     ]
+    }
+   ],
+   "leads": [
+    {
+     "rule_id": "spoofing-standing-credential",
+     "lane": "spoofing",
+     "element_ids": [
+      "flow:entity:customer>process:web-app>login",
+      "entity:customer",
+      "process:web-app"
+     ],
+     "facts": {},
+     "scope_evidence": "conditional",
+     "scope_open": {
+      "comparisons": [
+       {
+        "kind": "environment",
+        "reason": "scope-on-some-facts",
+        "facts": [
+         "flow:entity:customer>process:web-app>login credential-presented credential:session-token (stated, assertion-pass)",
+         "credential:session-token credential-rotation not-rotated, where environment is production (stated, assertion-pass)"
+        ]
+       }
+      ],
+      "left_out": 0
+     }
+    }
+   ]
+  },
+  "tenants that exclude each other": {
+   "rows": [
+    {
+     "subject": "flow:entity:customer>process:web-app>login",
+     "predicate": "credential-presented",
+     "value": "credential:session-token",
+     "scope": [
+      [
+       "condition",
+       "tenant A"
+      ]
+     ]
+    },
+    {
+     "subject": "credential:session-token",
+     "predicate": "credential-rotation",
+     "value": "not-rotated",
+     "scope": [
+      [
+       "condition",
+       "tenant B"
+      ]
+     ]
+    }
+   ],
+   "leads": [
+    {
+     "rule_id": "spoofing-standing-credential",
+     "lane": "spoofing",
+     "element_ids": [
+      "flow:entity:customer>process:web-app>login",
+      "entity:customer",
+      "process:web-app"
+     ],
+     "facts": {},
+     "scope_evidence": "conditional",
+     "scope_open": {
+      "comparisons": [
+       {
+        "kind": "condition",
+        "reason": "different-values",
+        "facts": [
+         "flow:entity:customer>process:web-app>login credential-presented credential:session-token, where condition is tenant A (stated, assertion-pass)",
+         "credential:session-token credential-rotation not-rotated, where condition is tenant B (stated, assertion-pass)"
+        ]
+       }
+      ],
+      "left_out": 0
+     }
+    }
+   ]
+  },
+  "one tenant": {
+   "rows": [
+    {
+     "subject": "flow:entity:customer>process:web-app>login",
+     "predicate": "credential-presented",
+     "value": "credential:session-token",
+     "scope": [
+      [
+       "condition",
+       "tenant A"
+      ]
+     ]
+    },
+    {
+     "subject": "credential:session-token",
+     "predicate": "credential-rotation",
+     "value": "not-rotated",
+     "scope": [
+      [
+       "condition",
+       "tenant A"
+      ]
+     ]
+    }
+   ],
+   "leads": [
+    {
+     "rule_id": "spoofing-standing-credential",
+     "lane": "spoofing",
+     "element_ids": [
+      "flow:entity:customer>process:web-app>login",
+      "entity:customer",
+      "process:web-app"
+     ],
+     "facts": {
+      "stated": "credential:session-token credential-rotation not-rotated, where condition is tenant A",
+      "basis": "stated",
+      "presented": "flow:entity:customer>process:web-app>login credential-presented credential:session-token, where condition is tenant A",
+      "presented_basis": "stated"
+     }
+    }
+   ]
+  },
+  "overlapping resources": {
+   "rows": [
+    {
+     "subject": "flow:entity:customer>process:web-app>login",
+     "predicate": "credential-presented",
+     "value": "credential:session-token",
+     "scope": [
+      [
+       "resource",
+       "orders"
+      ],
+      [
+       "resource",
+       "invoices"
+      ]
+     ]
+    },
+    {
+     "subject": "credential:session-token",
+     "predicate": "credential-rotation",
+     "value": "not-rotated",
+     "scope": [
+      [
+       "resource",
+       "invoices"
+      ],
+      [
+       "resource",
+       "refunds"
+      ]
+     ]
+    }
+   ],
+   "leads": [
+    {
+     "rule_id": "spoofing-standing-credential",
+     "lane": "spoofing",
+     "element_ids": [
+      "flow:entity:customer>process:web-app>login",
+      "entity:customer",
+      "process:web-app"
+     ],
+     "facts": {
+      "stated": "credential:session-token credential-rotation not-rotated, where resource is invoices, where resource is refunds",
+      "basis": "stated",
+      "presented": "flow:entity:customer>process:web-app>login credential-presented credential:session-token, where resource is orders, where resource is invoices",
+      "presented_basis": "stated"
+     }
+    }
+   ]
+  },
+  "several operations and one is shared": {
+   "rows": [
+    {
+     "subject": "flow:entity:customer>process:web-app>login",
+     "predicate": "credential-presented",
+     "value": "credential:session-token",
+     "scope": [
+      [
+       "operation",
+       "read"
+      ],
+      [
+       "operation",
+       "write"
+      ]
+     ]
+    },
+    {
+     "subject": "credential:session-token",
+     "predicate": "credential-rotation",
+     "value": "not-rotated",
+     "scope": [
+      [
+       "operation",
+       "write"
+      ]
+     ]
+    }
+   ],
+   "leads": [
+    {
+     "rule_id": "spoofing-standing-credential",
+     "lane": "spoofing",
+     "element_ids": [
+      "flow:entity:customer>process:web-app>login",
+      "entity:customer",
+      "process:web-app"
+     ],
+     "facts": {
+      "stated": "credential:session-token credential-rotation not-rotated, where operation is write",
+      "basis": "stated",
+      "presented": "flow:entity:customer>process:web-app>login credential-presented credential:session-token, where operation is read, where operation is write",
+      "presented_basis": "stated"
+     }
+    }
+   ]
+  },
+  "two operations": {
+   "rows": [
+    {
+     "subject": "flow:entity:customer>process:web-app>login",
+     "predicate": "credential-presented",
+     "value": "credential:session-token",
+     "scope": [
+      [
+       "operation",
+       "read"
+      ]
+     ]
+    },
+    {
+     "subject": "credential:session-token",
+     "predicate": "credential-rotation",
+     "value": "not-rotated",
+     "scope": [
+      [
+       "operation",
+       "write"
+      ]
+     ]
+    }
+   ],
+   "leads": [
+    {
+     "rule_id": "spoofing-standing-credential",
+     "lane": "spoofing",
+     "element_ids": [
+      "flow:entity:customer>process:web-app>login",
+      "entity:customer",
+      "process:web-app"
+     ],
+     "facts": {},
+     "scope_evidence": "conditional",
+     "scope_open": {
+      "comparisons": [
+       {
+        "kind": "operation",
+        "reason": "different-values",
+        "facts": [
+         "flow:entity:customer>process:web-app>login credential-presented credential:session-token, where operation is read (stated, assertion-pass)",
+         "credential:session-token credential-rotation not-rotated, where operation is write (stated, assertion-pass)"
+        ]
+       }
+      ],
+      "left_out": 0
+     }
+    }
+   ]
+  },
+  "a credential that one group of persons shares": {
+   "rows": [
+    {
+     "subject": "flow:entity:customer>process:web-app>login",
+     "predicate": "credential-presented",
+     "value": "credential:session-token",
+     "scope": []
+    },
+    {
+     "subject": "credential:session-token",
+     "predicate": "credential-sharing",
+     "value": "shared",
+     "scope": [
+      [
+       "principal",
+       "inspectors in a district"
+      ]
+     ]
+    }
+   ],
+   "leads": [
+    {
+     "rule_id": "repudiation-shared-credential",
+     "lane": "repudiation",
+     "element_ids": [
+      "flow:entity:customer>process:web-app>login",
+      "entity:customer",
+      "process:web-app"
+     ],
+     "facts": {},
+     "scope_evidence": "conditional",
+     "scope_open": {
+      "comparisons": [
+       {
+        "kind": "principal",
+        "reason": "scope-on-some-facts",
+        "facts": [
+         "flow:entity:customer>process:web-app>login credential-presented credential:session-token (stated, assertion-pass)",
+         "credential:session-token credential-sharing shared, where principal is inspectors in a district (stated, assertion-pass)"
+        ]
+       }
+      ],
+      "left_out": 0
+     }
+    }
+   ]
+  },
+  "principal to credential to policy": {
+   "rows": [
+    {
+     "subject": "principal:clerk",
+     "predicate": "represented-by",
+     "value": "entity:customer",
+     "scope": [
+      [
+       "environment",
+       "production"
+      ]
+     ]
+    },
+    {
+     "subject": "principal:clerk",
+     "predicate": "credential-presented",
+     "value": "credential:session-token",
+     "scope": [
+      [
+       "environment",
+       "production"
+      ]
+     ]
+    },
+    {
+     "subject": "credential:session-token",
+     "predicate": "credential-revocation",
+     "value": "absent",
+     "scope": [
+      [
+       "environment",
+       "production"
+      ]
+     ]
+    }
+   ],
+   "leads": [
+    {
+     "rule_id": "spoofing-standing-credential",
+     "lane": "spoofing",
+     "element_ids": [
+      "flow:entity:customer>process:web-app>login",
+      "entity:customer",
+      "process:web-app"
+     ],
+     "facts": {
+      "stated": "credential:session-token credential-revocation absent, where environment is production",
+      "basis": "stated",
+      "presented": "principal:clerk credential-presented credential:session-token, where environment is production",
+      "presented_basis": "stated",
+      "identified": "principal:clerk represented-by entity:customer, where environment is production"
+     }
+    }
+   ]
+  },
+  "each pair shares an environment and the chain none": {
+   "rows": [
+    {
+     "subject": "principal:clerk",
+     "predicate": "represented-by",
+     "value": "entity:customer",
+     "scope": [
+      [
+       "environment",
+       "a"
+      ],
+      [
+       "environment",
+       "b"
+      ]
+     ]
+    },
+    {
+     "subject": "principal:clerk",
+     "predicate": "credential-presented",
+     "value": "credential:session-token",
+     "scope": [
+      [
+       "environment",
+       "b"
+      ],
+      [
+       "environment",
+       "c"
+      ]
+     ]
+    },
+    {
+     "subject": "credential:session-token",
+     "predicate": "credential-rotation",
+     "value": "not-rotated",
+     "scope": [
+      [
+       "environment",
+       "a"
+      ],
+      [
+       "environment",
+       "c"
+      ]
+     ]
+    }
+   ],
+   "leads": []
+  },
+  "each pair shares a resource and the chain none": {
+   "rows": [
+    {
+     "subject": "principal:clerk",
+     "predicate": "represented-by",
+     "value": "entity:customer",
+     "scope": [
+      [
+       "resource",
+       "a"
+      ],
+      [
+       "resource",
+       "b"
+      ]
+     ]
+    },
+    {
+     "subject": "principal:clerk",
+     "predicate": "credential-presented",
+     "value": "credential:session-token",
+     "scope": [
+      [
+       "resource",
+       "b"
+      ],
+      [
+       "resource",
+       "c"
+      ]
+     ]
+    },
+    {
+     "subject": "credential:session-token",
+     "predicate": "credential-rotation",
+     "value": "not-rotated",
+     "scope": [
+      [
+       "resource",
+       "a"
+      ],
+      [
+       "resource",
+       "c"
+      ]
+     ]
+    }
+   ],
+   "leads": [
+    {
+     "rule_id": "spoofing-standing-credential",
+     "lane": "spoofing",
+     "element_ids": [
+      "flow:entity:customer>process:web-app>login",
+      "entity:customer",
+      "process:web-app"
+     ],
+     "facts": {},
+     "scope_evidence": "conditional",
+     "scope_open": {
+      "comparisons": [
+       {
+        "kind": "resource",
+        "reason": "different-values",
+        "facts": [
+         "principal:clerk represented-by entity:customer, where resource is a, where resource is b (stated, assertion-pass)",
+         "principal:clerk credential-presented credential:session-token, where resource is b, where resource is c (stated, assertion-pass)",
+         "credential:session-token credential-rotation not-rotated, where resource is a, where resource is c (stated, assertion-pass)"
+        ]
+       }
+      ],
+      "left_out": 0
+     }
+    }
+   ]
+  },
+  "two principals, and one is open": {
+   "rows": [
+    {
+     "subject": "principal:clerk",
+     "predicate": "represented-by",
+     "value": "entity:customer",
+     "scope": []
+    },
+    {
+     "subject": "principal:clerk",
+     "predicate": "credential-presented",
+     "value": "credential:session-token",
+     "scope": []
+    },
+    {
+     "subject": "principal:guest",
+     "predicate": "represented-by",
+     "value": "entity:customer",
+     "scope": [
+      [
+       "environment",
+       "staging"
+      ]
+     ]
+    },
+    {
+     "subject": "principal:guest",
+     "predicate": "credential-presented",
+     "value": "credential:session-token",
+     "scope": []
+    },
+    {
+     "subject": "credential:session-token",
+     "predicate": "credential-rotation",
+     "value": "not-rotated",
+     "scope": []
+    }
+   ],
+   "leads": [
+    {
+     "rule_id": "spoofing-standing-credential",
+     "lane": "spoofing",
+     "element_ids": [
+      "flow:entity:customer>process:web-app>login",
+      "entity:customer",
+      "process:web-app"
+     ],
+     "facts": {
+      "stated": "credential:session-token credential-rotation not-rotated",
+      "basis": "stated",
+      "presented": "principal:clerk credential-presented credential:session-token",
+      "presented_basis": "stated",
+      "identified": "principal:clerk represented-by entity:customer"
+     },
+     "scope_evidence": "mixed",
+     "scope_open": {
+      "comparisons": [
+       {
+        "kind": "environment",
+        "reason": "scope-on-some-facts",
+        "facts": [
+         "principal:guest represented-by entity:customer, where environment is staging (stated, assertion-pass)",
+         "principal:guest credential-presented credential:session-token (stated, assertion-pass)",
+         "credential:session-token credential-rotation not-rotated (stated, assertion-pass)"
+        ]
+       }
+      ],
+      "left_out": 0
+     }
+    }
+   ]
+  },
+  "a second factor of another environment": {
+   "rows": [
+    {
+     "subject": "principal:clerk",
+     "predicate": "represented-by",
+     "value": "entity:customer",
+     "scope": [
+      [
+       "environment",
+       "staging"
+      ]
+     ]
+    },
+    {
+     "subject": "principal:clerk",
+     "predicate": "mfa-requirement",
+     "value": "absent",
+     "scope": [
+      [
+       "environment",
+       "production"
+      ]
+     ]
+    }
+   ],
+   "leads": []
+  },
+  "a second factor of a link with no scope": {
+   "rows": [
+    {
+     "subject": "principal:clerk",
+     "predicate": "represented-by",
+     "value": "entity:customer",
+     "scope": []
+    },
+    {
+     "subject": "principal:clerk",
+     "predicate": "mfa-requirement",
+     "value": "absent",
+     "scope": [
+      [
+       "environment",
+       "production"
+      ]
+     ]
+    }
+   ],
+   "leads": [
+    {
+     "rule_id": "spoofing-second-factor-stated-absent",
+     "lane": "spoofing",
+     "element_ids": [
+      "flow:entity:customer>process:web-app>login",
+      "entity:customer",
+      "process:web-app"
+     ],
+     "facts": {
+      "authentication": "session cookie",
+      "authentication_state": "stated"
+     },
+     "scope_evidence": "conditional",
+     "scope_open": {
+      "comparisons": [
+       {
+        "kind": "environment",
+        "reason": "scope-on-some-facts",
+        "facts": [
+         "principal:clerk represented-by entity:customer (stated, assertion-pass)",
+         "principal:clerk mfa-requirement absent, where environment is production (stated, assertion-pass)"
+        ]
+       }
+      ],
+      "left_out": 0
+     }
+    }
+   ]
+  },
+  "a second factor of the flow and of an open principal": {
+   "rows": [
+    {
+     "subject": "flow:entity:customer>process:web-app>login",
+     "predicate": "mfa-requirement",
+     "value": "absent",
+     "scope": [
+      [
+       "environment",
+       "staging"
+      ]
+     ]
+    },
+    {
+     "subject": "principal:clerk",
+     "predicate": "represented-by",
+     "value": "entity:customer",
+     "scope": []
+    },
+    {
+     "subject": "principal:clerk",
+     "predicate": "mfa-requirement",
+     "value": "absent",
+     "scope": [
+      [
+       "environment",
+       "production"
+      ]
+     ]
+    }
+   ],
+   "leads": [
+    {
+     "rule_id": "spoofing-second-factor-stated-absent",
+     "lane": "spoofing",
+     "element_ids": [
+      "flow:entity:customer>process:web-app>login",
+      "entity:customer",
+      "process:web-app"
+     ],
+     "facts": {
+      "authentication": "session cookie",
+      "authentication_state": "stated",
+      "second_factor": "absent",
+      "second_factor_basis": "stated",
+      "second_factor_subject": "interaction",
+      "second_factor_stated": "flow:entity:customer>process:web-app>login mfa-requirement absent, where environment is staging"
+     },
+     "scope_evidence": "mixed",
+     "scope_open": {
+      "comparisons": [
+       {
+        "kind": "environment",
+        "reason": "scope-on-some-facts",
+        "facts": [
+         "principal:clerk represented-by entity:customer (stated, assertion-pass)",
+         "principal:clerk mfa-requirement absent, where environment is production (stated, assertion-pass)"
+        ]
+       }
+      ],
+      "left_out": 0
+     }
+    }
+   ]
+  }
+ }
+}

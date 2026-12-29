@@ -3348,6 +3348,7 @@ def test_the_context_reaches_the_report_through_assemble():
 
     assert analysis.domain_packs == ["http-api"]
     assert block.fired_rules == ["spoofing-unverified-boundary-auth"]
+    assert block.candidate_rules_version == STRIDE.candidate_rules_version
     assert block.knowledge_docs == ["notes/spoofing.md"]
 
 
@@ -3373,6 +3374,7 @@ def test_a_graph_entered_past_prepare_records_an_empty_context():
 
     assert context.domain_packs == []
     assert block.fired_rules == []
+    assert block.candidate_rules_version == STRIDE.candidate_rules_version
     assert block.knowledge_docs == []
 
 

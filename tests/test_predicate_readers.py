@@ -13,12 +13,11 @@ from __future__ import annotations
 
 import dataclasses
 from collections import Counter
-from itertools import product
 from types import MappingProxyType
 
 import pytest
 
-import katra.candidates
+import katra.scopes
 from evals.harness.paths import REPO_ROOT
 from katra.assertions import (
     ABSENT,
@@ -32,7 +31,6 @@ from katra.assertions import (
 from katra.candidates import (
     MAX_FACT_CHARS,
     generate_candidates,
-    rows_in_one_environment,
 )
 from katra.capabilities import CAPABILITIES
 from katra.claims import FrameworkName
@@ -46,7 +44,7 @@ from katra.frameworks import (
     validate_package,
 )
 from katra.frameworks.stride import rules as stride_rules
-from katra.graph_api import AcrossScopes, RecordGraph
+from katra.graph_api import RecordGraph
 from katra.sources import text_digest
 from katra.system_model import CONTROL_VALUE_MAX_CHARS, UNKNOWN
 from tests.factories import valid_model
@@ -159,25 +157,6 @@ def within(*environments):
     return [Qualifier(kind="environment", value=value) for value in environments]
 
 
-def observed(subject, scope):
-    """The observation of one row on ``subject`` in ``scope``."""
-    held = AssertionCatalog(
-        subjects=[Subject(id=subject, type="credential", label="key")],
-        entries=[row(subject, "credential-rotation", "not-rotated", scope=scope)],
-    )
-    (found,) = RecordGraph.of_projected(valid_model(), held).observations()
-    return found
-
-
-def one_holds(chain):
-    """Whether one of the environments that ``chain`` names holds each row."""
-    named = [
-        {value for kind, value in each.scope if kind == "environment"} for each in chain
-    ]
-    limits = [each for each in named if each]
-    return not limits or bool(set.intersection(*limits))
-
-
 def counted(monkeypatch, module, name):
     """A list that gets one entry for each call of the function ``name`` of
     ``module``."""
@@ -187,6 +166,13 @@ def counted(monkeypatch, module, name):
         module, name, lambda given: calls.append(given) or function(given)
     )
     return calls
+
+
+def shown_facts(hit):
+    """Each text of the facts of ``hit``, and of its open comparisons."""
+    compared = hit.scope_open.comparisons if hit.scope_open else ()
+    texts = [text for each in compared for text in each.facts]
+    return "; ".join([*map(str, hit.facts.values()), *texts])
 
 
 def named_readers():
@@ -393,8 +379,8 @@ class TestACredentialReachesAFlow:
 class TestAJoinHoldsInOneEnvironment:
     """A rule joins two facts only where one environment can hold both.
 
-    A fact that names no environment can hold in each one. No other kind of
-    qualifier rejects a join: the lead shows it.
+    A fact that names no environment leaves the join open, and so does another
+    kind of qualifier whose values differ. The lead is then conditional.
     """
 
     STANDING = "spoofing-standing-credential"
@@ -441,10 +427,13 @@ class TestAJoinHoldsInOneEnvironment:
         assert [hit.element_ids[0] for hit in hits] == ([flow.id] if leads else [])
 
     def test_a_lead_shows_the_presentation_and_each_scope(self, model, flow):
-        held = self.on_the_flow(flow, within("production"), [])
+        held = self.on_the_flow(flow, within("production"), within("production"))
         (hit,) = fired(model, self.STANDING, held)
         assert hit.facts == {
-            "stated": f"{CREDENTIAL} credential-rotation not-rotated",
+            "stated": (
+                f"{CREDENTIAL} credential-rotation not-rotated,"
+                " where environment is production"
+            ),
             "basis": "stated",
             "presented": (
                 f"{flow.id} credential-presented {CREDENTIAL},"
@@ -456,15 +445,25 @@ class TestAJoinHoldsInOneEnvironment:
     @pytest.mark.parametrize(
         "kind", ["principal", "operation", "resource", "condition"]
     )
-    def test_another_kind_of_scope_keeps_the_lead(self, model, flow, kind):
+    def test_another_kind_of_scope_gives_a_conditional_lead(self, model, flow, kind):
+        """No field says that two values of the kind exclude each other, so the
+        lead stays, and it states neither fact as settled."""
         held = self.on_the_flow(
             flow,
             [Qualifier(kind=kind, value="one")],
             [Qualifier(kind=kind, value="two")],
         )
         (hit,) = fired(model, self.STANDING, held)
-        assert hit.facts["presented"].endswith(f", where {kind} is one")
-        assert hit.facts["stated"].endswith(f", where {kind} is two")
+        assert (hit.facts, hit.scope_evidence) == ({}, "conditional")
+        (each,) = hit.scope_open.comparisons
+        assert (each.kind, each.reason) == (kind, "different-values")
+        stated = [
+            f"{flow.id} credential-presented {CREDENTIAL}, where {kind} is one",
+            f"{CREDENTIAL} credential-rotation not-rotated, where {kind} is two",
+        ]
+        assert list(each.facts) == [
+            f"{text} (stated, assertion-pass)" for text in stated
+        ]
 
     def test_a_lead_shows_only_the_presentation_that_joins(self, model, flow):
         """The same credential in two environments, and a weakness in one."""
@@ -519,10 +518,9 @@ class TestAJoinHoldsInOneEnvironment:
         hits = fired(model, self.STANDING, held)
         assert [hit.element_ids[0] for hit in hits] == ([flow.id] if leads else [])
         for hit in hits:
-            assert (
-                f"{PRINCIPAL} represented-by {flow.source}" in hit.facts["identified"]
-            )
-            assert f"{PRINCIPAL} credential-presented" in hit.facts["presented"]
+            shown = shown_facts(hit)
+            assert f"{PRINCIPAL} represented-by {flow.source}" in shown
+            assert f"{PRINCIPAL} credential-presented" in shown
 
     @pytest.mark.parametrize(
         ("identified", "absent", "leads"),
@@ -546,14 +544,13 @@ class TestAJoinHoldsInOneEnvironment:
         hits = fired(model, self.SECOND_FACTOR, held)
         assert [hit.element_ids[0] for hit in hits] == ([flow.id] if leads else [])
         for hit in hits:
-            assert all(
-                f"where environment is {value}" in hit.facts[fact]
-                for fact, values in (
-                    ("identified", identified),
-                    ("second_factor_stated", absent),
-                )
-                for value in values
-            )
+            settled = identified == absent
+            assert hit.scope_evidence == ("full" if settled else "conditional")
+            assert ("second_factor" in hit.facts) == settled
+            assert "authentication" in hit.facts
+            shown = shown_facts(hit)
+            for value in (*identified, *absent):
+                assert f"where environment is {value}" in shown
 
     def test_a_flow_with_no_second_factor_shows_its_scope(self, model, flow):
         held = AssertionCatalog(
@@ -571,32 +568,12 @@ class TestAJoinHoldsInOneEnvironment:
             flow,
             row(PRINCIPAL, "mfa-requirement", ABSENT, scope=within("production")),
             row(flow.id, "mfa-requirement", ABSENT, scope=within("test")),
+            environments=["production"],
         )
         (hit,) = fired(model, self.SECOND_FACTOR, held)
         assert hit.facts["second_factor_subject"] == "interaction, principal"
         assert "where environment is production" in hit.facts["second_factor_stated"]
         assert "where environment is test" in hit.facts["second_factor_stated"]
-
-    def test_the_rows_are_those_of_each_chain(self):
-        """The function gives the rows that a walk over each chain gives."""
-        scopes = [(), ("a",), ("b",), ("a", "b"), ("b", "c"), ("a", "c")]
-        steps = [
-            [
-                observed(f"credential:{step}-{at}", within(*scope))
-                for at, scope in enumerate(scopes)
-            ]
-            for step in range(3)
-        ]
-        for picks in product(range(len(scopes)), repeat=3):
-            # Two rows of each step, so a step is no single row.
-            taken = [
-                (step[pick], step[(pick + 2) % len(scopes)])
-                for step, pick in zip(steps, picks, strict=True)
-            ]
-            chains = [chain for chain in product(*taken) if one_holds(chain)]
-            assert set(rows_in_one_environment(*map(AcrossScopes, taken))) == {
-                each for chain in chains for each in chain
-            }
 
     @pytest.mark.parametrize("rule_id", [STANDING, SECOND_FACTOR])
     def test_the_work_is_the_sum_of_the_steps(self, model, flow, monkeypatch, rule_id):
@@ -615,7 +592,7 @@ class TestAJoinHoldsInOneEnvironment:
         }[rule_id]
         each = MAX_ASSERTIONS // len(steps)
         held = self.in_many_environments(flow, steps, each)
-        folded = counted(monkeypatch, katra.candidates, "normalize")
+        folded = counted(monkeypatch, katra.scopes, "normalize")
         assert len(self.over_two_flows(model, flow, held, rule_id)) == 2
         assert len(folded) == len(steps) * each
 
@@ -640,9 +617,28 @@ class TestAJoinHoldsInOneEnvironment:
             )
         )
         held = self.in_many_environments(flow, steps, 3)
-        spelled = counted(monkeypatch, stride_rules, "graph_scope_text")
+        spelled = counted(monkeypatch, stride_rules, "fact_text")
         assert len(self.over_two_flows(model, flow, held, self.STANDING)) == 2
         assert len(spelled) == 2 * len(held.entries)
+
+    def test_a_step_of_many_joins_is_read_once(self, model, flow, monkeypatch):
+        """Many principals present one credential, and the scope of each fact of
+        the credential is folded once and not once for each principal."""
+        steps = [
+            *(
+                step
+                for n in range(50)
+                for step in (
+                    (f"{PRINCIPAL}-{n}", "represented-by", flow.source),
+                    (f"{PRINCIPAL}-{n}", "credential-presented", CREDENTIAL),
+                )
+            ),
+            (CREDENTIAL, "credential-rotation", "not-rotated"),
+        ]
+        held = self.in_many_environments(flow, steps, 5)
+        folded = counted(monkeypatch, katra.scopes, "normalize")
+        assert len(self.over_two_flows(model, flow, held, self.STANDING)) == 2
+        assert len(folded) == len(held.entries)
 
     def in_many_environments(self, flow, steps, count):
         """One row of each step in each of ``count`` environments."""

@@ -54,6 +54,7 @@ from katra.links import (
 )
 from katra.open_facts import open_attribute
 from katra.question_kinds import QUESTION_KINDS
+from katra.scopes import SCOPE_RULE_VERSION
 from katra.sources import ANSWERS_LABEL
 from katra.system_model import (
     EXCERPT_MAX_CHARS,
@@ -1783,7 +1784,11 @@ def finished_asking(store, catalog, key) -> str:
     record.report = sample_report([claim]).model_copy(
         update={
             "assertions": refused_projections(
-                AssertionRecord(proposed=len(catalog.entries), catalog=catalog)
+                AssertionRecord(
+                    scope_rule_version=SCOPE_RULE_VERSION,
+                    proposed=len(catalog.entries),
+                    catalog=catalog,
+                )
             )
         }
     )
@@ -1874,7 +1879,11 @@ class TestTheEvidenceStays:
         model = valid_model()
         paused = Checkpoint(
             system_model=model,
-            assertions=AssertionRecord(proposed=len(catalog.entries), catalog=catalog),
+            assertions=AssertionRecord(
+                scope_rule_version=SCOPE_RULE_VERSION,
+                proposed=len(catalog.entries),
+                catalog=catalog,
+            ),
         )
         choices = answer_choices(key, paused.graph())
         assert choices == CREDENTIALS[:targets]

@@ -1950,6 +1950,7 @@ def _model_issues(report: Report) -> list[str]:
     return (
         graph_ground_issues(claims, graph)
         + _extracted_value_issues(report.system_model)
+        + _rule_version_issues(report)
         + _contradiction_issues(report)
         + _projection_issues(report)
         + [
@@ -1960,6 +1961,42 @@ def _model_issues(report: Report) -> list[str]:
             and block.claim_sources != claim_sources(block.all_claims(), graph)
         ]
     )
+
+
+def _rule_version_issues(report: Report) -> list[str]:
+    """Each version of the rules of a lead that is not the version of this
+    service.
+
+    A reader computes the leads of a Report again from its model and its
+    catalog, and the code holds no older rule. So a load refuses an assertion
+    record of another ``scope_rule_version``, or of none, and a block of
+    another ``candidate_rules_version``, as it refuses a record of another
+    ``projection_version`` (:func:`_contradiction_issues`). A block with no
+    version loads, and the version of its rules is not known: it is the block of
+    a stub, or of a report older than schema 4.13.
+    """
+    # katra.frameworks and katra.scopes import this module.
+    from katra.frameworks import PACKAGES
+    from katra.scopes import SCOPE_RULE_VERSION
+
+    issues = []
+    record = report.assertions
+    if record is not None and record.scope_rule_version != SCOPE_RULE_VERSION:
+        held = record.scope_rule_version or "none"
+        issues.append(
+            f"the embedded assertions are of scope rule version {held}, and this"
+            f" service reads version {SCOPE_RULE_VERSION} only"
+        )
+    for block in report.analyses:
+        package = PACKAGES.get(block.framework)
+        version = block.candidate_rules_version
+        if package is None or version in (None, package.candidate_rules_version):
+            continue
+        issues.append(
+            f"the {block.framework} block is of candidate rules version {version},"
+            f" and this service reads version {package.candidate_rules_version} only"
+        )
+    return issues
 
 
 def _contradiction_issues(report: Report) -> list[str]:

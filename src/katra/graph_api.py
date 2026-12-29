@@ -74,8 +74,8 @@ default for it.
    with a kind that no qualifier takes, gives an ``unasked`` group.
 3. A lookup with :data:`ANY_SCOPE` gives the observations of each scope as an
    :class:`AcrossScopes`, which has no state. A reader that joins two facts
-   gives it to :func:`~katra.candidates.rows_in_one_environment`. A reader of
-   one fact reads :meth:`AcrossScopes.each_scope`.
+   gives it to :func:`~katra.scopes.join_scopes`. A reader of one fact reads
+   :meth:`AcrossScopes.each_scope`.
 
 **A conflict record** names one group that conflicts and what makes it
 conflict. :meth:`SystemGraph.conflicts` gives the records.
@@ -576,9 +576,8 @@ class AcrossScopes:
     Two of them can hold in different scopes, so only :meth:`each_scope` gives
     them, for a reader of one fact. The other members narrow, split and add
     them, and each result is an ``AcrossScopes``.
-    :func:`~katra.candidates.rows_in_one_environment` reads the steps of a
-    join. The truth value
-    says whether it holds an observation. Each member keeps the order.
+    :func:`~katra.scopes.join_scopes` reads the steps of a join. The truth
+    value says whether it holds an observation. Each member keeps the order.
     """
 
     _observations: tuple[Observation, ...]

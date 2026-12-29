@@ -47,6 +47,7 @@ from katra.links import (
     link_questions,
     with_link_answers,
 )
+from katra.scopes import SCOPE_RULE_VERSION
 from katra.sources import Source
 from katra.system_model import make_element_id
 from tests import test_webapp
@@ -583,8 +584,13 @@ class TestTheRuleTheLinkFeeds:
             assert asked(held, model) == ()
             (lead,) = self.fired(model, held)
             assert lead.element_ids[1] == "entity:customer"
-            assert "entity:customer" in lead.facts["identified"]
-            assert "production" in lead.facts["second_factor_stated"]
+            # The answer names no environment, so the lead is conditional.
+            assert "second_factor" not in lead.facts
+            assert lead.scope_evidence == "conditional"
+            (each,) = lead.scope_open.comparisons
+            assert (each.kind, each.reason) == ("environment", "scope-on-some-facts")
+            assert "entity:customer (stated, answer)" in each.facts[0]
+            assert "absent, where environment is production" in each.facts[1]
 
 
 class TestThePrepareSeam:
@@ -698,7 +704,10 @@ class TestTheReportPage:
 
     def test_a_completed_report_serves_its_link_questions(self, tiers):
         (question,) = self.link_questions(
-            tiers, AssertionRecord(proposed=1, catalog=catalog())
+            tiers,
+            AssertionRecord(
+                scope_rule_version=SCOPE_RULE_VERSION, proposed=1, catalog=catalog()
+            ),
         )
         assert question["principal"] == "customer accounts"
 

@@ -29,7 +29,7 @@ from tests.test_stride_rule_parity import (
     parity,
     read_digests,
     record,
-    write_digests,
+    write_rule_digests,
 )
 
 ASVS = PACKAGES["asvs"]
@@ -86,4 +86,4 @@ if __name__ == "__main__":
 
     if sys.argv[1:] != ["--write"]:
         raise SystemExit("usage: python -m tests.test_asvs_rule_parity --write")
-    write_digests(PARITY, lambda held: candidates(*held, ASVS))
+    write_rule_digests(ASVS, PARITY)

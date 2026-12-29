@@ -453,6 +453,29 @@ fact from it. A follow-up finds the note by its text to replace it
 >   a refusal of the gate or its codes, because the Report holds each one only
 >   once.
 
+> **Amended by [#3123](https://github.com/mstarks01/katra/issues/3123), section
+> 5 of its [design](https://github.com/mstarks01/katra/issues/3123#issuecomment-8168635494),
+> on 2026-12-29.** No store holds a **Candidate**. A reader computes it again from
+> the stored model and the stored catalog, so the record names the rules that it
+> needs:
+>
+> - `AssertionRecord.scope_rule_version` is the version of the rules that join
+>   the scopes of the facts (ADR 0034), for each package. The rules read the
+>   catalog only, so the version sits on its record.
+> - `FrameworkAnalysis.candidate_rules_version` is the version of the Candidate
+>   rules of one package. It sits on the block of the package beside
+>   `fired_rules`, because a job with no assertion pass fires rules too, and has
+>   no assertion record.
+> - **A load refuses a record of another version**, as for `projection_version`,
+>   because the code holds no older rule. To compute the leads of an older
+>   record, use the revision of the code that wrote it. A block with no version
+>   loads, and the version of its rules is not known. The blocks of the archived
+>   Baselines are such blocks, and so is the block of a stub.
+> - An Observation is named by its assertion ID and its origin. The groups of a
+>   join hold the Observations, so two of them with one assertion ID stay apart.
+> - The record states no link from a Claim to a Candidate, because no part of the
+>   service knows one.
+
 **A question has a state apart from its fact.** The typed graph API keeps the
 state of a question (listed, answered, skipped, "I don't know") apart from the
 state of a fact (settled or open). An "I don't know" answer and the
@@ -635,6 +658,9 @@ never reaches `boundary_crossings`.
 - The step of `SCHEMA_VERSION` to 4.12 carries the extracted values and the
   outcomes of the projections. A stored job of 4.11 gets `409`, and no reader of
   the older form stays.
+- The step of `SCHEMA_VERSION` to 4.13 carries the two versions of the rules of
+  a Candidate. A stored job of 4.12 gets `409`, and no reader of the older form
+  stays.
 
 **The case against, on record.** The removal of rows by an attribute answer is
 deliberate. A mark on a row is a state that each reader must respect, and a

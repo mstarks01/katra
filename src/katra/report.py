@@ -281,7 +281,13 @@ from katra.vendors import ServedTrust, vendor_for_route
 # each attribute that a projection or an answer writes, and it is left out
 # where it is empty (ADR 0180, section 6). A stored 4.11 job record gets 409
 # ``UnreadableSchema``.
-SCHEMA_VERSION = "4.12"
+#
+# Version 4.13: ``assertions.scope_rule_version`` names the rules that join the
+# scopes of the facts, and a load refuses an assertion record without it. Each
+# block carries ``candidate_rules_version``, the version of the Candidate rules
+# of its package (ADR 0180). A stored 4.12 job record gets 409
+# ``UnreadableSchema``.
+SCHEMA_VERSION = "4.13"
 
 # The envelope's disclaimer, which is about the *service* rather than about any
 # one framework. It does not say "threat model": that is false of a report
@@ -663,12 +669,12 @@ class AnalysisContext(BaseModel):
     same service gives two submissions different reference material, and the
     names are the only record of which.
 
-    **``fired_rules`` and ``knowledge_docs`` are not here**, because a field
-    sits where the thing it describes sits. A candidate rule belongs to the
-    package that declared it and a retrieved document to the package that
-    selected it, so both name *one framework's* material and both sit on
-    :class:`FrameworkAnalysis`. The two here describe the built graph and the
-    shared model, of which a report has one each.
+    **``fired_rules``, ``candidate_rules_version`` and ``knowledge_docs`` are
+    not here**, because a field sits where the thing it describes sits. A
+    candidate rule belongs to the package that declared it and a retrieved
+    document to the package that selected it, so they name *one framework's*
+    material and sit on :class:`FrameworkAnalysis`. The two here describe the
+    built graph and the shared model, of which a report has one each.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)

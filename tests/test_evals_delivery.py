@@ -38,6 +38,7 @@ from katra.frameworks import package_for
 from katra.graph import unfence
 from katra.graph_api import RecordGraph
 from katra.preparation import render_model
+from katra.scopes import SCOPE_RULE_VERSION
 from katra.sources import render_fenced
 from katra.system_model import ElementControl
 
@@ -381,6 +382,7 @@ def _captured_sweep(
             update={
                 "system_model": model,
                 "assertions": AssertionRecord(
+                    scope_rule_version=SCOPE_RULE_VERSION,
                     proposed=len(held.entries),
                     catalog=held,
                     projections=before.projection_outcomes(),
