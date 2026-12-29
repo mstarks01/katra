@@ -313,16 +313,17 @@ def link_options(graph: SystemGraph) -> tuple[str, ...]:
 
 
 def link_questions(graph: SystemGraph) -> tuple[LinkQuestion, ...]:
-    """Every principal with a settled fact and no link, the most rows first.
+    """Every principal with a settled fact and no unscoped link, the most
+    rows first.
 
     A principal already answered, by a source or by an earlier answer, holds a
     settled ``represented-by`` row with no scope and is not asked again; "none
-    of these" settles one as ``absent``. An answer writes its row with no
-    scope, so a row of one scope settles nothing here: the element that a
-    principal is in staging does not say what it is in production. A
-    ``represented-by`` row is the link and not a fact that an answer places, so
-    :attr:`LinkQuestion.rows` does not count it. An answer may name each
-    element of :func:`link_options`. A job with no catalog has no subject, so it asks
+    of these" settles one as ``absent``. An answer writes its row with no scope,
+    so a row of one scope settles nothing here: the element that a principal is
+    in staging does not say what it is in production. A ``represented-by`` row
+    is the link and not a fact that an answer places, so
+    :attr:`LinkQuestion.rows` does not count it. An answer may name each element
+    of :func:`link_options`. A job with no catalog has no subject, so it asks
     nothing.
     """
     rows: dict[str, int] = defaultdict(int)

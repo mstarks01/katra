@@ -50,7 +50,9 @@
   covers `evals/` (section 4);
   [#3091](https://github.com/mstarks01/katra/issues/3091), by its finding G07
   and its design item 1, under which a projection has the status `qualified` or
-  `guarded`, and the state of a fact group reads each scope (section 1)
+  `guarded`, and the state of a fact group reads each scope (section 1);
+  [#3123](https://github.com/mstarks01/katra/issues/3123), section 3 of its
+  design, under which a lookup of facts names its scope (section 2)
 - **Amended by**: the moves of
   [#2913](https://github.com/mstarks01/katra/issues/2913), after which no module
   outside the boundary of section 4 reads the records
@@ -128,6 +130,21 @@ For a fact, the API gives:
 > proposed value. The state of a fact group (`FactGroup.state`) reads each scope:
 > a conflict at one scope gives `conflicting`, and an open scope gives
 > `unknown`, also where another scope is settled.
+
+> **Amended by [#3123](https://github.com/mstarks01/katra/issues/3123), section
+> 3 of its [design](https://github.com/mstarks01/katra/issues/3123#issuecomment-8168635494),
+> on 2026-12-29.** A lookup of facts names its scope: `facts` has no default for
+> it, and a call that omits it fails in `mypy` and at run time.
+>
+> - A lookup with a scope gives the facts of that scope alone, and
+>   `FactGroup.state` reads that scope alone. So an open fact of one scope and a
+>   settled value of another scope each have their own state. The empty scope
+>   `()` is the fact that names no qualifier. It does not say that the fact holds
+>   everywhere (ADR 0034).
+> - A reader that wants the facts of every scope says so with `ANY_SCOPE`, and
+>   gets an `AcrossScopes`. This value does not show its facts. A reader that
+>   joins two facts gives it to `rows_in_one_environment`, the one reader of the
+>   join rule of ADR 0034. A reader of one fact reads `each_scope`.
 
 > **Amended by [#3091](https://github.com/mstarks01/katra/issues/3091), design
 > item 3, on 2026-12-28.** The graph of a Report gives the extracted value of
