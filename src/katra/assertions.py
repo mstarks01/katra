@@ -219,6 +219,7 @@ __all__ = [
     "hidden_qualifications",
     "missing_value",
     "offered",
+    "opposes_attribute_answer",
     "parse_predicate",
     "parse_subject_type",
     "place_identity",
@@ -5121,6 +5122,16 @@ def attribute_answer_supersedes(
         return False
     if (attribute, entry.predicate) in EQUIVALENT_FACTS and not states_value(entry):
         return entry.value != value
+    return opposes_attribute_answer(entry, attribute, value, subjects)
+
+
+def opposes_attribute_answer(
+    entry: Assertion, attribute: str, value: str, subjects: Mapping[str, Subject]
+) -> bool:
+    """Whether ``entry``, a row that reaches ``attribute``, and an answer
+    ``value`` to the attribute cannot both hold: the two cases of
+    :func:`attribute_answer_supersedes`. The row can be a row of a Source or
+    the row of another answer."""
     spelled = _graph_spelling(entry, subjects)
     states = {_value_state(attribute, spelled), _value_state(attribute, value)}
     if _opposed(states):

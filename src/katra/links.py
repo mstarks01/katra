@@ -64,6 +64,7 @@ from katra.fact_answers import (
     refuse_repeated_facts,
 )
 from katra.fact_writes import (
+    Displaced,
     answer_spans,
     answered_model,
     check_fact_answers,
@@ -91,6 +92,7 @@ __all__ = [
     "AnswersLostError",
     "LinkAnswer",
     "LinkQuestion",
+    "LostPlace",
     "LostRow",
     "NoCatalogError",
     "answer_losses",
@@ -395,9 +397,21 @@ def apply_answers(
     Both still quote their lines of the answers Source. A
     question-kind answer writes a row for each part it answers.
     """
+    answered, issues, _ = _applied(catalog, model, links, facts, controls)
+    return answered, issues
+
+
+def _applied(
+    catalog: AssertionCatalog,
+    model: SystemModel,
+    links: Sequence[LinkAnswer],
+    facts: Sequence[FactAnswer],
+    controls: ControlLines,
+) -> tuple[AssertionCatalog, list[CatalogIssue], list[Displaced]]:
+    """:func:`apply_answers`, with each answer that another one keeps out."""
     linked, issues, link_rows, spans = _linked(catalog, model, links, facts, controls)
-    answered, unmatched = fact_rows(linked, model, facts, spans, link_rows)
-    return answered, [*issues, *unmatched]
+    answered, unmatched, displaced = fact_rows(linked, model, facts, spans, link_rows)
+    return answered, [*issues, *unmatched], displaced
 
 
 def answered_record(
@@ -450,12 +464,23 @@ class LostRow:
 
 
 @dataclass(frozen=True)
+class LostPlace:
+    """One answer that another answer of the set keeps out, because the two
+    state two things about one fact."""
+
+    answer: LinkAnswer | FactAnswer
+    holder: LinkAnswer | FactAnswer
+
+
+@dataclass(frozen=True)
 class AnswerLosses:
     """What one set of answers loses, or nothing: a set applies in whole or
     not at all (ADR 0180, section 5)."""
 
     #: Each row of an answer that the gate removes.
     rows: tuple[LostRow, ...] = ()
+    #: Each answer that writes no row because another answer holds its place.
+    places: tuple[LostPlace, ...] = ()
     #: The assertion ID of each row of a Source that the record keeps without
     #: the answers and loses with them.
     sources: frozenset[str] = frozenset()
@@ -463,7 +488,7 @@ class AnswerLosses:
     model: tuple[ValidationIssue, ...] = ()
 
     def __bool__(self) -> bool:
-        return bool(self.rows or self.sources or self.model)
+        return bool(self.rows or self.places or self.sources or self.model)
 
     def beyond(self, held: AnswerLosses) -> AnswerLosses:
         """These losses without each one that ``held`` has too. Where ``held``
@@ -475,6 +500,7 @@ class AnswerLosses:
                 for row in self.rows
                 if row not in held.rows and whole.isdisjoint(row.codes)
             ),
+            places=tuple(lost for lost in self.places if lost not in held.places),
             sources=self.sources - held.sources,
             model=tuple(issue for issue in self.model if issue not in held.model),
         )
@@ -528,13 +554,15 @@ def answer_losses(
 
     A row of a Source that the record loses with no answer too, such as a row
     whose quote its Source does not hold, is no loss of the answers. Where the
-    gate removes no row and each row of a Source stays, the answers lose
-    nothing, and nothing more is computed.
+    gate removes no row, each row of a Source stays and no issue names an
+    answer that placed nothing, the answers lose nothing, and nothing more is
+    computed.
     """
     removed = after.quarantined[len(held.quarantined) :]
-    if not removed and _source_rows(held) == _source_rows(after):
+    placed = all(issue.code not in ANSWER_ISSUES for issue in after.issues)
+    if placed and not removed and _source_rows(held) == _source_rows(after):
         return AnswerLosses()
-    written, _ = apply_answers(held.catalog, model, links, facts, controls)
+    written, _, displaced = _applied(held.catalog, model, links, facts, controls)
     _, link_spans, fact_spans = _composed(links, facts, controls)
     # The place of a line in the answers Source names the answer of the line.
     answers: list[LinkAnswer | FactAnswer] = [*links, *facts]
@@ -556,8 +584,19 @@ def answer_losses(
         if answer is not None:
             rows.append(LostRow(answer, identity, codes.get(identity, ())))
     alone = answered_record(held, model, sources, (), (), (), sections=sections)
+    # A link answer writes a row for each spelling of its principal, so one pair
+    # of lines can come more than once.
+    places = {}
+    for row, holder in displaced:
+        line = row.support[0]
+        places[line.start, holder.start] = LostPlace(
+            answer_at[line.digest, line.start],
+            answer_at[holder.digest, holder.start],
+        )
     return AnswerLosses(
-        rows=tuple(rows), sources=frozenset(_source_rows(alone) - _source_rows(after))
+        rows=tuple(rows),
+        places=tuple(places.values()),
+        sources=frozenset(_source_rows(alone) - _source_rows(after)),
     )
 
 

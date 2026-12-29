@@ -14,8 +14,15 @@ import pytest
 
 from katra import graph, links
 from katra.answer_sets import NO_SENT_ANSWERS, AnswerSet, SentAnswers
-from katra.answer_state import Answers, AnswerState, ResumedJob, SavedAnswers
+from katra.answer_state import (
+    Answers,
+    AnswerState,
+    ResumedJob,
+    SavedAnswers,
+    SavedDraft,
+)
 from katra.assertions import (
+    ABSENT,
     MAX_SUBJECTS,
     Assertion,
     AssertionCatalog,
@@ -26,9 +33,11 @@ from katra.assertions import (
     support_span,
 )
 from katra.carried_renames import ElementRename
+from katra.claims import UnknownRef
 from katra.execution import GraphFailed
 from katra.fact_answers import (
     FactAnswer,
+    fact_label,
     fact_line,
     key_ref,
     merged_facts,
@@ -46,6 +55,7 @@ from katra.jobs import Checkpoint, JobRecord
 from katra.links import (
     AnswersLostError,
     LinkAnswer,
+    apply_answers,
     new_model_issues,
     tried_losses,
     with_link_answers,
@@ -54,7 +64,7 @@ from katra.pipeline import answered_state
 from katra.question_kinds import QUESTION_KINDS
 from katra.sections import sections_of
 from katra.sources import Source, SourceLimits
-from katra.system_model import SystemModel
+from katra.system_model import ElementControl, SystemModel
 from tests import test_job_store, test_webapp
 from tests.factories import (
     HANG_SECONDS,
@@ -535,6 +545,326 @@ class TestTheAnsweredModel:
         answered = model.model_copy(deep=True)
         assert new_model_issues(open_model(), answered) != ()
         assert new_model_issues(model, answered) == ()
+
+
+ORDERS_DB = "store:orders-db"
+CLERK = "principal:clerk"
+SUBJECTS_HELD = [
+    Subject(id=CLERK, type="principal", label="clerk"),
+    Subject(id=WEB_APP, type="component", label="Web App"),
+    Subject(id=ORDERS_DB, type="component", label="Orders DB"),
+]
+
+
+def open_row(subject: str, predicate: str) -> Assertion:
+    """What the Source leaves open about ``subject``."""
+    return OPEN_EXPOSURE.model_copy(update={"subject": subject, "predicate": predicate})
+
+
+#: A settled fact about the principal, so that its link question is asked.
+CLERK_FACT = Assertion(
+    subject=CLERK,
+    predicate="mfa-requirement",
+    value=ABSENT,
+    basis="inferred",
+    origin="assertion-pass",
+    explanation="the notes describe it",
+)
+OPEN_ROWS = [
+    open_row(CLERK, "represented-by"),
+    open_row(ORDERS_DB, "record-attribution"),
+    open_row(WEB_APP, "internet-exposure"),
+    open_row(WEB_APP, "network-membership"),
+]
+
+
+def at_row(predicate: str, value: str) -> FactAnswer:
+    """An answer to the open row of ``predicate``."""
+    (row,) = (row for row in OPEN_ROWS if row.predicate == predicate)
+    return FactAnswer(key=("", "", assertion_id(row), "", "", ""), value=value)
+
+
+def linked(element: str) -> LinkAnswer:
+    return LinkAnswer(principal="clerk", element=element)
+
+
+def recorded(value: str) -> FactAnswer:
+    return in_parts(AUDIT, {"records-actor": value})
+
+
+def reached(value: str) -> FactAnswer:
+    return in_parts(REACHABILITY, {"internet": value})
+
+
+#: Two answers that state two things about one fact, through two questions.
+CONTRADICTIONS = {
+    "a link and a row": (linked(WEB_APP), at_row("represented-by", ORDERS_DB)),
+    "no link and a row": (linked("none"), at_row("represented-by", ORDERS_DB)),
+    "a row and a part": (at_row("record-attribution", ABSENT), recorded("yes")),
+    "a row of another term and a part": (
+        at_row("record-attribution", "intermediary"),
+        recorded("yes"),
+    ),
+    "a row and a part that denies it": (
+        at_row("record-attribution", "principal"),
+        recorded("no"),
+    ),
+    "an attribute and a row": (
+        INTERNAL,
+        at_row("internet-exposure", "internet-facing"),
+    ),
+    "an attribute and a part": (INTERNAL, reached("yes")),
+}
+
+#: Two answers that can both hold.
+AGREEMENTS = {
+    "a link and a row": (linked(ORDERS_DB), at_row("represented-by", ORDERS_DB)),
+    "a row and a part": (at_row("record-attribution", "principal"), recorded("yes")),
+    "a row and a part that denies the yes": (
+        at_row("record-attribution", "intermediary"),
+        recorded("no"),
+    ),
+    "a row and a part with no answer": (
+        at_row("record-attribution", ABSENT),
+        recorded("unknown"),
+    ),
+    "a row with no answer and a link": (
+        at_row("represented-by", "unknown"),
+        linked(WEB_APP),
+    ),
+    "an attribute and a row": (INTERNAL, at_row("internet-exposure", "internal")),
+    "an attribute and a part": (INTERNAL, reached("no")),
+}
+
+TWO_QUESTIONS = sample_report(
+    [
+        asking_threat(
+            *(UnknownRef(assertion=assertion_id(row)) for row in OPEN_ROWS),
+            *(key_ref(key) for key in (AUDIT, REACHABILITY, EXPOSURE)),
+        )
+    ]
+)
+
+
+def split(given) -> SentAnswers:
+    return SentAnswers(
+        links=tuple(one for one in given if isinstance(one, LinkAnswer)),
+        facts=tuple(one for one in given if isinstance(one, FactAnswer)),
+    )
+
+
+def twice_asked(*rows: Assertion) -> Checkpoint:
+    """A checkpoint whose questions ask one fact in two ways."""
+    entries = [CLERK_FACT, *OPEN_ROWS, *rows]
+    return Checkpoint(
+        system_model=open_model(),
+        assertions=AssertionRecord(
+            proposed=len(entries),
+            catalog=AssertionCatalog(subjects=SUBJECTS_HELD, entries=entries),
+        ),
+    )
+
+
+def two_ways(*earlier, waiting: bool = True, **changes) -> AnswerState:
+    """A job whose questions ask each fact of :data:`OPEN_ROWS`, at its pause
+    or finished, that holds the answers ``earlier``."""
+    held = split(earlier)
+    unsure = tuple(
+        FactAnswer(key=("", "", assertion_id(row), "", "", ""), value="unknown")
+        for row in OPEN_ROWS
+    )
+    asked = (*unsure, recorded("unknown"), reached("unknown"), UNSURE[0])
+    changes = {
+        "checkpoint": twice_asked(),
+        "analyses": () if waiting else TWO_QUESTIONS.analyses,
+        "waiting": waiting,
+        "answers": AnswerSet(
+            links=held.links,
+            facts=tuple(merged_facts(asked, held.facts)),
+        ),
+        **changes,
+    }
+    return paused(**changes)
+
+
+def sending(*given, save: bool = True) -> Answers:
+    return Answers(given=split(given), save=save, revision=3)
+
+
+def answers_in(state: AnswerState, outcome) -> list[Assertion]:
+    """The answer rows that a run of ``outcome`` writes."""
+    held = outcome.draft if isinstance(outcome, SavedDraft) else outcome.answers
+    written, issues = apply_answers(
+        state.checkpoint.assertion_catalog,
+        state.checkpoint.system_model,
+        held.links,
+        held.facts,
+    )
+    assert issues == []
+    return [row for row in written.entries if row.origin == "answer"]
+
+
+@pytest.mark.parametrize("waiting", [True, False], ids=["pause", "follow-up"])
+@pytest.mark.parametrize("save", [True, False], ids=["save", "start"])
+class TestTwoAnswersToOneFact:
+    """Two questions can ask one fact. Two answers that state two things about
+    it refuse the whole request, and two that agree apply."""
+
+    @pytest.mark.parametrize("given", CONTRADICTIONS.values(), ids=CONTRADICTIONS)
+    def test_a_contradiction_is_refused_and_names_both_questions(
+        self, given, save, waiting
+    ):
+        state = two_ways(waiting=waiting)
+
+        with pytest.raises(ValueError, match="two different things") as said:
+            state.answer(sending(*given, save=save), limits=ROOMY)
+
+        labels = [
+            "clerk"
+            if isinstance(one, LinkAnswer)
+            else fact_label(one.key, state.checkpoint.graph())
+            for one in given
+        ]
+        assert all(label in str(said.value) for label in labels)
+        assert "facts[" not in str(said.value)
+
+    @pytest.mark.parametrize("given", CONTRADICTIONS.values(), ids=CONTRADICTIONS)
+    @pytest.mark.parametrize("last", [0, 1])
+    def test_a_later_answer_does_not_displace_an_earlier_one(
+        self, given, last, save, waiting
+    ):
+        """A pause that holds the link of a principal asks no link question
+        about it."""
+        state = two_ways(given[1 - last], waiting=waiting)
+
+        with pytest.raises(ValueError, match="two different things|asked no question"):
+            state.answer(sending(given[last], save=save), limits=ROOMY)
+
+    @pytest.mark.parametrize("given", AGREEMENTS.values(), ids=AGREEMENTS)
+    def test_two_answers_that_agree_apply(self, given, save, waiting):
+        state = two_ways(waiting=waiting)
+
+        outcome = state.answer(sending(*given, save=save), limits=ROOMY)
+
+        assert len(answers_in(state, outcome)) == 1
+
+    @pytest.mark.parametrize(
+        ("before", "after"),
+        [
+            (linked(WEB_APP), linked(ORDERS_DB)),
+            (at_row("represented-by", WEB_APP), at_row("represented-by", ORDERS_DB)),
+            (recorded("yes"), recorded("no")),
+            (INTERNAL, FactAnswer(key=EXPOSURE, value="internet-facing")),
+        ],
+        ids=["link", "row", "part", "attribute"],
+    )
+    def test_a_revision_of_an_answer_replaces_it(self, before, after, save, waiting):
+        state = two_ways(before, waiting=waiting)
+
+        outcome = state.answer(sending(after, save=save), limits=ROOMY)
+
+        (row,) = answers_in(state, outcome)
+        assert row.value in (ORDERS_DB, ABSENT, "internet-facing")
+
+    def test_both_answers_can_change_together(self, save, waiting):
+        agreed = AGREEMENTS["a link and a row"]
+        state = two_ways(
+            linked(WEB_APP), at_row("represented-by", WEB_APP), waiting=waiting
+        )
+
+        outcome = state.answer(sending(*agreed, save=save), limits=ROOMY)
+
+        (row,) = answers_in(state, outcome)
+        assert row.value == ORDERS_DB
+
+
+class TestAnAnswerBesideTheAnswerOfAnother:
+    def test_two_mechanisms_of_one_attribute_are_both_kept(self):
+        """The predicate holds several values, so the row stays beside the
+        answer to the attribute."""
+        model = open_model()
+        flow = model.data_flows[0]
+        login = flow.id
+        flow.authentication = ElementControl(state="unknown")
+        silent = open_row(login, "authentication-mechanism")
+        catalog = AssertionCatalog(
+            subjects=[Subject(id=login, type="interaction", label=flow.name)],
+            entries=[silent],
+        )
+        facts = [
+            FactAnswer(key=(login, "authentication", "", "", "", ""), value="SSO"),
+            FactAnswer(key=("", "", assertion_id(silent), "", "", ""), value="a token"),
+        ]
+        start = Checkpoint(
+            system_model=model,
+            assertions=AssertionRecord(proposed=1, catalog=catalog),
+        )
+
+        report = resume(start, facts)
+
+        held = report.assertions
+        assert [
+            row.value for row in held.catalog.entries if row.origin == "answer"
+        ] == ["a token"]
+        assert held.issues == []
+        assert (
+            report.system_model.attribute_value(login, "authentication").text == "SSO"
+        )
+
+    def test_an_own_answer_lies_over_the_part_of_a_control(self):
+        """A Control fills only an open fact (ADR 0125), so its part is no
+        answer that the job loses."""
+        document = ENCRYPTED | {
+            "facts": [
+                {
+                    "key": ["", "", "", "", "audit-evidence", ""],
+                    "value": "",
+                    "facets": {"records-actor": "yes"},
+                }
+            ]
+        }
+        document["facts"][0].pop("value")
+        state = two_ways(controls=(_copied(document),))
+        state = replace(
+            state,
+            answers=AnswerSet(
+                facts=tuple(f for f in state.answers.facts if f.key != AUDIT)
+            ),
+        )
+
+        own = at_row("record-attribution", ABSENT)
+        started = state.answer(sending(own, save=False), limits=ROOMY)
+
+        assert isinstance(started, ResumedJob)
+        assert any(fact.key == AUDIT for fact in started.answers.facts)
+
+    def test_a_stored_contradiction_blocks_only_the_start(self):
+        """A job can hold one from before the check. Another answer lands, and
+        a changed answer starts the job."""
+        pair = CONTRADICTIONS["a link and a row"]
+        state = two_ways(*pair)
+
+        kept = state.answer(sending(recorded("yes")), limits=ROOMY)
+        assert isinstance(kept, SavedAnswers)
+        with pytest.raises(ValueError, match="two different things"):
+            state.answer(Answers(revision=3), limits=ROOMY)
+        way_out = sending(linked(ORDERS_DB), save=False)
+        assert isinstance(state.answer(way_out, limits=ROOMY), ResumedJob)
+
+    def test_a_follow_up_of_a_report_with_a_contradiction_runs(self):
+        """The run of the report placed one of the two, and an issue of each
+        run names the other."""
+        pair = [INTERNAL, at_row("internet-exposure", "internet-facing")]
+        first = resume(twice_asked(), pair)
+        state = replace(of_report(first, *pair), analyses=TWO_QUESTIONS.analyses)
+
+        started = state.answer(sending(recorded("yes"), save=False), limits=ROOMY)
+        second = resume(started.checkpoint, started.answers.facts)
+
+        for report in (first, second):
+            assert [issue.code for issue in report.assertions.issues] == [
+                "unmatched-answer"
+            ]
 
 
 def two_references() -> tuple[AssertionCatalog, tuple[str, ...], tuple[str, ...]]:

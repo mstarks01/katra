@@ -104,7 +104,7 @@ def saved(catalog, answers):
     """The catalog that ``answers`` write over ``catalog``, and the model they
     answer."""
     model = answered_model(valid_model(), answers)
-    held, issues = fact_rows(
+    held, issues, _ = fact_rows(
         catalog, model, answers, [span(a.value) for a in answers], ()
     )
     assert issues == []
@@ -482,7 +482,7 @@ class TestAnAssertionAnswerRevisedToIDoNotKnow:
             key=("", "", place_identity(link), "", "", ""), value=UNKNOWN
         )
 
-        held, _ = fact_rows(
+        held, _, _ = fact_rows(
             AssertionCatalog(subjects=subjects, entries=[link]),
             valid_model(),
             [unsure],

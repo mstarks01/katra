@@ -49,7 +49,7 @@ answer the facts a reviewer names differently on each run
 from __future__ import annotations
 
 from collections import Counter, defaultdict
-from collections.abc import Callable, Container, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Container, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from functools import cached_property, partial
 from types import MappingProxyType
@@ -127,6 +127,7 @@ from katra.links import (
     AnswerLosses,
     LinkAnswer,
     LinkQuestion,
+    LostPlace,
     apply_answers,
     check_answers,
     fold_principal,
@@ -2204,13 +2205,37 @@ class AnswerState:
         ``written`` is every answer that the job holds after the request, each
         Control fact among them, and ``given`` is what the request sends. The
         refusal names an answer of the request by its position, and another
-        one by the label of its question or by its principal.
+        one by the label of its question or by its principal. Two answers that
+        state two things about one fact are both named by their questions.
         """
         losses = self._losses(written, controls)
         if losses:
             losses = losses.beyond(self._held_losses(save=save))
+            sent = {fact.key for fact in given.facts}
+            losses = replace(
+                losses,
+                places=tuple(
+                    lost for lost in losses.places if not self._yields(lost, sent)
+                ),
+            )
         if losses:
             raise ValueError(self._loss_refusal(losses, written, controls, given))
+
+    def _yields(self, lost: LostPlace, sent: Collection[UnknownKey]) -> bool:
+        """Whether a Control wrote the answer that ``lost`` names, and an own
+        answer holds its place. An own answer lies over a Control (ADR 0125),
+        so the job loses no answer. ``sent`` is each fact of the request."""
+
+        def rung(answer: LinkAnswer | FactAnswer) -> Rung:
+            if isinstance(answer, LinkAnswer) or answer.key in sent:
+                return "answer"
+            origin = self.fact_origin(answer.key)
+            return "answer" if origin is None else origin.rung
+
+        return rung(lost.answer) == "control" and rung(lost.holder) not in (
+            "control",
+            "carried",
+        )
 
     def _loss_refusal(
         self,
@@ -2235,14 +2260,25 @@ class AnswerState:
         def named(answer: LinkAnswer | FactAnswer) -> str:
             if isinstance(answer, LinkAnswer):
                 at = link_at.get(fold_principal(answer.principal))
-                known = f'the answer about "{answer.principal}"'
-                return known if at is None else f"links[{at}]"
+                return worded(answer) if at is None else f"links[{at}]"
             if answer.key in fact_at:
                 return f"facts[{fact_at[answer.key]}]"
+            return worded(answer)
+
+        def worded(answer: LinkAnswer | FactAnswer) -> str:
+            if isinstance(answer, LinkAnswer):
+                return f'the answer about "{answer.principal}"'
             name, fact = writer.get(answer.key, ("", None))
             source = f" from the Control “{name}”" if fact == answer else ""
             return f'the answer to "{fact_label(answer.key, graph)}"{source}'
 
+        if losses.places:
+            first = losses.places[0]
+            return (
+                f"{worded(first.holder)} and {worded(first.answer)} state two"
+                " different things about one fact, so the service cannot know which"
+                " one is meant; change one of them"
+            )
         places = {(issue.element_id, issue.field) for issue in losses.model}
         lost = [
             *(row.answer for row in losses.rows),
