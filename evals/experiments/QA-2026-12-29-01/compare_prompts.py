@@ -57,13 +57,24 @@ def main():
         )
         print(f"{arm}: alter-in-transit {in_transit.total()} {dict(in_transit)}")
     labels = json.loads((HERE / "labels.json").read_text(encoding="utf-8"))
-    answered = [
-        any(lead["id"] in labels[claim["claim"]]["answers"] for claim in call["claims"])
+    pairs = [
+        (labels[claim["claim"]], call["call"], lead["id"])
         for call in arms["new"].values()
         for lead in call["candidate_set"]["candidates"]
         if lead["rule_id"] == "tampering-unprotected-transit-crossing"
+        for claim in call["claims"]
     ]
-    print(f"new: transit Candidates {len(answered)}, with a label {sum(answered)}")
+    leads = {(call, lead) for _, call, lead in pairs}
+    sure = {(call, lead) for label, call, lead in pairs if lead in label["answers"]}
+    unsure = {
+        (call, lead)
+        for label, call, lead in pairs
+        if lead in [one["id"] for one in label["unsure"]]
+    }
+    print(
+        f"new: transit Candidates {len(leads)}, with a label {len(sure)},"
+        f" with a label or an unsure pair {len(sure | unsure)}"
+    )
 
 
 if __name__ == "__main__":
