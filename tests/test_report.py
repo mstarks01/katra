@@ -682,7 +682,7 @@ class TestReportInvariants:
 
     def test_a_block_from_another_candidate_rules_version_is_refused(self):
         """The rules of each package have a version of their own. A block with no
-        version loads where it links no Claim to a Candidate."""
+        version loads where it holds no entry of a candidate link."""
         version = PACKAGES["stride"].candidate_rules_version
         assert sample_report(candidate_rules_version=version)
         assert sample_report(candidate_rules_version=None)

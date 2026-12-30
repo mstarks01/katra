@@ -894,6 +894,8 @@ def test_a_lookup_across_the_scopes_narrows_splits_and_adds(graph):
     assert twice.each_scope() == (production, production)
     assert twice.by_value() == {"TLS 1.3": twice}
     assert found.settled
+    with pytest.raises(TypeError, match="settled facts"):
+        bool(found)
     assert not found.holding("TLS 1.2")
 
 

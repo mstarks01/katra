@@ -51,7 +51,9 @@
   [#3091](https://github.com/mstarks01/katra/issues/3091), by its finding G07,
   under which a projection has the status `qualified` or `guarded` (section 2);
   [#3123](https://github.com/mstarks01/katra/issues/3123), section 3 of its
-  design, under which a lookup of facts names its scope (section 2)
+  design, under which a lookup of facts names its scope (section 2);
+  [#3142](https://github.com/mstarks01/katra/issues/3142), item 3, under which a
+  lookup in each scope gives only its settled facts (section 2)
 - **Amended by**: the moves of
   [#2913](https://github.com/mstarks01/katra/issues/2913), after which no module
   outside the boundary of section 4 reads the records

@@ -258,7 +258,7 @@ SERVICE = ("src/katra", "webapp")
 SCOPE = (*SERVICE, "evals")
 
 #: The classes that hold the facts of several scopes, or what a join of them
-#: gives. The truth value of each one can say that a fact of some scope exists.
+#: gives. No rule compares two of them outside a join.
 SCOPED_CLASSES = frozenset(
     {
         "katra.graph_api.AcrossScopes",

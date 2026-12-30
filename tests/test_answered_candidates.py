@@ -508,10 +508,10 @@ def test_a_link_on_an_element_that_the_model_does_not_hold_is_refused():
 
 
 @pytest.mark.parametrize("field", ["answered_candidates", "unresolved_candidates"])
-def test_a_block_that_names_a_candidate_names_the_version_of_its_rules(field):
-    """A page computes the lead of a link again, so a load refuses a block that
-    names a Candidate and no version, or another version. A block that names no
-    Candidate loads with no version."""
+def test_a_block_with_a_candidate_link_names_the_version_of_its_rules(field):
+    """A page computes the lead of a link again, so a load refuses a block with a
+    link, or with a dropped ID, and no version or another version. A block with
+    neither loads with no version."""
     version = STRIDE.candidate_rules_version
     payload = shown_report().model_dump(mode="json")
     (held_block,) = payload["analyses"]

@@ -3189,8 +3189,8 @@ class FrameworkAnalysis(BaseModel):
     #: leads of the job
     #: (:attr:`~katra.frameworks.FrameworkPackage.candidate_rules_version`).
     #: ``None`` where the version is not known: the block of a report written
-    #: before schema 4.13, or of a stub. A load refuses ``None`` on a block that
-    #: links a Claim to a Candidate.
+    #: before schema 4.13, or of a stub. A load refuses ``None`` where
+    #: ``answered_candidates`` or ``unresolved_candidates`` holds an entry.
     candidate_rules_version: int | None = Field(default=None, ge=1)
     knowledge_docs: list[str] = Field(default_factory=list)
     #: How many **Candidates** fire only because of the assertion catalog: the

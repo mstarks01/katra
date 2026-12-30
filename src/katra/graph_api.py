@@ -576,11 +576,15 @@ class AcrossScopes:
     """The observations of one lookup in any scope, settled or not.
 
     It gives only the settled ones, as :class:`SettledFacts`, so no rule rests
-    on a disputed or an open observation. Each member keeps the order.
+    on a disputed or an open observation. Each member keeps the order. The truth
+    value raises ``TypeError``, because it cannot say whether a fact is settled.
     :meth:`SystemGraph.observations` gives every observation, for an inspection.
     """
 
     _observations: tuple[Observation, ...]
+
+    def __bool__(self) -> bool:
+        raise TypeError("test the truth value of the settled facts of a lookup")
 
     @property
     def settled(self) -> SettledFacts:

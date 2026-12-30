@@ -175,7 +175,7 @@ def unsettled(name: str, disputed: bool) -> graph_api.Observation:
 
 
 @pytest.mark.parametrize("disputed", [True, False])
-def test_a_join_refuses_a_step_that_can_hold_an_unsettled_fact(disputed):
+def test_a_join_refuses_a_step_that_can_hold_an_unsettled_fact(disputed: bool) -> None:
     """``mypy`` refuses the raw observations of a lookup as a step, and so does
     a run. No ``SettledFacts`` holds an unsettled observation."""
     held = unsettled("b", disputed)
@@ -193,7 +193,9 @@ def test_a_join_refuses_a_step_that_can_hold_an_unsettled_fact(disputed):
 
 @pytest.mark.parametrize("prepared", [False, True])
 @pytest.mark.parametrize("disputed", [True, False])
-def test_an_unsettled_middle_step_supports_no_chain(disputed, prepared):
+def test_an_unsettled_middle_step_supports_no_chain(
+    disputed: bool, prepared: bool
+) -> None:
     """Each step is the settled part of a lookup. A middle step with no settled
     fact leaves no chain, and a settled alternative gives the join that it gives
     alone."""

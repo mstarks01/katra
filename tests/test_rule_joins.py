@@ -126,6 +126,7 @@ def test_the_scopes_of_a_chain_decide_its_lead(rule_id: str, chain: Chain) -> No
     assert seen == ({"compatible"} if len(chain) == 1 else set(get_args(ChainState)))
 
 
+@pytest.mark.parametrize("disputed", [True, False])
 @pytest.mark.parametrize(
     ("rule_id", "chain", "at"),
     [
@@ -134,26 +135,36 @@ def test_the_scopes_of_a_chain_decide_its_lead(rule_id: str, chain: Chain) -> No
         for at in range(len(chain))
     ],
 )
-def test_a_disputed_step_supports_no_lead(rule_id: str, chain: Chain, at: int) -> None:
-    """A chain with one disputed step gives no lead. Beside a settled chain, the
-    disputed rows change nothing of its lead."""
+def test_an_unsettled_step_supports_no_lead(
+    rule_id: str, chain: Chain, at: int, disputed: bool
+) -> None:
+    """A chain with one step that is disputed, or that an assessment sets aside,
+    gives no lead. Beside a settled chain, such a row changes nothing of its
+    lead."""
     subject, predicate, value = chain[at]
     contrary = (subject, predicate, "required" if value == ABSENT else ABSENT)
-    settled = [("environment", "one")]
+    # The step in the state of the test, in the empty scope.
+    unsettled = catalog([chain[at], contrary][: 1 + disputed], [(), ()][: 1 + disputed])
+    if not disputed:
+        aside = {"assessment": "unsupported", "assessor": "a reviewer"}
+        unsettled.entries[0] = unsettled.entries[0].model_copy(update=aside)
 
-    def found(facts: Chain, scopes: Iterable[FactScope]) -> tuple[RecordGraph, list]:
-        graph = RecordGraph.of_projected(valid_model(), catalog(facts, scopes))
-        return graph, list(RULE_OF[rule_id].fire(graph))
+    def graph(facts: Chain, scope: FactScope, *, more: bool) -> RecordGraph:
+        held = catalog(facts, [scope] * len(facts))
+        if more:
+            held.entries.extend(unsettled.entries)
+        return RecordGraph.of_projected(valid_model(), held)
 
-    disputed, alone = found((*chain, contrary), [()] * (len(chain) + 1))
-    assert [row.disputed for row in disputed.observations()] == [
-        place in (at, len(chain)) for place in range(len(chain) + 1)
-    ]
-    assert alone == []
+    rest = (*chain[:at], *chain[at + 1 :])
+    alone = graph(rest, (), more=True)
+    states = [(row.settled, row.disputed) for row in alone.observations()]
+    assert states[len(rest) :] == [(False, disputed)] * (1 + disputed)
+    assert list(RULE_OF[rule_id].fire(alone)) == []
 
-    _, valid = found(chain, [settled] * len(chain))
-    _, both = found((*chain, chain[at], contrary), [*[settled] * len(chain), (), ()])
-    assert both == valid != []
+    one = named("environment", "one")
+    valid = list(RULE_OF[rule_id].fire(graph(chain, one, more=False)))
+    assert valid
+    assert list(RULE_OF[rule_id].fire(graph(chain, one, more=True))) == valid
 
 
 #: A subject for each place of a fact in :data:`LEADS`.
