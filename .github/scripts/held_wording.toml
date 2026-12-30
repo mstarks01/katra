@@ -228,7 +228,7 @@ the path, as on the supplier upload of case 12. The skill and the question ask
 for a conditional alteration on the path. The contract says that such a flow
 gives the attacker no position, so the verb does not apply. The exemplars choose
 this verb by what the fix protects, and the contract by where the attacker
-stands.'''
+stands. The ledger rows QA-2026-12-30-01-E1 and -E2 measure a repair.'''
 
 [[conflict]]
 id = "P2"
@@ -251,7 +251,8 @@ quotes = [
 ]
 reason = '''A lead with an open fact, where the lane sees no clear consequence
 and no source settles it. The step says to drop it, and the closing says to file
-it as a conditional draft.'''
+it as a conditional draft. The ledger rows QA-2026-12-30-01-E1 and -E2 measure a
+repair.'''
 
 [[conflict]]
 id = "P4"
