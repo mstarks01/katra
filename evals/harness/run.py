@@ -271,8 +271,8 @@ class _CaseOutcome:
     #: citation half is scored and every other one is a malformed model.
     issues: tuple[Any, ...] = ()
     error: Exception | None = None
-    #: Whether ``executions`` is a floor on what the case spent: a graph that
-    #: raised reports no usage for the call that failed.
+    #: Whether ``executions`` is a floor on what the case spent: a call that
+    #: raised or that wrote nothing has no node run with its usage.
     spend_is_floor: bool = False
     #: What the session held when a graph node raised, from ``state`` on
     #: :class:`~katra.execution.GraphFailed`. Empty where the
@@ -608,8 +608,8 @@ async def _run_mode(
     ran = 0
     # The node runs of each batch, which the hold reads for its bound.
     steps: list[list[NodeRun]] = []
-    # Where no estimate exists, the index in ``steps`` of each batch whose node runs are a
-    # floor.
+    # Where no estimate exists, the index in ``steps`` of each batch whose node
+    # runs are a floor.
     floors: set[int] = set()
     # A batch is the unit the spend hold runs between and the unit a stopping
     # fault takes down with it.

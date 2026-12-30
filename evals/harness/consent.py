@@ -1032,9 +1032,8 @@ def hold(
     known = [amount for at, amount in enumerate(amounts) if at not in floors]
     if floors and not known:
         raise ConsentRefused(
-            f"stopping: each step so far holds a {unit} that failed inside its"
-            " graph, and the call that failed reported no usage, so the spend so"
-            " far is not known"
+            f"stopping: each step so far holds a {unit} that failed on a call that"
+            " reported no usage, so the spend so far is not known"
         )
     bound = max(amounts, default=0.0)
     so_far = sum(

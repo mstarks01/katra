@@ -1970,7 +1970,7 @@ class TestASweepUnderACap:
 
         assert ran == ["00", "01"][:in_flight]
         assert mode_run.stopped_before == ("00", "01", "02")[in_flight:]
-        assert "holds a case that failed inside its graph" in capsys.readouterr().out
+        assert "holds a case that failed on a call" in capsys.readouterr().out
 
     def test_a_stated_estimate_counts_a_failed_case_at_its_reported_calls(
         self, priced, monkeypatch

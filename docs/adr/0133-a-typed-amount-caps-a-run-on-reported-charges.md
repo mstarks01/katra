@@ -19,13 +19,13 @@ OpenRouter reports the whole charge of each call after the call, under the
 
 ## Decision
 
-**An unpriced estimate takes a typed amount as a cap where the spend of each call
-is known after the call.** The label is `charged` where a route has no price and
+**An unpriced estimate takes a typed amount as a cap where the spend of each
+call is known after the call.** The label is `charged` where a route has no price and
 each such route reports the whole charge of a call. The label is `capped` where
 each route has a price.
 
-- `consent.with_cap_label` makes both labels from an `unpriced` estimate. The sweep and
-  each replay call it, over the routes that the run calls.
+- `consent.with_cap_label` makes both labels from an `unpriced` estimate. The
+  sweep and each replay call it, over the routes that the run calls.
 - The gate takes a number for a `capped` or a `charged` estimate as a cap, and
   says that no estimate exists before the calls. It also takes `unknown`, which
   runs with no cap. It still refuses an infinite, a not-a-number and a negative
@@ -65,5 +65,5 @@ always runs. A priced sweep can stop one batch earlier than a comparison of the
 spend alone would stop it.
 
 On a route with a price, the count leaves out the output of a failed attempt. It
-also leaves out a call with no usage inside a node that makes several calls. The true spend can pass the amount by
-that too.
+also leaves out a call with no usage inside a node that makes several calls. The
+true spend can pass the amount by that too.

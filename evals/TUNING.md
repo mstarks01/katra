@@ -118,9 +118,9 @@ reads as the partial record it is.
 
 **A sweep can pass the amount by a part of one batch.** The first batch runs
 with no bound, so the sweep can pass the amount by the cost of that batch less
-the amount. A later batch can pass the amount by what it costs above the dearest batch before it. At
-`--cases-in-flight N` a batch is N cases, so use the default of one case for the
-tightest cap.
+the amount. A later batch can pass the amount by what it costs above the dearest
+batch before it. At `--cases-in-flight N` a batch is N cases, so use the default
+of one case for the tightest cap.
 
 **The count can be lower than the true spend.** The difference adds to what the
 sweep can pass the amount by.
