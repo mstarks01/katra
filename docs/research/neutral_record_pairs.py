@@ -104,6 +104,8 @@ def _duty(rows: list[Row]) -> str:
     if applies == "no":
         return "not applicable"
     evidence = many(rows, "duty-evidence")
+    if len(evidence) > 1:
+        return OPEN
     return "done" if evidence == {"held"} else "evidence unavailable"
 
 
@@ -248,7 +250,18 @@ PAIRS = (
         "D1",
         "The trip is active before feed starts.",
         ("in order", "out of order"),
-        NONE,
+        (
+            (
+                _condition(
+                    "operator", "start feed", "reactor", "after the trip is active"
+                ),
+            ),
+            (
+                _condition(
+                    "operator", "start feed", "reactor", "before the trip is active"
+                ),
+            ),
+        ),
         (_order("trip-active", "feed-start"), _order("feed-start", "trip-active")),
         _first("event:trip-active", "event:feed-start"),
     ),

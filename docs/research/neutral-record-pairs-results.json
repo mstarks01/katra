@@ -94,7 +94,33 @@
    "held": "no"
   },
   "D1": {
-   "held": "no"
+   "held": "in words only",
+   "variants": [
+    {
+     "gate issues": [],
+     "conclusion": "open",
+     "each row can be cited": true,
+     "a claim with no element can cite the rows": true,
+     "disputes": 0,
+     "neutral record": {
+      "gate issues": [],
+      "conclusion": "open",
+      "the same record": true
+     }
+    },
+    {
+     "gate issues": [],
+     "conclusion": "open",
+     "each row can be cited": true,
+     "a claim with no element can cite the rows": true,
+     "disputes": 0,
+     "neutral record": {
+      "gate issues": [],
+      "conclusion": "open",
+      "the same record": true
+     }
+    }
+   ]
   },
   "D2": {
    "held": "no"

@@ -22,13 +22,14 @@ one fact at a time, when a package reads the fact.**
 | **C. Quality of extraction** | **Inconclusive.** It needs paid calls, and the budget is zero |
 | **D. Quality of the assessment** | No paid call is necessary for the same record. A new way to extract stays **inconclusive** |
 
-**The useful finding is in stage B.** Today's registry decides 1 of the 10 pairs. It holds 3 more
-in words that no code reads, and it cannot hold 6. The missing facts are a purpose, a period, an
+**The useful finding is in stage B.** Today's registry decides 1 of the 10 pairs. It holds 4 more
+in words that no code reads, and it cannot hold 5. The missing facts are a purpose, a period, an
 order of events, a duty and a limit.
 
-**Two of the frozen rules apply.** "Retain, if stage B fails" and "extend selectively, if stage A
-holds and an extension covers the pairs". They agree on the stored record: keep it. The author
-chose the second as the recommendation, because the pairs show facts that the registry lacks.
+**What the frozen rules say.** One part of stage A fails: with no position on its items, the
+record gives other leads on 19 real models. Stage B fails too. Read strictly, only the rule
+"retain" applies, and the stored record stays. "Extend selectively" is the author's
+recommendation from the ten pairs, which show facts that the registry lacks.
 
 ## The neutral record
 
@@ -45,7 +46,8 @@ chose the second as the recommendation, because the pairs show facts that the re
 **It is close to another spelling of today's two records.** The four entity types match the four
 element types that are not a flow. Each attribute keeps its present name as a property. A fact
 of the model and a row of the catalog about the same thing stay two statements. An assertion
-that names another as its premise still holds that ID. So stage A shows that the diagram can be
+that names another as its premise still holds that ID, and the ID holds an Element ID. This
+departs from the frozen criterion. So stage A shows that the diagram can be
 a view. It does not show that one neutral fact can replace the present pair.
 
 **Each item is read.** In case 01, the view changes or fails without any one of the 16 entities
@@ -79,7 +81,7 @@ at level 2.
 one order. The gate accepts such rows, and the 61 first inputs hold none. An independent read
 found the loss. The prototype now keeps the order, and the input is one of the 3 rare parts.
 
-**A record with no order fails in one place.** The record keeps a position on each item. Without
+**A record with no order fails its criterion.** The record keeps a position on each item. Without
 the positions, two things change:
 
 - **A lead names another flow.** In 19 real models of case 13, several flows join the same two
@@ -99,9 +101,9 @@ record reports that no source states a boundary, and it names each element that 
 places. With no data flow, the view invents none.
 
 **The cost.** The neutral record is 2.3 times the size of the present one as JSON on the
-corpus, and 3.0 times on the real models. The prototype has 409 lines and moves no writer. Test 27 of #2913 counted 43 modules
-that read the records directly. That count is older than the typed graph API, which many
-readers use now.
+corpus, and 3.0 times on the real models. The prototype has 409 lines and moves no writer.
+Test 27 of #2913 counted 43 modules that read the records directly. That count is older than
+the typed graph API, which many readers use now.
 
 ## Stage B: what a richer record gains
 
@@ -121,7 +123,7 @@ the pair is about the dispute.
 | K3 | How long data is kept | Not held | Decides |
 | K4 | An approval before or after a refund | In words | Decides |
 | K5 | A duty to review suppliers: does not apply, or no evidence | Not held | Decides |
-| D1 | A trip active before or after feed starts | Not held | Decides |
+| D1 | A trip active before or after feed starts | In words | Decides |
 | D2 | A valve set at 9.5 bar or at 160 psi, with a limit of 10 bar | Not held | Decides |
 | D3 | What a controller does when a signal stops | **Decides** | Decides, with today's predicate |
 | D4 | A duty that a source does not mention, or says does not apply | Not held | Decides |
@@ -129,8 +131,13 @@ the pair is about the dispute.
 
 **The extended registry is real code.** The probe applies two patches to a copy of `src`. The
 service's own validity gate accepts each row. The Evidence Catalog offers each row for a
-citation. A **Claim** that names no element can cite the rows. The graph reports the dispute of D5
-with no new code. No pair needs a false process or a false data flow.
+citation. The graph reports the dispute of D5 with no new code. No pair needs a false process or a
+false data flow.
+
+**Claims and questions are tested less.** The schema of the base **Claim** accepts a claim that
+names no element and cites the rows. No package, fan-in or critic read such a claim. Each new
+predicate has the text of a question. No test shows that a job asks it, because the early
+questions come from a list that does not name it.
 
 | Patch | Lines | What it adds |
 | --- | ---: | --- |

@@ -4,17 +4,17 @@ The record holds four lists, as plain JSON:
 
 - **entities**: a type and a key. The types are katra's own words, and none is
   an element type of a data flow diagram.
-- **relationships**: a type, a scope, and ends with a role. An end names an
-  entity, or holds the words of the source. A relationship can be the subject
-  of a statement.
+- **relationships**: a type, two ends and a key. A relationship can be the
+  subject of a statement.
 - **statements**: a subject, a property and a scope, with one observation or
   more. An observation holds a value, its origin, its basis and its evidence.
 - **processing**: what code did to the record, such as a repaired quote.
 
 :func:`encode` writes the record from today's System Model and assertion
 catalog. :func:`diagram` computes both back from the record alone. The element
-types, the Element IDs, the trust zone of an element and the attributes are
-outputs of :func:`diagram`, and the record stores none of them.
+types, the Element IDs and the trust zone of an element are outputs of
+:func:`diagram`. Each attribute keeps its present name as a property, and an
+assertion that is a premise keeps its present ID, which holds an Element ID.
 
 This is a research prototype. No module of the service imports it.
 """
