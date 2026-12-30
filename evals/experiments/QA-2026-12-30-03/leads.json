@@ -1,0 +1,6437 @@
+{
+ "calls": {
+  "24 lanes, present text": [
+   {
+    "call": "001",
+    "case": "01-payments-checkout",
+    "claims": 6,
+    "claims dropped": {},
+    "claims with no lead": 4,
+    "lane": "spoofing",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "spoofing-unverified-boundary-auth",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "spoofing-unverified-boundary-auth",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "spoofing-unverified-external-caller",
+      "state": "kept by the fan-in, critic unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {},
+    "must-finds": [
+     0,
+     1
+    ],
+    "same leads": true
+   },
+   {
+    "call": "002",
+    "case": "06-cookbook-online-game",
+    "claims": 8,
+    "claims dropped": {},
+    "claims with no lead": 2,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C6",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {},
+    "must-finds": [
+     3,
+     4
+    ],
+    "same leads": true
+   },
+   {
+    "call": "003",
+    "case": "08-sso-identity-broker",
+    "claims": 8,
+    "claims dropped": {},
+    "claims with no lead": 2,
+    "lane": "repudiation",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "repudiation-unattributable-action",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "repudiation-unattributable-action",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "repudiation-unattributable-action",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "repudiation-unattributable-action",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "repudiation-unattributable-action",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C6",
+      "rule": "repudiation-unattributable-action",
+      "state": "kept by the fan-in, critic unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {},
+    "must-finds": [
+     8
+    ],
+    "same leads": true
+   },
+   {
+    "call": "004",
+    "case": "11-sparse-shift-scheduling",
+    "claims": 10,
+    "claims dropped": {},
+    "claims with no lead": 0,
+    "lane": "information-disclosure",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "information-disclosure-unprotected-sensitive-transit",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "information-disclosure-unprotected-sensitive-transit",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "information-disclosure-unprotected-sensitive-transit",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "information-disclosure-unprotected-sensitive-transit",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "information-disclosure-unprotected-sensitive-transit",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C6",
+      "rule": "information-disclosure-unprotected-sensitive-transit",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C7",
+      "rule": "information-disclosure-store-at-rest-unverified",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C8",
+      "rule": "information-disclosure-store-at-rest-unverified",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C9",
+      "rule": "information-disclosure-store-readers",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C10",
+      "rule": "information-disclosure-store-readers",
+      "state": "kept by the fan-in, critic unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {
+     "10": false
+    },
+    "must-finds": [
+     9
+    ],
+    "same leads": true
+   },
+   {
+    "call": "005",
+    "case": "13-dispatch-control-plane",
+    "claims": 3,
+    "claims dropped": {},
+    "claims with no lead": 0,
+    "lane": "elevation-of-privilege",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "elevation-of-privilege-privilege-zone-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "elevation-of-privilege-privilege-zone-crossing",
+      "state": "delivered, no link"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "elevation-of-privilege-privilege-zone-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "elevation-of-privilege-privilege-zone-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {
+     "16": false
+    },
+    "must-finds": [],
+    "same leads": true
+   },
+   {
+    "call": "006",
+    "case": "12-overclaiming-supplier-portal",
+    "claims": 11,
+    "claims dropped": {},
+    "claims with no lead": 9,
+    "lane": "spoofing",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "spoofing-unverified-boundary-auth",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "spoofing-unverified-boundary-auth",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "spoofing-unverified-external-caller",
+      "state": "kept by the fan-in, critic unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {},
+    "must-finds": [
+     0,
+     1,
+     2
+    ],
+    "same leads": true
+   },
+   {
+    "call": "007",
+    "case": "06-cookbook-online-game",
+    "claims": 12,
+    "claims dropped": {},
+    "claims with no lead": 0,
+    "lane": "information-disclosure",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "information-disclosure-unprotected-sensitive-transit",
+      "state": "delivered, no link"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "information-disclosure-unprotected-sensitive-transit",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "information-disclosure-unprotected-sensitive-transit",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "information-disclosure-unprotected-sensitive-transit",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "information-disclosure-unprotected-sensitive-transit",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C6",
+      "rule": "information-disclosure-unprotected-sensitive-transit",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C7",
+      "rule": "information-disclosure-unprotected-sensitive-transit",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C8",
+      "rule": "information-disclosure-unprotected-sensitive-transit",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C9",
+      "rule": "information-disclosure-store-at-rest-unverified",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C10",
+      "rule": "information-disclosure-store-at-rest-unverified",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C11",
+      "rule": "information-disclosure-store-readers",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C12",
+      "rule": "information-disclosure-store-readers",
+      "state": "kept by the fan-in, critic unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {},
+    "must-finds": [
+     8,
+     9
+    ],
+    "same leads": true
+   },
+   {
+    "call": "008",
+    "case": "08-sso-identity-broker",
+    "claims": 4,
+    "claims dropped": {},
+    "claims with no lead": 3,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "delivered, no link"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "delivered, no link"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "delivered, no link"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "delivered, no link"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C6",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "delivered, no link"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {},
+    "must-finds": [
+     4
+    ],
+    "same leads": true
+   },
+   {
+    "call": "009",
+    "case": "11-sparse-shift-scheduling",
+    "claims": 4,
+    "claims dropped": {},
+    "claims with no lead": 0,
+    "lane": "repudiation",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "repudiation-unattributable-action",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "repudiation-unattributable-action",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "repudiation-unattributable-action",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "repudiation-unattributable-action",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "repudiation-unattributable-action",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C6",
+      "rule": "repudiation-unattributable-action",
+      "state": "kept by the fan-in, critic unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {},
+    "must-finds": [],
+    "same leads": true
+   },
+   {
+    "call": "010",
+    "case": "13-dispatch-control-plane",
+    "claims": 7,
+    "claims dropped": {},
+    "claims with no lead": 4,
+    "lane": "spoofing",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "spoofing-unverified-boundary-auth",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "spoofing-unverified-boundary-auth",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "spoofing-unverified-boundary-auth",
+      "state": "kept by the fan-in, critic unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {},
+    "must-finds": [
+     0,
+     1
+    ],
+    "same leads": true
+   },
+   {
+    "call": "011",
+    "case": "01-payments-checkout",
+    "claims": 7,
+    "claims dropped": {},
+    "claims with no lead": 0,
+    "lane": "information-disclosure",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "information-disclosure-unprotected-sensitive-transit",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "information-disclosure-unprotected-sensitive-transit",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "information-disclosure-unprotected-sensitive-transit",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "information-disclosure-unprotected-sensitive-transit",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "information-disclosure-store-at-rest-unverified",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C6",
+      "rule": "information-disclosure-store-readers",
+      "state": "kept by the fan-in, critic unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {},
+    "must-finds": [
+     10,
+     11
+    ],
+    "same leads": true
+   },
+   {
+    "call": "012",
+    "case": "12-overclaiming-supplier-portal",
+    "claims": 2,
+    "claims dropped": {},
+    "claims with no lead": 1,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "delivered, no link"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "delivered, no link"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "delivered, no link"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "delivered, no link"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C6",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "delivered, no link"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {
+     "4": true,
+     "17": true
+    },
+    "must-finds": [
+     3
+    ],
+    "same leads": true
+   },
+   {
+    "call": "013",
+    "case": "06-cookbook-online-game",
+    "claims": 8,
+    "claims dropped": {},
+    "claims with no lead": 1,
+    "lane": "repudiation",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "repudiation-unattributable-action",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "repudiation-unattributable-action",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "repudiation-unattributable-action",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "repudiation-unattributable-action",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "repudiation-unattributable-action",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C6",
+      "rule": "repudiation-unattributable-action",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C7",
+      "rule": "repudiation-unattributable-action",
+      "state": "kept by the fan-in, critic unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {},
+    "must-finds": [],
+    "same leads": true
+   },
+   {
+    "call": "014",
+    "case": "08-sso-identity-broker",
+    "claims": 12,
+    "claims dropped": {},
+    "claims with no lead": 0,
+    "lane": "information-disclosure",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "information-disclosure-unprotected-sensitive-transit",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "information-disclosure-unprotected-sensitive-transit",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "information-disclosure-unprotected-sensitive-transit",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "information-disclosure-unprotected-sensitive-transit",
+      "state": "delivered, no link"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "information-disclosure-unprotected-sensitive-transit",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C6",
+      "rule": "information-disclosure-unprotected-sensitive-transit",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C7",
+      "rule": "information-disclosure-unprotected-sensitive-transit",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C8",
+      "rule": "information-disclosure-unprotected-sensitive-transit",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C9",
+      "rule": "information-disclosure-store-at-rest-unverified",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C10",
+      "rule": "information-disclosure-store-at-rest-unverified",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C11",
+      "rule": "information-disclosure-store-at-rest-unverified",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C12",
+      "rule": "information-disclosure-store-readers",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C13",
+      "rule": "information-disclosure-store-readers",
+      "state": "kept by the fan-in, critic unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {},
+    "must-finds": [
+     10
+    ],
+    "same leads": true
+   },
+   {
+    "call": "015",
+    "case": "11-sparse-shift-scheduling",
+    "claims": 5,
+    "claims dropped": {},
+    "claims with no lead": 2,
+    "lane": "spoofing",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "spoofing-unverified-boundary-auth",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "spoofing-unverified-boundary-auth",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "spoofing-unverified-boundary-auth",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "spoofing-unverified-external-caller",
+      "state": "kept by the fan-in, critic unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {},
+    "must-finds": [
+     0,
+     1,
+     2
+    ],
+    "same leads": true
+   },
+   {
+    "call": "016",
+    "case": "13-dispatch-control-plane",
+    "claims": 3,
+    "claims dropped": {},
+    "claims with no lead": 2,
+    "lane": "denial-of-service",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "denial-of-service-shared-dependency",
+      "state": "kept by the fan-in, critic unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {
+     "14": false
+    },
+    "must-finds": [],
+    "same leads": true
+   },
+   {
+    "call": "017",
+    "case": "12-overclaiming-supplier-portal",
+    "claims": 5,
+    "claims dropped": {},
+    "claims with no lead": 0,
+    "lane": "repudiation",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "repudiation-unattributable-action",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "repudiation-unattributable-action",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "repudiation-unattributable-action",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "repudiation-unattributable-action",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "repudiation-unattributable-action",
+      "state": "kept by the fan-in, critic unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {},
+    "must-finds": [],
+    "same leads": true
+   },
+   {
+    "call": "018",
+    "case": "06-cookbook-online-game",
+    "claims": 6,
+    "claims dropped": {},
+    "claims with no lead": 3,
+    "lane": "spoofing",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "spoofing-unverified-boundary-auth",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "spoofing-unverified-boundary-auth",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "spoofing-unverified-boundary-auth",
+      "state": "kept by the fan-in, critic unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {
+     "15": false
+    },
+    "must-finds": [
+     0,
+     1
+    ],
+    "same leads": true
+   },
+   {
+    "call": "019",
+    "case": "08-sso-identity-broker",
+    "claims": 7,
+    "claims dropped": {},
+    "claims with no lead": 5,
+    "lane": "spoofing",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "spoofing-unverified-boundary-auth",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "spoofing-unverified-boundary-auth",
+      "state": "kept by the fan-in, critic unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {
+     "0": false
+    },
+    "must-finds": [
+     2
+    ],
+    "same leads": true
+   },
+   {
+    "call": "020",
+    "case": "11-sparse-shift-scheduling",
+    "claims": 5,
+    "claims dropped": {},
+    "claims with no lead": 2,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "delivered, no link"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "delivered, no link"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {},
+    "must-finds": [
+     4
+    ],
+    "same leads": true
+   },
+   {
+    "call": "021",
+    "case": "13-dispatch-control-plane",
+    "claims": 9,
+    "claims dropped": {},
+    "claims with no lead": 0,
+    "lane": "information-disclosure",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "information-disclosure-unprotected-sensitive-transit",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "information-disclosure-unprotected-sensitive-transit",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "information-disclosure-unprotected-sensitive-transit",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "information-disclosure-unprotected-sensitive-transit",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "information-disclosure-unprotected-sensitive-transit",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C6",
+      "rule": "information-disclosure-unprotected-sensitive-transit",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C7",
+      "rule": "information-disclosure-store-at-rest-unverified",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C8",
+      "rule": "information-disclosure-store-at-rest-unverified",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C9",
+      "rule": "information-disclosure-store-readers",
+      "state": "kept by the fan-in, critic unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {
+     "19": false
+    },
+    "must-finds": [
+     10,
+     11
+    ],
+    "same leads": true
+   },
+   {
+    "call": "022",
+    "case": "12-overclaiming-supplier-portal",
+    "claims": 10,
+    "claims dropped": {},
+    "claims with no lead": 0,
+    "lane": "information-disclosure",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "information-disclosure-unprotected-sensitive-transit",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "information-disclosure-unprotected-sensitive-transit",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "information-disclosure-unprotected-sensitive-transit",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "information-disclosure-unprotected-sensitive-transit",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "information-disclosure-unprotected-sensitive-transit",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C6",
+      "rule": "information-disclosure-unprotected-sensitive-transit",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C7",
+      "rule": "information-disclosure-store-at-rest-unverified",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C8",
+      "rule": "information-disclosure-store-at-rest-unverified",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C9",
+      "rule": "information-disclosure-store-at-rest-unverified",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C10",
+      "rule": "information-disclosure-store-readers",
+      "state": "kept by the fan-in, critic unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {
+     "8": false
+    },
+    "must-finds": [],
+    "same leads": true
+   },
+   {
+    "call": "023",
+    "case": "13-dispatch-control-plane",
+    "claims": 5,
+    "claims dropped": {},
+    "claims with no lead": 3,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "delivered, no link"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "delivered, no link"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "delivered, no link"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {
+     "5": true
+    },
+    "must-finds": [
+     4
+    ],
+    "same leads": true
+   },
+   {
+    "call": "024",
+    "case": "13-dispatch-control-plane",
+    "claims": 6,
+    "claims dropped": {},
+    "claims with no lead": 0,
+    "lane": "repudiation",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "repudiation-unattributable-action",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "repudiation-unattributable-action",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "repudiation-unattributable-action",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "repudiation-unattributable-action",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "repudiation-unattributable-action",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C6",
+      "rule": "repudiation-unattributable-action",
+      "state": "kept by the fan-in, critic unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {},
+    "must-finds": [],
+    "same leads": true
+   }
+  ],
+  "24 lanes, text with no links": [
+   {
+    "call": "001",
+    "case": "01-payments-checkout",
+    "claims": 7,
+    "claims dropped": {},
+    "claims with no lead": null,
+    "lane": "spoofing",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "spoofing-unverified-boundary-auth",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "spoofing-unverified-boundary-auth",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "spoofing-unverified-external-caller",
+      "state": "unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {},
+    "must-finds": [
+     0,
+     1
+    ],
+    "same leads": null
+   },
+   {
+    "call": "002",
+    "case": "06-cookbook-online-game",
+    "claims": 6,
+    "claims dropped": {},
+    "claims with no lead": null,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C6",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {
+     "3": false
+    },
+    "must-finds": [
+     4
+    ],
+    "same leads": null
+   },
+   {
+    "call": "003",
+    "case": "08-sso-identity-broker",
+    "claims": 7,
+    "claims dropped": {},
+    "claims with no lead": null,
+    "lane": "repudiation",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "repudiation-unattributable-action",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "repudiation-unattributable-action",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "repudiation-unattributable-action",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "repudiation-unattributable-action",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "repudiation-unattributable-action",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C6",
+      "rule": "repudiation-unattributable-action",
+      "state": "unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {},
+    "must-finds": [
+     8
+    ],
+    "same leads": null
+   },
+   {
+    "call": "004",
+    "case": "11-sparse-shift-scheduling",
+    "claims": 10,
+    "claims dropped": {},
+    "claims with no lead": null,
+    "lane": "information-disclosure",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "information-disclosure-unprotected-sensitive-transit",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "information-disclosure-unprotected-sensitive-transit",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "information-disclosure-unprotected-sensitive-transit",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "information-disclosure-unprotected-sensitive-transit",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "information-disclosure-unprotected-sensitive-transit",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C6",
+      "rule": "information-disclosure-unprotected-sensitive-transit",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C7",
+      "rule": "information-disclosure-store-at-rest-unverified",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C8",
+      "rule": "information-disclosure-store-at-rest-unverified",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C9",
+      "rule": "information-disclosure-store-readers",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C10",
+      "rule": "information-disclosure-store-readers",
+      "state": "unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {
+     "10": false
+    },
+    "must-finds": [
+     9
+    ],
+    "same leads": null
+   },
+   {
+    "call": "005",
+    "case": "13-dispatch-control-plane",
+    "claims": 4,
+    "claims dropped": {},
+    "claims with no lead": null,
+    "lane": "elevation-of-privilege",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "elevation-of-privilege-privilege-zone-crossing",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "elevation-of-privilege-privilege-zone-crossing",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "elevation-of-privilege-privilege-zone-crossing",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "elevation-of-privilege-privilege-zone-crossing",
+      "state": "unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {
+     "16": false
+    },
+    "must-finds": [],
+    "same leads": null
+   },
+   {
+    "call": "006",
+    "case": "12-overclaiming-supplier-portal",
+    "claims": 6,
+    "claims dropped": {},
+    "claims with no lead": null,
+    "lane": "spoofing",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "spoofing-unverified-boundary-auth",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "spoofing-unverified-boundary-auth",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "spoofing-unverified-external-caller",
+      "state": "unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {},
+    "must-finds": [
+     0,
+     1,
+     2
+    ],
+    "same leads": null
+   },
+   {
+    "call": "007",
+    "case": "06-cookbook-online-game",
+    "claims": 12,
+    "claims dropped": {},
+    "claims with no lead": null,
+    "lane": "information-disclosure",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "information-disclosure-unprotected-sensitive-transit",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "information-disclosure-unprotected-sensitive-transit",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "information-disclosure-unprotected-sensitive-transit",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "information-disclosure-unprotected-sensitive-transit",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "information-disclosure-unprotected-sensitive-transit",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C6",
+      "rule": "information-disclosure-unprotected-sensitive-transit",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C7",
+      "rule": "information-disclosure-unprotected-sensitive-transit",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C8",
+      "rule": "information-disclosure-unprotected-sensitive-transit",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C9",
+      "rule": "information-disclosure-store-at-rest-unverified",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C10",
+      "rule": "information-disclosure-store-at-rest-unverified",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C11",
+      "rule": "information-disclosure-store-readers",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C12",
+      "rule": "information-disclosure-store-readers",
+      "state": "unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {},
+    "must-finds": [
+     8,
+     9
+    ],
+    "same leads": null
+   },
+   {
+    "call": "008",
+    "case": "08-sso-identity-broker",
+    "claims": 1,
+    "claims dropped": {},
+    "claims with no lead": null,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C6",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {
+     "4": false
+    },
+    "must-finds": [],
+    "same leads": null
+   },
+   {
+    "call": "009",
+    "case": "11-sparse-shift-scheduling",
+    "claims": 6,
+    "claims dropped": {},
+    "claims with no lead": null,
+    "lane": "repudiation",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "repudiation-unattributable-action",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "repudiation-unattributable-action",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "repudiation-unattributable-action",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "repudiation-unattributable-action",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "repudiation-unattributable-action",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C6",
+      "rule": "repudiation-unattributable-action",
+      "state": "unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {},
+    "must-finds": [],
+    "same leads": null
+   },
+   {
+    "call": "010",
+    "case": "13-dispatch-control-plane",
+    "claims": 6,
+    "claims dropped": {},
+    "claims with no lead": null,
+    "lane": "spoofing",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "spoofing-unverified-boundary-auth",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "spoofing-unverified-boundary-auth",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "spoofing-unverified-boundary-auth",
+      "state": "unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {
+     "1": false
+    },
+    "must-finds": [
+     0
+    ],
+    "same leads": null
+   },
+   {
+    "call": "011",
+    "case": "01-payments-checkout",
+    "claims": 7,
+    "claims dropped": {},
+    "claims with no lead": null,
+    "lane": "information-disclosure",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "information-disclosure-unprotected-sensitive-transit",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "information-disclosure-unprotected-sensitive-transit",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "information-disclosure-unprotected-sensitive-transit",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "information-disclosure-unprotected-sensitive-transit",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "information-disclosure-store-at-rest-unverified",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C6",
+      "rule": "information-disclosure-store-readers",
+      "state": "unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {},
+    "must-finds": [
+     10,
+     11
+    ],
+    "same leads": null
+   },
+   {
+    "call": "012",
+    "case": "12-overclaiming-supplier-portal",
+    "claims": 3,
+    "claims dropped": {},
+    "claims with no lead": null,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C6",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {
+     "17": false
+    },
+    "must-finds": [
+     3,
+     4
+    ],
+    "same leads": null
+   },
+   {
+    "call": "013",
+    "case": "06-cookbook-online-game",
+    "claims": 8,
+    "claims dropped": {},
+    "claims with no lead": null,
+    "lane": "repudiation",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "repudiation-unattributable-action",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "repudiation-unattributable-action",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "repudiation-unattributable-action",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "repudiation-unattributable-action",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "repudiation-unattributable-action",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C6",
+      "rule": "repudiation-unattributable-action",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C7",
+      "rule": "repudiation-unattributable-action",
+      "state": "unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {},
+    "must-finds": [],
+    "same leads": null
+   },
+   {
+    "call": "014",
+    "case": "08-sso-identity-broker",
+    "claims": 12,
+    "claims dropped": {},
+    "claims with no lead": null,
+    "lane": "information-disclosure",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "information-disclosure-unprotected-sensitive-transit",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "information-disclosure-unprotected-sensitive-transit",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "information-disclosure-unprotected-sensitive-transit",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "information-disclosure-unprotected-sensitive-transit",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "information-disclosure-unprotected-sensitive-transit",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C6",
+      "rule": "information-disclosure-unprotected-sensitive-transit",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C7",
+      "rule": "information-disclosure-unprotected-sensitive-transit",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C8",
+      "rule": "information-disclosure-unprotected-sensitive-transit",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C9",
+      "rule": "information-disclosure-store-at-rest-unverified",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C10",
+      "rule": "information-disclosure-store-at-rest-unverified",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C11",
+      "rule": "information-disclosure-store-at-rest-unverified",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C12",
+      "rule": "information-disclosure-store-readers",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C13",
+      "rule": "information-disclosure-store-readers",
+      "state": "unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {},
+    "must-finds": [
+     10
+    ],
+    "same leads": null
+   },
+   {
+    "call": "015",
+    "case": "11-sparse-shift-scheduling",
+    "claims": 3,
+    "claims dropped": {},
+    "claims with no lead": null,
+    "lane": "spoofing",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "spoofing-unverified-boundary-auth",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "spoofing-unverified-boundary-auth",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "spoofing-unverified-boundary-auth",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "spoofing-unverified-external-caller",
+      "state": "unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {},
+    "must-finds": [
+     0,
+     1,
+     2
+    ],
+    "same leads": null
+   },
+   {
+    "call": "016",
+    "case": "13-dispatch-control-plane",
+    "claims": 4,
+    "claims dropped": {},
+    "claims with no lead": null,
+    "lane": "denial-of-service",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "denial-of-service-shared-dependency",
+      "state": "unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {},
+    "must-finds": [
+     14
+    ],
+    "same leads": null
+   },
+   {
+    "call": "017",
+    "case": "12-overclaiming-supplier-portal",
+    "claims": 6,
+    "claims dropped": {},
+    "claims with no lead": null,
+    "lane": "repudiation",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "repudiation-unattributable-action",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "repudiation-unattributable-action",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "repudiation-unattributable-action",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "repudiation-unattributable-action",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "repudiation-unattributable-action",
+      "state": "unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {},
+    "must-finds": [],
+    "same leads": null
+   },
+   {
+    "call": "018",
+    "case": "06-cookbook-online-game",
+    "claims": 8,
+    "claims dropped": {},
+    "claims with no lead": null,
+    "lane": "spoofing",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "spoofing-unverified-boundary-auth",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "spoofing-unverified-boundary-auth",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "spoofing-unverified-boundary-auth",
+      "state": "unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {},
+    "must-finds": [
+     0,
+     1,
+     15
+    ],
+    "same leads": null
+   },
+   {
+    "call": "019",
+    "case": "08-sso-identity-broker",
+    "claims": 7,
+    "claims dropped": {},
+    "claims with no lead": null,
+    "lane": "spoofing",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "spoofing-unverified-boundary-auth",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "spoofing-unverified-boundary-auth",
+      "state": "unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {
+     "0": false
+    },
+    "must-finds": [
+     2
+    ],
+    "same leads": null
+   },
+   {
+    "call": "020",
+    "case": "11-sparse-shift-scheduling",
+    "claims": 5,
+    "claims dropped": {},
+    "claims with no lead": null,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {
+     "4": false
+    },
+    "must-finds": [],
+    "same leads": null
+   },
+   {
+    "call": "021",
+    "case": "13-dispatch-control-plane",
+    "claims": 10,
+    "claims dropped": {},
+    "claims with no lead": null,
+    "lane": "information-disclosure",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "information-disclosure-unprotected-sensitive-transit",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "information-disclosure-unprotected-sensitive-transit",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "information-disclosure-unprotected-sensitive-transit",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "information-disclosure-unprotected-sensitive-transit",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "information-disclosure-unprotected-sensitive-transit",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C6",
+      "rule": "information-disclosure-unprotected-sensitive-transit",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C7",
+      "rule": "information-disclosure-store-at-rest-unverified",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C8",
+      "rule": "information-disclosure-store-at-rest-unverified",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C9",
+      "rule": "information-disclosure-store-readers",
+      "state": "unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {
+     "19": false
+    },
+    "must-finds": [
+     10,
+     11
+    ],
+    "same leads": null
+   },
+   {
+    "call": "022",
+    "case": "12-overclaiming-supplier-portal",
+    "claims": 11,
+    "claims dropped": {},
+    "claims with no lead": null,
+    "lane": "information-disclosure",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "information-disclosure-unprotected-sensitive-transit",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "information-disclosure-unprotected-sensitive-transit",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "information-disclosure-unprotected-sensitive-transit",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "information-disclosure-unprotected-sensitive-transit",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "information-disclosure-unprotected-sensitive-transit",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C6",
+      "rule": "information-disclosure-unprotected-sensitive-transit",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C7",
+      "rule": "information-disclosure-store-at-rest-unverified",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C8",
+      "rule": "information-disclosure-store-at-rest-unverified",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C9",
+      "rule": "information-disclosure-store-at-rest-unverified",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C10",
+      "rule": "information-disclosure-store-readers",
+      "state": "unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {
+     "8": false
+    },
+    "must-finds": [],
+    "same leads": null
+   },
+   {
+    "call": "023",
+    "case": "13-dispatch-control-plane",
+    "claims": 5,
+    "claims dropped": {},
+    "claims with no lead": null,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {
+     "5": false
+    },
+    "must-finds": [
+     4
+    ],
+    "same leads": null
+   },
+   {
+    "call": "024",
+    "case": "13-dispatch-control-plane",
+    "claims": 6,
+    "claims dropped": {},
+    "claims with no lead": null,
+    "lane": "repudiation",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "repudiation-unattributable-action",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "repudiation-unattributable-action",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "repudiation-unattributable-action",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "repudiation-unattributable-action",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "repudiation-unattributable-action",
+      "state": "unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C6",
+      "rule": "repudiation-unattributable-action",
+      "state": "unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {},
+    "must-finds": [],
+    "same leads": null
+   }
+  ],
+  "tampering, first repeat": [
+   {
+    "call": "new-06-1",
+    "case": "06-cookbook-online-game",
+    "claims": 6,
+    "claims dropped": {},
+    "claims with no lead": 0,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C6",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {
+     "3": false
+    },
+    "must-finds": [
+     4
+    ],
+    "same leads": null
+   },
+   {
+    "call": "new-06-2",
+    "case": "06-cookbook-online-game",
+    "claims": 5,
+    "claims dropped": {},
+    "claims with no lead": 0,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "delivered, no link"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C6",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {
+     "3": false
+    },
+    "must-finds": [
+     4
+    ],
+    "same leads": null
+   },
+   {
+    "call": "new-11-1",
+    "case": "11-sparse-shift-scheduling",
+    "claims": 5,
+    "claims dropped": {},
+    "claims with no lead": 0,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {},
+    "must-finds": [
+     4
+    ],
+    "same leads": null
+   },
+   {
+    "call": "new-11-2",
+    "case": "11-sparse-shift-scheduling",
+    "claims": 3,
+    "claims dropped": {},
+    "claims with no lead": 0,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "delivered, no link"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "delivered, no link"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {
+     "4": true
+    },
+    "must-finds": [],
+    "same leads": null
+   },
+   {
+    "call": "new-12-1",
+    "case": "12-overclaiming-supplier-portal",
+    "claims": 4,
+    "claims dropped": {},
+    "claims with no lead": 3,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "delivered, no link"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "delivered, no link"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "delivered, no link"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "delivered, no link"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C6",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "delivered, no link"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {
+     "4": true,
+     "17": true
+    },
+    "must-finds": [
+     3
+    ],
+    "same leads": null
+   },
+   {
+    "call": "new-12-2",
+    "case": "12-overclaiming-supplier-portal",
+    "claims": 5,
+    "claims dropped": {},
+    "claims with no lead": 3,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "delivered, no link"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "delivered, no link"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "delivered, no link"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C6",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {
+     "4": false,
+     "17": false
+    },
+    "must-finds": [
+     3
+    ],
+    "same leads": null
+   },
+   {
+    "call": "new-08-1",
+    "case": "08-sso-identity-broker",
+    "claims": 6,
+    "claims dropped": {},
+    "claims with no lead": 1,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C6",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "delivered, no link"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {
+     "4": false
+    },
+    "must-finds": [],
+    "same leads": null
+   },
+   {
+    "call": "new-08-2",
+    "case": "08-sso-identity-broker",
+    "claims": 4,
+    "claims dropped": {},
+    "claims with no lead": 0,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "delivered, no link"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C6",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "delivered, no link"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {},
+    "must-finds": [
+     4
+    ],
+    "same leads": null
+   },
+   {
+    "call": "new-13-1",
+    "case": "13-dispatch-control-plane",
+    "claims": 4,
+    "claims dropped": {},
+    "claims with no lead": 4,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "delivered, no link"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "delivered, no link"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "delivered, no link"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "delivered, no link"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "delivered, no link"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {
+     "5": true
+    },
+    "must-finds": [
+     4
+    ],
+    "same leads": null
+   },
+   {
+    "call": "new-13-2",
+    "case": "13-dispatch-control-plane",
+    "claims": 6,
+    "claims dropped": {},
+    "claims with no lead": 1,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {
+     "4": false
+    },
+    "must-finds": [
+     5
+    ],
+    "same leads": null
+   }
+  ],
+  "tampering, present text": [
+   {
+    "call": "present-06-a-1",
+    "case": "06-cookbook-online-game",
+    "claims": 8,
+    "claims dropped": {},
+    "claims with no lead": 2,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C6",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {
+     "3": false
+    },
+    "must-finds": [
+     4
+    ],
+    "same leads": true
+   },
+   {
+    "call": "present-06-a-2",
+    "case": "06-cookbook-online-game",
+    "claims": 6,
+    "claims dropped": {},
+    "claims with no lead": 0,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C6",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {
+     "3": false
+    },
+    "must-finds": [
+     4
+    ],
+    "same leads": true
+   },
+   {
+    "call": "present-06-b-1",
+    "case": "06-cookbook-online-game",
+    "claims": 7,
+    "claims dropped": {},
+    "claims with no lead": 2,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C6",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {
+     "3": false
+    },
+    "must-finds": [
+     4
+    ],
+    "same leads": true
+   },
+   {
+    "call": "present-06-b-2",
+    "case": "06-cookbook-online-game",
+    "claims": 6,
+    "claims dropped": {},
+    "claims with no lead": 0,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C6",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {
+     "3": false
+    },
+    "must-finds": [
+     4
+    ],
+    "same leads": true
+   },
+   {
+    "call": "present-11-a-1",
+    "case": "11-sparse-shift-scheduling",
+    "claims": 5,
+    "claims dropped": {},
+    "claims with no lead": 0,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "delivered, no link"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {
+     "4": false
+    },
+    "must-finds": [],
+    "same leads": true
+   },
+   {
+    "call": "present-11-a-2",
+    "case": "11-sparse-shift-scheduling",
+    "claims": 3,
+    "claims dropped": {},
+    "claims with no lead": 0,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "delivered, no link"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "delivered, no link"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {},
+    "must-finds": [
+     4
+    ],
+    "same leads": true
+   },
+   {
+    "call": "present-11-b-1",
+    "case": "11-sparse-shift-scheduling",
+    "claims": 5,
+    "claims dropped": {},
+    "claims with no lead": 2,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "delivered, no link"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "delivered, no link"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {},
+    "must-finds": [
+     4
+    ],
+    "same leads": true
+   },
+   {
+    "call": "present-11-b-2",
+    "case": "11-sparse-shift-scheduling",
+    "claims": 5,
+    "claims dropped": {},
+    "claims with no lead": 0,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {
+     "4": false
+    },
+    "must-finds": [],
+    "same leads": true
+   },
+   {
+    "call": "present-12-a-1",
+    "case": "12-overclaiming-supplier-portal",
+    "claims": 4,
+    "claims dropped": {},
+    "claims with no lead": 3,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "delivered, no link"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "delivered, no link"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "delivered, no link"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "delivered, no link"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C6",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "delivered, no link"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {
+     "4": true,
+     "17": true
+    },
+    "must-finds": [
+     3
+    ],
+    "same leads": true
+   },
+   {
+    "call": "present-12-a-2",
+    "case": "12-overclaiming-supplier-portal",
+    "claims": 7,
+    "claims dropped": {},
+    "claims with no lead": 3,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "delivered, no link"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C6",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "delivered, no link"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {
+     "17": true
+    },
+    "must-finds": [
+     3,
+     4
+    ],
+    "same leads": true
+   },
+   {
+    "call": "present-12-b-1",
+    "case": "12-overclaiming-supplier-portal",
+    "claims": 4,
+    "claims dropped": {},
+    "claims with no lead": 1,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "delivered, no link"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "delivered, no link"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "delivered, no link"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C6",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {
+     "4": true,
+     "17": false
+    },
+    "must-finds": [
+     3
+    ],
+    "same leads": true
+   },
+   {
+    "call": "present-12-b-2",
+    "case": "12-overclaiming-supplier-portal",
+    "claims": 4,
+    "claims dropped": {},
+    "claims with no lead": 0,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "delivered, no link"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C6",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {
+     "4": false,
+     "17": false
+    },
+    "must-finds": [
+     3
+    ],
+    "same leads": true
+   },
+   {
+    "call": "present-08-a-1",
+    "case": "08-sso-identity-broker",
+    "claims": 5,
+    "claims dropped": {},
+    "claims with no lead": 4,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "delivered, no link"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "delivered, no link"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "delivered, no link"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "delivered, no link"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C6",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "delivered, no link"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {},
+    "must-finds": [
+     4
+    ],
+    "same leads": true
+   },
+   {
+    "call": "present-08-a-2",
+    "case": "08-sso-identity-broker",
+    "claims": 4,
+    "claims dropped": {},
+    "claims with no lead": 0,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "delivered, no link"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C6",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "delivered, no link"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {},
+    "must-finds": [
+     4
+    ],
+    "same leads": true
+   },
+   {
+    "call": "present-08-b-1",
+    "case": "08-sso-identity-broker",
+    "claims": 4,
+    "claims dropped": {},
+    "claims with no lead": 3,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "delivered, no link"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "delivered, no link"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "delivered, no link"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "delivered, no link"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C6",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "delivered, no link"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {},
+    "must-finds": [
+     4
+    ],
+    "same leads": true
+   },
+   {
+    "call": "present-08-b-2",
+    "case": "08-sso-identity-broker",
+    "claims": 4,
+    "claims dropped": {},
+    "claims with no lead": 0,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "delivered, no link"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C6",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "delivered, no link"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {
+     "4": false
+    },
+    "must-finds": [],
+    "same leads": true
+   },
+   {
+    "call": "present-13-a-1",
+    "case": "13-dispatch-control-plane",
+    "claims": 3,
+    "claims dropped": {},
+    "claims with no lead": 3,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "delivered, no link"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "delivered, no link"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "delivered, no link"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "delivered, no link"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "delivered, no link"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {
+     "5": true
+    },
+    "must-finds": [
+     4
+    ],
+    "same leads": true
+   },
+   {
+    "call": "present-13-a-2",
+    "case": "13-dispatch-control-plane",
+    "claims": 4,
+    "claims dropped": {},
+    "claims with no lead": 0,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "delivered, no link"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {
+     "5": false
+    },
+    "must-finds": [
+     4
+    ],
+    "same leads": true
+   },
+   {
+    "call": "present-13-b-1",
+    "case": "13-dispatch-control-plane",
+    "claims": 5,
+    "claims dropped": {},
+    "claims with no lead": 2,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "delivered, no link"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "delivered, no link"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {
+     "5": false
+    },
+    "must-finds": [
+     4
+    ],
+    "same leads": true
+   },
+   {
+    "call": "present-13-b-2",
+    "case": "13-dispatch-control-plane",
+    "claims": 6,
+    "claims dropped": {},
+    "claims with no lead": 2,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "delivered, no link"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {
+     "4": false,
+     "5": false
+    },
+    "must-finds": [],
+    "same leads": true
+   }
+  ],
+  "tampering, second text": [
+   {
+    "call": "second-06-a-1",
+    "case": "06-cookbook-online-game",
+    "claims": 6,
+    "claims dropped": {},
+    "claims with no lead": 0,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C6",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {
+     "3": false
+    },
+    "must-finds": [
+     4
+    ],
+    "same leads": true
+   },
+   {
+    "call": "second-06-a-2",
+    "case": "06-cookbook-online-game",
+    "claims": 6,
+    "claims dropped": {},
+    "claims with no lead": 0,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C6",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {
+     "3": false
+    },
+    "must-finds": [
+     4
+    ],
+    "same leads": true
+   },
+   {
+    "call": "second-06-b-1",
+    "case": "06-cookbook-online-game",
+    "claims": 7,
+    "claims dropped": {},
+    "claims with no lead": 2,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C6",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {
+     "3": false
+    },
+    "must-finds": [
+     4
+    ],
+    "same leads": true
+   },
+   {
+    "call": "second-06-b-2",
+    "case": "06-cookbook-online-game",
+    "claims": 6,
+    "claims dropped": {},
+    "claims with no lead": 0,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C6",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {
+     "3": false
+    },
+    "must-finds": [
+     4
+    ],
+    "same leads": true
+   },
+   {
+    "call": "second-11-a-1",
+    "case": "11-sparse-shift-scheduling",
+    "claims": 5,
+    "claims dropped": {},
+    "claims with no lead": 0,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {
+     "4": false
+    },
+    "must-finds": [],
+    "same leads": true
+   },
+   {
+    "call": "second-11-a-2",
+    "case": "11-sparse-shift-scheduling",
+    "claims": 6,
+    "claims dropped": {},
+    "claims with no lead": 0,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {
+     "4": false
+    },
+    "must-finds": [],
+    "same leads": true
+   },
+   {
+    "call": "second-11-b-1",
+    "case": "11-sparse-shift-scheduling",
+    "claims": 5,
+    "claims dropped": {},
+    "claims with no lead": 0,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {
+     "4": false
+    },
+    "must-finds": [],
+    "same leads": true
+   },
+   {
+    "call": "second-11-b-2",
+    "case": "11-sparse-shift-scheduling",
+    "claims": 5,
+    "claims dropped": {},
+    "claims with no lead": 0,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {
+     "4": false
+    },
+    "must-finds": [],
+    "same leads": true
+   },
+   {
+    "call": "second-12-a-1",
+    "case": "12-overclaiming-supplier-portal",
+    "claims": 5,
+    "claims dropped": {},
+    "claims with no lead": 0,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "delivered, no link"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C6",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {
+     "17": false
+    },
+    "must-finds": [
+     3,
+     4
+    ],
+    "same leads": true
+   },
+   {
+    "call": "second-12-a-2",
+    "case": "12-overclaiming-supplier-portal",
+    "claims": 7,
+    "claims dropped": {},
+    "claims with no lead": 0,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C6",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {
+     "17": false
+    },
+    "must-finds": [
+     3,
+     4
+    ],
+    "same leads": true
+   },
+   {
+    "call": "second-12-b-1",
+    "case": "12-overclaiming-supplier-portal",
+    "claims": 5,
+    "claims dropped": {},
+    "claims with no lead": 0,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "delivered, no link"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C6",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {
+     "17": false
+    },
+    "must-finds": [
+     3,
+     4
+    ],
+    "same leads": true
+   },
+   {
+    "call": "second-12-b-2",
+    "case": "12-overclaiming-supplier-portal",
+    "claims": 6,
+    "claims dropped": {},
+    "claims with no lead": 0,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C6",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {
+     "17": false
+    },
+    "must-finds": [
+     3,
+     4
+    ],
+    "same leads": true
+   },
+   {
+    "call": "second-08-a-1",
+    "case": "08-sso-identity-broker",
+    "claims": 4,
+    "claims dropped": {},
+    "claims with no lead": 0,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "delivered, no link"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C6",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "delivered, no link"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {
+     "4": false
+    },
+    "must-finds": [],
+    "same leads": true
+   },
+   {
+    "call": "second-08-a-2",
+    "case": "08-sso-identity-broker",
+    "claims": 4,
+    "claims dropped": {},
+    "claims with no lead": 0,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "delivered, no link"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C6",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "delivered, no link"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {},
+    "must-finds": [
+     4
+    ],
+    "same leads": true
+   },
+   {
+    "call": "second-08-b-1",
+    "case": "08-sso-identity-broker",
+    "claims": 6,
+    "claims dropped": {},
+    "claims with no lead": 2,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "delivered, no link"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C6",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "delivered, no link"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {},
+    "must-finds": [
+     4
+    ],
+    "same leads": true
+   },
+   {
+    "call": "second-08-b-2",
+    "case": "08-sso-identity-broker",
+    "claims": 4,
+    "claims dropped": {},
+    "claims with no lead": 0,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "delivered, no link"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C6",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "delivered, no link"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {},
+    "must-finds": [
+     4
+    ],
+    "same leads": true
+   },
+   {
+    "call": "second-13-a-1",
+    "case": "13-dispatch-control-plane",
+    "claims": 7,
+    "claims dropped": {},
+    "claims with no lead": 2,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {},
+    "must-finds": [
+     4,
+     5
+    ],
+    "same leads": true
+   },
+   {
+    "call": "second-13-a-2",
+    "case": "13-dispatch-control-plane",
+    "claims": 6,
+    "claims dropped": {},
+    "claims with no lead": 1,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {},
+    "must-finds": [
+     4,
+     5
+    ],
+    "same leads": true
+   },
+   {
+    "call": "second-13-b-1",
+    "case": "13-dispatch-control-plane",
+    "claims": 6,
+    "claims dropped": {},
+    "claims with no lead": 1,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {},
+    "must-finds": [
+     4,
+     5
+    ],
+    "same leads": true
+   },
+   {
+    "call": "second-13-b-2",
+    "case": "13-dispatch-control-plane",
+    "claims": 7,
+    "claims dropped": {},
+    "claims with no lead": 2,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {},
+    "must-finds": [
+     4,
+     5
+    ],
+    "same leads": true
+   }
+  ],
+  "tampering, third text": [
+   {
+    "call": "third-06-a-1",
+    "case": "06-cookbook-online-game",
+    "claims": 8,
+    "claims dropped": {},
+    "claims with no lead": 0,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C6",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {
+     "3": false
+    },
+    "must-finds": [
+     4
+    ],
+    "same leads": true
+   },
+   {
+    "call": "third-06-a-2",
+    "case": "06-cookbook-online-game",
+    "claims": 9,
+    "claims dropped": {},
+    "claims with no lead": 0,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C6",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {
+     "3": false
+    },
+    "must-finds": [
+     4
+    ],
+    "same leads": true
+   },
+   {
+    "call": "third-06-b-1",
+    "case": "06-cookbook-online-game",
+    "claims": 11,
+    "claims dropped": {},
+    "claims with no lead": 2,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C6",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {
+     "3": false
+    },
+    "must-finds": [
+     4
+    ],
+    "same leads": true
+   },
+   {
+    "call": "third-06-b-2",
+    "case": "06-cookbook-online-game",
+    "claims": 9,
+    "claims dropped": {},
+    "claims with no lead": 0,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C6",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {},
+    "must-finds": [
+     3,
+     4
+    ],
+    "same leads": true
+   },
+   {
+    "call": "third-11-a-1",
+    "case": "11-sparse-shift-scheduling",
+    "claims": 6,
+    "claims dropped": {},
+    "claims with no lead": 0,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {},
+    "must-finds": [
+     4
+    ],
+    "same leads": true
+   },
+   {
+    "call": "third-11-a-2",
+    "case": "11-sparse-shift-scheduling",
+    "claims": 8,
+    "claims dropped": {},
+    "claims with no lead": 2,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {},
+    "must-finds": [
+     4
+    ],
+    "same leads": true
+   },
+   {
+    "call": "third-11-b-1",
+    "case": "11-sparse-shift-scheduling",
+    "claims": 8,
+    "claims dropped": {},
+    "claims with no lead": 2,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {},
+    "must-finds": [
+     4
+    ],
+    "same leads": true
+   },
+   {
+    "call": "third-11-b-2",
+    "case": "11-sparse-shift-scheduling",
+    "claims": 8,
+    "claims dropped": {},
+    "claims with no lead": 2,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {},
+    "must-finds": [
+     4
+    ],
+    "same leads": true
+   },
+   {
+    "call": "third-12-a-1",
+    "case": "12-overclaiming-supplier-portal",
+    "claims": 6,
+    "claims dropped": {},
+    "claims with no lead": 0,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C6",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {
+     "17": false
+    },
+    "must-finds": [
+     3,
+     4
+    ],
+    "same leads": true
+   },
+   {
+    "call": "third-12-a-2",
+    "case": "12-overclaiming-supplier-portal",
+    "claims": 10,
+    "claims dropped": {},
+    "claims with no lead": 4,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C6",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {
+     "17": false
+    },
+    "must-finds": [
+     3,
+     4
+    ],
+    "same leads": true
+   },
+   {
+    "call": "third-12-b-1",
+    "case": "12-overclaiming-supplier-portal",
+    "claims": 11,
+    "claims dropped": {},
+    "claims with no lead": 5,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C6",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {
+     "17": false
+    },
+    "must-finds": [
+     3,
+     4
+    ],
+    "same leads": true
+   },
+   {
+    "call": "third-12-b-2",
+    "case": "12-overclaiming-supplier-portal",
+    "claims": 6,
+    "claims dropped": {},
+    "claims with no lead": 0,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C6",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {
+     "17": false
+    },
+    "must-finds": [
+     3,
+     4
+    ],
+    "same leads": true
+   },
+   {
+    "call": "third-08-a-1",
+    "case": "08-sso-identity-broker",
+    "claims": 7,
+    "claims dropped": {},
+    "claims with no lead": 1,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C6",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "delivered, no link"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {},
+    "must-finds": [
+     4
+    ],
+    "same leads": true
+   },
+   {
+    "call": "third-08-a-2",
+    "case": "08-sso-identity-broker",
+    "claims": 6,
+    "claims dropped": {},
+    "claims with no lead": 2,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "delivered, no link"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C6",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "delivered, no link"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {},
+    "must-finds": [
+     4
+    ],
+    "same leads": true
+   },
+   {
+    "call": "third-08-b-1",
+    "case": "08-sso-identity-broker",
+    "claims": 8,
+    "claims dropped": {},
+    "claims with no lead": 3,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C6",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "delivered, no link"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {},
+    "must-finds": [
+     4
+    ],
+    "same leads": true
+   },
+   {
+    "call": "third-08-b-2",
+    "case": "08-sso-identity-broker",
+    "claims": 7,
+    "claims dropped": {},
+    "claims with no lead": 2,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "delivered, no link"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C6",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "delivered, no link"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {},
+    "must-finds": [
+     4
+    ],
+    "same leads": true
+   },
+   {
+    "call": "third-13-a-1",
+    "case": "13-dispatch-control-plane",
+    "claims": 9,
+    "claims dropped": {},
+    "claims with no lead": 4,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {},
+    "must-finds": [
+     4,
+     5
+    ],
+    "same leads": true
+   },
+   {
+    "call": "third-13-a-2",
+    "case": "13-dispatch-control-plane",
+    "claims": 7,
+    "claims dropped": {},
+    "claims with no lead": 1,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {},
+    "must-finds": [
+     4,
+     5
+    ],
+    "same leads": true
+   },
+   {
+    "call": "third-13-b-1",
+    "case": "13-dispatch-control-plane",
+    "claims": 10,
+    "claims dropped": {},
+    "claims with no lead": 4,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {},
+    "must-finds": [
+     4,
+     5
+    ],
+    "same leads": true
+   },
+   {
+    "call": "third-13-b-2",
+    "case": "13-dispatch-control-plane",
+    "claims": 11,
+    "claims dropped": {},
+    "claims with no lead": 5,
+    "lane": "tampering",
+    "leads": [
+     {
+      "causes": [],
+      "lead": "C1",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C2",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C3",
+      "rule": "tampering-unprotected-transit-crossing",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C4",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     },
+     {
+      "causes": [],
+      "lead": "C5",
+      "rule": "tampering-unverified-write-to-store",
+      "state": "kept by the fan-in, critic unknown"
+     }
+    ],
+    "linked claims dropped": 0,
+    "missed must-finds, lead open at the place": {},
+    "must-finds": [
+     4,
+     5
+    ],
+    "same leads": true
+   }
+  ]
+ },
+ "figures": {
+  "24 lanes, present text": {
+   "calls": 24,
+   "calls with the same leads today": {
+    "True": 24
+   },
+   "claims": 163,
+   "claims dropped": {},
+   "claims with no lead": 43,
+   "leads": 141,
+   "linked claims dropped": 0,
+   "misses": {
+    "06-cookbook-online-game/spoofing/15": 1,
+    "08-sso-identity-broker/spoofing/0": 1,
+    "11-sparse-shift-scheduling/information-disclosure/10": 1,
+    "12-overclaiming-supplier-portal/information-disclosure/8": 1,
+    "12-overclaiming-supplier-portal/tampering/17": 1,
+    "12-overclaiming-supplier-portal/tampering/4": 1,
+    "13-dispatch-control-plane/denial-of-service/14": 1,
+    "13-dispatch-control-plane/elevation-of-privilege/16": 1,
+    "13-dispatch-control-plane/information-disclosure/19": 1,
+    "13-dispatch-control-plane/tampering/5": 1
+   },
+   "misses at a lead with no link": 3,
+   "must-finds matched": 28,
+   "must-finds missed at a lead with no link, in half or more of their calls": [
+    "12-overclaiming-supplier-portal/tampering/4",
+    "12-overclaiming-supplier-portal/tampering/17",
+    "13-dispatch-control-plane/tampering/5"
+   ],
+   "not delivered": {
+    "01-payments-checkout/denial-of-service": 2,
+    "01-payments-checkout/elevation-of-privilege": 1,
+    "01-payments-checkout/repudiation": 2,
+    "01-payments-checkout/tampering": 3,
+    "06-cookbook-online-game/denial-of-service": 4,
+    "06-cookbook-online-game/elevation-of-privilege": 2,
+    "08-sso-identity-broker/denial-of-service": 1,
+    "08-sso-identity-broker/elevation-of-privilege": 1,
+    "11-sparse-shift-scheduling/denial-of-service": 2,
+    "11-sparse-shift-scheduling/elevation-of-privilege": 1,
+    "12-overclaiming-supplier-portal/denial-of-service": 2,
+    "12-overclaiming-supplier-portal/elevation-of-privilege": 3
+   },
+   "states": {
+    "delivered, no link": 18,
+    "kept by the fan-in, critic unknown": 123
+   },
+   "states by lane and by case": {
+    "01-payments-checkout": {
+     "kept by the fan-in, critic unknown": 9
+    },
+    "06-cookbook-online-game": {
+     "delivered, no link": 1,
+     "kept by the fan-in, critic unknown": 27
+    },
+    "08-sso-identity-broker": {
+     "delivered, no link": 6,
+     "kept by the fan-in, critic unknown": 21
+    },
+    "11-sparse-shift-scheduling": {
+     "delivered, no link": 2,
+     "kept by the fan-in, critic unknown": 23
+    },
+    "12-overclaiming-supplier-portal": {
+     "delivered, no link": 5,
+     "kept by the fan-in, critic unknown": 19
+    },
+    "13-dispatch-control-plane": {
+     "delivered, no link": 4,
+     "kept by the fan-in, critic unknown": 24
+    },
+    "denial-of-service": {
+     "kept by the fan-in, critic unknown": 1
+    },
+    "elevation-of-privilege": {
+     "delivered, no link": 1,
+     "kept by the fan-in, critic unknown": 3
+    },
+    "information-disclosure": {
+     "delivered, no link": 2,
+     "kept by the fan-in, critic unknown": 58
+    },
+    "repudiation": {
+     "kept by the fan-in, critic unknown": 30
+    },
+    "spoofing": {
+     "kept by the fan-in, critic unknown": 18
+    },
+    "tampering": {
+     "delivered, no link": 15,
+     "kept by the fan-in, critic unknown": 13
+    }
+   }
+  },
+  "24 lanes, text with no links": {
+   "calls": 24,
+   "calls with the same leads today": {
+    "None": 24
+   },
+   "claims": 160,
+   "claims dropped": {},
+   "claims with no lead": null,
+   "leads": 141,
+   "linked claims dropped": 0,
+   "misses": {
+    "06-cookbook-online-game/tampering/3": 1,
+    "08-sso-identity-broker/spoofing/0": 1,
+    "08-sso-identity-broker/tampering/4": 1,
+    "11-sparse-shift-scheduling/information-disclosure/10": 1,
+    "11-sparse-shift-scheduling/tampering/4": 1,
+    "12-overclaiming-supplier-portal/information-disclosure/8": 1,
+    "12-overclaiming-supplier-portal/tampering/17": 1,
+    "13-dispatch-control-plane/elevation-of-privilege/16": 1,
+    "13-dispatch-control-plane/information-disclosure/19": 1,
+    "13-dispatch-control-plane/spoofing/1": 1,
+    "13-dispatch-control-plane/tampering/5": 1
+   },
+   "misses at a lead with no link": 0,
+   "must-finds matched": 27,
+   "must-finds missed at a lead with no link, in half or more of their calls": [],
+   "states": {
+    "unknown": 141
+   },
+   "states by lane and by case": {
+    "01-payments-checkout": {
+     "unknown": 9
+    },
+    "06-cookbook-online-game": {
+     "unknown": 28
+    },
+    "08-sso-identity-broker": {
+     "unknown": 27
+    },
+    "11-sparse-shift-scheduling": {
+     "unknown": 25
+    },
+    "12-overclaiming-supplier-portal": {
+     "unknown": 24
+    },
+    "13-dispatch-control-plane": {
+     "unknown": 28
+    },
+    "denial-of-service": {
+     "unknown": 1
+    },
+    "elevation-of-privilege": {
+     "unknown": 4
+    },
+    "information-disclosure": {
+     "unknown": 60
+    },
+    "repudiation": {
+     "unknown": 30
+    },
+    "spoofing": {
+     "unknown": 18
+    },
+    "tampering": {
+     "unknown": 28
+    }
+   }
+  },
+  "tampering, first repeat": {
+   "calls": 10,
+   "calls with the same leads today": {
+    "None": 10
+   },
+   "claims": 48,
+   "claims dropped": {},
+   "claims with no lead": 12,
+   "leads": 56,
+   "linked claims dropped": 0,
+   "misses": {
+    "06-cookbook-online-game/tampering/3": 2,
+    "08-sso-identity-broker/tampering/4": 1,
+    "11-sparse-shift-scheduling/tampering/4": 1,
+    "12-overclaiming-supplier-portal/tampering/17": 2,
+    "12-overclaiming-supplier-portal/tampering/4": 2,
+    "13-dispatch-control-plane/tampering/4": 1,
+    "13-dispatch-control-plane/tampering/5": 1
+   },
+   "misses at a lead with no link": 4,
+   "must-finds matched": 8,
+   "must-finds missed at a lead with no link, in half or more of their calls": [
+    "11-sparse-shift-scheduling/tampering/4",
+    "12-overclaiming-supplier-portal/tampering/4",
+    "12-overclaiming-supplier-portal/tampering/17",
+    "13-dispatch-control-plane/tampering/5"
+   ],
+   "states": {
+    "delivered, no link": 19,
+    "kept by the fan-in, critic unknown": 37
+   },
+   "states by lane and by case": {
+    "06-cookbook-online-game": {
+     "delivered, no link": 1,
+     "kept by the fan-in, critic unknown": 11
+    },
+    "08-sso-identity-broker": {
+     "delivered, no link": 3,
+     "kept by the fan-in, critic unknown": 9
+    },
+    "11-sparse-shift-scheduling": {
+     "delivered, no link": 2,
+     "kept by the fan-in, critic unknown": 8
+    },
+    "12-overclaiming-supplier-portal": {
+     "delivered, no link": 8,
+     "kept by the fan-in, critic unknown": 4
+    },
+    "13-dispatch-control-plane": {
+     "delivered, no link": 5,
+     "kept by the fan-in, critic unknown": 5
+    },
+    "tampering": {
+     "delivered, no link": 19,
+     "kept by the fan-in, critic unknown": 37
+    }
+   }
+  },
+  "tampering, present text": {
+   "calls": 20,
+   "calls with the same leads today": {
+    "True": 20
+   },
+   "claims": 99,
+   "claims dropped": {},
+   "claims with no lead": 27,
+   "leads": 112,
+   "linked claims dropped": 0,
+   "misses": {
+    "06-cookbook-online-game/tampering/3": 4,
+    "08-sso-identity-broker/tampering/4": 1,
+    "11-sparse-shift-scheduling/tampering/4": 2,
+    "12-overclaiming-supplier-portal/tampering/17": 4,
+    "12-overclaiming-supplier-portal/tampering/4": 3,
+    "13-dispatch-control-plane/tampering/4": 1,
+    "13-dispatch-control-plane/tampering/5": 4
+   },
+   "misses at a lead with no link": 5,
+   "must-finds matched": 17,
+   "must-finds missed at a lead with no link, in half or more of their calls": [
+    "12-overclaiming-supplier-portal/tampering/4",
+    "12-overclaiming-supplier-portal/tampering/17"
+   ],
+   "states": {
+    "delivered, no link": 39,
+    "kept by the fan-in, critic unknown": 73
+   },
+   "states by lane and by case": {
+    "06-cookbook-online-game": {
+     "kept by the fan-in, critic unknown": 24
+    },
+    "08-sso-identity-broker": {
+     "delivered, no link": 14,
+     "kept by the fan-in, critic unknown": 10
+    },
+    "11-sparse-shift-scheduling": {
+     "delivered, no link": 5,
+     "kept by the fan-in, critic unknown": 15
+    },
+    "12-overclaiming-supplier-portal": {
+     "delivered, no link": 11,
+     "kept by the fan-in, critic unknown": 13
+    },
+    "13-dispatch-control-plane": {
+     "delivered, no link": 9,
+     "kept by the fan-in, critic unknown": 11
+    },
+    "tampering": {
+     "delivered, no link": 39,
+     "kept by the fan-in, critic unknown": 73
+    }
+   }
+  },
+  "tampering, second text": {
+   "calls": 20,
+   "calls with the same leads today": {
+    "True": 20
+   },
+   "claims": 113,
+   "claims dropped": {},
+   "claims with no lead": 10,
+   "leads": 112,
+   "linked claims dropped": 0,
+   "misses": {
+    "06-cookbook-online-game/tampering/3": 4,
+    "08-sso-identity-broker/tampering/4": 1,
+    "11-sparse-shift-scheduling/tampering/4": 4,
+    "12-overclaiming-supplier-portal/tampering/17": 4
+   },
+   "misses at a lead with no link": 0,
+   "must-finds matched": 23,
+   "must-finds missed at a lead with no link, in half or more of their calls": [],
+   "states": {
+    "delivered, no link": 10,
+    "kept by the fan-in, critic unknown": 102
+   },
+   "states by lane and by case": {
+    "06-cookbook-online-game": {
+     "kept by the fan-in, critic unknown": 24
+    },
+    "08-sso-identity-broker": {
+     "delivered, no link": 8,
+     "kept by the fan-in, critic unknown": 16
+    },
+    "11-sparse-shift-scheduling": {
+     "kept by the fan-in, critic unknown": 20
+    },
+    "12-overclaiming-supplier-portal": {
+     "delivered, no link": 2,
+     "kept by the fan-in, critic unknown": 22
+    },
+    "13-dispatch-control-plane": {
+     "kept by the fan-in, critic unknown": 20
+    },
+    "tampering": {
+     "delivered, no link": 10,
+     "kept by the fan-in, critic unknown": 102
+    }
+   }
+  },
+  "tampering, third text": {
+   "calls": 20,
+   "calls with the same leads today": {
+    "True": 20
+   },
+   "claims": 165,
+   "claims dropped": {},
+   "claims with no lead": 39,
+   "leads": 112,
+   "linked claims dropped": 0,
+   "misses": {
+    "06-cookbook-online-game/tampering/3": 3,
+    "12-overclaiming-supplier-portal/tampering/17": 4
+   },
+   "misses at a lead with no link": 0,
+   "must-finds matched": 29,
+   "must-finds missed at a lead with no link, in half or more of their calls": [],
+   "states": {
+    "delivered, no link": 6,
+    "kept by the fan-in, critic unknown": 106
+   },
+   "states by lane and by case": {
+    "06-cookbook-online-game": {
+     "kept by the fan-in, critic unknown": 24
+    },
+    "08-sso-identity-broker": {
+     "delivered, no link": 6,
+     "kept by the fan-in, critic unknown": 18
+    },
+    "11-sparse-shift-scheduling": {
+     "kept by the fan-in, critic unknown": 20
+    },
+    "12-overclaiming-supplier-portal": {
+     "kept by the fan-in, critic unknown": 24
+    },
+    "13-dispatch-control-plane": {
+     "kept by the fan-in, critic unknown": 20
+    },
+    "tampering": {
+     "delivered, no link": 6,
+     "kept by the fan-in, critic unknown": 106
+    }
+   }
+  }
+ }
+}
