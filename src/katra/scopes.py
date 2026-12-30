@@ -22,7 +22,7 @@ from typing import Literal, NamedTuple, TypeVar, get_args
 
 from katra import graph_api
 from katra.assertions import QualifierKind
-from katra.graph_api import AcrossScopes, FactScope
+from katra.graph_api import FactScope, SettledFacts
 from katra.grounding import normalize
 
 __all__ = [
@@ -231,7 +231,7 @@ class ScopedStep:
 
     A step that is in many joins is read once: a rule gives this value to each
     :func:`join_scopes`. It shows no facts, as an
-    :class:`~katra.graph_api.AcrossScopes` shows none, so a rule reads them from
+    :class:`~katra.graph_api.SettledFacts` shows none, so a rule reads them from
     the join. ``_by_scope`` holds the facts by each full scope, ``_by_value`` by
     each environment, and ``_unscoped`` those that name none.
     """
@@ -242,7 +242,7 @@ class ScopedStep:
     _unscoped: tuple[_Fact, ...]
 
     @classmethod
-    def of(cls, step: AcrossScopes) -> ScopedStep:
+    def of(cls, step: SettledFacts) -> ScopedStep:
         """``step`` with the scope of each fact folded, once."""
         facts = tuple(_Fact(row, _named(row)) for row in step.each_scope())
         return cls(
@@ -267,12 +267,14 @@ class ScopedStep:
 
 
 def join_scopes(
-    first: AcrossScopes | ScopedStep, *rest: AcrossScopes | ScopedStep
+    first: SettledFacts | ScopedStep, *rest: SettledFacts | ScopedStep
 ) -> ScopeJoin:
     """What the scopes of the facts say about each chain of a join.
 
     The steps are the facts of each lookup of the join, in the order of the
-    chain. Any fact of a step can follow any fact of the step before it.
+    chain. Any fact of a step can follow any fact of the step before it. A step
+    holds settled facts only, so a disputed or an open fact supports no chain.
+    :class:`~katra.graph_api.AcrossScopes` is no step.
 
     The function builds no chain. It folds the scope of each fact once, and a
     group holds a fact once. A fact is in at most one group for each

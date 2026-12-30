@@ -142,10 +142,11 @@ For a fact, the API gives:
 >   `()` is the fact that names no qualifier. It does not say that the fact holds
 >   everywhere (ADR 0034).
 > - A reader that wants the facts of every scope says so with `ANY_SCOPE`, and
->   gets an `AcrossScopes`. This value gives its facts only through
->   `each_scope`, for a reader of one fact. A reader that joins two facts gives
->   it to `katra.scopes.join_scopes`, which applies the join rule of ADR 0034 and
->   returns the facts with the decision.
+>   gets an `AcrossScopes`. This value gives only its settled facts, as a
+>   `SettledFacts` ([#3142](https://github.com/mstarks01/katra/issues/3142), item
+>   3). A reader of one fact reads them through `each_scope`. A reader that joins
+>   two facts gives them to `katra.scopes.join_scopes`, which applies the join
+>   rule of ADR 0034 and returns the facts with the decision.
 > - The plugin `tests/record_boundary_plugin.py` holds this rule in
 >   `katra.frameworks`. ADR 0034 gives its parts.
 

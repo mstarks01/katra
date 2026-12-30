@@ -126,6 +126,36 @@ def test_the_scopes_of_a_chain_decide_its_lead(rule_id: str, chain: Chain) -> No
     assert seen == ({"compatible"} if len(chain) == 1 else set(get_args(ChainState)))
 
 
+@pytest.mark.parametrize(
+    ("rule_id", "chain", "at"),
+    [
+        pytest.param(rule_id, chain, at, id=f"{rule_id}-{len(chain)}-{chain[at][1]}")
+        for rule_id, chain in CHAINS
+        for at in range(len(chain))
+    ],
+)
+def test_a_disputed_step_supports_no_lead(rule_id: str, chain: Chain, at: int) -> None:
+    """A chain with one disputed step gives no lead. Beside a settled chain, the
+    disputed rows change nothing of its lead."""
+    subject, predicate, value = chain[at]
+    contrary = (subject, predicate, "required" if value == ABSENT else ABSENT)
+    settled = [("environment", "one")]
+
+    def found(facts: Chain, scopes: Iterable[FactScope]) -> tuple[RecordGraph, list]:
+        graph = RecordGraph.of_projected(valid_model(), catalog(facts, scopes))
+        return graph, list(RULE_OF[rule_id].fire(graph))
+
+    disputed, alone = found((*chain, contrary), [()] * (len(chain) + 1))
+    assert [row.disputed for row in disputed.observations()] == [
+        place in (at, len(chain)) for place in range(len(chain) + 1)
+    ]
+    assert alone == []
+
+    _, valid = found(chain, [settled] * len(chain))
+    _, both = found((*chain, chain[at], contrary), [*[settled] * len(chain), (), ()])
+    assert both == valid != []
+
+
 #: A subject for each place of a fact in :data:`LEADS`.
 SUBJECT_OF = {"flow": LOGIN, "credential": TOKEN, "component": WEB_APP}
 

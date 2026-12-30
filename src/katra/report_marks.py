@@ -293,8 +293,9 @@ def answered_leads(
     agent stated them (:class:`~katra.claims.AnsweredCandidate`).
 
     The rules of the package give each lead again from ``graph``, the typed
-    graph of the report. A load refuses a block of other rules, so a lead has
-    the facts and the scopes that the lane read. A block that states no link
+    graph of the report. A load refuses a block with a link whose rules are of
+    another version or of no known version, so a lead has the facts and the
+    scopes that the lane read. A block that states no link
     runs no rule, and the rules run once for a block. Claims that answer one
     lead share one :class:`AnsweredLead`, and :func:`first_claims` says which
     claim shows its comparisons.

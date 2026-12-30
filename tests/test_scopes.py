@@ -11,6 +11,7 @@ import json
 import random
 from collections import Counter
 from collections.abc import Iterable, Sequence
+from dataclasses import replace
 from itertools import product
 from typing import get_args
 
@@ -19,10 +20,11 @@ import pytest
 import katra.scopes
 from katra import graph_api
 from katra.assertions import MAX_JOB_ASSERTIONS, MAX_QUALIFIERS, QualifierKind
-from katra.graph_api import AcrossScopes, FactScope
+from katra.graph_api import AcrossScopes, FactScope, SettledFacts
 from katra.scopes import (
     QUALIFIER_EXCLUDES,
     SCOPE_RULE_VERSION,
+    ScopedStep,
     ScopeEvidence,
     ScopeJoin,
     ScopeReason,
@@ -62,7 +64,7 @@ def fact(name: object, *scope: tuple[QualifierKind, str]) -> graph_api.Observati
 
 
 def join_of(steps: Iterable[Sequence[graph_api.Observation]]) -> ScopeJoin:
-    return join_scopes(*(AcrossScopes(tuple(step)) for step in steps))
+    return join_scopes(*(SettledFacts(tuple(step)) for step in steps))
 
 
 def named(kind: QualifierKind, *values: str) -> FactScope:
@@ -165,6 +167,49 @@ def test_a_join_of_one_step_settles_each_fact():
     rows = (fact("P", *named("environment", "p")), fact("Q", *named("resource", "r")))
     found = join_of([rows])
     assert (found.evidence, found.supported, found.open) == ("full", rows, ())
+
+
+def unsettled(name: str, disputed: bool) -> graph_api.Observation:
+    """One disputed or one open observation."""
+    return replace(fact(name), settled=False, disputed=disputed)
+
+
+@pytest.mark.parametrize("disputed", [True, False])
+def test_a_join_refuses_a_step_that_can_hold_an_unsettled_fact(disputed):
+    """``mypy`` refuses the raw observations of a lookup as a step, and so does
+    a run. No ``SettledFacts`` holds an unsettled observation."""
+    held = unsettled("b", disputed)
+    raw = AcrossScopes((held,))
+
+    with pytest.raises(AttributeError, match="AcrossScopes"):
+        join_scopes(SettledFacts((fact("a"),)), raw)  # type: ignore[arg-type]
+    with pytest.raises(AttributeError, match="AcrossScopes"):
+        ScopedStep.of(raw)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="settled observation"):
+        SettledFacts((fact("a"), held))
+    # An inspection compares the scopes of unsettled facts too.
+    assert chain_state([fact("a"), held]) == ("compatible", "same-scope")
+
+
+@pytest.mark.parametrize("prepared", [False, True])
+@pytest.mark.parametrize("disputed", [True, False])
+def test_an_unsettled_middle_step_supports_no_chain(disputed, prepared):
+    """Each step is the settled part of a lookup. A middle step with no settled
+    fact leaves no chain, and a settled alternative gives the join that it gives
+    alone."""
+    first, valid, last = fact("a"), fact("valid"), fact("c")
+    held = unsettled("b", disputed)
+
+    def join(*middle: graph_api.Observation) -> ScopeJoin:
+        steps = [AcrossScopes(rows).settled for rows in ((first,), middle, (last,))]
+        return join_scopes(*(map(ScopedStep.of, steps) if prepared else steps))
+
+    assert (join(held).evidence, join(held).supported) == (None, ())
+    assert join(held, valid) == join(valid, held) == join(valid)
+    assert (join(valid).evidence, join(valid).supported) == (
+        "full",
+        (first, valid, last),
+    )
 
 
 #: The kinds that the facts of one random join name.

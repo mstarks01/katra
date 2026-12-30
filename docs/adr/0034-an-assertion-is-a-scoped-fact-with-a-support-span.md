@@ -36,6 +36,8 @@
   states by its scopes, and a rule joins facts only with `join_scopes`;
   and the maintainer's ruling of 2026-12-29, under which a conditional lead
   tells the lane agent in one sentence that the sources do not settle its facts
+- **Amended by**: [#3142](https://github.com/mstarks01/katra/issues/3142), item 3,
+  under which a join takes settled facts only
 - **Amended by**: [ADR 0036](0036-a-settled-assertion-is-evidence-a-lane-may-cite.md), which
   settles the first consumer of the assertions
 - **Amended by**: the implementation audit of
@@ -148,13 +150,13 @@ without a qualifier. It never means "every principal".
 > error code `scope-boundary`:
 >
 > - No code reads the attributes `scope` and `scope_key` of a fact, or a private
->   name of `AcrossScopes` or `ScopedStep`.
+>   name of `AcrossScopes`, `SettledFacts` or `ScopedStep`.
 > - No code reads a member of `UNSCOPED_MEMBERS`, such as
 >   `SystemGraph.observations` or `SystemGraph.relationships`. Each one gives
 >   facts of every scope, and not as an `AcrossScopes`.
 > - Only a definition of `JOIN_SITES` or of `EACH_SCOPE_SITES` holds an
->   expression that gives an `AcrossScopes`, a `ScopedStep`, or what a join of
->   them gives. So a rule cannot join two facts by the truth values of two
+>   expression that gives an `AcrossScopes`, a `SettledFacts`, a `ScopedStep`, or
+>   what a join of them gives. So a rule cannot join two facts by the truth values of two
 >   lookups, or by the keys of `by_value`.
 > - Each site holds the count of lookups that its table gives. A site of
 >   `EACH_SCOPE_SITES` holds one, because it reads one fact and joins nothing.
@@ -165,6 +167,16 @@ without a qualifier. It never means "every principal".
 > `tests/test_rule_joins.py` holds the chains of each join, and the test runs
 > each one with compatible, indeterminate and incompatible scopes. A call of
 > `join_scopes` with no row there fails.
+>
+> **A join takes settled facts only**, by item 3 of
+> [#3142](https://github.com/mstarks01/katra/issues/3142), on 2026-12-30. A step
+> of `join_scopes` is a `SettledFacts` or a `ScopedStep` of one, and
+> `AcrossScopes.settled` and `AcrossScopes.holding` give the `SettledFacts` of a
+> lookup. `mypy` refuses the `AcrossScopes` itself as a step, and a run fails on
+> it. So a disputed or an open fact supports no chain. The leads of the present
+> rules and `SCOPE_RULE_VERSION` do not change, because each rule joined only
+> settled facts before this change. `chain_state` compares the scopes of any
+> facts, settled or not, for an inspection.
 
 **Support Span** — where a statement sits in a source. It carries the source
 label, the source's content digest, the exact quote, and Unicode code-point

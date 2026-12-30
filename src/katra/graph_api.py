@@ -73,9 +73,10 @@ default for it.
    observations nor the state. A scope that no observation has, such as one
    with a kind that no qualifier takes, gives an ``unasked`` group.
 3. A lookup with :data:`ANY_SCOPE` gives the observations of each scope as an
-   :class:`AcrossScopes`, which has no state. A reader that joins two facts
-   gives it to :func:`~katra.scopes.join_scopes`. A reader of one fact reads
-   :meth:`AcrossScopes.each_scope`.
+   :class:`AcrossScopes`, which has no state. It gives the settled ones as
+   :class:`SettledFacts`. A reader that joins two facts gives these to
+   :func:`~katra.scopes.join_scopes`. A reader of one fact reads
+   :meth:`SettledFacts.each_scope`.
 
 **A conflict record** names one group that conflicts and what makes it
 conflict. :meth:`SystemGraph.conflicts` gives the records.
@@ -398,6 +399,7 @@ __all__ = [
     "RecordGraph",
     "Relationship",
     "RelationshipShape",
+    "SettledFacts",
     "SystemGraph",
     "ThroughPath",
     "graph_element_names",
@@ -571,34 +573,25 @@ class FactGroup:
 
 @dataclass(frozen=True)
 class AcrossScopes:
-    """Observations of any scope, such as one step of a join.
+    """The observations of one lookup in any scope, settled or not.
 
-    Two of them can hold in different scopes, so only :meth:`each_scope` gives
-    them, for a reader of one fact. The other members narrow, split and add
-    them, and each result is an ``AcrossScopes``.
-    :func:`~katra.scopes.join_scopes` reads the steps of a join. The truth
-    value says whether it holds an observation. Each member keeps the order.
+    It gives only the settled ones, as :class:`SettledFacts`, so no rule rests
+    on a disputed or an open observation. Each member keeps the order.
+    :meth:`SystemGraph.observations` gives every observation, for an inspection.
     """
 
     _observations: tuple[Observation, ...]
 
-    def __bool__(self) -> bool:
-        return bool(self._observations)
-
-    def __add__(self, other: AcrossScopes) -> AcrossScopes:
-        """The observations of this value, then those of ``other``."""
-        return AcrossScopes(self._observations + other._observations)
-
     @property
-    def settled(self) -> AcrossScopes:
+    def settled(self) -> SettledFacts:
         """The settled observations."""
-        return AcrossScopes(
+        return SettledFacts(
             tuple(entry for entry in self._observations if entry.settled)
         )
 
-    def holding(self, value: str) -> AcrossScopes:
+    def holding(self, value: str) -> SettledFacts:
         """The settled observations whose value is ``value``."""
-        return AcrossScopes(
+        return SettledFacts(
             tuple(
                 entry
                 for entry in self._observations
@@ -606,12 +599,38 @@ class AcrossScopes:
             )
         )
 
-    def by_value(self) -> dict[str, AcrossScopes]:
+
+@dataclass(frozen=True)
+class SettledFacts:
+    """Settled observations of any scope, such as one step of a join.
+
+    Two of them can hold in different scopes, so only :meth:`each_scope` gives
+    them, for a reader of one fact. The other members split and add them, and
+    each result is a ``SettledFacts``. :func:`~katra.scopes.join_scopes` reads
+    the steps of a join. The truth value says whether it holds an observation.
+    Each member keeps the order. An observation that is not settled raises
+    ``ValueError``.
+    """
+
+    _observations: tuple[Observation, ...]
+
+    def __post_init__(self) -> None:
+        if not all(entry.settled for entry in self._observations):
+            raise ValueError("a settled fact must be a settled observation")
+
+    def __bool__(self) -> bool:
+        return bool(self._observations)
+
+    def __add__(self, other: SettledFacts) -> SettledFacts:
+        """The observations of this value, then those of ``other``."""
+        return SettledFacts(self._observations + other._observations)
+
+    def by_value(self) -> dict[str, SettledFacts]:
         """The observations of each value, in the order of the first one."""
         found: dict[str, list[Observation]] = {}
         for entry in self._observations:
             found.setdefault(entry.value, []).append(entry)
-        return {value: AcrossScopes(tuple(rows)) for value, rows in found.items()}
+        return {value: SettledFacts(tuple(rows)) for value, rows in found.items()}
 
     def each_scope(self) -> tuple[Observation, ...]:
         """Each observation with its scope, for a reader that joins it with no

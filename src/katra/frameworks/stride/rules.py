@@ -76,10 +76,10 @@ from katra.frameworks import ReadClass
 from katra.frameworks.stride.record import StrideCategory
 from katra.graph_api import (
     ANY_SCOPE,
-    AcrossScopes,
     AttributeValue,
     Crossing,
     GraphFlow,
+    SettledFacts,
     SystemGraph,
     graph_elements,
     graph_flows,
@@ -271,7 +271,7 @@ def _absence_facts(
 
 def _identifications(
     graph: SystemGraph, element_id: str
-) -> Iterator[tuple[str, AcrossScopes]]:
+) -> Iterator[tuple[str, SettledFacts]]:
     """Each principal the sources say this element stands for, with the rows
     that say so.
 

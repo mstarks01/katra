@@ -170,14 +170,22 @@ class FactGroup:
     observations: tuple[Observation, ...] = ()
 
 
-class AcrossScopes:
+class SettledFacts:
     _observations: tuple[Observation, ...] = ()
 
-    def by_value(self) -> dict[str, "AcrossScopes"]:
+    def by_value(self) -> dict[str, "SettledFacts"]:
         return {}
 
     def each_scope(self) -> tuple[Observation, ...]:
         return self._observations
+
+
+class AcrossScopes:
+    _observations: tuple[Observation, ...] = ()
+
+    @property
+    def settled(self) -> SettledFacts:
+        return SettledFacts()
 
 
 class SystemGraph(Protocol):
@@ -195,7 +203,7 @@ class RecordGraph:
         return ""
 """,
     "src/katra/scopes.py": """\
-from katra.graph_api import AcrossScopes, Observation
+from katra.graph_api import Observation, SettledFacts
 
 
 class ScopeJoin:
@@ -207,41 +215,41 @@ class ScopedStep:
     _facts: tuple[Observation, ...] = ()
 
 
-def join_scopes(*steps: AcrossScopes | ScopedStep) -> ScopeJoin:
+def join_scopes(*steps: SettledFacts | ScopedStep) -> ScopeJoin:
     return ScopeJoin()
 """,
     "src/katra/candidates.py": """\
-from katra.graph_api import AcrossScopes
+from katra.graph_api import SettledFacts
 
 
-def rows(facts: AcrossScopes) -> int:
+def rows(facts: SettledFacts) -> int:
     return len(facts.each_scope())
 """,
     "src/katra/frameworks/stride/rules.py": """\
 from collections.abc import Iterator
 
-from katra.graph_api import AcrossScopes, Observation, SystemGraph
+from katra.graph_api import Observation, SettledFacts, SystemGraph
 from katra.scopes import ScopedStep, join_scopes
 
 
 def _stated_on_flow(graph: SystemGraph) -> list[str]:
-    return [row.value for row in graph.facts("a").each_scope()]
+    return [row.value for row in graph.facts("a").settled.each_scope()]
 
 
 def _record_names_intermediary(graph: SystemGraph) -> object:
-    login = graph.facts("a").each_scope()  # scope
-    token = graph.facts("b").each_scope()  # scope
+    login = graph.facts("a").settled.each_scope()  # scope
+    token = graph.facts("b").settled.each_scope()  # scope
     return login and token
 
 
-def _identifications(graph: SystemGraph) -> Iterator[AcrossScopes]:
-    yield graph.facts("a")
+def _identifications(graph: SystemGraph) -> Iterator[SettledFacts]:
+    yield graph.facts("a").settled
 
 
 def _presents_a_credential(graph: SystemGraph) -> object:
-    def joins(*identified: AcrossScopes) -> object:
-        for token, held in graph.facts("a").by_value().items():
-            yield join_scopes(*identified, held, graph.facts(token)).supported
+    def joins(*identified: SettledFacts) -> object:
+        for token, held in graph.facts("a").settled.by_value().items():
+            yield join_scopes(*identified, held, graph.facts(token).settled).supported
 
     return [joins(each) for each in _identifications(graph)]
 
@@ -253,7 +261,7 @@ def _principal_absences(graph: SystemGraph) -> bool:
 
 
 def _second_factor_stated_absent(graph: SystemGraph) -> object:
-    held = graph.facts("a")
+    held = graph.facts("a").settled
     step = ScopedStep()
     return held.each_scope(), step._facts, held._observations  # scope
 
@@ -265,8 +273,8 @@ def truth_values(graph: SystemGraph) -> bool:
 
 
 def shared_keys(graph: SystemGraph) -> object:
-    first = graph.facts("a").by_value()  # scope
-    return first.keys() & graph.facts("b").by_value().keys()  # scope
+    first = graph.facts("a").settled.by_value()  # scope
+    return first.keys() & graph.facts("b").settled.by_value().keys()  # scope
 
 
 def two_joins(graph: SystemGraph) -> bool:
@@ -573,7 +581,7 @@ def test_the_scope_rules_name_real_classes_and_members() -> None:
     assert not absent
     assert {"facts", *UNSCOPED_MEMBERS} <= set(dir(graph_api.SystemGraph))
     assert {"scope", "scope_key"} <= get_type_hints(graph_api.Observation).keys()
-    assert "each_scope" in dir(graph_api.AcrossScopes)
+    assert "each_scope" in dir(graph_api.SettledFacts)
 
 
 def test_each_scope_site_holds_the_lookups_of_its_table() -> None:
