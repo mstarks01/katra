@@ -105,14 +105,16 @@ def critic_ruling(fixture, poisoned: bool) -> dict:
     return ruling
 
 
-def scripted_extraction(monkeypatch, model) -> list[ScriptedLlm]:
-    """Bind ``extract`` to a scripted model that emits ``model``."""
+def scripted_extraction(
+    monkeypatch, model, wrote: str | None = None
+) -> list[ScriptedLlm]:
+    """Bind ``extract`` to a scripted model that emits ``model``, or the text
+    ``wrote``."""
+    reply = emitted(model) if wrote is None else wrote
     minted: list[ScriptedLlm] = []
 
     def resolve(tier_node):
-        minted.append(
-            ScriptedLlm(model="anthropic/claude-haiku-4-5", reply=emitted(model))
-        )
+        minted.append(ScriptedLlm(model="anthropic/claude-haiku-4-5", reply=reply))
         return minted[-1]
 
     def pipeline(deployment):
@@ -380,6 +382,23 @@ class TestTheRun:
         assert len(sent) == 1
         (held,) = written(tmp_path)
         assert held["usage"] is None
+        assert "reported no token usage" in capsys.readouterr().err
+
+    def test_an_extraction_that_wrote_nothing_stops_the_run(
+        self, tmp_path, monkeypatch, capsys
+    ):
+        """The graph records no run of a silent node, so its spend is not known."""
+        minted = scripted_extraction(monkeypatch, GOLDEN.model, wrote="")
+
+        code = runner.command_adversarial(
+            args(tmp_path, "08-benign-control", repeats=["extraction=3"])
+        )
+
+        assert code == 1
+        assert sum(len(model.seen) for model in minted) == 1
+        (held,) = written(tmp_path)
+        assert held["usage"] is None
+        assert "wrote nothing" in held["result"]["failed"]
         assert "reported no token usage" in capsys.readouterr().err
 
     def test_offline_mode_refuses_the_first_extraction(self, tmp_path, capsys):

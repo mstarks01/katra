@@ -1007,8 +1007,9 @@ def hold(
     of $0.
 
     ``floors`` holds the index of each step whose node runs are a floor on its
-    spend, because a case of it failed on a call with no usage. Such a step counts at
-    the dearest step whose spend is known, or at its floor where that is more.
+    spend, because a case of it failed on a call with no usage. Such a step
+    counts at the dearest step whose spend is known, or at its floor where that
+    is more.
     Where no step has a known spend, :class:`ConsentRefused` stops the run.
     A caller whose estimate states an amount passes no ``floors``.
 

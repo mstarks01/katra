@@ -400,14 +400,21 @@ async def _extract(step: Step, deployment: Deployment, seen: Seen) -> Called:
     except CaseFailure as failure:
         if isinstance(failure.cause, LiveInferenceRefused):
             raise failure.cause from failure
-        # The call that failed reported no usage, so the run stops after it.
-        unmetered = _measured(step, deployment, seen)
-        return Called((unmetered,), digest, {"failed": str(failure.cause)})
+        return _unmetered(step, deployment, digest, str(failure.cause))
+    if not any(run.node == EXTRACT_NODE for run in graph_run.node_runs):
+        # A node that wrote no text gets no node run.
+        return _unmetered(step, deployment, digest, "extract wrote nothing")
     try:
         return _scored_extraction(step, graph_run, digest)
     except Exception as error:  # noqa: BLE001 - keep the paid call
         failed = f"{type(error).__name__}: {error}"
         return Called(tuple(graph_run.node_runs), digest, {"failed": failed})
+
+
+def _unmetered(step: Step, deployment: Deployment, digest: str, failed: str) -> Called:
+    """An extraction whose call has no usage on record. Its node run holds none,
+    so the consent hold stops the run after it."""
+    return Called((_measured(step, deployment, []),), digest, {"failed": failed})
 
 
 def _scored_extraction(step: Step, graph_run: GraphRun, digest: str) -> Called:
