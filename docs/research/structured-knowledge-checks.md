@@ -128,9 +128,9 @@ crossings and the model also show each flow, but that holds for any flow, so it 
 **What this means.** An unsafe flow keeps its own lead. By the frozen criterion, the order changes a
 citation and not an exposure.
 
-**That criterion is weak,** because it accepts the crossing as enough. By the leads alone there is a gap: a protected flow with personal data has no STRIDE lead in half of
-the orders, and no evidence row in any order. No test here shows whether a model then misses a
-threat.
+**That criterion is weak,** because it accepts the crossing as enough. By the leads alone there is a
+gap: a protected flow with personal data has no STRIDE lead in half of the orders, and no evidence
+row in any order. No test here shows whether a model then misses a threat.
 
 **The smallest case** has three flows. No STRIDE lead names the flow in 3 of its 6 orders. The
 probe builds this case, so it is the stored fixture.
@@ -310,7 +310,8 @@ uv run python -m evals.harness.run extraction-losses <stage 3 run> <stage 2 run>
 ```
 
 This gives each reference one of four fates: found in both runs, lost in both, lost only end to end,
-or found only end to end. For each loss, it names a missing element or a different attribute.
+or found only end to end. For each finding lost only end to end, it names a missing element or a
+different attribute, or it says that the model held both.
 
 **It does not count a recovery.** Four points need care:
 
@@ -333,9 +334,9 @@ lose a finding to a missing element, stop. If they often do, test arm P first.
 | No harm to tampering in transit (#3148): cases 06, 08, 12, 13, 2 arms, 3 repeats | 24 | $1.26 | $1.66 |
 
 **These prices are not a budget.** They are for the lanes only. The mean, $0.0525 for each call, is
-from the 60 calls of QA-2026-12-30-04-E1. The highest, $0.0693, is the dearest call of that audit. They leave out the
-critic and each repeated request. Another vendor has another price. A test of question 5 end to end
-has no price, because no end-to-end run of the present code gives one.
+from the 60 calls of QA-2026-12-30-04-E1. The highest, $0.0693, is the dearest call of that audit.
+They leave out the critic and each repeated request. Another vendor has another price. A test of
+question 5 end to end has no price, because no end-to-end run of the present code gives one.
 
 **Freeze before the first paid call:**
 
@@ -393,8 +394,9 @@ uv run python docs/research/probe_procedural_pairs.py --check
 
 The base revision is `4ffaf6bb6`. The first probe needs a clone with the full history.
 
-These figures have no script here: the 7 failed and 1,511 passed tests, the counts of saved
-runs, and the statement that most of them start from the reviewed model. The saved runs are local reports that the repository does not hold.
+These figures have no script here: the 7 failed and 1,511 passed tests, the counts of saved runs,
+and the statement that most of them start from the reviewed model. The saved runs are local reports
+that the repository does not hold.
 
 ### The criteria, as frozen
 
