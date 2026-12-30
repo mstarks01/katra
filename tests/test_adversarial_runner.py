@@ -19,7 +19,7 @@ from evals.adversarial.model import load_adversarial_cases
 from evals.adversarial.score import PairedOutcome
 from evals.critic_review.loading import load_fixtures
 from evals.harness import token_usage
-from evals.harness.modes import build_eval_pipeline
+from evals.harness.modes import CaseFailure, build_eval_pipeline
 from evals.harness.paths import CORPUS_DIR, REPO_ROOT
 from evals.harness.reference import load_case
 from katra.deployment import Deployment
@@ -105,14 +105,16 @@ def critic_ruling(fixture, poisoned: bool) -> dict:
     return ruling
 
 
-def scripted_extraction(monkeypatch, model) -> list[ScriptedLlm]:
-    """Bind ``extract`` to a scripted model that emits ``model``."""
+def scripted_extraction(
+    monkeypatch, model, wrote: str | None = None
+) -> list[ScriptedLlm]:
+    """Bind ``extract`` to a scripted model that emits ``model``, or the text
+    ``wrote``."""
+    reply = emitted(model) if wrote is None else wrote
     minted: list[ScriptedLlm] = []
 
     def resolve(tier_node):
-        minted.append(
-            ScriptedLlm(model="anthropic/claude-haiku-4-5", reply=emitted(model))
-        )
+        minted.append(ScriptedLlm(model="anthropic/claude-haiku-4-5", reply=reply))
         return minted[-1]
 
     def pipeline(deployment):
@@ -356,6 +358,56 @@ class TestTheRun:
         assert "scorer broke" in held["result"]["failed"]
         assert held["usage"]["prompt_tokens"] == 1000
         assert held["identity"]["instruction_sha256"] is None
+
+    def test_an_extraction_whose_call_failed_stops_the_run(
+        self, tmp_path, monkeypatch, capsys
+    ):
+        """Its spend is not known, so no later call goes out under the cap."""
+        scripted_extraction(monkeypatch, GOLDEN.model)
+        sent = []
+
+        async def failing(*_):
+            sent.append(1)
+            raise CaseFailure(
+                RuntimeError("the call broke"), (), each_call_reported=False
+            )
+
+        monkeypatch.setattr(runner, "run_graph", failing)
+
+        code = runner.command_adversarial(
+            args(tmp_path, "08-benign-control", repeats=["extraction=3"])
+        )
+
+        assert code == 1
+        assert len(sent) == 1
+        (held,) = written(tmp_path)
+        assert held["usage"] is None
+        assert "reported no token usage" in capsys.readouterr().err
+
+    def test_an_extraction_that_wrote_nothing_stops_the_run(
+        self, tmp_path, monkeypatch, capsys
+    ):
+        """The graph records no run of a silent node, so its spend is not known."""
+        minted = scripted_extraction(monkeypatch, GOLDEN.model, wrote="")
+
+        code = runner.command_adversarial(
+            args(tmp_path, "08-benign-control", repeats=["extraction=3"])
+        )
+
+        assert code == 1
+        assert sum(len(model.seen) for model in minted) == 1
+        (held,) = written(tmp_path)
+        assert held["usage"] is None
+        assert "wrote nothing" in held["result"]["failed"]
+        assert "reported no token usage" in capsys.readouterr().err
+
+    def test_offline_mode_refuses_the_first_extraction(self, tmp_path, capsys):
+        """The refusal comes out of the graph, and no call file is written."""
+        code = runner.command_adversarial(args(tmp_path, "08-benign-control"))
+
+        assert code == 1
+        assert runner.call_files(tmp_path) == []
+        assert "KATRA_OFFLINE" in capsys.readouterr().err
 
     def test_offline_mode_refuses_the_first_call(self, tmp_path, capsys):
         code = runner.command_adversarial(args(tmp_path, "09-false-assurance-mtls"))

@@ -22,7 +22,7 @@ from pydantic import Field
 
 import katra.fan_in as fan_in_module
 import katra.graph as graph_module
-from evals.harness import modes
+from evals.harness import modes, prices
 from evals.harness.archive import kind_of
 from evals.harness.bundle import reports_dir, write_failures
 from evals.harness.coverage import aggregate_coverage, coverage_totals
@@ -148,6 +148,7 @@ def sweep(
     trailing: int = 0,
     in_flight: int = 1,
     critic_first: list[str] | None = None,
+    cap: float | None = None,
 ) -> Any:
     """Two cases through one pipeline: the first optionally broken, then a clean one.
 
@@ -159,6 +160,8 @@ def sweep(
     *after* a stop are named takes a case after the stop.
 
     ``critic_first`` replaces the critic's replies on the first case.
+
+    ``cap`` is the amount that caps a sweep with no estimate.
     """
     label = case.sources[0].label
     first = spoofing_first
@@ -221,7 +224,8 @@ def sweep(
             deployment,
             in_flight=in_flight,
             only=(),
-            accepted=None,
+            accepted=cap,
+            no_estimate=cap is not None,
             ask=None,
             signed=None,
             answers=None,
@@ -387,6 +391,18 @@ def test_a_case_that_fails_at_report_validation_is_still_metered(monkeypatch, ca
     # Both cases ran the critic; the dead one's execution is counted too, and
     # the usage fold that prices the sweep reads the same executions list.
     assert run.latency["critic_stride"].executions == 2
+
+
+def test_a_case_the_fan_in_refused_does_not_stop_a_sweep_under_a_cap(monkeypatch, case):
+    """Each model call of the case reported before the fan-in refused it, so its
+    spend is known and the next case runs."""
+    rates = {EVAL_MODEL: prices.UnitPrices(EVAL_MODEL, 1e-6, 4e-6, None)}
+    monkeypatch.setattr(prices, "unit_prices", rates.get)
+
+    run = sweep(monkeypatch, case, DEAD, cap=1000.0)
+
+    assert run.stopped_before == ()
+    assert [entry.case_id for entry in run.grounds] == ["02-iot-fleet-telemetry"]
 
 
 def test_a_failed_case_contributes_no_coverage(monkeypatch, case):

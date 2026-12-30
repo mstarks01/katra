@@ -15,11 +15,12 @@ from __future__ import annotations
 
 import asyncio
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
-from evals.harness import modes
+from evals.harness import modes, prices
 from evals.harness.bundle import (
     heads_from_reports,
     read_report,
@@ -53,7 +54,7 @@ from katra.graph import ENTRY_EXTRACT
 from katra.system_model import SystemModel
 from katra.validation import ValidationIssue, parse_and_validate
 from tests.eval_factories import write_emission_sweep
-from tests.factories import emitted
+from tests.factories import EVAL_MODEL, emitted
 from tests.test_evals_run_grounds import CASE_DIR, DEAD, TEST_TIER_ENV, sweep
 
 
@@ -294,6 +295,7 @@ class TestAnExtractionSweepKeepsItsModels:
                 deployment,
                 only=(),
                 accepted=None,
+                no_estimate=False,
                 ask=None,
                 in_flight=1,
                 signed=None,
@@ -305,6 +307,43 @@ class TestAnExtractionSweepKeepsItsModels:
         assert any("rejected the model" in failure for failure in run.failures)
         assert run.extracted[case.id].raw == broken
         assert run.extracted[case.id].repair == broken
+
+    def test_a_finished_case_whose_repair_wrote_nothing_has_no_known_spend(
+        self, monkeypatch, case, capsys
+    ):
+        """The overlay drops the repeated element, so the case finishes, and the
+        sweep stops under its cap."""
+        from tests.test_evals_modes import build
+
+        models = {}
+        pipeline = build(case, ENTRY_EXTRACT, models)
+        repeated = json.loads(emitted(case.model))
+        repeated["processes"].append(repeated["processes"][0])
+        models["extract"].reply = json.dumps(repeated)
+        models["repair"].reply = ""
+        monkeypatch.setattr(modes, "build_eval_pipeline", lambda *a, **k: pipeline)
+        rates = {EVAL_MODEL: prices.UnitPrices(EVAL_MODEL, 1e-6, 4e-6, None)}
+        monkeypatch.setattr(prices, "unit_prices", rates.get)
+        second = replace(case, meta=case.meta.model_copy(update={"id": "second"}))
+
+        run = asyncio.run(
+            _run_mode(
+                [case, second],
+                "end-to-end",
+                Deployment.from_env(env=TEST_TIER_ENV),
+                only=(),
+                accepted=1000.0,
+                no_estimate=True,
+                ask=None,
+                in_flight=1,
+                signed=None,
+                answers=None,
+            )
+        )
+
+        assert list(run.runs) == [case.id]
+        assert run.stopped_before == ("second",)
+        assert "wrote nothing" in capsys.readouterr().out
 
 
 class TestTheAssertionsBesideTheArtifact:

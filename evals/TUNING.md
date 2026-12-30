@@ -60,16 +60,23 @@ prints what the sweep is expected to cost and waits for you to accept it.
 There is **no ceiling**. You may accept any amount — it is your money, and
 the gate exists so you know what you are accepting, not to cap it.
 
-Every amount carries one of five labels, and the label says how good the
+Every estimate carries one of five labels, and the label says how good the
 number is:
 
 | Label | What it means |
 | --- | --- |
 | `recorded` | A merged Baseline ran this exact configuration and cost this. A real number. A sweep with a model in its `unpriced` list gives no such number, because its recorded actual leaves out each call on that model. |
 | `estimated` | Another Baseline's token counts, repriced for your models. A best guess. |
-| `unpriced` | No number exists — a tier's model is absent from the price map, its vendor is a gateway with no one rate per model, no merged Baseline exists to calibrate from, or no Baseline holds a count for each node that your run sends to a model. Never a zero. |
-| `charged` | No number exists before the calls, as for `unpriced`, but each route with no price reports the whole charge of each call after it. A number you accept caps the run. |
-| `capped` | A replay on a priced route. No number exists before the calls, because the length of each answer is not known, but the hold prices each call from the token usage it reports. A number you accept caps the run. |
+| `capped` | No number exists before the calls, but each route that the run calls has a price. The hold prices each call from the token usage it reports. A number you accept caps the run. A sweep and a replay both take this label. |
+| `charged` | As `capped`, but at least one route has no price, and each such route reports the whole charge of each call after it. A number you accept caps the run. |
+| `unpriced` | No number exists, and at least one route that the run calls has no price and does not report the whole charge of a call. Never a zero. |
+
+No number exists in these conditions:
+
+- A tier's model is absent from the price map.
+- Its vendor is a gateway with no one rate per model.
+- No merged Baseline can lend its token counts.
+- No Baseline holds a count for each node that your run sends to a model.
 
 A sweep on a gateway route has no number before the run and is not silent
 after it. Such a provider states what it charged, the run records that figure
@@ -81,8 +88,8 @@ recorded rates is the answer and this block is empty.
 **Accepting means typing the amount back.** An enter or a `y` never proceeds,
 because a habit should not be able to spend money for you. Where no amount can
 be stated, type `unknown` — that is a real acceptance of a cost nobody can
-state. Where the label is `charged`, you can also type a dollar amount: it caps
-the run, and `unknown` runs with no cap.
+state. Where the label is `capped` or `charged`, you can also type a dollar
+amount: it caps the run, and `unknown` runs with no cap.
 
 For a script, pass the number you accept:
 
@@ -92,8 +99,8 @@ python -m evals.harness.run run --mode analysis --out sweep.json --accept-cost 5
 
 The run refuses if the estimate is higher than that; raise the flag and mean
 it. `--accept-cost unknown` accepts an unstatable cost the same way. Under the
-`charged` label the number is a cap, because no estimate exists to compare it
-with.
+`capped` and `charged` labels the number is a cap, because no estimate exists to
+compare it with.
 
 **The run holds you to what you accepted.** Before each batch of cases —
 never inside one — it adds the spend so far to the dearest batch so far, and
@@ -102,12 +109,34 @@ for the next one, because no batch's cost is known before it runs. The first
 batch has no bound, so an accepted amount of $0 refuses before any call. The
 spend is the priced token usage, and on a route with no price it is the charge
 that each call reported, once for each attempt. A call on such a route that
-reports no charge stops the sweep, and so does a call on a priced route that
-reports no token usage. When the sum
+reports no charge stops the sweep, and so does a node run on a priced route
+that reports no token usage, or a usage of zero tokens. When the sum
 passes the amount, a terminal shows the new number and asks you to accept it
 again; under `--accept-cost` nobody is there to ask, so the sweep stops. A stopped sweep keeps every report it
 already paid for, and its artifact records the cases it never ran, so it
 reads as the partial record it is.
+
+**A sweep can pass the amount by a part of one batch.** The first batch runs
+with no bound, so the sweep can pass the amount by the cost of that batch less
+the amount. A later batch can pass the amount by what it costs above the dearest
+batch before it. At `--cases-in-flight N` a batch is N cases, so use the default
+of one case for the tightest cap.
+
+**The count can be lower than the true spend.** The difference adds to what the
+sweep can pass the amount by.
+
+- The price of a call is the base rate of its model. The price map holds a higher
+  rate for a long prompt of some models, such as one above 200,000 tokens on
+  `vertex_ai/gemini-3.1-pro-preview`.
+- On a route with a price, a failed attempt counts its prompt, and not the
+  output that it wrote.
+- A node that makes several calls records one sum. A call of it that reported no
+  usage does not show there.
+- A model call can fail or write nothing, and that call reports no usage. Under
+  `capped` and `charged`, the hold counts its batch at the dearest batch with a
+  known spend, or at what its calls reported where that is more. If no batch has
+  a known spend, the sweep stops. Under `recorded` and `estimated`, the hold
+  counts only the calls that reported.
 
 ## The workflow at a glance
 

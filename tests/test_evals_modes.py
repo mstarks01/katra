@@ -22,6 +22,7 @@ from evals.harness.alignment import Alignment, Pair
 from evals.harness.paths import CORPUS_DIR, REPO_ROOT
 from evals.harness.reference import load_case, load_corpus
 from evals.harness.structural import report_issues
+from katra import fan_in
 from katra.analysis import held_state, states_a_protocol
 from katra.assertions import ABSENT, projection_fields
 from katra.basis import IN_SCOPE
@@ -36,6 +37,7 @@ from katra.deployment import Deployment
 from katra.diagrams import read_diagram
 from katra.evidence import evidence_catalog
 from katra.extraction_gate import parse_extraction
+from katra.fan_in import DraftJoinError
 from katra.frameworks import package_for
 from katra.frameworks.stride.record import (
     STRIDE_CATEGORIES,
@@ -1041,6 +1043,56 @@ class TestAnEndToEndRunKeepsItsFirstPass:
         assert raised.value.extraction is not None
         assert raised.value.extraction.raw == broken
         assert raised.value.extraction.repair == broken
+        assert raised.value.each_call_reported
+
+    def test_a_silent_repair_leaves_a_call_unreported(self, case):
+        """A node that wrote no text has no node run, so the spend is a floor."""
+        models: dict[str, ScriptedLlm] = {}
+        pipeline = build(case, ENTRY_EXTRACT, models)
+        models["extract"].reply = json.dumps(self.broken(case))
+        models["repair"].reply = ""
+
+        with pytest.raises(modes.CaseFailure, match="rejected the model") as raised:
+            asyncio.run(modes.run_end_to_end(case, pipeline))
+
+        assert len(models["repair"].seen) == 1
+        assert not raised.value.each_call_reported
+
+    @pytest.mark.parametrize("wrote", [False, True])
+    def test_a_finished_run_states_whether_repair_reported(self, case, wrote):
+        """The overlay drops a repeated element, so the run finishes also where
+        ``repair`` wrote nothing."""
+        models: dict[str, ScriptedLlm] = {}
+        pipeline = build(case, ENTRY_EXTRACT, models)
+        repeated = json.loads(emitted(case.model))
+        repeated["processes"].append(repeated["processes"][0])
+        models["extract"].reply = json.dumps(repeated)
+        models["repair"].reply = emitted(case.model) if wrote else ""
+
+        run = asyncio.run(modes.run_end_to_end(case, pipeline))
+
+        assert len(models["repair"].seen) == 1
+        assert run.each_call_reported is wrote
+
+    @pytest.mark.parametrize("wrote", [False, True])
+    def test_a_case_the_fan_in_refused_states_whether_repair_reported(
+        self, case, wrote, monkeypatch
+    ):
+        def refuse(*_args, **_kwargs):
+            raise DraftJoinError("refused")
+
+        monkeypatch.setattr(fan_in, "join_drafts", refuse)
+        models: dict[str, ScriptedLlm] = {}
+        pipeline = build(case, ENTRY_EXTRACT, models)
+        repeated = json.loads(emitted(case.model))
+        repeated["processes"].append(repeated["processes"][0])
+        models["extract"].reply = json.dumps(repeated)
+        models["repair"].reply = emitted(case.model) if wrote else ""
+
+        with pytest.raises(modes.CaseFailure, match="refused") as raised:
+            asyncio.run(modes.run_end_to_end(case, pipeline))
+
+        assert raised.value.each_call_reported is wrote
 
     def test_the_analysis_mode_has_no_first_pass(self, case):
         pipeline = build(case, ENTRY_PREPARE, {})
@@ -1611,6 +1663,7 @@ def test_a_node_that_raises_mid_graph_still_hands_the_sweep_what_ran(case, monke
     # promises, never a figure that looks like a spend.
     assert all(ran[node].usage is None for node in lanes & set(ran))
     assert isinstance(raised.value.cause, RuntimeError)
+    assert not raised.value.each_call_reported
 
 
 class TestZonesAreScoredApartFromCitableElements:

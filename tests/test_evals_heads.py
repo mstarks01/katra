@@ -10,6 +10,7 @@ a catalog `prepare` would have accepted.
 from __future__ import annotations
 
 import asyncio
+import json
 from collections.abc import Mapping
 
 import pytest
@@ -131,6 +132,23 @@ class TestRunningIt:
         assert modes.STATE_EXTRACTED_MODEL in result.stages
         assert modes.STATE_VALID_MODEL in result.stages
 
+    @pytest.mark.parametrize("wrote", [False, True])
+    def test_a_finished_head_states_whether_repair_reported(self, corpus_case, wrote):
+        """The overlay drops a repeated element, so the head finishes also where
+        ``repair`` wrote nothing."""
+        repeated = json.loads(emitted(corpus_case.model))
+        repeated["processes"].append(repeated["processes"][0])
+        pipeline = head_pipeline(
+            corpus_case,
+            {},
+            extract=json.dumps(repeated),
+            repair=emitted(corpus_case.model) if wrote else "",
+        )
+
+        result = asyncio.run(modes.run_heads(corpus_case, pipeline))
+
+        assert result.each_call_reported is wrote
+
     def test_a_head_that_reaches_no_catalog_still_carries_its_stages(
         self, corpus_case
     ) -> None:
@@ -146,6 +164,7 @@ class TestRunningIt:
             asyncio.run(modes.run_heads(corpus_case, pipeline))
 
         assert isinstance(failed.value.cause, modes.EvalRunError)
+        assert failed.value.each_call_reported
         carried = failed.value.assertion
         assert carried is not None
         assert carried.case_id == corpus_case.id

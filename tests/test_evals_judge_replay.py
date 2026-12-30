@@ -670,13 +670,15 @@ def test_a_charged_judge_call_that_reports_no_charge_stops_the_run(
     assert "reported no charge" in json.loads(out.read_text())["stopped"]
 
 
-def test_a_call_that_reports_no_usage_counts_at_its_estimate():
+@pytest.mark.parametrize("usage", [None, TokenUsage().model_dump()])
+def test_a_call_that_reports_no_usage_counts_at_its_estimate(usage):
+    """LiteLLM writes zeros for a response with no usage block."""
     request = judge_replay.Request("c", 1, (("F-01", "k"),), "x" * 400)
     fallback = judge_replay.request_usage("instruction", request)
 
     run = measured_run(None, fallback, "anthropic/claude-opus-5", JUDGE_NODE)
     reported = measured_run(
-        {"usage": None, "attempts": 1, "reasks": 0, "reported_charge_usd": None},
+        {"usage": usage, "attempts": 1, "reasks": 0, "reported_charge_usd": None},
         fallback,
         "anthropic/claude-opus-5",
         JUDGE_NODE,

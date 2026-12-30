@@ -4,7 +4,7 @@ There is no spend ceiling (#334). A contributor may spend any amount. The gate's
 job is to make sure they know what they are accepting, know how good that number
 is, and accept it in a way a rote hand cannot.
 
-Every amount carries one of five labels, always.
+Every estimate carries one of five labels, always.
 
 ``recorded``
     A merged Baseline with this exact configuration recorded this actual. It is
@@ -14,21 +14,24 @@ Every amount carries one of five labels, always.
 ``estimated``
     Price-map arithmetic over another Baseline's token counts, repriced with
     this run's models. It is a best guess.
-``unpriced``
-    No number exists. A tier's model is absent from the price map, or its
-    vendor is a gateway in front of many providers and so has no one rate, or
-    no merged Baseline exists to calibrate from, or the lender holds no count
-    for a node that this run sends to a model. It is never a zero.
-``charged``
-    No number exists before the calls, as for ``unpriced``, but each route
-    without a price reports the whole charge of each call after the call
-    (:func:`katra.charges.records_reported_charge`). A typed amount then
-    caps the run. :func:`charged` makes this label from an ``unpriced`` one.
 ``capped``
-    No number exists before the calls of a one-node replay, because the
-    answer's length is not known. Its route has a price, so the hold prices
-    each call from the token usage it reports, and a typed amount caps the
-    run. :func:`replay_estimate` makes this label.
+    No number exists before the calls, but each route that the run calls has a
+    price. The hold prices each call from the token usage it reports, so a
+    typed amount caps the run.
+``charged``
+    As ``capped``, but at least one route has no price, and each such route
+    reports the whole charge of each call after the call
+    (:func:`katra.charges.records_reported_charge`).
+``unpriced``
+    No number exists, and at least one route that the run calls has no price
+    and does not report the whole charge of a call. It is never a zero.
+
+No number exists where a tier's model is absent from the price map, or where
+its vendor is a gateway in front of many providers and so has no one rate. None
+exists either where no merged Baseline can lend its counts, or where the lender
+holds no count for a node that this run sends to a model. A replay of one node
+states none, because the length of its answer is not known.
+:func:`with_cap_label` then chooses between the three labels.
 
 The estimate says which Baseline it read, and what it does not know. A borrowed
 number rests on somebody else's token counts, so the lender is chosen for what
@@ -59,6 +62,25 @@ bound, so the gate refuses an acceptance of $0 on each label: no first step
 can stay inside it. An amount above $0 lets the first step run. This is not a
 ceiling by the back door: the number is the contributor's own, and the stop
 only holds them to it.
+
+So the count of the hold can pass the accepted amount by a part of one step. The
+first step can pass it by what the step costs above the amount. A later step
+can pass it by what the step costs above the dearest step before it. The true
+spend can be higher than the counted spend in four ways:
+
+- The price of a call is the base rate of its model. The price map holds a
+  higher rate for a long prompt of some models, such as one above 200,000
+  tokens on ``vertex_ai/gemini-3.1-pro-preview``.
+- On a route with a price, a failed attempt counts its prompt, and not the
+  output that it wrote.
+- A node that makes several calls has one usage, the sum of what its calls
+  reported. A call of it that reported none does not show there.
+- A case where a model call failed or wrote nothing gives a floor on its spend
+  (:class:`katra.execution.GraphFailed`), because that call has no usage on
+  record. Where no estimate was stated, the hold counts such a step at the
+  dearest step whose spend is known, or at its own floor where that is more.
+  Where no step has a known spend, the run stops. Where an estimate was
+  stated, the step counts at its floor.
 """
 
 from __future__ import annotations
@@ -102,7 +124,8 @@ NoAmountLabel = Literal["unpriced", CapLabel]
 
 Label = Literal["recorded", "estimated", NoAmountLabel]
 
-#: What one step of a held run is: a case of a sweep, or a call of a replay.
+#: What ``ran`` and ``remaining`` count in :func:`hold`: the cases of a sweep, or
+#: the calls of a replay.
 HoldUnit = Literal["case", "call"]
 
 #: The word that accepts a cost nobody can state, typed or passed.
@@ -185,6 +208,18 @@ def _called_route(run: NodeRun) -> str | None:
     return run.requested_model if called else None
 
 
+def reported_usage(usage: TokenUsage | None) -> TokenUsage | None:
+    """``usage``, or ``None`` where it holds no prompt and no completion token.
+
+    LiteLLM writes zeros for a response that holds no usage block
+    (:func:`katra.execution.event_usage`), and each call sends a prompt. So
+    zero tokens say that nothing was reported, and not that a call was free.
+    """
+    if usage is None or not (usage.prompt_tokens or usage.completion_tokens):
+        return None
+    return usage
+
+
 def spent(executions: Sequence[NodeRun]) -> float:
     """What the run has spent so far.
 
@@ -194,8 +229,8 @@ def spent(executions: Sequence[NodeRun]) -> float:
     answering call's charge, which over-counts as
     :func:`~katra.budgets.retried_prompt_tokens` does. Such a run that
     reports no charge raises :class:`ConsentRefused`, because its spend is not known.
-    So does a node run on a priced route that reports no token usage, which
-    the price map would count at nothing.
+    So does a node run on a priced route that reports no token usage
+    (:func:`reported_usage`), which the price map would count at nothing.
     """
     total = price_calls(_calls_of(executions)).total_usd
     for run in executions:
@@ -204,7 +239,7 @@ def spent(executions: Sequence[NodeRun]) -> float:
             continue
         requested = run.requested_model or served
         if _priced(served, requested):
-            if run.usage is None:
+            if reported_usage(run.usage) is None:
                 raise ConsentRefused(
                     f"stopping: a call on {requested} reported no token usage,"
                     " so the spend so far is not known"
@@ -226,31 +261,49 @@ def _priced(served: str, requested: str) -> bool:
     return not price_calls([(served, requested, TokenUsage())]).unpriced
 
 
-def charged(
+def with_cap_label(
     estimate: Estimate,
     selections: Sequence[TierSelection],
     tiers: ModelTierConfig,
 ) -> Estimate:
-    """``estimate`` with the label ``charged`` where a typed amount can cap the run.
+    """``estimate`` with a label of :data:`CAP_LABELS` where a typed amount can
+    cap the run.
 
-    That is an ``unpriced`` estimate where at least one route of ``selections``
-    has no price, and each such route reports the whole charge of each call.
-    Any other estimate comes back unchanged.
+    ``selections`` holds the selection of each model that the run calls. An
+    ``unpriced`` estimate changes its label where the spend of each call is
+    known after the call, as :func:`spent` counts it: the route has a price, or
+    its vendor reports the whole charge. The label is ``charged`` where a route
+    has no price, and ``capped`` where each route has one. Any other estimate
+    comes back unchanged.
     """
-    unpriced = [s for s in selections if unit_prices(s.route) is None]
-    capped = estimate.label == "unpriced" and all(
+    no_price = sorted({s.route for s in selections if unit_prices(s.route) is None})
+    known = all(
         records_reported_charge(s.vendor_entry, tiers.charge_mode(s.vendor))
-        for s in unpriced
+        for s in selections
+        if s.route in no_price
     )
-    if not (unpriced and capped):
+    if estimate.label != "unpriced" or not selections or not known:
         return estimate
+    priced = sorted({s.route for s in selections} - set(no_price))
+    after = []
+    if priced:
+        after.append(
+            f"the hold prices each call on {', '.join(priced)} from the token usage"
+            " it reports"
+        )
+    if no_price:
+        after.append(
+            f"each call on {', '.join(no_price)} reports its charge after the call"
+        )
     note = (
-        "no estimate exists before the calls; each call on "
-        + ", ".join(s.route for s in unpriced)
-        + " reports its charge after the call, so an amount you accept caps"
-        " the run"
+        f"no estimate exists before the calls; {', and '.join(after)}, so an"
+        " amount you accept caps the run"
     )
-    return Estimate(label="charged", amount_usd=None, lines=(*estimate.lines, note))
+    return Estimate(
+        label="charged" if no_price else "capped",
+        amount_usd=None,
+        lines=(*estimate.lines, note),
+    )
 
 
 def replay_estimate(
@@ -258,10 +311,8 @@ def replay_estimate(
 ) -> Estimate:
     """What a one-node replay over ``selections`` can state before its calls.
 
-    No amount: the length of each answer is not known before the call. Where
-    every route has a price the estimate is ``capped``, because the hold
-    prices each call from its token usage. Otherwise it is the ``charged`` or
-    ``unpriced`` estimate of :func:`charged`.
+    No amount: the length of each answer is not known before the call.
+    :func:`with_cap_label` decides whether a typed amount caps the replay.
     """
     lines = []
     for route in sorted({selection.route for selection in selections}):
@@ -271,17 +322,11 @@ def replay_estimate(
             if prices is None
             else f"{route}: {_rates_text(prices)}"
         )
-    if any(unit_prices(selection.route) is None for selection in selections):
-        return charged(
-            Estimate(label="unpriced", amount_usd=None, lines=tuple(lines)),
-            selections,
-            tiers,
-        )
-    note = (
-        "no estimate exists before the calls; the hold prices each call from"
-        " the token usage it reports, so an amount you accept caps the run"
+    return with_cap_label(
+        Estimate(label="unpriced", amount_usd=None, lines=tuple(lines)),
+        selections,
+        tiers,
     )
-    return Estimate(label="capped", amount_usd=None, lines=(*lines, note))
 
 
 def _merged_baselines(root: Path) -> list[tuple[Path, dict[str, Any]]]:
@@ -894,9 +939,22 @@ def _cap(accepted: float) -> float:
     """Accept ``accepted`` as a cap on a run with no estimate, and say what it means."""
     print(
         f"accepted ${accepted:.2f} as a cap. No estimate exists before the"
-        " calls. The run stops before a step when the spend so far plus the"
-        " dearest step so far pass the cap. The first step runs with no bound,"
-        " because no charge is known before it, so it can pass the cap"
+        " calls.\n"
+        "  A step is one call of a replay, or one case of a sweep, or N cases with"
+        " --cases-in-flight N.\n"
+        "  The run stops before a step when the spend so far plus the dearest"
+        " step so far pass the cap.\n"
+        "  The first step runs with no bound, so it can pass the cap by what it"
+        " costs above the cap.\n"
+        "  A later step can pass the cap by what it costs above the dearest step"
+        " before it.\n"
+        "  On a route with a price, the count leaves out the output of a failed"
+        " attempt, and the higher rate of a long prompt.\n"
+        "  The count leaves out a call that reported no usage inside a node that"
+        " makes several calls.\n"
+        "  A step with a case where a model call failed or wrote nothing counts at"
+        " the dearest step with a known spend, or at what its calls reported where"
+        " that is more."
     )
     return accepted
 
@@ -936,6 +994,7 @@ def hold(
     *,
     ran: int,
     unit: HoldUnit = "case",
+    floors: Collection[int] = (),
 ) -> float | None:
     """Before the next step: does the spend so far plus a bound for the next
     step stay inside what was accepted?
@@ -947,6 +1006,13 @@ def hold(
     first step runs on any accepted amount; :func:`gate` refuses an acceptance
     of $0.
 
+    ``floors`` holds the index of each step whose node runs are a floor on its
+    spend, because a model call of a case failed or wrote nothing. Such a
+    step counts at the dearest step whose spend is known, or at its floor where that
+    is more.
+    Where no step has a known spend, :class:`ConsentRefused` stops the run.
+    A caller whose estimate states an amount passes no ``floors``.
+
     Returns the amount now in force — the same one, or a freshly accepted
     larger one. Raises :class:`ConsentRefused` to stop the run, which the caller
     turns into a written artifact rather than a lost one. :func:`spent` raises
@@ -956,19 +1022,29 @@ def hold(
     **The re-prompt offers the whole sweep, never the sunk spend.** Accepting
     what is already spent would put the run over its own figure again on the
     very next case, so a single overrun would become a prompt at every
-    remaining case boundary. What the contributor is asked for instead is the
+    remaining step. What the contributor is asked for instead is the
     projection — the spend so far, plus the same per-case rate over the cases
     still to run — so one overrun adds one prompt and the next one means the
-    rate moved again. ``ran`` is how many steps produced ``executions``,
+    rate moved again. ``ran`` is how many cases or calls ``steps`` holds,
     which is what turns a total into a rate.
 
     ``unit`` names what ``ran`` and ``remaining`` count in the messages: a case
-    for a sweep, a call for the judge replay, which holds between calls.
+    for a sweep, a call for a replay, which holds between calls.
     """
     if accepted is None:
         return None  # accepted ``unknown``: there is nothing to measure against
-    so_far = spent([run for step in steps for run in step])
-    bound = max((spent(step) for step in steps), default=0.0)
+    amounts = [spent(step) for step in steps]
+    known = [amount for at, amount in enumerate(amounts) if at not in floors]
+    if floors and not known:
+        raise ConsentRefused(
+            f"stopping: each step so far holds a {unit} where a model call failed or"
+            " wrote nothing, so the spend so far is not known"
+        )
+    bound = max(amounts, default=0.0)
+    so_far = sum(
+        max(amount, *known) if at in floors else amount
+        for at, amount in enumerate(amounts)
+    )
     if so_far + bound <= accepted:
         return accepted
     print(

@@ -249,7 +249,7 @@ beside it.
 - [#319](https://github.com/mstarks01/katra/issues/319) — contributions arrive as pull
   requests. A vote binds to the GitHub account that submits it, and the ledger has one file per
   voter. CI proves an artifact agrees with itself and with the repository, never that a model ran.
-  There is no spend ceiling: every amount carries a label (`recorded`, `estimated` or `unpriced`),
+  There is no spend ceiling: every estimate carries a label (`evals/harness/consent.py` lists them),
   and a person accepts it by typing it back.
 - [#158](https://github.com/mstarks01/katra/issues/158) — one validated system
   representation, many security frameworks. One extraction serves every **Framework Package**. A
