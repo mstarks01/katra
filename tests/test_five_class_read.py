@@ -11,7 +11,7 @@ import tomllib
 from fnmatch import fnmatchcase
 from itertools import permutations
 from pathlib import Path
-from typing import get_args
+from typing import Any, Literal, get_args
 
 import pytest
 
@@ -26,7 +26,7 @@ from katra.frameworks import (
     PACKAGES,
     SEVERITY_RUBRIC_DOC,
 )
-from tests.source_tree import matching, prompt_files
+from tests.source_tree import MODEL_TEXT, matching, prompt_files
 from tests.test_workflow_lints import _filter_paths
 
 pytestmark = pytest.mark.lint
@@ -766,8 +766,67 @@ def test_a_change_to_held_wording_needs_a_prompt_read_from_the_base_table(repo):
     head = _commit(repo, ".github/scripts/held_wording.toml", "")
     read = (
         f"{FULL_BODY}\n\n{check.PROMPT_HEADING}\n\n"
-        "- `two parts talk`: changed by a measured change, ledger row QA-01."
+        "- `two parts talk`: changed by a measured change, ledger row QA-01.\n"
+        f"- {check.CONTRADICTIONS}: no conflict in the critic requests."
     )
 
     assert _run(repo, base, head, FULL_BODY) == 1
     assert _run(repo, base, head, read) == 0
+
+
+def test_the_model_text_folders_are_the_tree_s():
+    assert check.MODEL_TEXT == tuple(f"{root}/*" for root in MODEL_TEXT)
+
+
+def test_model_text_is_a_folder_of_it_or_a_file_that_a_row_names():
+    table = {
+        "held": [{"file": "src/katra/validation.py", "phrase": "one"}],
+        "conflict": [{"quotes": [{"file": "src/katra/coverage.py", "quote": "two"}]}],
+    }
+
+    assert check.changes_model_text(["frameworks/asvs/catalog.json"], {})
+    assert check.changes_model_text(["src/katra/validation.py"], table)
+    assert check.changes_model_text(["src/katra/coverage.py"], table)
+    assert not check.changes_model_text(["src/katra/coverage.py"], {})
+    assert not check.changes_model_text(["docs/guide.md", "webapp/main.py"], table)
+
+
+def test_a_change_to_model_text_needs_the_result_of_the_contradiction_read(repo):
+    base = _commit(repo, "domains/oauth.md", "One rule.\n")
+    head = _commit(repo, "domains/oauth.md", "Another rule.\n")
+    entry = f"{check.PROMPT_HEADING}\n\n- {check.CONTRADICTIONS}:"
+
+    assert _run(repo, base, head, FULL_BODY) == 1
+    assert _run(repo, base, head, f"{FULL_BODY}\n\n{entry}") == 1
+    assert _run(repo, base, head, f"{FULL_BODY}\n\n{entry} none.") == 0
+
+
+#: The rows of known conflicts, for the tests here and for the lints of the
+#: prompts against the code.
+CONFLICTS: list[dict[str, Any]] = HELD_TABLE["conflict"]
+
+ConflictStatus = Literal["open", "being-tested", "held"]
+
+
+def test_each_conflict_has_its_own_id():
+    ids = [row["id"] for row in CONFLICTS]
+    assert len(ids) == len(set(ids))
+
+
+@pytest.mark.parametrize("row", CONFLICTS, ids=lambda row: row["id"])
+def test_each_conflict_row_quotes_lines_that_its_files_hold(row):
+    """A row with a quote that is gone fails, so a repair of one side removes
+    the row or gives it the new words."""
+    assert set(row) == {"id", "status", "quotes", "reason"}
+    assert row["status"] in get_args(ConflictStatus)
+    assert row["reason"].strip()
+    assert len(row["quotes"]) >= 2
+    for each in row["quotes"]:
+        assert set(each) == {"file", "quote"}
+        lines = (REPO_ROOT / each["file"]).read_text(encoding="utf-8").splitlines()
+        assert each["quote"].strip()
+        assert any(each["quote"] in line for line in lines), (
+            f"{each['file']} no longer holds {each['quote']!r}, which conflict"
+            f" {row['id']} of {check.HELD.name} quotes: read the pair again, then"
+            " remove the row or give it the new words."
+        )

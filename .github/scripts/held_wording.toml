@@ -1,4 +1,5 @@
-# The wording in model text that breaks a wording rule and stays, by ruling.
+# The wording in model text that breaks a wording rule and stays, by ruling, and
+# the known conflicts between two model texts, or a model text and the code.
 #
 # Model text is text a model reads: the prompts, each framework package's own
 # text, the Domain Packs, and the Python strings that reach a model, such as a
@@ -8,7 +9,8 @@
 #
 # Three readers read it. `.github/scripts/five_class_read.py` asks a pull
 # request that changes a file with a held row to name each held row of that
-# file in its `## Prompt read`. The SPEND and MONEY lints in
+# file in its `## Prompt read`, and counts each file that a row names as a file
+# with model text. The SPEND and MONEY lints in
 # `tests/test_history_prose_lints.py` read model text and skip only the held
 # rows of their own rule. A review round reads this file and reports no held
 # row as a finding (docs/agents/code-review.md). `tests/test_five_class_read.py`
@@ -23,6 +25,20 @@
 #   rule     the rule the phrase breaks: a key of `RULES` in five_class_read.py,
 #            which states what each rule is
 #   reason   why the phrase is held
+#
+# `[[conflict]]` rows each hold one conflict that a read of the prompts found
+# (.claude/skills/prompt-contradictions/SKILL.md). A read reports no conflict that
+# has a row here.
+#   id       the name of the row, which no other row has
+#   status   "open": the maintainer did not decide it
+#            "being-tested": a paid test of a repair is planned or in work
+#            "held": the maintainer decided that the texts stay
+#   quotes   two or more texts that disagree, each with its file and with the
+#            exact words of one line of it. A row with a quote that is gone
+#            fails, so the pull request that repairs a side removes the row or
+#            gives it the new words.
+#   reason   an input where the texts meet, and what each text asks for there.
+#            A "held" row also says why the texts stay.
 
 # --- Ruled held on 2026-11-02, from the reviewed/2026-11-01 round --------------
 
@@ -195,3 +211,242 @@ phrase = "one part of the application accepts sign-in from more than one identit
 rule = "element-term"
 reason = """the capability table that a model reads holds the meaning, so an edit
 changes model input; change it with a measured prompt change"""
+
+# --- The known conflicts, from the read of 2026-12-30 --------------------------
+
+[[conflict]]
+id = "P1"
+status = "being-tested"
+quotes = [
+  { file = "frameworks/stride/output.md", quote = 'An unverified `encryption_in_transit` is not a position.' },
+  { file = "frameworks/stride/lanes/tampering/skill.md", quote = 'trigger: a flow with `encryption_in_transit` state `absent` or `unknown`' },
+  { file = "src/katra/frameworks/stride/rules.py", quote = '" protection. What could an on-path attacker alter in it, and what"' },
+  { file = "frameworks/stride/lanes/tampering/exemplars.md", quote = 'This draft is `alter-in-transit` because the fix is transport protection on that flow' },
+]
+reason = '''A transit lead with `unknown` encryption and no stated position on
+the path, as on the supplier upload of case 12. The skill, the question and the
+exemplar ask for a conditional alteration on the path. The contract says that
+such a flow gives the attacker no position, so the verb does not apply.'''
+
+[[conflict]]
+id = "P2"
+status = "open"
+quotes = [
+  { file = "frameworks/stride/output.md", quote = 'takes it somewhere it was never granted, the verb is `escalate`' },
+  { file = "frameworks/stride/lanes/elevation-of-privilege/exemplars.md", quote = "used by its holder or by whoever has taken the holder's place" },
+]
+reason = '''An attacker with no credential drives a service that holds full
+database access. The contract gives `escalate`, because the actor holds nothing
+that reaches. The exemplars give `abuse-grant`, because the fix makes a grant
+narrower. The verb is a part of the claim identity.'''
+
+[[conflict]]
+id = "P3"
+status = "being-tested"
+quotes = [
+  { file = "prompts/analyze.md", quote = 'or the claim is already covered by one you wrote in step 3 — drop it silently' },
+  { file = "frameworks/stride/lane_closing.md", quote = 'Leave out only what the sources settle against.' },
+]
+reason = '''A lead with an open fact, where the lane sees no clear consequence
+and no source settles it. The step says to drop it, and the closing says to file
+it as a conditional draft.'''
+
+[[conflict]]
+id = "P4"
+status = "open"
+quotes = [
+  { file = "frameworks/stride/severity_rubric.md", quote = "the model's silence is not mitigation" },
+  { file = "frameworks/stride/lanes/spoofing/exemplars.md", quote = 'but the control may in fact be present' },
+  { file = "frameworks/stride/lanes/tampering/exemplars.md", quote = 'but the control may in fact be present' },
+  { file = "frameworks/stride/lanes/repudiation/exemplars.md", quote = 'but the control may in fact be present' },
+  { file = "frameworks/stride/lanes/information-disclosure/exemplars.md", quote = 'but the control may in fact be present' },
+  { file = "frameworks/stride/lanes/elevation-of-privilege/exemplars.md", quote = 'but the process may in fact be core-only' },
+]
+reason = '''A webhook from the public internet with `unknown` authentication.
+The rubric rates the likelihood as if the control may be absent, so silence does
+not lower it. Each exemplar gives `medium` for the reason that the control may
+be there.'''
+
+[[conflict]]
+id = "P5"
+status = "open"
+quotes = [
+  { file = "prompts/critic.md", quote = 'or a value the draft treats as unknown — set `rejected_because` to `reasoning`' },
+  { file = "prompts/critic.md", quote = 'A source sentence the model does not carry only defeats an argument; it never closes an open fact' },
+]
+reason = '''The model holds `unknown` authentication, a source says that nobody
+checks the signature, and the draft is conditional on that unknown. The first
+sentence rejects the draft. The second leaves the fact open, so the draft is
+needs-info. ADR 0057 holds both statements.'''
+
+[[conflict]]
+id = "P6"
+status = "open"
+quotes = [
+  { file = "frameworks/asvs/output.md", quote = 'Ask whether a sentence could answer the question, never whether a sentence would prove the control.' },
+  { file = "frameworks/asvs/lanes/web-frontend-security/exemplars.md", quote = '"direction_and_kind": "question-config"' },
+  { file = "frameworks/asvs/lanes/session-management/exemplars.md", quote = '"direction_and_kind": "question-code"' },
+]
+reason = '''One sentence of the submitter can say if the session cookie carries
+`Secure`. The contract gives `question-prose`, and the exemplar gives
+`question-config`. 12 of the 21 `question` exemplars use `code`, `config` or
+`people`, and the corpus agrees with the exemplars, so the maintainer decides
+which side is right.'''
+
+[[conflict]]
+id = "P7"
+status = "open"
+quotes = [
+  { file = "frameworks/stride/lanes/elevation-of-privilege/exemplars.md", quote = 'One draft cites one place. A draft that cites both the crossing and the store is two findings with one verb' },
+  { file = "frameworks/stride/lanes/elevation-of-privilege/exemplars.md", quote = '"flow:process:stream-processor>store:telemetry-store>write-readings",' },
+]
+reason = '''The rule asks for one place or two drafts. The second exemplar of
+the same file cites the crossing flow, the processor, the write flow and the
+store in one draft.'''
+
+[[conflict]]
+id = "P8"
+status = "open"
+quotes = [
+  { file = "prompts/analyze.md", quote = 'never the elements the consequence later touches' },
+  { file = "frameworks/stride/lanes/tampering/exemplars.md", quote = 'altered volumes written on into `store:telemetry-store`' },
+  { file = "frameworks/stride/lanes/denial-of-service/exemplars.md", quote = 'so a flood aimed at the public surface degrades the component every payment path runs through' },
+  { file = "frameworks/stride/lanes/denial-of-service/exemplars.md", quote = 'Second-order: `process:ledger-service`, which every payment path depends on' },
+]
+reason = '''The rule keeps an element that only the consequence reaches out of
+`affected_element_ids`. Each of the three exemplar drafts lists such an element:
+`store:telemetry-store`, and `process:ledger-service` two times.'''
+
+[[conflict]]
+id = "P9"
+status = "open"
+quotes = [
+  { file = "frameworks/stride/lanes/repudiation/skill.md", quote = "One flow's `authentication`, unstated or stated absent, does not carry it" },
+  { file = "frameworks/stride/lanes/repudiation/exemplars.md", quote = 'would have no evidence on either side' },
+]
+reason = '''The settlement webhook with `unknown` authentication. The skill asks
+the draft to name the records that would rebut the denial. The exemplar rests on
+that one attribute and says that no evidence exists.'''
+
+[[conflict]]
+id = "P10"
+status = "open"
+quotes = [
+  { file = "frameworks/stride/output.md", quote = 'Six rules hold in every lane. A credential the attacker holds and presents is `use-credential`' },
+  { file = "frameworks/stride/output.md", quote = 'where the actor was issued the access, it is `abuse-grant`' },
+  { file = "src/katra/frameworks/stride/record.py", quote = '"use-credential": ("spoofing",),' },
+  { file = "src/katra/frameworks/stride/record.py", quote = '"abuse-grant": ("elevation-of-privilege", "information-disclosure"),' },
+]
+reason = '''The tampering lane finds that a leaked database password changes
+rows. The contract gives `use-credential` in each lane, and code rejects a draft
+of the tampering lane that has this verb.'''
+
+[[conflict]]
+id = "P11"
+status = "open"
+quotes = [
+  { file = "src/katra/target_batches.py", quote = '" targets in this call are these {size} elements: {targets}. File a claim"' },
+  { file = "frameworks/stride/lane_closing.md", quote = 'Address every lead and every boundary crossing this request offers your lane.' },
+]
+reason = '''A lane in target batches, and a crossing between two targets of
+another batch. The crossing is in the request, because code does not cut the
+crossings by batch. The closing asks for it, and the batch part refuses it.'''
+
+[[conflict]]
+id = "P12"
+status = "open"
+quotes = [
+  { file = "prompts/recritic.md", quote = 'is one whose ruling you already made correctly and must carry across unchanged' },
+  { file = "prompts/recritic.md", quote = 'Return no ruling the problems do not name.' },
+]
+reason = '''One dropped draft of ten. The first sentence asks for the nine other
+rulings too, and the second refuses them. Code discards a ruling that no problem
+names.'''
+
+[[conflict]]
+id = "P13"
+status = "held"
+quotes = [
+  { file = "prompts/extract.md", quote = 'A placement comes from a sentence about where the thing runs, and from nothing else.' },
+  { file = "prompts/extract.md", quote = '{"id": "process:public-site", "exposure": "internet-facing", "trust_zone": "boundary:public-edge",' },
+]
+reason = '''"Served over HTTPS behind Cloudflare" does not say where the site
+runs. The rule gives `unknown`, and the example gives a zone with no assumption.
+The repair of #1084 measured worse on zones and crossings, so #1086 put the text
+back. It changes only with a new measured text.'''
+
+[[conflict]]
+id = "P14"
+status = "open"
+quotes = [
+  { file = "prompts/assert.md", quote = '"No MFA", "never rotated", "nothing checks the signature"' },
+  { file = "src/katra/assertions.py", quote = 'terms=frozenset({"rotated", "not-rotated"}),' },
+]
+reason = '''"The token is never rotated". The body gives `absent`, and the table
+of the same request gives `not-rotated`. The gate takes both, and the rule on
+standing credentials matches only `not-rotated`.'''
+
+[[conflict]]
+id = "S1"
+status = "open"
+quotes = [
+  { file = "prompts/assert.md", quote = 'Set `reason` to `silent` where nothing in the text addresses the predicate' },
+  { file = "prompts/assert.md", quote = 'A predicate nobody raised is simply absent from your output.' },
+]
+reason = '''A predicate that no source addresses. The first sentence gives an
+`unknown` row with the reason `silent`, and the second gives no row.'''
+
+[[conflict]]
+id = "S2"
+status = "open"
+quotes = [
+  { file = "prompts/analyze.md", quote = 'Where a row carries the fact, cite the row rather than quoting the sentence it came from' },
+  { file = "frameworks/stride/lanes/tampering/exemplars.md", quote = 'I could not tell you what, if anything, checks that a subscriber is allowed on a topic' },
+  { file = "frameworks/stride/lanes/information-disclosure/exemplars.md", quote = 'Nobody has confirmed whether that store is encrypted at rest.' },
+]
+reason = '''Each of the two exemplar drafts cites the `unknown:` row of a gap
+and quotes the sentence that states the same gap.'''
+
+[[conflict]]
+id = "S3"
+status = "open"
+quotes = [
+  { file = "prompts/analyze.md", quote = 'one that cannot be found there is flagged unverified' },
+  { file = "src/katra/claims.py", quote = 'none of them ``index``, are gone: a refused quote leaves the grounds, and' },
+]
+reason = '''A quote that is not in its source. The text says that it gets a
+flag. Code removes it from the grounds, and a claim with no other ground goes
+too.'''
+
+[[conflict]]
+id = "S4"
+status = "open"
+quotes = [
+  { file = "frameworks/stride/severity_rubric.md", quote = 'restricted/confidential data disclosure or corruption is not low-impact' },
+  { file = "src/katra/system_model.py", quote = 'DataClassification = Literal["public", "internal", "confidential", "unknown"]' },
+]
+reason = '''The rubric names a `restricted` classification, and the System Model
+has no such value.'''
+
+[[conflict]]
+id = "S5"
+status = "open"
+quotes = [
+  { file = "src/katra/preparation.py", quote = '"candidate_count": sum(' },
+  { file = "src/katra/coverage.py", quote = 'f"raising {len(offered)} candidates.' },
+]
+reason = '''The user turn of a lane gives the count of candidates of all lanes,
+and the scope line gives the count of its own lane. On case 12 the tampering
+lane reads 29 and 6.'''
+
+[[conflict]]
+id = "S6"
+status = "open"
+quotes = [
+  { file = "prompts/extract-section.md", quote = 'Rule 2 does not apply to a section' },
+  { file = "prompts/extract.md", quote = '2. **Zones first.**' },
+  { file = "prompts/extract.md", quote = '2. **Facts come from assertions, not questions.**' },
+]
+reason = '''The extraction prompt has two numbered lists and calls the items of
+each one rules. "Rule 2" is the step on zones, and it is also the reading rule
+on questions.'''

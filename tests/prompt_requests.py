@@ -253,8 +253,8 @@ def texts_of(path: Path) -> set[str]:
     characters or more.
 
     A text is a line of a Markdown file, of a string of a JSON file or of a
-    string of a Python file, cut at each placeholder. A Python string counts
-    whatever it is for, so only a match in a request shows that a model reads it.
+    string of a Python file, cut at each placeholder, with a space in it. A
+    string with no space is a name that the request can take from elsewhere.
     """
     source = path.read_text(encoding="utf-8")
     if path.suffix == ".py":
@@ -272,7 +272,7 @@ def texts_of(path: Path) -> set[str]:
         for string in strings
         for piece in re.split(r"\n|\{[^{}\n]*\}", string)
     }
-    return {piece for piece in pieces if len(piece) >= MIN_TEXT}
+    return {piece for piece in pieces if len(piece) >= MIN_TEXT and " " in piece}
 
 
 def holders(path: Path, requests: Sequence[SentRequest]) -> Counter[str]:
