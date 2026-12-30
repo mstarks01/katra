@@ -12,12 +12,14 @@ admission checks each one as it checks any other. So every reader of a job's
 fact answers reads a covered element's answer as that element's own, and nothing
 else reads a share to learn a fact.
 
-**A covered element holds the share's answer.** A submission
-that gives a covered element its own answer as well is refused
-(:func:`check_shares`). A later answer of an element's own takes the element out
-of every earlier share: the exception wins in its own scope
-(:func:`merged_shares`). An element that leaves a share loses only the parts
-and the note that the share wrote (:func:`without_shares`).
+**A covered element holds each part of the share's answer, and its own answer
+to each other part.** A submission that gives a covered element its own answer
+to a part of the share is refused (:func:`check_shares`). A later answer of an
+element's own wins for the parts that it names: the element leaves the share, and
+a second share of the same question holds what the first one still writes there
+(:func:`merged_shares`). So the held shares tell which parts of a fact
+answer a share wrote. An element that leaves a share loses only these parts and
+the note that the share wrote (:func:`without_shares`).
 """
 
 from __future__ import annotations
@@ -34,6 +36,7 @@ from katra.fact_answers import (
     FactAnswer,
     key_ref,
     left_of,
+    overlap,
     with_element,
 )
 from katra.system_model import ELEMENT_ID_MAX_CHARS
@@ -101,16 +104,20 @@ class SharedAnswer(BaseModel):
 def check_shares(shares: Sequence[SharedAnswer], facts: Sequence[FactAnswer]) -> None:
     """Raise a ``ValueError`` where one submission's shares and answers clash.
 
-    Two shares of one shape, or an element a share covers that the submission
-    also answers on its own, each leave which answer holds to the order of a
-    list, so the service refuses them and names the clash.
+    Two shares of one shape, or a part of a share that the submission also
+    answers for a covered element on its own, each leave which answer holds to the
+    order of a list, so the service refuses them and names the clash.
     """
     shapes = Counter(share.shape for share in shares)
     twice = sorted(shape for shape, n in shapes.items() if n > 1)
     if twice:
         raise ValueError(f"one submission shares each question once: {twice}")
-    covered = frozenset().union(*(share.keys() for share in shares))
-    both = sorted(fact.key for fact in facts if fact.key in covered)
+    covered = {key: share.answer for share in shares for key in share.keys()}
+    both = sorted(
+        fact.key
+        for fact in facts
+        if fact.key in covered and overlap(covered[fact.key], fact)
+    )
     if both:
         raise ValueError(
             f"an element takes either a shared answer or its own answer, not both:"
@@ -126,23 +133,35 @@ def merged_shares(
     """The shares after a submission, and the shared answer that it replaces at
     each key (:func:`without_shares`).
 
-    A submitted share replaces the earlier share of its shape. So each element
-    that the earlier share covered loses the answer the share wrote, also where
-    the new share covers it and writes another one. An element that ``facts``
-    answers loses nothing. An answer ``facts`` gives an
-    element of its own takes the element out of every earlier share, and keeps
-    its own answer. A share that covers nothing is dropped.
+    A submitted share replaces each earlier share of its shape. So each element
+    that an earlier share covered loses the answer the share wrote, also where
+    the new share covers it and writes another one. An answer that ``facts``
+    gives an element of its own takes over the parts that it names
+    (:func:`~katra.fact_answers.left_of`). The element loses none of them. It
+    stays in the share where the share still writes its whole answer there, and
+    it leaves where nothing is left. Between the two, a share of its own holds
+    the parts that are left. So one element is in at most one share of a shape,
+    and a covered element holds the whole answer of its share. A share that
+    covers nothing is dropped.
     """
-    replaced = {share.shape: share for share in shares}
-    own = {fact.key for fact in facts}
+    replaced = {share.shape for share in shares}
+    own = {fact.key: fact for fact in facts}
     past: dict[UnknownKey, FactAnswer] = {}
     kept = []
     for share in earlier:
-        if share.shape in replaced:
-            past |= dict.fromkeys(share.keys() - own, share.answer)
-            continue
-        covers = tuple(e for e in share.covers if share.key_of(e) not in own)
-        kept.append(share.model_copy(update={"covers": covers}))
+        whole = []
+        for element in share.covers:
+            key = share.key_of(element)
+            left = left_of(share.answer, own[key]) if key in own else share.answer
+            if left is None:
+                continue
+            if share.shape in replaced:
+                past[key] = left
+            elif left == share.answer:
+                whole.append(element)
+            else:
+                kept.append(SharedAnswer(answer=left, covers=(element,)))
+        kept.append(share.model_copy(update={"covers": tuple(whole)}))
     merged = tuple(share for share in (*kept, *shares) if share.covers)
     return merged, past
 

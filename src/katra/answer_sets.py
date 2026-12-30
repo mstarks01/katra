@@ -24,7 +24,13 @@ from pydantic import AfterValidator, BaseModel, ConfigDict
 
 from katra.answer_shares import SharedAnswer, merged_shares, without_shares
 from katra.claims import UnknownKey
-from katra.fact_answers import MAX_HELD_FACTS, FactAnswer, merged_facts, own_part
+from katra.fact_answers import (
+    MAX_HELD_FACTS,
+    FactAnswer,
+    joined,
+    merged_facts,
+    own_part,
+)
 from katra.links import MAX_HELD_LINKS, LinkAnswer, merged_links
 
 
@@ -51,23 +57,22 @@ class _Answers(BaseModel):
         that the new share covers keeps a part that the new share leaves out,
         because an :class:`AnswerSet` holds the answer of a share as a fact too.
         :meth:`~katra.answer_state.QuestionSet.admit` removes such a part at a
-        pause. ``earlier`` also loses each fact that :meth:`_unwritten` names."""
+        pause. ``earlier`` also loses what :meth:`_unwritten` names."""
         shares, past = merged_shares(earlier.shares, self.shares, self.facts)
-        gone = self._unwritten()
-        kept = [
-            fact for fact in without_shares(earlier.facts, past) if fact.key not in gone
-        ]
+        answered = {fact.key for fact in self.facts}
+        gone = {key: told for key, told in past.items() if key not in answered}
+        kept = without_shares(earlier.facts, gone | self._unwritten())
         return type(self)(
             links=tuple(merged_links(earlier.links, self.links)),
             facts=tuple(merged_facts(kept, self.facts)),
             shares=shares,
         )
 
-    def _unwritten(self) -> frozenset[UnknownKey]:
-        """The question of each element that a share covers, where the set does
-        not hold the answer of the share as a fact. An own answer that a draft
-        holds there leaves it, also where the share answers another part."""
-        return frozenset()
+    def _unwritten(self) -> dict[UnknownKey, FactAnswer]:
+        """The answer of a share at each element that it covers, where the set
+        does not hold it as a fact. The share takes the place of these parts of
+        an own answer that a draft holds."""
+        return {}
 
 
 class AnswerSet(_Answers):
@@ -98,17 +103,21 @@ class AnswerSet(_Answers):
 class SentAnswers(_Answers):
     """Answers with each share held as a request sent it."""
 
-    def _unwritten(self) -> frozenset[UnknownKey]:
-        return frozenset().union(*(share.keys() for share in self.shares))
+    def _unwritten(self) -> dict[UnknownKey, FactAnswer]:
+        return {key: share.answer for share in self.shares for key in share.keys()}
 
     def written(self) -> AnswerSet:
         """These answers with each share's answer written as each covered
-        element's own (:meth:`~katra.answer_shares.SharedAnswer.facts`)."""
-        written = [fact for share in self.shares for fact in share.facts()]
+        element's own (:meth:`~katra.answer_shares.SharedAnswer.facts`), beside
+        its own answer to another part. The answers of ``facts`` come first, in
+        their order, because a refusal names one by its position."""
+        written = {fact.key: fact for fact in self.facts}
+        for share in self.shares:
+            for fact in share.facts():
+                own = written.get(fact.key)
+                written[fact.key] = fact if own is None else joined(fact, own)
         return AnswerSet(
-            links=self.links,
-            facts=tuple(merged_facts(self.facts, written)),
-            shares=self.shares,
+            links=self.links, facts=tuple(written.values()), shares=self.shares
         )
 
 

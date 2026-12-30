@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import random
 from dataclasses import replace
 
 import pytest
@@ -17,8 +18,14 @@ from katra.answer_sets import (
     SentAnswers,
 )
 from katra.answer_shares import SharedAnswer, check_shares
-from katra.answer_state import Answers, SavedAnswers
-from katra.fact_answers import MAX_FACT_ANSWERS, MAX_HELD_FACTS, FactAnswer
+from katra.answer_state import Answers, AnswerState, ResumedJob, SavedAnswers
+from katra.fact_answers import (
+    MAX_FACT_ANSWERS,
+    MAX_HELD_FACTS,
+    STORED,
+    FactAnswer,
+    fact_line,
+)
 from katra.jobs import JobRecord
 from katra.system_model import ELEMENT_ID_MAX_CHARS, SystemModel, control_from_text
 from tests.factories import (
@@ -29,7 +36,8 @@ from tests.factories import (
     sample_threat,
     valid_model,
 )
-from tests.test_questions import DESCRIPTION
+from tests.test_atomic_answers import REACHABILITY, checkpoint, paused
+from tests.test_questions import DESCRIPTION, resume
 from tests.test_webapp_questions import (  # noqa: F401
     seeded_client,
     served_questions,
@@ -218,6 +226,193 @@ def test_a_draft_share_keeps_the_part_that_it_leaves_out():
     record.draft = shared(**{"record-protected": "yes"})
     (held,) = record.held_answers([]).facts
     assert held.facets == {"records-actor": "yes", "record-protected": "yes"}
+
+
+def _shape(key: tuple[str, ...], *covers: str, **told) -> SharedAnswer:
+    """A share of the question of ``key``."""
+    return SharedAnswer(answer=FactAnswer(key=("", *key[1:]), **told), covers=covers)
+
+
+def _reloaded(held: AnswerSet) -> AnswerSet:
+    """``held`` as the store of a job reads it back."""
+    adapter: TypeAdapter[AnswerSet] = TypeAdapter(HeldAnswerSet)
+    return adapter.validate_json(adapter.dump_json(held), context=STORED)
+
+
+def _reach(**facets: str) -> FactAnswer:
+    return FactAnswer(key=REACHABILITY, facets=facets)
+
+
+def sharing(shared: FactAnswer) -> AnswerState:
+    """A paused job that holds ``shared`` as a share of its one element."""
+    share = _shape(shared.key, shared.key[0], facets=shared.facets)
+    state = paused(checkpoint=checkpoint())
+    given = SentAnswers(shares=(share,))
+    saved = state.answer(Answers(given=given, save=True, revision=3), limits=None)
+    return replace(state, answers=saved.answers)
+
+
+def _started(state: AnswerState) -> ResumedJob:
+    begun = state.answer(Answers(revision=3), limits=None)
+    assert isinstance(begun, ResumedJob)
+    return begun
+
+
+def _exposure(begun: ResumedJob) -> str:
+    """The exposure that the lanes of the started job read."""
+    report = resume(begun.checkpoint, begun.answers.facts)
+    return report.system_model.attribute_value(REACHABILITY[0], "exposure")
+
+
+ACTOR, PROTECTED = {"records-actor": "yes"}, {"record-protected": "no"}
+
+
+class TestEachPartKeepsItsOrigin:
+    """A share holds, for each element that it covers, only the parts that it
+    wrote and that the element does not answer on its own."""
+
+    @pytest.mark.parametrize("share_first", [True, False])
+    def test_a_share_leaves_with_its_own_part_only(self, share_first):
+        """In each order of the two answers, and at a second withdrawal."""
+        share = SentAnswers(shares=(_shape(AUDIT, AUDIT[0], facets=ACTOR),))
+        own = SentAnswers(facts=(FactAnswer(key=AUDIT, facets=PROTECTED),))
+        given = (share, own) if share_first else (own, share)
+        held = _reloaded(_save(_save(AnswerSet(), given[0]), given[1]))
+        assert held.facts[0].facets == ACTOR | PROTECTED
+        assert held.shares == share.shares
+
+        left = SentAnswers(shares=(_shape(AUDIT, facets=ACTOR),))
+        for _ in range(2):
+            held = _reloaded(_save(held, left))
+            assert held == AnswerSet(facts=own.facts)
+
+    @pytest.mark.parametrize("said", ["yes", "no", "unknown"])
+    def test_an_own_answer_to_a_shared_part_stays(self, said):
+        """Also where it is equal to the share. The share keeps its other part."""
+        both = ACTOR | PROTECTED
+        held = _save(
+            AnswerSet(), SentAnswers(shares=(_shape(AUDIT, AUDIT[0], facets=both),))
+        )
+        own = FactAnswer(key=AUDIT, facets={"records-actor": said})
+        held = _reloaded(_save(held, SentAnswers(facts=(own,))))
+        assert held.facts[0].facets == {"records-actor": said} | PROTECTED
+        assert held.shares == (_shape(AUDIT, AUDIT[0], facets=PROTECTED),)
+
+        held = _save(held, SentAnswers(shares=(_shape(AUDIT, facets=both),)))
+        assert held == AnswerSet(facts=(own,))
+
+    def test_an_answer_in_one_request_with_the_take_back(self):
+        """The page sends the parts that the element keeps, and the share
+        without the element. A part that the answer names stays, and another
+        part of the share goes."""
+        share = _shape(AUDIT, AUDIT[0], facets=ACTOR)
+        held = _save(AnswerSet(), SentAnswers(shares=(share,)))
+        left = (_shape(AUDIT, facets=ACTOR),)
+        for facets in (PROTECTED, ACTOR | PROTECTED):
+            own = FactAnswer(key=AUDIT, facets=facets)
+            after = _save(held, SentAnswers(facts=(own,), shares=left))
+            assert after == AnswerSet(facts=(own,))
+
+    def test_another_covered_element_keeps_the_share(self):
+        """The exception of one element changes no other element."""
+        value = _share("mutual TLS", STORE, READ, LOGIN)
+        held = _save(AnswerSet(), SentAnswers(shares=(value,)))
+        note = FactAnswer(key=_key(READ), facets={}, detail="by the mesh")
+        held = _save(held, SentAnswers(facts=(note,)))
+        assert held.shares == (value,)
+        own = FactAnswer(key=_key(LOGIN), value="password")
+        held = _save(held, SentAnswers(facts=(own,)))
+        assert _values(held) == {
+            STORE: "mutual TLS",
+            READ: "mutual TLS",
+            LOGIN: "password",
+        }
+
+        held = _save(held, SentAnswers(shares=(_share("mutual TLS", STORE),)))
+
+        assert held.facts == (
+            FactAnswer(key=_key(STORE), value="mutual TLS"),
+            note,
+            own,
+        )
+
+    def test_the_run_reads_only_the_own_part_after_the_withdrawal(self):
+        """The answers Source and the projected model lose the shared part."""
+        both = _reach(internet="yes"), _reach(**{"named-callers": "yes"})
+        state = sharing(both[0])
+        for given in (
+            SentAnswers(facts=(both[1],)),
+            SentAnswers(shares=(_shape(REACHABILITY, facets=both[0].facets),)),
+        ):
+            before = _started(state)
+            saved = state.answer(
+                Answers(given=given, save=True, revision=3), limits=None
+            )
+            state = replace(state, answers=_reloaded(saved.answers))
+        after = _started(state)
+
+        assert [fact_line(fact) for fact in after.answers.facts] == [fact_line(both[1])]
+        assert "Can the internet reach it?" in before.sources[-1].text
+        assert "Can the internet reach it?" not in after.sources[-1].text
+        assert _exposure(before) == "internet-facing"
+        assert _exposure(after) == "unknown"
+
+    @pytest.mark.parametrize("share_first", [True, False])
+    def test_a_draft_keeps_the_own_part_beside_the_shared_part(self, share_first):
+        """A report's draft holds the two apart, and its run reads both."""
+        share = SentAnswers(shares=(_shape(AUDIT, AUDIT[0], facets=ACTOR),))
+        own = SentAnswers(facts=(FactAnswer(key=AUDIT, facets=PROTECTED),))
+        first, later = (share, own) if share_first else (own, share)
+        draft = later.over(first)
+        assert (draft.shares, draft.facts) == (share.shares, own.facts)
+        (written,) = draft.written().facts
+        assert written.facets == ACTOR | PROTECTED
+
+        left = SentAnswers(shares=(_shape(AUDIT, facets=ACTOR),)).over(draft)
+        assert left == own
+
+    def test_a_draft_keeps_an_own_value_beside_a_shared_note(self):
+        own = FactAnswer(key=INTEGRITY, value="no")
+        note = _shape(INTEGRITY, INTEGRITY[0], facets={}, detail="we log it")
+        draft = SentAnswers(shares=(note,)).over(SentAnswers(facts=(own,)))
+        assert draft.facts == (own,)
+        (written,) = draft.written().facts
+        assert (written.value, written.detail) == ("no", "we log it")
+
+    @pytest.mark.parametrize("seed", range(80))
+    def test_a_random_job_against_a_simple_model_of_each_part(self, seed):
+        """The model holds the own parts and the shared parts apart, and each
+        own part lies over the shared one. Each save goes through a reload."""
+        draw = random.Random(seed)
+        names = ("records-actor", "record-protected")
+
+        def parts(least: int) -> dict[str, str]:
+            chosen = draw.sample(names, draw.randint(least, len(names)))
+            return {name: draw.choice(["yes", "no", "unknown"]) for name in chosen}
+
+        held, own, shared = AnswerSet(), dict[str, str](), dict[str, str]()
+        for _ in range(8):
+            sent, share = parts(0), draw.choice([None, (), AUDIT[:1]])
+            answer = parts(1)
+            if share and sent.keys() & answer.keys():
+                sent = {}
+            if share is None and not sent:
+                continue
+            facts = (FactAnswer(key=AUDIT, facets=sent),) if sent else ()
+            shares = (
+                (_shape(AUDIT, *share, facets=answer),) if share is not None else ()
+            )
+            held = _reloaded(_save(held, SentAnswers(facts=facts, shares=shares)))
+
+            if share is not None:
+                shared = dict(answer) if share else {}
+            own = {k: v for k, v in own.items() if not (share and k in answer)} | sent
+            shared = {k: v for k, v in shared.items() if k not in sent}
+            both = shared | own
+            assert [fact.facets for fact in held.facts] == ([both] if both else [])
+            assert [s.answer.facets for s in held.shares] == (
+                [shared] if shared else []
+            )
 
 
 def test_a_share_writes_only_its_own_question():
