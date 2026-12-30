@@ -703,7 +703,9 @@ class QuestionSet:
         # that sends none.
         changes = links or facts or given.shares or skips or take_back
         if save and self.waiting and not changes:
-            raise ValueError("a save answers or skips at least one question")
+            raise ValueError(
+                "a save answers, skips or takes back at least one question"
+            )
         # A follow-up reopens no part, so there a part that a new share leaves out
         # keeps its answer.
         kept = without_shares(earlier.facts, past) if self.waiting else earlier.facts
@@ -2145,7 +2147,9 @@ class AnswerState:
         self._check_take_back(answers)
         if not self.waiting:
             if answers.save and given.empty and not answers.take_back:
-                raise ValueError("a saved draft answers at least one question")
+                raise ValueError(
+                    "a saved draft answers or takes back at least one question"
+                )
             given = given.over(self.draft.without(answers.take_back))
         admitted = self.questions.admit(
             sources=self.sources,

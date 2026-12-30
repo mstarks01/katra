@@ -18,9 +18,16 @@ draft where a reader needs the written answers.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import Annotated, Self
+from typing import Annotated, Any, Self
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    field_validator,
+    model_validator,
+)
 
 from katra.answer_shares import (
     SharedAnswer,
@@ -38,9 +45,14 @@ from katra.fact_answers import (
     left_of,
     merged_facts,
     own_part,
+    sent_ref,
     without_part,
 )
 from katra.links import MAX_HELD_LINKS, LinkAnswer, fold_principal, merged_links
+from katra.question_kinds import QUESTION_KINDS
+
+#: The most parts that a question has.
+MAX_FACETS = max(len(kind.facets) for kind in QUESTION_KINDS.values())
 
 
 class TakeBack(BaseModel):
@@ -56,7 +68,15 @@ class TakeBack(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     key: SkipKey
-    facets: tuple[str, ...] = Field(default=(), max_length=20)
+    facets: tuple[str, ...] = Field(default=(), max_length=MAX_FACETS)
+
+    @field_validator("key", mode="before")
+    @classmethod
+    def _bounded_parts(cls, key: Any) -> Any:
+        """Bound each part of a key of a fact, before the cache of
+        :func:`~katra.fact_answers.key_ref` keeps it."""
+        sent_ref(key)
+        return key
 
     @model_validator(mode="after")
     def _names_its_parts(self) -> Self:

@@ -139,6 +139,7 @@ __all__ = [
     "quotes_answer",
     "refuse_repeated_facts",
     "routed_facts",
+    "sent_ref",
     "split_by",
     "stated_spans",
     "with_element",
@@ -235,6 +236,16 @@ def _facet_words(asked: Sequence[Facet], facets: Mapping[str, str]) -> str:
     return "; ".join(f"{facet.question} {facets[facet.id]}" for facet in given)
 
 
+def sent_ref(key: Any) -> UnknownRef | None:
+    """A key of a request as the reference that it spells, with each part inside
+    its bound, or ``None`` for a value of another shape, which the type of the
+    field refuses. :func:`key_ref` keeps each key that it reads, so a request
+    passes this first."""
+    if not isinstance(key, list | tuple) or len(key) != len(UNKNOWN_KEY_FIELDS):
+        return None
+    return UnknownRef.model_validate(dict(zip(UNKNOWN_KEY_FIELDS, key, strict=True)))
+
+
 class FactAnswer(BaseModel):
     """One submitter answer to one open fact, named by the fact's key."""
 
@@ -306,9 +317,9 @@ class FactAnswer(BaseModel):
         A submission's subject must be :func:`~katra.characters.quotable`;
         an answer read back keeps its subject, which :func:`fact_line` folds.
         """
-        if not isinstance(key, list | tuple) or len(key) != len(UNKNOWN_KEY_FIELDS):
+        ref = sent_ref(key)
+        if ref is None:
             return key
-        ref = UnknownRef.model_validate(dict(zip(UNKNOWN_KEY_FIELDS, key, strict=True)))
         match ref.spellings:
             case ("question",):
                 read = {"element_id": ref.element_id, "question": ref.question}

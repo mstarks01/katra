@@ -1104,7 +1104,7 @@
     .filter(answer => answer);
 
   // The rows that a person left unanswered over a saved answer (`takenBack`).
-  const leftOut = () => [...QUESTION_ROWS.values()]
+  const rowsLeftOut = () => [...QUESTION_ROWS.values()]
     .filter(row => !row.compact && takenBack(row, row.saved));
 
   // The answer that each row shows, by its key. A compact row reads none.
@@ -1133,7 +1133,7 @@
     } else {
       const save = h("button", { type: "button", class: "primary" }, "Save corrections");
       const showState = () => {
-        const n = new Set([...changes().map(answer => questionKey(answer.key)), ...leftOut().map(rowKey)]).size;
+        const n = new Set([...changes().map(answer => questionKey(answer.key)), ...rowsLeftOut().map(rowKey)]).size;
         status.textContent = n ? `${counted(n, "correction", "corrections")} not saved yet` : "No new corrections";
       };
       drawList(ENTRIES, { reopen: true, onEdit: showState, notes: (row) => correctionNote(row.q) });
@@ -1142,7 +1142,7 @@
       save.addEventListener("click", async () => {
         if (saving) return;
         problem.hidden = true;
-        const [blank] = leftOut();
+        const [blank] = rowsLeftOut();
         if (blank) {
           show(problem, `This report read the answer to “${blank.q.label}”, so it stays. To replace it, choose “${DONT_KNOW_WORDS}” or another answer.`);
           status.textContent = NOT_SAVED;

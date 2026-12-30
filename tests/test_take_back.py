@@ -204,3 +204,12 @@ def test_the_body_names_the_parts_of_its_question():
     for wrong in ({"facets": ["colour"]}, {"key": "customer"}):
         with pytest.raises(BodyRefused, match="the facets of its question"):
             read_answers({"take_back": [taken | wrong], "save": True, "revision": 0})
+
+
+def test_the_body_bounds_the_key_before_the_process_keeps_it():
+    """The bounds of a fact answer hold for the key of a take-back too."""
+    kept = key_ref.cache_info().currsize
+    long = {"key": ["x" * 301, "authentication", "", "", "", ""]}
+    with pytest.raises(BodyRefused, match="at most 300 characters"):
+        read_answers({"take_back": [long], "save": True, "revision": 0})
+    assert key_ref.cache_info().currsize == kept

@@ -93,10 +93,11 @@ const questionList = ({
     if (answer && answer.detail) row.noteOut = false;
   };
   // What the row says, where the service holds `held`: what it shows, with `held` in
-  // each part that is blank and that the person did not blank.
+  // each part that is blank and that the person did not blank. `row.typing` says that
+  // they still type the answer.
   const said = (row, held) => {
     const shown = row.read();
-    const blank = Object.entries(partsOf(held)).filter(([part]) => !row.leftOut.has(part));
+    const blank = Object.entries(partsOf(held)).filter(([part]) => !row.typing && !row.leftOut.has(part));
     const note = (shown && shown.detail) || (!row.noteOut && held && held.detail) || "";
     return answerOf({ ...Object.fromEntries(blank), ...partsOf(shown) }, note);
   };
@@ -114,8 +115,9 @@ const questionList = ({
     if (part === null) row.noteOut = !(row.read() || {}).detail;
     // An edit of a note blanks no part, and neither does a text that the person still
     // types.
-    const typing = event?.type === "input" || row.incomplete?.();
-    if (part !== null && !typing && !partsOf(row.read())[part]) row.leftOut.add(part);
+    const blank = part !== null && !partsOf(row.read())[part];
+    row.typing = blank && (event?.type === "input" || Boolean(row.incomplete?.()));
+    if (blank && !row.typing) row.leftOut.add(part);
     changed([row], event);
   };
   // The elements the `held` share covers that the box's fact rows `members`
@@ -554,7 +556,7 @@ const questionList = ({
   // Draw a row's open editor, with `prefill` as its saved answer or null.
   const drawOpen = (row, prefill) => {
     row.leftOut = new Set();
-    row.noteOut = false;
+    row.noteOut = row.typing = false;
     if (row.kind === "link") drawLink(row, prefill ? prefill.element : "");
     else if (row.q.form === "facets") drawFacetRow(row, prefill);
     else drawFact(row, prefill);
@@ -563,7 +565,7 @@ const questionList = ({
   // Draw a row's saved answer, compact.
   const drawSaved = (row, answer) => {
     row.leftOut = new Set();
-    row.noteOut = false;
+    row.noteOut = row.typing = false;
     row.saved = answer;
     if (row.kind === "link") drawCompactLink(row, answer);
     else if (row.q.form === "facets") drawCompactFacets(row, answer);
@@ -947,6 +949,12 @@ const questionList = ({
         if (!row.refill || (!row.inherited && covers(row))) continue;
         row.refill = false;
         if (!row.compact) showOwn(row, Boolean(row.inherited && box.sharedAnswer()));
+      }
+      // A part that a shared answer left blank shows what the service holds, once no
+      // share that goes writes it.
+      for (const row of members) {
+        const goes = covers(row) && !(row.inherited && box.sharedAnswer());
+        if (!row.compact && !goes) row.show(said(row, row.saved));
       }
       showCovers(box);
     }

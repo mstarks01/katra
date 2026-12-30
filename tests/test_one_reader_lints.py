@@ -692,7 +692,7 @@ _SENT_KEY = (
 #: key is which, and why. Every other site asks ``key_ref``.
 SENT_KEY_READERS: dict[Site, str] = {
     ("src/katra/fact_answers.py", "_facet_value"): _SENT_KEY,
-    ("src/katra/fact_answers.py", "_one_spelling"): _SENT_KEY,
+    ("src/katra/fact_answers.py", "sent_ref"): _SENT_KEY,
 }
 
 

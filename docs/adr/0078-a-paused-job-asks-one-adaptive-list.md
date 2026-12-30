@@ -188,8 +188,9 @@ nothing is left to send. The latest choice of the submitter counts (maintainer's
 decision of 2026-12-30: "The analysis should use whichever answer the user set most
 recently"). So a part that they set to "(leave unanswered)" over a saved answer takes
 that answer back, and the job stores what is left. A part that an earlier analysis
-read stays, because no stored field says that it went. The page then says so, and "I
-don't know" replaces the answer. The report page sends its draft by the same comparison.
+read stays, because no stored field says that it went. The page then says so. "I
+don't know" replaces the answer at a pause and in a correction, and another answer
+replaces it in a follow-up. The report page sends its draft by the same comparison.
 A part of a row that the submitter did not change follows the service.
 Each row is keyed by its question and stays in place when the list is read
 again. Where a save meets an answer that changed elsewhere, the row says so

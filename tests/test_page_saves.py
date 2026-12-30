@@ -2504,6 +2504,30 @@ def test_a_skip_of_a_question_that_another_tab_answered_shows_the_conflict(pause
     assert pause.held().skipped == set()
 
 
+def test_undo_shows_the_own_answer_that_the_job_holds(pause):
+    """The person answered the element between the shared answer and "Undo", and the
+    response of that save is lost."""
+    key = key_of(CHOICE, ORDERS)
+    pause.tick(CHOICE, ORDERS)
+    pause.put(pause.shared(CHOICE), "value", "yes")
+    pause.settle()
+    held = _hold_next(pause)
+    pause.put(pause.row(CHOICE, ORDERS), "value", "no")
+    pause.until(lambda: len(held) == 1)
+    pause.tick(CHOICE, ORDERS)
+    pause.undo(CHOICE)
+    _lose_response(held)
+    test_browser.saved(pause.page)
+
+    held_now = pause.held().answers.get(key, {})
+    shown = pause.shown()
+    closed = (
+        "I don't know" if held_now.get("value") == "unknown" else held_now.get("value")
+    )
+    assert shown.closed.get(key, closed) == closed
+    assert shown.rows.get(key, held_now) == held_now
+
+
 def test_a_later_refusal_goes_after_the_save_lands(pause):
     """The page dropped a share before the refusal."""
     share = {"answer": {"key": CHOICE, "value": "yes"}, "covers": [LOG]}
@@ -2706,6 +2730,10 @@ class RandomJob:
         part = self.random.choice([*_SAID[shape], "note"])
         if part == "note" and shape != CHOICE:
             return
+        facet = self.asked.shared(shape).locator(f'select[data-facet="{part}"]')
+        if part in FACETS and not facet.is_visible():
+            # The table hides a column where each row is closed.
+            return
         said = self.random.choice(
             _NOTES if part == "note" else (*_SAID[shape][part], "")
         )
@@ -2879,7 +2907,7 @@ class RandomJob:
                 f"{shape}: ticks {ticked}, covers {one[2]}"
             )
         else:
-            covered = frozenset().union(*(one[2] for one in shares))
+            covered = frozenset().union(*(one[2] for one in shares if one[1] == said))
             assert not covered & ticks.keys(), f"{shape}: no tick, and covers {covered}"
 
     def finish(self) -> None:
