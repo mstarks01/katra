@@ -2584,15 +2584,18 @@ as `{"answer": {"key": [...], ...}, "covers": ["<element id>", ...]}`. The key
 of the answer is the key of the question of each element, with the element
 left empty. The service writes the answer as the own answer of each covered
 element, and checks each one as any other answer. The service refuses with
-`400` a body that also gives a covered element its own answer, and a body
-with two shares of one question. A share replaces the earlier share of its
-question. So an element that leaves `covers` loses only the parts and the note
+`400` a body that also gives a covered element its own answer to a part of the
+share, and a body with two shares of one question. A share replaces each earlier
+share of its question. So an element that leaves `covers` loses only the parts and the note
 that the share wrote, and an empty `covers` takes the share back. In the follow-up of a
 report, the service drops a share with an empty `covers`, and the earlier
 share stays. The follow-up of a report also refuses a share that takes an
 element back. It refuses an `unknown` answer to that element in the same way:
-send a value to change it. A later answer of the element's own takes the
-element out of the share. Each covered element counts
+send a value to change it. A later answer of the element's own takes over the
+parts that it names, and the share keeps its other parts there. So
+`answered_shares` can hold two shares of one question, for different elements.
+Where one body takes an element out of a share and gives its own answer, each
+part of the share that the answer does not name goes. Each covered element counts
 toward the bound of fact answers in one request. The questions object holds
 the held shares as `answered_shares` and the draft shares of a report as
 `draft_shares`

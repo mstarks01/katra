@@ -18,7 +18,13 @@ from katra.answer_sets import (
     SentAnswers,
 )
 from katra.answer_shares import SharedAnswer, check_shares
-from katra.answer_state import Answers, AnswerState, ResumedJob, SavedAnswers
+from katra.answer_state import (
+    Answers,
+    AnswerState,
+    ResumedJob,
+    SavedAnswers,
+    SavedDraft,
+)
 from katra.fact_answers import (
     MAX_FACT_ANSWERS,
     MAX_HELD_FACTS,
@@ -36,7 +42,7 @@ from tests.factories import (
     sample_threat,
     valid_model,
 )
-from tests.test_atomic_answers import REACHABILITY, checkpoint, paused
+from tests.test_atomic_answers import ASKING, REACHABILITY, checkpoint, paused
 from tests.test_questions import DESCRIPTION, resume
 from tests.test_webapp_questions import (  # noqa: F401
     seeded_client,
@@ -372,6 +378,27 @@ class TestEachPartKeepsItsOrigin:
 
         left = SentAnswers(shares=(_shape(AUDIT, facets=ACTOR),)).over(draft)
         assert left == own
+
+    def test_a_follow_up_runs_on_a_draft_of_both(self):
+        """The two are drafts of two saves, and the start reads both."""
+        report = replace(paused(checkpoint=checkpoint()), waiting=False)
+        report = replace(report, analyses=ASKING.analyses)
+        both = {"internet": "yes"}, {"named-callers": "yes"}
+        share = _shape(REACHABILITY, REACHABILITY[0], facets=both[0])
+        for given in (
+            SentAnswers(shares=(share,)),
+            SentAnswers(facts=(_reach(**both[1]),)),
+        ):
+            kept = report.answer(
+                Answers(given=given, save=True, revision=3), limits=None
+            )
+            assert isinstance(kept, SavedDraft)
+            report = replace(report, draft=kept.draft)
+
+        begun = report.answer(Answers(revision=3), limits=None)
+
+        assert [fact.facets for fact in begun.answers.facts] == [both[0] | both[1]]
+        assert begun.answers.shares == (share,)
 
     def test_a_draft_keeps_an_own_value_beside_a_shared_note(self):
         own = FactAnswer(key=INTEGRITY, value="no")
