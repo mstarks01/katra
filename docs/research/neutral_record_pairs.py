@@ -6,7 +6,7 @@ best rows that today's registry admits, and rows of the extended registry of
 
 A ``decide`` function reads typed values alone: a term, a reference, a date or a
 quantity. It gives ``open`` where a fact is missing, unknown or disputed, except
-where the rule of the pair names the dispute.
+where the pair is about the dispute (D5) or about the missing evidence (K5).
 """
 
 from __future__ import annotations

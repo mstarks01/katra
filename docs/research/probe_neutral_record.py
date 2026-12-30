@@ -1,7 +1,7 @@
 """Compare a neutral record with today's record, offline (#3159, second study).
 
-Each figure of stage A in ``neutral-record.md`` comes from this script. Run it
-from the repository root::
+The figures of stage A in ``neutral-record.md`` come from this script, except
+those that the record names. Run it from the repository root::
 
     KATRA_OFFLINE=1 uv run python docs/research/probe_neutral_record.py
 

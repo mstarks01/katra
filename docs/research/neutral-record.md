@@ -112,9 +112,9 @@ reaches a different conclusion for each. Five pairs come from the request. Five 
 held-out domain, a chemical reactor, that a separate sub-task wrote. The author froze the core of
 the prototype and the first patch of the registry before a read of it.
 
-**A form decides a pair** where code gives both conclusions from typed values. A value in words
-does not count. Each rule says "open" where a fact is missing, unknown or disputed, except where
-the pair is about the dispute.
+**A form decides a pair** where code gives both conclusions from typed values. A value in
+words does not count. Each rule says "open" where a fact is missing, unknown or disputed,
+except where the pair is about the dispute (D5) or about the missing evidence (K5).
 
 | Pair | The fact that differs | Today | Extended registry |
 | --- | --- | --- | --- |
