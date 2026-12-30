@@ -1,0 +1,32 @@
+Issue 3148, experiment 2, the order of the questions: written 2026-12-30, before any figure of this experiment was computed
+
+KNOWN BEFORE
+The issue gives 46 of 102 for the best three facts of six reports, and 8 of 12 for checkout. The ledger rows QA-2026-09-26-03-E17, E25, E34 and E35 compare the present order with the most cited fact and with two older orders. No row compares it with exhaustive search.
+
+QUESTION
+Does the present follow-up order (katra.questions.follow_up_order) leave much on the table against the best possible choice of the same facts?
+
+DATA
+The 52 reports under evals/baselines (cases 01 to 13, four Baselines, STRIDE only). No holdout case. A finding is one that follow_up_needs reads as waiting. It is covered when each fact that it waits on is answered. Covered is not a changed verdict: code cannot say that a verdict changes.
+
+ORDERS
+present: follow_up_order.
+frequency: the fact that the most findings not yet covered wait on, computed again after each fact.
+greedy: the fact that covers the most further findings, computed again after each fact, with no band and no look ahead.
+exhaustive: the best set of facts within the budget. Two sets: the one that covers the most critical and high findings and then the most in all (top), and the one that covers the most in all (all).
+Each tie goes to more citations, then to the lower key.
+
+BUDGETS
+1, 3 and 5 facts. 1, 3 and 5 choices, where a question counts one choice for each facet that the page asks. An owner answers from the top and stops at the first question that does not fit. Shared answers: 1, 3 and 5 boxes, where one answer covers each question of the list that the page can put in one box (evals.harness.shared_answers.shareable), with the number of facts that the answers supply.
+
+EXPECTED RESULT AND RULE
+R1. In each of the six cells (facts and choices), the present order covers at least as many critical and high findings as frequency and as greedy, summed over the reports. One cell with fewer refutes R1.
+R2. The present order covers 80% or more of the critical and high findings that the exhaustive set (top) covers, in at least five of the six cells. Expected weak cell: 1 fact or 1 choice. Fewer cells refute R2, and then a proposal to look further ahead is due.
+R3. Constructed case: finding X waits on facts A and B only, and no fact covers a finding alone, while facts C and D are cited more often. The present order and exhaustive search cover X with two facts. Greedy and frequency do not.
+R4. The order is the same for 20 shuffles of the claims of each report. After each answer, the list computed again is equal to the rest of the first list. Expected exception: inside a group of facts that _by_band asks together. A difference at another place, or a shuffle that moves the order, is a defect.
+R5. Identity. One attribute that a STRIDE claim and an ASVS claim wait on is one question that counts both. Two open assertion rows with the environments production and staging are two questions. One element's attribute named with different facets is one question. Expected: all hold. Also tried: a free-text subject, which has no field for an environment.
+R6. Checkout (case 01, Baseline 2198870). The facts are the authentication of the settlement webhook, and the encryption in transit of the settlement webhook, of place-order and of submit-order. Each set of the first with two of the other three covers 8 of 12, by the text of related_unknowns and by follow_up_needs. Through the service: known answers are saved, and the covered findings leave the waiting count; "I don't know" covers nothing; a skip covers nothing; two answers to one fact in one request are refused; a second save replaces the first; an answer to an attribute that the model states is refused.
+R7. The pre-analysis order. The code of the early list takes the model, the catalog, the selected frameworks and the prior, and no report. Because the prior was counted from Baselines that hold these cases, the prior is counted again without the case for each case. Expected: the findings that the early list covers at 5 and at 10 choices change by less than 10% in sum. More than 10% says that earlier tests of the early order used knowledge of the same case.
+
+NOT MEASURED
+Whether an answer changes a verdict or opens a new dependency. That needs the lanes and the critic.
