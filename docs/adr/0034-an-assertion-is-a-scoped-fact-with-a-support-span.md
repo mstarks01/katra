@@ -37,7 +37,8 @@
   and the maintainer's ruling of 2026-12-29, under which a conditional lead
   tells the lane agent in one sentence that the sources do not settle its facts
 - **Amended by**: [#3142](https://github.com/mstarks01/katra/issues/3142), item 3,
-  under which a join takes settled facts only
+  under which a join takes settled facts only, and item 4, by the maintainer's
+  ruling of 2026-12-30, under which only two known environments reject a join
 - **Amended by**: [ADR 0036](0036-a-settled-assertion-is-evidence-a-lane-may-cite.md), which
   settles the first consumer of the assertions
 - **Amended by**: the implementation audit of
@@ -110,15 +111,39 @@ without a qualifier. It never means "every principal".
 > | No fact names the kind | no effect | no effect |
 > | Each fact names it, and all share a value | compatible | compatible |
 > | Some facts name it and share a value, and others do not name it | indeterminate | indeterminate |
-> | The facts that name it share no value | **incompatible** | indeterminate |
+> | The facts that name it share no value | **incompatible** where the facts that name only known environments share none, else indeterminate | indeterminate |
 >
 > - The strongest kind decides the chain: an incompatible kind first, then an
 >   indeterminate one. Three facts can share a value in each pair and share none
 >   together, so the rule reads the chain.
-> - **Only an environment rejects a join**, by the ruling of 2026-12-28. An
->   environment is free text, folded as the scope key folds it. So `prod` and
->   `production` are two environments, and a true lead can be lost. The
->   maintainer accepted this cost.
+> - **Only an environment rejects a join**, by the ruling of 2026-12-28, **and
+>   only where two known environments differ**, by the maintainer's ruling of
+>   2026-12-30 on [#3142](https://github.com/mstarks01/katra/issues/3142), item 4:
+>   "Reject only names that we know are different. A short fixed list holds them:
+>   production, staging, development and test. Give a conditional lead for each
+>   other difference, such as "prod" and "production", or "eu-1" and "blue"."
+>   This replaces the part of the ruling of 2026-12-28 under which each two
+>   different names of an environment reject a join.
+> - An environment is free text, folded as the scope key folds it. The list holds
+>   no alias, so `prod` and `production` are neither one environment nor two that
+>   exclude each other: the comparison is open.
+> - A fact holds at each environment that it names. So it is limited to known
+>   environments only where each name of it is on the list. A chain is
+>   incompatible where the facts with such a limit share no environment.
+>
+>   | Two facts name | The chain |
+>   |---|---|
+>   | two different known environments | incompatible |
+>   | a known environment and another name | indeterminate, `different-values` |
+>   | two different names that are not known | indeterminate, `different-values` |
+>   | a known environment with another name, and a different known one | indeterminate, `different-values` |
+>   | one name twice, known or not | compatible |
+>   | an environment, and none | indeterminate, `scope-on-some-facts` |
+>
+> - The maintainer accepted three costs of the ruling of 2026-12-30. A report
+>   whose assertion record has scope rule version 1 does not load. A system with
+>   its own names of environments gets more conditional leads. The list needs
+>   upkeep.
 > - The values of the other four kinds are free text too, and no field says that
 >   two of them exclude each other: "tenant A" and "administrators" can be one
 >   principal. So the chain is indeterminate, and the lead stays as a
@@ -129,7 +154,8 @@ without a qualifier. It never means "every principal".
 >   have one scope. A chain where only some facts name a scope is indeterminate.
 > - A fact that names more than one value of a kind holds at each of them.
 >
-> `katra.scopes.QUALIFIER_EXCLUDES` is the table of the kinds, and
+> `katra.scopes.QUALIFIER_EXCLUDES` holds the values of each kind that exclude
+> each other, and `katra.scopes.KnownEnvironment` is the list of the environments.
 > `katra.scopes.join_scopes` gives the chains of a join as groups, with the facts
 > that work together. A **Candidate** shows the result in `scope_evidence` and
 > `scope_open`.
@@ -156,8 +182,8 @@ without a qualifier. It never means "every principal".
 >   facts of every scope, and not as an `AcrossScopes`.
 > - Only a definition of `JOIN_SITES` or of `EACH_SCOPE_SITES` holds an
 >   expression that gives an `AcrossScopes`, a `SettledFacts`, a `ScopedStep`, or
->   what a join of them gives. So a rule cannot join two facts by the truth values of two
->   lookups, or by the keys of `by_value`.
+>   what a join of them gives. So a rule cannot join two facts by the truth
+>   values of two lookups, or by the keys of `by_value`.
 > - Each site holds the count of lookups that its table gives. A site of
 >   `EACH_SCOPE_SITES` holds one, because it reads one fact and joins nothing.
 >   Only such a site calls `each_scope`.

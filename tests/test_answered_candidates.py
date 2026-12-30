@@ -636,7 +636,7 @@ def test_each_scoped_lead_is_named_by_its_rule_and_its_elements(name):
     starts = {"mixed": "Some facts behind", "conditional": "The facts behind"}
     reasons = {
         "scope-on-some-facts": "A fact names",
-        "different-values": "The facts name different",
+        "different-values": "The facts name ",
     }
     assert len(shown) == len(stored_leads)
     for lead, expected in zip(shown, stored_leads, strict=True):
@@ -648,6 +648,19 @@ def test_each_scoped_lead_is_named_by_its_rule_and_its_elements(name):
         ]
         for line, each in zip(lead.comparisons, is_open, strict=True):
             assert line.reason.startswith(reasons[each["reason"]])
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["a known environment and its short name", "two environments that are not known"],
+)
+def test_an_open_difference_of_environments_does_not_say_that_they_differ(name):
+    """The names differ, and nothing settles if the environments do."""
+    report = scoped_report(name)
+    ((lead,),) = answered_leads(block(report), report.graph()).values()
+    assert [each.reason for each in lead.comparisons] == [
+        "The facts name environments in different words"
+    ]
 
 
 def test_a_lead_says_how_many_comparisons_it_leaves_out():

@@ -1,6 +1,6 @@
 {
  "versions": {
-  "scope_rule_version": 1,
+  "scope_rule_version": 2,
   "candidate_rules_version": 2
  },
  "cases": {
@@ -631,7 +631,33 @@
      ]
     }
    ],
-   "leads": []
+   "leads": [
+    {
+     "rule_id": "spoofing-standing-credential",
+     "lane": "spoofing",
+     "element_ids": [
+      "flow:entity:customer>process:web-app>login",
+      "entity:customer",
+      "process:web-app"
+     ],
+     "facts": {},
+     "scope_evidence": "conditional",
+     "scope_open": {
+      "comparisons": [
+       {
+        "kind": "environment",
+        "reason": "different-values",
+        "facts": [
+         "principal:clerk represented-by entity:customer, where environment is a, where environment is b (stated, assertion-pass)",
+         "principal:clerk credential-presented credential:session-token, where environment is b, where environment is c (stated, assertion-pass)",
+         "credential:session-token credential-rotation not-rotated, where environment is a, where environment is c (stated, assertion-pass)"
+        ]
+       }
+      ],
+      "left_out": 0
+     }
+    }
+   ]
   },
   "each pair shares a resource and the chain none": {
    "rows": [
@@ -915,6 +941,216 @@
         "facts": [
          "principal:clerk represented-by entity:customer (stated, assertion-pass)",
          "principal:clerk mfa-requirement absent, where environment is production (stated, assertion-pass)"
+        ]
+       }
+      ],
+      "left_out": 0
+     }
+    }
+   ]
+  },
+  "each pair shares a known environment and the chain none": {
+   "rows": [
+    {
+     "subject": "principal:clerk",
+     "predicate": "represented-by",
+     "value": "entity:customer",
+     "scope": [
+      [
+       "environment",
+       "production"
+      ],
+      [
+       "environment",
+       "staging"
+      ]
+     ]
+    },
+    {
+     "subject": "principal:clerk",
+     "predicate": "credential-presented",
+     "value": "credential:session-token",
+     "scope": [
+      [
+       "environment",
+       "staging"
+      ],
+      [
+       "environment",
+       "test"
+      ]
+     ]
+    },
+    {
+     "subject": "credential:session-token",
+     "predicate": "credential-rotation",
+     "value": "not-rotated",
+     "scope": [
+      [
+       "environment",
+       "production"
+      ],
+      [
+       "environment",
+       "test"
+      ]
+     ]
+    }
+   ],
+   "leads": []
+  },
+  "a known environment and its short name": {
+   "rows": [
+    {
+     "subject": "flow:entity:customer>process:web-app>login",
+     "predicate": "credential-presented",
+     "value": "credential:session-token",
+     "scope": [
+      [
+       "environment",
+       "production"
+      ]
+     ]
+    },
+    {
+     "subject": "credential:session-token",
+     "predicate": "credential-rotation",
+     "value": "not-rotated",
+     "scope": [
+      [
+       "environment",
+       "prod"
+      ]
+     ]
+    }
+   ],
+   "leads": [
+    {
+     "rule_id": "spoofing-standing-credential",
+     "lane": "spoofing",
+     "element_ids": [
+      "flow:entity:customer>process:web-app>login",
+      "entity:customer",
+      "process:web-app"
+     ],
+     "facts": {},
+     "scope_evidence": "conditional",
+     "scope_open": {
+      "comparisons": [
+       {
+        "kind": "environment",
+        "reason": "different-values",
+        "facts": [
+         "flow:entity:customer>process:web-app>login credential-presented credential:session-token, where environment is production (stated, assertion-pass)",
+         "credential:session-token credential-rotation not-rotated, where environment is prod (stated, assertion-pass)"
+        ]
+       }
+      ],
+      "left_out": 0
+     }
+    }
+   ]
+  },
+  "two environments that are not known": {
+   "rows": [
+    {
+     "subject": "flow:entity:customer>process:web-app>login",
+     "predicate": "credential-presented",
+     "value": "credential:session-token",
+     "scope": [
+      [
+       "environment",
+       "eu-1"
+      ]
+     ]
+    },
+    {
+     "subject": "credential:session-token",
+     "predicate": "credential-rotation",
+     "value": "not-rotated",
+     "scope": [
+      [
+       "environment",
+       "blue"
+      ]
+     ]
+    }
+   ],
+   "leads": [
+    {
+     "rule_id": "spoofing-standing-credential",
+     "lane": "spoofing",
+     "element_ids": [
+      "flow:entity:customer>process:web-app>login",
+      "entity:customer",
+      "process:web-app"
+     ],
+     "facts": {},
+     "scope_evidence": "conditional",
+     "scope_open": {
+      "comparisons": [
+       {
+        "kind": "environment",
+        "reason": "different-values",
+        "facts": [
+         "flow:entity:customer>process:web-app>login credential-presented credential:session-token, where environment is eu-1 (stated, assertion-pass)",
+         "credential:session-token credential-rotation not-rotated, where environment is blue (stated, assertion-pass)"
+        ]
+       }
+      ],
+      "left_out": 0
+     }
+    }
+   ]
+  },
+  "one of two environments is not known": {
+   "rows": [
+    {
+     "subject": "flow:entity:customer>process:web-app>login",
+     "predicate": "credential-presented",
+     "value": "credential:session-token",
+     "scope": [
+      [
+       "environment",
+       "production"
+      ],
+      [
+       "environment",
+       "eu-1"
+      ]
+     ]
+    },
+    {
+     "subject": "credential:session-token",
+     "predicate": "credential-rotation",
+     "value": "not-rotated",
+     "scope": [
+      [
+       "environment",
+       "staging"
+      ]
+     ]
+    }
+   ],
+   "leads": [
+    {
+     "rule_id": "spoofing-standing-credential",
+     "lane": "spoofing",
+     "element_ids": [
+      "flow:entity:customer>process:web-app>login",
+      "entity:customer",
+      "process:web-app"
+     ],
+     "facts": {},
+     "scope_evidence": "conditional",
+     "scope_open": {
+      "comparisons": [
+       {
+        "kind": "environment",
+        "reason": "different-values",
+        "facts": [
+         "flow:entity:customer>process:web-app>login credential-presented credential:session-token, where environment is production, where environment is eu-1 (stated, assertion-pass)",
+         "credential:session-token credential-rotation not-rotated, where environment is staging (stated, assertion-pass)"
         ]
        }
       ],

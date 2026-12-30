@@ -30,6 +30,7 @@ __all__ = [
     "SCOPE_RULE_VERSION",
     "ChainState",
     "JoinGroup",
+    "KnownEnvironment",
     "OpenComparison",
     "ScopeEvidence",
     "ScopeJoin",
@@ -44,7 +45,7 @@ __all__ = [
 #: each change of what :func:`join_scopes` or :func:`chain_state` gives for the
 #: same facts. ``tests/test_scopes.py`` fails where the result changes and the
 #: version does not.
-SCOPE_RULE_VERSION = 1
+SCOPE_RULE_VERSION = 2
 
 #: Whether the facts of a chain can hold together.
 ChainState = Literal["compatible", "indeterminate", "incompatible"]
@@ -54,9 +55,10 @@ ChainState = Literal["compatible", "indeterminate", "incompatible"]
 #: - ``same-scope``: no fact names a scope, or each kind that a fact names is
 #:   named by each fact, and the facts share a value of it.
 #: - ``scope-on-some-facts``: a fact names a kind, and another fact does not.
-#: - ``different-values``: the facts that name a kind share no value of it.
-#: - ``different-environments``: the same, for a kind whose values exclude each
-#:   other.
+#: - ``different-values``: the facts that name a kind share no value of it, and
+#:   this does not exclude the chain.
+#: - ``different-environments``: the same, and the facts that name only known
+#:   environments share none of them.
 ScopeReason = Literal[
     "same-scope",
     "scope-on-some-facts",
@@ -79,22 +81,26 @@ _STATE_OF: Mapping[ScopeReason, ChainState] = MappingProxyType(
 #: compatible, some of them, or none.
 ScopeEvidence = Literal["full", "mixed", "conditional"]
 
-#: Whether two values of a kind exclude each other, for each kind. The values
-#: are free text, and only an environment excludes another one: "tenant A" and
-#: "administrators" can be one principal (ADR 0034).
-QUALIFIER_EXCLUDES: Mapping[QualifierKind, bool] = MappingProxyType(
+#: The environments that are known to be different ones.
+KnownEnvironment = Literal["production", "staging", "development", "test"]
+
+#: The values of each kind that exclude each other, folded. The values of a
+#: qualifier are free text, so each other difference stays open: "prod" can be
+#: "production", and "tenant A" and "administrators" can be one principal
+#: (ADR 0034). The table holds no alias.
+QUALIFIER_EXCLUDES: Mapping[QualifierKind, frozenset[str]] = MappingProxyType(
     {
-        "principal": False,
-        "operation": False,
-        "resource": False,
-        "environment": True,
-        "condition": False,
+        "principal": frozenset(),
+        "operation": frozenset(),
+        "resource": frozenset(),
+        "environment": frozenset(get_args(KnownEnvironment)),
+        "condition": frozenset(),
     }
 )
 
 #: The one kind that rejects a chain. The groups of a join are the groups of
 #: its values, so a table with another count of such kinds fails here.
-(_EXCLUDING,) = (kind for kind, excludes in QUALIFIER_EXCLUDES.items() if excludes)
+(_EXCLUDING,) = (kind for kind, values in QUALIFIER_EXCLUDES.items() if values)
 
 #: The facts of a group, by step.
 Steps = tuple[tuple[graph_api.Observation, ...], ...]
@@ -112,21 +118,21 @@ class OpenComparison(NamedTuple):
     """One kind of qualifier that leaves a chain of one group indeterminate, and
     why.
 
-    The facts of the group are ``named``, which name its environment, and
-    ``unscoped``, which name no environment.
+    The facts of the group are ``bound``, which hold in its environment, and
+    ``unbound``, which no known environment limits (:class:`ScopeJoin`).
     """
 
     kind: QualifierKind
     reason: ScopeReason
-    unscoped: Steps
-    named: Steps
+    unbound: Steps
+    bound: Steps
 
     @property
     def steps(self) -> Steps:
         """The facts of the group, by step."""
         return tuple(
-            (*named, *unscoped)
-            for named, unscoped in zip(self.named, self.unscoped, strict=True)
+            (*bound, *unbound)
+            for bound, unbound in zip(self.bound, self.unbound, strict=True)
         )
 
 
@@ -135,14 +141,16 @@ class ScopeJoin:
     """The chains of one join, as groups.
 
     ``compatible`` holds one group for each scope that a fact of every step
-    names in full. ``unscoped`` holds the facts that name no environment, by
-    step, and ``environments`` holds the facts that name one, as one group for
-    each environment that a chain can hold. Environments that the same facts
-    name are one group. The chains that no environment rejects are:
+    names in full. A fact is **bound** where it names an environment, and each
+    one that it names is a :data:`KnownEnvironment`. ``unbound`` holds the other
+    facts, by step: they name no environment, or one that can be any. The bound
+    facts are in ``environments``, as one group for each known environment that a
+    chain can hold. Environments that the same facts name are one group. The
+    chains that no environment rejects are:
 
     - each combination of the facts of one group of ``environments`` and the
-      ``unscoped`` facts;
-    - each combination of the ``unscoped`` facts, where each step has one.
+      ``unbound`` facts;
+    - each combination of the ``unbound`` facts, where each step has one.
 
     ``supported`` holds each fact of a compatible chain once, in the order of
     the steps. ``evidence`` is ``None`` where an environment rejects each
@@ -152,7 +160,7 @@ class ScopeJoin:
     """
 
     compatible: tuple[JoinGroup, ...]
-    unscoped: Steps
+    unbound: Steps
     environments: tuple[JoinGroup, ...]
     supported: tuple[graph_api.Observation, ...]
     evidence: ScopeEvidence | None
@@ -184,15 +192,26 @@ def _reason(kind: QualifierKind, held: Sequence[_Values]) -> ScopeReason:
     """The reason that ``kind`` gives a chain, where each fact names the values
     of ``held``."""
     named = [values for values in held if values]
-    if named and not frozenset.intersection(*named):
-        excludes = QUALIFIER_EXCLUDES[kind]
-        return "different-environments" if excludes else "different-values"
-    return "scope-on-some-facts" if 0 < len(named) < len(held) else "same-scope"
+    if _common(named) or not named:
+        return "scope-on-some-facts" if 0 < len(named) < len(held) else "same-scope"
+    bound = [_binding(kind, values) for values in named]
+    rejects = any(bound) and not _common(bound)
+    return "different-environments" if rejects else "different-values"
 
 
 #: The values of one kind that one fact names, folded.
 _Values = frozenset[str]
 _NO_VALUES: _Values = frozenset()
+
+
+def _binding(kind: QualifierKind, values: _Values) -> _Values:
+    """``values``, which one fact names of ``kind``, where each one excludes each
+    other value of its table, else none.
+
+    A fact holds at each value that it names. So one value outside the table
+    lets the fact hold with any other one.
+    """
+    return values if values <= QUALIFIER_EXCLUDES[kind] else _NO_VALUES
 
 
 def _named(fact: graph_api.Observation) -> dict[QualifierKind, _Values]:
@@ -210,6 +229,10 @@ class _Fact:
 
     row: graph_api.Observation
     named: Mapping[QualifierKind, _Values]
+
+    def environments(self) -> _Values:
+        """The known environments that limit the fact, or none."""
+        return _binding(_EXCLUDING, self.named.get(_EXCLUDING, _NO_VALUES))
 
     def scopes(self) -> Iterator[FactScope]:
         """Each scope with one value of each kind that the fact names."""
@@ -233,13 +256,13 @@ class ScopedStep:
     :func:`join_scopes`. It shows no facts, as an
     :class:`~katra.graph_api.SettledFacts` shows none, so a rule reads them from
     the join. ``_by_scope`` holds the facts by each full scope, ``_by_value`` by
-    each environment, and ``_unscoped`` those that name none.
+    each known environment that limits it, and ``_unbound`` the others.
     """
 
     _facts: tuple[_Fact, ...]
     _by_scope: Mapping[FactScope, Sequence[_Fact]]
     _by_value: Mapping[str, Sequence[_Fact]]
-    _unscoped: tuple[_Fact, ...]
+    _unbound: tuple[_Fact, ...]
 
     @classmethod
     def of(cls, step: SettledFacts) -> ScopedStep:
@@ -248,15 +271,15 @@ class ScopedStep:
         return cls(
             facts,
             _facts_by(facts, _Fact.scopes),
-            _facts_by(facts, lambda fact: fact.named.get(_EXCLUDING, _NO_VALUES)),
-            tuple(fact for fact in facts if _EXCLUDING not in fact.named),
+            _facts_by(facts, _Fact.environments),
+            tuple(fact for fact in facts if not fact.environments()),
         )
 
     @cached_property
     def _loose(self) -> Mapping[QualifierKind, set[_Values]]:
-        """The distinct values of each kind that the unscoped facts name."""
+        """The distinct values of each kind that the unbound facts name."""
         return {
-            kind: {fact.named.get(kind, _NO_VALUES) for fact in self._unscoped}
+            kind: {fact.named.get(kind, _NO_VALUES) for fact in self._unbound}
             for kind in QUALIFIER_EXCLUDES
         }
 
@@ -298,14 +321,14 @@ def join_scopes(
     }
     environments = _environments(steps)
     groups = [*environments.values()]
-    if all(step._unscoped for step in steps):
-        # The chains of the facts that name no environment.
+    if all(step._unbound for step in steps):
+        # The chains of the unbound facts.
         groups.append(tuple(() for _ in steps))
     # Each comparison of a group holds these same tuples, and no copy.
-    unscoped = _rows(step._unscoped for step in steps)
+    unbound = _rows(step._unbound for step in steps)
     rows_of = [_rows(group) for group in groups]
     comparisons = tuple(
-        OpenComparison(kind, reason, unscoped, rows_of[at])
+        OpenComparison(kind, reason, unbound, rows_of[at])
         for kind in QUALIFIER_EXCLUDES
         if any(kind in step._kinds for step in steps)
         for at, reason in _open_groups(kind, steps, groups)
@@ -317,8 +340,8 @@ def join_scopes(
         evidence = "conditional"
     return ScopeJoin(
         tuple(JoinGroup(scope, _rows(group)) for scope, group in compatible.items()),
-        unscoped,
-        # The group of the unscoped facts, where there is one, is the last one.
+        unbound,
+        # The group of the unbound facts, where there is one, is the last one.
         tuple(map(JoinGroup, environments, rows_of)),
         tuple(
             dict.fromkeys(
@@ -347,14 +370,14 @@ def _facts_by(
 
 
 def _environments(steps: Sequence[ScopedStep]) -> dict[FactScope, _Facts]:
-    """The facts that name each environment that a chain can hold, by their
+    """The bound facts of each known environment that a chain can hold, by their
     environments.
 
     A chain can hold an environment where each step has a fact that names it or
-    a fact that names no environment.
+    an unbound fact.
     """
-    # A step with no unscoped fact limits the environments to its own.
-    limits = [step._by_value.keys() for step in steps if not step._unscoped]
+    # A step with no unbound fact limits the environments to its own.
+    limits = [step._by_value.keys() for step in steps if not step._unbound]
     possible = (
         set.intersection(*map(set, limits))
         if limits
@@ -379,17 +402,15 @@ def _open_groups(
     kind: QualifierKind, steps: Sequence[ScopedStep], groups: Sequence[_Facts]
 ) -> Iterator[tuple[int, ScopeReason]]:
     """The place of each of ``groups`` with a chain that ``kind`` leaves
-    indeterminate, and the strongest reason of these chains. The unscoped facts
+    indeterminate, and the strongest reason of these chains. The unbound facts
     of ``steps`` are in each group."""
     loose = [step._loose[kind] for step in steps]
     loose_bare = [_NO_VALUES in held for held in loose]
     loose_named = [any(held) for held in loose]
     named = any(loose_named)
-    # The values that each unscoped fact with a value of the kind names.
+    # The values that each unbound fact with a value of the kind names.
     common = _common(chain.from_iterable(loose))
-    # The facts of one environment share it, so its values never differ here.
-    differs = not QUALIFIER_EXCLUDES[kind]
-    loose_differ = differs and not common and _can_differ(_first(loose), loose)
+    loose_differ = not common and _can_differ(_first(loose), loose)
     for at, group in enumerate(groups):
         own = [
             {fact.named.get(kind, _NO_VALUES) for fact in step} if step else _NO_FACTS
@@ -399,9 +420,7 @@ def _open_groups(
             held or any(values) for held, values in zip(loose_named, own, strict=True)
         ]
         count = sum(names)
-        if loose_differ or (
-            differs and count > 1 and _own_differ(own, loose, common, named)
-        ):
+        if loose_differ or (count > 1 and _own_differ(own, loose, common, named)):
             yield at, "different-values"
         # A fact that names no value, and a fact of another step that names one.
         elif any(
@@ -416,7 +435,7 @@ def _own_differ(
 ) -> bool:
     """Whether the sets of some chain with a fact of one environment share no
     value. ``own`` holds the sets of these facts, and ``loose`` those of the
-    unscoped facts. ``named`` says whether an unscoped fact names a value, and
+    unbound facts. ``named`` says whether an unbound fact names a value, and
     ``common`` holds the values that each of these facts names."""
     if not named:
         return not _common(chain.from_iterable(own)) and _can_differ(_first(own), own)

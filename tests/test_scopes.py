@@ -21,9 +21,12 @@ import katra.scopes
 from katra import graph_api
 from katra.assertions import MAX_JOB_ASSERTIONS, MAX_QUALIFIERS, QualifierKind
 from katra.graph_api import AcrossScopes, FactScope, SettledFacts
+from katra.grounding import normalize
 from katra.scopes import (
     QUALIFIER_EXCLUDES,
     SCOPE_RULE_VERSION,
+    ChainState,
+    KnownEnvironment,
     ScopedStep,
     ScopeEvidence,
     ScopeJoin,
@@ -36,7 +39,7 @@ from katra.scopes import (
 #: The version of the scope rules and the digest of what they give for each
 #: join of :func:`random_joins`. A change of the rules changes the digest: step
 #: ``SCOPE_RULE_VERSION``, then write both here.
-PINNED_RULE = (1, "ff962d98fe8f25d7b32e3e72117321d90740b49195f182ce5afa3715a398afcc")
+PINNED_RULE = (2, "db696b31c9b0ff232cfd644e327e0c363495b83335c62c1b8bf1aade0663e5bb")
 JOINS = 4000
 
 
@@ -73,18 +76,18 @@ def named(kind: QualifierKind, *values: str) -> FactScope:
 
 @pytest.mark.parametrize("kind", get_args(QualifierKind))
 @pytest.mark.parametrize(
-    ("scopes", "shared", "reason"),
+    ("scopes", "reason"),
     [
-        ([(), (), ()], True, "same-scope"),
-        ([("a",), ("a",)], True, "same-scope"),
-        ([(" A ",), ("a",)], True, "same-scope"),
-        ([("a", "b"), ("b", "c"), ("b",)], True, "same-scope"),
-        ([("a",), ()], True, "scope-on-some-facts"),
-        ([("a", "b"), (), ("b",)], True, "scope-on-some-facts"),
-        ([("a",), ("b",)], False, "different-values"),
-        ([("prod",), ("production",)], False, "different-values"),
-        ([("a",), (), ("b",)], False, "different-values"),
-        ([("a", "b"), ("b", "c"), ("c", "a")], False, "different-values"),
+        ([(), (), ()], "same-scope"),
+        ([("a",), ("a",)], "same-scope"),
+        ([(" A ",), ("a",)], "same-scope"),
+        ([("a", "b"), ("b", "c"), ("b",)], "same-scope"),
+        ([("a",), ()], "scope-on-some-facts"),
+        ([("a", "b"), (), ("b",)], "scope-on-some-facts"),
+        ([("a",), ("b",)], "different-values"),
+        ([("prod",), ("production",)], "different-values"),
+        ([("a",), (), ("b",)], "different-values"),
+        ([("a", "b"), ("b", "c"), ("c", "a")], "different-values"),
     ],
     ids=[
         "no-fact-names-it",
@@ -99,29 +102,110 @@ def named(kind: QualifierKind, *values: str) -> FactScope:
         "each-pair-shares-one-and-the-chain-none",
     ],
 )
-def test_each_cell_of_the_table(kind, scopes, shared, reason):
-    """One kind of qualifier in one chain, for each kind: only an environment
-    rejects the chain."""
+def test_each_cell_of_the_table(kind, scopes, reason):
+    """One kind of qualifier in one chain, for each kind. No name here is a known
+    environment, so an environment follows the rule of the other kinds."""
     chain = [fact(at, *named(kind, *scope)) for at, scope in enumerate(scopes)]
     state = {"same-scope": "compatible"}.get(reason, "indeterminate")
-    if not shared and kind == "environment":
-        state, reason = "incompatible", "different-environments"
 
+    assert_state(chain, state, reason)
+
+
+@pytest.mark.parametrize(
+    ("scopes", "state", "reason"),
+    [
+        ([("production",), ("staging",)], "incompatible", "different-environments"),
+        ([(" Production",), ("TEST",)], "incompatible", "different-environments"),
+        ([("production",), ("prod",)], "indeterminate", "different-values"),
+        ([("staging",), ("eu-1",)], "indeterminate", "different-values"),
+        ([("eu-1",), ("blue",)], "indeterminate", "different-values"),
+        ([("production",), ("Production",)], "compatible", "same-scope"),
+        ([("eu-1",), ("eu-1",)], "compatible", "same-scope"),
+        ([("production",), ()], "indeterminate", "scope-on-some-facts"),
+        ([("eu-1",), ()], "indeterminate", "scope-on-some-facts"),
+        (
+            [("production",), (), ("staging",)],
+            "incompatible",
+            "different-environments",
+        ),
+        (
+            [("production",), ("eu-1",), ("staging",)],
+            "incompatible",
+            "different-environments",
+        ),
+        (
+            [("production", "test"), ("development", "staging")],
+            "incompatible",
+            "different-environments",
+        ),
+        (
+            [
+                ("production", "test"),
+                ("test", "staging"),
+                ("staging", "production"),
+            ],
+            "incompatible",
+            "different-environments",
+        ),
+        ([("production", "test"), ("test",)], "compatible", "same-scope"),
+        ([("production", "eu-1"), ("staging",)], "indeterminate", "different-values"),
+    ],
+    ids=[
+        "two-known",
+        "two-known-folded",
+        "a-known-one-and-its-short-name",
+        "a-known-one-and-another",
+        "two-others",
+        "one-known-twice",
+        "one-other-twice",
+        "a-known-one-and-none",
+        "another-and-none",
+        "two-known-and-none-between",
+        "two-known-and-another-between",
+        "two-known-each",
+        "each-pair-shares-a-known-one-and-the-chain-none",
+        "one-of-two-known",
+        "one-of-two-is-another",
+    ],
+)
+def test_only_known_environments_reject_a_chain(scopes, state, reason):
+    """Two known environments reject a chain where they differ. Each other
+    difference leaves the chain open, and no name is an alias of another one."""
+    chain = [fact(at, *named("environment", *scope)) for at, scope in enumerate(scopes)]
+    assert_state(chain, state, reason)
+
+
+def test_the_known_environments_are_folded():
+    """The rule compares folded values, so a value that is not folded excludes
+    nothing."""
+    assert KNOWN == ("production", "staging", "development", "test")
+    for values in QUALIFIER_EXCLUDES.values():
+        assert values == {normalize(value) for value in values}
+
+
+def assert_state(
+    chain: Sequence[graph_api.Observation], state: ChainState, reason: ScopeReason
+) -> None:
+    """The state and the reason of ``chain``, and those of its join."""
     assert chain_state(chain) == (state, reason)
     evidence: dict[str, ScopeEvidence | None] = {
         "compatible": "full",
         "indeterminate": "conditional",
         "incompatible": None,
     }
-    assert join_of([each] for each in chain).evidence == evidence[state]
+    found = join_of([each] for each in chain)
+    assert found.evidence == evidence[state]
+    assert [each.reason for each in found.open] == (
+        [reason] if state == "indeterminate" else []
+    )
 
 
 def test_the_strongest_kind_decides_the_chain():
-    scoped = fact("a", ("resource", "x"), ("principal", "p"), ("environment", "e"))
-    other = fact("b", ("resource", "y"), ("environment", "e"))
+    scoped = fact("a", ("resource", "x"), ("principal", "p"), ("environment", "test"))
+    other = fact("b", ("resource", "y"), ("environment", "test"))
 
     assert chain_state([scoped, other]) == ("indeterminate", "different-values")
-    apart = fact("c", ("resource", "x"), ("environment", "f"))
+    apart = fact("c", ("resource", "x"), ("environment", "staging"))
     assert chain_state([scoped, apart]) == ("incompatible", "different-environments")
 
 
@@ -132,7 +216,10 @@ def test_each_kind_of_qualifier_has_a_rule():
 def test_a_presentation_joins_one_rotation_and_leaves_another_open():
     """A presentation of production joins the rotation of production. The
     rotation that names no environment stays open for both presentations."""
-    production, staging = named("environment", "p"), named("environment", "s")
+    production, staging = (
+        named("environment", "production"),
+        named("environment", "staging"),
+    )
     p1, p2 = fact("P1", *production), fact("P2", *staging)
     r1, r2 = fact("R1", *production), fact("R2")
 
@@ -148,11 +235,11 @@ def test_a_presentation_joins_one_rotation_and_leaves_another_open():
 
 
 def test_environments_that_the_same_facts_name_are_one_group():
-    both = fact("P", *named("environment", "p", "s"))
+    both = fact("P", *named("environment", "production", "staging"))
     found = join_of([[both], [fact("R")]])
 
     assert [group.scope for group in found.environments] == [
-        named("environment", "p", "s")
+        named("environment", "production", "staging")
     ]
     assert len(found.open) == 1
 
@@ -214,6 +301,12 @@ def test_an_unsettled_middle_step_supports_no_chain(
     )
 
 
+KNOWN = get_args(KnownEnvironment)
+
+#: The environments that the facts of one random join name: known ones only, or
+#: known ones and others.
+ENVIRONMENTS = (KNOWN, ("production", "staging", "eu-1", "blue"))
+
 #: The kinds that the facts of one random join name.
 KINDS: tuple[tuple[QualifierKind, ...], ...] = (
     ("environment",),
@@ -226,15 +319,20 @@ def random_joins(seed: int, count: int) -> Iterable[list[list[graph_api.Observat
     """``count`` joins of one to four steps of one to three facts."""
     rng = random.Random(seed)
     for _ in range(count):
-        kinds = rng.choice(KINDS)
+        kinds, environments = rng.choice(KINDS), rng.choice(ENVIRONMENTS)
         sizes = rng.choice([[1, 2], [0, 1, 2], [0, 0, 1, 3]])
         yield [
             [
                 fact(
                     f"{step}-{at}",
                     *(
-                        (rng.choice(kinds), rng.choice("abcd"))
-                        for _ in range(rng.choice(sizes))
+                        (
+                            kind,
+                            rng.choice(
+                                environments if kind == "environment" else "abcd"
+                            ),
+                        )
+                        for kind in rng.choices(kinds, k=rng.choice(sizes))
                     ),
                 )
                 for at in range(rng.randint(1, 3))
@@ -267,11 +365,11 @@ def test_the_groups_are_those_of_a_walk_over_each_chain():
         compatible = {c for c, state in states.items() if state == "compatible"}
         # The groups of the chains that no environment rejects.
         groups = [
-            tuple(a + b for a, b in zip(group.steps, found.unscoped, strict=True))
+            tuple(a + b for a, b in zip(group.steps, found.unbound, strict=True))
             for group in found.environments
         ]
-        if all(found.unscoped):
-            groups.append(found.unscoped)
+        if all(found.unbound):
+            groups.append(found.unbound)
 
         assert compatible == {
             chain for group in found.compatible for chain in product(*group.steps)
@@ -343,14 +441,29 @@ def names(steps: Steps) -> list[list[str]]:
 SPARSE = {
     "no-scope": lambda step, at: (),
     "one-environment-each": lambda step, at: named("environment", f"{at}"),
+    "one-known-environment-each": lambda step, at: named("environment", KNOWN[at % 4]),
+    "three-known-environments-each": lambda step, at: named(
+        "environment", *(KNOWN[(at + k) % 4] for k in range(3))
+    ),
+    "known-and-other-environments": lambda step, at: named(
+        "environment", KNOWN[at // 2 % 4] if at % 2 else f"{at}"
+    ),
     "one-resource-each": lambda step, at: named("resource", f"{at}"),
     # Many combinations, and no chain that an environment holds.
-    "no-match": lambda step, at: named("environment", f"{step}-{at}"),
+    "no-match": lambda step, at: named("environment", KNOWN[step % 4]),
+    # Many combinations, and each chain is open.
+    "own-environment": lambda step, at: named("environment", f"{step}-{at}"),
     "half-open": lambda step, at: named("environment", f"{at}") if at % 2 else (),
-    "each-environment-of-six": lambda step, at: named(
-        "environment", *(f"{at + k}" for k in range(MAX_QUALIFIERS))
-    ),
+    "six-environments-each": lambda step, at: running_values("environment", at),
+    "six-resources-each": lambda step, at: running_values("resource", at),
 }
+#: The shapes where the values of a fact are also those of its near neighbours.
+OVERLAPPING = ("six-environments-each", "six-resources-each")
+
+
+def running_values(kind: QualifierKind, at: int) -> FactScope:
+    """The most values that a fact can name, the first of them ``at``."""
+    return named(kind, *(f"{at + k}" for k in range(MAX_QUALIFIERS)))
 
 
 class Work:
@@ -399,23 +512,32 @@ def test_the_work_grows_with_the_rows_and_not_with_the_chains(
         count = sum(map(len, steps))
         assert work.folded == sum(len(row.scope) for step in steps for row in step)
         # One set of a step that shares no value with one of the next ends it.
-        assert work.compared <= length
+        # In an overlapping shape, a set shares a value with fewer than
+        # 2 * MAX_QUALIFIERS sets of the next step, for any count of rows.
+        overlap = 2 * MAX_QUALIFIERS if shape in OVERLAPPING else 0
+        assert work.compared <= length + overlap
         assert work.held <= 2 * MAX_QUALIFIERS * count
 
 
-@pytest.mark.parametrize("environments", ["no-fact", "each-fact", "half-of-them"])
+@pytest.mark.parametrize(
+    "environments", ["no-fact", "each-fact", "half-of-them", "the-dense-kind"]
+)
 @pytest.mark.parametrize("length", [2, 3, 4])
 def test_a_dense_join_compares_pairs_and_no_chain(monkeypatch, length, environments):
-    """Each fact names all but one of ``length + 1`` resources, so each chain
-    shares one, and no resource is in each fact. Three steps have about 300
-    million chains, and four steps have about 60 billion."""
+    """Each fact names all but one of ``length + 1`` resources, or environments
+    that are not known, so each chain shares one, and no value is in each fact.
+    Three steps have about 300 million chains, and four steps have about 60
+    billion."""
     core = "abcde"[: length + 1]
 
     def scope_of(step: int, at: int) -> FactScope:
         in_one = {"no-fact": False, "each-fact": True}.get(environments, at % 2 > 0)
         kept = core.replace(core[at // 2 % len(core)], "")
         own = f"only {step}-{at}"
-        return (*named("environment", *["e"] * in_one), *named("resource", *kept, own))
+        if environments == "the-dense-kind":
+            return named("environment", *kept, own)
+        held = named("environment", *["test"] * in_one)
+        return (*held, *named("resource", *kept, own))
 
     work = Work(monkeypatch, steps_of(scope_of, length, MAX_JOB_ASSERTIONS))
 
@@ -426,17 +548,19 @@ def test_a_dense_join_compares_pairs_and_no_chain(monkeypatch, length, environme
 
 
 def test_the_comparisons_of_a_join_hold_one_copy_of_a_fact():
-    """Each comparison refers to the unscoped facts of the join, and to the
+    """Each comparison refers to the unbound facts of the join, and to the
     facts of its group."""
     many = steps_of(
-        lambda step, at: named("environment", f"{at}") if at % 2 else (), 2, 80
+        lambda step, at: named("environment", KNOWN[at // 2 % 4]) if at % 2 else (),
+        2,
+        80,
     )
     found = join_of(many)
 
-    assert len(found.open) == 20
-    assert {id(each.unscoped) for each in found.open} == {id(found.unscoped)}
-    named_steps = {id(group.steps) for group in found.environments}
-    assert {id(each.named) for each in found.open} <= named_steps
+    assert len(found.open) == len(KNOWN)
+    assert {id(each.unbound) for each in found.open} == {id(found.unbound)}
+    bound = {id(group.steps) for group in found.environments}
+    assert {id(each.bound) for each in found.open} <= bound
 
 
 def test_a_value_in_each_fact_needs_no_comparison(monkeypatch):
@@ -450,18 +574,18 @@ def test_a_value_in_each_fact_needs_no_comparison(monkeypatch):
     assert (work.join.evidence, work.compared) == ("full", 0)
 
 
-def test_the_values_of_two_kinds_at_the_bounds(monkeypatch):
+@pytest.mark.parametrize("known", [1, 3])
+def test_the_values_of_two_kinds_at_the_bounds(monkeypatch, known):
     """Each pair of facts shares a value and no value is in each fact, so the
-    test for different values compares each pair of facts, and no chain."""
+    test for different values compares each pair of facts, and no chain. It does
+    so once for each of the ``known`` environments of a fact."""
     half = MAX_JOB_ASSERTIONS // 2
     steps = [
         [
             fact(
                 f"P{at}",
-                *named(
-                    "environment", *(f"{at + k}" for k in range(MAX_QUALIFIERS - 2))
-                ),
-                *named("resource", "x", "y"),
+                *named("environment", *(KNOWN[(at + k) % 4] for k in range(known))),
+                *named("resource", "x", "y", f"only {at}"),
             )
             for at in range(half)
         ],
@@ -474,4 +598,4 @@ def test_the_values_of_two_kinds_at_the_bounds(monkeypatch):
 
     assert work.join.evidence == "conditional"
     assert {each.reason for each in work.join.open} == {"scope-on-some-facts"}
-    assert half**2 <= work.compared <= 1.1 * half**2
+    assert known * half**2 <= work.compared <= 1.1 * known * half**2

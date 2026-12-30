@@ -82,10 +82,14 @@ def scopings(steps: int) -> Iterator[tuple[FactScope, ...]]:
     each place of the chain."""
     yield ((),) * steps
     for kind in get_args(QualifierKind):
-        same = [named(kind, "one")] * steps
+        # "one" is no known environment, and "test" and "staging" are.
+        one, *others = (
+            ("test", "staging", "one") if kind == "environment" else ("one", "two")
+        )
+        same = [named(kind, one)] * steps
         yield tuple(same)
         for at in range(steps):
-            for other in (named(kind, "two"), ()):
+            for other in (*(named(kind, value) for value in others), ()):
                 yield (*same[:at], other, *same[at + 1 :])
 
 

@@ -16,7 +16,7 @@ import weakref
 from collections.abc import Iterator
 from functools import cache
 from pathlib import Path
-from typing import Any
+from typing import Any, get_args
 
 import pytest
 from pydantic import ValidationError
@@ -40,7 +40,7 @@ from katra.candidates import (
 from katra.claims import Ground
 from katra.frameworks.stride import STRIDE
 from katra.graph_api import ANY_SCOPE, RecordGraph, SettledFacts, SystemGraph
-from katra.scopes import SCOPE_RULE_VERSION, ScopeJoin, join_scopes
+from katra.scopes import SCOPE_RULE_VERSION, KnownEnvironment, ScopeJoin, join_scopes
 from katra.sources import ANSWERS_LABEL
 from tests.factories import (
     refused_projections,
@@ -175,13 +175,13 @@ def test_an_open_fact_stays_with_its_own_comparison():
 def test_a_cut_says_how_many_comparisons_it_leaves_out():
     """The texts of the comparisons stay under their limit, and the evidence
     and the count of all comparisons do not change."""
-    steps = [
-        SettledFacts(
-            tuple(fact(f"P{n}", *named("environment", f"e{n}")) for n in range(300))
-        ),
-        SettledFacts((fact("R"),)),
-    ]
-    joined = JoinedFacts.of([join_scopes(*steps)])
+    joined = JoinedFacts.of(
+        join_scopes(
+            SettledFacts((fact(f"P{n}", *named("environment", f"e{n}")),)),
+            SettledFacts((fact("R"),)),
+        )
+        for n in range(300)
+    )
     shown = joined.scope_open()
 
     assert joined.evidence == "conditional"
@@ -196,9 +196,12 @@ def test_the_facts_of_many_joins_keep_no_join():
     """A lead on many principals reads one join at a time, and it keeps only the
     comparisons that it shows."""
     alive: list[weakref.ref[ScopeJoin]] = []
+    known = get_args(KnownEnvironment)
 
     def joins() -> Iterator[ScopeJoin]:
-        scoped = tuple(fact(f"P{n}", *named("environment", f"e{n}")) for n in range(40))
+        scoped = tuple(
+            fact(f"P{n}", *named("environment", known[n % 4])) for n in range(40)
+        )
         for at in range(5):
             assert [each() for each in alive[:-1]] == [None] * len(alive[:-1])
             join = join_scopes(SettledFacts(scoped), SettledFacts((fact(f"R{at}"),)))
@@ -208,8 +211,8 @@ def test_the_facts_of_many_joins_keep_no_join():
 
     joined = JoinedFacts.of(joins())
 
-    assert joined.open_count == 5 * 40
-    assert 0 < len(joined.compared) < 40
+    assert joined.open_count == 5 * len(known)
+    assert 0 < len(joined.compared) < len(known)
 
 
 def test_a_long_comparison_is_shown_and_shows_its_cut():

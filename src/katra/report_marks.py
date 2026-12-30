@@ -237,7 +237,7 @@ _OPEN_SCOPES: Mapping[ScopeEvidence, str] = MappingProxyType(
 _OPEN_REASONS: Mapping[ScopeReason, str] = MappingProxyType(
     {
         "scope-on-some-facts": "A fact names {one}, and another fact names none",
-        "different-values": "The facts name different {many}",
+        "different-values": "The facts name {many} in different words",
     }
 )
 

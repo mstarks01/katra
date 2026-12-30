@@ -5187,7 +5187,8 @@ ONE_READERS: dict[str, _OneReader] = {
     ),
     "which kinds of qualifier reject a join (#3123)": _OneReader(
         # The table ``QUALIFIER_EXCLUDES``, and each code that names the kind.
-        lambda node: _is_constant(node, "environment"),
+        # "staging" stands for the list of the known environments.
+        lambda node: _is_constant(node, "environment") or _is_constant(node, "staging"),
         ("src/katra/scopes.py", MODULE_OWNER),
         {
             ("src/katra/assertions.py", MODULE_OWNER): (
