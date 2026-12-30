@@ -19,6 +19,8 @@ from unittest import mock
 import katra.early_questions as early_module
 from evals.harness.bundle import read_report
 from evals.harness.question_prior import count, report_findings
+from evals.harness.reference import development_cases, load_corpus
+from evals.harness.shared_answers import boxes as shared_boxes_of
 from evals.harness.shared_answers import shareable
 from katra.answer_state import passes_floor
 from katra.bands import Band
@@ -223,6 +225,23 @@ def boxes(held: Mapping[str, Report]) -> dict[str, dict[str, list[int]]]:
     return sums
 
 
+def unlike_answers() -> dict[str, int]:
+    """In the shared STRIDE boxes of the blessed models: the elements with a known
+    value, and those whose value is not the most common one of their box. The
+    holdout cases stay out, and so do 14 and 15, which the ledger exhausted."""
+    found = [
+        box
+        for case in development_cases(load_corpus(Path("evals/corpus")))
+        if not case.meta.holdout
+        for box in shared_boxes_of(case.id, case.model)
+        if box.selected == "stride"
+    ]
+    return {
+        "elements with a known value": sum(box.known for box in found),
+        "elements unlike the most common value": sum(box.unlike for box in found),
+    }
+
+
 def value_for(key: UnknownKey, report: Report) -> FactAnswer:
     """An answer that settles ``key``: the first choice, or a mechanism."""
     form = next(
@@ -405,6 +424,7 @@ def main() -> None:
     found = {
         "sums": sums,
         "boxes": boxes(held),
+        "shared boxes of the blessed models": unlike_answers(),
         "together": together(),
         "same order after 20 shuffles": sum(
             shuffled_same(report, rng) for report in held.values()

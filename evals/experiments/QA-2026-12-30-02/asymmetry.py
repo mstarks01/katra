@@ -92,16 +92,17 @@ def check(
                 flags.append(Flag(flow, other, "not stated"))
                 continue
             for claim in held[flow, side]:
-                states = {
+                states = [
                     chain_state(claim.rows + answer.rows)[0]
                     if claim.rows and answer.rows
                     else "compatible"
                     for answer in held[flow, other]
-                }
-                if states == {"incompatible"}:
+                ]
+                if set(states) == {"incompatible"}:
                     flags.append(Flag(flow, other, "different environments"))
-                elif "compatible" not in states:
-                    scope_open += 1
+                # Each pair of claims counts once, from the side of the disclosure.
+                if side == "disclosure":
+                    scope_open += states.count("indeterminate")
     return flags, scope_open
 
 

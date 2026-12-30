@@ -395,6 +395,14 @@ def summary(held: Mapping[str, dict[str, Any]]) -> dict[str, Any]:
             for one in zone["changes"]:
                 total["changes"] += 1
                 total["changes that add a crossing"] += bool(one["crossings"]["added"])
+                placed = one["zone"] != UNKNOWN
+                total["changes to a trust boundary"] += placed
+                total["changes to a trust boundary that add a crossing"] += (
+                    placed and bool(one["crossings"]["added"])
+                )
+                total["changes that add a crossing and a lead"] += bool(
+                    one["crossings"]["added"]
+                ) and any(leads["added"] for leads in one["leads"].values())
                 total["changes that remove a crossing"] += bool(
                     one["crossings"]["removed"]
                 )
