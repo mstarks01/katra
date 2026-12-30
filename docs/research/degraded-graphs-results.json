@@ -1,0 +1,101 @@
+{
+ "what a lane reads": {
+  "the prompt of a lane holds the text of the Sources": true,
+  "it tells the lane that topology and identity are the model's": true,
+  "it tells the lane to add no element": true,
+  "it asks for a missing element against the nearest real one": true,
+  "it lets a lane take a control from a Source": true,
+  "cases": 21,
+  "characters of the Sources": 38557,
+  "characters of each other shared part": {
+   "system_model": 268432,
+   "boundary_crossings": 20998,
+   "evidence_catalog": 96868,
+   "element_roster": 36261,
+   "domain_skills": 115645,
+   "candidates_stride_spoofing": 50425,
+   "scope_stride_spoofing": 2750,
+   "notes_stride_spoofing": 71008,
+   "cases_stride_spoofing": 81711,
+   "candidates_stride_tampering": 80375,
+   "scope_stride_tampering": 2772,
+   "notes_stride_tampering": 79399,
+   "cases_stride_tampering": 98459,
+   "candidates_stride_repudiation": 54970,
+   "scope_stride_repudiation": 2813,
+   "notes_stride_repudiation": 47103,
+   "cases_stride_repudiation": 34650,
+   "candidates_stride_information_disclosure": 120184,
+   "scope_stride_information_disclosure": 3059,
+   "notes_stride_information_disclosure": 130914,
+   "cases_stride_information_disclosure": 70665,
+   "candidates_stride_denial_of_service": 29800,
+   "scope_stride_denial_of_service": 2939,
+   "notes_stride_denial_of_service": 70458,
+   "cases_stride_denial_of_service": 43365,
+   "candidates_stride_elevation_of_privilege": 26094,
+   "scope_stride_elevation_of_privilege": 3044,
+   "notes_stride_elevation_of_privilege": 29757,
+   "cases_stride_elevation_of_privilege": 25053
+  }
+ },
+ "degraded graphs": {
+  "must-finds": 128,
+  "changes, one at each target of each must-find": {
+   "a component or a flow is missing": {
+    "no element of the reference stays": 84,
+    "one element stays, a lead stays": 88,
+    "one element stays, no lead before or after": 25,
+    "one element stays, the lead is gone": 54
+   },
+   "a boundary is misplaced": {
+    "each element stays, a lead appears": 5,
+    "each element stays, a lead stays": 159,
+    "each element stays, no lead before or after": 26,
+    "each element stays, the lead is gone": 12,
+    "the change is not possible here": 49
+   },
+   "two elements are read as one": {
+    "no element of the reference stays": 72,
+    "one element stays, a lead stays": 44,
+    "one element stays, no lead before or after": 10,
+    "one element stays, the lead is gone": 17,
+    "the change is not possible here": 108
+   },
+   "a stated control reads unknown": {
+    "each element stays, a lead appears": 6,
+    "each element stays, a lead stays": 34,
+    "each element stays, no lead before or after": 2,
+    "the change is not possible here": 208,
+    "the gate refuses the changed model": 1
+   }
+  },
+  "must-finds with a target whose loss leaves no element": {
+   "a component or a flow is missing": 84,
+   "a boundary is misplaced": 0,
+   "two elements are read as one": 72,
+   "a stated control reads unknown": 0
+  },
+  "of those changes, an element that a flow joins to it stays": {
+   "a component or a flow is missing": 84,
+   "a boundary is misplaced": 0,
+   "two elements are read as one": 72,
+   "a stated control reads unknown": 0
+  },
+  "the Sources still hold the words": {
+   "quotes of elements": 380,
+   "found in a Source, with spaces folded": 379
+  }
+ },
+ "a finding about a missing store": {
+  "it names the missing store and quotes the Source": "dropped: absent-elements",
+  "it names the nearest process and quotes the Source": "kept",
+  "it names the nearest process, with the store as an absent element": "kept",
+  "it names both": "kept, and it loses an element",
+  "it names no element and quotes the Source": "refused by the schema: affected_element_ids",
+  "it names the nearest process and rewords the Source": "dropped: unverified-grounds",
+  "it names a trust boundary and quotes the Source": "refused by the schema: affected_element_ids",
+  "it names the process and cites a fact about a principal": "kept",
+  "it names no element and cites a fact about a principal": "refused by the schema: affected_element_ids"
+ }
+}

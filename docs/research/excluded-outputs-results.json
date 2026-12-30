@@ -1,0 +1,3988 @@
+{
+ "outputs": 2281,
+ "primary reason": {
+  "refused on the day of its sweep": 136,
+  "accepted by the first replay": 1116,
+  "accepted on its day, refused by a rule of today": 229,
+  "the first replay gave it another input": 800
+ },
+ "left out by the first replay": 1165,
+ "an object beside the issues, for each output that the gate refuses": true,
+ "codes today of the outputs that a newer rule refuses": {
+  "diagram-node-missing": 139,
+  "illegal-asset-tag": 86,
+  "diagram-edge-missing": 4
+ },
+ "codes on the day of the outputs refused then": {
+  "unverifiable-excerpt": 54,
+  "invalid-reference": 43,
+  "assumption-on-unknown": 14,
+  "diagram-node-missing": 12,
+  "duplicate-id": 5,
+  "duplicate-id, invalid-reference": 3,
+  "assumption-on-unknown, unverifiable-excerpt": 1,
+  "invalid-reference, unverifiable-excerpt": 1,
+  "blank-control, invalid-reference, missing-citation": 1,
+  "invalid-reference, missing-citation": 1,
+  "diagram-node-missing, invalid-reference": 1
+ },
+ "of those refused then, a repair ran": 0,
+ "accepted today and refused on the day": {
+  "unverifiable-excerpt": 45,
+  "invalid-reference": 6
+ },
+ "by input set": {
+  "architecture diagram": {
+   "the first replay gave it another input": 128
+  },
+  "description": {
+   "accepted by the first replay": 1116,
+   "accepted on its day, refused by a rule of today": 86,
+   "refused on the day of its sweep": 84
+  },
+  "drawn diagram": {
+   "accepted on its day, refused by a rule of today": 143,
+   "refused on the day of its sweep": 43,
+   "the first replay gave it another input": 423
+  },
+  "exported diagram": {
+   "refused on the day of its sweep": 9,
+   "the first replay gave it another input": 249
+  }
+ },
+ "by case": {
+  "01-payments-checkout": {
+   "accepted by the first replay": 79,
+   "accepted on its day, refused by a rule of today": 6,
+   "refused on the day of its sweep": 8,
+   "the first replay gave it another input": 63
+  },
+  "02-iot-fleet-telemetry": {
+   "accepted by the first replay": 65,
+   "accepted on its day, refused by a rule of today": 43,
+   "refused on the day of its sweep": 7,
+   "the first replay gave it another input": 27
+  },
+  "03-batch-data-pipeline": {
+   "accepted by the first replay": 55,
+   "accepted on its day, refused by a rule of today": 24,
+   "refused on the day of its sweep": 27,
+   "the first replay gave it another input": 36
+  },
+  "04-ml-inference-service": {
+   "accepted by the first replay": 61,
+   "accepted on its day, refused by a rule of today": 25,
+   "refused on the day of its sweep": 6,
+   "the first replay gave it another input": 50
+  },
+  "05-cookbook-queue-webapp": {
+   "accepted by the first replay": 67,
+   "accepted on its day, refused by a rule of today": 8,
+   "refused on the day of its sweep": 9,
+   "the first replay gave it another input": 58
+  },
+  "06-cookbook-online-game": {
+   "accepted by the first replay": 76,
+   "accepted on its day, refused by a rule of today": 27,
+   "refused on the day of its sweep": 6,
+   "the first replay gave it another input": 33
+  },
+  "07-cicd-store-deploy": {
+   "accepted by the first replay": 59,
+   "accepted on its day, refused by a rule of today": 39,
+   "refused on the day of its sweep": 11,
+   "the first replay gave it another input": 33
+  },
+  "08-sso-identity-broker": {
+   "accepted by the first replay": 77,
+   "accepted on its day, refused by a rule of today": 23,
+   "refused on the day of its sweep": 7,
+   "the first replay gave it another input": 35
+  },
+  "09-cookbook-sokify-retail": {
+   "accepted by the first replay": 73,
+   "accepted on its day, refused by a rule of today": 6,
+   "refused on the day of its sweep": 6,
+   "the first replay gave it another input": 57
+  },
+  "10-cookbook-generic-cms": {
+   "accepted by the first replay": 75,
+   "accepted on its day, refused by a rule of today": 4,
+   "refused on the day of its sweep": 1,
+   "the first replay gave it another input": 62
+  },
+  "11-sparse-shift-scheduling": {
+   "accepted by the first replay": 76,
+   "refused on the day of its sweep": 6,
+   "the first replay gave it another input": 60
+  },
+  "12-overclaiming-supplier-portal": {
+   "accepted by the first replay": 76,
+   "accepted on its day, refused by a rule of today": 1,
+   "refused on the day of its sweep": 9,
+   "the first replay gave it another input": 56
+  },
+  "13-dispatch-control-plane": {
+   "accepted by the first replay": 58,
+   "accepted on its day, refused by a rule of today": 18,
+   "refused on the day of its sweep": 3,
+   "the first replay gave it another input": 61
+  },
+  "14-loyalty-oauth-platform": {
+   "accepted by the first replay": 55,
+   "accepted on its day, refused by a rule of today": 3,
+   "refused on the day of its sweep": 18,
+   "the first replay gave it another input": 54
+  },
+  "15-multitenant-invoicing": {
+   "accepted by the first replay": 57,
+   "accepted on its day, refused by a rule of today": 2,
+   "refused on the day of its sweep": 5,
+   "the first replay gave it another input": 55
+  },
+  "16-library-lending-interview": {
+   "accepted by the first replay": 59,
+   "refused on the day of its sweep": 5,
+   "the first replay gave it another input": 60
+  },
+  "17-permit-portal-limits": {
+   "accepted by the first replay": 10
+  },
+  "18-podcast-host-quotas": {
+   "accepted by the first replay": 10
+  },
+  "19-vet-clinic-records": {
+   "accepted by the first replay": 10
+  },
+  "20-school-coursework": {
+   "accepted by the first replay": 10
+  },
+  "21-partner-export-api": {
+   "accepted by the first replay": 8,
+   "refused on the day of its sweep": 2
+  }
+ },
+ "by sweep": {
+  "20260914T201030Z-assert-model-benchmark": {
+   "refused on the day of its sweep": 1
+  },
+  "20260914T2200Z-extract-preflight-01.json": {
+   "refused on the day of its sweep": 1
+  },
+  "20260914T2205Z-extract-sweep.json": {
+   "accepted by the first replay": 8,
+   "accepted on its day, refused by a rule of today": 4,
+   "refused on the day of its sweep": 1
+  },
+  "20260914T2230Z-extract-before-r2.json": {
+   "accepted by the first replay": 8,
+   "accepted on its day, refused by a rule of today": 3,
+   "refused on the day of its sweep": 2
+  },
+  "20260914T2230Z-extract-before-r3.json": {
+   "accepted by the first replay": 4,
+   "accepted on its day, refused by a rule of today": 6,
+   "refused on the day of its sweep": 1
+  },
+  "20260914T2230Z-extract-before-r4.json": {
+   "accepted by the first replay": 9,
+   "accepted on its day, refused by a rule of today": 2
+  },
+  "20260914T2230Z-extract-before-r5.json": {
+   "accepted by the first replay": 7,
+   "accepted on its day, refused by a rule of today": 5,
+   "refused on the day of its sweep": 1
+  },
+  "20260914T2300Z-extract-after-r1.json": {
+   "accepted by the first replay": 7,
+   "accepted on its day, refused by a rule of today": 6
+  },
+  "20260914T2300Z-extract-after-r2.json": {
+   "accepted by the first replay": 6,
+   "accepted on its day, refused by a rule of today": 6,
+   "refused on the day of its sweep": 1
+  },
+  "20260914T2300Z-extract-after-r3.json": {
+   "accepted by the first replay": 7,
+   "accepted on its day, refused by a rule of today": 5,
+   "refused on the day of its sweep": 1
+  },
+  "20260914T2300Z-extract-after-r4.json": {
+   "accepted by the first replay": 9,
+   "accepted on its day, refused by a rule of today": 4
+  },
+  "20260914T2300Z-extract-after-r5.json": {
+   "accepted by the first replay": 5,
+   "accepted on its day, refused by a rule of today": 6,
+   "refused on the day of its sweep": 2
+  },
+  "20260918T-placement-rule": {
+   "accepted by the first replay": 84,
+   "accepted on its day, refused by a rule of today": 39,
+   "refused on the day of its sweep": 7
+  },
+  "20260919T-naming-rule": {
+   "accepted by the first replay": 36,
+   "refused on the day of its sweep": 3
+  },
+  "20261005T-revert": {
+   "accepted by the first replay": 74,
+   "refused on the day of its sweep": 1
+  },
+  "20261012T-assets-rule6": {
+   "accepted by the first replay": 73,
+   "refused on the day of its sweep": 7
+  },
+  "20261015T-rule4-app-process": {
+   "accepted by the first replay": 75,
+   "refused on the day of its sweep": 5
+  },
+  "20261015T-rule6-bcd": {
+   "accepted by the first replay": 75,
+   "refused on the day of its sweep": 5
+  },
+  "20261015T-rulings-refuted": {
+   "accepted by the first replay": 73,
+   "refused on the day of its sweep": 7
+  },
+  "20261016T-rulings-exclusion": {
+   "accepted by the first replay": 74,
+   "refused on the day of its sweep": 7
+  },
+  "20261016T-rulings-two-sentences": {
+   "accepted by the first replay": 42,
+   "refused on the day of its sweep": 7
+  },
+  "20261017T-1813-name-rule": {
+   "accepted by the first replay": 152,
+   "refused on the day of its sweep": 8
+  },
+  "20261031T-diagram-input": {
+   "accepted by the first replay": 58,
+   "refused on the day of its sweep": 13,
+   "the first replay gave it another input": 58
+  },
+  "20261031T-diagram-narrow": {
+   "accepted on its day, refused by a rule of today": 29,
+   "refused on the day of its sweep": 5,
+   "the first replay gave it another input": 175
+  },
+  "20261031T-diagram-shape": {
+   "accepted on its day, refused by a rule of today": 23,
+   "refused on the day of its sweep": 8,
+   "the first replay gave it another input": 130
+  },
+  "20261101T-diagram-note-confirm": {
+   "accepted on its day, refused by a rule of today": 47,
+   "refused on the day of its sweep": 9,
+   "the first replay gave it another input": 120
+  },
+  "20261101T-diagram-structure": {
+   "accepted on its day, refused by a rule of today": 44,
+   "refused on the day of its sweep": 23,
+   "the first replay gave it another input": 317
+  },
+  "20261205T-2542-assumption-rule": {
+   "accepted by the first replay": 200,
+   "refused on the day of its sweep": 10
+  },
+  "20261220T-2804-extract-thinking": {
+   "accepted by the first replay": 30
+  }
+ },
+ "codes of the first replay, for the outputs with another input": {
+  "invalid-reference": 800
+ },
+ "median size, inside one input set": {
+  "architecture diagram, passes today": {
+   "outputs": 128,
+   "elements": 18.0,
+   "flows": 6.5,
+   "unknown values": 71.0
+  },
+  "description, passes today": {
+   "outputs": 1116,
+   "elements": 18.0,
+   "flows": 7.0,
+   "unknown values": 38.0
+  },
+  "description, refused today": {
+   "outputs": 170,
+   "elements": 18.5,
+   "flows": 7.0,
+   "unknown values": 34.0
+  },
+  "drawn diagram, passes today": {
+   "outputs": 423,
+   "elements": 16,
+   "flows": 7,
+   "unknown values": 47
+  },
+  "drawn diagram, refused today": {
+   "outputs": 186,
+   "elements": 21.0,
+   "flows": 8.0,
+   "unknown values": 53.0
+  },
+  "exported diagram, passes today": {
+   "outputs": 249,
+   "elements": 18,
+   "flows": 6,
+   "unknown values": 45
+  },
+  "exported diagram, refused today": {
+   "outputs": 9,
+   "elements": 19,
+   "flows": 8,
+   "unknown values": 79
+  }
+ },
+ "cases by the median elements refused minus accepted": {
+  "description": {
+   "+0": 5,
+   "+0.5": 2,
+   "+1": 4,
+   "+1.5": 1,
+   "+2": 2,
+   "-1.5": 1,
+   "-3": 1
+  },
+  "drawn diagram": {
+   "+0": 8,
+   "+1": 2,
+   "+2": 1,
+   "-0.5": 2,
+   "-1": 2
+  },
+  "exported diagram": {
+   "+0": 3,
+   "-0.5": 1
+  }
+ },
+ "each refused output": [
+  {
+   "sweep": "20260914T201030Z-assert-model-benchmark/gemini-extract.json",
+   "case": "01-payments-checkout",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "unverifiable-excerpt"
+   ],
+   "day": [
+    "unverifiable-excerpt"
+   ]
+  },
+  {
+   "sweep": "20260914T2200Z-extract-preflight-01.json",
+   "case": "01-payments-checkout",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": [
+    "unverifiable-excerpt"
+   ]
+  },
+  {
+   "sweep": "20260914T2205Z-extract-sweep.json",
+   "case": "04-ml-inference-service",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260914T2205Z-extract-sweep.json",
+   "case": "05-cookbook-queue-webapp",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "unverifiable-excerpt"
+   ],
+   "day": [
+    "unverifiable-excerpt"
+   ]
+  },
+  {
+   "sweep": "20260914T2205Z-extract-sweep.json",
+   "case": "07-cicd-store-deploy",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260914T2205Z-extract-sweep.json",
+   "case": "09-cookbook-sokify-retail",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260914T2205Z-extract-sweep.json",
+   "case": "13-dispatch-control-plane",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260914T2230Z-extract-before-r2.json",
+   "case": "02-iot-fleet-telemetry",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": [
+    "unverifiable-excerpt"
+   ]
+  },
+  {
+   "sweep": "20260914T2230Z-extract-before-r2.json",
+   "case": "04-ml-inference-service",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260914T2230Z-extract-before-r2.json",
+   "case": "05-cookbook-queue-webapp",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260914T2230Z-extract-before-r2.json",
+   "case": "07-cicd-store-deploy",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "illegal-asset-tag",
+    "invalid-reference"
+   ],
+   "day": [
+    "invalid-reference"
+   ]
+  },
+  {
+   "sweep": "20260914T2230Z-extract-before-r2.json",
+   "case": "13-dispatch-control-plane",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260914T2230Z-extract-before-r3.json",
+   "case": "01-payments-checkout",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260914T2230Z-extract-before-r3.json",
+   "case": "02-iot-fleet-telemetry",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260914T2230Z-extract-before-r3.json",
+   "case": "03-batch-data-pipeline",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "unverifiable-excerpt"
+   ],
+   "day": [
+    "unverifiable-excerpt"
+   ]
+  },
+  {
+   "sweep": "20260914T2230Z-extract-before-r3.json",
+   "case": "04-ml-inference-service",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260914T2230Z-extract-before-r3.json",
+   "case": "05-cookbook-queue-webapp",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260914T2230Z-extract-before-r3.json",
+   "case": "07-cicd-store-deploy",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260914T2230Z-extract-before-r3.json",
+   "case": "09-cookbook-sokify-retail",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260914T2230Z-extract-before-r4.json",
+   "case": "02-iot-fleet-telemetry",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260914T2230Z-extract-before-r4.json",
+   "case": "07-cicd-store-deploy",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260914T2230Z-extract-before-r5.json",
+   "case": "02-iot-fleet-telemetry",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260914T2230Z-extract-before-r5.json",
+   "case": "07-cicd-store-deploy",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260914T2230Z-extract-before-r5.json",
+   "case": "09-cookbook-sokify-retail",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260914T2230Z-extract-before-r5.json",
+   "case": "10-cookbook-generic-cms",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260914T2230Z-extract-before-r5.json",
+   "case": "11-sparse-shift-scheduling",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "invalid-reference"
+   ],
+   "day": [
+    "invalid-reference"
+   ]
+  },
+  {
+   "sweep": "20260914T2230Z-extract-before-r5.json",
+   "case": "13-dispatch-control-plane",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260914T2300Z-extract-after-r1.json",
+   "case": "01-payments-checkout",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260914T2300Z-extract-after-r1.json",
+   "case": "04-ml-inference-service",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260914T2300Z-extract-after-r1.json",
+   "case": "06-cookbook-online-game",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260914T2300Z-extract-after-r1.json",
+   "case": "07-cicd-store-deploy",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260914T2300Z-extract-after-r1.json",
+   "case": "09-cookbook-sokify-retail",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260914T2300Z-extract-after-r1.json",
+   "case": "13-dispatch-control-plane",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260914T2300Z-extract-after-r2.json",
+   "case": "01-payments-checkout",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260914T2300Z-extract-after-r2.json",
+   "case": "02-iot-fleet-telemetry",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260914T2300Z-extract-after-r2.json",
+   "case": "03-batch-data-pipeline",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260914T2300Z-extract-after-r2.json",
+   "case": "04-ml-inference-service",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260914T2300Z-extract-after-r2.json",
+   "case": "06-cookbook-online-game",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260914T2300Z-extract-after-r2.json",
+   "case": "07-cicd-store-deploy",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260914T2300Z-extract-after-r2.json",
+   "case": "13-dispatch-control-plane",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "assumption-on-unknown",
+    "illegal-asset-tag"
+   ],
+   "day": [
+    "assumption-on-unknown"
+   ]
+  },
+  {
+   "sweep": "20260914T2300Z-extract-after-r3.json",
+   "case": "03-batch-data-pipeline",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "illegal-asset-tag",
+    "unverifiable-excerpt"
+   ],
+   "day": [
+    "unverifiable-excerpt"
+   ]
+  },
+  {
+   "sweep": "20260914T2300Z-extract-after-r3.json",
+   "case": "04-ml-inference-service",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260914T2300Z-extract-after-r3.json",
+   "case": "05-cookbook-queue-webapp",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260914T2300Z-extract-after-r3.json",
+   "case": "07-cicd-store-deploy",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260914T2300Z-extract-after-r3.json",
+   "case": "09-cookbook-sokify-retail",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260914T2300Z-extract-after-r3.json",
+   "case": "13-dispatch-control-plane",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260914T2300Z-extract-after-r4.json",
+   "case": "02-iot-fleet-telemetry",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260914T2300Z-extract-after-r4.json",
+   "case": "04-ml-inference-service",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260914T2300Z-extract-after-r4.json",
+   "case": "07-cicd-store-deploy",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260914T2300Z-extract-after-r4.json",
+   "case": "13-dispatch-control-plane",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260914T2300Z-extract-after-r5.json",
+   "case": "01-payments-checkout",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260914T2300Z-extract-after-r5.json",
+   "case": "02-iot-fleet-telemetry",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "illegal-asset-tag",
+    "invalid-reference"
+   ],
+   "day": [
+    "invalid-reference"
+   ]
+  },
+  {
+   "sweep": "20260914T2300Z-extract-after-r5.json",
+   "case": "03-batch-data-pipeline",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260914T2300Z-extract-after-r5.json",
+   "case": "04-ml-inference-service",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260914T2300Z-extract-after-r5.json",
+   "case": "05-cookbook-queue-webapp",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260914T2300Z-extract-after-r5.json",
+   "case": "10-cookbook-generic-cms",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260914T2300Z-extract-after-r5.json",
+   "case": "11-sparse-shift-scheduling",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "assumption-on-unknown"
+   ],
+   "day": [
+    "assumption-on-unknown"
+   ]
+  },
+  {
+   "sweep": "20260914T2300Z-extract-after-r5.json",
+   "case": "13-dispatch-control-plane",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260918T-placement-rule/after-r1.json",
+   "case": "04-ml-inference-service",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260918T-placement-rule/after-r1.json",
+   "case": "05-cookbook-queue-webapp",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260918T-placement-rule/after-r1.json",
+   "case": "07-cicd-store-deploy",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260918T-placement-rule/after-r1.json",
+   "case": "13-dispatch-control-plane",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260918T-placement-rule/after-r2.json",
+   "case": "01-payments-checkout",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": [
+    "unverifiable-excerpt"
+   ]
+  },
+  {
+   "sweep": "20260918T-placement-rule/after-r2.json",
+   "case": "04-ml-inference-service",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260918T-placement-rule/after-r2.json",
+   "case": "05-cookbook-queue-webapp",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260918T-placement-rule/after-r2.json",
+   "case": "12-overclaiming-supplier-portal",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260918T-placement-rule/after-r2.json",
+   "case": "13-dispatch-control-plane",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260918T-placement-rule/after-r3.json",
+   "case": "02-iot-fleet-telemetry",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260918T-placement-rule/after-r3.json",
+   "case": "04-ml-inference-service",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260918T-placement-rule/after-r3.json",
+   "case": "05-cookbook-queue-webapp",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260918T-placement-rule/after-r3.json",
+   "case": "07-cicd-store-deploy",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260918T-placement-rule/after-r3.json",
+   "case": "13-dispatch-control-plane",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260918T-placement-rule/after-r4.json",
+   "case": "02-iot-fleet-telemetry",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260918T-placement-rule/after-r4.json",
+   "case": "04-ml-inference-service",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260918T-placement-rule/after-r4.json",
+   "case": "05-cookbook-queue-webapp",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260918T-placement-rule/after-r4.json",
+   "case": "07-cicd-store-deploy",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260918T-placement-rule/after-r4.json",
+   "case": "10-cookbook-generic-cms",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260918T-placement-rule/after-r4.json",
+   "case": "13-dispatch-control-plane",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260918T-placement-rule/after-r5.json",
+   "case": "04-ml-inference-service",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260918T-placement-rule/after-r5.json",
+   "case": "05-cookbook-queue-webapp",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "illegal-asset-tag",
+    "unverifiable-excerpt"
+   ],
+   "day": [
+    "unverifiable-excerpt"
+   ]
+  },
+  {
+   "sweep": "20260918T-placement-rule/after-r5.json",
+   "case": "07-cicd-store-deploy",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260918T-placement-rule/after-r5.json",
+   "case": "09-cookbook-sokify-retail",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260918T-placement-rule/after-r5.json",
+   "case": "13-dispatch-control-plane",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260918T-placement-rule/before-r1.json",
+   "case": "02-iot-fleet-telemetry",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260918T-placement-rule/before-r1.json",
+   "case": "13-dispatch-control-plane",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260918T-placement-rule/before-r2.json",
+   "case": "01-payments-checkout",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260918T-placement-rule/before-r2.json",
+   "case": "02-iot-fleet-telemetry",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260918T-placement-rule/before-r2.json",
+   "case": "04-ml-inference-service",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "assumption-on-unknown"
+   ],
+   "day": [
+    "assumption-on-unknown"
+   ]
+  },
+  {
+   "sweep": "20260918T-placement-rule/before-r2.json",
+   "case": "07-cicd-store-deploy",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260918T-placement-rule/before-r2.json",
+   "case": "13-dispatch-control-plane",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260918T-placement-rule/before-r3.json",
+   "case": "02-iot-fleet-telemetry",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260918T-placement-rule/before-r3.json",
+   "case": "03-batch-data-pipeline",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "unverifiable-excerpt"
+   ],
+   "day": [
+    "unverifiable-excerpt"
+   ]
+  },
+  {
+   "sweep": "20260918T-placement-rule/before-r3.json",
+   "case": "05-cookbook-queue-webapp",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "assumption-on-unknown",
+    "illegal-asset-tag"
+   ],
+   "day": [
+    "assumption-on-unknown"
+   ]
+  },
+  {
+   "sweep": "20260918T-placement-rule/before-r3.json",
+   "case": "13-dispatch-control-plane",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260918T-placement-rule/before-r4.json",
+   "case": "02-iot-fleet-telemetry",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260918T-placement-rule/before-r4.json",
+   "case": "03-batch-data-pipeline",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "invalid-reference"
+   ],
+   "day": [
+    "invalid-reference"
+   ]
+  },
+  {
+   "sweep": "20260918T-placement-rule/before-r4.json",
+   "case": "04-ml-inference-service",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260918T-placement-rule/before-r4.json",
+   "case": "07-cicd-store-deploy",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260918T-placement-rule/before-r4.json",
+   "case": "13-dispatch-control-plane",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260918T-placement-rule/before-r5.json",
+   "case": "01-payments-checkout",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260918T-placement-rule/before-r5.json",
+   "case": "02-iot-fleet-telemetry",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": [
+    "unverifiable-excerpt"
+   ]
+  },
+  {
+   "sweep": "20260918T-placement-rule/before-r5.json",
+   "case": "07-cicd-store-deploy",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260918T-placement-rule/before-r5.json",
+   "case": "10-cookbook-generic-cms",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260918T-placement-rule/before-r5.json",
+   "case": "13-dispatch-control-plane",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "illegal-asset-tag"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20260919T-naming-rule/r2.json",
+   "case": "06-cookbook-online-game",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "unverifiable-excerpt"
+   ],
+   "day": [
+    "unverifiable-excerpt"
+   ]
+  },
+  {
+   "sweep": "20260919T-naming-rule/r3.json",
+   "case": "03-batch-data-pipeline",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "unverifiable-excerpt"
+   ],
+   "day": [
+    "unverifiable-excerpt"
+   ]
+  },
+  {
+   "sweep": "20260919T-naming-rule/r3.json",
+   "case": "07-cicd-store-deploy",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "invalid-reference"
+   ],
+   "day": [
+    "invalid-reference"
+   ]
+  },
+  {
+   "sweep": "20261005T-revert/main-r1.json",
+   "case": "14-loyalty-oauth-platform",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "unverifiable-excerpt"
+   ],
+   "day": [
+    "unverifiable-excerpt"
+   ]
+  },
+  {
+   "sweep": "20261012T-assets-rule6/after-r1.json",
+   "case": "08-sso-identity-broker",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "invalid-reference"
+   ],
+   "day": [
+    "invalid-reference"
+   ]
+  },
+  {
+   "sweep": "20261012T-assets-rule6/after-r2.json",
+   "case": "14-loyalty-oauth-platform",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "unverifiable-excerpt"
+   ],
+   "day": [
+    "unverifiable-excerpt"
+   ]
+  },
+  {
+   "sweep": "20261012T-assets-rule6/after-r3.json",
+   "case": "03-batch-data-pipeline",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "unverifiable-excerpt"
+   ],
+   "day": [
+    "unverifiable-excerpt"
+   ]
+  },
+  {
+   "sweep": "20261012T-assets-rule6/after-r4.json",
+   "case": "03-batch-data-pipeline",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "unverifiable-excerpt"
+   ],
+   "day": [
+    "unverifiable-excerpt"
+   ]
+  },
+  {
+   "sweep": "20261012T-assets-rule6/after-r4.json",
+   "case": "14-loyalty-oauth-platform",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "unverifiable-excerpt"
+   ],
+   "day": [
+    "unverifiable-excerpt"
+   ]
+  },
+  {
+   "sweep": "20261012T-assets-rule6/after-r5.json",
+   "case": "03-batch-data-pipeline",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "invalid-reference"
+   ],
+   "day": [
+    "invalid-reference"
+   ]
+  },
+  {
+   "sweep": "20261012T-assets-rule6/after-r5.json",
+   "case": "14-loyalty-oauth-platform",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "unverifiable-excerpt"
+   ],
+   "day": [
+    "unverifiable-excerpt"
+   ]
+  },
+  {
+   "sweep": "20261015T-rule4-app-process/after-r1.json",
+   "case": "14-loyalty-oauth-platform",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "assumption-on-unknown",
+    "unverifiable-excerpt"
+   ],
+   "day": [
+    "assumption-on-unknown",
+    "unverifiable-excerpt"
+   ]
+  },
+  {
+   "sweep": "20261015T-rule4-app-process/after-r3.json",
+   "case": "03-batch-data-pipeline",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "unverifiable-excerpt"
+   ],
+   "day": [
+    "unverifiable-excerpt"
+   ]
+  },
+  {
+   "sweep": "20261015T-rule4-app-process/after-r4.json",
+   "case": "04-ml-inference-service",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "invalid-reference"
+   ],
+   "day": [
+    "invalid-reference"
+   ]
+  },
+  {
+   "sweep": "20261015T-rule4-app-process/after-r4.json",
+   "case": "11-sparse-shift-scheduling",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "invalid-reference"
+   ],
+   "day": [
+    "invalid-reference"
+   ]
+  },
+  {
+   "sweep": "20261015T-rule4-app-process/after-r5.json",
+   "case": "14-loyalty-oauth-platform",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "unverifiable-excerpt"
+   ],
+   "day": [
+    "unverifiable-excerpt"
+   ]
+  },
+  {
+   "sweep": "20261015T-rule6-bcd/after-r1.json",
+   "case": "03-batch-data-pipeline",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "invalid-reference"
+   ],
+   "day": [
+    "invalid-reference"
+   ]
+  },
+  {
+   "sweep": "20261015T-rule6-bcd/after-r1.json",
+   "case": "16-library-lending-interview",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "unverifiable-excerpt"
+   ],
+   "day": [
+    "unverifiable-excerpt"
+   ]
+  },
+  {
+   "sweep": "20261015T-rule6-bcd/after-r2.json",
+   "case": "09-cookbook-sokify-retail",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "invalid-reference"
+   ],
+   "day": [
+    "invalid-reference"
+   ]
+  },
+  {
+   "sweep": "20261015T-rule6-bcd/after-r3.json",
+   "case": "01-payments-checkout",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "assumption-on-unknown"
+   ],
+   "day": [
+    "assumption-on-unknown"
+   ]
+  },
+  {
+   "sweep": "20261015T-rule6-bcd/after-r5.json",
+   "case": "12-overclaiming-supplier-portal",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "assumption-on-unknown"
+   ],
+   "day": [
+    "assumption-on-unknown"
+   ]
+  },
+  {
+   "sweep": "20261015T-rulings-refuted/after-r1.json",
+   "case": "04-ml-inference-service",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "unverifiable-excerpt"
+   ],
+   "day": [
+    "unverifiable-excerpt"
+   ]
+  },
+  {
+   "sweep": "20261015T-rulings-refuted/after-r1.json",
+   "case": "14-loyalty-oauth-platform",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "invalid-reference",
+    "unverifiable-excerpt"
+   ],
+   "day": [
+    "invalid-reference",
+    "unverifiable-excerpt"
+   ]
+  },
+  {
+   "sweep": "20261015T-rulings-refuted/after-r2.json",
+   "case": "03-batch-data-pipeline",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "unverifiable-excerpt"
+   ],
+   "day": [
+    "unverifiable-excerpt"
+   ]
+  },
+  {
+   "sweep": "20261015T-rulings-refuted/after-r2.json",
+   "case": "12-overclaiming-supplier-portal",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "invalid-reference"
+   ],
+   "day": [
+    "invalid-reference"
+   ]
+  },
+  {
+   "sweep": "20261015T-rulings-refuted/after-r3.json",
+   "case": "03-batch-data-pipeline",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "unverifiable-excerpt"
+   ],
+   "day": [
+    "unverifiable-excerpt"
+   ]
+  },
+  {
+   "sweep": "20261015T-rulings-refuted/after-r4.json",
+   "case": "05-cookbook-queue-webapp",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "unverifiable-excerpt"
+   ],
+   "day": [
+    "unverifiable-excerpt"
+   ]
+  },
+  {
+   "sweep": "20261015T-rulings-refuted/after-r5.json",
+   "case": "03-batch-data-pipeline",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "unverifiable-excerpt"
+   ],
+   "day": [
+    "unverifiable-excerpt"
+   ]
+  },
+  {
+   "sweep": "20261016T-rulings-exclusion/after-r1.json",
+   "case": "07-cicd-store-deploy",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "unverifiable-excerpt"
+   ],
+   "day": [
+    "unverifiable-excerpt"
+   ]
+  },
+  {
+   "sweep": "20261016T-rulings-exclusion/after-r1.json",
+   "case": "14-loyalty-oauth-platform",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "unverifiable-excerpt"
+   ],
+   "day": [
+    "unverifiable-excerpt"
+   ]
+  },
+  {
+   "sweep": "20261016T-rulings-exclusion/after-r2.json",
+   "case": "05-cookbook-queue-webapp",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "unverifiable-excerpt"
+   ],
+   "day": [
+    "unverifiable-excerpt"
+   ]
+  },
+  {
+   "sweep": "20261016T-rulings-exclusion/after-r3.json",
+   "case": "03-batch-data-pipeline",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "invalid-reference"
+   ],
+   "day": [
+    "invalid-reference"
+   ]
+  },
+  {
+   "sweep": "20261016T-rulings-exclusion/after-r4.json",
+   "case": "01-payments-checkout",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "duplicate-id",
+    "invalid-reference"
+   ],
+   "day": [
+    "duplicate-id",
+    "invalid-reference"
+   ]
+  },
+  {
+   "sweep": "20261016T-rulings-exclusion/after-r5.json",
+   "case": "01-payments-checkout",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "unverifiable-excerpt"
+   ],
+   "day": [
+    "unverifiable-excerpt"
+   ]
+  },
+  {
+   "sweep": "20261016T-rulings-exclusion/after-r5.json",
+   "case": "14-loyalty-oauth-platform",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "unverifiable-excerpt"
+   ],
+   "day": [
+    "unverifiable-excerpt"
+   ]
+  },
+  {
+   "sweep": "20261016T-rulings-two-sentences/after-r1.json",
+   "case": "03-batch-data-pipeline",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "invalid-reference"
+   ],
+   "day": [
+    "invalid-reference"
+   ]
+  },
+  {
+   "sweep": "20261016T-rulings-two-sentences/after-r1.json",
+   "case": "16-library-lending-interview",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "assumption-on-unknown"
+   ],
+   "day": [
+    "assumption-on-unknown"
+   ]
+  },
+  {
+   "sweep": "20261016T-rulings-two-sentences/after-r2.json",
+   "case": "07-cicd-store-deploy",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "invalid-reference"
+   ],
+   "day": [
+    "invalid-reference"
+   ]
+  },
+  {
+   "sweep": "20261016T-rulings-two-sentences/after-r2.json",
+   "case": "08-sso-identity-broker",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "invalid-reference",
+    "missing-citation"
+   ],
+   "day": [
+    "blank-control",
+    "invalid-reference",
+    "missing-citation"
+   ]
+  },
+  {
+   "sweep": "20261016T-rulings-two-sentences/after-r2.json",
+   "case": "14-loyalty-oauth-platform",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "unverifiable-excerpt"
+   ],
+   "day": [
+    "unverifiable-excerpt"
+   ]
+  },
+  {
+   "sweep": "20261016T-rulings-two-sentences/after-r3.json",
+   "case": "02-iot-fleet-telemetry",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "invalid-reference"
+   ],
+   "day": [
+    "invalid-reference"
+   ]
+  },
+  {
+   "sweep": "20261016T-rulings-two-sentences/after-r3.json",
+   "case": "13-dispatch-control-plane",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "duplicate-id"
+   ],
+   "day": [
+    "duplicate-id"
+   ]
+  },
+  {
+   "sweep": "20261017T-1813-name-rule/after-r1.json",
+   "case": "03-batch-data-pipeline",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "unverifiable-excerpt"
+   ],
+   "day": [
+    "unverifiable-excerpt"
+   ]
+  },
+  {
+   "sweep": "20261017T-1813-name-rule/after-r1.json",
+   "case": "12-overclaiming-supplier-portal",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "invalid-reference"
+   ],
+   "day": [
+    "invalid-reference"
+   ]
+  },
+  {
+   "sweep": "20261017T-1813-name-rule/after-r4.json",
+   "case": "13-dispatch-control-plane",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "invalid-reference"
+   ],
+   "day": [
+    "invalid-reference"
+   ]
+  },
+  {
+   "sweep": "20261017T-1813-name-rule/after-r5.json",
+   "case": "03-batch-data-pipeline",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "unverifiable-excerpt"
+   ],
+   "day": [
+    "unverifiable-excerpt"
+   ]
+  },
+  {
+   "sweep": "20261017T-1813-name-rule/before-r1.json",
+   "case": "04-ml-inference-service",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "invalid-reference"
+   ],
+   "day": [
+    "invalid-reference"
+   ]
+  },
+  {
+   "sweep": "20261017T-1813-name-rule/before-r2.json",
+   "case": "07-cicd-store-deploy",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "invalid-reference"
+   ],
+   "day": [
+    "invalid-reference"
+   ]
+  },
+  {
+   "sweep": "20261017T-1813-name-rule/before-r3.json",
+   "case": "04-ml-inference-service",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "unverifiable-excerpt"
+   ],
+   "day": [
+    "unverifiable-excerpt"
+   ]
+  },
+  {
+   "sweep": "20261017T-1813-name-rule/before-r4.json",
+   "case": "03-batch-data-pipeline",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "invalid-reference"
+   ],
+   "day": [
+    "invalid-reference"
+   ]
+  },
+  {
+   "sweep": "20261031T-diagram-input/description-r1.json",
+   "case": "03-batch-data-pipeline",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "unverifiable-excerpt"
+   ],
+   "day": [
+    "unverifiable-excerpt"
+   ]
+  },
+  {
+   "sweep": "20261031T-diagram-input/description-r1.json",
+   "case": "14-loyalty-oauth-platform",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "invalid-reference"
+   ],
+   "day": [
+    "invalid-reference"
+   ]
+  },
+  {
+   "sweep": "20261031T-diagram-input/description-r2.json",
+   "case": "01-payments-checkout",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "unverifiable-excerpt"
+   ],
+   "day": [
+    "unverifiable-excerpt"
+   ]
+  },
+  {
+   "sweep": "20261031T-diagram-input/description-r2.json",
+   "case": "03-batch-data-pipeline",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "unverifiable-excerpt"
+   ],
+   "day": [
+    "unverifiable-excerpt"
+   ]
+  },
+  {
+   "sweep": "20261031T-diagram-input/description-r2.json",
+   "case": "16-library-lending-interview",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "unverifiable-excerpt"
+   ],
+   "day": [
+    "unverifiable-excerpt"
+   ]
+  },
+  {
+   "sweep": "20261031T-diagram-input/description-r4.json",
+   "case": "08-sso-identity-broker",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "assumption-on-unknown"
+   ],
+   "day": [
+    "assumption-on-unknown"
+   ]
+  },
+  {
+   "sweep": "20261031T-diagram-input/diagram-r1.json",
+   "case": "09-cookbook-sokify-retail",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "unverifiable-excerpt"
+   ],
+   "day": [
+    "unverifiable-excerpt"
+   ]
+  },
+  {
+   "sweep": "20261031T-diagram-input/diagram-r2.json",
+   "case": "09-cookbook-sokify-retail",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "unverifiable-excerpt"
+   ],
+   "day": [
+    "unverifiable-excerpt"
+   ]
+  },
+  {
+   "sweep": "20261031T-diagram-input/diagram-r3.json",
+   "case": "03-batch-data-pipeline",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "diagram-node-missing",
+    "invalid-reference"
+   ],
+   "day": [
+    "invalid-reference"
+   ]
+  },
+  {
+   "sweep": "20261031T-diagram-input/diagram-r3.json",
+   "case": "04-ml-inference-service",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "unverifiable-excerpt"
+   ],
+   "day": [
+    "unverifiable-excerpt"
+   ]
+  },
+  {
+   "sweep": "20261031T-diagram-input/diagram-r3.json",
+   "case": "09-cookbook-sokify-retail",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "unverifiable-excerpt"
+   ],
+   "day": [
+    "unverifiable-excerpt"
+   ]
+  },
+  {
+   "sweep": "20261031T-diagram-input/diagram-r4.json",
+   "case": "03-batch-data-pipeline",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "invalid-reference"
+   ],
+   "day": [
+    "invalid-reference"
+   ]
+  },
+  {
+   "sweep": "20261031T-diagram-input/diagram-r4.json",
+   "case": "09-cookbook-sokify-retail",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "unverifiable-excerpt"
+   ],
+   "day": [
+    "unverifiable-excerpt"
+   ]
+  },
+  {
+   "sweep": "20261031T-diagram-narrow/cylinder-drawn-r1.json",
+   "case": "02-iot-fleet-telemetry",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261031T-diagram-narrow/cylinder-drawn-r1.json",
+   "case": "03-batch-data-pipeline",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261031T-diagram-narrow/cylinder-drawn-r1.json",
+   "case": "06-cookbook-online-game",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261031T-diagram-narrow/cylinder-drawn-r1.json",
+   "case": "07-cicd-store-deploy",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261031T-diagram-narrow/cylinder-drawn-r1.json",
+   "case": "08-sso-identity-broker",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261031T-diagram-narrow/cylinder-drawn-r2.json",
+   "case": "02-iot-fleet-telemetry",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261031T-diagram-narrow/cylinder-drawn-r2.json",
+   "case": "03-batch-data-pipeline",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261031T-diagram-narrow/cylinder-drawn-r2.json",
+   "case": "04-ml-inference-service",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261031T-diagram-narrow/cylinder-drawn-r2.json",
+   "case": "06-cookbook-online-game",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261031T-diagram-narrow/cylinder-drawn-r2.json",
+   "case": "07-cicd-store-deploy",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261031T-diagram-narrow/cylinder-drawn-r2.json",
+   "case": "08-sso-identity-broker",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261031T-diagram-narrow/cylinder-drawn-r2.json",
+   "case": "15-multitenant-invoicing",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261031T-diagram-narrow/cylinder-drawn-r3.json",
+   "case": "02-iot-fleet-telemetry",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261031T-diagram-narrow/cylinder-drawn-r3.json",
+   "case": "03-batch-data-pipeline",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261031T-diagram-narrow/cylinder-drawn-r3.json",
+   "case": "06-cookbook-online-game",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261031T-diagram-narrow/cylinder-drawn-r3.json",
+   "case": "07-cicd-store-deploy",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261031T-diagram-narrow/cylinder-drawn-r3.json",
+   "case": "15-multitenant-invoicing",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261031T-diagram-narrow/note-clean-r1.json",
+   "case": "09-cookbook-sokify-retail",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "invalid-reference"
+   ],
+   "day": [
+    "invalid-reference"
+   ]
+  },
+  {
+   "sweep": "20261031T-diagram-narrow/note-drawn-r1.json",
+   "case": "02-iot-fleet-telemetry",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261031T-diagram-narrow/note-drawn-r1.json",
+   "case": "03-batch-data-pipeline",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261031T-diagram-narrow/note-drawn-r1.json",
+   "case": "06-cookbook-online-game",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261031T-diagram-narrow/note-drawn-r1.json",
+   "case": "07-cicd-store-deploy",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261031T-diagram-narrow/note-drawn-r1.json",
+   "case": "08-sso-identity-broker",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261031T-diagram-narrow/note-drawn-r1.json",
+   "case": "12-overclaiming-supplier-portal",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "invalid-reference"
+   ],
+   "day": [
+    "invalid-reference"
+   ]
+  },
+  {
+   "sweep": "20261031T-diagram-narrow/note-drawn-r1.json",
+   "case": "14-loyalty-oauth-platform",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "duplicate-id"
+   ],
+   "day": [
+    "duplicate-id"
+   ]
+  },
+  {
+   "sweep": "20261031T-diagram-narrow/note-drawn-r2.json",
+   "case": "02-iot-fleet-telemetry",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261031T-diagram-narrow/note-drawn-r2.json",
+   "case": "03-batch-data-pipeline",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261031T-diagram-narrow/note-drawn-r2.json",
+   "case": "08-sso-identity-broker",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261031T-diagram-narrow/note-drawn-r2.json",
+   "case": "12-overclaiming-supplier-portal",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "diagram-node-missing",
+    "invalid-reference"
+   ],
+   "day": [
+    "invalid-reference"
+   ]
+  },
+  {
+   "sweep": "20261031T-diagram-narrow/note-drawn-r3.json",
+   "case": "02-iot-fleet-telemetry",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261031T-diagram-narrow/note-drawn-r3.json",
+   "case": "04-ml-inference-service",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261031T-diagram-narrow/note-drawn-r3.json",
+   "case": "06-cookbook-online-game",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261031T-diagram-narrow/note-drawn-r3.json",
+   "case": "07-cicd-store-deploy",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261031T-diagram-narrow/note-drawn-r3.json",
+   "case": "14-loyalty-oauth-platform",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "diagram-edge-missing",
+    "duplicate-id",
+    "invalid-reference"
+   ],
+   "day": [
+    "duplicate-id",
+    "invalid-reference"
+   ]
+  },
+  {
+   "sweep": "20261031T-diagram-shape/clean-after-r4.json",
+   "case": "05-cookbook-queue-webapp",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "unverifiable-excerpt"
+   ],
+   "day": [
+    "unverifiable-excerpt"
+   ]
+  },
+  {
+   "sweep": "20261031T-diagram-shape/drawn-after-r1.json",
+   "case": "04-ml-inference-service",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261031T-diagram-shape/drawn-after-r1.json",
+   "case": "08-sso-identity-broker",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261031T-diagram-shape/drawn-after-r1.json",
+   "case": "11-sparse-shift-scheduling",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "diagram-node-missing",
+    "invalid-reference"
+   ],
+   "day": [
+    "invalid-reference"
+   ]
+  },
+  {
+   "sweep": "20261031T-diagram-shape/drawn-after-r2.json",
+   "case": "04-ml-inference-service",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261031T-diagram-shape/drawn-after-r2.json",
+   "case": "06-cookbook-online-game",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261031T-diagram-shape/drawn-after-r2.json",
+   "case": "07-cicd-store-deploy",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261031T-diagram-shape/drawn-after-r2.json",
+   "case": "08-sso-identity-broker",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261031T-diagram-shape/drawn-after-r2.json",
+   "case": "11-sparse-shift-scheduling",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "unverifiable-excerpt"
+   ],
+   "day": [
+    "unverifiable-excerpt"
+   ]
+  },
+  {
+   "sweep": "20261031T-diagram-shape/drawn-after-r2.json",
+   "case": "15-multitenant-invoicing",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "diagram-node-missing",
+    "invalid-reference"
+   ],
+   "day": [
+    "invalid-reference"
+   ]
+  },
+  {
+   "sweep": "20261031T-diagram-shape/drawn-after-r3.json",
+   "case": "02-iot-fleet-telemetry",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261031T-diagram-shape/drawn-after-r3.json",
+   "case": "03-batch-data-pipeline",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261031T-diagram-shape/drawn-after-r3.json",
+   "case": "07-cicd-store-deploy",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261031T-diagram-shape/drawn-after-r3.json",
+   "case": "08-sso-identity-broker",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261031T-diagram-shape/drawn-after-r3.json",
+   "case": "10-cookbook-generic-cms",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "assumption-on-unknown"
+   ],
+   "day": [
+    "assumption-on-unknown"
+   ]
+  },
+  {
+   "sweep": "20261031T-diagram-shape/drawn-before-r1.json",
+   "case": "02-iot-fleet-telemetry",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261031T-diagram-shape/drawn-before-r1.json",
+   "case": "04-ml-inference-service",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261031T-diagram-shape/drawn-before-r1.json",
+   "case": "06-cookbook-online-game",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "invalid-reference"
+   ],
+   "day": [
+    "invalid-reference"
+   ]
+  },
+  {
+   "sweep": "20261031T-diagram-shape/drawn-before-r1.json",
+   "case": "07-cicd-store-deploy",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261031T-diagram-shape/drawn-before-r1.json",
+   "case": "08-sso-identity-broker",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "diagram-node-missing",
+    "unverifiable-excerpt"
+   ],
+   "day": [
+    "unverifiable-excerpt"
+   ]
+  },
+  {
+   "sweep": "20261031T-diagram-shape/drawn-before-r1.json",
+   "case": "16-library-lending-interview",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "duplicate-id"
+   ],
+   "day": [
+    "duplicate-id"
+   ]
+  },
+  {
+   "sweep": "20261031T-diagram-shape/drawn-before-r2.json",
+   "case": "02-iot-fleet-telemetry",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261031T-diagram-shape/drawn-before-r2.json",
+   "case": "03-batch-data-pipeline",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261031T-diagram-shape/drawn-before-r2.json",
+   "case": "06-cookbook-online-game",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261031T-diagram-shape/drawn-before-r2.json",
+   "case": "07-cicd-store-deploy",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261031T-diagram-shape/drawn-before-r2.json",
+   "case": "08-sso-identity-broker",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261031T-diagram-shape/drawn-before-r3.json",
+   "case": "02-iot-fleet-telemetry",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261031T-diagram-shape/drawn-before-r3.json",
+   "case": "03-batch-data-pipeline",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261031T-diagram-shape/drawn-before-r3.json",
+   "case": "04-ml-inference-service",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261031T-diagram-shape/drawn-before-r3.json",
+   "case": "06-cookbook-online-game",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261031T-diagram-shape/drawn-before-r3.json",
+   "case": "08-sso-identity-broker",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-note-confirm/drawn-after-r1.json",
+   "case": "02-iot-fleet-telemetry",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-note-confirm/drawn-after-r1.json",
+   "case": "03-batch-data-pipeline",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-note-confirm/drawn-after-r1.json",
+   "case": "04-ml-inference-service",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-note-confirm/drawn-after-r1.json",
+   "case": "06-cookbook-online-game",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "assumption-on-unknown",
+    "diagram-node-missing"
+   ],
+   "day": [
+    "assumption-on-unknown"
+   ]
+  },
+  {
+   "sweep": "20261101T-diagram-note-confirm/drawn-after-r1.json",
+   "case": "07-cicd-store-deploy",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-note-confirm/drawn-after-r1.json",
+   "case": "08-sso-identity-broker",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-note-confirm/drawn-after-r1.json",
+   "case": "13-dispatch-control-plane",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-edge-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-note-confirm/drawn-after-r1.json",
+   "case": "14-loyalty-oauth-platform",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "diagram-edge-missing",
+    "invalid-reference",
+    "missing-citation"
+   ],
+   "day": [
+    "invalid-reference",
+    "missing-citation"
+   ]
+  },
+  {
+   "sweep": "20261101T-diagram-note-confirm/drawn-after-r2.json",
+   "case": "02-iot-fleet-telemetry",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-note-confirm/drawn-after-r2.json",
+   "case": "03-batch-data-pipeline",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-note-confirm/drawn-after-r2.json",
+   "case": "06-cookbook-online-game",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-note-confirm/drawn-after-r2.json",
+   "case": "08-sso-identity-broker",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-note-confirm/drawn-after-r2.json",
+   "case": "14-loyalty-oauth-platform",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "diagram-edge-missing",
+    "duplicate-id",
+    "invalid-reference"
+   ],
+   "day": [
+    "duplicate-id",
+    "invalid-reference"
+   ]
+  },
+  {
+   "sweep": "20261101T-diagram-note-confirm/drawn-after-r3.json",
+   "case": "02-iot-fleet-telemetry",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-note-confirm/drawn-after-r3.json",
+   "case": "03-batch-data-pipeline",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-note-confirm/drawn-after-r3.json",
+   "case": "04-ml-inference-service",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-note-confirm/drawn-after-r3.json",
+   "case": "06-cookbook-online-game",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-note-confirm/drawn-after-r3.json",
+   "case": "07-cicd-store-deploy",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-note-confirm/drawn-after-r3.json",
+   "case": "08-sso-identity-broker",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-note-confirm/drawn-after-r4.json",
+   "case": "02-iot-fleet-telemetry",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-note-confirm/drawn-after-r4.json",
+   "case": "03-batch-data-pipeline",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-note-confirm/drawn-after-r4.json",
+   "case": "05-cookbook-queue-webapp",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "assumption-on-unknown"
+   ],
+   "day": [
+    "assumption-on-unknown"
+   ]
+  },
+  {
+   "sweep": "20261101T-diagram-note-confirm/drawn-after-r4.json",
+   "case": "06-cookbook-online-game",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-note-confirm/drawn-after-r4.json",
+   "case": "07-cicd-store-deploy",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-note-confirm/drawn-after-r4.json",
+   "case": "08-sso-identity-broker",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "diagram-node-missing",
+    "unverifiable-excerpt"
+   ],
+   "day": [
+    "unverifiable-excerpt"
+   ]
+  },
+  {
+   "sweep": "20261101T-diagram-note-confirm/drawn-after-r5.json",
+   "case": "02-iot-fleet-telemetry",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-note-confirm/drawn-after-r5.json",
+   "case": "03-batch-data-pipeline",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-note-confirm/drawn-after-r5.json",
+   "case": "06-cookbook-online-game",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-note-confirm/drawn-after-r5.json",
+   "case": "07-cicd-store-deploy",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-note-confirm/drawn-after-r5.json",
+   "case": "08-sso-identity-broker",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-note-confirm/drawn-after-r5.json",
+   "case": "14-loyalty-oauth-platform",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "duplicate-id"
+   ],
+   "day": [
+    "duplicate-id"
+   ]
+  },
+  {
+   "sweep": "20261101T-diagram-note-confirm/drawn-before-r1.json",
+   "case": "02-iot-fleet-telemetry",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-note-confirm/drawn-before-r1.json",
+   "case": "03-batch-data-pipeline",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "diagram-node-missing",
+    "invalid-reference"
+   ],
+   "day": [
+    "invalid-reference"
+   ]
+  },
+  {
+   "sweep": "20261101T-diagram-note-confirm/drawn-before-r1.json",
+   "case": "04-ml-inference-service",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-note-confirm/drawn-before-r1.json",
+   "case": "06-cookbook-online-game",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-note-confirm/drawn-before-r1.json",
+   "case": "07-cicd-store-deploy",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-note-confirm/drawn-before-r1.json",
+   "case": "08-sso-identity-broker",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-note-confirm/drawn-before-r2.json",
+   "case": "02-iot-fleet-telemetry",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-note-confirm/drawn-before-r2.json",
+   "case": "03-batch-data-pipeline",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-note-confirm/drawn-before-r2.json",
+   "case": "04-ml-inference-service",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-note-confirm/drawn-before-r2.json",
+   "case": "06-cookbook-online-game",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-note-confirm/drawn-before-r2.json",
+   "case": "07-cicd-store-deploy",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-note-confirm/drawn-before-r2.json",
+   "case": "08-sso-identity-broker",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-note-confirm/drawn-before-r2.json",
+   "case": "14-loyalty-oauth-platform",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-edge-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-note-confirm/drawn-before-r3.json",
+   "case": "02-iot-fleet-telemetry",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-note-confirm/drawn-before-r3.json",
+   "case": "03-batch-data-pipeline",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-note-confirm/drawn-before-r3.json",
+   "case": "06-cookbook-online-game",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-note-confirm/drawn-before-r3.json",
+   "case": "07-cicd-store-deploy",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "diagram-node-missing",
+    "invalid-reference"
+   ],
+   "day": [
+    "invalid-reference"
+   ]
+  },
+  {
+   "sweep": "20261101T-diagram-note-confirm/drawn-before-r3.json",
+   "case": "08-sso-identity-broker",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-note-confirm/drawn-before-r4.json",
+   "case": "02-iot-fleet-telemetry",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-note-confirm/drawn-before-r4.json",
+   "case": "03-batch-data-pipeline",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-note-confirm/drawn-before-r4.json",
+   "case": "07-cicd-store-deploy",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-note-confirm/drawn-before-r4.json",
+   "case": "08-sso-identity-broker",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-note-confirm/drawn-before-r5.json",
+   "case": "02-iot-fleet-telemetry",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-note-confirm/drawn-before-r5.json",
+   "case": "08-sso-identity-broker",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-note-confirm/drawn-before-r5.json",
+   "case": "12-overclaiming-supplier-portal",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "diagram-node-missing",
+    "invalid-reference"
+   ],
+   "day": [
+    "invalid-reference"
+   ]
+  },
+  {
+   "sweep": "20261101T-diagram-structure/drawn-after-r1.json",
+   "case": "02-iot-fleet-telemetry",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-structure/drawn-after-r1.json",
+   "case": "03-batch-data-pipeline",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "assumption-on-unknown"
+   ],
+   "day": [
+    "assumption-on-unknown"
+   ]
+  },
+  {
+   "sweep": "20261101T-diagram-structure/drawn-after-r1.json",
+   "case": "07-cicd-store-deploy",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-structure/drawn-after-r2.json",
+   "case": "02-iot-fleet-telemetry",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-structure/drawn-after-r2.json",
+   "case": "06-cookbook-online-game",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-structure/drawn-after-r2.json",
+   "case": "07-cicd-store-deploy",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "diagram-node-missing",
+    "invalid-reference"
+   ],
+   "day": [
+    "invalid-reference"
+   ]
+  },
+  {
+   "sweep": "20261101T-diagram-structure/drawn-after-r3.json",
+   "case": "02-iot-fleet-telemetry",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-structure/drawn-after-r3.json",
+   "case": "06-cookbook-online-game",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-structure/drawn-after-r4.json",
+   "case": "02-iot-fleet-telemetry",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-structure/drawn-after-r4.json",
+   "case": "07-cicd-store-deploy",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-structure/drawn-before-r1.json",
+   "case": "02-iot-fleet-telemetry",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-structure/drawn-before-r1.json",
+   "case": "03-batch-data-pipeline",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-structure/drawn-before-r1.json",
+   "case": "06-cookbook-online-game",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-structure/drawn-before-r1.json",
+   "case": "07-cicd-store-deploy",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-structure/drawn-before-r1.json",
+   "case": "08-sso-identity-broker",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-structure/drawn-before-r1.json",
+   "case": "16-library-lending-interview",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "duplicate-id"
+   ],
+   "day": [
+    "duplicate-id"
+   ]
+  },
+  {
+   "sweep": "20261101T-diagram-structure/drawn-before-r2.json",
+   "case": "02-iot-fleet-telemetry",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-structure/drawn-before-r2.json",
+   "case": "03-batch-data-pipeline",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-structure/drawn-before-r2.json",
+   "case": "06-cookbook-online-game",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-structure/drawn-before-r2.json",
+   "case": "07-cicd-store-deploy",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-structure/drawn-before-r2.json",
+   "case": "14-loyalty-oauth-platform",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-edge-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-structure/drawn-before-r3.json",
+   "case": "02-iot-fleet-telemetry",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-structure/drawn-before-r3.json",
+   "case": "03-batch-data-pipeline",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-structure/drawn-before-r3.json",
+   "case": "05-cookbook-queue-webapp",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "unverifiable-excerpt"
+   ],
+   "day": [
+    "unverifiable-excerpt"
+   ]
+  },
+  {
+   "sweep": "20261101T-diagram-structure/drawn-before-r3.json",
+   "case": "06-cookbook-online-game",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-structure/drawn-before-r3.json",
+   "case": "07-cicd-store-deploy",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-structure/drawn-before-r3.json",
+   "case": "08-sso-identity-broker",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-structure/drawn-before-r3.json",
+   "case": "12-overclaiming-supplier-portal",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "diagram-node-missing",
+    "invalid-reference"
+   ],
+   "day": [
+    "invalid-reference"
+   ]
+  },
+  {
+   "sweep": "20261101T-diagram-structure/drawn-before-r4.json",
+   "case": "02-iot-fleet-telemetry",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-structure/drawn-before-r4.json",
+   "case": "03-batch-data-pipeline",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-structure/drawn-before-r4.json",
+   "case": "04-ml-inference-service",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-structure/drawn-before-r4.json",
+   "case": "06-cookbook-online-game",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-structure/drawn-before-r4.json",
+   "case": "07-cicd-store-deploy",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-structure/drawn-before-r4.json",
+   "case": "08-sso-identity-broker",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "diagram-node-missing",
+    "unverifiable-excerpt"
+   ],
+   "day": [
+    "unverifiable-excerpt"
+   ]
+  },
+  {
+   "sweep": "20261101T-diagram-structure/e2-drawn-after-r1.json",
+   "case": "07-cicd-store-deploy",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": [
+    "diagram-node-missing"
+   ]
+  },
+  {
+   "sweep": "20261101T-diagram-structure/e2-drawn-after-r1.json",
+   "case": "08-sso-identity-broker",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": [
+    "diagram-node-missing"
+   ]
+  },
+  {
+   "sweep": "20261101T-diagram-structure/e2-drawn-after-r1.json",
+   "case": "15-multitenant-invoicing",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": [
+    "diagram-node-missing"
+   ]
+  },
+  {
+   "sweep": "20261101T-diagram-structure/e2-drawn-after-r2.json",
+   "case": "02-iot-fleet-telemetry",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": [
+    "diagram-node-missing"
+   ]
+  },
+  {
+   "sweep": "20261101T-diagram-structure/e2-drawn-after-r2.json",
+   "case": "05-cookbook-queue-webapp",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "assumption-on-unknown"
+   ],
+   "day": [
+    "assumption-on-unknown"
+   ]
+  },
+  {
+   "sweep": "20261101T-diagram-structure/e2-drawn-after-r2.json",
+   "case": "06-cookbook-online-game",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": [
+    "diagram-node-missing"
+   ]
+  },
+  {
+   "sweep": "20261101T-diagram-structure/e2-drawn-after-r2.json",
+   "case": "07-cicd-store-deploy",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": [
+    "diagram-node-missing"
+   ]
+  },
+  {
+   "sweep": "20261101T-diagram-structure/e2-drawn-after-r2.json",
+   "case": "12-overclaiming-supplier-portal",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "invalid-reference"
+   ],
+   "day": [
+    "invalid-reference"
+   ]
+  },
+  {
+   "sweep": "20261101T-diagram-structure/e2-drawn-after-r2.json",
+   "case": "15-multitenant-invoicing",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": [
+    "diagram-node-missing"
+   ]
+  },
+  {
+   "sweep": "20261101T-diagram-structure/e2-drawn-after-r3.json",
+   "case": "01-payments-checkout",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "invalid-reference"
+   ],
+   "day": [
+    "invalid-reference"
+   ]
+  },
+  {
+   "sweep": "20261101T-diagram-structure/e2-drawn-after-r3.json",
+   "case": "02-iot-fleet-telemetry",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": [
+    "diagram-node-missing"
+   ]
+  },
+  {
+   "sweep": "20261101T-diagram-structure/e2-drawn-after-r3.json",
+   "case": "07-cicd-store-deploy",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "diagram-node-missing",
+    "invalid-reference"
+   ],
+   "day": [
+    "diagram-node-missing",
+    "invalid-reference"
+   ]
+  },
+  {
+   "sweep": "20261101T-diagram-structure/e2-drawn-after-r3.json",
+   "case": "15-multitenant-invoicing",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": [
+    "diagram-node-missing"
+   ]
+  },
+  {
+   "sweep": "20261101T-diagram-structure/e2-drawn-after-r4.json",
+   "case": "02-iot-fleet-telemetry",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": [
+    "diagram-node-missing"
+   ]
+  },
+  {
+   "sweep": "20261101T-diagram-structure/e2-drawn-after-r4.json",
+   "case": "06-cookbook-online-game",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": [
+    "diagram-node-missing"
+   ]
+  },
+  {
+   "sweep": "20261101T-diagram-structure/e2-drawn-after-r4.json",
+   "case": "15-multitenant-invoicing",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": [
+    "diagram-node-missing"
+   ]
+  },
+  {
+   "sweep": "20261101T-diagram-structure/e2-drawn-before-r1.json",
+   "case": "02-iot-fleet-telemetry",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-structure/e2-drawn-before-r1.json",
+   "case": "03-batch-data-pipeline",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-structure/e2-drawn-before-r1.json",
+   "case": "06-cookbook-online-game",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-structure/e2-drawn-before-r2.json",
+   "case": "02-iot-fleet-telemetry",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-structure/e2-drawn-before-r2.json",
+   "case": "06-cookbook-online-game",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-structure/e2-drawn-before-r2.json",
+   "case": "08-sso-identity-broker",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-structure/e2-drawn-before-r3.json",
+   "case": "02-iot-fleet-telemetry",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-structure/e2-drawn-before-r3.json",
+   "case": "06-cookbook-online-game",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-structure/e2-drawn-before-r3.json",
+   "case": "07-cicd-store-deploy",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-structure/e2-drawn-before-r3.json",
+   "case": "08-sso-identity-broker",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-structure/e2-drawn-before-r3.json",
+   "case": "14-loyalty-oauth-platform",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-edge-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-structure/e2-drawn-before-r4.json",
+   "case": "02-iot-fleet-telemetry",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-structure/e2-drawn-before-r4.json",
+   "case": "03-batch-data-pipeline",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-structure/e2-drawn-before-r4.json",
+   "case": "06-cookbook-online-game",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-structure/e2-drawn-before-r4.json",
+   "case": "07-cicd-store-deploy",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-structure/e2-drawn-before-r4.json",
+   "case": "08-sso-identity-broker",
+   "reason": "accepted on its day, refused by a rule of today",
+   "today": [
+    "diagram-node-missing"
+   ],
+   "day": []
+  },
+  {
+   "sweep": "20261101T-diagram-structure/e2-drawn-before-r4.json",
+   "case": "12-overclaiming-supplier-portal",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "invalid-reference"
+   ],
+   "day": [
+    "invalid-reference"
+   ]
+  },
+  {
+   "sweep": "20261205T-2542-assumption-rule/after-r1.json",
+   "case": "03-batch-data-pipeline",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "invalid-reference"
+   ],
+   "day": [
+    "invalid-reference"
+   ]
+  },
+  {
+   "sweep": "20261205T-2542-assumption-rule/after-r1.json",
+   "case": "06-cookbook-online-game",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "unverifiable-excerpt"
+   ],
+   "day": [
+    "unverifiable-excerpt"
+   ]
+  },
+  {
+   "sweep": "20261205T-2542-assumption-rule/after-r2.json",
+   "case": "14-loyalty-oauth-platform",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "invalid-reference"
+   ],
+   "day": [
+    "invalid-reference"
+   ]
+  },
+  {
+   "sweep": "20261205T-2542-assumption-rule/after-r3.json",
+   "case": "21-partner-export-api",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "assumption-on-unknown"
+   ],
+   "day": [
+    "assumption-on-unknown"
+   ]
+  },
+  {
+   "sweep": "20261205T-2542-assumption-rule/after-r4.json",
+   "case": "03-batch-data-pipeline",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "unverifiable-excerpt"
+   ],
+   "day": [
+    "unverifiable-excerpt"
+   ]
+  },
+  {
+   "sweep": "20261205T-2542-assumption-rule/after-r5.json",
+   "case": "07-cicd-store-deploy",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "unverifiable-excerpt"
+   ],
+   "day": [
+    "unverifiable-excerpt"
+   ]
+  },
+  {
+   "sweep": "20261205T-2542-assumption-rule/before-r1.json",
+   "case": "03-batch-data-pipeline",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "invalid-reference"
+   ],
+   "day": [
+    "invalid-reference"
+   ]
+  },
+  {
+   "sweep": "20261205T-2542-assumption-rule/before-r3.json",
+   "case": "21-partner-export-api",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "invalid-reference"
+   ],
+   "day": [
+    "invalid-reference"
+   ]
+  },
+  {
+   "sweep": "20261205T-2542-assumption-rule/before-r4.json",
+   "case": "11-sparse-shift-scheduling",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "invalid-reference"
+   ],
+   "day": [
+    "invalid-reference"
+   ]
+  },
+  {
+   "sweep": "20261205T-2542-assumption-rule/before-r4.json",
+   "case": "14-loyalty-oauth-platform",
+   "reason": "refused on the day of its sweep",
+   "today": [
+    "unverifiable-excerpt"
+   ],
+   "day": [
+    "unverifiable-excerpt"
+   ]
+  }
+ ],
+ "replay of the recovered outputs": {
+  "inputs": 800,
+  "holds": {
+   "model and catalog": 800,
+   "graph answers": 800,
+   "lane texts": 800,
+   "questions": 800,
+   "lane texts of a reordered record": 800
+  },
+  "fails": {},
+  "lane texts compared": 124012,
+  "differs without positions": {}
+ },
+ "replay of the outputs that a newer rule refuses": {
+  "inputs": 229,
+  "holds": {
+   "model and catalog": 229,
+   "graph answers": 229,
+   "lane texts": 229,
+   "questions": 229,
+   "lane texts of a reordered record": 229
+  },
+  "fails": {},
+  "lane texts compared": 26348,
+  "differs without positions": {
+   "stride leads": 5
+  }
+ }
+}

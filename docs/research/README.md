@@ -36,6 +36,7 @@ same reason, so a lint cannot rewrite an artifact an ADR points at.
 | `ontology-alignment.md` + `probe_ontology_alignment.py` + four `ontology-alignment-*.json` | #3159 | 2026-12-30 | repo `6bec2d253`, D3FEND 1.3.0 and 1.6.0, UCO 1.4.0 and 1.5.0, PROV-O, SKOS, DPV 2.3, OSCAL 1.2.3, NIST SP 800-53 Rev 5.2.0 |
 | `mapping-relations.md` + `probe_mapping_relations.py` + two `mapping-relations-*.json` | #3159 | 2026-12-30 | repo `4864bf5fb`, `ministryofjustice/security-guidance` `61feff31c`, ASVS 5.0.0, NIST SP 800-53 Rev 5.2.0 |
 | `neutral-record.md` + `neutral_record.py` + `neutral_record_pairs.py` + two `probe_neutral_record*.py` + three `neutral-record-*.json` + two `neutral-record-*.diff` | #3159 | 2026-12-30 | repo `4864bf5fb` |
+| `structured-knowledge-checks.md` + five `probe_*.py` (`excluded_outputs`, `parallel_flow_order`, `grants`, `degraded_graphs`, `procedural_pairs`) + five `*-results.json` + `procedural-pairs.json` + `grant-extension.diff` | #3159 | 2026-12-30 | repo `4ffaf6bb6` |
 
 ## The one staleness you must know about
 

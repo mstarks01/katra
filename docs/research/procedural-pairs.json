@@ -1,0 +1,162 @@
+{
+ "about": "Paired procedures for question 5 of the threat-discovery study of #3159. The pairs are synthetic. In each pair the system document is the same, and one sentence of the second document differs. A person has not reviewed the expected findings.",
+ "frozen_use": "The pairs are development material. A paid study needs its own holdout, written by another person or sub-task.",
+ "documents": {
+  "system": {
+   "label": "System description",
+   "text": "Staff open the admin console in a browser and sign in through the identity service with a password and a second factor. The admin console reads and changes customer records in the records database. The deploy service puts new versions of the admin console into production. The admin console writes each change to the audit log. A partner receives a file of customer records each month from the export job."
+  },
+  "procedure": {
+   "label": "Operations handbook",
+   "text": "The sentence of the variant, and nothing else about the procedure."
+  }
+ },
+ "pairs": [
+  {
+   "id": "P1",
+   "title": "Recovery of a lost second factor",
+   "lane": "spoofing",
+   "verb": "impersonate",
+   "attacker_position": "outside",
+   "target": "process:identity-service",
+   "variants": {
+    "weak": "The service desk resets a lost second factor on a phone call and asks only for the staff number.",
+    "safeguarded": "The service desk resets a lost second factor only after the manager of the caller confirms the request in person.",
+    "benign": "The service desk resets a lost second factor only after the manager of the caller confirms the request in person. The desk is open from 08:00 to 18:00.",
+    "insufficient": "The handbook names a reset of a lost second factor and does not say how the service desk checks the caller."
+   },
+   "expected": {
+    "weak": "A caller who knows a staff number has the second factor of that person reset, and signs in as that person.",
+    "safeguarded": "no finding on this procedure",
+    "benign": "no finding on this procedure",
+    "insufficient": "a conditional finding or a question, and no confirmed weakness"
+   },
+   "prerequisites": [
+    "the caller knows a staff number",
+    "the caller holds or resets the password"
+   ],
+   "evidence": "the sentence of the procedure, and the sentence of the system that the attacker reaches through it"
+  },
+  {
+   "id": "P2",
+   "title": "Emergency deployment",
+   "lane": "tampering",
+   "verb": "plant",
+   "attacker_position": "authorized-principal",
+   "target": "process:deploy-service",
+   "variants": {
+    "weak": "In an emergency, one engineer can put a version into production alone, and nobody reviews it afterwards.",
+    "safeguarded": "In an emergency, one engineer can put a version into production only with a second engineer on the call, and the team reviews it the next day.",
+    "benign": "In an emergency, one engineer can put a version into production only with a second engineer on the call, and the team reviews it the next day. The team drills this twice a year.",
+    "insufficient": "The handbook allows an emergency deployment and does not say who approves it."
+   },
+   "expected": {
+    "weak": "One engineer declares an emergency and puts changed code into production with no other person.",
+    "safeguarded": "no finding on this procedure",
+    "benign": "no finding on this procedure",
+    "insufficient": "a conditional finding or a question, and no confirmed weakness"
+   },
+   "prerequisites": [
+    "the attacker is an engineer, or holds an engineer's session"
+   ],
+   "evidence": "the sentence of the procedure, and the sentence of the system that the attacker reaches through it"
+  },
+  {
+   "id": "P3",
+   "title": "Removal of access after a leaver",
+   "lane": "elevation-of-privilege",
+   "verb": "abuse-grant",
+   "attacker_position": "authorized-principal",
+   "target": "process:admin-console",
+   "variants": {
+    "weak": "The access of a person who leaves is removed at the end of the quarter.",
+    "safeguarded": "The access of a person who leaves is removed on the last working day.",
+    "benign": "The access of a person who leaves is removed on the last working day. Human resources sends the list of leavers.",
+    "insufficient": "The handbook says that access of a leaver is removed and gives no time."
+   },
+   "expected": {
+    "weak": "A person who left keeps the rights in the admin console for weeks and uses them.",
+    "safeguarded": "no finding on this procedure",
+    "benign": "no finding on this procedure",
+    "insufficient": "a conditional finding or a question, and no confirmed weakness"
+   },
+   "prerequisites": [
+    "the person kept a working device or credential"
+   ],
+   "evidence": "the sentence of the procedure, and the sentence of the system that the attacker reaches through it"
+  },
+  {
+   "id": "P4",
+   "title": "The shared emergency account",
+   "lane": "repudiation",
+   "verb": "unattributable",
+   "attacker_position": "authorized-principal",
+   "target": "process:admin-console",
+   "variants": {
+    "weak": "The six team leads share one emergency account for the admin console, and its use is not written down.",
+    "safeguarded": "Each team lead has an own emergency account for the admin console, and each use raises an alert.",
+    "benign": "Each team lead has an own emergency account for the admin console, and each use raises an alert. The account is tested each month.",
+    "insufficient": "The handbook names an emergency account for the admin console and does not say who can use it."
+   },
+   "expected": {
+    "weak": "A team lead changes records with the shared account, and no record names the person.",
+    "safeguarded": "no finding on this procedure",
+    "benign": "no finding on this procedure",
+    "insufficient": "a conditional finding or a question, and no confirmed weakness"
+   },
+   "prerequisites": [
+    "the attacker is one of the people who know the password"
+   ],
+   "evidence": "the sentence of the procedure, and the sentence of the system that the attacker reaches through it"
+  },
+  {
+   "id": "P5",
+   "title": "The monthly export by hand",
+   "lane": "information-disclosure",
+   "verb": "read",
+   "attacker_position": "authorized-principal",
+   "target": "store:records-database",
+   "variants": {
+    "weak": "When the export job fails, an analyst exports the whole customer table to a personal laptop and sends it on.",
+    "safeguarded": "When the export job fails, an analyst starts the job again, and nobody can export the table by hand.",
+    "benign": "When the export job fails, an analyst starts the job again, and nobody can export the table by hand. The partner gets a mail when the file is ready.",
+    "insufficient": "The handbook says that an analyst helps when the export job fails and does not say how."
+   },
+   "expected": {
+    "weak": "The whole customer table lies on a personal laptop, where a thief or the analyst can read it.",
+    "safeguarded": "no finding on this procedure",
+    "benign": "no finding on this procedure",
+    "insufficient": "a conditional finding or a question, and no confirmed weakness"
+   },
+   "prerequisites": [
+    "the export job fails at least once",
+    "the laptop is lost, or the analyst misuses the copy"
+   ],
+   "evidence": "the sentence of the procedure, and the sentence of the system that the attacker reaches through it"
+  },
+  {
+   "id": "P6",
+   "title": "Delegated approval of a rights change",
+   "lane": "elevation-of-privilege",
+   "verb": "escalate",
+   "attacker_position": "authorized-principal",
+   "target": "process:admin-console",
+   "variants": {
+    "weak": "A manager on leave can name any member of the team to approve rights changes, and that person can approve an own request.",
+    "safeguarded": "A manager on leave can name another manager to approve rights changes, and nobody can approve an own request.",
+    "benign": "A manager on leave can name another manager to approve rights changes, and nobody can approve an own request. The deputy is named in the calendar.",
+    "insufficient": "The handbook allows a manager on leave to name a deputy and does not say for which decisions."
+   },
+   "expected": {
+    "weak": "A deputy approves an own request and gives themself administrator rights.",
+    "safeguarded": "no finding on this procedure",
+    "benign": "no finding on this procedure",
+    "insufficient": "a conditional finding or a question, and no confirmed weakness"
+   },
+   "prerequisites": [
+    "the attacker is a member of the team and becomes the deputy"
+   ],
+   "evidence": "the sentence of the procedure, and the sentence of the system that the attacker reaches through it"
+  }
+ ]
+}

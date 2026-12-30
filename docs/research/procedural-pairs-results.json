@@ -1,0 +1,32 @@
+{
+ "pairs": 6,
+ "fates": {
+  "weak: the expected finding quotes the weak sentence": {
+   "reaches the critic": 6
+  },
+  "safeguarded: the expected finding quotes the weak sentence": {
+   "dropped: unverified-grounds": 6
+  },
+  "safeguarded: the same finding quotes the sentence that is there": {
+   "reaches the critic": 6
+  },
+  "benign: the expected finding quotes the weak sentence": {
+   "dropped: unverified-grounds": 6
+  },
+  "benign: the same finding quotes the sentence that is there": {
+   "reaches the critic": 6
+  },
+  "insufficient: the expected finding quotes the weak sentence": {
+   "dropped: unverified-grounds": 6
+  },
+  "insufficient: the same finding quotes the sentence that is there": {
+   "reaches the critic": 6
+  },
+  "weak: the finding names no element": {
+   "refused by the schema": 6
+  },
+  "weak: the finding names a subject for the procedure": {
+   "dropped: absent-elements": 6
+  }
+ }
+}
