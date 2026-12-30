@@ -2528,6 +2528,28 @@ def test_undo_shows_the_own_answer_that_the_job_holds(pause):
     assert shown.rows.get(key, held_now) == held_now
 
 
+def test_a_shared_part_taken_away_becomes_no_own_answer(pause):
+    """The response of another save comes before the page sends the new shared
+    answer."""
+    for store in (ORDERS, LOG):
+        pause.tick(PARTS, store)
+    pause.put(pause.shared(PARTS), FACETS[0], "yes")
+    pause.settle()
+    for store in (ORDERS, LOG):
+        pause.row(PARTS, store)
+    held = _hold_next(pause)
+    pause.put(pause.row(MECHANISM, CACHE), "value", "none")
+    pause.until(lambda: len(held) == 1)
+    pause.put(pause.shared(PARTS), FACETS[1], "no")
+    pause.put(pause.shared(PARTS), FACETS[0], "")
+    held[0].continue_()
+    pause.settle()
+
+    answers = pause.held().answers
+    for store in (ORDERS, LOG):
+        assert answers[key_of(PARTS, store)] == {FACETS[1]: "no"}
+
+
 def test_a_later_refusal_goes_after_the_save_lands(pause):
     """The page dropped a share before the refusal."""
     share = {"answer": {"key": CHOICE, "value": "yes"}, "covers": [LOG]}

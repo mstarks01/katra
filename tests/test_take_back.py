@@ -213,3 +213,8 @@ def test_the_body_bounds_the_key_before_the_process_keeps_it():
     with pytest.raises(BodyRefused, match="at most 300 characters"):
         read_answers({"take_back": [long], "save": True, "revision": 0})
     assert key_ref.cache_info().currsize == kept
+    slashes = ["flow:a", "/" * 301 + "authentication", "", "", "", ""]
+    (taken,) = read_answers(
+        {"take_back": [{"key": slashes}], "save": True, "revision": 0}
+    ).take_back
+    assert taken.key == ("flow:a", "authentication", "", "", "", "")

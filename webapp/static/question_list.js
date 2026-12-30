@@ -950,12 +950,9 @@ const questionList = ({
         row.refill = false;
         if (!row.compact) showOwn(row, Boolean(row.inherited && box.sharedAnswer()));
       }
-      // A part that a shared answer left blank shows what the service holds, once no
-      // share that goes writes it.
-      for (const row of members) {
-        const goes = covers(row) && !(row.inherited && box.sharedAnswer());
-        if (!row.compact && !goes) row.show(said(row, row.saved));
-      }
+      // A part that a shared answer left blank shows the own answer that the service
+      // holds. The part that a held share writes can be on its way out.
+      for (const row of members) if (!row.compact) row.show(said(row, ownSaved(row)));
       showCovers(box);
     }
     return dropped;

@@ -75,9 +75,11 @@ class TakeBack(BaseModel):
     @classmethod
     def _bounded_parts(cls, key: Any) -> Any:
         """Bound each part of a key of a fact, before the cache of
-        :func:`~katra.fact_answers.key_ref` keeps it."""
-        sent_ref(key)
-        return key
+        :func:`~katra.fact_answers.key_ref` keeps it. The key takes the spelling of
+        the bounded reference, because the bound of an attribute is that of its bare
+        name."""
+        ref = sent_ref(key)
+        return key if ref is None else ref.key
 
     @model_validator(mode="after")
     def _names_its_parts(self) -> Self:
