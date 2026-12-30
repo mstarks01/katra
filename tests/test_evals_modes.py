@@ -1043,6 +1043,19 @@ class TestAnEndToEndRunKeepsItsFirstPass:
         assert raised.value.extraction.repair == broken
         assert raised.value.each_call_reported
 
+    def test_a_silent_repair_leaves_a_call_unreported(self, case):
+        """A node that wrote no text has no node run, so the spend is a floor."""
+        models: dict[str, ScriptedLlm] = {}
+        pipeline = build(case, ENTRY_EXTRACT, models)
+        models["extract"].reply = json.dumps(self.broken(case))
+        models["repair"].reply = ""
+
+        with pytest.raises(modes.CaseFailure, match="rejected the model") as raised:
+            asyncio.run(modes.run_end_to_end(case, pipeline))
+
+        assert len(models["repair"].seen) == 1
+        assert not raised.value.each_call_reported
+
     def test_the_analysis_mode_has_no_first_pass(self, case):
         pipeline = build(case, ENTRY_PREPARE, {})
 

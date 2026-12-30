@@ -105,6 +105,7 @@ from katra.graph import (
     ENTRY_HEAD_ONLY,
     ENTRY_PREPARE,
     EXTRACTING_ENTRIES,
+    REPAIR_NODE,
     Entry,
     GraphProducedNothing,
     ModelResolver,
@@ -204,9 +205,9 @@ class CaseFailure(GraphFailed):
     own text: see :class:`~katra.execution.GraphFailed`.
 
     ``each_call_reported`` says that ``node_runs`` holds each call that the case
-    made. It is true for the first way in, and where :func:`_refused_by_code`
-    is. Else ``node_runs`` is a floor, because a call that failed has no usage
-    there.
+    made. It is true for the first way in where :func:`_repair_reported` is, and
+    for the second where :func:`_refused_by_code` is. Else ``node_runs`` is a
+    floor, because a call that failed has no usage there.
     """
 
     def __init__(
@@ -1485,6 +1486,17 @@ def _refused_by_code(cause: Exception, pipeline: Pipeline) -> bool:
     return refused and len(pipeline.frameworks) == 1
 
 
+def _repair_reported(graph_run: GraphRun) -> bool:
+    """Whether a finished graph holds a node run of each ``repair`` that it called.
+
+    A node that wrote no text gets no node run. Another silent node stops the
+    graph, but a silent ``repair`` leaves the refused model under the key that
+    the gate reads again, so the graph finishes with that call missing.
+    """
+    called = STATE_REPAIR_BASELINE in graph_run.final_state
+    return not called or any(run.node == REPAIR_NODE for run in graph_run.node_runs)
+
+
 async def run_extraction(case: GoldenCase, pipeline: Pipeline) -> ExtractionResult:
     """Mode 1: the source text through ``extract``, and nothing else."""
     graph_run = await run_graph(pipeline, case.sources)
@@ -1806,7 +1818,7 @@ async def run_heads(case: GoldenCase, pipeline: Pipeline) -> AssertionResult:
                 node_runs=tuple(graph_run.node_runs),
                 stages=stages,
             ),
-            each_call_reported=True,
+            each_call_reported=_repair_reported(graph_run),
         )
     record = AssertionRecord.model_validate(STATE_ASSERTION_CATALOG.required(state))
     return AssertionResult(
@@ -2611,7 +2623,7 @@ def _run_from_graph(
             graph_run.node_runs,
             extraction,
             state=emitted_state(graph_run.final_state),
-            each_call_reported=True,
+            each_call_reported=_repair_reported(graph_run),
         ) from exc
 
 
