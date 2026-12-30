@@ -17,13 +17,16 @@
   "real.json": "661a33b36252944e97d497868cd078d3da1b0be373f5aba7f07b254b0fa910b5",
   "pairs.json": "ba67abb682b430d7bc355f984640739db707fb507ff02c8c733bf84cfe550da3",
   "pool.md": "8a5fcccee66612e6f50527ceb70abc98af9beb0b00dab9fba6f4913076783a2a",
-  "vocabulary.md": "0fab0a67a2805c2aef59f8ca8af3340273209309293648e3003144ce4b7abb16",
+  "vocabulary.md": "0fab0a67a2805c2aef59f8ca8af3340273209309293648e3003144ce4b7abb16"
+ },
+ "hashed_after_the_work_sha256": {
   "t1/marks.json": "ea99758fc5ed7879ed82ff03194275bc0e1e35cf74d092b81d87952d043334f2",
   "t2/marks.json": "30967c280ed3425156f8110370aab7b0b762080ab2e4c5b94cc4d05d0ed664a2",
   "real-rows.json": "d37151f62dfc09e46232904f86866dc37604b580a1ff63babd0930ccbf759521",
   "m2/rows.json": "0fac5dae5f20b30227aadccb6a4bc15da98b1b590f77fc9dbbcf1e2d01932726",
   "m2/second/rows.json": "85bd3a428720b20766a84b4fb5c8cd71b280a51a4db0996f59fb257e08c1f383"
  },
+ "hash_note": "The hashes are of the working files. This file holds their content in another form.",
  "pairs": [
   [
    "BFS-4.2",

@@ -43,10 +43,112 @@
    "share": 0.167
   },
   "conclusions that the rows allow": 33,
-  "of those, wrong by the readers": {
+  "of those, not supported by the readers": {
    "requirement met, so clause met": 21,
    "requirement broken, so clause broken": 4
   },
+  "pairs with such a conclusion": [
+   [
+    "BFS-2.1",
+    "IA-2"
+   ],
+   [
+    "BFS-2.3",
+    "IA-5"
+   ],
+   [
+    "BFS-3.1",
+    "V8.2.2"
+   ],
+   [
+    "BFS-3.2",
+    "AC-3"
+   ],
+   [
+    "BFS-3.2",
+    "AC-6"
+   ],
+   [
+    "BFS-3.2",
+    "V8.2.1"
+   ],
+   [
+    "BFS-3.4",
+    "AC-6"
+   ],
+   [
+    "BFS-3.4",
+    "IA-9"
+   ],
+   [
+    "BFS-3.4",
+    "SC-5"
+   ],
+   [
+    "BFS-4.1",
+    "V12.3.1"
+   ],
+   [
+    "BFS-4.1",
+    "V12.3.2"
+   ],
+   [
+    "BFS-4.2",
+    "SC-28"
+   ],
+   [
+    "BFS-4.3",
+    "IA-5"
+   ],
+   [
+    "BFS-4.3",
+    "V13.3.1"
+   ],
+   [
+    "BFS-5.1",
+    "V2.2.1"
+   ],
+   [
+    "BFS-5.2",
+    "SI-10"
+   ],
+   [
+    "BFS-6.2",
+    "SC-28"
+   ],
+   [
+    "BFS-6.3",
+    "SI-2"
+   ],
+   [
+    "BFS-7.1",
+    "AU-9"
+   ],
+   [
+    "BFS-7.1",
+    "V16.2.1"
+   ],
+   [
+    "BFS-7.2",
+    "CP-10"
+   ],
+   [
+    "BFS-7.2",
+    "CP-9"
+   ],
+   [
+    "BFS-8.2",
+    "V14.2.4"
+   ],
+   [
+    "BFS-8.3",
+    "V14.2.3"
+   ],
+   [
+    "BFS-9.1",
+    "SR-6"
+   ]
+  ],
   "pairs that both readers gave": 35
  },
  "common instructions": {
@@ -94,6 +196,24 @@
    "superset": {
     "superset": 3
    }
+  },
+  "pairs where a reader gave a direction": {
+   "whole": {
+    "count": 1,
+    "of": 4,
+    "share": 0.25
+   },
+   "closest part": {
+    "count": 19,
+    "of": 31,
+    "share": 0.613
+   }
+  },
+  "pairs where both readers chose the same passages": 25,
+  "first rows against the relation of the closest part": {
+   "count": 11,
+   "of": 27,
+   "share": 0.407
   },
   "pairs that a reader marked unsure": [
    14,
@@ -150,10 +270,128 @@
    "share": 0.033
   },
   "conclusions that the rows allow": 32,
-  "of those, wrong by the readers": {
+  "of those, not supported by the readers": {
    "requirement met, so clause met": 26,
    "requirement broken, so clause broken": 5
-  }
+  },
+  "pairs with such a conclusion": [
+   [
+    "BFS-2.1",
+    "IA-2"
+   ],
+   [
+    "BFS-2.3",
+    "IA-5"
+   ],
+   [
+    "BFS-2.5",
+    "V7.3.1"
+   ],
+   [
+    "BFS-3.1",
+    "AC-3"
+   ],
+   [
+    "BFS-3.1",
+    "V8.2.2"
+   ],
+   [
+    "BFS-3.2",
+    "AC-3"
+   ],
+   [
+    "BFS-3.2",
+    "AC-6"
+   ],
+   [
+    "BFS-3.2",
+    "V8.2.1"
+   ],
+   [
+    "BFS-3.4",
+    "AC-6"
+   ],
+   [
+    "BFS-3.4",
+    "IA-9"
+   ],
+   [
+    "BFS-3.4",
+    "SC-5"
+   ],
+   [
+    "BFS-4.1",
+    "SC-8"
+   ],
+   [
+    "BFS-4.1",
+    "V12.3.1"
+   ],
+   [
+    "BFS-4.1",
+    "V12.3.2"
+   ],
+   [
+    "BFS-4.3",
+    "IA-5"
+   ],
+   [
+    "BFS-4.3",
+    "V13.3.1"
+   ],
+   [
+    "BFS-5.2",
+    "SI-10"
+   ],
+   [
+    "BFS-6.1",
+    "AC-4"
+   ],
+   [
+    "BFS-6.1",
+    "SC-7"
+   ],
+   [
+    "BFS-6.2",
+    "SC-28"
+   ],
+   [
+    "BFS-6.3",
+    "SI-2"
+   ],
+   [
+    "BFS-7.1",
+    "AU-3"
+   ],
+   [
+    "BFS-7.1",
+    "AU-9"
+   ],
+   [
+    "BFS-7.2",
+    "CP-10"
+   ],
+   [
+    "BFS-7.2",
+    "CP-9"
+   ],
+   [
+    "BFS-8.2",
+    "SI-12"
+   ],
+   [
+    "BFS-8.2",
+    "V14.2.4"
+   ],
+   [
+    "BFS-8.3",
+    "V14.2.3"
+   ],
+   [
+    "BFS-9.1",
+    "SR-6"
+   ]
+  ]
  },
  "real standard": {
   "clauses": 28,
@@ -206,9 +444,31 @@
     "share": 0.0
    },
    "conclusions that the rows allow": 5,
-   "of those, wrong by the readers": {
+   "of those, not supported by the readers": {
     "requirement met, so clause met": 5
-   }
+   },
+   "pairs with such a conclusion": [
+    [
+     "MOJ-10.1",
+     "SC-7"
+    ],
+    [
+     "MOJ-13.1",
+     "RA-3"
+    ],
+    [
+     "MOJ-15.2",
+     "AC-3"
+    ],
+    [
+     "MOJ-7.1",
+     "SI-12"
+    ],
+    [
+     "MOJ-8.1",
+     "SI-4"
+    ]
+   ]
   },
   "relation of the mapping reader's rows": {
    "same relation": {
@@ -233,7 +493,8 @@
     "share": 1.0
    },
    "conclusions that the rows allow": 1,
-   "of those, wrong by the readers": {}
+   "of those, not supported by the readers": {},
+   "pairs with such a conclusion": []
   },
   "links": {
    "expected links": 32,
@@ -417,6 +678,5 @@
     "expected links that the local terms miss": 8
    }
   }
- },
- "a turn swaps subset and superset": true
+ }
 }

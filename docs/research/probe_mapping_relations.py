@@ -1,7 +1,7 @@
 """Score the relation of a mapping apart from its pair, offline (#3159).
 
-Each figure in ``mapping-relations.md`` comes from this script. Run it from the
-repository root::
+The figures in ``mapping-relations.md`` come from this script, except those that
+the record names. Run it from the repository root::
 
     uv run python docs/research/probe_mapping_relations.py
 
@@ -71,6 +71,15 @@ def agreed(first: Mapping[Key, str], second: Mapping[Key, str]) -> dict[Key, str
     return {key: held for key, held in first.items() if second.get(key) == held}
 
 
+def labels_of(clauses: Mapping[str, Mapping[str, Any]]) -> dict[Key, str]:
+    """The relation that one reader gave to each linked pair."""
+    return {
+        (clause, unit): relation
+        for clause, row in clauses.items()
+        for unit, relation in row["links"].items()
+    }
+
+
 def against(rows: Mapping[Key, str], labels: Mapping[Key, str]) -> dict[str, Any]:
     """How the relation of each row compares with the label of both readers."""
     both = sorted(set(rows) & set(labels))
@@ -95,8 +104,20 @@ def against(rows: Mapping[Key, str], labels: Mapping[Key, str]) -> dict[str, Any
             sum(row in DIRECTED for row, _ in pairs),
         ),
         "conclusions that the rows allow": given,
-        "of those, wrong by the readers": dict(wrong),
+        "of those, not supported by the readers": dict(wrong),
+        "pairs with such a conclusion": [
+            list(key)
+            for key in both
+            if TRANSFERS.get(rows[key], set()) - TRANSFERS.get(labels[key], set())
+        ],
     }
+
+
+def directed(readings: tuple[Mapping[Key, str], Mapping[Key, str]]) -> dict[str, Any]:
+    """How often the two readers agree where one of them gave subset or superset."""
+    first, second = readings
+    pairs = [key for key in first if {first[key], second[key]} & set(MIRROR)]
+    return share(sum(first[key] == second[key] for key in pairs), len(pairs))
 
 
 def link_score(
@@ -178,14 +199,7 @@ def run() -> dict[str, Any]:
         if entry["status"] == "accepted"
     }
 
-    def old_labels(reader: dict) -> dict[Key, str]:
-        return {
-            (clause, unit): relation
-            for clause, row in reader["clauses"].items()
-            for unit, relation in row["links"].items()
-        }
-
-    before = agreed(*map(old_labels, old_marks))
+    before = agreed(*(labels_of(reader["clauses"]) for reader in old_marks))
     pairs = [tuple(pair) for pair in data["pairs"]]
     forward, backward = (
         data["pair_readings"]["forward"],
@@ -219,12 +233,7 @@ def run() -> dict[str, Any]:
     real_local = {c: set(r["local"]) & set(second["local"][c]) for c, r in real.items()}
     real_direct = {c: kept(second["direct"], c) for c in real}
     real_marks = [reader["clauses"] for reader in data["real_marks"]]
-    real_labels = agreed(
-        *(
-            {(c, u): r for c, row in reader.items() for u, r in row["links"].items()}
-            for reader in real_marks
-        )
-    )
+    real_labels = agreed(*map(labels_of, real_marks))
     author = {
         (c, e["term"]): e["relation"] for c, r in real.items() for e in r["direct"]
     }
@@ -243,7 +252,7 @@ def run() -> dict[str, Any]:
         "first round, by the first labels": against(old_rows, before)
         | {
             "pairs that both readers gave": sum(
-                all(key in old_labels(reader) for reader in old_marks)
+                all(key in labels_of(reader["clauses"]) for reader in old_marks)
                 for key in old_rows
             )
         },
@@ -259,6 +268,18 @@ def run() -> dict[str, Any]:
             "matrix of the parts": matrix(
                 (parts[0][key], parts[1][key]) for key in pairs
             ),
+            "pairs where a reader gave a direction": {
+                "whole": directed(whole),
+                "closest part": directed(parts),
+            },
+            "pairs where both readers chose the same passages": sum(
+                (one["clause_part"], one["requirement_part"])
+                == (two["clause_part"], two["requirement_part"])
+                for one, two in zip(forward, backward, strict=True)
+            ),
+            "first rows against the relation of the closest part": against(
+                old_rows, after_parts
+            )["same relation"],
             "pairs that a reader marked unsure": [
                 sum(held["unsure"] for held in source) for source in (forward, backward)
             ],
@@ -321,11 +342,6 @@ def run() -> dict[str, Any]:
             pool,
             [reader["clauses"] for reader in old_marks],
         ),
-        "a turn swaps subset and superset": all(
-            mirrored(mirrored(r)) == r for r in (*DIRECTED, "intersects", "none")
-        )
-        and mirrored("equal") == "equal"
-        and mirrored("intersects") == "intersects",
     }
 
 
