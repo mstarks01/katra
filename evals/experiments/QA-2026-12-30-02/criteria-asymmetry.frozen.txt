@@ -1,0 +1,30 @@
+Issue 3148, experiment 3, disclosure against integrity on one flow: written 2026-12-30, before the prototype ran
+
+KNOWN BEFORE
+The comment of 2026-12-30 on issue 3148: with the present text 46 transit leads with no answer have a disclosure match on the flow, with the second text 4 and with the third text 2. These counts use the labels. The colleague sign-in flow of case 08 is each of the last ones.
+
+QUESTION
+Does a read-only comparison of the two mechanisms on one flow find omissions that a reader wants to see, with few that he does not?
+
+THE CHECK
+Disclosure applies to a flow where the rule information-disclosure-unprotected-sensitive-transit raises a lead on it. Integrity applies where the rule tampering-unprotected-transit-crossing raises one. A disclosure is stated by a claim with the verb intercept that names the flow. An alteration on the path is stated by a claim with the verb alter-in-transit that names the flow. A claim about a forged caller (forge, impersonate, inject, alter, plant) states neither.
+Flag: both apply, and exactly one is stated. Where the two claims cite assertion rows, katra.scopes.chain_state compares their scopes. Rows of different known environments do not answer each other, so the check flags the pair as "different environments". An open comparison gives the mark "scope open" and no flag of its own.
+A flag is a cue for a person. It is never proof that a threat is missed, and disclosure never implies alteration.
+
+CONSTRUCTED CASES
+both apply and both stated: no flag. Both apply, only disclosure stated: flag. Both apply, only alteration stated: flag. Both apply, neither stated: no flag, because there is no asymmetry (the lane accounting owns it). Only one applies: no flag. Neither applies: no flag. Unknown protection: both apply. A forged caller beside a disclosure: flag, and the forged caller does not remove it. Mixed environments: a disclosure that cites a staging row and an alteration that cites a production row: flag.
+
+DATA
+The stored answers of QA-2026-12-29-01 (24 lanes, two prompts, and 20 repeats) and of QA-2026-12-30-01 (three texts, 20 calls each). Only the first two hold disclosure claims, so each other tampering call is paired with the disclosure claims of the 24 answers in outputs.jsonl. Also the 52 reports of the Baselines, for the count of flags only.
+
+USEFUL OR NOISE
+Useful: the reference set of the case (evals/corpus/<case>/claims/stride.json) holds a claim with the missing verb on that flow.
+Noise: the labels say that a claim of the call answers the transit lead of that flow under another verb. This holds for the calls that have labels.
+Unlisted: neither. An unlisted flag is not wrong; it has no reference that supports it.
+A flag that is useful and noise counts as noise.
+
+EXPECTED RESULT AND RULE
+Each constructed case gives the stated result. A failure is a defect of the prototype.
+Present text: more than 30 flags over the 20 calls, and most are unlisted, because the reference sets hold few claims with the verb alter-in-transit.
+Second and third text: at most 6 flags each over 20 calls.
+The check earns a proposal for the product only where, with the second or the third text, it gives 4 or more useful flags over the 20 calls, and at least half of all its flags are useful. Expected: it does not.

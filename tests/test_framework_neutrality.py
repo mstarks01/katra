@@ -275,6 +275,27 @@ DECLARED: dict[str, str] = {
         " verb, and only the package whose identity is an action at a place"
         " charges a miss to the action a draft wrote there."
     ),
+    "evals/experiments/QA-2026-12-30-02/asymmetry.py": (
+        "This code is that framework's. It compares two actions at one flow,"
+        " which exists only for a package whose claims carry an action at a"
+        " place. A package whose claims carry a catalog identifier states no"
+        " action to compare."
+    ),
+    "evals/experiments/QA-2026-12-30-02/order.py": (
+        "A recorded experiment's script. It counts the prior again from the"
+        " archived Baselines, and they hold the reports of one package. A"
+        " package with no archived report there has no count to repeat."
+    ),
+    "evals/experiments/QA-2026-12-30-02/checkout.py": (
+        "A recorded experiment's script. It names each package as a value of"
+        " one constructed report, to test that a fact which two packages wait on"
+        " is one question. No path of a job reads it."
+    ),
+    "evals/experiments/QA-2026-12-30-02/assumptions.py": (
+        "SELECTED names the selections that the experiment compares, as a caller"
+        " does. The leads come from every package in PACKAGES. The state of a"
+        " unit is read for the one package whose units apply by a rule."
+    ),
     "evals/experiments/QA-2026-10-27-01/price.py": (
         "This code is that framework's. It prices trial lead rules against the"
         " lanes that read them, which exists only for a package whose leads"

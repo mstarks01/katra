@@ -1,0 +1,131 @@
+{
+ "identity": {
+  "one question kind, two facets": [
+   {
+    "findings": [
+     "stride/S-01",
+     "stride/S-02"
+    ],
+    "asks": [
+     "rate",
+     "size"
+    ]
+   }
+  ],
+  "one fact, STRIDE and ASVS": [
+   [
+    "asvs/v5.0.0-6.2.1",
+    "stride/S-01"
+   ]
+  ],
+  "one fact, production and staging": [
+   [
+    "What protects the data of Web App \u2192 Orders DB on the wire? (environment: production)",
+    [
+     "stride/S-01"
+    ]
+   ],
+   [
+    "What protects the data of Web App \u2192 Orders DB on the wire? (environment: staging)",
+    [
+     "stride/S-02"
+    ]
+   ]
+  ],
+  "one free text, two findings": [
+   [
+    "stride/S-01",
+    "stride/S-02"
+   ]
+  ]
+ },
+ "sets": {
+  "settlement-webhook authentication + settlement-webhook encryption_in_transit + place-order encryption_in_transit": {
+   "by text": 8,
+   "by reader": 8,
+   "of": 12
+  },
+  "settlement-webhook authentication + settlement-webhook encryption_in_transit + submit-order encryption_in_transit": {
+   "by text": 8,
+   "by reader": 8,
+   "of": 12
+  },
+  "settlement-webhook authentication + place-order encryption_in_transit + submit-order encryption_in_transit": {
+   "by text": 8,
+   "by reader": 8,
+   "of": 12
+  }
+ },
+ "service": {
+  "before": {
+   "questions": 6,
+   "first": "When card processor initiates a connection to storefront API, what authentication, if any, is used?",
+   "saved": [],
+   "covered by the draft": 0
+  },
+  "three known answers": {
+   "questions": 6,
+   "first": "When card processor initiates a connection to storefront API, what authentication, if any, is used?",
+   "saved": [
+    "signed payload",
+    "TLS",
+    "none"
+   ],
+   "covered by the draft": 8
+  },
+  "I don't know": {
+   "questions": 6,
+   "first": "When card processor initiates a connection to storefront API, what authentication, if any, is used?",
+   "saved": [
+    "unknown"
+   ],
+   "covered by the draft": 0
+  },
+  "a skip alone": {
+   "refused": "a saved draft answers at least one question",
+   "questions": 6,
+   "first": "When card processor initiates a connection to storefront API, what authentication, if any, is used?",
+   "saved": [],
+   "covered by the draft": 0
+  },
+  "one known answer and a skip": {
+   "refused": "skip[0]: only a question the page presented is skipped",
+   "questions": 6,
+   "first": "When card processor initiates a connection to storefront API, what authentication, if any, is used?",
+   "saved": [],
+   "covered by the draft": 0
+  },
+  "two answers to one fact": {
+   "refused": "facts answers one open fact twice",
+   "questions": 6,
+   "first": "When card processor initiates a connection to storefront API, what authentication, if any, is used?",
+   "saved": [],
+   "covered by the draft": 0
+  },
+  "an answer to a stated attribute": {
+   "refused": "'authentication' on 'flow:shopper-to-storefront-api:place-order' is stated, so it takes no answer",
+   "questions": 6,
+   "first": "When card processor initiates a connection to storefront API, what authentication, if any, is used?",
+   "saved": [],
+   "covered by the draft": 0
+  },
+  "a second save replaces the first": [
+   {
+    "questions": 6,
+    "first": "When card processor initiates a connection to storefront API, what authentication, if any, is used?",
+    "saved": [
+     "signed payload"
+    ],
+    "covered by the draft": 4
+   },
+   {
+    "questions": 6,
+    "first": "When card processor initiates a connection to storefront API, what authentication, if any, is used?",
+    "saved": [
+     "none"
+    ],
+    "covered by the draft": 4
+   }
+  ]
+ }
+}

@@ -1,0 +1,30 @@
+Issue 3148, experiment 4, what an assumption reaches: written 2026-12-30, before any crossing or lead was computed again
+
+KNOWN BEFORE
+The issue: in Baseline 2198870, two crossings on the assumed zone of the scheduling web app are cited by 10 claims of case 11, and two crossings on the assumed zones of the identity provider and of the HR system are cited by 5 claims of case 08.
+
+QUESTION
+Which crossings and leads depend on an assumed zone, and does the trace assumption -> crossing -> lead or cited ground -> claim predict them?
+
+DATA
+The 52 reports under evals/baselines, for each element whose trust_zone an Assumption names. The blessed models of the corpus with an assumed zone, for the crossings and the leads only. No holdout case (14, 15 and 21).
+
+THE TRACE
+Direct: a claim that cites a crossing of which the element is an assumed end. Shared: a claim that names the element or one of its flows and cites no such crossing. The two sets are shown apart, and a shared element is no dependence.
+Prediction A (the trace of the issue): only the crossings that exist and have the element as an assumed end change.
+Prediction B: any flow with the element at one end can change, also a flow that crosses nothing now.
+
+THE CHANGE
+In a copy of the model, only trust_zone of the element changes: to each other trust boundary of the model, and to unknown (unplaced). Each other value and the Assumption stay. Then katra computes the crossings and the leads of STRIDE and of ASVS (level 2) again. A lead is its rule and its elements. A lead that keeps both and changes a fact is "changed". The original model must stay equal to itself.
+
+EXPECTED RESULT AND RULE
+P1. Prediction A misses changes: at least one change of a zone adds a crossing on a flow that crossed nothing. If no zone change of any report adds one, P1 is refuted, and the trace of the issue is complete.
+P2. Prediction B holds with no exception: no crossing and no lead changes that names no flow of the element. One exception refutes P2.
+P3. Case 11 and case 08 of Baseline 2198870 give 10 and 5 claims with a direct dependence, as the issue says.
+P4. A claim that cites a crossing which goes away loses that ground. The text says "rests on a crossing that goes away". It never says that a verdict changes.
+
+THE QUESTION ABOUT THE ZONE
+Does the early list (katra.early_questions, STRIDE alone and STRIDE with ASVS level 2) ask about each assumed zone, does the floor let it through, and at which place? Does the follow-up ask, and at which place?
+Lead effect of a question: the most leads that are added or removed when its one attribute takes another value. For a zone, each other boundary and unknown. For a control, a named mechanism and "none". For exposure or another choice, each choice of its form. For a question kind or free text, none can be computed, and it stays out of the comparison.
+An earlier place is justified where, among the attribute questions of the early list, the place of the zone by lead effect is 3 or more places before its present place, in more than half of the assumed zones of the reports. Expected: the zone is asked in the lower half of the list, and an earlier place is justified for less than half.
+A count of leads is not a count of findings. QA-2026-10-31-01-E1 refuted an early order by lead counts alone, so a pass here gives a proposal to test and not a change.
