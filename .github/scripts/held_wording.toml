@@ -7,7 +7,7 @@
 # maintainer rules that it changes only with a measured prompt change. Until
 # that change lands, the wording is held, and this file is the one record of it.
 #
-# Three readers read it. `.github/scripts/five_class_read.py` asks a pull
+# `.github/scripts/five_class_read.py` reads it, and asks a pull
 # request that changes a file with a held row to name each held row of that
 # file in its `## Prompt read`, and counts each file that a row names as a file
 # with model text. The SPEND and MONEY lints in
@@ -15,7 +15,8 @@
 # rows of their own rule. A review round reads this file and reports no held
 # row as a finding (docs/agents/code-review.md). `tests/test_five_class_read.py`
 # holds each row to the tree, and `tests/test_one_reader_lints.py` refuses a
-# held phrase spelled in any other Python file.
+# held phrase spelled in any other Python file. The lints of
+# `tests/test_prompt_lints.py` that find a known conflict name its row.
 #
 # `[[held]]` rows each hold one phrase.
 #   file     the file, relative to the repository root
@@ -343,7 +344,9 @@ quotes = [
 ]
 reason = '''The tampering lane finds that a leaked database password changes
 rows. The contract gives `use-credential` in each lane, and code rejects a draft
-of the tampering lane that has this verb.'''
+of the tampering lane that has this verb. No verb is one that every lane files,
+so each verb that one of the six rules asks for has the same conflict in some
+lane.'''
 
 [[conflict]]
 id = "P11"

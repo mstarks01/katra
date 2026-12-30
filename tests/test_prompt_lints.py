@@ -89,6 +89,7 @@ from katra.system_model import (
     ENDPOINT_PREFIXES,
     FLOW_ID_VERSION,
     ControlStateWord,
+    DataClassification,
     FlowIdError,
     flow_id_version,
     mentioned_ids,
@@ -720,16 +721,21 @@ _RULE_COUNT = re.compile(r"^(\w+) rules hold in every lane", re.MULTILINE)
 _NUMBER_WORDS = ("One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight")
 
 
+def verb_rules(contract):
+    """The count of rules that ``contract`` says hold in every lane, and the text
+    of these rules."""
+    (count,) = _RULE_COUNT.findall(contract)
+    rules = contract[contract.index(f"{count} rules hold") :]
+    return count, rules.partition("\n\n- ")[0]
+
+
 def test_the_verb_rule_count_is_the_number_of_rules():
     """The count the output contract states is the number of rules it gives.
 
     A rule spelled "Between the ... verbs" outside :data:`VERB_RULES` fails, so
     a new rule in that shape cannot leave the count behind.
     """
-    contract = STRIDE_OUTPUT_DOC.read_text(encoding="utf-8")
-    (count,) = _RULE_COUNT.findall(contract)
-    rules = contract[contract.index(f"{count} rules hold") :]
-    rules = rules[: rules.index("\n\n- ")]
+    count, rules = verb_rules(STRIDE_OUTPUT_DOC.read_text(encoding="utf-8"))
     assert _NUMBER_WORDS.index(count) + 1 == len(VERB_RULES)
     assert [rules.index(rule) for rule in VERB_RULES] == sorted(
         rules.index(rule) for rule in VERB_RULES
@@ -930,7 +936,8 @@ def test_every_computed_key_the_critic_is_shown_is_named_in_its_prompt(key):
     )
 
 
-#: A lane whose skill text names a verb that lane cannot file, with why.
+#: A lane whose skill or exemplar text names a verb that lane cannot file, with
+#: why.
 #:
 #: **A declaration, not a suppression.** ``LANES_OF_VERB`` settles which lane
 #: files a verb, and a skill that *invites* one its lane refuses asks for a
@@ -969,13 +976,8 @@ def test_a_lane_text_does_not_invite_a_verb_its_lane_refuses(lane, verb):
     which is the shape this tree already uses for a vendor named outside its
     registry: the exception is allowed and it is written down.
     """
-    skill, exemplars = (
-        PACKAGE_LOADERS["stride"].load(doc)
-        for doc in (f"lanes/{lane}/skill", lane_exemplars_doc(lane))
-    )
-    named = {*backticked(skill), *backticked(exemplars)}
-    filed = {draft.verb for draft in exemplar_proposals("stride", lane)}
-    if verb not in named | filed:
+    docs = (f"lanes/{lane}/skill", lane_exemplars_doc(lane))
+    if not any(verb in backticked(PACKAGE_LOADERS["stride"].load(doc)) for doc in docs):
         pytest.skip(f"{lane} never names `{verb}`")
 
     assert (lane, verb) in CROSS_LANE_VERBS, (
@@ -984,6 +986,22 @@ def test_a_lane_text_does_not_invite_a_verb_its_lane_refuses(lane, verb):
         f" A draft it invites is rejected as misfiled. Reword it, or declare"
         f" the reason in CROSS_LANE_VERBS."
     )
+
+
+def misfiled(lane, drafts):
+    """The verb of each draft that ``lane`` does not file."""
+    return [draft.verb for draft in drafts if lane not in LANES_OF_VERB[draft.verb]]
+
+
+@pytest.mark.parametrize("lane", STRIDE_CATEGORIES)
+def test_an_exemplar_files_no_verb_its_lane_refuses(lane):
+    """No reason excuses an exemplar draft that code rejects for its lane."""
+    assert misfiled(lane, exemplar_proposals("stride", lane)) == []
+
+
+def test_the_lint_of_exemplar_verbs_finds_a_verb_of_another_lane():
+    drafts = exemplar_proposals("stride", "denial-of-service")
+    assert misfiled("spoofing", drafts) == ["flood"] * len(drafts)
 
 
 # ---------------------------------------------------------------------------
@@ -1007,44 +1025,44 @@ def _assert_known(found, known):
     )
 
 
-def refused_verbs(contract):
-    """Each verb that ``contract`` gives in the rules that it says hold in every
-    lane, and that some lane does not file."""
-    rules = contract[_RULE_COUNT.search(contract).start() :].partition("\n\n- ")[0]
-    return {
-        verb
-        for verb, lanes in LANES_OF_VERB.items()
-        if verb in backticked(rules) and set(lanes) != set(STRIDE_CATEGORIES)
-    }
+def verbs_past_a_lane(rules):
+    """Each verb that a rule of ``rules`` asks for and that some lane does not
+    file, with the opening words of the rule. A rule does not ask for a verb
+    that it names after "never" or "not"."""
+    openings = [opening for opening in VERB_RULES if opening in rules]
+    starts = [rules.index(opening) for opening in openings]
+    found = set()
+    for opening, start, end in zip(openings, starts, [*starts[1:], None]):
+        rule = rules[start:end]
+        refused = set(re.findall(r"(?:never|not) `([^`]+)`", rule))
+        for verb in LANES_OF_VERB.keys() & backticked(rule) - refused:
+            if set(LANES_OF_VERB[verb]) != set(STRIDE_CATEGORIES):
+                found.add((opening, verb))
+    return found
 
 
-def test_a_rule_for_every_lane_gives_a_verb_that_every_lane_files():
+def test_a_rule_for_every_lane_asks_for_no_new_verb_that_a_lane_refuses():
     """``DraftThreat.misfiled`` rejects a draft whose verb its lane does not
-    file, so a rule that holds in every lane cannot give such a verb."""
-    contract = STRIDE_OUTPUT_DOC.read_text(encoding="utf-8")
-    known = (
-        "abuse-grant",
-        "alter",
-        "alter-in-transit",
-        "elicit",
-        "escalate",
-        "exhaust-resources",
-        "flood",
-        "forge",
-        "impersonate",
-        "inject",
-        "intercept",
-        "plant",
-        "read",
-        "recover-credential",
-        "use-credential",
-    )
-    _assert_known(refused_verbs(contract), dict.fromkeys(known, "P10"))
+    file. No verb is one that every lane files, so each verb that a rule for
+    every lane asks for is a conflict, and P10 covers the present ones."""
+    _, rules = verb_rules(STRIDE_OUTPUT_DOC.read_text(encoding="utf-8"))
+    presents, store, authorization, integrity, disclosure, availability = VERB_RULES
+    known = {
+        presents: ("use-credential",),
+        store: ("recover-credential",),
+        authorization: ("abuse-grant", "escalate"),
+        integrity: ("alter", "alter-in-transit", "forge", "inject", "plant"),
+        disclosure: ("elicit", "intercept", "read"),
+        availability: ("exhaust-resources", "flood"),
+    }
+    pairs = [(rule, verb) for rule, verbs in known.items() for verb in verbs]
+    _assert_known(verbs_past_a_lane(rules), dict.fromkeys(pairs, "P10"))
 
 
 def test_the_lint_of_the_rules_for_every_lane_finds_a_verb():
-    contract = "- `read`\n\nTwo rules hold in every lane. A replay is `replay`.\n"
-    assert refused_verbs(contract) == {"replay"}
+    rule = VERB_RULES[1]
+    text = f"Two rules hold in every lane. {rule} is `replay`, never `read`."
+    assert verbs_past_a_lane(text) == {(rule, "replay")}
 
 
 #: The rule on places that the elevation exemplars state above their drafts.
@@ -1055,14 +1073,12 @@ def places_past_one(element_ids):
     """Each element of a draft that is not of its first flow: neither the flow nor
     an end of it. A draft with no flow names no place that code can read, so it
     gives none."""
-    flows = [each for each in element_ids if each.startswith("flow:")]
-    place = {*flows[:1], *(end for flow in flows[:1] for end in _flow_ends(flow))}
-    return [each for each in element_ids if place and each not in place]
-
-
-def _flow_ends(flow_id):
-    source, destination, _ = flow_id.removeprefix("flow:").split(">")
-    return source, destination
+    flow = next((each for each in element_ids if each.startswith("flow:")), None)
+    if flow is None:
+        return []
+    ends = parse_flow_id(flow, FLOW_ID_VERSION)
+    place = {flow, ends.source, ends.destination}
+    return [each for each in element_ids if each not in place]
 
 
 def test_an_elevation_exemplar_cites_the_one_place_that_its_file_asks_for():
@@ -1094,8 +1110,10 @@ def test_the_lint_of_one_place_finds_a_second_one():
 
 def _closed_values():
     """Each attribute with a closed set of values, against the values. A control
-    takes the words of its state."""
+    takes the words of its state. LIMIT: ``kind`` takes the words of each element
+    type that has it, because a text does not say which type it means."""
     closed = {name: set(get_args(ControlStateWord)) for name in CONTROL_FIELDS}
+    closed["data_classification"] = set(get_args(DataClassification))
     for field, values in _literal_vocabularies():
         closed.setdefault(field.partition(".")[2], set()).update(values)
     return closed
@@ -1107,7 +1125,8 @@ _WRITTEN_VALUE = re.compile(rf"`({'|'.join(sorted(_CLOSED_VALUES))}): \"?([^`\"]
 
 def values_outside_the_schema(text):
     """Each `` `attribute: value` `` of ``text`` with a value that the System
-    Model does not take in that attribute."""
+    Model does not take in that attribute. LIMIT: prose such as "`authentication`
+    reads `password`" can mean the detail of a control, so this does not read it."""
     return [
         f"{attribute}: {value}"
         for attribute, value in _WRITTEN_VALUE.findall(text)
@@ -1128,13 +1147,18 @@ def test_a_value_that_a_text_gives_an_attribute_is_one_the_schema_takes():
 
 
 def test_the_lint_of_written_values_finds_a_value_of_no_schema():
-    text = '`exposure: internet-facing`, `exposure: public` and `interface_kind: "web"`'
-    assert values_outside_the_schema(text) == ["exposure: public"]
+    text = '`exposure: public`, `interface_kind: "web"`, `data_classification: secret`'
+    assert values_outside_the_schema(text) == [
+        "exposure: public",
+        "data_classification: secret",
+    ]
 
 
 def absences_with_a_term(text):
-    """Each "never <word>" that the ``absent`` rule of ``text`` gives as an
-    example, where a predicate has its own term for it."""
+    """Each "never <word>" or "not <word>" that the ``absent`` rule of ``text``
+    gives as an example, where a predicate has the term "not-<word>". LIMIT: a
+    capacity predicate has the term ``no``, and no word of an example shows
+    which predicate it is about."""
     (rule,) = re.findall(r"^- \*\*`absent`\*\*.*$", text, re.MULTILINE)
     words = {
         word
@@ -1146,7 +1170,7 @@ def absences_with_a_term(text):
         example
         for example in re.findall(r'"([^"]+)"', rule)
         for word in words
-        if re.search(rf"\bnever {word}", example)
+        if re.search(rf"\b(?:never|not) {word}", example)
     ]
 
 
@@ -1158,8 +1182,8 @@ def test_an_example_of_absent_has_no_term_of_its_own():
 
 
 def test_the_lint_of_absent_finds_an_example_with_a_term():
-    text = '- **`absent`** - it is not there. "No MFA", "a token that never expires".\n'
-    assert absences_with_a_term(text) == ["a token that never expires"]
+    text = '- **`absent`** - it is not there. "No MFA", "it does not expire".\n'
+    assert absences_with_a_term(text) == ["it does not expire"]
 
 
 #: How ``prompts/extract.md`` writes the flow-ID shape, and the parts that fill

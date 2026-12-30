@@ -363,10 +363,11 @@ them.
 
 The decidable half is linted: `tests/test_prompt_lints.py` holds each closed
 vocabulary, the verb menu, every computed key a critic is shown, every verb a
-lane may file, the place that an elevation exemplar cites, and each value that a
-text writes for an attribute. A lint that finds a known conflict names its
-`[[conflict]]` row, and it fails when the conflict is gone. **Grow that table when a round finds a new pair** — a one-line
-entry there is worth more than the finding it replaces.
+lane may file, the place that an elevation exemplar cites, and each value that
+a text writes for an attribute. A lint that finds a known conflict names its
+`[[conflict]]` row, and it fails when the conflict is gone. **Grow that table
+when a round finds a new pair** — a one-line entry there is worth more than the
+finding it replaces.
 
 A sentence that states an outcome of the code, such as a refusal, a repair, a
 drop or an open question, goes in an `outcome` row of

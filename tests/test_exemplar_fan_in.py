@@ -162,7 +162,7 @@ def test_an_exemplar_question_has_the_kind_that_code_keeps(lane):
 
 
 def test_the_lint_of_question_kinds_finds_a_kind_that_code_replaces():
-    """The one exemplar on an open fact, with a kind that code replaces."""
+    """An exemplar on an open fact, with a kind that code replaces."""
     (name, (draft, *_)), *_ = exemplar_batches("asvs", "cryptography").items()
     planted = draft | {"direction_and_kind": "question-config"}
     catalog = evidence_catalog(fixture_model(name))
