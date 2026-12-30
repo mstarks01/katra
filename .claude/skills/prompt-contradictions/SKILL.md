@@ -96,7 +96,9 @@ Try to show that the finding is wrong before you report it:
 3. Search the ledger:
    `uv run python -m evals.harness.run experiments --signature "<the subject>"`.
    A repair that a test refused is a decision to keep the text.
-4. Read `git log -S '<quote>'` for the commit that wrote each side.
+4. Read `git log -S '<quote>'` for the commit that wrote each side. In change
+   mode, leave out the commits of the change under review: they give the author's
+   reasons.
 5. Where code reads the answer, read that code. Then say which side it follows.
 
 Drop the finding where one of these answers it, and list it as refuted with the

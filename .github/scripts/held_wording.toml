@@ -33,10 +33,10 @@
 #   status   "open": the maintainer did not decide it
 #            "being-tested": a paid test of a repair is planned or in work
 #            "held": the maintainer decided that the texts stay
-#   quotes   two or more texts that disagree, each with its file and with the
-#            exact words of one line of it. A row with a quote that is gone
+#   quotes   two or more texts that disagree, each with its file and with exact
+#            words that stand one time in it. A row with a quote that is gone
 #            fails, so the pull request that repairs a side removes the row or
-#            gives it the new words.
+#            gives it the new words. Quote the words that make the conflict.
 #   reason   an input where the texts meet, and what each text asks for there.
 #            A "held" row also says why the texts stay.
 
@@ -221,12 +221,14 @@ quotes = [
   { file = "frameworks/stride/output.md", quote = 'An unverified `encryption_in_transit` is not a position.' },
   { file = "frameworks/stride/lanes/tampering/skill.md", quote = 'trigger: a flow with `encryption_in_transit` state `absent` or `unknown`' },
   { file = "src/katra/frameworks/stride/rules.py", quote = '" protection. What could an on-path attacker alter in it, and what"' },
-  { file = "frameworks/stride/lanes/tampering/exemplars.md", quote = 'This draft is `alter-in-transit` because the fix is transport protection on that flow' },
+  { file = "frameworks/stride/lanes/tampering/exemplars.md", quote = 'Two shapes, one test: what does the fix protect?' },
 ]
 reason = '''A transit lead with `unknown` encryption and no stated position on
-the path, as on the supplier upload of case 12. The skill, the question and the
-exemplar ask for a conditional alteration on the path. The contract says that
-such a flow gives the attacker no position, so the verb does not apply.'''
+the path, as on the supplier upload of case 12. The skill and the question ask
+for a conditional alteration on the path. The contract says that such a flow
+gives the attacker no position, so the verb does not apply. The exemplars choose
+this verb by what the fix protects, and the contract by where the attacker
+stands.'''
 
 [[conflict]]
 id = "P2"
@@ -264,8 +266,8 @@ quotes = [
 ]
 reason = '''A webhook from the public internet with `unknown` authentication.
 The rubric rates the likelihood as if the control may be absent, so silence does
-not lower it. Each exemplar gives `medium` for the reason that the control may
-be there.'''
+not lower it. Each exemplar gives `medium` because the open fact may be the safe
+one: the control may be there, or the process may be in the core only.'''
 
 [[conflict]]
 id = "P5"
@@ -284,8 +286,8 @@ id = "P6"
 status = "open"
 quotes = [
   { file = "frameworks/asvs/output.md", quote = 'Ask whether a sentence could answer the question, never whether a sentence would prove the control.' },
-  { file = "frameworks/asvs/lanes/web-frontend-security/exemplars.md", quote = '"direction_and_kind": "question-config"' },
-  { file = "frameworks/asvs/lanes/session-management/exemplars.md", quote = '"direction_and_kind": "question-code"' },
+  { file = "frameworks/asvs/lanes/web-frontend-security/exemplars.md", quote = "\"question-config\",\n  \"title\": \"The customer session cookie's Secure attribute" },
+  { file = "frameworks/asvs/lanes/session-management/exemplars.md", quote = "\"question-code\",\n  \"title\": \"Nothing says a terminated customer session" },
 ]
 reason = '''One sentence of the submitter can say if the session cookie carries
 `Secure`. The contract gives `question-prose`, and the exemplar gives
@@ -412,7 +414,7 @@ id = "S3"
 status = "open"
 quotes = [
   { file = "prompts/analyze.md", quote = 'one that cannot be found there is flagged unverified' },
-  { file = "src/katra/claims.py", quote = 'none of them ``index``, are gone: a refused quote leaves the grounds, and' },
+  { file = "src/katra/fan_in.py", quote = 'claim.model_copy(update={"grounds": without_indexes(grounds, unverified)})' },
 ]
 reason = '''A quote that is not in its source. The text says that it gets a
 flag. Code removes it from the grounds, and a claim with no other ground goes

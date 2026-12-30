@@ -149,9 +149,10 @@ TABLE = Path(__file__).with_name("prompt_outcomes.toml")
 #: that lands later is paired with its own text with no edit to the table.
 PACKAGE = "{package}"
 
-#: The folders of the model text: each file that a model reads as a whole or in
-#: part, as ``fnmatch`` patterns. ``tests/test_five_class_read.py`` holds them to
-#: ``MODEL_TEXT`` of ``tests/source_tree.py``.
+#: The folders that hold the model text, as ``fnmatch`` patterns. A disclaimer of
+#: a package goes to the report and to no model, and it stands in one of them, so
+#: a change to it counts too. ``tests/test_five_class_read.py`` holds the folders
+#: to ``MODEL_TEXT`` of ``tests/source_tree.py``.
 MODEL_TEXT = ("prompts/*", "frameworks/*", "domains/*")
 
 #: The entry of a prompt read that gives the result of the read for
@@ -159,8 +160,7 @@ MODEL_TEXT = ("prompts/*", "frameworks/*", "domains/*")
 CONTRADICTIONS = "Contradictions"
 
 #: The table of held wording and known conflicts in model text, beside this
-#: script. :func:`main`
-#: reads the base branch's copy, as it does for :data:`TABLE`.
+#: script. :func:`main` reads the base branch's copy, as it does for :data:`TABLE`.
 HELD = Path(__file__).with_name("held_wording.toml")
 
 #: A rule that a held row may name.

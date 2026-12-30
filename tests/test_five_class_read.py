@@ -801,8 +801,7 @@ def test_a_change_to_model_text_needs_the_result_of_the_contradiction_read(repo)
     assert _run(repo, base, head, f"{FULL_BODY}\n\n{entry} none.") == 0
 
 
-#: The rows of known conflicts, for the tests here and for the lints of the
-#: prompts against the code.
+#: The rows of known conflicts.
 CONFLICTS: list[dict[str, Any]] = HELD_TABLE["conflict"]
 
 ConflictStatus = Literal["open", "being-tested", "held"]
@@ -814,7 +813,7 @@ def test_each_conflict_has_its_own_id():
 
 
 @pytest.mark.parametrize("row", CONFLICTS, ids=lambda row: row["id"])
-def test_each_conflict_row_quotes_lines_that_its_files_hold(row):
+def test_each_conflict_row_quotes_words_that_its_files_hold(row):
     """A row with a quote that is gone fails, so a repair of one side removes
     the row or gives it the new words."""
     assert set(row) == {"id", "status", "quotes", "reason"}
@@ -823,10 +822,9 @@ def test_each_conflict_row_quotes_lines_that_its_files_hold(row):
     assert len(row["quotes"]) >= 2
     for each in row["quotes"]:
         assert set(each) == {"file", "quote"}
-        lines = (REPO_ROOT / each["file"]).read_text(encoding="utf-8").splitlines()
-        assert each["quote"].strip()
-        assert any(each["quote"] in line for line in lines), (
-            f"{each['file']} no longer holds {each['quote']!r}, which conflict"
-            f" {row['id']} of {check.HELD.name} quotes: read the pair again, then"
+        text = (REPO_ROOT / each["file"]).read_text(encoding="utf-8")
+        assert text.count(each["quote"]) == 1, (
+            f"{each['file']} does not hold {each['quote']!r} one time, and conflict"
+            f" {row['id']} of {check.HELD.name} quotes it: read the pair again, then"
             " remove the row or give it the new words."
         )

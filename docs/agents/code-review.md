@@ -78,8 +78,8 @@ reads the base branch's copy of this table too.
 
 A pull request that changes model text gives the result of
 [the read for contradictions](#read-a-change-to-model-text-for-contradictions)
-in the same section, in the entry `Contradictions`. Model text is each file
-under `prompts/`, `frameworks/` and `domains/`, and each file that a row of
+in the same section, in the entry `Contradictions`. The check counts as model
+text each file under `prompts/`, `frameworks/` and `domains/`, and each file that a row of
 `.github/scripts/held_wording.toml` names. The check cannot tell another Python
 file with a string that a model reads. For a change under `src/katra`, run
 `uv run python -m tests.prompt_requests <new folder> --holds <file>`. Where a
@@ -183,7 +183,9 @@ Give the reader only these inputs:
 
 - the diff of the pull request head, and the files it touches;
 - `AGENTS.md`, `GLOSSARY.md` and each guide in `docs/agents/`;
-- the smell list and the classes that come back, below.
+- the smell list and the classes that come back, below;
+- for a change to model text, the skill `prompt-contradictions` and each file,
+  request and record that it names.
 
 Do not give the reader the author's reasons. Start the read when the head is
 pushed, so it runs while CI runs. The author fixes each finding, or answers it

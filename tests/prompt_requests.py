@@ -7,7 +7,7 @@ It writes each request to ``<folder>/<framework>/<node>/<case>.txt``: the
 instruction, the user turn and the answer schema. A node that makes more than
 one call for a case gets a number after the case. A file ``template-<call>.txt``
 holds the instruction of a batch call with its placeholders, because no case
-needs the calls for a diagram and for the join of sections.
+makes the call for the join of sections.
 
 - ``--case <case>`` runs one case. Give it again for more cases.
 - ``--holds <file>`` names each node whose requests hold a text of the file,
@@ -18,9 +18,10 @@ The output is the same in each run of one tree. So ``diff -r`` of the folders of
 two commits shows each request that a change reaches, and what it changes.
 
 ``extract`` answers the case's System Model with one false zone, so ``repair``
-runs. One lane files one scripted draft and the critic drops it, so the critic
-and the re-ask run. The false zone, the draft and the problems of that critic
-are stand-ins, and the text around them is what a job sends.
+runs. For a case with a diagram the scripted answer gives no model, so ``repair``
+does not run. One lane files one scripted draft and the critic drops it, so the
+critic and the re-ask run. The false zone, the draft and the problems of that
+critic are stand-ins, and the text around them is what a job sends.
 """
 
 from __future__ import annotations
@@ -307,6 +308,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--case", action="append", choices=sorted(case_ids(CORPUS_DIR)))
     parser.add_argument("--holds", action="append", type=Path, default=[])
     args = parser.parse_args(argv)
+    # A file of an earlier run would read as a request of this one.
+    if args.folder.exists():
+        parser.error(f"{args.folder} exists; name a new folder")
     for case_id in args.case or ():
         refuse_holdout(case_id)
     cases = [
@@ -326,13 +330,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
         for request in templates_of(framework)
     ]
-    # A file of an earlier run would read as a request of this one.
-    args.folder.mkdir(parents=True)
     write(args.folder, requests)
     print(f"{len(requests)} requests of {len(cases)} cases in {args.folder}")
     for path in args.holds:
         held = holders(path, requests)
-        print(f"{path}: {'no request holds a text of it' if not held else ''}")
+        print(f"{path}:" if held else f"{path}: no request holds a text of it")
         for node, count in sorted(held.items()):
             print(f"  {node}: {count} requests")
     return 0
