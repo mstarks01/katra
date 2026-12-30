@@ -50,11 +50,13 @@ def history() -> list[tuple[int, int, float]]:
     ]
 
 
-def leads_over_repeat(scenario: str, rng: random.Random) -> list[int]:
+def leads_over_repeat(
+    scenario: str, found: list[tuple[int, int, float]], rng: random.Random
+) -> list[int]:
     """One draw: the must-finds of C less those of D, after 1, 2, ... passes."""
     chances = [
         (rng.betavariate(hits + 0.5, misses + 0.5), share)
-        for hits, misses, share in history_of_text
+        for hits, misses, share in found
     ]
     each_pass = []
     for _ in range(MOST_PASSES):
@@ -75,8 +77,9 @@ def share_at_least(draws: list[list[int]], passes: int, margin: int) -> float:
 
 def main() -> None:
     rng = random.Random(3148)
+    found = history()
     draws = {
-        scenario: [leads_over_repeat(scenario, rng) for _ in range(DRAWS)]
+        scenario: [leads_over_repeat(scenario, found, rng) for _ in range(DRAWS)]
         for scenario in ("null", "half", "ceiling", "measured")
     }
     table = []
@@ -87,8 +90,8 @@ def main() -> None:
         table.append(
             {"passes": passes, "margin": margin}
             | {
-                name: round(share_at_least(found, passes, margin), 3)
-                for name, found in draws.items()
+                name: round(share_at_least(drawn, passes, margin), 3)
+                for name, drawn in draws.items()
             }
         )
     smallest = {
@@ -98,11 +101,9 @@ def main() -> None:
     for row in table[:12] + table[19::10]:
         print(row)
     print("smallest number of passes:", smallest)
-    text = json.dumps({"history": history_of_text, "table": table, "smallest": smallest})
+    text = json.dumps({"history": found, "table": table, "smallest": smallest})
     (HERE / "plan.json").write_text(text + "\n", encoding="utf-8")
 
-
-history_of_text = history()
 
 if __name__ == "__main__":
     main()
