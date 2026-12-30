@@ -454,3 +454,13 @@ quotes = [
 reason = '''The extraction prompt has two numbered lists and calls the items of
 each one rules. "Rule 2" is the step on zones, and it is also the reading rule
 on questions.'''
+
+[[conflict]]
+id = "S7"
+status = "open"
+quotes = [
+  { file = "frameworks/asvs/cases/a-stated-control-is-not-a-verification.md", quote = 'flows carry `encryption_in_transit: "tls 1.3"`.' },
+  { file = "src/katra/system_model.py", quote = 'ControlStateWord = Literal["stated", "absent", "unknown"]' },
+]
+reason = '''The case shows the control as one text value. The System Model of the
+same request shows an object with a `state` of three words and a `detail`.'''

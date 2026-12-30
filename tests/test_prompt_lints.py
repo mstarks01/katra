@@ -51,6 +51,7 @@ import pytest
 from evals.harness.identity import NO_FLOWS, endpoint_subset
 from evals.harness.paths import REPO_ROOT
 from katra.actions import family_of, menu
+from katra.assertions import EXTRACTED
 from katra.claims import (
     CriticStep,
     Proposal,
@@ -71,6 +72,7 @@ from katra.grounding import verify_quote
 from katra.markdown_loader import MarkdownLoader, split_sections
 from katra.prompts import (
     ANALYZE_PROMPT_NAME,
+    ASSERT_PROMPT_NAME,
     CRITIC_PROMPT_NAME,
     EXTRACT_PROMPT_NAME,
     PROMPT_BODY_NAMES,
@@ -82,9 +84,11 @@ from katra.prompts import (
 from katra.skills import estimate_tokens
 from katra.sources import Source, render_sources
 from katra.system_model import (
+    CONTROL_FIELDS,
     ELEMENT_ID,
     ENDPOINT_PREFIXES,
     FLOW_ID_VERSION,
+    ControlStateWord,
     FlowIdError,
     flow_id_version,
     mentioned_ids,
@@ -102,6 +106,7 @@ from tests.source_tree import (
     prompt_files,
     source_files,
 )
+from tests.test_five_class_read import CONFLICTS
 
 pytestmark = pytest.mark.lint
 
@@ -300,6 +305,11 @@ def system_for_label(label):
         if source_block(body)[0] == label:
             return body
     return None
+
+
+def backticked(text):
+    """Each word or phrase that ``text`` writes between backticks."""
+    return set(re.findall(r"`([^`\n]+)`", text))
 
 
 def exemplar_proposals(framework, lane):
@@ -948,8 +958,8 @@ CROSS_LANE_VERBS: dict[tuple[str, str], str] = {
         if lane not in lanes
     ),
 )
-def test_a_lane_skill_does_not_invite_a_verb_its_lane_refuses(lane, verb):
-    """A skill asking for an action its own lane cannot file.
+def test_a_lane_text_does_not_invite_a_verb_its_lane_refuses(lane, verb):
+    """A skill or an exemplar asking for an action its own lane cannot file.
 
     ``DraftThreat.misfiled`` rejects such a draft before any judgement runs
     on it, so a skill that invites one drops a finding from the lane and
@@ -959,16 +969,196 @@ def test_a_lane_skill_does_not_invite_a_verb_its_lane_refuses(lane, verb):
     which is the shape this tree already uses for a vendor named outside its
     registry: the exception is allowed and it is written down.
     """
-    text = PACKAGE_LOADERS["stride"].load(f"lanes/{lane}/skill")
-    if f"`{verb}`" not in text:
+    skill, exemplars = (
+        PACKAGE_LOADERS["stride"].load(doc)
+        for doc in (f"lanes/{lane}/skill", lane_exemplars_doc(lane))
+    )
+    named = {*backticked(skill), *backticked(exemplars)}
+    filed = {draft.verb for draft in exemplar_proposals("stride", lane)}
+    if verb not in named | filed:
         pytest.skip(f"{lane} never names `{verb}`")
 
     assert (lane, verb) in CROSS_LANE_VERBS, (
-        f"frameworks/stride/lanes/{lane}/skill.md names `{verb}`, and"
+        f"a text of frameworks/stride/lanes/{lane}/ names `{verb}`, and"
         f" LANES_OF_VERB files that verb in {', '.join(LANES_OF_VERB[verb])}."
         f" A draft it invites is rejected as misfiled. Reword it, or declare"
         f" the reason in CROSS_LANE_VERBS."
     )
+
+
+# ---------------------------------------------------------------------------
+# A text that disagrees with the code, or an exemplar that breaks a rule.
+#
+# Each lint below compares what it finds with the finds that a `[[conflict]]`
+# row of `.github/scripts/held_wording.toml` covers. A find with no row fails,
+# and so does a row whose find is gone.
+
+
+def _assert_known(found, known):
+    """``found`` is what ``known`` gives, find by conflict ID, and each ID has a
+    row in the table of conflicts."""
+    ids = {row["id"] for row in CONFLICTS}
+    assert set(known.values()) <= ids
+    assert set(found) == set(known), (
+        f"new: {sorted(set(found) - set(known))}, gone:"
+        f" {sorted(set(known) - set(found))}. Remove the conflict from the text by a"
+        " measured change, or give it a [[conflict]] row in"
+        " .github/scripts/held_wording.toml; remove what is gone from both."
+    )
+
+
+def refused_verbs(contract):
+    """Each verb that ``contract`` gives in the rules that it says hold in every
+    lane, and that some lane does not file."""
+    rules = contract[_RULE_COUNT.search(contract).start() :].partition("\n\n- ")[0]
+    return {
+        verb
+        for verb, lanes in LANES_OF_VERB.items()
+        if verb in backticked(rules) and set(lanes) != set(STRIDE_CATEGORIES)
+    }
+
+
+def test_a_rule_for_every_lane_gives_a_verb_that_every_lane_files():
+    """``DraftThreat.misfiled`` rejects a draft whose verb its lane does not
+    file, so a rule that holds in every lane cannot give such a verb."""
+    contract = STRIDE_OUTPUT_DOC.read_text(encoding="utf-8")
+    known = (
+        "abuse-grant",
+        "alter",
+        "alter-in-transit",
+        "elicit",
+        "escalate",
+        "exhaust-resources",
+        "flood",
+        "forge",
+        "impersonate",
+        "inject",
+        "intercept",
+        "plant",
+        "read",
+        "recover-credential",
+        "use-credential",
+    )
+    _assert_known(refused_verbs(contract), dict.fromkeys(known, "P10"))
+
+
+def test_the_lint_of_the_rules_for_every_lane_finds_a_verb():
+    contract = "- `read`\n\nTwo rules hold in every lane. A replay is `replay`.\n"
+    assert refused_verbs(contract) == {"replay"}
+
+
+#: The rule on places that the elevation exemplars state above their drafts.
+ONE_PLACE = "One draft cites one place."
+
+
+def places_past_one(element_ids):
+    """Each element of a draft that is not of its first flow: neither the flow nor
+    an end of it."""
+    flows = [each for each in element_ids if each.startswith("flow:")]
+    place = {*flows[:1], *(end for flow in flows[:1] for end in _flow_ends(flow))}
+    return [each for each in element_ids if place and each not in place]
+
+
+def _flow_ends(flow_id):
+    source, destination, _ = flow_id.removeprefix("flow:").split(">")
+    return source, destination
+
+
+def test_an_elevation_exemplar_cites_the_one_place_that_its_file_asks_for():
+    """The exemplar file gives a place as the holder or the caller, the flow and
+    what the flow reaches: one flow and its two ends.
+
+    No other lane has this rule. The output contract asks each lane for the
+    elements that the threat acts on, and code cannot tell those from the
+    elements that the consequence reaches.
+    """
+    lane = "elevation-of-privilege"
+    assert ONE_PLACE in PACKAGE_LOADERS["stride"].load(lane_exemplars_doc(lane))
+    wide = [
+        draft.title
+        for draft in exemplar_proposals("stride", lane)
+        if places_past_one(draft.affected_element_ids)
+    ]
+    title = (
+        "A publisher selects its own tenant and writes into any customer's partition"
+    )
+    _assert_known(wide, {title: "P7"})
+
+
+def test_the_lint_of_one_place_finds_a_second_one():
+    flow = "flow:process:a>process:b>call"
+    assert places_past_one(["process:a", "process:b", flow]) == []
+    assert places_past_one([flow, "process:b", "store:c"]) == ["store:c"]
+
+
+def _closed_values():
+    """Each attribute with a closed set of values, against the values. A control
+    takes the words of its state."""
+    closed = {name: set(get_args(ControlStateWord)) for name in CONTROL_FIELDS}
+    for field, values in _literal_vocabularies():
+        closed.setdefault(field.partition(".")[2], set()).update(values)
+    return closed
+
+
+_CLOSED_VALUES = _closed_values()
+_WRITTEN_VALUE = re.compile(rf"`({'|'.join(sorted(_CLOSED_VALUES))}): \"?([^`\"]+)\"?`")
+
+
+def values_outside_the_schema(text):
+    """Each `` `attribute: value` `` of ``text`` with a value that the System
+    Model does not take in that attribute."""
+    return [
+        f"{attribute}: {value}"
+        for attribute, value in _WRITTEN_VALUE.findall(text)
+        if value not in _CLOSED_VALUES[attribute]
+    ]
+
+
+def test_a_value_that_a_text_gives_an_attribute_is_one_the_schema_takes():
+    """A model that reads a value the System Model cannot hold looks for it in
+    vain, and one that writes it fails the gate."""
+    found = {
+        (path.relative_to(REPO_ROOT).as_posix(), value)
+        for path in source_files(*MODEL_TEXT, suffixes=(".md",))
+        for value in values_outside_the_schema(path.read_text(encoding="utf-8"))
+    }
+    case = "frameworks/asvs/cases/a-stated-control-is-not-a-verification.md"
+    _assert_known(found, {(case, "encryption_in_transit: tls 1.3"): "S7"})
+
+
+def test_the_lint_of_written_values_finds_a_value_of_no_schema():
+    text = '`exposure: internet-facing`, `exposure: public` and `interface_kind: "web"`'
+    assert values_outside_the_schema(text) == ["exposure: public"]
+
+
+def absences_with_a_term(text):
+    """Each "never <word>" that the ``absent`` rule of ``text`` gives as an
+    example, where a predicate has its own term for it."""
+    (rule,) = re.findall(r"^- \*\*`absent`\*\*.*$", text, re.MULTILINE)
+    words = {
+        word
+        for predicate in EXTRACTED.values()
+        for term in predicate.terms
+        for word in re.findall(r"^(?:does-)?not-(\w+)$", term)
+    }
+    return [
+        example
+        for example in re.findall(r'"([^"]+)"', rule)
+        for word in words
+        if re.search(rf"\bnever {word}", example)
+    ]
+
+
+def test_an_example_of_absent_has_no_term_of_its_own():
+    """The table of predicates that follows the body gives some absences a term,
+    such as ``not-rotated``, and a rule on the row matches the term."""
+    found = absences_with_a_term(loader.load(ASSERT_PROMPT_NAME))
+    _assert_known(found, {"never rotated": "P14"})
+
+
+def test_the_lint_of_absent_finds_an_example_with_a_term():
+    text = '- **`absent`** - it is not there. "No MFA", "a token that never expires".\n'
+    assert absences_with_a_term(text) == ["a token that never expires"]
 
 
 #: How ``prompts/extract.md`` writes the flow-ID shape, and the parts that fill

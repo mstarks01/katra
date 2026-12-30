@@ -23,6 +23,7 @@ from katra.claims import AnalysisMarks
 from katra.evidence import evidence_catalog, render_catalog
 from katra.fan_in import DraftJoinError, fan_in
 from katra.frameworks import PACKAGES, run_precondition, schemas_for
+from katra.frameworks.asvs.record import RequirementProposal, _kind_to_settle
 from katra.graph_api import RecordGraph
 from katra.graph_state import FrameworkNodes
 from katra.preparation import framework_lane_inputs
@@ -137,6 +138,35 @@ def mark_lines(marks, drafts):
             title = getattr(mark, "title", None) or titles.get(claim_id, claim_id)
             lines.append(f"{kind}: {title}: {mark}")
     return lines
+
+
+def kinds_code_changes(lane, emitted, catalog):
+    """The requirement of each ASVS draft with a kind that code replaces."""
+    drafts = [RequirementProposal.model_validate(each) for each in emitted]
+    return [
+        draft.requirement
+        for draft in drafts
+        if _kind_to_settle(draft, lane, catalog) != draft.needs_evidence
+    ]
+
+
+@pytest.mark.parametrize("lane", [lane.lane for lane in FrameworkNodes("asvs").lanes])
+def test_an_exemplar_question_has_the_kind_that_code_keeps(lane):
+    """The output contract says that the service reads a question on a
+    documentation requirement, or one that cites an open fact, as ``prose``.
+    LIMIT: code cannot tell if a sentence could answer another question, so
+    conflict P6 of ``held_wording.toml`` is not in reach of this lint."""
+    for name, emitted in exemplar_batches("asvs", lane).items():
+        catalog = evidence_catalog(fixture_model(name))
+        assert kinds_code_changes(lane, emitted, catalog) == []
+
+
+def test_the_lint_of_question_kinds_finds_a_kind_that_code_replaces():
+    """The one exemplar on an open fact, with a kind that code replaces."""
+    (name, (draft, *_)), *_ = exemplar_batches("asvs", "cryptography").items()
+    planted = draft | {"direction_and_kind": "question-config"}
+    catalog = evidence_catalog(fixture_model(name))
+    assert kinds_code_changes("cryptography", [planted], catalog) == ["3.1"]
 
 
 @pytest.mark.parametrize("framework,lane", EXEMPLAR_LANES)
