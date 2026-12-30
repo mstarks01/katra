@@ -19,7 +19,7 @@ from typing import Any
 from evals.harness.bundle import read_report
 from katra.answer_bodies import BodyRefused, read_answers
 from katra.answer_sets import AnswerSet
-from katra.assertions import Assertion, AssertionCatalog, Subject, assertion_id
+from katra.assertions import Assertion, AssertionCatalog, assertion_id
 from katra.claims import UnknownRef, Verdict
 from katra.deployment import Deployment
 from katra.fact_answers import FactAnswer
@@ -60,7 +60,9 @@ def waits(threat_id: str, *refs: UnknownRef) -> Any:
     """A threat that waits on ``refs``."""
     return sample_threat(
         threat_id=threat_id,
-        verdict=Verdict(status="needs-info", reason="open", related_unknowns=list(refs)),
+        verdict=Verdict(
+            status="needs-info", reason="open", related_unknowns=list(refs)
+        ),
     )
 
 
@@ -131,7 +133,8 @@ def sets(report: Report) -> dict[str, dict[str, int]]:
     for pair in combinations(others, 2):
         keys = {ref.key for ref in (webhook, *pair)}
         name = " + ".join(
-            f"{ref.element_id.split(':')[-1]} {ref.attribute}" for ref in (webhook, *pair)
+            f"{ref.element_id.split(':')[-1]} {ref.attribute}"
+            for ref in (webhook, *pair)
         )
         found[name] = {
             "by text": sum(one <= keys for one in by_text),

@@ -183,9 +183,7 @@ def _scoped_rows(model: SystemModel, flow: str) -> list[Observation]:
 
 
 def lines(path: Path) -> list[dict[str, Any]]:
-    return [
-        json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()
-    ]
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
 
 
 class Case:

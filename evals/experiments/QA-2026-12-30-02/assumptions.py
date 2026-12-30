@@ -218,22 +218,32 @@ def alternatives(model: SystemModel, question: EarlyQuestion) -> list[Any] | Non
     return list(form.choices) or None
 
 
-def lead_effect(
+def lead_effects(
     model: SystemModel, base: Derived, question: EarlyQuestion, names: Iterable[str]
-) -> int | None:
-    """The most leads of ``names`` that one other value adds or removes."""
+) -> tuple[int, float] | None:
+    """How many leads of ``names`` another value adds or removes: the most, and
+    the mean over the answers that a person can give.
+
+    The frozen criteria name the first count only. The second one leaves out
+    "unknown", which no answer writes, and it counts the answer "the assumed
+    zone is right", which moves no lead.
+    """
     values = alternatives(model, question)
     if values is None:
         return None
     element, attribute = attribute_place(question.key)
-    found = []
+    found = {}
     for value in values:
         after = Derived.of(with_value(model, element, attribute, value))
         leads = differences(base.leads, after.leads)
-        found.append(
-            sum(lead[0] in names for lead in leads["added"] | leads["removed"])
+        found[str(value)] = sum(
+            lead[0] in names for lead in leads["added"] | leads["removed"]
         )
-    return max(found, default=0)
+    most = max(found.values(), default=0)
+    if attribute == ZONE_ATTRIBUTE:
+        found.pop(UNKNOWN, None)
+        found["the assumed zone"] = 0
+    return most, sum(found.values()) / len(found)
 
 
 def zone_places(model: SystemModel, base: Derived) -> dict[str, dict[str, Any]]:
@@ -245,9 +255,12 @@ def zone_places(model: SystemModel, base: Derived) -> dict[str, dict[str, Any]]:
         effects = [
             (question, effect)
             for question in listed
-            if (effect := lead_effect(model, base, question, frameworks)) is not None
+            if (effect := lead_effects(model, base, question, frameworks)) is not None
         ]
-        by_effect = sorted(effects, key=lambda pair: -pair[1])
+        by_most, by_mean = (
+            [one for one, _ in sorted(effects, key=lambda pair: -pair[1][at])]
+            for at in (0, 1)
+        )
         for element in assumed_zones(model):
             at = next(
                 (
@@ -259,17 +272,22 @@ def zone_places(model: SystemModel, base: Derived) -> dict[str, dict[str, Any]]:
             )
             row: dict[str, Any] = {"asked": at is not None}
             if at is not None:
-                question, effect = effects[at - 1]
-                place = 1 + [one for one, _ in by_effect].index(question)
+                question, (most, mean) = effects[at - 1]
+                place, place_by_mean = (
+                    1 + order.index(question) for order in (by_most, by_mean)
+                )
                 row |= {
                     "passes the floor": passes_floor(question, listed),
                     "place in the whole list": 1 + listed.index(question),
                     "of": len(listed),
                     "place among attribute questions": at,
                     "of these": len(effects),
-                    "lead effect": effect,
+                    "lead effect": most,
                     "place by lead effect": place,
                     "earlier place justified": at - place >= MOVED,
+                    "mean lead effect": round(mean, 2),
+                    "place by mean effect": place_by_mean,
+                    "earlier by mean effect": at - place_by_mean >= MOVED,
                 }
             found.setdefault(label, {})[element] = row
     return found
@@ -308,7 +326,11 @@ def read_model(
                 change(model, base, element, zone, claims)
                 for zone in other_zones(model, element)
             ],
-            **({} if report is None else {"follow-up": follow_up_place(report, element)}),
+            **(
+                {}
+                if report is None
+                else {"follow-up": follow_up_place(report, element)}
+            ),
         }
         for element in assumed_zones(model)
     }
@@ -358,7 +380,9 @@ def summary(held: Mapping[str, dict[str, Any]]) -> dict[str, Any]:
             total["claims, direct"] += len(zone["trace"]["direct"])
             total["claims, shared element"] += len(zone["trace"]["shared"])
             if "follow-up" in zone:
-                total["zones the follow-up asks"] += zone["follow-up"]["place"] is not None
+                total["zones the follow-up asks"] += (
+                    zone["follow-up"]["place"] is not None
+                )
                 total["findings that wait on a zone"] += zone["follow-up"][
                     "waiting findings"
                 ]
@@ -392,6 +416,9 @@ def summary(held: Mapping[str, dict[str, Any]]) -> dict[str, Any]:
                 seen["earlier place justified"] += place.get(
                     "earlier place justified", False
                 )
+                seen["earlier by mean effect"] += place.get(
+                    "earlier by mean effect", False
+                )
                 if place["asked"]:
                     seen["in the lower half of the list"] += (
                         2 * place["place in the whole list"] > place["of"]
@@ -409,24 +436,30 @@ def main() -> None:
         (block,) = report.analyses
         name = f"{path.parents[1].name[:7]}/{path.name.split('.')[0]}"
         reports[name] = read_model(report.system_model, list(block.claims), report)
-    corpus = {
-        case.id: read_model(case.model, [])
+    blessed = {
+        case.id: case.model
         for case in load_corpus(Path("evals/corpus"))
         if not case.meta.holdout
     }
+    corpus = {name: read_model(model, []) for name, model in blessed.items()}
     reports = {name: row for name, row in reports.items() if row["zones"]}
     corpus = {name: row for name, row in corpus.items() if row["zones"]}
+    same = sum(
+        getattr(blessed[name.split("/")[1]].get(element), ZONE_ATTRIBUTE, None)
+        == zone["zone"]
+        for name, row in reports.items()
+        for element, zone in row["zones"].items()
+    )
     found = {
+        "assumed zones of the reports that equal the blessed zone": same,
         "reports": summary(reports),
         "corpus": summary(corpus),
         "linked claims": linked(),
         "by report": reports,
         "by corpus case": corpus,
     }
-    (HERE / "assumptions.json").write_text(
-        json.dumps(found, indent=1) + "\n", encoding="utf-8"
-    )
-    shown = {name: found[name] for name in ("reports", "corpus", "linked claims")}
+    (HERE / "assumptions.json").write_text(json.dumps(found) + "\n", encoding="utf-8")
+    shown = {name: row for name, row in found.items() if not name.startswith("by ")}
     print(json.dumps(shown, indent=1))
 
 

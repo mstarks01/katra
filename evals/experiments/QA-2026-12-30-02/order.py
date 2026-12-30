@@ -89,7 +89,9 @@ def prefix(order: Iterable[UnknownKey], budget: int, cost: Cost) -> Facts:
 
 
 def covered(
-    waiting: Mapping[FindingRef, Facts], bands: Mapping[FindingRef, str], answered: Facts
+    waiting: Mapping[FindingRef, Facts],
+    bands: Mapping[FindingRef, str],
+    answered: Facts,
 ) -> tuple[int, int]:
     """The critical and high findings, and all findings, that ``answered`` covers."""
     done = [bands[one] for one, keys in waiting.items() if keys <= answered]
@@ -324,7 +326,9 @@ def early_cover(held: Mapping[str, Report]) -> dict[str, dict[str, int]]:
             order = [each for each in asked if passes_floor(each, asked)]
             for budget in (5, 10):
                 cost = {each.key: each.decisions for each in order}
-                answered = prefix([each.key for each in order], budget, cost.__getitem__)
+                answered = prefix(
+                    [each.key for each in order], budget, cost.__getitem__
+                )
                 sums.setdefault(f"{budget} choices", Counter())[label] += covered(
                     waiting, bands, answered
                 )[1]
@@ -387,7 +391,9 @@ def main() -> None:
         "early list": early_cover(held),
         "by report": table,
     }
-    (HERE / "order.json").write_text(json.dumps(found, indent=1) + "\n", encoding="utf-8")
+    (HERE / "order.json").write_text(
+        json.dumps(found, indent=1) + "\n", encoding="utf-8"
+    )
     print(json.dumps({k: v for k, v in found.items() if k != "by report"}, indent=1))
 
 
