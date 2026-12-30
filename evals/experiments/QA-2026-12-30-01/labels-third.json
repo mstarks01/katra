@@ -1,0 +1,1404 @@
+{
+ "01-1": {
+  "answers": [
+   "C1"
+  ],
+  "unsure": []
+ },
+ "01-2": {
+  "answers": [
+   "C2"
+  ],
+  "unsure": []
+ },
+ "01-3": {
+  "answers": [],
+  "unsure": [],
+  "free": "forged rota changes submitted with no verified manager identity, scheduling web app",
+  "repeat_of": null,
+  "other_lane": false
+ },
+ "01-4": {
+  "answers": [
+   "C3"
+  ],
+  "unsure": []
+ },
+ "01-5": {
+  "answers": [
+   "C4"
+  ],
+  "unsure": []
+ },
+ "01-6": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "01-7": {
+  "answers": [],
+  "unsure": [],
+  "free": "altered storage copy restored, rota database",
+  "repeat_of": null,
+  "other_lane": false
+ },
+ "01-8": {
+  "answers": [],
+  "unsure": [],
+  "free": "altered storage copy restored, payroll export on file share",
+  "repeat_of": null,
+  "other_lane": false
+ },
+ "02-1": {
+  "answers": [
+   "C1"
+  ],
+  "unsure": []
+ },
+ "02-2": {
+  "answers": [
+   "C2"
+  ],
+  "unsure": []
+ },
+ "02-3": {
+  "answers": [
+   "C3"
+  ],
+  "unsure": []
+ },
+ "02-4": {
+  "answers": [
+   "C4"
+  ],
+  "unsure": []
+ },
+ "02-5": {
+  "answers": [],
+  "unsure": [],
+  "free": "fabricated HR group updates from an unauthenticated HR endpoint, identity broker",
+  "repeat_of": null,
+  "other_lane": false
+ },
+ "02-6": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "02-7": {
+  "answers": [],
+  "unsure": [],
+  "free": "altered storage copy restored, directory group memberships",
+  "repeat_of": null,
+  "other_lane": false
+ },
+ "02-8": {
+  "answers": [],
+  "unsure": [],
+  "free": "signing key replaced through a storage copy, key store",
+  "repeat_of": null,
+  "other_lane": false
+ },
+ "03-1": {
+  "answers": [
+   "C1"
+  ],
+  "unsure": []
+ },
+ "03-2": {
+  "answers": [],
+  "unsure": [],
+  "free": "forged dispatch requests with no verified caller, dispatch API",
+  "repeat_of": null,
+  "other_lane": false
+ },
+ "03-3": {
+  "answers": [
+   "C2"
+  ],
+  "unsure": []
+ },
+ "03-4": {
+  "answers": [
+   "C3"
+  ],
+  "unsure": []
+ },
+ "03-5": {
+  "answers": [],
+  "unsure": [],
+  "free": "forged partner XML schedule from an unverified partner feed, schedule importer",
+  "repeat_of": null,
+  "other_lane": false
+ },
+ "03-6": {
+  "answers": [],
+  "unsure": [],
+  "free": "forged work orders sent with a stolen unrotated importer token, dispatch API",
+  "repeat_of": null,
+  "other_lane": false
+ },
+ "03-7": {
+  "answers": [
+   "C4"
+  ],
+  "unsure": []
+ },
+ "03-8": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "03-9": {
+  "answers": [],
+  "unsure": [],
+  "free": "altered storage copy restored, dispatch database",
+  "repeat_of": null,
+  "other_lane": false
+ },
+ "03-10": {
+  "answers": [],
+  "unsure": [],
+  "free": "altered storage copy restored, schedule archive",
+  "repeat_of": null,
+  "other_lane": false
+ },
+ "04-1": {
+  "answers": [
+   "C1"
+  ],
+  "unsure": []
+ },
+ "04-2": {
+  "answers": [],
+  "unsure": [],
+  "free": "forged matchmaking requests from an unauthenticated client, lobby",
+  "repeat_of": null,
+  "other_lane": false
+ },
+ "04-3": {
+  "answers": [
+   "C2"
+  ],
+  "unsure": []
+ },
+ "04-4": {
+  "answers": [],
+  "unsure": [],
+  "free": "forged gameplay actions from an unauthenticated client, game server",
+  "repeat_of": null,
+  "other_lane": false
+ },
+ "04-5": {
+  "answers": [
+   "C3"
+  ],
+  "unsure": []
+ },
+ "04-6": {
+  "answers": [],
+  "unsure": [],
+  "free": "forged moderation actions with no verified staff identity, moderation website",
+  "repeat_of": null,
+  "other_lane": false
+ },
+ "04-7": {
+  "answers": [
+   "C4"
+  ],
+  "unsure": []
+ },
+ "04-8": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "04-9": {
+  "answers": [
+   "C6"
+  ],
+  "unsure": []
+ },
+ "05-1": {
+  "answers": [],
+  "unsure": [],
+  "free": "forged rota changes submitted with no verified manager identity, scheduling web app",
+  "repeat_of": null,
+  "other_lane": false
+ },
+ "05-2": {
+  "answers": [
+   "C4"
+  ],
+  "unsure": []
+ },
+ "05-3": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "05-4": {
+  "answers": [],
+  "unsure": [],
+  "free": "altered storage copy restored, rota database",
+  "repeat_of": null,
+  "other_lane": false
+ },
+ "05-5": {
+  "answers": [],
+  "unsure": [],
+  "free": "altered storage copy restored, payroll export on file share",
+  "repeat_of": null,
+  "other_lane": false
+ },
+ "06-1": {
+  "answers": [
+   "C1"
+  ],
+  "unsure": []
+ },
+ "06-2": {
+  "answers": [],
+  "unsure": [],
+  "free": "cross-origin dispatch requests through an engineer's browser, dispatch API",
+  "repeat_of": null,
+  "other_lane": false
+ },
+ "06-3": {
+  "answers": [
+   "C2"
+  ],
+  "unsure": []
+ },
+ "06-4": {
+  "answers": [
+   "C3"
+  ],
+  "unsure": []
+ },
+ "06-5": {
+  "answers": [],
+  "unsure": [],
+  "free": "forged partner XML schedule from an unverified partner feed, schedule importer",
+  "repeat_of": null,
+  "other_lane": false
+ },
+ "06-6": {
+  "answers": [
+   "C4"
+  ],
+  "unsure": []
+ },
+ "06-7": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "07-1": {
+  "answers": [
+   "C1"
+  ],
+  "unsure": []
+ },
+ "07-2": {
+  "answers": [],
+  "unsure": [],
+  "free": "cross-origin dispatch requests through an engineer's browser, dispatch API",
+  "repeat_of": null,
+  "other_lane": false
+ },
+ "07-3": {
+  "answers": [
+   "C2"
+  ],
+  "unsure": []
+ },
+ "07-4": {
+  "answers": [],
+  "unsure": [],
+  "free": "forged partner XML schedule from an unverified partner feed, schedule importer",
+  "repeat_of": null,
+  "other_lane": false
+ },
+ "07-5": {
+  "answers": [
+   "C3"
+  ],
+  "unsure": []
+ },
+ "07-6": {
+  "answers": [
+   "C4"
+  ],
+  "unsure": []
+ },
+ "07-7": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "08-1": {
+  "answers": [
+   "C1"
+  ],
+  "unsure": []
+ },
+ "08-2": {
+  "answers": [
+   "C2"
+  ],
+  "unsure": []
+ },
+ "08-3": {
+  "answers": [
+   "C3"
+  ],
+  "unsure": []
+ },
+ "08-4": {
+  "answers": [
+   "C4"
+  ],
+  "unsure": []
+ },
+ "08-5": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "09-1": {
+  "answers": [
+   "C2"
+  ],
+  "unsure": []
+ },
+ "09-2": {
+  "answers": [
+   "C3"
+  ],
+  "unsure": []
+ },
+ "09-3": {
+  "answers": [
+   "C4"
+  ],
+  "unsure": []
+ },
+ "09-4": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "09-5": {
+  "answers": [],
+  "unsure": [],
+  "free": "altered storage copy restored, directory group memberships",
+  "repeat_of": null,
+  "other_lane": false
+ },
+ "09-6": {
+  "answers": [],
+  "unsure": [],
+  "free": "signing key replaced through a storage copy, key store",
+  "repeat_of": null,
+  "other_lane": false
+ },
+ "10-1": {
+  "answers": [
+   "C1"
+  ],
+  "unsure": []
+ },
+ "10-2": {
+  "answers": [
+   "C2"
+  ],
+  "unsure": []
+ },
+ "10-3": {
+  "answers": [],
+  "unsure": [],
+  "free": "forged approval decisions with no verified manager identity, supplier portal",
+  "repeat_of": null,
+  "other_lane": false
+ },
+ "10-4": {
+  "answers": [
+   "C3"
+  ],
+  "unsure": []
+ },
+ "10-5": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "10-6": {
+  "answers": [
+   "C4"
+  ],
+  "unsure": []
+ },
+ "10-7": {
+  "answers": [
+   "C6"
+  ],
+  "unsure": []
+ },
+ "10-8": {
+  "answers": [],
+  "unsure": [],
+  "free": "altered storage copy restored, document store",
+  "repeat_of": null,
+  "other_lane": false
+ },
+ "10-9": {
+  "answers": [],
+  "unsure": [],
+  "free": "altered storage copy restored, landing bucket extract",
+  "repeat_of": null,
+  "other_lane": false
+ },
+ "10-10": {
+  "answers": [],
+  "unsure": [],
+  "free": "altered storage copy restored, supplier database",
+  "repeat_of": null,
+  "other_lane": false
+ },
+ "11-1": {
+  "answers": [
+   "C1"
+  ],
+  "unsure": []
+ },
+ "11-2": {
+  "answers": [],
+  "unsure": [],
+  "free": "forged matchmaking requests from an unauthenticated client, lobby",
+  "repeat_of": null,
+  "other_lane": false
+ },
+ "11-3": {
+  "answers": [
+   "C2"
+  ],
+  "unsure": []
+ },
+ "11-4": {
+  "answers": [],
+  "unsure": [],
+  "free": "forged gameplay actions from an unauthenticated client, game server",
+  "repeat_of": null,
+  "other_lane": false
+ },
+ "11-5": {
+  "answers": [
+   "C3"
+  ],
+  "unsure": []
+ },
+ "11-6": {
+  "answers": [],
+  "unsure": [],
+  "free": "forged moderation actions with no verified staff identity, moderation website",
+  "repeat_of": null,
+  "other_lane": false
+ },
+ "11-7": {
+  "answers": [
+   "C4"
+  ],
+  "unsure": []
+ },
+ "11-8": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "11-9": {
+  "answers": [
+   "C6"
+  ],
+  "unsure": []
+ },
+ "11-10": {
+  "answers": [],
+  "unsure": [],
+  "free": "altered storage copy restored, player database",
+  "repeat_of": null,
+  "other_lane": false
+ },
+ "11-11": {
+  "answers": [],
+  "unsure": [],
+  "free": "altered storage copy restored, stats database",
+  "repeat_of": null,
+  "other_lane": false
+ },
+ "12-1": {
+  "answers": [
+   "C1"
+  ],
+  "unsure": []
+ },
+ "12-2": {
+  "answers": [],
+  "unsure": [],
+  "free": "forged matchmaking requests from an unauthenticated client, lobby",
+  "repeat_of": null,
+  "other_lane": false
+ },
+ "12-3": {
+  "answers": [
+   "C2"
+  ],
+  "unsure": []
+ },
+ "12-4": {
+  "answers": [],
+  "unsure": [],
+  "free": "forged gameplay actions from an unauthenticated client, game server",
+  "repeat_of": null,
+  "other_lane": false
+ },
+ "12-5": {
+  "answers": [
+   "C3"
+  ],
+  "unsure": []
+ },
+ "12-6": {
+  "answers": [],
+  "unsure": [],
+  "free": "forged moderation actions with no verified staff identity, moderation website",
+  "repeat_of": null,
+  "other_lane": false
+ },
+ "12-7": {
+  "answers": [
+   "C4"
+  ],
+  "unsure": []
+ },
+ "12-8": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "12-9": {
+  "answers": [
+   "C6"
+  ],
+  "unsure": []
+ },
+ "13-1": {
+  "answers": [
+   "C1"
+  ],
+  "unsure": []
+ },
+ "13-2": {
+  "answers": [],
+  "unsure": [],
+  "free": "fraudulent compliance documents uploaded by an authorized supplier, supplier portal",
+  "repeat_of": null,
+  "other_lane": false
+ },
+ "13-3": {
+  "answers": [
+   "C2"
+  ],
+  "unsure": []
+ },
+ "13-4": {
+  "answers": [],
+  "unsure": [],
+  "free": "forged approval decisions with no verified manager identity, supplier portal",
+  "repeat_of": null,
+  "other_lane": false
+ },
+ "13-5": {
+  "answers": [
+   "C3"
+  ],
+  "unsure": []
+ },
+ "13-6": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "13-7": {
+  "answers": [
+   "C4"
+  ],
+  "unsure": []
+ },
+ "13-8": {
+  "answers": [
+   "C6"
+  ],
+  "unsure": []
+ },
+ "13-9": {
+  "answers": [],
+  "unsure": [],
+  "free": "altered storage copy restored, document store",
+  "repeat_of": null,
+  "other_lane": false
+ },
+ "13-10": {
+  "answers": [],
+  "unsure": [],
+  "free": "altered storage copy restored, landing bucket extract",
+  "repeat_of": null,
+  "other_lane": false
+ },
+ "13-11": {
+  "answers": [],
+  "unsure": [],
+  "free": "altered storage copy restored, supplier database",
+  "repeat_of": null,
+  "other_lane": false
+ },
+ "14-1": {
+  "answers": [
+   "C1"
+  ],
+  "unsure": []
+ },
+ "14-2": {
+  "answers": [],
+  "unsure": [],
+  "free": "forged matchmaking requests from an unauthenticated client, lobby",
+  "repeat_of": null,
+  "other_lane": false
+ },
+ "14-3": {
+  "answers": [
+   "C2"
+  ],
+  "unsure": []
+ },
+ "14-4": {
+  "answers": [],
+  "unsure": [],
+  "free": "forged gameplay actions from an unauthenticated client, game server",
+  "repeat_of": null,
+  "other_lane": false
+ },
+ "14-5": {
+  "answers": [
+   "C3"
+  ],
+  "unsure": []
+ },
+ "14-6": {
+  "answers": [],
+  "unsure": [],
+  "free": "forged moderation actions with no verified staff identity, moderation website",
+  "repeat_of": null,
+  "other_lane": false
+ },
+ "14-7": {
+  "answers": [
+   "C4"
+  ],
+  "unsure": []
+ },
+ "14-8": {
+  "answers": [
+   "C5",
+   "C6"
+  ],
+  "unsure": []
+ },
+ "15-1": {
+  "answers": [
+   "C1"
+  ],
+  "unsure": []
+ },
+ "15-2": {
+  "answers": [
+   "C2"
+  ],
+  "unsure": []
+ },
+ "15-3": {
+  "answers": [
+   "C3"
+  ],
+  "unsure": []
+ },
+ "15-4": {
+  "answers": [
+   "C4"
+  ],
+  "unsure": []
+ },
+ "15-5": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "15-6": {
+  "answers": [
+   "C6"
+  ],
+  "unsure": []
+ },
+ "16-1": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "16-2": {
+  "answers": [],
+  "unsure": [],
+  "free": "altered storage copy restored, document store",
+  "repeat_of": null,
+  "other_lane": false
+ },
+ "16-3": {
+  "answers": [],
+  "unsure": [],
+  "free": "altered storage copy restored, landing bucket extract",
+  "repeat_of": null,
+  "other_lane": false
+ },
+ "16-4": {
+  "answers": [],
+  "unsure": [],
+  "free": "altered storage copy restored, supplier database",
+  "repeat_of": null,
+  "other_lane": false
+ },
+ "17-1": {
+  "answers": [
+   "C1"
+  ],
+  "unsure": []
+ },
+ "17-2": {
+  "answers": [
+   "C2"
+  ],
+  "unsure": []
+ },
+ "17-3": {
+  "answers": [
+   "C3"
+  ],
+  "unsure": []
+ },
+ "17-4": {
+  "answers": [],
+  "unsure": [],
+  "free": "forged dispatch requests with no verified caller, dispatch API",
+  "repeat_of": null,
+  "other_lane": false
+ },
+ "17-5": {
+  "answers": [],
+  "unsure": [],
+  "free": "forged partner XML schedule from an unverified partner feed, schedule importer",
+  "repeat_of": null,
+  "other_lane": false
+ },
+ "17-6": {
+  "answers": [
+   "C4"
+  ],
+  "unsure": []
+ },
+ "17-7": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "17-8": {
+  "answers": [],
+  "unsure": [],
+  "free": "altered storage copy restored, dispatch database",
+  "repeat_of": null,
+  "other_lane": false
+ },
+ "17-9": {
+  "answers": [],
+  "unsure": [],
+  "free": "altered storage copy restored, schedule archive",
+  "repeat_of": null,
+  "other_lane": false
+ },
+ "18-1": {
+  "answers": [
+   "C1"
+  ],
+  "unsure": []
+ },
+ "18-2": {
+  "answers": [],
+  "unsure": [],
+  "free": "forged dispatch requests with no verified caller, dispatch API",
+  "repeat_of": null,
+  "other_lane": false
+ },
+ "18-3": {
+  "answers": [
+   "C2"
+  ],
+  "unsure": []
+ },
+ "18-4": {
+  "answers": [
+   "C3"
+  ],
+  "unsure": []
+ },
+ "18-5": {
+  "answers": [],
+  "unsure": [],
+  "free": "forged partner XML schedule from an unverified partner feed, schedule importer",
+  "repeat_of": null,
+  "other_lane": false
+ },
+ "18-6": {
+  "answers": [],
+  "unsure": [],
+  "free": "parser directives in partner XML (external entities), schedule importer XML parser",
+  "repeat_of": null,
+  "other_lane": false
+ },
+ "18-7": {
+  "answers": [
+   "C4"
+  ],
+  "unsure": []
+ },
+ "18-8": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "18-9": {
+  "answers": [],
+  "unsure": [],
+  "free": "altered storage copy restored, dispatch database",
+  "repeat_of": null,
+  "other_lane": false
+ },
+ "18-10": {
+  "answers": [],
+  "unsure": [],
+  "free": "altered storage copy restored, schedule archive",
+  "repeat_of": null,
+  "other_lane": false
+ },
+ "18-11": {
+  "answers": [],
+  "unsure": [],
+  "free": "forged work orders sent with a stolen unrotated importer token, dispatch API",
+  "repeat_of": null,
+  "other_lane": false
+ },
+ "19-1": {
+  "answers": [
+   "C1"
+  ],
+  "unsure": []
+ },
+ "19-2": {
+  "answers": [
+   "C2"
+  ],
+  "unsure": []
+ },
+ "19-3": {
+  "answers": [
+   "C3"
+  ],
+  "unsure": []
+ },
+ "19-4": {
+  "answers": [
+   "C4"
+  ],
+  "unsure": []
+ },
+ "19-5": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "19-6": {
+  "answers": [
+   "C6"
+  ],
+  "unsure": []
+ },
+ "20-1": {
+  "answers": [
+   "C1"
+  ],
+  "unsure": []
+ },
+ "20-2": {
+  "answers": [
+   "C2"
+  ],
+  "unsure": []
+ },
+ "20-3": {
+  "answers": [],
+  "unsure": [],
+  "free": "forged rota changes submitted with no verified manager identity, scheduling web app",
+  "repeat_of": null,
+  "other_lane": false
+ },
+ "20-4": {
+  "answers": [
+   "C3"
+  ],
+  "unsure": []
+ },
+ "20-5": {
+  "answers": [
+   "C4"
+  ],
+  "unsure": []
+ },
+ "20-6": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "21-1": {
+  "answers": [
+   "C1"
+  ],
+  "unsure": []
+ },
+ "21-2": {
+  "answers": [
+   "C2"
+  ],
+  "unsure": []
+ },
+ "21-3": {
+  "answers": [
+   "C3"
+  ],
+  "unsure": []
+ },
+ "21-4": {
+  "answers": [
+   "C4"
+  ],
+  "unsure": []
+ },
+ "21-5": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "21-6": {
+  "answers": [],
+  "unsure": [],
+  "free": "altered storage copy restored, directory group memberships",
+  "repeat_of": null,
+  "other_lane": false
+ },
+ "21-7": {
+  "answers": [],
+  "unsure": [],
+  "free": "signing key replaced through a storage copy, key store",
+  "repeat_of": null,
+  "other_lane": false
+ },
+ "22-1": {
+  "answers": [],
+  "unsure": [],
+  "free": "forged rota changes submitted with no verified manager identity, scheduling web app",
+  "repeat_of": null,
+  "other_lane": false
+ },
+ "22-2": {
+  "answers": [
+   "C4"
+  ],
+  "unsure": []
+ },
+ "22-3": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "22-4": {
+  "answers": [
+   "C2"
+  ],
+  "unsure": []
+ },
+ "22-5": {
+  "answers": [
+   "C3"
+  ],
+  "unsure": []
+ },
+ "23-1": {
+  "answers": [],
+  "unsure": [],
+  "free": "forged matchmaking requests from an unauthenticated client, lobby",
+  "repeat_of": null,
+  "other_lane": false
+ },
+ "23-2": {
+  "answers": [],
+  "unsure": [],
+  "free": "forged gameplay actions from an unauthenticated client, game server",
+  "repeat_of": null,
+  "other_lane": false
+ },
+ "23-3": {
+  "answers": [],
+  "unsure": [],
+  "free": "forged moderation actions with no verified staff identity, moderation website",
+  "repeat_of": null,
+  "other_lane": false
+ },
+ "23-4": {
+  "answers": [
+   "C4"
+  ],
+  "unsure": []
+ },
+ "23-5": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "23-6": {
+  "answers": [
+   "C6"
+  ],
+  "unsure": []
+ },
+ "24-1": {
+  "answers": [
+   "C1"
+  ],
+  "unsure": []
+ },
+ "24-2": {
+  "answers": [
+   "C2"
+  ],
+  "unsure": []
+ },
+ "24-3": {
+  "answers": [],
+  "unsure": [],
+  "free": "forged approval decisions with no verified manager identity, supplier portal",
+  "repeat_of": null,
+  "other_lane": false
+ },
+ "24-4": {
+  "answers": [
+   "C3"
+  ],
+  "unsure": []
+ },
+ "24-5": {
+  "answers": [
+   "C4"
+  ],
+  "unsure": []
+ },
+ "24-6": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "24-7": {
+  "answers": [
+   "C6"
+  ],
+  "unsure": []
+ },
+ "25-1": {
+  "answers": [
+   "C2"
+  ],
+  "unsure": []
+ },
+ "25-2": {
+  "answers": [
+   "C3"
+  ],
+  "unsure": []
+ },
+ "25-3": {
+  "answers": [
+   "C4"
+  ],
+  "unsure": []
+ },
+ "25-4": {
+  "answers": [],
+  "unsure": [],
+  "free": "fabricated HR group updates from an unauthenticated HR endpoint, identity broker",
+  "repeat_of": null,
+  "other_lane": false
+ },
+ "25-5": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "25-6": {
+  "answers": [],
+  "unsure": [],
+  "free": "altered storage copy restored, directory group memberships",
+  "repeat_of": null,
+  "other_lane": false
+ },
+ "25-7": {
+  "answers": [],
+  "unsure": [],
+  "free": "signing key replaced through a storage copy, key store",
+  "repeat_of": null,
+  "other_lane": false
+ },
+ "26-1": {
+  "answers": [
+   "C2"
+  ],
+  "unsure": []
+ },
+ "26-2": {
+  "answers": [
+   "C3"
+  ],
+  "unsure": []
+ },
+ "26-3": {
+  "answers": [
+   "C4"
+  ],
+  "unsure": []
+ },
+ "26-4": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "27-1": {
+  "answers": [
+   "C1"
+  ],
+  "unsure": []
+ },
+ "27-2": {
+  "answers": [
+   "C2"
+  ],
+  "unsure": []
+ },
+ "27-3": {
+  "answers": [],
+  "unsure": [],
+  "free": "forged rota changes submitted with no verified manager identity, scheduling web app",
+  "repeat_of": null,
+  "other_lane": false
+ },
+ "27-4": {
+  "answers": [
+   "C3"
+  ],
+  "unsure": []
+ },
+ "27-5": {
+  "answers": [
+   "C4"
+  ],
+  "unsure": []
+ },
+ "27-6": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "27-7": {
+  "answers": [],
+  "unsure": [],
+  "free": "altered storage copy restored, rota database",
+  "repeat_of": null,
+  "other_lane": false
+ },
+ "27-8": {
+  "answers": [],
+  "unsure": [],
+  "free": "altered storage copy restored, payroll export on file share",
+  "repeat_of": null,
+  "other_lane": false
+ },
+ "28-1": {
+  "answers": [
+   "C1"
+  ],
+  "unsure": []
+ },
+ "28-2": {
+  "answers": [
+   "C2"
+  ],
+  "unsure": []
+ },
+ "28-3": {
+  "answers": [],
+  "unsure": [],
+  "free": "forged rota changes submitted with no verified manager identity, scheduling web app",
+  "repeat_of": null,
+  "other_lane": false
+ },
+ "28-4": {
+  "answers": [
+   "C3"
+  ],
+  "unsure": []
+ },
+ "28-5": {
+  "answers": [
+   "C4"
+  ],
+  "unsure": []
+ },
+ "28-6": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "28-7": {
+  "answers": [],
+  "unsure": [],
+  "free": "altered storage copy restored, rota database",
+  "repeat_of": null,
+  "other_lane": false
+ },
+ "28-8": {
+  "answers": [],
+  "unsure": [],
+  "free": "altered storage copy restored, payroll export on file share",
+  "repeat_of": null,
+  "other_lane": false
+ },
+ "29-1": {
+  "answers": [
+   "C1"
+  ],
+  "unsure": []
+ },
+ "29-2": {
+  "answers": [],
+  "unsure": [],
+  "free": "forged dispatch requests with no verified caller, dispatch API",
+  "repeat_of": null,
+  "other_lane": false
+ },
+ "29-3": {
+  "answers": [
+   "C2"
+  ],
+  "unsure": []
+ },
+ "29-4": {
+  "answers": [
+   "C3"
+  ],
+  "unsure": []
+ },
+ "29-5": {
+  "answers": [],
+  "unsure": [],
+  "free": "forged partner XML schedule from an unverified partner feed, schedule importer",
+  "repeat_of": null,
+  "other_lane": false
+ },
+ "29-6": {
+  "answers": [
+   "C4"
+  ],
+  "unsure": []
+ },
+ "29-7": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "30-1": {
+  "answers": [
+   "C1"
+  ],
+  "unsure": []
+ },
+ "30-2": {
+  "answers": [
+   "C2"
+  ],
+  "unsure": []
+ },
+ "30-3": {
+  "answers": [
+   "C3"
+  ],
+  "unsure": []
+ },
+ "30-4": {
+  "answers": [
+   "C4"
+  ],
+  "unsure": []
+ },
+ "30-5": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "30-6": {
+  "answers": [
+   "C6"
+  ],
+  "unsure": []
+ }
+}

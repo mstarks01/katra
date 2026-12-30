@@ -1,0 +1,12 @@
+# Third version of the lead texts: written 2026-12-30, after the result of the first two and before any call of this one
+Text: the new version (a518d4e33) and one more sentence at the end of frameworks/stride/lane_closing.md, which every STRIDE lane reads last.
+Run: the same five tampering lanes, 4 passes, 20 calls, same model and settings. Hard cap $1.00: no pair starts with less than $0.12 left. Compared with the 20 calls of each earlier version. Those ran some hours earlier, so this is no paired test.
+Labels: a blind reader gets these 20 sheets mixed with 10 earlier ones, 5 of each version, in random order. The 10 repeats check that the standard did not move: at least 85% of their claim labels must be equal to the first labels, else the labels do not count.
+"Free claims" = claims that are not on the path and answer no lead by the labels. Present text 48, second version 12.
+Good, if all three hold:
+1. Leads answered by the labels: 95 of 112 (85%) or more. (52 and 102 before.)
+2. Must-finds matched: 21 or more. (17 and 23 before.) Those with a verb at an end: 14 or more. (16 and 15 before.)
+3. Free claims: 30 or more, half of the loss. 
+If 1 and 2 hold and 3 does not: the sentence does not work, and I recommend the second version or no change to the user. If 1 or 2 fails: the sentence does harm, and it does not go in.
+Also reported: claims for each call, cost, a read of the free claims for repeats of one threat and for threats that belong to another lane.
+Limits: as in criteria.md. The text now fits the same five cases a second time, so a merge needs a look at other lanes or cases, or the user's acceptance of that risk.

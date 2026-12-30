@@ -1,0 +1,19 @@
+# Test of the lead texts in the tampering lanes: written 2026-12-30, before any call
+
+Question: does a tampering lane answer more of its leads when its instructions agree?
+Arms: old = main afd1b4877. New = the same commit and three changed sentences (branch lead-text-3142): analyze.md step 4 (drop a lead only where the sources settle against it or a claim covers it), and output.md (unverified encryption gives a conditional position on a flow that crosses a trust boundary; an on-path threat stands beside one at an end and never in its place).
+Run: the five tampering lanes (cases 06, 11, 12, 08, 13), 4 passes for each arm, 40 calls, gpt-5.6-terra flex, signed facts. Two blocks; the first arm alternates. Hard total cap $2.60: no pair of calls starts with less than $0.20 left. Judge only complete blocks of a case where both arms have the same number of answers.
+
+Main figure: the leads that at least one claim of the call names in candidate_refs, over all leads of the calls (28 a pass).
+Second figure: the same share by the labels of a blind reader, who sees no link and no arm ("answers" only; "unsure" counts as no).
+
+| Result | Rule |
+|---|---|
+| Gain | the main figure rises by 12.5 points or more, and the second figure by 10 points or more |
+| No gain shown | each other result with no harm |
+| Harm | must-finds matched fall by 20% or more and by at least 3, over all calls; or the must-finds with a verb at an end (plant, forge, inject, alter) do so |
+
+Harm decides over gain. A simulation from 15 recorded calls gives about 5% false gains, and finds a repair of half of the incomplete calls in 79% of tests.
+Also reported, with no rule: claims for each call, on-path claims, links with no label, cost.
+Gain: a pull request with the three sentences, for the user's yes. No gain: the texts still contradict each other, so I give the user a recommendation. Harm: no change.
+Limits: one lane type, one model, no critic, no final report. One arm holds both corrections, so the test cannot tell them apart.

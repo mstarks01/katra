@@ -1,0 +1,541 @@
+{
+ "06-cookbook-online-game": {
+  "candidates": [
+   {
+    "id": "C1",
+    "rule_id": "tampering-unprotected-transit-crossing",
+    "lane": "tampering",
+    "element_ids": [
+     "flow:process:game-client>process:lobby>matchmaking",
+     "process:game-client",
+     "process:lobby"
+    ],
+    "facts": {
+     "encryption_in_transit": "unknown",
+     "encryption_state": "unverified",
+     "protocol": "TCP 1234",
+     "source_zone": "boundary:player-local-machine",
+     "destination_zone": "boundary:production-network",
+     "source_zone_assumed": false,
+     "destination_zone_assumed": false,
+     "crossing_decided": true
+    }
+   },
+   {
+    "id": "C2",
+    "rule_id": "tampering-unprotected-transit-crossing",
+    "lane": "tampering",
+    "element_ids": [
+     "flow:process:game-client>process:game-server>gameplay-traffic",
+     "process:game-client",
+     "process:game-server"
+    ],
+    "facts": {
+     "encryption_in_transit": "unknown",
+     "encryption_state": "unverified",
+     "protocol": "TCP 1235",
+     "source_zone": "boundary:player-local-machine",
+     "destination_zone": "boundary:production-network",
+     "source_zone_assumed": false,
+     "destination_zone_assumed": false,
+     "crossing_decided": true
+    }
+   },
+   {
+    "id": "C3",
+    "rule_id": "tampering-unprotected-transit-crossing",
+    "lane": "tampering",
+    "element_ids": [
+     "flow:entity:customer-support-staff>process:moderation-website>moderate-accounts",
+     "entity:customer-support-staff",
+     "process:moderation-website"
+    ],
+    "facts": {
+     "encryption_in_transit": "unknown",
+     "encryption_state": "unverified",
+     "protocol": "unknown",
+     "source_zone": "boundary:corporate-network",
+     "destination_zone": "boundary:production-network",
+     "source_zone_assumed": false,
+     "destination_zone_assumed": true,
+     "crossing_decided": true
+    }
+   },
+   {
+    "id": "C4",
+    "rule_id": "tampering-unverified-write-to-store",
+    "lane": "tampering",
+    "element_ids": [
+     "flow:process:game-server>store:stats-database>read-write-stats",
+     "store:stats-database"
+    ],
+    "facts": {
+     "authentication": "unknown",
+     "authentication_state": "unverified",
+     "operations": "read-write",
+     "data_classification": "unknown"
+    }
+   },
+   {
+    "id": "C5",
+    "rule_id": "tampering-unverified-write-to-store",
+    "lane": "tampering",
+    "element_ids": [
+     "flow:process:game-server>store:player-database>update-players",
+     "store:player-database"
+    ],
+    "facts": {
+     "authentication": "unknown",
+     "authentication_state": "unverified",
+     "operations": "write",
+     "data_classification": "unknown"
+    }
+   },
+   {
+    "id": "C6",
+    "rule_id": "tampering-unverified-write-to-store",
+    "lane": "tampering",
+    "element_ids": [
+     "flow:process:moderation-website>store:player-database>read-write-players",
+     "store:player-database"
+    ],
+    "facts": {
+     "authentication": "unknown",
+     "authentication_state": "unverified",
+     "operations": "read-write",
+     "data_classification": "unknown"
+    }
+   }
+  ],
+  "must_find_verbs": {
+   "3": "forge",
+   "4": "alter"
+  }
+ },
+ "08-sso-identity-broker": {
+  "candidates": [
+   {
+    "id": "C1",
+    "rule_id": "tampering-unprotected-transit-crossing",
+    "lane": "tampering",
+    "element_ids": [
+     "flow:entity:colleague>process:identity-broker>sign-in",
+     "entity:colleague",
+     "process:identity-broker"
+    ],
+    "facts": {
+     "encryption_in_transit": "unknown",
+     "encryption_state": "unverified",
+     "protocol": "unknown",
+     "source_zone": "boundary:outside-corporate-network",
+     "destination_zone": "boundary:corporate-network",
+     "source_zone_assumed": true,
+     "destination_zone_assumed": false,
+     "crossing_decided": true
+    }
+   },
+   {
+    "id": "C2",
+    "rule_id": "tampering-unprotected-transit-crossing",
+    "lane": "tampering",
+    "element_ids": [
+     "flow:entity:franchise-identity-provider>process:identity-broker>vouch-for-colleague",
+     "entity:franchise-identity-provider",
+     "process:identity-broker"
+    ],
+    "facts": {
+     "encryption_in_transit": "unknown",
+     "encryption_state": "unverified",
+     "protocol": "unknown",
+     "source_zone": "boundary:franchise-partner",
+     "destination_zone": "boundary:corporate-network",
+     "source_zone_assumed": true,
+     "destination_zone_assumed": false,
+     "crossing_decided": true
+    }
+   },
+   {
+    "id": "C3",
+    "rule_id": "tampering-unprotected-transit-crossing",
+    "lane": "tampering",
+    "element_ids": [
+     "flow:entity:colleague>process:store-admin-console>change-prices-and-void",
+     "entity:colleague",
+     "process:store-admin-console"
+    ],
+    "facts": {
+     "encryption_in_transit": "unknown",
+     "encryption_state": "unverified",
+     "protocol": "unknown",
+     "source_zone": "boundary:outside-corporate-network",
+     "destination_zone": "boundary:corporate-network",
+     "source_zone_assumed": true,
+     "destination_zone_assumed": false,
+     "crossing_decided": true
+    }
+   },
+   {
+    "id": "C4",
+    "rule_id": "tampering-unprotected-transit-crossing",
+    "lane": "tampering",
+    "element_ids": [
+     "flow:process:identity-broker>entity:hr-system>nightly-group-pull",
+     "process:identity-broker",
+     "entity:hr-system"
+    ],
+    "facts": {
+     "encryption_in_transit": "unknown",
+     "encryption_state": "unverified",
+     "protocol": "unknown",
+     "source_zone": "boundary:corporate-network",
+     "destination_zone": "boundary:outside-corporate-network",
+     "source_zone_assumed": false,
+     "destination_zone_assumed": true,
+     "crossing_decided": true
+    }
+   },
+   {
+    "id": "C5",
+    "rule_id": "tampering-unverified-write-to-store",
+    "lane": "tampering",
+    "element_ids": [
+     "flow:process:identity-broker>store:directory>read-write-directory",
+     "store:directory"
+    ],
+    "facts": {
+     "authentication": "unknown",
+     "authentication_state": "unverified",
+     "operations": "read-write",
+     "data_classification": "unknown"
+    }
+   },
+   {
+    "id": "C6",
+    "rule_id": "tampering-unverified-write-to-store",
+    "lane": "tampering",
+    "element_ids": [
+     "flow:process:identity-broker>store:audit-log>write-sign-ins",
+     "store:audit-log"
+    ],
+    "facts": {
+     "authentication": "unknown",
+     "authentication_state": "unverified",
+     "operations": "write",
+     "data_classification": "unknown"
+    }
+   }
+  ],
+  "must_find_verbs": {
+   "4": "alter"
+  }
+ },
+ "11-sparse-shift-scheduling": {
+  "candidates": [
+   {
+    "id": "C1",
+    "rule_id": "tampering-unprotected-transit-crossing",
+    "lane": "tampering",
+    "element_ids": [
+     "flow:entity:colleague>process:scheduling-web-app>view-shifts",
+     "entity:colleague",
+     "process:scheduling-web-app"
+    ],
+    "facts": {
+     "encryption_in_transit": "unknown; the sources voice uncertainty about this: \"Nobody has documented how colleagues or managers sign in, how the web app and the scheduling service identify each other, how the payroll system is identifi\u2026",
+     "encryption_state": "unverified",
+     "protocol": "unknown",
+     "source_zone": "boundary:public-internet",
+     "destination_zone": "boundary:internal-network",
+     "source_zone_assumed": true,
+     "destination_zone_assumed": true,
+     "crossing_decided": true
+    }
+   },
+   {
+    "id": "C2",
+    "rule_id": "tampering-unprotected-transit-crossing",
+    "lane": "tampering",
+    "element_ids": [
+     "flow:entity:store-manager>process:scheduling-web-app>build-rota",
+     "entity:store-manager",
+     "process:scheduling-web-app"
+    ],
+    "facts": {
+     "encryption_in_transit": "unknown; the sources voice uncertainty about this: \"Nobody has documented how colleagues or managers sign in, how the web app and the scheduling service identify each other, how the payroll system is identifi\u2026",
+     "encryption_state": "unverified",
+     "protocol": "unknown",
+     "source_zone": "boundary:public-internet",
+     "destination_zone": "boundary:internal-network",
+     "source_zone_assumed": true,
+     "destination_zone_assumed": true,
+     "crossing_decided": true
+    }
+   },
+   {
+    "id": "C3",
+    "rule_id": "tampering-unprotected-transit-crossing",
+    "lane": "tampering",
+    "element_ids": [
+     "flow:entity:payroll-system>store:file-share>collect-payroll-export",
+     "entity:payroll-system",
+     "store:file-share"
+    ],
+    "facts": {
+     "encryption_in_transit": "unknown; the sources voice uncertainty about this: \"Nobody has documented how colleagues or managers sign in, how the web app and the scheduling service identify each other, how the payroll system is identifi\u2026",
+     "encryption_state": "unverified",
+     "protocol": "unknown",
+     "source_zone": "boundary:payroll-team-environment",
+     "destination_zone": "boundary:internal-network",
+     "source_zone_assumed": true,
+     "destination_zone_assumed": false,
+     "crossing_decided": true
+    }
+   },
+   {
+    "id": "C4",
+    "rule_id": "tampering-unverified-write-to-store",
+    "lane": "tampering",
+    "element_ids": [
+     "flow:process:scheduling-service>store:rota-database>read-write-rotas",
+     "store:rota-database"
+    ],
+    "facts": {
+     "authentication": "unknown",
+     "authentication_state": "unverified",
+     "operations": "read-write",
+     "data_classification": "unknown"
+    }
+   },
+   {
+    "id": "C5",
+    "rule_id": "tampering-unverified-write-to-store",
+    "lane": "tampering",
+    "element_ids": [
+     "flow:process:scheduling-service>store:file-share>write-payroll-export",
+     "store:file-share"
+    ],
+    "facts": {
+     "authentication": "unknown",
+     "authentication_state": "unverified",
+     "operations": "write",
+     "data_classification": "unknown"
+    }
+   }
+  ],
+  "must_find_verbs": {
+   "4": "alter"
+  }
+ },
+ "12-overclaiming-supplier-portal": {
+  "candidates": [
+   {
+    "id": "C1",
+    "rule_id": "tampering-unprotected-transit-crossing",
+    "lane": "tampering",
+    "element_ids": [
+     "flow:entity:supplier>process:supplier-portal>upload-documents",
+     "entity:supplier",
+     "process:supplier-portal"
+    ],
+    "facts": {
+     "encryption_in_transit": "unknown",
+     "encryption_state": "unverified",
+     "protocol": "unknown",
+     "source_zone": "boundary:public-internet",
+     "destination_zone": "boundary:vendor-platform",
+     "source_zone_assumed": true,
+     "destination_zone_assumed": false,
+     "crossing_decided": true
+    }
+   },
+   {
+    "id": "C2",
+    "rule_id": "tampering-unprotected-transit-crossing",
+    "lane": "tampering",
+    "element_ids": [
+     "flow:entity:category-manager>process:supplier-portal>review-documents",
+     "entity:category-manager",
+     "process:supplier-portal"
+    ],
+    "facts": {
+     "encryption_in_transit": "unknown",
+     "encryption_state": "unverified",
+     "protocol": "unknown",
+     "source_zone": "boundary:corporate-network",
+     "destination_zone": "boundary:vendor-platform",
+     "source_zone_assumed": false,
+     "destination_zone_assumed": false,
+     "crossing_decided": true
+    }
+   },
+   {
+    "id": "C3",
+    "rule_id": "tampering-unprotected-transit-crossing",
+    "lane": "tampering",
+    "element_ids": [
+     "flow:entity:portal-vendor>store:landing-bucket>push-nightly-extract",
+     "entity:portal-vendor",
+     "store:landing-bucket"
+    ],
+    "facts": {
+     "encryption_in_transit": "unknown; the sources voice uncertainty about this: \"The runbook for the\nlanding bucket says the file arrives as a plain CSV and is picked up as-is.\"",
+     "encryption_state": "unverified",
+     "protocol": "unknown",
+     "source_zone": "boundary:vendor-platform",
+     "destination_zone": "boundary:cloud-account",
+     "source_zone_assumed": true,
+     "destination_zone_assumed": false,
+     "crossing_decided": true
+    }
+   },
+   {
+    "id": "C4",
+    "rule_id": "tampering-unverified-write-to-store",
+    "lane": "tampering",
+    "element_ids": [
+     "flow:process:supplier-portal>store:document-store>store-documents",
+     "store:document-store"
+    ],
+    "facts": {
+     "authentication": "unknown",
+     "authentication_state": "unverified",
+     "operations": "write",
+     "data_classification": "unknown"
+    }
+   },
+   {
+    "id": "C5",
+    "rule_id": "tampering-unverified-write-to-store",
+    "lane": "tampering",
+    "element_ids": [
+     "flow:entity:portal-vendor>store:landing-bucket>push-nightly-extract",
+     "store:landing-bucket"
+    ],
+    "facts": {
+     "authentication": "unknown",
+     "authentication_state": "unverified",
+     "operations": "write",
+     "data_classification": "unknown"
+    }
+   },
+   {
+    "id": "C6",
+    "rule_id": "tampering-unverified-write-to-store",
+    "lane": "tampering",
+    "element_ids": [
+     "flow:process:supplier-master-service>store:supplier-database>write-supplier-records",
+     "store:supplier-database"
+    ],
+    "facts": {
+     "authentication": "unknown",
+     "authentication_state": "unverified",
+     "operations": "write",
+     "data_classification": "unknown"
+    }
+   }
+  ],
+  "must_find_verbs": {
+   "3": "alter",
+   "4": "alter-in-transit",
+   "17": "plant"
+  }
+ },
+ "13-dispatch-control-plane": {
+  "candidates": [
+   {
+    "id": "C1",
+    "rule_id": "tampering-unprotected-transit-crossing",
+    "lane": "tampering",
+    "element_ids": [
+     "flow:process:dispatch-console>process:dispatch-api>dispatch-requests",
+     "process:dispatch-console",
+     "process:dispatch-api"
+    ],
+    "facts": {
+     "encryption_in_transit": "unknown",
+     "encryption_state": "unverified",
+     "protocol": "unknown",
+     "source_zone": "boundary:corporate-network",
+     "destination_zone": "boundary:production-control-plane",
+     "source_zone_assumed": true,
+     "destination_zone_assumed": false,
+     "crossing_decided": true
+    }
+   },
+   {
+    "id": "C2",
+    "rule_id": "tampering-unprotected-transit-crossing",
+    "lane": "tampering",
+    "element_ids": [
+     "flow:process:dispatch-console>process:dispatch-api>live-job-status",
+     "process:dispatch-console",
+     "process:dispatch-api"
+    ],
+    "facts": {
+     "encryption_in_transit": "unknown; the sources voice uncertainty about this: \"Nobody wrote down whether that socket runs over TLS\"",
+     "encryption_state": "unverified",
+     "protocol": "WebSocket",
+     "source_zone": "boundary:corporate-network",
+     "destination_zone": "boundary:production-control-plane",
+     "source_zone_assumed": true,
+     "destination_zone_assumed": false,
+     "crossing_decided": true
+    }
+   },
+   {
+    "id": "C3",
+    "rule_id": "tampering-unprotected-transit-crossing",
+    "lane": "tampering",
+    "element_ids": [
+     "flow:process:schedule-importer>process:dispatch-api>post-work-orders",
+     "process:schedule-importer",
+     "process:dispatch-api"
+    ],
+    "facts": {
+     "encryption_in_transit": "unknown",
+     "encryption_state": "unverified",
+     "protocol": "unknown",
+     "source_zone": "boundary:corporate-network",
+     "destination_zone": "boundary:production-control-plane",
+     "source_zone_assumed": false,
+     "destination_zone_assumed": false,
+     "crossing_decided": true
+    }
+   },
+   {
+    "id": "C4",
+    "rule_id": "tampering-unverified-write-to-store",
+    "lane": "tampering",
+    "element_ids": [
+     "flow:process:schedule-importer>store:schedule-archive>store-schedule-documents",
+     "store:schedule-archive"
+    ],
+    "facts": {
+     "authentication": "unknown",
+     "authentication_state": "unverified",
+     "operations": "write",
+     "data_classification": "unknown"
+    }
+   },
+   {
+    "id": "C5",
+    "rule_id": "tampering-unverified-write-to-store",
+    "lane": "tampering",
+    "element_ids": [
+     "flow:process:dispatch-api>store:dispatch-database>read-write-job-orders",
+     "store:dispatch-database"
+    ],
+    "facts": {
+     "authentication": "unknown",
+     "authentication_state": "unverified",
+     "operations": "read-write",
+     "data_classification": "unknown"
+    }
+   }
+  ],
+  "must_find_verbs": {
+   "4": "forge",
+   "5": "alter-in-transit"
+  }
+ }
+}
