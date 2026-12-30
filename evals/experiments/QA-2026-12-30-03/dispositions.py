@@ -14,12 +14,13 @@ from collections import Counter
 from collections.abc import Mapping, Sequence
 from typing import Any, NamedTuple
 
-from katra.claims import CONDITIONAL_GROUNDS
+from katra.claims import GroundKind
 from katra.grounding import verify_quote
 
-#: A fact of these kinds settles nothing against a lead: the first two are open,
-#: and a boundary crossing is the reason for a lead and no reason against one.
-OPEN_KINDS = CONDITIONAL_GROUNDS | {"derived-fact"}
+#: The one kind of fact that can dismiss a lead. An open fact settles nothing. A
+#: crossing or an absent control is a reason for a lead, and no reason against one.
+#: Code cannot tell if a fact or a quote is about the lead, so a reader checks that.
+SETTLED_KIND: GroundKind = "assertion"
 
 
 class State(NamedTuple):
@@ -37,12 +38,16 @@ def _refusal(
     sources: Mapping[str, str],
 ) -> str:
     """Why ``entry`` cannot stand on its own, or ``""``."""
+    if entry["state"] not in ("dismissed", "subsumed", "unresolved"):
+        return "it has a state that the schema does not hold"
     if entry["state"] == "subsumed":
         target = entry["subsumed_by"]
         if target not in leads:
             return "it names a lead that the request does not hold"
         if target == entry["candidate_ref"]:
             return "it names itself"
+        return ""
+    if entry["state"] == "unresolved":
         return ""
     if not entry["reason"].strip():
         return "it gives no reason"
@@ -55,7 +60,7 @@ def _refusal(
         for quote in quotes
     ):
         return "it quotes words that the source does not hold"
-    if not quotes and all(evidence[ref] in OPEN_KINDS for ref in refs):
+    if not quotes and all(evidence[ref] != SETTLED_KIND for ref in refs):
         return "it cites no settled fact"
     return ""
 

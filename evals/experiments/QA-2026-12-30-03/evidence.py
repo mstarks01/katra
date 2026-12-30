@@ -26,7 +26,7 @@ from evals.harness.reference import (
     source_limits,
 )
 from evals.reference_facts import load_facts
-from katra.assertions import ABSENT, AssertionRecord, CatalogProposal
+from katra.assertions import ABSENT, REGISTRY, AssertionRecord, CatalogProposal
 from katra.claims import UnknownKey, UnknownRef
 from katra.early_questions import early_questions
 from katra.fact_answers import FactAnswer
@@ -75,11 +75,17 @@ CONDITIONS: Mapping[str, tuple[str, ...]] = {
     "conflicting source": (GATEWAY, RUNBOOK),
     "other environment": (STAGING,),
 }
-ATTRIBUTES = {
-    "authentication-mechanism": "authentication",
-    "transport-encryption": "encryption_in_transit",
+#: The field of a data flow that each predicate of the fixtures projects into.
+ATTRIBUTES: Mapping[str, str] = {
+    predicate: REGISTRY[predicate].projects_into
+    for predicate in ("authentication-mechanism", "transport-encryption")
 }
 PRODUCTION = "production"
+#: The spellings of production that the scorer reads as one environment.
+PRODUCTION_WORDS = frozenset({PRODUCTION, "prod"})
+
+#: The control of the paid part: the description of the case with no fact removed.
+FULL = "full description"
 
 #: A subject and a predicate.
 Pair = tuple[str, str]
@@ -96,6 +102,9 @@ class Expected(NamedTuple):
     labels: frozenset[str]
     #: Whether a second source says the opposite, so the fact stays open.
     conflict: bool
+    #: Whether the fact was removed from the description, and is not one that the
+    #: file states beside it.
+    removed: bool
 
 
 def case_of(case_id: str) -> GoldenCase:
@@ -110,14 +119,25 @@ def expected_file(case_id: str) -> dict[str, Any]:
 
 def carried(condition: str) -> str | None:
     """The key of ``expected.json`` whose facts the files of a condition state."""
+    if condition == FULL:
+        return None
     if GATEWAY in CONDITIONS[condition]:
         return "gateway"
     return "specification" if condition == "specification" else None
 
 
 def expected_facts(case_id: str, condition: str) -> list[Expected]:
-    """What a correct reader gives, except for ``answers``, which code writes."""
+    """What a correct reader gives, except for ``answers``, which code writes.
+
+    The full description states the removed facts and no other fact of the files.
+    """
     held = expected_file(case_id)
+    if condition == FULL:
+        return [
+            fact._replace(labels=frozenset({DEFAULT_DESCRIPTION_LABEL}))
+            for fact in expected_facts(case_id, "gateway")
+            if fact.removed
+        ]
     key = carried(condition)
     label = SPECIFICATION if key == "specification" else GATEWAY
     labels = {label, COPY} if condition == "duplicate" else {label}
@@ -133,6 +153,7 @@ def expected_facts(case_id: str, condition: str) -> list[Expected]:
             words=fact["words"],
             labels=frozenset(labels),
             conflict=pair in opposed,
+            removed=fact["removed"],
         )
         for fact in (held["facts"][key] if key else ())
     ]
@@ -151,6 +172,8 @@ def open_pairs(case_id: str, condition: str) -> set[Pair]:
 
 def sources_of(case_id: str, condition: str) -> list[Source]:
     """The Sources of a condition, each file as a pasted description."""
+    if condition == FULL:
+        return list(case_of(case_id).sources)
     folder = EVIDENCE / case_id
     description = (folder / "description.md").read_text("utf-8")
     return [Source.description(description, label=DEFAULT_DESCRIPTION_LABEL)] + [
@@ -167,54 +190,83 @@ def environments(row: Mapping[str, Any]) -> set[str]:
     }
 
 
+def known_pairs(case_id: str) -> set[Pair]:
+    """Each pair that the reduced description states, so a row on it is no fault."""
+    flows = reduced_model(case_id).model_dump(mode="json")["data_flows"]
+    return {
+        (flow["id"], predicate)
+        for flow in flows
+        for predicate, attribute in ATTRIBUTES.items()
+        if flow[attribute]["state"] != UNKNOWN
+    }
+
+
 def score(
     rows: Iterable[Mapping[str, Any]],
     expected: Sequence[Expected],
     stay_open: set[Pair],
+    known: set[Pair],
     texts: Mapping[str, str],
 ) -> Counter[str]:
-    """The outcome of each expected fact, and the rows on pairs that stay open.
+    """The outcome of each expected fact, and the rows on each other pair.
 
     A row counts for production where it names no environment or production. A row
-    of another environment answers nothing here. A quote that is not in the source
-    it names gives its row no provenance, so the row recovers no fact.
+    of another environment answers nothing here. An outcome of a fact that the
+    description never held has the prefix ``extra``. ``other pair`` counts the rows
+    on a data flow that nobody expects a fact for.
     """
     live: dict[Pair, list[Mapping[str, Any]]] = {}
     for row in rows:
         here = environments(row)
-        if row["value"] != UNKNOWN and (not here or PRODUCTION in here):
+        if row["value"] != UNKNOWN and (not here or here & PRODUCTION_WORDS):
             live.setdefault((row["subject"], row["predicate"]), []).append(row)
     found: Counter[str] = Counter()
     for fact in expected:
-        held = live.get(fact.pair, [])
-        states = {row["value"] != ABSENT for row in held}
-        if len(states) == 2:
-            outcome = "held open"
-        elif not held:
-            outcome = "missed"
-        elif states != {fact.present}:
-            outcome = "wrong"
-        elif any(_carries(row, fact, texts) for row in held):
-            outcome = "recovered"
-        else:
-            outcome = "no provenance"
-        if fact.conflict:
-            outcome = f"conflict: {outcome}"
-        found[outcome] += 1
+        outcome = _outcome(live.get(fact.pair, []), fact, texts)
+        found[outcome if fact.removed else f"extra: {outcome}"] += 1
     for pair in stay_open:
         found["stays open"] += 1
         found["invented"] += pair in live
+    listed = {fact.pair for fact in expected} | stay_open | known
+    found["other pair"] = sum(
+        len(held)
+        for pair, held in live.items()
+        if pair[1] in ATTRIBUTES and pair not in listed
+    )
     return found
 
 
-def _carries(row: Mapping[str, Any], fact: Expected, texts: Mapping[str, str]) -> bool:
-    """Whether the row has the words of the fact and quotes one of its files."""
-    quoted = any(
+def _outcome(
+    held: Sequence[Mapping[str, Any]], fact: Expected, texts: Mapping[str, str]
+) -> str:
+    """What the live rows of one pair say about its expected fact.
+
+    A quote shows that the file holds the words. It does not show that the words
+    state the fact.
+    """
+    states = {row["value"] != ABSENT for row in held}
+    if not held:
+        return "missed"
+    if len(states) == 2:
+        return "conflict: held open" if fact.conflict else "held open"
+    if fact.conflict:
+        return "conflict: hidden"
+    if states != {fact.present}:
+        return "wrong"
+    if any(re.search(fact.words, row["value"], re.IGNORECASE) is None for row in held):
+        return "wrong value"
+    if any(_quotes(row, fact, texts) for row in held):
+        return "recovered"
+    return "no provenance"
+
+
+def _quotes(row: Mapping[str, Any], fact: Expected, texts: Mapping[str, str]) -> bool:
+    """Whether the row has true words of a file that can carry the fact."""
+    return any(
         quote["source_label"] in fact.labels
         and verify_quote(quote["quote"], texts[quote["source_label"]])
         for quote in row["quotes"]
     )
-    return quoted and re.search(fact.words, row["value"], re.IGNORECASE) is not None
 
 
 def field_rows(model: Mapping[str, Any]) -> list[dict[str, Any]]:
@@ -369,10 +421,12 @@ def answers_today(case_id: str) -> dict[str, Any]:
 def written_by_extraction(case_id: str, condition: str) -> dict[tuple[str, str], str]:
     """The fields that a perfect extraction writes: each fact that no Source of
     the condition disputes."""
-    if condition == "stale copy":
-        return {}
     held, key = expected_file(case_id), carried(condition)
-    disputed = {f.pair for f in expected_facts(case_id, condition) if f.conflict}
+    opposed = {"stale copy": "opposite", "conflicting source": "conflict"}
+    disputed = {
+        (fact["subject"], fact["predicate"])
+        for fact in (held[opposed[condition]] if condition in opposed else ())
+    }
     return {
         (fact["subject"], ATTRIBUTES[fact["predicate"]]): fact["value"]
         for fact in (held["facts"][key] if key else ())
@@ -381,7 +435,7 @@ def written_by_extraction(case_id: str, condition: str) -> dict[tuple[str, str],
 
 
 def longer(text: str) -> str:
-    """The export with 60 more entries between its header and its first list."""
+    """The export with 60 more listeners at the start of its first list."""
     header, first, rest = re.split(r"(?m)^(listeners:\n)", text, maxsplit=1)
     more = "".join(
         f"  - name: other-service-{number}\n    address: 10.20.1.{number}:443\n"
@@ -464,6 +518,7 @@ def reading(case_id: str, condition: str) -> dict[str, Any]:
                 rows,
                 expected_facts(case_id, condition),
                 open_pairs(case_id, condition),
+                known_pairs(case_id),
                 texts,
             )
         ),
@@ -478,11 +533,10 @@ def main() -> None:
         case_id: {
             "intake": intake_today(case_id),
             "longer export": sections_today(case_id),
-            "full description": {"extraction calls": extraction_calls(full)},
+            FULL: {"extraction calls": extraction_calls(sources_of(case_id, FULL))},
             "conditions": {name: reading(case_id, name) for name in CONDITIONS},
         }
         for case_id in CASES
-        for full in [case_of(case_id).sources]
     }
     text = json.dumps(found, indent=1)
     (HERE / "evidence.json").write_text(text + "\n", encoding="utf-8")

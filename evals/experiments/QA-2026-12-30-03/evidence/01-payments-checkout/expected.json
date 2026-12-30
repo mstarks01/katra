@@ -88,10 +88,6 @@
   [
    "flow:process:storefront-api>process:order-service>submit-order",
    "transport-encryption"
-  ],
-  [
-   "flow:process:order-service>store:receipt-archive>append-receipt",
-   "authentication-mechanism"
   ]
  ],
  "opposite": [

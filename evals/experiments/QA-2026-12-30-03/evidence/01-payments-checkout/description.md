@@ -13,7 +13,8 @@ application account that has full read/write. The password comes from an
 environment variable on the worker.
 
 Every completed order also gets a receipt written to a Cloud Storage bucket
-we call the receipt archive. The bucket is encrypted with a customer-managed key. The
+we call the receipt archive. The order service writes there with
+its own service account, and the bucket is encrypted with a customer-managed key. The
 receipt records which order was written and that the order service wrote it.
 
 Our card processor is a third party. After they settle a payment they POST a

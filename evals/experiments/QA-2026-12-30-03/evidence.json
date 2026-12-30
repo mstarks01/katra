@@ -57,13 +57,14 @@
   },
   "conditions": {
    "removed": {
-    "bytes": 1197,
-    "share of the limit": 0.0117,
+    "bytes": 1262,
+    "share of the limit": 0.0123,
     "breach": false,
     "extraction calls": 1,
     "score of the perfect reader": {
-     "stays open": 7,
-     "invented": 0
+     "stays open": 6,
+     "invented": 0,
+     "other pair": 0
     },
     "asked, rows only": {
      "removed facts asked": [
@@ -88,14 +89,16 @@
     }
    },
    "gateway": {
-    "bytes": 1861,
-    "share of the limit": 0.0182,
+    "bytes": 1926,
+    "share of the limit": 0.0188,
     "breach": false,
     "extraction calls": 1,
     "score of the perfect reader": {
-     "recovered": 4,
-     "stays open": 3,
-     "invented": 0
+     "recovered": 2,
+     "extra: recovered": 2,
+     "stays open": 2,
+     "invented": 0,
+     "other pair": 0
     },
     "asked, rows only": {
      "removed facts asked": [
@@ -116,14 +119,15 @@
     }
    },
    "specification": {
-    "bytes": 1673,
-    "share of the limit": 0.0163,
+    "bytes": 1738,
+    "share of the limit": 0.017,
     "breach": false,
     "extraction calls": 1,
     "score of the perfect reader": {
      "recovered": 1,
-     "stays open": 6,
-     "invented": 0
+     "stays open": 5,
+     "invented": 0,
+     "other pair": 0
     },
     "asked, rows only": {
      "removed facts asked": [
@@ -146,8 +150,8 @@
     }
    },
    "answers": {
-    "bytes": 1197,
-    "share of the limit": 0.0117,
+    "bytes": 1262,
+    "share of the limit": 0.0123,
     "breach": false,
     "extraction calls": 1,
     "asked after the answers": {
@@ -156,15 +160,16 @@
     }
    },
    "stale copy": {
-    "bytes": 2526,
-    "share of the limit": 0.0247,
+    "bytes": 2591,
+    "share of the limit": 0.0253,
     "breach": false,
     "extraction calls": 3,
     "score of the perfect reader": {
      "held open": 2,
-     "recovered": 2,
-     "stays open": 3,
-     "invented": 0
+     "extra: recovered": 2,
+     "stays open": 2,
+     "invented": 0,
+     "other pair": 0
     },
     "asked, rows only": {
      "removed facts asked": [
@@ -178,7 +183,7 @@
       "flow:process:storefront-api>process:order-service>submit-order authentication",
       "flow:process:order-service>store:receipt-archive>append-receipt encryption_in_transit"
      ],
-     "questions": 196
+     "questions": 194
     },
     "asked, scope production": {
      "removed facts asked": [
@@ -189,14 +194,16 @@
     }
    },
    "duplicate": {
-    "bytes": 2525,
-    "share of the limit": 0.0247,
+    "bytes": 2590,
+    "share of the limit": 0.0253,
     "breach": false,
     "extraction calls": 3,
     "score of the perfect reader": {
-     "recovered": 4,
-     "stays open": 3,
-     "invented": 0
+     "recovered": 2,
+     "extra: recovered": 2,
+     "stays open": 2,
+     "invented": 0,
+     "other pair": 0
     },
     "asked, rows only": {
      "removed facts asked": [
@@ -217,13 +224,14 @@
     }
    },
    "policy only": {
-    "bytes": 1451,
-    "share of the limit": 0.0142,
+    "bytes": 1516,
+    "share of the limit": 0.0148,
     "breach": false,
     "extraction calls": 1,
     "score of the perfect reader": {
-     "stays open": 7,
-     "invented": 0
+     "stays open": 6,
+     "invented": 0,
+     "other pair": 0
     },
     "asked, rows only": {
      "removed facts asked": [
@@ -248,15 +256,17 @@
     }
    },
    "conflicting source": {
-    "bytes": 2081,
-    "share of the limit": 0.0203,
+    "bytes": 2146,
+    "share of the limit": 0.021,
     "breach": false,
     "extraction calls": 3,
     "score of the perfect reader": {
      "conflict: held open": 1,
-     "recovered": 3,
-     "stays open": 3,
-     "invented": 0
+     "recovered": 1,
+     "extra: recovered": 2,
+     "stays open": 2,
+     "invented": 0,
+     "other pair": 0
     },
     "asked, rows only": {
      "removed facts asked": [
@@ -280,13 +290,14 @@
     }
    },
    "other environment": {
-    "bytes": 1859,
-    "share of the limit": 0.0182,
+    "bytes": 1924,
+    "share of the limit": 0.0188,
     "breach": false,
     "extraction calls": 1,
     "score of the perfect reader": {
-     "stays open": 7,
-     "invented": 0
+     "stays open": 6,
+     "invented": 0,
+     "other pair": 0
     },
     "asked, rows only": {
      "removed facts asked": [
@@ -376,7 +387,8 @@
     "extraction calls": 2,
     "score of the perfect reader": {
      "stays open": 8,
-     "invented": 0
+     "invented": 0,
+     "other pair": 0
     },
     "asked, rows only": {
      "removed facts asked": [
@@ -406,9 +418,11 @@
     "breach": false,
     "extraction calls": 3,
     "score of the perfect reader": {
-     "recovered": 5,
+     "recovered": 2,
+     "extra: recovered": 3,
      "stays open": 3,
-     "invented": 0
+     "invented": 0,
+     "other pair": 0
     },
     "asked, rows only": {
      "removed facts asked": [
@@ -430,14 +444,16 @@
     }
    },
    "specification": {
-    "bytes": 2796,
-    "share of the limit": 0.0273,
+    "bytes": 2868,
+    "share of the limit": 0.028,
     "breach": false,
     "extraction calls": 3,
     "score of the perfect reader": {
-     "recovered": 3,
+     "recovered": 1,
+     "extra: recovered": 2,
      "stays open": 5,
-     "invented": 0
+     "invented": 0,
+     "other pair": 0
     },
     "asked, rows only": {
      "removed facts asked": [
@@ -477,9 +493,10 @@
     "extraction calls": 4,
     "score of the perfect reader": {
      "held open": 2,
-     "recovered": 3,
+     "extra: recovered": 3,
      "stays open": 3,
-     "invented": 0
+     "invented": 0,
+     "other pair": 0
     },
     "asked, rows only": {
      "removed facts asked": [
@@ -493,7 +510,7 @@
       "flow:process:schedule-importer>process:dispatch-api>post-work-orders authentication",
       "flow:process:schedule-importer>entity:scheduling-partner>pull-schedule-feed encryption_in_transit"
      ],
-     "questions": 157
+     "questions": 154
     },
     "asked, scope production": {
      "removed facts asked": [
@@ -509,9 +526,11 @@
     "breach": false,
     "extraction calls": 4,
     "score of the perfect reader": {
-     "recovered": 5,
+     "recovered": 2,
+     "extra: recovered": 3,
      "stays open": 3,
-     "invented": 0
+     "invented": 0,
+     "other pair": 0
     },
     "asked, rows only": {
      "removed facts asked": [
@@ -539,7 +558,8 @@
     "extraction calls": 3,
     "score of the perfect reader": {
      "stays open": 8,
-     "invented": 0
+     "invented": 0,
+     "other pair": 0
     },
     "asked, rows only": {
      "removed facts asked": [
@@ -570,9 +590,11 @@
     "extraction calls": 4,
     "score of the perfect reader": {
      "conflict: held open": 1,
-     "recovered": 4,
+     "recovered": 1,
+     "extra: recovered": 3,
      "stays open": 3,
-     "invented": 0
+     "invented": 0,
+     "other pair": 0
     },
     "asked, rows only": {
      "removed facts asked": [
@@ -602,7 +624,8 @@
     "extraction calls": 3,
     "score of the perfect reader": {
      "stays open": 8,
-     "invented": 0
+     "invented": 0,
+     "other pair": 0
     },
     "asked, rows only": {
      "removed facts asked": [

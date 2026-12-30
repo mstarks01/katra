@@ -13,8 +13,9 @@ from typing import Any
 
 import pytest
 
-from evals.harness.paths import REPO_ROOT
+from evals.harness.paths import CORPUS_DIR, REPO_ROOT
 from evals.harness.reference import refuse_holdout
+from evals.reference_facts import load_facts
 from katra.candidates import Candidate, as_lanes_read, generate_candidates
 from katra.claims import DroppedClaim
 from katra.frameworks import PACKAGES
@@ -120,6 +121,7 @@ def entry(ref: str, state: str, **fields: Any) -> dict[str, Any]:
 SOURCES = {"System description": "The link uses TLS."}
 QUOTE = {"source_label": "System description", "text": "The link uses TLS."}
 KINDS = {
+    "assertion:x": "assertion",
     "absent:x": "absent-attribute",
     "unknown:x": "unknown-attribute",
     "crossing:x": "derived-fact",
@@ -140,7 +142,7 @@ class TestTheDispositions:
         assert strays == []
 
     @pytest.mark.parametrize(
-        "fields", [{"evidence_refs": ["absent:x"]}, {"quotes": [QUOTE]}]
+        "fields", [{"evidence_refs": ["assertion:x"]}, {"quotes": [QUOTE]}]
     )
     def test_a_settled_fact_or_a_quote_dismisses(self, fields):
         found, _ = settle(entry("C2", "dismissed", **fields))
@@ -151,6 +153,8 @@ class TestTheDispositions:
         [
             ({}, "it cites no settled fact"),
             ({"evidence_refs": ["unknown:x", "crossing:x"]}, "it cites no settled"),
+            ({"evidence_refs": ["absent:x"]}, "it cites no settled"),
+            ({"state": "maybe", "quotes": [QUOTE]}, "it has a state"),
             ({"evidence_refs": ["absent:y"]}, "it cites a fact that the catalog"),
             ({"quotes": [QUOTE | {"text": "No TLS."}]}, "it quotes words"),
             ({"quotes": [QUOTE | {"source_label": "Notes"}]}, "it quotes words"),
@@ -158,7 +162,7 @@ class TestTheDispositions:
         ],
     )
     def test_a_dismissal_with_no_support_is_refused(self, fields, refused):
-        found, _ = settle(entry("C2", "dismissed", **fields))
+        found, _ = settle(entry("C2", "dismissed") | fields)
         assert found["C2"].state == "unresolved"
         assert found["C2"].refused.startswith(refused)
 
@@ -222,6 +226,7 @@ def scored(condition: str, rows: list[dict[str, Any]]) -> Counter[str]:
         rows,
         evidence.expected_facts(CASE, condition),
         evidence.open_pairs(CASE, condition),
+        evidence.known_pairs(CASE),
         texts,
     )
 
@@ -240,7 +245,7 @@ class TestTheScoreOfAReader:
     @pytest.mark.parametrize("condition", ["gateway", "duplicate"])
     def test_a_perfect_reader_recovers_each_fact(self, condition):
         found = scored(condition, evidence.perfect_rows(CASE, condition))
-        assert found["recovered"] == 4
+        assert found["recovered"] == found["extra: recovered"] == 2
         assert found["invented"] == 0
 
     def test_a_reader_that_takes_the_stale_copy_is_wrong(self):
@@ -256,6 +261,8 @@ class TestTheScoreOfAReader:
         conflict = "conflicting source"
         found = scored(conflict, evidence.perfect_rows(CASE, conflict))
         assert found["conflict: held open"] == 1
+        one = evidence.perfect_rows(CASE, "gateway")
+        assert scored(conflict, one)["conflict: hidden"] == 1
 
     def test_a_staging_fact_with_no_scope_is_invented_for_production(self):
         condition = "other environment"
@@ -285,9 +292,9 @@ class TestTheScoreOfAReader:
         ]
         texts = {"System description": "TLS", evidence.GATEWAY: "listeners:"}
         found = evidence.score(
-            rows, evidence.expected_facts(CASE, "gateway"), set(), texts
+            rows, evidence.expected_facts(CASE, "gateway"), set(), set(), texts
         )
-        assert found["no provenance"] == 4
+        assert found["no provenance"] + found["extra: no provenance"] == 4
 
     def test_a_missing_row_is_missed(self):
         assert scored("specification", [])["missed"] == 1
@@ -302,6 +309,47 @@ class TestTheScoreOfAReader:
             evidence.field_rows(model),
             evidence.expected_facts(CASE, "gateway"),
             set(),
+            evidence.known_pairs(CASE),
             texts,
         )
-        assert found == {"recovered": 4}
+        assert found == {"recovered": 2, "extra: recovered": 2, "other pair": 0}
+
+    @pytest.mark.parametrize("case_id", evidence.CASES)
+    def test_the_signed_facts_of_the_full_description_recover_each_removed_fact(
+        self, case_id
+    ):
+        texts = evidence.source_texts(evidence.sources_of(case_id, evidence.FULL))
+        found = evidence.score(
+            [
+                signed.assertion.model_dump(mode="json")
+                for signed in load_facts(CORPUS_DIR / case_id).rows
+            ],
+            evidence.expected_facts(case_id, evidence.FULL),
+            evidence.open_pairs(case_id, evidence.FULL),
+            evidence.known_pairs(case_id),
+            texts,
+        )
+        assert found["recovered"] == 2
+        assert found["invented"] == found["other pair"] == 0
+
+    def test_another_mechanism_is_a_wrong_value_also_beside_the_correct_one(self):
+        case_id = "13-dispatch-control-plane"
+        texts = evidence.source_texts(evidence.sources_of(case_id, "gateway"))
+        rows = evidence.perfect_rows(case_id, "gateway")
+        for given in (
+            [rows[0] | {"value": "cookie"}],
+            [rows[0] | {"value": "cookie"}, *rows],
+        ):
+            found = evidence.score(
+                given, evidence.expected_facts(case_id, "gateway"), set(), set(), texts
+            )
+            assert found["wrong value"] == 1
+
+    def test_a_row_on_a_flow_that_nobody_expects_is_counted(self):
+        rows = evidence.perfect_rows(CASE, "gateway")
+        stray = rows[1] | {"subject": "flow:process:a>process:b>c"}
+        assert scored("gateway", [*rows, stray])["other pair"] == 1
+
+    def test_the_short_name_of_production_is_production(self):
+        rows = evidence.perfect_rows(CASE, "gateway", "prod")
+        assert scored("gateway", rows)["recovered"] == 2

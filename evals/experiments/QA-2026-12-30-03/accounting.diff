@@ -18,7 +18,7 @@ index bc1944e4a..8c8fa3593 100644
 +Beside `claims`, emit `dispositions`: one entry for each candidate that no draft of yours names in `candidate_refs`, and none for a candidate that a draft names. Never file a draft to avoid an entry. Each entry has these fields:
 +
 +- **`candidate_ref`** — the `id` of the candidate.
-+- **`state`** — `dismissed` where the sources settle against the lead. `subsumed` where another candidate asks for the same threat and a draft of yours answers that one. `unresolved` in each other case. An open fact never dismisses a lead: file the conditional draft, or write `unresolved`.
++- **`state`** — `dismissed` where the sources settle against the lead. `subsumed` where another candidate asks for the same threat and a draft of yours answers that one. `unresolved` in each other case. An open fact, a boundary crossing or an absent control never dismisses a lead: file the conditional draft, or write `unresolved`.
 +- **`reason`** — one sentence on why the lead gives no draft of its own.
 +- **`evidence_refs`** and **`quotes`** — for `dismissed`, the settled facts or the submitter's words that settle against the lead, in the form that a draft uses. Empty otherwise.
 +- **`subsumed_by`** — for `subsumed`, the `id` of the other candidate. Empty otherwise.

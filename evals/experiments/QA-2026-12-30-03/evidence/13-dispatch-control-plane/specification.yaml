@@ -10,6 +10,7 @@ paths:
     post:
       operationId: dispatchRequest
       summary: The dispatch console sends a dispatch request.
+      description: This document does not say how an engineer signs in.
       responses:
         "200":
           description: The request is accepted.
