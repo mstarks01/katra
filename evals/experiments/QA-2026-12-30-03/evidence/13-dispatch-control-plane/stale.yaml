@@ -1,0 +1,25 @@
+# API gateway configuration, exported from the gateway.
+# environment: production
+# exported: 2024-02-03
+# revision: 17
+listeners:
+  - name: dispatch-api
+    address: 10.20.0.15:443
+    tls:
+      certificate: dispatch-api
+      minimum_version: TLSv1_2
+    routes:
+      - path: /v1/dispatch
+        callers: [dispatch-console]
+      - path: /v1/job-status
+        callers: [dispatch-console]
+        websocket: true
+      - path: /v1/work-orders
+        methods: [POST]
+        callers: [schedule-importer]
+        authentication:
+          type: none
+egress:
+  - name: scheduling-partner-feed
+    caller: schedule-importer
+    url: http://feeds.scheduling-partner.example/plan.asmx
