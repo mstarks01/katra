@@ -1,0 +1,447 @@
+{
+ "today": {
+  "K1": {
+   "held": "in words only",
+   "variants": [
+    {
+     "gate issues": [],
+     "conclusion": "open",
+     "each row can be cited": true,
+     "a claim with no element can cite the rows": true,
+     "disputes": 0,
+     "neutral record": {
+      "gate issues": [],
+      "conclusion": "open",
+      "the same record": true
+     }
+    },
+    {
+     "gate issues": [],
+     "conclusion": "open",
+     "each row can be cited": true,
+     "a claim with no element can cite the rows": true,
+     "disputes": 0,
+     "neutral record": {
+      "gate issues": [],
+      "conclusion": "open",
+      "the same record": true
+     }
+    }
+   ]
+  },
+  "K2": {
+   "held": "in words only",
+   "variants": [
+    {
+     "gate issues": [],
+     "conclusion": "open",
+     "each row can be cited": true,
+     "a claim with no element can cite the rows": true,
+     "disputes": 0,
+     "neutral record": {
+      "gate issues": [],
+      "conclusion": "open",
+      "the same record": true
+     }
+    },
+    {
+     "gate issues": [],
+     "conclusion": "open",
+     "each row can be cited": true,
+     "a claim with no element can cite the rows": true,
+     "disputes": 0,
+     "neutral record": {
+      "gate issues": [],
+      "conclusion": "open",
+      "the same record": true
+     }
+    }
+   ]
+  },
+  "K3": {
+   "held": "no"
+  },
+  "K4": {
+   "held": "in words only",
+   "variants": [
+    {
+     "gate issues": [],
+     "conclusion": "open",
+     "each row can be cited": true,
+     "a claim with no element can cite the rows": true,
+     "disputes": 0,
+     "neutral record": {
+      "gate issues": [],
+      "conclusion": "open",
+      "the same record": true
+     }
+    },
+    {
+     "gate issues": [],
+     "conclusion": "open",
+     "each row can be cited": true,
+     "a claim with no element can cite the rows": true,
+     "disputes": 0,
+     "neutral record": {
+      "gate issues": [],
+      "conclusion": "open",
+      "the same record": true
+     }
+    }
+   ]
+  },
+  "K5": {
+   "held": "no"
+  },
+  "D1": {
+   "held": "no"
+  },
+  "D2": {
+   "held": "no"
+  },
+  "D3": {
+   "held": "decided by code",
+   "variants": [
+    {
+     "gate issues": [],
+     "conclusion": "safe",
+     "each row can be cited": true,
+     "a claim with no element can cite the rows": true,
+     "disputes": 0,
+     "neutral record": {
+      "gate issues": [],
+      "conclusion": "safe",
+      "the same record": true
+     }
+    },
+    {
+     "gate issues": [],
+     "conclusion": "unsafe",
+     "each row can be cited": true,
+     "a claim with no element can cite the rows": true,
+     "disputes": 0,
+     "neutral record": {
+      "gate issues": [],
+      "conclusion": "unsafe",
+      "the same record": true
+     }
+    }
+   ]
+  },
+  "D4": {
+   "held": "no"
+  },
+  "D5": {
+   "held": "no"
+  }
+ },
+ "extended": {
+  "K1": {
+   "held": "decided by code",
+   "variants": [
+    {
+     "gate issues": [],
+     "conclusion": "in force",
+     "each row can be cited": true,
+     "a claim with no element can cite the rows": true,
+     "disputes": 0,
+     "neutral record": {
+      "gate issues": [],
+      "conclusion": "in force",
+      "the same record": true
+     }
+    },
+    {
+     "gate issues": [],
+     "conclusion": "expired",
+     "each row can be cited": true,
+     "a claim with no element can cite the rows": true,
+     "disputes": 0,
+     "neutral record": {
+      "gate issues": [],
+      "conclusion": "expired",
+      "the same record": true
+     }
+    }
+   ]
+  },
+  "K2": {
+   "held": "decided by code",
+   "variants": [
+    {
+     "gate issues": [],
+     "conclusion": "within the purpose",
+     "each row can be cited": true,
+     "a claim with no element can cite the rows": true,
+     "disputes": 0,
+     "neutral record": {
+      "gate issues": [],
+      "conclusion": "within the purpose",
+      "the same record": true
+     }
+    },
+    {
+     "gate issues": [],
+     "conclusion": "outside the purpose",
+     "each row can be cited": true,
+     "a claim with no element can cite the rows": true,
+     "disputes": 0,
+     "neutral record": {
+      "gate issues": [],
+      "conclusion": "outside the purpose",
+      "the same record": true
+     }
+    }
+   ]
+  },
+  "K3": {
+   "held": "decided by code",
+   "variants": [
+    {
+     "gate issues": [],
+     "conclusion": "within the limit",
+     "each row can be cited": true,
+     "a claim with no element can cite the rows": true,
+     "disputes": 0,
+     "neutral record": {
+      "gate issues": [],
+      "conclusion": "within the limit",
+      "the same record": true
+     }
+    },
+    {
+     "gate issues": [],
+     "conclusion": "over",
+     "each row can be cited": true,
+     "a claim with no element can cite the rows": true,
+     "disputes": 0,
+     "neutral record": {
+      "gate issues": [],
+      "conclusion": "over",
+      "the same record": true
+     }
+    }
+   ]
+  },
+  "K4": {
+   "held": "decided by code",
+   "variants": [
+    {
+     "gate issues": [],
+     "conclusion": "in order",
+     "each row can be cited": true,
+     "a claim with no element can cite the rows": true,
+     "disputes": 0,
+     "neutral record": {
+      "gate issues": [],
+      "conclusion": "in order",
+      "the same record": true
+     }
+    },
+    {
+     "gate issues": [],
+     "conclusion": "out of order",
+     "each row can be cited": true,
+     "a claim with no element can cite the rows": true,
+     "disputes": 0,
+     "neutral record": {
+      "gate issues": [],
+      "conclusion": "out of order",
+      "the same record": true
+     }
+    }
+   ]
+  },
+  "K5": {
+   "held": "decided by code",
+   "variants": [
+    {
+     "gate issues": [],
+     "conclusion": "not applicable",
+     "each row can be cited": true,
+     "a claim with no element can cite the rows": true,
+     "disputes": 0,
+     "neutral record": {
+      "gate issues": [],
+      "conclusion": "not applicable",
+      "the same record": true
+     }
+    },
+    {
+     "gate issues": [],
+     "conclusion": "evidence unavailable",
+     "each row can be cited": true,
+     "a claim with no element can cite the rows": true,
+     "disputes": 0,
+     "neutral record": {
+      "gate issues": [],
+      "conclusion": "evidence unavailable",
+      "the same record": true
+     }
+    }
+   ]
+  },
+  "D1": {
+   "held": "decided by code",
+   "variants": [
+    {
+     "gate issues": [],
+     "conclusion": "in order",
+     "each row can be cited": true,
+     "a claim with no element can cite the rows": true,
+     "disputes": 0,
+     "neutral record": {
+      "gate issues": [],
+      "conclusion": "in order",
+      "the same record": true
+     }
+    },
+    {
+     "gate issues": [],
+     "conclusion": "out of order",
+     "each row can be cited": true,
+     "a claim with no element can cite the rows": true,
+     "disputes": 0,
+     "neutral record": {
+      "gate issues": [],
+      "conclusion": "out of order",
+      "the same record": true
+     }
+    }
+   ]
+  },
+  "D2": {
+   "held": "decided by code",
+   "variants": [
+    {
+     "gate issues": [],
+     "conclusion": "within the limit",
+     "each row can be cited": true,
+     "a claim with no element can cite the rows": true,
+     "disputes": 0,
+     "neutral record": {
+      "gate issues": [],
+      "conclusion": "within the limit",
+      "the same record": true
+     }
+    },
+    {
+     "gate issues": [],
+     "conclusion": "over",
+     "each row can be cited": true,
+     "a claim with no element can cite the rows": true,
+     "disputes": 0,
+     "neutral record": {
+      "gate issues": [],
+      "conclusion": "over",
+      "the same record": true
+     }
+    }
+   ]
+  },
+  "D3": {
+   "held": "decided by code",
+   "variants": [
+    {
+     "gate issues": [],
+     "conclusion": "safe",
+     "each row can be cited": true,
+     "a claim with no element can cite the rows": true,
+     "disputes": 0,
+     "neutral record": {
+      "gate issues": [],
+      "conclusion": "safe",
+      "the same record": true
+     }
+    },
+    {
+     "gate issues": [],
+     "conclusion": "unsafe",
+     "each row can be cited": true,
+     "a claim with no element can cite the rows": true,
+     "disputes": 0,
+     "neutral record": {
+      "gate issues": [],
+      "conclusion": "unsafe",
+      "the same record": true
+     }
+    }
+   ]
+  },
+  "D4": {
+   "held": "decided by code",
+   "variants": [
+    {
+     "gate issues": [],
+     "conclusion": "open",
+     "each row can be cited": true,
+     "a claim with no element can cite the rows": true,
+     "disputes": 0,
+     "neutral record": {
+      "gate issues": [],
+      "conclusion": "open",
+      "the same record": true
+     }
+    },
+    {
+     "gate issues": [],
+     "conclusion": "not applicable",
+     "each row can be cited": true,
+     "a claim with no element can cite the rows": true,
+     "disputes": 0,
+     "neutral record": {
+      "gate issues": [],
+      "conclusion": "not applicable",
+      "the same record": true
+     }
+    }
+   ]
+  },
+  "D5": {
+   "held": "decided by code",
+   "variants": [
+    {
+     "gate issues": [],
+     "conclusion": "met",
+     "each row can be cited": true,
+     "a claim with no element can cite the rows": true,
+     "disputes": 0,
+     "neutral record": {
+      "gate issues": [],
+      "conclusion": "met",
+      "the same record": true
+     }
+    },
+    {
+     "gate issues": [],
+     "conclusion": "disputed",
+     "each row can be cited": true,
+     "a claim with no element can cite the rows": true,
+     "disputes": 1,
+     "neutral record": {
+      "gate issues": [],
+      "conclusion": "disputed",
+      "the same record": true
+     }
+    }
+   ]
+  }
+ },
+ "each rule with no fact, and with unknown facts": {
+  "K1": "open",
+  "K2": "open",
+  "K3": "open",
+  "K4": "open",
+  "K5": "open",
+  "D1": "open",
+  "D2": "open",
+  "D3": "open",
+  "D4": "open",
+  "D5": "open"
+ },
+ "the neutral form alone takes a date that is no date": true,
+ "lines that the patches add": {
+  "neutral-record-extension.diff": 106,
+  "neutral-record-extension-heldout.diff": 27
+ }
+}

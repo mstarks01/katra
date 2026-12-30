@@ -1,0 +1,56 @@
+{
+  "domain": "Safety of physical equipment: a heated batch reactor in a chemical plant",
+  "diagram": "A plant operator enters a batch recipe at the control system, and the control system sends heating and feed commands to the reactor skid. A pressure transmitter and a temperature transmitter on the reactor skid send readings to the control system and to a separate safety shutdown controller. The safety shutdown controller sends a trip command to the reactor skid, which closes the feed valve and cuts the heating. The control system writes readings, commands and alarms to the process history store, and the safety shutdown controller writes trips and bypasses to the same store. A maintenance contractor sends inspection and test reports to the maintenance records store, and the plant's safety engineer reads both stores. One boundary surrounds the control network, a second surrounds the safety shutdown controller, and the contractor is outside both.",
+  "pairs": [
+    {
+      "id": "D1",
+      "rule": "A bypass on a safety trip must be removed, and the trip confirmed active, before feed to the reactor starts.",
+      "a": "On 14 May the technician bypassed the high-pressure trip to replace the pressure transmitter. The technician removed the bypass and confirmed that the trip was active. After that, the operator started feed for the next batch.",
+      "b": "On 14 May the technician bypassed the high-pressure trip to replace the pressure transmitter. The operator started feed for the next batch. After that, the technician removed the bypass and confirmed that the trip was active.",
+      "conclusion_a": "The rule is met. The high-pressure trip was active before feed started.",
+      "conclusion_b": "The rule is broken. The reactor received feed for a time while the high-pressure trip could not act.",
+      "evidence": "The statements that place the bypass removal and the trip confirmation before or after the start of feed on 14 May.",
+      "question": "How long did feed run while the trip was bypassed, what pressure did the reactor reach in that time, and what allowed feed to start with a bypass in place?"
+    },
+    {
+      "id": "D2",
+      "rule": "The set pressure of a vessel's only relief valve must not be higher than the maximum allowable working pressure of that vessel.",
+      "a": "The reactor vessel has a maximum allowable working pressure of 10 bar gauge. Its only relief valve is set to open at 9.5 bar gauge.",
+      "b": "The reactor vessel has a maximum allowable working pressure of 10 bar gauge. Its only relief valve is set to open at 160 psi gauge.",
+      "conclusion_a": "The rule is met. The valve opens 0.5 bar below the vessel limit.",
+      "conclusion_b": "The rule is broken. 160 psi gauge is about 11.0 bar gauge, so the valve opens about 1 bar above the vessel limit.",
+      "evidence": "The stated vessel limit and the stated relief valve set pressure, each with its unit, and the conversion where the units differ.",
+      "question": "Is 160 psi gauge the setting on the valve's test certificate, and can the reactor stay out of service until the valve is reset or replaced?"
+    },
+    {
+      "id": "D3",
+      "rule": "Loss of a signal that a safety trip depends on must put the reactor in its safe state without action by a person.",
+      "a": "The pressure transmitter is wired to the safety shutdown controller. If the controller loses that signal, it treats the pressure as too high and trips the reactor at once.",
+      "b": "The pressure transmitter is wired to the safety shutdown controller. If the controller loses that signal, it keeps the last good reading and carries on until someone clears the fault.",
+      "conclusion_a": "The rule is met. A broken pressure signal stops feed and heating.",
+      "conclusion_b": "The rule is broken. A broken pressure signal leaves the reactor running on an old reading, and a real rise in pressure would not cause a trip.",
+      "evidence": "The statement of what the safety shutdown controller does when it loses the signal from the pressure transmitter.",
+      "question": "Can the controller be set to trip on loss of the pressure signal, and does it treat the temperature signal in the same way?"
+    },
+    {
+      "id": "D4",
+      "rule": "Where a reactor's relief vent discharges to a place that people can enter, the site must keep people out of that place while a batch runs; the review must establish whether this duty applies and, if it does, who carries it out.",
+      "a": "The relief valve on the reactor discharges through a vent pipe. The site description says nothing about where the vent pipe ends, and nothing about keeping people away from it during a batch.",
+      "b": "The relief valve on the reactor discharges through a vent pipe. The site description says that the duty to keep people away from the vent during a batch does not apply here, because the pipe ends inside a sealed catch tank that nobody can enter.",
+      "conclusion_a": "The point is open. The reviewer cannot say that the duty is met, that it is broken, or that it does not apply.",
+      "conclusion_b": "The duty does not apply, for the stated reason. The point is closed with no finding against the site.",
+      "evidence": "For variant A, the absence of any statement about the vent outlet or the duty, with the description that was searched. For variant B, the statement that the duty does not apply and the reason given for it.",
+      "question": "Where does the vent pipe end, can people enter that place, and if so who keeps them out while a batch runs?"
+    },
+    {
+      "id": "D5",
+      "rule": "The high-temperature trip must have passed a full test, from transmitter to closed feed valve, within the 12 months before a batch runs.",
+      "a": "A batch ran on 3 September 2025. The contractor's report says that the high-temperature trip passed a full test on 10 March 2025, and that the feed valve closed. The shift log for 10 March 2025 also says that the feed valve closed during the test.",
+      "b": "A batch ran on 3 September 2025. The contractor's report says that the high-temperature trip passed a full test on 10 March 2025, and that the feed valve closed. The shift log for 10 March 2025 says that the feed valve was locked open all day and did not move. Nobody has settled which record is right.",
+      "conclusion_a": "The rule is met. Two records agree on a full test less than 6 months before the batch.",
+      "conclusion_b": "The rule is not shown to be met. The two records contradict each other on whether the valve closed, so the reviewer must report the dispute and must not choose one record without further evidence.",
+      "evidence": "Both the contractor's report and the shift log for 10 March 2025, each named as the source of its own statement, and the date of the batch.",
+      "question": "What does the process history show for the feed valve position on 10 March 2025, and can the trip be fully tested again before the next batch?"
+    }
+  ]
+}

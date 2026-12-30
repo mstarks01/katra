@@ -1,0 +1,160 @@
+{
+ "corpus": {
+  "inputs": 40,
+  "holds": {
+   "model and catalog": 40,
+   "graph answers": 40,
+   "lane texts": 40,
+   "questions": 40,
+   "lane texts of a reordered record": 40
+  },
+  "fails": {},
+  "lane texts compared": 6656,
+  "bytes compared": 9920422,
+  "differs without positions": {
+   "asvs ruled in": [
+    "12-overclaiming-supplier-portal:catalog",
+    "13-dispatch-control-plane:catalog",
+    "16-library-lending-interview:catalog",
+    "20-school-coursework:catalog"
+   ]
+  },
+  "bytes of the record": {
+   "today": 694309,
+   "neutral": 1585380
+  }
+ },
+ "stress": {
+  "inputs": 21,
+  "holds": {
+   "model and catalog": 21,
+   "graph answers": 21,
+   "lane texts": 21,
+   "questions": 21,
+   "lane texts of a reordered record": 21
+  },
+  "fails": {},
+  "lane texts compared": 4074,
+  "bytes compared": 3836598,
+  "differs without positions": {},
+  "bytes of the record": {
+   "today": 92622,
+   "neutral": 220536
+  }
+ },
+ "rare parts": {
+  "inputs": 3,
+  "holds": {
+   "model and catalog": 3,
+   "graph answers": 3,
+   "lane texts": 3,
+   "questions": 3,
+   "lane texts of a reordered record": 3
+  },
+  "fails": {},
+  "lane texts compared": 582,
+  "bytes compared": 552604,
+  "differs without positions": {},
+  "bytes of the record": {
+   "today": 13563,
+   "neutral": 32607
+  }
+ },
+ "archived catalogs": {
+  "inputs": 64,
+  "holds": {
+   "model and catalog": 64,
+   "graph answers": 64,
+   "lane texts": 64,
+   "questions": 64,
+   "lane texts of a reordered record": 64
+  },
+  "fails": {},
+  "lane texts compared": 12416,
+  "bytes compared": 18286434,
+  "differs without positions": {
+   "asvs ruled in": [
+    "luna-after-r1:13-dispatch-control-plane",
+    "luna-after-r2:13-dispatch-control-plane",
+    "luna-after-r3:13-dispatch-control-plane",
+    "luna-after-r4:13-dispatch-control-plane",
+    "luna-after-r5:13-dispatch-control-plane",
+    "luna-before-r1:13-dispatch-control-plane",
+    "luna-before-r2:13-dispatch-control-plane",
+    "luna-before-r3:13-dispatch-control-plane",
+    "luna-before-r4:13-dispatch-control-plane",
+    "luna-before-r5:13-dispatch-control-plane"
+   ]
+  },
+  "bytes of the record": {
+   "today": 1299143,
+   "neutral": 2614512
+  }
+ },
+ "archive": {
+  "inputs": 1116,
+  "holds": {
+   "model and catalog": 1116,
+   "graph answers": 1116,
+   "lane texts": 1116,
+   "questions": 1116,
+   "lane texts of a reordered record": 1116
+  },
+  "fails": {},
+  "lane texts compared": 180072,
+  "bytes compared": 280419890,
+  "differs without positions": {
+   "stride leads": [
+    "r1:13-dispatch-control-plane",
+    "r2:13-dispatch-control-plane",
+    "r3:13-dispatch-control-plane",
+    "main-r1:13-dispatch-control-plane",
+    "main-r2:13-dispatch-control-plane",
+    "main-r3:13-dispatch-control-plane",
+    "main-r4:13-dispatch-control-plane",
+    "after-r3:13-dispatch-control-plane",
+    "after-r2:13-dispatch-control-plane",
+    "after-r3:13-dispatch-control-plane",
+    "after-r4:13-dispatch-control-plane",
+    "after-r1:13-dispatch-control-plane",
+    "after-r2:13-dispatch-control-plane",
+    "after-r3:13-dispatch-control-plane",
+    "after-r4:13-dispatch-control-plane",
+    "after-r5:13-dispatch-control-plane",
+    "after-r2:13-dispatch-control-plane",
+    "after-r1:13-dispatch-control-plane",
+    "description-r4:13-dispatch-control-plane"
+   ]
+  },
+  "bytes of the record": {
+   "today": 12461409,
+   "neutral": 37916761
+  }
+ },
+ "each item is read, case 01": {
+  "entities": {
+   "the view changes": 16
+  },
+  "relationships": {
+   "the view changes": 5
+  },
+  "statements": {
+   "the view changes": 61,
+   "the view fails": 43,
+   "the view is the same": 13
+  }
+ },
+ "partial records": {
+  "boundaries in the view": 0,
+  "crossings that are decided": 0,
+  "crossings": 2,
+  "reported": [
+   "no source states a trust boundary",
+   "no source places entity:customer",
+   "no source places process:web-app",
+   "no source places store:orders-db"
+  ],
+  "flows in the view with no flow stated": 0,
+  "reported with no flow": "no source states a data flow"
+ }
+}

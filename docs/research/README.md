@@ -34,6 +34,8 @@ same reason, so a lint cannot rewrite an artifact an ADR points at.
 | `undecidable-crossings.md` + `undecidable-crossings.csv` | #1052 | 2026-09-18 | repo `2e08836`, the thirteen signed corpus cases |
 | `framework-relationships.md` + five `probe_framework_*.py` + five `framework-relationships-*.json` | #2913 | 2026-12-24 | repo `7cf2bf8`, OpenCRE live API, D3FEND 1.0.0 to 1.6.0, NIST SP 800-53 Rev 5.2.0 in OSCAL 1.2.3, CTID mappings for ATT&CK 16.1, Vertex AI `gemini-3.8-flash` |
 | `ontology-alignment.md` + `probe_ontology_alignment.py` + four `ontology-alignment-*.json` | #3159 | 2026-12-30 | repo `6bec2d253`, D3FEND 1.3.0 and 1.6.0, UCO 1.4.0 and 1.5.0, PROV-O, SKOS, DPV 2.3, OSCAL 1.2.3, NIST SP 800-53 Rev 5.2.0 |
+| `mapping-relations.md` + `probe_mapping_relations.py` + two `mapping-relations-*.json` | #3159 | 2026-12-30 | repo `4864bf5fb`, `ministryofjustice/security-guidance` `61feff31c`, ASVS 5.0.0, NIST SP 800-53 Rev 5.2.0 |
+| `neutral-record.md` + `neutral_record.py` + `neutral_record_pairs.py` + two `probe_neutral_record*.py` + three `neutral-record-*.json` + two `neutral-record-*.diff` | #3159 | 2026-12-30 | repo `4864bf5fb` |
 
 ## The one staleness you must know about
 
