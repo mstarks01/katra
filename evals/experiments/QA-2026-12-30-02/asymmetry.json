@@ -1,0 +1,246 @@
+{
+ "constructed": {
+  "both apply, both stated": {
+   "missing": [],
+   "as expected": true
+  },
+  "both apply, only disclosure stated": {
+   "missing": [
+    "alteration"
+   ],
+   "as expected": true
+  },
+  "both apply, only alteration stated": {
+   "missing": [
+    "disclosure"
+   ],
+   "as expected": true
+  },
+  "both apply, neither stated": {
+   "missing": [],
+   "as expected": true
+  },
+  "only disclosure applies: no crossing": {
+   "missing": [],
+   "as expected": true
+  },
+  "only alteration applies: no sensitive asset": {
+   "missing": [],
+   "as expected": true
+  },
+  "neither applies: TLS is stated": {
+   "missing": [],
+   "as expected": true
+  },
+  "a forged caller beside a disclosure": {
+   "missing": [
+    "alteration"
+   ],
+   "as expected": true
+  },
+  "a forged caller alone": {
+   "missing": [],
+   "as expected": true
+  },
+  "staging disclosure, production alteration": {
+   "missing": [
+    "alteration",
+    "disclosure"
+   ],
+   "as expected": true
+  },
+  "staging disclosure, staging alteration": {
+   "missing": [],
+   "as expected": true
+  }
+ },
+ "stored": {
+  "totals": {
+   "December, new prompt": {
+    "calls": 5,
+    "scope open": 0,
+    "flags": 15,
+    "missing alteration": 15,
+    "unlisted": 10,
+    "not stated": 15,
+    "useful": 5
+   },
+   "December, old prompt": {
+    "calls": 5,
+    "scope open": 0,
+    "flags": 9,
+    "missing alteration": 9,
+    "unlisted": 6,
+    "not stated": 9,
+    "useful": 3
+   },
+   "December, repeat, old prompt": {
+    "calls": 10,
+    "scope open": 0,
+    "flags": 20,
+    "missing alteration": 20,
+    "unlisted": 14,
+    "not stated": 20,
+    "useful": 6
+   },
+   "December, repeat, new prompt": {
+    "calls": 10,
+    "scope open": 0,
+    "flags": 15,
+    "missing alteration": 15,
+    "unlisted": 11,
+    "not stated": 15,
+    "useful": 4
+   },
+   "present": {
+    "calls": 20,
+    "scope open": 0,
+    "flags": 46,
+    "missing alteration": 46,
+    "unlisted": 33,
+    "not stated": 46,
+    "useful": 13
+   },
+   "second": {
+    "calls": 20,
+    "scope open": 2,
+    "flags": 4,
+    "missing alteration": 4,
+    "unlisted": 4,
+    "not stated": 4
+   },
+   "third": {
+    "calls": 20,
+    "scope open": 0,
+    "flags": 2,
+    "missing alteration": 2,
+    "unlisted": 2,
+    "not stated": 2
+   }
+  },
+  "flags": {
+   "December, new prompt": {
+    "06-cookbook-online-game | flow:entity:customer-support-staff>process:moderation-website>moderate-accounts | alteration | unlisted": 1,
+    "06-cookbook-online-game | flow:process:game-client>process:game-server>gameplay-traffic | alteration | unlisted": 1,
+    "08-sso-identity-broker | flow:entity:colleague>process:identity-broker>sign-in | alteration | unlisted": 1,
+    "08-sso-identity-broker | flow:entity:colleague>process:store-admin-console>change-prices-and-void | alteration | useful": 1,
+    "08-sso-identity-broker | flow:entity:franchise-identity-provider>process:identity-broker>vouch-for-colleague | alteration | unlisted": 1,
+    "08-sso-identity-broker | flow:process:identity-broker>entity:hr-system>nightly-group-pull | alteration | useful": 1,
+    "11-sparse-shift-scheduling | flow:entity:colleague>process:scheduling-web-app>view-shifts | alteration | unlisted": 1,
+    "11-sparse-shift-scheduling | flow:entity:payroll-system>store:file-share>collect-payroll-export | alteration | unlisted": 1,
+    "11-sparse-shift-scheduling | flow:entity:store-manager>process:scheduling-web-app>build-rota | alteration | useful": 1,
+    "12-overclaiming-supplier-portal | flow:entity:category-manager>process:supplier-portal>review-documents | alteration | unlisted": 1,
+    "12-overclaiming-supplier-portal | flow:entity:portal-vendor>store:landing-bucket>push-nightly-extract | alteration | useful": 1,
+    "12-overclaiming-supplier-portal | flow:entity:supplier>process:supplier-portal>upload-documents | alteration | unlisted": 1,
+    "13-dispatch-control-plane | flow:process:dispatch-console>process:dispatch-api>dispatch-requests | alteration | useful": 1,
+    "13-dispatch-control-plane | flow:process:dispatch-console>process:dispatch-api>live-job-status | alteration | unlisted": 1,
+    "13-dispatch-control-plane | flow:process:schedule-importer>process:dispatch-api>post-work-orders | alteration | unlisted": 1
+   },
+   "December, old prompt": {
+    "08-sso-identity-broker | flow:entity:colleague>process:identity-broker>sign-in | alteration | unlisted": 1,
+    "08-sso-identity-broker | flow:entity:colleague>process:store-admin-console>change-prices-and-void | alteration | useful": 1,
+    "08-sso-identity-broker | flow:entity:franchise-identity-provider>process:identity-broker>vouch-for-colleague | alteration | unlisted": 1,
+    "08-sso-identity-broker | flow:process:identity-broker>entity:hr-system>nightly-group-pull | alteration | useful": 1,
+    "12-overclaiming-supplier-portal | flow:entity:category-manager>process:supplier-portal>review-documents | alteration | unlisted": 1,
+    "12-overclaiming-supplier-portal | flow:entity:supplier>process:supplier-portal>upload-documents | alteration | unlisted": 1,
+    "13-dispatch-control-plane | flow:process:dispatch-console>process:dispatch-api>dispatch-requests | alteration | useful": 1,
+    "13-dispatch-control-plane | flow:process:dispatch-console>process:dispatch-api>live-job-status | alteration | unlisted": 1,
+    "13-dispatch-control-plane | flow:process:schedule-importer>process:dispatch-api>post-work-orders | alteration | unlisted": 1
+   },
+   "December, repeat, old prompt": {
+    "06-cookbook-online-game | flow:entity:customer-support-staff>process:moderation-website>moderate-accounts | alteration | unlisted": 2,
+    "06-cookbook-online-game | flow:process:game-client>process:game-server>gameplay-traffic | alteration | unlisted": 2,
+    "08-sso-identity-broker | flow:entity:colleague>process:identity-broker>sign-in | alteration | unlisted": 1,
+    "08-sso-identity-broker | flow:entity:colleague>process:store-admin-console>change-prices-and-void | alteration | useful": 1,
+    "08-sso-identity-broker | flow:entity:franchise-identity-provider>process:identity-broker>vouch-for-colleague | alteration | unlisted": 1,
+    "08-sso-identity-broker | flow:process:identity-broker>entity:hr-system>nightly-group-pull | alteration | useful": 1,
+    "11-sparse-shift-scheduling | flow:entity:colleague>process:scheduling-web-app>view-shifts | alteration | unlisted": 1,
+    "11-sparse-shift-scheduling | flow:entity:payroll-system>store:file-share>collect-payroll-export | alteration | unlisted": 1,
+    "11-sparse-shift-scheduling | flow:entity:store-manager>process:scheduling-web-app>build-rota | alteration | useful": 1,
+    "12-overclaiming-supplier-portal | flow:entity:category-manager>process:supplier-portal>review-documents | alteration | unlisted": 1,
+    "12-overclaiming-supplier-portal | flow:entity:portal-vendor>store:landing-bucket>push-nightly-extract | alteration | useful": 1,
+    "12-overclaiming-supplier-portal | flow:entity:supplier>process:supplier-portal>upload-documents | alteration | unlisted": 1,
+    "13-dispatch-control-plane | flow:process:dispatch-console>process:dispatch-api>dispatch-requests | alteration | useful": 2,
+    "13-dispatch-control-plane | flow:process:dispatch-console>process:dispatch-api>live-job-status | alteration | unlisted": 2,
+    "13-dispatch-control-plane | flow:process:schedule-importer>process:dispatch-api>post-work-orders | alteration | unlisted": 2
+   },
+   "December, repeat, new prompt": {
+    "06-cookbook-online-game | flow:entity:customer-support-staff>process:moderation-website>moderate-accounts | alteration | unlisted": 1,
+    "06-cookbook-online-game | flow:process:game-client>process:game-server>gameplay-traffic | alteration | unlisted": 1,
+    "08-sso-identity-broker | flow:entity:colleague>process:identity-broker>sign-in | alteration | unlisted": 1,
+    "11-sparse-shift-scheduling | flow:entity:colleague>process:scheduling-web-app>view-shifts | alteration | unlisted": 1,
+    "11-sparse-shift-scheduling | flow:entity:payroll-system>store:file-share>collect-payroll-export | alteration | unlisted": 1,
+    "11-sparse-shift-scheduling | flow:entity:store-manager>process:scheduling-web-app>build-rota | alteration | useful": 1,
+    "12-overclaiming-supplier-portal | flow:entity:category-manager>process:supplier-portal>review-documents | alteration | unlisted": 2,
+    "12-overclaiming-supplier-portal | flow:entity:portal-vendor>store:landing-bucket>push-nightly-extract | alteration | useful": 2,
+    "12-overclaiming-supplier-portal | flow:entity:supplier>process:supplier-portal>upload-documents | alteration | unlisted": 2,
+    "13-dispatch-control-plane | flow:process:dispatch-console>process:dispatch-api>dispatch-requests | alteration | useful": 1,
+    "13-dispatch-control-plane | flow:process:dispatch-console>process:dispatch-api>live-job-status | alteration | unlisted": 1,
+    "13-dispatch-control-plane | flow:process:schedule-importer>process:dispatch-api>post-work-orders | alteration | unlisted": 1
+   },
+   "present": {
+    "06-cookbook-online-game | flow:entity:customer-support-staff>process:moderation-website>moderate-accounts | alteration | unlisted": 4,
+    "06-cookbook-online-game | flow:process:game-client>process:game-server>gameplay-traffic | alteration | unlisted": 4,
+    "08-sso-identity-broker | flow:entity:colleague>process:identity-broker>sign-in | alteration | unlisted": 4,
+    "08-sso-identity-broker | flow:entity:colleague>process:store-admin-console>change-prices-and-void | alteration | useful": 2,
+    "08-sso-identity-broker | flow:entity:franchise-identity-provider>process:identity-broker>vouch-for-colleague | alteration | unlisted": 2,
+    "08-sso-identity-broker | flow:process:identity-broker>entity:hr-system>nightly-group-pull | alteration | useful": 2,
+    "11-sparse-shift-scheduling | flow:entity:colleague>process:scheduling-web-app>view-shifts | alteration | unlisted": 3,
+    "11-sparse-shift-scheduling | flow:entity:payroll-system>store:file-share>collect-payroll-export | alteration | unlisted": 2,
+    "11-sparse-shift-scheduling | flow:entity:store-manager>process:scheduling-web-app>build-rota | alteration | useful": 2,
+    "12-overclaiming-supplier-portal | flow:entity:category-manager>process:supplier-portal>review-documents | alteration | unlisted": 3,
+    "12-overclaiming-supplier-portal | flow:entity:portal-vendor>store:landing-bucket>push-nightly-extract | alteration | useful": 3,
+    "12-overclaiming-supplier-portal | flow:entity:supplier>process:supplier-portal>upload-documents | alteration | unlisted": 3,
+    "13-dispatch-control-plane | flow:process:dispatch-console>process:dispatch-api>dispatch-requests | alteration | useful": 4,
+    "13-dispatch-control-plane | flow:process:dispatch-console>process:dispatch-api>live-job-status | alteration | unlisted": 4,
+    "13-dispatch-control-plane | flow:process:schedule-importer>process:dispatch-api>post-work-orders | alteration | unlisted": 4
+   },
+   "second": {
+    "08-sso-identity-broker | flow:entity:colleague>process:identity-broker>sign-in | alteration | unlisted": 4
+   },
+   "third": {
+    "08-sso-identity-broker | flow:entity:colleague>process:identity-broker>sign-in | alteration | unlisted": 2
+   }
+  },
+  "flows where both apply": {
+   "06-cookbook-online-game": 2,
+   "08-sso-identity-broker": 4,
+   "12-overclaiming-supplier-portal": 3,
+   "11-sparse-shift-scheduling": 3,
+   "13-dispatch-control-plane": 3
+  }
+ },
+ "reports": {
+  "2198870": {
+   "reports": 13,
+   "flows where both apply": 37,
+   "flags": 11,
+   "missing alteration": 5,
+   "the critic rejected the missing side": 0,
+   "missing disclosure": 6
+  },
+  "6bff717": {
+   "reports": 13,
+   "flows where both apply": 37,
+   "flags": 20,
+   "missing alteration": 20,
+   "the critic rejected the missing side": 0
+  },
+  "d3f1898": {
+   "reports": 13,
+   "flows where both apply": 37,
+   "flags": 13,
+   "missing alteration": 2,
+   "the critic rejected the missing side": 0,
+   "missing disclosure": 11
+  },
+  "d4edd64": {
+   "reports": 13,
+   "flows where both apply": 37,
+   "flags": 17,
+   "missing alteration": 6,
+   "the critic rejected the missing side": 0,
+   "missing disclosure": 11
+  }
+ }
+}
