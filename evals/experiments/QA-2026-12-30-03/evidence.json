@@ -1,0 +1,625 @@
+{
+ "01-payments-checkout": {
+  "intake": {
+   "conflict.md": {
+    "kinds": [
+     "description",
+     "transcript"
+    ],
+    "upload format": null
+   },
+   "gateway.yaml": {
+    "kinds": [
+     "description",
+     "transcript"
+    ],
+    "upload format": null
+   },
+   "other-environment.yaml": {
+    "kinds": [
+     "description",
+     "transcript"
+    ],
+    "upload format": null
+   },
+   "policy.md": {
+    "kinds": [
+     "description",
+     "transcript"
+    ],
+    "upload format": null
+   },
+   "specification.yaml": {
+    "kinds": [
+     "description",
+     "transcript"
+    ],
+    "upload format": null
+   },
+   "stale.yaml": {
+    "kinds": [
+     "description",
+     "transcript"
+    ],
+    "upload format": null
+   }
+  },
+  "longer export": {
+   "bytes": 3946,
+   "sections": 2,
+   "headings shown": [
+    "# revision: 41"
+   ],
+   "environment shown": false
+  },
+  "conditions": {
+   "removed": {
+    "bytes": 1197,
+    "share of the limit": 0.0117,
+    "breach": false,
+    "extraction calls": 1,
+    "score of the perfect reader": {
+     "stays open": 7,
+     "invented": 0
+    },
+    "asked, rows only": {
+     "removed facts asked": [
+      "flow:process:storefront-api>process:order-service>submit-order authentication",
+      "flow:process:order-service>store:receipt-archive>append-receipt encryption_in_transit"
+     ],
+     "questions": 196
+    },
+    "asked, rows and model field": {
+     "removed facts asked": [
+      "flow:process:storefront-api>process:order-service>submit-order authentication",
+      "flow:process:order-service>store:receipt-archive>append-receipt encryption_in_transit"
+     ],
+     "questions": 196
+    },
+    "asked, scope production": {
+     "removed facts asked": [
+      "flow:process:storefront-api>process:order-service>submit-order authentication",
+      "flow:process:order-service>store:receipt-archive>append-receipt encryption_in_transit"
+     ],
+     "questions": 196
+    }
+   },
+   "gateway": {
+    "bytes": 1861,
+    "share of the limit": 0.0182,
+    "breach": false,
+    "extraction calls": 1,
+    "score of the perfect reader": {
+     "recovered": 4,
+     "stays open": 3,
+     "invented": 0
+    },
+    "asked, rows only": {
+     "removed facts asked": [
+      "flow:process:order-service>store:receipt-archive>append-receipt encryption_in_transit"
+     ],
+     "questions": 195
+    },
+    "asked, rows and model field": {
+     "removed facts asked": [],
+     "questions": 192
+    },
+    "asked, scope production": {
+     "removed facts asked": [
+      "flow:process:storefront-api>process:order-service>submit-order authentication",
+      "flow:process:order-service>store:receipt-archive>append-receipt encryption_in_transit"
+     ],
+     "questions": 196
+    }
+   },
+   "specification": {
+    "bytes": 1673,
+    "share of the limit": 0.0163,
+    "breach": false,
+    "extraction calls": 1,
+    "score of the perfect reader": {
+     "recovered": 1,
+     "stays open": 6,
+     "invented": 0
+    },
+    "asked, rows only": {
+     "removed facts asked": [
+      "flow:process:order-service>store:receipt-archive>append-receipt encryption_in_transit"
+     ],
+     "questions": 195
+    },
+    "asked, rows and model field": {
+     "removed facts asked": [
+      "flow:process:order-service>store:receipt-archive>append-receipt encryption_in_transit"
+     ],
+     "questions": 195
+    },
+    "asked, scope production": {
+     "removed facts asked": [
+      "flow:process:storefront-api>process:order-service>submit-order authentication",
+      "flow:process:order-service>store:receipt-archive>append-receipt encryption_in_transit"
+     ],
+     "questions": 196
+    }
+   },
+   "answers": {
+    "bytes": 1197,
+    "share of the limit": 0.0117,
+    "breach": false,
+    "extraction calls": 1,
+    "asked after the answers": {
+     "removed facts asked": [],
+     "questions": 194
+    }
+   },
+   "stale copy": {
+    "bytes": 2526,
+    "share of the limit": 0.0247,
+    "breach": false,
+    "extraction calls": 3,
+    "score of the perfect reader": {
+     "held open": 2,
+     "recovered": 2,
+     "stays open": 3,
+     "invented": 0
+    },
+    "asked, rows only": {
+     "removed facts asked": [
+      "flow:process:storefront-api>process:order-service>submit-order authentication",
+      "flow:process:order-service>store:receipt-archive>append-receipt encryption_in_transit"
+     ],
+     "questions": 196
+    },
+    "asked, rows and model field": {
+     "removed facts asked": [
+      "flow:process:storefront-api>process:order-service>submit-order authentication",
+      "flow:process:order-service>store:receipt-archive>append-receipt encryption_in_transit"
+     ],
+     "questions": 196
+    },
+    "asked, scope production": {
+     "removed facts asked": [
+      "flow:process:storefront-api>process:order-service>submit-order authentication",
+      "flow:process:order-service>store:receipt-archive>append-receipt encryption_in_transit"
+     ],
+     "questions": 196
+    }
+   },
+   "duplicate": {
+    "bytes": 2525,
+    "share of the limit": 0.0247,
+    "breach": false,
+    "extraction calls": 3,
+    "score of the perfect reader": {
+     "recovered": 4,
+     "stays open": 3,
+     "invented": 0
+    },
+    "asked, rows only": {
+     "removed facts asked": [
+      "flow:process:order-service>store:receipt-archive>append-receipt encryption_in_transit"
+     ],
+     "questions": 195
+    },
+    "asked, rows and model field": {
+     "removed facts asked": [],
+     "questions": 192
+    },
+    "asked, scope production": {
+     "removed facts asked": [
+      "flow:process:storefront-api>process:order-service>submit-order authentication",
+      "flow:process:order-service>store:receipt-archive>append-receipt encryption_in_transit"
+     ],
+     "questions": 196
+    }
+   },
+   "policy only": {
+    "bytes": 1451,
+    "share of the limit": 0.0142,
+    "breach": false,
+    "extraction calls": 1,
+    "score of the perfect reader": {
+     "stays open": 7,
+     "invented": 0
+    },
+    "asked, rows only": {
+     "removed facts asked": [
+      "flow:process:storefront-api>process:order-service>submit-order authentication",
+      "flow:process:order-service>store:receipt-archive>append-receipt encryption_in_transit"
+     ],
+     "questions": 196
+    },
+    "asked, rows and model field": {
+     "removed facts asked": [
+      "flow:process:storefront-api>process:order-service>submit-order authentication",
+      "flow:process:order-service>store:receipt-archive>append-receipt encryption_in_transit"
+     ],
+     "questions": 196
+    },
+    "asked, scope production": {
+     "removed facts asked": [
+      "flow:process:storefront-api>process:order-service>submit-order authentication",
+      "flow:process:order-service>store:receipt-archive>append-receipt encryption_in_transit"
+     ],
+     "questions": 196
+    }
+   },
+   "conflicting source": {
+    "bytes": 2081,
+    "share of the limit": 0.0203,
+    "breach": false,
+    "extraction calls": 3,
+    "score of the perfect reader": {
+     "conflict: held open": 1,
+     "recovered": 3,
+     "stays open": 3,
+     "invented": 0
+    },
+    "asked, rows only": {
+     "removed facts asked": [
+      "flow:process:storefront-api>process:order-service>submit-order authentication",
+      "flow:process:order-service>store:receipt-archive>append-receipt encryption_in_transit"
+     ],
+     "questions": 196
+    },
+    "asked, rows and model field": {
+     "removed facts asked": [
+      "flow:process:storefront-api>process:order-service>submit-order authentication"
+     ],
+     "questions": 193
+    },
+    "asked, scope production": {
+     "removed facts asked": [
+      "flow:process:storefront-api>process:order-service>submit-order authentication",
+      "flow:process:order-service>store:receipt-archive>append-receipt encryption_in_transit"
+     ],
+     "questions": 196
+    }
+   },
+   "other environment": {
+    "bytes": 1859,
+    "share of the limit": 0.0182,
+    "breach": false,
+    "extraction calls": 1,
+    "score of the perfect reader": {
+     "stays open": 7,
+     "invented": 0
+    },
+    "asked, rows only": {
+     "removed facts asked": [
+      "flow:process:storefront-api>process:order-service>submit-order authentication",
+      "flow:process:order-service>store:receipt-archive>append-receipt encryption_in_transit"
+     ],
+     "questions": 196
+    },
+    "asked, rows and model field": {
+     "removed facts asked": [
+      "flow:process:storefront-api>process:order-service>submit-order authentication",
+      "flow:process:order-service>store:receipt-archive>append-receipt encryption_in_transit"
+     ],
+     "questions": 196
+    },
+    "asked, scope production": {
+     "removed facts asked": [
+      "flow:process:storefront-api>process:order-service>submit-order authentication",
+      "flow:process:order-service>store:receipt-archive>append-receipt encryption_in_transit"
+     ],
+     "questions": 196
+    }
+   }
+  }
+ },
+ "13-dispatch-control-plane": {
+  "intake": {
+   "conflict.md": {
+    "kinds": [
+     "description",
+     "transcript"
+    ],
+    "upload format": null
+   },
+   "gateway.yaml": {
+    "kinds": [
+     "description",
+     "transcript"
+    ],
+    "upload format": null
+   },
+   "other-environment.yaml": {
+    "kinds": [
+     "description",
+     "transcript"
+    ],
+    "upload format": null
+   },
+   "policy.md": {
+    "kinds": [
+     "description",
+     "transcript"
+    ],
+    "upload format": null
+   },
+   "specification.yaml": {
+    "kinds": [
+     "description",
+     "transcript"
+    ],
+    "upload format": null
+   },
+   "stale.yaml": {
+    "kinds": [
+     "description",
+     "transcript"
+    ],
+    "upload format": null
+   }
+  },
+  "longer export": {
+   "bytes": 4003,
+   "sections": 2,
+   "headings shown": [
+    "# revision: 88"
+   ],
+   "environment shown": false
+  },
+  "conditions": {
+   "removed": {
+    "bytes": 2077,
+    "share of the limit": 0.0203,
+    "breach": false,
+    "extraction calls": 2,
+    "score of the perfect reader": {
+     "stays open": 8,
+     "invented": 0
+    },
+    "asked, rows only": {
+     "removed facts asked": [
+      "flow:process:schedule-importer>process:dispatch-api>post-work-orders authentication",
+      "flow:process:schedule-importer>entity:scheduling-partner>pull-schedule-feed encryption_in_transit"
+     ],
+     "questions": 157
+    },
+    "asked, rows and model field": {
+     "removed facts asked": [
+      "flow:process:schedule-importer>process:dispatch-api>post-work-orders authentication",
+      "flow:process:schedule-importer>entity:scheduling-partner>pull-schedule-feed encryption_in_transit"
+     ],
+     "questions": 157
+    },
+    "asked, scope production": {
+     "removed facts asked": [
+      "flow:process:schedule-importer>process:dispatch-api>post-work-orders authentication",
+      "flow:process:schedule-importer>entity:scheduling-partner>pull-schedule-feed encryption_in_transit"
+     ],
+     "questions": 157
+    }
+   },
+   "gateway": {
+    "bytes": 2798,
+    "share of the limit": 0.0273,
+    "breach": false,
+    "extraction calls": 3,
+    "score of the perfect reader": {
+     "recovered": 5,
+     "stays open": 3,
+     "invented": 0
+    },
+    "asked, rows only": {
+     "removed facts asked": [
+      "flow:process:schedule-importer>process:dispatch-api>post-work-orders authentication",
+      "flow:process:schedule-importer>entity:scheduling-partner>pull-schedule-feed encryption_in_transit"
+     ],
+     "questions": 157
+    },
+    "asked, rows and model field": {
+     "removed facts asked": [],
+     "questions": 152
+    },
+    "asked, scope production": {
+     "removed facts asked": [
+      "flow:process:schedule-importer>process:dispatch-api>post-work-orders authentication",
+      "flow:process:schedule-importer>entity:scheduling-partner>pull-schedule-feed encryption_in_transit"
+     ],
+     "questions": 157
+    }
+   },
+   "specification": {
+    "bytes": 2796,
+    "share of the limit": 0.0273,
+    "breach": false,
+    "extraction calls": 3,
+    "score of the perfect reader": {
+     "recovered": 3,
+     "stays open": 5,
+     "invented": 0
+    },
+    "asked, rows only": {
+     "removed facts asked": [
+      "flow:process:schedule-importer>process:dispatch-api>post-work-orders authentication",
+      "flow:process:schedule-importer>entity:scheduling-partner>pull-schedule-feed encryption_in_transit"
+     ],
+     "questions": 157
+    },
+    "asked, rows and model field": {
+     "removed facts asked": [
+      "flow:process:schedule-importer>entity:scheduling-partner>pull-schedule-feed encryption_in_transit"
+     ],
+     "questions": 154
+    },
+    "asked, scope production": {
+     "removed facts asked": [
+      "flow:process:schedule-importer>process:dispatch-api>post-work-orders authentication",
+      "flow:process:schedule-importer>entity:scheduling-partner>pull-schedule-feed encryption_in_transit"
+     ],
+     "questions": 157
+    }
+   },
+   "answers": {
+    "bytes": 2077,
+    "share of the limit": 0.0203,
+    "breach": false,
+    "extraction calls": 2,
+    "asked after the answers": {
+     "removed facts asked": [],
+     "questions": 155
+    }
+   },
+   "stale copy": {
+    "bytes": 3483,
+    "share of the limit": 0.034,
+    "breach": false,
+    "extraction calls": 4,
+    "score of the perfect reader": {
+     "held open": 2,
+     "recovered": 3,
+     "stays open": 3,
+     "invented": 0
+    },
+    "asked, rows only": {
+     "removed facts asked": [
+      "flow:process:schedule-importer>process:dispatch-api>post-work-orders authentication",
+      "flow:process:schedule-importer>entity:scheduling-partner>pull-schedule-feed encryption_in_transit"
+     ],
+     "questions": 157
+    },
+    "asked, rows and model field": {
+     "removed facts asked": [
+      "flow:process:schedule-importer>process:dispatch-api>post-work-orders authentication",
+      "flow:process:schedule-importer>entity:scheduling-partner>pull-schedule-feed encryption_in_transit"
+     ],
+     "questions": 157
+    },
+    "asked, scope production": {
+     "removed facts asked": [
+      "flow:process:schedule-importer>process:dispatch-api>post-work-orders authentication",
+      "flow:process:schedule-importer>entity:scheduling-partner>pull-schedule-feed encryption_in_transit"
+     ],
+     "questions": 157
+    }
+   },
+   "duplicate": {
+    "bytes": 3519,
+    "share of the limit": 0.0344,
+    "breach": false,
+    "extraction calls": 4,
+    "score of the perfect reader": {
+     "recovered": 5,
+     "stays open": 3,
+     "invented": 0
+    },
+    "asked, rows only": {
+     "removed facts asked": [
+      "flow:process:schedule-importer>process:dispatch-api>post-work-orders authentication",
+      "flow:process:schedule-importer>entity:scheduling-partner>pull-schedule-feed encryption_in_transit"
+     ],
+     "questions": 157
+    },
+    "asked, rows and model field": {
+     "removed facts asked": [],
+     "questions": 152
+    },
+    "asked, scope production": {
+     "removed facts asked": [
+      "flow:process:schedule-importer>process:dispatch-api>post-work-orders authentication",
+      "flow:process:schedule-importer>entity:scheduling-partner>pull-schedule-feed encryption_in_transit"
+     ],
+     "questions": 157
+    }
+   },
+   "policy only": {
+    "bytes": 2323,
+    "share of the limit": 0.0227,
+    "breach": false,
+    "extraction calls": 3,
+    "score of the perfect reader": {
+     "stays open": 8,
+     "invented": 0
+    },
+    "asked, rows only": {
+     "removed facts asked": [
+      "flow:process:schedule-importer>process:dispatch-api>post-work-orders authentication",
+      "flow:process:schedule-importer>entity:scheduling-partner>pull-schedule-feed encryption_in_transit"
+     ],
+     "questions": 157
+    },
+    "asked, rows and model field": {
+     "removed facts asked": [
+      "flow:process:schedule-importer>process:dispatch-api>post-work-orders authentication",
+      "flow:process:schedule-importer>entity:scheduling-partner>pull-schedule-feed encryption_in_transit"
+     ],
+     "questions": 157
+    },
+    "asked, scope production": {
+     "removed facts asked": [
+      "flow:process:schedule-importer>process:dispatch-api>post-work-orders authentication",
+      "flow:process:schedule-importer>entity:scheduling-partner>pull-schedule-feed encryption_in_transit"
+     ],
+     "questions": 157
+    }
+   },
+   "conflicting source": {
+    "bytes": 2994,
+    "share of the limit": 0.0292,
+    "breach": false,
+    "extraction calls": 4,
+    "score of the perfect reader": {
+     "conflict: held open": 1,
+     "recovered": 4,
+     "stays open": 3,
+     "invented": 0
+    },
+    "asked, rows only": {
+     "removed facts asked": [
+      "flow:process:schedule-importer>process:dispatch-api>post-work-orders authentication",
+      "flow:process:schedule-importer>entity:scheduling-partner>pull-schedule-feed encryption_in_transit"
+     ],
+     "questions": 157
+    },
+    "asked, rows and model field": {
+     "removed facts asked": [
+      "flow:process:schedule-importer>process:dispatch-api>post-work-orders authentication"
+     ],
+     "questions": 153
+    },
+    "asked, scope production": {
+     "removed facts asked": [
+      "flow:process:schedule-importer>process:dispatch-api>post-work-orders authentication",
+      "flow:process:schedule-importer>entity:scheduling-partner>pull-schedule-feed encryption_in_transit"
+     ],
+     "questions": 157
+    }
+   },
+   "other environment": {
+    "bytes": 2767,
+    "share of the limit": 0.027,
+    "breach": false,
+    "extraction calls": 3,
+    "score of the perfect reader": {
+     "stays open": 8,
+     "invented": 0
+    },
+    "asked, rows only": {
+     "removed facts asked": [
+      "flow:process:schedule-importer>process:dispatch-api>post-work-orders authentication",
+      "flow:process:schedule-importer>entity:scheduling-partner>pull-schedule-feed encryption_in_transit"
+     ],
+     "questions": 157
+    },
+    "asked, rows and model field": {
+     "removed facts asked": [
+      "flow:process:schedule-importer>process:dispatch-api>post-work-orders authentication",
+      "flow:process:schedule-importer>entity:scheduling-partner>pull-schedule-feed encryption_in_transit"
+     ],
+     "questions": 157
+    },
+    "asked, scope production": {
+     "removed facts asked": [
+      "flow:process:schedule-importer>process:dispatch-api>post-work-orders authentication",
+      "flow:process:schedule-importer>entity:scheduling-partner>pull-schedule-feed encryption_in_transit"
+     ],
+     "questions": 157
+    }
+   }
+  }
+ }
+}
