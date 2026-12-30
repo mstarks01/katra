@@ -229,8 +229,8 @@ where no crossing is decided. The contract asks for a position that the model
 gives, and it gives the conditional position only on a flow that crosses a trust
 boundary. First input: both ends in one trust zone, as from the scheduling web app
 to the scheduling service of case 11. The skill asks for a conditional alteration
-on the path. No transit lead names such a flow. Second input: an undecided
-crossing, as from the web server to the firewall of case 22. The skill asks for
+on the path. No transit lead of the tampering lane names such a flow. Second
+input: an undecided crossing, as from the web server to the firewall of case 22. The skill asks for
 the same threat, and a transit lead with `crossing_decided` false asks for it
 also.'''
 
@@ -337,8 +337,8 @@ reason = '''The tampering lane finds that a leaked database password changes
 rows. The contract gives `use-credential` in each lane, and code rejects a draft
 of the tampering lane that has this verb. No verb is one that every lane files,
 so each verb that one of the six rules asks for has the same conflict in some
-lane. The closing also speaks to each lane: on the rota flow of case 11, it asks the
-repudiation lane for a threat on the path, and that lane has no verb for one.'''
+lane. The closing also speaks to each lane: on the flow `build-rota` of case 11, it
+asks the repudiation lane for a threat on the path, and that lane has no verb for one.'''
 
 [[conflict]]
 id = "P11"
