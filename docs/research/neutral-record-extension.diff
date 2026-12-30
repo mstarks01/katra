@@ -1,0 +1,200 @@
+--- src/katra/assertions.py
++++ src/katra/assertions.py
+@@ -59,6 +59,7 @@
+ from __future__ import annotations
+ 
+ import json
++import re
+ from collections import Counter, defaultdict
+ from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+ from dataclasses import dataclass, field
+@@ -280,7 +281,7 @@
+ #: * A predicate with :attr:`Predicate.asked` is a part of a question kind that
+ #:   an owner answers (ADR 0117). One whose ``extracted`` is false has only the
+ #:   rows that an owner's answer or a Control writes.
+-REGISTRY_VERSION = 10
++REGISTRY_VERSION = 11
+ 
+ #: The projection's version: which graph attribute each predicate is
+ #: authoritative for, and what :func:`project` does when the rows do not fit one
+@@ -376,7 +377,7 @@
+     "zone",
+     "principal",
+     "credential",
+-    "artifact",
++    "artifact", "purpose", "event", "duty",
+ ]
+ 
+ #: Every subject type.
+@@ -435,7 +436,12 @@
+ ProposedReason = Literal["silent", "hedged"]
+ 
+ #: How a predicate's value is read.
+-ValueKind = Literal["text", "term", "reference"]
++ValueKind = Literal["text", "term", "reference", "date", "quantity"]
++
++#: A date as ``2026-12-30``.
++DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
++#: A number and a unit, such as ``90 days``.
++QUANTITY = re.compile(r"\d+(?:\.\d+)? [a-z][a-z0-9/%-]*")
+ 
+ #: A graph field a predicate projects into.
+ ProjectedField = Literal[ControlAttribute, "trust_zone"]
+@@ -497,6 +503,14 @@
+     "data-exposure-minimal-fields",
+     "data-exposure-clean-logs",
+     "data-exposure-restricted-readers",
++    "grant-valid-until",
++    "permitted-purpose",
++    "used-for",
++    "kept-for",
++    "keep-limit",
++    "precedes",
++    "duty-applies",
++    "duty-evidence",
+ ]
+ 
+ #: Whether two values of one predicate, at one subject and scope, can both hold.
+@@ -512,6 +526,9 @@
+         "principal": frozenset({"principal"}),
+         "credential": frozenset({"credential"}),
+         "artifact": frozenset({"artifact"}),
++        "purpose": frozenset({"purpose"}),
++        "event": frozenset({"event"}),
++        "duty": frozenset({"duty"}),
+     }
+ )
+ 
+@@ -679,6 +696,10 @@
+             return value in self.terms
+         if self.value == "reference":
+             return value in known_subjects
++        if self.value == "date":
++            return DATE.fullmatch(value) is not None
++        if self.value == "quantity":
++            return QUANTITY.fullmatch(value) is not None
+         return keeps_text(value)
+ 
+ 
+@@ -1177,6 +1198,63 @@
+             "Lets only authorised readers see what it records.",
+             protects="yes",
+         ),
++        "grant-valid-until": Predicate(
++            meaning="the last day on which this grant holds",
++            question="Until which day may {subject} do this?",
++            subjects=frozenset({"principal"}),
++            value="date",
++            requires=("resource", "operation"),
++        ),
++        "permitted-purpose": Predicate(
++            meaning="a purpose that this data may be used for",
++            question="What may {subject} be used for?",
++            subjects=frozenset({"artifact"}),
++            value="reference",
++            refers_to=frozenset({"purpose"}),
++            multiplicity="many",
++        ),
++        "used-for": Predicate(
++            meaning="a purpose that this data is used for",
++            question="What is {subject} used for?",
++            subjects=frozenset({"artifact"}),
++            value="reference",
++            refers_to=frozenset({"purpose"}),
++            multiplicity="many",
++        ),
++        "kept-for": Predicate(
++            meaning="how long this data is kept",
++            question="How long is {subject} kept?",
++            subjects=frozenset({"artifact"}),
++            value="quantity",
++        ),
++        "keep-limit": Predicate(
++            meaning="how long this data may be kept",
++            question="How long may {subject} be kept?",
++            subjects=frozenset({"artifact"}),
++            value="quantity",
++        ),
++        "precedes": Predicate(
++            meaning="an event that this event happens before",
++            question="Which event does {subject} happen before?",
++            subjects=frozenset({"event"}),
++            value="reference",
++            refers_to=frozenset({"event"}),
++            multiplicity="many",
++        ),
++        "duty-applies": Predicate(
++            meaning="whether this duty applies to the organization",
++            question="Does {subject} apply?",
++            subjects=frozenset({"duty"}),
++            value="term",
++            terms=frozenset({"yes", "no"}),
++        ),
++        "duty-evidence": Predicate(
++            meaning="whether a record shows that this duty was done",
++            question="Is there a record of {subject}?",
++            subjects=frozenset({"duty"}),
++            value="term",
++            terms=frozenset({"held"}),
++        ),
+     }
+ )
+ 
+--- src/katra/frameworks/asvs/rules.py
++++ src/katra/frameworks/asvs/rules.py
+@@ -1180,6 +1180,14 @@
+         "stored-copy-access-restricted": "required",
+         "stored-copy-integrity": "evidence",
+         "tenant-ownership": "evidence",
++        "grant-valid-until": "unused",
++        "permitted-purpose": "unused",
++        "used-for": "unused",
++        "kept-for": "unused",
++        "keep-limit": "unused",
++        "precedes": "unused",
++        "duty-applies": "unused",
++        "duty-evidence": "unused",
+         "update-process-scheduled": "required",
+         "update-process-tested": "required",
+         "update-process-vulnerability-alerts": "required",
+--- src/katra/frameworks/stride/rules.py
++++ src/katra/frameworks/stride/rules.py
+@@ -1363,5 +1363,13 @@
+         "authorization-grant": "evidence",
+         "administrative-authority": "evidence",
+         "tenant-ownership": "evidence",
++        "grant-valid-until": "unused",
++        "permitted-purpose": "unused",
++        "used-for": "unused",
++        "kept-for": "unused",
++        "keep-limit": "unused",
++        "precedes": "unused",
++        "duty-applies": "unused",
++        "duty-evidence": "unused",
+     }
+ )
+--- src/katra/graph_api.py
++++ src/katra/graph_api.py
+@@ -430,6 +430,10 @@
+     "resource",
+     "kept-credential",
+     "place",
++    "data",
++    "purpose",
++    "earlier",
++    "later",
+ ]
+ 
+ 
+@@ -474,6 +478,11 @@
+         "credential-custody": RelationshipShape(
+             "kept-credential", "place", "value", end_in_id=False
+         ),
++        "permitted-purpose": RelationshipShape(
++            "data", "purpose", "value", end_in_id=True
++        ),
++        "used-for": RelationshipShape("data", "purpose", "value", end_in_id=True),
++        "precedes": RelationshipShape("earlier", "later", "value", end_in_id=True),
+     }
+ )
+ 

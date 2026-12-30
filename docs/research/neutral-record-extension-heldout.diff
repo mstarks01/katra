@@ -1,0 +1,60 @@
+--- src/katra/assertions.py
++++ src/katra/assertions.py
+@@ -511,6 +511,9 @@
+     "precedes",
+     "duty-applies",
+     "duty-evidence",
++    "max-pressure",
++    "set-pressure",
++    "happened-on",
+ ]
+ 
+ #: Whether two values of one predicate, at one subject and scope, can both hold.
+@@ -1255,6 +1258,24 @@
+             value="term",
+             terms=frozenset({"held"}),
+         ),
++        "max-pressure": Predicate(
++            meaning="the highest pressure that this equipment may hold",
++            question="What is the highest pressure that {subject} may hold?",
++            subjects=frozenset({"artifact"}),
++            value="quantity",
++        ),
++        "set-pressure": Predicate(
++            meaning="the pressure at which this equipment acts",
++            question="At which pressure does {subject} act?",
++            subjects=frozenset({"artifact"}),
++            value="quantity",
++        ),
++        "happened-on": Predicate(
++            meaning="the day on which this event happened",
++            question="On which day did {subject} happen?",
++            subjects=frozenset({"event"}),
++            value="date",
++        ),
+     }
+ )
+ 
+--- src/katra/frameworks/asvs/rules.py
++++ src/katra/frameworks/asvs/rules.py
+@@ -1188,6 +1188,9 @@
+         "precedes": "unused",
+         "duty-applies": "unused",
+         "duty-evidence": "unused",
++        "max-pressure": "unused",
++        "set-pressure": "unused",
++        "happened-on": "unused",
+         "update-process-scheduled": "required",
+         "update-process-tested": "required",
+         "update-process-vulnerability-alerts": "required",
+--- src/katra/frameworks/stride/rules.py
++++ src/katra/frameworks/stride/rules.py
+@@ -1371,5 +1371,8 @@
+         "precedes": "unused",
+         "duty-applies": "unused",
+         "duty-evidence": "unused",
++        "max-pressure": "unused",
++        "set-pressure": "unused",
++        "happened-on": "unused",
+     }
+ )

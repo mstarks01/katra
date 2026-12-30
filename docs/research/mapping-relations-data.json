@@ -1,0 +1,3441 @@
+{
+ "about": "Inputs of probe_mapping_relations.py (#3159). A part is a pair of character offsets in the text of the clause or of the requirement. No reader is a person.",
+ "instructions": "# How to compare two obligations\n\nYou compare text A with text B. The relation always goes **from A to B**.\n\n**Unit.** Compare the whole of A with the whole of B: each thing that A obliges, against each thing that B obliges. Then name the parts that match.\n\n| Relation of A to B | Meaning |\n|---|---|\n| `equal` | A and B oblige the same things, in the same scope. A system that meets one meets the other. |\n| `subset` | Each thing that A obliges, B obliges too, and B obliges more. A system that meets B meets A. |\n| `superset` | Each thing that B obliges, A obliges too, and A obliges more. A system that meets A meets B. |\n| `intersects` | A and B share one obligation or more, and each obliges a thing that the other does not. |\n| `none` | They share no obligation. A shared topic is not an obligation. |\n\n**The rules.**\n\n1. *Partial overlap.* One shared obligation is enough for a relation other than `none`. This rule is the same for a requirement and for a term of a vocabulary.\n2. *Scope.* A narrower scope obliges less. \"Administrative tools\" is narrower than \"all systems\".\n3. *Threshold.* A stricter or a more exact number obliges more. \"Within 7 days\" obliges more than \"in a timely manner\". A value that B leaves to the organization does not oblige A's number.\n4. *Exception.* A stated exception obliges less.\n5. *Condition.* An AND of conditions for a duty narrows it. An OR of ways to meet a duty is weaker than one of the ways alone.\n6. *Document or control.* A duty to write a policy and a duty to have the control are two obligations.\n7. *Doubt.* If you cannot decide between two relations, give the weaker claim, `intersects`, and mark `unsure`.\n\n**The part.** For the closest pair of obligations, give the passage of A, the passage of B, and the relation of the two passages alone by the same table.\n\n**For a term of a vocabulary,** read its definition as text B.\n\nA relation says nothing about whether a system meets A or B.\n",
+ "criteria": {
+  "written_before": "the clauses of the real standard were opened, and before any reader used the instructions",
+  "instructions_help": "With the instructions, two readers give the same relation for more of the pairs than the author's old rows matched, and the reversed reader gives the mirror relation in 80% of the pairs or more.",
+  "a_relation_may_drive_a_transfer": "Of the pairs where a row says equal, subset or superset, 95% or more have that relation by both readers. Else a stored relation is a suggestion for review only.",
+  "adopt_a_vocabulary": "As before: on the real standard, 5 points more recall than direct-only at a loss of at most 2 points of precision, with one rule for partial matches in each arm.",
+  "incremental": "A correct incremental link is an expected link that an arm finds and the local terms alone do not.",
+  "rows": "A row is accepted where the author and the mapping reader gave it independently, or where the mapping reader accepted the author's proposal. The rule is the same for a direct and an external row.",
+  "budget": "At most 3 direct links and at most 3 external terms for each clause."
+ },
+ "frozen": "2026-12-30T18:20:16Z",
+ "frozen_sha256": {
+  "instructions.md": "c1d0b0f14eb26206893b43589a9e3aff8a8454b59ea3916015f95647b0cc75c3",
+  "criteria2.json": "cc8a78868fea7b1c3d28b16b8d5e52069bddcd97496da949a86f2add74c5646d",
+  "real.json": "661a33b36252944e97d497868cd078d3da1b0be373f5aba7f07b254b0fa910b5",
+  "pairs.json": "ba67abb682b430d7bc355f984640739db707fb507ff02c8c733bf84cfe550da3",
+  "pool.md": "8a5fcccee66612e6f50527ceb70abc98af9beb0b00dab9fba6f4913076783a2a",
+  "vocabulary.md": "0fab0a67a2805c2aef59f8ca8af3340273209309293648e3003144ce4b7abb16"
+ },
+ "hashed_after_the_work_sha256": {
+  "t1/marks.json": "ea99758fc5ed7879ed82ff03194275bc0e1e35cf74d092b81d87952d043334f2",
+  "t2/marks.json": "30967c280ed3425156f8110370aab7b0b762080ab2e4c5b94cc4d05d0ed664a2",
+  "real-rows.json": "d37151f62dfc09e46232904f86866dc37604b580a1ff63babd0930ccbf759521",
+  "m2/rows.json": "0fac5dae5f20b30227aadccb6a4bc15da98b1b590f77fc9dbbcf1e2d01932726",
+  "m2/second/rows.json": "85bd3a428720b20766a84b4fb5c8cd71b280a51a4db0996f59fb257e08c1f383"
+ },
+ "hash_note": "The hashes are of the working files. This file holds their content in another form.",
+ "pairs": [
+  [
+   "BFS-4.2",
+   "SC-12"
+  ],
+  [
+   "BFS-3.2",
+   "AC-3"
+  ],
+  [
+   "BFS-2.1",
+   "IA-2"
+  ],
+  [
+   "BFS-6.1",
+   "SC-7"
+  ],
+  [
+   "BFS-9.1",
+   "SR-6"
+  ],
+  [
+   "BFS-3.1",
+   "V8.2.2"
+  ],
+  [
+   "BFS-6.1",
+   "AC-4"
+  ],
+  [
+   "BFS-4.1",
+   "SC-8"
+  ],
+  [
+   "BFS-5.2",
+   "V2.2.1"
+  ],
+  [
+   "BFS-8.2",
+   "SI-12"
+  ],
+  [
+   "BFS-3.4",
+   "V12.1.3"
+  ],
+  [
+   "BFS-4.1",
+   "V12.3.1"
+  ],
+  [
+   "BFS-3.1",
+   "V8.4.1"
+  ],
+  [
+   "BFS-2.1",
+   "IA-5"
+  ],
+  [
+   "BFS-2.3",
+   "IA-5"
+  ],
+  [
+   "BFS-3.4",
+   "SC-5"
+  ],
+  [
+   "BFS-3.4",
+   "AC-3"
+  ],
+  [
+   "BFS-4.3",
+   "V13.3.1"
+  ],
+  [
+   "BFS-8.3",
+   "AC-4"
+  ],
+  [
+   "BFS-7.2",
+   "CP-9"
+  ],
+  [
+   "BFS-4.1",
+   "V12.3.4"
+  ],
+  [
+   "BFS-6.3",
+   "SI-2"
+  ],
+  [
+   "BFS-4.3",
+   "SC-12"
+  ],
+  [
+   "BFS-3.4",
+   "V9.2.1"
+  ],
+  [
+   "BFS-3.2",
+   "AC-6"
+  ],
+  [
+   "BFS-5.1",
+   "V2.2.1"
+  ],
+  [
+   "BFS-5.1",
+   "SI-10"
+  ],
+  [
+   "BFS-6.2",
+   "SC-28"
+  ],
+  [
+   "BFS-4.2",
+   "V13.3.1"
+  ],
+  [
+   "BFS-7.1",
+   "AU-9"
+  ],
+  [
+   "BFS-8.3",
+   "V14.2.3"
+  ],
+  [
+   "BFS-3.4",
+   "V8.2.1"
+  ],
+  [
+   "BFS-7.1",
+   "AU-8"
+  ],
+  [
+   "BFS-3.2",
+   "V8.2.1"
+  ],
+  [
+   "BFS-3.4",
+   "IA-9"
+  ],
+  [
+   "BFS-7.1",
+   "V16.2.1"
+  ],
+  [
+   "BFS-1.2",
+   "RA-3"
+  ],
+  [
+   "BFS-4.2",
+   "SC-28"
+  ],
+  [
+   "BFS-7.1",
+   "AU-3"
+  ],
+  [
+   "BFS-1.4",
+   "AT-4"
+  ],
+  [
+   "BFS-7.2",
+   "CP-10"
+  ],
+  [
+   "BFS-2.5",
+   "V7.1.1"
+  ],
+  [
+   "BFS-3.2",
+   "V8.1.1"
+  ],
+  [
+   "BFS-4.1",
+   "V12.3.2"
+  ],
+  [
+   "BFS-6.2",
+   "V14.3.1"
+  ],
+  [
+   "BFS-4.2",
+   "V14.2.4"
+  ],
+  [
+   "BFS-4.2",
+   "V11.1.1"
+  ],
+  [
+   "BFS-4.3",
+   "IA-5"
+  ],
+  [
+   "BFS-2.5",
+   "V7.3.1"
+  ],
+  [
+   "BFS-3.4",
+   "AC-6"
+  ],
+  [
+   "BFS-2.2",
+   "IA-2"
+  ],
+  [
+   "BFS-7.2",
+   "CP-2"
+  ],
+  [
+   "BFS-8.2",
+   "V14.2.4"
+  ],
+  [
+   "BFS-5.2",
+   "SI-10"
+  ],
+  [
+   "BFS-3.1",
+   "AC-3"
+  ]
+ ],
+ "pair_readings": {
+  "forward": [
+   {
+    "relation": "intersects",
+    "part_relation": "subset",
+    "unsure": false,
+    "clause_part": [
+     195,
+     249
+    ],
+    "requirement_part": [
+     0,
+     87
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "subset",
+    "unsure": false,
+    "clause_part": [
+     83,
+     145
+    ],
+    "requirement_part": [
+     0,
+     86
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "intersects",
+    "unsure": false,
+    "clause_part": [
+     22,
+     103
+    ],
+    "requirement_part": [
+     0,
+     55
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "subset",
+    "unsure": false,
+    "clause_part": [
+     0,
+     92
+    ],
+    "requirement_part": [
+     297,
+     410
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "intersects",
+    "unsure": false,
+    "clause_part": [
+     350,
+     394
+    ],
+    "requirement_part": [
+     0,
+     166
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "subset",
+    "unsure": true,
+    "clause_part": [
+     107,
+     213
+    ],
+    "requirement_part": [
+     41,
+     137
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "subset",
+    "unsure": false,
+    "clause_part": [
+     265,
+     351
+    ],
+    "requirement_part": [
+     0,
+     119
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "intersects",
+    "unsure": false,
+    "clause_part": [
+     42,
+     90
+    ],
+    "requirement_part": [
+     0,
+     67
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "intersects",
+    "unsure": false,
+    "clause_part": [
+     81,
+     138
+    ],
+    "requirement_part": [
+     117,
+     190
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "intersects",
+    "unsure": false,
+    "clause_part": [
+     0,
+     53
+    ],
+    "requirement_part": [
+     0,
+     47
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "intersects",
+    "unsure": true,
+    "clause_part": [
+     50,
+     152
+    ],
+    "requirement_part": [
+     28,
+     153
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "subset",
+    "unsure": false,
+    "clause_part": [
+     42,
+     90
+    ],
+    "requirement_part": [
+     12,
+     122
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "subset",
+    "unsure": false,
+    "clause_part": [
+     107,
+     213
+    ],
+    "requirement_part": [
+     67,
+     171
+    ]
+   },
+   {
+    "relation": "none",
+    "part_relation": "none",
+    "unsure": true,
+    "clause_part": null,
+    "requirement_part": null
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "intersects",
+    "unsure": false,
+    "clause_part": [
+     295,
+     387
+    ],
+    "requirement_part": [
+     703,
+     781
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "intersects",
+    "unsure": false,
+    "clause_part": [
+     401,
+     463
+    ],
+    "requirement_part": [
+     135,
+     207
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "subset",
+    "unsure": false,
+    "clause_part": [
+     303,
+     395
+    ],
+    "requirement_part": [
+     0,
+     86
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "equal",
+    "unsure": false,
+    "clause_part": [
+     149,
+     207
+    ],
+    "requirement_part": [
+     321,
+     407
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "subset",
+    "unsure": false,
+    "clause_part": [
+     0,
+     159
+    ],
+    "requirement_part": [
+     0,
+     119
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "intersects",
+    "unsure": false,
+    "clause_part": [
+     190,
+     216
+    ],
+    "requirement_part": [
+     282,
+     360
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "intersects",
+    "unsure": false,
+    "clause_part": [
+     208,
+     272
+    ],
+    "requirement_part": [
+     12,
+     78
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "intersects",
+    "unsure": false,
+    "clause_part": [
+     140,
+     243
+    ],
+    "requirement_part": [
+     173,
+     279
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "intersects",
+    "unsure": false,
+    "clause_part": [
+     20,
+     108
+    ],
+    "requirement_part": [
+     0,
+     87
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "intersects",
+    "unsure": true,
+    "clause_part": [
+     156,
+     209
+    ],
+    "requirement_part": [
+     67,
+     169
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "subset",
+    "unsure": false,
+    "clause_part": [
+     83,
+     197
+    ],
+    "requirement_part": [
+     41,
+     84
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "equal",
+    "unsure": true,
+    "clause_part": [
+     157,
+     200
+    ],
+    "requirement_part": [
+     207,
+     300
+    ]
+   },
+   {
+    "relation": "superset",
+    "part_relation": "superset",
+    "unsure": false,
+    "clause_part": [
+     116,
+     200
+    ],
+    "requirement_part": [
+     0,
+     54
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "intersects",
+    "unsure": false,
+    "clause_part": [
+     99,
+     123
+    ],
+    "requirement_part": [
+     0,
+     77
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "subset",
+    "unsure": false,
+    "clause_part": [
+     195,
+     249
+    ],
+    "requirement_part": [
+     12,
+     145
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "subset",
+    "unsure": false,
+    "clause_part": [
+     415,
+     475
+    ],
+    "requirement_part": [
+     0,
+     102
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "subset",
+    "unsure": false,
+    "clause_part": [
+     0,
+     159
+    ],
+    "requirement_part": [
+     12,
+     67
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "subset",
+    "unsure": false,
+    "clause_part": [
+     303,
+     395
+    ],
+    "requirement_part": [
+     41,
+     115
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "superset",
+    "unsure": false,
+    "clause_part": [
+     210,
+     225
+    ],
+    "requirement_part": [
+     164,
+     323
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "subset",
+    "unsure": false,
+    "clause_part": [
+     83,
+     145
+    ],
+    "requirement_part": [
+     41,
+     115
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "subset",
+    "unsure": false,
+    "clause_part": [
+     0,
+     91
+    ],
+    "requirement_part": [
+     0,
+     69
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "superset",
+    "unsure": true,
+    "clause_part": [
+     174,
+     265
+    ],
+    "requirement_part": [
+     12,
+     87
+    ]
+   },
+   {
+    "relation": "none",
+    "part_relation": "none",
+    "unsure": false,
+    "clause_part": null,
+    "requirement_part": null
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "intersects",
+    "unsure": true,
+    "clause_part": [
+     89,
+     130
+    ],
+    "requirement_part": [
+     0,
+     77
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "intersects",
+    "unsure": false,
+    "clause_part": [
+     174,
+     265
+    ],
+    "requirement_part": [
+     78,
+     289
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "subset",
+    "unsure": true,
+    "clause_part": [
+     294,
+     339
+    ],
+    "requirement_part": [
+     0,
+     73
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "intersects",
+    "unsure": false,
+    "clause_part": [
+     97,
+     188
+    ],
+    "requirement_part": [
+     0,
+     74
+    ]
+   },
+   {
+    "relation": "none",
+    "part_relation": "none",
+    "unsure": false,
+    "clause_part": null,
+    "requirement_part": null
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "subset",
+    "unsure": true,
+    "clause_part": [
+     110,
+     145
+    ],
+    "requirement_part": [
+     12,
+     109
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "equal",
+    "unsure": true,
+    "clause_part": [
+     208,
+     326
+    ],
+    "requirement_part": [
+     12,
+     93
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "intersects",
+    "unsure": true,
+    "clause_part": [
+     189,
+     310
+    ],
+    "requirement_part": [
+     12,
+     129
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "intersects",
+    "unsure": false,
+    "clause_part": [
+     89,
+     130
+    ],
+    "requirement_part": [
+     12,
+     99
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "subset",
+    "unsure": true,
+    "clause_part": [
+     195,
+     249
+    ],
+    "requirement_part": [
+     82,
+     173
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "intersects",
+    "unsure": false,
+    "clause_part": [
+     269,
+     310
+    ],
+    "requirement_part": [
+     605,
+     701
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "equal",
+    "unsure": false,
+    "clause_part": [
+     0,
+     50
+    ],
+    "requirement_part": [
+     12,
+     42
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "subset",
+    "unsure": false,
+    "clause_part": [
+     303,
+     395
+    ],
+    "requirement_part": [
+     41,
+     125
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "intersects",
+    "unsure": false,
+    "clause_part": [
+     0,
+     35
+    ],
+    "requirement_part": [
+     0,
+     55
+    ]
+   },
+   {
+    "relation": "none",
+    "part_relation": "none",
+    "unsure": true,
+    "clause_part": null,
+    "requirement_part": null
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "intersects",
+    "unsure": false,
+    "clause_part": [
+     0,
+     53
+    ],
+    "requirement_part": [
+     12,
+     99
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "intersects",
+    "unsure": false,
+    "clause_part": [
+     144,
+     219
+    ],
+    "requirement_part": [
+     0,
+     54
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "subset",
+    "unsure": true,
+    "clause_part": [
+     107,
+     213
+    ],
+    "requirement_part": [
+     0,
+     86
+    ]
+   }
+  ],
+  "reversed": [
+   {
+    "relation": "intersects",
+    "part_relation": "superset",
+    "unsure": false,
+    "clause_part": [
+     195,
+     249
+    ],
+    "requirement_part": [
+     0,
+     87
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "superset",
+    "unsure": false,
+    "clause_part": [
+     83,
+     197
+    ],
+    "requirement_part": [
+     0,
+     86
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "intersects",
+    "unsure": false,
+    "clause_part": [
+     0,
+     103
+    ],
+    "requirement_part": [
+     0,
+     55
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "intersects",
+    "unsure": false,
+    "clause_part": [
+     0,
+     92
+    ],
+    "requirement_part": [
+     297,
+     410
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "intersects",
+    "unsure": false,
+    "clause_part": [
+     350,
+     394
+    ],
+    "requirement_part": [
+     0,
+     89
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "superset",
+    "unsure": false,
+    "clause_part": [
+     107,
+     213
+    ],
+    "requirement_part": [
+     41,
+     137
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "superset",
+    "unsure": false,
+    "clause_part": [
+     265,
+     351
+    ],
+    "requirement_part": [
+     0,
+     119
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "intersects",
+    "unsure": false,
+    "clause_part": [
+     42,
+     90
+    ],
+    "requirement_part": [
+     0,
+     67
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "intersects",
+    "unsure": false,
+    "clause_part": [
+     81,
+     138
+    ],
+    "requirement_part": [
+     12,
+     92
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "intersects",
+    "unsure": false,
+    "clause_part": [
+     0,
+     166
+    ],
+    "requirement_part": [
+     0,
+     47
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "intersects",
+    "unsure": true,
+    "clause_part": [
+     50,
+     177
+    ],
+    "requirement_part": [
+     28,
+     153
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "superset",
+    "unsure": false,
+    "clause_part": [
+     42,
+     90
+    ],
+    "requirement_part": [
+     12,
+     122
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "intersects",
+    "unsure": false,
+    "clause_part": [
+     56,
+     213
+    ],
+    "requirement_part": [
+     38,
+     171
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "intersects",
+    "unsure": true,
+    "clause_part": [
+     197,
+     312
+    ],
+    "requirement_part": [
+     373,
+     551
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "intersects",
+    "unsure": false,
+    "clause_part": [
+     39,
+     164
+    ],
+    "requirement_part": [
+     282,
+     371
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "intersects",
+    "unsure": false,
+    "clause_part": [
+     401,
+     463
+    ],
+    "requirement_part": [
+     135,
+     207
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "superset",
+    "unsure": false,
+    "clause_part": [
+     303,
+     395
+    ],
+    "requirement_part": [
+     0,
+     86
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "subset",
+    "unsure": false,
+    "clause_part": [
+     149,
+     267
+    ],
+    "requirement_part": [
+     321,
+     407
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "superset",
+    "unsure": false,
+    "clause_part": [
+     0,
+     159
+    ],
+    "requirement_part": [
+     0,
+     119
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "intersects",
+    "unsure": false,
+    "clause_part": [
+     190,
+     297
+    ],
+    "requirement_part": [
+     282,
+     360
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "subset",
+    "unsure": false,
+    "clause_part": [
+     208,
+     326
+    ],
+    "requirement_part": [
+     12,
+     78
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "intersects",
+    "unsure": false,
+    "clause_part": [
+     140,
+     272
+    ],
+    "requirement_part": [
+     173,
+     279
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "intersects",
+    "unsure": false,
+    "clause_part": [
+     0,
+     108
+    ],
+    "requirement_part": [
+     0,
+     87
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "intersects",
+    "unsure": true,
+    "clause_part": [
+     156,
+     209
+    ],
+    "requirement_part": [
+     67,
+     169
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "superset",
+    "unsure": false,
+    "clause_part": [
+     83,
+     197
+    ],
+    "requirement_part": [
+     41,
+     188
+    ]
+   },
+   {
+    "relation": "subset",
+    "part_relation": "subset",
+    "unsure": false,
+    "clause_part": [
+     116,
+     235
+    ],
+    "requirement_part": [
+     12,
+     92
+    ]
+   },
+   {
+    "relation": "subset",
+    "part_relation": "subset",
+    "unsure": false,
+    "clause_part": [
+     116,
+     235
+    ],
+    "requirement_part": [
+     0,
+     54
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "intersects",
+    "unsure": false,
+    "clause_part": [
+     99,
+     123
+    ],
+    "requirement_part": [
+     0,
+     77
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "superset",
+    "unsure": false,
+    "clause_part": [
+     195,
+     249
+    ],
+    "requirement_part": [
+     75,
+     145
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "superset",
+    "unsure": false,
+    "clause_part": [
+     415,
+     475
+    ],
+    "requirement_part": [
+     0,
+     102
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "intersects",
+    "unsure": false,
+    "clause_part": [
+     0,
+     201
+    ],
+    "requirement_part": [
+     12,
+     67
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "superset",
+    "unsure": false,
+    "clause_part": [
+     303,
+     395
+    ],
+    "requirement_part": [
+     41,
+     115
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "subset",
+    "unsure": false,
+    "clause_part": [
+     210,
+     225
+    ],
+    "requirement_part": [
+     164,
+     323
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "superset",
+    "unsure": false,
+    "clause_part": [
+     83,
+     197
+    ],
+    "requirement_part": [
+     41,
+     115
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "superset",
+    "unsure": false,
+    "clause_part": [
+     0,
+     91
+    ],
+    "requirement_part": [
+     0,
+     69
+    ]
+   },
+   {
+    "relation": "subset",
+    "part_relation": "subset",
+    "unsure": false,
+    "clause_part": [
+     174,
+     265
+    ],
+    "requirement_part": [
+     12,
+     87
+    ]
+   },
+   {
+    "relation": "none",
+    "part_relation": "none",
+    "unsure": false,
+    "clause_part": null,
+    "requirement_part": null
+   },
+   {
+    "relation": "subset",
+    "part_relation": "subset",
+    "unsure": false,
+    "clause_part": [
+     89,
+     130
+    ],
+    "requirement_part": [
+     0,
+     77
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "intersects",
+    "unsure": false,
+    "clause_part": [
+     174,
+     265
+    ],
+    "requirement_part": [
+     78,
+     289
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "intersects",
+    "unsure": true,
+    "clause_part": [
+     294,
+     339
+    ],
+    "requirement_part": [
+     0,
+     73
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "subset",
+    "unsure": false,
+    "clause_part": [
+     97,
+     188
+    ],
+    "requirement_part": [
+     0,
+     176
+    ]
+   },
+   {
+    "relation": "none",
+    "part_relation": "none",
+    "unsure": false,
+    "clause_part": null,
+    "requirement_part": null
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "intersects",
+    "unsure": true,
+    "clause_part": [
+     83,
+     145
+    ],
+    "requirement_part": [
+     12,
+     109
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "equal",
+    "unsure": true,
+    "clause_part": [
+     208,
+     326
+    ],
+    "requirement_part": [
+     12,
+     93
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "intersects",
+    "unsure": true,
+    "clause_part": [
+     189,
+     310
+    ],
+    "requirement_part": [
+     12,
+     129
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "intersects",
+    "unsure": false,
+    "clause_part": [
+     89,
+     130
+    ],
+    "requirement_part": [
+     12,
+     64
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "superset",
+    "unsure": true,
+    "clause_part": [
+     195,
+     249
+    ],
+    "requirement_part": [
+     82,
+     173
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "subset",
+    "unsure": false,
+    "clause_part": [
+     269,
+     428
+    ],
+    "requirement_part": [
+     605,
+     701
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "subset",
+    "unsure": true,
+    "clause_part": [
+     0,
+     179
+    ],
+    "requirement_part": [
+     12,
+     82
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "superset",
+    "unsure": false,
+    "clause_part": [
+     303,
+     395
+    ],
+    "requirement_part": [
+     41,
+     188
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "intersects",
+    "unsure": false,
+    "clause_part": [
+     0,
+     99
+    ],
+    "requirement_part": [
+     0,
+     55
+    ]
+   },
+   {
+    "relation": "none",
+    "part_relation": "none",
+    "unsure": false,
+    "clause_part": null,
+    "requirement_part": null
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "intersects",
+    "unsure": false,
+    "clause_part": [
+     0,
+     166
+    ],
+    "requirement_part": [
+     12,
+     99
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "intersects",
+    "unsure": false,
+    "clause_part": [
+     81,
+     138
+    ],
+    "requirement_part": [
+     0,
+     54
+    ]
+   },
+   {
+    "relation": "intersects",
+    "part_relation": "superset",
+    "unsure": false,
+    "clause_part": [
+     56,
+     213
+    ],
+    "requirement_part": [
+     0,
+     86
+    ]
+   }
+  ]
+ },
+ "real_standard": {
+  "name": "Ministry of Justice Security Guidance (United Kingdom)",
+  "source": "https://github.com/ministryofjustice/security-guidance",
+  "commit": "61feff31c562a3e602c057a33f6da25cdde236a3",
+  "licence": "Open Government Licence v3.0",
+  "credit": "Contains public sector information licensed under the Open Government Licence v3.0. Crown copyright.",
+  "held": "This file holds the ID, the document and the hash of each clause, and no text.",
+  "sampling": "16 documents, chosen by title. In each one, the paragraphs and list items of 60 to 700 characters that hold must or shall, and the first 2 in SHA-256 order.",
+  "clauses": {
+   "MOJ-1.1": {
+    "document": "enterprise-access-control-policy",
+    "sha256": "15c107e53087bd0cd721a176084405995e3f0beb4da5415ef30750d788ea17e0"
+   },
+   "MOJ-1.2": {
+    "document": "enterprise-access-control-policy",
+    "sha256": "1cf740e2f6c9d5e6360173e69f95b57078486d7895310f2b8c456d9c2adda89c"
+   },
+   "MOJ-2.1": {
+    "document": "privileged-account-management-guide",
+    "sha256": "c9b80c3e396f42645d86458de898a6c40472a5cf868540b0140c4157e357cea5"
+   },
+   "MOJ-4.1": {
+    "document": "password-creation-and-authentication-guide",
+    "sha256": "2bc9e40360e2906d9a1134731efb44eb19f94e72ab98791d9f520e276431025b"
+   },
+   "MOJ-4.2": {
+    "document": "password-creation-and-authentication-guide",
+    "sha256": "3c0f76a31b12d9edb0887419f6fa8ee6bcc3f1fffecb889f0914a9f466713e6d"
+   },
+   "MOJ-5.1": {
+    "document": "password-storage-and-management-guide",
+    "sha256": "3281c503b7f16a9a57272373bcc586988cffb5b446844848716b6ee538c4e7fe"
+   },
+   "MOJ-5.2": {
+    "document": "password-storage-and-management-guide",
+    "sha256": "cc49ee6e5902b0993aa26b92336c9fecce59959deb662bf63a9192aa0f05a536"
+   },
+   "MOJ-6.1": {
+    "document": "system-lockdown-and-hardening-standard",
+    "sha256": "946ccc95b1954e75b2f00aa96e669185a57e8c0feb086a24aa04bcf1610e61e6"
+   },
+   "MOJ-6.2": {
+    "document": "system-lockdown-and-hardening-standard",
+    "sha256": "eed6de235d6df4548921bb7acfae2f0f188c9b0c796fe3a54a1ed5dc3fdcfbc9"
+   },
+   "MOJ-7.1": {
+    "document": "system-backup-standard",
+    "sha256": "00a1c7c2af58361d8867d9db98ff4a84908d747c3ddec425144f1cd983dcc2aa"
+   },
+   "MOJ-7.2": {
+    "document": "system-backup-standard",
+    "sha256": "0563ec8ba44d8163b6aa7a29d83fe69a4fd46174f0f8797b222aec085cda6dc7"
+   },
+   "MOJ-8.1": {
+    "document": "security-log-collection",
+    "sha256": "1afb6b34384492c92266f4c4e09610b14a99e3bc1bc9d2da566ee6fb0d75a871"
+   },
+   "MOJ-8.2": {
+    "document": "security-log-collection",
+    "sha256": "a529d7dd2445a96dd58ce999dfb3bed82e48854cdf802712a60af1cbe632b812"
+   },
+   "MOJ-9.1": {
+    "document": "logging-and-monitoring",
+    "sha256": "2c25188872c17c990392c46bb3dc768d4f542d381d1dae3e6edc0bad3b3a8f2e"
+   },
+   "MOJ-9.2": {
+    "document": "logging-and-monitoring",
+    "sha256": "53bf04c2b03b69de656405ee71039a0ed7906dda8f1175533d5aec12d9fbb2f1"
+   },
+   "MOJ-10.1": {
+    "document": "public-key-infrastructure-policy",
+    "sha256": "023c362c86d6fc5f4c628bbe44ce47df3f6a54f71349aafe829518c63943aa79"
+   },
+   "MOJ-10.2": {
+    "document": "public-key-infrastructure-policy",
+    "sha256": "03b6b88e007987695e1b26f0f112b9d91d4e566ea9748145a320001c70c0573a"
+   },
+   "MOJ-11.1": {
+    "document": "vulnerability-scanning-and-patch-management-guide",
+    "sha256": "143cc025cd5f8d0b7d8cfaafd2d35abb6f6a68ca24d9e405b888365402870938"
+   },
+   "MOJ-11.2": {
+    "document": "vulnerability-scanning-and-patch-management-guide",
+    "sha256": "af21625f582e851f296f734c140dee8f98c92e4d57564a3ab126f4f99ece07e5"
+   },
+   "MOJ-12.1": {
+    "document": "data-security-and-privacy-lifecycle",
+    "sha256": "82a3e841bf1a30dc9fc04f02db319a7bdd94717ee5777b049066898e788d062f"
+   },
+   "MOJ-13.1": {
+    "document": "using-live-data-for-testing-purposes",
+    "sha256": "3a159d0bf51c0a29a23ff640ec8b7e622975e2641774f2ae25e83a3ca47505cf"
+   },
+   "MOJ-13.2": {
+    "document": "using-live-data-for-testing-purposes",
+    "sha256": "aa91b32da0f4f7bd0ffbdf9e8276851bfdb15502887dcc39531e9a464ec87bd5"
+   },
+   "MOJ-14.1": {
+    "document": "secure-data-transfer-guide",
+    "sha256": "0472876e357431a8fd157bf6cff39ef01976df0cb7f26bfbe8f18cd71bdb4835"
+   },
+   "MOJ-14.2": {
+    "document": "secure-data-transfer-guide",
+    "sha256": "1ae933897a7341ec788c8648c42e4e50347323ee5c75bc38d460a1930c99798d"
+   },
+   "MOJ-15.1": {
+    "document": "management-access",
+    "sha256": "18fa1670c1a1873d789e151670deda91dbec2a017e7f12201937725f383455af"
+   },
+   "MOJ-15.2": {
+    "document": "management-access",
+    "sha256": "26d9bbb7f496c7437e65ecb1ab269833474c94d9b1039051560e0aa7b4953b29"
+   },
+   "MOJ-16.1": {
+    "document": "data-destruction",
+    "sha256": "7101a22ddbe622e8d182ceeeebae5fb1f091bd4f4f0fab6bd8b489ec0c65f2bf"
+   },
+   "MOJ-16.2": {
+    "document": "data-destruction",
+    "sha256": "8806113e5f7202e19cdfa15dc87ad129763cf9bec9dd89743eacc9ca61742a4b"
+   }
+  }
+ },
+ "real_rows": {
+  "MOJ-1.1": {
+   "local": [
+    "mfa-requirement",
+    "credential-sharing"
+   ],
+   "external": [
+    "d3f:Multi-factorAuthentication",
+    "d3f:Token-basedAuthentication"
+   ],
+   "direct": [
+    {
+     "term": "IA-2",
+     "relation": "intersects",
+     "clause_part": [
+      143,
+      190
+     ],
+     "requirement_part": [
+      0,
+      55
+     ],
+     "part_relation": "superset"
+    }
+   ]
+  },
+  "MOJ-1.2": {
+   "local": [
+    "authorization-scope-least-privilege"
+   ],
+   "external": [
+    "d3f:UserAccountPermissions"
+   ],
+   "direct": [
+    {
+     "term": "AC-6",
+     "relation": "intersects",
+     "clause_part": [
+      0,
+      97
+     ],
+     "requirement_part": [
+      0,
+      39
+     ],
+     "part_relation": "subset"
+    }
+   ]
+  },
+  "MOJ-2.1": {
+   "local": [
+    "authorization-scope-least-privilege"
+   ],
+   "external": [
+    "d3f:UserAccountPermissions",
+    "dpv:ActivityMonitoring"
+   ],
+   "direct": [
+    {
+     "term": "AC-6",
+     "relation": "intersects",
+     "clause_part": [
+      150,
+      222
+     ],
+     "requirement_part": [
+      0,
+      39
+     ],
+     "part_relation": "subset"
+    }
+   ]
+  },
+  "MOJ-4.1": {
+   "local": [],
+   "external": [
+    "d3f:ChangeDefaultPassword"
+   ],
+   "direct": [
+    {
+     "term": "IA-5",
+     "relation": "intersects",
+     "clause_part": [
+      0,
+      61
+     ],
+     "requirement_part": [
+      553,
+      603
+     ],
+     "part_relation": "equal"
+    }
+   ]
+  },
+  "MOJ-4.2": {
+   "local": [],
+   "external": [
+    "d3f:StrongPasswordPolicy"
+   ],
+   "direct": [
+    {
+     "term": "IA-5",
+     "relation": "intersects",
+     "clause_part": [
+      86,
+      206
+     ],
+     "requirement_part": [
+      282,
+      371
+     ],
+     "part_relation": "subset"
+    }
+   ]
+  },
+  "MOJ-5.1": {
+   "local": [
+    "credential-custody"
+   ],
+   "external": [
+    "dpv:CredentialManagement",
+    "dpv:HashFunctions"
+   ],
+   "direct": [
+    {
+     "term": "IA-5",
+     "relation": "intersects",
+     "clause_part": [
+      24,
+      102
+     ],
+     "requirement_part": [
+      703,
+      781
+     ],
+     "part_relation": "subset"
+    }
+   ]
+  },
+  "MOJ-5.2": {
+   "local": [],
+   "external": [],
+   "direct": []
+  },
+  "MOJ-6.1": {
+   "local": [],
+   "external": [
+    "d3f:ApplicationConfigurationHardening"
+   ],
+   "direct": [
+    {
+     "term": "CM-6",
+     "relation": "intersects",
+     "clause_part": [
+      207,
+      252
+     ],
+     "requirement_part": [
+      0,
+      87
+     ],
+     "part_relation": "subset"
+    }
+   ]
+  },
+  "MOJ-6.2": {
+   "local": [],
+   "external": [
+    "dpv:ComplianceAssessment"
+   ],
+   "direct": []
+  },
+  "MOJ-7.1": {
+   "local": [],
+   "external": [
+    "dpv:StorageDuration",
+    "dpv:DataBackupProtocols"
+   ],
+   "direct": [
+    {
+     "term": "SI-12",
+     "relation": "subset",
+     "clause_part": [
+      0,
+      73
+     ],
+     "requirement_part": [
+      0,
+      47
+     ],
+     "part_relation": "subset"
+    },
+    {
+     "term": "CP-9",
+     "relation": "intersects",
+     "clause_part": [
+      36,
+      73
+     ],
+     "requirement_part": [
+      88,
+      155
+     ],
+     "part_relation": "intersects"
+    }
+   ]
+  },
+  "MOJ-7.2": {
+   "local": [],
+   "external": [],
+   "direct": []
+  },
+  "MOJ-8.1": {
+   "local": [],
+   "external": [
+    "dpv:LoggingPolicy"
+   ],
+   "direct": [
+    {
+     "term": "SI-4",
+     "relation": "subset",
+     "clause_part": [
+      30,
+      109
+     ],
+     "requirement_part": [
+      430,
+      483
+     ],
+     "part_relation": "subset"
+    }
+   ]
+  },
+  "MOJ-8.2": {
+   "local": [],
+   "external": [
+    "dpv:LoggingPolicy"
+   ],
+   "direct": []
+  },
+  "MOJ-9.1": {
+   "local": [
+    "data-exposure-restricted-readers"
+   ],
+   "external": [
+    "dpv:StorageDuration"
+   ],
+   "direct": [
+    {
+     "term": "SI-12",
+     "relation": "intersects",
+     "clause_part": [
+      37,
+      73
+     ],
+     "requirement_part": [
+      0,
+      47
+     ],
+     "part_relation": "subset"
+    },
+    {
+     "term": "AU-9",
+     "relation": "intersects",
+     "clause_part": [
+      75,
+      129
+     ],
+     "requirement_part": [
+      0,
+      74
+     ],
+     "part_relation": "subset"
+    }
+   ]
+  },
+  "MOJ-9.2": {
+   "local": [
+    "data-exposure-restricted-readers"
+   ],
+   "external": [
+    "dpv:LoggingPolicy",
+    "dpv:AccessControlMethod"
+   ],
+   "direct": [
+    {
+     "term": "AU-9",
+     "relation": "intersects",
+     "clause_part": [
+      164,
+      195
+     ],
+     "requirement_part": [
+      0,
+      74
+     ],
+     "part_relation": "subset"
+    }
+   ]
+  },
+  "MOJ-10.1": {
+   "local": [
+    "reachability-named-callers"
+   ],
+   "external": [
+    "d3f:NetworkIsolation",
+    "d3f:InboundTrafficFiltering"
+   ],
+   "direct": [
+    {
+     "term": "SC-7",
+     "relation": "subset",
+     "clause_part": [
+      30,
+      95
+     ],
+     "requirement_part": [
+      297,
+      368
+     ],
+     "part_relation": "subset"
+    }
+   ]
+  },
+  "MOJ-10.2": {
+   "local": [],
+   "external": [
+    "dpv:CryptographicKeyManagement"
+   ],
+   "direct": [
+    {
+     "term": "SC-12",
+     "relation": "intersects",
+     "clause_part": [
+      46,
+      73
+     ],
+     "requirement_part": [
+      0,
+      39
+     ],
+     "part_relation": "subset"
+    }
+   ]
+  },
+  "MOJ-11.1": {
+   "local": [],
+   "external": [
+    "d3f:AssetVulnerabilityEnumeration",
+    "dpv:VulnerabilityTestingMethods"
+   ],
+   "direct": [
+    {
+     "term": "SI-2",
+     "relation": "intersects",
+     "clause_part": [
+      24,
+      78
+     ],
+     "requirement_part": [
+      0,
+      42
+     ],
+     "part_relation": "subset"
+    }
+   ]
+  },
+  "MOJ-11.2": {
+   "local": [],
+   "external": [
+    "d3f:AssetVulnerabilityEnumeration",
+    "dpv:VulnerabilityTestingMethods"
+   ],
+   "direct": [
+    {
+     "term": "SI-2",
+     "relation": "intersects",
+     "clause_part": [
+      49,
+      125
+     ],
+     "requirement_part": [
+      0,
+      42
+     ],
+     "part_relation": "subset"
+    }
+   ]
+  },
+  "MOJ-12.1": {
+   "local": [],
+   "external": [],
+   "direct": []
+  },
+  "MOJ-13.1": {
+   "local": [],
+   "external": [
+    "dpv:DPIA"
+   ],
+   "direct": [
+    {
+     "term": "RA-3",
+     "relation": "subset",
+     "clause_part": [
+      117,
+      176
+     ],
+     "requirement_part": [
+      329,
+      467
+     ],
+     "part_relation": "equal"
+    }
+   ]
+  },
+  "MOJ-13.2": {
+   "local": [],
+   "external": [],
+   "direct": []
+  },
+  "MOJ-14.1": {
+   "local": [],
+   "external": [],
+   "direct": []
+  },
+  "MOJ-14.2": {
+   "local": [],
+   "external": [],
+   "direct": []
+  },
+  "MOJ-15.1": {
+   "local": [
+    "credential-revocation"
+   ],
+   "external": [
+    "dpv:IdentityManagementMethod"
+   ],
+   "direct": [
+    {
+     "term": "IA-5",
+     "relation": "intersects",
+     "clause_part": [
+      0,
+      58
+     ],
+     "requirement_part": [
+      524,
+      551
+     ],
+     "part_relation": "intersects"
+    }
+   ]
+  },
+  "MOJ-15.2": {
+   "local": [
+    "mfa-requirement",
+    "authorization-grant"
+   ],
+   "external": [
+    "d3f:Multi-factorAuthentication",
+    "d3f:AccessMediation"
+   ],
+   "direct": [
+    {
+     "term": "IA-2",
+     "relation": "intersects",
+     "clause_part": [
+      44,
+      85
+     ],
+     "requirement_part": [
+      0,
+      55
+     ],
+     "part_relation": "subset"
+    },
+    {
+     "term": "AC-3",
+     "relation": "subset",
+     "clause_part": [
+      0,
+      65
+     ],
+     "requirement_part": [
+      0,
+      50
+     ],
+     "part_relation": "subset"
+    }
+   ]
+  },
+  "MOJ-16.1": {
+   "local": [],
+   "external": [
+    "dpv:DataDeletionPolicy",
+    "d3f:DiskErasure"
+   ],
+   "direct": [
+    {
+     "term": "SI-12",
+     "relation": "intersects",
+     "clause_part": [
+      60,
+      106
+     ],
+     "requirement_part": [
+      0,
+      47
+     ],
+     "part_relation": "intersects"
+    }
+   ]
+  },
+  "MOJ-16.2": {
+   "local": [],
+   "external": [
+    "dpv:DataDeletionPolicy"
+   ],
+   "direct": []
+  }
+ },
+ "mapping_reader": {
+  "local": {
+   "MOJ-1.1": [
+    "mfa-requirement",
+    "credential-presented",
+    "credential-sharing",
+    "authentication-mechanism"
+   ],
+   "MOJ-1.2": [
+    "administrative-authority",
+    "authorization-grant",
+    "authorization-scope-least-privilege"
+   ],
+   "MOJ-2.1": [
+    "administrative-authority",
+    "authorization-grant",
+    "authorization-scope-least-privilege"
+   ],
+   "MOJ-4.1": [
+    "credential-rotation"
+   ],
+   "MOJ-4.2": [],
+   "MOJ-5.1": [
+    "credential-custody",
+    "security-configuration-secret-store"
+   ],
+   "MOJ-5.2": [],
+   "MOJ-6.1": [],
+   "MOJ-6.2": [],
+   "MOJ-7.1": [],
+   "MOJ-7.2": [],
+   "MOJ-8.1": [],
+   "MOJ-8.2": [],
+   "MOJ-9.1": [
+    "data-exposure-restricted-readers"
+   ],
+   "MOJ-9.2": [
+    "data-exposure-restricted-readers",
+    "authorization-grant"
+   ],
+   "MOJ-10.1": [
+    "reachability-named-callers",
+    "internet-exposure"
+   ],
+   "MOJ-10.2": [],
+   "MOJ-11.1": [],
+   "MOJ-11.2": [],
+   "MOJ-12.1": [],
+   "MOJ-13.1": [],
+   "MOJ-13.2": [],
+   "MOJ-14.1": [],
+   "MOJ-14.2": [
+    "destination"
+   ],
+   "MOJ-15.1": [
+    "credential-revocation"
+   ],
+   "MOJ-15.2": [
+    "mfa-requirement",
+    "administrative-authority",
+    "authentication-mechanism"
+   ],
+   "MOJ-16.1": [],
+   "MOJ-16.2": []
+  },
+  "external": {
+   "AC-3": {
+    "d3f:AccessMediation": "subset",
+    "dpv:AccessControlMethod": "superset"
+   },
+   "AC-4": {
+    "d3f:NetworkTrafficFiltering": "superset",
+    "dpv:InformationFlowControl": "superset"
+   },
+   "AC-6": {
+    "d3f:UserAccountPermissions": "superset",
+    "dpv:PermissionManagement": "intersects"
+   },
+   "AU-10": {
+    "dpv:DigitalSignatures": "intersects"
+   },
+   "AU-3": {
+    "dpv:LoggingPolicy": "none"
+   },
+   "AU-9": {
+    "dpv:LoggingPolicy": "none"
+   },
+   "CM-6": {
+    "d3f:ApplicationConfigurationHardening": "superset"
+   },
+   "CP-10": {
+    "dpv:DisasterRecoveryProcedures": "intersects"
+   },
+   "CP-9": {
+    "dpv:DataBackupProtocols": "intersects"
+   },
+   "IA-2": {
+    "d3f:Multi-factorAuthentication": "intersects",
+    "d3f:AgentAuthentication": "intersects"
+   },
+   "IA-5": {
+    "dpv:CredentialManagement": "intersects",
+    "d3f:StrongPasswordPolicy": "superset"
+   },
+   "IA-9": {
+    "d3f:AgentAuthentication": "intersects"
+   },
+   "PE-3": {
+    "d3f:PhysicalAccessMediation": "superset",
+    "dpv:PhysicalAccessControlMethod": "superset"
+   },
+   "RA-2": {
+    "dpv:hasSensitivityLevel": "superset"
+   },
+   "SC-12": {
+    "dpv:CryptographicKeyManagement": "intersects"
+   },
+   "SC-23": {
+    "d3f:WebSessionAccessMediation": "intersects"
+   },
+   "SC-24": {
+    "dpv:FailSafeProtocols": "intersects"
+   },
+   "SC-28": {
+    "dpv:EncryptionAtRest": "intersects",
+    "d3f:DiskEncryption": "intersects"
+   },
+   "SC-5": {
+    "d3f:InboundSessionVolumeAnalysis": "none"
+   },
+   "SC-7": {
+    "d3f:NetworkIsolation": "intersects",
+    "dpv:NetworkSecurityProtocols": "intersects"
+   },
+   "SC-8": {
+    "dpv:EncryptionInTransfer": "intersects",
+    "d3f:EncryptedTunnels": "intersects"
+   },
+   "SI-10": {
+    "d3f:ContentValidation": "subset"
+   },
+   "SI-12": {
+    "dpv:StorageDuration": "superset",
+    "dpv:DataDeletionPolicy": "none"
+   },
+   "SI-15": {
+    "d3f:ContentFiltering": "intersects"
+   },
+   "SI-2": {
+    "d3f:SoftwareUpdate": "superset"
+   },
+   "SI-4": {
+    "dpv:ActivityMonitoring": "intersects",
+    "dpv:IntrusionDetectionSystem": "superset"
+   },
+   "SI-7": {
+    "d3f:MessageAuthentication": "intersects",
+    "d3f:FileIntegrityMonitoring": "intersects"
+   },
+   "AC-1": {
+    "dpv:InformationSecurityPolicy": "superset"
+   },
+   "AT-4": {
+    "dpv:SecurityKnowledgeTraining": "none"
+   },
+   "CP-2": {
+    "dpv:DisasterRecoveryProcedures": "superset"
+   },
+   "CP-3": {
+    "dpv:StaffTraining": "superset"
+   },
+   "IR-3": {
+    "dpv:IncidentManagementProcedures": "none"
+   },
+   "PE-2": {
+    "dpv:PhysicalAccessControlMethod": "intersects"
+   },
+   "PL-4": {
+    "dpv:AcceptableUsePolicy": "superset"
+   },
+   "RA-3": {
+    "dpv:RiskAssessment": "superset"
+   },
+   "SA-1": {
+    "dpv:InformationSecurityPolicy": "none"
+   },
+   "SR-6": {
+    "dpv:ThirdPartySecurityProcedures": "intersects"
+   },
+   "V6.4.2": {
+    "d3f:CredentialHardening": "superset"
+   },
+   "V6.8.4": {
+    "d3f:AgentAuthentication": "intersects"
+   },
+   "V6.6.3": {
+    "d3f:One-timePassword": "none",
+    "d3f:AuthenticationEventThresholding": "none"
+   },
+   "V6.5.2": {
+    "dpv:HashFunctions": "superset"
+   },
+   "V7.3.1": {
+    "d3f:SessionTermination": "none"
+   },
+   "V7.1.2": {
+    "d3f:WebSessionAccessMediation": "none"
+   },
+   "V7.2.1": {
+    "d3f:WebSessionAccessMediation": "intersects"
+   },
+   "V7.1.1": {
+    "d3f:SessionTermination": "none"
+   },
+   "V8.1.1": {
+    "dpv:AuthorisationProcedure": "intersects",
+    "d3f:AccessPolicyAdministration": "intersects"
+   },
+   "V8.4.1": {
+    "d3f:AccessMediation": "subset"
+   },
+   "V8.2.1": {
+    "d3f:AccessMediation": "subset",
+    "dpv:AccessControlMethod": "superset"
+   },
+   "V8.2.2": {
+    "d3f:AccessMediation": "subset",
+    "dpv:AccessControlMethod": "superset"
+   },
+   "V9.2.4": {
+    "d3f:Token-basedAuthentication": "none"
+   },
+   "V9.2.2": {
+    "d3f:Token-basedAuthentication": "none"
+   },
+   "V9.2.1": {
+    "d3f:Token-basedAuthentication": "intersects"
+   },
+   "V9.2.3": {
+    "d3f:Token-basedAuthentication": "none"
+   },
+   "V11.4.1": {
+    "dpv:HashFunctions": "intersects"
+   },
+   "V11.3.3": {
+    "dpv:MessageAuthenticationCodes": "intersects"
+   },
+   "V11.1.1": {
+    "dpv:CryptographicKeyManagement": "intersects"
+   },
+   "V11.4.3": {
+    "dpv:HashFunctions": "intersects"
+   },
+   "V12.3.2": {
+    "d3f:Certificate-basedAuthentication": "none"
+   },
+   "V12.3.1": {
+    "dpv:EncryptionInTransfer": "superset",
+    "d3f:EncryptedTunnels": "intersects"
+   },
+   "V12.3.4": {
+    "d3f:CertificatePinning": "intersects"
+   },
+   "V12.1.3": {
+    "d3f:Certificate-basedAuthentication": "intersects"
+   },
+   "V13.4.4": {
+    "d3f:ApplicationConfigurationHardening": "superset"
+   },
+   "V13.1.1": {
+    "d3f:DataExchangeMapping": "intersects"
+   },
+   "V13.3.1": {
+    "dpv:CryptographicKeyManagement": "intersects",
+    "dpv:CredentialManagement": "intersects"
+   },
+   "V13.2.5": {
+    "d3f:OutboundTrafficFiltering": "intersects"
+   },
+   "V14.2.3": {
+    "dpv:Recipient": "none",
+    "d3f:OutboundTrafficFiltering": "intersects"
+   },
+   "V14.2.4": {
+    "dpv:StorageDuration": "superset"
+   },
+   "V16.1.1": {
+    "dpv:LoggingPolicy": "superset"
+   },
+   "V16.2.1": {
+    "dpv:LoggingPolicy": "none"
+   },
+   "V2.1.2": {
+    "d3f:DomainLogicValidation": "none"
+   },
+   "V2.2.1": {
+    "d3f:ContentValidation": "intersects"
+   },
+   "V2.3.3": {
+    "d3f:OperationalLogicValidation": "none"
+   },
+   "V2.1.3": {
+    "d3f:OperationalLogicValidation": "none"
+   },
+   "MOJ-1.1": {
+    "d3f:Multi-factorAuthentication": "intersects",
+    "d3f:Token-basedAuthentication": "none"
+   },
+   "MOJ-1.2": {
+    "d3f:UserAccountPermissions": "superset"
+   },
+   "MOJ-2.1": {
+    "d3f:UserAccountPermissions": "superset",
+    "dpv:ActivityMonitoring": "intersects"
+   },
+   "MOJ-4.1": {
+    "d3f:ChangeDefaultPassword": "intersects"
+   },
+   "MOJ-4.2": {
+    "d3f:StrongPasswordPolicy": "superset"
+   },
+   "MOJ-5.1": {
+    "dpv:CredentialManagement": "intersects",
+    "dpv:HashFunctions": "none"
+   },
+   "MOJ-6.1": {
+    "d3f:ApplicationConfigurationHardening": "intersects"
+   },
+   "MOJ-6.2": {
+    "dpv:ComplianceAssessment": "intersects"
+   },
+   "MOJ-7.1": {
+    "dpv:StorageDuration": "superset",
+    "dpv:DataBackupProtocols": "intersects"
+   },
+   "MOJ-8.1": {
+    "dpv:LoggingPolicy": "none"
+   },
+   "MOJ-8.2": {
+    "dpv:LoggingPolicy": "none"
+   },
+   "MOJ-9.1": {
+    "dpv:StorageDuration": "superset"
+   },
+   "MOJ-9.2": {
+    "dpv:LoggingPolicy": "none",
+    "dpv:AccessControlMethod": "superset"
+   },
+   "MOJ-10.1": {
+    "d3f:NetworkIsolation": "intersects",
+    "d3f:InboundTrafficFiltering": "intersects"
+   },
+   "MOJ-10.2": {
+    "dpv:CryptographicKeyManagement": "intersects"
+   },
+   "MOJ-11.1": {
+    "d3f:AssetVulnerabilityEnumeration": "intersects",
+    "dpv:VulnerabilityTestingMethods": "superset"
+   },
+   "MOJ-11.2": {
+    "d3f:AssetVulnerabilityEnumeration": "intersects",
+    "dpv:VulnerabilityTestingMethods": "superset"
+   },
+   "MOJ-13.1": {
+    "dpv:DPIA": "equal"
+   },
+   "MOJ-15.1": {
+    "dpv:IdentityManagementMethod": "superset"
+   },
+   "MOJ-15.2": {
+    "d3f:Multi-factorAuthentication": "intersects",
+    "d3f:AccessMediation": "intersects"
+   },
+   "MOJ-16.1": {
+    "dpv:DataDeletionPolicy": "none",
+    "d3f:DiskErasure": "intersects"
+   },
+   "MOJ-16.2": {
+    "dpv:DataDeletionPolicy": "none"
+   },
+   "BFS-1.1": {
+    "dpv:SecurityRoleProcedures": "superset"
+   },
+   "BFS-1.2": {
+    "dpv:RiskAssessment": "none"
+   },
+   "BFS-1.4": {
+    "dpv:SecurityKnowledgeTraining": "superset"
+   },
+   "BFS-2.1": {
+    "dpv:SingleSignOn": "superset",
+    "d3f:AgentAuthentication": "intersects"
+   },
+   "BFS-2.2": {
+    "d3f:Multi-factorAuthentication": "intersects"
+   },
+   "BFS-2.3": {
+    "d3f:StrongPasswordPolicy": "superset",
+    "d3f:AccountLocking": "intersects",
+    "dpv:HashFunctions": "superset"
+   },
+   "BFS-2.5": {
+    "d3f:SessionTermination": "none",
+    "d3f:WebSessionAccessMediation": "intersects"
+   },
+   "BFS-3.1": {
+    "d3f:AccessMediation": "intersects",
+    "dpv:AccessControlMethod": "superset"
+   },
+   "BFS-3.2": {
+    "d3f:UserAccountPermissions": "superset",
+    "d3f:AccessMediation": "intersects",
+    "dpv:ApprovalProcedure": "superset"
+   },
+   "BFS-3.4": {
+    "d3f:AgentAuthentication": "intersects",
+    "d3f:Certificate-basedAuthentication": "intersects",
+    "d3f:Token-basedAuthentication": "intersects"
+   },
+   "BFS-4.1": {
+    "dpv:EncryptionInTransfer": "superset",
+    "d3f:EncryptedTunnels": "intersects"
+   },
+   "BFS-4.2": {
+    "dpv:EncryptionAtRest": "superset",
+    "dpv:CryptographicKeyManagement": "intersects"
+   },
+   "BFS-4.3": {
+    "dpv:CredentialManagement": "intersects",
+    "d3f:CredentialRotation": "superset",
+    "d3f:CredentialScrubbing": "superset"
+   },
+   "BFS-5.1": {
+    "d3f:ContentValidation": "intersects"
+   },
+   "BFS-5.2": {
+    "d3f:FileMagicByteVerification": "intersects",
+    "d3f:FileAnalysis": "superset",
+    "d3f:ContentValidation": "intersects"
+   },
+   "BFS-6.1": {
+    "d3f:NetworkIsolation": "intersects",
+    "d3f:NetworkTrafficFiltering": "superset",
+    "dpv:InformationFlowControl": "superset"
+   },
+   "BFS-6.2": {
+    "d3f:DiskEncryption": "intersects",
+    "dpv:MobilePlatformSecurity": "superset"
+   },
+   "BFS-6.3": {
+    "d3f:SoftwareUpdate": "superset"
+   },
+   "BFS-7.1": {
+    "dpv:LoggingPolicy": "none",
+    "dpv:StorageDuration": "superset"
+   },
+   "BFS-7.2": {
+    "dpv:DisasterRecoveryProcedures": "intersects",
+    "dpv:DataBackupProtocols": "intersects"
+   },
+   "BFS-8.1": {
+    "dpv:Purpose": "none",
+    "dpv:Necessity": "none"
+   },
+   "BFS-8.2": {
+    "dpv:StorageDuration": "superset",
+    "dpv:DataDeletionPolicy": "none"
+   },
+   "BFS-8.3": {
+    "dpv:Recipient": "none",
+    "dpv:LegalAgreement": "superset",
+    "dpv:Anonymisation": "intersects"
+   },
+   "BFS-9.1": {
+    "dpv:ThirdPartySecurityProcedures": "superset"
+   }
+  },
+  "direct": {
+   "MOJ-1.1": {
+    "IA-2": "intersects"
+   },
+   "MOJ-1.2": {
+    "AC-6": "intersects"
+   },
+   "MOJ-2.1": {
+    "AC-6": "intersects"
+   },
+   "MOJ-4.1": {
+    "IA-5": "subset"
+   },
+   "MOJ-4.2": {
+    "IA-5": "intersects"
+   },
+   "MOJ-5.1": {
+    "IA-5": "intersects"
+   },
+   "MOJ-6.1": {
+    "CM-6": "intersects"
+   },
+   "MOJ-7.1": {
+    "SI-12": "intersects",
+    "CP-9": "intersects"
+   },
+   "MOJ-8.1": {
+    "SI-4": "intersects"
+   },
+   "MOJ-9.1": {
+    "SI-12": "intersects",
+    "AU-9": "intersects"
+   },
+   "MOJ-9.2": {
+    "AU-9": "intersects"
+   },
+   "MOJ-10.1": {
+    "SC-7": "intersects"
+   },
+   "MOJ-10.2": {
+    "SC-12": "intersects"
+   },
+   "MOJ-11.1": {
+    "SI-2": "intersects"
+   },
+   "MOJ-11.2": {
+    "SI-2": "intersects"
+   },
+   "MOJ-13.1": {
+    "RA-3": "intersects"
+   },
+   "MOJ-15.1": {
+    "IA-5": "intersects"
+   },
+   "MOJ-15.2": {
+    "IA-2": "intersects",
+    "AC-3": "intersects"
+   },
+   "MOJ-16.1": {
+    "SI-12": "intersects"
+   },
+   "BFS-1.2": {
+    "RA-3": "none"
+   },
+   "BFS-2.1": {
+    "IA-2": "intersects",
+    "IA-5": "intersects"
+   },
+   "BFS-2.2": {
+    "IA-2": "intersects"
+   },
+   "BFS-2.3": {
+    "IA-5": "intersects"
+   },
+   "BFS-2.5": {
+    "V7.3.1": "intersects",
+    "V7.1.1": "none"
+   },
+   "BFS-3.1": {
+    "AC-3": "intersects",
+    "V8.2.2": "intersects",
+    "V8.4.1": "intersects"
+   },
+   "BFS-3.2": {
+    "AC-6": "intersects",
+    "V8.2.1": "intersects",
+    "AC-3": "intersects"
+   },
+   "BFS-3.4": {
+    "IA-9": "intersects",
+    "AC-6": "intersects",
+    "SC-5": "intersects"
+   },
+   "BFS-4.1": {
+    "SC-8": "intersects",
+    "V12.3.1": "intersects",
+    "V12.3.2": "intersects"
+   },
+   "BFS-4.2": {
+    "SC-28": "intersects",
+    "SC-12": "intersects",
+    "V11.1.1": "intersects"
+   },
+   "BFS-4.3": {
+    "V13.3.1": "intersects",
+    "IA-5": "intersects",
+    "SC-12": "intersects"
+   },
+   "BFS-5.1": {
+    "SI-10": "superset",
+    "V2.2.1": "intersects"
+   },
+   "BFS-5.2": {
+    "SI-10": "intersects"
+   },
+   "BFS-6.1": {
+    "SC-7": "intersects",
+    "AC-4": "intersects"
+   },
+   "BFS-6.2": {
+    "SC-28": "intersects"
+   },
+   "BFS-6.3": {
+    "SI-2": "intersects"
+   },
+   "BFS-7.1": {
+    "AU-3": "intersects",
+    "AU-9": "intersects",
+    "V16.2.1": "intersects"
+   },
+   "BFS-7.2": {
+    "CP-10": "intersects",
+    "CP-9": "intersects",
+    "CP-2": "none"
+   },
+   "BFS-8.2": {
+    "SI-12": "intersects",
+    "V14.2.4": "intersects"
+   },
+   "BFS-8.3": {
+    "V14.2.3": "intersects"
+   },
+   "BFS-9.1": {
+    "SR-6": "intersects"
+   }
+  }
+ },
+ "real_marks": [
+  {
+   "clauses": {
+    "MOJ-1.1": {
+     "kind": "mixed",
+     "local": [
+      "mfa-requirement",
+      "credential-presented",
+      "credential-sharing"
+     ],
+     "links": {
+      "IA-2": "intersects",
+      "IA-5": "intersects",
+      "AC-6": "intersects"
+     },
+     "ambiguous": false
+    },
+    "MOJ-1.2": {
+     "kind": "mixed",
+     "local": [
+      "administrative-authority",
+      "authorization-grant",
+      "authorization-scope-least-privilege"
+     ],
+     "links": {
+      "AC-6": "intersects"
+     },
+     "ambiguous": false
+    },
+    "MOJ-2.1": {
+     "kind": "mixed",
+     "local": [
+      "administrative-authority",
+      "authorization-grant",
+      "authorization-scope-least-privilege"
+     ],
+     "links": {
+      "AC-6": "intersects",
+      "SI-4": "intersects"
+     },
+     "ambiguous": false
+    },
+    "MOJ-4.1": {
+     "kind": "design",
+     "local": [
+      "credential-rotation"
+     ],
+     "links": {
+      "IA-5": "subset"
+     },
+     "ambiguous": false
+    },
+    "MOJ-4.2": {
+     "kind": "design",
+     "local": [],
+     "links": {
+      "IA-5": "intersects"
+     },
+     "ambiguous": true
+    },
+    "MOJ-5.1": {
+     "kind": "mixed",
+     "local": [
+      "credential-custody",
+      "security-configuration-secret-store"
+     ],
+     "links": {
+      "IA-5": "subset",
+      "V13.3.1": "intersects"
+     },
+     "ambiguous": true
+    },
+    "MOJ-5.2": {
+     "kind": "design",
+     "local": [],
+     "links": {},
+     "ambiguous": true
+    },
+    "MOJ-6.1": {
+     "kind": "mixed",
+     "local": [],
+     "links": {
+      "CM-6": "intersects"
+     },
+     "ambiguous": false
+    },
+    "MOJ-6.2": {
+     "kind": "organizational",
+     "local": [],
+     "links": {},
+     "ambiguous": true
+    },
+    "MOJ-7.1": {
+     "kind": "design",
+     "local": [],
+     "links": {
+      "CP-9": "intersects",
+      "SI-12": "intersects"
+     },
+     "ambiguous": false
+    },
+    "MOJ-7.2": {
+     "kind": "design",
+     "local": [],
+     "links": {},
+     "ambiguous": false
+    },
+    "MOJ-8.1": {
+     "kind": "design",
+     "local": [],
+     "links": {
+      "SI-4": "intersects"
+     },
+     "ambiguous": false
+    },
+    "MOJ-8.2": {
+     "kind": "design",
+     "local": [],
+     "links": {},
+     "ambiguous": true
+    },
+    "MOJ-9.1": {
+     "kind": "mixed",
+     "local": [
+      "data-exposure-restricted-readers"
+     ],
+     "links": {
+      "AU-9": "intersects",
+      "SI-12": "intersects",
+      "V14.2.4": "intersects"
+     },
+     "ambiguous": true
+    },
+    "MOJ-9.2": {
+     "kind": "design",
+     "local": [
+      "data-exposure-restricted-readers",
+      "authorization-grant"
+     ],
+     "links": {
+      "AU-9": "intersects",
+      "AC-3": "intersects",
+      "AC-6": "intersects",
+      "V14.2.4": "intersects"
+     },
+     "ambiguous": false
+    },
+    "MOJ-10.1": {
+     "kind": "design",
+     "local": [
+      "reachability-named-callers",
+      "internet-exposure",
+      "network-membership"
+     ],
+     "links": {
+      "SC-7": "intersects"
+     },
+     "ambiguous": false
+    },
+    "MOJ-10.2": {
+     "kind": "organizational",
+     "local": [],
+     "links": {
+      "SC-12": "intersects"
+     },
+     "ambiguous": false
+    },
+    "MOJ-11.1": {
+     "kind": "mixed",
+     "local": [],
+     "links": {
+      "SI-2": "intersects"
+     },
+     "ambiguous": false
+    },
+    "MOJ-11.2": {
+     "kind": "mixed",
+     "local": [
+      "update-process-tested"
+     ],
+     "links": {
+      "SI-2": "intersects"
+     },
+     "ambiguous": false
+    },
+    "MOJ-12.1": {
+     "kind": "organizational",
+     "local": [],
+     "links": {},
+     "ambiguous": true
+    },
+    "MOJ-13.1": {
+     "kind": "organizational",
+     "local": [],
+     "links": {
+      "RA-3": "intersects"
+     },
+     "ambiguous": false
+    },
+    "MOJ-13.2": {
+     "kind": "design",
+     "local": [],
+     "links": {},
+     "ambiguous": true
+    },
+    "MOJ-14.1": {
+     "kind": "organizational",
+     "local": [],
+     "links": {},
+     "ambiguous": false
+    },
+    "MOJ-14.2": {
+     "kind": "mixed",
+     "local": [
+      "destination"
+     ],
+     "links": {
+      "SC-8": "intersects"
+     },
+     "ambiguous": false
+    },
+    "MOJ-15.1": {
+     "kind": "mixed",
+     "local": [
+      "credential-revocation",
+      "authorization-grant"
+     ],
+     "links": {
+      "IA-5": "intersects"
+     },
+     "ambiguous": false
+    },
+    "MOJ-15.2": {
+     "kind": "design",
+     "local": [
+      "mfa-requirement",
+      "authentication-mechanism",
+      "administrative-authority",
+      "authorization-grant"
+     ],
+     "links": {
+      "AC-3": "intersects",
+      "AC-6": "intersects",
+      "IA-2": "intersects",
+      "V8.2.1": "intersects"
+     },
+     "ambiguous": false
+    },
+    "MOJ-16.1": {
+     "kind": "design",
+     "local": [],
+     "links": {
+      "SI-12": "intersects"
+     },
+     "ambiguous": false
+    },
+    "MOJ-16.2": {
+     "kind": "organizational",
+     "local": [],
+     "links": {},
+     "ambiguous": true
+    }
+   }
+  },
+  {
+   "clauses": {
+    "MOJ-1.1": {
+     "kind": "mixed",
+     "local": [
+      "mfa-requirement",
+      "credential-sharing",
+      "authentication-mechanism",
+      "credential-presented"
+     ],
+     "links": {
+      "IA-2": "intersects",
+      "AC-6": "intersects"
+     },
+     "ambiguous": false
+    },
+    "MOJ-1.2": {
+     "kind": "mixed",
+     "local": [
+      "administrative-authority",
+      "authorization-grant"
+     ],
+     "links": {
+      "AC-6": "intersects"
+     },
+     "ambiguous": false
+    },
+    "MOJ-2.1": {
+     "kind": "mixed",
+     "local": [
+      "administrative-authority",
+      "authorization-grant",
+      "authorization-scope-least-privilege"
+     ],
+     "links": {
+      "AC-6": "intersects",
+      "SI-4": "intersects"
+     },
+     "ambiguous": false
+    },
+    "MOJ-4.1": {
+     "kind": "design",
+     "local": [
+      "credential-rotation"
+     ],
+     "links": {
+      "IA-5": "subset"
+     },
+     "ambiguous": false
+    },
+    "MOJ-4.2": {
+     "kind": "design",
+     "local": [],
+     "links": {
+      "IA-5": "intersects"
+     },
+     "ambiguous": true
+    },
+    "MOJ-5.1": {
+     "kind": "mixed",
+     "local": [
+      "credential-custody",
+      "security-configuration-secret-store"
+     ],
+     "links": {
+      "IA-5": "subset",
+      "V13.3.1": "intersects"
+     },
+     "ambiguous": true
+    },
+    "MOJ-5.2": {
+     "kind": "design",
+     "local": [],
+     "links": {},
+     "ambiguous": true
+    },
+    "MOJ-6.1": {
+     "kind": "mixed",
+     "local": [],
+     "links": {
+      "CM-6": "intersects"
+     },
+     "ambiguous": false
+    },
+    "MOJ-6.2": {
+     "kind": "organizational",
+     "local": [],
+     "links": {},
+     "ambiguous": false
+    },
+    "MOJ-7.1": {
+     "kind": "design",
+     "local": [],
+     "links": {
+      "CP-9": "intersects",
+      "SI-12": "intersects"
+     },
+     "ambiguous": false
+    },
+    "MOJ-7.2": {
+     "kind": "mixed",
+     "local": [],
+     "links": {},
+     "ambiguous": true
+    },
+    "MOJ-8.1": {
+     "kind": "design",
+     "local": [],
+     "links": {
+      "SI-4": "intersects"
+     },
+     "ambiguous": false
+    },
+    "MOJ-8.2": {
+     "kind": "design",
+     "local": [],
+     "links": {},
+     "ambiguous": true
+    },
+    "MOJ-9.1": {
+     "kind": "mixed",
+     "local": [
+      "data-exposure-restricted-readers"
+     ],
+     "links": {
+      "AU-9": "intersects",
+      "SI-12": "intersects",
+      "AC-6": "intersects",
+      "V14.2.4": "intersects"
+     },
+     "ambiguous": true
+    },
+    "MOJ-9.2": {
+     "kind": "design",
+     "local": [
+      "data-exposure-restricted-readers",
+      "authorization-scope-least-privilege",
+      "authorization-grant"
+     ],
+     "links": {
+      "AU-9": "intersects",
+      "AC-3": "intersects",
+      "AC-6": "intersects",
+      "V14.2.4": "intersects"
+     },
+     "ambiguous": false
+    },
+    "MOJ-10.1": {
+     "kind": "design",
+     "local": [
+      "reachability-named-callers",
+      "network-membership",
+      "internet-exposure"
+     ],
+     "links": {
+      "SC-7": "intersects",
+      "AC-4": "intersects"
+     },
+     "ambiguous": false
+    },
+    "MOJ-10.2": {
+     "kind": "organizational",
+     "local": [],
+     "links": {
+      "SC-12": "intersects"
+     },
+     "ambiguous": false
+    },
+    "MOJ-11.1": {
+     "kind": "mixed",
+     "local": [],
+     "links": {
+      "SI-2": "intersects"
+     },
+     "ambiguous": false
+    },
+    "MOJ-11.2": {
+     "kind": "mixed",
+     "local": [],
+     "links": {
+      "SI-2": "intersects"
+     },
+     "ambiguous": false
+    },
+    "MOJ-12.1": {
+     "kind": "organizational",
+     "local": [],
+     "links": {},
+     "ambiguous": true
+    },
+    "MOJ-13.1": {
+     "kind": "organizational",
+     "local": [],
+     "links": {
+      "RA-3": "intersects"
+     },
+     "ambiguous": false
+    },
+    "MOJ-13.2": {
+     "kind": "mixed",
+     "local": [],
+     "links": {},
+     "ambiguous": true
+    },
+    "MOJ-14.1": {
+     "kind": "organizational",
+     "local": [],
+     "links": {},
+     "ambiguous": false
+    },
+    "MOJ-14.2": {
+     "kind": "mixed",
+     "local": [
+      "destination"
+     ],
+     "links": {
+      "SC-8": "intersects"
+     },
+     "ambiguous": false
+    },
+    "MOJ-15.1": {
+     "kind": "mixed",
+     "local": [
+      "credential-revocation"
+     ],
+     "links": {
+      "IA-5": "intersects"
+     },
+     "ambiguous": true
+    },
+    "MOJ-15.2": {
+     "kind": "design",
+     "local": [
+      "mfa-requirement",
+      "administrative-authority",
+      "authorization-grant",
+      "authentication-mechanism"
+     ],
+     "links": {
+      "AC-3": "intersects",
+      "AC-6": "intersects",
+      "IA-2": "intersects",
+      "V8.2.1": "intersects"
+     },
+     "ambiguous": false
+    },
+    "MOJ-16.1": {
+     "kind": "design",
+     "local": [],
+     "links": {
+      "SI-12": "intersects"
+     },
+     "ambiguous": false
+    },
+    "MOJ-16.2": {
+     "kind": "organizational",
+     "local": [],
+     "links": {},
+     "ambiguous": true
+    }
+   }
+  }
+ ]
+}
