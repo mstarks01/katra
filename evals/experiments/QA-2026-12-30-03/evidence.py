@@ -19,7 +19,12 @@ from pydantic import ValidationError
 
 from evals.harness.modes import case_framework_options
 from evals.harness.paths import CORPUS_DIR
-from evals.harness.reference import load_case, source_limits
+from evals.harness.reference import (
+    GoldenCase,
+    load_case,
+    refuse_holdout,
+    source_limits,
+)
 from evals.reference_facts import load_facts
 from katra.assertions import ABSENT, AssertionRecord, CatalogProposal
 from katra.claims import UnknownKey, UnknownRef
@@ -91,6 +96,12 @@ class Expected(NamedTuple):
     labels: frozenset[str]
     #: Whether a second source says the opposite, so the fact stays open.
     conflict: bool
+
+
+def case_of(case_id: str) -> GoldenCase:
+    """The case, which is no holdout case."""
+    refuse_holdout(case_id)
+    return load_case(CORPUS_DIR / case_id)
 
 
 def expected_file(case_id: str) -> dict[str, Any]:
@@ -304,7 +315,7 @@ def reduced_model(
     """The reference System Model with the removed facts open, or with the values
     that a perfect extraction writes in ``written``."""
     held = expected_file(case_id)
-    data = load_case(CORPUS_DIR / case_id).model.model_dump(mode="json")
+    data = case_of(case_id).model.model_dump(mode="json")
     flows = {flow["id"]: flow for flow in data["data_flows"]}
     for flow_id, attribute, _ in held["removed"]:
         flows[flow_id][attribute] = UNKNOWN
@@ -326,7 +337,7 @@ def asked(
     record = AssertionRecord.of(proposal, model, texts)
     if record.issues and not {issue.code for issue in record.issues} <= {"conflict"}:
         raise ValueError(f"{case_id}, {condition}: {record.issues}")
-    options = case_framework_options(load_case(CORPUS_DIR / case_id))
+    options = case_framework_options(case_of(case_id))
     graph = RecordGraph.of_extracted(model, record.catalog)
     return listed(case_id, {q.key for q in early_questions(graph, options)})
 
@@ -471,7 +482,7 @@ def main() -> None:
             "conditions": {name: reading(case_id, name) for name in CONDITIONS},
         }
         for case_id in CASES
-        for full in [load_case(CORPUS_DIR / case_id).sources]
+        for full in [case_of(case_id).sources]
     }
     text = json.dumps(found, indent=1)
     (HERE / "evidence.json").write_text(text + "\n", encoding="utf-8")

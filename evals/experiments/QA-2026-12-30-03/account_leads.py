@@ -20,7 +20,7 @@ from typing import Any, NamedTuple
 from evals.harness.descendants import lane_must_finds
 from evals.harness.lane_replay import PreparedToday, captured_candidates, prepare_today
 from evals.harness.paths import CORPUS_DIR
-from evals.harness.reference import GoldenCase, load_case
+from evals.harness.reference import GoldenCase, load_case, refuse_holdout
 from katra.candidates import Candidate
 from katra.claims import FrameworkAnalysis
 from katra.evidence import known_proposals
@@ -152,6 +152,7 @@ def account_block(
 @cache
 def case_today(case_id: str) -> tuple[GoldenCase, PreparedToday]:
     """A case, and what the shipped preparation gives its lanes today."""
+    refuse_holdout(case_id)
     case = load_case(CORPUS_DIR / case_id)
     return case, prepare_today(case, "stride", "signed")
 

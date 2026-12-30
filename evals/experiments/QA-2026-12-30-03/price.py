@@ -17,7 +17,8 @@ REPEATS = 3
 #: The calls of three ledger rows, as their scopes state them.
 EXTRACTIONS = 5 * 21 * 2  # QA-2026-12-05-01-E1: 5 sweeps a side of 21 cases
 ASSERTIONS = 2 * 4 * 5  # QA-2026-12-28-01-E1: 2 arms, 4 Sources, 5 repeats
-GEMINI = {"default": 0.0669, "low": 0.0211}  # QA-2026-12-20-02, cost-log.tsv
+#: An extraction call of QA-2026-12-20-02-E1 by its thinking, from cost-log.tsv.
+OTHER_EXTRACTION = {"default": 0.0669, "low": 0.0211}
 
 
 def ledger_usd(experiment_id: str) -> float:
@@ -75,9 +76,11 @@ def evidence_part() -> None:
         f"  {REPEATS} repeats: {REPEATS * (extractions + assertions)} calls,"
         f" ${REPEATS * each:.2f}"
     )
-    for level, usd in GEMINI.items():
+    for level, usd in OTHER_EXTRACTION.items():
         total = REPEATS * extractions * usd
-        print(f"  gemini-3.8-flash, thinking {level}: extraction alone ${total:.2f}")
+        print(
+            f"  route of QA-2026-12-20-02-E1, thinking {level}: extraction alone ${total:.2f}"
+        )
 
 
 if __name__ == "__main__":
