@@ -359,7 +359,7 @@ def main() -> None:
         print(name)
         for key, value in found.items():
             print(f"  {key}: {value}")
-    text = json.dumps({"figures": figures, "calls": held}, indent=1, sort_keys=True)
+    text = json.dumps({"figures": figures, "calls": held}, sort_keys=True)
     (HERE / "leads.json").write_text(text + "\n", encoding="utf-8")
 
 
