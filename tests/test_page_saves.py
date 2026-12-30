@@ -2550,6 +2550,31 @@ def test_a_shared_part_taken_away_becomes_no_own_answer(pause):
         assert answers[key_of(PARTS, store)] == {FACETS[1]: "no"}
 
 
+def test_a_row_opened_while_its_share_changes_shows_the_new_shared_answer(pause):
+    """The person opens the row before the new shared answer is saved, and edits
+    nothing in it."""
+    key = key_of(PARTS, ORDERS)
+    for store in (ORDERS, LOG):
+        pause.tick(PARTS, store)
+    for part, said in zip(FACETS, ("yes", "no"), strict=True):
+        pause.put(pause.shared(PARTS), part, said)
+    pause.settle()
+    # One open row keeps the shared parts on the page.
+    pause.row(PARTS, LOG)
+    assert key in pause.shown().closed
+    held = _hold_next(pause)
+    pause.put(pause.row(MECHANISM, CACHE), "value", "none")
+    pause.until(lambda: len(held) == 1)
+    pause.put(pause.shared(PARTS), FACETS[0], "")
+    pause.row(PARTS, ORDERS)
+    assert pause.shown().rows[key] == {FACETS[1]: "no"}
+    held[0].continue_()
+    pause.settle()
+
+    assert pause.held().answers[key] == {FACETS[1]: "no"}
+    assert pause.held().answers[key_of(PARTS, LOG)] == {FACETS[1]: "no"}
+
+
 def test_a_later_refusal_goes_after_the_save_lands(pause):
     """The page dropped a share before the refusal."""
     share = {"answer": {"key": CHOICE, "value": "yes"}, "covers": [LOG]}
@@ -2952,20 +2977,10 @@ class RandomJob:
                 if row.get(part) != job.get(part)
                 # The Control states a part that the page takes back.
                 and not (self.control and (key, part) in _CONTROLLED)
-                # A row opened after the shared answer changed shows the saved
-                # answer until the save lands. The run reads the shared one.
-                and not (
-                    shown.ticks.get(key) and self._is_shared(key, part, job, shown)
-                )
                 # A shared answer changes the note when it is saved.
                 and not (part == "note" and self._shared_note(key, shown))
             }
             assert not wrong, f"{key}: the page showed {row}, the run read {job}"
-
-    @staticmethod
-    def _is_shared(key: Key, part: str, job: dict[str, str], shown: Shown) -> bool:
-        said = shown.shares.get(("", *key[1:]), {}).get(part)
-        return said is not None and job.get(part) == said
 
     @staticmethod
     def _shared_note(key: Key, shown: Shown) -> bool:

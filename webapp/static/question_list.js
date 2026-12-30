@@ -158,6 +158,15 @@ const questionList = ({
     const covered = saved && held && held.covers.includes(keyRef(row.q.key).element_id);
     return covered ? withoutShare(saved, held) : saved;
   };
+  // Show in an opened row the saved own answer of its element, under the shared answer
+  // that its box shows now. A change of that one can wait for its save, and the held
+  // share then wrote another answer.
+  const showCurrent = (row) => {
+    const { box } = row;
+    if (!box || !box.shared) return;
+    const [own, shared] = [ownSaved(row), row.inherited && box.sharedAnswer()];
+    row.show(shared ? answeredOver(own, shared) : own);
+  };
   // The note that the held share of its box wrote for an element, or "".
   const heldNote = (row) => {
     const { held } = row.box;
@@ -340,6 +349,7 @@ const questionList = ({
     fields.className = "answer-fields";
     fields.append(shown, " ", button("Change", () => {
       drawFact(row, answer);
+      showCurrent(row);
       if (row.input && typeof row.input.focus === "function") row.input.focus();
     }, "quiet"));
     row.node.replaceChildren(title, ...notes(row), fields);
@@ -546,7 +556,10 @@ const questionList = ({
     const shown = document.createElement("td");
     shown.textContent = answerText(answer);
     const change = document.createElement("td");
-    change.append(button("Change", () => drawFacetRow(row, answer), "quiet"));
+    change.append(button("Change", () => {
+      drawFacetRow(row, answer);
+      showCurrent(row);
+    }, "quiet"));
     row.compact = true;
     row.read = () => null;
     row.cells = [];
@@ -935,7 +948,8 @@ const questionList = ({
       if (!box.shared || !members.length) continue;
       const share = held.get(shareKey(members[0].q.key)) || null;
       const covers = (row) => Boolean(share && share.covers.includes(keyRef(row.q.key).element_id));
-      for (const row of members) if (row.inherited === undefined) coverHeld(row, share);
+      const added = members.filter((row) => row.inherited === undefined);
+      for (const row of added) coverHeld(row, share);
       const unsent = box.held !== undefined && (box.sharedAnswer() || box.sharedShown());
       const before = box.held && box.held.answer;
       if (takes(box, share)) {
@@ -953,6 +967,7 @@ const questionList = ({
       // A part that a shared answer left blank shows the own answer that the service
       // holds. The part that a held share writes can be on its way out.
       for (const row of members) if (!row.compact) row.show(said(row, ownSaved(row)));
+      for (const row of added) if (!row.compact && sameAnswer(row.read(), row.saved)) showCurrent(row);
       showCovers(box);
     }
     return dropped;
