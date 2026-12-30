@@ -53,10 +53,11 @@ for finding a pair do not change.
 | The requirement is broken, so the clause is broken (equal, superset) | 8 | 4 |
 
 30 of the 31 pairs allow a conclusion, and 25 allow one that the readers do not support. The
-results file lists the 25. For example, the row BFS-6.3 to SI-2 says "subset". SI-2 lets the organization choose the period for
-an update, and the clause demands 7 days for a critical fix. A system that meets SI-2 with a
-period of 30 days would count as one that meets the clause. "Not supported" means that the
-conclusion does not follow. It does not mean that the system breaks the clause.
+results file lists the 25. For example, the row BFS-6.3 to SI-2 says "subset". SI-2 lets the
+organization choose the period for an update, and the clause demands 7 days for a critical
+fix. A system that meets SI-2 with a period of 30 days would count as one that meets the
+clause. "Not supported" means that the conclusion does not follow. It does not mean that the
+system breaks the clause.
 
 **Applicability was not scored.** A relation of the whole texts includes the scope, by rule 2 of
 the instructions. No label says separately whether a wrong scope caused a wrong relation.
