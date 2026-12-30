@@ -118,10 +118,9 @@ the critic rejected none, and must-finds by structure rose from 13 to 15
 cases linked 100 of 112 leads and matched 26 of 36 must-finds with this closing and
 with the rule of `frameworks/stride/output.md` that unverified encryption gives a
 conditional position on a crossing flow. Without the two texts it linked 73 and
-matched 17. The first ten of the twenty calls
-failed their frozen limits, and the pooled result is on both limits with no margin
-(`QA-2026-12-30-04-E2` and `-E3`). The runs had no paired arm, and the links are the
-model's own.
+matched 17. The first ten of the twenty calls failed their frozen limits, and the
+pooled result is on both limits with no margin (`QA-2026-12-30-04-E2` and `-E3`).
+The runs had no paired arm, and the links are the model's own.
 
 **Not yet measured:** the tampering and disclosure lanes on other cases, and the
 other four lanes, the critic and the final report with this closing; the holdout
