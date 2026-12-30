@@ -401,8 +401,8 @@ async def _extract(step: Step, deployment: Deployment, seen: Seen) -> Called:
         if isinstance(failure.cause, LiveInferenceRefused):
             raise failure.cause from failure
         # The call that failed reported no usage, so the run stops after it.
-        failed = {"failed": str(failure.cause)}
-        return Called((_measured(step, deployment, seen),), digest, failed)
+        unmetered = _measured(step, deployment, seen)
+        return Called((unmetered,), digest, {"failed": str(failure.cause)})
     try:
         return _scored_extraction(step, graph_run, digest)
     except Exception as error:  # noqa: BLE001 - keep the paid call
