@@ -402,14 +402,13 @@ const questionList = ({
       cell: selects[column],
       select: inputs[column],
     }));
-    // A note that the service holds with no facet can change by itself.
-    const noted = onlyNote(prefill);
     row.read = () => {
       const given = {};
       for (const select of inputs) {
         if (select.value) given[select.dataset.facet] = select.value;
       }
-      return Object.keys(given).length || (noted && detail.value.trim())
+      // A note is saved with no answer beside it.
+      return Object.keys(given).length || detail.value.trim()
         ? withDetail({ key: q.key, facets: given }, detail.value.trim())
         : null;
     };
@@ -577,7 +576,7 @@ const questionList = ({
     box.sharedClear = (row) => row.set({ value: "" });
     box.sharedAnswer = () => {
       const answer = shared.answer();
-      if (!answer) return null;
+      if (!answer || onlyNote(answer)) return null;
       const { key, ...rest } = answer;
       return rest;
     };
@@ -890,6 +889,7 @@ const changedPart = (answer, start) => {
   if (!answer || sameAnswer(answer, start)) return null;
   if (!start) return answer;
   const note = answer.detail || "";
+  if (onlyNote(answer) && note === (start.detail || "")) return null;
   if (!answer.facets && !start.facets) {
     return note && answer.value === start.value ? { key: answer.key, facets: {}, detail: note } : answer;
   }

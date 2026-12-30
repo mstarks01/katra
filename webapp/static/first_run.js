@@ -941,7 +941,9 @@
     // An element that holds the shared answer sends no answer of its own: the
     // box's share carries it.
     if (row.inherited) {
-      edits.delete(rowKey(row));
+      // A note that waits to be saved stays the element's own.
+      const waits = edits.get(rowKey(row));
+      if (!waits || !onlyNote(waits.answer)) edits.delete(rowKey(row));
       return boxChanged;
     }
     return registerOwn(row) || boxChanged;
@@ -974,7 +976,7 @@
   const skipRow = (row) => {
     const key = rowKey(row);
     const answer = row.read();
-    const partial = answer && row.q.form === "facets" && row.open && row.open();
+    const partial = answer && (onlyNote(answer) || (row.q.form === "facets" && row.open && row.open()));
     edits.set(key, {
       q: row.q,
       kind: row.kind,
@@ -1895,7 +1897,7 @@
     for (const row of [...rows.values()]) {
       if (!row.listed || row.compact || row.node.hidden) continue;
       const answer = row.read();
-      if (!answer || (row.open && row.open())) skipRow(row);
+      if (!answer || onlyNote(answer) || (row.open && row.open())) skipRow(row);
     }
     await flush();
   }));

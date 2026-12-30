@@ -2397,6 +2397,68 @@ await settle();
     assert all(body["facts"] == [] for body in sent)
 
 
+def test_a_note_in_a_value_row_after_an_untick_is_saved():
+    """The row then holds a note and no value."""
+    first, second = valid_model().data_flows[:2]
+    facts = [_control_row(flow, "choice") for flow in (first, second)]
+    for fact in facts:
+        fact |= {"choices": [{"id": "yes", "name": ""}]}
+    steps = (
+        _SHARED_STEPS.replace("FACTS", json.dumps(facts))
+        + """
+const [own] = rowsOf();
+const tick = child(own, "input"); tick.checked = true; tick.listeners.change();
+const shareSelect = child(shared[0].children[0], "select");
+shareSelect.value = "yes"; shareSelect.listeners.change();
+await settle();
+tick.checked = false; tick.listeners.change();
+await settle();
+const note = walk(own).find(n => n.className === "answer-detail");
+note.value = "we checked it"; note.listeners.input({ type: "input" });
+await ids.continue.listeners.click(); await settle();
+"""
+    )
+    calls = _run_form_script(steps)["calls"]
+    given = [
+        f for c in calls if c.get("url") == "/answer/r1" for f in c["body"]["facts"]
+    ]
+    assert given == [{"key": facts[0]["key"], "facets": {}, "detail": "we checked it"}]
+
+
+@pytest.mark.parametrize("action", ["tick", "skip"])
+def test_a_tick_or_a_skip_keeps_the_note_that_waits(action):
+    """The person types a note and then ticks the element or skips the question
+    before the page saves the note."""
+    first, second = valid_model().data_flows[:2]
+    facts = [_control_row(flow, "choice") for flow in (first, second)]
+    for fact in facts:
+        fact |= {"choices": [{"id": "yes", "name": ""}]}
+    steps = (
+        _SHARED_STEPS.replace("FACTS", json.dumps(facts))
+        + """
+const [own] = rowsOf();
+const value = child(shared[0].children[0], "select");
+value.value = "yes"; value.listeners.change();
+const note = walk(own).find(n => n.className === "answer-detail");
+note.value = "we checked it"; note.listeners.input({ type: "input" });
+const tick = child(own, "input");
+if (ACTION === "tick") { tick.checked = true; tick.listeners.change(); }
+else walk(own).find(n => n.className === "quiet skip").listeners.click();
+await settle();
+await ids.continue.listeners.click(); await settle();
+""".replace("ACTION", json.dumps(action))
+    )
+    calls = _run_form_script(steps)["calls"]
+    # The stub holds no answer, so the page sends its edits again at the start.
+    body = next(c["body"] for c in calls if c.get("url") == "/answer/r1")
+    key = facts[0]["key"]
+    assert body["facts"] == [{"key": key, "facets": {}, "detail": "we checked it"}]
+    assert [share["covers"] for share in body.get("shares", [])] == (
+        [[first.id]] if action == "tick" else []
+    )
+    assert body["skip"] == ([key] if action == "skip" else [])
+
+
 def test_a_part_ticked_after_a_reload_joins_the_held_share():
     """An element the held share covers is answered, so a reload lists it
     under "Your answers", marked shared. An element ticked then joins the
@@ -3080,8 +3142,8 @@ calls.push(walk(ids.questions).filter(n => n.className === "question-context-con
 
 def test_no_to_the_rest_answers_only_the_blank_capability_questions():
     """The button answers "no" to each blank capability row, as each row's own
-    answer; a capability answered "yes", one with only a typed detail, and a
-    blank field row stay as they are."""
+    answer; a capability answered "yes" and a blank field row stay as they are. A
+    capability with only a typed detail sends the detail as a note alone."""
 
     def capability(name):
         return _text_row(["", "", "", "", "", name], f"{name}?") | {
@@ -3123,6 +3185,11 @@ ids["no-rest"].listeners.click(); await settle(); await settle();
         "label": "Answer “no” to every question about the application left blank (1)",
     }
     assert sorted(sent["body"]["facts"], key=lambda f: f["key"][5]) == [
+        {
+            "key": rows[2]["key"],
+            "facets": {},
+            "detail": "only the admin console",
+        },
         {"key": rows[0]["key"], "value": "yes"},
         {"key": rows[1]["key"], "value": "no"},
     ]
@@ -5508,6 +5575,31 @@ calls.push({ export: document.getElementById("export-questions").textContent });
             },
         }
         assert self.text(payloads).count("One shared answer for 2 elements") == 2
+
+    @pytest.mark.parametrize("final", [True, False])
+    def test_an_answer_with_an_own_part_is_not_marked_shared(self, final):
+        """A share wrote the whole answer of the second element only."""
+        store, flow = valid_model().data_stores[0], valid_model().data_flows[0]
+        share = {
+            "answer": {"key": _LIMITS_SHAPE, "facets": {"rate": "yes"}},
+            "covers": [store.id, flow.id],
+        }
+        rows = []
+        for element, own in ((store, {"size": "no"}), (flow, {})):
+            key = [element.id, *_LIMITS_SHAPE[1:]]
+            facets = {"rate": "yes", **own}
+            question = facet_fact(element) | {"key": key, "corrected": False}
+            rows.append(question | {"answer": {"key": key, "facets": facets}})
+        held = {"answers": rows, "shares": [share], "revision": 1}
+        payloads = {
+            "report": {"system_model": valid_model().model_dump(mode="json")},
+            "link_questions": [],
+            "fact_questions": [],
+            "final": final,
+            "corrections": held | {"findings": []},
+            "earlier": held | {"draft": {"links": [], "facts": [], "shares": []}},
+        }
+        assert self.text(payloads).count("One shared answer for 2 elements") == 1
 
     def test_a_corrected_answer_is_its_part_s_own(self):
         first, second = valid_model().data_flows[:2]

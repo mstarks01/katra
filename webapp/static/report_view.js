@@ -1909,8 +1909,8 @@
   // The rows the Questions section draws, under their group headings. An
   // earlier answer prints as its text; an open question prints its history
   // and the findings it informs.
-  // An answer a share wrote prints so, with how many elements the share covers
-  // (ADR 0114). A corrected answer is its element's own.
+  // An answer a share wrote in whole prints so, with how many elements the share
+  // covers (ADR 0114). A corrected answer is its element's own.
   const shareOfKey = sharesByKey(FINAL ? (CORRECTIONS.shares || []) : [...SAVED_SHARES.values()]);
   const byGroup = new Map();
   ENTRIES.forEach(entry => {
@@ -1926,7 +1926,7 @@
       if (q.answer) {
         item.append(h("div", { class: "meta" }, `Answer: ${kind === "link" ? linkAnswerText(q.answer) : answerText(q.answer)}`));
         const share = kind === "fact" && !q.corrected && shareOfKey.get(questionKey(q.key));
-        if (share) item.append(h("div", { class: "meta" }, `One shared answer for ${counted(coveredCount([share]), "element", "elements")}`));
+        if (share && sameAnswer(q.answer, share.answer)) item.append(h("div", { class: "meta" }, `One shared answer for ${counted(coveredCount([share]), "element", "elements")}`));
       }
       item.append(...correctionNote(q));
       if (q.history) item.append(h("div", { class: "meta" }, HISTORY[q.history]));
