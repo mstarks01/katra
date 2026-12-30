@@ -1,0 +1,422 @@
+{
+ "first round, by the first labels": {
+  "same relation": {
+   "count": 6,
+   "of": 31,
+   "share": 0.194
+  },
+  "matrix, row then readers": {
+   "equal": {
+    "subset": 1,
+    "superset": 2
+   },
+   "intersects": {
+    "intersects": 1
+   },
+   "subset": {
+    "intersects": 19,
+    "subset": 3
+   },
+   "superset": {
+    "intersects": 3,
+    "superset": 2
+   }
+  },
+  "reversed direction": 0,
+  "false equal": [
+   [
+    "BFS-3.1",
+    "V8.2.2"
+   ],
+   [
+    "BFS-4.1",
+    "V12.3.2"
+   ],
+   [
+    "BFS-7.1",
+    "V16.2.1"
+   ]
+  ],
+  "directed rows that both readers confirm": {
+   "count": 5,
+   "of": 30,
+   "share": 0.167
+  },
+  "conclusions that the rows allow": 33,
+  "of those, wrong by the readers": {
+   "requirement met, so clause met": 21,
+   "requirement broken, so clause broken": 4
+  },
+  "pairs that both readers gave": 35
+ },
+ "common instructions": {
+  "pairs": 55,
+  "same relation when one reader reads in reverse": {
+   "count": 51,
+   "of": 55,
+   "share": 0.927
+  },
+  "matrix, forward then reversed": {
+   "intersects": {
+    "intersects": 47,
+    "superset": 3
+   },
+   "none": {
+    "intersects": 1,
+    "none": 3
+   },
+   "superset": {
+    "superset": 1
+   }
+  },
+  "same relation of the closest part": {
+   "count": 42,
+   "of": 55,
+   "share": 0.764
+  },
+  "matrix of the parts": {
+   "equal": {
+    "equal": 1,
+    "superset": 3
+   },
+   "intersects": {
+    "intersects": 19,
+    "superset": 4
+   },
+   "none": {
+    "intersects": 1,
+    "none": 3
+   },
+   "subset": {
+    "intersects": 5,
+    "subset": 16
+   },
+   "superset": {
+    "superset": 3
+   }
+  },
+  "pairs that a reader marked unsure": [
+   14,
+   9
+  ],
+  "first labels against these labels": {
+   "intersects": {
+    "intersects": 31
+   },
+   "subset": {
+    "intersects": 4
+   },
+   "superset": {
+    "intersects": 2,
+    "superset": 1
+   }
+  }
+ },
+ "first round, by the labels with instructions": {
+  "same relation": {
+   "count": 4,
+   "of": 33,
+   "share": 0.121
+  },
+  "matrix, row then readers": {
+   "equal": {
+    "intersects": 2
+   },
+   "intersects": {
+    "intersects": 3
+   },
+   "subset": {
+    "intersects": 24
+   },
+   "superset": {
+    "intersects": 3,
+    "superset": 1
+   }
+  },
+  "reversed direction": 0,
+  "false equal": [
+   [
+    "BFS-3.1",
+    "V8.2.2"
+   ],
+   [
+    "BFS-4.1",
+    "V12.3.2"
+   ]
+  ],
+  "directed rows that both readers confirm": {
+   "count": 1,
+   "of": 30,
+   "share": 0.033
+  },
+  "conclusions that the rows allow": 32,
+  "of those, wrong by the readers": {
+   "requirement met, so clause met": 26,
+   "requirement broken, so clause broken": 5
+  }
+ },
+ "real standard": {
+  "clauses": 28,
+  "kinds": {
+   "design": {
+    "design": 10,
+    "mixed": 2
+   },
+   "mixed": {
+    "mixed": 10
+   },
+   "organizational": {
+    "organizational": 6
+   }
+  },
+  "clauses marked ambiguous": [
+   9,
+   10
+  ],
+  "clauses with no expected link": 8,
+  "readers give one relation": {
+   "count": 32,
+   "of": 32,
+   "share": 1.0
+  },
+  "relations that both readers gave": {
+   "intersects": 30,
+   "subset": 2
+  },
+  "relation of the author's rows": {
+   "same relation": {
+    "count": 15,
+    "of": 22,
+    "share": 0.682
+   },
+   "matrix, row then readers": {
+    "intersects": {
+     "intersects": 15,
+     "subset": 2
+    },
+    "subset": {
+     "intersects": 5
+    }
+   },
+   "reversed direction": 0,
+   "false equal": [],
+   "directed rows that both readers confirm": {
+    "count": 0,
+    "of": 5,
+    "share": 0.0
+   },
+   "conclusions that the rows allow": 5,
+   "of those, wrong by the readers": {
+    "requirement met, so clause met": 5
+   }
+  },
+  "relation of the mapping reader's rows": {
+   "same relation": {
+    "count": 21,
+    "of": 22,
+    "share": 0.955
+   },
+   "matrix, row then readers": {
+    "intersects": {
+     "intersects": 20,
+     "subset": 1
+    },
+    "subset": {
+     "subset": 1
+    }
+   },
+   "reversed direction": 0,
+   "false equal": [],
+   "directed rows that both readers confirm": {
+    "count": 1,
+    "of": 1,
+    "share": 1.0
+   },
+   "conclusions that the rows allow": 1,
+   "of those, wrong by the readers": {}
+  },
+  "links": {
+   "expected links": 32,
+   "links that one reader gave": 3,
+   "arms": {
+    "local only": {
+     "precision": {
+      "count": 11,
+      "of": 12,
+      "share": 0.917
+     },
+     "recall": {
+      "count": 11,
+      "of": 32,
+      "share": 0.344
+     },
+     "expected links that the local terms miss": 0
+    },
+    "direct only": {
+     "precision": {
+      "count": 22,
+      "of": 22,
+      "share": 1.0
+     },
+     "recall": {
+      "count": 22,
+      "of": 32,
+      "share": 0.688
+     },
+     "expected links that the local terms miss": 14
+    },
+    "external only": {
+     "precision": {
+      "count": 18,
+      "of": 26,
+      "share": 0.692
+     },
+     "recall": {
+      "count": 18,
+      "of": 32,
+      "share": 0.562
+     },
+     "expected links that the local terms miss": 11
+    },
+    "local and direct": {
+     "precision": {
+      "count": 25,
+      "of": 26,
+      "share": 0.962
+     },
+     "recall": {
+      "count": 25,
+      "of": 32,
+      "share": 0.781
+     },
+     "expected links that the local terms miss": 14
+    },
+    "local and external": {
+     "precision": {
+      "count": 22,
+      "of": 31,
+      "share": 0.71
+     },
+     "recall": {
+      "count": 22,
+      "of": 32,
+      "share": 0.688
+     },
+     "expected links that the local terms miss": 11
+    },
+    "all three": {
+     "precision": {
+      "count": 28,
+      "of": 37,
+      "share": 0.757
+     },
+     "recall": {
+      "count": 28,
+      "of": 32,
+      "share": 0.875
+     },
+     "expected links that the local terms miss": 17
+    }
+   }
+  },
+  "effort in rows": {
+   "local, written and accepted": [
+    11,
+    10
+   ],
+   "external, written and accepted": [
+    32,
+    25
+   ],
+   "direct, written and accepted": [
+    22,
+    22
+   ]
+  }
+ },
+ "synthetic standard, with one rule for a part in each arm": {
+  "expected links": 45,
+  "links that one reader gave": 5,
+  "arms": {
+   "local only": {
+    "precision": {
+     "count": 33,
+     "of": 52,
+     "share": 0.635
+    },
+    "recall": {
+     "count": 33,
+     "of": 45,
+     "share": 0.733
+    },
+    "expected links that the local terms miss": 0
+   },
+   "direct only": {
+    "precision": {
+     "count": 36,
+     "of": 38,
+     "share": 0.947
+    },
+    "recall": {
+     "count": 36,
+     "of": 45,
+     "share": 0.8
+    },
+    "expected links that the local terms miss": 7
+   },
+   "external only": {
+    "precision": {
+     "count": 31,
+     "of": 46,
+     "share": 0.674
+    },
+    "recall": {
+     "count": 31,
+     "of": 45,
+     "share": 0.689
+    },
+    "expected links that the local terms miss": 6
+   },
+   "local and direct": {
+    "precision": {
+     "count": 40,
+     "of": 59,
+     "share": 0.678
+    },
+    "recall": {
+     "count": 40,
+     "of": 45,
+     "share": 0.889
+    },
+    "expected links that the local terms miss": 7
+   },
+   "local and external": {
+    "precision": {
+     "count": 39,
+     "of": 69,
+     "share": 0.565
+    },
+    "recall": {
+     "count": 39,
+     "of": 45,
+     "share": 0.867
+    },
+    "expected links that the local terms miss": 6
+   },
+   "all three": {
+    "precision": {
+     "count": 41,
+     "of": 71,
+     "share": 0.577
+    },
+    "recall": {
+     "count": 41,
+     "of": 45,
+     "share": 0.911
+    },
+    "expected links that the local terms miss": 8
+   }
+  }
+ },
+ "a turn swaps subset and superset": true
+}
