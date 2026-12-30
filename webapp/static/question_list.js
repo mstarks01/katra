@@ -729,7 +729,7 @@ const questionList = ({
   // each element it covers is ticked and holds it. A box whose share waits to be
   // saved (`pending`) keeps what the person did.
   const restoreShares = (shares, pending) => {
-    const held = new Map(shares.map((share) => [shareKey(share.answer.key), share]));
+    const held = boxShares(shares);
     for (const box of boxes) {
       const members = box.rows.filter((row) => row.kind === "fact");
       if (!box.shared || !members.length) continue;
@@ -796,6 +796,18 @@ const shareKey = (key) => `share:${questionKey(shapeOf(key))}`;
 // that covers it (`SharedAnswer.key_of`).
 const sharesByKey = (shares) => new Map(shares.flatMap((share) => share.covers
   .map((element) => [questionKey(withElement(share.answer.key, element)), share])));
+// The share that each box shows, by its `shareKey`. An own answer to one part
+// of a share leaves a second share of the question with the other parts, for
+// that element alone. The box shows the first one with the most parts.
+const boxShares = (shares) => {
+  const parts = (share) => Object.keys(share.answer.facets || {}).length;
+  const found = new Map();
+  for (const share of shares) {
+    const key = shareKey(share.answer.key);
+    if (!found.has(key) || parts(share) > parts(found.get(key))) found.set(key, share);
+  }
+  return found;
+};
 // How many elements the shares cover. Each counts as one fact answer in a
 // request (ADR 0114).
 const coveredCount = (shares) => shares.reduce((n, share) => n + share.covers.length, 0);

@@ -70,8 +70,7 @@
   // The saved shares by `shareKey` (ADR 0114): the draft's over those the
   // report's run read. A follow-up share replaces the saved one of its
   // question, so a box sends the elements that one covers too.
-  const SAVED_SHARES = new Map([...(EARLIER.shares || []), ...(DRAFT.shares || [])]
-    .map(share => [shareKey(share.answer.key), share]));
+  const SAVED_SHARES = new Map([...boxShares(EARLIER.shares || []), ...boxShares(DRAFT.shares || [])]);
   // An answer to start an editor from: the draft's, over a kept answer's.
   const startFrom = (kept, key) => {
     const drafted = DRAFT_FACTS.get(questionKey(key));
@@ -1085,12 +1084,18 @@
   problem.hidden = true;
   // Every row whose answer would be sent, with what it sends and the whole
   // answer it read, which a save keeps as the row's start.
-  const changes = () => [...QUESTION_ROWS.values()]
-    .map(row => {
-      const read = row.read ? row.read() : null;
-      return { row, read, answer: changedPart(read, row.start) };
-    })
-    .filter(({ answer }) => answer);
+  // An element that leaves its saved share sends each part that its row shows:
+  // the service takes away a part of the share that the answer leaves out.
+  const changes = () => {
+    const covered = sharesByKey([...SAVED_SHARES.values()]);
+    return [...QUESTION_ROWS.values()]
+      .map(row => {
+        const read = row.read ? row.read() : null;
+        const part = changedPart(read, row.start);
+        return { row, read, answer: part && covered.has(rowKey(row)) ? read : part };
+      })
+      .filter(({ answer }) => answer);
+  };
 
   if (RESUMED_BY) {
     // The follow-up has run, or runs now: the page offers no second one.

@@ -22,7 +22,12 @@ from typing import Annotated, Self
 
 from pydantic import AfterValidator, BaseModel, ConfigDict
 
-from katra.answer_shares import SharedAnswer, merged_shares, without_shares
+from katra.answer_shares import (
+    SharedAnswer,
+    answers_by_key,
+    merged_shares,
+    without_shares,
+)
 from katra.claims import UnknownKey
 from katra.fact_answers import (
     MAX_HELD_FACTS,
@@ -104,7 +109,7 @@ class SentAnswers(_Answers):
     """Answers with each share held as a request sent it."""
 
     def _unwritten(self) -> dict[UnknownKey, FactAnswer]:
-        return {key: share.answer for share in self.shares for key in share.keys()}
+        return answers_by_key(self.shares)
 
     def written(self) -> AnswerSet:
         """These answers with each share's answer written as each covered

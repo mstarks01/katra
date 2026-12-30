@@ -330,11 +330,11 @@ class TestEachPartKeepsItsOrigin:
 
         held = _save(held, SentAnswers(shares=(_share("mutual TLS", STORE),)))
 
-        assert held.facts == (
-            FactAnswer(key=_key(STORE), value="mutual TLS"),
-            note,
-            own,
-        )
+        assert {fact.key: fact for fact in held.facts} == {
+            _key(STORE): FactAnswer(key=_key(STORE), value="mutual TLS"),
+            _key(READ): note,
+            _key(LOGIN): own,
+        }
 
     def test_the_run_reads_only_the_own_part_after_the_withdrawal(self):
         """The answers Source and the projected model lose the shared part."""

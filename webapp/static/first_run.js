@@ -678,11 +678,15 @@
     const links = [];
     const shares = [];
     const skip = [];
-    for (const edit of sent.values()) {
+    const covered = sharesByKey((view || {}).answered_shares || []);
+    for (const [key, edit] of sent) {
       if (edit.skip) skip.push(edit.q.key);
       if (!edit.answer) continue;
       if (edit.kind === "link") links.push(edit.answer);
       else if (edit.kind === "share") shares.push(edit.answer);
+      // An element that leaves its share sends each part that its row shows:
+      // the service takes away a part of the share that the answer leaves out.
+      else if (covered.has(key)) facts.push(edit.answer);
       // An edit that only blanks a facet sends the others, as it stands.
       else facts.push(changedPart(edit.answer, baseOf(edit)) || edit.answer);
     }
@@ -796,7 +800,7 @@
     for (const a of data.answered_links || []) {
       held.set(questionKey(a.key), { principal: a.principal, element: a.answer.element });
     }
-    for (const share of data.answered_shares || []) held.set(shareKey(share.answer.key), share);
+    for (const [key, share] of boxShares(data.answered_shares || [])) held.set(key, share);
     return held;
   };
   // Read the answers again, after a stale save or a lost response. An edit

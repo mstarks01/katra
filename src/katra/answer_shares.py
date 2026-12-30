@@ -41,7 +41,13 @@ from katra.fact_answers import (
 )
 from katra.system_model import ELEMENT_ID_MAX_CHARS
 
-__all__ = ["SharedAnswer", "check_shares", "merged_shares", "without_shares"]
+__all__ = [
+    "SharedAnswer",
+    "answers_by_key",
+    "check_shares",
+    "merged_shares",
+    "without_shares",
+]
 
 
 class SharedAnswer(BaseModel):
@@ -101,6 +107,15 @@ class SharedAnswer(BaseModel):
         )
 
 
+def answers_by_key(shares: Sequence[SharedAnswer]) -> dict[UnknownKey, FactAnswer]:
+    """The answer of the share that covers each element, by the key of the
+    element's question."""
+    found: dict[UnknownKey, FactAnswer] = {}
+    for share in shares:
+        found |= dict.fromkeys(share.keys(), share.answer)
+    return found
+
+
 def check_shares(shares: Sequence[SharedAnswer], facts: Sequence[FactAnswer]) -> None:
     """Raise a ``ValueError`` where one submission's shares and answers clash.
 
@@ -112,7 +127,7 @@ def check_shares(shares: Sequence[SharedAnswer], facts: Sequence[FactAnswer]) ->
     twice = sorted(shape for shape, n in shapes.items() if n > 1)
     if twice:
         raise ValueError(f"one submission shares each question once: {twice}")
-    covered = {key: share.answer for share in shares for key in share.keys()}
+    covered = answers_by_key(shares)
     both = sorted(
         fact.key
         for fact in facts
@@ -149,7 +164,7 @@ def merged_shares(
     past: dict[UnknownKey, FactAnswer] = {}
     kept = []
     for share in earlier:
-        whole = []
+        whole, split = [], []
         for element in share.covers:
             key = share.key_of(element)
             left = left_of(share.answer, own[key]) if key in own else share.answer
@@ -160,8 +175,8 @@ def merged_shares(
             elif left == share.answer:
                 whole.append(element)
             else:
-                kept.append(SharedAnswer(answer=left, covers=(element,)))
-        kept.append(share.model_copy(update={"covers": tuple(whole)}))
+                split.append(SharedAnswer(answer=left, covers=(element,)))
+        kept += [share.model_copy(update={"covers": tuple(whole)}), *split]
     merged = tuple(share for share in (*kept, *shares) if share.covers)
     return merged, past
 
