@@ -398,7 +398,11 @@ async def _extract(step: Step, deployment: Deployment, seen: Seen) -> Called:
     try:
         graph_run = await run_graph(pipeline, arm_sources(step.case, None))
     except CaseFailure as failure:
-        return Called(tuple(failure.node_runs), digest, {"failed": str(failure.cause)})
+        if isinstance(failure.cause, LiveInferenceRefused):
+            raise failure.cause from failure
+        # The call that failed reported no usage, so the run stops after it.
+        failed = {"failed": str(failure.cause)}
+        return Called((_measured(step, deployment, seen),), digest, failed)
     try:
         return _scored_extraction(step, graph_run, digest)
     except Exception as error:  # noqa: BLE001 - keep the paid call

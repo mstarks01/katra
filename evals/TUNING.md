@@ -125,12 +125,14 @@ of one case for the tightest cap.
 **The count can be lower than the true spend.** The difference adds to what the
 sweep can pass the amount by.
 
+- The price of a call is the base rate of its model. The price map holds a higher
+  rate for a long prompt of some models, such as one above 200,000 tokens on
+  `vertex_ai/gemini-3.1-pro-preview`.
 - On a route with a price, a failed attempt counts its prompt, and not the
   output that it wrote.
 - A node that makes several calls records one sum. A call of it that reported no
   usage does not show there.
-- A case that fails inside its graph reports no usage for the call that failed.
-  Under `capped` and `charged`, the hold counts its batch at the dearest batch
+- A case can fail on a model call, and that call reports no usage. Under `capped` and `charged`, the hold counts its batch at the dearest batch
   with a known spend. If no batch has a known spend, the sweep stops. Under
   `recorded` and `estimated`, the hold counts only the calls that reported.
 

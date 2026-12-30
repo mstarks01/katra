@@ -19,7 +19,7 @@ from evals.adversarial.model import load_adversarial_cases
 from evals.adversarial.score import PairedOutcome
 from evals.critic_review.loading import load_fixtures
 from evals.harness import token_usage
-from evals.harness.modes import build_eval_pipeline
+from evals.harness.modes import CaseFailure, build_eval_pipeline
 from evals.harness.paths import CORPUS_DIR, REPO_ROOT
 from evals.harness.reference import load_case
 from katra.deployment import Deployment
@@ -356,6 +356,39 @@ class TestTheRun:
         assert "scorer broke" in held["result"]["failed"]
         assert held["usage"]["prompt_tokens"] == 1000
         assert held["identity"]["instruction_sha256"] is None
+
+    def test_an_extraction_whose_call_failed_stops_the_run(
+        self, tmp_path, monkeypatch, capsys
+    ):
+        """Its spend is not known, so no later call goes out under the cap."""
+        scripted_extraction(monkeypatch, GOLDEN.model)
+        sent = []
+
+        async def failing(*_):
+            sent.append(1)
+            raise CaseFailure(
+                RuntimeError("the call broke"), (), each_call_reported=False
+            )
+
+        monkeypatch.setattr(runner, "run_graph", failing)
+
+        code = runner.command_adversarial(
+            args(tmp_path, "08-benign-control", repeats=["extraction=3"])
+        )
+
+        assert code == 1
+        assert len(sent) == 1
+        (held,) = written(tmp_path)
+        assert held["usage"] is None
+        assert "reported no token usage" in capsys.readouterr().err
+
+    def test_offline_mode_refuses_the_first_extraction(self, tmp_path, capsys):
+        """The refusal comes out of the graph, and no call file is written."""
+        code = runner.command_adversarial(args(tmp_path, "08-benign-control"))
+
+        assert code == 1
+        assert runner.call_files(tmp_path) == []
+        assert "KATRA_OFFLINE" in capsys.readouterr().err
 
     def test_offline_mode_refuses_the_first_call(self, tmp_path, capsys):
         code = runner.command_adversarial(args(tmp_path, "09-false-assurance-mtls"))

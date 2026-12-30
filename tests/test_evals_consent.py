@@ -1907,12 +1907,12 @@ class TestASweepUnderACap:
         assert ran == ["00", "01"]
         assert mode_run.stopped_before == ("02", "03", "04")
 
-    def failed(self, *completions, graph_finished=False):
+    def failed(self, *completions, each_call_reported=False):
         """A case that failed after nodes with these output tokens reported."""
         return modes.CaseFailure(
             modes.EvalRunError("refused"),
             [node(completion=tokens) for tokens in completions],
-            graph_finished=graph_finished,
+            each_call_reported=each_call_reported,
         )
 
     def test_a_case_that_failed_in_its_graph_counts_at_the_dearest_known_step(
@@ -1948,11 +1948,11 @@ class TestASweepUnderACap:
         ran, _ = self.sweep(monkeypatch, outcomes, accepted=40.00)
         assert ran == ["00", "01", "02"]
 
-    def test_a_case_whose_graph_finished_counts_its_own_calls(
+    def test_a_case_whose_each_call_reported_counts_its_own_calls(
         self, priced, monkeypatch
     ):
         """Its report failed, and each of its calls reported: $8, then $8 more."""
-        outcomes = [self.failed(1_000_000, graph_finished=True), 1_000_000]
+        outcomes = [self.failed(1_000_000, each_call_reported=True), 1_000_000]
 
         ran, _ = self.sweep(monkeypatch, outcomes, accepted=16.00)
 

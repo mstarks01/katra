@@ -66,13 +66,16 @@ only holds them to it.
 So the count of the hold can pass the accepted amount by a part of one step. The
 first step can pass it by what the step costs above the amount. A later step
 can pass it by what the step costs above the dearest step before it. The true
-spend can be higher than the counted spend in three ways:
+spend can be higher than the counted spend in four ways:
 
+- The price of a call is the base rate of its model. The price map holds a
+  higher rate for a long prompt of some models, such as one above 200,000
+  tokens on ``vertex_ai/gemini-3.1-pro-preview``.
 - On a route with a price, a failed attempt counts its prompt, and not the
   output that it wrote.
 - A node that makes several calls has one usage, the sum of what its calls
   reported. A call of it that reported none does not show there.
-- A case whose graph raised gives a floor on its spend
+- A case that failed on a model call gives a floor on its spend
   (:class:`katra.execution.GraphFailed`), because the call that failed reports
   no usage. Where no estimate was stated, the hold counts such a step at the
   dearest step whose spend is known, or at its own floor where that is more.
@@ -946,11 +949,12 @@ def _cap(accepted: float) -> float:
         "  A later step can pass the cap by what it costs above the dearest step"
         " before it.\n"
         "  On a route with a price, the count leaves out the output of a failed"
-        " attempt.\n"
+        " attempt, and the higher rate of a long prompt.\n"
         "  The count leaves out a call that reported no usage inside a node that"
         " makes several calls.\n"
-        "  A case that failed inside its graph counts at the dearest step with a"
-        " known spend."
+        "  A step with a case that failed on a call with no usage counts at the"
+        " dearest step with a known spend, or at what its calls reported where"
+        " that is more."
     )
     return accepted
 
@@ -1003,7 +1007,7 @@ def hold(
     of $0.
 
     ``floors`` holds the index of each step whose node runs are a floor on its
-    spend, because a case of it failed inside its graph. Such a step counts at
+    spend, because a case of it failed on a call with no usage. Such a step counts at
     the dearest step whose spend is known, or at its floor where that is more.
     Where no step has a known spend, :class:`ConsentRefused` stops the run.
     A caller whose estimate states an amount passes no ``floors``.

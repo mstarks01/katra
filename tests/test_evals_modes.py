@@ -1041,7 +1041,7 @@ class TestAnEndToEndRunKeepsItsFirstPass:
         assert raised.value.extraction is not None
         assert raised.value.extraction.raw == broken
         assert raised.value.extraction.repair == broken
-        assert raised.value.graph_finished
+        assert raised.value.each_call_reported
 
     def test_the_analysis_mode_has_no_first_pass(self, case):
         pipeline = build(case, ENTRY_PREPARE, {})
@@ -1612,7 +1612,7 @@ def test_a_node_that_raises_mid_graph_still_hands_the_sweep_what_ran(case, monke
     # promises, never a figure that looks like a spend.
     assert all(ran[node].usage is None for node in lanes & set(ran))
     assert isinstance(raised.value.cause, RuntimeError)
-    assert not raised.value.graph_finished
+    assert not raised.value.each_call_reported
 
 
 class TestZonesAreScoredApartFromCitableElements:

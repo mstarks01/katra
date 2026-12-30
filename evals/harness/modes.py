@@ -84,6 +84,7 @@ from katra.claims import (
     Claim,
     FrameworkName,
 )
+from katra.critic import CriticOutputError
 from katra.deployment import Deployment
 from katra.execution import (
     GraphExecutor,
@@ -93,6 +94,7 @@ from katra.execution import (
 )
 from katra.extraction_gate import gate_extraction
 from katra.fact_answers import FactAnswer
+from katra.fan_in import DraftJoinError
 from katra.frameworks import vocabulary
 from katra.frameworks.stride.record import DraftThreat
 from katra.graph import (
@@ -201,9 +203,10 @@ class CaseFailure(GraphFailed):
     ``state`` is what the session held when the case failed, less the job's
     own text: see :class:`~katra.execution.GraphFailed`.
 
-    ``graph_finished`` is true for the first way in. ``node_runs`` then holds
-    each call that the case made. Else it is a floor, because the call that
-    failed has no usage there.
+    ``each_call_reported`` says that ``node_runs`` holds each call that the case
+    made. It is true for the first way in, and where :func:`_refused_by_code`
+    is. Else ``node_runs`` is a floor, because a call that failed has no usage
+    there.
     """
 
     def __init__(
@@ -214,12 +217,12 @@ class CaseFailure(GraphFailed):
         assertion: AssertionResult | None = None,
         state: Mapping[str, Any] | None = None,
         *,
-        graph_finished: bool,
+        each_call_reported: bool,
     ) -> None:
         super().__init__(cause, node_runs, state)
         self.extraction = extraction
         self.assertion = assertion
-        self.graph_finished = graph_finished
+        self.each_call_reported = each_call_reported
 
 
 @dataclass(frozen=True)
@@ -1464,8 +1467,22 @@ async def run_graph(
         # fault sat on: what ran joins the artifact's usage before the cause is
         # classified.
         raise CaseFailure(
-            failed.cause, failed.node_runs, state=failed.state, graph_finished=False
+            failed.cause,
+            failed.node_runs,
+            state=failed.state,
+            each_call_reported=_refused_by_code(failed.cause, pipeline),
         ) from failed.cause
+
+
+def _refused_by_code(cause: Exception, pipeline: Pipeline) -> bool:
+    """Whether a code node raised ``cause`` after each model call reported.
+
+    The fan-in and the critic check of a framework run after its model calls.
+    Two frameworks run side by side, so there the calls of the other one can
+    be open when the code node raises.
+    """
+    refused = isinstance(cause, DraftJoinError | CriticOutputError)
+    return refused and len(pipeline.frameworks) == 1
 
 
 async def run_extraction(case: GoldenCase, pipeline: Pipeline) -> ExtractionResult:
@@ -1789,7 +1806,7 @@ async def run_heads(case: GoldenCase, pipeline: Pipeline) -> AssertionResult:
                 node_runs=tuple(graph_run.node_runs),
                 stages=stages,
             ),
-            graph_finished=True,
+            each_call_reported=True,
         )
     record = AssertionRecord.model_validate(STATE_ASSERTION_CATALOG.required(state))
     return AssertionResult(
@@ -2594,7 +2611,7 @@ def _run_from_graph(
             graph_run.node_runs,
             extraction,
             state=emitted_state(graph_run.final_state),
-            graph_finished=True,
+            each_call_reported=True,
         ) from exc
 
 

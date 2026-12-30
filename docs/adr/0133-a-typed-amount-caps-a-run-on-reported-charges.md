@@ -1,4 +1,4 @@
-# 133. A typed amount caps a run on reported charges
+# 133. A typed amount caps a run whose spend is known after each call
 
 - **Status**: accepted
 - **Date**: 2026-11-24
@@ -34,7 +34,7 @@ each route has a price.
   charge, once for each attempt. Such a run that reports no charge stops the
   run. So does a run on a priced route that reports no token usage, or zero
   tokens.
-- A case that fails inside its graph reports no usage for the call that failed.
+- A case can fail on a model call, and that call reports no usage.
   Under these two labels, the hold counts its step at the dearest step with a
   known spend, and stops the run where no step has one. Under a stated estimate
   the step counts at the calls that reported.
@@ -64,6 +64,7 @@ every earlier step can still take the run past the amount, and the first step
 always runs. A priced sweep can stop one batch earlier than a comparison of the
 spend alone would stop it.
 
-On a route with a price, the count leaves out the output of a failed attempt. It
+On a route with a price, the count leaves out the output of a failed attempt, and
+the higher rate that the price map holds for a long prompt of some models. It
 also leaves out a call with no usage inside a node that makes several calls. The
 true spend can pass the amount by that too.

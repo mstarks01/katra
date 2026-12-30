@@ -330,7 +330,7 @@ async def _run_mode(
     fires.
 
     ``no_estimate`` says that the estimate stated no amount. The hold then
-    counts a batch with a case that failed inside its graph as
+    counts a batch with a case that failed on a call with no usage as
     :func:`~evals.harness.consent.hold` states for ``floors``.
 
     ``in_flight`` is how many cases run at once, and it is what a batch is. At
@@ -500,7 +500,7 @@ async def _run_mode(
                 error=failed.cause,
                 result=failed.extraction,
                 assertion_result=failed.assertion,
-                spend_is_floor=not failed.graph_finished,
+                spend_is_floor=not failed.each_call_reported,
                 state=failed.state,
             )
         except Exception as error:  # noqa: BLE001 — every fault, so none is free
