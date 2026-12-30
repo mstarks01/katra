@@ -12,6 +12,7 @@ from collections.abc import Mapping
 from typing import Any
 
 import pytest
+from pydantic import ValidationError
 
 from evals.harness.paths import REPO_ROOT
 from katra import graph, graph_state, report_marks
@@ -506,6 +507,33 @@ def test_a_link_on_an_element_that_the_model_does_not_hold_is_refused():
         sample_report(answered_candidates=[link])
 
 
+@pytest.mark.parametrize("field", ["answered_candidates", "unresolved_candidates"])
+def test_a_block_with_a_candidate_link_names_the_version_of_its_rules(field):
+    """A page computes the lead of a link again, so a load refuses a block with a
+    link, or with a dropped ID, and no version or another version. A block with
+    neither loads with no version."""
+    version = STRIDE.candidate_rules_version
+    payload = shown_report().model_dump(mode="json")
+    (held_block,) = payload["analyses"]
+    held_block |= {"answered_candidates": [], "unresolved_candidates": []} | {
+        field: held_block[field]
+    }
+    assert held_block[field]
+
+    loaded = Report.model_validate(payload)
+    assert bool(answered_leads(block(loaded), loaded.graph())) == (
+        field == "answered_candidates"
+    )
+    held_block["candidate_rules_version"] = version + 1
+    with pytest.raises(ValidationError, match=f"rules version {version + 1}, and"):
+        Report.model_validate(payload)
+    held_block["candidate_rules_version"] = None
+    with pytest.raises(ValidationError, match="holds no candidate rules version"):
+        Report.model_validate(payload)
+    held_block[field] = []
+    assert Report.model_validate(payload)
+
+
 # --- In the views of a report -------------------------------------------------
 
 
@@ -534,6 +562,7 @@ def shown_report() -> Report:
             ),
             UnresolvedCandidate(claim_id="S-01", reference="C7", cause="over-limit"),
         ],
+        candidate_rules_version=STRIDE.candidate_rules_version,
     )
     model = open_model()
     return Report.model_validate(
@@ -590,6 +619,7 @@ def scoped_report(name: str, claims: int = 1) -> Report:
             for one in ids
             for lead in case["leads"]
         ],
+        candidate_rules_version=STRIDE.candidate_rules_version,
     )
 
 

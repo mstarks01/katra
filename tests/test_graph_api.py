@@ -887,15 +887,15 @@ def test_a_lookup_across_the_scopes_narrows_splits_and_adds(graph):
     found = graph.facts(LOGIN, "transport-encryption", scope=ANY_SCOPE)
     production, one, other = graph.observations()
 
-    assert found.each_scope() == (production, one, other)
+    assert (one.disputed, other.disputed) == (True, True)
     assert found.settled.each_scope() == (production,)
     assert found.holding("TLS 1.3").each_scope() == (production,)
-    assert {value: held.each_scope() for value, held in found.by_value().items()} == {
-        "TLS 1.3": (production, one),
-        "TLS 1.2": (other,),
-    }
-    assert (found.settled + found).each_scope() == (production, production, one, other)
-    assert found
+    twice = found.settled + found.holding("TLS 1.3")
+    assert twice.each_scope() == (production, production)
+    assert twice.by_value() == {"TLS 1.3": twice}
+    assert found.settled
+    with pytest.raises(TypeError, match="settled facts"):
+        bool(found)
     assert not found.holding("TLS 1.2")
 
 

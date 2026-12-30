@@ -126,6 +126,47 @@ def test_the_scopes_of_a_chain_decide_its_lead(rule_id: str, chain: Chain) -> No
     assert seen == ({"compatible"} if len(chain) == 1 else set(get_args(ChainState)))
 
 
+@pytest.mark.parametrize("disputed", [True, False])
+@pytest.mark.parametrize(
+    ("rule_id", "chain", "at"),
+    [
+        pytest.param(rule_id, chain, at, id=f"{rule_id}-{len(chain)}-{chain[at][1]}")
+        for rule_id, chain in CHAINS
+        for at in range(len(chain))
+    ],
+)
+def test_an_unsettled_step_supports_no_lead(
+    rule_id: str, chain: Chain, at: int, disputed: bool
+) -> None:
+    """A chain with one step that is disputed, or that an assessment sets aside,
+    gives no lead. Beside a settled chain, such a row changes nothing of its
+    lead."""
+    subject, predicate, value = chain[at]
+    contrary = (subject, predicate, "required" if value == ABSENT else ABSENT)
+    # The step in the state of the test, in the empty scope.
+    unsettled = catalog([chain[at], contrary][: 1 + disputed], [(), ()][: 1 + disputed])
+    if not disputed:
+        aside = {"assessment": "unsupported", "assessor": "a reviewer"}
+        unsettled.entries[0] = unsettled.entries[0].model_copy(update=aside)
+
+    def graph(facts: Chain, scope: FactScope, *, more: bool) -> RecordGraph:
+        held = catalog(facts, [scope] * len(facts))
+        if more:
+            held.entries.extend(unsettled.entries)
+        return RecordGraph.of_projected(valid_model(), held)
+
+    rest = (*chain[:at], *chain[at + 1 :])
+    alone = graph(rest, (), more=True)
+    states = [(row.settled, row.disputed) for row in alone.observations()]
+    assert states[len(rest) :] == [(False, disputed)] * (1 + disputed)
+    assert list(RULE_OF[rule_id].fire(alone)) == []
+
+    one = named("environment", "one")
+    valid = list(RULE_OF[rule_id].fire(graph(chain, one, more=False)))
+    assert valid
+    assert list(RULE_OF[rule_id].fire(graph(chain, one, more=True))) == valid
+
+
 #: A subject for each place of a fact in :data:`LEADS`.
 SUBJECT_OF = {"flow": LOGIN, "credential": TOKEN, "component": WEB_APP}
 

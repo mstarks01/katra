@@ -39,7 +39,7 @@ from katra.candidates import (
 )
 from katra.claims import Ground
 from katra.frameworks.stride import STRIDE
-from katra.graph_api import ANY_SCOPE, AcrossScopes, RecordGraph, SystemGraph
+from katra.graph_api import ANY_SCOPE, RecordGraph, SettledFacts, SystemGraph
 from katra.scopes import SCOPE_RULE_VERSION, ScopeJoin, join_scopes
 from katra.sources import ANSWERS_LABEL
 from tests.factories import (
@@ -176,10 +176,10 @@ def test_a_cut_says_how_many_comparisons_it_leaves_out():
     """The texts of the comparisons stay under their limit, and the evidence
     and the count of all comparisons do not change."""
     steps = [
-        AcrossScopes(
+        SettledFacts(
             tuple(fact(f"P{n}", *named("environment", f"e{n}")) for n in range(300))
         ),
-        AcrossScopes((fact("R"),)),
+        SettledFacts((fact("R"),)),
     ]
     joined = JoinedFacts.of([join_scopes(*steps)])
     shown = joined.scope_open()
@@ -201,7 +201,7 @@ def test_the_facts_of_many_joins_keep_no_join():
         scoped = tuple(fact(f"P{n}", *named("environment", f"e{n}")) for n in range(40))
         for at in range(5):
             assert [each() for each in alive[:-1]] == [None] * len(alive[:-1])
-            join = join_scopes(AcrossScopes(scoped), AcrossScopes((fact(f"R{at}"),)))
+            join = join_scopes(SettledFacts(scoped), SettledFacts((fact(f"R{at}"),)))
             alive.append(weakref.ref(join))
             yield join
             del join
@@ -215,7 +215,7 @@ def test_the_facts_of_many_joins_keep_no_join():
 def test_a_long_comparison_is_shown_and_shows_its_cut():
     """The first comparison is always shown, and each text of it is cut."""
     many = tuple(fact(f"P{n}", *named("resource", f"r{n}")) for n in range(300))
-    joined = JoinedFacts.of([join_scopes(*[AcrossScopes(many)] * 4)])
+    joined = JoinedFacts.of([join_scopes(*[SettledFacts(many)] * 4)])
     shown = joined.scope_open()
 
     assert shown is not None
@@ -232,8 +232,8 @@ def test_a_lead_that_hides_its_evidence_is_refused(evidence, is_open):
     joined = JoinedFacts.of(
         [
             join_scopes(
-                AcrossScopes((fact("P", *named("resource", "r")),)),
-                AcrossScopes((fact("R"),)),
+                SettledFacts((fact("P", *named("resource", "r")),)),
+                SettledFacts((fact("R"),)),
             )
         ]
     )

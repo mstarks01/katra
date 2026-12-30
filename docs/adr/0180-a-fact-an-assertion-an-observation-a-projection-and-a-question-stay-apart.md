@@ -64,6 +64,9 @@
 - **Amended by**: [ADR 0185](0185-a-lane-agent-states-which-candidates-a-claim-answers.md),
   under which the record states the link from a **Claim** to a **Candidate**
   that a lane agent stated (section 6)
+- **Amended by**: [#3142](https://github.com/mstarks01/katra/issues/3142), item
+  5, under which a load refuses a block that states such a link and holds no
+  version of its rules (section 6)
 
 ## Context
 
@@ -509,8 +512,10 @@ fact from it. A follow-up finds the note by its text to replace it
 > - **A load refuses a record of another version**, as for `projection_version`,
 >   because the code holds no older rule. To compute the leads of an older
 >   record, use the revision of the code that wrote it. A block with no version
->   loads, and the version of its rules is not known. The blocks of the archived
->   Baselines are such blocks, and so is the block of a stub.
+>   loads only where `answered_candidates` and `unresolved_candidates` hold no
+>   entry, because the version of its rules is not known ([#3142](https://github.com/mstarks01/katra/issues/3142),
+>   item 5). The blocks of the archived Baselines are such blocks, and so is the
+>   block of a stub.
 > - **The order of the rows and of the subjects of the catalog changes no fact
 >   and no open comparison that a Candidate shows**, by the maintainer's ruling
 >   of 2026-12-29. `candidates.facts_text` sorts the facts of a text before the

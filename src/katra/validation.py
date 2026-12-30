@@ -1972,8 +1972,10 @@ def _rule_version_issues(report: Report) -> list[str]:
     record of another ``scope_rule_version``, or of none, and a block of
     another ``candidate_rules_version``, as it refuses a record of another
     ``projection_version`` (:func:`_contradiction_issues`). A block with no
-    version loads, and the version of its rules is not known: it is the block of
-    a stub, or of a report older than schema 4.13.
+    version is that of a stub, or of a report older than schema 4.13. It loads
+    only where ``answered_candidates`` and ``unresolved_candidates`` hold no
+    entry. Each entry comes from an ID that a lane agent gave for a **Candidate**,
+    so rules ran, and nothing says which.
     """
     # katra.frameworks and katra.scopes import this module.
     from katra.frameworks import PACKAGES
@@ -1990,7 +1992,15 @@ def _rule_version_issues(report: Report) -> list[str]:
     for block in report.analyses:
         package = PACKAGES.get(block.framework)
         version = block.candidate_rules_version
-        if package is None or version in (None, package.candidate_rules_version):
+        if package is None or version == package.candidate_rules_version:
+            continue
+        if version is None:
+            if block.answered_candidates or block.unresolved_candidates:
+                issues.append(
+                    f"the {block.framework} block states which candidates its"
+                    " claims answer, and it holds no candidate rules version, so"
+                    " the rules that gave the candidates are not known"
+                )
             continue
         issues.append(
             f"the {block.framework} block is of candidate rules version {version},"

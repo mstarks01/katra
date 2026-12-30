@@ -22,7 +22,7 @@ lookup fails until its author changes the table. ``each_scope`` is legal in
 
 The plugin does not see how a listed site combines its facts, so
 ``tests/test_rule_joins.py`` runs each join. It does not see these shapes
-either: a function that a listed site gives two ``AcrossScopes`` and that reads
+either: a function that a listed site gives two ``SettledFacts`` and that reads
 only their names; the scope in the text of an assertion ID, of a place or of
 ``graph_scope_text``; the assertion IDs of every scope in the projection of an
 attribute; two lookups that each name another scope; one lookup in a loop over
@@ -259,10 +259,11 @@ SERVICE = ("src/katra", "webapp")
 SCOPE = (*SERVICE, "evals")
 
 #: The classes that hold the facts of several scopes, or what a join of them
-#: gives. The truth value of each one can say that a fact of some scope exists.
+#: gives. No rule compares two of them outside a join.
 SCOPED_CLASSES = frozenset(
     {
         "katra.graph_api.AcrossScopes",
+        "katra.graph_api.SettledFacts",
         "katra.scopes.ScopedStep",
         "katra.scopes.ScopeJoin",
         "katra.candidates.JoinedFacts",
