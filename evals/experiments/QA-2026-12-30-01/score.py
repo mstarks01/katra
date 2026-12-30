@@ -3,8 +3,9 @@
 ``outputs.jsonl`` and ``outputs-third.jsonl`` hold one call on each line.
 ``lanes.json`` holds the leads of each lane and the verb of each must-find.
 ``labels.json`` and ``labels-third.json`` hold the leads that the blind reader
-named for each claim, by the rule in ``label-rule.txt``. ``repeats.json`` pairs each repeated sheet with its first
-sheet. The two ``criteria`` files hold the rules.
+named for each claim, by the rule in ``label-rule.txt``. ``repeats.json`` pairs
+each repeated sheet with its first sheet. The two ``criteria`` files hold the
+rules.
 """
 
 import json
