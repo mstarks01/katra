@@ -1,6 +1,6 @@
 """The scripts of QA-2026-12-30-03: the state of each lead of a lane, what a lane
-says about the leads that no claim answers, and the score of a reader of
-configuration files (#3148, experiments 1 and 5)."""
+says about the leads that no claim answers, a repeat of a short answer, and the
+score of a reader of configuration files (#3148, experiments 1 and 5)."""
 
 from __future__ import annotations
 
@@ -37,6 +37,7 @@ def script(name: str) -> ModuleType:
 account = script("account_leads")
 dispositions = script("dispositions")
 evidence = script("evidence")
+repeat = script("repeat_rule")
 
 
 def lead(number: int) -> Candidate:
@@ -357,3 +358,35 @@ class TestTheScoreOfAReader:
     def test_the_short_name_of_production_is_production(self):
         rows = evidence.perfect_rows(CASE, "gateway", "prod")
         assert scored("gateway", rows)["recovered"] == 2
+
+
+def lane_call(linked: list[str], must_finds: list[int], leads: int = 4) -> Any:
+    return repeat.Call(
+        "third", "run", "case", "tampering", leads, linked, must_finds, [], 0.05
+    )
+
+
+class TestTheRepeatOfAShortAnswer:
+    def test_only_a_call_under_the_limit_repeats(self):
+        assert lane_call(["C1"], []).under(50)
+        assert not lane_call(["C1", "C2"], []).under(50)
+        assert not lane_call([], [], leads=0).under(100)
+
+    def test_a_repeat_adds_what_the_other_calls_of_its_group_hold(self):
+        short, one, two = (
+            lane_call(["C1"], []),
+            lane_call(["C1", "C2"], [3]),
+            lane_call(["C2", "C3"], [3, 4]),
+        )
+        assert repeat.added(short, [short, one, two]) == {
+            "leads": 1.5,
+            "must-finds": 1.5,
+        }
+        assert repeat.added(short, [short]) is None
+
+    @pytest.mark.parametrize(
+        ("hits", "calls", "expected"),
+        [(0, 20, (0.0, 0.168)), (1, 20, (0.001, 0.249)), (20, 20, (0.832, 1.0))],
+    )
+    def test_the_interval_is_the_exact_binomial_one(self, hits, calls, expected):
+        assert repeat.interval(hits, calls) == expected

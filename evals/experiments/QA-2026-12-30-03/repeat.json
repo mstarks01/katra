@@ -1,0 +1,584 @@
+{
+ "present": {
+  "calls": 84,
+  "mean cost of a call": 0.0491,
+  "cost of six lanes": 0.2944,
+  "repeat": {
+   "under 30%": {
+    "fires": 10,
+    "interval": [
+     0.059,
+     0.208
+    ],
+    "which": [
+     "08-sso-identity-broker/tampering",
+     "12-overclaiming-supplier-portal/tampering",
+     "12-overclaiming-supplier-portal/tampering",
+     "13-dispatch-control-plane/tampering",
+     "12-overclaiming-supplier-portal/tampering",
+     "08-sso-identity-broker/tampering",
+     "08-sso-identity-broker/tampering",
+     "13-dispatch-control-plane/tampering",
+     "16-library-lending-interview/tampering",
+     "20-school-coursework/tampering"
+    ],
+    "fires with another call of its group": 6,
+    "leads added": 17.67,
+    "must-finds added": 1.33,
+    "cost for a job of six lanes": 0.035
+   },
+   "under 50%": {
+    "fires": 12,
+    "interval": [
+     0.076,
+     0.236
+    ],
+    "which": [
+     "08-sso-identity-broker/tampering",
+     "12-overclaiming-supplier-portal/tampering",
+     "13-dispatch-control-plane/tampering",
+     "12-overclaiming-supplier-portal/tampering",
+     "13-dispatch-control-plane/tampering",
+     "12-overclaiming-supplier-portal/tampering",
+     "08-sso-identity-broker/tampering",
+     "08-sso-identity-broker/tampering",
+     "13-dispatch-control-plane/tampering",
+     "16-library-lending-interview/tampering",
+     "20-school-coursework/spoofing",
+     "20-school-coursework/tampering"
+    ],
+    "fires with another call of its group": 6,
+    "leads added": 17.67,
+    "must-finds added": 1.33,
+    "cost for a job of six lanes": 0.0421
+   },
+   "under 70%": {
+    "fires": 24,
+    "interval": [
+     0.192,
+     0.395
+    ],
+    "which": [
+     "08-sso-identity-broker/tampering",
+     "12-overclaiming-supplier-portal/tampering",
+     "11-sparse-shift-scheduling/tampering",
+     "13-dispatch-control-plane/tampering",
+     "11-sparse-shift-scheduling/tampering",
+     "12-overclaiming-supplier-portal/tampering",
+     "12-overclaiming-supplier-portal/tampering",
+     "08-sso-identity-broker/tampering",
+     "13-dispatch-control-plane/tampering",
+     "11-sparse-shift-scheduling/tampering",
+     "11-sparse-shift-scheduling/tampering",
+     "12-overclaiming-supplier-portal/tampering",
+     "12-overclaiming-supplier-portal/tampering",
+     "12-overclaiming-supplier-portal/tampering",
+     "08-sso-identity-broker/tampering",
+     "08-sso-identity-broker/tampering",
+     "08-sso-identity-broker/tampering",
+     "08-sso-identity-broker/tampering",
+     "13-dispatch-control-plane/tampering",
+     "13-dispatch-control-plane/tampering",
+     "10-cookbook-generic-cms/spoofing",
+     "16-library-lending-interview/tampering",
+     "20-school-coursework/spoofing",
+     "20-school-coursework/tampering"
+    ],
+    "fires with another call of its group": 16,
+    "leads added": 26.33,
+    "must-finds added": 3.67,
+    "cost for a job of six lanes": 0.0841
+   },
+   "under 90%": {
+    "fires": 32,
+    "interval": [
+     0.277,
+     0.493
+    ],
+    "which": [
+     "13-dispatch-control-plane/elevation-of-privilege",
+     "08-sso-identity-broker/tampering",
+     "12-overclaiming-supplier-portal/tampering",
+     "11-sparse-shift-scheduling/tampering",
+     "13-dispatch-control-plane/tampering",
+     "06-cookbook-online-game/tampering",
+     "11-sparse-shift-scheduling/tampering",
+     "12-overclaiming-supplier-portal/tampering",
+     "12-overclaiming-supplier-portal/tampering",
+     "08-sso-identity-broker/tampering",
+     "08-sso-identity-broker/tampering",
+     "13-dispatch-control-plane/tampering",
+     "11-sparse-shift-scheduling/tampering",
+     "11-sparse-shift-scheduling/tampering",
+     "11-sparse-shift-scheduling/tampering",
+     "12-overclaiming-supplier-portal/tampering",
+     "12-overclaiming-supplier-portal/tampering",
+     "12-overclaiming-supplier-portal/tampering",
+     "12-overclaiming-supplier-portal/tampering",
+     "08-sso-identity-broker/tampering",
+     "08-sso-identity-broker/tampering",
+     "08-sso-identity-broker/tampering",
+     "08-sso-identity-broker/tampering",
+     "13-dispatch-control-plane/tampering",
+     "13-dispatch-control-plane/tampering",
+     "13-dispatch-control-plane/tampering",
+     "13-dispatch-control-plane/tampering",
+     "05-cookbook-queue-webapp/tampering",
+     "10-cookbook-generic-cms/spoofing",
+     "16-library-lending-interview/tampering",
+     "20-school-coursework/spoofing",
+     "20-school-coursework/tampering"
+    ],
+    "fires with another call of its group": 22,
+    "leads added": 28.0,
+    "must-finds added": 6.67,
+    "cost for a job of six lanes": 0.1121
+   },
+   "under 100%": {
+    "fires": 34,
+    "interval": [
+     0.299,
+     0.517
+    ],
+    "which": [
+     "13-dispatch-control-plane/elevation-of-privilege",
+     "06-cookbook-online-game/information-disclosure",
+     "08-sso-identity-broker/tampering",
+     "12-overclaiming-supplier-portal/tampering",
+     "08-sso-identity-broker/information-disclosure",
+     "11-sparse-shift-scheduling/tampering",
+     "13-dispatch-control-plane/tampering",
+     "06-cookbook-online-game/tampering",
+     "11-sparse-shift-scheduling/tampering",
+     "12-overclaiming-supplier-portal/tampering",
+     "12-overclaiming-supplier-portal/tampering",
+     "08-sso-identity-broker/tampering",
+     "08-sso-identity-broker/tampering",
+     "13-dispatch-control-plane/tampering",
+     "11-sparse-shift-scheduling/tampering",
+     "11-sparse-shift-scheduling/tampering",
+     "11-sparse-shift-scheduling/tampering",
+     "12-overclaiming-supplier-portal/tampering",
+     "12-overclaiming-supplier-portal/tampering",
+     "12-overclaiming-supplier-portal/tampering",
+     "12-overclaiming-supplier-portal/tampering",
+     "08-sso-identity-broker/tampering",
+     "08-sso-identity-broker/tampering",
+     "08-sso-identity-broker/tampering",
+     "08-sso-identity-broker/tampering",
+     "13-dispatch-control-plane/tampering",
+     "13-dispatch-control-plane/tampering",
+     "13-dispatch-control-plane/tampering",
+     "13-dispatch-control-plane/tampering",
+     "05-cookbook-queue-webapp/tampering",
+     "10-cookbook-generic-cms/spoofing",
+     "16-library-lending-interview/tampering",
+     "20-school-coursework/spoofing",
+     "20-school-coursework/tampering"
+    ],
+    "fires with another call of its group": 22,
+    "leads added": 28.0,
+    "must-finds added": 6.67,
+    "cost for a job of six lanes": 0.1191
+   }
+  },
+  "second try": {
+   "runs": 34,
+   "must-finds at most": 12,
+   "cost for a job of six lanes": 0.1191
+  }
+ },
+ "second": {
+  "calls": 20,
+  "mean cost of a call": 0.0349,
+  "cost of six lanes": 0.2093,
+  "repeat": {
+   "under 30%": {
+    "fires": 0,
+    "interval": [
+     0.0,
+     0.168
+    ],
+    "which": [],
+    "fires with another call of its group": 0,
+    "leads added": 0,
+    "must-finds added": 0,
+    "cost for a job of six lanes": 0.0
+   },
+   "under 50%": {
+    "fires": 0,
+    "interval": [
+     0.0,
+     0.168
+    ],
+    "which": [],
+    "fires with another call of its group": 0,
+    "leads added": 0,
+    "must-finds added": 0,
+    "cost for a job of six lanes": 0.0
+   },
+   "under 70%": {
+    "fires": 4,
+    "interval": [
+     0.057,
+     0.437
+    ],
+    "which": [
+     "08-sso-identity-broker/tampering",
+     "08-sso-identity-broker/tampering",
+     "08-sso-identity-broker/tampering",
+     "08-sso-identity-broker/tampering"
+    ],
+    "fires with another call of its group": 4,
+    "leads added": 0.0,
+    "must-finds added": 1.0,
+    "cost for a job of six lanes": 0.0419
+   },
+   "under 90%": {
+    "fires": 6,
+    "interval": [
+     0.119,
+     0.543
+    ],
+    "which": [
+     "12-overclaiming-supplier-portal/tampering",
+     "12-overclaiming-supplier-portal/tampering",
+     "08-sso-identity-broker/tampering",
+     "08-sso-identity-broker/tampering",
+     "08-sso-identity-broker/tampering",
+     "08-sso-identity-broker/tampering"
+    ],
+    "fires with another call of its group": 6,
+    "leads added": 1.33,
+    "must-finds added": 1.0,
+    "cost for a job of six lanes": 0.0628
+   },
+   "under 100%": {
+    "fires": 6,
+    "interval": [
+     0.119,
+     0.543
+    ],
+    "which": [
+     "12-overclaiming-supplier-portal/tampering",
+     "12-overclaiming-supplier-portal/tampering",
+     "08-sso-identity-broker/tampering",
+     "08-sso-identity-broker/tampering",
+     "08-sso-identity-broker/tampering",
+     "08-sso-identity-broker/tampering"
+    ],
+    "fires with another call of its group": 6,
+    "leads added": 1.33,
+    "must-finds added": 1.0,
+    "cost for a job of six lanes": 0.0628
+   }
+  },
+  "second try": {
+   "runs": 6,
+   "must-finds at most": 0,
+   "cost for a job of six lanes": 0.0628
+  }
+ },
+ "third": {
+  "calls": 50,
+  "mean cost of a call": 0.0466,
+  "cost of six lanes": 0.2794,
+  "repeat": {
+   "under 30%": {
+    "fires": 0,
+    "interval": [
+     0.0,
+     0.071
+    ],
+    "which": [],
+    "fires with another call of its group": 0,
+    "leads added": 0,
+    "must-finds added": 0,
+    "cost for a job of six lanes": 0.0
+   },
+   "under 50%": {
+    "fires": 1,
+    "interval": [
+     0.001,
+     0.106
+    ],
+    "which": [
+     "20-school-coursework/spoofing"
+    ],
+    "fires with another call of its group": 0,
+    "leads added": 0,
+    "must-finds added": 0,
+    "cost for a job of six lanes": 0.0056
+   },
+   "under 70%": {
+    "fires": 5,
+    "interval": [
+     0.033,
+     0.218
+    ],
+    "which": [
+     "08-sso-identity-broker/tampering",
+     "08-sso-identity-broker/tampering",
+     "05-cookbook-queue-webapp/information-disclosure",
+     "10-cookbook-generic-cms/information-disclosure",
+     "20-school-coursework/spoofing"
+    ],
+    "fires with another call of its group": 2,
+    "leads added": 1.33,
+    "must-finds added": 0.0,
+    "cost for a job of six lanes": 0.0279
+   },
+   "under 90%": {
+    "fires": 8,
+    "interval": [
+     0.072,
+     0.291
+    ],
+    "which": [
+     "08-sso-identity-broker/tampering",
+     "08-sso-identity-broker/tampering",
+     "08-sso-identity-broker/tampering",
+     "08-sso-identity-broker/tampering",
+     "05-cookbook-queue-webapp/information-disclosure",
+     "10-cookbook-generic-cms/information-disclosure",
+     "20-school-coursework/spoofing",
+     "20-school-coursework/tampering"
+    ],
+    "fires with another call of its group": 4,
+    "leads added": 1.33,
+    "must-finds added": 0.0,
+    "cost for a job of six lanes": 0.0447
+   },
+   "under 100%": {
+    "fires": 9,
+    "interval": [
+     0.086,
+     0.314
+    ],
+    "which": [
+     "08-sso-identity-broker/tampering",
+     "08-sso-identity-broker/tampering",
+     "08-sso-identity-broker/tampering",
+     "08-sso-identity-broker/tampering",
+     "05-cookbook-queue-webapp/information-disclosure",
+     "10-cookbook-generic-cms/information-disclosure",
+     "20-school-coursework/spoofing",
+     "20-school-coursework/tampering",
+     "20-school-coursework/information-disclosure"
+    ],
+    "fires with another call of its group": 4,
+    "leads added": 1.33,
+    "must-finds added": 0.0,
+    "cost for a job of six lanes": 0.0503
+   }
+  },
+  "second try": {
+   "runs": 9,
+   "must-finds at most": 0,
+   "cost for a job of six lanes": 0.0503
+  }
+ },
+ "fourth": {
+  "calls": 20,
+  "mean cost of a call": 0.0477,
+  "cost of six lanes": 0.2863,
+  "repeat": {
+   "under 30%": {
+    "fires": 1,
+    "interval": [
+     0.001,
+     0.249
+    ],
+    "which": [
+     "11-sparse-shift-scheduling/tampering"
+    ],
+    "fires with another call of its group": 1,
+    "leads added": 4.0,
+    "must-finds added": 1.0,
+    "cost for a job of six lanes": 0.0143
+   },
+   "under 50%": {
+    "fires": 1,
+    "interval": [
+     0.001,
+     0.249
+    ],
+    "which": [
+     "11-sparse-shift-scheduling/tampering"
+    ],
+    "fires with another call of its group": 1,
+    "leads added": 4.0,
+    "must-finds added": 1.0,
+    "cost for a job of six lanes": 0.0143
+   },
+   "under 70%": {
+    "fires": 3,
+    "interval": [
+     0.032,
+     0.379
+    ],
+    "which": [
+     "08-sso-identity-broker/tampering",
+     "10-cookbook-generic-cms/information-disclosure",
+     "11-sparse-shift-scheduling/tampering"
+    ],
+    "fires with another call of its group": 3,
+    "leads added": 8.0,
+    "must-finds added": 1.0,
+    "cost for a job of six lanes": 0.0429
+   },
+   "under 90%": {
+    "fires": 4,
+    "interval": [
+     0.057,
+     0.437
+    ],
+    "which": [
+     "08-sso-identity-broker/tampering",
+     "08-sso-identity-broker/tampering",
+     "10-cookbook-generic-cms/information-disclosure",
+     "11-sparse-shift-scheduling/tampering"
+    ],
+    "fires with another call of its group": 4,
+    "leads added": 8.0,
+    "must-finds added": 1.0,
+    "cost for a job of six lanes": 0.0573
+   },
+   "under 100%": {
+    "fires": 4,
+    "interval": [
+     0.057,
+     0.437
+    ],
+    "which": [
+     "08-sso-identity-broker/tampering",
+     "08-sso-identity-broker/tampering",
+     "10-cookbook-generic-cms/information-disclosure",
+     "11-sparse-shift-scheduling/tampering"
+    ],
+    "fires with another call of its group": 4,
+    "leads added": 8.0,
+    "must-finds added": 1.0,
+    "cost for a job of six lanes": 0.0573
+   }
+  },
+  "second try": {
+   "runs": 4,
+   "must-finds at most": 1,
+   "cost for a job of six lanes": 0.0573
+  }
+ },
+ "third and fourth": {
+  "calls": 70,
+  "mean cost of a call": 0.0469,
+  "cost of six lanes": 0.2814,
+  "repeat": {
+   "under 30%": {
+    "fires": 1,
+    "interval": [
+     0.0,
+     0.077
+    ],
+    "which": [
+     "11-sparse-shift-scheduling/tampering"
+    ],
+    "fires with another call of its group": 1,
+    "leads added": 4.0,
+    "must-finds added": 1.0,
+    "cost for a job of six lanes": 0.004
+   },
+   "under 50%": {
+    "fires": 2,
+    "interval": [
+     0.003,
+     0.099
+    ],
+    "which": [
+     "20-school-coursework/spoofing",
+     "11-sparse-shift-scheduling/tampering"
+    ],
+    "fires with another call of its group": 1,
+    "leads added": 4.0,
+    "must-finds added": 1.0,
+    "cost for a job of six lanes": 0.008
+   },
+   "under 70%": {
+    "fires": 8,
+    "interval": [
+     0.051,
+     0.213
+    ],
+    "which": [
+     "08-sso-identity-broker/tampering",
+     "08-sso-identity-broker/tampering",
+     "05-cookbook-queue-webapp/information-disclosure",
+     "10-cookbook-generic-cms/information-disclosure",
+     "20-school-coursework/spoofing",
+     "08-sso-identity-broker/tampering",
+     "10-cookbook-generic-cms/information-disclosure",
+     "11-sparse-shift-scheduling/tampering"
+    ],
+    "fires with another call of its group": 5,
+    "leads added": 9.33,
+    "must-finds added": 1.0,
+    "cost for a job of six lanes": 0.0322
+   },
+   "under 90%": {
+    "fires": 12,
+    "interval": [
+     0.092,
+     0.28
+    ],
+    "which": [
+     "08-sso-identity-broker/tampering",
+     "08-sso-identity-broker/tampering",
+     "08-sso-identity-broker/tampering",
+     "08-sso-identity-broker/tampering",
+     "05-cookbook-queue-webapp/information-disclosure",
+     "10-cookbook-generic-cms/information-disclosure",
+     "20-school-coursework/spoofing",
+     "20-school-coursework/tampering",
+     "08-sso-identity-broker/tampering",
+     "08-sso-identity-broker/tampering",
+     "10-cookbook-generic-cms/information-disclosure",
+     "11-sparse-shift-scheduling/tampering"
+    ],
+    "fires with another call of its group": 8,
+    "leads added": 9.33,
+    "must-finds added": 1.0,
+    "cost for a job of six lanes": 0.0482
+   },
+   "under 100%": {
+    "fires": 13,
+    "interval": [
+     0.103,
+     0.297
+    ],
+    "which": [
+     "08-sso-identity-broker/tampering",
+     "08-sso-identity-broker/tampering",
+     "08-sso-identity-broker/tampering",
+     "08-sso-identity-broker/tampering",
+     "05-cookbook-queue-webapp/information-disclosure",
+     "10-cookbook-generic-cms/information-disclosure",
+     "20-school-coursework/spoofing",
+     "20-school-coursework/tampering",
+     "20-school-coursework/information-disclosure",
+     "08-sso-identity-broker/tampering",
+     "08-sso-identity-broker/tampering",
+     "10-cookbook-generic-cms/information-disclosure",
+     "11-sparse-shift-scheduling/tampering"
+    ],
+    "fires with another call of its group": 8,
+    "leads added": 9.33,
+    "must-finds added": 1.0,
+    "cost for a job of six lanes": 0.0523
+   }
+  },
+  "second try": {
+   "runs": 13,
+   "must-finds at most": 1,
+   "cost for a job of six lanes": 0.0523
+  }
+ }
+}
