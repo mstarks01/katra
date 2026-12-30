@@ -34,10 +34,10 @@ from katra.claims import UnknownKey
 from katra.fact_answers import (
     MAX_FACT_ANSWERS,
     FactAnswer,
+    kept_after,
     key_ref,
     left_of,
     overlap,
-    taken_back,
     with_element,
 )
 from katra.system_model import ELEMENT_ID_MAX_CHARS
@@ -187,8 +187,8 @@ def without_shares(
 ) -> tuple[FactAnswer, ...]:
     """``facts`` without what each shared answer of ``past`` wrote. An
     answer to another part, and a detail that the share did not write, stay
-    (:func:`~katra.fact_answers.taken_back`)."""
+    (:func:`~katra.fact_answers.kept_after`)."""
     kept = (
-        taken_back(fact, past[fact.key]) if fact.key in past else fact for fact in facts
+        kept_after(fact, past[fact.key]) if fact.key in past else fact for fact in facts
     )
     return tuple(fact for fact in kept if fact is not None)

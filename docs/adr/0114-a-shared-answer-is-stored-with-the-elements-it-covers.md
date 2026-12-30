@@ -57,7 +57,7 @@ of the share's answer, and its own answer to each other part:
 
 **Each covered element counts as a fact answer** toward the bound of one
 request and toward the limit a job holds. A report's draft holds its shares as
-sent; `AnswerSet.expanded` writes them out where a reader needs each element's
+sent; `SentAnswers.written` writes them out where a reader needs each element's
 answer, such as `held_answers`.
 
 **The stored shares tell which parts of a fact answer a share wrote.** An own

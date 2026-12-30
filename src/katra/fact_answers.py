@@ -127,6 +127,7 @@ __all__ = [
     "fact_status",
     "facts_named",
     "joined",
+    "kept_after",
     "key_ref",
     "left_of",
     "merged_facts",
@@ -140,7 +141,6 @@ __all__ = [
     "routed_facts",
     "split_by",
     "stated_spans",
-    "taken_back",
     "with_element",
 ]
 
@@ -740,7 +740,7 @@ def left_of(fact: FactAnswer, written: FactAnswer) -> FactAnswer | None:
     return _with_facets(fact, facets).model_copy(update={"detail": detail})
 
 
-def taken_back(fact: FactAnswer, written: FactAnswer) -> FactAnswer | None:
+def kept_after(fact: FactAnswer, written: FactAnswer) -> FactAnswer | None:
     """What stays of ``fact`` after ``written``, which was merged into it before,
     goes. It is :func:`left_of`, and a detail that ``written`` does not hold stays
     alone after an answer in one value goes: a later note added it."""
