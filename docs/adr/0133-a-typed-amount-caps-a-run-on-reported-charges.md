@@ -22,15 +22,22 @@ OpenRouter reports the whole charge of each call after the call, under the
 **An unpriced estimate whose routes with no price each report the whole charge
 of a call has the label `charged`, and a typed amount caps it.**
 
-- `consent.charged` makes the label from an `unpriced` estimate. The sweep and
-  the judge replay both call it.
-- The gate takes a number for a `charged` estimate as a cap, and says that no
-  estimate exists before the calls. It also takes `unknown`, which runs with no
-  cap. It still refuses an infinite, a not-a-number and a negative amount, and
-  it still refuses a number for an `unpriced` estimate.
+- An unpriced estimate whose routes each have a price has the label `capped`,
+  and a typed amount caps it too. No Baseline states an amount for such a run,
+  but the hold prices each call from the token usage it reports.
+- `consent.capped` makes both labels from an `unpriced` estimate. The sweep and
+  each replay call it, over the routes that the run calls.
+- The gate takes a number for a `capped` or a `charged` estimate as a cap, and
+  says that no estimate exists before the calls. It also takes `unknown`, which
+  runs with no cap. It still refuses an infinite, a not-a-number and a negative
+  amount, and it still refuses a number for an `unpriced` estimate.
 - `consent.spent` counts a node run on a route with no price at its reported
   charge, once for each attempt. Such a run that reports no charge stops the
-  run.
+  run. So does a run on a priced route that reports no token usage, or zero
+  tokens.
+- A case that fails inside its graph reports no usage for the call that failed.
+  The hold counts its step at the dearest step with a known spend, and stops the
+  run where no step has one.
 - **Before each step, the hold stops the run when the spend so far plus the
   dearest step so far passes the accepted amount.** A step is a batch of cases
   of a sweep, or one call of a replay. This rule applies to every run, priced

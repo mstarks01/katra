@@ -53,7 +53,7 @@ writes the requests and sends nothing. A live run takes consent through
 :func:`~evals.harness.consent.gate`, and ``KATRA_OFFLINE`` refuses its first
 call. A judge route with no price, such as one through ``openrouter``, has
 no estimate. Where its vendor reports the whole charge of each call,
-:func:`~evals.harness.consent.charged` labels the estimate ``charged``, and an
+:func:`~evals.harness.consent.capped` labels the estimate ``charged``, and an
 accepted amount caps the run. Before each call it runs the sweep's hold,
 :func:`~evals.harness.consent.hold`, over the calls made so far: it prices the
 token usage and the attempts each call reported (a call that reported no usage
@@ -854,7 +854,7 @@ def command_judge_replay(args: argparse.Namespace) -> int:
         return 1
     writers = writer_routes(artifact)
     breach = independence_breach(writers, judge.route)
-    cost = consent.charged(
+    cost = consent.capped(
         estimate(instruction, requests, judge.route), [judge], deployment.tiers
     )
     for case in moved:

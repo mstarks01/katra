@@ -150,7 +150,7 @@ in this conversation.
 
 There is no dollar ceiling in the code, by decision: a contributor may spend
 any amount. The safeguard is informed consent, so your job is to state the
-labelled amount — `recorded`, `estimated` or `unpriced` — and stop when the
+labelled amount, or say that no amount exists, and stop when the
 answer is no.
 
 The ledger holds an audit to the amount the user granted, which enforces

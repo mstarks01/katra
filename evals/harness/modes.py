@@ -200,6 +200,10 @@ class CaseFailure(GraphFailed):
 
     ``state`` is what the session held when the case failed, less the job's
     own text: see :class:`~katra.execution.GraphFailed`.
+
+    ``graph_finished`` is true for the first way in. ``node_runs`` then holds
+    each call that the case made. Else it is a floor, because the call that
+    failed has no usage there.
     """
 
     def __init__(
@@ -209,10 +213,13 @@ class CaseFailure(GraphFailed):
         extraction: ExtractionResult | None = None,
         assertion: AssertionResult | None = None,
         state: Mapping[str, Any] | None = None,
+        *,
+        graph_finished: bool,
     ) -> None:
         super().__init__(cause, node_runs, state)
         self.extraction = extraction
         self.assertion = assertion
+        self.graph_finished = graph_finished
 
 
 @dataclass(frozen=True)
@@ -1457,7 +1464,7 @@ async def run_graph(
         # fault sat on: what ran joins the artifact's usage before the cause is
         # classified.
         raise CaseFailure(
-            failed.cause, failed.node_runs, state=failed.state
+            failed.cause, failed.node_runs, state=failed.state, graph_finished=False
         ) from failed.cause
 
 
@@ -1782,6 +1789,7 @@ async def run_heads(case: GoldenCase, pipeline: Pipeline) -> AssertionResult:
                 node_runs=tuple(graph_run.node_runs),
                 stages=stages,
             ),
+            graph_finished=True,
         )
     record = AssertionRecord.model_validate(STATE_ASSERTION_CATALOG.required(state))
     return AssertionResult(
@@ -2586,6 +2594,7 @@ def _run_from_graph(
             graph_run.node_runs,
             extraction,
             state=emitted_state(graph_run.final_state),
+            graph_finished=True,
         ) from exc
 
 

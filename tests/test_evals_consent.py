@@ -1,7 +1,7 @@
 """The estimate gate: what it offers, and what it accepts as consent.
 
 There is no ceiling here, so nothing tests one. What is tested is #334's
-actual mechanism: every amount carries one of three labels, an amount exists
+actual mechanism: every amount carries one of five labels, an amount exists
 exactly when one can be stated, acceptance is typing the amount back, and a
 run that outspends what was accepted re-prompts a person or stops a script.
 
@@ -283,14 +283,18 @@ class TestTheNodesThisRunFires:
         ("mode", "frameworks"),
         [("extraction", []), ("end-to-end", ["stride"]), ("end-to-end", [])],
     )
-    def test_a_sweep_that_extracts_is_unpriced_on_the_stride_baselines(
+    def test_a_sweep_that_extracts_states_no_amount_and_takes_a_cap(
         self, monkeypatch, capsys, tmp_path, mode, frameworks
     ):
         """Each merged Baseline ran the analysis mode over STRIDE, so none
-        holds a count for ``extract``."""
+        holds a count for ``extract``. Each route has a price, so the amount
+        caps the sweep."""
+
+        class Stop(Exception):
+            """Ends the sweep after the gate."""
 
         def stop(*_args, **_kwargs):
-            raise AssertionError("the gate let an unpriced sweep run")
+            raise Stop
 
         monkeypatch.setattr(run, "_run_mode", stop)
         argv = [
@@ -306,10 +310,12 @@ class TestTheNodesThisRunFires:
             *(f"--framework={name}" for name in frameworks),
         ]
 
-        assert run.main(argv) == 1
+        with pytest.raises(Stop):
+            run.main(argv)
 
         printed = capsys.readouterr().out
-        assert "[unpriced]" in printed
+        assert "[capped]" in printed
+        assert "accepted $0.50 as a cap" in printed
         assert "this run sends extract to a model" in printed
         assert "sends analyze_stride_spoofing" not in printed
 
@@ -1397,7 +1403,7 @@ UNPRICED_DIRECT = TierSelection(vendor="openai", model="gpt-5.6-luna")
 
 
 def tiers_charged_directly() -> SimpleNamespace:
-    """The one method of the tier config that :func:`consent.charged` reads."""
+    """The one method of the tier config that :func:`consent.capped` reads."""
     return SimpleNamespace(
         charge_mode=lambda vendor: (
             ChargeMode.DIRECT if vendor_for(vendor).reports_charge else None
@@ -1424,7 +1430,7 @@ class TestAChargedRoute:
     """A route with no price whose vendor reports each call's charge (#764)."""
 
     def test_a_route_that_reports_its_charge_makes_a_charged_estimate(self, priced):
-        estimate = consent.charged(unpriced(), [GATEWAY], tiers_charged_directly())
+        estimate = consent.capped(unpriced(), [GATEWAY], tiers_charged_directly())
 
         assert estimate.label == "charged"
         assert "no estimate exists before the calls" in estimate.lines[-1]
@@ -1432,19 +1438,37 @@ class TestAChargedRoute:
     def test_a_route_that_reports_no_charge_stays_unpriced(self, priced):
         selections = [GATEWAY, UNPRICED_DIRECT]
 
-        estimate = consent.charged(unpriced(), selections, tiers_charged_directly())
+        estimate = consent.capped(unpriced(), selections, tiers_charged_directly())
 
         assert estimate.label == "unpriced"
 
-    def test_an_estimate_with_every_route_priced_stays_as_it_is(self, priced):
+    def test_a_stated_amount_stays_as_it_is(self, priced):
+        """A real estimate keeps its label, whatever its routes report."""
+        stated = Estimate(label="estimated", amount_usd=1.25, lines=("a line",))
+
+        assert consent.capped(stated, [GATEWAY], tiers_charged_directly()) is stated
+
+    def test_a_priced_and_a_charged_route_make_a_charged_estimate(self, priced):
+        """The note says how each of the two routes is counted."""
+        priced_one = TierSelection(vendor="openai", model="gpt-5.6")
+
+        estimate = consent.capped(
+            unpriced(), [priced_one, GATEWAY], tiers_charged_directly()
+        )
+
+        assert estimate.label == "charged"
+        assert "each call on openai/gpt-5.6 from the token usage" in estimate.lines[-1]
+        assert f"each call on {GATEWAY.route} reports its charge" in estimate.lines[-1]
+
+    def test_an_estimate_with_every_route_priced_is_capped(self, priced):
         priced_only = [TierSelection(vendor="openai", model="gpt-5.6")]
 
-        estimate = consent.charged(unpriced(), priced_only, tiers_charged_directly())
+        estimate = consent.capped(unpriced(), priced_only, tiers_charged_directly())
 
-        assert estimate.label == "unpriced"
+        assert estimate.label == "capped"
 
     def test_the_gate_takes_a_number_as_a_cap(self, priced, capsys):
-        estimate = consent.charged(unpriced(), [GATEWAY], tiers_charged_directly())
+        estimate = consent.capped(unpriced(), [GATEWAY], tiers_charged_directly())
 
         assert gate(estimate, "1.50", ask=None) == pytest.approx(1.50)
         assert "No estimate exists before the calls" in capsys.readouterr().out
@@ -1453,13 +1477,13 @@ class TestAChargedRoute:
 
     @pytest.mark.parametrize("amount", ["inf", "nan", "-1"])
     def test_the_gate_refuses_a_cap_that_is_not_money(self, priced, amount):
-        estimate = consent.charged(unpriced(), [GATEWAY], tiers_charged_directly())
+        estimate = consent.capped(unpriced(), [GATEWAY], tiers_charged_directly())
 
         with pytest.raises(ConsentRefused, match="not an amount of money"):
             gate(estimate, amount, ask=None)
 
     def test_the_gate_refuses_a_number_for_a_route_that_reports_no_charge(self, priced):
-        estimate = consent.charged(
+        estimate = consent.capped(
             unpriced(), [UNPRICED_DIRECT], tiers_charged_directly()
         )
 
@@ -1509,7 +1533,7 @@ class TestACapOfZero:
     def capped(self, request):
         if request.param == "charged":
             request.getfixturevalue("priced")
-            return consent.charged(unpriced(), [GATEWAY], tiers_charged_directly())
+            return consent.capped(unpriced(), [GATEWAY], tiers_charged_directly())
         return consent.replay_estimate(
             [TierSelection(vendor="anthropic", model="claude-sonnet-5")], None
         )
@@ -1695,6 +1719,13 @@ class TestAReplayEstimate:
         with pytest.raises(ConsentRefused, match="reported no token usage"):
             consent.spent([run])
 
+    def test_a_priced_call_with_a_usage_of_zero_tokens_stops_the_run(self, priced):
+        """LiteLLM writes zeros for a response with no usage block."""
+        run = node().model_copy(update={"usage": TokenUsage()})
+
+        with pytest.raises(ConsentRefused, match="reported no token usage"):
+            consent.spent([run])
+
     def test_an_idle_lane_that_sent_no_call_stops_nothing(self, priced):
         """An idle lane's row names its requested route but no served build
         and no usage: no call went out, so it costs nothing."""
@@ -1744,3 +1775,110 @@ class TestAReplayEstimate:
         )
 
         assert consent.spent([run]) == pytest.approx(0.25)
+
+
+class TestASweepUnderACap:
+    """The sweep loop on a priced route under a typed amount, with no provider
+    and no hand to ask. One output token costs $8e-6, so a million cost $8."""
+
+    def sweep(self, monkeypatch, outcomes, accepted, in_flight=1):
+        """Run one extraction case for each entry of ``outcomes``: the output
+        tokens of a case that finishes, or the error that its graph raises."""
+        cases = [SimpleNamespace(id=f"{index:02d}") for index in range(len(outcomes))]
+        monkeypatch.setattr(modes, "select_frameworks", lambda *_: ("stride",))
+        monkeypatch.setattr(
+            modes,
+            "build_eval_pipeline",
+            lambda *_args, **_kwargs: SimpleNamespace(
+                node_sampling={}, frameworks=("stride",)
+            ),
+        )
+        monkeypatch.setattr(
+            modes, "score_extraction", lambda *_: SimpleNamespace(to_json=dict)
+        )
+        monkeypatch.setattr(run.instruction, "collect", lambda _: {})
+        monkeypatch.setattr(run, "provenance_of", lambda *_args, **_kwargs: None)
+        ran = []
+
+        async def one_extraction(case, pipeline):
+            ran.append(case.id)
+            outcome = outcomes[int(case.id)]
+            if isinstance(outcome, Exception):
+                raise modes.CaseFailure(outcome, (), graph_finished=False)
+            return modes.ExtractionResult(
+                case_id=case.id,
+                extracted=None,
+                issues=(),
+                node_runs=(node(completion=outcome),),
+            )
+
+        monkeypatch.setattr(modes, "run_extraction", one_extraction)
+        mode_run = asyncio.run(
+            run._run_mode(
+                cases,
+                "extraction",
+                deployment=SimpleNamespace(
+                    binding_of=None,
+                    tiers=SimpleNamespace(bindings=(), version=1),
+                    sampling=None,
+                ),
+                accepted=accepted,
+                ask=None,
+                only=(),
+                in_flight=in_flight,
+                signed=None,
+                answers=None,
+            )
+        )
+        return ran, mode_run
+
+    def test_it_stops_when_the_spend_and_the_dearest_step_pass_the_cap(
+        self, priced, monkeypatch, capsys
+    ):
+        """$8 and then $16 are spent, and $24 and $16 more pass $39.99."""
+        outcomes = [1_000_000, 2_000_000, 1_000_000, 1_000_000]
+
+        ran, mode_run = self.sweep(monkeypatch, outcomes, accepted=39.99)
+
+        assert ran == ["00", "01"]
+        assert mode_run.stopped_before == ("02", "03")
+        printed = capsys.readouterr().out
+        assert "$24.00 spent and up to $16.00 for the next step pass" in printed
+
+    def test_it_runs_the_next_case_where_the_sum_equals_the_cap(
+        self, priced, monkeypatch
+    ):
+        outcomes = [1_000_000, 2_000_000, 1_000_000, 1_000_000]
+
+        ran, _ = self.sweep(monkeypatch, outcomes, accepted=40.00)
+
+        assert ran == ["00", "01", "02"]
+
+    def test_a_batch_is_one_step(self, priced, monkeypatch):
+        """Two cases at once spend $16 before the first hold reads a spend."""
+        ran, mode_run = self.sweep(monkeypatch, [1_000_000] * 5, 20.00, in_flight=2)
+
+        assert ran == ["00", "01"]
+        assert mode_run.stopped_before == ("02", "03", "04")
+
+    def test_a_case_that_failed_in_its_graph_counts_at_the_dearest_known_step(
+        self, priced, monkeypatch
+    ):
+        """$8, then a failure that counts $8: with $8 more it passes $23.99."""
+        outcomes = [1_000_000, modes.EvalRunError("01: refused"), 1_000_000]
+
+        ran, _ = self.sweep(monkeypatch, outcomes, accepted=23.99)
+        assert ran == ["00", "01"]
+
+        ran, _ = self.sweep(monkeypatch, outcomes, accepted=24.00)
+        assert ran == ["00", "01", "02"]
+
+    def test_a_sweep_with_no_known_spend_stops(self, priced, monkeypatch, capsys):
+        """No finished case bounds what the failed one spent."""
+        outcomes = [modes.EvalRunError("00: refused"), 1_000_000]
+
+        ran, mode_run = self.sweep(monkeypatch, outcomes, accepted=1000.00)
+
+        assert ran == ["00"]
+        assert mode_run.stopped_before == ("01",)
+        assert "the spend so far is not known" in capsys.readouterr().out

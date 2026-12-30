@@ -271,6 +271,9 @@ class _CaseOutcome:
     #: citation half is scored and every other one is a malformed model.
     issues: tuple[Any, ...] = ()
     error: Exception | None = None
+    #: Whether ``executions`` is a floor on what the case spent: a graph that
+    #: raised reports no usage for the call that failed.
+    spend_is_floor: bool = False
     #: What the session held when a graph node raised, from ``state`` on
     #: :class:`~katra.execution.GraphFailed`. Empty where the
     #: case finished or failed outside a graph.
@@ -485,20 +488,21 @@ async def _run_mode(
             # then failed to build its report (#707) or a later node raised
             # (#711), so what ran is carried out with the failure: a failed
             # case is priced like a finished one. The raising node's own call
-            # is the one figure no path meters, so the price is a floor.
+            # is the one figure no path meters, so the price is then a floor.
             return _CaseOutcome(
                 case=case,
                 executions=tuple(failed.node_runs),
                 error=failed.cause,
                 result=failed.extraction,
                 assertion_result=failed.assertion,
+                spend_is_floor=not failed.graph_finished,
                 state=failed.state,
             )
         except Exception as error:  # noqa: BLE001 — every fault, so none is free
             # A refused model and a provider fault arrive the same way here and
             # are told apart by :data:`MEASURED` in the fold, which answers that
             # question.
-            return _CaseOutcome(case=case, error=error)
+            return _CaseOutcome(case=case, error=error, spend_is_floor=True)
         return _CaseOutcome(
             case=case,
             executions=tuple(run.report.nodes),
@@ -599,6 +603,8 @@ async def _run_mode(
     ran = 0
     # The node runs of each batch, which the hold reads for its bound.
     steps: list[list[NodeRun]] = []
+    # The index in ``steps`` of each batch whose node runs are a floor.
+    floors: set[int] = set()
     # A batch is the unit the spend hold runs between and the unit a stopping
     # fault takes down with it.
     for batch in batched(attempted, in_flight):
@@ -609,7 +615,9 @@ async def _run_mode(
             # to.
             remaining = [later.id for later in cases[batch[0][0] :]]
             try:
-                accepted = consent.hold(accepted, steps, remaining, ask, ran=ran)
+                accepted = consent.hold(
+                    accepted, steps, remaining, ask, ran=ran, floors=floors
+                )
             except consent.ConsentRefused as refusal:
                 # Not an exception out of the sweep: everything already run is
                 # paid for, so the caller still writes the artifact and the
@@ -626,6 +634,8 @@ async def _run_mode(
         outcomes = await asyncio.gather(
             *(run_one(case, pipeline) for case, pipeline in built)
         )
+        if any(outcome.spend_is_floor for outcome in outcomes):
+            floors.add(len(steps))
         steps.append([run for outcome in outcomes for run in outcome.executions])
         # Every case in the batch ran and was billed, so every outcome is
         # folded even when an earlier one stops the sweep. What stops is the
@@ -1161,19 +1171,20 @@ def command_run(args: argparse.Namespace) -> int:
     # the gate's job is that they see it, see how good the number is, and
     # accept it in a way a rote hand cannot.
     ask = None if args.accept_cost is not None else _prompt
+    node_bindings = {
+        node: deployment.binding_of(node)
+        for node in _fired_nodes(cases, args.mode, deployment, args.framework)
+    }
     estimate = consent.estimate(
         _would_be_identity(cases, deployment, commit, corpus, args),
         _binding_routes(deployment),
-        {
-            node: deployment.binding_of(node)
-            for node in _fired_nodes(cases, args.mode, deployment, args.framework)
-        },
+        node_bindings,
         REPO_ROOT,
         cases=len(cases),
     )
-    estimate = consent.charged(
+    estimate = consent.capped(
         estimate,
-        [deployment.tiers.selection_for(b) for b in deployment.tiers.bindings],
+        [deployment.tiers.selection_for(b) for b in sorted({*node_bindings.values()})],
         deployment.tiers,
     )
     estimate = replace(estimate, lines=(*estimate.lines, *_contribution_note(commit)))
