@@ -417,6 +417,21 @@ meets each check there.
 >   "internal" to `exposure` beside "yes" to the part of `reachability` that
 >   asks about the internet. An accepted part still projects into no attribute
 >   (section 6).
+> - **The check reads a correction of a final report too**
+>   ([#3142](https://github.com/mstarks01/katra/issues/3142)). It tries the
+>   answers that the run of the report read, with each correction over them, and
+>   refuses only two answers that cannot both hold. The analysis does not run
+>   again (ADR 0054), so a correction loses no row. A pair that the report holds
+>   already blocks no other correction, and a correction of one of the two
+>   answers ends it.
+> - **An answer can hide a pair behind it.** An answer to `exposure` and an
+>   answer to its row can state one value, and a part of `reachability` another
+>   one. The check then names only the pair with `exposure`. Where `exposure`
+>   goes back to "I don't know", the pair of the row and the part is new to the
+>   check, and the service refuses the request. The request that changes the
+>   part too applies. In the same way, a new answer to the row that contradicts
+>   the part applies while the job holds the pair with `exposure`. This holds
+>   for a save at a pause and for a correction.
 > - **Two answers that can both hold apply.** An answer to a row behind an
 >   answered attribute writes its row beside the answer to the attribute.
 >   Where the two answers state one thing, one row states both.

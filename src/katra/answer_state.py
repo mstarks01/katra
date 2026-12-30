@@ -109,6 +109,7 @@ from katra.fact_writes import (
     answered_model,
     check_fact_answers,
     check_take_back,
+    refuse_disagreeing_facts,
     with_current_notes,
 )
 from katra.frameworks import PACKAGES, PreconditionResult
@@ -787,7 +788,9 @@ class QuestionSet:
         to a fact its run's answers covered, "I don't know" included. No model
         runs; the corrections are kept beside the report, which says which
         findings rest on them. ``earlier_facts`` is what the run read and
-        ``corrections`` what was corrected before.
+        ``corrections`` what was corrected before. A correction whose row
+        disagrees with the row of another answer is refused
+        (:func:`~katra.fact_writes.refuse_disagreeing_facts`).
         """
         if not self.final:
             raise ValueError(
@@ -809,6 +812,10 @@ class QuestionSet:
         after = {f.key: f for f in merged_facts(list(current.values()), facts)}
         if all(after[f.key].value == current[f.key].value for f in facts):
             raise ValueError("these corrections change no answer")
+        if self.catalog is not None:
+            refuse_disagreeing_facts(
+                facts, list(current.values()), self.model, self.catalog
+            )
         return merged_facts(corrections, facts)
 
     def _check_skips(
@@ -2367,8 +2374,30 @@ class AnswerState:
         ``ValueError``.
 
         A correction names the revision it read, as a save does (ADR 0090).
+        Two answers that state two things about one fact are refused as at a
+        save (:meth:`_refuse_losses`), and a pair that the report holds already
+        blocks no other correction. The analysis does not run again, so a
+        correction loses no row and brings no issue to the model.
         """
         self._check_revision(revision, required=True)
-        return self.questions.correct(
+        corrections = self.questions.correct(
             earlier_facts=self.answers.facts, corrections=self.corrections, facts=facts
+        )
+        after = self._corrected(corrections)
+        controls = self.control_facts
+        places = self._losses(after, controls).places
+        if places:
+            held = self._losses(self._corrected(self.corrections), controls)
+            losses = AnswerLosses(places=places).beyond(held)
+            if losses:
+                given = SentAnswers(facts=tuple(facts))
+                raise ValueError(self._loss_refusal(losses, after, controls, given))
+        return corrections
+
+    def _corrected(self, corrections: Sequence[FactAnswer]) -> AnswerSet:
+        """The answers that the run of a final report read, with
+        ``corrections`` over them."""
+        return AnswerSet(
+            links=self.answers.links,
+            facts=tuple(merged_facts(self.answers.facts, corrections)),
         )

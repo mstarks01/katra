@@ -2650,8 +2650,10 @@ its questions came with
 
 The service refuses a correction with `400` where the report is not final,
 `facts` is empty, `revision` is missing, a correction names no answer that the
-report read, or a correction changes no answer. It refuses with `409` where
-another correction moved the revision.
+report read, or a correction changes no answer. It also refuses a correction
+that cannot hold beside another answer. Correct the two answers in one request
+then. It refuses with `409` where another correction
+moved the revision.
 
 ### Refusals of an answer
 
