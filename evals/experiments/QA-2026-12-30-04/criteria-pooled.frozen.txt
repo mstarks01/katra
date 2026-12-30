@@ -1,0 +1,10 @@
+# Pooled check of the fourth lead text: written 2026-12-30, before any call of this run
+Text: cb0b907e9, unchanged since the final check. Grant: hard cap $0.70, given by the user for these 10 calls.
+Run: tampering lane on cases 06, 08, 11, 12, 13, two passes, 10 calls, the plans, model and settings of the final check. No case starts with less than $0.20 left.
+Judged only POOLED with the 10 tampering calls of the final check (which failed: 48 of 56 leads, 12 of 18 must-finds). No call is left out, for any reason.
+Pass, if both hold:
+1. Tampering leads linked: 100 of 112 or more.
+2. Tampering must-finds matched: 26 of 36 or more.
+If one fails, or the run is incomplete: the text does not go in as it is. No third batch.
+Disclosure is not run again: it passed in the final check (30 of 30, 8 must-finds).
+Limits: this is a second look after a narrow failure, so a pass is weaker evidence than a pass at the first look. State that with the result. No paired arm; the links are the model's own.

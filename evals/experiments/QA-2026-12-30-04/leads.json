@@ -1,0 +1,1253 @@
+{
+ "05-cookbook-queue-webapp": {
+  "spoofing": [
+   {
+    "id": "C1",
+    "rule_id": "spoofing-unverified-boundary-auth",
+    "element_ids": [
+     "flow:entity:browser>process:web-application>page-request",
+     "entity:browser",
+     "process:web-application"
+    ]
+   },
+   {
+    "id": "C2",
+    "rule_id": "spoofing-unverified-boundary-auth",
+    "element_ids": [
+     "flow:process:web-application>store:message-queue>enqueue-job",
+     "process:web-application",
+     "store:message-queue"
+    ]
+   },
+   {
+    "id": "C3",
+    "rule_id": "spoofing-unverified-external-caller",
+    "element_ids": [
+     "flow:entity:browser>process:web-application>page-request",
+     "entity:browser"
+    ]
+   }
+  ],
+  "tampering": [
+   {
+    "id": "C1",
+    "rule_id": "tampering-unprotected-transit-crossing",
+    "element_ids": [
+     "flow:process:web-application>store:message-queue>enqueue-job",
+     "process:web-application",
+     "store:message-queue"
+    ],
+    "ends_in_one_zone": false
+   },
+   {
+    "id": "C2",
+    "rule_id": "tampering-unverified-write-to-store",
+    "element_ids": [
+     "flow:process:web-application>store:message-queue>enqueue-job",
+     "store:message-queue"
+    ]
+   },
+   {
+    "id": "C3",
+    "rule_id": "tampering-unverified-write-to-store",
+    "element_ids": [
+     "flow:process:background-worker-process>store:message-queue>consume-job",
+     "store:message-queue"
+    ]
+   },
+   {
+    "id": "C4",
+    "rule_id": "tampering-unverified-write-to-store",
+    "element_ids": [
+     "flow:process:background-worker-process>store:database>read-write-records",
+     "store:database"
+    ]
+   }
+  ],
+  "repudiation": [
+   {
+    "id": "C1",
+    "rule_id": "repudiation-unattributable-action",
+    "element_ids": [
+     "flow:process:web-application>store:message-queue>enqueue-job",
+     "store:message-queue"
+    ]
+   },
+   {
+    "id": "C2",
+    "rule_id": "repudiation-unattributable-action",
+    "element_ids": [
+     "flow:process:background-worker-process>store:message-queue>consume-job",
+     "store:message-queue"
+    ]
+   },
+   {
+    "id": "C3",
+    "rule_id": "repudiation-unattributable-action",
+    "element_ids": [
+     "flow:process:background-worker-process>store:database>read-write-records",
+     "store:database"
+    ]
+   },
+   {
+    "id": "C4",
+    "rule_id": "repudiation-unattributable-action",
+    "element_ids": [
+     "flow:process:web-application>store:web-application-config>read-configuration",
+     "store:web-application-config"
+    ]
+   },
+   {
+    "id": "C5",
+    "rule_id": "repudiation-unattributable-action",
+    "element_ids": [
+     "flow:process:background-worker-process>store:worker-config>read-configuration",
+     "store:worker-config"
+    ]
+   }
+  ],
+  "information-disclosure": [
+   {
+    "id": "C1",
+    "rule_id": "information-disclosure-unprotected-sensitive-transit",
+    "element_ids": [
+     "flow:process:web-application>store:message-queue>enqueue-job",
+     "process:web-application",
+     "store:message-queue"
+    ],
+    "ends_in_one_zone": false
+   },
+   {
+    "id": "C2",
+    "rule_id": "information-disclosure-unprotected-sensitive-transit",
+    "element_ids": [
+     "flow:process:background-worker-process>store:message-queue>consume-job",
+     "process:background-worker-process",
+     "store:message-queue"
+    ],
+    "ends_in_one_zone": true
+   },
+   {
+    "id": "C3",
+    "rule_id": "information-disclosure-unprotected-sensitive-transit",
+    "element_ids": [
+     "flow:process:background-worker-process>store:database>read-write-records",
+     "process:background-worker-process",
+     "store:database"
+    ],
+    "ends_in_one_zone": true
+   },
+   {
+    "id": "C4",
+    "rule_id": "information-disclosure-unprotected-sensitive-transit",
+    "element_ids": [
+     "flow:process:web-application>store:web-application-config>read-configuration",
+     "process:web-application",
+     "store:web-application-config"
+    ],
+    "ends_in_one_zone": true
+   },
+   {
+    "id": "C5",
+    "rule_id": "information-disclosure-unprotected-sensitive-transit",
+    "element_ids": [
+     "flow:process:background-worker-process>store:worker-config>read-configuration",
+     "process:background-worker-process",
+     "store:worker-config"
+    ],
+    "ends_in_one_zone": true
+   },
+   {
+    "id": "C6",
+    "rule_id": "information-disclosure-store-at-rest-unverified",
+    "element_ids": [
+     "store:message-queue"
+    ]
+   },
+   {
+    "id": "C7",
+    "rule_id": "information-disclosure-store-at-rest-unverified",
+    "element_ids": [
+     "store:database"
+    ]
+   },
+   {
+    "id": "C8",
+    "rule_id": "information-disclosure-store-at-rest-unverified",
+    "element_ids": [
+     "store:web-application-config"
+    ]
+   },
+   {
+    "id": "C9",
+    "rule_id": "information-disclosure-store-at-rest-unverified",
+    "element_ids": [
+     "store:worker-config"
+    ]
+   },
+   {
+    "id": "C10",
+    "rule_id": "information-disclosure-store-readers",
+    "element_ids": [
+     "store:message-queue",
+     "process:background-worker-process"
+    ]
+   },
+   {
+    "id": "C11",
+    "rule_id": "information-disclosure-store-readers",
+    "element_ids": [
+     "store:database",
+     "process:background-worker-process"
+    ]
+   },
+   {
+    "id": "C12",
+    "rule_id": "information-disclosure-store-readers",
+    "element_ids": [
+     "store:web-application-config",
+     "process:web-application"
+    ]
+   },
+   {
+    "id": "C13",
+    "rule_id": "information-disclosure-store-readers",
+    "element_ids": [
+     "store:worker-config",
+     "process:background-worker-process"
+    ]
+   }
+  ],
+  "denial-of-service": [
+   {
+    "id": "C1",
+    "rule_id": "denial-of-service-internet-exposed-process",
+    "element_ids": [
+     "process:web-application"
+    ]
+   },
+   {
+    "id": "C2",
+    "rule_id": "denial-of-service-shared-dependency",
+    "element_ids": [
+     "store:message-queue",
+     "process:background-worker-process",
+     "process:web-application"
+    ]
+   }
+  ],
+  "elevation-of-privilege": [
+   {
+    "id": "C1",
+    "rule_id": "elevation-of-privilege-inbound-from-exposed-process",
+    "element_ids": [
+     "flow:process:web-application>store:message-queue>enqueue-job",
+     "process:web-application",
+     "store:message-queue"
+    ]
+   }
+  ]
+ },
+ "10-cookbook-generic-cms": {
+  "spoofing": [
+   {
+    "id": "C1",
+    "rule_id": "spoofing-unverified-boundary-auth",
+    "element_ids": [
+     "flow:entity:reader>entity:cdn>asset-fetch",
+     "entity:reader",
+     "entity:cdn"
+    ]
+   },
+   {
+    "id": "C2",
+    "rule_id": "spoofing-unverified-boundary-auth",
+    "element_ids": [
+     "flow:process:web-server>store:cdn-bucket>asset-publish",
+     "process:web-server",
+     "store:cdn-bucket"
+    ]
+   },
+   {
+    "id": "C3",
+    "rule_id": "spoofing-unverified-boundary-auth",
+    "element_ids": [
+     "flow:entity:admin>store:mysql-database>direct-administration",
+     "entity:admin",
+     "store:mysql-database"
+    ]
+   }
+  ],
+  "tampering": [
+   {
+    "id": "C1",
+    "rule_id": "tampering-unprotected-transit-crossing",
+    "element_ids": [
+     "flow:entity:reader>entity:cdn>asset-fetch",
+     "entity:reader",
+     "entity:cdn"
+    ],
+    "ends_in_one_zone": false
+   },
+   {
+    "id": "C2",
+    "rule_id": "tampering-unprotected-transit-crossing",
+    "element_ids": [
+     "flow:process:web-server>store:cdn-bucket>asset-publish",
+     "process:web-server",
+     "store:cdn-bucket"
+    ],
+    "ends_in_one_zone": false
+   },
+   {
+    "id": "C3",
+    "rule_id": "tampering-unprotected-transit-crossing",
+    "element_ids": [
+     "flow:entity:admin>store:mysql-database>direct-administration",
+     "entity:admin",
+     "store:mysql-database"
+    ],
+    "ends_in_one_zone": false
+   },
+   {
+    "id": "C4",
+    "rule_id": "tampering-unverified-write-to-store",
+    "element_ids": [
+     "flow:process:web-server>store:mysql-database>cms-data",
+     "store:mysql-database"
+    ]
+   },
+   {
+    "id": "C5",
+    "rule_id": "tampering-unverified-write-to-store",
+    "element_ids": [
+     "flow:process:web-server>store:cdn-bucket>asset-publish",
+     "store:cdn-bucket"
+    ]
+   },
+   {
+    "id": "C6",
+    "rule_id": "tampering-unverified-write-to-store",
+    "element_ids": [
+     "flow:entity:admin>store:mysql-database>direct-administration",
+     "store:mysql-database"
+    ]
+   }
+  ],
+  "repudiation": [
+   {
+    "id": "C1",
+    "rule_id": "repudiation-unattributable-action",
+    "element_ids": [
+     "flow:process:web-server>store:mysql-database>cms-data",
+     "store:mysql-database"
+    ]
+   },
+   {
+    "id": "C2",
+    "rule_id": "repudiation-unattributable-action",
+    "element_ids": [
+     "flow:process:web-server>store:cdn-bucket>asset-publish",
+     "store:cdn-bucket"
+    ]
+   },
+   {
+    "id": "C3",
+    "rule_id": "repudiation-unattributable-action",
+    "element_ids": [
+     "flow:entity:admin>store:mysql-database>direct-administration",
+     "store:mysql-database"
+    ]
+   }
+  ],
+  "information-disclosure": [
+   {
+    "id": "C1",
+    "rule_id": "information-disclosure-unprotected-sensitive-transit",
+    "element_ids": [
+     "flow:process:web-server>store:mysql-database>cms-data",
+     "process:web-server",
+     "store:mysql-database"
+    ],
+    "ends_in_one_zone": true
+   },
+   {
+    "id": "C2",
+    "rule_id": "information-disclosure-unprotected-sensitive-transit",
+    "element_ids": [
+     "flow:process:web-server>store:cdn-bucket>asset-publish",
+     "process:web-server",
+     "store:cdn-bucket"
+    ],
+    "ends_in_one_zone": false
+   },
+   {
+    "id": "C3",
+    "rule_id": "information-disclosure-unprotected-sensitive-transit",
+    "element_ids": [
+     "flow:entity:admin>store:mysql-database>direct-administration",
+     "entity:admin",
+     "store:mysql-database"
+    ],
+    "ends_in_one_zone": false
+   },
+   {
+    "id": "C4",
+    "rule_id": "information-disclosure-store-at-rest-unverified",
+    "element_ids": [
+     "store:mysql-database"
+    ]
+   },
+   {
+    "id": "C5",
+    "rule_id": "information-disclosure-store-at-rest-unverified",
+    "element_ids": [
+     "store:cdn-bucket"
+    ]
+   },
+   {
+    "id": "C6",
+    "rule_id": "information-disclosure-store-readers",
+    "element_ids": [
+     "store:mysql-database",
+     "entity:admin",
+     "process:web-server"
+    ]
+   }
+  ],
+  "denial-of-service": [
+   {
+    "id": "C1",
+    "rule_id": "denial-of-service-internet-exposed-process",
+    "element_ids": [
+     "process:web-server"
+    ]
+   },
+   {
+    "id": "C2",
+    "rule_id": "denial-of-service-shared-dependency",
+    "element_ids": [
+     "store:mysql-database",
+     "entity:admin",
+     "process:web-server"
+    ]
+   }
+  ],
+  "elevation-of-privilege": [
+   {
+    "id": "C1",
+    "rule_id": "elevation-of-privilege-inbound-from-exposed-process",
+    "element_ids": [
+     "flow:process:web-server>store:cdn-bucket>asset-publish",
+     "process:web-server",
+     "store:cdn-bucket"
+    ]
+   }
+  ]
+ },
+ "16-library-lending-interview": {
+  "spoofing": [
+   {
+    "id": "C1",
+    "rule_id": "spoofing-unverified-boundary-auth",
+    "element_ids": [
+     "flow:process:library-app>process:lending-api>loan-and-reservation-requests",
+     "process:library-app",
+     "process:lending-api"
+    ]
+   },
+   {
+    "id": "C2",
+    "rule_id": "spoofing-unverified-boundary-auth",
+    "element_ids": [
+     "flow:process:self-service-kiosk>process:lending-api>record-loans-and-returns",
+     "process:self-service-kiosk",
+     "process:lending-api"
+    ]
+   }
+  ],
+  "tampering": [
+   {
+    "id": "C1",
+    "rule_id": "tampering-unprotected-transit-crossing",
+    "element_ids": [
+     "flow:process:library-app>process:lending-api>loan-and-reservation-requests",
+     "process:library-app",
+     "process:lending-api"
+    ],
+    "ends_in_one_zone": false
+   },
+   {
+    "id": "C2",
+    "rule_id": "tampering-unprotected-transit-crossing",
+    "element_ids": [
+     "flow:process:self-service-kiosk>process:lending-api>record-loans-and-returns",
+     "process:self-service-kiosk",
+     "process:lending-api"
+    ],
+    "ends_in_one_zone": false
+   },
+   {
+    "id": "C3",
+    "rule_id": "tampering-unprotected-transit-crossing",
+    "element_ids": [
+     "flow:entity:desk-staff>process:lending-api>change-loans-by-hand",
+     "entity:desk-staff",
+     "process:lending-api"
+    ],
+    "ends_in_one_zone": false
+   },
+   {
+    "id": "C4",
+    "rule_id": "tampering-unverified-write-to-store",
+    "element_ids": [
+     "flow:process:lending-api>store:loans-database>read-and-write-loans",
+     "store:loans-database"
+    ]
+   }
+  ],
+  "repudiation": [
+   {
+    "id": "C1",
+    "rule_id": "repudiation-unattributable-action",
+    "element_ids": [
+     "flow:entity:member>process:library-app>borrow-renew-and-reserve",
+     "process:library-app"
+    ]
+   },
+   {
+    "id": "C2",
+    "rule_id": "repudiation-unattributable-action",
+    "element_ids": [
+     "flow:process:library-app>process:lending-api>loan-and-reservation-requests",
+     "process:lending-api"
+    ]
+   },
+   {
+    "id": "C3",
+    "rule_id": "repudiation-unattributable-action",
+    "element_ids": [
+     "flow:process:self-service-kiosk>process:lending-api>record-loans-and-returns",
+     "process:lending-api"
+    ]
+   },
+   {
+    "id": "C4",
+    "rule_id": "repudiation-unattributable-action",
+    "element_ids": [
+     "flow:process:lending-api>store:loans-database>read-and-write-loans",
+     "store:loans-database"
+    ]
+   }
+  ],
+  "information-disclosure": [
+   {
+    "id": "C1",
+    "rule_id": "information-disclosure-unprotected-sensitive-transit",
+    "element_ids": [
+     "flow:entity:member>process:library-app>borrow-renew-and-reserve",
+     "entity:member",
+     "process:library-app"
+    ],
+    "ends_in_one_zone": true
+   },
+   {
+    "id": "C2",
+    "rule_id": "information-disclosure-unprotected-sensitive-transit",
+    "element_ids": [
+     "flow:process:library-app>process:lending-api>loan-and-reservation-requests",
+     "process:library-app",
+     "process:lending-api"
+    ],
+    "ends_in_one_zone": false
+   },
+   {
+    "id": "C3",
+    "rule_id": "information-disclosure-unprotected-sensitive-transit",
+    "element_ids": [
+     "flow:process:self-service-kiosk>process:lending-api>record-loans-and-returns",
+     "process:self-service-kiosk",
+     "process:lending-api"
+    ],
+    "ends_in_one_zone": false
+   },
+   {
+    "id": "C4",
+    "rule_id": "information-disclosure-unprotected-sensitive-transit",
+    "element_ids": [
+     "flow:entity:desk-staff>process:lending-api>change-loans-by-hand",
+     "entity:desk-staff",
+     "process:lending-api"
+    ],
+    "ends_in_one_zone": false
+   },
+   {
+    "id": "C5",
+    "rule_id": "information-disclosure-unprotected-sensitive-transit",
+    "element_ids": [
+     "flow:process:lending-api>store:loans-database>read-and-write-loans",
+     "process:lending-api",
+     "store:loans-database"
+    ],
+    "ends_in_one_zone": true
+   },
+   {
+    "id": "C6",
+    "rule_id": "information-disclosure-store-at-rest-unverified",
+    "element_ids": [
+     "store:loans-database"
+    ]
+   },
+   {
+    "id": "C7",
+    "rule_id": "information-disclosure-store-readers",
+    "element_ids": [
+     "store:loans-database",
+     "process:lending-api"
+    ]
+   }
+  ],
+  "denial-of-service": [
+   {
+    "id": "C1",
+    "rule_id": "denial-of-service-internet-exposed-process",
+    "element_ids": [
+     "process:lending-api"
+    ]
+   },
+   {
+    "id": "C2",
+    "rule_id": "denial-of-service-shared-dependency",
+    "element_ids": [
+     "process:lending-api",
+     "entity:desk-staff",
+     "process:library-app",
+     "process:self-service-kiosk"
+    ]
+   }
+  ],
+  "elevation-of-privilege": []
+ },
+ "17-permit-portal-limits": {
+  "spoofing": [
+   {
+    "id": "C1",
+    "rule_id": "spoofing-unverified-boundary-auth",
+    "element_ids": [
+     "flow:process:permit-gateway>process:permit-service>forward-application-requests",
+     "process:permit-gateway",
+     "process:permit-service"
+    ]
+   },
+   {
+    "id": "C2",
+    "rule_id": "spoofing-unverified-boundary-auth",
+    "element_ids": [
+     "flow:entity:applicant>process:plan-upload-service>upload-plan-drawings",
+     "entity:applicant",
+     "process:plan-upload-service"
+    ]
+   },
+   {
+    "id": "C3",
+    "rule_id": "spoofing-unverified-boundary-auth",
+    "element_ids": [
+     "flow:entity:inspector>process:permit-service>review-and-decide",
+     "entity:inspector",
+     "process:permit-service"
+    ]
+   }
+  ],
+  "tampering": [
+   {
+    "id": "C1",
+    "rule_id": "tampering-unprotected-transit-crossing",
+    "element_ids": [
+     "flow:process:permit-gateway>process:permit-service>forward-application-requests",
+     "process:permit-gateway",
+     "process:permit-service"
+    ],
+    "ends_in_one_zone": false
+   },
+   {
+    "id": "C2",
+    "rule_id": "tampering-unprotected-transit-crossing",
+    "element_ids": [
+     "flow:entity:applicant>process:plan-upload-service>upload-plan-drawings",
+     "entity:applicant",
+     "process:plan-upload-service"
+    ],
+    "ends_in_one_zone": false
+   },
+   {
+    "id": "C3",
+    "rule_id": "tampering-unprotected-transit-crossing",
+    "element_ids": [
+     "flow:entity:inspector>process:permit-service>review-and-decide",
+     "entity:inspector",
+     "process:permit-service"
+    ],
+    "ends_in_one_zone": false
+   },
+   {
+    "id": "C4",
+    "rule_id": "tampering-unverified-write-to-store",
+    "element_ids": [
+     "flow:process:permit-service>store:permit-database>keep-applications-and-decisions",
+     "store:permit-database"
+    ]
+   },
+   {
+    "id": "C5",
+    "rule_id": "tampering-unverified-write-to-store",
+    "element_ids": [
+     "flow:process:plan-upload-service>store:plan-store>save-plan-files",
+     "store:plan-store"
+    ]
+   },
+   {
+    "id": "C6",
+    "rule_id": "tampering-unverified-write-to-store",
+    "element_ids": [
+     "flow:process:plan-renderer>store:plan-store>write-image-tiles",
+     "store:plan-store"
+    ]
+   }
+  ],
+  "repudiation": [
+   {
+    "id": "C1",
+    "rule_id": "repudiation-unattributable-action",
+    "element_ids": [
+     "flow:entity:applicant>process:permit-gateway>submit-applications",
+     "process:permit-gateway"
+    ]
+   },
+   {
+    "id": "C2",
+    "rule_id": "repudiation-unattributable-action",
+    "element_ids": [
+     "flow:process:permit-gateway>process:permit-service>forward-application-requests",
+     "process:permit-service"
+    ]
+   },
+   {
+    "id": "C3",
+    "rule_id": "repudiation-unattributable-action",
+    "element_ids": [
+     "flow:process:permit-service>store:permit-database>keep-applications-and-decisions",
+     "store:permit-database"
+    ]
+   },
+   {
+    "id": "C4",
+    "rule_id": "repudiation-unattributable-action",
+    "element_ids": [
+     "flow:entity:applicant>process:plan-upload-service>upload-plan-drawings",
+     "process:plan-upload-service"
+    ]
+   },
+   {
+    "id": "C5",
+    "rule_id": "repudiation-unattributable-action",
+    "element_ids": [
+     "flow:process:plan-upload-service>store:plan-store>save-plan-files",
+     "store:plan-store"
+    ]
+   },
+   {
+    "id": "C6",
+    "rule_id": "repudiation-unattributable-action",
+    "element_ids": [
+     "flow:process:plan-upload-service>process:plan-renderer>hand-over-plan-files",
+     "process:plan-renderer"
+    ]
+   },
+   {
+    "id": "C7",
+    "rule_id": "repudiation-unattributable-action",
+    "element_ids": [
+     "flow:process:plan-renderer>store:plan-store>write-image-tiles",
+     "store:plan-store"
+    ]
+   },
+   {
+    "id": "C8",
+    "rule_id": "repudiation-unattributable-action",
+    "element_ids": [
+     "flow:entity:inspector>process:permit-service>review-and-decide",
+     "process:permit-service"
+    ]
+   }
+  ],
+  "information-disclosure": [
+   {
+    "id": "C1",
+    "rule_id": "information-disclosure-unprotected-sensitive-transit",
+    "element_ids": [
+     "flow:entity:applicant>process:permit-gateway>submit-applications",
+     "entity:applicant",
+     "process:permit-gateway"
+    ],
+    "ends_in_one_zone": true
+   },
+   {
+    "id": "C2",
+    "rule_id": "information-disclosure-unprotected-sensitive-transit",
+    "element_ids": [
+     "flow:process:permit-gateway>process:permit-service>forward-application-requests",
+     "process:permit-gateway",
+     "process:permit-service"
+    ],
+    "ends_in_one_zone": false
+   },
+   {
+    "id": "C3",
+    "rule_id": "information-disclosure-unprotected-sensitive-transit",
+    "element_ids": [
+     "flow:process:permit-service>store:permit-database>keep-applications-and-decisions",
+     "process:permit-service",
+     "store:permit-database"
+    ],
+    "ends_in_one_zone": true
+   },
+   {
+    "id": "C4",
+    "rule_id": "information-disclosure-unprotected-sensitive-transit",
+    "element_ids": [
+     "flow:entity:applicant>process:plan-upload-service>upload-plan-drawings",
+     "entity:applicant",
+     "process:plan-upload-service"
+    ],
+    "ends_in_one_zone": false
+   },
+   {
+    "id": "C5",
+    "rule_id": "information-disclosure-unprotected-sensitive-transit",
+    "element_ids": [
+     "flow:process:plan-upload-service>store:plan-store>save-plan-files",
+     "process:plan-upload-service",
+     "store:plan-store"
+    ],
+    "ends_in_one_zone": true
+   },
+   {
+    "id": "C6",
+    "rule_id": "information-disclosure-unprotected-sensitive-transit",
+    "element_ids": [
+     "flow:process:plan-upload-service>process:plan-renderer>hand-over-plan-files",
+     "process:plan-upload-service",
+     "process:plan-renderer"
+    ],
+    "ends_in_one_zone": true
+   },
+   {
+    "id": "C7",
+    "rule_id": "information-disclosure-unprotected-sensitive-transit",
+    "element_ids": [
+     "flow:process:plan-renderer>store:plan-store>write-image-tiles",
+     "process:plan-renderer",
+     "store:plan-store"
+    ],
+    "ends_in_one_zone": true
+   },
+   {
+    "id": "C8",
+    "rule_id": "information-disclosure-unprotected-sensitive-transit",
+    "element_ids": [
+     "flow:entity:inspector>process:permit-service>review-and-decide",
+     "entity:inspector",
+     "process:permit-service"
+    ],
+    "ends_in_one_zone": false
+   },
+   {
+    "id": "C9",
+    "rule_id": "information-disclosure-store-at-rest-unverified",
+    "element_ids": [
+     "store:permit-database"
+    ]
+   },
+   {
+    "id": "C10",
+    "rule_id": "information-disclosure-store-at-rest-unverified",
+    "element_ids": [
+     "store:plan-store"
+    ]
+   },
+   {
+    "id": "C11",
+    "rule_id": "information-disclosure-store-readers",
+    "element_ids": [
+     "store:permit-database",
+     "process:permit-service"
+    ]
+   }
+  ],
+  "denial-of-service": [
+   {
+    "id": "C1",
+    "rule_id": "denial-of-service-internet-exposed-process",
+    "element_ids": [
+     "process:permit-gateway"
+    ]
+   },
+   {
+    "id": "C2",
+    "rule_id": "denial-of-service-internet-exposed-process",
+    "element_ids": [
+     "process:plan-upload-service"
+    ]
+   },
+   {
+    "id": "C3",
+    "rule_id": "denial-of-service-shared-dependency",
+    "element_ids": [
+     "process:permit-service",
+     "entity:inspector",
+     "process:permit-gateway"
+    ]
+   },
+   {
+    "id": "C4",
+    "rule_id": "denial-of-service-shared-dependency",
+    "element_ids": [
+     "store:plan-store",
+     "process:plan-renderer",
+     "process:plan-upload-service"
+    ]
+   }
+  ],
+  "elevation-of-privilege": [
+   {
+    "id": "C1",
+    "rule_id": "elevation-of-privilege-inbound-from-exposed-process",
+    "element_ids": [
+     "flow:process:permit-gateway>process:permit-service>forward-application-requests",
+     "process:permit-gateway",
+     "process:permit-service"
+    ]
+   }
+  ]
+ },
+ "20-school-coursework": {
+  "spoofing": [
+   {
+    "id": "C1",
+    "rule_id": "spoofing-unverified-boundary-auth",
+    "element_ids": [
+     "flow:entity:student>process:coursework-service>hand-in-work",
+     "entity:student",
+     "process:coursework-service"
+    ]
+   },
+   {
+    "id": "C2",
+    "rule_id": "spoofing-unverified-boundary-auth",
+    "element_ids": [
+     "flow:entity:teacher>process:coursework-service>mark-work",
+     "entity:teacher",
+     "process:coursework-service"
+    ]
+   },
+   {
+    "id": "C3",
+    "rule_id": "spoofing-unverified-boundary-auth",
+    "element_ids": [
+     "flow:entity:teacher>process:admin-console>open-admin-pages",
+     "entity:teacher",
+     "process:admin-console"
+    ]
+   },
+   {
+    "id": "C4",
+    "rule_id": "spoofing-unverified-boundary-auth",
+    "element_ids": [
+     "flow:process:admin-console>store:coursework-database>write-classes-and-grades",
+     "process:admin-console",
+     "store:coursework-database"
+    ]
+   },
+   {
+    "id": "C5",
+    "rule_id": "spoofing-unverified-boundary-auth",
+    "element_ids": [
+     "flow:process:grade-export>entity:district-records-system>send-final-grades",
+     "process:grade-export",
+     "entity:district-records-system"
+    ]
+   }
+  ],
+  "tampering": [
+   {
+    "id": "C1",
+    "rule_id": "tampering-unprotected-transit-crossing",
+    "element_ids": [
+     "flow:entity:student>process:coursework-service>hand-in-work",
+     "entity:student",
+     "process:coursework-service"
+    ],
+    "ends_in_one_zone": false
+   },
+   {
+    "id": "C2",
+    "rule_id": "tampering-unprotected-transit-crossing",
+    "element_ids": [
+     "flow:entity:teacher>process:coursework-service>mark-work",
+     "entity:teacher",
+     "process:coursework-service"
+    ],
+    "ends_in_one_zone": false
+   },
+   {
+    "id": "C3",
+    "rule_id": "tampering-unprotected-transit-crossing",
+    "element_ids": [
+     "flow:entity:teacher>process:admin-console>open-admin-pages",
+     "entity:teacher",
+     "process:admin-console"
+    ],
+    "ends_in_one_zone": false
+   },
+   {
+    "id": "C4",
+    "rule_id": "tampering-unprotected-transit-crossing",
+    "element_ids": [
+     "flow:process:admin-console>store:coursework-database>write-classes-and-grades",
+     "process:admin-console",
+     "store:coursework-database"
+    ],
+    "ends_in_one_zone": false
+   },
+   {
+    "id": "C5",
+    "rule_id": "tampering-unprotected-transit-crossing",
+    "element_ids": [
+     "flow:process:grade-export>entity:district-records-system>send-final-grades",
+     "process:grade-export",
+     "entity:district-records-system"
+    ],
+    "ends_in_one_zone": false
+   },
+   {
+    "id": "C6",
+    "rule_id": "tampering-unverified-write-to-store",
+    "element_ids": [
+     "flow:process:coursework-service>store:coursework-database>keep-coursework",
+     "store:coursework-database"
+    ]
+   },
+   {
+    "id": "C7",
+    "rule_id": "tampering-unverified-write-to-store",
+    "element_ids": [
+     "flow:process:admin-console>store:coursework-database>write-classes-and-grades",
+     "store:coursework-database"
+    ]
+   }
+  ],
+  "repudiation": [
+   {
+    "id": "C1",
+    "rule_id": "repudiation-unattributable-action",
+    "element_ids": [
+     "flow:entity:student>process:coursework-service>hand-in-work",
+     "process:coursework-service"
+    ]
+   },
+   {
+    "id": "C2",
+    "rule_id": "repudiation-unattributable-action",
+    "element_ids": [
+     "flow:entity:teacher>process:coursework-service>mark-work",
+     "process:coursework-service"
+    ]
+   },
+   {
+    "id": "C3",
+    "rule_id": "repudiation-unattributable-action",
+    "element_ids": [
+     "flow:process:coursework-service>store:coursework-database>keep-coursework",
+     "store:coursework-database"
+    ]
+   },
+   {
+    "id": "C4",
+    "rule_id": "repudiation-unattributable-action",
+    "element_ids": [
+     "flow:entity:office-staff>process:admin-console>manage-classes-and-grades",
+     "process:admin-console"
+    ]
+   },
+   {
+    "id": "C5",
+    "rule_id": "repudiation-unattributable-action",
+    "element_ids": [
+     "flow:entity:teacher>process:admin-console>open-admin-pages",
+     "process:admin-console"
+    ]
+   },
+   {
+    "id": "C6",
+    "rule_id": "repudiation-unattributable-action",
+    "element_ids": [
+     "flow:process:admin-console>store:coursework-database>write-classes-and-grades",
+     "store:coursework-database"
+    ]
+   },
+   {
+    "id": "C7",
+    "rule_id": "repudiation-unattributable-action",
+    "element_ids": [
+     "flow:process:grade-export>store:coursework-database>read-final-grades",
+     "store:coursework-database"
+    ]
+   }
+  ],
+  "information-disclosure": [
+   {
+    "id": "C1",
+    "rule_id": "information-disclosure-unprotected-sensitive-transit",
+    "element_ids": [
+     "flow:entity:student>process:coursework-service>hand-in-work",
+     "entity:student",
+     "process:coursework-service"
+    ],
+    "ends_in_one_zone": false
+   },
+   {
+    "id": "C2",
+    "rule_id": "information-disclosure-unprotected-sensitive-transit",
+    "element_ids": [
+     "flow:entity:teacher>process:coursework-service>mark-work",
+     "entity:teacher",
+     "process:coursework-service"
+    ],
+    "ends_in_one_zone": false
+   },
+   {
+    "id": "C3",
+    "rule_id": "information-disclosure-unprotected-sensitive-transit",
+    "element_ids": [
+     "flow:process:coursework-service>store:coursework-database>keep-coursework",
+     "process:coursework-service",
+     "store:coursework-database"
+    ],
+    "ends_in_one_zone": true
+   },
+   {
+    "id": "C4",
+    "rule_id": "information-disclosure-unprotected-sensitive-transit",
+    "element_ids": [
+     "flow:entity:office-staff>process:admin-console>manage-classes-and-grades",
+     "entity:office-staff",
+     "process:admin-console"
+    ],
+    "ends_in_one_zone": true
+   },
+   {
+    "id": "C5",
+    "rule_id": "information-disclosure-unprotected-sensitive-transit",
+    "element_ids": [
+     "flow:entity:teacher>process:admin-console>open-admin-pages",
+     "entity:teacher",
+     "process:admin-console"
+    ],
+    "ends_in_one_zone": false
+   },
+   {
+    "id": "C6",
+    "rule_id": "information-disclosure-unprotected-sensitive-transit",
+    "element_ids": [
+     "flow:process:admin-console>store:coursework-database>write-classes-and-grades",
+     "process:admin-console",
+     "store:coursework-database"
+    ],
+    "ends_in_one_zone": false
+   },
+   {
+    "id": "C7",
+    "rule_id": "information-disclosure-unprotected-sensitive-transit",
+    "element_ids": [
+     "flow:process:grade-export>store:coursework-database>read-final-grades",
+     "process:grade-export",
+     "store:coursework-database"
+    ],
+    "ends_in_one_zone": true
+   },
+   {
+    "id": "C8",
+    "rule_id": "information-disclosure-unprotected-sensitive-transit",
+    "element_ids": [
+     "flow:process:grade-export>entity:district-records-system>send-final-grades",
+     "process:grade-export",
+     "entity:district-records-system"
+    ],
+    "ends_in_one_zone": false
+   },
+   {
+    "id": "C9",
+    "rule_id": "information-disclosure-store-at-rest-unverified",
+    "element_ids": [
+     "store:coursework-database"
+    ]
+   },
+   {
+    "id": "C10",
+    "rule_id": "information-disclosure-store-readers",
+    "element_ids": [
+     "store:coursework-database",
+     "process:coursework-service",
+     "process:grade-export"
+    ]
+   }
+  ],
+  "denial-of-service": [
+   {
+    "id": "C1",
+    "rule_id": "denial-of-service-internet-exposed-process",
+    "element_ids": [
+     "process:coursework-service"
+    ]
+   },
+   {
+    "id": "C2",
+    "rule_id": "denial-of-service-shared-dependency",
+    "element_ids": [
+     "process:coursework-service",
+     "entity:student",
+     "entity:teacher"
+    ]
+   },
+   {
+    "id": "C3",
+    "rule_id": "denial-of-service-shared-dependency",
+    "element_ids": [
+     "process:admin-console",
+     "entity:office-staff",
+     "entity:teacher"
+    ]
+   },
+   {
+    "id": "C4",
+    "rule_id": "denial-of-service-shared-dependency",
+    "element_ids": [
+     "store:coursework-database",
+     "process:admin-console",
+     "process:coursework-service",
+     "process:grade-export"
+    ]
+   }
+  ],
+  "elevation-of-privilege": [
+   {
+    "id": "C1",
+    "rule_id": "elevation-of-privilege-privilege-zone-crossing",
+    "element_ids": [
+     "flow:entity:teacher>process:admin-console>open-admin-pages",
+     "boundary:school-office-network"
+    ]
+   }
+  ]
+ }
+}

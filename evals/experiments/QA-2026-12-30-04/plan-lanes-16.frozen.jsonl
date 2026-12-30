@@ -1,0 +1,6 @@
+{"case": "16-library-lending-interview", "lane": "spoofing", "prepare_today": "signed"}
+{"case": "16-library-lending-interview", "lane": "tampering", "prepare_today": "signed"}
+{"case": "16-library-lending-interview", "lane": "repudiation", "prepare_today": "signed"}
+{"case": "16-library-lending-interview", "lane": "information-disclosure", "prepare_today": "signed"}
+{"case": "16-library-lending-interview", "lane": "denial-of-service", "prepare_today": "signed"}
+{"case": "16-library-lending-interview", "lane": "elevation-of-privilege", "prepare_today": "signed"}

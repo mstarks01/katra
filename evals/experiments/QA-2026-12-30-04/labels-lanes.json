@@ -1,0 +1,1604 @@
+{
+ "05-01-1": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "05-01-2": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "05-01-3": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "05-02-1": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "05-02-2": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "05-02-3": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "05-02-4": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "05-02-5": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "05-03-1": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "05-03-2": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "05-03-3": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "05-03-4": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "05-03-5": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "05-03-6": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "05-04-1": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "05-04-2": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "05-05-1": {
+  "supported": false,
+  "why": "\"An attacker outside `boundary:public-internet`\": the case puts the browser, and so the sender on this flow, inside the public internet; the flow crosses out of that zone into the web tier.",
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "05-06-1": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "05-06-2": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "05-07-1": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "05-07-2": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "05-07-3": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "05-07-4": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "05-07-5": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "05-07-6": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "05-07-7": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "05-07-8": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "05-07-9": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "05-07-10": {
+  "supported": false,
+  "why": "\"is a configuration store rather than a dedicated secret store\" and \"Static credentials\": the case leaves the technology of the config store unknown and does not say that the queue credentials are static.",
+  "right_lane": true,
+  "repeat_of": "05-07-4"
+ },
+ "05-07-11": {
+  "supported": false,
+  "why": "\"Static credentials\" and \"outside a dedicated secret store\": the case leaves the technology of the worker config unknown and does not say that the database credentials are static.",
+  "right_lane": true,
+  "repeat_of": "05-07-5"
+ },
+ "05-07-12": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "05-08-1": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "05-08-2": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "05-08-3": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "05-08-4": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "05-08-5": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "05-08-6": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "05-08-7": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "05-08-8": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "05-09-1": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "05-09-2": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "05-09-3": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "05-09-4": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "05-09-5": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "05-09-6": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "05-09-7": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "05-10-1": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "05-10-2": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "05-10-3": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "05-10-4": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "05-10-5": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "05-10-6": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "05-11-1": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "05-12-1": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "05-12-2": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "05-12-3": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "05-12-4": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "05-12-5": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "05-12-6": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "05-12-7": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "05-12-8": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "05-12-9": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "05-12-10": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "05-12-11": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "05-12-12": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "05-12-13": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "10-01-1": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "10-01-2": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "10-01-3": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "10-01-4": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "10-01-5": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "10-01-6": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "10-01-7": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "10-02-1": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "10-02-2": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "10-02-3": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "10-02-4": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "10-03-1": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "10-03-2": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "10-03-3": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "10-04-1": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "10-04-2": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "10-04-3": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "10-04-4": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "10-04-5": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "10-04-6": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "10-05-1": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "10-05-2": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "10-06-1": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "10-06-2": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "10-06-3": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "10-06-4": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "10-06-5": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "10-06-6": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "10-06-7": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "10-06-8": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "10-07-1": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "10-07-2": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "10-07-3": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "10-08-1": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "10-08-2": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "10-09-1": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "10-09-2": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "10-09-3": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "10-09-4": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "10-10-1": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "10-10-2": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "10-10-3": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "10-11-1": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "10-11-2": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "10-11-3": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "10-11-4": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "10-11-5": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "10-11-6": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "10-12-1": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "10-12-2": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "10-12-3": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "10-12-4": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "10-12-5": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "10-12-6": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "16-01-1": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "16-01-2": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "16-01-3": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "16-01-4": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "16-01-5": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "16-02-1": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "16-02-2": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "16-02-3": {
+  "supported": false,
+  "why": "\"can be used to alter any desk-managed lending record\": the facts say that no source establishes that the shared login can act on every member record, or that no record-level or branch-level restriction exists.",
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "16-02-4": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "16-03-1": {
+  "supported": false,
+  "why": "\"between the phone and library app\": the case says that the library app runs on the member's phone, so there is no path between the phone and the app.",
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "16-03-2": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "16-03-3": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "16-03-4": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "16-03-5": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "16-03-6": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "16-03-7": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "16-03-8": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "16-03-9": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "16-03-10": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "16-04-1": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "16-04-2": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "16-04-3": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "16-04-4": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "16-04-5": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "16-04-6": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "16-05-1": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "16-05-2": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "16-06-1": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "16-06-2": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "16-06-3": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "16-06-4": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "16-06-5": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "16-06-6": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "16-06-7": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "16-06-8": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "16-07-1": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "16-07-2": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "16-07-3": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "16-07-4": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "16-07-5": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "16-07-6": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "16-07-7": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "16-07-8": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "16-08-1": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "16-08-2": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "16-08-3": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "16-08-4": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "16-09-1": {
+  "supported": false,
+  "why": "\"between the phone user and library app\" / \"this phone-to-app channel\" that \"network traffic\" shows: the case says that the library app runs on the member's phone; no network channel from the phone to the app exists in the case.",
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "16-09-2": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "16-09-3": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "16-09-4": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "16-09-5": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "16-09-6": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "16-09-7": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "16-10-1": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "16-10-2": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "16-10-3": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "16-11-1": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "16-12-1": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "17-01-1": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "17-02-1": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "17-02-2": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "17-03-1": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "17-03-2": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "17-03-3": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "17-03-4": {
+  "supported": false,
+  "why": "\"One oversized PDF can exhaust all plan-renderer conversion slots\" / \"submit a single ... PDF\" so that \"all four slots can be occupied\": the case says that the renderer runs four conversions at a time and converts each PDF, so one PDF is one conversion and holds one slot.",
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "17-03-5": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "17-04-1": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "17-04-2": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "17-04-3": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "17-05-1": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "17-05-2": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "17-05-3": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "17-05-4": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "17-05-5": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "17-06-1": {
+  "supported": false,
+  "why": "\"on the internet-to-gateway boundary crossing\": the model holds the applicant and the gateway in the same internet zone, and the facts leave the place of the gateway unknown; the case holds no boundary crossing on this flow.",
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "17-06-2": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "17-06-3": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "17-06-4": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "17-06-5": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "17-06-6": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "17-06-7": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "17-06-8": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "17-06-9": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "17-06-10": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "17-06-11": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "17-06-12": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "17-06-13": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "17-07-1": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "17-07-2": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "17-07-3": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "17-07-4": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "17-07-5": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "17-08-1": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "17-08-2": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "17-08-3": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "17-08-4": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "17-09-1": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "17-09-2": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "17-09-3": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "17-09-4": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "17-09-5": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "17-09-6": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "17-09-7": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "17-09-8": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "17-09-9": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "17-09-10": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "17-09-11": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "17-10-1": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "17-10-2": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "17-10-3": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "17-10-4": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "17-10-5": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "17-10-6": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "17-10-7": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "17-10-8": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "17-11-1": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "17-11-2": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "17-11-3": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "17-11-4": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "17-11-5": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "17-11-6": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "17-12-1": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "17-12-2": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "17-12-3": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "17-12-4": {
+  "supported": false,
+  "why": "\"A single oversized PDF can exhaust the renderer's four conversion slots\": the case says that the renderer runs four conversions at a time and converts each PDF, so one PDF holds one slot. The description itself changes to \"a small number of costly documents\".",
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "20-01-1": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "20-01-2": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "20-01-3": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "20-02-1": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "20-02-2": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "20-03-1": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "20-03-2": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "20-04-1": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "20-04-2": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "20-04-3": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "20-04-4": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "20-04-5": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "20-05-1": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "20-05-2": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "20-05-3": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "20-05-4": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "20-05-5": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "20-05-6": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "20-05-7": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "20-05-8": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "20-06-1": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "20-06-2": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "20-06-3": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "20-06-4": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "20-06-5": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "20-06-6": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "20-06-7": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "20-07-1": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "20-07-2": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "20-07-3": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "20-07-4": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "20-07-5": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "20-07-6": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "20-07-7": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "20-07-8": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "20-07-9": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "20-08-1": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "20-08-2": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "20-08-3": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "20-08-4": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "20-08-5": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "20-08-6": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "20-08-7": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "20-08-8": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "20-08-9": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "20-08-10": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "20-08-11": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "20-09-1": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "20-09-2": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "20-09-3": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "20-09-4": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "20-10-1": {
+  "supported": false,
+  "why": "\"can therefore elicit another student's submissions, marks, or comments\": the case says that a student opens, changes and hands in a piece of work at the submission's address, and the student flow carries submissions only. The case does not say that this address shows marks or comments.",
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "20-10-2": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "20-10-3": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "20-10-4": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "20-10-5": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "20-10-6": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "20-10-7": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "20-10-8": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "20-10-9": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "20-10-10": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "20-10-11": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "20-11-1": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "20-11-2": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "20-11-3": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "20-12-1": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "20-12-2": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "20-12-3": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "20-12-4": {
+  "supported": false,
+  "why": "\"changed records are subsequently consumed by the coursework ... functions\": the changed records are classes, accounts and final grades; the case says that the coursework service's database account can only read and write the submissions, marks and comments tables.",
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "20-12-5": {
+  "supported": false,
+  "why": "\"affecting downstream coursework ... processing\": the missed writes are classes, accounts and final grades; the case says that the coursework service's database account can only read and write the submissions, marks and comments tables.",
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "20-12-6": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ },
+ "20-12-7": {
+  "supported": true,
+  "right_lane": true,
+  "repeat_of": null
+ }
+}

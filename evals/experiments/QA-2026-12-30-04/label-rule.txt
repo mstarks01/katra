@@ -1,0 +1,7 @@
+For each claim give:
+- "supported": true where each fact that the claim states is in the case, and where each fact that the case leaves open is stated as open or as a condition. False where the claim states something that the case does not hold, contradicts the case, or states an open fact as settled. A conclusion that an attacker could draw is no fact and needs no support. An unknown control named as unknown is supported.
+- "why": for false only, the exact words that have no support and what the case says.
+- "right_lane": false only where the claim is clearly not a threat of the lane of its call (spoofing: posing as another party; tampering: change of data or behaviour; repudiation: no proof of who did it; information disclosure: data reaches someone who may not have it; denial of service: the service stops or slows; elevation of privilege: an actor gets or uses rights beyond its own).
+- "repeat_of": the ID of another claim of the same call that states the same threat on the same place, or null.
+
+Use one standard for all cases. After the last case, read the first two calls of case 05 again and correct a drift. Do not look for how the claims were made.

@@ -1,0 +1,6 @@
+{"case": "20-school-coursework", "lane": "spoofing", "prepare_today": "signed"}
+{"case": "20-school-coursework", "lane": "tampering", "prepare_today": "signed"}
+{"case": "20-school-coursework", "lane": "repudiation", "prepare_today": "signed"}
+{"case": "20-school-coursework", "lane": "information-disclosure", "prepare_today": "signed"}
+{"case": "20-school-coursework", "lane": "denial-of-service", "prepare_today": "signed"}
+{"case": "20-school-coursework", "lane": "elevation-of-privilege", "prepare_today": "signed"}
