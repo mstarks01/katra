@@ -922,7 +922,7 @@
     for (const entry of sent) if (!taken.includes(entry)) was.changed.delete(entry.key);
     notSent(rows.values(), was.changed);
     for (const [key, row] of rows) followAnswer(row, was.held.get(key) || null);
-    followShares(was.shares.shown);
+    followShares(was.shares);
     findConflicts(was, latest);
     reconcile(latest);
     showState();
@@ -1185,8 +1185,8 @@
     pass += 1;
     const held = answersOf(data);
     for (const [key, row] of rows) followAnswer(row, held.get(key) || null);
-    const { shown } = sharesOf(data);
-    if (followShares(shown)) sayDropped();
+    const shares = sharesOf(data);
+    if (followShares(shares)) sayDropped();
     const listed = [
       ...data.link_questions.map((q) => ({
         q: { ...q, group: "links", group_heading: LINK_GROUP_HEADING },
@@ -1263,7 +1263,7 @@
     }
     for (const [key, row] of rows) if (conflicts.has(key) && !row.conflict) showConflict(row);
     // The rows and the boxes that this list drew take the held shares too.
-    followShares(shown);
+    followShares(shares);
     openFirstBatch();
     drawIntro(data);
     drawCarried(data);

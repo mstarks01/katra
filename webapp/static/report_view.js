@@ -1263,7 +1263,7 @@
         return lines;
       },
     });
-    list.followShares(savedShares.shown);
+    list.followShares(savedShares);
     const left = () => list.left(QUESTION_ROWS.values(), savedShares);
     recentLogin.atOpen(RECENT_LOGIN);
 
@@ -1310,7 +1310,7 @@
         revision = reply.revision;
         takeDraft(reply.draft);
         for (const row of QUESTION_ROWS.values()) list.followAnswer(row, startOf(row));
-        list.followShares(savedShares.shown);
+        list.followShares(savedShares);
         recount();
       }
     };

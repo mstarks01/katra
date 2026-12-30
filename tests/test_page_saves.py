@@ -1458,6 +1458,88 @@ def test_undo_takes_back_a_named_mechanism_in_one_step(asked):
     assert asked.held().answers[key_of(MECHANISM, ORDERS)] == {"value": "none"}
 
 
+@pytest.mark.parametrize("ticks", [0, 1, 3], ids=["", "tick", "tick untick tick"])
+def test_undo_brings_back_an_own_answer_whose_note_splits_the_share(asked, ticks):
+    """The own note stays beside the shared value, so the service holds the element in
+    a share of its own, and the box shows no tick. The third element had a note and no
+    value."""
+    if not asked.report:
+        held = test_browser._hold_answers(asked.page)
+    asked.put(asked.row(CHOICE, ORDERS), "value", "no")
+    for store in (ORDERS, CACHE):
+        asked.put(asked.row(CHOICE, store), "note", "own")
+    asked.put(asked.shared(CHOICE), "note", "we checked it")
+    asked.put(asked.shared(CHOICE), "value", "yes")
+    for store in STORES:
+        asked.tick(CHOICE, store)
+    if not asked.report:
+        test_browser._release(asked.page, held, 3)
+        asked.page.unroute("**/answer/*")
+    asked.settle()
+    key = key_of(CHOICE, ORDERS)
+    assert asked.held().answers[key] == {"value": "yes", "note": "own"}
+    for at in range(ticks):
+        asked.tick(CHOICE, ORDERS, on=at % 2 == 0)
+    asked.undo(CHOICE)
+    asked.settle()
+
+    assert asked.held().shares == []
+    assert asked.held().answers == {
+        key: {"value": "no", "note": "own"},
+        key_of(CHOICE, CACHE): {"note": "own"},
+    }
+
+
+@pytest.mark.parametrize("own", ["no", ""], ids=["own part", "no own part"])
+def test_undo_leaves_a_part_that_another_tab_gave_beside_a_shared_one(pause, own):
+    """The other shared part of the element is then in a share of its own."""
+    key = key_of(PARTS, ORDERS)
+    if own:
+        pause.put(pause.row(PARTS, ORDERS), FACETS[1], own)
+    for store in (ORDERS, LOG):
+        pause.tick(PARTS, store)
+    for part in FACETS:
+        pause.put(pause.shared(PARTS), part, "yes")
+        pause.settle()
+    _elsewhere(pause, facts=[{"key": key, "facets": {FACETS[1]: "unknown"}}])
+    pause.put(pause.row(MECHANISM, CACHE), "value", "none")
+    pause.settle()
+    pause.undo(PARTS)
+    pause.settle()
+    assert pause.held().answers[key][FACETS[1]] == "unknown"
+
+    pause.put(pause.shared(PARTS), FACETS[1], "no")
+    pause.settle()
+    assert pause.held().answers[key][FACETS[1]] == "unknown"
+    assert pause.held().answers[key_of(PARTS, LOG)][FACETS[1]] == "no"
+
+
+@pytest.mark.parametrize("change", ["equal answer", "take-back"])
+def test_undo_leaves_an_element_that_another_tab_took_out_of_the_share(pause, change):
+    """The other tab gives the shared value as the own answer, with a note, or takes the
+    answer back. This page read the change, and a new tick follows the take-back."""
+    key = key_of(CHOICE, ORDERS)
+    pause.put(pause.row(CHOICE, ORDERS), "value", "no")
+    for store in (ORDERS, LOG):
+        pause.tick(CHOICE, store)
+    pause.put(pause.shared(CHOICE), "value", "yes")
+    pause.settle()
+    if change == "take-back":
+        _elsewhere(pause, take_back=[{"key": key, "facets": []}])
+    else:
+        _elsewhere(pause, facts=[{"key": key, "value": "yes", "detail": "x"}])
+    pause.put(pause.row(MECHANISM, CACHE), "value", "none")
+    pause.settle()
+    if change == "take-back":
+        pause.tick(CHOICE, ORDERS)
+        pause.settle()
+    pause.undo(CHOICE)
+    pause.settle()
+
+    left = {} if change == "take-back" else {"value": "yes", "note": "x"}
+    assert pause.held().answers.get(key, {}) == left
+
+
 def test_undo_brings_back_no_answer_that_another_tab_replaced(pause):
     """The other tab answered the element and took that answer back, and the page read
     each of the two."""
