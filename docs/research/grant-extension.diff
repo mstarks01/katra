@@ -1,0 +1,234 @@
+--- src/katra/assertions.py
++++ src/katra/assertions.py
+@@ -59,6 +59,7 @@
+ from __future__ import annotations
+ 
+ import json
++import re
+ from collections import Counter, defaultdict
+ from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+ from dataclasses import dataclass, field
+@@ -280,7 +281,7 @@
+ #: * A predicate with :attr:`Predicate.asked` is a part of a question kind that
+ #:   an owner answers (ADR 0117). One whose ``extracted`` is false has only the
+ #:   rows that an owner's answer or a Control writes.
+-REGISTRY_VERSION = 10
++REGISTRY_VERSION = 11
+ 
+ #: The projection's version: which graph attribute each predicate is
+ #: authoritative for, and what :func:`project` does when the rows do not fit one
+@@ -377,6 +378,8 @@
+     "principal",
+     "credential",
+     "artifact",
++    "relationship",
++    "grant",
+ ]
+ 
+ #: Every subject type.
+@@ -435,7 +438,12 @@
+ ProposedReason = Literal["silent", "hedged"]
+ 
+ #: How a predicate's value is read.
+-ValueKind = Literal["text", "term", "reference"]
++ValueKind = Literal["text", "term", "reference", "date", "quantity"]
++
++#: A date as ``2026-12-30``.
++DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
++#: A number and a unit, such as ``90 days``.
++QUANTITY = re.compile(r"\d+(?:\.\d+)? [a-z][a-z0-9/%-]*")
+ 
+ #: A graph field a predicate projects into.
+ ProjectedField = Literal[ControlAttribute, "trust_zone"]
+@@ -497,6 +505,16 @@
+     "data-exposure-minimal-fields",
+     "data-exposure-clean-logs",
+     "data-exposure-restricted-readers",
++    "grant-approver",
++    "grant-limit",
++    "grant-from",
++    "grant-until",
++    "grant-revoked-on",
++    "exception-approver",
++    "exception-limit",
++    "exception-from",
++    "exception-until",
++    "grant-holder",
+ ]
+ 
+ #: Whether two values of one predicate, at one subject and scope, can both hold.
+@@ -512,6 +530,8 @@
+         "principal": frozenset({"principal"}),
+         "credential": frozenset({"credential"}),
+         "artifact": frozenset({"artifact"}),
++        "relationship": frozenset({"relationship"}),
++        "grant": frozenset({"grant"}),
+     }
+ )
+ 
+@@ -679,6 +699,10 @@
+             return value in self.terms
+         if self.value == "reference":
+             return value in known_subjects
++        if self.value == "date":
++            return DATE.fullmatch(value) is not None
++        if self.value == "quantity":
++            return QUANTITY.fullmatch(value) is not None
+         return keeps_text(value)
+ 
+ 
+@@ -1177,6 +1201,69 @@
+             "Lets only authorised readers see what it records.",
+             protects="yes",
+         ),
++        "grant-approver": Predicate(
++            meaning="who approved this grant",
++            question="What is who approved this grant, for {subject}?",
++            subjects=frozenset({"principal", "relationship", "grant"}),
++            value="reference",
++            refers_to=frozenset({"principal"}),
++        ),
++        "grant-limit": Predicate(
++            meaning="the largest amount that this grant allows",
++            question="What is the largest amount that this grant allows, for {subject}?",
++            subjects=frozenset({"principal", "relationship", "grant"}),
++            value="quantity",
++        ),
++        "grant-from": Predicate(
++            meaning="the first day on which this grant holds",
++            question="What is the first day on which this grant holds, for {subject}?",
++            subjects=frozenset({"principal", "relationship", "grant"}),
++            value="date",
++        ),
++        "grant-until": Predicate(
++            meaning="the last day on which this grant holds",
++            question="What is the last day on which this grant holds, for {subject}?",
++            subjects=frozenset({"principal", "relationship", "grant"}),
++            value="date",
++        ),
++        "grant-revoked-on": Predicate(
++            meaning="the day on which this grant was revoked",
++            question="What is the day on which this grant was revoked, for {subject}?",
++            subjects=frozenset({"principal", "relationship", "grant"}),
++            value="date",
++        ),
++        "exception-approver": Predicate(
++            meaning="who approved an exception to the limit of this grant",
++            question="What is who approved an exception to the limit of this grant, for {subject}?",
++            subjects=frozenset({"principal", "relationship", "grant"}),
++            value="reference",
++            refers_to=frozenset({"principal"}),
++        ),
++        "exception-limit": Predicate(
++            meaning="the largest amount that the exception allows",
++            question="What is the largest amount that the exception allows, for {subject}?",
++            subjects=frozenset({"principal", "relationship", "grant"}),
++            value="quantity",
++        ),
++        "exception-from": Predicate(
++            meaning="the first day of the exception",
++            question="What is the first day of the exception, for {subject}?",
++            subjects=frozenset({"principal", "relationship", "grant"}),
++            value="date",
++        ),
++        "exception-until": Predicate(
++            meaning="the last day of the exception",
++            question="What is the last day of the exception, for {subject}?",
++            subjects=frozenset({"principal", "relationship", "grant"}),
++            value="date",
++        ),
++        "grant-holder": Predicate(
++            meaning="the principal that holds this grant",
++            question="What is the principal that holds this grant, for {subject}?",
++            subjects=frozenset({"grant"}),
++            value="reference",
++            refers_to=frozenset({"principal"}),
++        ),
+     }
+ )
+ 
+--- src/katra/frameworks/asvs/rules.py
++++ src/katra/frameworks/asvs/rules.py
+@@ -1180,6 +1180,16 @@
+         "stored-copy-access-restricted": "required",
+         "stored-copy-integrity": "evidence",
+         "tenant-ownership": "evidence",
++        "grant-approver": "unused",
++        "grant-limit": "unused",
++        "grant-from": "unused",
++        "grant-until": "unused",
++        "grant-revoked-on": "unused",
++        "exception-approver": "unused",
++        "exception-limit": "unused",
++        "exception-from": "unused",
++        "exception-until": "unused",
++        "grant-holder": "unused",
+         "update-process-scheduled": "required",
+         "update-process-tested": "required",
+         "update-process-vulnerability-alerts": "required",
+--- src/katra/frameworks/stride/rules.py
++++ src/katra/frameworks/stride/rules.py
+@@ -1363,5 +1363,15 @@
+         "authorization-grant": "evidence",
+         "administrative-authority": "evidence",
+         "tenant-ownership": "evidence",
++        "grant-approver": "unused",
++        "grant-limit": "unused",
++        "grant-from": "unused",
++        "grant-until": "unused",
++        "grant-revoked-on": "unused",
++        "exception-approver": "unused",
++        "exception-limit": "unused",
++        "exception-from": "unused",
++        "exception-until": "unused",
++        "grant-holder": "unused",
+     }
+ )
+--- src/katra/graph_api.py
++++ src/katra/graph_api.py
+@@ -430,6 +430,8 @@
+     "resource",
+     "kept-credential",
+     "place",
++    "granted",
++    "approver",
+ ]
+ 
+ 
+@@ -474,6 +476,15 @@
+         "credential-custody": RelationshipShape(
+             "kept-credential", "place", "value", end_in_id=False
+         ),
++        "grant-holder": RelationshipShape(
++            "granted", "holder", "value", end_in_id=False
++        ),
++        "grant-approver": RelationshipShape(
++            "granted", "approver", "value", end_in_id=False
++        ),
++        "exception-approver": RelationshipShape(
++            "granted", "approver", "value", end_in_id=False
++        ),
+     }
+ )
+ 
+--- src/katra/system_model.py
++++ src/katra/system_model.py
+@@ -169,6 +169,9 @@
+ #: A non-flow element ID: ``<prefix>:<slug>``, and exactly one colon.
+ _PLAIN_ID = rf"{_ID_PREFIX}:{_ID_SLUG}"
+ 
++#: The ID of a relationship (ADR 0181): its predicate, its subject and its scope.
++_RELATIONSHIP_ID = rf"relationship:[a-z-]+~{_PLAIN_ID}~[0-9a-z-]*"
++
+ #: The same shape, compiled for a reader outside this module that has to check
+ #: an ID it did not build, such as a submitter's link answer.
+ PLAIN_ID_RE = re.compile(_PLAIN_ID)
+@@ -455,7 +458,7 @@
+ #: fits under version 1 can fail the gate as ``schema`` under version 2, which
+ #: is a refusal rather than a silent truncation.
+ ELEMENT_ID = "^(?:{})$".format(
+-    "|".join([_PLAIN_ID, *(rule.pattern for _, rule in sorted(FLOW_ID_RULES.items()))])
++    "|".join([_PLAIN_ID, _RELATIONSHIP_ID, *(rule.pattern for _, rule in sorted(FLOW_ID_RULES.items()))])
+ )
+ 
+ #: The longest **Element ID** a field holds, wherever the field holds one.

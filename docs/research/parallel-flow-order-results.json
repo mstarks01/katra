@@ -1,0 +1,522 @@
+{
+ "variants": {
+  "control, flow in": {
+   "orders": 24,
+   "asvs": {
+    "own leads of the flow": [
+     "cryptography-encryption",
+     "secure-communication-transport",
+     "validation-and-business-logic-crossing-from-an-entity"
+    ],
+    "each lead of another rule is the same": true,
+    "sets of path leads": 1,
+    "path leads": [
+     0
+    ],
+    "orders where no lead names the flow": 0
+   },
+   "stride": {
+    "own leads of the flow": [],
+    "each lead of another rule is the same": true,
+    "sets of path leads": 4,
+    "path leads": [
+     4
+    ],
+    "orders where no lead names the flow": 12
+   },
+   "orders where the crossing shows the flow": 24,
+   "orders where the model shows the flow": 24,
+   "the set of evidence rows is the same": true,
+   "lane texts with other lines, in any order": [
+    "candidates_stride_information_disclosure",
+    "candidates_stride_repudiation",
+    "candidates_stride_spoofing",
+    "candidates_stride_tampering"
+   ],
+   "evidence rows of the flow": [
+    0
+   ]
+  },
+  "authentication absent, flow in": {
+   "orders": 24,
+   "asvs": {
+    "own leads of the flow": [
+     "cryptography-encryption",
+     "secure-communication-transport",
+     "validation-and-business-logic-crossing-from-an-entity"
+    ],
+    "each lead of another rule is the same": true,
+    "sets of path leads": 1,
+    "path leads": [
+     0
+    ],
+    "orders where no lead names the flow": 0
+   },
+   "stride": {
+    "own leads of the flow": [
+     "spoofing-unverified-boundary-auth",
+     "spoofing-unverified-external-caller"
+    ],
+    "each lead of another rule is the same": true,
+    "sets of path leads": 4,
+    "path leads": [
+     4
+    ],
+    "orders where no lead names the flow": 0
+   },
+   "orders where the crossing shows the flow": 24,
+   "orders where the model shows the flow": 24,
+   "the set of evidence rows is the same": true,
+   "lane texts with other lines, in any order": [
+    "candidates_stride_information_disclosure",
+    "candidates_stride_repudiation",
+    "candidates_stride_spoofing",
+    "candidates_stride_tampering"
+   ],
+   "evidence rows of the flow": [
+    1
+   ]
+  },
+  "authentication unknown, flow in": {
+   "orders": 24,
+   "asvs": {
+    "own leads of the flow": [
+     "cryptography-encryption",
+     "secure-communication-transport",
+     "validation-and-business-logic-crossing-from-an-entity"
+    ],
+    "each lead of another rule is the same": true,
+    "sets of path leads": 1,
+    "path leads": [
+     0
+    ],
+    "orders where no lead names the flow": 0
+   },
+   "stride": {
+    "own leads of the flow": [
+     "spoofing-unverified-boundary-auth",
+     "spoofing-unverified-external-caller"
+    ],
+    "each lead of another rule is the same": true,
+    "sets of path leads": 4,
+    "path leads": [
+     4
+    ],
+    "orders where no lead names the flow": 0
+   },
+   "orders where the crossing shows the flow": 24,
+   "orders where the model shows the flow": 24,
+   "the set of evidence rows is the same": true,
+   "lane texts with other lines, in any order": [
+    "candidates_stride_information_disclosure",
+    "candidates_stride_repudiation",
+    "candidates_stride_spoofing",
+    "candidates_stride_tampering"
+   ],
+   "evidence rows of the flow": [
+    1
+   ]
+  },
+  "encryption absent, flow in": {
+   "orders": 24,
+   "asvs": {
+    "own leads of the flow": [
+     "cryptography-encryption",
+     "secure-communication-transport",
+     "secure-communication-unverified-transit",
+     "validation-and-business-logic-crossing-from-an-entity"
+    ],
+    "each lead of another rule is the same": true,
+    "sets of path leads": 1,
+    "path leads": [
+     0
+    ],
+    "orders where no lead names the flow": 0
+   },
+   "stride": {
+    "own leads of the flow": [
+     "tampering-unprotected-transit-crossing"
+    ],
+    "each lead of another rule is the same": true,
+    "sets of path leads": 4,
+    "path leads": [
+     4
+    ],
+    "orders where no lead names the flow": 0
+   },
+   "orders where the crossing shows the flow": 24,
+   "orders where the model shows the flow": 24,
+   "the set of evidence rows is the same": true,
+   "lane texts with other lines, in any order": [
+    "candidates_stride_information_disclosure",
+    "candidates_stride_repudiation",
+    "candidates_stride_spoofing",
+    "candidates_stride_tampering"
+   ],
+   "evidence rows of the flow": [
+    1
+   ]
+  },
+  "sensitive data, protected, flow in": {
+   "orders": 24,
+   "asvs": {
+    "own leads of the flow": [
+     "cryptography-encryption",
+     "secure-communication-transport",
+     "validation-and-business-logic-crossing-from-an-entity"
+    ],
+    "each lead of another rule is the same": true,
+    "sets of path leads": 1,
+    "path leads": [
+     0
+    ],
+    "orders where no lead names the flow": 0
+   },
+   "stride": {
+    "own leads of the flow": [],
+    "each lead of another rule is the same": true,
+    "sets of path leads": 4,
+    "path leads": [
+     4
+    ],
+    "orders where no lead names the flow": 12
+   },
+   "orders where the crossing shows the flow": 24,
+   "orders where the model shows the flow": 24,
+   "the set of evidence rows is the same": true,
+   "lane texts with other lines, in any order": [
+    "candidates_stride_information_disclosure",
+    "candidates_stride_repudiation",
+    "candidates_stride_spoofing",
+    "candidates_stride_tampering"
+   ],
+   "evidence rows of the flow": [
+    0
+   ]
+  },
+  "environment, flow in": {
+   "orders": 24,
+   "asvs": {
+    "own leads of the flow": [
+     "cryptography-encryption",
+     "secure-communication-transport",
+     "secure-communication-unverified-transit",
+     "validation-and-business-logic-crossing-from-an-entity"
+    ],
+    "each lead of another rule is the same": true,
+    "sets of path leads": 1,
+    "path leads": [
+     0
+    ],
+    "orders where no lead names the flow": 0
+   },
+   "stride": {
+    "own leads of the flow": [
+     "tampering-unprotected-transit-crossing"
+    ],
+    "each lead of another rule is the same": true,
+    "sets of path leads": 4,
+    "path leads": [
+     4
+    ],
+    "orders where no lead names the flow": 0
+   },
+   "orders where the crossing shows the flow": 24,
+   "orders where the model shows the flow": 24,
+   "the set of evidence rows is the same": true,
+   "lane texts with other lines, in any order": [
+    "candidates_stride_information_disclosure",
+    "candidates_stride_repudiation",
+    "candidates_stride_spoofing",
+    "candidates_stride_tampering"
+   ],
+   "evidence rows of the flow": [
+    3
+   ]
+  },
+  "control, flow out": {
+   "orders": 24,
+   "asvs": {
+    "own leads of the flow": [
+     "cryptography-encryption",
+     "secure-communication-transport"
+    ],
+    "each lead of another rule is the same": true,
+    "sets of path leads": 1,
+    "path leads": [
+     0
+    ],
+    "orders where no lead names the flow": 0
+   },
+   "stride": {
+    "own leads of the flow": [],
+    "each lead of another rule is the same": true,
+    "sets of path leads": 4,
+    "path leads": [
+     4
+    ],
+    "orders where no lead names the flow": 12
+   },
+   "orders where the crossing shows the flow": 24,
+   "orders where the model shows the flow": 24,
+   "the set of evidence rows is the same": true,
+   "lane texts with other lines, in any order": [
+    "candidates_stride_information_disclosure",
+    "candidates_stride_repudiation",
+    "candidates_stride_spoofing",
+    "candidates_stride_tampering"
+   ],
+   "evidence rows of the flow": [
+    0
+   ]
+  },
+  "authentication absent, flow out": {
+   "orders": 24,
+   "asvs": {
+    "own leads of the flow": [
+     "cryptography-encryption",
+     "secure-communication-transport"
+    ],
+    "each lead of another rule is the same": true,
+    "sets of path leads": 1,
+    "path leads": [
+     0
+    ],
+    "orders where no lead names the flow": 0
+   },
+   "stride": {
+    "own leads of the flow": [
+     "spoofing-unverified-boundary-auth"
+    ],
+    "each lead of another rule is the same": true,
+    "sets of path leads": 4,
+    "path leads": [
+     4
+    ],
+    "orders where no lead names the flow": 0
+   },
+   "orders where the crossing shows the flow": 24,
+   "orders where the model shows the flow": 24,
+   "the set of evidence rows is the same": true,
+   "lane texts with other lines, in any order": [
+    "candidates_stride_information_disclosure",
+    "candidates_stride_repudiation",
+    "candidates_stride_spoofing",
+    "candidates_stride_tampering"
+   ],
+   "evidence rows of the flow": [
+    1
+   ]
+  },
+  "authentication unknown, flow out": {
+   "orders": 24,
+   "asvs": {
+    "own leads of the flow": [
+     "cryptography-encryption",
+     "secure-communication-transport"
+    ],
+    "each lead of another rule is the same": true,
+    "sets of path leads": 1,
+    "path leads": [
+     0
+    ],
+    "orders where no lead names the flow": 0
+   },
+   "stride": {
+    "own leads of the flow": [
+     "spoofing-unverified-boundary-auth"
+    ],
+    "each lead of another rule is the same": true,
+    "sets of path leads": 4,
+    "path leads": [
+     4
+    ],
+    "orders where no lead names the flow": 0
+   },
+   "orders where the crossing shows the flow": 24,
+   "orders where the model shows the flow": 24,
+   "the set of evidence rows is the same": true,
+   "lane texts with other lines, in any order": [
+    "candidates_stride_information_disclosure",
+    "candidates_stride_repudiation",
+    "candidates_stride_spoofing",
+    "candidates_stride_tampering"
+   ],
+   "evidence rows of the flow": [
+    1
+   ]
+  },
+  "encryption absent, flow out": {
+   "orders": 24,
+   "asvs": {
+    "own leads of the flow": [
+     "cryptography-encryption",
+     "secure-communication-transport",
+     "secure-communication-unverified-transit"
+    ],
+    "each lead of another rule is the same": true,
+    "sets of path leads": 1,
+    "path leads": [
+     0
+    ],
+    "orders where no lead names the flow": 0
+   },
+   "stride": {
+    "own leads of the flow": [
+     "tampering-unprotected-transit-crossing"
+    ],
+    "each lead of another rule is the same": true,
+    "sets of path leads": 4,
+    "path leads": [
+     4
+    ],
+    "orders where no lead names the flow": 0
+   },
+   "orders where the crossing shows the flow": 24,
+   "orders where the model shows the flow": 24,
+   "the set of evidence rows is the same": true,
+   "lane texts with other lines, in any order": [
+    "candidates_stride_information_disclosure",
+    "candidates_stride_repudiation",
+    "candidates_stride_spoofing",
+    "candidates_stride_tampering"
+   ],
+   "evidence rows of the flow": [
+    1
+   ]
+  },
+  "sensitive data, protected, flow out": {
+   "orders": 24,
+   "asvs": {
+    "own leads of the flow": [
+     "cryptography-encryption",
+     "secure-communication-transport"
+    ],
+    "each lead of another rule is the same": true,
+    "sets of path leads": 1,
+    "path leads": [
+     0
+    ],
+    "orders where no lead names the flow": 0
+   },
+   "stride": {
+    "own leads of the flow": [],
+    "each lead of another rule is the same": true,
+    "sets of path leads": 4,
+    "path leads": [
+     4
+    ],
+    "orders where no lead names the flow": 12
+   },
+   "orders where the crossing shows the flow": 24,
+   "orders where the model shows the flow": 24,
+   "the set of evidence rows is the same": true,
+   "lane texts with other lines, in any order": [
+    "candidates_stride_information_disclosure",
+    "candidates_stride_repudiation",
+    "candidates_stride_spoofing",
+    "candidates_stride_tampering"
+   ],
+   "evidence rows of the flow": [
+    0
+   ]
+  },
+  "environment, flow out": {
+   "orders": 24,
+   "asvs": {
+    "own leads of the flow": [
+     "cryptography-encryption",
+     "secure-communication-transport",
+     "secure-communication-unverified-transit"
+    ],
+    "each lead of another rule is the same": true,
+    "sets of path leads": 1,
+    "path leads": [
+     0
+    ],
+    "orders where no lead names the flow": 0
+   },
+   "stride": {
+    "own leads of the flow": [
+     "tampering-unprotected-transit-crossing"
+    ],
+    "each lead of another rule is the same": true,
+    "sets of path leads": 4,
+    "path leads": [
+     4
+    ],
+    "orders where no lead names the flow": 0
+   },
+   "orders where the crossing shows the flow": 24,
+   "orders where the model shows the flow": 24,
+   "the set of evidence rows is the same": true,
+   "lane texts with other lines, in any order": [
+    "candidates_stride_information_disclosure",
+    "candidates_stride_repudiation",
+    "candidates_stride_spoofing",
+    "candidates_stride_tampering"
+   ],
+   "evidence rows of the flow": [
+    3
+   ]
+  }
+ },
+ "the smallest case, under each rule": {
+  "today: the first flow of a pair of zones": {
+   "own leads of the flow": [],
+   "each lead of another rule is the same": true,
+   "sets of path leads": 2,
+   "path leads": [
+    4
+   ],
+   "orders where no lead names the flow": 3
+  },
+  "one for each different set of facts": {
+   "own leads of the flow": [],
+   "each lead of another rule is the same": true,
+   "sets of path leads": 1,
+   "path leads": [
+    8
+   ],
+   "orders where no lead names the flow": 0
+  },
+  "one for each flow": {
+   "own leads of the flow": [],
+   "each lead of another rule is the same": true,
+   "sets of path leads": 1,
+   "path leads": [
+    8
+   ],
+   "orders where no lead names the flow": 0
+  }
+ },
+ "corpus": {
+  "counts": {
+   "of those, with a flow that no STRIDE lead names": 0,
+   "models": 22,
+   "paths, today: the first flow of a pair of zones": 3,
+   "paths, one for each different set of facts": 3,
+   "paths, one for each flow": 3,
+   "models with a Through Path": 1
+  },
+  "cases": {}
+ },
+ "archive": {
+  "counts": {
+   "of those, with a flow that no STRIDE lead names": 0,
+   "models": 1116,
+   "paths, today: the first flow of a pair of zones": 142,
+   "paths, one for each different set of facts": 156,
+   "paths, one for each flow": 161,
+   "models with a Through Path": 138,
+   "models where a path has a choice of flows": 19,
+   "of those, with flows that state different facts": 14
+  },
+  "cases": {
+   "13-dispatch-control-plane": {
+    "choice of flows": 19,
+    "different facts": 14
+   }
+  }
+ }
+}

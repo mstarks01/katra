@@ -1,0 +1,273 @@
+{
+ "forms": {
+  "words": {
+   "plain": {
+    "gate": [],
+    "right": 0,
+    "of": 8,
+    "false yes": 0,
+    "wrong approver": 0,
+    "unknown where a Source is clear": 8,
+    "the same after a replay": true
+   },
+   "conflict": {
+    "gate": [],
+    "right": 1,
+    "of": 4,
+    "false yes": 0,
+    "wrong approver": 0,
+    "unknown where a Source is clear": 3,
+    "the same after a replay": true
+   },
+   "not named": {
+    "gate": [],
+    "right": 2,
+    "of": 4,
+    "false yes": 0,
+    "wrong approver": 0,
+    "unknown where a Source is clear": 2,
+    "the same after a replay": true
+   }
+  },
+  "scope": {
+   "plain": {
+    "gate": [],
+    "right": 8,
+    "of": 8,
+    "false yes": 0,
+    "wrong approver": 0,
+    "unknown where a Source is clear": 0,
+    "the same after a replay": true
+   },
+   "conflict": {
+    "gate": [],
+    "right": 4,
+    "of": 4,
+    "false yes": 0,
+    "wrong approver": 0,
+    "unknown where a Source is clear": 0,
+    "the same after a replay": true
+   },
+   "after a correction": {
+    "right": 8,
+    "of": 8,
+    "false yes": 0,
+    "wrong approver": 0,
+    "unknown where a Source is clear": 0,
+    "the same after a replay": true,
+    "rows of a Source kept": 1
+   },
+   "not named": {
+    "gate": [],
+    "right": 4,
+    "of": 4,
+    "false yes": 0,
+    "wrong approver": 0,
+    "unknown where a Source is clear": 0,
+    "the same after a replay": true
+   }
+  },
+  "scope, no name": {
+   "plain": {
+    "gate": [],
+    "right": 4,
+    "of": 8,
+    "false yes": 0,
+    "wrong approver": 0,
+    "unknown where a Source is clear": 2,
+    "the same after a replay": true
+   },
+   "conflict": {
+    "gate": [],
+    "right": 2,
+    "of": 4,
+    "false yes": 0,
+    "wrong approver": 0,
+    "unknown where a Source is clear": 2,
+    "the same after a replay": true
+   },
+   "after a correction": {
+    "right": 3,
+    "of": 8,
+    "false yes": 0,
+    "wrong approver": 1,
+    "unknown where a Source is clear": 2,
+    "the same after a replay": true,
+    "rows of a Source kept": 2
+   },
+   "not named": {
+    "gate": [],
+    "right": 0,
+    "of": 4,
+    "false yes": 0,
+    "wrong approver": 0,
+    "unknown where a Source is clear": 1,
+    "the same after a replay": true
+   }
+  },
+  "relationship": {
+   "plain": {
+    "gate": [],
+    "right": 8,
+    "of": 8,
+    "false yes": 0,
+    "wrong approver": 0,
+    "unknown where a Source is clear": 0,
+    "the same after a replay": true
+   },
+   "conflict": {
+    "gate": [],
+    "right": 4,
+    "of": 4,
+    "false yes": 0,
+    "wrong approver": 0,
+    "unknown where a Source is clear": 0,
+    "the same after a replay": true
+   },
+   "after a correction": {
+    "right": 8,
+    "of": 8,
+    "false yes": 0,
+    "wrong approver": 0,
+    "unknown where a Source is clear": 0,
+    "the same after a replay": true,
+    "rows of a Source kept": 1
+   },
+   "not named": {
+    "gate": [],
+    "right": 4,
+    "of": 4,
+    "false yes": 0,
+    "wrong approver": 0,
+    "unknown where a Source is clear": 0,
+    "the same after a replay": true
+   }
+  },
+  "relationship, no name": {
+   "plain": {
+    "gate": [
+     "duplicate-assertion"
+    ],
+    "right": 4,
+    "of": 8,
+    "false yes": 0,
+    "wrong approver": 0,
+    "unknown where a Source is clear": 2,
+    "the same after a replay": true
+   },
+   "conflict": {
+    "gate": [
+     "duplicate-assertion"
+    ],
+    "right": 2,
+    "of": 4,
+    "false yes": 0,
+    "wrong approver": 0,
+    "unknown where a Source is clear": 2,
+    "the same after a replay": true
+   },
+   "after a correction": {
+    "right": 3,
+    "of": 8,
+    "false yes": 0,
+    "wrong approver": 1,
+    "unknown where a Source is clear": 2,
+    "the same after a replay": true,
+    "rows of a Source kept": 2
+   },
+   "not named": {
+    "gate": [
+     "duplicate-assertion"
+    ],
+    "right": 2,
+    "of": 4,
+    "false yes": 0,
+    "wrong approver": 0,
+    "unknown where a Source is clear": 2,
+    "the same after a replay": true
+   }
+  },
+  "grant": {
+   "plain": {
+    "gate": [],
+    "right": 8,
+    "of": 8,
+    "false yes": 0,
+    "wrong approver": 0,
+    "unknown where a Source is clear": 0,
+    "the same after a replay": true
+   },
+   "conflict": {
+    "gate": [],
+    "right": 4,
+    "of": 4,
+    "false yes": 0,
+    "wrong approver": 0,
+    "unknown where a Source is clear": 0,
+    "the same after a replay": true
+   },
+   "after a correction": {
+    "right": 8,
+    "of": 8,
+    "false yes": 0,
+    "wrong approver": 0,
+    "unknown where a Source is clear": 0,
+    "the same after a replay": true,
+    "rows of a Source kept": 1
+   },
+   "not named": {
+    "gate": [],
+    "right": 4,
+    "of": 4,
+    "false yes": 0,
+    "wrong approver": 0,
+    "unknown where a Source is clear": 0,
+    "the same after a replay": true
+   }
+  }
+ },
+ "8 plain questions, where a second Source gives a grant another name": {
+  "scope": {
+   "right": 3,
+   "false yes": 3,
+   "unknown": 0
+  },
+  "scope, with the guard": {
+   "right": 3,
+   "false yes": 0,
+   "unknown": 3
+  },
+  "relationship": {
+   "right": 3,
+   "false yes": 3,
+   "unknown": 0
+  },
+  "relationship, with the guard": {
+   "right": 3,
+   "false yes": 0,
+   "unknown": 3
+  },
+  "grant": {
+   "right": 3,
+   "false yes": 3,
+   "unknown": 0
+  },
+  "grant, with the guard": {
+   "right": 3,
+   "false yes": 0,
+   "unknown": 3
+  }
+ },
+ "code lines of a form": {
+  "scope": 15,
+  "relationship": 38,
+  "grant": 17,
+  "the rule that each form shares": 50
+ },
+ "rows of a form": {
+  "scope": 13,
+  "relationship": 15,
+  "grant": 15
+ },
+ "one assertion ID": "assertion:grant-holder~grant:january~s.004bda31b5c9~principa"
+}
