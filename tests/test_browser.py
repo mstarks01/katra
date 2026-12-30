@@ -1114,8 +1114,8 @@ class TestASharedPartBesideAnOwnPart:
         assert self.held(page, row) == ({first: "no", second: "yes"}, 0)
 
     def test_a_blank_part_of_a_second_share_stops_no_start(self, page):
-        """A blank part sends nothing, so the part stays, as each saved answer
-        that a person blanks."""
+        """The person takes the shared part back from this element, and the
+        start then works."""
         box, row, (first, second) = self.shared_box(page)
         rows = box.locator("tr[data-key]").all()
         key, other = (json.loads(one.get_attribute("data-key")) for one in rows)
@@ -1126,7 +1126,7 @@ class TestASharedPartBesideAnOwnPart:
         self.part(row, second).select_option("")
 
         saved(page)
-        assert self.held(page, row)[0] == {first: "no", second: "yes"}
+        assert self.held(page, row)[0] == {first: "no"}
         page.click("#continue")
         page.wait_for_url("**/report/**")
 

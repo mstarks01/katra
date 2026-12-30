@@ -69,7 +69,7 @@ class TakeBack(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     key: SkipKey
-    facets: tuple[str, ...] = Field(default=(), max_length=MAX_FACETS)
+    facets: tuple[str, ...] = Field(default=(), max_length=MAX_FACETS, fail_fast=True)
 
     @field_validator("key", mode="before")
     @classmethod
