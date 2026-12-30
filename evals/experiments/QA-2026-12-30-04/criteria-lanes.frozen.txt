@@ -1,0 +1,15 @@
+# Check of the third lead text on all six STRIDE lanes: written 2026-12-30, before any call
+Arms: old = afd1b4877; third = 9bfd70ec3 (three texts: prompts/analyze.md, frameworks/stride/output.md, frameworks/stride/lane_closing.md).
+Run: cases 05, 10, 16, 17 and 20 (no holdout case, and none that this text was written against), six lanes, one pass for each arm, 60 calls, gpt-5.6-terra flex, signed facts. A block is one case in one arm (6 calls); the first arm alternates. Hard cap $4.20: no block starts with less than $0.50 left. Judge only cases with both blocks complete.
+
+Harm, if one of these holds:
+1. Must-finds matched over all lanes fall by 15% or more and by at least 3.
+2. The same for the five lanes without tampering.
+3. Claims that the case does not support, by a blind reader, rise by 5 points or more as a share of all claims.
+Otherwise: no large harm shown.
+Weight: claims over all lanes. If they rise by more than 50%, I report it as a cost that the user must accept, also with no harm.
+Also reported, with no rule: must-finds, claims and linked leads for each lane; claims that belong to another lane; repeats; cost.
+
+Blind reader: gets the model, the signed facts and the sources of a case, and the claims of its 12 calls in random order with no arm. "Supported" = each fact that the claim states is in the case, and what the case leaves open is stated as open. The reader also marks a claim of another lane and a repeat in the same call.
+Decision: no harm = a pull request with the third text, for the user's yes. Harm = no pull request; I show where.
+Limits: one pass, so only a large loss shows. One model. Must-finds before the critic. No final report.

@@ -1,0 +1,6 @@
+{"case": "17-permit-portal-limits", "lane": "spoofing", "prepare_today": "signed"}
+{"case": "17-permit-portal-limits", "lane": "tampering", "prepare_today": "signed"}
+{"case": "17-permit-portal-limits", "lane": "repudiation", "prepare_today": "signed"}
+{"case": "17-permit-portal-limits", "lane": "information-disclosure", "prepare_today": "signed"}
+{"case": "17-permit-portal-limits", "lane": "denial-of-service", "prepare_today": "signed"}
+{"case": "17-permit-portal-limits", "lane": "elevation-of-privilege", "prepare_today": "signed"}

@@ -1,0 +1,11 @@
+# Final check of the fourth lead text: written 2026-12-30, before any call
+Text: cb0b907e9 (branch lead-text-3142 over afd1b4877): output.md and lane_closing.md of STRIDE; prompts/analyze.md as on main.
+Run: disclosure lane on cases 05, 10, 16, 17, 20 and tampering lane on cases 06, 08, 11, 12, 13, two passes, 20 calls, same model and settings, signed facts. Hard cap $1.40: no pair starts with less than $0.20 left.
+Pass, if all hold:
+1. Disclosure leads about transit whose flow has both ends in one zone of the model: 27 of 30 or more linked. (Present text 15 of 15, third text 10 of 15, one pass.)
+2. Tampering leads linked: 50 of 56 or more. (Present text 65%, third text 95%.)
+3. Tampering must-finds matched: 13 of 18 or more. (Present text 17 of 36, third text 29 of 36.)
+4. Disclosure must-finds matched: 6 or more over the two passes. (Present text 3, third text 4, one pass.)
+If 1 or 4 fails: the text does not go in as it is. If 2 or 3 fails: the move of the rule to the closing text lost the gain, and the text does not go in as it is.
+Also reported: claims, disclosure claims with no link, cost. No labels: a link is not checked by a reader here.
+Limits: no paired arm; the links are the model's own.

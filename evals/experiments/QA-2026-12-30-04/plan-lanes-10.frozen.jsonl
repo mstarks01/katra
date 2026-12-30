@@ -1,0 +1,6 @@
+{"case": "10-cookbook-generic-cms", "lane": "spoofing", "prepare_today": "signed"}
+{"case": "10-cookbook-generic-cms", "lane": "tampering", "prepare_today": "signed"}
+{"case": "10-cookbook-generic-cms", "lane": "repudiation", "prepare_today": "signed"}
+{"case": "10-cookbook-generic-cms", "lane": "information-disclosure", "prepare_today": "signed"}
+{"case": "10-cookbook-generic-cms", "lane": "denial-of-service", "prepare_today": "signed"}
+{"case": "10-cookbook-generic-cms", "lane": "elevation-of-privilege", "prepare_today": "signed"}

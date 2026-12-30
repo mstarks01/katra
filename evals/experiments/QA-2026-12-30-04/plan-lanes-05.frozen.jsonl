@@ -1,0 +1,6 @@
+{"case": "05-cookbook-queue-webapp", "lane": "spoofing", "prepare_today": "signed"}
+{"case": "05-cookbook-queue-webapp", "lane": "tampering", "prepare_today": "signed"}
+{"case": "05-cookbook-queue-webapp", "lane": "repudiation", "prepare_today": "signed"}
+{"case": "05-cookbook-queue-webapp", "lane": "information-disclosure", "prepare_today": "signed"}
+{"case": "05-cookbook-queue-webapp", "lane": "denial-of-service", "prepare_today": "signed"}
+{"case": "05-cookbook-queue-webapp", "lane": "elevation-of-privilege", "prepare_today": "signed"}
