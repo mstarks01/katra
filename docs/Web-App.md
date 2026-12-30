@@ -2595,7 +2595,8 @@ send a value to change it. A later answer of the element's own takes over the
 parts that it names, and the share keeps its other parts there. So
 `answered_shares` can hold two shares of one question, for different elements.
 Where one body takes an element out of a share and gives its own answer, each
-part of the share that the answer does not name goes. Each covered element counts
+part of the share that the answer does not name goes. In the follow-up of a
+report it stays, because a follow-up reopens no part. Each covered element counts
 toward the bound of fact answers in one request. The questions object holds
 the held shares as `answered_shares` and the draft shares of a report as
 `draft_shares`

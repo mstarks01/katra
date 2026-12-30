@@ -400,6 +400,29 @@ class TestEachPartKeepsItsOrigin:
         assert [fact.facets for fact in begun.answers.facts] == [both[0] | both[1]]
         assert begun.answers.shares == (share,)
 
+    def test_an_own_answer_in_a_follow_up_keeps_the_settled_shared_part(self):
+        """The follow-up reopens no part, also where the request takes the
+        element out of the share."""
+        held = SentAnswers(shares=(_shape(AUDIT, AUDIT[0], facets=ACTOR),)).written()
+        report = replace(
+            paused_state(MODEL, {"stride": {}}, (), ()), answers=held, waiting=False
+        )
+        own = FactAnswer(key=AUDIT, facets=PROTECTED)
+        left = _shape(AUDIT, facets=ACTOR)
+        given = SentAnswers(facts=(own,), shares=(left,))
+
+        begun = report.answer(Answers(given=given, revision=0), limits=None)
+
+        assert begun.answers.facts[0].facets == ACTOR | PROTECTED
+
+    @pytest.mark.parametrize("waiting", [True, False])
+    def test_two_own_answers_to_one_question_are_refused(self, waiting):
+        own = FactAnswer(key=INTEGRITY, value="yes")
+        given = SentAnswers(facts=(own, own.model_copy(update={"value": "no"})))
+        state = replace(paused_state(MODEL, {"stride": {}}, (), ()), waiting=waiting)
+        with pytest.raises(ValueError, match="answers one open fact twice"):
+            state.answer(Answers(given=given, save=True, revision=0), limits=None)
+
     def test_a_draft_keeps_an_own_value_beside_a_shared_note(self):
         own = FactAnswer(key=INTEGRITY, value="no")
         note = _shape(INTEGRITY, INTEGRITY[0], facets={}, detail="we log it")
