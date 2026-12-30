@@ -952,7 +952,10 @@
       const share = shareOf(row.box, answersOf(view || {}).get(shareKey(row.q.key)) || null);
       const own = waits && ownBeside(waits.answer, row.saved, share);
       if (!own) edits.delete(key);
-      else if (waits.skip || !sameAnswer(own, waits.answer)) edits.set(key, { ...waits, answer: own, skip: false });
+      // A refused edit is sent again, as `registerOwn` does.
+      else if (waits.skip || waits.refused || !sameAnswer(own, waits.answer)) {
+        edits.set(key, { ...waits, answer: own, skip: false, refused: false });
+      }
       return boxChanged;
     }
     return registerOwn(row) || boxChanged;

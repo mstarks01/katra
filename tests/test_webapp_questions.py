@@ -2503,6 +2503,54 @@ await ids.continue.listeners.click(); await settle();
     assert not any("shares" in body for body in bodies)
 
 
+def test_a_refused_note_is_sent_again_after_a_tick():
+    """The refusal shows again at the start, and no edit stays with no
+    message."""
+    refusal = """const service = globalThis.fetch;
+globalThis.fetch = async (url, init) => {
+  const body = init && init.body && JSON.parse(init.body);
+  if (!body || !(body.facts || []).length) return service(url, init);
+  calls.push({ url, body });
+  return { ok: false, status: 400, json: async () => ({ message: "no secret here" }) };
+};
+"""
+    facts, bodies = _note_steps(
+        refusal
+        + """type(note, "a secret"); await ids.continue.listeners.click(); await settle();
+choose(); cover(); await settle(); await settle();
+calls.push({ url: "/answer/r1", body: "start" });
+await ids.continue.listeners.click();"""
+    )
+    sent = {"key": facts[0]["key"], "facets": {}, "detail": "a secret"}
+    after = bodies[bodies.index("start") + 1 :]
+    assert any(body["facts"] == [sent] for body in after)
+
+
+def test_a_changed_share_of_an_element_with_no_row_is_saved():
+    """After a reload, the element that the share covers is under "Your
+    answers", and the change is saved before the start."""
+    first, second = valid_model().data_flows[:2]
+    third = first.model_copy(update={"id": f"{first.id}-again", "name": "again"})
+    choices = [{"id": "yes", "name": ""}, {"id": "no", "name": ""}]
+    rows = [
+        _control_row(flow, "choice") | {"choices": choices} for flow in (second, third)
+    ]
+    answer = {"key": ["", *rows[0]["key"][1:]], "value": "yes", "facets": None}
+    held = json.dumps([{"answer": answer | {"detail": ""}, "covers": [first.id]}])
+    steps = (
+        _SHARED_STEPS.replace("FACTS", json.dumps(rows)).replace(
+            "answered_links: []", f"answered_links: [], answered_shares: {held}"
+        )
+        + """
+const value = child(shared[0].children[0], "select");
+value.value = "no"; value.listeners.change(); await settle(); await settle();
+"""
+    )
+    calls = _run_form_script(steps)["calls"]
+    ((share,),) = [c["body"]["shares"] for c in calls if c.get("url") == "/answer/r1"]
+    assert (share["answer"]["value"], share["covers"]) == ("no", [first.id])
+
+
 def test_a_shared_note_is_saved_after_its_rows_close():
     """The service holds an answer for each element, so each row is compact while
     the person types the rest of the note."""
@@ -5492,6 +5540,7 @@ await box.all("button").find(b => b.textContent === "Save draft").listeners.clic
 """
         calls = _run_answer_block(payloads, steps + save)["calls"]
         bodies = [c["body"] for c in calls if "body" in c]
+        self.requests = len(bodies)
         given = [fact for body in bodies for fact in body["facts"]]
         sent = [share for body in bodies for share in body.get("shares", [])]
         return (
@@ -5585,6 +5634,19 @@ for (const select of box.all("select").filter(s => s.dataset.key && s.dataset.ke
         assert second["facts"] == [
             {"key": key, "facets": {"size": "no"}, "detail": "we checked it"}
         ]
+
+    def test_an_own_part_before_a_second_tick_is_the_only_request(self):
+        """The share is saved already, so the page sends only the own part."""
+        _, store, flow = self.payloads({})
+        steps = """
+const size = box.all("select").find(s => s.dataset.facet === "size" && s.dataset.key);
+size.value = "no"; size.listeners.change();
+const tick = box.all("input").filter(i => i.className === "share-answer")[0];
+tick.checked = true; tick.listeners.change();
+"""
+        share = self.share({"rate": "yes"}, store.id, flow.id)
+        assert self.saved_after(steps, share) == ([(store.id, {"size": "no"})], [])
+        assert self.requests == 1
 
     def test_an_untick_sends_no_part_that_the_row_shows_blank(self):
         """Also where a second share of the question held the element before. A

@@ -1295,7 +1295,7 @@
     // each part again, and the server keeps the same answers.
     const saveInParts = async ({ edited, links, facts, shares, beside }, again) => {
       const parts = Math.max(Math.ceil(facts.length / ANSWER_LIMITS.facts),
-        Math.ceil(links.length / ANSWER_LIMITS.links), shares.length ? 0 : 1);
+        Math.ceil(links.length / ANSWER_LIMITS.links), shares.length || beside.length ? 0 : 1);
       const requests = [];
       for (let part = 0; part < parts; part += 1) {
         requests.push({

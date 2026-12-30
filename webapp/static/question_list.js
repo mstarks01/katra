@@ -108,10 +108,11 @@ const questionList = ({
         : "This answer covers no element yet."]));
   };
   // A change of a shared answer that wrote none of `rows`, because each element it
-  // covers has a compact row. The change is an edit of the box all the same.
+  // covers has a compact row or no row here. It is an edit of the box all the
+  // same, which any row of the box registers.
   const editedCompact = (box, rows) => {
-    const covered = box.rows.find((row) => row.kind === "fact" && row.inherited);
-    if (!rows.length && covered) onEdit(covered);
+    const members = box.rows.filter((row) => row.kind === "fact");
+    if (!rows.length && members.length) onEdit(members.find((row) => row.inherited) || members[0]);
   };
   // Undo the last change of a shared answer: the answer before it, and each
   // element it wrote as that element was. One step back.
