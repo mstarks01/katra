@@ -145,15 +145,16 @@ In the last row, arm B finds 0 to 10 points more and is 0 to 7 points less preci
 have 31 of 35 right and find 31 of 36. This figure is about terminology. It says nothing
 about a requirement being met.
 
-**Where the misses come from.** Each miss is under its nearest cause.
+**Where the misses come from.** The arms that count each proposed row miss 3 links and 1. So
+each other miss has a row that only one of the author and the mapping reader accepted.
 
 | Cause | Arm A misses 6 | Arm B misses 10 |
 | --- | --- | --- |
-| No reader and no author gave a row for it | AT-4, AU-8, and AC-3, V8.2.1 and V9.2.1 for the partner clause | AU-8, and AC-3 and V8.2.1 for the partner clause |
-| The author gave a row, and the mapping reader did not accept it | IA-2 for the second factor | AT-4, IA-2, IA-5, V14.2.3, V14.2.4, and AC-6 and V9.2.1 for the partner clause |
+| Neither gave a row that reaches it | AT-4, AU-8 and V9.2.1 | AU-8 |
+| Only one accepted a row that reaches it | IA-2, AC-3 and V8.2.1 | AT-4, IA-2, IA-5, AC-3, AC-6, V8.2.1, V9.2.1, V14.2.3 and V14.2.4 |
 
-So 7 of the 10 misses of arm B rest on a judgement of the mapping reader, against 1 of 6 for
-arm A. This is the largest uncertainty of the comparison, and a person can settle it.
+So 9 of the 10 misses of arm B rest on a disagreement about a row, against 3 of 6 for arm A.
+This is the largest uncertainty of the comparison, and a person can settle it.
 
 ## Results: the negative cases
 
