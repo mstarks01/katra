@@ -928,7 +928,8 @@ def refuse_disagreeing_facts(
     cannot know which of the two the submitter meant, as with two answers to
     one fact (:func:`~katra.fact_answers.refuse_repeated_facts`). A pair that
     the earlier answers alone already write is not this submission's to
-    refuse. :func:`~katra.links.check_answers` calls it last.
+    refuse. :func:`~katra.links.check_answers` calls it last, and so does
+    the check of a correction (:meth:`~katra.answer_state.QuestionSet.correct`).
     """
     merged = merged_facts(earlier, facts)
     new = _disagreeing_keys(catalog, model, merged) - _disagreeing_keys(

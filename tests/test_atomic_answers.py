@@ -54,7 +54,7 @@ from katra.job_answers import (
     Started,
 )
 from katra.job_controls import CopiedControl, LeftOutScope, resolutions
-from katra.jobs import Checkpoint, JobRecord
+from katra.jobs import Checkpoint, JobRecord, Resumption
 from katra.links import (
     AnswersLostError,
     LinkAnswer,
@@ -90,6 +90,7 @@ from tests.test_job_answers import operations
 from tests.test_links import FRAMEWORKS, KEYS, FakeContext
 from tests.test_projection_record import stored
 from tests.test_questions import DESCRIPTION, resume
+from tests.test_webapp import SAME_ORIGIN
 from tests.test_webapp_questions import seeded_client
 
 #: The shipped tier config, as the webapp tests build it.
@@ -1253,6 +1254,122 @@ def _stored_job(store, job: str) -> tuple[str, object]:
     report = asyncio.run(store.report(job, WEB_OWNER))
     record = asyncio.run(store.get(job))
     return record.model_dump_json(), report
+
+
+def corrected(state: AnswerState, *facts: FactAnswer) -> AnswerState:
+    """``state``, a final report, after the correction ``facts``."""
+    return replace(state, corrections=state.correct(facts, revision=state.revision))
+
+
+@pytest.mark.parametrize("catalog", [True, False], ids=["catalog", "no catalog"])
+class TestACorrectionOfAFinalReport:
+    """The check of two answers to one fact reads a correction too."""
+
+    def final(self, catalog: bool, *facts: FactAnswer, **changes) -> AnswerState:
+        """The final report of a run that read ``facts``."""
+        start = checkpoint() if catalog else uncatalogued().checkpoint
+        report = reported(facts, start)
+        return replace(of_report(report, *facts), final=True, **changes)
+
+    @pytest.mark.parametrize(
+        ("read", "correction"),
+        [
+            ((INTERNAL, reached("no")), reached("yes")),
+            ((UNSURE[0], reached("yes")), INTERNAL),
+        ],
+        ids=["the part", "the attribute"],
+    )
+    def test_a_contradiction_with_an_answer_of_the_run(self, catalog, read, correction):
+        state = self.final(catalog, *read)
+
+        with pytest.raises(ValueError, match="two different things") as said:
+            corrected(state, correction)
+
+        for fact in CONTRARY:
+            assert fact_label(fact.key, state.checkpoint.graph()) in str(said.value)
+        facing = FactAnswer(key=EXPOSURE, value="internet-facing")
+        assert corrected(state, facing, reached("yes")).corrections
+
+    @pytest.mark.parametrize("first", [0, 1])
+    def test_a_contradiction_in_one_correction_and_in_two(self, catalog, first):
+        state = self.final(catalog, UNSURE[0], reached("unknown"))
+        with pytest.raises(ValueError, match="two different things"):
+            corrected(state, *CONTRARY)
+
+        state = corrected(state, CONTRARY[first])
+        with pytest.raises(ValueError, match="two different things"):
+            corrected(state, CONTRARY[1 - first])
+
+    def test_a_fact_of_a_control_is_one_of_the_answers(self, catalog):
+        scope = {"type": "process", "name": "Web App", "aliases": []}
+        facts = [{"key": ["", *EXPOSURE[1:]], "value": "internal"}]
+        copied = _copied(ENCRYPTED | {"scope": scope, "facts": facts})
+        written = uncatalogued(controls=(copied,)).control_facts
+        state = self.final(catalog, INTERNAL, reached("no"), stored_facts=written)
+
+        with pytest.raises(ValueError, match="from the Control “Encrypted”"):
+            corrected(state, reached("yes"))
+        facing = FactAnswer(key=EXPOSURE, value="internet-facing")
+        assert corrected(state, reached("yes"), facing).corrections
+
+    @pytest.mark.parametrize("corrected_before", [True, False])
+    def test_a_stored_contradiction_blocks_no_other_correction(
+        self, catalog, corrected_before
+    ):
+        """The run of the report read the pair, or an earlier correction made
+        it. A correction of one of the two answers ends it."""
+        read = (INTERNAL, reached("no")) if corrected_before else CONTRARY
+        held = [reached("yes")] if corrected_before else []
+        state = self.final(catalog, *read, PUBLIC, corrections=held)
+
+        other = FactAnswer(key=CLASSIFICATION, value="confidential")
+        assert other in corrected(state, other).corrections
+        named = in_parts(REACHABILITY, {"named-callers": "yes"})
+        assert corrected(state, named).corrections
+        for way_out in (reached("no"), FactAnswer(key=EXPOSURE, value="unknown")):
+            clean = corrected(state, way_out)
+            with pytest.raises(ValueError, match="two different things"):
+                corrected(clean, *CONTRARY)
+
+    def test_a_note_that_repeats_an_answer_is_no_loss(self, catalog):
+        """A correction runs nothing, so no row of the analysis is lost."""
+        state = self.final(catalog, INTERNAL, reached("unknown"))
+        assert corrected(state, REPEATS).corrections
+
+
+class TestACorrectionInTheStore:
+    def test_a_refused_correction_changes_no_stored_job(self, tiers):
+        """Through the route of the page."""
+        client, store = seeded_client(tiers)
+        read = (INTERNAL, reached("no"))
+        report = reported(read)
+        parent = _finished(report)
+        final = JobRecord.create(
+            caller_role="member",
+            assertion_pass=True,
+            ask_questions=True,
+            owner_id=WEB_OWNER,
+            sources=[DESCRIPTION],
+            frameworks=sample_selection(),
+            answers=AnswerSet(facts=read),
+            resumption=Resumption(
+                parent_id=parent.id, checkpoint=checkpoint(), follow_up=True
+            ),
+            parent_revision=parent.revision,
+        )
+        final.transition("running")
+        final.report = parent.report
+        final.transition("completed")
+        for record in (parent, final):
+            asyncio.run(admit(store, record))
+        before = _held(store, final.id)
+        body = {"facts": [reached("yes").model_dump(mode="json")], "revision": 0}
+
+        refused = client.post(f"/correct/{final.id}", json=body, headers=SAME_ORIGIN)
+
+        assert refused.status_code == 400
+        assert "state two different things about one fact" in refused.text
+        assert _held(store, final.id) == before
 
 
 def two_references() -> tuple[AssertionCatalog, tuple[str, ...], tuple[str, ...]]:

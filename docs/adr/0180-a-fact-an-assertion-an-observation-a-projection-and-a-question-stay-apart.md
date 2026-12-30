@@ -417,6 +417,13 @@ meets each check there.
 >   "internal" to `exposure` beside "yes" to the part of `reachability` that
 >   asks about the internet. An accepted part still projects into no attribute
 >   (section 6).
+> - **The check reads a correction of a final report too**
+>   ([#3142](https://github.com/mstarks01/katra/issues/3142)). It tries the
+>   answers that the run of the report read, with each correction over them, and
+>   refuses only two answers that cannot both hold. No run reads a correction
+>   (ADR 0054), so a correction loses no row. A pair that the report holds
+>   already blocks no other correction, and a correction of one of the two
+>   answers ends it.
 > - **Two answers that can both hold apply.** An answer to a row behind an
 >   answered attribute writes its row beside the answer to the attribute.
 >   Where the two answers state one thing, one row states both.
