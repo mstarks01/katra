@@ -79,6 +79,7 @@ from katra.prompts import (
     PROMPT_DELTA_NAMES,
     PROMPT_SECTION_HEADINGS,
     compose_analyze_prompt,
+    lane_closing,
     lane_exemplars_doc,
 )
 from katra.skills import estimate_tokens
@@ -1023,6 +1024,16 @@ def _assert_known(found, known):
         " measured change, or give it a [[conflict]] row in"
         " .github/scripts/held_wording.toml; remove what is gone from both."
     )
+
+
+def test_the_lane_closing_overrules_the_step_that_drops_a_lead():
+    """The closing names a step of ``analyze.md`` by its number, and that step is
+    the one that tells a lane to drop a lead."""
+    closing = lane_closing(PACKAGE_LOADERS["stride"], "stride")
+    number = re.search(r"Where step (\d+) of the procedure says to drop", closing)[1]
+    procedure = split_sections(loader.load(ANALYZE_PROMPT_NAME))["Procedure"]
+    (step,) = re.findall(rf"^{number}\. .*$", procedure, re.MULTILINE)
+    assert "drop it silently" in step
 
 
 def verbs_past_a_lane(rules):
