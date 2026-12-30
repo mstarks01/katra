@@ -132,7 +132,7 @@ sweep can pass the amount by.
   output that it wrote.
 - A node that makes several calls records one sum. A call of it that reported no
   usage does not show there.
-- A case can fail on a model call, and that call reports no usage. Under
+- A model call can fail or write nothing, and that call reports no usage. Under
   `capped` and `charged`, the hold counts its batch at the dearest batch with a
   known spend, or at what its calls reported where that is more. If no batch has
   a known spend, the sweep stops. Under `recorded` and `estimated`, the hold

@@ -293,6 +293,9 @@ class AnalysisRun:
     #: that ran them. ``None`` on the analysis mode, which seeds the blessed
     #: model at ``prepare`` and runs neither.
     extraction: ExtractionResult | None = None
+    #: Whether the report's node runs hold each call that the case made
+    #: (:func:`_repair_reported`).
+    each_call_reported: bool = True
 
     @property
     def merged_drafts(self) -> tuple[DraftThreat, ...]:
@@ -1471,30 +1474,32 @@ async def run_graph(
             failed.cause,
             failed.node_runs,
             state=failed.state,
-            each_call_reported=_refused_by_code(failed.cause, pipeline),
+            each_call_reported=_refused_by_code(failed, pipeline),
         ) from failed.cause
 
 
-def _refused_by_code(cause: Exception, pipeline: Pipeline) -> bool:
-    """Whether a code node raised ``cause`` after each model call reported.
+def _refused_by_code(failed: GraphFailed, pipeline: Pipeline) -> bool:
+    """Whether a code node raised the error after each model call reported.
 
     The fan-in and the critic check of a framework run after its model calls.
     Two frameworks run side by side, so there the calls of the other one can
     be open when the code node raises.
     """
-    refused = isinstance(cause, DraftJoinError | CriticOutputError)
-    return refused and len(pipeline.frameworks) == 1
+    refused = isinstance(failed.cause, DraftJoinError | CriticOutputError)
+    alone = len(pipeline.frameworks) == 1
+    return refused and alone and _repair_reported(failed.state, failed.node_runs)
 
 
-def _repair_reported(graph_run: GraphRun) -> bool:
-    """Whether a finished graph holds a node run of each ``repair`` that it called.
+def _repair_reported(state: Mapping[str, Any], node_runs: Sequence[NodeRun]) -> bool:
+    """Whether ``repair`` has a node run where the gate sent the model to it.
 
     A node that wrote no text gets no node run. Another silent node stops the
     graph, but a silent ``repair`` leaves the refused model under the key that
-    the gate reads again, so the graph finishes with that call missing.
+    the gate reads again. The graph then finishes, or runs on where the overlay
+    clears the fault, with that call missing.
     """
-    called = STATE_REPAIR_BASELINE in graph_run.final_state
-    return not called or any(run.node == REPAIR_NODE for run in graph_run.node_runs)
+    called = STATE_REPAIR_BASELINE in state
+    return not called or any(run.node == REPAIR_NODE for run in node_runs)
 
 
 async def run_extraction(case: GoldenCase, pipeline: Pipeline) -> ExtractionResult:
@@ -1610,6 +1615,9 @@ class AssertionResult:
     record: AssertionRecord
     node_runs: tuple[NodeRun, ...] = ()
     stages: Mapping[str, Any] = field(default_factory=dict)
+    #: Whether ``node_runs`` holds each call that the case made
+    #: (:func:`_repair_reported`).
+    each_call_reported: bool = True
 
     @property
     def catalog(self) -> AssertionCatalog:
@@ -1818,7 +1826,9 @@ async def run_heads(case: GoldenCase, pipeline: Pipeline) -> AssertionResult:
                 node_runs=tuple(graph_run.node_runs),
                 stages=stages,
             ),
-            each_call_reported=_repair_reported(graph_run),
+            each_call_reported=_repair_reported(
+                graph_run.final_state, graph_run.node_runs
+            ),
         )
     record = AssertionRecord.model_validate(STATE_ASSERTION_CATALOG.required(state))
     return AssertionResult(
@@ -1827,6 +1837,7 @@ async def run_heads(case: GoldenCase, pipeline: Pipeline) -> AssertionResult:
         record=record,
         node_runs=tuple(graph_run.node_runs),
         stages=stages,
+        each_call_reported=_repair_reported(state, graph_run.node_runs),
     )
 
 
@@ -2623,7 +2634,9 @@ def _run_from_graph(
             graph_run.node_runs,
             extraction,
             state=emitted_state(graph_run.final_state),
-            each_call_reported=_repair_reported(graph_run),
+            each_call_reported=_repair_reported(
+                graph_run.final_state, graph_run.node_runs
+            ),
         ) from exc
 
 
@@ -2689,6 +2702,7 @@ def _report_of(
         proposals=proposals,
         lane_material=lane_material,
         extraction=extraction,
+        each_call_reported=_repair_reported(graph_run.final_state, graph_run.node_runs),
     )
 
 

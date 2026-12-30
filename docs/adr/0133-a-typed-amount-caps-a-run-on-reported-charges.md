@@ -34,7 +34,7 @@ each route has a price.
   charge, once for each attempt. Such a run that reports no charge stops the
   run. So does a run on a priced route that reports no token usage, or zero
   tokens.
-- A case can fail on a model call, and that call reports no usage.
+- A model call can fail or write nothing, and that call reports no usage.
   Under these two labels, the hold counts its step at the dearest step with a
   known spend, and stops the run where no step has one. Under a stated estimate
   the step counts at the calls that reported.

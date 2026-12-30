@@ -330,7 +330,7 @@ async def _run_mode(
     fires.
 
     ``no_estimate`` says that the estimate stated no amount. The hold then
-    counts a batch with a case that failed on a call with no usage as
+    counts a batch with a case where a model call failed or wrote nothing as
     :func:`~evals.harness.consent.hold` states for ``floors``.
 
     ``in_flight`` is how many cases run at once, and it is what a batch is. At
@@ -459,6 +459,7 @@ async def _run_mode(
                 return _CaseOutcome(
                     case=case,
                     executions=tuple(resolved.node_runs),
+                    spend_is_floor=not resolved.each_call_reported,
                     assertion=modes.score_assertions(case, resolved),
                     assertion_result=resolved,
                 )
@@ -511,6 +512,7 @@ async def _run_mode(
         return _CaseOutcome(
             case=case,
             executions=tuple(run.report.nodes),
+            spend_is_floor=not run.each_call_reported,
             run=run,
             result=run.extraction,
         )

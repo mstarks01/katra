@@ -75,9 +75,9 @@ spend can be higher than the counted spend in four ways:
   output that it wrote.
 - A node that makes several calls has one usage, the sum of what its calls
   reported. A call of it that reported none does not show there.
-- A case that failed on a model call gives a floor on its spend
-  (:class:`katra.execution.GraphFailed`), because the call that failed reports
-  no usage. Where no estimate was stated, the hold counts such a step at the
+- A case where a model call failed or wrote nothing gives a floor on its spend
+  (:class:`katra.execution.GraphFailed`), because that call has no usage on
+  record. Where no estimate was stated, the hold counts such a step at the
   dearest step whose spend is known, or at its own floor where that is more.
   Where no step has a known spend, the run stops. Where an estimate was
   stated, the step counts at its floor.
@@ -952,8 +952,8 @@ def _cap(accepted: float) -> float:
         " attempt, and the higher rate of a long prompt.\n"
         "  The count leaves out a call that reported no usage inside a node that"
         " makes several calls.\n"
-        "  A step with a case that failed on a call with no usage counts at the"
-        " dearest step with a known spend, or at what its calls reported where"
+        "  A step with a case where a model call failed or wrote nothing counts at"
+        " the dearest step with a known spend, or at what its calls reported where"
         " that is more."
     )
     return accepted
@@ -1007,8 +1007,8 @@ def hold(
     of $0.
 
     ``floors`` holds the index of each step whose node runs are a floor on its
-    spend, because a case of it failed on a call with no usage. Such a step
-    counts at the dearest step whose spend is known, or at its floor where that
+    spend, because a model call of a case failed or wrote nothing. Such a
+    step counts at the dearest step whose spend is known, or at its floor where that
     is more.
     Where no step has a known spend, :class:`ConsentRefused` stops the run.
     A caller whose estimate states an amount passes no ``floors``.
@@ -1037,8 +1037,8 @@ def hold(
     known = [amount for at, amount in enumerate(amounts) if at not in floors]
     if floors and not known:
         raise ConsentRefused(
-            f"stopping: each step so far holds a {unit} that failed on a call that"
-            " reported no usage, so the spend so far is not known"
+            f"stopping: each step so far holds a {unit} where a model call failed or"
+            " wrote nothing, so the spend so far is not known"
         )
     bound = max(amounts, default=0.0)
     so_far = sum(
