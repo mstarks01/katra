@@ -76,12 +76,13 @@ def test_a_text_is_a_line_with_no_placeholder(tmp_path):
 
 
 def test_the_command_writes_one_file_for_each_request(tmp_path: Path, capsys):
+    folder = tmp_path / "requests"
     held = str(REPO_ROOT / "prompts/recritic.md")
     prompt_requests.main(
-        [str(tmp_path), "--case", "01-payments-checkout", "--holds", held]
+        [str(folder), "--case", "01-payments-checkout", "--holds", held]
     )
 
-    lane = tmp_path / "stride" / "analyze_stride_tampering" / "01-payments-checkout.txt"
+    lane = folder / "stride" / "analyze_stride_tampering" / "01-payments-checkout.txt"
     assert "===== USER TURN =====" in lane.read_text(encoding="utf-8")
-    assert (tmp_path / "stride" / "extract" / "template-join.txt").is_file()
+    assert (folder / "stride" / "extract" / "template-join.txt").is_file()
     assert "stride/recritic_stride: 1 requests" in capsys.readouterr().out

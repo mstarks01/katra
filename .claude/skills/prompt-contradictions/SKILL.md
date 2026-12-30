@@ -27,7 +27,7 @@ the same input.
 ## 1. Write the requests
 
 ```sh
-uv run python -m tests.prompt_requests <folder> [--case <case>] [--holds <file>]
+uv run python -m tests.prompt_requests <new folder> [--case <case>] [--holds <file>]
 ```
 
 The docstring of `tests/prompt_requests.py` says what the files hold.

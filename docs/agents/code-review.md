@@ -82,7 +82,7 @@ in the same section, in the entry `Contradictions`. Model text is each file
 under `prompts/`, `frameworks/` and `domains/`, and each file that a row of
 `.github/scripts/held_wording.toml` names. The check cannot tell another Python
 file with a string that a model reads. For a change under `src/katra`, run
-`uv run python -m tests.prompt_requests <folder> --holds <file>`. Where a
+`uv run python -m tests.prompt_requests <new folder> --holds <file>`. Where a
 request holds a text of the file, do the read, also where the check does not
 ask for it.
 
