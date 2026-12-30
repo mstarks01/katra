@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 import math
 import sys
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -42,9 +42,9 @@ class Call(NamedTuple):
     usd: float
 
     @property
-    def group(self) -> tuple[str, str, str, str]:
+    def group(self) -> tuple[str, str, str]:
         """The calls that got the same request."""
-        return self.text, self.run, self.case, self.lane
+        return self.text, self.case, self.lane
 
     def under(self, limit: int) -> bool:
         return 0 < self.leads and 100 * len(self.linked) < limit * self.leads
@@ -138,9 +138,17 @@ def added(call: Call, group: Sequence[Call]) -> dict[str, float] | None:
     }
 
 
+def one_of_each_lane(calls: Sequence[Call], fires: Sequence[Call]) -> float:
+    """The mean cost of the repeats of a job that sends one call of each lane."""
+    mean = sum(call.usd for call in calls) / len(calls)
+    asked = Counter(call.lane for call in calls)
+    again = Counter(call.lane for call in fires)
+    return round(mean * sum(again[lane] / asked[lane] for lane in asked), 4)
+
+
 def figures(calls: Sequence[Call]) -> dict[str, Any]:
     """The rule at each limit over the calls of one text, beside the second try."""
-    groups: dict[tuple[str, str, str, str], list[Call]] = defaultdict(list)
+    groups: dict[tuple[str, str, str], list[Call]] = defaultdict(list)
     for call in calls:
         groups[call.group].append(call)
     mean = sum(call.usd for call in calls) / len(calls)
@@ -158,6 +166,7 @@ def figures(calls: Sequence[Call]) -> dict[str, Any]:
             "leads added": round(sum(gain["leads"] for gain in known), 2),
             "must-finds added": round(sum(gain["must-finds"] for gain in known), 2),
             "cost for a job of six lanes": round(6 * mean * len(fires) / len(calls), 4),
+            "cost with one call of each lane": one_of_each_lane(calls, fires),
         }
     return {
         "calls": len(calls),
@@ -170,6 +179,7 @@ def figures(calls: Sequence[Call]) -> dict[str, Any]:
             "cost for a job of six lanes": round(
                 6 * mean * len(with_open) / len(calls), 4
             ),
+            "cost with one call of each lane": one_of_each_lane(calls, with_open),
         },
     }
 

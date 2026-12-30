@@ -384,6 +384,14 @@ class TestTheRepeatOfAShortAnswer:
         }
         assert repeat.added(short, [short]) is None
 
+    def test_two_runs_of_one_text_case_and_lane_are_one_group(self):
+        short = lane_call(["C1"], [])
+        other = lane_call(["C2"], [3])._replace(run="another run")
+        row = repeat.figures([short, other])["repeat"]["under 50%"]
+        assert row["fires with another call of its group"] == 2
+        assert row["must-finds added"] == 1
+        assert row["cost with one call of each lane"] == 0.05
+
     @pytest.mark.parametrize(
         ("hits", "calls", "expected"),
         [(0, 20, (0.0, 0.168)), (1, 20, (0.001, 0.249)), (20, 20, (0.832, 1.0))],

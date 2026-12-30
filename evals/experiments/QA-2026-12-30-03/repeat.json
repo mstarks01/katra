@@ -22,10 +22,11 @@
      "16-library-lending-interview/tampering",
      "20-school-coursework/tampering"
     ],
-    "fires with another call of its group": 6,
-    "leads added": 17.67,
-    "must-finds added": 1.33,
-    "cost for a job of six lanes": 0.035
+    "fires with another call of its group": 8,
+    "leads added": 18.0,
+    "must-finds added": 0.83,
+    "cost for a job of six lanes": 0.035,
+    "cost with one call of each lane": 0.0123
    },
    "under 50%": {
     "fires": 12,
@@ -47,10 +48,11 @@
      "20-school-coursework/spoofing",
      "20-school-coursework/tampering"
     ],
-    "fires with another call of its group": 6,
-    "leads added": 17.67,
-    "must-finds added": 1.33,
-    "cost for a job of six lanes": 0.0421
+    "fires with another call of its group": 9,
+    "leads added": 19.33,
+    "must-finds added": 1.0,
+    "cost for a job of six lanes": 0.0421,
+    "cost with one call of each lane": 0.018
    },
    "under 70%": {
     "fires": 24,
@@ -84,10 +86,11 @@
      "20-school-coursework/spoofing",
      "20-school-coursework/tampering"
     ],
-    "fires with another call of its group": 16,
-    "leads added": 26.33,
-    "must-finds added": 3.67,
-    "cost for a job of six lanes": 0.0841
+    "fires with another call of its group": 20,
+    "leads added": 26.5,
+    "must-finds added": 3.0,
+    "cost for a job of six lanes": 0.0841,
+    "cost with one call of each lane": 0.0359
    },
    "under 90%": {
     "fires": 32,
@@ -129,10 +132,11 @@
      "20-school-coursework/spoofing",
      "20-school-coursework/tampering"
     ],
-    "fires with another call of its group": 22,
-    "leads added": 28.0,
-    "must-finds added": 6.67,
-    "cost for a job of six lanes": 0.1121
+    "fires with another call of its group": 26,
+    "leads added": 28.33,
+    "must-finds added": 6.0,
+    "cost for a job of six lanes": 0.1121,
+    "cost with one call of each lane": 0.0527
    },
    "under 100%": {
     "fires": 34,
@@ -176,16 +180,18 @@
      "20-school-coursework/spoofing",
      "20-school-coursework/tampering"
     ],
-    "fires with another call of its group": 22,
-    "leads added": 28.0,
-    "must-finds added": 6.67,
-    "cost for a job of six lanes": 0.1191
+    "fires with another call of its group": 26,
+    "leads added": 28.33,
+    "must-finds added": 6.0,
+    "cost for a job of six lanes": 0.1191,
+    "cost with one call of each lane": 0.0616
    }
   },
   "second try": {
    "runs": 34,
    "must-finds at most": 12,
-   "cost for a job of six lanes": 0.1191
+   "cost for a job of six lanes": 0.1191,
+   "cost with one call of each lane": 0.0616
   }
  },
  "second": {
@@ -203,7 +209,8 @@
     "fires with another call of its group": 0,
     "leads added": 0,
     "must-finds added": 0,
-    "cost for a job of six lanes": 0.0
+    "cost for a job of six lanes": 0.0,
+    "cost with one call of each lane": 0.0
    },
    "under 50%": {
     "fires": 0,
@@ -215,7 +222,8 @@
     "fires with another call of its group": 0,
     "leads added": 0,
     "must-finds added": 0,
-    "cost for a job of six lanes": 0.0
+    "cost for a job of six lanes": 0.0,
+    "cost with one call of each lane": 0.0
    },
    "under 70%": {
     "fires": 4,
@@ -232,7 +240,8 @@
     "fires with another call of its group": 4,
     "leads added": 0.0,
     "must-finds added": 1.0,
-    "cost for a job of six lanes": 0.0419
+    "cost for a job of six lanes": 0.0419,
+    "cost with one call of each lane": 0.007
    },
    "under 90%": {
     "fires": 6,
@@ -251,7 +260,8 @@
     "fires with another call of its group": 6,
     "leads added": 1.33,
     "must-finds added": 1.0,
-    "cost for a job of six lanes": 0.0628
+    "cost for a job of six lanes": 0.0628,
+    "cost with one call of each lane": 0.0105
    },
    "under 100%": {
     "fires": 6,
@@ -270,13 +280,15 @@
     "fires with another call of its group": 6,
     "leads added": 1.33,
     "must-finds added": 1.0,
-    "cost for a job of six lanes": 0.0628
+    "cost for a job of six lanes": 0.0628,
+    "cost with one call of each lane": 0.0105
    }
   },
   "second try": {
    "runs": 6,
    "must-finds at most": 0,
-   "cost for a job of six lanes": 0.0628
+   "cost for a job of six lanes": 0.0628,
+   "cost with one call of each lane": 0.0105
   }
  },
  "third": {
@@ -294,7 +306,8 @@
     "fires with another call of its group": 0,
     "leads added": 0,
     "must-finds added": 0,
-    "cost for a job of six lanes": 0.0
+    "cost for a job of six lanes": 0.0,
+    "cost with one call of each lane": 0.0
    },
    "under 50%": {
     "fires": 1,
@@ -308,7 +321,8 @@
     "fires with another call of its group": 0,
     "leads added": 0,
     "must-finds added": 0,
-    "cost for a job of six lanes": 0.0056
+    "cost for a job of six lanes": 0.0056,
+    "cost with one call of each lane": 0.0093
    },
    "under 70%": {
     "fires": 5,
@@ -326,7 +340,8 @@
     "fires with another call of its group": 2,
     "leads added": 1.33,
     "must-finds added": 0.0,
-    "cost for a job of six lanes": 0.0279
+    "cost for a job of six lanes": 0.0279,
+    "cost with one call of each lane": 0.0317
    },
    "under 90%": {
     "fires": 8,
@@ -347,7 +362,8 @@
     "fires with another call of its group": 4,
     "leads added": 1.33,
     "must-finds added": 0.0,
-    "cost for a job of six lanes": 0.0447
+    "cost for a job of six lanes": 0.0447,
+    "cost with one call of each lane": 0.0373
    },
    "under 100%": {
     "fires": 9,
@@ -369,13 +385,15 @@
     "fires with another call of its group": 4,
     "leads added": 1.33,
     "must-finds added": 0.0,
-    "cost for a job of six lanes": 0.0503
+    "cost for a job of six lanes": 0.0503,
+    "cost with one call of each lane": 0.0466
    }
   },
   "second try": {
    "runs": 9,
    "must-finds at most": 0,
-   "cost for a job of six lanes": 0.0503
+   "cost for a job of six lanes": 0.0503,
+   "cost with one call of each lane": 0.0466
   }
  },
  "fourth": {
@@ -395,7 +413,8 @@
     "fires with another call of its group": 1,
     "leads added": 4.0,
     "must-finds added": 1.0,
-    "cost for a job of six lanes": 0.0143
+    "cost for a job of six lanes": 0.0143,
+    "cost with one call of each lane": 0.0048
    },
    "under 50%": {
     "fires": 1,
@@ -409,7 +428,8 @@
     "fires with another call of its group": 1,
     "leads added": 4.0,
     "must-finds added": 1.0,
-    "cost for a job of six lanes": 0.0143
+    "cost for a job of six lanes": 0.0143,
+    "cost with one call of each lane": 0.0048
    },
    "under 70%": {
     "fires": 3,
@@ -425,7 +445,8 @@
     "fires with another call of its group": 3,
     "leads added": 8.0,
     "must-finds added": 1.0,
-    "cost for a job of six lanes": 0.0429
+    "cost for a job of six lanes": 0.0429,
+    "cost with one call of each lane": 0.0143
    },
    "under 90%": {
     "fires": 4,
@@ -442,7 +463,8 @@
     "fires with another call of its group": 4,
     "leads added": 8.0,
     "must-finds added": 1.0,
-    "cost for a job of six lanes": 0.0573
+    "cost for a job of six lanes": 0.0573,
+    "cost with one call of each lane": 0.0191
    },
    "under 100%": {
     "fires": 4,
@@ -459,13 +481,15 @@
     "fires with another call of its group": 4,
     "leads added": 8.0,
     "must-finds added": 1.0,
-    "cost for a job of six lanes": 0.0573
+    "cost for a job of six lanes": 0.0573,
+    "cost with one call of each lane": 0.0191
    }
   },
   "second try": {
    "runs": 4,
    "must-finds at most": 1,
-   "cost for a job of six lanes": 0.0573
+   "cost for a job of six lanes": 0.0573,
+   "cost with one call of each lane": 0.0191
   }
  },
  "third and fourth": {
@@ -485,7 +509,8 @@
     "fires with another call of its group": 1,
     "leads added": 4.0,
     "must-finds added": 1.0,
-    "cost for a job of six lanes": 0.004
+    "cost for a job of six lanes": 0.004,
+    "cost with one call of each lane": 0.0013
    },
    "under 50%": {
     "fires": 2,
@@ -500,7 +525,8 @@
     "fires with another call of its group": 1,
     "leads added": 4.0,
     "must-finds added": 1.0,
-    "cost for a job of six lanes": 0.008
+    "cost for a job of six lanes": 0.008,
+    "cost with one call of each lane": 0.0107
    },
    "under 70%": {
     "fires": 8,
@@ -521,7 +547,8 @@
     "fires with another call of its group": 5,
     "leads added": 9.33,
     "must-finds added": 1.0,
-    "cost for a job of six lanes": 0.0322
+    "cost for a job of six lanes": 0.0322,
+    "cost with one call of each lane": 0.0241
    },
    "under 90%": {
     "fires": 12,
@@ -546,7 +573,8 @@
     "fires with another call of its group": 8,
     "leads added": 9.33,
     "must-finds added": 1.0,
-    "cost for a job of six lanes": 0.0482
+    "cost for a job of six lanes": 0.0482,
+    "cost with one call of each lane": 0.0295
    },
    "under 100%": {
     "fires": 13,
@@ -572,13 +600,15 @@
     "fires with another call of its group": 8,
     "leads added": 9.33,
     "must-finds added": 1.0,
-    "cost for a job of six lanes": 0.0523
+    "cost for a job of six lanes": 0.0523,
+    "cost with one call of each lane": 0.0326
    }
   },
   "second try": {
    "runs": 13,
    "must-finds at most": 1,
-   "cost for a job of six lanes": 0.0523
+   "cost for a job of six lanes": 0.0523,
+   "cost with one call of each lane": 0.0326
   }
  }
 }
