@@ -77,9 +77,8 @@ and the other as requirement and clause.
 real organization uses it, and it is public under the Open Government Licence v3.0. It is a
 government department and not a company. The author chose 16 documents by title. A fixed rule
 drew 28 clauses from 15 of them, and one document had no clause that fits the rule. The
-author wrote the rows after the freeze, and opened the marks of the readers last. The scores
-of the real standard came before the last step: the mapping reader judged the synthetic standard again
-after that.
+author wrote the rows after the freeze, and opened the marks of the readers last. The mapping
+reader judged the synthetic standard again after the first scores of the real one.
 
 ## Results: the relation
 
