@@ -1017,6 +1017,7 @@
     const list = questionList({
       list: el("list"),
       onEdit,
+      onShareEdit: onEdit,
       reopen,
       inputFor: (q, prefill, changed) => answerEditor(q, {
         choices: q.choices.map(id => ({ id, name: NAMES[id] })),
@@ -1282,18 +1283,20 @@
         links: edited.filter(({ row }) => row.kind === "link").map(({ answer }) => answer),
         facts: [...facts, ...answersOfOthers([...RUN_OTHERS, ...draftOthers], shares, facts, rowAnswers())],
         shares,
+        beside: edited.filter(({ row }) => row.inherited)
+          .map(({ row, read }) => ownBeside(read, row.start, list.shareOf(row.box))).filter(Boolean),
       };
     };
-    const fitsOne = ({ links, facts, shares }) => links.length <= ANSWER_LIMITS.links
-      && facts.length + coveredCount(shares) <= ANSWER_LIMITS.facts;
+    const fitsOne = ({ links, facts, shares, beside }) => links.length <= ANSWER_LIMITS.links
+      && !beside.length && facts.length + coveredCount(shares) <= ANSWER_LIMITS.facts;
     // Save the answers in as many requests as the limits need, each naming
     // the revision the last one returned: the answers in parts, then each
-    // share. A row then starts from what it saved. A retry after a refusal
-    // for an old login sends each part again, and the server keeps the same
-    // answers.
-    const saveInParts = async ({ edited, links, facts, shares }, again) => {
+    // share, then the own answers beside a share (`ownBeside`). A row then
+    // starts from what it saved. A retry after a refusal for an old login sends
+    // each part again, and the server keeps the same answers.
+    const saveInParts = async ({ edited, links, facts, shares, beside }, again) => {
       const parts = Math.max(Math.ceil(facts.length / ANSWER_LIMITS.facts),
-        Math.ceil(links.length / ANSWER_LIMITS.links), shares.length ? 0 : 1);
+        Math.ceil(links.length / ANSWER_LIMITS.links), shares.length || beside.length ? 0 : 1);
       const requests = [];
       for (let part = 0; part < parts; part += 1) {
         requests.push({
@@ -1302,6 +1305,9 @@
         });
       }
       for (const share of shares) requests.push({ links: [], facts: [], shares: [share] });
+      for (let at = 0; at < beside.length; at += ANSWER_LIMITS.facts) {
+        requests.push({ links: [], facts: beside.slice(at, at + ANSWER_LIMITS.facts) });
+      }
       for (const request of requests) {
         const reply = await post({ ...request, save: true, revision }, again);
         revision = reply.revision;
@@ -1350,7 +1356,7 @@
           // More than one request carries: save them all first, then run on
           // the draft.
           await saveInParts(answers, () => update.click());
-          answers = { links: [], facts: [], shares: [] };
+          answers = { links: [], facts: [], shares: [], beside: [] };
         }
         const reply = await post({
           links: answers.links,
@@ -1909,9 +1915,10 @@
   // The rows the Questions section draws, under their group headings. An
   // earlier answer prints as its text; an open question prints its history
   // and the findings it informs.
-  // An answer a share wrote prints so, with how many elements the share covers
-  // (ADR 0114). A corrected answer is its element's own.
-  const shareOfKey = sharesByKey(FINAL ? (CORRECTIONS.shares || []) : [...SAVED_SHARES.values()]);
+  // An answer a share wrote in whole prints so, with how many elements the share
+  // covers (ADR 0114). A corrected answer is its element's own.
+  // Each answer here is one that the run read, so the shares are those of the run.
+  const shareOfKey = sharesByKey((FINAL ? CORRECTIONS : EARLIER).shares || []);
   const byGroup = new Map();
   ENTRIES.forEach(entry => {
     const group = entry.q.group_heading;
@@ -1926,7 +1933,7 @@
       if (q.answer) {
         item.append(h("div", { class: "meta" }, `Answer: ${kind === "link" ? linkAnswerText(q.answer) : answerText(q.answer)}`));
         const share = kind === "fact" && !q.corrected && shareOfKey.get(questionKey(q.key));
-        if (share) item.append(h("div", { class: "meta" }, `One shared answer for ${counted(coveredCount([share]), "element", "elements")}`));
+        if (share && sameAnswer(q.answer, share.answer)) item.append(h("div", { class: "meta" }, `One shared answer for ${counted(coveredCount([share]), "element", "elements")}`));
       }
       item.append(...correctionNote(q));
       if (q.history) item.append(h("div", { class: "meta" }, HISTORY[q.history]));

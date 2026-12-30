@@ -684,11 +684,12 @@ class QuestionSet:
         reopened = [key for key, told in taken_back.items() if not told.only_note]
         check_take_back(reopened, earlier.facts, reopen=self.waiting)
         facts = given.written().facts
-        earlier = AnswerSet(
-            links=earlier.links,
-            facts=without_shares(earlier.facts, taken_back),
-            shares=earlier.shares,
-        )
+        left = without_shares(earlier.facts, taken_back)
+        # The job asked each question that a take-back opens again, and no answer
+        # to it is left.
+        opened = taken_back.keys() - {fact.key for fact in left}
+        answerable = [*left, *(FactAnswer(key=key, value=UNKNOWN) for key in opened)]
+        earlier = AnswerSet(links=earlier.links, facts=left, shares=earlier.shares)
         if save and not (links or facts or given.shares or skips):
             raise ValueError("a save answers or skips at least one question")
         # A follow-up reopens no part, so there a part that a new share leaves out
@@ -715,7 +716,7 @@ class QuestionSet:
             self.model,
             self.catalog,
             self.asked,
-            earlier.facts,
+            answerable,
             asked_links=[
                 question.key for question in (*self.links, *self.skipped_links)
             ],

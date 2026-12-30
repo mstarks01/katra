@@ -8,6 +8,7 @@
 //
 // The page keeps its own rule for what it sends and when. It hands in:
 // `list`, the node the boxes go in; `onEdit(row, event)`, run on each edit;
+// `onShareEdit(row)`, run with a row of the box where the share alone changed;
 // `inputFor(q, prefill, changed)`, the answerEditor for a row; `reopen`,
 // whether a facet offers "I don't know" over a known answer; `contextOf(q)`,
 // the lines under a question's "?"; `notes(row)`, nodes under a row's title;
@@ -24,6 +25,7 @@
 const questionList = ({
   list,
   onEdit,
+  onShareEdit,
   inputFor,
   reopen,
   contextOf = () => [],
@@ -107,6 +109,13 @@ const questionList = ({
         ? "This answer covers no element yet. Tick each element it covers, or use Cover every element."
         : "This answer covers no element yet."]));
   };
+  // A change of a shared answer that wrote none of `rows`, because each element it
+  // covers has a compact row or no row here. It is an edit of the share alone, and
+  // never of the own answer of a row.
+  const editedCompact = (box, rows) => {
+    const row = box.rows.find((each) => each.kind === "fact");
+    if (!rows.length && row) onShareEdit(row);
+  };
   // Undo the last change of a shared answer: the answer before it, and each
   // element it wrote as that element was. One step back.
   const undoShared = (box) => {
@@ -126,6 +135,7 @@ const questionList = ({
     }
     box.lastShared = undo.shared;
     for (const { row } of undo.rows) onEdit(row);
+    editedCompact(box, undo.rows);
     showCovers(box);
   };
   // An element a person ticks takes the shared answer. Unticking it takes back
@@ -402,14 +412,13 @@ const questionList = ({
       cell: selects[column],
       select: inputs[column],
     }));
-    // A note that the service holds with no facet can change by itself.
-    const noted = onlyNote(prefill);
     row.read = () => {
       const given = {};
       for (const select of inputs) {
         if (select.value) given[select.dataset.facet] = select.value;
       }
-      return Object.keys(given).length || (noted && detail.value.trim())
+      // A note is saved with no answer beside it.
+      return Object.keys(given).length || detail.value.trim()
         ? withDetail({ key: q.key, facets: given }, detail.value.trim())
         : null;
     };
@@ -530,6 +539,7 @@ const questionList = ({
     }
     box.undo = undo;
     box.lastShared = box.sharedAnswer();
+    editedCompact(box, undo.rows);
     if (box.undoButton) box.undoButton.hidden = false;
     showCovers(box);
   };
@@ -577,11 +587,14 @@ const questionList = ({
     box.sharedClear = (row) => row.set({ value: "" });
     box.sharedAnswer = () => {
       const answer = shared.answer();
-      if (!answer) return null;
+      if (!answer || onlyNote(answer)) return null;
       const { key, ...rest } = answer;
       return rest;
     };
-    box.sharedSet = (answer) => shared.set(onlyNote(answer) ? "" : answer.value);
+    box.sharedSet = (answer) => {
+      shared.set(onlyNote(answer) ? "" : answer.value);
+      shared.setDetail(answer.detail || "");
+    };
     // The box's heading asks the question for every element it lists, so it
     // names each control; a second control adds what it takes.
     shared.controls.forEach((control, at) => control.setAttribute("aria-label",
@@ -890,6 +903,7 @@ const changedPart = (answer, start) => {
   if (!answer || sameAnswer(answer, start)) return null;
   if (!start) return answer;
   const note = answer.detail || "";
+  if (onlyNote(answer) && note === (start.detail || "")) return null;
   if (!answer.facets && !start.facets) {
     return note && answer.value === start.value ? { key: answer.key, facets: {}, detail: note } : answer;
   }
@@ -916,6 +930,19 @@ const partOverShare = (answer, start, share, leaves) => {
   const facets = { ...Object.fromEntries(written), ...(part && part.facets) };
   const note = (part && part.detail) || "";
   return Object.keys(facets).length || note ? withDetail({ key: answer.key, facets }, note) : null;
+};
+// What a person answered in a row before a tick gave the element `share`, where
+// the service holds `start`: each part that the share does not write, and a
+// changed note. Null where nothing is left. A page sends it after the share,
+// because the service refuses two notes for one answer in one request.
+const ownBeside = (answer, start, share) => {
+  const part = changedPart(answer, start);
+  if (!part || !share) return part;
+  const note = part.detail || "";
+  const facets = Object.fromEntries(Object.entries(part.facets || {})
+    .filter(([facet]) => share.answer.facets && !(facet in share.answer.facets)));
+  const changed = Object.keys(facets).length || (note && note !== ((start && start.detail) || ""));
+  return changed ? withDetail({ key: answer.key, facets }, note) : null;
 };
 // The answers that a request sends beside its `shares`, because a share
 // replaces each share of its question. The row of an element of one of the

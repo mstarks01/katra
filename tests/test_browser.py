@@ -1033,6 +1033,40 @@ class TestASharedPartBesideAnOwnPart:
         assert self.held(page, row) == (both, 0)
         assert self.part(row, first).input_value() == "yes"
 
+    @pytest.mark.parametrize("when", ["fresh", "after the untick", "with the untick"])
+    def test_a_note_with_no_answer_is_saved(self, page, when):
+        """In a blank row, and in a row whose shared answer the person takes
+        back. A reload shows the note, and the question is open."""
+        box, row, facets = self.shared_box(page)
+        # The first row can change after a reload.
+        element = json.loads(row.get_attribute("data-key"))[0]
+        row = box.locator(f'tr[data-key*="{element}"]')
+        note = row.locator(".answer-detail")
+        if when != "fresh":
+            for facet in facets:
+                self.part(box.locator(".shared-controls"), facet).select_option("yes")
+            self.tick(page, row, True)
+        if when == "after the untick":
+            self.tick(page, row, False)
+        held = _hold_answers(page) if when == "with the untick" else []
+        if when == "with the untick":
+            # The first request waits, so the next one holds the two edits.
+            self.part(box.locator("tr[data-key]").nth(1), facets[0]).select_option("no")
+            page.wait_for_timeout(100)
+            row.locator("input.share-answer").set_checked(False)
+        note.fill("we checked it")
+        if held:
+            _release(page, held, 2)
+            sent = held[1].request.post_data_json
+            assert [share["covers"] for share in sent["shares"]] == [[]]
+            assert [fact["detail"] for fact in sent["facts"]] == ["we checked it"]
+        page.wait_for_timeout(600)
+        saved(page)
+
+        assert self.held(page, row) == ({}, 0)
+        assert note.input_value() == "we checked it"
+        assert self.part(row, facets[0]).input_value() == ""
+
     def send(self, page, **answers) -> None:
         """Save ``answers`` as a client of the API does, and show them."""
         sent = page.evaluate(

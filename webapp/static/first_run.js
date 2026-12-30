@@ -686,7 +686,7 @@
       if (!edit.answer) continue;
       if (edit.kind === "link") links.push(edit.answer);
       else if (edit.kind === "share") shares.push(edit.answer);
-      else if (covered.has(key)) {
+      else if (covered.has(key) && !(rows.get(key) || {}).inherited) {
         const share = covered.get(key);
         const box = shareKey(edit.q.key);
         const own = partOverShare(edit.answer, baseOf(edit), share, edits.has(box) && inBoxes.get(box) === share);
@@ -710,7 +710,11 @@
     const sent = new Map();
     const count = { facts: 0, links: 0, skips: 0 };
     const others = otherShares((view || {}).answered_shares || []);
-    for (const [key, edit] of sendable()) {
+    const ready = sendable();
+    for (const [key, edit] of ready) {
+      // The own edit of an element goes after the share that covers it.
+      const row = rows.get(key);
+      if (row && row.inherited && ready.has(shareKey(row.q.key))) continue;
       const need = { facts: 0, links: 0, skips: edit.skip ? 1 : 0 };
       // The request also answers each element of another share (`bodyOf`).
       if (edit.kind === "share") {
@@ -745,6 +749,8 @@
     const sent = batch();
     const body = bodyOf(sent);
     if (!body) {
+      // The service holds what these edits say.
+      acknowledge(sent);
       saving = false;
       showState();
       return;
@@ -938,10 +944,18 @@
   const registerEdit = (row) => {
     const shared = Boolean(row.kind === "fact" && row.box && row.box.shared);
     const boxChanged = shared && registerShare(row);
-    // An element that holds the shared answer sends no answer of its own: the
-    // box's share carries it.
+    // The box's share carries the answer of an element that holds it. Only an
+    // own edit from before the tick stays (`ownBeside`).
     if (row.inherited) {
-      edits.delete(rowKey(row));
+      const key = rowKey(row);
+      const waits = edits.get(key);
+      const share = shareOf(row.box, answersOf(view || {}).get(shareKey(row.q.key)) || null);
+      const own = waits && ownBeside(waits.answer, row.saved, share);
+      if (!own) edits.delete(key);
+      // A refused edit is sent again, as `registerOwn` does.
+      else if (waits.skip || waits.refused || !sameAnswer(own, waits.answer)) {
+        edits.set(key, { ...waits, answer: own, skip: false, refused: false });
+      }
       return boxChanged;
     }
     return registerOwn(row) || boxChanged;
@@ -960,6 +974,13 @@
     edits.set(key, { q: row.q, kind: row.kind, base: row.saved, answer, skip: false });
     return true;
   };
+  // The share of a row's box changed, and no row did.
+  const onShareEdit = (row) => {
+    const changed = registerShare(row);
+    if (saving) setStatus("saving");
+    else showState();
+    if (changed) scheduleSave(0);
+  };
   const onEdit = (row, event) => {
     const typed = Boolean(event && event.type === "input");
     const changed = registerEdit(row);
@@ -974,7 +995,7 @@
   const skipRow = (row) => {
     const key = rowKey(row);
     const answer = row.read();
-    const partial = answer && row.q.form === "facets" && row.open && row.open();
+    const partial = answer && (onlyNote(answer) || (row.q.form === "facets" && row.open && row.open()));
     edits.set(key, {
       q: row.q,
       kind: row.kind,
@@ -1041,6 +1062,7 @@
   const { place, removeRow: unplace, drawOpen, drawSaved, drawAlone, shareOf, restoreShares } = questionList({
     list,
     onEdit,
+    onShareEdit,
     inputFor,
     reopen: true,
     contextOf,
@@ -1895,7 +1917,7 @@
     for (const row of [...rows.values()]) {
       if (!row.listed || row.compact || row.node.hidden) continue;
       const answer = row.read();
-      if (!answer || (row.open && row.open())) skipRow(row);
+      if (!answer || onlyNote(answer) || (row.open && row.open())) skipRow(row);
     }
     await flush();
   }));

@@ -31,18 +31,27 @@ from katra.fact_answers import (
     STORED,
     FactAnswer,
     fact_line,
+    key_ref,
 )
 from katra.jobs import JobRecord
 from katra.system_model import ELEMENT_ID_MAX_CHARS, SystemModel, control_from_text
 from tests.factories import (
     WEB_OWNER,
     admit,
+    asking_threat,
     sample_report,
     sample_selection,
     sample_threat,
     valid_model,
 )
-from tests.test_atomic_answers import ASKING, REACHABILITY, checkpoint, paused
+from tests.test_atomic_answers import (
+    ASKING,
+    EXPOSURE,
+    REACHABILITY,
+    checkpoint,
+    paused,
+    uncatalogued,
+)
 from tests.test_questions import DESCRIPTION, resume
 from tests.test_webapp_questions import (  # noqa: F401
     seeded_client,
@@ -272,6 +281,7 @@ def _exposure(begun: ResumedJob) -> str:
     return report.system_model.attribute_value(REACHABILITY[0], "exposure")
 
 
+ACTOR_REACH = {"internet": "yes", "named-callers": "no"}
 ACTOR, PROTECTED = {"records-actor": "yes"}, {"record-protected": "no"}
 
 
@@ -320,6 +330,58 @@ class TestEachPartKeepsItsOrigin:
             own = FactAnswer(key=AUDIT, facets=facets)
             after = _save(held, SentAnswers(facts=(own,), shares=left))
             assert after == AnswerSet(facts=(own,))
+
+    @pytest.mark.parametrize("catalog", [True, False], ids=["catalog", "no catalog"])
+    @pytest.mark.parametrize(
+        ("key", "shared"),
+        [
+            (AUDIT, {"facets": ACTOR | PROTECTED}),
+            (REACHABILITY, {"facets": ACTOR_REACH}),
+            (EXPOSURE, {"value": "internal"}),
+            (INTEGRITY, {"value": "yes"}),
+        ],
+        ids=["parts", "parts of the internet", "attribute", "one value"],
+    )
+    def test_a_note_in_one_request_with_the_take_back(self, key, shared, catalog):
+        """The share answers the whole question, so the job asks it again after
+        the take-back. The note stays, and the question is open."""
+        start = checkpoint() if catalog else uncatalogued().checkpoint
+        state = uncatalogued(checkpoint=start)
+        share = SentAnswers(shares=(_shape(key, key[0], **shared),))
+        held = state.answer(Answers(given=share, save=True, revision=3), limits=None)
+        state = replace(state, answers=_reloaded(held.answers))
+        note = FactAnswer(key=key, value="unknown", facets={}, detail="we checked it")
+        given = SentAnswers(facts=(note,), shares=(_shape(key, **shared),))
+
+        kept = state.answer(Answers(given=given, save=True, revision=3), limits=None)
+
+        assert kept.answers == AnswerSet(facts=(note,))
+        assert key in replace(state, answers=kept.answers).questions.asked
+        begun = state.answer(Answers(given=given, revision=3), limits=None)
+        assert isinstance(begun, ResumedJob)
+
+    def test_a_note_and_a_take_back_in_a_draft(self):
+        """The draft keeps the note alone, and the follow-up refuses to take
+        back a share that the run of its report read."""
+        note = FactAnswer(key=AUDIT, value="unknown", facets={}, detail="checked")
+        both = {"facets": ACTOR | PROTECTED}
+        given = SentAnswers(facts=(note,), shares=(_shape(AUDIT, **both),))
+        shared = SentAnswers(shares=(_shape(AUDIT, AUDIT[0], **both),))
+        audit = sample_report([asking_threat(key_ref(AUDIT))]).analyses
+        report = replace(paused(checkpoint=checkpoint()), waiting=False, analyses=audit)
+        drafted = report.answer(
+            Answers(given=shared, save=True, revision=3), limits=None
+        )
+
+        kept = replace(report, draft=drafted.draft).answer(
+            Answers(given=given, save=True, revision=3), limits=None
+        )
+
+        assert kept.draft == SentAnswers(facts=(note,))
+        read = replace(report, answers=shared.written())
+        begun = read.answer(Answers(given=given, revision=3), limits=None)
+        (fact,) = begun.answers.facts
+        assert (fact.facets, fact.detail) == (ACTOR | PROTECTED, "checked")
 
     def test_another_covered_element_keeps_the_share(self):
         """The exception of one element changes no other element."""

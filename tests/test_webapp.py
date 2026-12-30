@@ -2505,6 +2505,7 @@ SHARED_ROW_RULES: dict[str, tuple[str, ...]] = {
     "otherShares": ("report_view.js", "first_run.js"),
     "partOverShare": ("report_view.js", "first_run.js"),
     "answersOfOthers": ("report_view.js", "first_run.js"),
+    "ownBeside": ("report_view.js", "first_run.js"),
     "coveredCount": ("report_view.js", "first_run.js"),
     "shareChanged": ("question_list.js", "first_run.js"),
     "sameShare": ("question_list.js", "first_run.js"),

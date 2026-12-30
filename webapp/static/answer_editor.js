@@ -183,11 +183,13 @@ const answerEditor = (q, { choices, prefill, reopen, changed = () => {} }) => {
     controls,
     read,
     set,
+    // The service trims a detail, so the spaces that a person types stay.
+    setDetail: (text) => { if (detail && readDetail() !== text) detail.value = text; },
     readDetail,
     answer: () => {
       if (read()) return withDetail({ key: q.key, value: read() }, readDetail());
-      // A note that the service holds with no answer can change by itself.
-      return onlyNote(prefill) && readDetail() ? { key: q.key, facets: {}, detail: readDetail() } : null;
+      // A note is saved with no answer beside it.
+      return readDetail() ? { key: q.key, facets: {}, detail: readDetail() } : null;
     },
     known: () => Boolean(read()) && read() !== DONT_KNOW,
   };
