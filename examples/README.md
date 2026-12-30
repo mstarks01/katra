@@ -83,7 +83,8 @@ that here, and they answer different questions:
   and CI re-runs it in `--check` mode on every pull request. A block edited in
   the Markdown instead of here fails the build. This is why the docs carry no
   hand-written engine code at all.
-- **The examples' own logic runs, on every pull request.** The suite runs the
+- **The examples' own logic runs, on every pull request that changes more than
+  research records.** The suite runs the
   walkthrough as a user does, with each network connection refused. Each `embed`
   file exposes
   `async def main(engine)` rather than building its own engine, so the offline

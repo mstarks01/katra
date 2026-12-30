@@ -3,7 +3,7 @@
 # NOT the vendor-coverage lane, and reading it as one is the mistake #116 was
 # filed about. Application-level provider coverage is `ci.yml`'s offline
 # conformance suite, which exercises Vertex, Anthropic and OpenAI equally on
-# every pull request because it needs no credentials at all. This workflow
+# every full run because it needs no credentials at all. This workflow
 # answers the question that one cannot: does a real provider actually serve
 # this graph. It has never answered it -- see the `if:` of the job below.
 #

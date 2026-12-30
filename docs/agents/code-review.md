@@ -150,6 +150,11 @@ minutes and 1.1 GB for a small change, and 3.5 minutes and 1.2 GB for a large
 one, because it runs the lints of the third item. CI runs the full lint set. Do
 not run `pytest -m lint` before a push.
 
+A pull request to `main` that changes only files under `docs/research/` gets a
+short CI run: the static checks and the full lint set. The other tests read none
+of those files. The push to `main` after its merge runs the full suite.
+`.github/scripts/short_run.py` holds the rule.
+
 Check the drafted pull request body before `gh pr create`, and again before
 each push that changes the list of changed paths:
 

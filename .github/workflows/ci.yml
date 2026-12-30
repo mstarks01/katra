@@ -33,6 +33,40 @@ jobs:
       actions: read
       pull-requests: read
 
+  # Whether a pull request changes only research records
+  # (.github/scripts/short_run.py). Its run is short: the static checks and
+  # each test marked `lint`. The other tests read no file under docs/research/.
+  # Each other answer, and no answer, gives the full run.
+  #
+  # Only a pull request to main can be short. GitHub starts no new run when a
+  # pull request gets another base, so a short run against another branch would
+  # stand as the required check of a larger change to main.
+  scope:
+    name: Size of the run
+    if: github.event_name == 'pull_request' && github.base_ref == 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      short: ${{ steps.paths.outputs.short }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      # The checkout is the merge commit of the pull request, and its first
+      # parent is main. So the two give each file that the merge changes on
+      # main. A comparison of the two branches can miss a file where they have
+      # more than one merge base.
+      - name: Read the changed paths
+        id: paths
+        run: |
+          short=$(python3 .github/scripts/short_run.py "HEAD^1" HEAD) || short=false
+          echo "short=$short" >> "$GITHUB_OUTPUT"
+
   # The checks that read the tree but run no test: lint, format, types,
   # the dependency audit, the workflow lint and the corpus lints, and the
   # summary of the provider matrix and of the lanes that did not run.
@@ -138,8 +172,8 @@ jobs:
       # happen to exist is how one vendor ends up better assured than the
       # others, which is what #116 was about.
       #
-      # The assertions are in tests/test_conformance.py, which the parts of the
-      # offline suite run; this step only renders, and exits zero whatever the
+      # The assertions are in tests/test_conformance.py, which the parts of a
+      # full run hold; this step only renders, and exits zero whatever the
       # matrix says. An `unsupported` cell is a capability difference, not a
       # failure.
       #
@@ -186,7 +220,7 @@ jobs:
             echo
             echo "| Lane | Vendors | What it answers | State |"
             echo "| --- | --- | --- | --- |"
-            echo "| Offline conformance (the offline suite) | vertex, anthropic, openai, bedrock, gemini, openrouter | what a provider would be asked for | exercised |"
+            echo "| Offline conformance (the offline suite) | vertex, anthropic, openai, bedrock, gemini, openrouter | what a provider would be asked for | exercised in a full run |"
             echo "| Provider smoke | vertex, anthropic, openai, bedrock, gemini, openrouter | does the provider serve this graph | **unexercised** — runs on a developer machine, not in CI |"
             echo "| Evals (live Vertex) | vertex | threat-model quality | **unexercised** — federation unprovisioned |"
             echo "| Evals (developer machine) | anthropic, openai | threat-model quality | **unexercised** — no CI lane; a run needs an amount from the maintainer |"
@@ -200,9 +234,10 @@ jobs:
 
   # The test suite in three parts that run at the same time. A part is a
   # third of the tests by a hash of each test ID, so no list needs upkeep.
+  # A short run has one part, which holds each test marked `lint`.
   offline-part:
     name: Offline suite part ${{ matrix.part }}
-    needs: tested
+    needs: [tested, scope]
     if: ${{ !cancelled() && needs.tested.outputs.skip != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -211,7 +246,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [0, 1, 2]
+        part: ${{ fromJSON(needs.scope.outputs.short == 'true' && '[0]' || '[0, 1, 2]') }}
 
     steps:
       # Third-party actions are pinned by commit SHA, not tag: a tag is
@@ -335,16 +370,29 @@ jobs:
           path: ~/apt-debs
           key: ${{ steps.debs.outputs.key }}
 
+      - name: Report what a short run leaves out
+        if: needs.scope.outputs.short == 'true'
+        run: |
+          {
+            echo "## Short run"
+            echo
+            echo "The pull request changes only research records. Of the tests, only"
+            echo "the lints ran. The offline conformance suite and the server lane"
+            echo "did not run."
+          } >>"$GITHUB_STEP_SUMMARY"
+
       # One worker per CPU. The flag is here and not in `addopts`, because
       # worker start-up makes a small local run twice as slow. Each part runs
       # the tests whose ID hashes to it (tests/conftest.py), and writes the
-      # IDs it collected and kept for the job below.
+      # IDs it collected and kept for the job below. An empty `-m` selects each
+      # test.
       - name: Test suite
         env:
           REQUIRE_BROWSER: "1"
+          SELECTED: ${{ needs.scope.outputs.short == 'true' && 'lint' || '' }}
           KATRA_TEST_SHARD: ${{ matrix.part }}/${{ strategy.job-total }}
           KATRA_TEST_SHARD_IDS: ${{ runner.temp }}/suite-part-${{ matrix.part }}.json
-        run: uv run --group browser pytest -q -n auto
+        run: uv run --group browser pytest -q -n auto -m "$SELECTED"
 
       - name: Keep the test IDs of this part
         if: always()
@@ -402,11 +450,12 @@ jobs:
   # server without TLS. Their password is not a secret: each server holds no
   # data, and only this runner can reach it. `fake-gcs-server` serves the GCS
   # JSON API for the `gcs` object store. One job runs both, because the
-  # `sql/<postgresql>/gcs` pair needs both servers.
+  # `sql/<postgresql>/gcs` pair needs both servers. A short run leaves the
+  # lane out.
   server-lane:
     name: Server lane
-    needs: tested
-    if: ${{ !cancelled() && needs.tested.outputs.skip != 'true' }}
+    needs: [tested, scope]
+    if: ${{ !cancelled() && needs.tested.outputs.skip != 'true' && needs.scope.outputs.short != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

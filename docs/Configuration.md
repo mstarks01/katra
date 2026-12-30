@@ -965,7 +965,8 @@ matrix lists "force all providers to expose identical sampling controls" as an
 explicit non-goal.
 
 The suite behind it is `tests/test_conformance.py`, which runs in the offline
-lane on every pull request for every registered vendor equally. It proves what each
+lane on every pull request that changes more than research records, for every
+registered vendor equally. It proves what each
 provider *would be asked for*. It is not evidence that any vendor has served a
 request; that is the smoke below.
 
