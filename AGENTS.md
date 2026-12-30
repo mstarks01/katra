@@ -47,7 +47,8 @@ Before a push, run the touched tests, `ruff`, `mypy` and
 `uv run python -m tests.changed_lints`, which runs the lints that the change can
 fail. Before `gh pr create`, check the drafted body with
 `.github/scripts/five_class_read.py`. CI runs the full lint set and the full
-suite, so do not run them here. See `docs/agents/code-review.md`.
+suite, so do not run them here. CI leaves out the tests that are not lints on a
+pull request that changes only `docs/research/`. See `docs/agents/code-review.md`.
 
 ### Merge gate
 

@@ -1,13 +1,17 @@
 #!/usr/bin/env bash
 # Print "true" where the push commit $1 holds the same tree as the head of the
-# merged pull request that made it, changes no input of a cache, and the newest
-# run of the workflow file $2 on that head passed. Print "false" otherwise.
+# merged pull request that made it, changes no input of a cache and no research
+# record, and the newest run of the workflow file $2 on that head passed. Print
+# "false" otherwise.
 #
 # A squash merge of a pull request that holds the newest main has the tree of
 # the pull request head, so a run of the same workflow on main repeats a
 # result. A cache that a run on main saves is the one that each pull request
-# reads, so a push that changes a cache input runs the workflow. Each API error
-# prints "false", so the push runs its workflow.
+# reads, so a push that changes a cache input runs the workflow. A pull request
+# that changes only research records gets the short run of ci.yml
+# (short_run.py). A short run is no proof of the full suite, so a push that
+# changes a research record runs the workflow too. Each API error prints
+# "false", so the push runs its workflow.
 set -uo pipefail
 
 sha=$1
@@ -51,7 +55,7 @@ tested() {
   local touched
   # Each page of files prints its own count, so only one "0" line passes.
   touched=$(gh api --paginate "repos/$repo/commits/$sha" \
-    --jq "[.files[].filename | select(IN(${cache_inputs}[]) or startswith(\".github/workflows/\"))] | length") \
+    --jq "[.files[].filename | select(IN(${cache_inputs}[]) or startswith(\".github/workflows/\") or startswith(\"docs/research/\"))] | length") \
     || return 1
   [ "$touched" = 0 ] || return 1
   local newest

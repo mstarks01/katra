@@ -4,7 +4,8 @@ Everything here runs credential-free against a stub runner. That is deliberate
 and it is the point #28 closes on: the app's whole failure surface — the
 diagnostic page, the CSRF check, the run gate, and the escape at the injection
 point — is decidable without a model, so it is exercised on every pull request
-rather than only when someone has Vertex configured.
+that changes more than research records, rather than only when someone has Vertex
+configured.
 
 The escape test is the load-bearing one. #29 made the injection point the entire
 trust boundary: the template renders the submitter's own prose, so anything that

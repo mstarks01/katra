@@ -7,7 +7,7 @@ answer, and running them together is what produced the imbalance
 
 * **Application conformance** — does the *application* behave the same way on
   this provider? Deterministic, and answered here, for every vendor, on
-  every pull request.
+  every pull request that changes more than research records.
 * **Model quality** — how good are the threat models this model writes? Empirical,
   answered by ``evals/``, and expected to differ between models. A vendor never
   fails conformance for scoring lower than another.

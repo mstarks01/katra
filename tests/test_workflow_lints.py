@@ -632,11 +632,11 @@ def test_the_offline_suite_still_covers_pull_requests():
 
     Moving the live lanes to `push` only holds if a pull request still gets
     provider-adapter coverage. It does: `ci.yml` runs the conformance suite for
-    every vendor on every pull request, and it needs no credentials at all.
+    every vendor on every pull request that changes more than research records,
+    and it needs no credentials at all.
     """
-    ci = WORKFLOW_DIR / "ci.yml"
-    assert "pull_request" in _triggers(ci)
-    assert not _credential_grants(ci), (
+    assert "pull_request" in _triggers(CI)
+    assert not _credential_grants(CI), (
         "ci.yml acquired a credential. It is the lane that runs on pull "
         "requests, so it is the one lane that must never hold one."
     )
@@ -886,6 +886,64 @@ def test_the_dockerfile_scan_reads_a_continued_line_and_skips_a_flag():
 def test_the_dockerfile_scan_fails_on_an_instruction_that_it_does_not_read(line):
     with pytest.raises(AssertionError):
         _dependency_copies(f"{line}\nCOPY . /app\n")
+
+
+CI = WORKFLOW_DIR / "ci.yml"
+
+#: The expression of ``ci.yml`` that is true only in a short run.
+SHORT = "needs.scope.outputs.short == 'true'"
+
+
+def _job(name: str) -> str:
+    """The code lines of the job ``name`` of ``ci.yml``."""
+    lines = _code_lines(CI)
+    start = lines.index(f"  {name}:")
+    end = next(
+        (
+            at
+            for at, line in enumerate(lines[start + 1 :], start + 1)
+            if line.startswith("  ") and line[2] != " "
+        ),
+        len(lines),
+    )
+    return "\n".join(lines[start:end])
+
+
+def test_only_a_pull_request_to_main_can_be_short():
+    """GitHub starts no new run when a pull request gets another base. So a
+    short run against another branch would stand as the required check of a
+    larger change to ``main``."""
+    scope = _job("scope")
+    assert (
+        "    if: github.event_name == 'pull_request' && github.base_ref == 'main'\n"
+        in scope
+    )
+    assert 'short_run.py "HEAD^1" HEAD) || short=false\n' in scope
+
+
+def test_a_short_run_keeps_each_lint_and_the_required_check():
+    """The one part of a short run holds each lint, and the static checks and the
+    required check do not read the answer."""
+    part = _job("offline-part")
+    assert f"part: ${{{{ fromJSON({SHORT} && '[0]' || '[0, 1, 2]') }}}}" in part
+    assert f"SELECTED: ${{{{ {SHORT} && 'lint' || '' }}}}" in part
+    assert 'pytest -q -n auto -m "$SELECTED"' in part
+    assert "needs.scope" not in _job("static")
+    assert "needs.scope" not in _job("offline")
+
+
+def test_a_short_run_leaves_out_the_server_lane():
+    assert "&& needs.scope.outputs.short != 'true' }}" in _job("server-lane")
+
+
+def test_a_push_to_main_after_a_short_run_runs_the_full_jobs(monkeypatch):
+    """The gate that skips a tested tree reads only that the run passed, so it
+    refuses each push that changes a file that a short run can hold."""
+    monkeypatch.syspath_prepend(str(TREE_TESTED.parent))
+    from short_run import RESEARCH
+
+    gate = TREE_TESTED.read_text(encoding="utf-8")
+    assert f'or startswith(\\"{RESEARCH}\\")' in gate
 
 
 @pytest.mark.parametrize("event", ["push", "pull_request"])

@@ -1,6 +1,7 @@
 # Whether a push to main repeats a result: the job prints "true" where the
-# push holds the tree of the merged pull request head, changes no cache input,
-# and the newest run of the calling workflow on that head passed
+# push holds the tree of the merged pull request head, changes no cache input
+# and no research record, and the newest run of the calling workflow on that
+# head passed
 # (.github/scripts/tree-tested.sh). The calling workflow skips its jobs then.
 # Each other case prints "false", and the calling workflow runs.
 name: Tree already tested
