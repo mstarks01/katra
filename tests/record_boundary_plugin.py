@@ -166,6 +166,7 @@ WRITERS: dict[str, tuple[str, ...]] = {
         "_link_rows",
         "_linked",
         "_linked_by_sources",
+        "_lost_places",
         "_source_rows",
         "answer_losses",
         "answered_record",
