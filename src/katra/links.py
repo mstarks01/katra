@@ -593,13 +593,7 @@ def answer_losses(
     if placed and not removed and _source_rows(held) == _source_rows(after):
         return AnswerLosses()
     written, _, displaced = _applied(held.catalog, model, links, facts, controls)
-    _, link_spans, fact_spans = _composed(links, facts, controls)
-    # The place of a line in the answers Source names the answer of the line.
-    answers: list[LinkAnswer | FactAnswer] = [*links, *facts]
-    answer_at = {
-        (span.digest, span.start): answer
-        for span, answer in zip((*link_spans, *fact_spans), answers, strict=True)
-    }
+    answer_at = _answers_by_line(links, facts, controls)
     codes = {row.identity: tuple(row.codes) for row in removed}
     kept = {assertion_id(row) for row in after.catalog.entries if writes_an_answer(row)}
     rows = []
@@ -614,8 +608,35 @@ def answer_losses(
         if answer is not None:
             rows.append(LostRow(answer, identity, codes.get(identity, ())))
     alone = answered_record(held, model, sources, (), (), (), sections=sections)
-    # A link answer writes a row for each spelling of its principal, so one pair
-    # of lines can come more than once.
+    return AnswerLosses(
+        rows=tuple(rows),
+        places=_lost_places(displaced, answer_at),
+        sources=frozenset(_source_rows(alone) - _source_rows(after)),
+    )
+
+
+#: Each answer by the digest and the start of its line in the answers Source.
+_AnswerLines = Mapping[tuple[str, int], LinkAnswer | FactAnswer]
+
+
+def _answers_by_line(
+    links: Sequence[LinkAnswer], facts: Sequence[FactAnswer], controls: ControlLines
+) -> _AnswerLines:
+    """The place of a line in the answers Source names the answer of the line."""
+    _, link_spans, fact_spans = _composed(links, facts, controls)
+    answers: list[LinkAnswer | FactAnswer] = [*links, *facts]
+    return {
+        (span.digest, span.start): answer
+        for span, answer in zip((*link_spans, *fact_spans), answers, strict=True)
+    }
+
+
+def _lost_places(
+    displaced: Sequence[Displaced], answer_at: _AnswerLines
+) -> tuple[LostPlace, ...]:
+    """Each pair of answers of ``displaced``, once. A link answer writes a row
+    for each spelling of its principal, so one pair of lines can come more than
+    once."""
     places = {}
     for lost in displaced:
         line, holder = lost.row.support[0], lost.holder
@@ -627,11 +648,7 @@ def answer_losses(
             identity_parts(lost.row),
             lost.part if in_parts else "",
         )
-    return AnswerLosses(
-        rows=tuple(rows),
-        places=tuple(places.values()),
-        sources=frozenset(_source_rows(alone) - _source_rows(after)),
-    )
+    return tuple(places.values())
 
 
 def _source_rows(record: AssertionRecord) -> Counter[str]:
@@ -662,11 +679,18 @@ def tried_losses(
     ``model`` nor ``record``. ``sources`` are the Sources of the run, the
     answers Source among them (:func:`with_link_answers`), and ``notes`` is
     false for a follow-up, as in the run.
+
+    The run of a job with no ``record`` writes no row, so it loses none. Two
+    answers can still state two things about one fact, so the trial writes them
+    into an empty catalog and reads the places alone.
     """
     answered = answered_model(model, facts, notes=notes)
     issues = new_model_issues(model, answered)
     if record is None:
-        return AnswerLosses(model=issues)
+        empty = AssertionCatalog()
+        _, _, displaced = _applied(empty, answered, links, facts, controls)
+        lines = _answers_by_line(links, facts, controls)
+        return AnswerLosses(places=_lost_places(displaced, lines), model=issues)
     # Only a job in sections has rows that name a section, and the bound on the
     # text of such a job bounds the split.
     split = {
@@ -758,7 +782,8 @@ def check_answers(
     answer take back an earlier one
     (:func:`~katra.fact_writes.check_fact_answers`). Two fact answers whose
     rows would disagree are refused
-    (:func:`~katra.fact_writes.refuse_disagreeing_facts`).
+    (:func:`~katra.fact_writes.refuse_disagreeing_facts`). Such a pair needs
+    an answer to a row, so a job with no catalog cannot hold one.
     """
     if links and catalog is None:
         raise NoCatalogError(

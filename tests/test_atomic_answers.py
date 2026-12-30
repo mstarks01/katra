@@ -24,6 +24,8 @@ from katra.answer_state import (
 )
 from katra.assertions import (
     ABSENT,
+    CROSS_CONFLICTS,
+    EQUIVALENT_FACTS,
     MAX_SUBJECTS,
     Assertion,
     AssertionCatalog,
@@ -1099,6 +1101,158 @@ class TestAnAnswerBesideTheAnswerOfAnother:
             assert [issue.code for issue in report.assertions.issues] == [
                 "unmatched-answer"
             ]
+
+
+#: Two answers that a job with no catalog can hold about one fact.
+CONTRARY = (INTERNAL, reached("yes"))
+#: The options of each package in :func:`uncatalogued`.
+OPTIONS = {"stride": {}, "asvs": {"level": 2}}
+
+
+def uncatalogued(*earlier: FactAnswer, **changes) -> AnswerState:
+    """A job of both packages that built no assertion catalog, and that holds
+    ``earlier``."""
+    changes = {
+        "checkpoint": Checkpoint(system_model=open_model(), assertions=None),
+        "frameworks": OPTIONS,
+        **changes,
+    }
+    return paused(*earlier, **changes)
+
+
+class TestTwoAnswersWithNoCatalog:
+    """The check of two answers to one fact needs no assertion catalog, and a
+    job that built none still writes no row and projects no part."""
+
+    def test_the_pause_offers_both_questions(self):
+        """Both are optional questions of a job with STRIDE and ASVS. An
+        answer to one leaves the other one open."""
+        optional = {question.key for question in uncatalogued().questions.below_floor}
+        assert {EXPOSURE, REACHABILITY} <= optional
+        for name, asked in (("stride", REACHABILITY), ("asvs", EXPOSURE)):
+            one = {name: OPTIONS[name]}
+            alone = uncatalogued(frameworks=one).questions.asked
+            assert {EXPOSURE, REACHABILITY} & alone == {asked}
+        assert REACHABILITY in uncatalogued(INTERNAL).questions.asked
+        assert EXPOSURE in uncatalogued(reached("yes")).questions.asked
+
+    @pytest.mark.parametrize("first", [0, 1])
+    @pytest.mark.parametrize("save", [True, False], ids=["save", "start"])
+    @pytest.mark.parametrize("status", ["pause", "report"])
+    def test_a_contradiction_changes_no_stored_job(self, status, save, first):
+        """In one request, and in a request after the save of the first answer.
+        The refusal names both questions."""
+        record = _uncatalogued_record(status)
+        store = memory_store()
+        asyncio.run(admit(store, record))
+        answers = operations(store)
+        one, other = CONTRARY[first], CONTRARY[1 - first]
+        labels = [fact_label(fact.key, record.checkpoint.graph()) for fact in CONTRARY]
+
+        def refused(*facts: FactAnswer, revision: int) -> None:
+            before = _stored_job(store, record.id)
+            request = sent(*facts, save=save, revision=revision)
+            with pytest.raises(ValueError, match="two different things") as said:
+                asyncio.run(answering(answers, record.id, request))
+            assert all(label in str(said.value) for label in labels)
+            assert _stored_job(store, record.id) == before
+
+        refused(one, other, revision=0)
+        asyncio.run(answering(answers, record.id, sent(one, revision=0)))
+        refused(other, revision=1)
+
+    @pytest.mark.parametrize("save", [True, False])
+    @pytest.mark.parametrize(
+        ("exposure", "internet"),
+        [
+            ("internal", "no"),
+            ("internet-facing", "yes"),
+            ("unknown", "yes"),
+            ("internal", "unknown"),
+        ],
+    )
+    def test_two_answers_that_agree_apply(self, exposure, internet, save):
+        given = FactAnswer(key=EXPOSURE, value=exposure), reached(internet)
+
+        outcome = uncatalogued().answer(sent(*given, save=save), limits=ROOMY)
+
+        assert outcome.answers.facts == given
+
+    def test_a_note_that_repeats_an_answer_is_no_loss(self):
+        """The run writes no row, so no quote names two places."""
+        kept = uncatalogued().answer(sent(INTERNAL, REPEATS), limits=ROOMY)
+        assert isinstance(kept, SavedAnswers)
+
+    def test_a_part_projects_into_no_attribute(self):
+        state = uncatalogued()
+        started = state.answer(sent(reached("yes"), save=False), limits=ROOMY)
+
+        report = resume(started.checkpoint, started.answers.facts)
+
+        assert report.assertions is None
+        assert report.system_model.attribute_value(WEB_APP, "exposure") == "unknown"
+
+    def test_a_fact_of_a_control_is_one_of_the_answers(self):
+        scope = {"type": "process", "name": "Web App", "aliases": []}
+        facts = [{"key": ["", *EXPOSURE[1:]], "value": "internal"}]
+        copied = _copied(ENCRYPTED | {"scope": scope, "facts": facts})
+        state = uncatalogued(controls=(copied,))
+
+        with pytest.raises(ValueError, match="from the Control “Encrypted”"):
+            state.answer(sent(reached("yes")), limits=ROOMY)
+        unticked = (LeftOutScope(control=ENCRYPTED["id"], reason="unticked"),)
+        way_out = replace(state, scopes=unticked, stored=state)
+        kept = way_out.answer(sent(reached("yes")), limits=ROOMY)
+        assert kept.answers.facts == (reached("yes"),)
+
+    @pytest.mark.parametrize("held", ["answers", "carried_in"])
+    def test_a_held_contradiction_blocks_only_the_start(self, held):
+        """A job stored it, or a new analysis carries it."""
+        state = uncatalogued(**{held: AnswerSet(facts=CONTRARY)})
+
+        other = sent(recorded("yes"))
+        assert isinstance(state.answer(other, limits=ROOMY), SavedAnswers)
+        with pytest.raises(ValueError, match="two different things"):
+            state.answer(Answers(revision=3), limits=ROOMY)
+        way_out = sent(reached("no"), save=False)
+        assert isinstance(state.answer(way_out, limits=ROOMY), ResumedJob)
+
+    def test_a_follow_up_of_a_report_with_a_contradiction_runs(self):
+        start = Checkpoint(system_model=open_model(), assertions=None)
+        first = reported(CONTRARY, start)
+        state = of_report(first, *CONTRARY)
+
+        started = state.answer(sent(PUBLIC, save=False), limits=ROOMY)
+
+        assert resume(started.checkpoint, started.answers.facts).assertions is None
+
+    def test_no_two_questions_answer_a_pair_of_predicates(self):
+        """The rows of a cross-predicate pair disagree only through an answer
+        to a row, and only a catalog holds a row to answer. So the check of
+        such a pair (``refuse_disagreeing_facts``) needs a catalog."""
+        asked = {name for kind in QUESTION_KINDS.values() for _, name in kind.parts}
+        asked |= {predicate for _, predicate in EQUIVALENT_FACTS}
+        assert not [pair for pair in CROSS_CONFLICTS if asked.issuperset(pair)]
+
+
+def _uncatalogued_record(status: str) -> JobRecord:
+    """A stored job that built no catalog and whose questions ask both facts:
+    one at its pause, or one with its report."""
+    if status == "pause":
+        record = _paused_record()
+        record.checkpoint = uncatalogued().checkpoint
+        record.answers = AnswerSet(facts=UNSURE)
+        return record
+    record = _finished(reported(start=uncatalogued().checkpoint))
+    record.checkpoint = uncatalogued().checkpoint
+    return record
+
+
+def _stored_job(store, job: str) -> tuple[str, object]:
+    """What a reload of the job and its report gives."""
+    report = asyncio.run(store.report(job, WEB_OWNER))
+    record = asyncio.run(store.get(job))
+    return record.model_dump_json(), report
 
 
 def two_references() -> tuple[AssertionCatalog, tuple[str, ...], tuple[str, ...]]:
