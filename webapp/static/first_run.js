@@ -710,7 +710,11 @@
     const sent = new Map();
     const count = { facts: 0, links: 0, skips: 0 };
     const others = otherShares((view || {}).answered_shares || []);
-    for (const [key, edit] of sendable()) {
+    const ready = sendable();
+    for (const [key, edit] of ready) {
+      // The own note of an element goes after the share that covers it.
+      const row = rows.get(key);
+      if (row && row.inherited && ready.has(shareKey(row.q.key))) continue;
       const need = { facts: 0, links: 0, skips: edit.skip ? 1 : 0 };
       // The request also answers each element of another share (`bodyOf`).
       if (edit.kind === "share") {
@@ -745,6 +749,8 @@
     const sent = batch();
     const body = bodyOf(sent);
     if (!body) {
+      // The service holds what these edits say.
+      acknowledge(sent);
       saving = false;
       showState();
       return;
@@ -938,19 +944,13 @@
   const registerEdit = (row) => {
     const shared = Boolean(row.kind === "fact" && row.box && row.box.shared);
     const boxChanged = shared && registerShare(row);
-    // An element that holds the shared answer sends no answer of its own: the
-    // box's share carries it.
-    if (row.inherited) {
-      // A note that waits to be saved stays the element's own.
-      const waits = edits.get(rowKey(row));
-      if (!waits || !onlyNote(waits.answer)) edits.delete(rowKey(row));
-      return boxChanged;
-    }
-    return registerOwn(row) || boxChanged;
+    // An element that holds the shared answer sends only its own note: the box's
+    // share carries the answer.
+    const answer = row.inherited ? noteBeside(row.read(), row.saved) : row.read();
+    return registerOwn(row, answer) || boxChanged;
   };
-  const registerOwn = (row) => {
+  const registerOwn = (row, answer) => {
     const key = rowKey(row);
-    const answer = row.read();
     if (!answer || sameAnswer(answer, row.saved)) {
       edits.delete(key);
       return false;

@@ -1282,16 +1282,18 @@
         links: edited.filter(({ row }) => row.kind === "link").map(({ answer }) => answer),
         facts: [...facts, ...answersOfOthers([...RUN_OTHERS, ...draftOthers], shares, facts, rowAnswers())],
         shares,
+        notes: edited.filter(({ row }) => row.inherited)
+          .map(({ row, read }) => noteBeside(read, row.start)).filter(Boolean),
       };
     };
-    const fitsOne = ({ links, facts, shares }) => links.length <= ANSWER_LIMITS.links
-      && facts.length + coveredCount(shares) <= ANSWER_LIMITS.facts;
+    const fitsOne = ({ links, facts, shares, notes }) => links.length <= ANSWER_LIMITS.links
+      && !notes.length && facts.length + coveredCount(shares) <= ANSWER_LIMITS.facts;
     // Save the answers in as many requests as the limits need, each naming
     // the revision the last one returned: the answers in parts, then each
-    // share. A row then starts from what it saved. A retry after a refusal
+    // share, then the own notes of the elements that a share covers. A row then starts from what it saved. A retry after a refusal
     // for an old login sends each part again, and the server keeps the same
     // answers.
-    const saveInParts = async ({ edited, links, facts, shares }, again) => {
+    const saveInParts = async ({ edited, links, facts, shares, notes }, again) => {
       const parts = Math.max(Math.ceil(facts.length / ANSWER_LIMITS.facts),
         Math.ceil(links.length / ANSWER_LIMITS.links), shares.length ? 0 : 1);
       const requests = [];
@@ -1302,6 +1304,9 @@
         });
       }
       for (const share of shares) requests.push({ links: [], facts: [], shares: [share] });
+      for (let at = 0; at < notes.length; at += ANSWER_LIMITS.facts) {
+        requests.push({ links: [], facts: notes.slice(at, at + ANSWER_LIMITS.facts) });
+      }
       for (const request of requests) {
         const reply = await post({ ...request, save: true, revision }, again);
         revision = reply.revision;
@@ -1350,7 +1355,7 @@
           // More than one request carries: save them all first, then run on
           // the draft.
           await saveInParts(answers, () => update.click());
-          answers = { links: [], facts: [], shares: [] };
+          answers = { links: [], facts: [], shares: [], notes: [] };
         }
         const reply = await post({
           links: answers.links,
@@ -1911,7 +1916,8 @@
   // and the findings it informs.
   // An answer a share wrote in whole prints so, with how many elements the share
   // covers (ADR 0114). A corrected answer is its element's own.
-  const shareOfKey = sharesByKey(FINAL ? (CORRECTIONS.shares || []) : [...SAVED_SHARES.values()]);
+  // Each answer here is one that the run read, so the shares are those of the run.
+  const shareOfKey = sharesByKey((FINAL ? CORRECTIONS : EARLIER).shares || []);
   const byGroup = new Map();
   ENTRIES.forEach(entry => {
     const group = entry.q.group_heading;
