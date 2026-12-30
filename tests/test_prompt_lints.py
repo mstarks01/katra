@@ -1053,7 +1053,8 @@ ONE_PLACE = "One draft cites one place."
 
 def places_past_one(element_ids):
     """Each element of a draft that is not of its first flow: neither the flow nor
-    an end of it."""
+    an end of it. A draft with no flow names no place that code can read, so it
+    gives none."""
     flows = [each for each in element_ids if each.startswith("flow:")]
     place = {*flows[:1], *(end for flow in flows[:1] for end in _flow_ends(flow))}
     return [each for each in element_ids if place and each not in place]
