@@ -40,7 +40,6 @@ from typing import Any, NamedTuple
 from google.adk.models import LlmResponse
 from pydantic import Field
 
-from evals.harness.modes import case_framework_options
 from evals.harness.paths import CORPUS_DIR, REPO_ROOT
 from evals.harness.reference import (
     GoldenCase,
@@ -169,7 +168,7 @@ def requests_of(case: GoldenCase, framework: FrameworkName) -> list[SentRequest]
     of a case with a diagram leaves the lanes their input.
     """
     lanes = {lane.lane: lane.node_name for lane in FrameworkNodes(framework).lanes}
-    options = {framework: case_framework_options(case)[framework]}
+    options = {str(framework): dict(case.declaration(framework).options)}
     head = scripted_pipeline(
         {
             "extract": emitted(_unplaced(case.model)),
@@ -317,15 +316,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     ]
     # The run that ends at the scripted critic logs its failure each time.
     logging.disable(logging.CRITICAL)
-    declared = {case.id: list(case_framework_options(case)) for case in cases}
     requests = [
         request
         for case in cases
-        for framework in declared[case.id]
+        for framework in case.frameworks
         for request in requests_of(case, framework)
     ] + [
         request
-        for framework in dict.fromkeys(chain.from_iterable(declared.values()))
+        for framework in dict.fromkeys(
+            chain.from_iterable(case.frameworks for case in cases)
+        )
         for request in templates_of(framework)
     ]
     write(args.folder, requests)

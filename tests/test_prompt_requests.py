@@ -9,8 +9,9 @@ import pytest
 from evals.harness.paths import CORPUS_DIR, REPO_ROOT
 from evals.harness.reference import load_case
 from katra.frameworks import LANE_CLOSING_DOC, PACKAGES
+from tests import prompt_requests
 from tests.factories import scripted_pipeline
-from tests.prompt_requests import SentRequest, holders, main, requests_of, texts_of
+from tests.prompt_requests import SentRequest, holders, requests_of, texts_of
 
 #: A case with a text, and the case whose input is a diagram.
 CASES = ("12-overclaiming-supplier-portal", "22-multihomed-firewall")
@@ -76,7 +77,9 @@ def test_a_text_is_a_line_with_no_placeholder(tmp_path):
 
 def test_the_command_writes_one_file_for_each_request(tmp_path: Path, capsys):
     held = str(REPO_ROOT / "prompts/recritic.md")
-    main([str(tmp_path), "--case", "01-payments-checkout", "--holds", held])
+    prompt_requests.main(
+        [str(tmp_path), "--case", "01-payments-checkout", "--holds", held]
+    )
 
     lane = tmp_path / "stride" / "analyze_stride_tampering" / "01-payments-checkout.txt"
     assert "===== USER TURN =====" in lane.read_text(encoding="utf-8")

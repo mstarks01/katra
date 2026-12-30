@@ -26,6 +26,9 @@ and the smell list.
 
 CI requires a `## Five-class read` section, with one entry for each class,
 in the body of each pull request that changes code.
+A change to model text also needs a read by the skill `prompt-contradictions`.
+The standards reader does it, and CI requires its result in the `## Prompt read`
+section.
 Before you write code, read each row of the table of classes that come back in
 fixes as a question. Write each answer in a `## Before the code` section of the
 pull request body. CI requires that section too.

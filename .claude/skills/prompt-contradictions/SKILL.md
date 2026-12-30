@@ -119,9 +119,9 @@ not read. Where nothing stands, say that no conflict was found, and name the
 requests that you read.
 
 Each finding that stands gets a `[[conflict]]` row with the status `open`, after
-the maintainer sees it. The head of the table gives the form. In change mode,
-the author repairs a conflict that the change itself makes, before the merge,
-because the change is under test already.
+the maintainer sees it. The head of the table gives the form. In change mode, a
+conflict that the change itself makes goes to the maintainer before the merge.
+Its repair is a new text, and the test of the change did not measure it.
 
 The author of a pull request puts the result in its body, in the entry
 `Contradictions` of the section `## Prompt read`. CI asks for the entry
