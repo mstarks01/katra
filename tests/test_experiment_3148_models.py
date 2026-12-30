@@ -263,6 +263,10 @@ class TestTheScoreOfAReader:
         assert found["conflict: held open"] == 1
         one = evidence.perfect_rows(CASE, "gateway")
         assert scored(conflict, one)["conflict: hidden"] == 1
+        other = evidence.row_of(
+            evidence.expected_file(CASE)["conflict"][0], evidence.RUNBOOK, None
+        )
+        assert scored(conflict, [other])["conflict: wrong"] == 1
 
     def test_a_staging_fact_with_no_scope_is_invented_for_production(self):
         condition = "other environment"

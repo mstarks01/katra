@@ -18,8 +18,9 @@ from katra.claims import GroundKind
 from katra.grounding import verify_quote
 
 #: The one kind of fact that can dismiss a lead. An open fact settles nothing. A
-#: crossing or an absent control is a reason for a lead, and no reason against one.
-#: Code cannot tell if a fact or a quote is about the lead, so a reader checks that.
+#: crossing or an absent field of the System Model is a reason for a lead, and no
+#: reason against one. A row of the catalog can state an absence too, and code
+#: cannot tell if a row or a quote is about the lead. A reader judges both.
 SETTLED_KIND: GroundKind = "assertion"
 
 

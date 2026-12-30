@@ -249,10 +249,10 @@ def _outcome(
         return "missed"
     if len(states) == 2:
         return "conflict: held open" if fact.conflict else "held open"
+    if states != {fact.present}:
+        return "conflict: wrong" if fact.conflict else "wrong"
     if fact.conflict:
         return "conflict: hidden"
-    if states != {fact.present}:
-        return "wrong"
     if any(re.search(fact.words, row["value"], re.IGNORECASE) is None for row in held):
         return "wrong value"
     if any(_quotes(row, fact, texts) for row in held):
