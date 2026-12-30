@@ -1,6 +1,6 @@
 """The requests that the graph sends for the corpus cases, written to files.
 
-Run ``python -m tests.prompt_requests <folder>`` from the repository root. It
+Run ``python -m tests.prompt_requests <new folder>`` from the repository root. It
 runs the graph over each case that is not a holdout, for each framework that
 the case declares, with a scripted model at each node, so it calls no provider.
 It writes each request to ``<folder>/<framework>/<node>/<case>.txt``: the
@@ -314,8 +314,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         for case in load_corpus(CORPUS_DIR)
         if diagnosable(case) and (not args.case or case.id in args.case)
     ]
-    # The run that ends at the scripted critic logs its failure each time.
-    logging.disable(logging.CRITICAL)
     requests = [
         request
         for case in cases
@@ -328,6 +326,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
         for request in templates_of(framework)
     ]
+    # A file of an earlier run would read as a request of this one.
+    args.folder.mkdir(parents=True)
     write(args.folder, requests)
     print(f"{len(requests)} requests of {len(cases)} cases in {args.folder}")
     for path in args.holds:
@@ -339,4 +339,6 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    # The run that ends at the scripted critic logs its failure each time.
+    logging.disable(logging.CRITICAL)
     raise SystemExit(main())
