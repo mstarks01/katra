@@ -58,6 +58,7 @@
   "totals": {
    "December, new prompt": {
     "calls": 5,
+    "calls with labels": 5,
     "scope open": 0,
     "flags": 15,
     "missing alteration": 15,
@@ -67,6 +68,7 @@
    },
    "December, old prompt": {
     "calls": 5,
+    "calls with labels": 0,
     "scope open": 0,
     "flags": 9,
     "missing alteration": 9,
@@ -76,6 +78,7 @@
    },
    "December, repeat, old prompt": {
     "calls": 10,
+    "calls with labels": 0,
     "scope open": 0,
     "flags": 20,
     "missing alteration": 20,
@@ -85,6 +88,7 @@
    },
    "December, repeat, new prompt": {
     "calls": 10,
+    "calls with labels": 0,
     "scope open": 0,
     "flags": 15,
     "missing alteration": 15,
@@ -94,6 +98,7 @@
    },
    "present": {
     "calls": 20,
+    "calls with labels": 20,
     "scope open": 0,
     "flags": 46,
     "missing alteration": 46,
@@ -103,6 +108,7 @@
    },
    "second": {
     "calls": 20,
+    "calls with labels": 20,
     "scope open": 2,
     "flags": 4,
     "missing alteration": 4,
@@ -111,6 +117,7 @@
    },
    "third": {
     "calls": 20,
+    "calls with labels": 20,
     "scope open": 0,
     "flags": 2,
     "missing alteration": 2,
@@ -216,6 +223,7 @@
    "flows where both apply": 37,
    "flags": 11,
    "missing alteration": 5,
+   "useful, at least": 1,
    "the critic rejected the missing side": 0,
    "missing disclosure": 6
   },
@@ -224,6 +232,7 @@
    "flows where both apply": 37,
    "flags": 20,
    "missing alteration": 20,
+   "useful, at least": 7,
    "the critic rejected the missing side": 0
   },
   "d3f1898": {
@@ -231,6 +240,7 @@
    "flows where both apply": 37,
    "flags": 13,
    "missing alteration": 2,
+   "useful, at least": 2,
    "the critic rejected the missing side": 0,
    "missing disclosure": 11
   },
@@ -239,6 +249,7 @@
    "flows where both apply": 37,
    "flags": 17,
    "missing alteration": 6,
+   "useful, at least": 3,
    "the critic rejected the missing side": 0,
    "missing disclosure": 11
   }

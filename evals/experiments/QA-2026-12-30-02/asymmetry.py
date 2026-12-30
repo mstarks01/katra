@@ -15,7 +15,8 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Literal
 
-from evals.harness.bundle import read_report
+from order import reports
+
 from evals.harness.lane_replay import prepare_today
 from evals.harness.reference import load_case
 from katra.assertions import Assertion, AssertionCatalog, assertion_id
@@ -24,9 +25,8 @@ from katra.frameworks import PACKAGES
 from katra.graph import typed_graph
 from katra.graph_api import Observation, RecordGraph, SystemGraph
 from katra.graph_state import STATE_VALID_MODEL
-from katra.report import Report
 from katra.scopes import chain_state
-from katra.system_model import ElementControl, SystemModel
+from katra.system_model import DataFlow, ElementControl, SystemModel
 from tests.factories import valid_model
 
 HERE = Path(__file__).parent
@@ -272,6 +272,7 @@ def stored() -> dict[str, Any]:
         flags, scope_open = check(case.applies, claims)
         total = totals[text]
         total["calls"] += 1
+        total["calls with labels"] += labels is not None
         total["scope open"] += scope_open
         answered = set()
         if labels is not None:
@@ -312,14 +313,16 @@ def in_reports() -> dict[str, dict[str, int]]:
     """The flags on the 52 Baseline reports, and the flags where a draft that
     the critic rejected states the missing side."""
     totals: dict[str, Counter[str]] = defaultdict(Counter)
-    for path in sorted(Path("evals/baselines").rglob("*.report.json")):
-        report: Report = read_report(path)
+    for name, report in reports().items():
         (block,) = report.analyses
+        baseline, case = name.split("/")
+        wanted = _reference_flows(case)
+        named = {flow.id: _flow_name(flow) for flow in report.system_model.data_flows}
         applicable = applies(report.graph())
         kept = _of_claims(block.claims)
         flags, _ = check(applicable, kept)
         rejected = _of_claims(block.rejected_claims)
-        total = totals[path.parents[1].name[:7]]
+        total = totals[baseline]
         total["reports"] += 1
         total["flows where both apply"] += len(
             applicable["disclosure"] & applicable["alteration"]
@@ -327,11 +330,35 @@ def in_reports() -> dict[str, dict[str, int]]:
         for flag in flags:
             total["flags"] += 1
             total[f"missing {flag.missing}"] += 1
+            total["useful, at least"] += (
+                flag.missing,
+                named[flag.flow],
+            ) in wanted
             total["the critic rejected the missing side"] += any(
                 one.verb == VERB[flag.missing] and flag.flow in one.elements
                 for one in rejected
             )
     return {name: dict(row) for name, row in totals.items()}
+
+
+def _flow_name(flow: DataFlow) -> tuple[str, str, str]:
+    """What tells a flow of a report from another: the IDs of the flows differ
+    from those of the reference set, and the IDs of the other elements agree."""
+    return flow.source, flow.destination, flow.name.lower()
+
+
+def _reference_flows(name: str) -> set[tuple[Side, tuple[str, str, str]]]:
+    """Each side that the reference set of a case holds, by the name of its flow."""
+    case = load_case(Path("evals/corpus") / name)
+    flows = {flow.id: _flow_name(flow) for flow in case.model.data_flows}
+    return {
+        (side, flows[element])
+        for claim in case.references["stride"]
+        for side, verb in VERB.items()
+        if claim.verb == verb
+        for element in claim.affected_element_ids
+        if element in flows
+    }
 
 
 def _of_claims(claims: Sequence[Any]) -> list[Stated]:

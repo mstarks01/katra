@@ -16,7 +16,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from evals.harness.bundle import read_report
+from order import reports
+
 from evals.harness.reference import load_corpus
 from katra.answer_forms import answer_form
 from katra.answer_state import passes_floor
@@ -43,6 +44,8 @@ SELECTED: Mapping[str, Mapping[str, Mapping[str, Any]]] = {
 #: A lead: its framework, its rule and its elements.
 Lead = tuple[str, str, tuple[str, ...]]
 MOVED = 3
+#: The Baseline whose reports hold every assumed zone of the four.
+ONCE = "6bff717"
 
 
 @dataclass(frozen=True)
@@ -430,32 +433,46 @@ def summary(held: Mapping[str, dict[str, Any]]) -> dict[str, Any]:
 
 
 def main() -> None:
-    reports = {}
-    for path in sorted(Path("evals/baselines").rglob("*.report.json")):
-        report = read_report(path)
+    held = {}
+    for name, report in reports().items():
         (block,) = report.analyses
-        name = f"{path.parents[1].name[:7]}/{path.name.split('.')[0]}"
-        reports[name] = read_model(report.system_model, list(block.claims), report)
+        held[name] = read_model(report.system_model, list(block.claims), report)
     blessed = {
         case.id: case.model
         for case in load_corpus(Path("evals/corpus"))
         if not case.meta.holdout
     }
     corpus = {name: read_model(model, []) for name, model in blessed.items()}
-    reports = {name: row for name, row in reports.items() if row["zones"]}
+    held = {name: row for name, row in held.items() if row["zones"]}
     corpus = {name: row for name, row in corpus.items() if row["zones"]}
     same = sum(
         getattr(blessed[name.split("/")[1]].get(element), ZONE_ATTRIBUTE, None)
         == zone["zone"]
-        for name, row in reports.items()
+        for name, row in held.items()
         for element, zone in row["zones"].items()
     )
+    zones = {
+        (name.split("/")[1], element)
+        for name, row in held.items()
+        for element in row["zones"]
+    }
+    once = {
+        (name.split("/")[1], element)
+        for name, row in held.items()
+        if name.startswith(ONCE)
+        for element in row["zones"]
+    }
+    assert zones == once
     found = {
         "assumed zones of the reports that equal the blessed zone": same,
-        "reports": summary(reports),
+        "reports": summary(held),
+        # This Baseline holds each assumed zone of the reports, once.
+        "reports, each zone once": summary(
+            {name: row for name, row in held.items() if name.startswith(ONCE)}
+        ),
         "corpus": summary(corpus),
         "linked claims": linked(),
-        "by report": reports,
+        "by report": held,
         "by corpus case": corpus,
     }
     (HERE / "assumptions.json").write_text(json.dumps(found) + "\n", encoding="utf-8")

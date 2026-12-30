@@ -28,6 +28,7 @@ from katra.job_answers import Refused
 from katra.jobs import JobRecord
 from katra.questions import fact_questions, follow_up_needs
 from katra.report import Report
+from katra.system_model import ElementControl
 from tests.factories import (
     TEST_CREDENTIAL_ENV,
     TEST_TIER_ENV,
@@ -70,7 +71,7 @@ def identity() -> dict[str, Any]:
     """The checks of R5, each as the questions that the shipped list asks."""
     model = valid_model()
     flow = model.data_flows[1]
-    flow.authentication = flow.authentication.__class__(state="unknown")
+    flow.authentication = ElementControl(state="unknown")
     graph = RecordGraph.of_projected(model, None)
     ref = attribute(flow.id, "authentication")
     verdict = Verdict(status="needs-info", reason="open", related_unknowns=[ref])
@@ -105,7 +106,21 @@ def identity() -> dict[str, Any]:
     free = fact_questions(
         [sample_analysis([waits("S-01", subject), waits("S-02", subject)])], graph
     )
+    parts = [
+        UnknownRef(
+            element_id="process:web-app", question="capacity-limits", facets=[part]
+        )
+        for part in ("rate", "size")
+    ]
+    faceted = fact_questions(
+        [sample_analysis([waits(f"S-0{at}", ref) for at, ref in enumerate(parts, 1)])],
+        graph,
+    )
     return {
+        "one question kind, two facets": [
+            {"findings": list(each.findings), "asks": list(each.asks)}
+            for each in faceted
+        ],
         "one fact, STRIDE and ASVS": [list(each.findings) for each in both],
         "one fact, production and staging": [
             [each.label, list(each.findings)] for each in scoped

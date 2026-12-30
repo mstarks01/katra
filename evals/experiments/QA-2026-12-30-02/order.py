@@ -11,8 +11,9 @@ import json
 import random
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping
-from itertools import combinations
+from itertools import combinations, groupby
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
 import katra.early_questions as early_module
@@ -22,7 +23,7 @@ from evals.harness.shared_answers import shareable
 from katra.answer_state import passes_floor
 from katra.bands import Band
 from katra.claims import UnknownKey, UnknownRef
-from katra.early_questions import QUESTION_PRIOR, early_questions
+from katra.early_questions import QUESTION_PRIOR, PriorRow, early_questions
 from katra.fact_answers import FactAnswer
 from katra.graph_api import RecordGraph
 from katra.questions import (
@@ -179,26 +180,46 @@ def compare(held: Mapping[str, Report]) -> dict[str, dict[str, dict[str, list[in
     return table
 
 
-def boxes(held: Mapping[str, Report]) -> dict[str, list[int]]:
+def boxes(held: Mapping[str, Report]) -> dict[str, dict[str, list[int]]]:
     """For 1, 3 and 5 shared answers from the top: the facts that they supply,
-    and the critical and high findings and all findings that they cover."""
-    sums = {f"{budget} boxes": [0, 0, 0] for budget in BUDGETS}
+    and the critical and high findings and all findings that they cover.
+
+    ``page`` reads the boxes as the page builds them: a new box for each run of
+    one group, as :func:`evals.harness.shared_answers.shared_boxes` reads them.
+    A question that the page shares with no other one is an answer of its own.
+    ``shape`` puts each question of one shape in one box, wherever the list
+    holds it. The page does not do this.
+    """
+    sums = {
+        rule: {f"{budget} answers": [0, 0, 0] for budget in BUDGETS}
+        for rule in ("page", "shape")
+    }
     for report in held.values():
         _, waiting, bands = read_orders(report)
-        found: list[list[tuple[dict, UnknownKey]]] = []
-        for each in fact_questions(report.analyses, report.graph()):
+        asked = fact_questions(report.analyses, report.graph())
+        page: list[list[UnknownKey]] = []
+        for _, run in groupby(asked, key=lambda question: question.group):
+            rows = list(run)
+            first = rows[0].to_json()
+            keys = [row.key for row in rows]
+            shared = all(shareable(row.to_json(), first) for row in rows)
+            page += [keys] if shared else [[key] for key in keys]
+        shape: list[tuple[dict[str, Any], list[UnknownKey]]] = []
+        for each in asked:
             served = each.to_json()
-            box = next((b for b in found if shareable(b[0][0], served)), None)
+            box = next((keys for one, keys in shape if shareable(one, served)), None)
             if box is None:
-                found.append(box := [])
-            box.append((served, each.key))
-        for budget in BUDGETS:
-            answered = frozenset(key for box in found[:budget] for _, key in box)
-            row = sums[f"{budget} boxes"]
-            for at, value in enumerate(
-                (len(answered), *covered(waiting, bands, answered))
-            ):
-                row[at] += value
+                shape.append((served, [each.key]))
+            else:
+                box.append(each.key)
+        found = {"page": page, "shape": [keys for _, keys in shape]}
+        for rule, answers in found.items():
+            for budget in BUDGETS:
+                answered = frozenset(key for keys in answers[:budget] for key in keys)
+                values = (len(answered), *covered(waiting, bands, answered))
+                row = sums[rule][f"{budget} answers"]
+                for at, value in enumerate(values):
+                    row[at] += value
     return sums
 
 
@@ -278,14 +299,14 @@ def sizes(held: Mapping[str, Report]) -> dict[str, dict[int, int]]:
     }
 
 
-def shuffled_same(report: Report, seed: random.Random) -> bool:
+def shuffled_same(report: Report, rng: random.Random) -> bool:
     """Whether the order stays the same when the claims change places."""
     graph = report.graph()
     first = follow_up_order(follow_up_needs(report.analyses, graph))
     for _ in range(SHUFFLES):
         blocks = [
             block.model_copy(
-                update={"claims": seed.sample(block.claims, len(block.claims))}
+                update={"claims": rng.sample(block.claims, len(block.claims))}
             )
             for block in report.analyses
         ]
@@ -311,15 +332,18 @@ def early_cover(held: Mapping[str, Report]) -> dict[str, dict[str, int]]:
         _, waiting, bands = read_orders(report)
         graph = RecordGraph.of_extracted(report.system_model, None)
         rates = {
-            "present prior": None,
-            "recounted, with the case": whole,
-            "recounted, without the case": without[name.split("/")[1]],
+            "present prior": (None, 0),
+            "recounted, with the case": (whole, len(without)),
+            "recounted, without the case": (
+                without[name.split("/")[1]],
+                len(without) - 1,
+            ),
         }
-        for label, row in rates.items():
+        for label, (row, cases) in rates.items():
             prior = dict(QUESTION_PRIOR)
             if row is not None:
-                prior["stride"] = prior["stride"].__class__(
-                    record=None, runs=("recount",), cases=12, rates=row
+                prior["stride"] = PriorRow(
+                    record=None, runs=("recount",), cases=cases, rates=row
                 )
             with mock.patch.object(early_module, "_lists", early_module.OrderedDict()):
                 asked = early_questions(graph, {"stride": {}}, prior)
@@ -374,7 +398,7 @@ def main() -> None:
         }
         for budget, rows in table.items()
     }
-    seed = random.Random(3148)
+    rng = random.Random(3148)
     moves: Counter[str] = Counter()
     for report in held.values():
         moves.update(recomputed(report))
@@ -383,7 +407,7 @@ def main() -> None:
         "boxes": boxes(held),
         "together": together(),
         "same order after 20 shuffles": sum(
-            shuffled_same(report, seed) for report in held.values()
+            shuffled_same(report, rng) for report in held.values()
         ),
         "recomputed": dict(moves),
         "after I don't know": after_unknown(held),

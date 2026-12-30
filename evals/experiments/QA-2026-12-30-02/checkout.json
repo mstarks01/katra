@@ -1,5 +1,17 @@
 {
  "identity": {
+  "one question kind, two facets": [
+   {
+    "findings": [
+     "stride/S-01",
+     "stride/S-02"
+    ],
+    "asks": [
+     "rate",
+     "size"
+    ]
+   }
+  ],
   "one fact, STRIDE and ASVS": [
    [
     "asvs/v5.0.0-6.2.1",
