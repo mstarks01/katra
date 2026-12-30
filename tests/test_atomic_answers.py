@@ -10,10 +10,11 @@ from __future__ import annotations
 import asyncio
 import random
 from dataclasses import replace
+from unittest.mock import Mock
 
 import pytest
 
-from katra import graph, links
+from katra import answer_state, graph, links
 from katra.answer_sets import NO_SENT_ANSWERS, AnswerSet, SentAnswers
 from katra.answer_state import (
     Answers,
@@ -39,6 +40,7 @@ from katra.carried_renames import ElementRename
 from katra.claims import UnknownRef
 from katra.execution import GraphFailed
 from katra.fact_answers import (
+    MAX_HELD_FACTS,
     FactAnswer,
     fact_label,
     fact_line,
@@ -68,7 +70,7 @@ from katra.question_kinds import QUESTION_KINDS
 from katra.sections import sections_of
 from katra.sources import Source, SourceLimits
 from katra.system_model import ElementControl, SystemModel
-from tests import test_job_store, test_webapp
+from tests import test_cross_predicate_conflicts, test_job_store, test_webapp
 from tests.factories import (
     HANG_SECONDS,
     WEB_OWNER,
@@ -86,8 +88,10 @@ from tests.test_answer_admission import (
     with_credentials,
 )
 from tests.test_answer_state import ENCRYPTED, _copied, waiting
+from tests.test_contradicted_answers import LOGIN
 from tests.test_job_answers import operations
 from tests.test_links import FRAMEWORKS, KEYS, FakeContext
+from tests.test_part_rows import kind_answer
 from tests.test_projection_record import stored
 from tests.test_questions import DESCRIPTION, resume
 from tests.test_webapp import SAME_ORIGIN
@@ -1335,6 +1339,59 @@ class TestACorrectionOfAFinalReport:
         """A correction runs nothing, so no row of the analysis is lost."""
         state = self.final(catalog, INTERNAL, reached("unknown"))
         assert corrected(state, REPEATS).corrections
+
+
+def test_a_correction_that_disagrees_across_two_predicates_is_refused():
+    """An answer to a row and a part can write rows of two predicates that
+    cannot both hold. A pair that the report holds already blocks no other
+    correction."""
+    pair = test_cross_predicate_conflicts.TestTwoAnswersThatDisagree
+    catalog = test_cross_predicate_conflicts.catalog(pair.OPEN)
+    yes, no = (
+        kind_answer(LOGIN, "content-validation", validates=said)
+        for said in ("yes", "no")
+    )
+    held = AssertionRecord(proposed=1, catalog=catalog)
+    state = waiting(
+        checkpoint=Checkpoint(system_model=valid_model(), assertions=held),
+        answers=AnswerSet(facts=(pair.PLACE, yes)),
+        waiting=False,
+        final=True,
+    )
+
+    with pytest.raises(ValueError, match=r"facts\[0\] and an earlier answer"):
+        corrected(state, no)
+    encodes = kind_answer(LOGIN, "content-validation", encodes="yes")
+    assert corrected(replace(state, corrections=[no]), encodes).corrections
+
+
+def test_a_correction_at_the_limit_tries_the_answers_two_times(monkeypatch):
+    """The report holds as many answers as a job can, and each two of them
+    contradict each other."""
+    model = open_model()
+    web = model.processes[0]
+    names = [f"p{at}" for at in range(MAX_HELD_FACTS // 2)]
+    model.processes += [
+        web.model_copy(update={"id": f"process:{name}", "name": name}) for name in names
+    ]
+    facts = [
+        fact.model_copy(update={"key": with_element(fact.key, f"process:{name}")})
+        for name in names
+        for fact in CONTRARY
+    ]
+    assert len(facts) == MAX_HELD_FACTS
+    state = uncatalogued(
+        *facts,
+        checkpoint=Checkpoint(system_model=model, assertions=None),
+        waiting=False,
+        final=True,
+    )
+    tried = Mock(wraps=tried_losses)
+    monkeypatch.setattr(answer_state, "tried_losses", tried)
+
+    way_out = FactAnswer(key=facts[0].key, value="unknown")
+    assert corrected(state, way_out).corrections == [way_out]
+    assert tried.call_count == 2
 
 
 class TestACorrectionInTheStore:

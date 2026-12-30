@@ -2376,8 +2376,8 @@ class AnswerState:
         A correction names the revision it read, as a save does (ADR 0090).
         Two answers that state two things about one fact are refused as at a
         save (:meth:`_refuse_losses`), and a pair that the report holds already
-        blocks no other correction. No run reads a correction, so it loses no row
-        and brings no issue to the model.
+        blocks no other correction. The analysis does not run again, so a
+        correction loses no row and brings no issue to the model.
         """
         self._check_revision(revision, required=True)
         corrections = self.questions.correct(

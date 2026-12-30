@@ -8,17 +8,13 @@ disagrees with it.
 
 from __future__ import annotations
 
-from dataclasses import replace
-
 import pytest
 
 from katra import fact_answers, fact_writes
-from katra.answer_sets import AnswerSet
 from katra.assertions import (
     ABSENT,
     UNKNOWN,
     AssertionCatalog,
-    AssertionRecord,
     Qualifier,
     assertion_id,
     conflicts,
@@ -32,11 +28,9 @@ from katra.assertions import (
 from katra.evidence import prepared_view
 from katra.fact_answers import FactAnswer
 from katra.grounding import normalize
-from katra.jobs import Checkpoint
 from katra.links import apply_answers, check_answers
 from katra.sources import ANSWERS_LABEL
 from tests.factories import valid_model
-from tests.test_answer_state import waiting
 from tests.test_contradicted_answers import CREDENTIAL, LOGIN, MECHANISM, SUBJECTS
 from tests.test_part_rows import kind_answer
 
@@ -325,26 +319,6 @@ class TestTwoAnswersThatDisagree:
                 earlier_links=(),
                 reopen=False,
             )
-
-    def test_a_correction_that_disagrees_with_an_answer_of_the_run_is_refused(self):
-        """A pair that the report holds already blocks no other correction."""
-        yes, no = (
-            kind_answer(LOGIN, "content-validation", validates=said)
-            for said in ("yes", "no")
-        )
-        held = AssertionRecord(proposed=1, catalog=catalog(self.OPEN))
-        state = waiting(
-            checkpoint=Checkpoint(system_model=valid_model(), assertions=held),
-            answers=AnswerSet(facts=(self.PLACE, yes)),
-            waiting=False,
-            final=True,
-        )
-
-        with pytest.raises(ValueError, match=r"facts\[0\] and an earlier answer"):
-            state.correct([no], revision=3)
-        encodes = kind_answer(LOGIN, "content-validation", encodes="yes")
-        stored = replace(state, corrections=[no])
-        assert stored.correct([encodes], revision=3)
 
     def test_a_facet_answer_merged_with_an_earlier_one_is_checked(self):
         """The run merges a facet answer with the earlier one, so the check
