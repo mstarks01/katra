@@ -76,14 +76,14 @@ same section. The entry says what the pull request did with the phrase: it
 changed it by a measured change, with the ledger row, or it kept it. The check
 reads the base branch's copy of this table too.
 
-A pull request that changes model text gives the result of
-[the read for contradictions](#read-a-change-to-model-text-for-contradictions)
-in the same section, in the entry `Contradictions`. The check counts as model
-text each file under `prompts/`, `frameworks/` and `domains/`, and each file that a row of
-`.github/scripts/held_wording.toml` names. The check cannot tell another Python
-file with a string that a model reads. For a change under `src/katra`, run
-`uv run python -m tests.prompt_requests <new folder> --holds <file>`. Where a
-request holds a text of the file, do the read, also where the check does not
+A pull request that changes model text gives the result of [the read for
+contradictions](#read-a-change-to-model-text-for-contradictions) in the same
+section, in the entry `Contradictions`. The check counts as model text each
+file under `prompts/`, `frameworks/` and `domains/`, and each file that a row
+of `.github/scripts/held_wording.toml` names. The check cannot tell another
+Python file with a string that a model reads. For a change under `src/katra`,
+run `uv run python -m tests.prompt_requests <new folder> --holds <file>`. Where
+a request holds a text of the file, do the read, also where the check does not
 ask for it.
 
 The check has a limit. GitHub runs the copy of `five-class.yml` that the pull
@@ -336,13 +336,14 @@ in a ledger row.
 
 ### Read a change to model text for contradictions
 
-Two texts of one request can ask for different things on one input, and each file
-reads correctly on its own. The skill `prompt-contradictions`
+Two texts of one request can ask for different things on one input, and each
+file reads correctly on its own. The skill `prompt-contradictions`
 (`.claude/skills/prompt-contradictions/SKILL.md`) holds the procedure. The
 standards reader runs it in the change mode, over the requests that the change
-reaches. The author puts the result in the entry `Contradictions` of
-`## Prompt read`: the requests that the reader read, and each finding or "none
-found".
+reaches. Its command runs the code of the head, so for a pull request from a
+fork or from another author the security review comes first. The author puts
+the result in the entry `Contradictions` of `## Prompt read`: the requests that
+the reader read, and each finding or "none found".
 
 The `[[conflict]]` rows of `.github/scripts/held_wording.toml` hold each known
 conflict, with its status. No read reports a conflict that has a row. A pull

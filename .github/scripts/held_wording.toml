@@ -31,7 +31,8 @@
 # has a row here.
 #   id       the name of the row, which no other row has
 #   status   "open": the maintainer did not decide it
-#            "being-tested": a paid test of a repair is planned or in work
+#            "being-tested": a paid test of a repair is planned, in work or
+#            complete, and the repair is not on `main`
 #            "held": the maintainer decided that the texts stay
 #   quotes   two or more texts that disagree, each with its file and with exact
 #            words that stand one time in it. A row with a quote that is gone
