@@ -568,17 +568,15 @@ const questionList = ({
       showFacets(box.grid);
       return line;
     }
-    // A shared note alone writes no value, so a row keeps the value it shows.
-    const holdsValue = () => Boolean(shared.read() || (box.lastShared && !onlyNote(box.lastShared)));
     const shared = inputFor(q, null, () =>
-      applyShared(box, (row) => { if (holdsValue()) row.set({ value: shared.read() }); }));
+      applyShared(box, (row) => row.set({ value: shared.read() })));
     box.sharedWrite = (row) => {
       if (shared.read()) row.set({ value: shared.read() });
     };
-    box.sharedClear = (row) => { if (shared.read()) row.set({ value: "" }); };
+    box.sharedClear = (row) => row.set({ value: "" });
     box.sharedAnswer = () => {
       const answer = shared.answer();
-      if (!answer) return null;
+      if (!answer || onlyNote(answer)) return null;
       const { key, ...rest } = answer;
       return rest;
     };
@@ -914,8 +912,7 @@ const changedPart = (answer, start) => {
 // to send.
 const partOverShare = (answer, start, share, leaves) => {
   const part = changedPart(answer, start);
-  // A note alone takes over no part.
-  if (!answer.facets || !share.answer.facets || onlyNote(answer)) return part && answer;
+  if (!answer.facets || !share.answer.facets) return part && answer;
   const written = Object.entries(share.answer.facets)
     .filter(([facet]) => !leaves || facet in answer.facets)
     .map(([facet, value]) => [facet, answer.facets[facet] || value]);
@@ -923,13 +920,18 @@ const partOverShare = (answer, start, share, leaves) => {
   const note = (part && part.detail) || "";
   return Object.keys(facets).length || note ? withDetail({ key: answer.key, facets }, note) : null;
 };
-// The note that a person wrote in a row whose share writes the answer, where the
-// service holds `start`, or null. It is the element's own. A page sends it after
-// the share, because the service refuses a note beside the note of a share in
-// one request.
-const noteBeside = (answer, start) => {
-  const note = (answer && answer.detail) || "";
-  return note && note !== ((start && start.detail) || "") ? { key: answer.key, facets: {}, detail: note } : null;
+// What a person answered in a row before a tick gave the element `share`, where
+// the service holds `start`: each part that the share does not write, and a
+// changed note. Null where nothing is left. A page sends it after the share,
+// because the service refuses two notes for one answer in one request.
+const ownBeside = (answer, start, share) => {
+  const part = changedPart(answer, start);
+  if (!part || !share) return part;
+  const note = part.detail || "";
+  const facets = Object.fromEntries(Object.entries(part.facets || {})
+    .filter(([facet]) => share.answer.facets && !(facet in share.answer.facets)));
+  const changed = Object.keys(facets).length || (note && note !== ((start && start.detail) || ""));
+  return changed ? withDetail({ key: answer.key, facets }, note) : null;
 };
 // The answers that a request sends beside its `shares`, because a share
 // replaces each share of its question. The row of an element of one of the

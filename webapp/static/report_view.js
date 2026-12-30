@@ -1282,18 +1282,18 @@
         links: edited.filter(({ row }) => row.kind === "link").map(({ answer }) => answer),
         facts: [...facts, ...answersOfOthers([...RUN_OTHERS, ...draftOthers], shares, facts, rowAnswers())],
         shares,
-        notes: edited.filter(({ row }) => row.inherited)
-          .map(({ row, read }) => noteBeside(read, row.start)).filter(Boolean),
+        beside: edited.filter(({ row }) => row.inherited)
+          .map(({ row, read }) => ownBeside(read, row.start, list.shareOf(row.box))).filter(Boolean),
       };
     };
-    const fitsOne = ({ links, facts, shares, notes }) => links.length <= ANSWER_LIMITS.links
-      && !notes.length && facts.length + coveredCount(shares) <= ANSWER_LIMITS.facts;
+    const fitsOne = ({ links, facts, shares, beside }) => links.length <= ANSWER_LIMITS.links
+      && !beside.length && facts.length + coveredCount(shares) <= ANSWER_LIMITS.facts;
     // Save the answers in as many requests as the limits need, each naming
     // the revision the last one returned: the answers in parts, then each
-    // share, then the own notes of the elements that a share covers. A row then starts from what it saved. A retry after a refusal
-    // for an old login sends each part again, and the server keeps the same
-    // answers.
-    const saveInParts = async ({ edited, links, facts, shares, notes }, again) => {
+    // share, then the own answers beside a share (`ownBeside`). A row then
+    // starts from what it saved. A retry after a refusal for an old login sends
+    // each part again, and the server keeps the same answers.
+    const saveInParts = async ({ edited, links, facts, shares, beside }, again) => {
       const parts = Math.max(Math.ceil(facts.length / ANSWER_LIMITS.facts),
         Math.ceil(links.length / ANSWER_LIMITS.links), shares.length ? 0 : 1);
       const requests = [];
@@ -1304,8 +1304,8 @@
         });
       }
       for (const share of shares) requests.push({ links: [], facts: [], shares: [share] });
-      for (let at = 0; at < notes.length; at += ANSWER_LIMITS.facts) {
-        requests.push({ links: [], facts: notes.slice(at, at + ANSWER_LIMITS.facts) });
+      for (let at = 0; at < beside.length; at += ANSWER_LIMITS.facts) {
+        requests.push({ links: [], facts: beside.slice(at, at + ANSWER_LIMITS.facts) });
       }
       for (const request of requests) {
         const reply = await post({ ...request, save: true, revision }, again);
@@ -1355,7 +1355,7 @@
           // More than one request carries: save them all first, then run on
           // the draft.
           await saveInParts(answers, () => update.click());
-          answers = { links: [], facts: [], shares: [], notes: [] };
+          answers = { links: [], facts: [], shares: [], beside: [] };
         }
         const reply = await post({
           links: answers.links,

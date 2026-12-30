@@ -2477,22 +2477,8 @@ walk(own).find(n => n.className === "quiet skip").listeners.click();"""
     assert body["skip"] == [key]
 
 
-def test_a_shared_note_alone_is_saved():
-    facts, bodies = _note_steps(
-        """cover(); type(words, "the shared words");
-await ids.continue.listeners.click();"""
-    )
-    (share,) = bodies[0]["shares"]
-    key = facts[0]["key"]
-    assert share["covers"] == [key[0]]
-    assert share["answer"] == {
-        "key": ["", *key[1:]],
-        "facets": {},
-        "detail": "the shared words",
-    }
-
-
-def test_a_reload_shows_the_note_of_a_shared_answer():
+def test_a_start_after_a_reload_keeps_the_note_of_a_shared_answer():
+    """The control shows the note, so the start sends no other share."""
     first, second = valid_model().data_flows[:2]
     third = first.model_copy(update={"id": f"{first.id}-again", "name": "again"})
     rows = [
@@ -2508,9 +2494,13 @@ def test_a_reload_shows_the_note_of_a_shared_answer():
         )
         + """
 calls.push({ words: walk(shared[0]).find(n => n.className === "answer-detail").value });
+await ids.continue.listeners.click(); await settle();
 """
     )
-    assert {"words": "on each call"} in _run_form_script(steps)["calls"]
+    calls = _run_form_script(steps)["calls"]
+    assert {"words": "on each call"} in calls
+    bodies = [c["body"] for c in calls if c.get("url") == "/answer/r1"]
+    assert not any("shares" in body for body in bodies)
 
 
 def test_a_part_ticked_after_a_reload_joins_the_held_share():
@@ -5539,13 +5529,17 @@ tick.checked = true; tick.listeners.change();
         assert given == [(store.id, {"quota": "yes"} | {"size": "yes"})]
         assert sent == [(["process:worker", flow.id], both)]
 
-    def test_a_note_before_a_tick_goes_after_the_share(self):
+    def test_an_own_answer_before_a_tick_goes_after_the_share(self):
+        """The share writes the rate, so only that part of the row is not own."""
         payloads, store, _ = self.payloads(
             {"draft": {"links": [], "facts": [], "shares": []}, "revision": 0}
         )
         note = """
 const [note] = box.all("input").filter(i => i.className === "answer-detail");
 note.value = "we checked it"; note.listeners.input({ type: "input" });
+for (const select of box.all("select").filter(s => s.dataset.key && s.dataset.key.includes("store:"))) {
+  if (["rate", "size"].includes(select.dataset.facet)) { select.value = "no"; select.listeners.change(); }
+}
 """
         steps = note + self.STEPS.replace("TICK", "[0]")
         calls = _run_answer_block(payloads, steps)["calls"]
@@ -5554,7 +5548,7 @@ note.value = "we checked it"; note.listeners.input({ type: "input" });
         key = [store.id, *_LIMITS_SHAPE[1:]]
         assert first["facts"] == []
         assert second["facts"] == [
-            {"key": key, "facets": {}, "detail": "we checked it"}
+            {"key": key, "facets": {"size": "no"}, "detail": "we checked it"}
         ]
 
     def test_an_untick_sends_no_part_that_the_row_shows_blank(self):

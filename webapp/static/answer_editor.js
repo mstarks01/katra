@@ -183,7 +183,8 @@ const answerEditor = (q, { choices, prefill, reopen, changed = () => {} }) => {
     controls,
     read,
     set,
-    setDetail: (text) => { if (detail) detail.value = text; },
+    // The service trims a detail, so the spaces that a person types stay.
+    setDetail: (text) => { if (detail && readDetail() !== text) detail.value = text; },
     readDetail,
     answer: () => {
       if (read()) return withDetail({ key: q.key, value: read() }, readDetail());

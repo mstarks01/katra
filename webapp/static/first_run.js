@@ -686,7 +686,7 @@
       if (!edit.answer) continue;
       if (edit.kind === "link") links.push(edit.answer);
       else if (edit.kind === "share") shares.push(edit.answer);
-      else if (covered.has(key)) {
+      else if (covered.has(key) && !(rows.get(key) || {}).inherited) {
         const share = covered.get(key);
         const box = shareKey(edit.q.key);
         const own = partOverShare(edit.answer, baseOf(edit), share, edits.has(box) && inBoxes.get(box) === share);
@@ -712,7 +712,7 @@
     const others = otherShares((view || {}).answered_shares || []);
     const ready = sendable();
     for (const [key, edit] of ready) {
-      // The own note of an element goes after the share that covers it.
+      // The own edit of an element goes after the share that covers it.
       const row = rows.get(key);
       if (row && row.inherited && ready.has(shareKey(row.q.key))) continue;
       const need = { facts: 0, links: 0, skips: edit.skip ? 1 : 0 };
@@ -944,13 +944,22 @@
   const registerEdit = (row) => {
     const shared = Boolean(row.kind === "fact" && row.box && row.box.shared);
     const boxChanged = shared && registerShare(row);
-    // An element that holds the shared answer sends only its own note: the box's
-    // share carries the answer.
-    const answer = row.inherited ? noteBeside(row.read(), row.saved) : row.read();
-    return registerOwn(row, answer) || boxChanged;
+    // The box's share carries the answer of an element that holds it. Only an
+    // own edit from before the tick stays (`ownBeside`).
+    if (row.inherited) {
+      const key = rowKey(row);
+      const waits = edits.get(key);
+      const share = shareOf(row.box, answersOf(view || {}).get(shareKey(row.q.key)) || null);
+      const own = waits && ownBeside(waits.answer, row.saved, share);
+      if (!own) edits.delete(key);
+      else if (waits.skip || !sameAnswer(own, waits.answer)) edits.set(key, { ...waits, answer: own, skip: false });
+      return boxChanged;
+    }
+    return registerOwn(row) || boxChanged;
   };
-  const registerOwn = (row, answer) => {
+  const registerOwn = (row) => {
     const key = rowKey(row);
+    const answer = row.read();
     if (!answer || sameAnswer(answer, row.saved)) {
       edits.delete(key);
       return false;
