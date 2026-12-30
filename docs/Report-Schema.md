@@ -1710,6 +1710,9 @@ version before it. Read it when you load an archived report.
   `candidate_rules_version`, the version of the candidate rules of its package
   ([ADR 0180](adr/0180-a-fact-an-assertion-an-observation-a-projection-and-a-question-stay-apart.md)).
   A load refuses a record of the assertion pass without `scope_rule_version`.
+  Version 2 of these rules rejects a join only where two of the environments
+  `production`, `staging`, `development` and `test` differ, and a load refuses a
+  record of version 1.
   Additive for a consumer that reads only the 4.12 fields. A route that parses a
   stored 4.12 job record answers `409` (see
   [HTTP-API](HTTP-API.md#a-job-from-an-older-schema-version)). Two fields of a

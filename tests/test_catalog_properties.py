@@ -773,8 +773,9 @@ JOINED = (
         for predicate, value in sorted(facts)
     ),
 )
-#: Short names, so that a Candidate has room for most facts.
-ENVIRONMENTS = ("a", "b", "c")
+#: Short names, so that a Candidate has room for most facts. A catalog names three
+#: known environments, or two of them and another one.
+ENVIRONMENTS = (("test", "staging", "production"), ("test", "staging", "eu-1"))
 
 
 @cache
@@ -783,6 +784,7 @@ def joined_catalog(seed: int) -> AssertionCatalog:
     about one resource."""
     rng = random.Random(seed)
     resources = [(), (), ("x",), ("y",)]
+    environments = ENVIRONMENTS[seed % 2]
     return _catalog(
         Assertion(
             subject=subject,
@@ -790,7 +792,7 @@ def joined_catalog(seed: int) -> AssertionCatalog:
             value=value,
             scope=[
                 Qualifier(kind="environment", value=name)
-                for name in rng.sample(ENVIRONMENTS, rng.choice([0, 1, 2, 2, 2]))
+                for name in rng.sample(environments, rng.choice([0, 1, 2, 2, 2]))
             ]
             + [
                 Qualifier(kind="resource", value=name) for name in rng.choice(resources)

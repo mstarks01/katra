@@ -379,8 +379,9 @@ class TestACredentialReachesAFlow:
 class TestAJoinHoldsInOneEnvironment:
     """A rule joins two facts only where one environment can hold both.
 
-    A fact that names no environment leaves the join open, and so does another
-    kind of qualifier whose values differ. The lead is then conditional.
+    Two known environments that differ reject the join. A fact that names no
+    environment leaves it open, and so does each other difference of names, of an
+    environment or of another kind of qualifier. The lead is then conditional.
     """
 
     STANDING = "spoofing-standing-credential"
@@ -443,23 +444,33 @@ class TestAJoinHoldsInOneEnvironment:
         }
 
     @pytest.mark.parametrize(
-        "kind", ["principal", "operation", "resource", "condition"]
+        ("kind", "one", "two"),
+        [
+            *(
+                (kind, "one", "two")
+                for kind in ("principal", "operation", "resource", "condition")
+            ),
+            ("environment", "production", "prod"),
+            ("environment", "eu-1", "blue"),
+        ],
     )
-    def test_another_kind_of_scope_gives_a_conditional_lead(self, model, flow, kind):
-        """No field says that two values of the kind exclude each other, so the
-        lead stays, and it states neither fact as settled."""
+    def test_an_open_difference_gives_a_conditional_lead(
+        self, model, flow, kind, one, two
+    ):
+        """No rule says that the two values exclude each other, so the lead
+        stays, and it states neither fact as settled."""
         held = self.on_the_flow(
             flow,
-            [Qualifier(kind=kind, value="one")],
-            [Qualifier(kind=kind, value="two")],
+            [Qualifier(kind=kind, value=one)],
+            [Qualifier(kind=kind, value=two)],
         )
         (hit,) = fired(model, self.STANDING, held)
         assert (hit.facts, hit.scope_evidence) == ({}, "conditional")
         (each,) = hit.scope_open.comparisons
         assert (each.kind, each.reason) == (kind, "different-values")
         stated = [
-            f"{flow.id} credential-presented {CREDENTIAL}, where {kind} is one",
-            f"{CREDENTIAL} credential-rotation not-rotated, where {kind} is two",
+            f"{flow.id} credential-presented {CREDENTIAL}, where {kind} is {one}",
+            f"{CREDENTIAL} credential-rotation not-rotated, where {kind} is {two}",
         ]
         assert list(each.facts) == [
             f"{text} (stated, assertion-pass)" for text in stated
