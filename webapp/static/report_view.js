@@ -1017,6 +1017,7 @@
     const list = questionList({
       list: el("list"),
       onEdit,
+      onShareEdit: onEdit,
       reopen,
       inputFor: (q, prefill, changed) => answerEditor(q, {
         choices: q.choices.map(id => ({ id, name: NAMES[id] })),

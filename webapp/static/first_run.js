@@ -974,6 +974,13 @@
     edits.set(key, { q: row.q, kind: row.kind, base: row.saved, answer, skip: false });
     return true;
   };
+  // The share of a row's box changed, and no row did.
+  const onShareEdit = (row) => {
+    const changed = registerShare(row);
+    if (saving) setStatus("saving");
+    else showState();
+    if (changed) scheduleSave(0);
+  };
   const onEdit = (row, event) => {
     const typed = Boolean(event && event.type === "input");
     const changed = registerEdit(row);
@@ -1055,6 +1062,7 @@
   const { place, removeRow: unplace, drawOpen, drawSaved, drawAlone, shareOf, restoreShares } = questionList({
     list,
     onEdit,
+    onShareEdit,
     inputFor,
     reopen: true,
     contextOf,

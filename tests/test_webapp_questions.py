@@ -2586,6 +2586,24 @@ calls.push({ compact: rowsOf().every((row) => !walk(row).some((n) => n.tag === "
     assert shares[-1]["covers"] == [row["key"][0] for row in rows]
 
 
+def test_a_shared_value_with_no_tick_changes_no_row():
+    """A skip that waits for a save in flight stays, and no answer of a row is
+    sent again."""
+    facts, bodies = _note_steps(
+        """let go; const held = new Promise((done) => { go = done; });
+const service = globalThis.fetch;
+globalThis.fetch = async (url, init) => { const answer = await service(url, init); await held; return answer; };
+const other = walk(rowsOf()[1]).find(n => n.tag === "select");
+other.value = "yes"; other.listeners.change({ type: "change" }); await settle();
+walk(own).find(n => n.className === "quiet skip").listeners.click();
+choose();
+go(); await settle(); await settle();"""
+    )
+    assert [fact["value"] for fact in bodies[0]["facts"]] == ["yes"]
+    assert bodies[1]["skip"] == [facts[0]["key"]]
+    assert not any("shares" in body for body in bodies)
+
+
 def test_a_part_ticked_after_a_reload_joins_the_held_share():
     """An element the held share covers is answered, so a reload lists it
     under "Your answers", marked shared. An element ticked then joins the

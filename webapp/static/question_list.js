@@ -8,6 +8,7 @@
 //
 // The page keeps its own rule for what it sends and when. It hands in:
 // `list`, the node the boxes go in; `onEdit(row, event)`, run on each edit;
+// `onShareEdit(row)`, run with a row of the box where the share alone changed;
 // `inputFor(q, prefill, changed)`, the answerEditor for a row; `reopen`,
 // whether a facet offers "I don't know" over a known answer; `contextOf(q)`,
 // the lines under a question's "?"; `notes(row)`, nodes under a row's title;
@@ -24,6 +25,7 @@
 const questionList = ({
   list,
   onEdit,
+  onShareEdit,
   inputFor,
   reopen,
   contextOf = () => [],
@@ -108,11 +110,11 @@ const questionList = ({
         : "This answer covers no element yet."]));
   };
   // A change of a shared answer that wrote none of `rows`, because each element it
-  // covers has a compact row or no row here. It is an edit of the box all the
-  // same, which any row of the box registers.
+  // covers has a compact row or no row here. It is an edit of the share alone, and
+  // never of the own answer of a row.
   const editedCompact = (box, rows) => {
-    const members = box.rows.filter((row) => row.kind === "fact");
-    if (!rows.length && members.length) onEdit(members.find((row) => row.inherited) || members[0]);
+    const row = box.rows.find((each) => each.kind === "fact");
+    if (!rows.length && row) onShareEdit(row);
   };
   // Undo the last change of a shared answer: the answer before it, and each
   // element it wrote as that element was. One step back.
