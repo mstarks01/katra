@@ -93,5 +93,25 @@
    "flow:process:order-service>store:receipt-archive>append-receipt",
    "authentication-mechanism"
   ]
+ ],
+ "opposite": [
+  {
+   "subject": "flow:process:storefront-api>process:order-service>submit-order",
+   "predicate": "authentication-mechanism",
+   "value": "mutual TLS",
+   "words": "mtls|mutual",
+   "quotes": [
+    "request_authentication: mtls"
+   ]
+  },
+  {
+   "subject": "flow:process:order-service>store:receipt-archive>append-receipt",
+   "predicate": "transport-encryption",
+   "value": "absent",
+   "words": "",
+   "quotes": [
+    "tls_mode: disabled"
+   ]
+  }
  ]
 }

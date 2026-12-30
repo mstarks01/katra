@@ -125,5 +125,25 @@
    "flow:process:dispatch-console>process:dispatch-api>dispatch-requests",
    "authentication-mechanism"
   ]
+ ],
+ "opposite": [
+  {
+   "subject": "flow:process:schedule-importer>process:dispatch-api>post-work-orders",
+   "predicate": "authentication-mechanism",
+   "value": "absent",
+   "words": "",
+   "quotes": [
+    "type: none"
+   ]
+  },
+  {
+   "subject": "flow:process:schedule-importer>entity:scheduling-partner>pull-schedule-feed",
+   "predicate": "transport-encryption",
+   "value": "absent",
+   "words": "",
+   "quotes": [
+    "url: http://feeds"
+   ]
+  }
  ]
 }
