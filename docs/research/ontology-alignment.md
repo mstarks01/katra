@@ -20,7 +20,7 @@ requirements. Add no vocabulary layer. Use OSCAL at the import and export bounda
 | --- | --- | --- | --- | --- |
 | MITRE D3FEND | Defer | None now. `docs/standards-links.toml` stays a reference for people | None: 0 more expected links, 6 more wrong ones | Its accepted terms add no correct link to the local rows |
 | Unified Cyber Ontology | Retain local terms | None | Not tested on requirement links | 7 of 19 concepts have no term, among them a data store, a trust boundary and a scope |
-| W3C PROV-O | Retain local terms | Six property names, if an export needs them | None: katra already keeps the trail | No term for 8 of the 13 fields of an Assertion, or for a dispute |
+| W3C PROV-O | Retain local terms | Seven property names, if an export needs them | None: katra already keeps the trail | No term for 8 of the 13 fields of an Assertion, or for a dispute |
 | W3C SKOS | Retain local terms | None. The three fits of the links file already have the meaning of its mapping relations | None | It relates concepts. It cannot say that two requirements differ in a period, an exception or a scope |
 | NIST OSCAL | Adopt selectively, for interchange | Catalog and profile: ID, title, statement, parameters, selection | Not a vocabulary. 40 of 40 clauses came back equal | 15 of 46 parameter values are not in the clause text, so a new value does not change the text |
 | Data Privacy Vocabulary | Defer until a package reads privacy facts | Names for new privacy facts, as ADR 0182 rules | 2 more expected links, 2 more wrong ones | Direct links found the same 2, and 4 others |
@@ -145,12 +145,15 @@ In the last row, arm B finds 0 to 10 points more and is 0 to 7 points less preci
 have 31 of 35 right and find 31 of 36. This figure is about terminology. It says nothing
 about a requirement being met.
 
-**Where the misses come from.**
+**Where the misses come from.** Each miss is under its nearest cause.
 
 | Cause | Arm A misses 6 | Arm B misses 10 |
 | --- | --- | --- |
-| Katra has no term | AU-8, for the time of a record | AU-8 |
-| No accepted row reaches it | AT-4, IA-2, and AC-3, V8.2.1 and V9.2.1 for the partner clause | The same five, and AC-6, IA-5, V14.2.3 and V14.2.4 |
+| No reader and no author gave a row for it | AT-4, AU-8, and AC-3, V8.2.1 and V9.2.1 for the partner clause | AU-8, and AC-3 and V8.2.1 for the partner clause |
+| The author gave a row, and the mapping reader did not accept it | IA-2 for the second factor | AT-4, IA-2, IA-5, V14.2.3, V14.2.4, and AC-6 and V9.2.1 for the partner clause |
+
+So 7 of the 10 misses of arm B rest on a judgement of the mapping reader, against 1 of 6 for
+arm A. This is the largest uncertainty of the comparison, and a person can settle it.
 
 ## Results: the negative cases
 
@@ -181,14 +184,15 @@ counted. With exact fits only, none would.
 **Limits.** The author wrote the cases and the rule, so 22 of 22 shows that an arm can hold
 these distinctions. It does not show how often a real standard breaks them. Three states
 come from a label of the case and not from the graph: an approved exception (N09), the
-assessment scope (N12) and a duty of people (N17). Katra's graph holds none of the three. Staging against
-production, a policy against a fact, a missing threshold, an exception and unknown
-applicability gave the expected state in each arm.
+assessment scope (N12) and a duty of people (N17). Katra's graph holds none of the three.
+Staging against production, a policy against a fact, a missing threshold, an exception and
+unknown applicability gave the expected state in each arm.
 
 ## Results: one resource at a time
 
 **D3FEND.** 28 of 55 predicates have a link to it, and one link is exact. 29 predicates have
-a link to the Data Privacy Vocabulary, and two are exact. 20 have a link to neither. Its links to 800-53 add one correct control and no wrong one.
+a link to the Data Privacy Vocabulary, and two are exact. 20 have a link to neither. Its
+links to 800-53 add one correct control and no wrong one.
 
 **Unified Cyber Ontology 1.5.0.** It describes things that an investigator observed. Its
 `Process` is a process of an operating system, and its `NetworkFlow` is traffic that
@@ -245,8 +249,8 @@ release. The Unified Cyber Ontology added 3 terms from 1.4.0 to 1.5.0 and remove
 of the terms in use changed.
 
 **The cost.** All the link arms together take 1 to 2 s and 1 MB of memory. A read of the
-D3FEND release with the other checks takes 0.5 s and 26 MB. So the reason to defer is not the run time. It is the
-review of each row, the wrong links and the release checks.
+D3FEND release with the other checks takes 0.5 s and 26 MB. So the reason to defer is not
+the run time. It is the review of each row, the wrong links and the release checks.
 
 **Reviewer effort** is counted in rows and not in time. The mapping reader gave 42 verdicts
 for arm A and 48 for arm B on the held-out standard. Arm B also needs the 92 external rows
@@ -271,8 +275,8 @@ have no accepted row, such as the check against known compromised passwords in B
 At the baseline commit katra has 5 element types, 6 subject types, 55 predicates (the
 assertion pass extracts 27), 8 relationship types, 5 kinds of qualifier and 166 Capability
 keys. The reference catalogs of the corpus hold 368 observations over 25 of the predicates.
-`framework-relationships.md` and `katra.graph_api` list the attributes, the origins and the
-derived facts. This record does not repeat them.
+`framework-relationships.md` and `katra.graph_api` list the attributes and the derived facts,
+and `katra.assertions` lists the origins. This record does not repeat them.
 
 ## What this does not measure
 
@@ -335,5 +339,6 @@ KATRA_OFFLINE=1 uv run python docs/research/probe_ontology_alignment.py --check
 definitions. It reads the releases that the fixture file names.
 
 These figures have no script: the 29 class names that the Unified Cyber Ontology and D3FEND
-share, the 14 refusals for one part of a clause, and the 4 accepted terms of the 12 new ones.
+share, the 14 refusals for one part of a clause, the 4 accepted terms of the 12 new ones, the
+split of the links file by standard, and the causes of the misses.
 The results file does not hold the time and the memory.
