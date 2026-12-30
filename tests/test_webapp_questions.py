@@ -69,6 +69,7 @@ from tests.test_webapp import LOOPBACK, SAME_ORIGIN, WEBAPP_LIMITS, posted, star
 from webapp.files_page import file_refusals
 from webapp.main import create_app
 from webapp.page_words import FORM_WORDS, island_tables
+from webapp.report_page import _draft_payload
 from webapp.uploads import PAGE_SOURCE_LABELS
 
 #: The shipped tier config, as the webapp tests build it: one fixture, used here.
@@ -5326,6 +5327,64 @@ await box.all("button").find(b => b.textContent === "Save draft").listeners.clic
         sent = [(one["covers"], one["answer"]["facets"]) for one in shared["shares"]]
         assert given == [(store.id, {"rate": "yes", "size": "no"})]
         assert sent == [([flow.id], {"rate": "yes"})]
+
+    def saved_after(self, steps, *shares, facts=()) -> tuple[list, list]:
+        """The own answers and the shares that the page sends after ``steps``,
+        where a draft holds ``shares`` and ``facts`` at a reload."""
+        from tests.test_answer_state import waiting
+
+        draft = SentAnswers(facts=facts, shares=shares)
+        earlier = _draft_payload(replace(waiting(waiting=False), draft=draft))
+        payloads, _, _ = self.payloads(earlier)
+        save = """
+await box.all("button").find(b => b.textContent === "Save draft").listeners.click();
+"""
+        calls = _run_answer_block(payloads, steps + save)["calls"]
+        bodies = [c["body"] for c in calls if "body" in c]
+        given = [fact for body in bodies for fact in body["facts"]]
+        sent = [share for body in bodies for share in body.get("shares", [])]
+        return (
+            [(fact["key"][0], fact["facets"]) for fact in given],
+            [(share["covers"], share["answer"]["facets"]) for share in sent],
+        )
+
+    def share(self, facets, *covers) -> SharedAnswer:
+        answer = FactAnswer.model_validate({"key": _LIMITS_SHAPE, "facets": facets})
+        return SharedAnswer(answer=answer, covers=covers)
+
+    def test_an_edit_by_hand_after_a_reload_keeps_the_shared_part(self):
+        """The row shows the part of the share, and the request holds it."""
+        _, store, flow = self.payloads({})
+        edit = """
+const size = box.all("select").find(s => s.dataset.facet === "size" && s.dataset.key);
+size.value = "no"; size.listeners.change();
+"""
+        given, sent = self.saved_after(
+            edit, self.share({"rate": "yes"}, store.id, flow.id)
+        )
+        assert given == [(store.id, {"rate": "yes", "size": "no"})]
+        assert sent == [([flow.id], {"rate": "yes"})]
+
+    def test_a_changed_share_keeps_the_answer_of_an_element_outside_it(self):
+        """The draft holds a second share of the question for the store. The
+        new share replaces it, so the page sends what the row shows."""
+        _, store, flow = self.payloads({})
+        untick = """
+const tick = box.all("input").filter(i => i.className === "share-answer")[1];
+tick.checked = false; tick.listeners.change();
+"""
+        own = FactAnswer.model_validate(
+            {"key": [store.id, *_LIMITS_SHAPE[1:]], "facets": {"rate": "no"}}
+        )
+        both = {"rate": "yes", "size": "yes"}
+        given, sent = self.saved_after(
+            untick,
+            self.share(both, flow.id),
+            self.share({"size": "yes"}, store.id),
+            facts=(own,),
+        )
+        assert given == [(store.id, {"rate": "no", "size": "yes"})]
+        assert sent == [([], both)]
 
     def test_a_share_keeps_the_parts_the_saved_one_covers(self):
         held = {

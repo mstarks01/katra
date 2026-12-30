@@ -808,6 +808,11 @@ const boxShares = (shares) => {
   }
   return found;
 };
+// Each share that no box shows.
+const otherShares = (shares) => {
+  const shown = new Set(boxShares(shares).values());
+  return shares.filter((share) => !shown.has(share));
+};
 // How many elements the shares cover. Each counts as one fact answer in a
 // request (ADR 0114).
 const coveredCount = (shares) => shares.reduce((n, share) => n + share.covers.length, 0);
@@ -894,6 +899,34 @@ const changedPart = (answer, start) => {
   if (!Object.keys(given).length && note === (start.detail || "")) return null;
   // The service takes an answer with no facet only where it holds a note.
   return Object.keys(given).length || note ? withDetail({ key: answer.key, facets: given }, note) : answer;
+};
+// What a page sends of `row`'s `answer` where `share` covers the element and the
+// service holds `start`. The answer takes over each part that the share wrote
+// and that the row shows, so these stay when the element leaves the share. A
+// row whose box sends no share cannot take a part of it back, so the answer
+// takes over each part of the share. Null where nothing is left to send.
+const partOverShare = (row, answer, start, share) => {
+  const part = changedPart(answer, start);
+  if (!answer.facets || !share.answer.facets) return part && answer;
+  const inBox = Boolean(row && row.box && row.box.shared);
+  const written = Object.entries(share.answer.facets)
+    .filter(([facet]) => !inBox || facet in answer.facets)
+    .map(([facet, value]) => [facet, answer.facets[facet] || value]);
+  const facets = { ...Object.fromEntries(written), ...(part && part.facets) };
+  const note = (part && part.detail) || "";
+  return Object.keys(facets).length || note ? withDetail({ key: answer.key, facets }, note) : null;
+};
+// The answers that a request sends beside its `shares`, because a share
+// replaces each share of its question. The row of an element of one of the
+// `others` (`otherShares`) shows its answer with no tick, so the page sends that
+// answer as the element's own. `current` holds the answer of each row by key. An
+// element that `facts` or a share of the request answers sends none here.
+const answersOfOthers = (others, shares, facts, current) => {
+  const sent = new Set(shares.map((share) => shareKey(share.answer.key)));
+  const answered = new Set([...facts.map((fact) => questionKey(fact.key)), ...sharesByKey(shares).keys()]);
+  return [...sharesByKey(others)]
+    .filter(([key, share]) => sent.has(shareKey(share.answer.key)) && !answered.has(key))
+    .map(([key, share]) => current.get(key) || { ...share.answer, key: JSON.parse(key) });
 };
 // Two answers are one answer when the fields the submitter gives agree. The
 // service serves every field, with its defaults and with the value it

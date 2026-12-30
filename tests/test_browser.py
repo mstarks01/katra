@@ -1011,7 +1011,7 @@ class TestASharedPartBesideAnOwnPart:
 
         sent = self.tick(page, row, False)
 
-        assert [fact["facets"] for fact in sent["facts"]] == [{second: "no"}]
+        assert sent["facts"] == []
         assert self.held(page, row) == ({second: "no"}, 0)
         assert self.part(row, first).input_value() == ""
         assert self.part(row, second).input_value() == "no"
@@ -1032,6 +1032,72 @@ class TestASharedPartBesideAnOwnPart:
         both = {first: "yes", second: "no"}
         assert self.held(page, row) == (both, 0)
         assert self.part(row, first).input_value() == "yes"
+
+    def send(self, page, **answers) -> None:
+        """Save ``answers`` as a client of the API does, and show them."""
+        sent = page.evaluate(
+            """(body) => {
+              const run = new URLSearchParams(location.search).get("run");
+              const post = (questions) => fetch("/answer/" + run, { method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ links: [], facts: [], ...body, save: true,
+                  revision: questions.revision }) });
+              return fetch("/workspace/runs/" + run).then((r) => r.json())
+                .then(({ questions }) => post(questions)).then((r) => r.status);
+            }""",
+            answers,
+        )
+        assert sent == 200
+        page.reload()
+        page.wait_for_selector("#asked", state="visible")
+        open_groups(page)
+
+    def test_a_changed_share_keeps_the_second_share_of_its_question(self, page):
+        """An API client gave the first element an own answer to one shared
+        part. The page then unticks the other element."""
+        box, row, (first, second) = self.shared_box(page)
+        rows = box.locator("tr[data-key]")
+        keys = [json.loads(one.get_attribute("data-key")) for one in rows.all()]
+        shared = {"key": ["", *keys[0][1:]], "facets": {first: "yes", second: "yes"}}
+        covers = [key[0] for key in keys]
+        self.send(page, shares=[{"answer": shared, "covers": covers}])
+        self.send(page, facts=[{"key": keys[0], "facets": {first: "no"}}])
+        assert self.held(page, row) == ({first: "no", second: "yes"}, 1)
+        assert not row.locator("input.share-answer").is_checked()
+
+        self.tick(page, rows.nth(1), False)
+
+        assert self.held(page, row) == ({first: "no", second: "yes"}, 0)
+
+
+def test_an_untick_of_a_control_beside_an_edit_of_a_shared_part(zoned_page):
+    """The page sends the edited part alone. The other part is the Control's,
+    so it goes with the untick."""
+    page = zoned_page
+    key = ["", "", "", "", "audit-evidence", ""]
+    store = "store:orders-db"
+    facts = [
+        {"key": key, "facets": {"records-actor": "yes", "record-protected": "yes"}}
+    ]
+    audit = keep_control(
+        page, "Audit", {"type": "store", "name": "Orders DB"}, facts=facts
+    )
+    submit_with_controls(page)
+    answer = {"key": key, "facets": {"records-actor": "yes"}}
+    TestASharedPartBesideAnOwnPart().send(
+        page, shares=[{"answer": answer, "covers": [store]}]
+    )
+    page.click("#earlier summary")
+    row = page.locator("#earlier p", has_text="shared answer")
+    row.locator("button", has_text="Change").click()
+    held = _hold_answers(page)
+    page.click(f"#offer-{audit}")
+    page.locator('#earlier select[data-facet="records-actor"]').select_option("no")
+    page.wait_for_timeout(600)
+    _release(page, held, 2)
+
+    (sent,) = held[1].request.post_data_json["facts"]
+    assert sent == {"key": [store, *key[1:]], "facets": {"records-actor": "no"}}
 
 
 def test_cover_every_element_waits_for_a_shared_answer(page):

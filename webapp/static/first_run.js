@@ -678,18 +678,21 @@
     const links = [];
     const shares = [];
     const skip = [];
-    const covered = sharesByKey((view || {}).answered_shares || []);
+    const held = (view || {}).answered_shares || [];
+    const covered = sharesByKey(held);
     for (const [key, edit] of sent) {
       if (edit.skip) skip.push(edit.q.key);
       if (!edit.answer) continue;
       if (edit.kind === "link") links.push(edit.answer);
       else if (edit.kind === "share") shares.push(edit.answer);
-      // An element that leaves its share sends each part that its row shows:
-      // the service takes away a part of the share that the answer leaves out.
-      else if (covered.has(key)) facts.push(edit.answer);
+      else if (covered.has(key)) {
+        const own = partOverShare(rows.get(key), edit.answer, baseOf(edit), covered.get(key));
+        if (own) facts.push(own);
+      }
       // An edit that only blanks a facet sends the others, as it stands.
       else facts.push(changedPart(edit.answer, baseOf(edit)) || edit.answer);
     }
+    facts.push(...answersOfOthers(otherShares(held), shares, facts, answersOf(view || {})));
     if (!facts.length && !links.length && !shares.length && !skip.length) return null;
     return {
       links, facts, ...(shares.length ? { shares } : {}), save: true, skip, presented: presented(), revision,

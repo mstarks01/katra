@@ -71,6 +71,7 @@
   // report's run read. A follow-up share replaces the saved one of its
   // question, so a box sends the elements that one covers too.
   const SAVED_SHARES = new Map([...boxShares(EARLIER.shares || []), ...boxShares(DRAFT.shares || [])]);
+  const OTHER_SHARES = [...otherShares(EARLIER.shares || []), ...otherShares(DRAFT.shares || [])];
   // An answer to start an editor from: the draft's, over a kept answer's.
   const startFrom = (kept, key) => {
     const drafted = DRAFT_FACTS.get(questionKey(key));
@@ -1084,15 +1085,14 @@
   problem.hidden = true;
   // Every row whose answer would be sent, with what it sends and the whole
   // answer it read, which a save keeps as the row's start.
-  // An element that leaves its saved share sends each part that its row shows:
-  // the service takes away a part of the share that the answer leaves out.
   const changes = () => {
     const covered = sharesByKey([...SAVED_SHARES.values()]);
     return [...QUESTION_ROWS.values()]
       .map(row => {
         const read = row.read ? row.read() : null;
         const part = changedPart(read, row.start);
-        return { row, read, answer: part && covered.has(rowKey(row)) ? read : part };
+        const share = covered.get(rowKey(row));
+        return { row, read, answer: part && share ? partOverShare(row, read, row.start, share) : part };
       })
       .filter(({ answer }) => answer);
   };
@@ -1263,12 +1263,14 @@
     // the box's share carries it (ADR 0114).
     const entered = () => {
       const edited = changes();
+      const facts = edited.filter(({ row }) => row.kind !== "link" && !row.inherited)
+        .map(({ answer }) => answer);
+      const shares = list.changedShares((key) => SAVED_SHARES.get(key) || null);
       return {
         edited,
         links: edited.filter(({ row }) => row.kind === "link").map(({ answer }) => answer),
-        facts: edited.filter(({ row }) => row.kind !== "link" && !row.inherited)
-          .map(({ answer }) => answer),
-        shares: list.changedShares((key) => SAVED_SHARES.get(key) || null),
+        facts: [...facts, ...answersOfOthers(OTHER_SHARES, shares, facts, DRAFT_FACTS)],
+        shares,
       };
     };
     const fitsOne = ({ links, facts, shares }) => links.length <= ANSWER_LIMITS.links

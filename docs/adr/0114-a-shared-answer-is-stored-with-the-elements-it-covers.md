@@ -65,10 +65,15 @@ answer to one part gives a job two shares of one question, and never two that
 cover one element. So a withdrawal needs no field that records the origin of a
 part ([#3142](https://github.com/mstarks01/katra/issues/3142)).
 
-**The page sends each part that the row shows where a hand edit takes an
-element out of its share.** An untick clears the shared parts of the row, and
-the page sends only the parts that stay. The two requests differ, so the service
-keeps the shared part after an edit and removes it after an untick.
+**A page sends the shared parts of a row where a hand edit takes the element
+out of its share.** They are then the element's own. An untick clears these parts
+of the row, and the page sends the share without the element. So the service keeps
+a shared part after an edit and removes it after an untick.
+
+**A box shows one share of its question, the first one with the most parts.** A
+changed share replaces each share of the question. So the page sends the
+answer of each element that another share covers as the element's own, as its row
+shows it. A client of the API sends such an answer itself.
 
 ## Consequences
 
