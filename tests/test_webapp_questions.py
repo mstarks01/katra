@@ -5307,6 +5307,26 @@ calls.push({ tags: box.all("span").filter(s => (s.className || "").startsWith("r
             }
         ]
 
+    def test_an_edit_by_hand_sends_each_part_that_the_row_shows(self):
+        """The element leaves its saved share, and the draft keeps the part
+        that the share wrote as the element's own."""
+        payloads, store, flow = self.payloads(
+            {"draft": {"links": [], "facts": [], "shares": []}, "revision": 0}
+        )
+        edit = """
+const size = box.all("select").find(s => s.dataset.facet === "size" && s.dataset.key);
+size.value = "no"; size.listeners.change();
+await box.all("button").find(b => b.textContent === "Save draft").listeners.click();
+"""
+        steps = self.STEPS.replace("TICK", "[0, 1]") + edit
+        calls = _run_answer_block(payloads, steps)["calls"]
+        # The page sends the own answers, then each share, in requests of their own.
+        *_, own, shared = [c["body"] for c in calls if "body" in c]
+        given = [(fact["key"][0], fact["facets"]) for fact in own["facts"]]
+        sent = [(one["covers"], one["answer"]["facets"]) for one in shared["shares"]]
+        assert given == [(store.id, {"rate": "yes", "size": "no"})]
+        assert sent == [([flow.id], {"rate": "yes"})]
+
     def test_a_share_keeps_the_parts_the_saved_one_covers(self):
         held = {
             "answer": {"key": _LIMITS_SHAPE, "facets": {"rate": "yes"}},

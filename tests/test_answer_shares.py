@@ -230,7 +230,8 @@ def test_a_draft_share_keeps_the_part_that_it_leaves_out():
 
 def _shape(key: tuple[str, ...], *covers: str, **told) -> SharedAnswer:
     """A share of the question of ``key``."""
-    return SharedAnswer(answer=FactAnswer(key=("", *key[1:]), **told), covers=covers)
+    answer = FactAnswer.model_validate({"key": ("", *key[1:]), **told})
+    return SharedAnswer(answer=answer, covers=covers)
 
 
 def _reloaded(held: AnswerSet) -> AnswerSet:
@@ -240,7 +241,7 @@ def _reloaded(held: AnswerSet) -> AnswerSet:
 
 
 def _reach(**facets: str) -> FactAnswer:
-    return FactAnswer(key=REACHABILITY, facets=facets)
+    return FactAnswer.model_validate({"key": REACHABILITY, "facets": facets})
 
 
 def sharing(shared: FactAnswer) -> AnswerState:
@@ -249,6 +250,7 @@ def sharing(shared: FactAnswer) -> AnswerState:
     state = paused(checkpoint=checkpoint())
     given = SentAnswers(shares=(share,))
     saved = state.answer(Answers(given=given, save=True, revision=3), limits=None)
+    assert isinstance(saved, SavedAnswers)
     return replace(state, answers=saved.answers)
 
 

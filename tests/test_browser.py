@@ -956,6 +956,84 @@ def test_one_shared_answer_saves_the_answer_for_every_element_ticked(page):
     assert share["answer"]["key"][0] == ""
 
 
+class TestASharedPartBesideAnOwnPart:
+    """An element holds a part of a shared answer, and its own answer to
+    another part of the question (ADR 0114)."""
+
+    def shared_box(self, page):
+        """The first box that asks one question in parts, the row of its first
+        element, and the two parts that the test answers."""
+        pause(page)
+        box = page.locator(
+            "#list details.question-group",
+            has=page.locator(".shared-controls select[data-facet]"),
+        ).first
+        shared = box.locator(".shared-controls select[data-facet]")
+        facets = [one.get_attribute("data-facet") for one in shared.all()[:2]]
+        return box, box.locator("tr[data-key]").first, facets
+
+    def part(self, holder, facet):
+        return holder.locator(f'select[data-facet="{facet}"]')
+
+    def tick(self, page, row, on: bool) -> dict:
+        """Tick or untick the element, and give the request that saves it."""
+        with page.expect_response(_post_to_answer) as done:
+            row.locator("input.share-answer").set_checked(on)
+        assert done.value.ok, done.value.text()
+        saved(page)
+        return done.value.request.post_data_json
+
+    def held(self, page, row) -> tuple[dict[str, str], int]:
+        """What the service holds of the element after a reload: its parts, and
+        how many shares cover it."""
+        key = json.loads(row.get_attribute("data-key"))
+        page.reload()
+        page.wait_for_selector("#asked", state="visible")
+        run = page.url.split("run=")[1].split("&")[0]
+        questions = page.evaluate(
+            "(run) => fetch('/workspace/runs/' + run).then((r) => r.json())", run
+        )["questions"]
+        (answer,) = [
+            one["answer"]["facets"]
+            for one in questions["answered_early"]
+            if one["key"] == key
+        ]
+        covering = [s for s in questions["answered_shares"] if key[0] in s["covers"]]
+        open_groups(page)
+        return answer, len(covering)
+
+    def test_an_untick_leaves_only_the_own_part(self, page):
+        box, row, (first, second) = self.shared_box(page)
+        choose(page, self.part(row, second), "no")
+        self.part(box.locator(".shared-controls"), first).select_option("yes")
+        self.tick(page, row, True)
+        assert self.held(page, row) == ({first: "yes", second: "no"}, 1)
+
+        sent = self.tick(page, row, False)
+
+        assert [fact["facets"] for fact in sent["facts"]] == [{second: "no"}]
+        assert self.held(page, row) == ({second: "no"}, 0)
+        assert self.part(row, first).input_value() == ""
+        assert self.part(row, second).input_value() == "no"
+
+    def test_an_edit_by_hand_keeps_each_part_that_the_row_shows(self, page):
+        """The element leaves the share, and the shared part is its own from
+        then on."""
+        box, row, (first, second) = self.shared_box(page)
+        self.part(box.locator(".shared-controls"), first).select_option("yes")
+        self.tick(page, row, True)
+
+        with page.expect_response(_post_to_answer) as done:
+            self.part(row, second).select_option("no")
+
+        assert done.value.ok, done.value.text()
+        saved(page)
+        assert not row.locator("input.share-answer").is_checked()
+        both = {first: "yes", second: "no"}
+        assert self.held(page, row) == (both, 0)
+        assert self.part(row, first).input_value() == "yes"
+
+
 def test_cover_every_element_waits_for_a_shared_answer(page):
     """The button "Cover every element" is disabled while the shared answer is
     empty, so a click copies no empty value. A choice enables it (ADR 0113)."""

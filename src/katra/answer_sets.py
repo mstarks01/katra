@@ -28,11 +28,11 @@ from katra.answer_shares import (
     merged_shares,
     without_shares,
 )
-from katra.claims import UnknownKey
 from katra.fact_answers import (
     MAX_HELD_FACTS,
     FactAnswer,
     joined,
+    left_of,
     merged_facts,
     own_part,
 )
@@ -62,22 +62,21 @@ class _Answers(BaseModel):
         that the new share covers keeps a part that the new share leaves out,
         because an :class:`AnswerSet` holds the answer of a share as a fact too.
         :meth:`~katra.answer_state.QuestionSet.admit` removes such a part at a
-        pause. ``earlier`` also loses what :meth:`_unwritten` names."""
+        pause."""
         shares, past = merged_shares(earlier.shares, self.shares, self.facts)
         answered = {fact.key for fact in self.facts}
         gone = {key: told for key, told in past.items() if key not in answered}
-        kept = without_shares(earlier.facts, gone | self._unwritten())
+        kept = self._beside_shares(without_shares(earlier.facts, gone))
         return type(self)(
             links=tuple(merged_links(earlier.links, self.links)),
             facts=tuple(merged_facts(kept, self.facts)),
             shares=shares,
         )
 
-    def _unwritten(self) -> dict[UnknownKey, FactAnswer]:
-        """The answer of a share at each element that it covers, where the set
-        does not hold it as a fact. The share takes the place of these parts of
-        an own answer that a draft holds."""
-        return {}
+    def _beside_shares(self, earlier: Sequence[FactAnswer]) -> Sequence[FactAnswer]:
+        """What stays of ``earlier`` beside the shares of this set, where the
+        set does not hold the answer of a share as a fact."""
+        return earlier
 
 
 class AnswerSet(_Answers):
@@ -108,8 +107,14 @@ class AnswerSet(_Answers):
 class SentAnswers(_Answers):
     """Answers with each share held as a request sent it."""
 
-    def _unwritten(self) -> dict[UnknownKey, FactAnswer]:
-        return answers_by_key(self.shares)
+    def _beside_shares(self, earlier: Sequence[FactAnswer]) -> Sequence[FactAnswer]:
+        """Each own answer of a draft loses the parts that a share writes."""
+        shared = answers_by_key(self.shares)
+        kept = (
+            left_of(fact, shared[fact.key]) if fact.key in shared else fact
+            for fact in earlier
+        )
+        return tuple(fact for fact in kept if fact is not None)
 
     def written(self) -> AnswerSet:
         """These answers with each share's answer written as each covered
