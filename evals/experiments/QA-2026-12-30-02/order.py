@@ -391,9 +391,7 @@ def main() -> None:
         "early list": early_cover(held),
         "by report": table,
     }
-    (HERE / "order.json").write_text(
-        json.dumps(found, indent=1) + "\n", encoding="utf-8"
-    )
+    (HERE / "order.json").write_text(json.dumps(found) + "\n", encoding="utf-8")
     print(json.dumps({k: v for k, v in found.items() if k != "by report"}, indent=1))
 
 
