@@ -142,6 +142,7 @@ __all__ = [
     "split_by",
     "stated_spans",
     "with_element",
+    "without_part",
 ]
 
 
@@ -759,6 +760,18 @@ def kept_after(fact: FactAnswer, written: FactAnswer) -> FactAnswer | None:
     if written.facets is None and fact.detail and not written.detail:
         return _with_facets(fact, {})
     return left_of(fact, written)
+
+
+def without_part(fact: FactAnswer, facets: Collection[str]) -> FactAnswer | None:
+    """``fact`` without its answer to each of ``facets``, or without its whole
+    answer where ``facets`` is empty. The detail stays, also alone
+    (:attr:`FactAnswer.only_note`). ``None`` for nothing."""
+    left = {
+        part: answer
+        for part, answer in (fact.facets or {}).items()
+        if facets and part not in facets
+    }
+    return _with_facets(fact, left) if left or fact.detail else None
 
 
 def overlap(one: FactAnswer, other: FactAnswer) -> bool:

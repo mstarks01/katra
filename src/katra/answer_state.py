@@ -63,6 +63,7 @@ from katra.answer_sets import (
     NO_SENT_ANSWERS,
     AnswerSet,
     SentAnswers,
+    TakeBack,
     within_held_limits,
 )
 from katra.answer_shares import check_shares, merged_shares, without_shares
@@ -101,6 +102,7 @@ from katra.fact_answers import (
     fact_status,
     key_ref,
     merged_facts,
+    overlap,
     part_answers,
     refuse_repeated_facts,
     split_by,
@@ -270,7 +272,8 @@ Reason = Literal[
 PolicyVersion = Literal["adaptive-1"]
 POLICY_VERSION: PolicyVersion = "adaptive-1"
 
-#: The most skips one save names: every fact and link answer it could carry.
+#: The most skips one save names, and the most take-backs: every fact and link
+#: answer it could carry.
 MAX_SKIPS = MAX_FACT_ANSWERS + MAX_LINK_ANSWERS
 
 #: What the owner reads where the gate would remove the row of an answer, by
@@ -286,7 +289,7 @@ _LOSS_REASONS: Mapping[CatalogIssueCode, str] = MappingProxyType(
 )
 
 #: The answer ceilings a client is told, so a page can split its answers into
-#: batches the service admits: one request's facts, links and skips, every
+#: batches the service admits: one request's facts, links, skips and take-backs, every
 #: answer one job holds across its saves (ADR 0070), and the longest detail
 #: one answer carries (ADR 0073).
 ANSWER_LIMITS: Mapping[str, int] = MappingProxyType(
@@ -294,6 +297,7 @@ ANSWER_LIMITS: Mapping[str, int] = MappingProxyType(
         "facts": MAX_FACT_ANSWERS,
         "links": MAX_LINK_ANSWERS,
         "skips": MAX_SKIPS,
+        "take_backs": MAX_SKIPS,
         "held_facts": MAX_HELD_FACTS,
         "held_links": MAX_HELD_LINKS,
         "detail": MAX_DETAIL_CHARS,
@@ -645,6 +649,7 @@ class QuestionSet:
         given: SentAnswers,
         save: bool = False,
         skips: Sequence[SkipKey] = (),
+        take_back: Sequence[TakeBack] = (),
         presented: Sequence[UnknownKey] = (),
     ) -> AdmittedAnswers:
         """The resumed job these answers start, or a ``ValueError``.
@@ -667,7 +672,8 @@ class QuestionSet:
         element back removes the answer it wrote
         (:func:`~katra.answer_shares.merged_shares`), and that take-back is
         checked as an ``unknown`` answer
-        (:func:`~katra.fact_writes.check_take_back`).
+        (:func:`~katra.fact_writes.check_take_back`). ``take_back`` names the
+        answers of ``earlier`` that a waiting job loses, whole or in part.
         """
         if self.resumed_by is not None:
             raise AlreadyResumed(
@@ -675,6 +681,8 @@ class QuestionSet:
                 " read that job, and answer here again only if it fails"
             )
         links = given.links
+        held = {fact.key for fact in earlier.facts}
+        earlier = earlier.without(take_back)
         shares, past = merged_shares(earlier.shares, given.shares, given.facts)
         covered = frozenset().union(*(share.keys() for share in given.shares))
         # A follow-up reopens no part, so there an own answer to another part keeps
@@ -688,12 +696,13 @@ class QuestionSet:
         left = without_shares(earlier.facts, taken_back)
         # The job asked each question that a take-back opens again, and no answer
         # to it is left.
-        opened = taken_back.keys() - {fact.key for fact in left}
+        opened = held - {fact.key for fact in left}
         answerable = [*left, *(FactAnswer(key=key, value=UNKNOWN) for key in opened)]
         earlier = AnswerSet(links=earlier.links, facts=left, shares=earlier.shares)
         # A draft can lose its last answer: `AnswerState.answer` refuses a save
         # that sends none.
-        if save and self.waiting and not (links or facts or given.shares or skips):
+        changes = links or facts or given.shares or skips or take_back
+        if save and self.waiting and not changes:
             raise ValueError("a save answers or skips at least one question")
         # A follow-up reopens no part, so there a part that a new share leaves out
         # keeps its answer.
@@ -1593,13 +1602,16 @@ class Answers:
     submitter skips for now; only a waiting job's save skips. ``presented``
     names the early questions the page showed, which the record keeps as
     shown and a skip must be of; a question the service listed and the page
-    did not show is not recorded. ``revision`` is the revision the questions
+    did not show is not recorded. ``take_back`` names the saved answers that the
+    submitter takes back, whole or in part; only a save takes one back.
+    ``revision`` is the revision the questions
     were read with, which a waiting job and every save require.
     """
 
     given: SentAnswers = NO_SENT_ANSWERS
     save: bool = False
     skips: Sequence[SkipKey] = ()
+    take_back: Sequence[TakeBack] = ()
     presented: Sequence[UnknownKey] = ()
     revision: int | None = None
     #: Every rename the job holds after this save (ADR 0116), or ``None`` to
@@ -2074,6 +2086,7 @@ class AnswerState:
         own = (
             not answers.given.empty
             or bool(answers.skips)
+            or bool(answers.take_back)
             or answers.renames is not None
         )
         if not self.asks and (own or not self.waiting):
@@ -2090,7 +2103,7 @@ class AnswerState:
             renaming = replace(
                 self, renames=tuple(answers.renames), stored=self.stored or self
             )
-            if answers.given.empty and not answers.skips:
+            if answers.given.empty and not (answers.skips or answers.take_back):
                 # A rename alone is a change: the job keeps its own answers.
                 self._refuse_disagreement()
                 renaming._refuse_losses(
@@ -2110,7 +2123,7 @@ class AnswerState:
             and self.waiting
             and answers.save
             and answers.given.empty
-            and not answers.skips
+            and not (answers.skips or answers.take_back)
         ):
             # A Control's resolution alone is a change: the job keeps its own
             # answers.
@@ -2129,16 +2142,18 @@ class AnswerState:
         given = answers.given
         refuse_repeated_facts(given.facts)
         check_shares(given.shares, given.facts)
+        self._check_take_back(answers)
         if not self.waiting:
-            if answers.save and given.empty:
+            if answers.save and given.empty and not answers.take_back:
                 raise ValueError("a saved draft answers at least one question")
-            given = given.over(self.draft)
+            given = given.over(self.draft.without(answers.take_back))
         admitted = self.questions.admit(
             sources=self.sources,
             earlier=self.held,
             given=given,
             save=answers.save,
             skips=answers.skips,
+            take_back=answers.take_back if self.waiting else (),
             presented=answers.presented,
         )
         held = within_held_limits(self.own(admitted.answers))
@@ -2154,6 +2169,7 @@ class AnswerState:
         else:
             whole = held.over(control_answers(controls))
         written = within_held_limits(whole)
+        self._refuse_kept(answers, written)
         noted = {fact.key for fact in written.facts if fact.detail}
         for fact in answers.given.facts:
             if fact.takes_note and fact.key in noted:
@@ -2201,6 +2217,64 @@ class AnswerState:
             follow_up=not self.waiting,
             control_facts=controls,
         )
+
+    def _check_take_back(self, answers: Answers) -> None:
+        """Refuse a take-back outside a save, of an answer that the job does not
+        hold, or of a part that the same request answers."""
+        if not answers.take_back:
+            return
+        if not answers.save:
+            raise ValueError("only a save takes an answer back")
+        held = self.draft.written().over(self.held)
+        keys = {
+            *(fact.key for fact in held.facts if not fact.only_note),
+            *(fold_principal(link.principal) for link in held.links),
+        }
+        named = [one.key for one in answers.take_back]
+        if len(set(named)) != len(named):
+            raise ValueError("take_back names one question twice")
+        for at, one in enumerate(answers.take_back):
+            if one.key not in keys:
+                raise ValueError(f"take_back[{at}]: the job holds no such answer")
+        given = answers.given.written()
+        answered: dict[SkipKey, FactAnswer] = {fact.key: fact for fact in given.facts}
+        placed = {fold_principal(link.principal) for link in given.links}
+        for at, one in enumerate(answers.take_back):
+            gone, fact = one.as_answer(), answered.get(one.key)
+            both = gone is not None and fact is not None and overlap(gone, fact)
+            if both or one.key in placed:
+                raise ValueError(
+                    f"take_back[{at}]: the request answers this question too"
+                )
+
+    def _refuse_kept(self, answers: Answers, written: AnswerSet) -> None:
+        """Refuse a take-back of an answer that the job still holds after it,
+        because an earlier analysis read the answer. At a pause, an answer of a
+        Control is no such answer: the Control states the fact again (ADR 0125)."""
+        stated = self.controlled.facts if self.waiting else ()
+        controlled = {fact.key: fact for fact in stated}
+        held: dict[SkipKey, FactAnswer] = {fact.key: fact for fact in written.facts}
+        placed = {fold_principal(link.principal) for link in written.links}
+        for one in answers.take_back:
+            fact = held.get(one.key)
+            kept = None if fact is None else split_by(fact, controlled.get(fact.key))[0]
+            gone = one.as_answer()
+            if one.key not in placed and not (gone and kept and overlap(gone, kept)):
+                continue
+            label = (
+                one.key
+                if isinstance(one.key, str)
+                else fact_label(one.key, self.checkpoint.graph())
+            )
+            replace_it = (
+                " To replace it, choose “I don't know” or another answer."
+                if self.waiting
+                else " To replace it, choose another answer."
+            )
+            reader = "An earlier analysis" if self.waiting else "This report"
+            raise ValueError(
+                f'{reader} read the answer to "{label}", so it stays.' + replace_it
+            )
 
     def _model_for(self, written: AnswerSet) -> SystemModel:
         """The model that a run of ``written`` starts from. The model of a

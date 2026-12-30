@@ -33,7 +33,7 @@ from pydantic import (
     model_validator,
 )
 
-from katra.answer_sets import SentAnswers
+from katra.answer_sets import SentAnswers, TakeBack
 from katra.answer_shares import SharedAnswer
 from katra.answer_state import MAX_SKIPS, Answers, Revision
 from katra.carried_renames import MAX_RENAMES, ElementRename
@@ -78,7 +78,9 @@ class AnswersSubmission(BaseModel):
     covered element counts as one fact answer toward the bound. ``renames`` is every
     rename a waiting job holds after a save: each maps an element a carried
     answer names to an element of this model (ADR 0116). Left out, the job
-    keeps the renames it holds. One request carries at
+    keeps the renames it holds. ``take_back`` names each saved answer that the
+    submitter takes back, whole or in part (:class:`TakeBack`), and only a save
+    carries one. One request carries at
     most the ``answer_limits`` the questions route publishes; a follow-up
     larger than that saves its draft in batches.
     """
@@ -93,6 +95,7 @@ class AnswersSubmission(BaseModel):
     # Strict, so that ``true`` is no revision and ``"yes"`` is no save.
     save: bool = Field(default=False, strict=True)
     skip: list[SkipKey] = Field(default_factory=list, max_length=MAX_SKIPS)
+    take_back: list[TakeBack] = Field(default_factory=list, max_length=MAX_SKIPS)
     presented: list[UnknownKey] = Field(default_factory=list, max_length=MAX_HELD_FACTS)
     revision: Revision | None = None
     renames: list[ElementRename] | None = Field(default=None, max_length=MAX_RENAMES)
@@ -200,6 +203,7 @@ def read_answers(raw: object) -> Answers:
         ),
         save=body.save,
         skips=tuple(body.skip),
+        take_back=tuple(body.take_back),
         presented=tuple(body.presented),
         revision=body.revision,
         renames=None if body.renames is None else tuple(body.renames),

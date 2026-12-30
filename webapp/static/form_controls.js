@@ -235,6 +235,16 @@ const formControls = (() => {
     targets.clear();
     for (const scope of scopes) if (scope.element) targets.set(scope.control, scope.element);
   };
+  // Whether the questions `data` hold what a save sent: each Control that `scopes`
+  // applies, on the same elements. A zone with no ticked part applies nothing.
+  const holds = (data, scopes) => {
+    const offer = data.controls || [];
+    const applied = offer.filter((entry) => entry.resolution.state === "applied");
+    const said = (some) => JSON.stringify(some.map(({ control, element, ticked }) =>
+      [control, element || "", [...(ticked || [])].sort()]).sort());
+    return said(scopesOf(applied, new Map(applied.map((entry) => [entry.id, chosenOf(entry)]))))
+      === said(scopes.filter(({ ticked }) => !ticked || ticked.length));
+  };
   // What the owner chose for each copy, by Control ID: whether it applies,
   // its element, and a zone's ticked parts. Drawn from the service's
   // resolution, and sent whole on each change.
@@ -387,5 +397,5 @@ const formControls = (() => {
   // While the page starts or follows a run, the Controls of the form take no
   // input, so the job copies the Controls that the page shows.
   const hold = (on) => { el("controls-offer").inert = on; };
-  return { load, ready, onChange, chosen, ticks, restore, drawOffer, accepted, drawUsed, hold };
+  return { load, ready, onChange, chosen, ticks, restore, drawOffer, accepted, holds, drawUsed, hold };
 })();

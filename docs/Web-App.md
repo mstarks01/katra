@@ -2090,7 +2090,7 @@ page saves an answer. `/v1` asks no questions
 | Route | Body | Answer |
 | --- | --- | --- |
 | `POST /analyze` | The submission, with `"questions": true` where you tick **Ask me questions**, and `answers_from` for **Reuse answers from**. | `{"run"}`: the ID of the new job. |
-| `POST /answer/{run}` | `links`, `facts`, `shares`, `skip`, `presented`, `renames`, `control_scopes`, `revision` and `save`. | `{"run"}` with the ID of the new job where the answers start one. A save to a paused job answers `{"run"}` with the job's questions object. A save of a report's draft answers `{"saved": true, "revision", "draft"}`, where `draft` holds the whole draft. |
+| `POST /answer/{run}` | `links`, `facts`, `shares`, `skip`, `take_back`, `presented`, `renames`, `control_scopes`, `revision` and `save`. | `{"run"}` with the ID of the new job where the answers start one. A save to a paused job answers `{"run"}` with the job's questions object. A save of a report's draft answers `{"saved": true, "revision", "draft"}`, where `draft` holds the whole draft. |
 | `POST /amend/{run}` | `{"text", "revision"}`. | `{"run"}`: the ID of the new job. |
 | `POST /correct/{run}` | `{"facts", "revision"}`. | `{"run"}`. No job starts. |
 
@@ -2246,8 +2246,26 @@ principal nowhere, and it is not `"none"`. `skipped_early` lists each skipped
 early question, and `skipped_links` each skipped link question. The service
 still takes an answer to a skipped question. A question with facets can take a
 skip beside a part answer. The service keeps the facets sent and sets the other
-facets aside. The service refuses a skip beside a complete answer. A save must answer or
-skip at least one question.
+facets aside. The service refuses a skip beside a complete answer. A save must answer,
+skip or take back at least one question.
+
+**Take an answer back.** The latest choice of the person counts, also where that
+choice is no answer. A save can send `take_back`: a list of
+`{"key", "facets"}`. `key` is the key of the answered question, and the string
+`key` for a link question. `facets` names the parts that go, and an empty list
+takes the whole answer back. The other parts and the note stay. The job then
+holds no answer there, the list can ask the question again, and the run reads
+none. A covered element leaves its shared answer for these parts. The service
+stores no take-back: it stores what is left.
+
+Where an applied Control states the fact, the answer of the Control holds again.
+An answer that an earlier analysis read stays: one that an amended job carried,
+or one that the report of a follow-up read. The service refuses the request with
+`400` and names the question. "I don't know" replaces a carried answer, and
+another answer replaces one that the report read. A follow-up can take back an
+answer of its draft. The service also refuses a take-back outside a save, one of
+an answer that the job does not hold, and one beside a new answer to the same
+part.
 
 **Say what you presented.** A save or a start of a paused job sends
 `presented`: the keys of the early questions that the page showed. The job
@@ -2628,7 +2646,7 @@ available.
 **A follow-up larger than one request saves a draft**
 ([ADR 0070](adr/0070-a-follow-up-saves-a-draft-in-batches.md)). One request
 carries at most the `answer_limits` that the questions publish: `facts`,
-`links` and `skips` for one request, `held_facts` and `held_links` for all the
+`links`, `skips` and `take_backs` for one request, `held_facts` and `held_links` for all the
 answers that a job holds, and `detail` for the characters of the detail of one
 answer. A report can ask more than one request carries. Send `"save": true`
 with your `revision` to keep a batch as a draft. No job starts, and the
@@ -2643,7 +2661,10 @@ the batch that sends it.
 **A final report takes corrections.** Send them to `POST /correct/{run}`: a
 new value for an answer that the run of the report read, or `unknown` where
 the answer was a guess. The service keeps them beside the report, and does not
-write the report again. The report page lists them with each corrected
+write the report again. A correction takes no answer back, because the
+service stores each correction as an answer. Where a person sets an answer to
+"(leave unanswered)", the page sends nothing. It says that the answer stays, and
+that "I don't know" replaces it. The report page lists the corrections with each corrected
 finding: each finding that quotes the value or the detail of a corrected
 answer, in its line or in a line that a Control wrote the fact on, or that
 grounds on its attribute or on a fact that the answer wrote, or that waits on
@@ -2710,10 +2731,25 @@ the revision the page read. A chosen option is sent at once; typed text waits
 saved: an answer changed elsewhere** beside a conflict. A stale
 revision makes the page read the answers again: an edit the other tab did not
 touch is sent again, and an edit over an answer that changed elsewhere is shown
-beside that answer with **Keep mine** and **Take theirs**. A lost response is
+beside that answer with **Keep mine** and **Take theirs**. A shared answer over
+an element that another tab answered asks the same question in the row of that
+element, and the page sends the shared answer after the submitter chooses.
+**Cover every element** asks nothing: it leaves the element with its own answer.
+**Skip for now** of a question in conflict asks for the choice first.
+Where the shared answer itself changed in another tab, the page shows the saved
+one and says so. A lost response is
 read back the same way before anything is sent again, and **Start the analysis**
-saves what is pending first and starts once. An edit over an answer another tab
-removed waits for the submitter in the same way. A save larger than one request
+saves what is pending first and starts once. "(leave unanswered)" over a saved
+answer is an edit too: the page takes the answer back, and says so where the
+service keeps it. In a row, "A mechanism, in my own words" with no text is no answer
+yet. Where the submitter leaves the row so, it shows "(leave unanswered)". A start that the service refuses
+because the page was behind shows the newer answers, and the next click starts the
+analysis. An
+edit over an answer another tab removed waits for the submitter in the same way.
+Where another tab started or amended the analysis, the page says that the analysis
+no longer waits for answers, and it draws no questions of the other job. Where the
+service refuses a save although the page read the newest answers, the save waits for
+**Save now**. A save larger than one request
 goes in batches at the `answer_limits` the service publishes. Leaving the page
 with an unsaved edit sends it, and the browser asks to confirm. A new row the
 service ranks above the editor that has the focus waits until the focus leaves

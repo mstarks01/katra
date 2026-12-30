@@ -20,7 +20,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Annotated, Self
 
-from pydantic import AfterValidator, BaseModel, ConfigDict
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
 from katra.answer_shares import (
     SharedAnswer,
@@ -28,15 +28,55 @@ from katra.answer_shares import (
     merged_shares,
     without_shares,
 )
+from katra.assertions import UNKNOWN
 from katra.fact_answers import (
     MAX_HELD_FACTS,
     FactAnswer,
+    SkipKey,
+    answer_facets,
     joined,
     left_of,
     merged_facts,
     own_part,
+    without_part,
 )
-from katra.links import MAX_HELD_LINKS, LinkAnswer, merged_links
+from katra.links import MAX_HELD_LINKS, LinkAnswer, fold_principal, merged_links
+
+
+class TakeBack(BaseModel):
+    """An answer that the submitter takes back: "(leave unanswered)" over it.
+
+    ``key`` names a fact by its key, or a link question by its ``key``.
+    ``facets`` names the parts that go, and an empty one takes the whole answer
+    back. The note of the answer stays, because a note has its own request
+    (:attr:`~katra.fact_answers.FactAnswer.takes_note`). Only a request holds a
+    take-back: the job keeps what is left of its answers.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    key: SkipKey
+    facets: tuple[str, ...] = Field(default=(), max_length=20)
+
+    @model_validator(mode="after")
+    def _names_its_parts(self) -> Self:
+        known = (
+            set()
+            if isinstance(self.key, str)
+            else {facet.id for facet in answer_facets(self.key)}
+        )
+        if not known.issuperset(self.facets):
+            raise ValueError("a take-back names the facets of its question")
+        return self
+
+    def as_answer(self) -> FactAnswer | None:
+        """The parts that go, as an answer that names each of them, or ``None``
+        for a link. Its values say nothing."""
+        if isinstance(self.key, str):
+            return None
+        every = [facet.id for facet in answer_facets(self.key)]
+        facets = dict.fromkeys(self.facets or every, UNKNOWN) or None
+        return FactAnswer(key=self.key, value=UNKNOWN, facets=facets)
 
 
 class _Answers(BaseModel):
@@ -70,6 +110,27 @@ class _Answers(BaseModel):
         return type(self)(
             links=tuple(merged_links(earlier.links, self.links)),
             facts=tuple(merged_facts(kept, self.facts)),
+            shares=shares,
+        )
+
+    def without(self, taken: Sequence[TakeBack]) -> Self:
+        """These answers without each part that ``taken`` names. An element whose
+        shared part goes leaves the share, as after an own answer to that part
+        (:func:`merged_shares`)."""
+        parts = {one.key: one.facets for one in taken}
+        gone = [part for one in taken if (part := one.as_answer()) is not None]
+        shares, _ = merged_shares(self.shares, (), gone)
+        facts = (
+            without_part(fact, parts[fact.key]) if fact.key in parts else fact
+            for fact in self.facts
+        )
+        return type(self)(
+            links=tuple(
+                link
+                for link in self.links
+                if fold_principal(link.principal) not in parts
+            ),
+            facts=tuple(fact for fact in facts if fact is not None),
             shares=shares,
         )
 

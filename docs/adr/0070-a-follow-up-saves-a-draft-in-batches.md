@@ -61,7 +61,8 @@ answers' text as well. The questions route publishes all four as
 
 **The report page saves in batches.** "Save draft" splits the answers into
 requests within the limits, each naming the revision that the last one
-returned. Each save answers with the whole draft, and the page shows it.
+returned. Each save answers with the whole draft, and the page shows it. A save
+can take an answer of the draft back. An answer that the report read stays.
 "Update report" saves first, and then runs on the draft. Every answer stays on the page after a refusal,
 an interrupted connection or an unreadable reply, and the buttons come back.
 A saved draft fills its questions when the page opens.

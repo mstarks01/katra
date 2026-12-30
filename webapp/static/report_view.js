@@ -1030,7 +1030,7 @@
     const list = questionList({
       list: el("list"),
       onEdit,
-      reopen,
+      settled: (row) => (reopen ? null : row.ran || RETAINED.get(rowKey(row)) || null),
       inputFor: (q, prefill, changed) => answerEditor(q, {
         choices: q.choices.map(id => ({ id, name: NAMES[id] })),
         prefill,
@@ -1103,6 +1103,10 @@
     .map(row => changedPart(row.read(), row.saved))
     .filter(answer => answer);
 
+  // The rows that a person left unanswered over a saved answer (`takenBack`).
+  const leftOut = () => [...QUESTION_ROWS.values()]
+    .filter(row => !row.compact && takenBack(row, row.saved));
+
   // The answer that each row shows, by its key. A compact row reads none.
   const rowAnswers = () => new Map([...QUESTION_ROWS]
     .map(([key, row]) => [key, row.compact ? row.saved : row.read()])
@@ -1129,7 +1133,7 @@
     } else {
       const save = h("button", { type: "button", class: "primary" }, "Save corrections");
       const showState = () => {
-        const n = changes().length;
+        const n = new Set([...changes().map(answer => questionKey(answer.key)), ...leftOut().map(rowKey)]).size;
         status.textContent = n ? `${counted(n, "correction", "corrections")} not saved yet` : "No new corrections";
       };
       drawList(ENTRIES, { reopen: true, onEdit: showState, notes: (row) => correctionNote(row.q) });
@@ -1138,6 +1142,12 @@
       save.addEventListener("click", async () => {
         if (saving) return;
         problem.hidden = true;
+        const [blank] = leftOut();
+        if (blank) {
+          show(problem, `This report read the answer to “${blank.q.label}”, so it stays. To replace it, choose “${DONT_KNOW_WORDS}” or another answer.`);
+          status.textContent = NOT_SAVED;
+          return;
+        }
         const facts = changes();
         if (!facts.length) {
           status.textContent = "No new corrections to save.";

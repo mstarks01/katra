@@ -6,10 +6,15 @@ three things: what the page shows, what the stored job holds, and what the
 start gives to the run.
 
 :class:`Questions` drives either page. :func:`random_job` gives one job random
-actions from a seed and makes the three comparisons. A longer run than that of
-CI sets the number of jobs of each page::
+actions from a seed and makes the three comparisons. :func:`two_tabs_job` opens a
+paused job in two tabs, loses some responses and amends some jobs, and checks that
+no tab replaces an answer of the other one without a question. A longer run than
+that of CI sets the number of jobs of each page::
 
     PAGE_SAVES_JOBS=600 pytest -s tests/test_page_saves.py -k random
+
+An account can hold 20 jobs that wait for answers, and an amended job of ``two tabs``
+stays, so a run of these takes at most 20 jobs.
 
 ``PAGE_SAVES_FIRST`` is the first seed. ``PAGE_SAVES_CATALOG=1`` serves jobs with
 an assertion catalog, and ``PAGE_SAVES_WIDTH=390`` uses the width of a phone.
@@ -206,6 +211,13 @@ class Questions:
                 self.posts.append((answered.status, answered.request.post_data_json))
 
         self.page.on("response", note)
+
+    def sent(self) -> str:
+        """Each request of the page that got a response, one to a line."""
+        return "\n".join(
+            str((status, *map(body.get, ("facts", "shares", "skip"))))
+            for status, body in self.posts
+        )
 
     # ---- Where things are ----------------------------------------------------
     def shared(self, shape: Key):
@@ -936,9 +948,15 @@ def _lose_response(held, *, lands: bool = True) -> None:
 
 def _land(held) -> None:
     """The service takes the held request."""
-    headers = held[0].request.headers | {"sec-fetch-site": "same-origin"}
-    landed = held[0].fetch(headers=headers)
+    landed = _forward(held[0])
     assert landed.ok, landed.text()
+
+
+def _forward(route):
+    """What the service answers to a held request, which the page does not get."""
+    return route.fetch(
+        headers=route.request.headers | {"sec-fetch-site": "same-origin"}
+    )
 
 
 def _elsewhere(pause, **answers) -> None:
@@ -1041,6 +1059,39 @@ def test_a_set_back_answer_replaces_no_answer_of_another_tab(pause):
 
     assert pause.held().answers[key] == {"value": "unknown"}
     assert pause.shown().rows[key] == {"value": "unknown"}
+
+
+def test_a_lost_take_back_of_a_share_hides_no_answer_of_another_tab(pause):
+    """The two tabs take the share back, and the other one then answers the
+    element."""
+    key = key_of(MECHANISM, ORDERS)
+    pause.tick(MECHANISM, ORDERS)
+    pause.put(pause.shared(MECHANISM), "value", "none")
+    pause.settle()
+    ((_, answer, _),) = pause.held().shares
+    held = _hold_next(pause)
+    # The choice of "a mechanism" takes the element out before the text is typed.
+    pause.put(pause.row(MECHANISM, ORDERS), "value", "a vault")
+    pause.until(lambda: len(held) == 1)
+    share = {"answer": {"key": MECHANISM, "value": answer["value"]}, "covers": []}
+    _elsewhere(pause, shares=[share], facts=[{"key": key, "value": "disk encryption"}])
+    held[0].abort()
+    conflict = pause.page.locator(".conflict")
+    assert "Changed elsewhere to “disk encryption”" in conflict.inner_text()
+    assert pause.held().answers[key] == {"value": "disk encryption"}
+
+
+@pytest.mark.parametrize("part", ["value", "note"])
+def test_a_share_of_another_tab_says_that_it_replaces_an_unsent_one(pause, part):
+    """The shared answer covers no element yet, or it is a note alone."""
+    pause.put(pause.shared(CHOICE), part, "no" if part == "value" else "since May")
+    share = {"answer": {"key": CHOICE, "value": "yes"}, "covers": [LOG]}
+    _elsewhere(pause, shares=[share])
+    pause.put(pause.row(MECHANISM, CACHE), "value", "none")
+    test_browser.saved(pause.page)
+
+    assert DROPPED in pause.page.locator("#answer-problem").inner_text()
+    assert pause.shown().shares[CHOICE] == {"value": "yes"}
 
 
 def test_a_conflict_in_a_skipped_question_shows_its_row(pause):
@@ -1350,6 +1401,1194 @@ def test_an_edit_outside_the_box_leaves_the_share_that_changes_beside_it(pause):
     assert answers[key_of(CHOICE, CACHE)] == {"value": "yes"}
 
 
+# ---- An answer left unanswered --------------------------------------------------
+
+STAYS = "read the answer to"
+
+
+@pytest.mark.parametrize("note", ["", "we checked it"])
+@pytest.mark.parametrize(
+    ("shape", "told", "blank", "left"),
+    [
+        (CHOICE, {"value": "yes"}, ["value"], {}),
+        (MECHANISM, {"value": "none"}, ["value"], {}),
+        (MECHANISM, {"value": "a vault"}, ["value"], {}),
+        (PARTS, dict.fromkeys(FACETS, "yes"), [FACETS[0]], {FACETS[1]: "yes"}),
+        (PARTS, dict.fromkeys(FACETS, "yes"), list(FACETS), {}),
+    ],
+    ids=["choice", "none", "mechanism", "one part", "each part"],
+)
+def test_an_answer_left_unanswered_goes(pause, shape, told, blank, left, note):
+    """The latest choice counts: the job holds no answer there, also after a reload,
+    and the run reads none."""
+    if note and shape == MECHANISM:
+        pytest.skip("a mechanism takes no note")
+    key = key_of(shape, ORDERS)
+    noted = {"note": note} if note else {}
+    for part, said in (told | noted).items():
+        pause.put(pause.row(shape, ORDERS), part, said)
+    pause.settle()
+    assert pause.held().answers[key] == told | noted
+    for part in blank:
+        pause.put(pause.row(shape, ORDERS), part, "")
+    pause.settle()
+
+    assert pause.held().answers.get(key, {}) == left | noted
+    pause.reload()
+    assert pause.shown().rows[key] == left | noted
+    read = {fact.key: parts_of(fact) for fact in pause.start()}
+    assert read.get(key, {}) == left | noted
+
+
+@pytest.mark.parametrize("then", ["yes", "no"])
+@pytest.mark.parametrize(("shape", "part"), [(CHOICE, "value"), (PARTS, FACETS[0])])
+def test_an_answer_given_again_after_a_lost_take_back_stays(pause, shape, part, then):
+    """The take-back landed, and the person answered again before the page knew."""
+    pause.put(pause.row(shape, ORDERS), part, "yes")
+    pause.settle()
+    held = _hold_next(pause)
+    pause.put(pause.row(shape, ORDERS), part, "")
+    pause.until(lambda: len(held) == 1)
+    pause.put(pause.row(shape, ORDERS), part, then)
+    _lose_response(held)
+    test_browser.saved(pause.page)
+
+    assert pause.held().answers[key_of(shape, ORDERS)] == {part: then}
+
+
+@pytest.mark.parametrize("saved", ["none", "a vault"])
+def test_a_mechanism_with_no_name_is_left_unanswered_only_after_the_row(pause, saved):
+    """The page takes nothing back while the person can still type the name."""
+    key = key_of(MECHANISM, ORDERS)
+    pause.put(pause.row(MECHANISM, ORDERS), "value", saved)
+    pause.settle()
+    row = pause.row(MECHANISM, ORDERS)
+    row.locator("select").first.select_option("mechanism")
+    row.locator("input[list]").fill("")
+    pause.page.wait_for_timeout(500)
+    assert pause.held().answers[key] == {"value": saved}
+
+    pause.page.locator("#start, #continue").first.focus()
+    pause.until(lambda: key not in pause.held().answers)
+    pause.settle()
+    assert pause.shown().rows[key] == {}
+    assert row.locator("select").first.input_value() == ""
+
+
+def _press(asked: Questions, button) -> None:
+    """Press a button as a mouse does: the focus leaves the field before the click."""
+    button.scroll_into_view_if_needed()
+    box = button.bounding_box()
+    middle = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    asked.page.mouse.move(*middle)
+    asked.page.mouse.down()
+    asked.page.wait_for_timeout(120)
+    asked.page.mouse.up()
+
+
+#: Makes the page read each question of a mechanism as one that takes free text.
+_FREE_TEXT = """(() => {
+  const free = (data) => {
+    const text = (one) => { if (one.key[1] === "encryption_at_rest") one.form = "text"; };
+    for (const name of ["early_questions", "answered_early", "skipped_early"]) {
+      for (const from of [data, data?.questions]) (from?.[name] || []).forEach(text);
+    }
+    return data;
+  };
+  const [parse, json] = [JSON.parse, Response.prototype.json];
+  JSON.parse = (...given) => free(parse(...given));
+  Response.prototype.json = function () { return json.call(this).then(free); };
+})()"""
+
+
+@pytest.mark.parametrize("choice", ["Keep mine", "Take theirs"])
+def test_a_press_from_a_text_answers_its_conflict(pause, choice):
+    """The question takes free text. The press leaves the text, and it is no edit."""
+    key = key_of(MECHANISM, ORDERS)
+    pause.page.add_init_script(_FREE_TEXT)
+    pause.reload()
+    text = pause.row(MECHANISM, ORDERS).locator("input[type=text]").first
+    assert not pause.row(MECHANISM, ORDERS).locator("select").count()
+    text.press_sequentially("internal")
+    test_browser.saved(pause.page)
+    _elsewhere(pause, facts=[{"key": key, "value": "public"}])
+    text = pause.row(MECHANISM, ORDERS).locator("input[type=text]").first
+    text.click()
+    text.fill("secret")
+    pause.page.locator(".conflict").wait_for()
+    _press(pause, pause.page.get_by_role("button", name=choice))
+    test_browser.saved(pause.page)
+
+    kept = "secret" if choice == "Keep mine" else "public"
+    assert pause.held().answers[key] == {"value": kept}
+
+
+def test_undo_brings_back_a_shared_answer_after_a_mechanism_with_no_name(pause):
+    for store in (ORDERS, LOG):
+        pause.tick(MECHANISM, store)
+    pause.put(pause.shared(MECHANISM), "value", "none")
+    pause.settle()
+    state = pause.shared(MECHANISM).locator("select").first
+    state.focus()
+    state.select_option("mechanism")
+    test_browser.saved(pause.page)
+    undo = pause.shared(MECHANISM).get_by_role("button", name="Undo")
+    _press(pause, undo)
+    pause.until(lambda: pause.held().shares != [])
+    pause.settle()
+
+    ((_, said, covers),) = pause.held().shares
+    assert (said, covers) == ({"value": "none"}, {ORDERS, LOG})
+
+
+def test_a_person_in_another_window_leaves_no_answer_out(pause):
+    """The control keeps the focus of the page, so the person comes back to it."""
+    key = key_of(MECHANISM, ORDERS)
+    pause.put(pause.row(MECHANISM, ORDERS), "value", "none")
+    pause.settle()
+    state = pause.row(MECHANISM, ORDERS).locator("select").first
+    state.focus()
+    state.select_option("mechanism")
+    state.evaluate(
+        "(one) => one.dispatchEvent(new FocusEvent('focusout', { bubbles: true }))"
+    )
+    pause.page.wait_for_timeout(300)
+
+    assert state.input_value() == "mechanism"
+    assert pause.held().answers[key] == {"value": "none"}
+
+
+def test_a_row_that_the_person_did_not_change_takes_nothing_back(pause):
+    """An answer of another tab arrives in a blank row, and an edit of another row
+    then saves."""
+    key = key_of(CHOICE, ORDERS)
+    row = pause.row(CHOICE, ORDERS)
+    row.locator("select").first.focus()
+    _elsewhere(pause, facts=[{"key": key, "value": "yes"}])
+    pause.put(pause.row(MECHANISM, CACHE), "value", "none")
+    pause.settle()
+
+    assert pause.held().answers[key] == {"value": "yes"}
+
+
+@pytest.mark.parametrize("choice", ["Keep mine", "Take theirs"])
+def test_an_answer_left_unanswered_asks_over_one_of_another_tab(pause, choice):
+    key = key_of(CHOICE, ORDERS)
+    pause.put(pause.row(CHOICE, ORDERS), "value", "yes")
+    pause.settle()
+    _elsewhere(pause, facts=[{"key": key, "value": "no"}])
+    pause.put(pause.row(CHOICE, ORDERS), "value", "")
+    conflict = pause.page.locator(".conflict")
+    assert "Changed elsewhere to “no”" in conflict.inner_text()
+    conflict.get_by_role("button", name=choice).click()
+    test_browser.saved(pause.page)
+
+    left = None if choice == "Keep mine" else {"value": "no"}
+    assert pause.held().answers.get(key) == left
+
+
+def test_an_answer_of_a_control_shows_again(zoned_page):
+    """The Control still states the fact, so the page says so and the run reads its
+    answer."""
+    page = zoned_page
+    fact = {"key": PARTS, "facets": {FACETS[0]: "yes"}}
+    scope = {"type": "store", "name": "Orders DB"}
+    test_browser.keep_control(page, "Disk", scope, facts=[fact])
+    test_browser.submit_with_controls(page)
+    asked = Questions(page, StoresRunner())
+    asked.open()
+    key = key_of(PARTS, ORDERS)
+    asked.put(asked.row(PARTS, ORDERS), FACETS[0], "no")
+    asked.settle()
+    problem = page.locator("#answer-problem", has_text="Untick the Control")
+    # The first blank takes the own answer back, and the second one finds none.
+    for _ in range(2):
+        asked.put(asked.row(PARTS, ORDERS), FACETS[0], "")
+        problem.wait_for()
+        asked.settle()
+        assert asked.held().answers[key] == {FACETS[0]: "yes"}
+        assert asked.shown().rows[key] == {FACETS[0]: "yes"}
+        # The next save hides the message.
+        asked.put(asked.row(PARTS, LOG), FACETS[0], "yes")
+        problem.wait_for(state="hidden")
+        asked.settle()
+        asked.put(asked.row(PARTS, LOG), FACETS[0], "")
+        asked.settle()
+
+
+def test_a_carried_answer_stays_and_the_page_says_so(pause):
+    """An earlier analysis read the answer, and "I don't know" replaces it."""
+    key = key_of(CHOICE, ORDERS)
+    pause.put(pause.row(CHOICE, ORDERS), "value", "yes")
+    pause.settle()
+    _amended(pause)
+    pause.page.goto(pause.page.url)
+    pause.open()
+    assert pause.held().answers[key] == {"value": "yes"}
+    pause.put(pause.row(CHOICE, ORDERS), "value", "")
+    problem = pause.page.locator("#answer-problem", has_text=STAYS)
+    assert "choose “I don't know”" in problem.inner_text()
+    assert pause.page.get_attribute("#save-status", "data-state") == "failed"
+    assert pause.held().answers[key] == {"value": "yes"}
+
+    pause.put(pause.row(CHOICE, ORDERS), "value", "unknown")
+    pause.settle()
+    assert pause.held().answers[key] == {"value": "unknown"}
+
+
+def test_a_match_of_a_user_left_unanswered_goes(browser, tiers):
+    """The question is asked again, and the run reads no match."""
+    with questions(browser, tiers, catalog=True) as pause:
+        select = pause.page.locator("select[data-principal]").first
+        name = select.get_attribute("data-principal")
+        element = select.locator("option").nth(1).get_attribute("value")
+        select.select_option(element)
+        pause.settle()
+        assert len(pause.served()["answered_links"]) == 1
+        pause.page.reload()
+        pause.open()
+        earlier = pause.page.locator("#earlier")
+        earlier.locator("summary").click()
+        earlier.get_by_role("button", name="Change").click()
+        earlier.locator("select").select_option("")
+        pause.settle()
+
+        served = pause.served()
+        assert served["answered_links"] == []
+        assert name in {one["principal"] for one in served["link_questions"]}
+        pause.start()
+        assert pause.runner.resumed_links[-1] == []
+
+
+def test_a_skip_of_an_answer_left_unanswered_takes_it_back(pause):
+    """The skip goes out with the blank, and the saved part does not come back."""
+    key = key_of(PARTS, ORDERS)
+    pause.put(pause.row(PARTS, ORDERS), FACETS[0], "yes")
+    pause.settle()
+    held = _hold_next(pause)
+    pause.put(pause.row(MECHANISM, CACHE), "value", "none")
+    pause.until(lambda: len(held) == 1)
+    pause.put(pause.row(PARTS, ORDERS), FACETS[0], "")
+    pause.row(PARTS, ORDERS).get_by_role("button", name="Skip for now").click()
+    held[0].continue_()
+    pause.settle()
+
+    now = pause.held()
+    assert key not in now.answers
+    assert key in now.skipped
+
+
+@pytest.mark.parametrize("shape", [CHOICE, PARTS], ids=["one value", "a part"])
+def test_a_correction_left_unanswered_stays_and_the_page_says_so(browser, tiers, shape):
+    """A final report keeps each correction as an answer, so it takes none back."""
+    given = {"value": "yes"} if shape == CHOICE else {"facets": {FACETS[0]: "yes"}}
+    read = [{"key": key_of(shape, ORDERS), **given}]
+    with questions(browser, tiers, report=True, before=read) as report:
+        report.put(report.row(MECHANISM, LOG), "value", "none")
+        with report.page.expect_navigation(url="**/?follow=*"):
+            report.page.get_by_role("button", name="Update report").click()
+        report.page.wait_for_url("**/report/**")
+        report.page.goto(report.page.url.split("?")[0] + "?view=questions")
+        sent = []
+        report.page.on("request", lambda one: sent.append(one.url))
+        row = report.row(shape, ORDERS)
+        row.locator("select").first.select_option("")
+        actions = report.page.locator("#question-actions")
+        assert "1 correction not saved yet" in actions.inner_text()
+        report.page.get_by_role("button", name="Save corrections").click()
+
+        said = actions.locator(".problem").inner_text()
+        assert STAYS in said
+        assert "choose “I don't know”" in said
+        assert not [url for url in sent if "/correct/" in url]
+
+
+@pytest.mark.parametrize("reload", [False, True], ids=["same page", "reload"])
+def test_a_drafted_answer_left_unanswered_goes(report, reload):
+    key = key_of(PARTS, ORDERS)
+    for part in FACETS:
+        report.put(report.row(PARTS, ORDERS), part, "yes")
+    report.put(report.row(CHOICE, ORDERS), "value", "no")
+    report.settle()
+    if reload:
+        report.reload()
+    report.put(report.row(PARTS, ORDERS), FACETS[0], "")
+    report.put(report.row(CHOICE, ORDERS), "value", "")
+    report.settle()
+
+    assert report.held().answers == {key: {FACETS[1]: "yes"}}
+    read = {fact.key: parts_of(fact) for fact in report.start()}
+    assert read == {key: {FACETS[1]: "yes"}}
+
+
+def test_an_answer_that_the_report_read_stays_and_the_page_says_so(browser, tiers):
+    """The follow-up refuses the blank, and names the question."""
+    key = key_of(CHOICE, ORDERS)
+    read = [{"key": key, "value": "yes"}]
+    with questions(browser, tiers, report=True, before=read) as report:
+        report.put(report.row(CHOICE, ORDERS), "value", "")
+        report.page.get_by_role("button", name="Save draft").click()
+        problem = report.page.locator("#question-actions .problem", has_text=STAYS)
+        assert "choose another answer" in problem.inner_text()
+        assert "Not saved" in report.page.locator("#question-actions").inner_text()
+        assert report.held().answers[key] == {"value": "yes"}
+
+
+# ---- Two tabs -------------------------------------------------------------------
+
+GONE = "This analysis no longer waits for answers. Open Analyses to see where it went."
+
+
+@contextmanager
+def second_tab(asked: Questions) -> Iterator[Questions]:
+    """Another tab on the job of ``asked``. Every script error fails the test."""
+    page = asked.page.context.new_page()
+    errors: list[str] = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.goto(asked.page.url)
+    other = Questions(page, asked.runner, asked.report)
+    other.open()
+    try:
+        yield other
+    finally:
+        page.close()
+    assert errors == [], f"the second tab raised: {errors}"
+
+
+def _amended(asked: Questions) -> None:
+    """Another tab amends the description, and the new job reaches its pause."""
+    asked.page.evaluate(
+        """async () => {
+          const run = new URLSearchParams(location.search).get("run");
+          const read = (id) => fetch("/workspace/runs/" + id).then((r) => r.json());
+          const { questions } = await read(run);
+          const amended = await fetch("/amend/" + run, { method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ text: "There is a CDN.", revision: questions.revision }) });
+          if (!amended.ok) throw new Error(await amended.text());
+          const next = (await amended.json()).run;
+          while ((await read(next)).status !== "awaiting-answers") {
+            await new Promise((done) => setTimeout(done, 10));
+          }
+        }"""
+    )
+
+
+@pytest.mark.parametrize("path", ["edit", "save now", "lost response"])
+def test_a_page_of_an_amended_job_stops(pause, path):
+    """The snapshot gives the questions of the job that took the place of this one.
+    The page draws none of them, and sends no answer again and again."""
+    if path == "edit":
+        _amended(pause)
+        pause.put(pause.row(CHOICE, ORDERS), "value", "yes")
+    else:
+        held = _hold_next(pause)
+        pause.put(pause.row(CHOICE, ORDERS), "value", "yes")
+        pause.until(lambda: len(held) == 1)
+        if path == "save now":
+            pause.page.route("**/workspace/runs/*", lambda route: route.abort())
+            _lose_response(held)
+            pause.page.locator("#save-status", has_text="Could not read").wait_for()
+            pause.page.unroute("**/workspace/runs/*")
+            _amended(pause)
+            pause.page.get_by_role("button", name="Save now").click()
+        else:
+            _land(held)
+            _amended(pause)
+            held[0].abort()
+    pause.page.locator("#answer-problem", has_text=GONE).wait_for()
+    pause.page.wait_for_timeout(500)
+
+    assert len([status for status, _ in pause.posts if status == 409]) == (
+        path == "edit"
+    )
+    assert pause.page.get_attribute("#save-status", "data-state") == "failed"
+
+
+def test_a_start_with_a_lost_response_follows_no_amended_job(pause):
+    """The start did not land, and the job of the snapshot is an amendment of
+    another tab."""
+    held = _hold_next(pause)
+    pause.page.get_by_role("button", name="Start the analysis").click()
+    pause.until(lambda: len(held) == 1)
+    _amended(pause)
+    held[0].abort()
+
+    pause.page.locator("#answer-problem", has_text=GONE).wait_for()
+    assert pause.page.locator("#asked").is_visible()
+
+
+def test_a_stale_refusal_with_no_newer_answers_is_not_repeated(pause):
+    """The service refuses a save as stale, and the answers that the page reads
+    have the revision that it sent."""
+    sent = []
+
+    def refuse(route) -> None:
+        sent.append(route)
+        route.fulfill(status=409, json={"message": "Another tab saved first."})
+
+    pause.page.route("**/answer/*", refuse)
+    pause.put(pause.row(CHOICE, ORDERS), "value", "yes")
+    pause.page.locator("#save-status", has_text="Another tab saved first").wait_for()
+    pause.page.wait_for_timeout(300)
+    assert len(sent) == 1
+
+    pause.page.unroute("**/answer/*")
+    pause.page.get_by_role("button", name="Save now").click()
+    pause.settle()
+    assert pause.held().answers[key_of(CHOICE, ORDERS)] == {"value": "yes"}
+
+
+def test_a_stale_untick_shows_the_shared_answer_of_the_other_tab(pause):
+    """The page drops the untick, so the row shows its saved answer again."""
+    with second_tab(pause) as other:
+        pause.tick(CHOICE, ORDERS)
+        pause.put(pause.shared(CHOICE), "value", "yes")
+        pause.settle()
+        other.put(other.row(MECHANISM, CACHE), "value", "none")
+        other.settle()
+        # The other tab read the share, and this one changes it again.
+        pause.tick(CHOICE, LOG)
+        pause.settle()
+        other.tick(CHOICE, ORDERS, on=False)
+        problem = other.page.locator("#answer-problem")
+        problem.get_by_text("A shared answer changed in another tab").wait_for()
+        test_browser.saved(other.page)
+
+        key = key_of(CHOICE, ORDERS)
+        assert other.held().answers[key] == {"value": "yes"}
+        shown = other.shown()
+        assert (shown.closed.get(key), shown.rows.get(key)) in (
+            ("yes", None),
+            (None, {"value": "yes"}),
+        )
+
+
+def test_a_shared_part_after_a_skip_does_not_answer_the_skipped_question(pause):
+    """The skip and the new part wait for one request, and the service refuses a
+    skip of an answered question."""
+    held = _hold_next(pause)
+    pause.tick(PARTS, ORDERS)
+    pause.tick(PARTS, LOG)
+    pause.put(pause.shared(PARTS), FACETS[0], "yes")
+    pause.until(lambda: len(held) == 1)
+    row = pause.row(PARTS, ORDERS)
+    row.get_by_role("button", name="Skip for now").click()
+    pause.put(pause.shared(PARTS), FACETS[1], "no")
+    held[0].continue_()
+    pause.settle()
+
+    now = pause.held()
+    assert now.answers[key_of(PARTS, ORDERS)] == {FACETS[0]: "yes"}
+    assert now.skipped == {key_of(PARTS, ORDERS)}
+    assert now.answers[key_of(PARTS, LOG)] == {FACETS[0]: "yes", FACETS[1]: "no"}
+
+
+def test_an_equal_change_of_another_tab_takes_no_answer_away(pause):
+    """The two tabs take the shared answer back, and this one gives the element its
+    own answer in the same request, which did not land."""
+    key = key_of(CHOICE, ORDERS)
+    pause.tick(CHOICE, ORDERS)
+    pause.put(pause.shared(CHOICE), "value", "yes")
+    pause.settle()
+    ((shape, answer, _),) = pause.held().shares
+    first = _hold_next(pause)
+    pause.put(pause.row(CHOICE, ORDERS), "value", "no")
+    pause.until(lambda: len(first) == 1)
+    share = {"answer": {"key": shape, "value": answer["value"]}, "covers": []}
+    _elsewhere(pause, shares=[share])
+    first[0].abort()
+    test_browser.saved(pause.page)
+
+    assert pause.held().answers[key] == {"value": "no"}
+
+
+def test_an_answer_that_is_lost_twice_can_wait_for_a_conflict(pause):
+    """The two lost requests hold one answer, and each time the other tab has a newer
+    one. "Keep mine" sends it."""
+    key = key_of(CHOICE, ORDERS)
+    for theirs in ("yes", "unknown"):
+        held = _hold_next(pause)
+        pause.put(pause.row(CHOICE, ORDERS), "value", "no")
+        pause.until(lambda held=held: len(held) == 1)
+        _elsewhere(pause, facts=[{"key": key, "value": theirs}])
+        _lose_response(held, lands=False)
+        pause.page.locator("#save-status[data-state=conflict]").wait_for()
+        choice = "Take theirs" if theirs == "yes" else "Keep mine"
+        pause.page.get_by_role("button", name=choice).click()
+        test_browser.saved(pause.page)
+
+    assert pause.held().answers[key] == {"value": "no"}
+
+
+@pytest.mark.parametrize("choice", ["Keep mine", "Take theirs"])
+def test_a_shared_answer_asks_about_an_element_with_a_closed_row(pause, choice):
+    """The person ticked the element under a blank shared answer, and an answer of
+    another tab closed its row."""
+    key = key_of(CHOICE, ORDERS)
+    pause.tick(CHOICE, ORDERS)
+    _elsewhere(pause, facts=[{"key": key, "value": "yes"}])
+    pause.put(pause.row(MECHANISM, CACHE), "value", "none")
+    pause.settle()
+    assert pause.shown().closed[key] == "yes"
+    _elsewhere(pause, facts=[{"key": key, "value": "no"}])
+    pause.put(pause.shared(CHOICE), "value", "unknown")
+    pause.page.locator(".conflict").wait_for()
+    assert pause.held().answers[key] == {"value": "no"}
+
+    pause.page.get_by_role("button", name=choice).click()
+    test_browser.saved(pause.page)
+    kept = "unknown" if choice == "Keep mine" else "no"
+    assert pause.held().answers[key] == {"value": kept}
+
+
+def test_a_start_of_a_page_that_is_behind_starts_with_the_second_click(pause):
+    """The refused start shows the answers that the other tab saved, so the next one
+    names their revision."""
+    _elsewhere(pause, facts=[{"key": key_of(CHOICE, ORDERS), "value": "yes"}])
+    before = pause.shown().rows[key_of(CHOICE, ORDERS)]
+    pause.page.get_by_role("button", name="Start the analysis").click()
+    pause.page.locator("#answer-problem", has_text="another tab").wait_for()
+    pause.until(lambda: key_of(CHOICE, ORDERS) not in pause.shown().rows)
+
+    assert before == {}
+    read = {fact.key: parts_of(fact) for fact in pause.start()}
+    assert read[key_of(CHOICE, ORDERS)] == {"value": "yes"}
+
+
+def test_a_report_page_that_is_behind_sends_one_request(report):
+    """The report page reads no job again, so it keeps the answer and asks for a
+    reload."""
+    with second_tab(report) as other:
+        report.put(report.row(CHOICE, ORDERS), "value", "yes")
+        report.settle()
+        other.put(other.row(CHOICE, ORDERS), "value", "no")
+        other.page.get_by_role("button", name="Save draft").click()
+        other.page.locator("#question-actions .problem").wait_for()
+        other.page.wait_for_timeout(300)
+
+        assert [status for status, _ in other.posts] == [409]
+        assert report.held().answers[key_of(CHOICE, ORDERS)] == {"value": "yes"}
+
+
+@pytest.mark.parametrize(
+    ("choice", "kept"),
+    [("Keep mine", {"value": "no"}), ("Take theirs", {"value": "yes"})],
+)
+def test_a_shared_answer_over_an_own_answer_of_another_tab_asks(pause, choice, kept):
+    """The person ticks an element that another tab answered. The other ticked
+    element takes the shared answer with each choice."""
+    with second_tab(pause) as other:
+        pause.put(pause.row(CHOICE, ORDERS), "value", "yes")
+        pause.settle()
+        other.put(other.shared(CHOICE), "value", "no")
+        other.tick(CHOICE, ORDERS)
+        other.tick(CHOICE, LOG)
+        conflict = other.page.locator(".conflict")
+        assert "Changed elsewhere to “yes”" in conflict.inner_text()
+        assert pause.held().answers[key_of(CHOICE, ORDERS)] == {"value": "yes"}
+        conflict.get_by_role("button", name=choice).click()
+        test_browser.saved(other.page)
+
+        answers = other.held().answers
+        assert answers[key_of(CHOICE, ORDERS)] == kept
+        assert answers[key_of(CHOICE, LOG)] == {"value": "no"}
+        ((_, _, covers),) = other.held().shares
+        assert (ORDERS in covers) == (choice == "Keep mine")
+
+
+def test_a_new_shared_value_keeps_the_question_of_a_conflict(pause):
+    """The person did not choose between the two answers of the element."""
+    with second_tab(pause) as other:
+        pause.put(pause.row(CHOICE, ORDERS), "value", "yes")
+        pause.settle()
+        other.put(other.shared(CHOICE), "value", "no")
+        other.tick(CHOICE, ORDERS)
+        other.page.locator(".conflict").wait_for()
+        other.put(other.shared(CHOICE), "value", "unknown")
+        other.page.wait_for_timeout(500)
+        assert other.held().answers[key_of(CHOICE, ORDERS)] == {"value": "yes"}
+
+        other.page.get_by_role("button", name="Keep mine").click()
+        test_browser.saved(other.page)
+        assert other.held().answers[key_of(CHOICE, ORDERS)] == {"value": "unknown"}
+
+
+def test_cover_every_element_leaves_an_own_answer_of_another_tab(pause):
+    """The page is behind, so it ticks the element, and unticks it when it reads the
+    own answer (ADR 0113)."""
+    with second_tab(pause) as other:
+        pause.put(pause.row(CHOICE, ORDERS), "value", "yes")
+        pause.settle()
+        other.put(other.shared(CHOICE), "value", "no")
+        box = other.shared(CHOICE)
+        box.get_by_role("button", name="Cover every element").click()
+        test_browser.saved(other.page)
+
+        answers = other.held().answers
+        assert answers[key_of(CHOICE, ORDERS)] == {"value": "yes"}
+        assert answers[key_of(CHOICE, LOG)] == {"value": "no"}
+        assert answers[key_of(CHOICE, CACHE)] == {"value": "no"}
+        assert not other.shown().ticks.get(key_of(CHOICE, ORDERS), False)
+
+
+DROPPED = "A shared answer changed in another tab"
+
+
+def test_cover_every_element_over_the_share_of_another_tab_says_so(pause):
+    """The answers of the other tab are shared ones, so the page shows its share."""
+    with second_tab(pause) as other:
+        pause.put(pause.shared(CHOICE), "value", "yes")
+        box = pause.shared(CHOICE)
+        box.get_by_role("button", name="Cover every element").click()
+        pause.settle()
+        held = _hold_next(other)
+        other.put(other.shared(CHOICE), "value", "no")
+        box = other.shared(CHOICE)
+        box.get_by_role("button", name="Cover every element").click()
+        other.until(lambda: len(held) == 1)
+        # The save of a second answer keeps the message.
+        other.put(other.row(MECHANISM, LOG), "value", "none")
+        held[0].continue_()
+        test_browser.saved(other.page)
+
+        assert DROPPED in other.page.locator("#answer-problem").inner_text()
+        answers = other.held().answers
+        assert answers[key_of(CHOICE, ORDERS)] == {"value": "yes"}
+        assert answers[key_of(MECHANISM, LOG)] == {"value": "none"}
+
+
+@pytest.mark.parametrize("change", ["share", "own"])
+def test_a_conflict_ends_where_the_page_has_nothing_to_send(pause, change):
+    """The other tab changes its answers again, and this tab has no other answer
+    left."""
+    ours = key_of(CHOICE, ORDERS)
+    with second_tab(pause) as other:
+        _elsewhere(pause, facts=[{"key": ours, "value": "yes"}])
+        if change == "share":
+            other.put(other.shared(CHOICE), "value", "no")
+            other.tick(CHOICE, ORDERS)
+        else:
+            other.put(other.row(CHOICE, ORDERS), "value", "no")
+        other.page.locator(".conflict").wait_for()
+        if change == "share":
+            shared = {"answer": {"key": CHOICE, "value": "unknown"}, "covers": [LOG]}
+            _elsewhere(pause, shares=[shared])
+        else:
+            _elsewhere(pause, facts=[{"key": ours, "value": "no"}])
+        other.put(other.row(MECHANISM, CACHE), "value", "none")
+        test_browser.saved(other.page)
+
+        assert other.page.locator(".conflict").count() == 0
+        said = "yes" if change == "share" else "no"
+        assert other.held().answers[ours] == {"value": said}
+        shown = other.shown()
+        assert shown.closed.get(ours) == said or shown.rows[ours] == {"value": said}
+
+
+def test_a_skip_of_a_question_in_conflict_asks_for_the_choice_first(pause):
+    key = key_of(PARTS, ORDERS)
+    with second_tab(pause) as other:
+        _elsewhere(pause, facts=[{"key": key, "facets": {FACETS[0]: "yes"}}])
+        other.put(other.row(PARTS, ORDERS), FACETS[0], "no")
+        other.page.locator(".conflict").wait_for()
+        skip = other.row(PARTS, ORDERS).get_by_role("button", name="Skip for now")
+        skip.click()
+        assert "first" in other.page.locator("#answer-problem").inner_text()
+
+        other.page.get_by_role("button", name="Keep mine").click()
+        test_browser.saved(other.page)
+        other.row(PARTS, ORDERS).get_by_role("button", name="Skip for now").click()
+        test_browser.saved(other.page)
+        held = other.held()
+        assert held.answers[key] == {FACETS[0]: "no"}
+        assert key in held.skipped
+
+
+def test_a_dropped_share_keeps_the_other_parts_of_the_row(pause):
+    """The page shows the saved shared part, and the own part goes to the service."""
+    key = key_of(PARTS, ORDERS)
+    share = {"answer": {"key": PARTS, "facets": {FACETS[0]: "yes"}}, "covers": [LOG]}
+    held = _hold_next(pause)
+    pause.put(pause.row(MECHANISM, CACHE), "value", "none")
+    pause.until(lambda: len(held) == 1)
+    pause.put(pause.row(PARTS, ORDERS), FACETS[1], "no")
+    pause.put(pause.shared(PARTS), FACETS[0], "no")
+    pause.tick(PARTS, ORDERS)
+    _elsewhere(pause, shares=[share])
+    held[0].continue_()
+    test_browser.saved(pause.page)
+
+    assert DROPPED in pause.page.locator("#answer-problem").inner_text()
+    assert pause.held().answers[key] == {FACETS[1]: "no"}
+    assert pause.held().answers[key_of(PARTS, LOG)] == {FACETS[0]: "yes"}
+
+
+def test_a_part_left_unanswered_leaves_the_newer_share_of_another_tab(pause):
+    """The page is behind. The other tab changed no answer of the element, so the
+    part goes, and each other element keeps the newer share."""
+    with second_tab(pause) as other:
+        for store in (ORDERS, LOG):
+            pause.tick(PARTS, store)
+        pause.put(pause.shared(PARTS), FACETS[0], "yes")
+        pause.settle()
+        other.put(other.row(MECHANISM, CACHE), "value", "none")
+        other.settle()
+        pause.tick(PARTS, CACHE)
+        pause.settle()
+        other.put(other.row(PARTS, ORDERS), FACETS[0], "")
+        test_browser.saved(other.page)
+
+        answers = other.held().answers
+        assert key_of(PARTS, ORDERS) not in answers
+        assert other.shown().rows[key_of(PARTS, ORDERS)] == {}
+        assert answers[key_of(PARTS, CACHE)] == {FACETS[0]: "yes"}
+
+
+@pytest.mark.parametrize("shared", [True, False], ids=["shared part", "blank"])
+def test_an_own_part_under_a_tick_asks_about_the_share_of_another_tab(pause, shared):
+    """The person answers a part, and ticks the element under a shared answer that
+    does not give the part."""
+    key = key_of(PARTS, ORDERS)
+    theirs = {FACETS[0]: "yes", FACETS[1]: "yes"}
+    held = _hold_next(pause)
+    pause.put(pause.row(MECHANISM, CACHE), "value", "none")
+    pause.until(lambda: len(held) == 1)
+    pause.put(pause.row(PARTS, ORDERS), FACETS[1], "no")
+    if shared:
+        pause.put(pause.shared(PARTS), FACETS[0], "no")
+    pause.tick(PARTS, ORDERS)
+    share = {"answer": {"key": PARTS, "facets": theirs}, "covers": [ORDERS, LOG]}
+    _elsewhere(pause, shares=[share])
+    held[0].continue_()
+    pause.page.locator(".conflict").wait_for()
+    assert pause.held().answers[key] == theirs
+
+    pause.page.get_by_role("button", name="Keep mine").click()
+    test_browser.saved(pause.page)
+    assert pause.held().answers[key][FACETS[1]] == "no"
+    assert pause.held().answers[key_of(PARTS, LOG)] == theirs
+
+
+def test_a_cleared_note_goes_where_another_tab_changed_the_share(pause):
+    with second_tab(pause) as other:
+        for store in (ORDERS, LOG):
+            pause.tick(PARTS, store)
+        pause.put(pause.row(PARTS, ORDERS), "note", "since May")
+        pause.settle()
+        pause.tick(PARTS, ORDERS)
+        pause.put(pause.shared(PARTS), FACETS[0], "yes")
+        pause.settle()
+        other.put(other.row(MECHANISM, CACHE), "value", "none")
+        other.settle()
+        pause.tick(PARTS, CACHE)
+        pause.settle()
+        other.put(other.row(PARTS, ORDERS), "note", "")
+        test_browser.saved(other.page)
+
+        assert other.held().answers[key_of(PARTS, ORDERS)] == {FACETS[0]: "yes"}
+
+
+def test_a_tick_set_back_asks_about_the_answer_of_another_tab(pause):
+    """The page sent the share without the element, and then took the element in
+    again. The other tab gave the element its own answer, so its share is equal to
+    the one of the lost request."""
+    key = key_of(MECHANISM, ORDERS)
+    for store in (ORDERS, LOG):
+        pause.tick(MECHANISM, store)
+    pause.put(pause.shared(MECHANISM), "value", "disk encryption")
+    pause.settle()
+    held = _hold_next(pause)
+    pause.tick(MECHANISM, ORDERS, on=False)
+    pause.until(lambda: len(held) == 1)
+    pause.tick(MECHANISM, ORDERS)
+    _elsewhere(pause, facts=[{"key": key, "value": "none"}])
+    held[0].abort()
+    conflict = pause.page.locator(".conflict")
+    assert "Changed elsewhere to “none”" in conflict.inner_text()
+    assert pause.held().answers[key] == {"value": "none"}
+
+
+def test_a_second_own_answer_stays_where_the_first_one_landed(pause):
+    """The first own answer took the element out of the share, and its response is
+    lost."""
+    key = key_of(PARTS, ORDERS)
+    pause.tick(PARTS, ORDERS)
+    pause.put(pause.shared(PARTS), FACETS[1], "unknown")
+    pause.settle()
+    held = _hold_next(pause)
+    pause.put(pause.row(PARTS, ORDERS), FACETS[0], "unknown")
+    pause.until(lambda: len(held) == 1)
+    pause.put(pause.row(PARTS, ORDERS), FACETS[0], "no")
+    _lose_response(held)
+    test_browser.saved(pause.page)
+
+    assert pause.held().answers[key] == {FACETS[0]: "no", FACETS[1]: "unknown"}
+
+
+def test_a_cleared_shared_note_goes_where_another_tab_changed_the_share(pause):
+    """The element leaves the share and keeps the answer as its own."""
+    with second_tab(pause) as other:
+        for store in (ORDERS, LOG):
+            pause.tick(CHOICE, store)
+        pause.put(pause.shared(CHOICE), "value", "yes")
+        pause.put(pause.shared(CHOICE), "note", "since May")
+        pause.settle()
+        other.put(other.row(MECHANISM, CACHE), "value", "none")
+        other.settle()
+        pause.tick(CHOICE, CACHE)
+        pause.settle()
+        other.put(other.row(CHOICE, ORDERS), "note", "")
+        test_browser.saved(other.page)
+
+        key = key_of(CHOICE, ORDERS)
+        assert other.held().answers[key] == {"value": "yes"}
+        assert other.held().answers[key_of(CHOICE, CACHE)]["note"] == "since May"
+
+
+def test_a_second_part_asks_about_the_one_of_another_tab(pause):
+    """The first part landed and its response is lost. The other tab then answers the
+    second part."""
+    key = key_of(PARTS, ORDERS)
+    held = _hold_next(pause)
+    pause.put(pause.row(PARTS, ORDERS), FACETS[0], "yes")
+    pause.until(lambda: len(held) == 1)
+    pause.put(pause.row(PARTS, ORDERS), FACETS[1], "yes")
+    _land(held)
+    _elsewhere(pause, facts=[{"key": key, "facets": {FACETS[1]: "no"}}])
+    held[0].abort()
+    pause.page.locator(".conflict").wait_for()
+    assert pause.held().answers[key] == {FACETS[0]: "yes", FACETS[1]: "no"}
+
+    pause.page.get_by_role("button", name="Take theirs").click()
+    test_browser.saved(pause.page)
+    assert pause.shown().rows.get(key) in (None, pause.held().answers[key])
+
+
+def test_a_part_of_another_tab_shows_beside_a_later_edit(pause):
+    """The two tabs answered two parts, and this tab changed its part again."""
+    key = key_of(PARTS, ORDERS)
+    held = _hold_next(pause)
+    pause.put(pause.row(PARTS, ORDERS), FACETS[0], "yes")
+    pause.until(lambda: len(held) == 1)
+    pause.put(pause.row(PARTS, ORDERS), FACETS[0], "no")
+    _land(held)
+    _elsewhere(pause, facts=[{"key": key, "facets": {FACETS[1]: "no"}}])
+    held[0].abort()
+    test_browser.saved(pause.page)
+
+    both = {FACETS[0]: "no", FACETS[1]: "no"}
+    assert pause.held().answers[key] == both
+    assert pause.shown().rows.get(key, both) == both
+
+
+@pytest.mark.parametrize("then", ["yes", "unknown"])
+def test_an_own_answer_changed_again_asks_nothing_in_one_tab(pause, then):
+    """The first own answer took the element out of its share, and its response is
+    lost."""
+    for store in (ORDERS, LOG):
+        pause.tick(CHOICE, store)
+    pause.put(pause.shared(CHOICE), "value", "yes")
+    pause.settle()
+    held = _hold_next(pause)
+    pause.put(pause.row(CHOICE, ORDERS), "value", "no")
+    pause.until(lambda: len(held) == 1)
+    pause.put(pause.row(CHOICE, ORDERS), "value", then)
+    _lose_response(held)
+    test_browser.saved(pause.page)
+
+    assert pause.held().answers[key_of(CHOICE, ORDERS)] == {"value": then}
+
+
+@pytest.mark.parametrize("then", ["set back", "untick"])
+@pytest.mark.parametrize(("shape", "part"), [(CHOICE, "value"), (PARTS, FACETS[0])])
+def test_an_edit_under_a_landed_share_stays(pause, shape, part, then):
+    """The share landed with a lost response, and the person then changed the row of
+    an element that it covers."""
+    key = key_of(shape, ORDERS)
+    if then == "set back":
+        pause.put(pause.row(shape, ORDERS), part, "no")
+        pause.settle()
+    pause.tick(shape, ORDERS)
+    held = _hold_next(pause)
+    pause.put(pause.shared(shape), part, "yes")
+    pause.until(lambda: len(held) == 1)
+    if then == "set back":
+        pause.put(pause.row(shape, ORDERS), part, "no")
+    else:
+        pause.tick(shape, ORDERS, on=False)
+    _lose_response(held)
+    test_browser.saved(pause.page)
+
+    left = {part: "no"} if then == "set back" else None
+    assert pause.held().answers.get(key) == left
+    shown = pause.shown()
+    assert shown.closed.get(key) == "no" or shown.rows[key] == (left or {})
+
+
+def test_a_skip_of_a_question_that_another_tab_completes_saves_the_answer(pause):
+    """The two parts complete the question, so it takes no skip."""
+    key = key_of(PARTS, ORDERS)
+    held = _hold_next(pause)
+    pause.put(pause.row(PARTS, ORDERS), FACETS[0], "no")
+    pause.row(PARTS, ORDERS).get_by_role("button", name="Skip for now").click()
+    pause.until(lambda: len(held) == 1)
+    _elsewhere(pause, facts=[{"key": key, "facets": {FACETS[1]: "yes"}}])
+    held[0].continue_()
+    test_browser.saved(pause.page)
+
+    assert pause.held().answers[key] == {FACETS[0]: "no", FACETS[1]: "yes"}
+
+
+def test_a_shared_answer_over_one_that_another_tab_removed_asks(pause):
+    key = key_of(CHOICE, ORDERS)
+    taken = {"key": key, "facets": []}
+    with second_tab(pause) as other:
+        pause.put(pause.row(CHOICE, ORDERS), "value", "unknown")
+        pause.settle()
+        other.put(other.row(MECHANISM, CACHE), "value", "none")
+        other.settle()
+        _elsewhere(pause, take_back=[taken])
+        other.tick(CHOICE, ORDERS)
+        other.put(other.shared(CHOICE), "value", "yes")
+        conflict = other.page.locator(".conflict")
+        assert "Removed elsewhere" in conflict.inner_text()
+        assert key not in other.held().answers
+
+
+def test_undo_of_a_share_that_another_tab_changed_brings_the_own_answer_back(pause):
+    """The own answer comes back, and the other element keeps the newer share."""
+    key = key_of(CHOICE, ORDERS)
+    pause.put(pause.row(CHOICE, ORDERS), "value", "no")
+    pause.tick(CHOICE, ORDERS)
+    pause.settle()
+    pause.put(pause.shared(CHOICE), "value", "yes")
+    pause.settle()
+    share = {"answer": {"key": CHOICE, "value": "yes"}, "covers": [ORDERS, CACHE]}
+    _elsewhere(pause, shares=[share])
+    pause.undo(CHOICE)
+    test_browser.saved(pause.page)
+
+    answers = pause.held().answers
+    assert answers[key] == {"value": "no"}
+    assert answers[key_of(CHOICE, CACHE)] == {"value": "yes"}
+
+
+@pytest.mark.parametrize("way", ["undo", "blank", "untick"])
+def test_a_share_taken_back_leaves_the_own_answer_of_another_tab(pause, way):
+    """The person takes back the shared answer, not the own answer that the other tab
+    gave to the element meanwhile."""
+    key = key_of(CHOICE, ORDERS)
+    pause.tick(CHOICE, ORDERS)
+    pause.put(pause.shared(CHOICE), "value", "yes")
+    pause.settle()
+    _elsewhere(pause, facts=[{"key": key, "value": "unknown"}])
+    if way == "undo":
+        pause.undo(CHOICE)
+    elif way == "blank":
+        pause.put(pause.shared(CHOICE), "value", "")
+    else:
+        pause.tick(CHOICE, ORDERS, on=False)
+    test_browser.saved(pause.page)
+
+    assert pause.held().answers[key] == {"value": "unknown"}
+    shown = pause.shown()
+    assert shown.closed.get(key) == "I don't know" or shown.rows[key] == {
+        "value": "unknown"
+    }
+
+
+def test_a_covered_element_left_unanswered_asks_over_a_new_shared_value(pause):
+    """The person blanks the row of an element that a share covers, and another tab
+    gave the share another value."""
+    key = key_of(CHOICE, ORDERS)
+    for store in (ORDERS, LOG):
+        pause.tick(CHOICE, store)
+    pause.put(pause.shared(CHOICE), "value", "yes")
+    pause.settle()
+    share = {"answer": {"key": CHOICE, "value": "no"}, "covers": [ORDERS, LOG]}
+    _elsewhere(pause, shares=[share])
+    pause.put(pause.row(CHOICE, ORDERS), "value", "")
+    conflict = pause.page.locator(".conflict")
+    assert "Changed elsewhere to “no”" in conflict.inner_text()
+    conflict.get_by_role("button", name="Keep mine").click()
+    test_browser.saved(pause.page)
+
+    answers = pause.held().answers
+    assert key not in answers
+    assert answers[key_of(CHOICE, LOG)] == {"value": "no"}
+
+
+def test_a_part_that_became_own_stays_beside_a_new_shared_part(asked):
+    """A hand edit makes the shared part the element's own. The new shared answer
+    does not give that part."""
+    key = key_of(PARTS, ORDERS)
+    asked.tick(PARTS, ORDERS)
+    asked.put(asked.shared(PARTS), FACETS[1], "yes")
+    asked.settle()
+    asked.put(asked.row(PARTS, ORDERS), "note", "we checked it")
+    asked.put(asked.shared(PARTS), FACETS[1], "")
+    asked.put(asked.shared(PARTS), FACETS[0], "no")
+    asked.tick(PARTS, ORDERS)
+    shown = asked.shown().rows[key]
+    asked.settle()
+
+    assert shown == {FACETS[0]: "no", FACETS[1]: "yes", "note": "we checked it"}
+    assert asked.held().answers[key] == shown
+
+
+def test_a_tick_beside_a_blank_shared_answer_keeps_a_conflict(pause):
+    """The other tab shares its answer with the element. The person ticks the element
+    and then edits another question."""
+    key = key_of(CHOICE, ORDERS)
+    share = {"answer": {"key": CHOICE, "value": "no"}, "covers": [ORDERS]}
+    _elsewhere(pause, facts=[{"key": key, "value": "no"}])
+    pause.put(pause.row(CHOICE, ORDERS), "value", "yes")
+    pause.page.locator(".conflict").wait_for()
+    _elsewhere(pause, shares=[share])
+    pause.tick(CHOICE, ORDERS)
+    pause.put(pause.row(MECHANISM, CACHE), "value", "none")
+    pause.page.wait_for_timeout(300)
+    assert pause.held().answers[key] == {"value": "no"}
+    pause.page.get_by_role("button", name="Keep mine").click()
+    test_browser.saved(pause.page)
+
+    assert pause.held().answers[key] == {"value": "yes"}
+
+
+def test_an_untick_keeps_the_note_that_another_tab_gave(pause):
+    """The untick takes the shared note away, not the own note of the other tab."""
+    key = key_of(CHOICE, ORDERS)
+    pause.tick(CHOICE, ORDERS)
+    pause.put(pause.shared(CHOICE), "value", "yes")
+    pause.put(pause.shared(CHOICE), "note", "we checked it")
+    pause.settle()
+    theirs = {"key": key, "value": "yes", "detail": "since May"}
+    _elsewhere(pause, facts=[theirs])
+    pause.tick(CHOICE, ORDERS, on=False)
+    test_browser.saved(pause.page)
+
+    assert pause.held().answers[key] == {"value": "yes", "note": "since May"}
+
+
+def test_an_equal_request_that_is_lost_later_goes_again(pause):
+    """The person set the first one back, so nothing was sent between the two."""
+    key = key_of(CHOICE, ORDERS)
+    for then in ("", "yes"):
+        held = _hold_next(pause)
+        pause.put(pause.row(CHOICE, ORDERS), "value", "yes")
+        pause.until(lambda held=held: len(held) == 1)
+        pause.put(pause.row(CHOICE, ORDERS), "value", then)
+        _lose_response(held, lands=False)
+        test_browser.saved(pause.page)
+
+    assert pause.held().answers[key] == {"value": "yes"}
+
+
+def test_a_skip_of_a_question_that_another_tab_answered_shows_the_conflict(pause):
+    """The answer of the other tab takes the question from the list."""
+    key = key_of(CHOICE, ORDERS)
+    held = _hold_next(pause)
+    pause.put(pause.row(MECHANISM, CACHE), "value", "none")
+    pause.until(lambda: len(held) == 1)
+    pause.put(pause.row(CHOICE, ORDERS), "note", "we checked it")
+    pause.row(CHOICE, ORDERS).get_by_role("button", name="Skip for now").click()
+    theirs = {"key": key, "value": "yes", "detail": "since May"}
+    _elsewhere(pause, facts=[theirs])
+    held[0].continue_()
+    pause.page.get_by_role("button", name="Keep mine").click()
+    test_browser.saved(pause.page)
+
+    noted = {"value": "yes", "note": "we checked it"}
+    assert pause.held().answers[key] == noted
+    assert pause.held().skipped == set()
+
+
+def test_a_later_refusal_goes_after_the_save_lands(pause):
+    """The page dropped a share before the refusal."""
+    share = {"answer": {"key": CHOICE, "value": "yes"}, "covers": [LOG]}
+    _elsewhere(pause, shares=[share])
+    held = _hold_next(pause, 2)
+    pause.put(pause.shared(CHOICE), "value", "no")
+    pause.tick(CHOICE, ORDERS)
+    pause.until(lambda: len(held) == 1)
+    pause.put(pause.row(MECHANISM, CACHE), "value", "none")
+    held[0].continue_()
+    pause.until(lambda: len(held) == 2)
+    problem = pause.page.locator("#answer-problem")
+    assert DROPPED in problem.inner_text()
+    held[1].fulfill(status=503, json={"message": "The service is busy."})
+    problem.get_by_text("The service is busy").wait_for()
+    pause.page.get_by_role("button", name="Save now").click()
+    test_browser.saved(pause.page)
+    assert not problem.is_visible()
+
+
+def test_a_shared_part_beside_an_own_part_of_another_tab_asks_nothing(pause):
+    """The two tabs answered two parts, and no answer replaces the other."""
+    with second_tab(pause) as other:
+        pause.put(pause.row(PARTS, ORDERS), FACETS[0], "yes")
+        pause.settle()
+        other.put(other.shared(PARTS), FACETS[1], "no")
+        other.tick(PARTS, ORDERS)
+        test_browser.saved(other.page)
+
+        assert other.held().answers[key_of(PARTS, ORDERS)] == {
+            FACETS[0]: "yes",
+            FACETS[1]: "no",
+        }
+
+
+@pytest.mark.parametrize("change", ["value", "gained", "lost"])
+def test_an_own_answer_over_a_share_that_changed_in_another_tab_asks(pause, change):
+    """The share of the other tab changed its value, or took the element in or let
+    it go."""
+    key = key_of(CHOICE, ORDERS)
+    if change != "gained":
+        pause.tick(CHOICE, ORDERS)
+    pause.tick(CHOICE, LOG)
+    pause.put(pause.shared(CHOICE), "value", "yes")
+    pause.settle()
+    with second_tab(pause) as other:
+        if change == "value":
+            pause.put(pause.shared(CHOICE), "value", "no")
+        else:
+            pause.tick(CHOICE, ORDERS, on=change == "gained")
+        pause.settle()
+        theirs = pause.held().answers.get(key)
+        other.put(other.row(CHOICE, ORDERS), "value", "unknown")
+        conflict = other.page.locator(".conflict")
+        conflict.wait_for()
+        assert pause.held().answers.get(key) == theirs
+        conflict.get_by_role("button", name="Keep mine").click()
+        test_browser.saved(other.page)
+
+        assert other.held().answers[key] == {"value": "unknown"}
+        assert "changed" not in other.page.locator("#answer-problem").inner_text()
+
+
+def test_a_control_change_whose_response_is_lost_does_not_block_the_start(zoned_page):
+    """The page reads what the service kept, so the start names its revision."""
+    page = zoned_page
+    scope = {"type": "store", "name": "Orders DB"}
+    fact = {"key": PARTS, "facets": {FACETS[0]: "yes"}}
+    control = test_browser.keep_control(page, "Disk", scope, facts=[fact])
+    test_browser.submit_with_controls(page)
+    asked = Questions(page, StoresRunner())
+    asked.open()
+    held = _hold_next(asked)
+    page.click(f"#offer-{control}")
+    asked.until(lambda: len(held) == 1)
+    _lose_response(held)
+    page.wait_for_selector("#scope-status", state="hidden")
+
+    assert not page.locator("#answer-problem").is_visible()
+    assert not page.locator(f"#offer-{control}").is_checked()
+    with page.expect_response(lambda one: "/answer/" in one.url) as started:
+        page.get_by_role("button", name="Start the analysis").click()
+    assert started.value.ok, started.value.text()
+
+
 # ---- Random jobs ----------------------------------------------------------------
 
 #: What a person can give to each part of a question.
@@ -1360,9 +2599,11 @@ _SAID: Mapping[Key, Mapping[str, tuple[str, ...]]] = MappingProxyType(
         CHOICE: {"value": ("yes", "no", "unknown")},
     }
 )
+#: Each part that the Control of a controlled job states.
+_CONTROLLED = {(key_of(PARTS, ORDERS), FACETS[0]), (key_of(CHOICE, ORDERS), "value")}
 _NOTES = ("we checked it", "since May", "")
-#: The random jobs of each page in one run of the suite.
-JOBS = 8
+#: The random jobs of each page, and of two tabs, in one run of the suite.
+JOBS = MappingProxyType({"pause": 8, "report": 8, "two tabs": 4})
 
 
 class RandomJob:
@@ -1370,8 +2611,7 @@ class RandomJob:
 
     ``asserted`` holds what the last action on a part of a row gave it, until
     another action can change it: the page must still show it when nothing is left
-    to send. ``blanked`` holds each part that a person left blank over a saved
-    answer. A blank part sends nothing, and the job keeps the answer.
+    to send.
     """
 
     def __init__(self, asked: Questions, seed: int) -> None:
@@ -1385,12 +2625,14 @@ class RandomJob:
         self.stores = self.random.sample(STORES, k=2)
         self.log: list[str] = []
         self.asserted: dict[tuple[Key, str], str] = {}
-        self.blanked: set[tuple[Key, str]] = set()
         self.control: str | None = None
+        #: What each part of a shared answer was before the first action on it, and
+        #: what the last one gave it.
+        self.shared: dict[tuple[Key, str], tuple[str, str]] = {}
         #: The actions whose control a save that landed took away.
         self.missed = 0
-        #: Whether the run of the report read answers.
-        self.settled = False
+        #: The questions whose answer the run of the report read.
+        self.settled: frozenset[Key] = frozenset()
 
     def noted(self) -> Key:
         """A question whose row takes a note."""
@@ -1415,6 +2657,9 @@ class RandomJob:
 
     def _put(self, shape: Key, store: str, part: str, said: str) -> None:
         row = self.asked.row(shape, store)
+        if not said and part != "note" and key_of(shape, store) in self.settled:
+            # The follow-up refuses this blank, and another test holds that.
+            return
         if not self._offered(row, part, said):
             return
         if part == "note" and not (said or row.locator(".answer-detail").input_value()):
@@ -1424,15 +2669,8 @@ class RandomJob:
         self.asked.put(row, part, said)
         key = key_of(shape, store)
         # A part that is equal to that of the Control stays the Control's.
-        controlled = {
-            (key_of(PARTS, ORDERS), FACETS[0]),
-            (key_of(CHOICE, ORDERS), "value"),
-        }
-        if self.control is None or (key, part) not in controlled:
+        if self.control is None or (key, part) not in _CONTROLLED:
             self.asserted[key, part] = said
-        self.blanked.discard((key, part))
-        if not said and part != "note":
-            self.blanked.add((key, part))
 
     @staticmethod
     def _offered(row, part: str, said: str) -> bool:
@@ -1476,8 +2714,11 @@ class RandomJob:
             # read.
             return
         self.log.append(f"share {shape} {part}={said!r}")
+        before = self.asked.shown().shares.get(shape, {}).get(part, "")
         self.asked.put(self.asked.shared(shape), part, said)
         self._forget(shape)
+        first, _ = self.shared.get((shape, part), (before, said))
+        self.shared[shape, part] = first, said
 
     def share_note_in_steps(self) -> None:
         """Type a shared note with a stop after which a save goes out."""
@@ -1506,6 +2747,8 @@ class RandomJob:
         if self._clicked(shared.get_by_role("button", name=name)):
             self.log.append(f"{name} {shape}")
             self._forget(shape)
+            if name == "Undo":
+                self._press_undo(shape)
 
     @staticmethod
     def _clicked(button) -> bool:
@@ -1522,6 +2765,12 @@ class RandomJob:
         for key, part in list(self.asserted):
             if key[1:] == shape[1:]:
                 del self.asserted[key, part]
+
+    def _press_undo(self, shape: Key) -> None:
+        """An "Undo" can change each part of the shared answer."""
+        for asked, part in list(self.shared):
+            if asked == shape:
+                del self.shared[asked, part]
 
     def skip(self) -> None:
         shape, store = self.random.choice(self.shapes), self.random.choice(self.stores)
@@ -1544,7 +2793,6 @@ class RandomJob:
         self.log.append("reload")
         self.asked.reload()
         self.asserted.clear()
-        self.blanked.clear()
         self.compare()
 
     def settle(self) -> None:
@@ -1580,9 +2828,9 @@ class RandomJob:
     )
 
     # ---- The comparisons -----------------------------------------------------
-    def compare(self) -> None:
+    def compare(self) -> Held:
         """The page shows what the job holds, and what the last action on each
-        part gave it."""
+        part gave it. Gives what the job holds."""
         shown, held = self.asked.shown(), self.asked.held()
         for key, row in shown.rows.items():
             job = held.answers.get(key, {})
@@ -1590,13 +2838,9 @@ class RandomJob:
                 part
                 for part in row.keys() | job.keys()
                 if row.get(part) != job.get(part)
-                and not (part not in row and (key, part) in self.blanked)
             }
             assert not wrong, f"{key}: the page shows {row}, the job holds {job}"
         for (key, part), said in self.asserted.items():
-            if (key, part) in self.blanked:
-                # The job keeps the answer, and a row drawn again shows it.
-                continue
             row = shown.rows.get(key, held.answers.get(key, {}))
             now = row.get(part, "")
             assert now == said, f"{key}: {part} was {said!r}, and is {now!r}"
@@ -1607,6 +2851,7 @@ class RandomJob:
             assert text == words, f"{key}: closed as {text!r}, the job holds {job}"
         for shape, shared in shown.shares.items():
             self._compare_share(shape, shared, shown, held)
+        return held
 
     @staticmethod
     def _words(job: dict[str, str]) -> str:
@@ -1655,34 +2900,49 @@ class RandomJob:
                 part
                 for part in row.keys() | job.keys()
                 if row.get(part) != job.get(part)
-                and not (part not in row and (key, part) in self.blanked)
+                # The Control states a part that the page takes back.
+                and not (self.control and (key, part) in _CONTROLLED)
+                # A row opened after the shared answer changed shows the saved
+                # answer until the save lands. The run reads the shared one.
+                and not (
+                    shown.ticks.get(key) and self._is_shared(key, part, job, shown)
+                )
                 # A shared answer changes the note when it is saved.
                 and not (part == "note" and self._shared_note(key, shown))
             }
             assert not wrong, f"{key}: the page showed {row}, the run read {job}"
 
     @staticmethod
+    def _is_shared(key: Key, part: str, job: dict[str, str], shown: Shown) -> bool:
+        said = shown.shares.get(("", *key[1:]), {}).get(part)
+        return said is not None and job.get(part) == said
+
+    @staticmethod
     def _shared_note(key: Key, shown: Shown) -> bool:
         noted = "note" in shown.shares.get(("", *key[1:]), {})
         return noted or shown.ticks.get(key, False)
 
-    def run(self, steps: int) -> None:
+    def act(self, action: Callable[[RandomJob], None]) -> None:
+        """Do one action, or count it where a save took its control away."""
         from playwright.sync_api import Error as PlaywrightError
 
+        try:
+            action(self)
+        except NotDrawn:
+            self.missed += 1
+        except PlaywrightError as missed:
+            # A save that landed drew the control again under the action.
+            gone = "locator resolved" not in str(missed)
+            known = gone and "waiting for locator" in str(missed)
+            if not known and "detached from the DOM" not in str(missed):
+                raise
+            self.missed += 1
+
+    def run(self, steps: int) -> None:
         actions, weights = zip(*self.ACTIONS, strict=True)
         try:
             for action in self.random.choices(actions, weights, k=steps):
-                try:
-                    action(self)
-                except NotDrawn:
-                    self.missed += 1
-                except PlaywrightError as missed:
-                    # A save that landed drew the control again under the action.
-                    gone = "locator resolved" not in str(missed)
-                    known = gone and "waiting for locator" in str(missed)
-                    if not known and "detached from the DOM" not in str(missed):
-                        raise
-                    self.missed += 1
+                self.act(action)
             if self.random.random() < 0.7:
                 self.settle()
             self.finish()
@@ -1690,12 +2950,286 @@ class RandomJob:
             assert not refused, f"the service refused {refused}"
         except Exception as wrong:
             wrong.add_note("\n".join(self.log))
-            sent = [
-                (status, *map(body.get, ("facts", "shares", "skip")))
-                for status, body in self.asked.posts
-            ]
-            wrong.add_note("\n".join(map(str, sent)))
+            wrong.add_note(self.asked.sent())
             raise
+
+
+class TwoTabs:
+    """Two tabs on one job. In each round one tab, which can be behind, does some
+    actions while its first save is held. The other tab can save meanwhile.
+
+    An answer that a tab saved stays until the person who changes it sees it:
+    after each round of the other tab, the job holds it, or that tab asks about it.
+    """
+
+    ACTIONS = (
+        (RandomJob.own, 6),
+        (RandomJob.own_note, 3),
+        (RandomJob.blank, 1),
+        (RandomJob.tick, 6),
+        (RandomJob.share, 6),
+        (RandomJob.cover_all, 2),
+        (RandomJob.undo, 1),
+        (RandomJob.skip, 1),
+    )
+
+    def __init__(self, first: Questions, second: Questions, seed: int) -> None:
+        self.random = random.Random(seed)
+        self.tabs = [RandomJob(first, seed), RandomJob(second, seed)]
+        self.log = self.tabs[0].log
+        for tab in self.tabs:
+            tab.log, tab.random = self.log, self.random
+            tab.shapes, tab.stores = self.tabs[0].shapes, self.tabs[0].stores
+        #: What the job held when each tab read it last.
+        self.read = [tab.asked.held() for tab in self.tabs]
+        #: The tab that saved last, which is not behind.
+        self.last = 0
+        #: How many times a tab asked, and how many responses were lost.
+        self.asked = self.lost = 0
+        #: The questions with a conflict after the last round.
+        self.asks: set[Key] = set()
+
+    def _actions(self, tab: RandomJob, count: int) -> None:
+        actions, weights = zip(*self.ACTIONS, strict=True)
+        for action in self.random.choices(actions, weights, k=count):
+            tab.act(action)
+
+    @staticmethod
+    def _nothing_left(tab: RandomJob) -> bool:
+        state = tab.asked.page.get_attribute("#save-status", "data-state")
+        return state == "saved"
+
+    @staticmethod
+    def _asks(tab: RandomJob) -> set[Key]:
+        """The questions that show a conflict."""
+        keys = tab.asked.page.locator(".conflict").evaluate_all(
+            """(all) => all.map((one) => (one.closest("[data-key]")
+                || one.parentElement.querySelector("[data-key]")).dataset.key)"""
+        )
+        return {tuple(json.loads(key)) for key in keys}
+
+    @staticmethod
+    def _quiet(tab: RandomJob) -> None:
+        """Wait until the page sends nothing more. It says "conflict" exactly where a
+        question shows."""
+        tab.asked.page.wait_for_function(
+            """() => {
+              const state = document.querySelector("#save-status").dataset.state;
+              const asks = [...document.querySelectorAll(".conflict")]
+                .some((one) => !one.closest("[hidden]"));
+              const now = performance.now();
+              if (window.quietState !== state) [window.quietState, window.quietAt] = [state, now];
+              return state === (asks ? "conflict" : "saved") && now - window.quietAt > 60;
+            }"""
+        )
+
+    @staticmethod
+    def _changed(since: Held, held: Held) -> dict[tuple[Key, str], str]:
+        """What ``held`` holds otherwise than ``since``, by question and part."""
+        was, now = since.answers, held.answers
+        return {
+            (key, part): now.get(key, {}).get(part, "")
+            for key in was.keys() | now.keys()
+            for part in was.get(key, {}).keys() | now.get(key, {}).keys()
+            if was.get(key, {}).get(part) != now.get(key, {}).get(part)
+        }
+
+    @staticmethod
+    def _given(body: dict, key: Key, part: str) -> set[str]:
+        """What a request says about one part of a question. A share that covers no
+        element takes the part back."""
+        given = [fact for fact in body["facts"] if tuple(fact["key"]) == key]
+        for share in body.get("shares", ()):
+            if tuple(share["answer"]["key"][1:]) == key[1:]:
+                given += [share["answer"]] if key[0] in share["covers"] else [None]
+        return {
+            parts_of(answer and {"detail": ""} | answer).get(part, "")
+            for answer in given
+        }
+
+    def round(self, at: int, *, inner: bool = False) -> None:
+        tab = self.tabs[at]
+        page = tab.asked.page
+        self.log.append(f"-- tab {at}")
+        page.evaluate("() => { window.quietState = null; }")
+        tab.asserted.clear()
+        tab.shared.clear()
+        held = _hold_next(tab.asked)
+        self._actions(tab, self.random.randint(1, 4))
+        for action in (RandomJob.share, RandomJob.tick, RandomJob.own):
+            if self._nothing_left(tab):
+                tab.act(action)
+        if self._nothing_left(tab):
+            # The page sends nothing, so it does not read what is new.
+            page.unroute("**/answer/*")
+            return
+        if page.locator(".conflict").count():
+            # Each answer that is left can wait for a choice.
+            page.wait_for_timeout(500)
+            if not held:
+                page.unroute("**/answer/*")
+                return
+        tab.asked.until(lambda: len(held) == 1)
+        if self.random.random() < 0.5:
+            self.log.append("-- while the request is out")
+            self._actions(tab, self.random.randint(1, 2))
+        way = "goes" if inner else self.random.choice(("goes", "goes", "lost", "lands"))
+        landed = self.read[at]
+        if way == "lands":
+            status = _forward(held[0]).status
+            self.log.append(f"lands: {status}")
+            if status == 200:
+                landed, self.last = tab.asked.held(), at
+            if self.random.random() < 0.5:
+                self.round(1 - at, inner=True)
+                self.log.append(f"-- tab {at} again")
+        sharing = self._sharing(at)
+        asked_before = self._asks(tab)
+        # Where the request landed, the page cannot see that the other tab then set an
+        # answer back to the one before the request.
+        now = tab.asked.held()
+        seen = self._changed(self.read[at], now)
+        changed = seen or now.shares != self.read[at].shares
+        for key, part in seen:
+            # An edit that sets a part back to what the page read changes nothing.
+            if tab.asserted.get((key, part)) == self.read[at].answers.get(key, {}).get(
+                part, ""
+            ):
+                del tab.asserted[key, part]
+        unread = {
+            part: said
+            for part, said in self._changed(landed, now).items()
+            if part in seen
+        }
+        self.log.append(f"response: {way}")
+        if way == "goes":
+            held[0].continue_()
+        else:
+            self.lost += 1
+            held[0].abort()
+        if way != "goes":
+            # The page reads an equal change of the other tab as its own, which landed.
+            body = held[0].request.post_data_json
+            for (key, part), said in list(unread.items()):
+                if said in self._given(body, key, part):
+                    del unread[key, part]
+        self._settle(at, unread, sharing)
+        new = self.asks - asked_before
+        assert changed or not new, f"no other tab changed an answer: {new}"
+        page.unroute("**/answer/*")
+
+    def _sharing(self, at: int) -> dict[tuple[Key, str], str]:
+        """What the round gave to each part of a shared answer that has a tick. A
+        blank part says something only over a saved share."""
+        tab = self.tabs[at]
+        saved = {shape for shape, _, _ in self.read[at].shares}
+        ticks = tab.asked.shown().ticks
+        ticked = {("", *key[1:]) for key, on in ticks.items() if on}
+        return {
+            (shape, part): said
+            for (shape, part), (before, said) in tab.shared.items()
+            if shape in ticked and said != before and (said or shape in saved)
+        }
+
+    def _settle(
+        self,
+        at: int,
+        unread: dict[tuple[Key, str], str],
+        sharing: dict[tuple[Key, str], str],
+    ) -> None:
+        """Compare what the job holds with what the other tab saved, and answer
+        each question of the page."""
+        tab = self.tabs[at]
+        page = tab.asked.page
+        self._quiet(tab)
+        asks = self._asks(tab)
+        now_held = tab.asked.held().answers if unread else {}
+        for (key, part), said in unread.items():
+            tab.asserted.pop((key, part), None)
+            now = now_held.get(key, {}).get(part, "")
+            assert now == said or key in asks, (
+                f"{key}: {part} was {said!r} from the other tab, is {now!r}, and"
+                f" the page asked about {asks or 'nothing'}"
+            )
+        told = page.locator("#answer-problem").is_visible()
+        shares = tab.asked.shown().shares
+        for (shape, part), said in sharing.items():
+            shown = shares.get(shape, {part: said}).get(part, "")
+            assert shown == said or told, (
+                f"{shape}: {part} was {said!r}, is {shown!r}, and the page says nothing"
+            )
+        self.asks = asks
+        if asks or told:
+            tab.asserted.clear()
+        if asks and self.random.random() < 0.3:
+            # The person leaves the questions for later.
+            self.log.append("later")
+            self.read[at], self.last = tab.asked.held(), at
+            return
+        self._choose(at)
+
+    def _choose(self, at: int) -> None:
+        """Answer each question of the page, and compare it with the job."""
+        tab = self.tabs[at]
+        page = tab.asked.page
+        conflicts = page.locator(".conflict")
+        while conflicts.count():
+            self.asked += 1
+            choice = self.random.choice(("Keep mine", "Take theirs"))
+            self.log.append(choice)
+            conflicts.first.get_by_role("button", name=choice).evaluate(
+                "(one) => { window.quietState = null; one.click(); }"
+            )
+            self._quiet(tab)
+        self.read[at], self.last = tab.compare(), at
+
+    def amend(self) -> None:
+        """One tab amends the job, and the other one tries to save."""
+        behind = self.tabs[self.random.randrange(2)]
+        posts = behind.asked.posts
+        _amended(behind.asked)
+        new = behind.asked.held()
+        sent = len(posts)
+        self.log.append("-- amended")
+        self._actions(behind, 3)
+        behind.asked.page.wait_for_timeout(450)
+        assert len(posts) - sent <= 3, f"the page sent {posts[sent:]}"
+        assert all(status == 409 for status, _ in posts[sent:])
+        assert behind.asked.held() == new
+
+    def run(self) -> None:
+        try:
+            for _ in range(self.random.randint(3, 6)):
+                # Most rounds are of the tab that is behind.
+                behind = self.random.random() < 0.8
+                self.round(1 - self.last if behind else self.last)
+            self.log.append("-- the end")
+            if self.random.random() < 0.5:
+                self.amend()
+            else:
+                self._choose(self.last)
+                self.tabs[self.last].finish()
+        except Exception as wrong:
+            wrong.add_note("\n".join(self.log))
+            for tab in self.tabs:
+                wrong.add_note(tab.asked.sent())
+            raise
+
+
+def two_tabs_job(
+    browser, base: str, runner: StoresRunner, seed: int, *, width=1280
+) -> tuple[int, int]:
+    """Run the job of ``seed`` in two tabs, as :func:`random_job` runs one tab."""
+    with (
+        job(browser, base, runner, width=width) as first,
+        second_tab(first) as second,
+    ):
+        driver = TwoTabs(first, second, seed)
+        driver.run()
+        print(f"seed {seed}: asked {driver.asked}, lost {driver.lost}")
+        return sum(len(tab.asked.posts) for tab in driver.tabs), sum(
+            tab.missed for tab in driver.tabs
+        )
 
 
 def random_job(
@@ -1721,7 +3255,7 @@ def random_job(
     ) as asked:
         driver = RandomJob(asked, seed)
         driver.control = runner.control if controlled else None
-        driver.settled = bool(before)
+        driver.settled = frozenset(tuple(row["key"]) for row in before)
         driver.run(chosen.randint(12, 28))
         return len(asked.posts), driver.missed
 
@@ -1730,27 +3264,31 @@ def _setting(name: str, default: int) -> int:
     return int(os.environ.get(f"PAGE_SAVES_{name}", default))
 
 
-@pytest.mark.parametrize("asks", ["pause", "report"])
+@pytest.mark.parametrize("asks", JOBS)
 def test_a_random_job_saves_what_its_page_shows(browser, tiers, asks):
     """The page, the stored job and the run hold one set of answers after each
     settled step of each random job. The module docstring says how to run more
     jobs than the :data:`JOBS` of each page."""
     from playwright.sync_api import Error as PlaywrightError
 
-    first, count = _setting("FIRST", 0), _setting("JOBS", JOBS)
+    first, count = _setting("FIRST", 0), _setting("JOBS", JOBS[asks])
     requests, missed, failed = 0, 0, []
     catalog = bool(_setting("CATALOG", 0))
     with service(tiers, catalog=catalog) as (base, runner):
         for seed in range(first, first + count):
             try:
-                sent, gone = random_job(
-                    browser,
-                    base,
-                    runner,
-                    seed,
-                    report=asks == "report",
-                    width=_setting("WIDTH", 1280),
-                )
+                width = _setting("WIDTH", 1280)
+                if asks == "two tabs":
+                    sent, gone = two_tabs_job(browser, base, runner, seed, width=width)
+                else:
+                    sent, gone = random_job(
+                        browser,
+                        base,
+                        runner,
+                        seed,
+                        report=asks == "report",
+                        width=width,
+                    )
                 requests += sent
                 missed += gone
             except (AssertionError, PlaywrightError) as wrong:
