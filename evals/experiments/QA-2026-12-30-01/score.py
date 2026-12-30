@@ -3,7 +3,7 @@
 ``outputs.jsonl`` and ``outputs-third.jsonl`` hold one call on each line.
 ``lanes.json`` holds the leads of each lane and the verb of each must-find.
 ``labels.json`` and ``labels-third.json`` hold the leads that the blind reader
-named for each claim. ``repeats.json`` pairs each repeated sheet with its first
+named for each claim, by the rule in ``label-rule.txt``. ``repeats.json`` pairs each repeated sheet with its first
 sheet. The two ``criteria`` files hold the rules.
 """
 
@@ -18,13 +18,12 @@ ON_PATH = "alter-in-transit"
 TRANSIT_RULE = "tampering-unprotected-transit-crossing"
 
 
-def read_json(name):
-    return json.loads((HERE / name).read_text(encoding="utf-8"))
-
-
-def calls_of(name):
-    lines = (HERE / name).read_text(encoding="utf-8").splitlines()
-    return [json.loads(line, parse_float=Decimal) for line in lines]
+def read(name):
+    """The value of a ``.json`` file, or the list of the lines of a ``.jsonl`` file."""
+    text = (HERE / name).read_text(encoding="utf-8")
+    if name.endswith(".jsonl"):
+        return [json.loads(line, parse_float=Decimal) for line in text.splitlines()]
+    return json.loads(text)
 
 
 def figures(calls, lanes, labels):
@@ -49,6 +48,7 @@ def figures(calls, lanes, labels):
             total["claims on the path"] += on_path
             total["claims at an end"] += claim["verb"] in END_VERBS
             total["free claims"] += free
+            total["free claims with no link"] += free and not links
             total["free claims about a storage copy"] += (
                 free and claim["attacker_position"] == "storage-copy"
             )
@@ -97,25 +97,26 @@ def points_third(new):
 
 
 def main():
-    lanes = read_json("lanes.json")
-    first, third = read_json("labels.json"), read_json("labels-third.json")
-    calls = calls_of("outputs.jsonl")
+    lanes = read("lanes.json")
+    first, third = read("labels.json"), read("labels-third.json")
+    calls, calls_third = read("outputs.jsonl"), read("outputs-third.jsonl")
+    blocks = Counter((call["text"], call["case"]) for call in calls + calls_third)
+    assert set(blocks.values()) == {4}, "a case has an incomplete block"
     table = {
         text: figures([c for c in calls if c["text"] == text], lanes, first)
         for text in ("present", "second")
     }
-    table["third"] = figures(calls_of("outputs-third.jsonl"), lanes, third)
+    table["third"] = figures(calls_third, lanes, third)
     for name in table["present"]:
         print(f"{name}: " + ", ".join(f"{text} {table[text][name]}" for text in table))
 
     print("spend of E1", table["present"]["spend"] + table["second"]["spend"])
     print("spend of E2", table["third"]["spend"])
     print("E1:", verdict_second(table["present"], table["second"]))
-    print("E2, points 1 to 3:", *points_third(table["third"]))
 
     again = {
         claim: f"{sheet}-{claim.split('-')[1]}"
-        for new_sheet, sheet in read_json("repeats.json").items()
+        for new_sheet, sheet in read("repeats.json").items()
         for claim in third
         if claim.split("-")[0] == new_sheet
     }
@@ -124,6 +125,13 @@ def main():
         for claim, earlier in again.items()
     )
     print(f"repeated claims with equal labels: {equal} of {len(again)}")
+    if 100 * equal >= 85 * len(again):
+        print("E2, points 1 to 3:", *points_third(table["third"]))
+    else:
+        print("E2: the labels do not count")
+
+    threats = {third[claim].get("free") for claim in third.keys() - again.keys()}
+    print("different threats of the free claims of E2:", len(threats - {None}))
     marked = [
         k for k in third if third[k].get("repeat_of") or third[k].get("other_lane")
     ]
