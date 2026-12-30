@@ -1,5 +1,5 @@
 {
- "about": "The mapping rows of #3159. The relation goes from the clause or requirement to the term. status: accepted (two readers), draft (one reader), rejected (the second reader refused it). No person reviewed a row.",
+ "about": "The mapping rows of #3159. The relation goes from the clause or requirement to the term. status: accepted (two readers), draft (one reader), rejected (the mapping reader refused it). A row of the pool or of the onboarding standard holds a term and a status only. No person reviewed a row.",
  "reviewed_by": "",
  "local_terms": "katra.assertions.REGISTRY at the baseline commit holds the definition of each local term.",
  "local_to_external": "docs/standards-links.toml",

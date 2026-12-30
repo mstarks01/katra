@@ -112,9 +112,11 @@
  "links": {
   "floors": {
    "A": 0.25,
-   "B": 0.3
+   "B": 0.3,
+   "B, external": 0.4
   },
   "expected_links": 45,
+  "links_with_the_same_relation": 41,
   "links_that_one_reader_gave": 5,
   "arms": {
    "before: A, words of local terms": {
@@ -143,6 +145,20 @@
      "share": 0.111
     },
     "false": 10,
+    "unresolved": 0
+   },
+   "before: B, three local and three external terms": {
+    "precision": {
+     "count": 13,
+     "of": 53,
+     "share": 0.245
+    },
+    "recall": {
+     "count": 13,
+     "of": 45,
+     "share": 0.289
+    },
+    "false": 40,
     "unresolved": 0
    },
    "after: local rows only (in both arms)": {
@@ -423,6 +439,20 @@
      "share": 0.116
     },
     "false": 6,
+    "unresolved": 0
+   },
+   "before: B, three local and three external terms": {
+    "precision": {
+     "count": 13,
+     "of": 47,
+     "share": 0.277
+    },
+    "recall": {
+     "count": 13,
+     "of": 43,
+     "share": 0.302
+    },
+    "false": 34,
     "unresolved": 0
    },
    "after: local rows only (in both arms)": {
@@ -1087,8 +1117,9 @@
     "author": "no-evidence",
     "observations_kept": 1,
     "A": "no-evidence",
-    "B-exact": "no-evidence",
-    "B-any": "no-evidence"
+    "B, exact fits on both sides": "no-evidence",
+    "B, exact fit of the fact only": "no-evidence",
+    "B, each fit": "no-evidence"
    },
    {
     "id": "N02",
@@ -1099,8 +1130,9 @@
     "author": "no-evidence",
     "observations_kept": 1,
     "A": "no-evidence",
-    "B-exact": "no-evidence",
-    "B-any": "no-evidence"
+    "B, exact fits on both sides": "no-evidence",
+    "B, exact fit of the fact only": "no-evidence",
+    "B, each fit": "no-evidence"
    },
    {
     "id": "N03",
@@ -1111,8 +1143,9 @@
     "author": "no-evidence",
     "observations_kept": 1,
     "A": "no-evidence",
-    "B-exact": "no-evidence",
-    "B-any": "no-evidence"
+    "B, exact fits on both sides": "no-evidence",
+    "B, exact fit of the fact only": "no-evidence",
+    "B, each fit": "no-evidence"
    },
    {
     "id": "N04",
@@ -1123,8 +1156,9 @@
     "author": "no-evidence",
     "observations_kept": 0,
     "A": "no-evidence",
-    "B-exact": "no-evidence",
-    "B-any": "no-evidence"
+    "B, exact fits on both sides": "no-evidence",
+    "B, exact fit of the fact only": "no-evidence",
+    "B, each fit": "no-evidence"
    },
    {
     "id": "N05",
@@ -1135,8 +1169,9 @@
     "author": "no-evidence",
     "observations_kept": 1,
     "A": "no-evidence",
-    "B-exact": "no-evidence",
-    "B-any": "no-evidence"
+    "B, exact fits on both sides": "no-evidence",
+    "B, exact fit of the fact only": "no-evidence",
+    "B, each fit": "no-evidence"
    },
    {
     "id": "N06",
@@ -1147,8 +1182,9 @@
     "author": "evidence-for",
     "observations_kept": 1,
     "A": "evidence-for",
-    "B-exact": "evidence-for",
-    "B-any": "evidence-for"
+    "B, exact fits on both sides": "evidence-for",
+    "B, exact fit of the fact only": "evidence-for",
+    "B, each fit": "evidence-for"
    },
    {
     "id": "N07",
@@ -1159,8 +1195,9 @@
     "author": "evidence-against",
     "observations_kept": 1,
     "A": "evidence-against",
-    "B-exact": "evidence-against",
-    "B-any": "evidence-against"
+    "B, exact fits on both sides": "evidence-against",
+    "B, exact fit of the fact only": "evidence-against",
+    "B, each fit": "evidence-against"
    },
    {
     "id": "N08",
@@ -1171,8 +1208,9 @@
     "author": "conflicting-evidence",
     "observations_kept": 2,
     "A": "conflicting-evidence",
-    "B-exact": "conflicting-evidence",
-    "B-any": "conflicting-evidence"
+    "B, exact fits on both sides": "conflicting-evidence",
+    "B, exact fit of the fact only": "conflicting-evidence",
+    "B, each fit": "conflicting-evidence"
    },
    {
     "id": "N09",
@@ -1183,8 +1221,9 @@
     "author": "exception-approved",
     "observations_kept": 1,
     "A": "exception-approved",
-    "B-exact": "exception-approved",
-    "B-any": "exception-approved"
+    "B, exact fits on both sides": "exception-approved",
+    "B, exact fit of the fact only": "exception-approved",
+    "B, each fit": "exception-approved"
    },
    {
     "id": "N10",
@@ -1195,8 +1234,9 @@
     "author": "applicability-unknown",
     "observations_kept": 2,
     "A": "applicability-unknown",
-    "B-exact": "applicability-unknown",
-    "B-any": "applicability-unknown"
+    "B, exact fits on both sides": "applicability-unknown",
+    "B, exact fit of the fact only": "applicability-unknown",
+    "B, each fit": "applicability-unknown"
    },
    {
     "id": "N11",
@@ -1207,8 +1247,9 @@
     "author": "not-applicable",
     "observations_kept": 2,
     "A": "not-applicable",
-    "B-exact": "not-applicable",
-    "B-any": "not-applicable"
+    "B, exact fits on both sides": "not-applicable",
+    "B, exact fit of the fact only": "not-applicable",
+    "B, each fit": "not-applicable"
    },
    {
     "id": "N12",
@@ -1219,8 +1260,9 @@
     "author": "out-of-scope",
     "observations_kept": 1,
     "A": "out-of-scope",
-    "B-exact": "out-of-scope",
-    "B-any": "out-of-scope"
+    "B, exact fits on both sides": "out-of-scope",
+    "B, exact fit of the fact only": "out-of-scope",
+    "B, each fit": "out-of-scope"
    },
    {
     "id": "N13",
@@ -1231,8 +1273,9 @@
     "author": "no-evidence",
     "observations_kept": 1,
     "A": "no-evidence",
-    "B-exact": "no-evidence",
-    "B-any": "no-evidence"
+    "B, exact fits on both sides": "no-evidence",
+    "B, exact fit of the fact only": "no-evidence",
+    "B, each fit": "no-evidence"
    },
    {
     "id": "N14",
@@ -1243,8 +1286,9 @@
     "author": "evidence-for",
     "observations_kept": 1,
     "A": "evidence-for",
-    "B-exact": "evidence-for",
-    "B-any": "evidence-for"
+    "B, exact fits on both sides": "evidence-for",
+    "B, exact fit of the fact only": "evidence-for",
+    "B, each fit": "evidence-for"
    },
    {
     "id": "N15",
@@ -1255,8 +1299,9 @@
     "author": "no-evidence",
     "observations_kept": 1,
     "A": "no-evidence",
-    "B-exact": "no-evidence",
-    "B-any": "no-evidence"
+    "B, exact fits on both sides": "no-evidence",
+    "B, exact fit of the fact only": "no-evidence",
+    "B, each fit": "no-evidence"
    },
    {
     "id": "N16",
@@ -1267,8 +1312,9 @@
     "author": "evidence-for",
     "observations_kept": 2,
     "A": "evidence-for",
-    "B-exact": "evidence-for",
-    "B-any": "evidence-for"
+    "B, exact fits on both sides": "evidence-for",
+    "B, exact fit of the fact only": "evidence-for",
+    "B, each fit": "evidence-for"
    },
    {
     "id": "N17",
@@ -1279,8 +1325,9 @@
     "author": "not-in-graph",
     "observations_kept": 0,
     "A": "not-in-graph",
-    "B-exact": "not-in-graph",
-    "B-any": "not-in-graph"
+    "B, exact fits on both sides": "not-in-graph",
+    "B, exact fit of the fact only": "not-in-graph",
+    "B, each fit": "not-in-graph"
    },
    {
     "id": "N18",
@@ -1291,8 +1338,9 @@
     "author": "no-evidence",
     "observations_kept": 1,
     "A": "no-evidence",
-    "B-exact": "no-evidence",
-    "B-any": "evidence-for"
+    "B, exact fits on both sides": "no-evidence",
+    "B, exact fit of the fact only": "no-evidence",
+    "B, each fit": "evidence-for"
    },
    {
     "id": "N19",
@@ -1303,8 +1351,9 @@
     "author": "no-evidence",
     "observations_kept": 1,
     "A": "no-evidence",
-    "B-exact": "evidence-for",
-    "B-any": "evidence-for"
+    "B, exact fits on both sides": "no-evidence",
+    "B, exact fit of the fact only": "evidence-for",
+    "B, each fit": "evidence-for"
    },
    {
     "id": "N20",
@@ -1315,8 +1364,9 @@
     "author": "no-evidence",
     "observations_kept": 1,
     "A": "no-evidence",
-    "B-exact": "no-evidence",
-    "B-any": "evidence-for"
+    "B, exact fits on both sides": "no-evidence",
+    "B, exact fit of the fact only": "no-evidence",
+    "B, each fit": "evidence-for"
    },
    {
     "id": "N21",
@@ -1327,8 +1377,9 @@
     "author": "no-evidence",
     "observations_kept": 1,
     "A": "no-evidence",
-    "B-exact": "no-evidence",
-    "B-any": "no-evidence"
+    "B, exact fits on both sides": "no-evidence",
+    "B, exact fit of the fact only": "no-evidence",
+    "B, each fit": "no-evidence"
    },
    {
     "id": "N22",
@@ -1339,8 +1390,9 @@
     "author": "no-evidence",
     "observations_kept": 1,
     "A": "no-evidence",
-    "B-exact": "no-evidence",
-    "B-any": "no-evidence"
+    "B, exact fits on both sides": "no-evidence",
+    "B, exact fit of the fact only": "no-evidence",
+    "B, each fit": "no-evidence"
    }
   ],
   "marked_alike": {
@@ -1350,10 +1402,11 @@
   },
   "wrong": {
    "A": [],
-   "B-exact": [
+   "B, exact fits on both sides": [],
+   "B, exact fit of the fact only": [
     "N19"
    ],
-   "B-any": [
+   "B, each fit": [
     "N18",
     "N19",
     "N20"
@@ -1361,10 +1414,11 @@
   },
   "unsupported_evidence": {
    "A": [],
-   "B-exact": [
+   "B, exact fits on both sides": [],
+   "B, exact fit of the fact only": [
     "N19"
    ],
-   "B-any": [
+   "B, each fit": [
     "N18",
     "N19",
     "N20"
@@ -1384,11 +1438,10 @@
  },
  "skos": {
   "relations": {
+   "narrowMatch": 12,
    "broadMatch": 42,
-   "exactMatch": 3,
-   "narrowMatch": 12
+   "exactMatch": 3
   },
-  "direction_survives_a_turn": true,
   "exactMatch_is_transitive": true,
   "closeMatch_is_transitive": false,
   "local_pairs_that_exactMatch_makes_equal": [],
@@ -1400,7 +1453,7 @@
      "not-equivalent",
      "not-equivalent"
     ],
-    "one_concept_means_equivalent": "equivalent"
+    "a_rule_that_reads_one_concept_as_equal": "equivalent"
    },
    {
     "id": "E02",
@@ -1408,7 +1461,7 @@
      "not-equivalent",
      "not-equivalent"
     ],
-    "one_concept_means_equivalent": "equivalent"
+    "a_rule_that_reads_one_concept_as_equal": "equivalent"
    },
    {
     "id": "E03",
@@ -1416,7 +1469,7 @@
      "not-equivalent",
      "not-equivalent"
     ],
-    "one_concept_means_equivalent": "equivalent"
+    "a_rule_that_reads_one_concept_as_equal": "equivalent"
    },
    {
     "id": "E04",
@@ -1424,7 +1477,7 @@
      "equivalent",
      "equivalent"
     ],
-    "one_concept_means_equivalent": "equivalent"
+    "a_rule_that_reads_one_concept_as_equal": "equivalent"
    },
    {
     "id": "E05",
@@ -1432,7 +1485,7 @@
      "not-equivalent",
      "not-equivalent"
     ],
-    "one_concept_means_equivalent": "equivalent"
+    "a_rule_that_reads_one_concept_as_equal": "equivalent"
    }
   ],
   "false_equivalences": [
@@ -1465,7 +1518,7 @@
    false,
    true
   ],
-  "prov_term_for_usable_now": null,
+  "prov_term_for_a_reading_that_no_longer_counts": "wasInvalidatedBy",
   "prov_term_for_disputed": null
  },
  "oscal": {
@@ -1575,19 +1628,39 @@
    }
   },
   "matcher_with_definitions": {
-   "precision": {
-    "count": 9,
-    "of": 30,
-    "share": 0.3
+   "before: B, words of local and external terms": {
+    "precision": {
+     "count": 9,
+     "of": 30,
+     "share": 0.3
+    },
+    "recall": {
+     "count": 9,
+     "of": 45,
+     "share": 0.2
+    },
+    "false": 21,
+    "unresolved": 0
    },
-   "recall": {
-    "count": 9,
-    "of": 45,
-    "share": 0.2
-   },
-   "false": 21,
-   "unresolved": 0
+   "before: B, three local and three external terms": {
+    "precision": {
+     "count": 10,
+     "of": 34,
+     "share": 0.294
+    },
+    "recall": {
+     "count": 10,
+     "of": 45,
+     "share": 0.222
+    },
+    "false": 24,
+    "unresolved": 0
+   }
   },
-  "floor": 0.2
+  "floors": {
+   "A": 0.25,
+   "B": 0.2,
+   "B, external": 0.35
+  }
  }
 }

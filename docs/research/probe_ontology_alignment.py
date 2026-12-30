@@ -1,7 +1,7 @@
 """Compare katra's own terms with an external vocabulary layer, offline (#3159).
 
-Each number in ``ontology-alignment.md`` comes from this script. Run it from
-the repository root::
+The figures in ``ontology-alignment.md`` come from this script, except those that
+the record names. Run it from the repository root::
 
     KATRA_OFFLINE=1 uv run python docs/research/probe_ontology_alignment.py
 
@@ -38,7 +38,7 @@ import time
 import tomllib
 import tracemalloc
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from itertools import combinations
 from pathlib import Path
 from typing import Any, get_args
@@ -70,6 +70,8 @@ LINKS = Path("docs/standards-links.toml")
 CORPUS = Path("evals/corpus")
 
 Links = dict[str, set[str]]
+#: From the local and the external term of a requirement to other local terms.
+Reach = Callable[[str, str], set[str]]
 #: The external terms that a table links to one local term, with the fit.
 ToExternal = dict[str, dict[str, str]]
 
@@ -420,9 +422,7 @@ def part_state(
     return "no-evidence"
 
 
-def state(
-    case: Mapping[str, Any], graph: RecordGraph, reach: Mapping[str, set[str]]
-) -> str:
+def state(case: Mapping[str, Any], graph: RecordGraph, reach: Reach) -> str:
     """The state of one element against one requirement. No state says "satisfied"."""
     rule = case["rule"]
     if rule["outside_graph"]:
@@ -446,7 +446,7 @@ def state(
             graph,
             rule["subject"],
             part,
-            {part["local"]} | reach.get(part["external"], set()),
+            {part["local"]} | reach(part["local"], part["external"]),
             rule["environment"],
         )
         for part in rule["parts"]
@@ -476,15 +476,32 @@ def reach_of(table: ToExternal, fits: set[str]) -> dict[str, set[str]]:
     return dict(out)
 
 
+def reach_by(table: ToExternal, asked: set[str], held: set[str]) -> Reach:
+    """The other local terms that a part of a requirement reaches.
+
+    ``asked`` holds the fits that count between the term of the requirement and
+    the external term, and ``held`` those between the external term and the
+    term of the fact.
+    """
+    reached = reach_of(table, held)
+
+    def reach(local: str, external: str) -> set[str]:
+        fit = table[local].get(external)
+        return reached.get(external, set()) if fit in asked else set()
+
+    return reach
+
+
 FITS = {"exact": {"exact"}, "any": {"exact", "broader", "narrower"}}
 
 
 def negative_cases(fixtures: dict, marks: dict, table: ToExternal) -> dict[str, Any]:
     model = case_model()
-    arms: dict[str, dict[str, set[str]]] = {
-        "A": {},
-        "B-exact": reach_of(table, FITS["exact"]),
-        "B-any": reach_of(table, FITS["any"]),
+    arms: dict[str, Reach] = {
+        "A": lambda local, external: set(),
+        "B, exact fits on both sides": reach_by(table, FITS["exact"], FITS["exact"]),
+        "B, exact fit of the fact only": reach_by(table, FITS["any"], FITS["exact"]),
+        "B, each fit": reach_by(table, FITS["any"], FITS["any"]),
     }
     rows = []
     wrong: dict[str, list[str]] = {arm: [] for arm in arms}
@@ -521,6 +538,16 @@ def negative_cases(fixtures: dict, marks: dict, table: ToExternal) -> dict[str, 
     }
 
 
+def corpus_graphs() -> Iterator[RecordGraph]:
+    """The graph of each corpus case that has a reference catalog."""
+    for case in load_corpus(CORPUS):
+        folder = CORPUS / case.id
+        if facts_path(folder).is_file():
+            texts = source_texts(case.sources)
+            catalog = reference_catalog(load_facts(folder), case.model, texts)
+            yield RecordGraph.of_extracted(case.model, catalog)
+
+
 def corpus_leaks(table: ToExternal) -> dict[str, Any]:
     """The facts of the corpus that an external term gives to another predicate.
 
@@ -531,14 +558,8 @@ def corpus_leaks(table: ToExternal) -> dict[str, Any]:
     facts = 0
     leaks: dict[str, int] = dict.fromkeys(reaches, 0)
     touched: dict[str, int] = dict.fromkeys(reaches, 0)
-    for case in load_corpus(CORPUS):
-        folder = CORPUS / case.id
-        if not facts_path(folder).is_file():
-            continue
-        catalog = reference_catalog(
-            load_facts(folder), case.model, source_texts(case.sources)
-        )
-        for found in RecordGraph.of_extracted(case.model, catalog).observations():
+    for graph in corpus_graphs():
+        for found in graph.observations():
             if not found.settled:
                 continue
             facts += 1
@@ -571,18 +592,11 @@ def skos(table: ToExternal, fixtures: dict, marks: dict) -> dict[str, Any]:
         "broader": "broadMatch",
         "narrower": "narrowMatch",
     }
-    inverse = {
-        "exactMatch": "exactMatch",
-        "broadMatch": "narrowMatch",
-        "narrowMatch": "broadMatch",
-    }
     triples = {
         (local, relation[fit], external)
         for local, held in table.items()
         for external, fit in held.items()
     }
-    turned = {(end, inverse[name], start) for start, name, end in triples}
-    back = {(end, inverse[name], start) for start, name, end in turned}
     equal = reach_of(table, FITS["exact"])
     loose = reach_of(table, FITS["any"])
     merged = {pair for held in equal.values() for pair in combinations(sorted(held), 2)}
@@ -597,14 +611,13 @@ def skos(table: ToExternal, fixtures: dict, marks: dict) -> dict[str, Any]:
             {
                 "id": pair["id"],
                 "readers": readers,
-                "one_concept_means_equivalent": (
+                "a_rule_that_reads_one_concept_as_equal": (
                     "equivalent" if first == second else "not-equivalent"
                 ),
             }
         )
     return {
         "relations": dict(Counter(name for _, name, _ in triples)),
-        "direction_survives_a_turn": back == triples,
         "exactMatch_is_transitive": traits["exactMatch"]["transitive"],
         "closeMatch_is_transitive": traits["closeMatch"]["transitive"],
         "local_pairs_that_exactMatch_makes_equal": sorted(map(list, merged)),
@@ -614,7 +627,7 @@ def skos(table: ToExternal, fixtures: dict, marks: dict) -> dict[str, Any]:
             row["id"]
             for row in pairs
             if set(row["readers"]) == {"not-equivalent"}
-            and row["one_concept_means_equivalent"] == "equivalent"
+            and row["a_rule_that_reads_one_concept_as_equal"] == "equivalent"
         ],
     }
 
@@ -647,7 +660,7 @@ def prov(fixtures: dict) -> dict[str, Any]:
         "Activity",
         "Agent",
         "wasRevisionOf",
-        "used",
+        "wasInvalidatedBy",
     }
     if used - terms:
         raise AssertionError(f"not in PROV-O: {sorted(used - terms)}")
@@ -660,6 +673,7 @@ def prov(fixtures: dict) -> dict[str, Any]:
         (first.id, "wasGeneratedBy", "activity:assertion-pass"),
         (first.id, "value", first.value),
         (corrected.id, "wasRevisionOf", first.id),
+        (first.id, "wasInvalidatedBy", "activity:answer"),
         (corrected.id, "wasGeneratedBy", "activity:answer"),
         (corrected.id, "wasAttributedTo", "agent:owner"),
         (corrected.id, "value", corrected.value),
@@ -679,7 +693,7 @@ def prov(fixtures: dict) -> dict[str, Any]:
         "trail_reaches_the_source": trail[-1] == "source:description",
         "katra_keeps_both_observations": len(graph.observations()) == 2,
         "katra_says_which_is_usable": [first.settled, corrected.settled],
-        "prov_term_for_usable_now": None,
+        "prov_term_for_a_reading_that_no_longer_counts": "wasInvalidatedBy",
         "prov_term_for_disputed": None,
     }
 
@@ -910,14 +924,8 @@ def release_change(
 def inventory(table: ToExternal, crosswalk: dict) -> dict[str, Any]:
     seen: Counter[str] = Counter()
     scoped: Counter[str] = Counter()
-    for case in load_corpus(CORPUS):
-        folder = CORPUS / case.id
-        if not facts_path(folder).is_file():
-            continue
-        catalog = reference_catalog(
-            load_facts(folder), case.model, source_texts(case.sources)
-        )
-        for found in RecordGraph.of_extracted(case.model, catalog).observations():
+    for graph in corpus_graphs():
+        for found in graph.observations():
             seen[found.predicate] += 1
             scoped.update(kind for kind, _ in found.scope)
     return {
@@ -931,6 +939,7 @@ def inventory(table: ToExternal, crosswalk: dict) -> dict[str, Any]:
             "predicates_that_the_pass_extracts": sum(
                 r.extracted for r in REGISTRY.values()
             ),
+            # The data flow is the one relationship type outside the table.
             "relationship_types": len(RELATIONSHIPS) + 1,
             "qualifier_kinds": len(get_args(QualifierKind)),
             "capability_keys": len(CAPABILITIES),
@@ -985,6 +994,7 @@ def link_arms(
     pool_external = {u: accepted(row, "external") for u, row in pool.items()}
     pool_all = joined(pool_local, pool_external)
     expected, unresolved = truth(marks)
+    readings = [reader["clauses"] for reader in marks["readers"]]
     held = {c["id"]: c for c in fixtures["standards"]["heldout"]["clauses"]}
     first = fixtures["standards"]["onboarding"]["clauses"]
     rows = crosswalk["heldout"]
@@ -1016,6 +1026,15 @@ def link_arms(
             for c, r in crosswalk["onboarding"].items()
         },
     )
+    names = Matcher(external_text)
+    names_floor = best_floor(
+        names,
+        first,
+        {c: accepted(r, "external") for c, r in crosswalk["onboarding"].items()},
+    )
+    matched_names = {
+        c: names.matches(row["text"], names_floor) for c, row in held.items()
+    }
     matched_a = {c: own.matches(row["text"], own_floor) for c, row in held.items()}
     matched_b = {c: both.matches(row["text"], both_floor) for c, row in held.items()}
 
@@ -1038,6 +1057,9 @@ def link_arms(
     arms = {
         "before: A, words of local terms": shared(matched_a, pool_local),
         "before: B, words of local and external terms": shared(matched_b, pool_all),
+        "before: B, three local and three external terms": shared(
+            joined(matched_a, matched_names), pool_all
+        ),
         "after: local rows only (in both arms)": shared(local, pool_local),
         "after: A, local rows and direct links": joined(
             shared(local, pool_local), direct
@@ -1100,8 +1122,13 @@ def link_arms(
 
     first_rows = crosswalk["onboarding"]
     return {
-        "floors": {"A": own_floor, "B": both_floor},
+        "floors": {"A": own_floor, "B": both_floor, "B, external": names_floor},
         "expected_links": sum(map(len, expected.values())),
+        "links_with_the_same_relation": sum(
+            readings[0][c]["links"][u] == readings[1][c]["links"][u]
+            for c, units in expected.items()
+            for u in units
+        ),
         "links_that_one_reader_gave": sum(map(len, unresolved.values())),
         "arms": {
             name: score(found, expected, unresolved) for name, found in arms.items()
@@ -1341,10 +1368,10 @@ def run(sources: Path | None) -> tuple[dict[str, Any], dict[str, Any]]:
         checked, texts = timed("sources", lambda: with_sources(sources, fixtures))
         used = {term: texts[term] for term in terms}
         found = link_arms(fixtures, crosswalk, marks, table, used)
-        name = "before: B, words of local and external terms"
+        before = [name for name in found["arms"] if name.startswith("before: B")]
         results["with_sources"] = checked | {
-            "matcher_with_definitions": found["arms"][name],
-            "floor": found["floors"]["B"],
+            "matcher_with_definitions": {n: found["arms"][n] for n in before},
+            "floors": found["floors"],
         }
     return results, cost
 

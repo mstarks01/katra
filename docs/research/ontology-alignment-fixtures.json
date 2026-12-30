@@ -2,6 +2,7 @@
  "about": "Inputs of probe_ontology_alignment.py (#3159). Both company standards are synthetic. The file names requirements of ASVS 5.0.0 and NIST SP 800-53 by ID only.",
  "baseline_commit": "6bec2d2534be0c2b5d20e9ced3925588929ae704",
  "frozen": "2026-12-30T16:57:50Z",
+ "frozen_note": "The hashes are of the working files. This repository holds their content in other files, so a reader cannot recompute them.",
  "frozen_sha256": {
   "heldout.json": "fd44bb8d2be55eba8ff2ff610db991e7461f4ca4d3df0224ae9b3aae8efedd12",
   "onboarding.json": "ffa862a8dae89333008f082402af9ad34cd4c9cd52e595b81eb64f26f128a46c",
@@ -13,9 +14,17 @@
   "reader/marks-1.json": "fd2c298db916719cff7258cc0f7cf4659712929d8bafbb438cd866f3727419ae",
   "reader/marks-2.json": "09833e37d346d40cf66fe7ab954eeb4e8133165fdfcc958d692b462fa544bdd2",
   "docs/standards-links.toml": "743d7904ead7d13b2ed200af0df897e72f3d00c990226f91c6a953667daa8cfd",
-  "docs/research/probe_ontology_alignment.py": "c3de77adb3bf4447691e88d01676d7c8b385d74fbcee6983a3430dffee856ec5",
-  "held-rows.json": "94f435638fa9c78b19ec0b1c5518c7f72214e478955ea6404911ae36466ad87a",
-  "mapper2/rows.json": "ef09738d97def610428e5c1edf6bfc2fb333d9f0731f7d33150f624c103bf5a1"
+  "docs/research/probe_ontology_alignment.py": "c3de77adb3bf4447691e88d01676d7c8b385d74fbcee6983a3430dffee856ec5"
+ },
+ "after_the_freeze": {
+  "held-rows.json": [
+   "2026-12-30T16:58:40Z",
+   "94f435638fa9c78b19ec0b1c5518c7f72214e478955ea6404911ae36466ad87a"
+  ],
+  "mapper2/rows.json": [
+   "2026-12-30T16:59:34Z",
+   "ef09738d97def610428e5c1edf6bfc2fb333d9f0731f7d33150f624c103bf5a1"
+  ]
  },
  "criteria": {
   "written_before": "the held-out standard and the marks were opened",
