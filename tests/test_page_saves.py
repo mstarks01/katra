@@ -1203,6 +1203,317 @@ def test_undo_before_a_save_keeps_the_answer_from_before_the_share(asked):
     assert asked.held().answers[key] == {"value": "yes"}
 
 
+@pytest.mark.parametrize("before", [True, False], ids=["tick first", "tick later"])
+def test_undo_brings_back_each_own_answer_and_note(asked, before):
+    """The shared answer replaced the own answers of two elements, in each form of an
+    answer. The page, the job, a reload and the run agree."""
+    said = {
+        PARTS: ({FACETS[0]: "no", FACETS[1]: "yes", "note": "own"}, FACETS[0], "yes"),
+        MECHANISM: ({"value": "a vault"}, "value", "none"),
+        CHOICE: ({"value": "no", "note": "own"}, "value", "yes"),
+    }
+    own = {key_of(shape, s): said[shape][0] for shape in SHAPES for s in (ORDERS, LOG)}
+    for shape, (answer, _, _) in said.items():
+        for store in (ORDERS, LOG):
+            for part, words in answer.items():
+                asked.put(asked.row(shape, store), part, words)
+    asked.settle()
+    for shape, (_, part, words) in said.items():
+        if not before:
+            asked.put(asked.shared(shape), part, words)
+        for store in (ORDERS, LOG):
+            asked.tick(shape, store)
+        if before:
+            asked.put(asked.shared(shape), part, words)
+    asked.settle()
+    assert {asked.held().answers[key_of(CHOICE, s)]["value"] for s in STORES[:2]} == {
+        "yes"
+    }
+    for shape in SHAPES:
+        asked.undo(shape)
+    asked.settle()
+
+    assert asked.held().answers == own
+    assert asked.held().shares == []
+    shown = asked.shown()
+    assert {key: shown.rows.get(key, answer) for key, answer in own.items()} == own
+    asked.reload()
+    assert asked.held().answers == own
+    asked.put(asked.row(CHOICE, CACHE), "value", "yes")
+    read = {fact.key: parts_of(fact) for fact in asked.start()}
+    assert {key: read.get(key) for key in own} == own
+
+
+def test_undo_returns_a_later_tick_to_its_own_answer(asked):
+    """The shared answer before the change stays for the element that it covered. An
+    element with an own answer leaves it, and an element with none stays ticked."""
+    asked.put(asked.row(CHOICE, LOG), "value", "no")
+    asked.tick(CHOICE, ORDERS)
+    asked.put(asked.shared(CHOICE), "value", "unknown")
+    asked.settle()
+    asked.put(asked.shared(CHOICE), "value", "yes")
+    for store in (LOG, CACHE):
+        asked.tick(CHOICE, store)
+    asked.settle()
+    asked.undo(CHOICE)
+    asked.settle()
+
+    held = asked.held()
+    assert held.answers[key_of(CHOICE, LOG)] == {"value": "no"}
+    ((_, answer, covers),) = held.shares
+    assert (answer, covers) == ({"value": "unknown"}, {ORDERS, CACHE})
+
+
+def test_a_reload_offers_no_undo(asked):
+    """The page holds what the shared answer replaced, and no reload keeps it."""
+    asked.put(asked.row(CHOICE, ORDERS), "value", "no")
+    asked.tick(CHOICE, ORDERS)
+    asked.put(asked.shared(CHOICE), "value", "yes")
+    asked.settle()
+    undo = asked.shared(CHOICE).get_by_role("button", name="Undo")
+    assert undo.is_visible()
+    asked.reload()
+
+    assert asked.shared(CHOICE).is_visible()
+    assert not undo.is_visible()
+
+
+@pytest.mark.parametrize("read", [False, True], ids=["behind", "in conflict"])
+def test_undo_asks_before_it_replaces_an_answer_of_another_tab(pause, read):
+    """The own answer that comes back is older than the answer of the other tab."""
+    # The order of the page.
+    stores = (LOG, ORDERS)
+    keys = [key_of(CHOICE, store) for store in stores]
+    for store in stores:
+        pause.put(pause.row(CHOICE, store), "value", "no")
+        pause.tick(CHOICE, store)
+    pause.settle()
+    theirs = [{"key": key, "value": "unknown"} for key in keys]
+    if read:
+        _elsewhere(pause, facts=theirs)
+    pause.put(pause.shared(CHOICE), "value", "yes")
+    conflicts = pause.page.locator(".conflict")
+    if read:
+        conflicts.nth(1).wait_for()
+    else:
+        pause.settle()
+        _elsewhere(pause, facts=theirs)
+    pause.undo(CHOICE)
+    conflicts.nth(1).wait_for()
+    pause.page.wait_for_timeout(300)
+    assert [pause.held().answers[key]["value"] for key in keys] == ["unknown"] * 2
+
+    for name in ("Keep mine", "Take theirs"):
+        conflicts.first.get_by_role("button", name=name).click()
+    test_browser.saved(pause.page)
+    kept = [pause.held().answers[key]["value"] for key in keys]
+    assert kept == ["no", "unknown"]
+
+
+def test_undo_asks_before_it_replaces_what_another_tab_took_away(pause):
+    """The other tab took the own answer of an element back, and a part of another
+    question that the shared answer did not write."""
+    key, parts = key_of(CHOICE, ORDERS), key_of(PARTS, ORDERS)
+    pause.put(pause.row(CHOICE, ORDERS), "value", "no")
+    pause.tick(CHOICE, ORDERS)
+    for part, said in zip(FACETS, ("no", "yes"), strict=True):
+        pause.put(pause.row(PARTS, ORDERS), part, said)
+    pause.tick(PARTS, ORDERS)
+    pause.put(pause.shared(PARTS), FACETS[0], "yes")
+    pause.settle()
+    gone = [{"key": key, "facets": []}, {"key": parts, "facets": [FACETS[1]]}]
+    _elsewhere(pause, take_back=gone)
+    pause.put(pause.shared(CHOICE), "value", "yes")
+    pause.page.locator(".conflict", has_text="Removed elsewhere").wait_for()
+    pause.undo(CHOICE)
+    pause.undo(PARTS)
+    pause.page.wait_for_timeout(300)
+    assert key not in pause.held().answers
+
+    pause.page.get_by_role("button", name="Keep mine").click()
+    test_browser.saved(pause.page)
+    assert pause.held().answers == {key: {"value": "no"}, parts: {FACETS[0]: "no"}}
+
+
+def test_undo_after_a_second_tick_brings_back_the_own_answer(asked):
+    """The untick left the row blank. What the person gives after the untick takes the
+    place of the same part. An answer that was blank before the first tick stays so."""
+    asked.put(asked.row(MECHANISM, ORDERS), "value", "a vault")
+    asked.put(asked.row(PARTS, ORDERS), FACETS[0], "no")
+    for shape, part, said in ((MECHANISM, "value", "none"), (PARTS, FACETS[0], "yes")):
+        asked.tick(shape, ORDERS)
+        asked.put(asked.shared(shape), part, said)
+        asked.tick(shape, ORDERS, on=False)
+        if shape == PARTS:
+            asked.put(asked.row(PARTS, ORDERS), FACETS[1], "yes")
+        asked.tick(shape, ORDERS)
+        asked.undo(shape)
+    for store, said in ((ORDERS, "no"), (LOG, "no"), (CACHE, "no")):
+        asked.put(asked.row(CHOICE, store), "value", said)
+    asked.settle()
+    asked.put(asked.row(CHOICE, CACHE), "value", "")
+    for store in STORES:
+        asked.tick(CHOICE, store)
+    asked.put(asked.shared(CHOICE), "value", "yes")
+    asked.settle()
+    for store in (ORDERS, LOG):
+        asked.tick(CHOICE, store, on=False)
+    asked.put(asked.row(CHOICE, LOG), "value", "unknown")
+    # A letter typed and deleted takes no answer away.
+    note = asked.row(CHOICE, ORDERS).locator(".answer-detail")
+    note.press_sequentially("x")
+    note.press("Backspace")
+    for store in (ORDERS, LOG):
+        asked.tick(CHOICE, store)
+    asked.undo(CHOICE)
+    asked.settle()
+
+    assert asked.held().answers == {
+        key_of(MECHANISM, ORDERS): {"value": "a vault"},
+        key_of(PARTS, ORDERS): {FACETS[0]: "no", FACETS[1]: "yes"},
+        key_of(CHOICE, ORDERS): {"value": "no"},
+        key_of(CHOICE, LOG): {"value": "unknown"},
+    }
+
+
+def test_undo_after_a_second_tick_keeps_the_earlier_shared_answer(asked):
+    """The shared answer covered the element before its last change. The own part is
+    none of its parts."""
+    asked.put(asked.row(PARTS, ORDERS), FACETS[1], "yes")
+    asked.tick(PARTS, ORDERS)
+    for said in ("no", "yes"):
+        asked.put(asked.shared(PARTS), FACETS[0], said)
+        asked.settle()
+    asked.tick(PARTS, ORDERS, on=False)
+    asked.tick(PARTS, ORDERS)
+    asked.undo(PARTS)
+    asked.settle()
+
+    held = asked.held()
+    both = {FACETS[0]: "no", FACETS[1]: "yes"}
+    assert held.answers[key_of(PARTS, ORDERS)] == both
+    assert [covers for _, _, covers in held.shares] == [{ORDERS}]
+
+
+def test_undo_brings_back_no_answer_over_take_theirs(pause):
+    """The person accepted that another tab took the own answer back."""
+    key = key_of(CHOICE, ORDERS)
+    pause.put(pause.row(CHOICE, ORDERS), "value", "no")
+    pause.tick(CHOICE, ORDERS)
+    pause.settle()
+    _elsewhere(pause, take_back=[{"key": key, "facets": []}])
+    pause.put(pause.shared(CHOICE), "value", "yes")
+    pause.page.get_by_role("button", name="Take theirs").click()
+    test_browser.saved(pause.page)
+    pause.tick(CHOICE, ORDERS)
+    pause.undo(CHOICE)
+    pause.settle()
+
+    assert pause.held().answers == {}
+
+
+@pytest.mark.parametrize("note", ["own", "we checked it"], ids=["other", "equal"])
+def test_undo_keeps_an_own_note_that_no_save_held(asked, note):
+    """The own note stands beside a note of the shared answer. The row shows it until
+    the save, and "Undo" shows it again."""
+    asked.put(asked.shared(CHOICE), "value", "yes")
+    asked.put(asked.shared(CHOICE), "note", "we checked it")
+    if not asked.report:
+        test_browser._hold_answers(asked.page)
+    asked.put(asked.row(CHOICE, ORDERS), "note", note)
+    asked.tick(CHOICE, ORDERS)
+    asked.put(asked.shared(CHOICE), "value", "unknown")
+    asked.undo(CHOICE)
+
+    shown = {"value": "yes", "note": note}
+    assert asked.shown().rows[key_of(CHOICE, ORDERS)] == shown
+
+
+def test_undo_during_a_save_keeps_a_note_equal_to_the_shared_one(pause):
+    own = {"value": "no", "note": "we checked it"}
+    for part, said in own.items():
+        pause.put(pause.row(CHOICE, ORDERS), part, said)
+    pause.tick(CHOICE, ORDERS)
+    pause.settle()
+    pause.put(pause.shared(CHOICE), "note", own["note"])
+    held = _hold_next(pause)
+    pause.put(pause.shared(CHOICE), "value", "yes")
+    pause.until(lambda: len(held) == 1)
+    pause.undo(CHOICE)
+    held[0].continue_()
+    pause.settle()
+
+    assert pause.held().answers[key_of(CHOICE, ORDERS)] == own
+
+
+def test_undo_takes_back_a_named_mechanism_in_one_step(asked):
+    asked.tick(MECHANISM, ORDERS)
+    asked.put(asked.shared(MECHANISM), "value", "none")
+    asked.put(asked.shared(MECHANISM), "value", "a vault")
+    asked.settle()
+    asked.undo(MECHANISM)
+    asked.settle()
+
+    assert asked.shown().shares[MECHANISM] == {"value": "none"}
+    assert asked.held().answers[key_of(MECHANISM, ORDERS)] == {"value": "none"}
+
+
+def test_undo_brings_back_no_answer_that_another_tab_replaced(pause):
+    """The other tab answered the element and took that answer back, and the page read
+    each of the two."""
+    key = key_of(CHOICE, ORDERS)
+    pause.put(pause.row(CHOICE, ORDERS), "value", "no")
+    pause.put(pause.shared(CHOICE), "value", "yes")
+    for store in (ORDERS, LOG):
+        pause.tick(CHOICE, store)
+    pause.settle()
+    _elsewhere(pause, facts=[{"key": key, "value": "unknown"}])
+    pause.put(pause.row(MECHANISM, CACHE), "value", "none")
+    pause.settle()
+    _elsewhere(pause, take_back=[{"key": key, "facets": []}])
+    pause.put(pause.row(MECHANISM, CACHE), "value", "unknown")
+    pause.settle()
+    pause.tick(CHOICE, ORDERS)
+    pause.undo(CHOICE)
+    pause.settle()
+
+    assert key not in pause.held().answers
+
+
+def test_an_own_note_beside_a_shared_value_shows_after_a_reload(asked):
+    """The person typed the note before the tick, so the job holds the two."""
+    asked.put(asked.shared(CHOICE), "value", "yes")
+    if not asked.report:
+        held = test_browser._hold_answers(asked.page)
+    asked.put(asked.row(CHOICE, ORDERS), "note", "own")
+    asked.tick(CHOICE, ORDERS)
+    if not asked.report:
+        test_browser._release(asked.page, held, 2)
+    asked.settle()
+    asked.reload()
+    asked.row(CHOICE, ORDERS)
+
+    key, both = key_of(CHOICE, ORDERS), {"value": "yes", "note": "own"}
+    assert asked.held().answers[key] == both
+    assert asked.shown().rows[key] == both
+
+
+def test_undo_goes_where_the_shared_answer_of_another_tab_shows(pause):
+    """The own answer is older than the shared answer of the other tab."""
+    pause.put(pause.row(CHOICE, ORDERS), "value", "no")
+    pause.tick(CHOICE, ORDERS)
+    pause.put(pause.shared(CHOICE), "value", "yes")
+    pause.settle()
+    share = {"answer": {"key": CHOICE, "value": "unknown"}, "covers": [ORDERS]}
+    _elsewhere(pause, shares=[share])
+    pause.put(pause.row(MECHANISM, CACHE), "value", "none")
+    pause.settle()
+
+    assert pause.shown().shares[CHOICE] == {"value": "unknown"}
+    undo = pause.shared(CHOICE).get_by_role("button", name="Undo")
+    assert not undo.is_visible()
+
+
 def test_a_note_cleared_before_a_tick_is_the_note_of_the_share(asked):
     asked.tick(CHOICE, ORDERS)
     asked.put(asked.shared(CHOICE), "note", "we checked it")
@@ -2053,6 +2364,8 @@ def test_cover_every_element_over_the_share_of_another_tab_says_so(pause):
         test_browser.saved(other.page)
 
         assert DROPPED in other.page.locator("#answer-problem").inner_text()
+        undo = other.shared(CHOICE).get_by_role("button", name="Undo")
+        assert not undo.is_visible()
         answers = other.held().answers
         assert answers[key_of(CHOICE, ORDERS)] == {"value": "yes"}
         assert answers[key_of(MECHANISM, LOG)] == {"value": "none"}
@@ -2700,6 +3013,12 @@ class RandomJob:
         #: What each part of a shared answer was before the first action on it, and
         #: what the last one gave it.
         self.shared: dict[tuple[Key, str], tuple[str, str]] = {}
+        #: The own answers that the shared answer replaced since its last change, which
+        #: "Undo" puts back.
+        self.replaced: dict[Key, dict[str, str]] = {}
+        #: The same of each element that the person then unticked. A new tick covers it
+        #: again.
+        self.unticked: dict[Key, dict[str, str]] = {}
         #: The actions whose control a save that landed took away.
         self.missed = 0
         #: The questions whose answer the run of the report read.
@@ -2739,6 +3058,7 @@ class RandomJob:
         self.log.append(f"put {shape} {store} {part}={said!r}")
         self.asked.put(row, part, said)
         key = key_of(shape, store)
+        self._given_again(key, part, said)
         # A part that is equal to that of the Control stays the Control's.
         if self.control is None or (key, part) not in _CONTROLLED:
             self.asserted[key, part] = said
@@ -2760,6 +3080,7 @@ class RandomJob:
         note.press("End")
         note.press_sequentially("x")
         note.press("Backspace")
+        self._given_again(key_of(shape, store), "note", note.input_value())
 
     def tick(self) -> None:
         shape, store = self.random.choice(self.shapes), self.random.choice(self.stores)
@@ -2767,6 +3088,12 @@ class RandomJob:
         if not tick.count():
             return
         self.log.append(f"tick {shape} {store}")
+        key = key_of(shape, store)
+        if tick.is_checked():
+            self.unticked[key] = self.replaced.pop(key, {})
+        else:
+            first = self.unticked.pop(key, {})
+            self.replaced[key] = first | self._own_answers().get(key, {})
         tick.click()
         self._forget(shape)
 
@@ -2790,6 +3117,7 @@ class RandomJob:
             return
         self.log.append(f"share {shape} {part}={said!r}")
         before = self.asked.shown().shares.get(shape, {}).get(part, "")
+        self._replace(shape)
         self.asked.put(self.asked.shared(shape), part, said)
         self._forget(shape)
         first, _ = self.shared.get((shape, part), (before, said))
@@ -2801,6 +3129,7 @@ class RandomJob:
             return
         said = self.random.sample(("we", " check", " each", " one"), k=3)
         self.log.append(f"share {CHOICE} note in steps {said}")
+        self._replace(CHOICE)
         note = self.asked.shared(CHOICE).locator(".answer-detail")
         note.press("End")
         for words in said:
@@ -2813,6 +3142,18 @@ class RandomJob:
 
     def undo(self) -> None:
         self._press("Undo")
+
+    def share_and_undo(self) -> None:
+        """Share an answer over an own one, with the tick before or after it, and undo
+        the change after a save or before it."""
+        shapes, stores = self.shapes, self.stores
+        self.shapes = [self.random.choice(shapes)]
+        self.stores = [self.random.choice(stores)]
+        first = self.random.sample((RandomJob.tick, RandomJob.share), k=2)
+        then = self.random.choice((RandomJob.settle, RandomJob.wait))
+        for action in (RandomJob.own, *first, then, RandomJob.undo, RandomJob.settle):
+            self.act(action)
+        self.shapes, self.stores = shapes, stores
 
     def _press(self, name: str) -> None:
         shape = self.random.choice(self.shapes)
@@ -2841,8 +3182,38 @@ class RandomJob:
             if key[1:] == shape[1:]:
                 del self.asserted[key, part]
 
+    def _own_answers(self) -> dict[Key, dict[str, str]]:
+        """What the open row of each element shows, or else what the job holds."""
+        return self.asked.held().answers | self.asked.shown().rows
+
+    def _replace(self, shape: Key) -> None:
+        """Note what a change of a shared answer replaces. Over an earlier shared
+        answer, the page and the job do not show the own answer of an element."""
+        shown = self.asked.shown()
+        blank = not shown.shares[shape].keys() - {"note"}
+        answers = self._own_answers()
+        for noted in (self.replaced, self.unticked):
+            for key in [key for key in noted if key[1:] == shape[1:]]:
+                del noted[key]
+        for key, ticked in shown.ticks.items():
+            if blank and ticked and key[1:] == shape[1:]:
+                self.replaced[key] = answers.get(key, {})
+
+    def _given_again(self, key: Key, part: str, said: str) -> None:
+        """An edit takes the element out of the shared answer. "Undo" after a new tick
+        brings back no part that the person took away."""
+        if key in self.replaced:
+            self.unticked[key] = self.replaced.pop(key)
+        if not said:
+            self.unticked.get(key, {}).pop(part, None)
+
     def _press_undo(self, shape: Key) -> None:
-        """An "Undo" can change each part of the shared answer."""
+        """An "Undo" can change each part of the shared answer, and puts back each own
+        answer."""
+        for key in [key for key in self.replaced if key[1:] == shape[1:]]:
+            for part, said in self.replaced.pop(key).items():
+                if self.control is None or (key, part) not in _CONTROLLED:
+                    self.asserted[key, part] = said
         for asked, part in list(self.shared):
             if asked == shape:
                 del self.shared[asked, part]
@@ -2853,6 +3224,8 @@ class RandomJob:
         if self.asked.report or not self._clicked(button):
             return
         self.log.append(f"skip {shape} {store}")
+        self.replaced.pop(key_of(shape, store), None)
+        self.unticked.pop(key_of(shape, store), None)
         self._forget(shape)
 
     def untick_control(self) -> None:
@@ -2862,12 +3235,16 @@ class RandomJob:
         self.log.append("control")
         self.asked.page.click(f"#offer-{self.control}")
         self.asserted.clear()
+        self.replaced.clear()
+        self.unticked.clear()
 
     def reload(self) -> None:
         self.settle()
         self.log.append("reload")
         self.asked.reload()
         self.asserted.clear()
+        self.replaced.clear()
+        self.unticked.clear()
         self.compare()
 
     def settle(self) -> None:
@@ -2895,6 +3272,7 @@ class RandomJob:
         (share_note_in_steps, 2),
         (cover_all, 1),
         (undo, 2),
+        (share_and_undo, 2),
         (skip, 1),
         (untick_control, 2),
         (reload, 1),
@@ -3119,6 +3497,8 @@ class TwoTabs:
         page.evaluate("() => { window.quietState = null; }")
         tab.asserted.clear()
         tab.shared.clear()
+        tab.replaced.clear()
+        tab.unticked.clear()
         held = _hold_next(tab.asked)
         self._actions(tab, self.random.randint(1, 4))
         for action in (RandomJob.share, RandomJob.tick, RandomJob.own):

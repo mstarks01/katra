@@ -83,11 +83,14 @@ element the saved share covers keeps holding it while the box does not list it. 
 first-run page shows a covered element under "Your answers", marked as a shared
 answer. The report page restores each box from the draft's shares over the
 shares its run read. Beside each shared answer a line names the elements it
-covers, and "Undo" puts back the answer before its last change and each element
-that change wrote. A blank shared answer takes the held share back, as an empty
-`covers` does. So "Undo" of the first shared answer does too. A note in a shared
-answer that is blank is not saved, and the page says so. The report export prints an answer that a share wrote in
-whole as one shared answer with its count of elements; a correction to a final
+covers, and "Undo" puts back the answer before its last change. It also puts back
+the own answer and the own note of each element of the box that the shared answer
+wrote since. This includes an element that a person ticked after that change, and
+not an element that the box does not list. A blank
+shared answer takes the held share back, as an empty `covers` does. So "Undo"
+of the first shared answer does too. A note in a shared answer that is blank is
+not saved, and the page says so. The report export prints an answer that a
+share wrote in whole as one shared answer with its count of elements; a correction to a final
 report is its element's own answer.
 
 A job that carries another job's answers (ADR 0079) or an amendment's new job

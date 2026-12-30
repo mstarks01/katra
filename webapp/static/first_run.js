@@ -1065,7 +1065,11 @@
     for (const row of changed) {
       // A new shared answer does not choose between the two answers of an element, and
       // neither does a person who leaves the row, such as for one of the two buttons.
-      if (row.conflict && event?.type !== "focusout" && !(row.inherited && replaced(null, conflicts.get(rowKey(row)), row.read()))) {
+      // "Undo" does not choose either: it brings back an older answer.
+      const theirs = conflicts.get(rowKey(row));
+      const unsettled = event?.type === "undo" ? !sameAnswer(theirs, row.read())
+        : event?.type === "focusout" || (row.inherited && replaced(null, theirs, row.read()));
+      if (row.conflict && !unsettled) {
         clearConflict(row);
       }
       // An answer takes the place of a skip that waits.
