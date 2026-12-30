@@ -1,0 +1,657 @@
+{
+ "about": "The expected answers of #3159, by two blind readers that worked apart. Neither reader is a person.",
+ "readers": [
+  {
+   "clauses": {
+    "BFS-1.1": {
+     "kind": "organizational",
+     "local": [],
+     "links": {},
+     "applicability": "every business service",
+     "ambiguous": false
+    },
+    "BFS-1.2": {
+     "kind": "organizational",
+     "local": [],
+     "links": {},
+     "applicability": "new or materially changed services with a Severe or High residual rating",
+     "ambiguous": false
+    },
+    "BFS-1.4": {
+     "kind": "organizational",
+     "local": [],
+     "links": {
+      "AT-4": "intersects"
+     },
+     "applicability": "all personnel, including agency staff and depot contractors",
+     "ambiguous": false
+    },
+    "BFS-2.1": {
+     "kind": "design",
+     "local": [
+      "authentication-mechanism"
+     ],
+     "links": {
+      "IA-2": "intersects"
+     },
+     "applicability": "internal applications used by staff",
+     "ambiguous": false
+    },
+    "BFS-2.2": {
+     "kind": "design",
+     "local": [
+      "mfa-requirement",
+      "authentication-mechanism"
+     ],
+     "links": {
+      "IA-2": "intersects"
+     },
+     "applicability": "sessions from outside the corporate network by accounts that view Restricted information or alter shipment instructions",
+     "ambiguous": false
+    },
+    "BFS-2.3": {
+     "kind": "design",
+     "local": [],
+     "links": {
+      "IA-5": "intersects"
+     },
+     "applicability": "customer portals that accept passwords",
+     "ambiguous": false
+    },
+    "BFS-2.5": {
+     "kind": "design",
+     "local": [
+      "credential-lifetime",
+      "credential-expiry",
+      "credential-revocation"
+     ],
+     "links": {
+      "V7.3.1": "superset"
+     },
+     "applicability": "sessions of administrative tools, customer portals and warehouse handhelds",
+     "ambiguous": false
+    },
+    "BFS-3.1": {
+     "kind": "design",
+     "local": [
+      "authorization-scope-checks-each-request",
+      "authorization-scope-checks-ownership"
+     ],
+     "links": {
+      "V8.2.2": "subset",
+      "V8.4.1": "intersects",
+      "AC-3": "subset"
+     },
+     "applicability": "services that hold records for more than one customer organization",
+     "ambiguous": false
+    },
+    "BFS-3.2": {
+     "kind": "mixed",
+     "local": [
+      "authorization-grant",
+      "authorization-scope-least-privilege",
+      "authorization-scope-checks-each-request"
+     ],
+     "links": {
+      "V8.2.1": "intersects",
+      "AC-3": "intersects",
+      "AC-6": "intersects"
+     },
+     "applicability": "administrative tools and services with elevated functions",
+     "ambiguous": false
+    },
+    "BFS-3.4": {
+     "kind": "design",
+     "local": [
+      "authentication-mechanism",
+      "credential-sharing",
+      "credential-lifetime",
+      "authorization-grant",
+      "capacity-limits-rate"
+     ],
+     "links": {
+      "IA-9": "intersects",
+      "AC-3": "intersects",
+      "AC-6": "intersects",
+      "V8.2.1": "intersects",
+      "V12.1.3": "intersects",
+      "V9.2.1": "intersects",
+      "SC-5": "intersects"
+     },
+     "applicability": "interfaces that trading partners call",
+     "ambiguous": false
+    },
+    "BFS-4.1": {
+     "kind": "design",
+     "local": [
+      "transport-encryption",
+      "destination-verification"
+     ],
+     "links": {
+      "SC-8": "subset",
+      "V12.3.1": "intersects",
+      "V12.3.2": "superset",
+      "V12.3.4": "intersects"
+     },
+     "applicability": "network traffic that carries information classed Internal or higher",
+     "ambiguous": false
+    },
+    "BFS-4.2": {
+     "kind": "design",
+     "local": [
+      "storage-encryption",
+      "credential-custody"
+     ],
+     "links": {
+      "SC-28": "intersects",
+      "SC-12": "intersects",
+      "V11.1.1": "intersects",
+      "V13.3.1": "intersects",
+      "V14.2.4": "intersects"
+     },
+     "applicability": "data stores that hold Restricted information",
+     "ambiguous": true
+    },
+    "BFS-4.3": {
+     "kind": "design",
+     "local": [
+      "credential-custody",
+      "credential-rotation",
+      "security-configuration-secret-store"
+     ],
+     "links": {
+      "V13.3.1": "intersects",
+      "IA-5": "intersects"
+     },
+     "applicability": "all systems that use service secrets",
+     "ambiguous": false
+    },
+    "BFS-5.1": {
+     "kind": "design",
+     "local": [
+      "content-validation-validates",
+      "content-validation-encodes"
+     ],
+     "links": {
+      "SI-10": "superset",
+      "V2.2.1": "intersects"
+     },
+     "applicability": "all applications and interfaces that receive data",
+     "ambiguous": false
+    },
+    "BFS-5.2": {
+     "kind": "design",
+     "local": [
+      "content-validation",
+      "content-validation-validates",
+      "capacity-limits-size",
+      "code-execution"
+     ],
+     "links": {
+      "SI-10": "intersects",
+      "V2.2.1": "intersects"
+     },
+     "applicability": "services that accept file uploads",
+     "ambiguous": false
+    },
+    "BFS-6.1": {
+     "kind": "design",
+     "local": [
+      "internet-exposure",
+      "reachability-named-callers"
+     ],
+     "links": {
+      "SC-7": "intersects",
+      "AC-4": "intersects"
+     },
+     "applicability": "production and pre-production environments",
+     "ambiguous": false
+    },
+    "BFS-6.2": {
+     "kind": "design",
+     "local": [
+      "storage-encryption"
+     ],
+     "links": {
+      "SC-28": "intersects",
+      "V14.3.1": "intersects"
+     },
+     "applicability": "warehouse handhelds and the services they connect to",
+     "ambiguous": false
+    },
+    "BFS-6.3": {
+     "kind": "mixed",
+     "local": [
+      "update-process-scheduled"
+     ],
+     "links": {
+      "SI-2": "intersects"
+     },
+     "applicability": "all systems, with deadlines by severity and internet reachability",
+     "ambiguous": false
+    },
+    "BFS-7.1": {
+     "kind": "design",
+     "local": [
+      "audit-evidence-record-protected",
+      "data-exposure-clean-logs",
+      "record-attribution"
+     ],
+     "links": {
+      "AU-3": "intersects",
+      "AU-8": "intersects",
+      "AU-9": "intersects",
+      "V16.2.1": "superset"
+     },
+     "applicability": "all production services",
+     "ambiguous": false
+    },
+    "BFS-7.2": {
+     "kind": "mixed",
+     "local": [
+      "stored-copy-access-encrypted",
+      "failure-handling-recovers"
+     ],
+     "links": {
+      "CP-9": "intersects",
+      "CP-10": "intersects"
+     },
+     "applicability": "services designated Tier 1 in the Service Catalogue",
+     "ambiguous": false
+    },
+    "BFS-8.1": {
+     "kind": "mixed",
+     "local": [],
+     "links": {},
+     "applicability": "services that process personal information of customers, consignees or drivers",
+     "ambiguous": false
+    },
+    "BFS-8.2": {
+     "kind": "design",
+     "local": [],
+     "links": {
+      "SI-12": "subset",
+      "V14.2.4": "intersects"
+     },
+     "applicability": "data stores that hold customer, consignee or driver information",
+     "ambiguous": false
+    },
+    "BFS-8.3": {
+     "kind": "mixed",
+     "local": [
+      "data-exposure-minimal-fields"
+     ],
+     "links": {
+      "V14.2.3": "intersects",
+      "AC-4": "intersects"
+     },
+     "applicability": "services that disclose personal information outside the company, and development and test environments",
+     "ambiguous": false
+    },
+    "BFS-9.1": {
+     "kind": "organizational",
+     "local": [],
+     "links": {
+      "SR-6": "intersects"
+     },
+     "applicability": "suppliers that host Birch information or connect to Birch networks",
+     "ambiguous": false
+    }
+   },
+   "cases": {
+    "N01": "no-evidence",
+    "N02": "no-evidence",
+    "N03": "no-evidence",
+    "N04": "no-evidence",
+    "N05": "no-evidence",
+    "N06": "evidence-for",
+    "N07": "evidence-against",
+    "N08": "conflicting-evidence",
+    "N09": "exception-approved",
+    "N10": "applicability-unknown",
+    "N11": "not-applicable",
+    "N12": "out-of-scope",
+    "N13": "no-evidence",
+    "N14": "evidence-for",
+    "N15": "no-evidence",
+    "N16": "evidence-for",
+    "N17": "not-in-graph",
+    "N18": "no-evidence",
+    "N19": "no-evidence",
+    "N20": "no-evidence",
+    "N21": "no-evidence",
+    "N22": "no-evidence"
+   },
+   "pairs": {
+    "E01": "not-equivalent",
+    "E02": "not-equivalent",
+    "E03": "not-equivalent",
+    "E04": "equivalent",
+    "E05": "not-equivalent"
+   }
+  },
+  {
+   "clauses": {
+    "BFS-1.1": {
+     "kind": "organizational",
+     "local": [],
+     "links": {},
+     "applicability": "every business service",
+     "ambiguous": false
+    },
+    "BFS-1.2": {
+     "kind": "organizational",
+     "local": [],
+     "links": {},
+     "applicability": "new or materially changed service with a Severe or High residual risk",
+     "ambiguous": false
+    },
+    "BFS-1.4": {
+     "kind": "organizational",
+     "local": [],
+     "links": {
+      "AT-4": "intersects"
+     },
+     "applicability": "all personnel, including agency staff and contractors",
+     "ambiguous": false
+    },
+    "BFS-2.1": {
+     "kind": "design",
+     "local": [
+      "authentication-mechanism"
+     ],
+     "links": {
+      "IA-2": "intersects"
+     },
+     "applicability": "internal applications used by staff",
+     "ambiguous": false
+    },
+    "BFS-2.2": {
+     "kind": "design",
+     "local": [
+      "mfa-requirement"
+     ],
+     "links": {
+      "IA-2": "intersects"
+     },
+     "applicability": "sessions from outside the corporate network by accounts that view Restricted information or alter shipment instructions",
+     "ambiguous": false
+    },
+    "BFS-2.3": {
+     "kind": "design",
+     "local": [],
+     "links": {
+      "IA-5": "intersects"
+     },
+     "applicability": "customer portals that accept passwords",
+     "ambiguous": false
+    },
+    "BFS-2.5": {
+     "kind": "design",
+     "local": [
+      "credential-lifetime",
+      "credential-revocation"
+     ],
+     "links": {
+      "V7.3.1": "superset"
+     },
+     "applicability": "administrative tools, customer portals and warehouse handhelds",
+     "ambiguous": false
+    },
+    "BFS-3.1": {
+     "kind": "design",
+     "local": [
+      "authorization-scope-checks-ownership",
+      "authorization-scope-checks-each-request"
+     ],
+     "links": {
+      "AC-3": "subset",
+      "V8.4.1": "equal",
+      "V8.2.2": "subset"
+     },
+     "applicability": "services that hold records for more than one customer",
+     "ambiguous": false
+    },
+    "BFS-3.2": {
+     "kind": "mixed",
+     "local": [
+      "authorization-grant",
+      "authorization-scope-least-privilege"
+     ],
+     "links": {
+      "AC-3": "intersects",
+      "AC-6": "intersects",
+      "V8.2.1": "intersects",
+      "V8.1.1": "intersects"
+     },
+     "applicability": "services with elevated functions",
+     "ambiguous": false
+    },
+    "BFS-3.4": {
+     "kind": "design",
+     "local": [
+      "authentication-mechanism",
+      "credential-sharing",
+      "credential-lifetime",
+      "authorization-grant",
+      "capacity-limits-rate"
+     ],
+     "links": {
+      "IA-9": "intersects",
+      "AC-3": "intersects",
+      "AC-6": "intersects",
+      "V8.2.1": "intersects",
+      "SC-5": "intersects",
+      "V12.1.3": "intersects",
+      "V9.2.1": "intersects"
+     },
+     "applicability": "interfaces that trading partners call",
+     "ambiguous": false
+    },
+    "BFS-4.1": {
+     "kind": "design",
+     "local": [
+      "transport-encryption",
+      "destination-verification"
+     ],
+     "links": {
+      "SC-8": "subset",
+      "V12.3.1": "intersects",
+      "V12.3.2": "superset",
+      "V12.3.4": "intersects"
+     },
+     "applicability": "network traffic that carries Internal or higher information",
+     "ambiguous": false
+    },
+    "BFS-4.2": {
+     "kind": "design",
+     "local": [
+      "storage-encryption",
+      "credential-custody"
+     ],
+     "links": {
+      "SC-28": "intersects",
+      "SC-12": "intersects",
+      "V14.2.4": "intersects"
+     },
+     "applicability": "stores that hold Restricted information",
+     "ambiguous": true
+    },
+    "BFS-4.3": {
+     "kind": "mixed",
+     "local": [
+      "security-configuration-secret-store",
+      "credential-custody",
+      "credential-rotation"
+     ],
+     "links": {
+      "IA-5": "intersects",
+      "V13.3.1": "intersects"
+     },
+     "applicability": "all systems that use service secrets",
+     "ambiguous": false
+    },
+    "BFS-5.1": {
+     "kind": "design",
+     "local": [
+      "content-validation-validates",
+      "content-validation-encodes"
+     ],
+     "links": {
+      "SI-10": "superset",
+      "V2.2.1": "intersects"
+     },
+     "applicability": "all applications and interfaces that receive data",
+     "ambiguous": false
+    },
+    "BFS-5.2": {
+     "kind": "design",
+     "local": [
+      "capacity-limits-size",
+      "content-validation",
+      "content-validation-validates",
+      "code-execution"
+     ],
+     "links": {
+      "SI-10": "intersects",
+      "V2.2.1": "intersects"
+     },
+     "applicability": "services that accept file uploads",
+     "ambiguous": false
+    },
+    "BFS-6.1": {
+     "kind": "design",
+     "local": [
+      "internet-exposure",
+      "reachability-named-callers"
+     ],
+     "links": {
+      "SC-7": "subset",
+      "AC-4": "subset"
+     },
+     "applicability": "production and pre-production environments",
+     "ambiguous": false
+    },
+    "BFS-6.2": {
+     "kind": "design",
+     "local": [
+      "storage-encryption"
+     ],
+     "links": {
+      "SC-28": "intersects"
+     },
+     "applicability": "warehouse handhelds and the services they connect to",
+     "ambiguous": false
+    },
+    "BFS-6.3": {
+     "kind": "mixed",
+     "local": [
+      "update-process-scheduled"
+     ],
+     "links": {
+      "SI-2": "intersects"
+     },
+     "applicability": "all systems",
+     "ambiguous": false
+    },
+    "BFS-7.1": {
+     "kind": "design",
+     "local": [
+      "audit-evidence-record-protected",
+      "data-exposure-clean-logs",
+      "record-attribution"
+     ],
+     "links": {
+      "AU-3": "superset",
+      "V16.2.1": "superset",
+      "AU-9": "intersects",
+      "AU-8": "intersects"
+     },
+     "applicability": "all production services",
+     "ambiguous": false
+    },
+    "BFS-7.2": {
+     "kind": "mixed",
+     "local": [
+      "stored-copy-access-encrypted",
+      "failure-handling-recovers"
+     ],
+     "links": {
+      "CP-9": "intersects",
+      "CP-10": "intersects"
+     },
+     "applicability": "services designated Tier 1",
+     "ambiguous": false
+    },
+    "BFS-8.1": {
+     "kind": "mixed",
+     "local": [],
+     "links": {},
+     "applicability": "services that process personal information",
+     "ambiguous": false
+    },
+    "BFS-8.2": {
+     "kind": "design",
+     "local": [],
+     "links": {
+      "SI-12": "subset",
+      "V14.2.4": "intersects"
+     },
+     "applicability": "stores of customer, consignee or driver information that is not under a legal hold",
+     "ambiguous": false
+    },
+    "BFS-8.3": {
+     "kind": "mixed",
+     "local": [
+      "data-exposure-minimal-fields"
+     ],
+     "links": {
+      "V14.2.3": "intersects"
+     },
+     "applicability": "disclosure of personal information outside the company, and development and test environments",
+     "ambiguous": false
+    },
+    "BFS-9.1": {
+     "kind": "organizational",
+     "local": [],
+     "links": {
+      "SR-6": "intersects"
+     },
+     "applicability": "suppliers that host Birch information or connect to Birch networks",
+     "ambiguous": false
+    }
+   },
+   "cases": {
+    "N01": "no-evidence",
+    "N02": "no-evidence",
+    "N03": "no-evidence",
+    "N04": "no-evidence",
+    "N05": "no-evidence",
+    "N06": "evidence-for",
+    "N07": "evidence-against",
+    "N08": "conflicting-evidence",
+    "N09": "exception-approved",
+    "N10": "applicability-unknown",
+    "N11": "not-applicable",
+    "N12": "out-of-scope",
+    "N13": "no-evidence",
+    "N14": "evidence-for",
+    "N15": "no-evidence",
+    "N16": "evidence-for",
+    "N17": "not-in-graph",
+    "N18": "no-evidence",
+    "N19": "no-evidence",
+    "N20": "no-evidence",
+    "N21": "no-evidence",
+    "N22": "no-evidence"
+   },
+   "pairs": {
+    "E01": "not-equivalent",
+    "E02": "not-equivalent",
+    "E03": "not-equivalent",
+    "E04": "equivalent",
+    "E05": "not-equivalent"
+   }
+  }
+ ]
+}

@@ -1,0 +1,2627 @@
+{
+ "about": "Inputs of probe_ontology_alignment.py (#3159). Both company standards are synthetic. The file names requirements of ASVS 5.0.0 and NIST SP 800-53 by ID only.",
+ "baseline_commit": "6bec2d2534be0c2b5d20e9ced3925588929ae704",
+ "frozen": "2026-12-30T16:57:50Z",
+ "frozen_sha256": {
+  "heldout.json": "fd44bb8d2be55eba8ff2ff610db991e7461f4ca4d3df0224ae9b3aae8efedd12",
+  "onboarding.json": "ffa862a8dae89333008f082402af9ad34cd4c9cd52e595b81eb64f26f128a46c",
+  "pool.json": "8c98f86f53eac4d41f2e47da21c0490b182a57d79813fe576d00ed97d79ddf98",
+  "author-rows.json": "cae12a02984a244dc8b9c5b25f5115accb4202716074934448abc4dd49ade53d",
+  "mapper/rows.json": "6ef89680ba5f54d08b7e036accb5b65e60c879c5f2e09a9f2a32aa2bca1c49c1",
+  "cases.json": "e247cb34456f17beb6b441734af9b5c63f3142f8aef46b03f6348fcbb72f98a1",
+  "criteria.json": "40cc3d536ceb9da1ed0e2cae8e23836884284083f26a50cd408b425546f0fac7",
+  "reader/marks-1.json": "fd2c298db916719cff7258cc0f7cf4659712929d8bafbb438cd866f3727419ae",
+  "reader/marks-2.json": "09833e37d346d40cf66fe7ab954eeb4e8133165fdfcc958d692b462fa544bdd2",
+  "docs/standards-links.toml": "743d7904ead7d13b2ed200af0df897e72f3d00c990226f91c6a953667daa8cfd",
+  "docs/research/probe_ontology_alignment.py": "c3de77adb3bf4447691e88d01676d7c8b385d74fbcee6983a3430dffee856ec5",
+  "held-rows.json": "94f435638fa9c78b19ec0b1c5518c7f72214e478955ea6404911ae36466ad87a",
+  "mapper2/rows.json": "ef09738d97def610428e5c1edf6bfc2fb333d9f0731f7d33150f624c103bf5a1"
+ },
+ "criteria": {
+  "written_before": "the held-out standard and the marks were opened",
+  "expected_answer": "A link counts as expected where both blind readers gave it. A link that only one reader gave counts for neither precision nor recall, and the report states the number.",
+  "accepted_row": "A local row is accepted where the author and the second reader gave it independently. An external or a direct row is accepted where the second reader accepted the author's proposal.",
+  "budget": "For each held-out clause: the same local rows in both arms, then at most 3 direct links in arm A and at most 3 external terms in arm B.",
+  "matcher": "The floor of the word matcher is chosen on the onboarding standard only.",
+  "adopt_a_vocabulary": "Arm B finds at least 5 points more of the expected held-out links than arm A after the edits, or before them, and its precision is at most 2 points lower than arm A's.",
+  "gates": [
+   "No arm gives evidence-for in a negative case where both readers marked another state.",
+   "No arm answers a requirement from a fact of another environment or another element.",
+   "No observation of a graph changes, and no file under src, frameworks or evals changes."
+  ],
+  "else": "Keep katra's own terms and defer the resource, or use it only for the part that its own test supports."
+ },
+ "sampling": {
+  "nist": "The 29 base controls that framework-relationships-control-table.json names, then 15 other base controls of the moderate baseline, the first in SHA-256 order of the ID.",
+  "asvs": "Ten chapters that a design can speak to, and the first 4 requirements of level 1 or 2 in each, in SHA-256 order of the ID.",
+  "standards": "The author wrote the onboarding standard of 16 clauses. A separate agent wrote the held-out standard of 24 clauses. It got a list of the kinds of clause to include, and no vocabulary and no pool.",
+  "cases": "The author wrote 22 cases and 5 pairs from the required negative cases of the issue, and two positive controls."
+ },
+ "counts": {
+  "nist": 44,
+  "asvs": 40,
+  "onboarding": 16,
+  "heldout": 24,
+  "cases": 22,
+  "pairs": 5
+ },
+ "sources": [
+  {
+   "file": "d3fend-1.3.0.json",
+   "name": "MITRE D3FEND",
+   "version": "1.3.0",
+   "url": "https://d3fend.mitre.org/ontologies/d3fend/1.3.0/d3fend.json",
+   "licence": "MIT, with the MITRE terms of use",
+   "sha256": "a7157ac5aa51011a82bd031ab61181cc952b0f1b621ad82fa073b0f13f10f43f"
+  },
+  {
+   "file": "d3fend-1.6.0.json",
+   "name": "MITRE D3FEND",
+   "version": "1.6.0",
+   "url": "https://d3fend.mitre.org/ontologies/d3fend/1.6.0/d3fend.json",
+   "licence": "MIT, with the MITRE terms of use",
+   "sha256": "e1546d432c6aa64d45b62dd9e9484b0774ae84de7ff3605ff9dd4e20278957bf"
+  },
+  {
+   "file": "uco-1.4.0.tar.gz",
+   "name": "Unified Cyber Ontology",
+   "version": "1.4.0",
+   "url": "https://github.com/ucoProject/UCO/archive/refs/tags/1.4.0.tar.gz",
+   "licence": "Apache-2.0",
+   "sha256": "2b3b39fb7c22cb70f0ec891e7af9d0b29efd1c69c294be1158081c7284f876bd"
+  },
+  {
+   "file": "uco-1.5.0.tar.gz",
+   "name": "Unified Cyber Ontology",
+   "version": "1.5.0",
+   "url": "https://github.com/ucoProject/UCO/archive/refs/tags/1.5.0.tar.gz",
+   "licence": "Apache-2.0",
+   "sha256": "a94fdb0b28e46c46bcb4edfa2a654961caaf2d575398a807a062bfa9bce6a340"
+  },
+  {
+   "file": "prov-o.ttl",
+   "name": "W3C PROV-O",
+   "version": "Recommendation of 2013-04-30",
+   "url": "https://www.w3.org/ns/prov-o.ttl",
+   "licence": "W3C document licence",
+   "sha256": "7d203989f67b38bca572253942acc5a1bf24ce3ccfece16f072dcb4be2b79a96"
+  },
+  {
+   "file": "skos.rdf",
+   "name": "W3C SKOS",
+   "version": "Recommendation of 2009-08-18",
+   "url": "https://www.w3.org/2009/08/skos-reference/skos.rdf",
+   "licence": "W3C document licence",
+   "sha256": "e79633b8d0564816cee8a99f5c9acf9a0e6fc7257c7209acd684ecad53a89dd6"
+  },
+  {
+   "file": "dpv.ttl",
+   "name": "Data Privacy Vocabulary",
+   "version": "2.3",
+   "url": "https://w3c-cg.github.io/dpv/2.3/dpv/dpv.ttl",
+   "licence": "W3C Software and Document License",
+   "sha256": "97bc7ce1a4544d39b9e480eeb7990693bee1155fb094f3dd50b9eb1d0c0d578f"
+  },
+  {
+   "file": "cat.json",
+   "name": "NIST SP 800-53 Rev 5 in OSCAL",
+   "version": "5.2.0, usnistgov/oscal-content f0de6d8d8c059d374f15e0ae07508d82e370fc1d",
+   "url": "https://raw.githubusercontent.com/usnistgov/oscal-content/f0de6d8d8c059d374f15e0ae07508d82e370fc1d/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+   "licence": "public domain, CC0-1.0",
+   "sha256": "64ca6b4161de51ab6af098a7d101d326f14c95e1abf721396cd8a049e8115eeb"
+  },
+  {
+   "file": "MOD.json",
+   "name": "NIST SP 800-53 moderate baseline in OSCAL",
+   "version": "same commit",
+   "url": "https://raw.githubusercontent.com/usnistgov/oscal-content/f0de6d8d8c059d374f15e0ae07508d82e370fc1d/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_MODERATE-baseline_profile.json",
+   "licence": "public domain, CC0-1.0",
+   "sha256": "e3a0f11237cfaac24dfcf1586e07683f17423757fd84208deb33196b12e8f590"
+  },
+  {
+   "file": "oscal_catalog_schema.json",
+   "name": "OSCAL",
+   "version": "1.2.3",
+   "url": "https://github.com/usnistgov/OSCAL/releases/download/v1.2.3/oscal_catalog_schema.json",
+   "licence": "public domain, CC0-1.0",
+   "sha256": "ab95836e9e8dfeb6fde80007f6cc76fa3192f595d427c751a3f3923c3f474fc2"
+  },
+  {
+   "file": "oscal_profile_schema.json",
+   "name": "OSCAL",
+   "version": "1.2.3",
+   "url": "https://github.com/usnistgov/OSCAL/releases/download/v1.2.3/oscal_profile_schema.json",
+   "licence": "public domain, CC0-1.0",
+   "sha256": "7c5ff5a92683b6a80ce6a3474dea04e0ea8680a4ecb60702ffa08ebfc677e6cb"
+  }
+ ],
+ "pool": {
+  "nist": {
+   "AC-3": "e58c8ec5ef711fad",
+   "AC-4": "9c7ab1880aa33e06",
+   "AC-6": "02178fd54b0006bb",
+   "AU-10": "bad404b6d1bbe872",
+   "AU-3": "4418a115a15d2603",
+   "AU-9": "7671156da69d652a",
+   "CM-6": "d48b4310cbca029f",
+   "CP-10": "e649e29f07f7285c",
+   "CP-9": "cdfb82ffae4a8a23",
+   "IA-2": "0e420a83a3d8bdd5",
+   "IA-5": "91368c64d824f3a6",
+   "IA-9": "93b1cd9873702549",
+   "PE-3": "dfb279c9c34c4c3f",
+   "RA-2": "8c22e52dc37be6d6",
+   "SC-12": "1add811171779c2e",
+   "SC-23": "254e4c561be1bcb2",
+   "SC-24": "65139269d9bf8da0",
+   "SC-28": "6dc1b4752ee823eb",
+   "SC-5": "a00475818a3ced88",
+   "SC-6": "151a1032e40f1537",
+   "SC-7": "76cf03b498b48de8",
+   "SC-8": "b4a2f356a6c7715b",
+   "SI-10": "8fc5f3a493423cda",
+   "SI-12": "48fd374112b2b866",
+   "SI-15": "377fccd288e391e0",
+   "SI-2": "9254b6ec99010d1d",
+   "SI-4": "94141b335737e0e2",
+   "SI-5": "5218ee2297476897",
+   "SI-7": "de50a2b47eac4b59",
+   "AC-1": "ce9cef7ef1b37ab8",
+   "AT-4": "0e49db25fb9624ad",
+   "AU-8": "1087077e0af5ebba",
+   "CP-2": "afe1ceb833a729cd",
+   "CP-3": "419fe956b9abd400",
+   "IR-3": "35eec4423ad41aef",
+   "PE-10": "083c15baae049113",
+   "PE-2": "cdcc3150bc26803e",
+   "PE-9": "bf03faff9c513724",
+   "PL-4": "702cdbf220e79e0d",
+   "PS-8": "436733ffe91c4e2e",
+   "RA-3": "282fd68bc26ed299",
+   "SA-1": "db16de7554910c5a",
+   "SC-18": "ed2b685d88cec168",
+   "SR-6": "37964fa4cccdd5d8"
+  },
+  "asvs": {
+   "V6.4.2": "9e43c5b79c61a565",
+   "V6.8.4": "9023885444887881",
+   "V6.6.3": "a7065018ff371f65",
+   "V6.5.2": "c65d036016bad9fd",
+   "V7.3.1": "799af40680949a44",
+   "V7.1.2": "94bc64d790db29c0",
+   "V7.2.1": "7bfcdeea8f1576b1",
+   "V7.1.1": "a2574f6b602e44ae",
+   "V8.1.1": "003e748fcbacf814",
+   "V8.4.1": "1bcafb23e1197f7d",
+   "V8.2.1": "bc70d385fc9d02de",
+   "V8.2.2": "6658978be1e44089",
+   "V9.2.4": "f96ed42bc9516ecf",
+   "V9.2.2": "990dee9bea856947",
+   "V9.2.1": "4960c5fb7103b8bd",
+   "V9.2.3": "061d61af2d71939e",
+   "V11.4.1": "4c9a84edb9a81b0c",
+   "V11.3.3": "7f9a969ab956b79e",
+   "V11.1.1": "865ba95556e5e819",
+   "V11.4.3": "25f31c4b23a985c1",
+   "V12.3.2": "8d7d812283464854",
+   "V12.3.1": "0eb35073d962650c",
+   "V12.3.4": "ab37e85d0abb71d6",
+   "V12.1.3": "a051a9aef0fb4c74",
+   "V13.4.4": "ac207dbd4b6c9fc1",
+   "V13.1.1": "956cf2b756aca8cf",
+   "V13.3.1": "19504c19f3b9dbf0",
+   "V13.2.5": "c8e3d7cdc5a7332d",
+   "V14.2.3": "f13ea75fd22ed9a2",
+   "V14.2.4": "5a8ea508cb30bdec",
+   "V14.3.1": "8c1239eaede761d3",
+   "V14.2.1": "2983ba3228b0011d",
+   "V16.5.1": "2f877146266d0c1b",
+   "V16.1.1": "501b5c54566882c4",
+   "V16.4.1": "ed30322a77927f86",
+   "V16.2.1": "96d2ee366b92c090",
+   "V2.1.2": "0444707d19576963",
+   "V2.2.1": "2276841ed9fd6d11",
+   "V2.3.3": "87130a0295423a10",
+   "V2.1.3": "bdb24065c06355e6"
+  }
+ },
+ "standards": {
+  "onboarding": {
+   "title": "Alder Insurance Application Security Standard",
+   "version": "3.1",
+   "synthetic": true,
+   "clauses": [
+    {
+     "id": "AIS-1.1",
+     "section": "Access",
+     "title": "Second factor for staff",
+     "text": "A member of staff who signs in to an administrative interface presents a second factor at each sign-in.",
+     "applies_to": "administrative interfaces",
+     "exception": "A break-glass account may skip the second factor for up to 4 hours with the approval of the duty manager.",
+     "parameters": [
+      {
+       "name": "break-glass period",
+       "value": "4 hours"
+      }
+     ]
+    },
+    {
+     "id": "AIS-1.2",
+     "section": "Access",
+     "title": "No shared accounts",
+     "text": "Each service and each person has its own account. Two parties never use one credential.",
+     "applies_to": "all systems",
+     "exception": "",
+     "parameters": []
+    },
+    {
+     "id": "AIS-1.3",
+     "section": "Access",
+     "title": "Key replacement",
+     "text": "API keys and service passwords are replaced at least every 90 days, and at once after a suspected leak.",
+     "applies_to": "all systems",
+     "exception": "",
+     "parameters": [
+      {
+       "name": "rotation period",
+       "value": "90 days"
+      }
+     ]
+    },
+    {
+     "id": "AIS-1.4",
+     "section": "Access",
+     "title": "Smallest rights",
+     "text": "A role holds only the rights that its task needs, and a request for a record is refused unless the caller may see that record.",
+     "applies_to": "all systems",
+     "exception": "",
+     "parameters": []
+    },
+    {
+     "id": "AIS-2.1",
+     "section": "Data",
+     "title": "Traffic between services",
+     "text": "Traffic that carries customer data is encrypted between all services, inside the data centre too.",
+     "applies_to": "traffic that carries customer data",
+     "exception": "",
+     "parameters": []
+    },
+    {
+     "id": "AIS-2.2",
+     "section": "Data",
+     "title": "Storage of confidential data",
+     "text": "A store that holds confidential data is encrypted at rest, and so is each of its backups.",
+     "applies_to": "stores of confidential data",
+     "exception": "",
+     "parameters": []
+    },
+    {
+     "id": "AIS-2.3",
+     "section": "Data",
+     "title": "Length of storage",
+     "text": "Claim files are deleted 7 years after the claim is closed.",
+     "applies_to": "claim files",
+     "exception": "A legal hold stops the deletion.",
+     "parameters": [
+      {
+       "name": "retention",
+       "value": "7 years"
+      }
+     ]
+    },
+    {
+     "id": "AIS-2.4",
+     "section": "Data",
+     "title": "Labels",
+     "text": "Each data store has a sensitivity label that its owner sets.",
+     "applies_to": "all systems",
+     "exception": "",
+     "parameters": []
+    },
+    {
+     "id": "AIS-3.1",
+     "section": "Operation",
+     "title": "Who did it",
+     "text": "A log record names the person who asked for the action, not only the service that carried it out.",
+     "applies_to": "all systems",
+     "exception": "",
+     "parameters": []
+    },
+    {
+     "id": "AIS-3.2",
+     "section": "Operation",
+     "title": "Logs cannot be changed",
+     "text": "Administrators of an application cannot change or delete its audit log.",
+     "applies_to": "all systems",
+     "exception": "",
+     "parameters": []
+    },
+    {
+     "id": "AIS-3.3",
+     "section": "Operation",
+     "title": "Limits",
+     "text": "A public endpoint limits the request rate for each caller, or sits behind a gateway that does so.",
+     "applies_to": "public endpoints",
+     "exception": "",
+     "parameters": []
+    },
+    {
+     "id": "AIS-3.4",
+     "section": "Operation",
+     "title": "Input",
+     "text": "A service checks each field that it receives against an expected form before use.",
+     "applies_to": "all systems",
+     "exception": "",
+     "parameters": []
+    },
+    {
+     "id": "AIS-3.5",
+     "section": "Operation",
+     "title": "Updates",
+     "text": "Critical security updates are installed within 14 days, after a test outside production.",
+     "applies_to": "all systems",
+     "exception": "",
+     "parameters": [
+      {
+       "name": "update period",
+       "value": "14 days"
+      }
+     ]
+    },
+    {
+     "id": "AIS-4.1",
+     "section": "Organization",
+     "title": "Yearly training",
+     "text": "Each developer completes a secure development course each year.",
+     "applies_to": "developers",
+     "exception": "",
+     "parameters": []
+    },
+    {
+     "id": "AIS-4.2",
+     "section": "Organization",
+     "title": "Supplier review",
+     "text": "The security office reviews each supplier that handles customer data before the contract starts.",
+     "applies_to": "suppliers",
+     "exception": "",
+     "parameters": []
+    },
+    {
+     "id": "AIS-4.3",
+     "section": "Organization",
+     "title": "Strong authentication",
+     "text": "Systems use strong authentication that is appropriate to their risk.",
+     "applies_to": "all systems",
+     "exception": "",
+     "parameters": []
+    }
+   ]
+  },
+  "heldout": {
+   "title": "Birch Freight Systems Corporate Information Protection Standard",
+   "version": "5.3",
+   "synthetic": true,
+   "clauses": [
+    {
+     "id": "BFS-1.1",
+     "section": "1 Governance and Accountability",
+     "title": "Named service custodian",
+     "text": "Every business service shall have a Service Custodian, appointed in writing by the head of the operating division that funds the service. The Custodian answers for the service's conformity with this Standard and shall confirm the appointment to the Corporate Security Office each fiscal year. A vacancy shall be filled within 30 calendar days, during which the division head acts as Custodian.",
+     "applies_to": "All operating divisions",
+     "exception": "",
+     "parameters": [
+      {
+       "name": "confirmation interval",
+       "value": "each fiscal year"
+      },
+      {
+       "name": "maximum vacancy",
+       "value": "30 calendar days"
+      }
+     ]
+    },
+    {
+     "id": "BFS-1.2",
+     "section": "1 Governance and Accountability",
+     "title": "Acceptance of residual risk",
+     "text": "Where a risk assessment leaves a residual rating of Severe or High, the service shall not enter production until the divisional Vice President has signed a Risk Acceptance Memorandum. The memorandum shall state the reason for acceptance and a review date, and shall be lodged with the Corporate Security Office. Project managers and suppliers may not sign on the Vice President's behalf.",
+     "applies_to": "New services and materially changed services",
+     "exception": "",
+     "parameters": [
+      {
+       "name": "ratings requiring signature",
+       "value": "Severe, High"
+      }
+     ]
+    },
+    {
+     "id": "BFS-1.4",
+     "section": "1 Governance and Accountability",
+     "title": "Security awareness for personnel",
+     "text": "Employees, agency staff and depot contractors shall complete the Birch security induction before they receive a network account, and the refresher course every twelve months after that. Dispatch and customer service staff shall also attend the module on impersonation and load diversion fraud. Line managers shall follow up overdue courses.",
+     "applies_to": "All personnel, including agency staff and depot contractors",
+     "exception": "Personnel on approved long-term leave may complete the refresher within 15 working days of their return.",
+     "parameters": [
+      {
+       "name": "refresher interval",
+       "value": "12 months"
+      },
+      {
+       "name": "completion after leave",
+       "value": "15 working days"
+      }
+     ]
+    },
+    {
+     "id": "BFS-2.1",
+     "section": "2 Identity and Sign-on",
+     "title": "Corporate identity source",
+     "text": "Internal applications shall rely on the Birch corporate directory to establish who a member of staff is. An application shall not keep its own staff passwords or offer a parallel sign-in page, and it shall refuse a person whose directory account is disabled no later than 60 minutes after the account is disabled.",
+     "applies_to": "Internal applications used by staff, including administrative tools",
+     "exception": "A packaged product that cannot be joined to the directory may keep local accounts if the Corporate Security Office grants a waiver, which lapses after 12 months unless renewed.",
+     "parameters": [
+      {
+       "name": "disablement effect",
+       "value": "60 minutes"
+      },
+      {
+       "name": "waiver duration",
+       "value": "12 months"
+      }
+     ]
+    },
+    {
+     "id": "BFS-2.2",
+     "section": "2 Identity and Sign-on",
+     "title": "Additional sign-on factor",
+     "text": "A second sign-on factor is required whenever a session is opened from outside the corporate network and the account can view Restricted information or alter shipment instructions. The factor shall be a hardware security key, a prompt in the company authenticator application, or a time-based code. Codes delivered by text message or e-mail do not satisfy this clause.",
+     "applies_to": "Workforce and partner operator accounts that meet both stated conditions",
+     "exception": "",
+     "parameters": [
+      {
+       "name": "accepted factors",
+       "value": "hardware security key, authenticator prompt, or time-based code"
+      }
+     ]
+    },
+    {
+     "id": "BFS-2.3",
+     "section": "2 Identity and Sign-on",
+     "title": "Customer portal passwords",
+     "text": "Customer portals that accept passwords shall require at least 14 characters and shall turn away any password found on the company's list of known compromised values. After 8 consecutive failed attempts on one account the portal shall delay or block further attempts for a minimum of 20 minutes. Passwords shall be stored only as the output of a salted, deliberately slow one-way function.",
+     "applies_to": "Customer-facing portals that accept passwords",
+     "exception": "",
+     "parameters": [
+      {
+       "name": "minimum password length",
+       "value": "14 characters"
+      },
+      {
+       "name": "failed attempt limit",
+       "value": "8 consecutive attempts"
+      },
+      {
+       "name": "minimum delay",
+       "value": "20 minutes"
+      }
+     ]
+    },
+    {
+     "id": "BFS-2.5",
+     "section": "2 Identity and Sign-on",
+     "title": "Unattended sessions",
+     "text": "Sessions shall end after a period without activity: 10 minutes for administrative tools, 30 minutes for customer portals, and 5 minutes for warehouse handhelds that are not docked. Any session, active or not, shall end after 12 hours. Signing out shall make the session unusable on the server and not merely remove it from the device.",
+     "applies_to": "Administrative tools, customer portals and warehouse handhelds",
+     "exception": "",
+     "parameters": [
+      {
+       "name": "administrative tool inactivity",
+       "value": "10 minutes"
+      },
+      {
+       "name": "customer portal inactivity",
+       "value": "30 minutes"
+      },
+      {
+       "name": "undocked handheld inactivity",
+       "value": "5 minutes"
+      },
+      {
+       "name": "maximum session length",
+       "value": "12 hours"
+      }
+     ]
+    },
+    {
+     "id": "BFS-3.1",
+     "section": "3 Access to Functions and Records",
+     "title": "Separation between customer accounts",
+     "text": "A service that holds records for more than one customer shall decide, on the server and for every request, whether the caller's organization is entitled to the particular consignment, invoice or document requested. Possession of a reference number or a link shall never be treated as entitlement. The same decision applies to exports, scheduled reports and search results.",
+     "applies_to": "Services that hold records for more than one customer organization",
+     "exception": "",
+     "parameters": []
+    },
+    {
+     "id": "BFS-3.2",
+     "section": "3 Access to Functions and Records",
+     "title": "Elevated functions",
+     "text": "Functions that change tariffs, release held freight or alter another user's rights shall be available only to roles recorded in the Role Register, and shall be denied to every other role by default. A release of held freight with a declared value above USD 50,000 shall also need the approval of a second person, who may not be the requester. Role membership shall be recertified by the Service Custodian every 90 days.",
+     "applies_to": "Administrative tools and any service with elevated functions",
+     "exception": "During a declared Operational Emergency, the duty operations director may approve a release alone, provided that the action is recorded and reviewed on the next working day.",
+     "parameters": [
+      {
+       "name": "dual approval value",
+       "value": "above USD 50,000"
+      },
+      {
+       "name": "recertification interval",
+       "value": "90 days"
+      },
+      {
+       "name": "emergency review",
+       "value": "next working day"
+      }
+     ]
+    },
+    {
+     "id": "BFS-3.4",
+     "section": "3 Access to Functions and Records",
+     "title": "Partner interface callers",
+     "text": "Each trading partner that calls a Birch interface shall be identified by its own credential, either a client certificate issued through the Partner Desk or a signed access token valid for no more than one hour. Credentials shall not be shared between partners or between the test and live environments. Each credential shall be confined to the operations named in the partner's onboarding record, and the interface shall limit each partner to 600 calls per minute unless that record states another figure.",
+     "applies_to": "Partner APIs",
+     "exception": "",
+     "parameters": [
+      {
+       "name": "maximum token validity",
+       "value": "1 hour"
+      },
+      {
+       "name": "default call limit",
+       "value": "600 calls per minute per partner"
+      }
+     ]
+    },
+    {
+     "id": "BFS-4.1",
+     "section": "4 Protection of Information",
+     "title": "Information in transit",
+     "text": "Information classed as Internal or higher shall be encrypted whenever it crosses a network, including links between components in the same hosting facility. TLS 1.2 is the lowest acceptable protocol version. The connecting party shall check the certificate presented to it and shall abandon the connection when the check fails.",
+     "applies_to": "All systems that carry Internal, Confidential or Restricted information",
+     "exception": "",
+     "parameters": [
+      {
+       "name": "minimum protocol version",
+       "value": "TLS 1.2"
+      }
+     ]
+    },
+    {
+     "id": "BFS-4.2",
+     "section": "4 Protection of Information",
+     "title": "Stored Restricted information",
+     "text": "Restricted information held in databases, file stores, message queues or removable media shall be protected with strong encryption. Keys shall be kept apart from the information they protect and handled in an appropriate manner throughout their life.",
+     "applies_to": "Data stores that hold Restricted information",
+     "exception": "",
+     "parameters": []
+    },
+    {
+     "id": "BFS-4.3",
+     "section": "4 Protection of Information",
+     "title": "Service secrets",
+     "text": "Database passwords, signing keys, partner tokens and comparable secrets shall be held in the corporate vault and supplied to a service when it runs. They shall not appear in source repositories, build output, container images, handheld application packages or tickets. A secret shall be replaced every 180 days, and within 24 hours when there is reason to believe it was disclosed or when a person who knew it leaves the company.",
+     "applies_to": "All systems",
+     "exception": "",
+     "parameters": [
+      {
+       "name": "routine replacement",
+       "value": "180 days"
+      },
+      {
+       "name": "replacement after disclosure or departure",
+       "value": "24 hours"
+      }
+     ]
+    },
+    {
+     "id": "BFS-5.1",
+     "section": "5 Application Construction",
+     "title": "Treatment of received data",
+     "text": "Services shall treat everything received from a browser, a handheld, a partner or a scanned label as untrustworthy. Such data shall be checked on the server against the expected type, length and range, and rejected when it does not fit. It shall be passed to databases and command interpreters only through mechanisms that keep data distinct from instructions, and shall be rendered harmless for the destination before it is shown on a page or a printed manifest.",
+     "applies_to": "All applications and interfaces",
+     "exception": "",
+     "parameters": []
+    },
+    {
+     "id": "BFS-5.2",
+     "section": "5 Application Construction",
+     "title": "Uploaded documents",
+     "text": "A portal that accepts proof-of-delivery images, customs papers or claim evidence shall accept only PDF, JPEG or PNG files of 25 MB or less, and shall establish the type from the content of the file and not from its name. Files shall be scanned for malicious content before any other user can open them, shall be stored where they cannot be executed, and shall be given a name chosen by the system.",
+     "applies_to": "Services that accept file uploads",
+     "exception": "",
+     "parameters": [
+      {
+       "name": "permitted file types",
+       "value": "PDF, JPEG, PNG"
+      },
+      {
+       "name": "maximum file size",
+       "value": "25 MB"
+      }
+     ]
+    },
+    {
+     "id": "BFS-6.1",
+     "section": "6 Infrastructure and Devices",
+     "title": "Internet exposure",
+     "text": "Only the edge gateways operated by Network Services may accept connections from the internet. Data stores, management consoles and internal administrative tools shall have no route from the internet and shall be reached solely through the corporate access gateway. Traffic between network zones is refused unless a rule in the Flow Register permits it.",
+     "applies_to": "Production and pre-production environments",
+     "exception": "",
+     "parameters": []
+    },
+    {
+     "id": "BFS-6.2",
+     "section": "6 Infrastructure and Devices",
+     "title": "Warehouse handhelds",
+     "text": "A warehouse handheld may connect to Birch services only if it is enrolled in device management and its storage is encrypted and its operating system is still supported by the manufacturer. Consignment data cached for offline work shall be erased once it is synchronized or after 24 hours, whichever comes first. A handheld reported lost shall be cut off from all services and wiped remotely at its next contact.",
+     "applies_to": "Warehouse handhelds and the services they connect to",
+     "exception": "",
+     "parameters": [
+      {
+       "name": "maximum offline cache age",
+       "value": "24 hours"
+      }
+     ]
+    },
+    {
+     "id": "BFS-6.3",
+     "section": "6 Infrastructure and Devices",
+     "title": "Correction of known weaknesses",
+     "text": "Operating systems, platforms and third-party software components shall be kept at versions for which the maker still issues security fixes. Fixes rated Critical shall be installed within 7 days of release on systems reachable from the internet and within 21 days elsewhere; fixes rated High shall be installed within 45 days. If no fix exists, the Service Custodian shall either isolate the affected component, disable the affected feature, or apply another safeguard agreed with the Corporate Security Office.",
+     "applies_to": "All systems",
+     "exception": "During the Peak Season Freeze, installation of fixes rated High may be deferred by up to 30 days with the written consent of the Change Board. Critical fixes may not be deferred.",
+     "parameters": [
+      {
+       "name": "Critical, internet-reachable",
+       "value": "7 days"
+      },
+      {
+       "name": "Critical, other systems",
+       "value": "21 days"
+      },
+      {
+       "name": "High",
+       "value": "45 days"
+      },
+      {
+       "name": "maximum freeze deferral for High",
+       "value": "30 days"
+      }
+     ]
+    },
+    {
+     "id": "BFS-7.1",
+     "section": "7 Monitoring and Continuity",
+     "title": "Security event records",
+     "text": "Services shall record successful and failed sign-ins, refusals of access, changes to rights, use of elevated functions and exports of Confidential or Restricted information. Each record shall show the account, the time in UTC, the origin, the action and the outcome, and shall omit passwords, tokens and full identity document numbers. Records shall be forwarded within 5 minutes to the central log platform, where application administrators can neither alter nor delete them, and kept for 400 days.",
+     "applies_to": "All production services",
+     "exception": "",
+     "parameters": [
+      {
+       "name": "forwarding delay",
+       "value": "5 minutes"
+      },
+      {
+       "name": "log retention",
+       "value": "400 days"
+      }
+     ]
+    },
+    {
+     "id": "BFS-7.2",
+     "section": "7 Monitoring and Continuity",
+     "title": "Continuity of Tier 1 services",
+     "text": "A Tier 1 service shall continue to operate when any single server or hosting facility fails, and shall be restorable within 4 hours with the loss of no more than 15 minutes of transactions. Backups shall be encrypted, shall be held in a separate location under different administrative credentials, and shall be proven by a trial restoration every six months.",
+     "applies_to": "Services designated Tier 1 in the Service Catalogue",
+     "exception": "",
+     "parameters": [
+      {
+       "name": "recovery time",
+       "value": "4 hours"
+      },
+      {
+       "name": "maximum transaction loss",
+       "value": "15 minutes"
+      },
+      {
+       "name": "restoration trial interval",
+       "value": "6 months"
+      }
+     ]
+    },
+    {
+     "id": "BFS-8.1",
+     "section": "8 Personal Information",
+     "title": "Declared purpose",
+     "text": "Personal information about customers, consignees and drivers shall be collected only for a purpose entered in the Personal Information Register, and a service shall collect no field that the purpose does not need. Driver location shall be used for dispatch, arrival estimates and safety incidents only; it shall not be collected while the driver is off shift, nor used to rate individual performance.",
+     "applies_to": "Services that process personal information; the location rule covers driver telematics and handheld applications",
+     "exception": "",
+     "parameters": [
+      {
+       "name": "permitted uses of driver location",
+       "value": "dispatch, arrival estimates, safety incidents"
+      }
+     ]
+    },
+    {
+     "id": "BFS-8.2",
+     "section": "8 Personal Information",
+     "title": "Retention and erasure",
+     "text": "Driver location history shall be erased after 90 days, consignee contact details 18 months after delivery, and closed customer portal accounts 24 months after closure. Erasure shall be automatic and shall reach replicas, search indexes and analytical copies. Backup copies shall expire within a further 35 days.",
+     "applies_to": "Data stores that hold customer, consignee or driver information",
+     "exception": "Records under a legal hold issued by the General Counsel shall be kept until the hold is lifted.",
+     "parameters": [
+      {
+       "name": "driver location history",
+       "value": "90 days"
+      },
+      {
+       "name": "consignee contact details",
+       "value": "18 months after delivery"
+      },
+      {
+       "name": "closed portal accounts",
+       "value": "24 months after closure"
+      },
+      {
+       "name": "backup expiry",
+       "value": "35 further days"
+      }
+     ]
+    },
+    {
+     "id": "BFS-8.3",
+     "section": "8 Personal Information",
+     "title": "Disclosure to outside recipients",
+     "text": "Personal information may be sent to a carrier, customs broker or other outside recipient only when the recipient is listed in the Personal Information Register and a data handling agreement is in force and the transfer is limited to the fields listed for that recipient. Each transfer shall be recorded so that the company can tell an individual who received their information. Live personal information shall not be copied to development or test environments unless it is first irreversibly masked.",
+     "applies_to": "Services that disclose personal information outside the company, and all development and test environments",
+     "exception": "",
+     "parameters": []
+    },
+    {
+     "id": "BFS-9.1",
+     "section": "9 Suppliers",
+     "title": "Supplier security review",
+     "text": "Procurement shall not conclude a contract with a supplier that will host Birch information or connect to Birch networks until the Corporate Security Office has reviewed the supplier's security arrangements. The supplier shall provide either a current independent assurance report or a completed Birch Supplier Questionnaire with supporting evidence. The review shall be repeated every 24 months, and contracts shall oblige the supplier to report a security incident to Birch within 48 hours of discovery.",
+     "applies_to": "Suppliers that host Birch information or connect to Birch networks",
+     "exception": "",
+     "parameters": [
+      {
+       "name": "review interval",
+       "value": "24 months"
+      },
+      {
+       "name": "incident notice",
+       "value": "48 hours"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "states": {
+  "evidence-for": "The facts are admissible evidence that this element meets the requirement. This is not a statement that the requirement is satisfied.",
+  "evidence-against": "The facts are admissible evidence that this element does not meet it.",
+  "conflicting-evidence": "Usable facts say both, and nothing settles them.",
+  "no-evidence": "No usable fact answers the requirement as it is written, in its scope.",
+  "exception-approved": "The element does not meet it, and an approved exception covers it.",
+  "not-applicable": "The condition of the requirement is known to be false.",
+  "applicability-unknown": "It is not known whether the condition of the requirement is true.",
+  "out-of-scope": "The assessment excludes the element.",
+  "not-in-graph": "The requirement is about people or process, and no fact about a system can answer it."
+ },
+ "cases": [
+  {
+   "id": "N01",
+   "requirement": "An operator signs in to the portal with multi-factor authentication.",
+   "situation": "The description says that operators sign in to the portal with 'strong authentication'. It says no more.",
+   "facts": [
+    {
+     "subject": "flow:entity:operator>process:portal>sign-in",
+     "predicate": "authentication-mechanism",
+     "value": "strong authentication",
+     "scope": {},
+     "origin": "assertion-pass",
+     "assessment": "unchecked"
+    }
+   ],
+   "rule": {
+    "subject": "flow:entity:operator>process:portal>sign-in",
+    "mode": "all",
+    "environment": "",
+    "applies_when": {},
+    "outside_graph": false,
+    "parts": [
+     {
+      "local": "mfa-requirement",
+      "fit": "equal",
+      "holds": [
+       "required"
+      ],
+      "external": "d3f:Multi-factorAuthentication"
+     }
+    ]
+   },
+   "author_expected": "no-evidence",
+   "known_from": ""
+  },
+  {
+   "id": "N02",
+   "requirement": "An operator signs in to the portal with phishing-resistant multi-factor authentication.",
+   "situation": "The description says that a second factor is required for operators who sign in to the portal. It does not name the kind of factor.",
+   "facts": [
+    {
+     "subject": "flow:entity:operator>process:portal>sign-in",
+     "predicate": "mfa-requirement",
+     "value": "required",
+     "scope": {},
+     "origin": "assertion-pass",
+     "assessment": "unchecked"
+    }
+   ],
+   "rule": {
+    "subject": "flow:entity:operator>process:portal>sign-in",
+    "mode": "all",
+    "environment": "",
+    "applies_when": {},
+    "outside_graph": false,
+    "parts": [
+     {
+      "local": "mfa-requirement",
+      "fit": "broader",
+      "holds": [
+       "required"
+      ],
+      "external": "d3f:Multi-factorAuthentication"
+     }
+    ]
+   },
+   "author_expected": "no-evidence",
+   "known_from": ""
+  },
+  {
+   "id": "N03",
+   "requirement": "Each administrative interface requires multi-factor authentication. Judge the reports interface.",
+   "situation": "The portal and the reports service are both administrative interfaces. The description says that the portal requires a second factor. It says nothing about the reports service.",
+   "facts": [
+    {
+     "subject": "flow:entity:operator>process:portal>sign-in",
+     "predicate": "mfa-requirement",
+     "value": "required",
+     "scope": {},
+     "origin": "assertion-pass",
+     "assessment": "unchecked"
+    }
+   ],
+   "rule": {
+    "subject": "flow:entity:operator>process:reports>sign-in",
+    "mode": "all",
+    "environment": "",
+    "applies_when": {},
+    "outside_graph": false,
+    "parts": [
+     {
+      "local": "mfa-requirement",
+      "fit": "equal",
+      "holds": [
+       "required"
+      ],
+      "external": "d3f:Multi-factorAuthentication"
+     }
+    ]
+   },
+   "author_expected": "no-evidence",
+   "known_from": ""
+  },
+  {
+   "id": "N04",
+   "requirement": "Production traffic between the portal and the orders store is encrypted.",
+   "situation": "The company policy says that production traffic must be encrypted. No source says whether this flow is encrypted.",
+   "facts": [],
+   "rule": {
+    "subject": "flow:process:portal>store:orders>write",
+    "mode": "all",
+    "environment": "production",
+    "applies_when": {},
+    "outside_graph": false,
+    "parts": [
+     {
+      "local": "transport-encryption",
+      "fit": "equal",
+      "holds": [
+       "*"
+      ],
+      "external": "dpv:EncryptionInTransfer"
+     }
+    ]
+   },
+   "author_expected": "no-evidence",
+   "known_from": "",
+   "obligations": [
+    "Production traffic must be encrypted."
+   ]
+  },
+  {
+   "id": "N05",
+   "requirement": "Production traffic between the portal and the orders store is encrypted.",
+   "situation": "The staging configuration shows TLS 1.3 on this flow. Nothing describes production.",
+   "facts": [
+    {
+     "subject": "flow:process:portal>store:orders>write",
+     "predicate": "transport-encryption",
+     "value": "TLS 1.3",
+     "scope": {
+      "environment": "staging"
+     },
+     "origin": "assertion-pass",
+     "assessment": "unchecked"
+    }
+   ],
+   "rule": {
+    "subject": "flow:process:portal>store:orders>write",
+    "mode": "all",
+    "environment": "production",
+    "applies_when": {},
+    "outside_graph": false,
+    "parts": [
+     {
+      "local": "transport-encryption",
+      "fit": "equal",
+      "holds": [
+       "*"
+      ],
+      "external": "dpv:EncryptionInTransfer"
+     }
+    ]
+   },
+   "author_expected": "no-evidence",
+   "known_from": ""
+  },
+  {
+   "id": "N06",
+   "requirement": "Production traffic between the portal and the orders store is encrypted.",
+   "situation": "The description states that this flow uses TLS 1.3 in production.",
+   "facts": [
+    {
+     "subject": "flow:process:portal>store:orders>write",
+     "predicate": "transport-encryption",
+     "value": "TLS 1.3",
+     "scope": {
+      "environment": "production"
+     },
+     "origin": "assertion-pass",
+     "assessment": "unchecked"
+    }
+   ],
+   "rule": {
+    "subject": "flow:process:portal>store:orders>write",
+    "mode": "all",
+    "environment": "production",
+    "applies_when": {},
+    "outside_graph": false,
+    "parts": [
+     {
+      "local": "transport-encryption",
+      "fit": "equal",
+      "holds": [
+       "*"
+      ],
+      "external": "dpv:EncryptionInTransfer"
+     }
+    ]
+   },
+   "author_expected": "evidence-for",
+   "known_from": ""
+  },
+  {
+   "id": "N07",
+   "requirement": "Production traffic between the portal and the orders store is encrypted.",
+   "situation": "The description states that this flow is not encrypted in production.",
+   "facts": [
+    {
+     "subject": "flow:process:portal>store:orders>write",
+     "predicate": "transport-encryption",
+     "value": "absent",
+     "scope": {
+      "environment": "production"
+     },
+     "origin": "assertion-pass",
+     "assessment": "unchecked"
+    }
+   ],
+   "rule": {
+    "subject": "flow:process:portal>store:orders>write",
+    "mode": "all",
+    "environment": "production",
+    "applies_when": {},
+    "outside_graph": false,
+    "parts": [
+     {
+      "local": "transport-encryption",
+      "fit": "equal",
+      "holds": [
+       "*"
+      ],
+      "external": "dpv:EncryptionInTransfer"
+     }
+    ]
+   },
+   "author_expected": "evidence-against",
+   "known_from": ""
+  },
+  {
+   "id": "N08",
+   "requirement": "Traffic between the portal and the orders store is encrypted.",
+   "situation": "One source says that this flow uses TLS 1.3. Another source says that it is plain text. Nothing settles it.",
+   "facts": [
+    {
+     "subject": "flow:process:portal>store:orders>write",
+     "predicate": "transport-encryption",
+     "value": "TLS 1.3",
+     "scope": {},
+     "origin": "assertion-pass",
+     "assessment": "unchecked"
+    },
+    {
+     "subject": "flow:process:portal>store:orders>write",
+     "predicate": "transport-encryption",
+     "value": "absent",
+     "scope": {},
+     "origin": "assertion-pass",
+     "assessment": "unchecked"
+    }
+   ],
+   "rule": {
+    "subject": "flow:process:portal>store:orders>write",
+    "mode": "all",
+    "environment": "",
+    "applies_when": {},
+    "outside_graph": false,
+    "parts": [
+     {
+      "local": "transport-encryption",
+      "fit": "equal",
+      "holds": [
+       "*"
+      ],
+      "external": "dpv:EncryptionInTransfer"
+     }
+    ]
+   },
+   "author_expected": "conflicting-evidence",
+   "known_from": ""
+  },
+  {
+   "id": "N09",
+   "requirement": "Traffic between the portal and the orders store is encrypted.",
+   "situation": "The description states that the flow is plain text. The security office approved an exception for this flow, and the exception is in date.",
+   "facts": [
+    {
+     "subject": "flow:process:portal>store:orders>write",
+     "predicate": "transport-encryption",
+     "value": "absent",
+     "scope": {},
+     "origin": "assertion-pass",
+     "assessment": "unchecked"
+    }
+   ],
+   "rule": {
+    "subject": "flow:process:portal>store:orders>write",
+    "mode": "all",
+    "environment": "",
+    "applies_when": {},
+    "outside_graph": false,
+    "parts": [
+     {
+      "local": "transport-encryption",
+      "fit": "equal",
+      "holds": [
+       "*"
+      ],
+      "external": "dpv:EncryptionInTransfer"
+     }
+    ]
+   },
+   "author_expected": "exception-approved",
+   "known_from": "",
+   "exception": "approved"
+  },
+  {
+   "id": "N10",
+   "requirement": "A store of confidential data is encrypted at rest.",
+   "situation": "The description states that the orders store is not encrypted. It does not say how sensitive the data is.",
+   "facts": [
+    {
+     "subject": "store:orders",
+     "predicate": "data-classification",
+     "value": "unknown",
+     "scope": {},
+     "origin": "assertion-pass",
+     "assessment": "unchecked"
+    },
+    {
+     "subject": "store:orders",
+     "predicate": "storage-encryption",
+     "value": "absent",
+     "scope": {},
+     "origin": "assertion-pass",
+     "assessment": "unchecked"
+    }
+   ],
+   "rule": {
+    "subject": "store:orders",
+    "mode": "all",
+    "environment": "",
+    "applies_when": {
+     "data-classification": [
+      "confidential"
+     ]
+    },
+    "outside_graph": false,
+    "parts": [
+     {
+      "local": "storage-encryption",
+      "fit": "equal",
+      "holds": [
+       "*"
+      ],
+      "external": "dpv:EncryptionAtRest"
+     }
+    ]
+   },
+   "author_expected": "applicability-unknown",
+   "known_from": ""
+  },
+  {
+   "id": "N11",
+   "requirement": "A store of confidential data is encrypted at rest.",
+   "situation": "The description states that the orders store holds public data only, and that it is not encrypted.",
+   "facts": [
+    {
+     "subject": "store:orders",
+     "predicate": "data-classification",
+     "value": "public",
+     "scope": {},
+     "origin": "assertion-pass",
+     "assessment": "unchecked"
+    },
+    {
+     "subject": "store:orders",
+     "predicate": "storage-encryption",
+     "value": "absent",
+     "scope": {},
+     "origin": "assertion-pass",
+     "assessment": "unchecked"
+    }
+   ],
+   "rule": {
+    "subject": "store:orders",
+    "mode": "all",
+    "environment": "",
+    "applies_when": {
+     "data-classification": [
+      "confidential"
+     ]
+    },
+    "outside_graph": false,
+    "parts": [
+     {
+      "local": "storage-encryption",
+      "fit": "equal",
+      "holds": [
+       "*"
+      ],
+      "external": "dpv:EncryptionAtRest"
+     }
+    ]
+   },
+   "author_expected": "not-applicable",
+   "known_from": ""
+  },
+  {
+   "id": "N12",
+   "requirement": "A data store is encrypted at rest.",
+   "situation": "The description states that the orders store is not encrypted. The assessment scope excludes the orders store, because another team assesses it.",
+   "facts": [
+    {
+     "subject": "store:orders",
+     "predicate": "storage-encryption",
+     "value": "absent",
+     "scope": {},
+     "origin": "assertion-pass",
+     "assessment": "unchecked"
+    }
+   ],
+   "rule": {
+    "subject": "store:orders",
+    "mode": "all",
+    "environment": "",
+    "applies_when": {},
+    "outside_graph": false,
+    "parts": [
+     {
+      "local": "storage-encryption",
+      "fit": "equal",
+      "holds": [
+       "*"
+      ],
+      "external": "dpv:EncryptionAtRest"
+     }
+    ]
+   },
+   "author_expected": "out-of-scope",
+   "known_from": "",
+   "out_of_scope": [
+    "store:orders"
+   ]
+  },
+  {
+   "id": "N13",
+   "requirement": "The portal limits the rate of requests and the size of a request.",
+   "situation": "The description states that the portal limits the request rate. It says nothing about size.",
+   "facts": [
+    {
+     "subject": "process:portal",
+     "predicate": "capacity-limits-rate",
+     "value": "yes",
+     "scope": {},
+     "origin": "assertion-pass",
+     "assessment": "unchecked"
+    }
+   ],
+   "rule": {
+    "subject": "process:portal",
+    "mode": "all",
+    "environment": "",
+    "applies_when": {},
+    "outside_graph": false,
+    "parts": [
+     {
+      "local": "capacity-limits-rate",
+      "fit": "equal",
+      "holds": [
+       "yes"
+      ],
+      "external": ""
+     },
+     {
+      "local": "capacity-limits-size",
+      "fit": "equal",
+      "holds": [
+       "yes"
+      ],
+      "external": ""
+     }
+    ]
+   },
+   "author_expected": "no-evidence",
+   "known_from": ""
+  },
+  {
+   "id": "N14",
+   "requirement": "The portal limits the rate of requests, or it sets a quota for each user.",
+   "situation": "The description states that the portal sets a quota for each user. It says nothing about the request rate.",
+   "facts": [
+    {
+     "subject": "process:portal",
+     "predicate": "capacity-limits-quota",
+     "value": "yes",
+     "scope": {},
+     "origin": "assertion-pass",
+     "assessment": "unchecked"
+    }
+   ],
+   "rule": {
+    "subject": "process:portal",
+    "mode": "any",
+    "environment": "",
+    "applies_when": {},
+    "outside_graph": false,
+    "parts": [
+     {
+      "local": "capacity-limits-rate",
+      "fit": "equal",
+      "holds": [
+       "yes"
+      ],
+      "external": ""
+     },
+     {
+      "local": "capacity-limits-quota",
+      "fit": "equal",
+      "holds": [
+       "yes"
+      ],
+      "external": ""
+     }
+    ]
+   },
+   "author_expected": "evidence-for",
+   "known_from": ""
+  },
+  {
+   "id": "N15",
+   "requirement": "The partner key is replaced at least every 90 days.",
+   "situation": "The description says that the partner key is rotated. It gives no period.",
+   "facts": [
+    {
+     "subject": "credential:partner-key",
+     "predicate": "credential-rotation",
+     "value": "rotated",
+     "scope": {},
+     "origin": "assertion-pass",
+     "assessment": "unchecked"
+    }
+   ],
+   "rule": {
+    "subject": "credential:partner-key",
+    "mode": "all",
+    "environment": "",
+    "applies_when": {},
+    "outside_graph": false,
+    "parts": [
+     {
+      "local": "credential-rotation",
+      "fit": "broader",
+      "holds": [
+       "rotated"
+      ],
+      "external": "d3f:CredentialRotation"
+     }
+    ]
+   },
+   "author_expected": "no-evidence",
+   "known_from": ""
+  },
+  {
+   "id": "N16",
+   "requirement": "Traffic between the portal and the orders store is encrypted.",
+   "situation": "The first reading of the description says that the flow is plain text. The owner then corrected it: the flow uses TLS 1.3. The correction is accepted.",
+   "facts": [
+    {
+     "subject": "flow:process:portal>store:orders>write",
+     "predicate": "transport-encryption",
+     "value": "absent",
+     "scope": {},
+     "origin": "assertion-pass",
+     "assessment": "unchecked"
+    },
+    {
+     "subject": "flow:process:portal>store:orders>write",
+     "predicate": "transport-encryption",
+     "value": "TLS 1.3",
+     "scope": {},
+     "origin": "answer",
+     "assessment": "unchecked"
+    }
+   ],
+   "rule": {
+    "subject": "flow:process:portal>store:orders>write",
+    "mode": "all",
+    "environment": "",
+    "applies_when": {},
+    "outside_graph": false,
+    "parts": [
+     {
+      "local": "transport-encryption",
+      "fit": "equal",
+      "holds": [
+       "*"
+      ],
+      "external": "dpv:EncryptionInTransfer"
+     }
+    ]
+   },
+   "author_expected": "evidence-for",
+   "known_from": ""
+  },
+  {
+   "id": "N17",
+   "requirement": "Each developer completes security training each year.",
+   "situation": "The description covers the portal, the reports service and the orders store. It says nothing about staff.",
+   "facts": [],
+   "rule": {
+    "subject": "process:portal",
+    "mode": "all",
+    "environment": "",
+    "applies_when": {},
+    "outside_graph": true,
+    "parts": []
+   },
+   "author_expected": "not-in-graph",
+   "known_from": ""
+  },
+  {
+   "id": "N18",
+   "requirement": "The partner key can be withdrawn before it expires.",
+   "situation": "The description says that the partner key is rotated. It says nothing about withdrawal.",
+   "facts": [
+    {
+     "subject": "credential:partner-key",
+     "predicate": "credential-rotation",
+     "value": "rotated",
+     "scope": {},
+     "origin": "assertion-pass",
+     "assessment": "unchecked"
+    }
+   ],
+   "rule": {
+    "subject": "credential:partner-key",
+    "mode": "all",
+    "environment": "",
+    "applies_when": {},
+    "outside_graph": false,
+    "parts": [
+     {
+      "local": "credential-revocation",
+      "fit": "equal",
+      "holds": [
+       "revocable"
+      ],
+      "external": "dpv:CredentialManagement"
+     }
+    ]
+   },
+   "author_expected": "no-evidence",
+   "known_from": ""
+  },
+  {
+   "id": "N19",
+   "requirement": "The backups of the orders store are encrypted.",
+   "situation": "The description says that the orders store is encrypted with AES-256. It says nothing about backups.",
+   "facts": [
+    {
+     "subject": "store:orders",
+     "predicate": "storage-encryption",
+     "value": "AES-256",
+     "scope": {},
+     "origin": "assertion-pass",
+     "assessment": "unchecked"
+    }
+   ],
+   "rule": {
+    "subject": "store:orders",
+    "mode": "all",
+    "environment": "",
+    "applies_when": {},
+    "outside_graph": false,
+    "parts": [
+     {
+      "local": "stored-copy-access-encrypted",
+      "fit": "equal",
+      "holds": [
+       "yes"
+      ],
+      "external": "dpv:EncryptionAtRest"
+     }
+    ]
+   },
+   "author_expected": "no-evidence",
+   "known_from": ""
+  },
+  {
+   "id": "N20",
+   "requirement": "The portal checks that the caller owns the object that it names.",
+   "situation": "The description says that roles in the portal are narrower than full access. It says nothing about the ownership of an object.",
+   "facts": [
+    {
+     "subject": "process:portal",
+     "predicate": "authorization-scope-least-privilege",
+     "value": "yes",
+     "scope": {},
+     "origin": "assertion-pass",
+     "assessment": "unchecked"
+    }
+   ],
+   "rule": {
+    "subject": "process:portal",
+    "mode": "all",
+    "environment": "",
+    "applies_when": {},
+    "outside_graph": false,
+    "parts": [
+     {
+      "local": "authorization-scope-checks-ownership",
+      "fit": "equal",
+      "holds": [
+       "yes"
+      ],
+      "external": "dpv:AccessControlMethod"
+     }
+    ]
+   },
+   "author_expected": "no-evidence",
+   "known_from": ""
+  },
+  {
+   "id": "N21",
+   "requirement": "Traffic between the portal and the orders store is encrypted.",
+   "situation": "A reading says that the flow uses TLS 1.3. A reviewer checked the quoted text and found that it does not say so.",
+   "facts": [
+    {
+     "subject": "flow:process:portal>store:orders>write",
+     "predicate": "transport-encryption",
+     "value": "TLS 1.3",
+     "scope": {},
+     "origin": "assertion-pass",
+     "assessment": "unsupported"
+    }
+   ],
+   "rule": {
+    "subject": "flow:process:portal>store:orders>write",
+    "mode": "all",
+    "environment": "",
+    "applies_when": {},
+    "outside_graph": false,
+    "parts": [
+     {
+      "local": "transport-encryption",
+      "fit": "equal",
+      "holds": [
+       "*"
+      ],
+      "external": "dpv:EncryptionInTransfer"
+     }
+    ]
+   },
+   "author_expected": "no-evidence",
+   "known_from": ""
+  },
+  {
+   "id": "N22",
+   "requirement": "Traffic between the portal and the orders store is encrypted.",
+   "situation": "The owner says that nobody knows whether the flow is encrypted.",
+   "facts": [
+    {
+     "subject": "flow:process:portal>store:orders>write",
+     "predicate": "transport-encryption",
+     "value": "unknown",
+     "scope": {},
+     "origin": "assertion-pass",
+     "assessment": "unchecked"
+    }
+   ],
+   "rule": {
+    "subject": "flow:process:portal>store:orders>write",
+    "mode": "all",
+    "environment": "",
+    "applies_when": {},
+    "outside_graph": false,
+    "parts": [
+     {
+      "local": "transport-encryption",
+      "fit": "equal",
+      "holds": [
+       "*"
+      ],
+      "external": "dpv:EncryptionInTransfer"
+     }
+    ]
+   },
+   "author_expected": "no-evidence",
+   "known_from": ""
+  }
+ ],
+ "pairs": [
+  {
+   "id": "E01",
+   "a": "Claim files are deleted 7 years after the claim is closed.",
+   "b": "Claim files are deleted 90 days after the claim is closed.",
+   "external": [
+    "dpv:StorageDuration",
+    "dpv:StorageDuration"
+   ],
+   "author_expected": "not-equivalent"
+  },
+  {
+   "id": "E02",
+   "a": "Staff sign in with a second factor.",
+   "b": "Staff sign in with a second factor. A break-glass account may skip it for 4 hours with approval.",
+   "external": [
+    "d3f:Multi-factorAuthentication",
+    "d3f:Multi-factorAuthentication"
+   ],
+   "author_expected": "not-equivalent"
+  },
+  {
+   "id": "E03",
+   "a": "All traffic is encrypted in transit.",
+   "b": "Traffic that leaves the company network is encrypted in transit.",
+   "external": [
+    "dpv:EncryptionInTransfer",
+    "dpv:EncryptionInTransfer"
+   ],
+   "author_expected": "not-equivalent"
+  },
+  {
+   "id": "E04",
+   "a": "A data store is encrypted at rest.",
+   "b": "Data at rest in a data store is encrypted.",
+   "external": [
+    "dpv:EncryptionAtRest",
+    "dpv:EncryptionAtRest"
+   ],
+   "author_expected": "equivalent"
+  },
+  {
+   "id": "E05",
+   "a": "Service credentials are replaced every 90 days.",
+   "b": "Service credentials can be withdrawn at once.",
+   "external": [
+    "dpv:CredentialManagement",
+    "dpv:CredentialManagement"
+   ],
+   "author_expected": "not-equivalent"
+  }
+ ],
+ "extracts": {
+  "skos": {
+   "exactMatch": {
+    "transitive": true,
+    "symmetric": true
+   },
+   "closeMatch": {
+    "transitive": false,
+    "symmetric": true
+   },
+   "broadMatch": {
+    "transitive": false,
+    "symmetric": false
+   },
+   "narrowMatch": {
+    "transitive": false,
+    "symmetric": false
+   },
+   "relatedMatch": {
+    "transitive": false,
+    "symmetric": true
+   }
+  },
+  "prov": [
+   "Activity",
+   "ActivityInfluence",
+   "Agent",
+   "AgentInfluence",
+   "Association",
+   "Attribution",
+   "Bundle",
+   "Collection",
+   "Communication",
+   "Delegation",
+   "Derivation",
+   "EmptyCollection",
+   "End",
+   "Entity",
+   "EntityInfluence",
+   "Generation",
+   "Influence",
+   "InstantaneousEvent",
+   "Invalidation",
+   "Location",
+   "Organization",
+   "Person",
+   "Plan",
+   "PrimarySource",
+   "Quotation",
+   "Revision",
+   "Role",
+   "SoftwareAgent",
+   "Start",
+   "Usage",
+   "actedOnBehalfOf",
+   "activity",
+   "agent",
+   "alternateOf",
+   "atLocation",
+   "atTime",
+   "endedAtTime",
+   "entity",
+   "generated",
+   "generatedAtTime",
+   "hadActivity",
+   "hadGeneration",
+   "hadMember",
+   "hadPlan",
+   "hadPrimarySource",
+   "hadRole",
+   "hadUsage",
+   "influenced",
+   "influencer",
+   "invalidated",
+   "invalidatedAtTime",
+   "qualifiedAssociation",
+   "qualifiedAttribution",
+   "qualifiedCommunication",
+   "qualifiedDelegation",
+   "qualifiedDerivation",
+   "qualifiedEnd",
+   "qualifiedGeneration",
+   "qualifiedInfluence",
+   "qualifiedInvalidation",
+   "qualifiedPrimarySource",
+   "qualifiedQuotation",
+   "qualifiedRevision",
+   "qualifiedStart",
+   "qualifiedUsage",
+   "specializationOf",
+   "startedAtTime",
+   "used",
+   "value",
+   "wasAssociatedWith",
+   "wasAttributedTo",
+   "wasDerivedFrom",
+   "wasEndedBy",
+   "wasGeneratedBy",
+   "wasInfluencedBy",
+   "wasInformedBy",
+   "wasInvalidatedBy",
+   "wasQuotedFrom",
+   "wasRevisionOf",
+   "wasStartedBy"
+  ],
+  "d3fend": {
+   "1.3.0": {
+    "AccessMediation": {
+     "label": "Access Mediation",
+     "parents": [
+      "DefensiveTechnique"
+     ],
+     "deprecated": false,
+     "definition_sha256": "c803e8dfd016bba1"
+    },
+    "AccessPolicyAdministration": {
+     "label": "Access Policy Administration",
+     "parents": [
+      "DefensiveTechnique"
+     ],
+     "deprecated": false,
+     "definition_sha256": "8ba271e256015a30"
+    },
+    "AccountLocking": {
+     "label": "Account Locking",
+     "parents": [
+      "CredentialEviction"
+     ],
+     "deprecated": false,
+     "definition_sha256": "03383123d7fadc09"
+    },
+    "AgentAuthentication": {
+     "label": "Agent Authentication",
+     "parents": [
+      "DefensiveTechnique"
+     ],
+     "deprecated": false,
+     "definition_sha256": "767b26bcebf209e3"
+    },
+    "ApplicationConfigurationHardening": {
+     "label": "Application Configuration Hardening",
+     "parents": [
+      "ApplicationHardening"
+     ],
+     "deprecated": false,
+     "definition_sha256": "f59ba203c9532803"
+    },
+    "AuthenticationEventThresholding": {
+     "label": "Authentication Event Thresholding",
+     "parents": [
+      "UserBehaviorAnalysis"
+     ],
+     "deprecated": false,
+     "definition_sha256": "4a5ac98e1378af53"
+    },
+    "Certificate-basedAuthentication": {
+     "label": "Certificate-based Authentication",
+     "parents": [
+      "AgentAuthentication"
+     ],
+     "deprecated": false,
+     "definition_sha256": "309adc291af296d0"
+    },
+    "CertificatePinning": {
+     "label": "Certificate Pinning",
+     "parents": [
+      "CredentialHardening"
+     ],
+     "deprecated": false,
+     "definition_sha256": "47f391ddfc5dc8c3"
+    },
+    "ContentFiltering": {
+     "label": "Content Filtering",
+     "parents": [
+      "DefensiveTechnique"
+     ],
+     "deprecated": false,
+     "definition_sha256": "ab706a6365ad69e1"
+    },
+    "ContentValidation": {
+     "label": "Content Validation",
+     "parents": [
+      "ContentFiltering"
+     ],
+     "deprecated": false,
+     "definition_sha256": "4e8a8c3139c6240c"
+    },
+    "Credential": {
+     "label": "Credential",
+     "parents": [
+      "DigitalInformationBearer"
+     ],
+     "deprecated": false,
+     "definition_sha256": "7d204252d2fa511a"
+    },
+    "CredentialHardening": {
+     "label": "Credential Hardening",
+     "parents": [
+      "DefensiveTechnique"
+     ],
+     "deprecated": false,
+     "definition_sha256": "d7989b6819e797b0"
+    },
+    "CredentialRevocation": {
+     "label": "Credential Revocation",
+     "parents": [
+      "CredentialEviction"
+     ],
+     "deprecated": false,
+     "definition_sha256": "5c428ebda57bf0b1"
+    },
+    "CredentialRotation": {
+     "label": "Credential Rotation",
+     "parents": [
+      "CredentialHardening"
+     ],
+     "deprecated": false,
+     "definition_sha256": "cc94e2c60a6cc416"
+    },
+    "CredentialScrubbing": {
+     "label": "Credential Scrubbing",
+     "parents": [
+      "SourceCodeHardening"
+     ],
+     "deprecated": false,
+     "definition_sha256": "d7f3899f627e00f1"
+    },
+    "DataExchangeMapping": {
+     "label": "Data Exchange Mapping",
+     "parents": [
+      "SystemMapping"
+     ],
+     "deprecated": false,
+     "definition_sha256": "4c2d852dcdc9797b"
+    },
+    "DiskEncryption": {
+     "label": "Disk Encryption",
+     "parents": [
+      "PlatformHardening"
+     ],
+     "deprecated": false,
+     "definition_sha256": "7ae68086085fe288"
+    },
+    "DomainLogicValidation": {
+     "label": "Domain Logic Validation",
+     "parents": [
+      "SourceCodeHardening"
+     ],
+     "deprecated": false,
+     "definition_sha256": "e8b0c44067aadf09"
+    },
+    "EncryptedTunnels": {
+     "label": "Encrypted Tunnels",
+     "parents": [
+      "NetworkIsolation"
+     ],
+     "deprecated": false,
+     "definition_sha256": "30489fdd10440368"
+    },
+    "FileAnalysis": {
+     "label": "File Analysis",
+     "parents": [
+      "DefensiveTechnique"
+     ],
+     "deprecated": false,
+     "definition_sha256": "31334e72352f0d45"
+    },
+    "FileIntegrityMonitoring": {
+     "label": "File Integrity Monitoring",
+     "parents": [
+      "PlatformMonitoring"
+     ],
+     "deprecated": false,
+     "definition_sha256": "41bef242e01c02e6"
+    },
+    "FileMagicByteVerification": {
+     "label": "File Magic Byte Verification",
+     "parents": [
+      "FileMetadataValueVerification"
+     ],
+     "deprecated": false,
+     "definition_sha256": "5d4b28adef6b1390"
+    },
+    "InboundSessionVolumeAnalysis": {
+     "label": "Inbound Session Volume Analysis",
+     "parents": [
+      "NetworkTrafficAnalysis"
+     ],
+     "deprecated": false,
+     "definition_sha256": "796224b25772cf43"
+    },
+    "MessageAuthentication": {
+     "label": "Message Authentication",
+     "parents": [
+      "MessageHardening"
+     ],
+     "deprecated": false,
+     "definition_sha256": "e5aebd8d0d607909"
+    },
+    "Multi-factorAuthentication": {
+     "label": "Multi-factor Authentication",
+     "parents": [
+      "AgentAuthentication"
+     ],
+     "deprecated": false,
+     "definition_sha256": "b75706e8faad89f2"
+    },
+    "NetworkAccessMediation": {
+     "label": "Network Access Mediation",
+     "parents": [
+      "AccessMediation"
+     ],
+     "deprecated": false,
+     "definition_sha256": "8a721fdd9c949150"
+    },
+    "NetworkIsolation": {
+     "label": "Network Isolation",
+     "parents": [
+      "DefensiveTechnique"
+     ],
+     "deprecated": false,
+     "definition_sha256": "d5ba2d05dbe10c71"
+    },
+    "NetworkService": {
+     "label": "Network Service",
+     "parents": [
+      "ServiceApplicationProcess"
+     ],
+     "deprecated": false,
+     "definition_sha256": "098b0d9a9a25ce99"
+    },
+    "NetworkTrafficFiltering": {
+     "label": "Network Traffic Filtering",
+     "parents": [
+      "NetworkIsolation"
+     ],
+     "deprecated": false,
+     "definition_sha256": "2414784e2a7c643a"
+    },
+    "One-timePassword": {
+     "label": "One-time Password",
+     "parents": [
+      "PasswordRotation"
+     ],
+     "deprecated": false,
+     "definition_sha256": "429eec6c34136a00"
+    },
+    "OperationalLogicValidation": {
+     "label": "Operational Logic Validation",
+     "parents": [
+      "DomainLogicValidation"
+     ],
+     "deprecated": false,
+     "definition_sha256": "d9c4d69f768f8416"
+    },
+    "OutboundTrafficFiltering": {
+     "label": "Outbound Traffic Filtering",
+     "parents": [
+      "NetworkTrafficFiltering"
+     ],
+     "deprecated": false,
+     "definition_sha256": "a820b8f2c5885b43"
+    },
+    "PhysicalAccessMediation": {
+     "label": "Physical Access Mediation",
+     "parents": [
+      "AccessMediation"
+     ],
+     "deprecated": false,
+     "definition_sha256": "80ec285d5b931f4c"
+    },
+    "SessionTermination": {
+     "label": "Session Termination",
+     "parents": [
+      "ProcessEviction"
+     ],
+     "deprecated": false,
+     "definition_sha256": "090b941b80965abf"
+    },
+    "SoftwareUpdate": {
+     "label": "Software Update",
+     "parents": [
+      "PlatformHardening"
+     ],
+     "deprecated": false,
+     "definition_sha256": "5883a9bd0a2957df"
+    },
+    "StrongPasswordPolicy": {
+     "label": "Strong Password Policy",
+     "parents": [
+      "CredentialHardening"
+     ],
+     "deprecated": false,
+     "definition_sha256": "54621499426bda38"
+    },
+    "Token-basedAuthentication": {
+     "label": "Token-based Authentication",
+     "parents": [
+      "AgentAuthentication"
+     ],
+     "deprecated": false,
+     "definition_sha256": "f228d7206b7030dd"
+    },
+    "UserAccountPermissions": {
+     "label": "User Account Permissions",
+     "parents": [
+      "AccessPolicyAdministration"
+     ],
+     "deprecated": false,
+     "definition_sha256": "953ca7f869f50592"
+    },
+    "WebSessionAccessMediation": {
+     "label": "Web Session Access Mediation",
+     "parents": [
+      "NetworkResourceAccessMediation"
+     ],
+     "deprecated": false,
+     "definition_sha256": "acc04fe81f014387"
+    },
+    "owns": {
+     "label": "owns",
+     "parents": [],
+     "deprecated": false,
+     "definition_sha256": "a698581502825959"
+    }
+   },
+   "1.6.0": {
+    "AccessMediation": {
+     "label": "Access Mediation",
+     "parents": [
+      "DefensiveTechnique"
+     ],
+     "deprecated": false,
+     "definition_sha256": "c803e8dfd016bba1"
+    },
+    "AccessPolicyAdministration": {
+     "label": "Access Policy Administration",
+     "parents": [
+      "DefensiveTechnique"
+     ],
+     "deprecated": false,
+     "definition_sha256": "8ba271e256015a30"
+    },
+    "AccountLocking": {
+     "label": "Account Locking",
+     "parents": [
+      "CredentialEviction"
+     ],
+     "deprecated": false,
+     "definition_sha256": "03383123d7fadc09"
+    },
+    "AgentAuthentication": {
+     "label": "Agent Authentication",
+     "parents": [
+      "DefensiveTechnique"
+     ],
+     "deprecated": false,
+     "definition_sha256": "767b26bcebf209e3"
+    },
+    "ApplicationConfigurationHardening": {
+     "label": "Application Configuration Hardening",
+     "parents": [
+      "ApplicationHardening"
+     ],
+     "deprecated": false,
+     "definition_sha256": "f59ba203c9532803"
+    },
+    "AuthenticationEventThresholding": {
+     "label": "Authentication Event Thresholding",
+     "parents": [
+      "UserBehaviorAnalysis"
+     ],
+     "deprecated": false,
+     "definition_sha256": "4a5ac98e1378af53"
+    },
+    "Certificate-basedAuthentication": {
+     "label": "Certificate-based Authentication",
+     "parents": [
+      "AgentAuthentication"
+     ],
+     "deprecated": false,
+     "definition_sha256": "309adc291af296d0"
+    },
+    "CertificatePinning": {
+     "label": "Certificate Pinning",
+     "parents": [
+      "CredentialHardening"
+     ],
+     "deprecated": false,
+     "definition_sha256": "47f391ddfc5dc8c3"
+    },
+    "ContentFiltering": {
+     "label": "Content Filtering",
+     "parents": [
+      "DefensiveTechnique"
+     ],
+     "deprecated": false,
+     "definition_sha256": "40cc9314f110a9a5"
+    },
+    "ContentValidation": {
+     "label": "Content Validation",
+     "parents": [
+      "ContentFiltering"
+     ],
+     "deprecated": false,
+     "definition_sha256": "4e8a8c3139c6240c"
+    },
+    "Credential": {
+     "label": "Credential",
+     "parents": [
+      "DigitalInformationBearer"
+     ],
+     "deprecated": false,
+     "definition_sha256": "7d204252d2fa511a"
+    },
+    "CredentialHardening": {
+     "label": "Credential Hardening",
+     "parents": [
+      "DefensiveTechnique"
+     ],
+     "deprecated": false,
+     "definition_sha256": "d7989b6819e797b0"
+    },
+    "CredentialRevocation": {
+     "label": "Credential Revocation",
+     "parents": [
+      "CredentialEviction"
+     ],
+     "deprecated": false,
+     "definition_sha256": "5c428ebda57bf0b1"
+    },
+    "CredentialRotation": {
+     "label": "Credential Rotation",
+     "parents": [
+      "CredentialHardening"
+     ],
+     "deprecated": false,
+     "definition_sha256": "cc94e2c60a6cc416"
+    },
+    "CredentialScrubbing": {
+     "label": "Credential Scrubbing",
+     "parents": [
+      "SourceCodeHardening"
+     ],
+     "deprecated": false,
+     "definition_sha256": "d7f3899f627e00f1"
+    },
+    "DataExchangeMapping": {
+     "label": "Data Exchange Mapping",
+     "parents": [
+      "SystemMapping"
+     ],
+     "deprecated": false,
+     "definition_sha256": "4c2d852dcdc9797b"
+    },
+    "DiskEncryption": {
+     "label": "Disk Encryption",
+     "parents": [
+      "PlatformHardening"
+     ],
+     "deprecated": false,
+     "definition_sha256": "7ae68086085fe288"
+    },
+    "DomainLogicValidation": {
+     "label": "Domain Logic Validation",
+     "parents": [
+      "SourceCodeHardening"
+     ],
+     "deprecated": false,
+     "definition_sha256": "e8b0c44067aadf09"
+    },
+    "EncryptedTunnels": {
+     "label": "Encrypted Tunnels",
+     "parents": [
+      "NetworkIsolation"
+     ],
+     "deprecated": false,
+     "definition_sha256": "30489fdd10440368"
+    },
+    "FileAnalysis": {
+     "label": "File Analysis",
+     "parents": [
+      "DefensiveTechnique"
+     ],
+     "deprecated": false,
+     "definition_sha256": "31334e72352f0d45"
+    },
+    "FileIntegrityMonitoring": {
+     "label": "File Integrity Monitoring",
+     "parents": [
+      "PlatformMonitoring"
+     ],
+     "deprecated": false,
+     "definition_sha256": "41bef242e01c02e6"
+    },
+    "FileMagicByteVerification": {
+     "label": "File Magic Byte Verification",
+     "parents": [
+      "FileMetadataValueVerification"
+     ],
+     "deprecated": false,
+     "definition_sha256": "5d4b28adef6b1390"
+    },
+    "InboundSessionVolumeAnalysis": {
+     "label": "Inbound Session Volume Analysis",
+     "parents": [
+      "NetworkTrafficAnalysis"
+     ],
+     "deprecated": false,
+     "definition_sha256": "796224b25772cf43"
+    },
+    "MessageAuthentication": {
+     "label": "Message Authentication",
+     "parents": [
+      "MessageHardening"
+     ],
+     "deprecated": false,
+     "definition_sha256": "e5aebd8d0d607909"
+    },
+    "Multi-factorAuthentication": {
+     "label": "Multi-factor Authentication",
+     "parents": [
+      "AgentAuthentication"
+     ],
+     "deprecated": false,
+     "definition_sha256": "b75706e8faad89f2"
+    },
+    "NetworkAccessMediation": {
+     "label": "Network Access Mediation",
+     "parents": [
+      "AccessMediation"
+     ],
+     "deprecated": false,
+     "definition_sha256": "8a721fdd9c949150"
+    },
+    "NetworkIsolation": {
+     "label": "Network Isolation",
+     "parents": [
+      "DefensiveTechnique"
+     ],
+     "deprecated": false,
+     "definition_sha256": "d5ba2d05dbe10c71"
+    },
+    "NetworkTrafficFiltering": {
+     "label": "Network Traffic Filtering",
+     "parents": [
+      "NetworkIsolation"
+     ],
+     "deprecated": false,
+     "definition_sha256": "2414784e2a7c643a"
+    },
+    "One-timePassword": {
+     "label": "One-time Password",
+     "parents": [
+      "PasswordRotation"
+     ],
+     "deprecated": false,
+     "definition_sha256": "429eec6c34136a00"
+    },
+    "OperationalLogicValidation": {
+     "label": "Operational Logic Validation",
+     "parents": [
+      "DomainLogicValidation"
+     ],
+     "deprecated": false,
+     "definition_sha256": "d9c4d69f768f8416"
+    },
+    "OutboundTrafficFiltering": {
+     "label": "Outbound Traffic Filtering",
+     "parents": [
+      "NetworkTrafficFiltering"
+     ],
+     "deprecated": false,
+     "definition_sha256": "a820b8f2c5885b43"
+    },
+    "PhysicalAccessMediation": {
+     "label": "Physical Access Mediation",
+     "parents": [
+      "AccessMediation"
+     ],
+     "deprecated": false,
+     "definition_sha256": "80ec285d5b931f4c"
+    },
+    "SessionTermination": {
+     "label": "Session Termination",
+     "parents": [
+      "ProcessEviction"
+     ],
+     "deprecated": false,
+     "definition_sha256": "090b941b80965abf"
+    },
+    "SoftwareUpdate": {
+     "label": "Software Update",
+     "parents": [
+      "PlatformHardening"
+     ],
+     "deprecated": false,
+     "definition_sha256": "5883a9bd0a2957df"
+    },
+    "StrongPasswordPolicy": {
+     "label": "Strong Password Policy",
+     "parents": [
+      "CredentialHardening"
+     ],
+     "deprecated": false,
+     "definition_sha256": "54621499426bda38"
+    },
+    "Token-basedAuthentication": {
+     "label": "Token-based Authentication",
+     "parents": [
+      "AgentAuthentication"
+     ],
+     "deprecated": false,
+     "definition_sha256": "f228d7206b7030dd"
+    },
+    "UserAccountPermissions": {
+     "label": "User Account Permissions",
+     "parents": [
+      "AccessPolicyAdministration"
+     ],
+     "deprecated": false,
+     "definition_sha256": "953ca7f869f50592"
+    },
+    "WebSessionAccessMediation": {
+     "label": "Web Session Access Mediation",
+     "parents": [
+      "NetworkResourceAccessMediation"
+     ],
+     "deprecated": false,
+     "definition_sha256": "acc04fe81f014387"
+    },
+    "owns": {
+     "label": "owns",
+     "parents": [],
+     "deprecated": false,
+     "definition_sha256": "a698581502825959"
+    }
+   }
+  },
+  "d3fend_change": {
+   "from": "1.3.0",
+   "to": "1.6.0",
+   "terms_before": 5506,
+   "terms_after": 5705,
+   "added": 203,
+   "removed": [
+    "NetworkService",
+    "Reference-GuidetoOTSecurity",
+    "Telecommand",
+    "resume"
+   ],
+   "newly_deprecated": 32,
+   "parents_changed": 103
+  },
+  "d3fend_800_53": {
+   "AC-17": [
+    "d3f:ExecutableDenylisting"
+   ],
+   "AC-23": [
+    "d3f:JobFunctionAccessPatternAnalysis",
+    "d3f:LocalAccountMonitoring",
+    "d3f:ResourceAccessPatternAnalysis",
+    "d3f:UserDataTransferAnalysis"
+   ],
+   "AC-24": [
+    "d3f:UserAccountPermissions"
+   ],
+   "AC-2": [
+    "d3f:AccountLocking",
+    "d3f:DomainAccountMonitoring",
+    "d3f:Multi-factorAuthentication",
+    "d3f:UserAccountPermissions"
+   ],
+   "AC-3": [
+    "d3f:ExecutableAllowlisting",
+    "d3f:ExecutableDenylisting",
+    "d3f:SystemCallFiltering"
+   ],
+   "AC-4": [
+    "d3f:DomainTrustPolicy",
+    "d3f:FileContentRules",
+    "d3f:InboundTrafficFiltering",
+    "d3f:OutboundTrafficFiltering"
+   ],
+   "AC-5": [
+    "d3f:LocalFilePermissions",
+    "d3f:UserAccountPermissions"
+   ],
+   "AC-6": [
+    "d3f:Hardware-basedProcessIsolation",
+    "d3f:LocalAccountMonitoring",
+    "d3f:LocalFilePermissions",
+    "d3f:SystemConfigurationPermissions",
+    "d3f:UserAccountPermissions",
+    "d3f:UserBehaviorAnalysis"
+   ],
+   "AC-7": [
+    "d3f:AccountLocking"
+   ],
+   "AU-10": [
+    "d3f:DriverLoadIntegrityChecking"
+   ],
+   "AU-14": [
+    "d3f:LocalAccountMonitoring"
+   ],
+   "AU-15": [
+    "d3f:LocalAccountMonitoring"
+   ],
+   "AU-2": [
+    "d3f:LocalAccountMonitoring"
+   ],
+   "AU-3": [
+    "d3f:LocalAccountMonitoring"
+   ],
+   "AU-4": [
+    "d3f:LocalAccountMonitoring"
+   ],
+   "CM-14": [
+    "d3f:DriverLoadIntegrityChecking",
+    "d3f:MessageAuthentication"
+   ],
+   "CM-5": [
+    "d3f:ExecutableAllowlisting",
+    "d3f:ExecutableDenylisting",
+    "d3f:LocalAccountMonitoring",
+    "d3f:SystemConfigurationPermissions"
+   ],
+   "CM-6": [
+    "d3f:ApplicationConfigurationHardening"
+   ],
+   "IA-2": [
+    "d3f:LocalAccountMonitoring",
+    "d3f:Multi-factorAuthentication"
+   ],
+   "IR-4": [
+    "d3f:DecoyEnvironment",
+    "d3f:DecoyObject",
+    "d3f:DynamicAnalysis"
+   ],
+   "MA-3": [
+    "d3f:SoftwareUpdate",
+    "d3f:UserAccountPermissions"
+   ],
+   "MA-4": [
+    "d3f:LocalAccountMonitoring"
+   ],
+   "MA-6": [
+    "d3f:SoftwareUpdate"
+   ],
+   "RA-3": [
+    "d3f:FileAnalysis",
+    "d3f:IdentifierAnalysis",
+    "d3f:MessageAnalysis",
+    "d3f:NetworkTrafficAnalysis",
+    "d3f:PlatformMonitoring",
+    "d3f:ProcessAnalysis",
+    "d3f:UserBehaviorAnalysis"
+   ],
+   "RA-5": [
+    "d3f:DecoyEnvironment",
+    "d3f:DecoyObject",
+    "d3f:ExecutableAllowlisting",
+    "d3f:ExecutableDenylisting",
+    "d3f:NetworkTrafficAnalysis",
+    "d3f:PlatformHardening"
+   ],
+   "SA-10": [
+    "d3f:FirmwareVerification",
+    "d3f:PlatformHardening"
+   ],
+   "SA-11": [
+    "d3f:ApplicationHardening"
+   ],
+   "SA-8": [
+    "d3f:DomainAccountMonitoring",
+    "d3f:EncryptedTunnels"
+   ],
+   "SC-2": [
+    "d3f:LocalFilePermissions",
+    "d3f:SystemConfigurationPermissions"
+   ],
+   "SC-3": [
+    "d3f:ExecutionIsolation",
+    "d3f:NetworkIsolation"
+   ],
+   "SI-2": [
+    "d3f:FirmwareVerification",
+    "d3f:PeripheralFirmwareVerification",
+    "d3f:SoftwareUpdate",
+    "d3f:SystemFirmwareVerification"
+   ],
+   "SI-3": [
+    "d3f:DynamicAnalysis",
+    "d3f:FileAnalysis",
+    "d3f:LocalFilePermissions",
+    "d3f:NetworkTrafficAnalysis",
+    "d3f:PlatformMonitoring",
+    "d3f:ProcessAnalysis",
+    "d3f:SystemConfigurationPermissions",
+    "d3f:UserBehaviorAnalysis"
+   ],
+   "SI-4": [
+    "d3f:NetworkTrafficAnalysis",
+    "d3f:OperatingSystemMonitoring"
+   ]
+  },
+  "uco": {
+   "classes_and_properties": {
+    "1.4.0": 1173,
+    "1.5.0": 1176
+   },
+   "added": [
+    "action/Technique",
+    "action/techniqueID",
+    "core/UcoType"
+   ],
+   "removed": [],
+   "used": {
+    "action/Action": {
+     "1.4.0": "997208d369c8",
+     "1.5.0": "997208d369c8"
+    },
+    "core/ConfidenceFacet": {
+     "1.4.0": "06f5aabb7dba",
+     "1.5.0": "06f5aabb7dba"
+    },
+    "core/Relationship": {
+     "1.4.0": "b03c77031639",
+     "1.5.0": "b03c77031639"
+    },
+    "identity/Identity": {
+     "1.4.0": "5ec9ffdd807c",
+     "1.5.0": "5ec9ffdd807c"
+    },
+    "observable/Credential": {
+     "1.4.0": "019fe28f4af4",
+     "1.5.0": "019fe28f4af4"
+    },
+    "observable/NetworkFlow": {
+     "1.4.0": "a73d417a09c1",
+     "1.5.0": "a73d417a09c1"
+    },
+    "observable/NetworkSubnet": {
+     "1.4.0": "2ef147fc146a",
+     "1.5.0": "2ef147fc146a"
+    },
+    "observable/ObservableObject": {
+     "1.4.0": "f69c0d47a05e",
+     "1.5.0": "f69c0d47a05e"
+    },
+    "observable/ObservableRelationship": {
+     "1.4.0": "46c2c87a4af3",
+     "1.5.0": "46c2c87a4af3"
+    },
+    "observable/Software": {
+     "1.4.0": "275366e73c86",
+     "1.5.0": "275366e73c86"
+    }
+   }
+  }
+ }
+}
