@@ -76,6 +76,8 @@ smaller than that from sampling.
 **Lane closing (ADR 0030).** Each STRIDE lane reads one instruction last, as
 the final part of its user turn: address every lead and every boundary
 crossing, and file a finding that rests on an open fact as a conditional draft.
+A lane leaves out a lead only where the sources settle against it or a claim
+covers it. It also files the threats that no lead names.
 The text is `frameworks/stride/lane_closing.md`, the table that selects it is
 `LANE_CLOSING_DOC` in `katra.frameworks`, and a callback on the lane
 agents adds it. The position matters: the same words inside `output.md` raised

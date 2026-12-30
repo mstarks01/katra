@@ -1,14 +1,15 @@
 # 30. Every assessment unit ends somewhere
 
 - **Status**: accepted.
-- **Date**: 2026-09-09; amended 2026-09-25
+- **Date**: 2026-09-09; amended 2026-09-25 and 2026-12-30
 - **Effort**: [#739 — a bounded coverage pass that recovers what a lane omitted](https://github.com/mstarks01/katra/issues/739),
   finding 4 of the audit on [#732](https://github.com/mstarks01/katra/issues/732)
 - **Builds on**: [ADR 0026](0026-coverage-is-per-framework.md), which counts
   what a lane cited; [ADR 0028](0028-a-draft-states-its-direction.md), which
   gives an ASVS draft a direction
 - **Measured in**: `QA-2026-09-24-03-E1` and `-E2`, `QA-2026-09-25-01-E8`,
-  `QA-2026-09-26-01-E2`, `-E4` and `-E5`
+  `QA-2026-09-26-01-E2`, `-E4` and `-E5`, `QA-2026-12-30-01-E1` and `-E2`,
+  `QA-2026-12-30-04-E1` to `-E3`
 
 ## Context
 
@@ -37,9 +38,18 @@ files a finding that holds only if an open fact is true as a conditional
 draft.** The lane request states this in one instruction, and the lane reads it
 **last**: it is the final part of the lane's user turn, from the package's
 `LANE_CLOSING_DOC` entry. STRIDE carries one; ASVS carries none, because its
-scope table already gives every selected requirement an entry. A unit ends either in
-a claim that cites it or in the lane's judgement that the sources settle
-against a finding there; the second leaves no record.
+scope table already gives every selected requirement an entry. A unit ends in one
+of three ways: a claim cites it, another claim of the lane already covers it, or
+the lane judges that the sources settle against a finding there. The last one
+leaves no record.
+
+**This rule decides where step 4 of `prompts/analyze.md` says to drop a lead.** That
+step lets a lane drop a lead where nothing follows from it. The closing says that a
+STRIDE lane leaves out a lead only for one of the two reasons above.
+
+**The leads are where the search starts, not where it ends.** The closing also asks
+for each threat that the patterns of the lane skill give and no lead names. Where a
+flow has a threat on its path and an unchecked end, it asks for both.
 
 This is a rule for the lane's first and only call. No second call follows, and
 no list of cleared units is written. The critic reads the drafts as it does
@@ -104,6 +114,15 @@ turn, the full graph on cases 02, 05 and 10 nearly doubled lane proposals,
 the critic rejected none, and must-finds by structure rose from 13 to 15
 (`-E5`). A lane call costs about 20% more.
 
-**Not yet measured:** the holdout cases, and what a reader makes of a report
-about twice as long, most of it conditional. The next full sweep reads the
-holdout split.
+**The rule for step 4 and the search past the leads.** The tampering lane of five
+cases linked 100 of 112 leads and matched 26 of 36 must-finds with this closing and
+with the rule of `frameworks/stride/output.md` that unverified encryption gives a
+conditional position on a crossing flow. Without the two texts it linked 73 and
+matched 17. The first ten of the twenty calls failed their frozen limits, and the
+pooled result is on both limits with no margin (`QA-2026-12-30-04-E2` and `-E3`).
+The runs had no paired arm, and the links are the model's own.
+
+**Not yet measured:** the tampering and disclosure lanes on other cases, and the
+other four lanes, the critic and the final report with this closing; the holdout
+cases; and what a reader makes of a report about twice as long, most of it
+conditional. The next full sweep reads the holdout split.

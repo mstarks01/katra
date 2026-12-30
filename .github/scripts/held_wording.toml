@@ -218,19 +218,21 @@ changes model input; change it with a measured prompt change"""
 
 [[conflict]]
 id = "P1"
-status = "being-tested"
+status = "open"
 quotes = [
-  { file = "frameworks/stride/output.md", quote = 'An unverified `encryption_in_transit` is not a position.' },
+  { file = "frameworks/stride/output.md", quote = '`alter-in-transit` needs a position **between** the two ends, and the model has to give you one' },
   { file = "frameworks/stride/lanes/tampering/skill.md", quote = 'trigger: a flow with `encryption_in_transit` state `absent` or `unknown`' },
   { file = "src/katra/frameworks/stride/rules.py", quote = '" protection. What could an on-path attacker alter in it, and what"' },
-  { file = "frameworks/stride/lanes/tampering/exemplars.md", quote = 'Two shapes, one test: what does the fix protect?' },
 ]
-reason = '''A transit lead with `unknown` encryption and no stated position on
-the path, as on the supplier upload of case 12. The skill and the question ask
-for a conditional alteration on the path. The contract says that such a flow
-gives the attacker no position, so the verb does not apply. The exemplars choose
-this verb by what the fix protects, and the contract by where the attacker
-stands. The ledger rows QA-2026-12-30-01-E1 and -E2 measure a repair.'''
+reason = '''A flow with `unknown` encryption and no stated position on the path,
+where no crossing is decided. The contract asks for a position that the model
+gives, and it gives the conditional position only on a flow that crosses a trust
+boundary. First input: both ends in one trust zone, as from the scheduling web app
+to the scheduling service of case 11. The skill asks for a conditional alteration
+on the path. No transit lead of the tampering lane names such a flow. Second
+input: an undecided crossing, as from the web server to the firewall of case 22. The skill asks for
+the same threat, and a transit lead with `crossing_decided` false asks for it
+also.'''
 
 [[conflict]]
 id = "P2"
@@ -243,18 +245,6 @@ reason = '''An attacker with no credential drives a service that holds full
 database access. The contract gives `escalate`, because the actor holds nothing
 that reaches. The exemplars give `abuse-grant`, because the fix makes a grant
 narrower. The verb is a part of the claim identity.'''
-
-[[conflict]]
-id = "P3"
-status = "being-tested"
-quotes = [
-  { file = "prompts/analyze.md", quote = 'or the claim is already covered by one you wrote in step 3 — drop it silently' },
-  { file = "frameworks/stride/lane_closing.md", quote = 'Leave out only what the sources settle against.' },
-]
-reason = '''A lead with an open fact, where the lane sees no clear consequence
-and no source settles it. The step says to drop it, and the closing says to file
-it as a conditional draft. The ledger rows QA-2026-12-30-01-E1 and -E2 measure a
-repair.'''
 
 [[conflict]]
 id = "P4"
@@ -339,6 +329,7 @@ status = "open"
 quotes = [
   { file = "frameworks/stride/output.md", quote = 'Six rules hold in every lane. A credential the attacker holds and presents is `use-credential`' },
   { file = "frameworks/stride/output.md", quote = 'where the actor was issued the access, it is `abuse-grant`' },
+  { file = "frameworks/stride/lane_closing.md", quote = 'where a flow has both a threat on its path and an unchecked end, file both' },
   { file = "src/katra/frameworks/stride/record.py", quote = '"use-credential": ("spoofing",),' },
   { file = "src/katra/frameworks/stride/record.py", quote = '"abuse-grant": ("elevation-of-privilege", "information-disclosure"),' },
 ]
@@ -346,7 +337,8 @@ reason = '''The tampering lane finds that a leaked database password changes
 rows. The contract gives `use-credential` in each lane, and code rejects a draft
 of the tampering lane that has this verb. No verb is one that every lane files,
 so each verb that one of the six rules asks for has the same conflict in some
-lane.'''
+lane. The closing also speaks to each lane: on the flow `build-rota` of case 11, it
+asks the repudiation lane for a threat on the path, and that lane has no verb for one.'''
 
 [[conflict]]
 id = "P11"
@@ -354,10 +346,13 @@ status = "open"
 quotes = [
   { file = "src/katra/target_batches.py", quote = '" targets in this call are these {size} elements: {targets}. File a claim"' },
   { file = "frameworks/stride/lane_closing.md", quote = 'Address every lead and every boundary crossing this request offers your lane.' },
+  { file = "frameworks/stride/lane_closing.md", quote = "also file each threat that your skill's patterns give and no lead names" },
 ]
 reason = '''A lane in target batches, and a crossing between two targets of
 another batch. The crossing is in the request, because code does not cut the
-crossings by batch. The closing asks for it, and the batch part refuses it.'''
+crossings by batch. The closing asks for it, and the batch part refuses it. The same
+holds for a threat that a pattern of the skill gives on a target of another
+batch.'''
 
 [[conflict]]
 id = "P12"
