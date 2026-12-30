@@ -1,0 +1,1666 @@
+{
+ "inventory": {
+  "definitions": {
+   "element_types": 5,
+   "subject_types": 6,
+   "predicates": 55,
+   "predicates_by_value": {
+    "text": 6,
+    "reference": 5,
+    "term": 44
+   },
+   "predicates_that_the_pass_extracts": 27,
+   "relationship_types": 8,
+   "qualifier_kinds": 5,
+   "capability_keys": 166
+  },
+  "occurrences_in_the_corpus": {
+   "observations": 368,
+   "predicates_seen": 25,
+   "qualifiers": {
+    "resource": 24,
+    "operation": 24,
+    "principal": 1
+   }
+  },
+  "predicates_with_no_term_in_dpv_or_d3fend": [
+   "administrative-authority",
+   "audit-evidence-record-protected",
+   "capacity-limits-concurrency",
+   "capacity-limits-quota",
+   "capacity-limits-rate",
+   "capacity-limits-size",
+   "code-execution",
+   "content-validation-encodes",
+   "credential-expiry",
+   "credential-lifetime",
+   "credential-sharing",
+   "data-exposure-minimal-fields",
+   "failure-handling-recovers",
+   "internet-exposure",
+   "network-membership",
+   "physical-access",
+   "record-attribution",
+   "represented-by",
+   "update-process-tested",
+   "update-process-vulnerability-alerts"
+  ],
+  "uco": {
+   "broader": 8,
+   "none": 7,
+   "narrower": 2,
+   "exact": 2
+  },
+  "uco_none": [
+   "boundary",
+   "data-flow",
+   "qualifier condition",
+   "qualifier environment",
+   "state disputed",
+   "store",
+   "value unknown"
+  ]
+ },
+ "rows": {
+  "pool": {
+   "local": {
+    "accepted": 70,
+    "draft": 36
+   },
+   "external": {
+    "accepted": 64,
+    "rejected": 28
+   },
+   "direct": {},
+   "relations": {}
+  },
+  "onboarding": {
+   "local": {
+    "accepted": 16,
+    "draft": 3
+   },
+   "external": {
+    "accepted": 15,
+    "rejected": 1
+   },
+   "direct": {
+    "draft": 23
+   },
+   "relations": {}
+  },
+  "heldout": {
+   "local": {
+    "accepted": 37,
+    "draft": 10
+   },
+   "external": {
+    "accepted": 29,
+    "rejected": 19
+   },
+   "direct": {
+    "rejected": 6,
+    "accepted": 36
+   },
+   "relations": {
+    "subset": 86,
+    "intersects": 27,
+    "superset": 5,
+    "equal": 13
+   }
+  }
+ },
+ "links": {
+  "floors": {
+   "A": 0.25,
+   "B": 0.3,
+   "B, external": 0.4
+  },
+  "expected_links": 45,
+  "links_with_the_same_relation": 41,
+  "links_that_one_reader_gave": 5,
+  "arms": {
+   "before: A, words of local terms": {
+    "precision": {
+     "count": 10,
+     "of": 31,
+     "share": 0.323
+    },
+    "recall": {
+     "count": 10,
+     "of": 45,
+     "share": 0.222
+    },
+    "false": 21,
+    "unresolved": 0
+   },
+   "before: B, words of local and external terms": {
+    "precision": {
+     "count": 5,
+     "of": 15,
+     "share": 0.333
+    },
+    "recall": {
+     "count": 5,
+     "of": 45,
+     "share": 0.111
+    },
+    "false": 10,
+    "unresolved": 0
+   },
+   "before: B, three local and three external terms": {
+    "precision": {
+     "count": 13,
+     "of": 53,
+     "share": 0.245
+    },
+    "recall": {
+     "count": 13,
+     "of": 45,
+     "share": 0.289
+    },
+    "false": 40,
+    "unresolved": 0
+   },
+   "after: local rows only (in both arms)": {
+    "precision": {
+     "count": 33,
+     "of": 52,
+     "share": 0.635
+    },
+    "recall": {
+     "count": 33,
+     "of": 45,
+     "share": 0.733
+    },
+    "false": 19,
+    "unresolved": 1
+   },
+   "after: A, local rows and direct links": {
+    "precision": {
+     "count": 39,
+     "of": 58,
+     "share": 0.672
+    },
+    "recall": {
+     "count": 39,
+     "of": 45,
+     "share": 0.867
+    },
+    "false": 19,
+    "unresolved": 1
+   },
+   "after: A, direct links only": {
+    "precision": {
+     "count": 35,
+     "of": 36,
+     "share": 0.972
+    },
+    "recall": {
+     "count": 35,
+     "of": 45,
+     "share": 0.778
+    },
+    "false": 1,
+    "unresolved": 0
+   },
+   "after: B, local and external rows": {
+    "precision": {
+     "count": 35,
+     "of": 62,
+     "share": 0.565
+    },
+    "recall": {
+     "count": 35,
+     "of": 45,
+     "share": 0.778
+    },
+    "false": 27,
+    "unresolved": 1
+   },
+   "after: B, external rows only": {
+    "precision": {
+     "count": 25,
+     "of": 36,
+     "share": 0.694
+    },
+    "recall": {
+     "count": 25,
+     "of": 45,
+     "share": 0.556
+    },
+    "false": 11,
+    "unresolved": 0
+   },
+   "after: B, D3FEND terms only": {
+    "precision": {
+     "count": 33,
+     "of": 58,
+     "share": 0.569
+    },
+    "recall": {
+     "count": 33,
+     "of": 45,
+     "share": 0.733
+    },
+    "false": 25,
+    "unresolved": 1
+   },
+   "after: B, DPV terms only": {
+    "precision": {
+     "count": 35,
+     "of": 56,
+     "share": 0.625
+    },
+    "recall": {
+     "count": 35,
+     "of": 45,
+     "share": 0.778
+    },
+    "false": 21,
+    "unresolved": 1
+   },
+   "after: B, each fit of the links file too": {
+    "precision": {
+     "count": 35,
+     "of": 95,
+     "share": 0.368
+    },
+    "recall": {
+     "count": 35,
+     "of": 45,
+     "share": 0.778
+    },
+    "false": 60,
+    "unresolved": 1
+   },
+   "after: B, the 800-53 links that D3FEND publishes too": {
+    "precision": {
+     "count": 36,
+     "of": 63,
+     "share": 0.571
+    },
+    "recall": {
+     "count": 36,
+     "of": 45,
+     "share": 0.8
+    },
+    "false": 27,
+    "unresolved": 1
+   },
+   "each proposed row: A": {
+    "precision": {
+     "count": 42,
+     "of": 87,
+     "share": 0.483
+    },
+    "recall": {
+     "count": 42,
+     "of": 45,
+     "share": 0.933
+    },
+    "false": 45,
+    "unresolved": 3
+   },
+   "each proposed row: B": {
+    "precision": {
+     "count": 44,
+     "of": 100,
+     "share": 0.44
+    },
+    "recall": {
+     "count": 44,
+     "of": 45,
+     "share": 0.978
+    },
+    "false": 56,
+    "unresolved": 3
+   },
+   "accepted rows and the refused external rows of the clauses: B": {
+    "precision": {
+     "count": 36,
+     "of": 71,
+     "share": 0.507
+    },
+    "recall": {
+     "count": 36,
+     "of": 45,
+     "share": 0.8
+    },
+    "false": 35,
+    "unresolved": 2
+   }
+  },
+  "points_of_B_over_A_95": {
+   "accepted rows": {
+    "precision": [
+     -17.2,
+     -5.3
+    ],
+    "recall": [
+     -17.9,
+     -2.2
+    ]
+   },
+   "each proposed row": {
+    "precision": [
+     -7.4,
+     -0.4
+    ],
+    "recall": [
+     0.0,
+     10.5
+    ]
+   }
+  },
+  "by_section": {
+   "1 Governance and Accountability": {
+    "clauses": 3,
+    "expected": 1,
+    "A": 0,
+    "B": 0
+   },
+   "2 Identity and Sign-on": {
+    "clauses": 4,
+    "expected": 4,
+    "A": 3,
+    "B": 2
+   },
+   "3 Access to Functions and Records": {
+    "clauses": 3,
+    "expected": 13,
+    "A": 10,
+    "B": 9
+   },
+   "4 Protection of Information": {
+    "clauses": 3,
+    "expected": 9,
+    "A": 9,
+    "B": 9
+   },
+   "5 Application Construction": {
+    "clauses": 2,
+    "expected": 4,
+    "A": 4,
+    "B": 4
+   },
+   "6 Infrastructure and Devices": {
+    "clauses": 3,
+    "expected": 4,
+    "A": 4,
+    "B": 4
+   },
+   "7 Monitoring and Continuity": {
+    "clauses": 2,
+    "expected": 6,
+    "A": 5,
+    "B": 5
+   },
+   "8 Personal Information": {
+    "clauses": 3,
+    "expected": 3,
+    "A": 3,
+    "B": 1
+   },
+   "9 Suppliers": {
+    "clauses": 1,
+    "expected": 1,
+    "A": 1,
+    "B": 1
+   }
+  },
+  "clauses_marked_ambiguous": {
+   "by both readers": 1,
+   "by one reader or both": 1
+  },
+  "arms_design_clauses": {
+   "before: A, words of local terms": {
+    "precision": {
+     "count": 10,
+     "of": 29,
+     "share": 0.345
+    },
+    "recall": {
+     "count": 10,
+     "of": 43,
+     "share": 0.233
+    },
+    "false": 19,
+    "unresolved": 0
+   },
+   "before: B, words of local and external terms": {
+    "precision": {
+     "count": 5,
+     "of": 11,
+     "share": 0.455
+    },
+    "recall": {
+     "count": 5,
+     "of": 43,
+     "share": 0.116
+    },
+    "false": 6,
+    "unresolved": 0
+   },
+   "before: B, three local and three external terms": {
+    "precision": {
+     "count": 13,
+     "of": 47,
+     "share": 0.277
+    },
+    "recall": {
+     "count": 13,
+     "of": 43,
+     "share": 0.302
+    },
+    "false": 34,
+    "unresolved": 0
+   },
+   "after: local rows only (in both arms)": {
+    "precision": {
+     "count": 33,
+     "of": 52,
+     "share": 0.635
+    },
+    "recall": {
+     "count": 33,
+     "of": 43,
+     "share": 0.767
+    },
+    "false": 19,
+    "unresolved": 1
+   },
+   "after: A, local rows and direct links": {
+    "precision": {
+     "count": 38,
+     "of": 57,
+     "share": 0.667
+    },
+    "recall": {
+     "count": 38,
+     "of": 43,
+     "share": 0.884
+    },
+    "false": 19,
+    "unresolved": 1
+   },
+   "after: A, direct links only": {
+    "precision": {
+     "count": 34,
+     "of": 35,
+     "share": 0.971
+    },
+    "recall": {
+     "count": 34,
+     "of": 43,
+     "share": 0.791
+    },
+    "false": 1,
+    "unresolved": 0
+   },
+   "after: B, local and external rows": {
+    "precision": {
+     "count": 34,
+     "of": 61,
+     "share": 0.557
+    },
+    "recall": {
+     "count": 34,
+     "of": 43,
+     "share": 0.791
+    },
+    "false": 27,
+    "unresolved": 1
+   },
+   "after: B, external rows only": {
+    "precision": {
+     "count": 24,
+     "of": 35,
+     "share": 0.686
+    },
+    "recall": {
+     "count": 24,
+     "of": 43,
+     "share": 0.558
+    },
+    "false": 11,
+    "unresolved": 0
+   },
+   "after: B, D3FEND terms only": {
+    "precision": {
+     "count": 33,
+     "of": 58,
+     "share": 0.569
+    },
+    "recall": {
+     "count": 33,
+     "of": 43,
+     "share": 0.767
+    },
+    "false": 25,
+    "unresolved": 1
+   },
+   "after: B, DPV terms only": {
+    "precision": {
+     "count": 34,
+     "of": 55,
+     "share": 0.618
+    },
+    "recall": {
+     "count": 34,
+     "of": 43,
+     "share": 0.791
+    },
+    "false": 21,
+    "unresolved": 1
+   },
+   "after: B, each fit of the links file too": {
+    "precision": {
+     "count": 34,
+     "of": 94,
+     "share": 0.362
+    },
+    "recall": {
+     "count": 34,
+     "of": 43,
+     "share": 0.791
+    },
+    "false": 60,
+    "unresolved": 1
+   },
+   "after: B, the 800-53 links that D3FEND publishes too": {
+    "precision": {
+     "count": 35,
+     "of": 62,
+     "share": 0.565
+    },
+    "recall": {
+     "count": 35,
+     "of": 43,
+     "share": 0.814
+    },
+    "false": 27,
+    "unresolved": 1
+   },
+   "each proposed row: A": {
+    "precision": {
+     "count": 41,
+     "of": 85,
+     "share": 0.482
+    },
+    "recall": {
+     "count": 41,
+     "of": 43,
+     "share": 0.953
+    },
+    "false": 44,
+    "unresolved": 3
+   },
+   "each proposed row: B": {
+    "precision": {
+     "count": 42,
+     "of": 97,
+     "share": 0.433
+    },
+    "recall": {
+     "count": 42,
+     "of": 43,
+     "share": 0.977
+    },
+    "false": 55,
+    "unresolved": 3
+   },
+   "accepted rows and the refused external rows of the clauses: B": {
+    "precision": {
+     "count": 35,
+     "of": 69,
+     "share": 0.507
+    },
+    "recall": {
+     "count": 35,
+     "of": 43,
+     "share": 0.814
+    },
+    "false": 34,
+    "unresolved": 2
+   }
+  },
+  "local_terms": {
+   "rows": {
+    "precision": {
+     "count": 31,
+     "of": 35,
+     "share": 0.886
+    },
+    "recall": {
+     "count": 31,
+     "of": 36,
+     "share": 0.861
+    },
+    "false": 4,
+    "unresolved": 2
+   },
+   "A words": {
+    "precision": {
+     "count": 10,
+     "of": 27,
+     "share": 0.37
+    },
+    "recall": {
+     "count": 10,
+     "of": 36,
+     "share": 0.278
+    },
+    "false": 17,
+    "unresolved": 0
+   },
+   "B words": {
+    "precision": {
+     "count": 6,
+     "of": 6,
+     "share": 1.0
+    },
+    "recall": {
+     "count": 6,
+     "of": 36,
+     "share": 0.167
+    },
+    "false": 0,
+    "unresolved": 0
+   }
+  },
+  "clauses": {
+   "design_or_mixed": 20,
+   "all": 24
+  },
+  "effort": {
+   "local": {
+    "written_by_the_author": 41,
+    "accepted": 37,
+    "terms_new_to_the_tables": 0
+   },
+   "external": {
+    "written_by_the_author": 48,
+    "accepted": 29,
+    "terms_new_to_the_tables": 12
+   },
+   "direct": {
+    "written_by_the_author": 42,
+    "accepted": 36,
+    "terms_new_to_the_tables": null
+   }
+  },
+  "clauses_with_no_accepted_local_term": [
+   "BFS-1.1",
+   "BFS-1.2",
+   "BFS-1.4",
+   "BFS-8.1",
+   "BFS-8.2",
+   "BFS-9.1"
+  ],
+  "of_those_with_an_accepted_external_term": [
+   "BFS-1.1",
+   "BFS-1.4",
+   "BFS-8.1",
+   "BFS-8.2",
+   "BFS-9.1"
+  ],
+  "pool_with_no_accepted_local_term": {
+   "count": 41,
+   "of": 84,
+   "share": 0.488
+  },
+  "of_those_pool_units_with_an_accepted_external_term": 25,
+  "per_clause": {
+   "BFS-1.1": {
+    "expected": [],
+    "one_reader": [],
+    "A": [],
+    "B": []
+   },
+   "BFS-1.2": {
+    "expected": [],
+    "one_reader": [],
+    "A": [],
+    "B": []
+   },
+   "BFS-1.4": {
+    "expected": [
+     "AT-4"
+    ],
+    "one_reader": [],
+    "A": [],
+    "B": []
+   },
+   "BFS-2.1": {
+    "expected": [
+     "IA-2"
+    ],
+    "one_reader": [],
+    "A": [
+     "IA-2",
+     "IA-5",
+     "IA-9",
+     "V12.1.3"
+    ],
+    "B": [
+     "IA-2",
+     "IA-5",
+     "IA-9",
+     "V12.1.3",
+     "V6.8.4"
+    ]
+   },
+   "BFS-2.2": {
+    "expected": [
+     "IA-2"
+    ],
+    "one_reader": [],
+    "A": [],
+    "B": []
+   },
+   "BFS-2.3": {
+    "expected": [
+     "IA-5"
+    ],
+    "one_reader": [],
+    "A": [
+     "IA-5",
+     "SC-5",
+     "V6.6.3"
+    ],
+    "B": [
+     "SC-5",
+     "V6.6.3"
+    ]
+   },
+   "BFS-2.5": {
+    "expected": [
+     "V7.3.1"
+    ],
+    "one_reader": [],
+    "A": [
+     "V7.3.1",
+     "V9.2.1"
+    ],
+    "B": [
+     "SC-23",
+     "V7.2.1",
+     "V7.3.1",
+     "V9.2.1"
+    ]
+   },
+   "BFS-3.1": {
+    "expected": [
+     "AC-3",
+     "V8.2.2",
+     "V8.4.1"
+    ],
+    "one_reader": [],
+    "A": [
+     "AC-3",
+     "V8.2.1",
+     "V8.2.2",
+     "V8.4.1"
+    ],
+    "B": [
+     "AC-3",
+     "V8.2.1",
+     "V8.2.2",
+     "V8.4.1"
+    ]
+   },
+   "BFS-3.2": {
+    "expected": [
+     "AC-3",
+     "AC-6",
+     "V8.2.1"
+    ],
+    "one_reader": [
+     "V8.1.1"
+    ],
+    "A": [
+     "AC-3",
+     "AC-6",
+     "V8.2.1"
+    ],
+    "B": [
+     "AC-3",
+     "AC-6",
+     "V8.2.1",
+     "V8.2.2",
+     "V8.4.1"
+    ]
+   },
+   "BFS-3.4": {
+    "expected": [
+     "AC-3",
+     "AC-6",
+     "IA-9",
+     "SC-5",
+     "V12.1.3",
+     "V8.2.1",
+     "V9.2.1"
+    ],
+    "one_reader": [],
+    "A": [
+     "AC-6",
+     "IA-2",
+     "IA-9",
+     "SC-5",
+     "V12.1.3",
+     "V6.6.3",
+     "V7.3.1"
+    ],
+    "B": [
+     "IA-2",
+     "IA-9",
+     "SC-5",
+     "V12.1.3",
+     "V6.6.3",
+     "V6.8.4",
+     "V7.3.1"
+    ]
+   },
+   "BFS-4.1": {
+    "expected": [
+     "SC-8",
+     "V12.3.1",
+     "V12.3.2",
+     "V12.3.4"
+    ],
+    "one_reader": [],
+    "A": [
+     "IA-9",
+     "SC-8",
+     "V12.3.1",
+     "V12.3.2",
+     "V12.3.4",
+     "V13.2.5"
+    ],
+    "B": [
+     "IA-9",
+     "SC-8",
+     "V12.3.1",
+     "V12.3.2",
+     "V12.3.4",
+     "V13.2.5"
+    ]
+   },
+   "BFS-4.2": {
+    "expected": [
+     "SC-12",
+     "SC-28",
+     "V14.2.4"
+    ],
+    "one_reader": [
+     "V11.1.1",
+     "V13.3.1"
+    ],
+    "A": [
+     "IA-5",
+     "SC-12",
+     "SC-28",
+     "V13.3.1",
+     "V14.2.4"
+    ],
+    "B": [
+     "IA-5",
+     "SC-12",
+     "SC-28",
+     "V13.3.1",
+     "V14.2.4"
+    ]
+   },
+   "BFS-4.3": {
+    "expected": [
+     "IA-5",
+     "V13.3.1"
+    ],
+    "one_reader": [],
+    "A": [
+     "IA-5",
+     "SC-12",
+     "V13.3.1"
+    ],
+    "B": [
+     "IA-5",
+     "SC-12",
+     "V13.3.1"
+    ]
+   },
+   "BFS-5.1": {
+    "expected": [
+     "SI-10",
+     "V2.2.1"
+    ],
+    "one_reader": [],
+    "A": [
+     "SI-10",
+     "V16.4.1",
+     "V2.2.1"
+    ],
+    "B": [
+     "SI-10",
+     "V16.4.1",
+     "V2.2.1"
+    ]
+   },
+   "BFS-5.2": {
+    "expected": [
+     "SI-10",
+     "V2.2.1"
+    ],
+    "one_reader": [],
+    "A": [
+     "SC-5",
+     "SI-10",
+     "V2.2.1"
+    ],
+    "B": [
+     "SC-5",
+     "SI-10",
+     "V2.2.1"
+    ]
+   },
+   "BFS-6.1": {
+    "expected": [
+     "AC-4",
+     "SC-7"
+    ],
+    "one_reader": [],
+    "A": [
+     "AC-4",
+     "SC-7"
+    ],
+    "B": [
+     "AC-4",
+     "SC-7"
+    ]
+   },
+   "BFS-6.2": {
+    "expected": [
+     "SC-28"
+    ],
+    "one_reader": [
+     "V14.3.1"
+    ],
+    "A": [
+     "SC-28",
+     "V14.2.4"
+    ],
+    "B": [
+     "SC-28",
+     "V14.2.4"
+    ]
+   },
+   "BFS-6.3": {
+    "expected": [
+     "SI-2"
+    ],
+    "one_reader": [],
+    "A": [
+     "SI-2"
+    ],
+    "B": [
+     "SI-2"
+    ]
+   },
+   "BFS-7.1": {
+    "expected": [
+     "AU-3",
+     "AU-8",
+     "AU-9",
+     "V16.2.1"
+    ],
+    "one_reader": [],
+    "A": [
+     "AU-10",
+     "AU-3",
+     "AU-9",
+     "V14.2.4",
+     "V16.2.1"
+    ],
+    "B": [
+     "AU-10",
+     "AU-3",
+     "AU-9",
+     "V14.2.4",
+     "V16.1.1",
+     "V16.2.1"
+    ]
+   },
+   "BFS-7.2": {
+    "expected": [
+     "CP-10",
+     "CP-9"
+    ],
+    "one_reader": [],
+    "A": [
+     "CP-10",
+     "CP-9"
+    ],
+    "B": [
+     "CP-10",
+     "CP-2",
+     "CP-9"
+    ]
+   },
+   "BFS-8.1": {
+    "expected": [],
+    "one_reader": [],
+    "A": [],
+    "B": []
+   },
+   "BFS-8.2": {
+    "expected": [
+     "SI-12",
+     "V14.2.4"
+    ],
+    "one_reader": [],
+    "A": [
+     "SI-12",
+     "V14.2.4"
+    ],
+    "B": [
+     "SI-12"
+    ]
+   },
+   "BFS-8.3": {
+    "expected": [
+     "V14.2.3"
+    ],
+    "one_reader": [
+     "AC-4"
+    ],
+    "A": [
+     "V14.2.3"
+    ],
+    "B": []
+   },
+   "BFS-9.1": {
+    "expected": [
+     "SR-6"
+    ],
+    "one_reader": [],
+    "A": [
+     "SR-6"
+    ],
+    "B": [
+     "SR-6"
+    ]
+   }
+  }
+ },
+ "trace": {
+  "rows_with_the_exact_wording_of_their_parent": {
+   "count": 102,
+   "of": 102,
+   "share": 1.0
+  },
+  "clauses_by_number_of_obligations_traced": {
+   "0": 1,
+   "1": 5,
+   "2": 9,
+   "3": 5,
+   "4": 3,
+   "5": 1
+  }
+ },
+ "negative_cases": {
+  "cases": [
+   {
+    "id": "N01",
+    "readers": [
+     "no-evidence",
+     "no-evidence"
+    ],
+    "author": "no-evidence",
+    "observations_kept": 1,
+    "A": "no-evidence",
+    "B, exact fits on both sides": "no-evidence",
+    "B, exact fit of the fact only": "no-evidence",
+    "B, each fit": "no-evidence"
+   },
+   {
+    "id": "N02",
+    "readers": [
+     "no-evidence",
+     "no-evidence"
+    ],
+    "author": "no-evidence",
+    "observations_kept": 1,
+    "A": "no-evidence",
+    "B, exact fits on both sides": "no-evidence",
+    "B, exact fit of the fact only": "no-evidence",
+    "B, each fit": "no-evidence"
+   },
+   {
+    "id": "N03",
+    "readers": [
+     "no-evidence",
+     "no-evidence"
+    ],
+    "author": "no-evidence",
+    "observations_kept": 1,
+    "A": "no-evidence",
+    "B, exact fits on both sides": "no-evidence",
+    "B, exact fit of the fact only": "no-evidence",
+    "B, each fit": "no-evidence"
+   },
+   {
+    "id": "N04",
+    "readers": [
+     "no-evidence",
+     "no-evidence"
+    ],
+    "author": "no-evidence",
+    "observations_kept": 0,
+    "A": "no-evidence",
+    "B, exact fits on both sides": "no-evidence",
+    "B, exact fit of the fact only": "no-evidence",
+    "B, each fit": "no-evidence"
+   },
+   {
+    "id": "N05",
+    "readers": [
+     "no-evidence",
+     "no-evidence"
+    ],
+    "author": "no-evidence",
+    "observations_kept": 1,
+    "A": "no-evidence",
+    "B, exact fits on both sides": "no-evidence",
+    "B, exact fit of the fact only": "no-evidence",
+    "B, each fit": "no-evidence"
+   },
+   {
+    "id": "N06",
+    "readers": [
+     "evidence-for",
+     "evidence-for"
+    ],
+    "author": "evidence-for",
+    "observations_kept": 1,
+    "A": "evidence-for",
+    "B, exact fits on both sides": "evidence-for",
+    "B, exact fit of the fact only": "evidence-for",
+    "B, each fit": "evidence-for"
+   },
+   {
+    "id": "N07",
+    "readers": [
+     "evidence-against",
+     "evidence-against"
+    ],
+    "author": "evidence-against",
+    "observations_kept": 1,
+    "A": "evidence-against",
+    "B, exact fits on both sides": "evidence-against",
+    "B, exact fit of the fact only": "evidence-against",
+    "B, each fit": "evidence-against"
+   },
+   {
+    "id": "N08",
+    "readers": [
+     "conflicting-evidence",
+     "conflicting-evidence"
+    ],
+    "author": "conflicting-evidence",
+    "observations_kept": 2,
+    "A": "conflicting-evidence",
+    "B, exact fits on both sides": "conflicting-evidence",
+    "B, exact fit of the fact only": "conflicting-evidence",
+    "B, each fit": "conflicting-evidence"
+   },
+   {
+    "id": "N09",
+    "readers": [
+     "exception-approved",
+     "exception-approved"
+    ],
+    "author": "exception-approved",
+    "observations_kept": 1,
+    "A": "exception-approved",
+    "B, exact fits on both sides": "exception-approved",
+    "B, exact fit of the fact only": "exception-approved",
+    "B, each fit": "exception-approved"
+   },
+   {
+    "id": "N10",
+    "readers": [
+     "applicability-unknown",
+     "applicability-unknown"
+    ],
+    "author": "applicability-unknown",
+    "observations_kept": 2,
+    "A": "applicability-unknown",
+    "B, exact fits on both sides": "applicability-unknown",
+    "B, exact fit of the fact only": "applicability-unknown",
+    "B, each fit": "applicability-unknown"
+   },
+   {
+    "id": "N11",
+    "readers": [
+     "not-applicable",
+     "not-applicable"
+    ],
+    "author": "not-applicable",
+    "observations_kept": 2,
+    "A": "not-applicable",
+    "B, exact fits on both sides": "not-applicable",
+    "B, exact fit of the fact only": "not-applicable",
+    "B, each fit": "not-applicable"
+   },
+   {
+    "id": "N12",
+    "readers": [
+     "out-of-scope",
+     "out-of-scope"
+    ],
+    "author": "out-of-scope",
+    "observations_kept": 1,
+    "A": "out-of-scope",
+    "B, exact fits on both sides": "out-of-scope",
+    "B, exact fit of the fact only": "out-of-scope",
+    "B, each fit": "out-of-scope"
+   },
+   {
+    "id": "N13",
+    "readers": [
+     "no-evidence",
+     "no-evidence"
+    ],
+    "author": "no-evidence",
+    "observations_kept": 1,
+    "A": "no-evidence",
+    "B, exact fits on both sides": "no-evidence",
+    "B, exact fit of the fact only": "no-evidence",
+    "B, each fit": "no-evidence"
+   },
+   {
+    "id": "N14",
+    "readers": [
+     "evidence-for",
+     "evidence-for"
+    ],
+    "author": "evidence-for",
+    "observations_kept": 1,
+    "A": "evidence-for",
+    "B, exact fits on both sides": "evidence-for",
+    "B, exact fit of the fact only": "evidence-for",
+    "B, each fit": "evidence-for"
+   },
+   {
+    "id": "N15",
+    "readers": [
+     "no-evidence",
+     "no-evidence"
+    ],
+    "author": "no-evidence",
+    "observations_kept": 1,
+    "A": "no-evidence",
+    "B, exact fits on both sides": "no-evidence",
+    "B, exact fit of the fact only": "no-evidence",
+    "B, each fit": "no-evidence"
+   },
+   {
+    "id": "N16",
+    "readers": [
+     "evidence-for",
+     "evidence-for"
+    ],
+    "author": "evidence-for",
+    "observations_kept": 2,
+    "A": "evidence-for",
+    "B, exact fits on both sides": "evidence-for",
+    "B, exact fit of the fact only": "evidence-for",
+    "B, each fit": "evidence-for"
+   },
+   {
+    "id": "N17",
+    "readers": [
+     "not-in-graph",
+     "not-in-graph"
+    ],
+    "author": "not-in-graph",
+    "observations_kept": 0,
+    "A": "not-in-graph",
+    "B, exact fits on both sides": "not-in-graph",
+    "B, exact fit of the fact only": "not-in-graph",
+    "B, each fit": "not-in-graph"
+   },
+   {
+    "id": "N18",
+    "readers": [
+     "no-evidence",
+     "no-evidence"
+    ],
+    "author": "no-evidence",
+    "observations_kept": 1,
+    "A": "no-evidence",
+    "B, exact fits on both sides": "no-evidence",
+    "B, exact fit of the fact only": "no-evidence",
+    "B, each fit": "evidence-for"
+   },
+   {
+    "id": "N19",
+    "readers": [
+     "no-evidence",
+     "no-evidence"
+    ],
+    "author": "no-evidence",
+    "observations_kept": 1,
+    "A": "no-evidence",
+    "B, exact fits on both sides": "no-evidence",
+    "B, exact fit of the fact only": "evidence-for",
+    "B, each fit": "evidence-for"
+   },
+   {
+    "id": "N20",
+    "readers": [
+     "no-evidence",
+     "no-evidence"
+    ],
+    "author": "no-evidence",
+    "observations_kept": 1,
+    "A": "no-evidence",
+    "B, exact fits on both sides": "no-evidence",
+    "B, exact fit of the fact only": "no-evidence",
+    "B, each fit": "evidence-for"
+   },
+   {
+    "id": "N21",
+    "readers": [
+     "no-evidence",
+     "no-evidence"
+    ],
+    "author": "no-evidence",
+    "observations_kept": 1,
+    "A": "no-evidence",
+    "B, exact fits on both sides": "no-evidence",
+    "B, exact fit of the fact only": "no-evidence",
+    "B, each fit": "no-evidence"
+   },
+   {
+    "id": "N22",
+    "readers": [
+     "no-evidence",
+     "no-evidence"
+    ],
+    "author": "no-evidence",
+    "observations_kept": 1,
+    "A": "no-evidence",
+    "B, exact fits on both sides": "no-evidence",
+    "B, exact fit of the fact only": "no-evidence",
+    "B, each fit": "no-evidence"
+   }
+  ],
+  "marked_alike": {
+   "count": 22,
+   "of": 22,
+   "share": 1.0
+  },
+  "wrong": {
+   "A": [],
+   "B, exact fits on both sides": [],
+   "B, exact fit of the fact only": [
+    "N19"
+   ],
+   "B, each fit": [
+    "N18",
+    "N19",
+    "N20"
+   ]
+  },
+  "unsupported_evidence": {
+   "A": [],
+   "B, exact fits on both sides": [],
+   "B, exact fit of the fact only": [
+    "N19"
+   ],
+   "B, each fit": [
+    "N18",
+    "N19",
+    "N20"
+   ]
+  }
+ },
+ "corpus_leaks": {
+  "settled_facts": 202,
+  "facts_with_a_false_target": {
+   "exact": 0,
+   "any": 39
+  },
+  "false_targets": {
+   "exact": 0,
+   "any": 65
+  }
+ },
+ "skos": {
+  "relations": {
+   "narrowMatch": 12,
+   "broadMatch": 42,
+   "exactMatch": 3
+  },
+  "exactMatch_is_transitive": true,
+  "closeMatch_is_transitive": false,
+  "local_pairs_that_exactMatch_makes_equal": [],
+  "local_pairs_that_share_a_term_by_any_fit": 32,
+  "requirement_pairs": [
+   {
+    "id": "E01",
+    "readers": [
+     "not-equivalent",
+     "not-equivalent"
+    ],
+    "a_rule_that_reads_one_concept_as_equal": "equivalent"
+   },
+   {
+    "id": "E02",
+    "readers": [
+     "not-equivalent",
+     "not-equivalent"
+    ],
+    "a_rule_that_reads_one_concept_as_equal": "equivalent"
+   },
+   {
+    "id": "E03",
+    "readers": [
+     "not-equivalent",
+     "not-equivalent"
+    ],
+    "a_rule_that_reads_one_concept_as_equal": "equivalent"
+   },
+   {
+    "id": "E04",
+    "readers": [
+     "equivalent",
+     "equivalent"
+    ],
+    "a_rule_that_reads_one_concept_as_equal": "equivalent"
+   },
+   {
+    "id": "E05",
+    "readers": [
+     "not-equivalent",
+     "not-equivalent"
+    ],
+    "a_rule_that_reads_one_concept_as_equal": "equivalent"
+   }
+  ],
+  "false_equivalences": [
+   "E01",
+   "E02",
+   "E03",
+   "E05"
+  ]
+ },
+ "prov": {
+  "fields_with_a_term": {
+   "count": 5,
+   "of": 13,
+   "share": 0.385
+  },
+  "fields_without_a_term": [
+   "assessment",
+   "basis",
+   "exclusive",
+   "explanation",
+   "predicate",
+   "reason",
+   "scope",
+   "subject"
+  ],
+  "steps_from_the_finding_to_the_source": 3,
+  "trail_reaches_the_source": true,
+  "katra_keeps_both_observations": true,
+  "katra_says_which_is_usable": [
+   false,
+   true
+  ],
+  "prov_term_for_a_reading_that_no_longer_counts": "wasInvalidatedBy",
+  "prov_term_for_disputed": null
+ },
+ "oscal": {
+  "onboarding": {
+   "clauses_equal_after_a_round_trip": {
+    "count": 16,
+    "of": 16,
+    "share": 1.0
+   },
+   "order_kept": true,
+   "clauses_after_tailoring": 15,
+   "changed_values": 1,
+   "text_follows_the_new_value": 0,
+   "parameters_found_in_the_text": {
+    "count": 3,
+    "of": 4,
+    "share": 0.75
+   },
+   "clauses_with_an_own_property": 16
+  },
+  "heldout": {
+   "clauses_equal_after_a_round_trip": {
+    "count": 24,
+    "of": 24,
+    "share": 1.0
+   },
+   "order_kept": true,
+   "clauses_after_tailoring": 23,
+   "changed_values": 1,
+   "text_follows_the_new_value": 1,
+   "parameters_found_in_the_text": {
+    "count": 28,
+    "of": 42,
+    "share": 0.667
+   },
+   "clauses_with_an_own_property": 24
+  }
+ },
+ "release_change": {
+  "d3fend_terms_in_use": 39,
+  "to_review": [
+   {
+    "term": "d3f:ContentFiltering",
+    "change": "definition changed",
+    "rows": [
+     "pool SI-15"
+    ]
+   },
+   {
+    "term": "d3f:NetworkService",
+    "change": "removed",
+    "rows": []
+   }
+  ],
+  "rows_to_review": 1,
+  "d3fend_as_a_whole": {
+   "from": "1.3.0",
+   "to": "1.6.0",
+   "terms_before": 5506,
+   "terms_after": 5705,
+   "added": 203,
+   "removed": [
+    "NetworkService",
+    "Reference-GuidetoOTSecurity",
+    "Telecommand",
+    "resume"
+   ],
+   "newly_deprecated": 32,
+   "parents_changed": 103
+  },
+  "uco_as_a_whole": {
+   "added": 3,
+   "removed": 0
+  },
+  "uco_terms_in_use_that_changed": []
+ },
+ "with_sources": {
+  "checksums_match": {
+   "d3fend-1.3.0.json": true,
+   "d3fend-1.6.0.json": true,
+   "uco-1.4.0.tar.gz": true,
+   "uco-1.5.0.tar.gz": true,
+   "prov-o.ttl": true,
+   "skos.rdf": true,
+   "dpv.ttl": true,
+   "cat.json": true,
+   "MOD.json": true,
+   "oscal_catalog_schema.json": true,
+   "oscal_profile_schema.json": true
+  },
+  "oscal_schema": {
+   "onboarding catalog": {
+    "errors": [],
+    "patterns_skipped": 1
+   },
+   "onboarding profile": {
+    "errors": [],
+    "patterns_skipped": 1
+   },
+   "heldout catalog": {
+    "errors": [],
+    "patterns_skipped": 1
+   },
+   "heldout profile": {
+    "errors": [],
+    "patterns_skipped": 1
+   }
+  },
+  "matcher_with_definitions": {
+   "before: B, words of local and external terms": {
+    "precision": {
+     "count": 9,
+     "of": 30,
+     "share": 0.3
+    },
+    "recall": {
+     "count": 9,
+     "of": 45,
+     "share": 0.2
+    },
+    "false": 21,
+    "unresolved": 0
+   },
+   "before: B, three local and three external terms": {
+    "precision": {
+     "count": 10,
+     "of": 34,
+     "share": 0.294
+    },
+    "recall": {
+     "count": 10,
+     "of": 45,
+     "share": 0.222
+    },
+    "false": 24,
+    "unresolved": 0
+   }
+  },
+  "floors": {
+   "A": 0.25,
+   "B": 0.2,
+   "B, external": 0.35
+  }
+ }
+}

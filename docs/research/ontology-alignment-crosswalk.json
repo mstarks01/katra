@@ -1,0 +1,3472 @@
+{
+ "about": "The mapping rows of #3159. The relation goes from the clause or requirement to the term. status: accepted (two readers), draft (one reader), rejected (the mapping reader refused it). A row of the pool or of the onboarding standard holds a term and a status only. No person reviewed a row.",
+ "reviewed_by": "",
+ "local_terms": "katra.assertions.REGISTRY at the baseline commit holds the definition of each local term.",
+ "local_to_external": "docs/standards-links.toml",
+ "namespaces": {
+  "d3f": "http://d3fend.mitre.org/ontologies/d3fend.owl#",
+  "dpv": "https://w3id.org/dpv#",
+  "uco": "https://ontology.unifiedcyberontology.org/uco/"
+ },
+ "releases": {
+  "d3f": "1.6.0",
+  "dpv": "2.3",
+  "uco": "1.5.0"
+ },
+ "notes": {
+  "pool": [
+   "External links: a term that names only one technique or one part of a wider requirement is a reject (AC-4, IA-5, SC-28, SC-8, V14.2.4); a wider term that contains the requirement is an accept.",
+   "CM-6: composite; the three security-configuration facts answer only 'implement the settings', not the documentation, deviation or monitoring parts.",
+   "IA-5: composite; no fact covers strength, default change or initial distribution.",
+   "SC-7: composite; no fact covers monitoring at the boundary.",
+   "SC-23: the control does not name a mechanism; transport, peer checks and cookie flags each answer a part.",
+   "SC-12: the requirement leaves its key requirements open; custody and rotation are the usual parts.",
+   "SI-4: failure-handling-alerts is about failures, not attacks, so the list is empty.",
+   "SI-7: the scope of the information is a parameter; stored-copy-integrity applies only when backups are in scope.",
+   "SC-18: code-execution answers whether received content can run, not whether an approval policy exists.",
+   "PE-3: physical-access states the effect of physical access, not whether entry is controlled, so the list is empty.",
+   "V6.5.2: storage-encryption could hold a hashing value, but its meaning does not name hashing, so the list is empty.",
+   "V7.1.1: asks for documentation of the lifetime, not for the lifetime, so the list is empty.",
+   "V7.3.1: an inactivity timeout is only one form of credential expiry.",
+   "V9.2.2, V9.2.3, V9.2.4: no fact covers the audience or the type of a token.",
+   "V11.1.1: composite; credential-sharing answers only the overshared-key part.",
+   "V13.2.5: destination-verification is a borderline fit; an allowlist of destinations is one way to check the destination.",
+   "V14.2.4: composite; encryption, log content and log readers fit, but retention and privacy technologies have no fact.",
+   "AIS-2.2: composite; the store and its backups need one fact each.",
+   "AIS-1.4: composite; the size of the role and the check on each record are separate parts.",
+   "AIS-4.3: vague; it sets no testable level, so authentication-mechanism is only a partial answer."
+  ],
+  "heldout": [
+   "External rule: accept a term that names the main control of the clause or a wider control that contains it; reject a term that names only a subsidiary part, one technique, or a related subject.",
+   "The first-round note said 'one part' without 'subsidiary'. The first round did accept terms for the main part of a composite requirement (SC-7 NetworkIsolation, CM-6, SI-2, AIS-1.4), so this wording states the rule more exactly.",
+   "Rejects only because the term covers a subsidiary part that the clause does state: BFS-2.3 AccountLocking and HashFunctions; BFS-3.2 ApprovalProcedure; BFS-4.2 CryptographicKeyManagement; BFS-4.3 CredentialRotation and CredentialScrubbing; BFS-5.2 FileMagicByteVerification and FileAnalysis; BFS-6.2 DiskEncryption; BFS-7.1 StorageDuration; BFS-7.2 DataBackupProtocols; BFS-8.1 Necessity; BFS-8.3 LegalAgreement and Anonymisation. They become accepts if a link to one part is enough.",
+   "BFS-1.2: the clause obliges a signed acceptance after the assessment; RA-3 and RiskAssessment oblige the assessment.",
+   "BFS-2.1: composite; IA-5 manages authenticators, while the clause obliges a central identity source and the refusal of disabled accounts.",
+   "BFS-2.2: the pool text of IA-2 does not ask for a second factor, so the link is a reject, as in the first round. It is borderline.",
+   "BFS-2.3: composite; no local fact covers password length, compromised values or password hashing. capacity-limits-rate answers only the limit on attempts.",
+   "BFS-2.5: SessionTermination is defined for compromised accounts or devices, not for a timeout. V7.1.1 asks for documentation.",
+   "BFS-3.2: composite; no local fact covers approval by a second person or recertification.",
+   "BFS-3.4: composite; the limit of five facts left out credential-presented and capacity-limits-quota. SC-5 is an accept for the call limit only.",
+   "BFS-4.2: 'an appropriate manner' is vague. V11.1.1 asks for a documented key policy, so evidence about the storage does not answer it.",
+   "BFS-5.2: composite; no local fact covers the file name or the malware scan by name; content-validation is the nearest fact for the scan.",
+   "BFS-6.2: composite; no local fact covers enrolment, offline cache age or remote wipe. reachability-named-callers is a borderline fit for 'only enrolled handhelds connect'.",
+   "BFS-6.3: update-process-scheduled answers whether updates follow a schedule, not whether each time limit is met.",
+   "BFS-7.1: composite; no local fact covers which events are recorded, the UTC time or the retention.",
+   "BFS-7.2: composite; stored-copy-integrity is left out because a trial restoration is not a check for tampering. CP-2 asks for a plan document.",
+   "BFS-8.1: no local fact covers purpose or collection; data-exposure-minimal-fields is about what is returned. Purpose names a concept, not a control, so its accept is borderline.",
+   "BFS-8.2: no local fact covers retention or erasure. V14.2.4 is an accept for its retention part only.",
+   "BFS-8.3: composite; Recipient names an entity, not the control on it. data-exposure-minimal-fields answers only the limit on fields.",
+   "BFS-1.1, BFS-1.4, BFS-9.1: organizational clauses with no local fact."
+  ]
+ },
+ "pool": {
+  "AC-3": {
+   "local": [
+    {
+     "term": "authorization-scope-checks-each-request",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    },
+    {
+     "term": "authorization-scope-checks-ownership",
+     "status": "draft",
+     "readers": [
+      "author"
+     ]
+    },
+    {
+     "term": "authorization-grant",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    }
+   ],
+   "external": [
+    {
+     "term": "d3f:AccessMediation",
+     "status": "accepted"
+    },
+    {
+     "term": "dpv:AccessControlMethod",
+     "status": "accepted"
+    }
+   ]
+  },
+  "AC-4": {
+   "local": [
+    {
+     "term": "reachability-named-callers",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    },
+    {
+     "term": "security-configuration-cross-origin",
+     "status": "draft",
+     "readers": [
+      "author"
+     ]
+    }
+   ],
+   "external": [
+    {
+     "term": "d3f:NetworkTrafficFiltering",
+     "status": "rejected"
+    },
+    {
+     "term": "dpv:InformationFlowControl",
+     "status": "accepted"
+    }
+   ]
+  },
+  "AC-6": {
+   "local": [
+    {
+     "term": "authorization-scope-least-privilege",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    },
+    {
+     "term": "authorization-grant",
+     "status": "draft",
+     "readers": [
+      "second"
+     ]
+    }
+   ],
+   "external": [
+    {
+     "term": "d3f:UserAccountPermissions",
+     "status": "accepted"
+    },
+    {
+     "term": "dpv:PermissionManagement",
+     "status": "rejected"
+    }
+   ]
+  },
+  "AU-10": {
+   "local": [
+    {
+     "term": "record-attribution",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    },
+    {
+     "term": "provenance-sender",
+     "status": "draft",
+     "readers": [
+      "author"
+     ]
+    },
+    {
+     "term": "audit-evidence-record-protected",
+     "status": "draft",
+     "readers": [
+      "second"
+     ]
+    }
+   ],
+   "external": [
+    {
+     "term": "dpv:DigitalSignatures",
+     "status": "rejected"
+    }
+   ]
+  },
+  "AU-3": {
+   "local": [
+    {
+     "term": "record-attribution",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    }
+   ],
+   "external": [
+    {
+     "term": "dpv:LoggingPolicy",
+     "status": "accepted"
+    }
+   ]
+  },
+  "AU-9": {
+   "local": [
+    {
+     "term": "audit-evidence-record-protected",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    },
+    {
+     "term": "data-exposure-restricted-readers",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    }
+   ],
+   "external": [
+    {
+     "term": "dpv:LoggingPolicy",
+     "status": "rejected"
+    }
+   ]
+  },
+  "CM-6": {
+   "local": [
+    {
+     "term": "security-configuration-headers",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    },
+    {
+     "term": "security-configuration-cookies",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    },
+    {
+     "term": "security-configuration-cross-origin",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    }
+   ],
+   "external": [
+    {
+     "term": "d3f:ApplicationConfigurationHardening",
+     "status": "accepted"
+    }
+   ]
+  },
+  "CP-10": {
+   "local": [
+    {
+     "term": "failure-handling-recovers",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    }
+   ],
+   "external": [
+    {
+     "term": "dpv:DisasterRecoveryProcedures",
+     "status": "accepted"
+    }
+   ]
+  },
+  "CP-9": {
+   "local": [
+    {
+     "term": "stored-copy-integrity",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    },
+    {
+     "term": "stored-copy-access-encrypted",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    },
+    {
+     "term": "stored-copy-access-restricted",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    }
+   ],
+   "external": [
+    {
+     "term": "dpv:DataBackupProtocols",
+     "status": "accepted"
+    }
+   ]
+  },
+  "IA-2": {
+   "local": [
+    {
+     "term": "authentication-mechanism",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    },
+    {
+     "term": "mfa-requirement",
+     "status": "draft",
+     "readers": [
+      "author"
+     ]
+    },
+    {
+     "term": "credential-sharing",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    }
+   ],
+   "external": [
+    {
+     "term": "d3f:Multi-factorAuthentication",
+     "status": "rejected"
+    },
+    {
+     "term": "d3f:AgentAuthentication",
+     "status": "accepted"
+    }
+   ]
+  },
+  "IA-5": {
+   "local": [
+    {
+     "term": "credential-rotation",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    },
+    {
+     "term": "credential-custody",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    },
+    {
+     "term": "credential-expiry",
+     "status": "draft",
+     "readers": [
+      "author"
+     ]
+    },
+    {
+     "term": "credential-lifetime",
+     "status": "draft",
+     "readers": [
+      "author"
+     ]
+    },
+    {
+     "term": "credential-revocation",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    },
+    {
+     "term": "security-configuration-secret-store",
+     "status": "draft",
+     "readers": [
+      "second"
+     ]
+    }
+   ],
+   "external": [
+    {
+     "term": "dpv:CredentialManagement",
+     "status": "accepted"
+    },
+    {
+     "term": "d3f:StrongPasswordPolicy",
+     "status": "rejected"
+    }
+   ]
+  },
+  "IA-9": {
+   "local": [
+    {
+     "term": "authentication-mechanism",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    },
+    {
+     "term": "origin-verification",
+     "status": "draft",
+     "readers": [
+      "author"
+     ]
+    },
+    {
+     "term": "destination-verification",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    }
+   ],
+   "external": [
+    {
+     "term": "d3f:AgentAuthentication",
+     "status": "accepted"
+    }
+   ]
+  },
+  "PE-3": {
+   "local": [
+    {
+     "term": "physical-access",
+     "status": "draft",
+     "readers": [
+      "author"
+     ]
+    }
+   ],
+   "external": [
+    {
+     "term": "d3f:PhysicalAccessMediation",
+     "status": "accepted"
+    },
+    {
+     "term": "dpv:PhysicalAccessControlMethod",
+     "status": "accepted"
+    }
+   ]
+  },
+  "RA-2": {
+   "local": [
+    {
+     "term": "data-classification",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    }
+   ],
+   "external": [
+    {
+     "term": "dpv:hasSensitivityLevel",
+     "status": "accepted"
+    }
+   ]
+  },
+  "SC-12": {
+   "local": [
+    {
+     "term": "security-configuration-secret-store",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    },
+    {
+     "term": "credential-custody",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    },
+    {
+     "term": "credential-rotation",
+     "status": "draft",
+     "readers": [
+      "second"
+     ]
+    }
+   ],
+   "external": [
+    {
+     "term": "dpv:CryptographicKeyManagement",
+     "status": "accepted"
+    }
+   ]
+  },
+  "SC-23": {
+   "local": [
+    {
+     "term": "security-configuration-cookies",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    },
+    {
+     "term": "destination-verification",
+     "status": "draft",
+     "readers": [
+      "second"
+     ]
+    },
+    {
+     "term": "origin-verification",
+     "status": "draft",
+     "readers": [
+      "second"
+     ]
+    },
+    {
+     "term": "transport-encryption",
+     "status": "draft",
+     "readers": [
+      "second"
+     ]
+    }
+   ],
+   "external": [
+    {
+     "term": "d3f:WebSessionAccessMediation",
+     "status": "accepted"
+    }
+   ]
+  },
+  "SC-24": {
+   "local": [
+    {
+     "term": "failure-handling-fails-closed",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    }
+   ],
+   "external": [
+    {
+     "term": "dpv:FailSafeProtocols",
+     "status": "accepted"
+    }
+   ]
+  },
+  "SC-28": {
+   "local": [
+    {
+     "term": "storage-encryption",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    },
+    {
+     "term": "stored-copy-access-encrypted",
+     "status": "draft",
+     "readers": [
+      "author"
+     ]
+    }
+   ],
+   "external": [
+    {
+     "term": "dpv:EncryptionAtRest",
+     "status": "accepted"
+    },
+    {
+     "term": "d3f:DiskEncryption",
+     "status": "rejected"
+    }
+   ]
+  },
+  "SC-5": {
+   "local": [
+    {
+     "term": "capacity-limits-rate",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    },
+    {
+     "term": "capacity-limits-size",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    },
+    {
+     "term": "capacity-limits-concurrency",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    },
+    {
+     "term": "capacity-limits-quota",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    }
+   ],
+   "external": [
+    {
+     "term": "d3f:InboundSessionVolumeAnalysis",
+     "status": "rejected"
+    }
+   ]
+  },
+  "SC-6": {
+   "local": [
+    {
+     "term": "capacity-limits-quota",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    },
+    {
+     "term": "capacity-limits-concurrency",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    }
+   ],
+   "external": []
+  },
+  "SC-7": {
+   "local": [
+    {
+     "term": "internet-exposure",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    },
+    {
+     "term": "network-membership",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    },
+    {
+     "term": "reachability-named-callers",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    }
+   ],
+   "external": [
+    {
+     "term": "d3f:NetworkIsolation",
+     "status": "accepted"
+    },
+    {
+     "term": "dpv:NetworkSecurityProtocols",
+     "status": "rejected"
+    }
+   ]
+  },
+  "SC-8": {
+   "local": [
+    {
+     "term": "transport-encryption",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    },
+    {
+     "term": "provenance-integrity",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    }
+   ],
+   "external": [
+    {
+     "term": "dpv:EncryptionInTransfer",
+     "status": "accepted"
+    },
+    {
+     "term": "d3f:EncryptedTunnels",
+     "status": "rejected"
+    }
+   ]
+  },
+  "SI-10": {
+   "local": [
+    {
+     "term": "content-validation",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    },
+    {
+     "term": "content-validation-validates",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    }
+   ],
+   "external": [
+    {
+     "term": "d3f:ContentValidation",
+     "status": "accepted"
+    }
+   ]
+  },
+  "SI-12": {
+   "local": [],
+   "external": [
+    {
+     "term": "dpv:StorageDuration",
+     "status": "accepted"
+    },
+    {
+     "term": "dpv:DataDeletionPolicy",
+     "status": "rejected"
+    }
+   ]
+  },
+  "SI-15": {
+   "local": [
+    {
+     "term": "content-validation-encodes",
+     "status": "draft",
+     "readers": [
+      "author"
+     ]
+    }
+   ],
+   "external": [
+    {
+     "term": "d3f:ContentFiltering",
+     "status": "rejected"
+    }
+   ]
+  },
+  "SI-2": {
+   "local": [
+    {
+     "term": "update-process-scheduled",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    },
+    {
+     "term": "update-process-tested",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    },
+    {
+     "term": "update-process-vulnerability-alerts",
+     "status": "draft",
+     "readers": [
+      "second"
+     ]
+    }
+   ],
+   "external": [
+    {
+     "term": "d3f:SoftwareUpdate",
+     "status": "accepted"
+    }
+   ]
+  },
+  "SI-4": {
+   "local": [
+    {
+     "term": "failure-handling-alerts",
+     "status": "draft",
+     "readers": [
+      "author"
+     ]
+    }
+   ],
+   "external": [
+    {
+     "term": "dpv:ActivityMonitoring",
+     "status": "rejected"
+    },
+    {
+     "term": "dpv:IntrusionDetectionSystem",
+     "status": "accepted"
+    }
+   ]
+  },
+  "SI-5": {
+   "local": [
+    {
+     "term": "update-process-vulnerability-alerts",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    }
+   ],
+   "external": []
+  },
+  "SI-7": {
+   "local": [
+    {
+     "term": "provenance-integrity",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    },
+    {
+     "term": "signature-verification",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    },
+    {
+     "term": "stored-copy-integrity",
+     "status": "draft",
+     "readers": [
+      "second"
+     ]
+    }
+   ],
+   "external": [
+    {
+     "term": "d3f:MessageAuthentication",
+     "status": "rejected"
+    },
+    {
+     "term": "d3f:FileIntegrityMonitoring",
+     "status": "accepted"
+    }
+   ]
+  },
+  "AC-1": {
+   "local": [],
+   "external": [
+    {
+     "term": "dpv:InformationSecurityPolicy",
+     "status": "accepted"
+    }
+   ]
+  },
+  "AT-4": {
+   "local": [],
+   "external": [
+    {
+     "term": "dpv:SecurityKnowledgeTraining",
+     "status": "rejected"
+    }
+   ]
+  },
+  "AU-8": {
+   "local": [],
+   "external": []
+  },
+  "CP-2": {
+   "local": [],
+   "external": [
+    {
+     "term": "dpv:DisasterRecoveryProcedures",
+     "status": "accepted"
+    }
+   ]
+  },
+  "CP-3": {
+   "local": [],
+   "external": [
+    {
+     "term": "dpv:StaffTraining",
+     "status": "accepted"
+    }
+   ]
+  },
+  "IR-3": {
+   "local": [],
+   "external": [
+    {
+     "term": "dpv:IncidentManagementProcedures",
+     "status": "accepted"
+    }
+   ]
+  },
+  "PE-10": {
+   "local": [],
+   "external": []
+  },
+  "PE-2": {
+   "local": [
+    {
+     "term": "physical-access",
+     "status": "draft",
+     "readers": [
+      "author"
+     ]
+    }
+   ],
+   "external": [
+    {
+     "term": "dpv:PhysicalAccessControlMethod",
+     "status": "accepted"
+    }
+   ]
+  },
+  "PE-9": {
+   "local": [],
+   "external": []
+  },
+  "PL-4": {
+   "local": [],
+   "external": [
+    {
+     "term": "dpv:AcceptableUsePolicy",
+     "status": "accepted"
+    }
+   ]
+  },
+  "PS-8": {
+   "local": [],
+   "external": []
+  },
+  "RA-3": {
+   "local": [],
+   "external": [
+    {
+     "term": "dpv:RiskAssessment",
+     "status": "accepted"
+    }
+   ]
+  },
+  "SA-1": {
+   "local": [],
+   "external": [
+    {
+     "term": "dpv:InformationSecurityPolicy",
+     "status": "rejected"
+    }
+   ]
+  },
+  "SC-18": {
+   "local": [
+    {
+     "term": "code-execution",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    }
+   ],
+   "external": []
+  },
+  "SR-6": {
+   "local": [],
+   "external": [
+    {
+     "term": "dpv:ThirdPartySecurityProcedures",
+     "status": "accepted"
+    }
+   ]
+  },
+  "V6.4.2": {
+   "local": [],
+   "external": [
+    {
+     "term": "d3f:CredentialHardening",
+     "status": "rejected"
+    }
+   ]
+  },
+  "V6.8.4": {
+   "local": [
+    {
+     "term": "mfa-requirement",
+     "status": "draft",
+     "readers": [
+      "author"
+     ]
+    },
+    {
+     "term": "authentication-mechanism",
+     "status": "draft",
+     "readers": [
+      "author"
+     ]
+    }
+   ],
+   "external": [
+    {
+     "term": "d3f:AgentAuthentication",
+     "status": "accepted"
+    }
+   ]
+  },
+  "V6.6.3": {
+   "local": [
+    {
+     "term": "capacity-limits-rate",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    }
+   ],
+   "external": [
+    {
+     "term": "d3f:One-timePassword",
+     "status": "rejected"
+    },
+    {
+     "term": "d3f:AuthenticationEventThresholding",
+     "status": "rejected"
+    }
+   ]
+  },
+  "V6.5.2": {
+   "local": [
+    {
+     "term": "credential-custody",
+     "status": "draft",
+     "readers": [
+      "author"
+     ]
+    }
+   ],
+   "external": [
+    {
+     "term": "dpv:HashFunctions",
+     "status": "accepted"
+    }
+   ]
+  },
+  "V7.3.1": {
+   "local": [
+    {
+     "term": "credential-expiry",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    },
+    {
+     "term": "credential-lifetime",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    }
+   ],
+   "external": [
+    {
+     "term": "d3f:SessionTermination",
+     "status": "rejected"
+    }
+   ]
+  },
+  "V7.1.2": {
+   "local": [
+    {
+     "term": "capacity-limits-concurrency",
+     "status": "draft",
+     "readers": [
+      "author"
+     ]
+    }
+   ],
+   "external": [
+    {
+     "term": "d3f:WebSessionAccessMediation",
+     "status": "rejected"
+    }
+   ]
+  },
+  "V7.2.1": {
+   "local": [
+    {
+     "term": "credential-presented",
+     "status": "draft",
+     "readers": [
+      "author"
+     ]
+    }
+   ],
+   "external": [
+    {
+     "term": "d3f:WebSessionAccessMediation",
+     "status": "accepted"
+    }
+   ]
+  },
+  "V7.1.1": {
+   "local": [
+    {
+     "term": "credential-lifetime",
+     "status": "draft",
+     "readers": [
+      "author"
+     ]
+    }
+   ],
+   "external": [
+    {
+     "term": "d3f:SessionTermination",
+     "status": "rejected"
+    }
+   ]
+  },
+  "V8.1.1": {
+   "local": [
+    {
+     "term": "authorization-grant",
+     "status": "draft",
+     "readers": [
+      "author"
+     ]
+    }
+   ],
+   "external": [
+    {
+     "term": "dpv:AuthorisationProcedure",
+     "status": "accepted"
+    },
+    {
+     "term": "d3f:AccessPolicyAdministration",
+     "status": "accepted"
+    }
+   ]
+  },
+  "V8.4.1": {
+   "local": [
+    {
+     "term": "tenant-ownership",
+     "status": "draft",
+     "readers": [
+      "author"
+     ]
+    },
+    {
+     "term": "authorization-scope-checks-ownership",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    },
+    {
+     "term": "authorization-scope-checks-each-request",
+     "status": "draft",
+     "readers": [
+      "second"
+     ]
+    }
+   ],
+   "external": [
+    {
+     "term": "d3f:AccessMediation",
+     "status": "accepted"
+    }
+   ]
+  },
+  "V8.2.1": {
+   "local": [
+    {
+     "term": "authorization-scope-checks-each-request",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    },
+    {
+     "term": "authorization-grant",
+     "status": "draft",
+     "readers": [
+      "second"
+     ]
+    },
+    {
+     "term": "authorization-scope-least-privilege",
+     "status": "draft",
+     "readers": [
+      "second"
+     ]
+    }
+   ],
+   "external": [
+    {
+     "term": "d3f:AccessMediation",
+     "status": "accepted"
+    },
+    {
+     "term": "dpv:AccessControlMethod",
+     "status": "accepted"
+    }
+   ]
+  },
+  "V8.2.2": {
+   "local": [
+    {
+     "term": "authorization-scope-checks-ownership",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    },
+    {
+     "term": "authorization-scope-checks-each-request",
+     "status": "draft",
+     "readers": [
+      "second"
+     ]
+    }
+   ],
+   "external": [
+    {
+     "term": "d3f:AccessMediation",
+     "status": "accepted"
+    },
+    {
+     "term": "dpv:AccessControlMethod",
+     "status": "accepted"
+    }
+   ]
+  },
+  "V9.2.4": {
+   "local": [],
+   "external": [
+    {
+     "term": "d3f:Token-basedAuthentication",
+     "status": "accepted"
+    }
+   ]
+  },
+  "V9.2.2": {
+   "local": [],
+   "external": [
+    {
+     "term": "d3f:Token-basedAuthentication",
+     "status": "accepted"
+    }
+   ]
+  },
+  "V9.2.1": {
+   "local": [
+    {
+     "term": "credential-expiry",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    }
+   ],
+   "external": [
+    {
+     "term": "d3f:Token-basedAuthentication",
+     "status": "accepted"
+    }
+   ]
+  },
+  "V9.2.3": {
+   "local": [],
+   "external": [
+    {
+     "term": "d3f:Token-basedAuthentication",
+     "status": "accepted"
+    }
+   ]
+  },
+  "V11.4.1": {
+   "local": [],
+   "external": [
+    {
+     "term": "dpv:HashFunctions",
+     "status": "accepted"
+    }
+   ]
+  },
+  "V11.3.3": {
+   "local": [
+    {
+     "term": "provenance-integrity",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    }
+   ],
+   "external": [
+    {
+     "term": "dpv:MessageAuthenticationCodes",
+     "status": "accepted"
+    }
+   ]
+  },
+  "V11.1.1": {
+   "local": [
+    {
+     "term": "credential-sharing",
+     "status": "draft",
+     "readers": [
+      "second"
+     ]
+    }
+   ],
+   "external": [
+    {
+     "term": "dpv:CryptographicKeyManagement",
+     "status": "accepted"
+    }
+   ]
+  },
+  "V11.4.3": {
+   "local": [],
+   "external": [
+    {
+     "term": "dpv:HashFunctions",
+     "status": "accepted"
+    }
+   ]
+  },
+  "V12.3.2": {
+   "local": [
+    {
+     "term": "destination-verification",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    }
+   ],
+   "external": [
+    {
+     "term": "d3f:Certificate-basedAuthentication",
+     "status": "rejected"
+    }
+   ]
+  },
+  "V12.3.1": {
+   "local": [
+    {
+     "term": "transport-encryption",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    }
+   ],
+   "external": [
+    {
+     "term": "dpv:EncryptionInTransfer",
+     "status": "accepted"
+    },
+    {
+     "term": "d3f:EncryptedTunnels",
+     "status": "accepted"
+    }
+   ]
+  },
+  "V12.3.4": {
+   "local": [
+    {
+     "term": "destination-verification",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    }
+   ],
+   "external": [
+    {
+     "term": "d3f:CertificatePinning",
+     "status": "accepted"
+    }
+   ]
+  },
+  "V12.1.3": {
+   "local": [
+    {
+     "term": "authentication-mechanism",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    },
+    {
+     "term": "origin-verification",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    }
+   ],
+   "external": [
+    {
+     "term": "d3f:Certificate-basedAuthentication",
+     "status": "accepted"
+    }
+   ]
+  },
+  "V13.4.4": {
+   "local": [],
+   "external": [
+    {
+     "term": "d3f:ApplicationConfigurationHardening",
+     "status": "accepted"
+    }
+   ]
+  },
+  "V13.1.1": {
+   "local": [],
+   "external": [
+    {
+     "term": "d3f:DataExchangeMapping",
+     "status": "accepted"
+    }
+   ]
+  },
+  "V13.3.1": {
+   "local": [
+    {
+     "term": "security-configuration-secret-store",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    },
+    {
+     "term": "credential-custody",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    }
+   ],
+   "external": [
+    {
+     "term": "dpv:CryptographicKeyManagement",
+     "status": "accepted"
+    },
+    {
+     "term": "dpv:CredentialManagement",
+     "status": "accepted"
+    }
+   ]
+  },
+  "V13.2.5": {
+   "local": [
+    {
+     "term": "destination-verification",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    }
+   ],
+   "external": [
+    {
+     "term": "d3f:OutboundTrafficFiltering",
+     "status": "accepted"
+    }
+   ]
+  },
+  "V14.2.3": {
+   "local": [],
+   "external": [
+    {
+     "term": "dpv:Recipient",
+     "status": "rejected"
+    },
+    {
+     "term": "d3f:OutboundTrafficFiltering",
+     "status": "rejected"
+    }
+   ]
+  },
+  "V14.2.4": {
+   "local": [
+    {
+     "term": "storage-encryption",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    },
+    {
+     "term": "data-classification",
+     "status": "draft",
+     "readers": [
+      "author"
+     ]
+    },
+    {
+     "term": "data-exposure-restricted-readers",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    },
+    {
+     "term": "data-exposure-clean-logs",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    }
+   ],
+   "external": [
+    {
+     "term": "dpv:StorageDuration",
+     "status": "rejected"
+    }
+   ]
+  },
+  "V14.3.1": {
+   "local": [],
+   "external": []
+  },
+  "V14.2.1": {
+   "local": [],
+   "external": []
+  },
+  "V16.5.1": {
+   "local": [
+    {
+     "term": "data-exposure-minimal-fields",
+     "status": "draft",
+     "readers": [
+      "author"
+     ]
+    }
+   ],
+   "external": []
+  },
+  "V16.1.1": {
+   "local": [],
+   "external": [
+    {
+     "term": "dpv:LoggingPolicy",
+     "status": "accepted"
+    }
+   ]
+  },
+  "V16.4.1": {
+   "local": [
+    {
+     "term": "content-validation-encodes",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    }
+   ],
+   "external": []
+  },
+  "V16.2.1": {
+   "local": [
+    {
+     "term": "record-attribution",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    }
+   ],
+   "external": [
+    {
+     "term": "dpv:LoggingPolicy",
+     "status": "accepted"
+    }
+   ]
+  },
+  "V2.1.2": {
+   "local": [],
+   "external": [
+    {
+     "term": "d3f:DomainLogicValidation",
+     "status": "accepted"
+    }
+   ]
+  },
+  "V2.2.1": {
+   "local": [
+    {
+     "term": "content-validation",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    },
+    {
+     "term": "content-validation-validates",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    }
+   ],
+   "external": [
+    {
+     "term": "d3f:ContentValidation",
+     "status": "accepted"
+    }
+   ]
+  },
+  "V2.3.3": {
+   "local": [],
+   "external": [
+    {
+     "term": "d3f:OperationalLogicValidation",
+     "status": "rejected"
+    }
+   ]
+  },
+  "V2.1.3": {
+   "local": [],
+   "external": [
+    {
+     "term": "d3f:OperationalLogicValidation",
+     "status": "rejected"
+    }
+   ]
+  }
+ },
+ "onboarding": {
+  "AIS-1.1": {
+   "local": [
+    {
+     "term": "mfa-requirement",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    }
+   ],
+   "external": [
+    {
+     "term": "d3f:Multi-factorAuthentication",
+     "status": "accepted"
+    }
+   ],
+   "direct": [
+    {
+     "term": "IA-2",
+     "status": "draft"
+    }
+   ]
+  },
+  "AIS-1.2": {
+   "local": [
+    {
+     "term": "credential-sharing",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    }
+   ],
+   "external": [],
+   "direct": [
+    {
+     "term": "IA-2",
+     "status": "draft"
+    },
+    {
+     "term": "IA-9",
+     "status": "draft"
+    }
+   ]
+  },
+  "AIS-1.3": {
+   "local": [
+    {
+     "term": "credential-rotation",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    }
+   ],
+   "external": [
+    {
+     "term": "d3f:CredentialRotation",
+     "status": "accepted"
+    },
+    {
+     "term": "dpv:CredentialManagement",
+     "status": "accepted"
+    }
+   ],
+   "direct": [
+    {
+     "term": "IA-5",
+     "status": "draft"
+    },
+    {
+     "term": "V13.3.1",
+     "status": "draft"
+    }
+   ]
+  },
+  "AIS-1.4": {
+   "local": [
+    {
+     "term": "authorization-scope-least-privilege",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    },
+    {
+     "term": "authorization-scope-checks-ownership",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    },
+    {
+     "term": "authorization-grant",
+     "status": "draft",
+     "readers": [
+      "second"
+     ]
+    },
+    {
+     "term": "authorization-scope-checks-each-request",
+     "status": "draft",
+     "readers": [
+      "second"
+     ]
+    }
+   ],
+   "external": [
+    {
+     "term": "d3f:AccessMediation",
+     "status": "accepted"
+    }
+   ],
+   "direct": [
+    {
+     "term": "AC-6",
+     "status": "draft"
+    },
+    {
+     "term": "AC-3",
+     "status": "draft"
+    },
+    {
+     "term": "V8.2.2",
+     "status": "draft"
+    }
+   ]
+  },
+  "AIS-2.1": {
+   "local": [
+    {
+     "term": "transport-encryption",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    }
+   ],
+   "external": [
+    {
+     "term": "dpv:EncryptionInTransfer",
+     "status": "accepted"
+    }
+   ],
+   "direct": [
+    {
+     "term": "SC-8",
+     "status": "draft"
+    },
+    {
+     "term": "V12.3.1",
+     "status": "draft"
+    }
+   ]
+  },
+  "AIS-2.2": {
+   "local": [
+    {
+     "term": "storage-encryption",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    },
+    {
+     "term": "stored-copy-access-encrypted",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    }
+   ],
+   "external": [
+    {
+     "term": "dpv:EncryptionAtRest",
+     "status": "accepted"
+    }
+   ],
+   "direct": [
+    {
+     "term": "SC-28",
+     "status": "draft"
+    },
+    {
+     "term": "CP-9",
+     "status": "draft"
+    }
+   ]
+  },
+  "AIS-2.3": {
+   "local": [],
+   "external": [
+    {
+     "term": "dpv:StorageDuration",
+     "status": "accepted"
+    },
+    {
+     "term": "dpv:DataDeletionPolicy",
+     "status": "accepted"
+    }
+   ],
+   "direct": [
+    {
+     "term": "SI-12",
+     "status": "draft"
+    }
+   ]
+  },
+  "AIS-2.4": {
+   "local": [
+    {
+     "term": "data-classification",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    }
+   ],
+   "external": [
+    {
+     "term": "dpv:hasSensitivityLevel",
+     "status": "accepted"
+    }
+   ],
+   "direct": [
+    {
+     "term": "RA-2",
+     "status": "draft"
+    }
+   ]
+  },
+  "AIS-3.1": {
+   "local": [
+    {
+     "term": "record-attribution",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    }
+   ],
+   "external": [
+    {
+     "term": "dpv:LoggingPolicy",
+     "status": "accepted"
+    }
+   ],
+   "direct": [
+    {
+     "term": "AU-3",
+     "status": "draft"
+    },
+    {
+     "term": "V16.2.1",
+     "status": "draft"
+    }
+   ]
+  },
+  "AIS-3.2": {
+   "local": [
+    {
+     "term": "audit-evidence-record-protected",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    }
+   ],
+   "external": [
+    {
+     "term": "dpv:LoggingPolicy",
+     "status": "rejected"
+    }
+   ],
+   "direct": [
+    {
+     "term": "AU-9",
+     "status": "draft"
+    }
+   ]
+  },
+  "AIS-3.3": {
+   "local": [
+    {
+     "term": "capacity-limits-rate",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    }
+   ],
+   "external": [],
+   "direct": [
+    {
+     "term": "SC-5",
+     "status": "draft"
+    }
+   ]
+  },
+  "AIS-3.4": {
+   "local": [
+    {
+     "term": "content-validation",
+     "status": "draft",
+     "readers": [
+      "author"
+     ]
+    },
+    {
+     "term": "content-validation-validates",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    }
+   ],
+   "external": [
+    {
+     "term": "d3f:ContentValidation",
+     "status": "accepted"
+    }
+   ],
+   "direct": [
+    {
+     "term": "SI-10",
+     "status": "draft"
+    },
+    {
+     "term": "V2.2.1",
+     "status": "draft"
+    }
+   ]
+  },
+  "AIS-3.5": {
+   "local": [
+    {
+     "term": "update-process-scheduled",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    },
+    {
+     "term": "update-process-tested",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    }
+   ],
+   "external": [
+    {
+     "term": "d3f:SoftwareUpdate",
+     "status": "accepted"
+    }
+   ],
+   "direct": [
+    {
+     "term": "SI-2",
+     "status": "draft"
+    }
+   ]
+  },
+  "AIS-4.1": {
+   "local": [],
+   "external": [
+    {
+     "term": "dpv:SecurityKnowledgeTraining",
+     "status": "accepted"
+    }
+   ],
+   "direct": []
+  },
+  "AIS-4.2": {
+   "local": [],
+   "external": [
+    {
+     "term": "dpv:ThirdPartySecurityProcedures",
+     "status": "accepted"
+    }
+   ],
+   "direct": [
+    {
+     "term": "SR-6",
+     "status": "draft"
+    }
+   ]
+  },
+  "AIS-4.3": {
+   "local": [
+    {
+     "term": "authentication-mechanism",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ]
+    }
+   ],
+   "external": [
+    {
+     "term": "d3f:AgentAuthentication",
+     "status": "accepted"
+    }
+   ],
+   "direct": [
+    {
+     "term": "IA-2",
+     "status": "draft"
+    }
+   ]
+  }
+ },
+ "heldout": {
+  "BFS-1.1": {
+   "local": [],
+   "external": [
+    {
+     "term": "dpv:SecurityRoleProcedures",
+     "status": "accepted",
+     "relation": "subset",
+     "passage": "Every business service shall have a Service Custodian"
+    }
+   ],
+   "direct": []
+  },
+  "BFS-1.2": {
+   "local": [],
+   "external": [
+    {
+     "term": "dpv:RiskAssessment",
+     "status": "rejected",
+     "relation": "intersects",
+     "passage": "Where a risk assessment leaves a residual rating of Severe or High",
+     "loss": "the sign-off"
+    }
+   ],
+   "direct": [
+    {
+     "term": "RA-3",
+     "status": "rejected",
+     "relation": "intersects",
+     "passage": "Where a risk assessment leaves a residual rating of Severe or High",
+     "loss": "the sign-off"
+    }
+   ]
+  },
+  "BFS-1.4": {
+   "local": [],
+   "external": [
+    {
+     "term": "dpv:SecurityKnowledgeTraining",
+     "status": "accepted",
+     "relation": "subset",
+     "passage": "shall complete the Birch security induction before they receive a network account",
+     "loss": "the period"
+    }
+   ],
+   "direct": []
+  },
+  "BFS-2.1": {
+   "local": [
+    {
+     "term": "authentication-mechanism",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ],
+     "relation": "intersects",
+     "passage": "Internal applications shall rely on the Birch corporate directory to establish who a member of staff is",
+     "loss": "the 60 minutes"
+    },
+    {
+     "term": "credential-revocation",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ],
+     "relation": "intersects",
+     "passage": "it shall refuse a person whose directory account is disabled no later than 60 minutes after the account is disabled",
+     "loss": "the 60 minutes"
+    }
+   ],
+   "external": [
+    {
+     "term": "dpv:SingleSignOn",
+     "status": "accepted",
+     "relation": "subset",
+     "passage": "Internal applications shall rely on the Birch corporate directory to establish who a member of staff is"
+    },
+    {
+     "term": "d3f:AgentAuthentication",
+     "status": "accepted",
+     "relation": "subset",
+     "passage": "Internal applications shall rely on the Birch corporate directory to establish who a member of staff is"
+    }
+   ],
+   "direct": [
+    {
+     "term": "IA-2",
+     "status": "accepted",
+     "relation": "subset",
+     "passage": "Internal applications shall rely on the Birch corporate directory to establish who a member of staff is"
+    },
+    {
+     "term": "IA-5",
+     "status": "rejected",
+     "relation": "intersects",
+     "passage": "An application shall not keep its own staff passwords"
+    }
+   ]
+  },
+  "BFS-2.2": {
+   "local": [
+    {
+     "term": "mfa-requirement",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ],
+     "relation": "subset",
+     "passage": "A second sign-on factor is required whenever a session is opened from outside the corporate network",
+     "loss": "the accepted factors and the two conditions"
+    }
+   ],
+   "external": [
+    {
+     "term": "d3f:Multi-factorAuthentication",
+     "status": "accepted",
+     "relation": "subset",
+     "passage": "A second sign-on factor is required whenever a session is opened from outside the corporate network",
+     "loss": "the accepted factors"
+    }
+   ],
+   "direct": [
+    {
+     "term": "IA-2",
+     "status": "rejected",
+     "relation": "subset",
+     "passage": "A second sign-on factor is required whenever a session is opened from outside the corporate network",
+     "loss": "the accepted factors"
+    }
+   ]
+  },
+  "BFS-2.3": {
+   "local": [
+    {
+     "term": "capacity-limits-rate",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ],
+     "relation": "subset",
+     "passage": "After 8 consecutive failed attempts on one account the portal shall delay or block further attempts for a minimum of 20 minutes",
+     "loss": "the number of attempts"
+    },
+    {
+     "term": "credential-custody",
+     "status": "draft",
+     "readers": [
+      "author"
+     ],
+     "relation": "intersects",
+     "passage": "Passwords shall be stored only as the output of a salted, deliberately slow one-way function",
+     "loss": "the kind of function"
+    }
+   ],
+   "external": [
+    {
+     "term": "d3f:StrongPasswordPolicy",
+     "status": "accepted",
+     "relation": "subset",
+     "passage": "shall require at least 14 characters",
+     "loss": "the length"
+    },
+    {
+     "term": "d3f:AccountLocking",
+     "status": "rejected",
+     "relation": "subset",
+     "passage": "After 8 consecutive failed attempts on one account the portal shall delay or block further attempts for a minimum of 20 minutes",
+     "loss": "the number of attempts"
+    },
+    {
+     "term": "dpv:HashFunctions",
+     "status": "rejected",
+     "relation": "subset",
+     "passage": "Passwords shall be stored only as the output of a salted, deliberately slow one-way function"
+    }
+   ],
+   "direct": [
+    {
+     "term": "IA-5",
+     "status": "accepted",
+     "relation": "subset",
+     "passage": "Customer portals that accept passwords shall require at least 14 characters",
+     "loss": "the length"
+    }
+   ]
+  },
+  "BFS-2.5": {
+   "local": [
+    {
+     "term": "credential-expiry",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ],
+     "relation": "subset",
+     "passage": "Sessions shall end after a period without activity",
+     "loss": "the periods"
+    },
+    {
+     "term": "credential-lifetime",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ],
+     "relation": "subset",
+     "passage": "Any session, active or not, shall end after 12 hours"
+    },
+    {
+     "term": "credential-revocation",
+     "status": "draft",
+     "readers": [
+      "second"
+     ]
+    }
+   ],
+   "external": [
+    {
+     "term": "d3f:SessionTermination",
+     "status": "rejected",
+     "relation": "subset",
+     "passage": "Sessions shall end after a period without activity",
+     "loss": "the periods"
+    },
+    {
+     "term": "d3f:WebSessionAccessMediation",
+     "status": "accepted",
+     "relation": "intersects",
+     "passage": "Signing out shall make the session unusable on the server"
+    }
+   ],
+   "direct": [
+    {
+     "term": "V7.3.1",
+     "status": "accepted",
+     "relation": "superset",
+     "passage": "Sessions shall end after a period without activity"
+    },
+    {
+     "term": "V7.1.1",
+     "status": "rejected",
+     "relation": "intersects",
+     "passage": "Any session, active or not, shall end after 12 hours",
+     "loss": "one asks for a document"
+    }
+   ]
+  },
+  "BFS-3.1": {
+   "local": [
+    {
+     "term": "authorization-scope-checks-each-request",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ],
+     "relation": "subset",
+     "passage": "shall decide, on the server and for every request"
+    },
+    {
+     "term": "authorization-scope-checks-ownership",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ],
+     "relation": "equal",
+     "passage": "whether the caller's organization is entitled to the particular consignment, invoice or document requested"
+    }
+   ],
+   "external": [
+    {
+     "term": "d3f:AccessMediation",
+     "status": "accepted",
+     "relation": "subset",
+     "passage": "shall decide, on the server and for every request"
+    },
+    {
+     "term": "dpv:AccessControlMethod",
+     "status": "accepted",
+     "relation": "subset",
+     "passage": "shall decide, on the server and for every request"
+    }
+   ],
+   "direct": [
+    {
+     "term": "AC-3",
+     "status": "accepted",
+     "relation": "subset",
+     "passage": "shall decide, on the server and for every request"
+    },
+    {
+     "term": "V8.2.2",
+     "status": "accepted",
+     "relation": "equal",
+     "passage": "whether the caller's organization is entitled to the particular consignment, invoice or document requested"
+    },
+    {
+     "term": "V8.4.1",
+     "status": "accepted",
+     "relation": "intersects",
+     "passage": "A service that holds records for more than one customer"
+    }
+   ]
+  },
+  "BFS-3.2": {
+   "local": [
+    {
+     "term": "authorization-scope-least-privilege",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ],
+     "relation": "subset",
+     "passage": "shall be available only to roles recorded in the Role Register"
+    },
+    {
+     "term": "authorization-scope-checks-each-request",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ],
+     "relation": "intersects",
+     "passage": "shall be denied to every other role by default"
+    },
+    {
+     "term": "authorization-grant",
+     "status": "draft",
+     "readers": [
+      "second"
+     ]
+    }
+   ],
+   "external": [
+    {
+     "term": "d3f:UserAccountPermissions",
+     "status": "accepted",
+     "relation": "subset",
+     "passage": "shall be available only to roles recorded in the Role Register"
+    },
+    {
+     "term": "d3f:AccessMediation",
+     "status": "accepted",
+     "relation": "subset",
+     "passage": "shall be denied to every other role by default"
+    },
+    {
+     "term": "dpv:ApprovalProcedure",
+     "status": "rejected",
+     "relation": "subset",
+     "passage": "shall also need the approval of a second person",
+     "loss": "the value of the freight"
+    }
+   ],
+   "direct": [
+    {
+     "term": "AC-6",
+     "status": "accepted",
+     "relation": "subset",
+     "passage": "shall be available only to roles recorded in the Role Register"
+    },
+    {
+     "term": "V8.2.1",
+     "status": "accepted",
+     "relation": "superset",
+     "passage": "shall be available only to roles recorded in the Role Register"
+    },
+    {
+     "term": "AC-3",
+     "status": "accepted",
+     "relation": "subset",
+     "passage": "shall be denied to every other role by default"
+    }
+   ]
+  },
+  "BFS-3.4": {
+   "local": [
+    {
+     "term": "authentication-mechanism",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ],
+     "relation": "subset",
+     "passage": "shall be identified by its own credential"
+    },
+    {
+     "term": "credential-sharing",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ],
+     "relation": "equal",
+     "passage": "Credentials shall not be shared between partners or between the test and live environments",
+     "loss": "the environments"
+    },
+    {
+     "term": "credential-lifetime",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ],
+     "relation": "subset",
+     "passage": "a signed access token valid for no more than one hour"
+    },
+    {
+     "term": "authorization-scope-least-privilege",
+     "status": "draft",
+     "readers": [
+      "author"
+     ],
+     "relation": "subset",
+     "passage": "Each credential shall be confined to the operations named in the partner's onboarding record"
+    },
+    {
+     "term": "capacity-limits-rate",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ],
+     "relation": "subset",
+     "passage": "the interface shall limit each partner to 600 calls per minute",
+     "loss": "the number"
+    },
+    {
+     "term": "authorization-grant",
+     "status": "draft",
+     "readers": [
+      "second"
+     ]
+    }
+   ],
+   "external": [
+    {
+     "term": "d3f:AgentAuthentication",
+     "status": "accepted",
+     "relation": "subset",
+     "passage": "shall be identified by its own credential"
+    },
+    {
+     "term": "d3f:Certificate-basedAuthentication",
+     "status": "rejected",
+     "relation": "intersects",
+     "passage": "a client certificate issued through the Partner Desk",
+     "loss": "the OR with a token"
+    },
+    {
+     "term": "d3f:Token-basedAuthentication",
+     "status": "rejected",
+     "relation": "intersects",
+     "passage": "a signed access token valid for no more than one hour",
+     "loss": "the OR with a certificate"
+    }
+   ],
+   "direct": [
+    {
+     "term": "IA-9",
+     "status": "accepted",
+     "relation": "subset",
+     "passage": "shall be identified by its own credential"
+    },
+    {
+     "term": "AC-6",
+     "status": "accepted",
+     "relation": "subset",
+     "passage": "Each credential shall be confined to the operations named in the partner's onboarding record"
+    },
+    {
+     "term": "SC-5",
+     "status": "accepted",
+     "relation": "subset",
+     "passage": "the interface shall limit each partner to 600 calls per minute",
+     "loss": "the number"
+    }
+   ]
+  },
+  "BFS-4.1": {
+   "local": [
+    {
+     "term": "transport-encryption",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ],
+     "relation": "subset",
+     "passage": "shall be encrypted whenever it crosses a network",
+     "loss": "the lowest version"
+    },
+    {
+     "term": "destination-verification",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ],
+     "relation": "equal",
+     "passage": "The connecting party shall check the certificate presented to it"
+    }
+   ],
+   "external": [
+    {
+     "term": "dpv:EncryptionInTransfer",
+     "status": "accepted",
+     "relation": "subset",
+     "passage": "shall be encrypted whenever it crosses a network",
+     "loss": "the lowest version"
+    },
+    {
+     "term": "d3f:EncryptedTunnels",
+     "status": "accepted",
+     "relation": "subset",
+     "passage": "shall be encrypted whenever it crosses a network"
+    }
+   ],
+   "direct": [
+    {
+     "term": "SC-8",
+     "status": "accepted",
+     "relation": "subset",
+     "passage": "shall be encrypted whenever it crosses a network"
+    },
+    {
+     "term": "V12.3.1",
+     "status": "accepted",
+     "relation": "subset",
+     "passage": "shall be encrypted whenever it crosses a network"
+    },
+    {
+     "term": "V12.3.2",
+     "status": "accepted",
+     "relation": "equal",
+     "passage": "The connecting party shall check the certificate presented to it"
+    }
+   ]
+  },
+  "BFS-4.2": {
+   "local": [
+    {
+     "term": "storage-encryption",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ],
+     "relation": "subset",
+     "passage": "shall be protected with strong encryption",
+     "loss": "what strong means"
+    },
+    {
+     "term": "credential-custody",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ],
+     "relation": "intersects",
+     "passage": "Keys shall be kept apart from the information they protect"
+    }
+   ],
+   "external": [
+    {
+     "term": "dpv:EncryptionAtRest",
+     "status": "accepted",
+     "relation": "subset",
+     "passage": "shall be protected with strong encryption"
+    },
+    {
+     "term": "dpv:CryptographicKeyManagement",
+     "status": "rejected",
+     "relation": "intersects",
+     "passage": "Keys shall be kept apart from the information they protect",
+     "loss": "what appropriate means"
+    }
+   ],
+   "direct": [
+    {
+     "term": "SC-28",
+     "status": "accepted",
+     "relation": "subset",
+     "passage": "shall be protected with strong encryption"
+    },
+    {
+     "term": "SC-12",
+     "status": "accepted",
+     "relation": "intersects",
+     "passage": "Keys shall be kept apart from the information they protect"
+    },
+    {
+     "term": "V11.1.1",
+     "status": "rejected",
+     "relation": "intersects",
+     "passage": "handled in an appropriate manner throughout their life",
+     "loss": "one asks for a document"
+    }
+   ]
+  },
+  "BFS-4.3": {
+   "local": [
+    {
+     "term": "security-configuration-secret-store",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ],
+     "relation": "equal",
+     "passage": "shall be held in the corporate vault and supplied to a service when it runs"
+    },
+    {
+     "term": "credential-custody",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ],
+     "relation": "subset",
+     "passage": "shall be held in the corporate vault and supplied to a service when it runs"
+    },
+    {
+     "term": "credential-rotation",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ],
+     "relation": "subset",
+     "passage": "A secret shall be replaced every 180 days",
+     "loss": "the period is not in the fact"
+    }
+   ],
+   "external": [
+    {
+     "term": "dpv:CredentialManagement",
+     "status": "accepted",
+     "relation": "subset",
+     "passage": "shall be held in the corporate vault and supplied to a service when it runs"
+    },
+    {
+     "term": "d3f:CredentialRotation",
+     "status": "rejected",
+     "relation": "subset",
+     "passage": "A secret shall be replaced every 180 days",
+     "loss": "the period is not in the fact"
+    },
+    {
+     "term": "d3f:CredentialScrubbing",
+     "status": "rejected",
+     "relation": "intersects",
+     "passage": "They shall not appear in source repositories"
+    }
+   ],
+   "direct": [
+    {
+     "term": "V13.3.1",
+     "status": "accepted",
+     "relation": "superset",
+     "passage": "shall be held in the corporate vault and supplied to a service when it runs"
+    },
+    {
+     "term": "IA-5",
+     "status": "accepted",
+     "relation": "subset",
+     "passage": "A secret shall be replaced every 180 days",
+     "loss": "the period is not in the fact"
+    },
+    {
+     "term": "SC-12",
+     "status": "accepted",
+     "relation": "intersects",
+     "passage": "signing keys"
+    }
+   ]
+  },
+  "BFS-5.1": {
+   "local": [
+    {
+     "term": "content-validation",
+     "status": "draft",
+     "readers": [
+      "author"
+     ],
+     "relation": "equal",
+     "passage": "Such data shall be checked on the server against the expected type, length and range"
+    },
+    {
+     "term": "content-validation-validates",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ],
+     "relation": "equal",
+     "passage": "Such data shall be checked on the server against the expected type, length and range"
+    },
+    {
+     "term": "content-validation-encodes",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ],
+     "relation": "equal",
+     "passage": "It shall be passed to databases and command interpreters only through mechanisms that keep data distinct from instructions"
+    }
+   ],
+   "external": [
+    {
+     "term": "d3f:ContentValidation",
+     "status": "accepted",
+     "relation": "subset",
+     "passage": "Such data shall be checked on the server against the expected type, length and range"
+    }
+   ],
+   "direct": [
+    {
+     "term": "SI-10",
+     "status": "accepted",
+     "relation": "superset",
+     "passage": "Such data shall be checked on the server against the expected type, length and range"
+    },
+    {
+     "term": "V2.2.1",
+     "status": "accepted",
+     "relation": "superset",
+     "passage": "Such data shall be checked on the server against the expected type, length and range"
+    }
+   ]
+  },
+  "BFS-5.2": {
+   "local": [
+    {
+     "term": "content-validation",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ],
+     "relation": "subset",
+     "passage": "shall establish the type from the content of the file and not from its name"
+    },
+    {
+     "term": "capacity-limits-size",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ],
+     "relation": "subset",
+     "passage": "PDF, JPEG or PNG files of 25 MB or less",
+     "loss": "the number"
+    },
+    {
+     "term": "code-execution",
+     "status": "draft",
+     "readers": [
+      "second"
+     ]
+    },
+    {
+     "term": "content-validation-validates",
+     "status": "draft",
+     "readers": [
+      "second"
+     ]
+    }
+   ],
+   "external": [
+    {
+     "term": "d3f:FileMagicByteVerification",
+     "status": "rejected",
+     "relation": "subset",
+     "passage": "shall establish the type from the content of the file and not from its name"
+    },
+    {
+     "term": "d3f:FileAnalysis",
+     "status": "rejected",
+     "relation": "subset",
+     "passage": "Files shall be scanned for malicious content before any other user can open them"
+    },
+    {
+     "term": "d3f:ContentValidation",
+     "status": "accepted",
+     "relation": "subset",
+     "passage": "shall accept only PDF, JPEG or PNG files"
+    }
+   ],
+   "direct": [
+    {
+     "term": "SI-10",
+     "status": "accepted",
+     "relation": "subset",
+     "passage": "shall establish the type from the content of the file and not from its name"
+    }
+   ]
+  },
+  "BFS-6.1": {
+   "local": [
+    {
+     "term": "internet-exposure",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ],
+     "relation": "subset",
+     "passage": "shall have no route from the internet"
+    },
+    {
+     "term": "reachability-named-callers",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ],
+     "relation": "subset",
+     "passage": "shall be reached solely through the corporate access gateway"
+    },
+    {
+     "term": "network-membership",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ],
+     "relation": "intersects",
+     "passage": "Traffic between network zones is refused unless a rule in the Flow Register permits it"
+    }
+   ],
+   "external": [
+    {
+     "term": "d3f:NetworkIsolation",
+     "status": "accepted",
+     "relation": "subset",
+     "passage": "shall have no route from the internet"
+    },
+    {
+     "term": "d3f:NetworkTrafficFiltering",
+     "status": "accepted",
+     "relation": "subset",
+     "passage": "Traffic between network zones is refused unless a rule in the Flow Register permits it"
+    },
+    {
+     "term": "dpv:InformationFlowControl",
+     "status": "accepted",
+     "relation": "subset",
+     "passage": "Traffic between network zones is refused unless a rule in the Flow Register permits it"
+    }
+   ],
+   "direct": [
+    {
+     "term": "SC-7",
+     "status": "accepted",
+     "relation": "subset",
+     "passage": "may accept connections from the internet"
+    },
+    {
+     "term": "AC-4",
+     "status": "accepted",
+     "relation": "subset",
+     "passage": "Traffic between network zones is refused unless a rule in the Flow Register permits it"
+    }
+   ]
+  },
+  "BFS-6.2": {
+   "local": [
+    {
+     "term": "storage-encryption",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ],
+     "relation": "subset",
+     "passage": "its storage is encrypted",
+     "loss": "the AND with two other conditions"
+    },
+    {
+     "term": "credential-revocation",
+     "status": "draft",
+     "readers": [
+      "author"
+     ],
+     "relation": "intersects",
+     "passage": "A handheld reported lost shall be cut off from all services"
+    },
+    {
+     "term": "reachability-named-callers",
+     "status": "draft",
+     "readers": [
+      "second"
+     ]
+    }
+   ],
+   "external": [
+    {
+     "term": "d3f:DiskEncryption",
+     "status": "rejected",
+     "relation": "subset",
+     "passage": "its storage is encrypted",
+     "loss": "the AND with two other conditions"
+    },
+    {
+     "term": "dpv:MobilePlatformSecurity",
+     "status": "accepted",
+     "relation": "subset",
+     "passage": "only if it is enrolled in device management"
+    }
+   ],
+   "direct": [
+    {
+     "term": "SC-28",
+     "status": "accepted",
+     "relation": "subset",
+     "passage": "its storage is encrypted",
+     "loss": "the AND with two other conditions"
+    }
+   ]
+  },
+  "BFS-6.3": {
+   "local": [
+    {
+     "term": "update-process-scheduled",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ],
+     "relation": "subset",
+     "passage": "Fixes rated Critical shall be installed within 7 days of release",
+     "loss": "the periods"
+    }
+   ],
+   "external": [
+    {
+     "term": "d3f:SoftwareUpdate",
+     "status": "accepted",
+     "relation": "subset",
+     "passage": "Fixes rated Critical shall be installed within 7 days of release",
+     "loss": "the periods"
+    }
+   ],
+   "direct": [
+    {
+     "term": "SI-2",
+     "status": "accepted",
+     "relation": "subset",
+     "passage": "Fixes rated Critical shall be installed within 7 days of release",
+     "loss": "the periods"
+    }
+   ]
+  },
+  "BFS-7.1": {
+   "local": [
+    {
+     "term": "record-attribution",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ],
+     "relation": "intersects",
+     "passage": "Each record shall show the account, the time in UTC, the origin, the action and the outcome"
+    },
+    {
+     "term": "audit-evidence-record-protected",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ],
+     "relation": "equal",
+     "passage": "where application administrators can neither alter nor delete them"
+    },
+    {
+     "term": "data-exposure-clean-logs",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ],
+     "relation": "equal",
+     "passage": "shall omit passwords, tokens and full identity document numbers"
+    }
+   ],
+   "external": [
+    {
+     "term": "dpv:LoggingPolicy",
+     "status": "accepted",
+     "relation": "subset",
+     "passage": "Services shall record successful and failed sign-ins"
+    },
+    {
+     "term": "dpv:StorageDuration",
+     "status": "rejected",
+     "relation": "intersects",
+     "passage": "kept for 400 days"
+    }
+   ],
+   "direct": [
+    {
+     "term": "AU-3",
+     "status": "accepted",
+     "relation": "subset",
+     "passage": "Each record shall show the account, the time in UTC, the origin, the action and the outcome"
+    },
+    {
+     "term": "AU-9",
+     "status": "accepted",
+     "relation": "subset",
+     "passage": "where application administrators can neither alter nor delete them"
+    },
+    {
+     "term": "V16.2.1",
+     "status": "accepted",
+     "relation": "equal",
+     "passage": "Each record shall show the account, the time in UTC, the origin, the action and the outcome"
+    }
+   ]
+  },
+  "BFS-7.2": {
+   "local": [
+    {
+     "term": "failure-handling-recovers",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ],
+     "relation": "intersects",
+     "passage": "shall continue to operate when any single server or hosting facility fails",
+     "loss": "the recovery time"
+    },
+    {
+     "term": "stored-copy-access-encrypted",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ],
+     "relation": "equal",
+     "passage": "Backups shall be encrypted"
+    },
+    {
+     "term": "stored-copy-access-restricted",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ],
+     "relation": "intersects",
+     "passage": "under different administrative credentials"
+    }
+   ],
+   "external": [
+    {
+     "term": "dpv:DisasterRecoveryProcedures",
+     "status": "accepted",
+     "relation": "subset",
+     "passage": "shall be restorable within 4 hours",
+     "loss": "the recovery time"
+    },
+    {
+     "term": "dpv:DataBackupProtocols",
+     "status": "rejected",
+     "relation": "subset",
+     "passage": "Backups shall be encrypted"
+    }
+   ],
+   "direct": [
+    {
+     "term": "CP-10",
+     "status": "accepted",
+     "relation": "subset",
+     "passage": "shall be restorable within 4 hours"
+    },
+    {
+     "term": "CP-9",
+     "status": "accepted",
+     "relation": "subset",
+     "passage": "Backups shall be encrypted"
+    },
+    {
+     "term": "CP-2",
+     "status": "rejected",
+     "relation": "intersects",
+     "passage": "shall continue to operate when any single server or hosting facility fails",
+     "loss": "one asks for a document"
+    }
+   ]
+  },
+  "BFS-8.1": {
+   "local": [],
+   "external": [
+    {
+     "term": "dpv:Purpose",
+     "status": "accepted",
+     "relation": "subset",
+     "passage": "shall be collected only for a purpose entered in the Personal Information Register"
+    },
+    {
+     "term": "dpv:Necessity",
+     "status": "rejected",
+     "relation": "intersects",
+     "passage": "shall collect no field that the purpose does not need"
+    }
+   ],
+   "direct": []
+  },
+  "BFS-8.2": {
+   "local": [],
+   "external": [
+    {
+     "term": "dpv:StorageDuration",
+     "status": "accepted",
+     "relation": "subset",
+     "passage": "Driver location history shall be erased after 90 days",
+     "loss": "the periods and the legal hold"
+    },
+    {
+     "term": "dpv:DataDeletionPolicy",
+     "status": "accepted",
+     "relation": "subset",
+     "passage": "Erasure shall be automatic and shall reach replicas, search indexes and analytical copies"
+    }
+   ],
+   "direct": [
+    {
+     "term": "SI-12",
+     "status": "accepted",
+     "relation": "subset",
+     "passage": "Driver location history shall be erased after 90 days",
+     "loss": "the periods and the legal hold"
+    },
+    {
+     "term": "V14.2.4",
+     "status": "accepted",
+     "relation": "subset",
+     "passage": "Driver location history shall be erased after 90 days"
+    }
+   ]
+  },
+  "BFS-8.3": {
+   "local": [
+    {
+     "term": "data-exposure-minimal-fields",
+     "status": "accepted",
+     "readers": [
+      "author",
+      "second"
+     ],
+     "relation": "intersects",
+     "passage": "the transfer is limited to the fields listed for that recipient",
+     "loss": "the recipient"
+    }
+   ],
+   "external": [
+    {
+     "term": "dpv:Recipient",
+     "status": "rejected",
+     "relation": "subset",
+     "passage": "only when the recipient is listed in the Personal Information Register",
+     "loss": "the AND of three conditions"
+    },
+    {
+     "term": "dpv:LegalAgreement",
+     "status": "rejected",
+     "relation": "subset",
+     "passage": "a data handling agreement is in force"
+    },
+    {
+     "term": "dpv:Anonymisation",
+     "status": "rejected",
+     "relation": "subset",
+     "passage": "unless it is first irreversibly masked"
+    }
+   ],
+   "direct": [
+    {
+     "term": "V14.2.3",
+     "status": "accepted",
+     "relation": "subset",
+     "passage": "only when the recipient is listed in the Personal Information Register",
+     "loss": "the AND of three conditions"
+    }
+   ]
+  },
+  "BFS-9.1": {
+   "local": [],
+   "external": [
+    {
+     "term": "dpv:ThirdPartySecurityProcedures",
+     "status": "accepted",
+     "relation": "subset",
+     "passage": "until the Corporate Security Office has reviewed the supplier's security arrangements"
+    }
+   ],
+   "direct": [
+    {
+     "term": "SR-6",
+     "status": "accepted",
+     "relation": "subset",
+     "passage": "The review shall be repeated every 24 months",
+     "loss": "the incident notice"
+    }
+   ]
+  }
+ },
+ "uco": [
+  {
+   "local": "entity",
+   "term": "identity/Identity",
+   "fit": "broader",
+   "loss": "an external system is not an identity"
+  },
+  {
+   "local": "process",
+   "term": "observable/Software",
+   "fit": "broader",
+   "loss": "a process of a data flow diagram is a running part of a design, and UCO's Process is a process of an operating system"
+  },
+  {
+   "local": "store",
+   "term": "",
+   "fit": "none",
+   "loss": "no class for a database or a data store"
+  },
+  {
+   "local": "flow",
+   "term": "observable/NetworkFlow",
+   "fit": "narrower",
+   "loss": "UCO's class is observed traffic, and a data flow is a design statement"
+  },
+  {
+   "local": "boundary",
+   "term": "",
+   "fit": "none",
+   "loss": "no class for a trust boundary"
+  },
+  {
+   "local": "component",
+   "term": "observable/ObservableObject",
+   "fit": "broader",
+   "loss": ""
+  },
+  {
+   "local": "interaction",
+   "term": "observable/ObservableRelationship",
+   "fit": "broader",
+   "loss": ""
+  },
+  {
+   "local": "zone",
+   "term": "observable/NetworkSubnet",
+   "fit": "narrower",
+   "loss": "a zone can be an account, a tenant or a site"
+  },
+  {
+   "local": "principal",
+   "term": "identity/Identity",
+   "fit": "broader",
+   "loss": ""
+  },
+  {
+   "local": "credential",
+   "term": "observable/Credential",
+   "fit": "exact",
+   "loss": ""
+  },
+  {
+   "local": "artifact",
+   "term": "observable/ObservableObject",
+   "fit": "broader",
+   "loss": ""
+  },
+  {
+   "local": "typed relationship",
+   "term": "core/Relationship",
+   "fit": "exact",
+   "loss": "UCO holds the type as free text"
+  },
+  {
+   "local": "data-flow",
+   "term": "",
+   "fit": "none",
+   "loss": ""
+  },
+  {
+   "local": "qualifier environment",
+   "term": "",
+   "fit": "none",
+   "loss": "no scope on a statement"
+  },
+  {
+   "local": "qualifier condition",
+   "term": "",
+   "fit": "none",
+   "loss": "no scope on a statement"
+  },
+  {
+   "local": "value unknown",
+   "term": "",
+   "fit": "none",
+   "loss": "no term for a value that nobody stated"
+  },
+  {
+   "local": "state disputed",
+   "term": "",
+   "fit": "none",
+   "loss": "no term for a dispute between sources"
+  },
+  {
+   "local": "STRIDE verb",
+   "term": "action/Action",
+   "fit": "broader",
+   "loss": "UCO describes an action that happened"
+  },
+  {
+   "local": "assessment confidence",
+   "term": "core/ConfidenceFacet",
+   "fit": "broader",
+   "loss": "a number and not a state"
+  }
+ ]
+}
