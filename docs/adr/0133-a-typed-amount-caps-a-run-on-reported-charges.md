@@ -19,13 +19,12 @@ OpenRouter reports the whole charge of each call after the call, under the
 
 ## Decision
 
-**An unpriced estimate whose routes with no price each report the whole charge
-of a call has the label `charged`, and a typed amount caps it.**
+**An unpriced estimate takes a typed amount as a cap where the spend of each call
+is known after the call.** The label is `charged` where a route has no price and
+each such route reports the whole charge of a call. The label is `capped` where
+each route has a price.
 
-- An unpriced estimate whose routes each have a price has the label `capped`,
-  and a typed amount caps it too. No Baseline states an amount for such a run,
-  but the hold prices each call from the token usage it reports.
-- `consent.capped` makes both labels from an `unpriced` estimate. The sweep and
+- `consent.with_cap_label` makes both labels from an `unpriced` estimate. The sweep and
   each replay call it, over the routes that the run calls.
 - The gate takes a number for a `capped` or a `charged` estimate as a cap, and
   says that no estimate exists before the calls. It also takes `unknown`, which
@@ -36,8 +35,9 @@ of a call has the label `charged`, and a typed amount caps it.**
   run. So does a run on a priced route that reports no token usage, or zero
   tokens.
 - A case that fails inside its graph reports no usage for the call that failed.
-  The hold counts its step at the dearest step with a known spend, and stops the
-  run where no step has one.
+  Under these two labels, the hold counts its step at the dearest step with a
+  known spend, and stops the run where no step has one. Under a stated estimate
+  the step counts at the calls that reported.
 - **Before each step, the hold stops the run when the spend so far plus the
   dearest step so far passes the accepted amount.** A step is a batch of cases
   of a sweep, or one call of a replay. This rule applies to every run, priced
@@ -63,3 +63,7 @@ A run through OpenRouter can be approved by a dollar amount. A step dearer than
 every earlier step can still take the run past the amount, and the first step
 always runs. A priced sweep can stop one batch earlier than a comparison of the
 spend alone would stop it.
+
+The count leaves out the output of a failed attempt, and a call with no usage
+inside a node that makes several calls. The true spend can pass the amount by
+that too.

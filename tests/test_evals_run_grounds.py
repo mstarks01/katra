@@ -222,6 +222,7 @@ def sweep(
             in_flight=in_flight,
             only=(),
             accepted=None,
+            capped=False,
             ask=None,
             signed=None,
             answers=None,

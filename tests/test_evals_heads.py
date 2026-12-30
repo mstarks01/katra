@@ -146,6 +146,7 @@ class TestRunningIt:
             asyncio.run(modes.run_heads(corpus_case, pipeline))
 
         assert isinstance(failed.value.cause, modes.EvalRunError)
+        assert failed.value.graph_finished
         carried = failed.value.assertion
         assert carried is not None
         assert carried.case_id == corpus_case.id

@@ -4,7 +4,7 @@ There is no spend ceiling (#334). A contributor may spend any amount. The gate's
 job is to make sure they know what they are accepting, know how good that number
 is, and accept it in a way a rote hand cannot.
 
-Every amount carries one of five labels, always.
+Every estimate carries one of five labels, always.
 
 ``recorded``
     A merged Baseline with this exact configuration recorded this actual. It is
@@ -14,21 +14,24 @@ Every amount carries one of five labels, always.
 ``estimated``
     Price-map arithmetic over another Baseline's token counts, repriced with
     this run's models. It is a best guess.
-``unpriced``
-    No number exists, and the spend of some call is not known after the call
-    either. A tier's model is absent from the price map, or its
-    vendor is a gateway in front of many providers and so has no one rate, or
-    no merged Baseline exists to calibrate from, or the lender holds no count
-    for a node that this run sends to a model. It is never a zero.
 ``capped``
     No number exists before the calls, but each route that the run calls has a
     price. The hold prices each call from the token usage it reports, so a
-    typed amount caps the run. :func:`capped` makes this label and
-    ``charged`` from an ``unpriced`` one, for a sweep and for a replay.
+    typed amount caps the run.
 ``charged``
     As ``capped``, but at least one route has no price, and each such route
     reports the whole charge of each call after the call
     (:func:`katra.charges.records_reported_charge`).
+``unpriced``
+    No number exists, and at least one route that the run calls has no price
+    and does not report the whole charge of a call. It is never a zero.
+
+No number exists where a tier's model is absent from the price map, or where
+its vendor is a gateway in front of many providers and so has no one rate. None
+exists either where no merged Baseline can lend its counts, or where the lender
+holds no count for a node that this run sends to a model. A replay of one node
+states none, because the length of its answer is not known.
+:func:`with_cap_label` then chooses between the three labels.
 
 The estimate says which Baseline it read, and what it does not know. A borrowed
 number rests on somebody else's token counts, so the lender is chosen for what
@@ -56,18 +59,24 @@ run continues on a fresh typed acceptance. Under ``--accept-cost`` no hand is
 present, so the run stops. The dearest step so far is the bound for the next
 step, because no step's cost is known before it runs. The first step has no
 bound, so the gate refuses an acceptance of $0 on each label: no first step
-can stay inside it. An amount above $0 lets the first step run. So a run can
-pass the accepted amount by one step at most: by what its last step costs above
-the dearest step before it, or, where the first step is the last, by what that
-step costs above the amount. This is not a ceiling by the back door: the number
-is the contributor's own, and the stop only holds them to it.
+can stay inside it. An amount above $0 lets the first step run. This is not a
+ceiling by the back door: the number is the contributor's own, and the stop
+only holds them to it.
 
-A case whose graph raised gives a floor on its spend, never the spend
-(:class:`katra.execution.GraphFailed`), because the call that failed reports no
-usage. The hold counts such a step at the dearest step whose spend is known, or
-at its own floor where that is more. Where no step has a known spend, the run
-stops. A failed step that cost more than that count adds the difference to what
-the run can pass the amount by.
+So the counted spend can pass the accepted amount by a part of one step. The
+first step can pass it by what the step costs above the amount. A later step
+can pass it by what the step costs above the dearest step before it. The true
+spend can be higher than the counted spend in three ways:
+
+- A failed attempt counts its prompt, and not the output that it wrote.
+- A node that makes several calls has one usage, the sum of what its calls
+  reported. A call of it that reported none does not show there.
+- A case whose graph raised gives a floor on its spend
+  (:class:`katra.execution.GraphFailed`), because the call that failed reports
+  no usage. Where no estimate was stated, the hold counts such a step at the
+  dearest step whose spend is known, or at its own floor where that is more.
+  Where no step has a known spend, the run stops. Where an estimate was
+  stated, the step counts at its floor.
 """
 
 from __future__ import annotations
@@ -111,7 +120,8 @@ NoAmountLabel = Literal["unpriced", CapLabel]
 
 Label = Literal["recorded", "estimated", NoAmountLabel]
 
-#: What one step of a held run is: a case of a sweep, or a call of a replay.
+#: What ``ran`` and ``remaining`` count in :func:`hold`: the cases of a sweep, or
+#: the calls of a replay.
 HoldUnit = Literal["case", "call"]
 
 #: The word that accepts a cost nobody can state, typed or passed.
@@ -194,6 +204,18 @@ def _called_route(run: NodeRun) -> str | None:
     return run.requested_model if called else None
 
 
+def reported_usage(usage: TokenUsage | None) -> TokenUsage | None:
+    """``usage``, or ``None`` where it holds no prompt and no completion token.
+
+    LiteLLM writes zeros for a response that holds no usage block
+    (:func:`katra.execution.event_usage`), and each call sends a prompt. So
+    zero tokens say that nothing was reported, and not that a call was free.
+    """
+    if usage is None or not (usage.prompt_tokens or usage.completion_tokens):
+        return None
+    return usage
+
+
 def spent(executions: Sequence[NodeRun]) -> float:
     """What the run has spent so far.
 
@@ -203,10 +225,8 @@ def spent(executions: Sequence[NodeRun]) -> float:
     answering call's charge, which over-counts as
     :func:`~katra.budgets.retried_prompt_tokens` does. Such a run that
     reports no charge raises :class:`ConsentRefused`, because its spend is not known.
-    So does a node run on a priced route that reports no token usage, which
-    the price map would count at nothing. A usage of zero tokens is no usage:
-    LiteLLM writes it for a response that holds no usage block
-    (:func:`katra.execution.event_usage`), and each call sends a prompt.
+    So does a node run on a priced route that reports no token usage
+    (:func:`reported_usage`), which the price map would count at nothing.
     """
     total = price_calls(_calls_of(executions)).total_usd
     for run in executions:
@@ -215,8 +235,7 @@ def spent(executions: Sequence[NodeRun]) -> float:
             continue
         requested = run.requested_model or served
         if _priced(served, requested):
-            usage = run.usage
-            if usage is None or not (usage.prompt_tokens or usage.completion_tokens):
+            if reported_usage(run.usage) is None:
                 raise ConsentRefused(
                     f"stopping: a call on {requested} reported no token usage,"
                     " so the spend so far is not known"
@@ -238,7 +257,7 @@ def _priced(served: str, requested: str) -> bool:
     return not price_calls([(served, requested, TokenUsage())]).unpriced
 
 
-def capped(
+def with_cap_label(
     estimate: Estimate,
     selections: Sequence[TierSelection],
     tiers: ModelTierConfig,
@@ -289,7 +308,7 @@ def replay_estimate(
     """What a one-node replay over ``selections`` can state before its calls.
 
     No amount: the length of each answer is not known before the call.
-    :func:`capped` decides whether a typed amount caps the replay.
+    :func:`with_cap_label` decides whether a typed amount caps the replay.
     """
     lines = []
     for route in sorted({selection.route for selection in selections}):
@@ -299,7 +318,7 @@ def replay_estimate(
             if prices is None
             else f"{route}: {_rates_text(prices)}"
         )
-    return capped(
+    return with_cap_label(
         Estimate(label="unpriced", amount_usd=None, lines=tuple(lines)),
         selections,
         tiers,
@@ -916,12 +935,17 @@ def _cap(accepted: float) -> float:
     """Accept ``accepted`` as a cap on a run with no estimate, and say what it means."""
     print(
         f"accepted ${accepted:.2f} as a cap. No estimate exists before the"
-        " calls. A step is one call of a replay, or one case of a sweep, or N"
-        " cases with --cases-in-flight N. The run stops before a step when the"
-        " spend so far plus the dearest step so far pass the cap. The first step"
-        " runs with no bound, because no charge is known before it, so it can"
-        " pass the cap. A later step can pass the cap by at most what it costs"
-        " above the dearest step before it"
+        " calls.\n"
+        "  A step is one call of a replay, or one case of a sweep, or N cases with"
+        " --cases-in-flight N.\n"
+        "  The run stops before a step when the spend so far plus the dearest"
+        " step so far pass the cap.\n"
+        "  The first step runs with no bound, so it can pass the cap by what it"
+        " costs above the cap.\n"
+        "  A later step can pass the cap by what it costs above the dearest step"
+        " before it.\n"
+        "  The count leaves out the output of a failed attempt. It counts a case"
+        " that failed inside its graph at the dearest step with a known spend."
     )
     return accepted
 
@@ -974,7 +998,8 @@ def hold(
     of $0.
 
     ``floors`` holds the index of each step whose node runs are a floor on its
-    spend, because a case of it failed inside its graph. Such a step counts at
+    spend, because a case of it failed inside its graph. A caller whose
+    estimate states an amount passes none. Such a step counts at
     the dearest step whose spend is known, or at its floor where that is more.
     Where no step has a known spend, :class:`ConsentRefused` stops the run.
 
@@ -987,14 +1012,14 @@ def hold(
     **The re-prompt offers the whole sweep, never the sunk spend.** Accepting
     what is already spent would put the run over its own figure again on the
     very next case, so a single overrun would become a prompt at every
-    remaining case boundary. What the contributor is asked for instead is the
+    remaining step. What the contributor is asked for instead is the
     projection — the spend so far, plus the same per-case rate over the cases
     still to run — so one overrun adds one prompt and the next one means the
-    rate moved again. ``ran`` is how many steps produced ``executions``,
+    rate moved again. ``ran`` is how many cases or calls ``steps`` holds,
     which is what turns a total into a rate.
 
     ``unit`` names what ``ran`` and ``remaining`` count in the messages: a case
-    for a sweep, a call for the judge replay, which holds between calls.
+    for a sweep, a call for a replay, which holds between calls.
     """
     if accepted is None:
         return None  # accepted ``unknown``: there is nothing to measure against
@@ -1002,8 +1027,9 @@ def hold(
     known = [amount for at, amount in enumerate(amounts) if at not in floors]
     if floors and not known:
         raise ConsentRefused(
-            f"stopping: each {unit} so far failed before its calls reported their"
-            " usage, so the spend so far is not known"
+            f"stopping: each step so far holds a {unit} that failed inside its"
+            " graph, and the call that failed reported no usage, so the spend so"
+            " far is not known"
         )
     bound = max(amounts, default=0.0)
     so_far = sum(

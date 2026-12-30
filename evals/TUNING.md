@@ -60,16 +60,23 @@ prints what the sweep is expected to cost and waits for you to accept it.
 There is **no ceiling**. You may accept any amount — it is your money, and
 the gate exists so you know what you are accepting, not to cap it.
 
-Every amount carries one of five labels, and the label says how good the
+Every estimate carries one of five labels, and the label says how good the
 number is:
 
 | Label | What it means |
 | --- | --- |
 | `recorded` | A merged Baseline ran this exact configuration and cost this. A real number. A sweep with a model in its `unpriced` list gives no such number, because its recorded actual leaves out each call on that model. |
 | `estimated` | Another Baseline's token counts, repriced for your models. A best guess. |
-| `unpriced` | No number exists, and the spend of some call is not known after it either — a tier's model is absent from the price map, its vendor is a gateway with no one rate per model, no merged Baseline exists to calibrate from, or no Baseline holds a count for each node that your run sends to a model. Never a zero. |
 | `capped` | No number exists before the calls, but each route that the run calls has a price. The hold prices each call from the token usage it reports. A number you accept caps the run. A sweep and a replay both take this label. |
 | `charged` | As `capped`, but at least one route has no price, and each such route reports the whole charge of each call after it. A number you accept caps the run. |
+| `unpriced` | No number exists, and at least one route that the run calls has no price and does not report the whole charge of a call. Never a zero. |
+
+No number exists in these conditions:
+
+- A tier's model is absent from the price map.
+- Its vendor is a gateway with no one rate per model.
+- No merged Baseline can lend its token counts.
+- No Baseline holds a count for each node that your run sends to a model.
 
 A sweep on a gateway route has no number before the run and is not silent
 after it. Such a provider states what it charged, the run records that figure
@@ -103,21 +110,28 @@ batch has no bound, so an accepted amount of $0 refuses before any call. The
 spend is the priced token usage, and on a route with no price it is the charge
 that each call reported, once for each attempt. A call on such a route that
 reports no charge stops the sweep, and so does a call on a priced route that
-reports no token usage, or a usage of zero tokens. A failed attempt counts its
-prompt, and not the output that it wrote before it failed. When the sum
+reports no token usage, or a usage of zero tokens. When the sum
 passes the amount, a terminal shows the new number and asks you to accept it
 again; under `--accept-cost` nobody is there to ask, so the sweep stops. A stopped sweep keeps every report it
 already paid for, and its artifact records the cases it never ran, so it
 reads as the partial record it is.
 
-**A sweep can pass the amount by one batch at most.** The first batch runs with
-no bound. A later batch can pass the amount by what it costs above the dearest
-batch before it. At `--cases-in-flight N` a batch is N cases, so use the default
-of one case for the tightest cap.
+**A sweep can pass the amount by a part of one batch.** The first batch runs
+with no bound, so it can pass the amount by what it costs above it. A later
+batch can pass the amount by what it costs above the dearest batch before it. At
+`--cases-in-flight N` a batch is N cases, so use the default of one case for the
+tightest cap.
 
-**A case that fails inside its graph reports no usage for the call that
-failed.** The hold counts its batch at the dearest batch with a known spend. If
-no batch has a known spend, the sweep stops.
+**The count can be lower than the true spend.** The difference adds to what the
+sweep can pass the amount by.
+
+- A failed attempt counts its prompt, and not the output that it wrote.
+- A node that makes several calls records one sum. A call of it that reported no
+  usage does not show there.
+- A case that fails inside its graph reports no usage for the call that failed.
+  Under `capped` and `charged`, the hold counts its batch at the dearest batch
+  with a known spend. If no batch has a known spend, the sweep stops. Under
+  `recorded` and `estimated`, the hold counts only the calls that reported.
 
 ## The workflow at a glance
 

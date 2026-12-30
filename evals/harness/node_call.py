@@ -22,6 +22,7 @@ from typing import Any
 from google.adk.models.llm_request import LlmRequest
 from google.genai import types
 
+from evals.harness.consent import reported_usage
 from katra.binding import build_adapter, build_tier_adapters
 from katra.deployment import Deployment
 from katra.execution import (
@@ -206,10 +207,10 @@ def measured_run(
     the run as ``reported_charge_usd``, which the hold counts where the price
     map holds no rate for the route."""
     if entry is None:
-        usage, attempts, reasks, charge = fallback, 1, 0, None
+        reported, attempts, reasks, charge = None, 1, 0, None
     else:
-        reported = entry["usage"]
-        usage = fallback if reported is None else TokenUsage.model_validate(reported)
+        usage = entry["usage"]
+        reported = None if usage is None else TokenUsage.model_validate(usage)
         attempts, reasks = entry["attempts"], entry["reasks"]
         charge = entry["reported_charge_usd"]
     return NodeRun(
@@ -217,7 +218,7 @@ def measured_run(
         model=route,
         requested_model=route,
         duration_ms=0,
-        usage=usage,
+        usage=reported_usage(reported) or fallback,
         attempts=attempts,
         reasks=reasks,
         reported_charge_usd=charge,

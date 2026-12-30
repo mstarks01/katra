@@ -286,6 +286,7 @@ async def _run_mode(
     deployment: Deployment,
     only: Sequence[FrameworkName],
     accepted: float | None,
+    capped: bool,
     ask: Callable[[str], str] | None,
     in_flight: int,
     signed: Mapping[str, CatalogProposal] | None,
@@ -327,6 +328,10 @@ async def _run_mode(
     measurement nobody could read. ``None`` means the contributor accepted
     ``unknown``, so there is nothing to measure against and the hold never
     fires.
+
+    ``capped`` says that ``accepted`` is a cap on a run with no estimate. The
+    hold then counts a batch with a case that failed inside its graph as
+    :func:`~evals.harness.consent.hold` states for ``floors``.
 
     ``in_flight`` is how many cases run at once, and it is what a batch is. At
     ``1``, the ``--cases-in-flight`` default, a batch is one case and every
@@ -603,7 +608,8 @@ async def _run_mode(
     ran = 0
     # The node runs of each batch, which the hold reads for its bound.
     steps: list[list[NodeRun]] = []
-    # The index in ``steps`` of each batch whose node runs are a floor.
+    # Under a cap, the index in ``steps`` of each batch whose node runs are a
+    # floor.
     floors: set[int] = set()
     # A batch is the unit the spend hold runs between and the unit a stopping
     # fault takes down with it.
@@ -634,7 +640,7 @@ async def _run_mode(
         outcomes = await asyncio.gather(
             *(run_one(case, pipeline) for case, pipeline in built)
         )
-        if any(outcome.spend_is_floor for outcome in outcomes):
+        if capped and any(outcome.spend_is_floor for outcome in outcomes):
             floors.add(len(steps))
         steps.append([run for outcome in outcomes for run in outcome.executions])
         # Every case in the batch ran and was billed, so every outcome is
@@ -1182,7 +1188,7 @@ def command_run(args: argparse.Namespace) -> int:
         REPO_ROOT,
         cases=len(cases),
     )
-    estimate = consent.capped(
+    estimate = consent.with_cap_label(
         estimate,
         [deployment.tiers.selection_for(b) for b in sorted({*node_bindings.values()})],
         deployment.tiers,
@@ -1201,6 +1207,7 @@ def command_run(args: argparse.Namespace) -> int:
             deployment,
             tuple(args.framework),
             accepted,
+            estimate.label in consent.CAP_LABELS,
             ask,
             in_flight=in_flight,
             signed=signed,
