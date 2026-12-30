@@ -5418,6 +5418,36 @@ tick.checked = true; tick.listeners.change();
         assert given == [(store.id, {"quota": "yes"} | {"size": "yes"})]
         assert sent == [(["process:worker", flow.id], both)]
 
+    def test_an_untick_sends_no_part_that_the_row_shows_blank(self):
+        """Also where a second share of the question held the element before. A
+        part that the run of the report read stays, because the follow-up reopens
+        none."""
+        _, store, flow = self.payloads({})
+        toggle = """
+{ const tick = box.all("input").filter(i => i.className === "share-answer")[0];
+  tick.checked = !tick.checked; tick.listeners.change(); }
+"""
+        save = """
+await box.all("button").find(b => b.textContent === "Save draft").listeners.click();
+"""
+        rate, size = {"rate": "yes"}, {"size": "yes"}
+        for run in ((), (self.share(size, store.id),)):
+            given, sent = self.saved_after(
+                toggle,
+                self.share(rate, store.id, flow.id),
+                run=(self.share({**size, **rate}, "process:worker"), *run),
+            )
+            assert given == ([(store.id, size)] if run else [])
+            assert sent == [([flow.id], rate)]
+
+        given, sent = self.saved_after(
+            toggle + save + toggle,
+            self.share(rate | size, flow.id),
+            self.share(size, store.id),
+        )
+        assert given == []
+        assert [set(covers) for covers, _ in sent] == [{store.id, flow.id}, {flow.id}]
+
     def test_a_share_keeps_the_parts_the_saved_one_covers(self):
         held = {
             "answer": {"key": _LIMITS_SHAPE, "facets": {"rate": "yes"}},
