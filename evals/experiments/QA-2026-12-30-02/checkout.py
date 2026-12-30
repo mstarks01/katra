@@ -2,46 +2,36 @@
 ``python evals/experiments/QA-2026-12-30-02/checkout.py``.
 
 It builds small reports for the identity checks (R5), counts the three sets of
-facts of the checkout case (R6), and saves answers for that report through the
-answer service of the web app. No model runs. It writes ``checkout.json``.
+facts of the checkout case (R6), and saves answers for that report through
+:meth:`katra.answer_state.AnswerState.answer`, which the answer service calls. No
+model runs. It writes ``checkout.json``.
 """
 
 from __future__ import annotations
 
-import asyncio
 import json
-import os
-import tempfile
+from dataclasses import replace
 from itertools import combinations
 from pathlib import Path
 from typing import Any
 
 from evals.harness.bundle import read_report
-from katra.answer_bodies import BodyRefused, read_answers
-from katra.answer_sets import AnswerSet
+from katra.answer_sets import AnswerSet, SentAnswers
+from katra.answer_state import Answers, AnswerState, SavedDraft
 from katra.assertions import Assertion, AssertionCatalog, assertion_id
 from katra.claims import UnknownRef, Verdict
-from katra.deployment import Deployment
 from katra.fact_answers import FactAnswer
 from katra.graph_api import RecordGraph
-from katra.job_answers import Refused
-from katra.jobs import JobRecord
+from katra.jobs import Checkpoint
 from katra.questions import fact_questions, follow_up_needs
 from katra.report import Report
 from katra.system_model import ElementControl
 from tests.factories import (
-    TEST_CREDENTIAL_ENV,
-    TEST_TIER_ENV,
-    WEB_OWNER,
     sample_analysis,
     sample_threat,
     valid_model,
 )
-from tests.test_api import admit
 from tests.test_asvs import _block, sample_asvs_claim
-from tests.test_questions import DESCRIPTION
-from tests.test_webapp_questions import seeded_client, served_questions
-from webapp.cell import LoadedTiers
 
 HERE = Path(__file__).parent
 REPORT = Path(
@@ -159,72 +149,63 @@ def sets(report: Report) -> dict[str, dict[str, int]]:
     return found
 
 
-def finished(store: Any, report: Report) -> str:
-    """The report as a finished job of the caller."""
-    record = JobRecord.create(
-        caller_role="member",
-        assertion_pass=False,
-        ask_questions=True,
-        owner_id=WEB_OWNER,
-        sources=[DESCRIPTION],
-        frameworks=list(report.job.frameworks),
-        answers=AnswerSet(),
-    )
-    record.transition("running")
-    record.report = report
-    record.transition("completed")
-    asyncio.run(admit(store, record))
-    return record.id
-
-
 class Desk:
-    """One finished checkout report in the web app, and what a person saves."""
+    """One finished checkout report, and what a person saves for it."""
 
     def __init__(self, report: Report) -> None:
-        tiers = LoadedTiers.of(Deployment.from_env(env=TEST_TIER_ENV))
-        self.client, store = seeded_client(tiers)
-        self.answers = self.client.app.state.cell.current.answers
         self.report = report
-        self.job = finished(store, report)
-        self.revision = 0
+        self.state = AnswerState(
+            checkpoint=Checkpoint.of_report(report),
+            frameworks={one.name: one.options for one in report.job.frameworks},
+            analyses=report.analyses,
+            asks=True,
+            waiting=False,
+            final=False,
+            sources=(),
+            answers=AnswerSet(),
+            shown=(),
+            skipped=(),
+            corrections=(),
+            revision=0,
+            resumed_by=None,
+        )
 
-    def save(self, *facts: tuple[UnknownRef, str], **body: Any) -> dict[str, Any]:
-        """Save ``facts`` as the answer route does, then read the questions."""
-        sent = {
-            "facts": [{"key": list(ref.key), "value": value} for ref, value in facts],
-            "save": True,
-            "revision": self.revision,
-            **body,
-        }
+    def save(
+        self, *facts: tuple[UnknownRef, str], skips: tuple[UnknownRef, ...] = ()
+    ) -> dict[str, Any]:
+        """Save ``facts`` as a draft, then read the questions."""
+        given = tuple(FactAnswer(key=ref.key, value=value) for ref, value in facts)
         try:
-            asyncio.run(
-                self.answers.answer(
-                    self.job,
-                    WEB_OWNER,
-                    read_answers(sent),
-                    start=lambda record, runner: None,
-                    caller_role="member",
-                )
+            saved = self.state.answer(
+                Answers(
+                    given=SentAnswers(facts=given),
+                    save=True,
+                    skips=[ref.key for ref in skips],
+                    revision=self.state.revision,
+                ),
+                limits=None,
             )
-        except (BodyRefused, Refused) as refusal:
-            return {"refused": str(refusal)[:300], **self.read()}
-        self.revision += 1
+        except ValueError as refusal:
+            return {"refused": str(refusal), **self.read()}
+        assert isinstance(saved, SavedDraft)
+        self.state = replace(
+            self.state, draft=saved.draft, revision=self.state.revision + 1
+        )
         return self.read()
 
-    def covered(self, facts: list[dict[str, Any]]) -> int:
+    def covered(self) -> int:
         """The findings whose facts the saved answers settle, one and all."""
-        said = [FactAnswer.model_validate(fact) for fact in facts]
-        known = {fact.key for fact in said if fact.settles}
+        known = {fact.key for fact in self.state.draft.facts if fact.settles}
         needs = follow_up_needs(self.report.analyses, self.report.graph())
         return sum(keys <= known for keys in needs.waiting.values())
 
     def read(self) -> dict[str, Any]:
-        served = served_questions(self.client, self.job)
+        asked = self.state.questions.facts
         return {
-            "questions": len(served["fact_questions"]),
-            "first": served["fact_questions"][0]["label"],
-            "saved": [fact["value"] for fact in served["draft_facts"]],
-            "covered by the draft": self.covered(served["draft_facts"]),
+            "questions": len(asked),
+            "first": asked[0].label,
+            "saved": [fact.value for fact in self.state.draft.facts],
+            "covered by the draft": self.covered(),
         }
 
 
@@ -238,9 +219,9 @@ def replays(report: Report) -> dict[str, Any]:
         "before": Desk(report).read(),
         "three known answers": Desk(report).save(*known),
         "I don't know": Desk(report).save((webhook, "unknown")),
-        "a skip alone": Desk(report).save(skip=[list(webhook.key)]),
+        "a skip alone": Desk(report).save(skips=(webhook,)),
         "one known answer and a skip": Desk(report).save(
-            (place, "TLS"), skip=[list(webhook.key)]
+            (place, "TLS"), skips=(webhook,)
         ),
         "two answers to one fact": Desk(report).save(
             (webhook, "signed payload"), (webhook, "none")
@@ -256,9 +237,6 @@ def _twice(desk: Desk, ref: UnknownRef) -> list[dict[str, Any]]:
 
 def main() -> None:
     report = read_report(REPORT)
-    # The settings that the tests give the web app: no real key, a new folder.
-    os.environ.update(TEST_TIER_ENV | TEST_CREDENTIAL_ENV)
-    os.environ["XDG_DATA_HOME"] = tempfile.mkdtemp()
     found = {
         "identity": identity(),
         "sets": sets(report),

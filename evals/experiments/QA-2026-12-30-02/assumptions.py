@@ -18,7 +18,7 @@ from typing import Any
 
 from order import reports
 
-from evals.harness.reference import load_corpus
+from evals.harness.reference import development_cases, load_corpus
 from katra.answer_forms import answer_form
 from katra.answer_state import passes_floor
 from katra.candidates import generate_candidates
@@ -439,7 +439,8 @@ def main() -> None:
         held[name] = read_model(report.system_model, list(block.claims), report)
     blessed = {
         case.id: case.model
-        for case in load_corpus(Path("evals/corpus"))
+        for case in development_cases(load_corpus(Path("evals/corpus")))
+        # The criteria leave out 14 and 15 too, which the ledger exhausted.
         if not case.meta.holdout
     }
     corpus = {name: read_model(model, []) for name, model in blessed.items()}

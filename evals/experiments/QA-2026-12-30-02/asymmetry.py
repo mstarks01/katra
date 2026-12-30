@@ -18,7 +18,7 @@ from typing import Any, Literal
 from order import reports
 
 from evals.harness.lane_replay import prepare_today
-from evals.harness.reference import load_case
+from evals.harness.reference import load_case, refuse_holdout
 from katra.assertions import Assertion, AssertionCatalog, assertion_id
 from katra.candidates import generate_candidates
 from katra.frameworks import PACKAGES
@@ -190,6 +190,7 @@ class Case:
     """One corpus case: where each side applies, and what the reference holds."""
 
     def __init__(self, name: str) -> None:
+        refuse_holdout(name)
         case = load_case(Path("evals/corpus") / name)
         state = prepare_today(case, "stride", "signed").state
         model = SystemModel.model_validate(state[STATE_VALID_MODEL])
@@ -349,6 +350,7 @@ def _flow_name(flow: DataFlow) -> tuple[str, str, str]:
 
 def _reference_flows(name: str) -> set[tuple[Side, tuple[str, str, str]]]:
     """Each side that the reference set of a case holds, by the name of its flow."""
+    refuse_holdout(name)
     case = load_case(Path("evals/corpus") / name)
     flows = {flow.id: _flow_name(flow) for flow in case.model.data_flows}
     return {
