@@ -1069,6 +1069,23 @@ class TestASharedPartBesideAnOwnPart:
 
         assert self.held(page, row) == ({first: "no", second: "yes"}, 0)
 
+    def test_a_blank_part_of_a_second_share_stops_no_start(self, page):
+        """The page sends no share, so it cannot take the part back. The part
+        stays, as each saved answer that a person blanks."""
+        box, row, (first, second) = self.shared_box(page)
+        rows = box.locator("tr[data-key]").all()
+        key, other = (json.loads(one.get_attribute("data-key")) for one in rows)
+        shared = {"key": ["", *key[1:]], "facets": {first: "yes", second: "yes"}}
+        self.send(page, shares=[{"answer": shared, "covers": [key[0], other[0]]}])
+        self.send(page, facts=[{"key": key, "facets": {first: "no"}}])
+
+        with page.expect_response(_post_to_answer) as done:
+            self.part(row, second).select_option("")
+
+        assert done.value.ok, done.value.text()
+        saved(page)
+        assert self.held(page, row)[0] == {first: "no", second: "yes"}
+
 
 def test_an_untick_of_a_control_beside_an_edit_of_a_shared_part(zoned_page):
     """The page sends the edited part alone. The other part is the Control's,

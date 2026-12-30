@@ -1085,17 +1085,12 @@
   problem.hidden = true;
   // Every row whose answer would be sent, with what it sends and the whole
   // answer it read, which a save keeps as the row's start.
-  const changes = () => {
-    const covered = sharesByKey([...SAVED_SHARES.values()]);
-    return [...QUESTION_ROWS.values()]
-      .map(row => {
-        const read = row.read ? row.read() : null;
-        const part = changedPart(read, row.start);
-        const share = covered.get(rowKey(row));
-        return { row, read, answer: part && share ? partOverShare(row, read, row.start, share) : part };
-      })
-      .filter(({ answer }) => answer);
-  };
+  const changes = () => [...QUESTION_ROWS.values()]
+    .map(row => {
+      const read = row.read ? row.read() : null;
+      return { row, read, answer: changedPart(read, row.start) };
+    })
+    .filter(({ answer }) => answer);
 
   if (RESUMED_BY) {
     // The follow-up has run, or runs now: the page offers no second one.
@@ -1263,9 +1258,16 @@
     // the box's share carries it (ADR 0114).
     const entered = () => {
       const edited = changes();
-      const facts = edited.filter(({ row }) => row.kind !== "link" && !row.inherited)
-        .map(({ answer }) => answer);
       const shares = list.changedShares((key) => SAVED_SHARES.get(key) || null);
+      const sent = new Set(shares.map((share) => shareKey(share.answer.key)));
+      const covered = sharesByKey([...OTHER_SHARES, ...SAVED_SHARES.values()]);
+      const facts = edited.filter(({ row }) => row.kind !== "link" && !row.inherited)
+        .map(({ row, read, answer }) => {
+          const share = covered.get(rowKey(row));
+          if (!share) return answer;
+          const box = shareKey(row.q.key);
+          return partOverShare(read, row.start, share, sent.has(box) && SAVED_SHARES.get(box) === share);
+        });
       return {
         edited,
         links: edited.filter(({ row }) => row.kind === "link").map(({ answer }) => answer),
@@ -1298,7 +1300,7 @@
       edited.forEach(({ row, read, answer }) => {
         row.start = read;
         if (row.kind === "link") DRAFT_LINKS.set(row.q.key, answer.element);
-        else DRAFT_FACTS.set(questionKey(answer.key), answer);
+        else DRAFT_FACTS.set(questionKey(answer.key), read);
       });
       for (const share of shares) SAVED_SHARES.set(shareKey(share.answer.key), share);
     };

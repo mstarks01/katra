@@ -680,13 +680,16 @@
     const skip = [];
     const held = (view || {}).answered_shares || [];
     const covered = sharesByKey(held);
+    const inBoxes = boxShares(held);
     for (const [key, edit] of sent) {
       if (edit.skip) skip.push(edit.q.key);
       if (!edit.answer) continue;
       if (edit.kind === "link") links.push(edit.answer);
       else if (edit.kind === "share") shares.push(edit.answer);
       else if (covered.has(key)) {
-        const own = partOverShare(rows.get(key), edit.answer, baseOf(edit), covered.get(key));
+        const share = covered.get(key);
+        const box = shareKey(edit.q.key);
+        const own = partOverShare(edit.answer, baseOf(edit), share, edits.has(box) && inBoxes.get(box) === share);
         if (own) facts.push(own);
       }
       // An edit that only blanks a facet sends the others, as it stands.
@@ -706,9 +709,13 @@
   const batch = () => {
     const sent = new Map();
     const count = { facts: 0, links: 0, skips: 0 };
+    const others = otherShares((view || {}).answered_shares || []);
     for (const [key, edit] of sendable()) {
       const need = { facts: 0, links: 0, skips: edit.skip ? 1 : 0 };
-      if (edit.kind === "share") need.facts = coveredCount([edit.answer]);
+      // The request also answers each element of another share (`bodyOf`).
+      if (edit.kind === "share") {
+        need.facts = coveredCount([edit.answer, ...others.filter((share) => shareKey(share.answer.key) === key)]);
+      }
       else if (edit.answer) need[edit.kind === "link" ? "links" : "facts"] = 1;
       const over = Object.keys(need).some((kind) => count[kind] + need[kind] > ANSWER_LIMITS[kind]);
       if (over) continue;

@@ -900,17 +900,18 @@ const changedPart = (answer, start) => {
   // The service takes an answer with no facet only where it holds a note.
   return Object.keys(given).length || note ? withDetail({ key: answer.key, facets: given }, note) : answer;
 };
-// What a page sends of `row`'s `answer` where `share` covers the element and the
+// What a page sends of `answer` where `share` covers the element and the
 // service holds `start`. The answer takes over each part that the share wrote
-// and that the row shows, so these stay when the element leaves the share. A
-// row whose box sends no share cannot take a part of it back, so the answer
-// takes over each part of the share. Null where nothing is left to send.
-const partOverShare = (row, answer, start, share) => {
+// and that the row still shows, so these stay when the element leaves the
+// share. `leaves` says that the page sends the share of the box without the
+// element, which takes back each part that the row does not show. Where it does
+// not, the answer takes over each part of the share. Null where nothing is left
+// to send.
+const partOverShare = (answer, start, share, leaves) => {
   const part = changedPart(answer, start);
   if (!answer.facets || !share.answer.facets) return part && answer;
-  const inBox = Boolean(row && row.box && row.box.shared);
   const written = Object.entries(share.answer.facets)
-    .filter(([facet]) => !inBox || facet in answer.facets)
+    .filter(([facet]) => !leaves || facet in answer.facets)
     .map(([facet, value]) => [facet, answer.facets[facet] || value]);
   const facets = { ...Object.fromEntries(written), ...(part && part.facets) };
   const note = (part && part.detail) || "";
@@ -926,7 +927,12 @@ const answersOfOthers = (others, shares, facts, current) => {
   const answered = new Set([...facts.map((fact) => questionKey(fact.key)), ...sharesByKey(shares).keys()]);
   return [...sharesByKey(others)]
     .filter(([key, share]) => sent.has(shareKey(share.answer.key)) && !answered.has(key))
-    .map(([key, share]) => current.get(key) || { ...share.answer, key: JSON.parse(key) });
+    .map(([key, share]) => {
+      const now = current.get(key);
+      if (!now) return { ...share.answer, key: JSON.parse(key) };
+      if (!now.facets || !share.answer.facets) return now;
+      return withDetail({ key: now.key, facets: { ...share.answer.facets, ...now.facets } }, now.detail);
+    });
 };
 // Two answers are one answer when the fields the submitter gives agree. The
 // service serves every field, with its defaults and with the value it
