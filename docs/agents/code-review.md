@@ -76,6 +76,16 @@ same section. The entry says what the pull request did with the phrase: it
 changed it by a measured change, with the ledger row, or it kept it. The check
 reads the base branch's copy of this table too.
 
+A pull request that changes model text gives the result of [the read for
+contradictions](#read-a-change-to-model-text-for-contradictions) in the same
+section, in the entry `Contradictions`. The check counts as model text each
+file under `prompts/`, `frameworks/` and `domains/`, and each file that a row
+of `.github/scripts/held_wording.toml` names. The check cannot tell another
+Python file with a string that a model reads. For a change under `src/katra`,
+run `uv run python -m tests.prompt_requests <new folder> --holds <file>`. Where
+a request holds a text of the file, do the read, also where the check does not
+ask for it.
+
 The check has a limit. GitHub runs the copy of `five-class.yml` that the pull
 request carries. The workflow runs the base branch's copy of the script, but a
 pull request that edits the workflow can remove that step or the whole check.
@@ -173,7 +183,9 @@ Give the reader only these inputs:
 
 - the diff of the pull request head, and the files it touches;
 - `AGENTS.md`, `GLOSSARY.md` and each guide in `docs/agents/`;
-- the smell list and the classes that come back, below.
+- the smell list and the classes that come back, below;
+- for a change to model text, the skill `prompt-contradictions` and each file,
+  request and record that it names.
 
 Do not give the reader the author's reasons. Start the read when the head is
 pushed, so it runs while CI runs. The author fixes each finding, or answers it
@@ -187,6 +199,9 @@ The reader sweeps the whole tree for each finding, as
 Each finding in the report gives the search that the reader ran and each site
 outside the diff, or the reason for no sweep. The author fixes each site in the
 same pull request.
+
+For a change to model text, this reader also does the read for contradictions
+below. It is a part of this read, and no third reader does it.
 
 **A guide or a comment states no count of the lanes of a package or of a
 job**; where a reader needs the count, the guide names the code that gives it,
@@ -319,6 +334,24 @@ in a ledger row.
   down shows a mechanism that needs a lint. The third count shows old defects
   that the narrower definition did not count, not new defects.
 
+### Read a change to model text for contradictions
+
+Two texts of one request can ask for different things on one input, and each
+file reads correctly on its own. The skill `prompt-contradictions`
+(`.claude/skills/prompt-contradictions/SKILL.md`) holds the procedure. The
+standards reader runs it in the change mode, over the requests that the change
+reaches. Its command runs the code of the head, so for a pull request from a
+fork or from another author the security review comes first. The author puts
+the result in the entry `Contradictions` of `## Prompt read`: the requests that
+the reader read, and each finding or "none found".
+
+The `[[conflict]]` rows of `.github/scripts/held_wording.toml` hold each known
+conflict, with its status. No read reports a conflict that has a row. A pull
+request that repairs one side removes the row or gives it the new words:
+`tests/test_five_class_read.py` fails on a row with a quote that is gone. A
+repair changes model input, so it needs the maintainer's ruling and a paid
+test.
+
 ### Read the prompts against the code they describe
 
 A third axis, and it is the one no diff shows. A prompt states facts the code
@@ -350,7 +383,8 @@ maintainer rules such wording held until that change lands, and
 `.github/scripts/held_wording.toml` holds one row for each held phrase, with
 the rule and the reason. A round
 reads that table and does not report a held row as a finding. The SPEND and
-MONEY lints read model text and skip only the held rows of their rule.
+MONEY lints read model text and skip only the held rows of their rule. The same
+file holds the known conflicts between two texts, in its `[[conflict]]` rows.
 
 An exemplar teaches the model a draft shape, so it must pass every check that
 real lane output meets. `tests/test_exemplar_fan_in.py` sends each exemplar

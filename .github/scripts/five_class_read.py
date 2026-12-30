@@ -12,7 +12,9 @@ A change to a module that decides what a prompt says the code does also needs
 a prompt read: the heading :data:`PROMPT_HEADING`, with one entry for each
 prompt that the table :data:`TABLE` pairs with the module. A change to a file
 with a row in the table :data:`HELD` names each held phrase of that file in
-the same section.
+the same section. A change to a file with model text (:func:`changes_model_text`)
+gives there, under :data:`CONTRADICTIONS`, the result of the read for
+contradictions.
 
     five_class_read.py <base sha> <head sha>   reads the body from PR_BODY
     five_class_read.py --skeleton [<base sha> <head sha>]
@@ -147,8 +149,18 @@ TABLE = Path(__file__).with_name("prompt_outcomes.toml")
 #: that lands later is paired with its own text with no edit to the table.
 PACKAGE = "{package}"
 
-#: The table of held wording in model text, beside this script. :func:`main`
-#: reads the base branch's copy, as it does for :data:`TABLE`.
+#: The folders that hold the model text, as ``fnmatch`` patterns. A disclaimer of
+#: a package goes to the report and to no model, and it stands in one of them, so
+#: a change to it counts too. ``tests/test_five_class_read.py`` holds the folders
+#: to ``MODEL_TEXT`` of ``tests/source_tree.py``.
+MODEL_TEXT = ("prompts/*", "frameworks/*", "domains/*")
+
+#: The entry of a prompt read that gives the result of the read for
+#: contradictions, by the skill ``prompt-contradictions``.
+CONTRADICTIONS = "Contradictions"
+
+#: The table of held wording and known conflicts in model text, beside this
+#: script. :func:`main` reads the base branch's copy, as it does for :data:`TABLE`.
 HELD = Path(__file__).with_name("held_wording.toml")
 
 #: A rule that a held row may name.
@@ -205,12 +217,14 @@ SECTIONS: dict[Heading, Section] = {
     PROMPT_HEADING: Section(
         (),
         "The body holds a prompt read.",
-        "The pull request changes a module that decides what a prompt says, or"
-        " a file with held wording, and its body lacks: {lacking}."
+        "The pull request changes a model text, a module that decides what a"
+        " prompt says, or a file with held wording, and its body lacks:"
+        " {lacking}."
         f" Add a {PROMPT_HEADING!r} section with one entry for each of {{names}}."
         " The entry for a held phrase says what the pull request did with it:"
         " changed it by a measured change, with the ledger row, or kept it"
-        f" ({HELD.name}).",
+        f" ({HELD.name}). The entry {CONTRADICTIONS!r} gives the result of the"
+        " skill prompt-contradictions on the change.",
         from_change=True,
     ),
 }
@@ -279,6 +293,25 @@ def held_phrases(paths: Iterable[str], table: Mapping[str, Any]) -> list[str]:
     """Each phrase that a held row of ``table`` holds in a file in ``paths``."""
     changed = set(paths)
     return [row["phrase"] for row in table.get("held", ()) if row["file"] in changed]
+
+
+def changes_model_text(paths: Iterable[str], table: Mapping[str, Any]) -> bool:
+    """Whether a path in ``paths`` holds model text: it matches one of
+    :data:`MODEL_TEXT`, or a held row or a conflict row of ``table`` names it.
+
+    A Python string that enters a request counts only where a row names its
+    file. LIMIT: this check cannot tell another Python file with such a string.
+    ``python -m tests.prompt_requests --holds <file>`` can.
+    """
+    rows = [
+        *table.get("held", ()),
+        *(quote for row in table.get("conflict", ()) for quote in row["quotes"]),
+    ]
+    named = {row["file"] for row in rows}
+    return any(
+        path in named or any(fnmatchcase(path, pattern) for pattern in MODEL_TEXT)
+        for path in paths
+    )
 
 
 #: An HTML comment, closed or open to the end of the body. GitHub does not
@@ -452,12 +485,16 @@ def table_text(base: str, table: Path) -> str:
 
 
 def to_read(base: str, paths: Iterable[str]) -> list[str]:
-    """Each prompt and each held phrase that a change to ``paths`` names in a
-    prompt read, from the base branch's copy of both tables."""
+    """Each entry that a change to ``paths`` needs in a prompt read, from the
+    base branch's copy of both tables: each prompt, each held phrase, and
+    :data:`CONTRADICTIONS` where the change is to model text."""
     paths = list(paths)
-    return prompts_to_read(
-        paths, readers(tomllib.loads(table_text(base, TABLE)))
-    ) + held_phrases(paths, tomllib.loads(table_text(base, HELD)))
+    held = tomllib.loads(table_text(base, HELD))
+    return [
+        *prompts_to_read(paths, readers(tomllib.loads(table_text(base, TABLE)))),
+        *held_phrases(paths, held),
+        *([CONTRADICTIONS] if changes_model_text(paths, held) else []),
+    ]
 
 
 #: What the check prints for a wrong argument list.
