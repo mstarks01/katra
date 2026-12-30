@@ -105,7 +105,7 @@ def against(rows: Mapping[Key, str], labels: Mapping[Key, str]) -> dict[str, Any
         ),
         "conclusions that the rows allow": given,
         "of those, not supported by the readers": dict(wrong),
-        "pairs with such a conclusion": [
+        "pairs with an unsupported conclusion": [
             list(key)
             for key in both
             if TRANSFERS.get(rows[key], set()) - TRANSFERS.get(labels[key], set())
@@ -276,6 +276,7 @@ def run() -> dict[str, Any]:
                 (one["clause_part"], one["requirement_part"])
                 == (two["clause_part"], two["requirement_part"])
                 for one, two in zip(forward, backward, strict=True)
+                if one["clause_part"] and one["requirement_part"]
             ),
             "first rows against the relation of the closest part": against(
                 old_rows, after_parts

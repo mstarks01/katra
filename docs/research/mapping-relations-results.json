@@ -47,7 +47,7 @@
    "requirement met, so clause met": 21,
    "requirement broken, so clause broken": 4
   },
-  "pairs with such a conclusion": [
+  "pairs with an unsupported conclusion": [
    [
     "BFS-2.1",
     "IA-2"
@@ -209,7 +209,7 @@
     "share": 0.613
    }
   },
-  "pairs where both readers chose the same passages": 25,
+  "pairs where both readers chose the same passages": 22,
   "first rows against the relation of the closest part": {
    "count": 11,
    "of": 27,
@@ -274,7 +274,7 @@
    "requirement met, so clause met": 26,
    "requirement broken, so clause broken": 5
   },
-  "pairs with such a conclusion": [
+  "pairs with an unsupported conclusion": [
    [
     "BFS-2.1",
     "IA-2"
@@ -447,7 +447,7 @@
    "of those, not supported by the readers": {
     "requirement met, so clause met": 5
    },
-   "pairs with such a conclusion": [
+   "pairs with an unsupported conclusion": [
     [
      "MOJ-10.1",
      "SC-7"
@@ -494,7 +494,7 @@
    },
    "conclusions that the rows allow": 1,
    "of those, not supported by the readers": {},
-   "pairs with such a conclusion": []
+   "pairs with an unsupported conclusion": []
   },
   "links": {
    "expected links": 32,
