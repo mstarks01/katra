@@ -1473,7 +1473,12 @@ async def run_extraction(case: GoldenCase, pipeline: Pipeline) -> ExtractionResu
     graph_run = await run_graph(pipeline, case.sources)
     state = graph_run.final_state
     if STATE_EXTRACTED_MODEL not in state:
-        raise EvalRunError(f"{case.id}: extract produced no model")
+        raise CaseFailure(
+            EvalRunError(f"{case.id}: extract produced no model"),
+            graph_run.node_runs,
+            state=emitted_state(state),
+            graph_finished=True,
+        )
     # The emission goes through the gate the ``validate`` node calls
     # (:func:`~katra.extraction_gate.gate_extraction`), and this mode runs no
     # repair.
@@ -1726,7 +1731,12 @@ async def run_assertions(case: GoldenCase, pipeline: Pipeline) -> AssertionResul
     )
     state = graph_run.final_state
     if STATE_ASSERTION_PROPOSAL not in state:
-        raise EvalRunError(f"{case.id}: assert produced no assertions")
+        raise CaseFailure(
+            EvalRunError(f"{case.id}: assert produced no assertions"),
+            graph_run.node_runs,
+            state=emitted_state(state),
+            graph_finished=True,
+        )
     proposal = STATE_ASSERTION_PROPOSAL.required(state)
     # Resolved and gated through :meth:`AssertionRecord.of`, the call that
     # production's ``prepare`` node makes, so a sweep grades the catalog a job

@@ -64,6 +64,6 @@ every earlier step can still take the run past the amount, and the first step
 always runs. A priced sweep can stop one batch earlier than a comparison of the
 spend alone would stop it.
 
-The count leaves out the output of a failed attempt, and a call with no usage
-inside a node that makes several calls. The true spend can pass the amount by
+On a route with a price, the count leaves out the output of a failed attempt. It
+also leaves out a call with no usage inside a node that makes several calls. The true spend can pass the amount by
 that too.

@@ -186,6 +186,10 @@ def node(model="openai/gpt-5.6", completion=1000):
     )
 
 
+class StopSweep(Exception):
+    """Ends a sweep after the gate; the run is not what the test reads."""
+
+
 #: A Baseline that is not this run's configuration, so it lends its counts.
 LENDER = {**IDENTITY, "repo_commit": "e" * 40}
 
@@ -293,11 +297,9 @@ class TestTheNodesThisRunFires:
         so none holds a count for each node of these runs. Each route has a
         price, so the amount caps the sweep."""
 
-        class Stop(Exception):
-            """Ends the sweep after the gate."""
-
-        def stop(*_args, **_kwargs):
-            raise Stop
+        def stop(*_args, no_estimate, **_kwargs):
+            assert no_estimate
+            raise StopSweep
 
         monkeypatch.setattr(run, "_run_mode", stop)
         argv = [
@@ -313,7 +315,7 @@ class TestTheNodesThisRunFires:
             *(f"--framework={name}" for name in frameworks),
         ]
 
-        with pytest.raises(Stop):
+        with pytest.raises(StopSweep):
             run.main(argv)
 
         printed = capsys.readouterr().out
@@ -345,8 +347,9 @@ class TestTheNodesThisRunFires:
     ):
         """The Baselines ran this mode, so each node it fires has a count."""
 
-        def stop(*_args, **_kwargs):
-            raise AssertionError("the gate let a sweep over its amount run")
+        def stop(*_args, no_estimate, **_kwargs):
+            assert not no_estimate
+            raise StopSweep
 
         monkeypatch.setattr(run, "_run_mode", stop)
         argv = [
@@ -357,14 +360,18 @@ class TestTheNodesThisRunFires:
             "01-payments-checkout",
             "--framework=stride",
             "--accept-cost",
-            "0",
+            "1000",
             "--out",
             str(tmp_path / "sweep.json"),
         ]
 
-        assert run.main(argv) == 1
-
+        with pytest.raises(StopSweep):
+            run.main(argv)
         assert "[estimated]" in capsys.readouterr().out
+
+        argv[argv.index("1000")] = "0.0001"
+        assert run.main(argv) == 1
+        assert "raise --accept-cost" in capsys.readouterr().err
 
 
 class TestARecordedEstimateAtAnotherLocation:
@@ -1155,7 +1162,7 @@ class TestTheSweepLoopPassesTheCasesThatRan:
                     "extraction",
                     deployment=SimpleNamespace(),
                     accepted=0.0001,
-                    capped=False,
+                    no_estimate=False,
                     ask=ask,
                     only=(),
                     in_flight=1,
@@ -1229,7 +1236,7 @@ class TestTheSweepLoopPassesTheCasesThatRan:
                     "extraction",
                     deployment=SimpleNamespace(),
                     accepted=0.0001,
-                    capped=False,
+                    no_estimate=False,
                     ask=ask,
                     in_flight=in_flight,
                     only=(),
@@ -1819,7 +1826,7 @@ class TestASweepUnderACap:
     """The sweep loop on a priced route under a typed amount, with no provider
     and no hand to ask. One output token costs $8e-6, so a million cost $8."""
 
-    def sweep(self, monkeypatch, outcomes, accepted, in_flight=1, capped=True):
+    def sweep(self, monkeypatch, outcomes, accepted, in_flight=1, no_estimate=True):
         """Run one extraction case for each entry of ``outcomes``: the output
         tokens of a case that finishes, or the error that the case raises."""
         cases = [SimpleNamespace(id=f"{index:02d}") for index in range(len(outcomes))]
@@ -1861,7 +1868,7 @@ class TestASweepUnderACap:
                     sampling=None,
                 ),
                 accepted=accepted,
-                capped=capped,
+                no_estimate=no_estimate,
                 ask=None,
                 only=(),
                 in_flight=in_flight,
@@ -1971,6 +1978,6 @@ class TestASweepUnderACap:
         """The first case failed, and the sweep runs on."""
         outcomes = [self.failed(), 1_000_000]
 
-        ran, _ = self.sweep(monkeypatch, outcomes, accepted=50.00, capped=False)
+        ran, _ = self.sweep(monkeypatch, outcomes, accepted=50.00, no_estimate=False)
 
         assert ran == ["00", "01"]

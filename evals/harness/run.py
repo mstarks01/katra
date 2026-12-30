@@ -286,7 +286,7 @@ async def _run_mode(
     deployment: Deployment,
     only: Sequence[FrameworkName],
     accepted: float | None,
-    capped: bool,
+    no_estimate: bool,
     ask: Callable[[str], str] | None,
     in_flight: int,
     signed: Mapping[str, CatalogProposal] | None,
@@ -329,8 +329,8 @@ async def _run_mode(
     ``unknown``, so there is nothing to measure against and the hold never
     fires.
 
-    ``capped`` says that ``accepted`` is a cap on a run with no estimate. The
-    hold then counts a batch with a case that failed inside its graph as
+    ``no_estimate`` says that the estimate stated no amount. The hold then
+    counts a batch with a case that failed inside its graph as
     :func:`~evals.harness.consent.hold` states for ``floors``.
 
     ``in_flight`` is how many cases run at once, and it is what a batch is. At
@@ -608,7 +608,7 @@ async def _run_mode(
     ran = 0
     # The node runs of each batch, which the hold reads for its bound.
     steps: list[list[NodeRun]] = []
-    # Under a cap, the index in ``steps`` of each batch whose node runs are a
+    # Where no estimate exists, the index in ``steps`` of each batch whose node runs are a
     # floor.
     floors: set[int] = set()
     # A batch is the unit the spend hold runs between and the unit a stopping
@@ -640,7 +640,7 @@ async def _run_mode(
         outcomes = await asyncio.gather(
             *(run_one(case, pipeline) for case, pipeline in built)
         )
-        if capped and any(outcome.spend_is_floor for outcome in outcomes):
+        if no_estimate and any(outcome.spend_is_floor for outcome in outcomes):
             floors.add(len(steps))
         steps.append([run for outcome in outcomes for run in outcome.executions])
         # Every case in the batch ran and was billed, so every outcome is
@@ -1207,8 +1207,8 @@ def command_run(args: argparse.Namespace) -> int:
             deployment,
             tuple(args.framework),
             accepted,
-            estimate.label in consent.CAP_LABELS,
-            ask,
+            ask=ask,
+            no_estimate=estimate.amount_usd is None,
             in_flight=in_flight,
             signed=signed,
             answers=answers,

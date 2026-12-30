@@ -294,7 +294,7 @@ class TestAnExtractionSweepKeepsItsModels:
                 deployment,
                 only=(),
                 accepted=None,
-                capped=False,
+                no_estimate=False,
                 ask=None,
                 in_flight=1,
                 signed=None,

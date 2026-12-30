@@ -109,23 +109,24 @@ for the next one, because no batch's cost is known before it runs. The first
 batch has no bound, so an accepted amount of $0 refuses before any call. The
 spend is the priced token usage, and on a route with no price it is the charge
 that each call reported, once for each attempt. A call on such a route that
-reports no charge stops the sweep, and so does a call on a priced route that
-reports no token usage, or a usage of zero tokens. When the sum
+reports no charge stops the sweep, and so does a node run on a priced route
+that reports no token usage, or a usage of zero tokens. When the sum
 passes the amount, a terminal shows the new number and asks you to accept it
 again; under `--accept-cost` nobody is there to ask, so the sweep stops. A stopped sweep keeps every report it
 already paid for, and its artifact records the cases it never ran, so it
 reads as the partial record it is.
 
 **A sweep can pass the amount by a part of one batch.** The first batch runs
-with no bound, so it can pass the amount by what it costs above it. A later
-batch can pass the amount by what it costs above the dearest batch before it. At
+with no bound, so the sweep can pass the amount by the cost of that batch less
+the amount. A later batch can pass the amount by what it costs above the dearest batch before it. At
 `--cases-in-flight N` a batch is N cases, so use the default of one case for the
 tightest cap.
 
 **The count can be lower than the true spend.** The difference adds to what the
 sweep can pass the amount by.
 
-- A failed attempt counts its prompt, and not the output that it wrote.
+- On a route with a price, a failed attempt counts its prompt, and not the
+  output that it wrote.
 - A node that makes several calls records one sum. A call of it that reported no
   usage does not show there.
 - A case that fails inside its graph reports no usage for the call that failed.

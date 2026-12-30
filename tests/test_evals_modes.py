@@ -756,6 +756,28 @@ def test_extraction_mode_runs_extract_alone(case):
     assert result.extracted == case.model
 
 
+@pytest.mark.parametrize(
+    ("mode", "node", "drive"),
+    [
+        ("extraction", "extract", modes.run_extraction),
+        ("assertions", "assert", modes.run_assertions),
+    ],
+)
+def test_a_node_that_wrote_nothing_keeps_the_usage_it_reported(case, mode, node, drive):
+    """The graph finished, so the case counts what its call cost."""
+    models: dict[str, ScriptedLlm] = {}
+    pipeline = build(case, modes.MODE_ENTRIES[mode], models)
+    models[node].reply = ""
+
+    with pytest.raises(modes.CaseFailure, match="produced no") as raised:
+        asyncio.run(drive(case, pipeline))
+
+    assert isinstance(raised.value.cause, modes.EvalRunError)
+    assert raised.value.graph_finished
+    (metered,) = [run for run in raised.value.node_runs if run.node == node]
+    assert metered.usage is not None
+
+
 def test_extraction_scoring_is_mechanical(case):
     pipeline = build(case, ENTRY_EXTRACT_ONLY, {})
     result = asyncio.run(modes.run_extraction(case, pipeline))

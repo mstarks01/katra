@@ -63,12 +63,13 @@ can stay inside it. An amount above $0 lets the first step run. This is not a
 ceiling by the back door: the number is the contributor's own, and the stop
 only holds them to it.
 
-So the counted spend can pass the accepted amount by a part of one step. The
+So the count of the hold can pass the accepted amount by a part of one step. The
 first step can pass it by what the step costs above the amount. A later step
 can pass it by what the step costs above the dearest step before it. The true
 spend can be higher than the counted spend in three ways:
 
-- A failed attempt counts its prompt, and not the output that it wrote.
+- On a route with a price, a failed attempt counts its prompt, and not the
+  output that it wrote.
 - A node that makes several calls has one usage, the sum of what its calls
   reported. A call of it that reported none does not show there.
 - A case whose graph raised gives a floor on its spend
@@ -944,8 +945,12 @@ def _cap(accepted: float) -> float:
         " costs above the cap.\n"
         "  A later step can pass the cap by what it costs above the dearest step"
         " before it.\n"
-        "  The count leaves out the output of a failed attempt. It counts a case"
-        " that failed inside its graph at the dearest step with a known spend."
+        "  On a route with a price, the count leaves out the output of a failed"
+        " attempt.\n"
+        "  The count leaves out a call that reported no usage inside a node that"
+        " makes several calls.\n"
+        "  A case that failed inside its graph counts at the dearest step with a"
+        " known spend."
     )
     return accepted
 
@@ -998,10 +1003,10 @@ def hold(
     of $0.
 
     ``floors`` holds the index of each step whose node runs are a floor on its
-    spend, because a case of it failed inside its graph. A caller whose
-    estimate states an amount passes none. Such a step counts at
+    spend, because a case of it failed inside its graph. Such a step counts at
     the dearest step whose spend is known, or at its floor where that is more.
     Where no step has a known spend, :class:`ConsentRefused` stops the run.
+    A caller whose estimate states an amount passes no ``floors``.
 
     Returns the amount now in force — the same one, or a freshly accepted
     larger one. Raises :class:`ConsentRefused` to stop the run, which the caller

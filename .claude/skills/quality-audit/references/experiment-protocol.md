@@ -152,6 +152,8 @@ There is no dollar ceiling in the code, by decision: a contributor may spend
 any amount. The safeguard is informed consent, so your job is to state the
 label and the amount, and stop when the answer is no. Where the label is
 `capped` or `charged`, say that no estimate exists, and ask for a dollar cap.
+Where the label is `unpriced`, say that no amount exists and that no cap can
+hold the run, and ask before you pass `unknown`.
 
 The ledger holds an audit to the amount the user granted, which enforces
 their choice and sets no cap of its own. Record each grant with the user's
