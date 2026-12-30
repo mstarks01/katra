@@ -196,7 +196,8 @@ def states_a_protection(fact: FactAnswer) -> bool:
     that :func:`~katra.fact_answers.control_answer_issue` does not refuse. A
     ``choice`` kind takes the answer it protects on, and a ``facets`` kind
     takes, for each facet it names, the answer that facet protects on. A
-    ``text`` kind states no protection.
+    ``text`` kind states no protection, and neither does an answer that holds
+    no part.
     """
     ref = key_ref(fact.key)
     if ref.kind == "attribute":

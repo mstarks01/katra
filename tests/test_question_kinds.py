@@ -261,7 +261,6 @@ class TestTheFacets:
         [
             ({"nope": "yes"}, "has no facet"),
             ({"rate": "sometimes"}, "is not one of"),
-            ({}, "at least one facet"),
         ],
     )
     def test_a_bad_facet_answer_is_refused(self, facets, error):
@@ -275,8 +274,7 @@ class TestTheFacets:
         assert (note.value, note.settles) == (UNKNOWN, False)
         assert answered_keys([note]) == frozenset()
         assert FactAnswer.model_validate(note.model_dump()) == note
-        with pytest.raises(ValueError, match="or a detail"):
-            FactAnswer(key=key, facets={}, detail=" ")
+        assert FactAnswer(key=key, facets={}, detail=" ").takes_note
 
     def test_a_detail_alone_does_not_read_as_i_do_not_know(self):
         key = (STORE, "", "", "", "capacity-limits", "")

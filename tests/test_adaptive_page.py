@@ -121,7 +121,7 @@ def test_a_typed_answer_waits_before_it_is_saved():
     first = payload(early_questions=[WHO])
     steps = """
 globalThis.fetch = async (url, init) => { record(url, init);
-  return { ok: true, json: async () => ({ run: "r1" }) }; };
+  return { ok: true, json: async () => replied(init) }; };
 const [input] = walk(ids.list).filter((n) => n.tag === "input");
 input.value = "the platform team"; input.listeners.input({ type: "input" });
 await settle(); await settle();
@@ -144,7 +144,7 @@ def test_an_edit_made_while_a_save_is_in_flight_is_sent_next():
     steps = """
 let release = null;
 globalThis.fetch = (url, init) => { record(url, init);
-  return new Promise((r) => { release = () => r({ ok: true, json: async () => ({ run: "r1" }) }); }); };
+  return new Promise((r) => { release = () => r({ ok: true, json: async () => replied(init) }); }); };
 const [auth, oauth] = selects();
 auth.value = "yes"; auth.listeners.change(); await settle();
 oauth.value = "no"; oauth.listeners.change(); await settle();
@@ -175,10 +175,13 @@ def test_a_stale_save_reads_the_answers_again_and_keeps_only_what_does_not_contr
     )
     steps = f"""
 globalThis.fetch = async (url, init) => {{ record(url, init);
-  if (url.startsWith("/workspace/runs/")) return {{ ok: true, json: async () => ({{ run: "r1", questions: {json.dumps(theirs)} }}) }};
+  if (url.startsWith("/workspace/runs/")) {{
+    served = {json.dumps(theirs)};
+    return {{ ok: true, json: async () => ({{ run: "r1", questions: served }}) }};
+  }}
   const stale = calls.filter((c) => c.url === "/answer/r1").length === 1;
   return stale ? {{ ok: false, status: 409, json: async () => ({{ message: "another tab" }}) }}
-    : {{ ok: true, json: async () => ({{ run: "r1" }}) }}; }};
+    : {{ ok: true, json: async () => replied(init) }}; }};
 const [auth, oauth] = selects();
 auth.value = "yes"; auth.listeners.change();
 oauth.value = "no"; oauth.listeners.change();
@@ -257,7 +260,8 @@ def test_a_failed_save_keeps_the_answer_and_save_now_retries():
 let broken = true;
 globalThis.fetch = async (url, init) => { record(url, init);
   if (broken) throw new Error("offline");
-  return { ok: true, json: async () => ({ run: "r1" }) }; };
+  if (!init) return { ok: true, json: async () => ({ run: "r1", questions: served }) };
+  return { ok: true, json: async () => replied(init) }; };
 const [auth] = selects();
 auth.value = "yes"; auth.listeners.change();
 await settle(); await settle(); await settle();
@@ -302,7 +306,7 @@ def test_the_start_saves_what_is_pending_and_starts_once():
     steps = """
 globalThis.fetch = async (url, init) => { record(url, init);
   await new Promise((r) => setTimeout(r, 5));
-  return { ok: true, json: async () => ({ run: "r2" }) }; };
+  return { ok: true, json: async () => replied(init) }; };
 const [auth] = selects();
 auth.value = "yes";
 const first = ids.continue.listeners.click();
@@ -319,7 +323,7 @@ await first; await second; await settle();
         "links": [],
         "facts": [],
         "presented": [AUTH["key"]],
-        "revision": 0,
+        "revision": 1,
     }
     assert len(posts) == 2, "one save, one start"
     assert next(c for c in seen if "disabled" in c) == {"disabled": True}
@@ -332,7 +336,7 @@ def test_a_start_during_a_save_waits_for_it_and_starts_once():
     steps = """
 globalThis.fetch = async (url, init) => { record(url, init);
   await new Promise((r) => setTimeout(r, 5));
-  return { ok: true, json: async () => ({ run: "r2" }) }; };
+  return { ok: true, json: async () => replied(init) }; };
 const [auth] = selects();
 auth.value = "yes"; auth.listeners.change(); await settle();
 await ids.continue.listeners.click(); await settle();
@@ -353,7 +357,7 @@ def test_the_skip_button_stays_disabled_until_its_skip_ends():
     steps = """
 let release = null;
 globalThis.fetch = (url, init) => { record(url, init);
-  return new Promise((r) => { release = () => r({ ok: true, json: async () => ({ run: "r1" }) }); }); };
+  return new Promise((r) => { release = () => r({ ok: true, json: async () => replied(init) }); }); };
 const skipped = ids.skip.listeners.click();
 ids.asked.listeners.click();
 await settle();
@@ -396,7 +400,7 @@ def test_a_save_larger_than_one_request_goes_in_batches():
     steps = """
 ANSWER_LIMITS.facts = 1;
 globalThis.fetch = async (url, init) => { record(url, init);
-  return { ok: true, json: async () => ({ run: "r2" }) }; };
+  return { ok: true, json: async () => replied(init) }; };
 const [auth, oauth] = selects();
 auth.value = "yes"; oauth.value = "no";
 await ids.continue.listeners.click(); await settle();
@@ -442,7 +446,7 @@ globalThis.fetch = async (url, init) => {{ record(url, init);
   const refused = calls.filter((c) => c.url === "/answer/r1").length === 1;
   return refused
     ? {{ ok: false, status: 400, json: async () => ({{ message: "answer both", contradiction: {json.dumps(named)} }}) }}
-    : {{ ok: true, json: async () => ({{ run: "r1" }}) }}; }};
+    : {{ ok: true, json: async () => replied(init) }}; }};
 const [oauth] = selects();
 oauth.value = "no"; oauth.listeners.change();
 await settle(); await settle();
@@ -607,7 +611,7 @@ def test_skip_for_now_sends_one_skip_and_hides_the_row():
     first = payload(early_questions=[AUTH, OAUTH])
     steps = """
 globalThis.fetch = async (url, init) => { record(url, init);
-  return { ok: true, json: async () => ({ run: "r1" }) }; };
+  return { ok: true, json: async () => replied(init) }; };
 const box = ids.list.children[0];
 const row = rowsOf(box)[0];
 walk(row).find((n) => n.tag === "button" && text(n) === "Skip for now").listeners.click();

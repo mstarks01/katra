@@ -245,6 +245,8 @@ class FactAnswer(BaseModel):
     #: :data:`FACET_ANSWERS` or ``unknown``. The service writes ``value`` from
     #: it, so a submission sends one or the other. An empty map beside a
     #: ``detail`` is a note alone (:attr:`only_note`), for a fact of each kind.
+    #: An empty map with no ``detail`` takes the held note away
+    #: (:attr:`takes_note`).
     facets: dict[str, str] | None = None
     #: The submitter's own words beside a closed answer: an exception, a scope
     #: or a detail the answer alone would overstate, such as "yes, except the
@@ -260,9 +262,12 @@ class FactAnswer(BaseModel):
 
         :func:`_facet_words` writes it, at admission. An answer read back
         under :data:`STORED` keeps the value it holds. A fact of each kind
-        takes an empty map beside a detail (:attr:`only_note`).
+        takes an empty map (:attr:`only_note`).
         """
-        if read_back(info) or not isinstance(data, dict) or data.get("facets") is None:
+        if read_back(info) or not isinstance(data, dict):
+            return data
+        if not isinstance(data.get("facets"), dict):
+            # The type of the field refuses each value but a map and ``None``.
             return data
         facets, key = data["facets"], data.get("key")
         question = ""
@@ -270,11 +275,8 @@ class FactAnswer(BaseModel):
             question = dict(zip(UNKNOWN_KEY_FIELDS, key, strict=True))["question"]
         name = parse_question_kind(question)
         asked = () if name is None else QUESTION_KINDS[name].facets
-        noted = facets == {} and str(data.get("detail", "")).strip()
-        if not asked and not noted:
+        if not asked and facets != {}:
             raise ValueError("facets answer only a question kind that has facets")
-        if not isinstance(facets, dict) or not (facets or noted):
-            raise ValueError("a facet answer names at least one facet, or a detail")
         ids = {facet.id for facet in asked}
         for facet, answer in facets.items():
             if facet not in ids:
@@ -362,9 +364,15 @@ class FactAnswer(BaseModel):
 
     @property
     def only_note(self) -> bool:
-        """True where the answer holds a detail and answers nothing. It does
-        not say that the submitter does not know."""
+        """True where the answer is about the note alone and answers nothing. It
+        does not say that the submitter does not know."""
         return self.facets == {}
+
+    @property
+    def takes_note(self) -> bool:
+        """True where the answer takes the held note away. Only a request holds
+        such an answer: :func:`merged_facts` applies it and keeps none."""
+        return self.only_note and not self.detail
 
     @property
     def settles(self) -> bool:
@@ -665,8 +673,9 @@ def merged_facts(
     **A facet answer adds to the earlier one.** A page sends only the facets
     the submitter chose, so a facet the later answer leaves out keeps its
     earlier answer, and a later answer to a facet replaces it. A note alone
-    replaces the note of the earlier answer. Every other answer replaces the
-    earlier answer to its fact.
+    replaces the note of the earlier answer, and an answer that takes the note
+    away (:attr:`FactAnswer.takes_note`) leaves the rest of it. Every other answer
+    replaces the earlier answer to its fact.
     """
     refuse_repeated_facts(later)
     merged = {fact.key: fact for fact in earlier}
@@ -675,14 +684,17 @@ def merged_facts(
         if fact is before:
             # Controls that state one fact share it, so it adds nothing.
             continue
-        if fact.facets is not None and before and before.facets is not None:
+        if fact.takes_note and (before is None or before.only_note):
+            merged.pop(fact.key, None)
+            continue
+        if before and fact.only_note:
+            fact = before.model_copy(update={"detail": fact.detail})
+        elif fact.facets is not None and before and before.facets is not None:
             # A later facet answer that adds facets keeps the earlier detail
             # unless it gives one of its own.
             facets = {**before.facets, **fact.facets}
             detail = fact.detail or before.detail
             fact = _with_facets(fact, facets).model_copy(update={"detail": detail})
-        elif before and fact.only_note:
-            fact = before.model_copy(update={"detail": fact.detail})
         merged[fact.key] = fact
     return list(merged.values())
 
@@ -730,7 +742,7 @@ def left_of(fact: FactAnswer, written: FactAnswer) -> FactAnswer | None:
     ``None`` for nothing."""
     if written.facets is None:
         return None
-    detail = "" if written.detail else fact.detail
+    detail = "" if written.detail or written.takes_note else fact.detail
     if fact.facets is None:
         # Only a note alone merges into an answer in one value.
         return fact.model_copy(update={"detail": detail})
@@ -751,8 +763,8 @@ def kept_after(fact: FactAnswer, written: FactAnswer) -> FactAnswer | None:
 
 def overlap(one: FactAnswer, other: FactAnswer) -> bool:
     """Whether two answers to one question both answer one part of it, or both
-    hold a detail. An answer in one value has one part."""
-    if one.detail and other.detail:
+    hold a detail or take it away. An answer in one value has one part."""
+    if all(answer.detail or answer.takes_note for answer in (one, other)):
         return True
     if one.facets is None or other.facets is None:
         return one.facets is other.facets

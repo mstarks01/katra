@@ -78,6 +78,7 @@ from webapp.page_words import (
     issue_line,
 )
 from webapp.progress import progress_line, step_work
+from webapp.report_page import draft_answers
 from webapp.workspace import Workspace, job_or_none
 
 _STILL_RUNNING = "This analysis is still running. Stop it, then delete it."
@@ -672,7 +673,13 @@ def add_run_routes(app: FastAPI, cell: Cell, workspace: Workspace) -> None:
             return JSONResponse({"run": outcome.job_id})
         if isinstance(outcome, DraftSaved):
             # A draft runs nothing and uses no follow-up (ADR 0070).
-            return JSONResponse({"saved": True, "revision": outcome.revision})
+            return JSONResponse(
+                {
+                    "saved": True,
+                    "revision": outcome.revision,
+                    "draft": draft_answers(outcome.draft),
+                }
+            )
         # A save runs no model: the answers go onto the paused run, and the
         # list is read again off the model with them in.
         return JSONResponse({"run": run_id} | await answers.questions(run_id, owner_id))

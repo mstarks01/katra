@@ -25,6 +25,7 @@ from katra.answer_state import (
     SavedAnswers,
     SavedDraft,
 )
+from katra.controls import states_a_protection
 from katra.fact_answers import (
     MAX_FACT_ANSWERS,
     MAX_HELD_FACTS,
@@ -527,6 +528,93 @@ class TestEachPartKeepsItsOrigin:
             assert [s.answer.facets for s in held.shares] == (
                 [shared] if shared else []
             )
+
+
+class TestARequestTakesANoteAway:
+    """An empty facet map with no detail takes the held note away, and no job
+    stores it."""
+
+    @pytest.mark.parametrize(
+        ("key", "answer"),
+        [(AUDIT, {"facets": ACTOR}), (INTEGRITY, {"value": "yes"}), (AUDIT, None)],
+        ids=["parts", "one value", "note alone"],
+    )
+    def test_the_rest_of_the_answer_stays(self, key, answer):
+        told = {"facets": {}} if answer is None else answer
+        noted = FactAnswer(key=key, detail="we checked it", **told)
+        taken = SentAnswers(facts=(FactAnswer(key=key, facets={}),))
+        left = () if answer is None else (FactAnswer(key=key, **answer),)
+        state = uncatalogued()
+        held = state.answer(
+            Answers(given=SentAnswers(facts=(noted,)), save=True, revision=3),
+            limits=None,
+        )
+        state = replace(state, answers=_reloaded(held.answers))
+
+        saved = state.answer(Answers(given=taken, save=True, revision=3), limits=None)
+
+        assert saved.answers == AnswerSet(facts=left)
+        assert _started(replace(state, answers=saved.answers)).answers.facts == left
+
+    def test_a_note_of_a_share_goes_from_one_element(self):
+        value = _share("mutual TLS", STORE, READ)
+        answer = value.answer.model_copy(update={"detail": "by the mesh"})
+        shared = value.model_copy(update={"answer": answer})
+        held = _save(AnswerSet(), SentAnswers(shares=(shared,)))
+        taken = FactAnswer(key=_key(READ), facets={})
+        held = _reloaded(_save(held, SentAnswers(facts=(taken,))))
+        assert [(fact.key, fact.detail) for fact in held.facts] == [
+            (_key(STORE), "by the mesh"),
+            (_key(READ), ""),
+        ]
+        assert [share.covers for share in held.shares] == [(STORE,), (READ,)]
+        with pytest.raises(ValueError, match="either a shared answer or its own"):
+            check_shares((shared,), (taken,))
+
+    def test_a_note_that_an_earlier_analysis_read_stays(self):
+        """No stored field says that the note went, so the service refuses the
+        request. The note of a draft goes, and a draft can lose its last
+        answer."""
+        noted = FactAnswer(key=AUDIT, facets=ACTOR, detail="we checked it")
+        taken = SentAnswers(facts=(FactAnswer(key=AUDIT, facets={}),))
+        audit = sample_report([asking_threat(key_ref(AUDIT))]).analyses
+        report = replace(paused(checkpoint=checkpoint()), waiting=False, analyses=audit)
+        answers = Answers(given=taken, save=True, revision=3)
+        with pytest.raises(
+            ValueError, match='earlier analysis read the note of "What record'
+        ):
+            replace(report, answers=AnswerSet(facts=(noted,))).answer(
+                answers, limits=None
+            )
+        note = FactAnswer(key=AUDIT, facets={}, detail="we checked it")
+        with pytest.raises(
+            ValueError, match='earlier analysis read the note of "What record'
+        ):
+            replace(
+                paused(checkpoint=checkpoint()), carried_in=AnswerSet(facts=(note,))
+            ).answer(answers, limits=None)
+        drafted = replace(report, draft=SentAnswers(facts=(note,)))
+        assert drafted.answer(answers, limits=None).draft == SentAnswers()
+
+    def test_a_control_and_a_share_hold_none(self):
+        assert not states_a_protection(FactAnswer(key=AUDIT, facets={}))
+        with pytest.raises(ValueError, match="an answer or a note"):
+            _shape(AUDIT, AUDIT[0], facets={})
+
+    def test_a_correction_takes_none(self):
+        """The change of the part alone is a correction."""
+        noted = FactAnswer(key=AUDIT, facets=ACTOR, detail="we checked it")
+        final = replace(
+            paused(checkpoint=checkpoint()),
+            waiting=False,
+            final=True,
+            answers=AnswerSet(facts=(noted,)),
+        )
+        taken = FactAnswer(key=AUDIT, facets={})
+        with pytest.raises(ValueError, match="takes none away"):
+            final.correct([taken], revision=3)
+        changed = FactAnswer(key=AUDIT, facets={"records-actor": "no"})
+        assert final.correct([changed], revision=3) == [changed]
 
 
 def test_a_share_writes_only_its_own_question():

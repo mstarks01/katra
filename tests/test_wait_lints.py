@@ -65,7 +65,7 @@ OWN_LIMIT: Mapping[Site, str] = {
 }
 
 #: The test modules that drive a browser.
-BROWSER_MODULES = {"test_browser.py", "test_accessibility.py"}
+BROWSER_MODULES = {"test_browser.py", "test_accessibility.py", "test_page_saves.py"}
 
 
 def _called(node: ast.Call) -> str:

@@ -1104,8 +1104,8 @@ class TestASharedPartBesideAnOwnPart:
         assert self.held(page, row) == ({first: "no", second: "yes"}, 0)
 
     def test_a_blank_part_of_a_second_share_stops_no_start(self, page):
-        """The page sends no share, so it cannot take the part back. The part
-        stays, as each saved answer that a person blanks."""
+        """A blank part sends nothing, so the part stays, as each saved answer
+        that a person blanks."""
         box, row, (first, second) = self.shared_box(page)
         rows = box.locator("tr[data-key]").all()
         key, other = (json.loads(one.get_attribute("data-key")) for one in rows)
@@ -1113,12 +1113,12 @@ class TestASharedPartBesideAnOwnPart:
         self.send(page, shares=[{"answer": shared, "covers": [key[0], other[0]]}])
         self.send(page, facts=[{"key": key, "facets": {first: "no"}}])
 
-        with page.expect_response(_post_to_answer) as done:
-            self.part(row, second).select_option("")
+        self.part(row, second).select_option("")
 
-        assert done.value.ok, done.value.text()
         saved(page)
         assert self.held(page, row)[0] == {first: "no", second: "yes"}
+        page.click("#continue")
+        page.wait_for_url("**/report/**")
 
 
 def test_an_untick_of_a_control_beside_an_edit_of_a_shared_part(zoned_page):
@@ -9056,7 +9056,8 @@ def test_unticking_the_last_part_keeps_the_zone_with_no_tick(zoned_page):
         {"control": zone, "element": "boundary:internal-network", "ticked": []}
     ]
     offer = page.locator("#control-offer")
-    assert "left out: it is not ticked" in offer.inner_text()
+    # The page draws the offer after it reads the answer of the save.
+    offer.get_by_text("left out: it is not ticked").wait_for()
     assert not page.is_checked(f"#cover-{zone}-process\\:web-app")
     assert "Tick each element of the Internal Network" in offer.inner_text()
 

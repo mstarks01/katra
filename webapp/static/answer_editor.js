@@ -44,6 +44,14 @@ const optionOf = (label, value) => {
   choice.textContent = label;
   return choice;
 };
+// Choose `value` in `select`. A shared answer can write "I don't know" into an
+// input that does not offer it.
+const chooseIn = (select, value) => {
+  if (value === DONT_KNOW && ![...select.children].some((choice) => choice.value === value)) {
+    select.append(optionOf(DONT_KNOW_WORDS, DONT_KNOW));
+  }
+  select.value = value;
+};
 // The submitter's own words beside a closed answer: an exception or a scope the
 // answer alone would overstate (FactAnswer.detail, ADR 0073).
 const answerDetail = (value, subject) => {
@@ -74,7 +82,7 @@ let suggestLists = 0;
 // line of text with an "I don't know" box. A "choice" question with no
 // `choices` takes only "I don't know". `choices` are `{ id, name }`;
 // `prefill` is an earlier answer to start from, or null; `changed` runs on
-// every edit.
+// every edit, with its event.
 //
 // Each control names its question in `aria-label`, so a screen reader says
 // which question it answers on every page that builds one.
@@ -103,7 +111,7 @@ const answerEditor = (q, { choices, prefill, reopen, changed = () => {} }) => {
     const refused = !choices.some(({ id }) => id === value);
     if (dontKnowOffered || refused) input.append(optionOf(DONT_KNOW_WORDS, DONT_KNOW));
     input.addEventListener("change", changed);
-    set = (next) => { input.value = next; };
+    set = (next) => { chooseIn(input, next); };
     detail = answerDetail((prefill && prefill.detail) || "", q.label);
     detail.addEventListener("input", changed);
     nodes = [input, " ", detail];
@@ -134,17 +142,17 @@ const answerEditor = (q, { choices, prefill, reopen, changed = () => {} }) => {
     // The state is the answer: blank sends nothing, and the text is read
     // only under "mechanism". Typing a mechanism chooses it.
     const fix = () => { input.disabled = state.value === "none" || state.value === DONT_KNOW; };
-    state.addEventListener("change", () => {
+    state.addEventListener("change", (event) => {
       fix();
-      changed();
+      changed(event);
     });
-    input.addEventListener("input", () => {
+    input.addEventListener("input", (event) => {
       if (input.value.trim()) state.value = "mechanism";
-      changed();
+      changed(event);
     });
     set = (next) => {
       const fixed = next === "none" || next === DONT_KNOW;
-      state.value = fixed || !next ? next : "mechanism";
+      chooseIn(state, fixed || !next ? next : "mechanism");
       input.value = fixed ? "" : next;
       fix();
     };
@@ -159,10 +167,10 @@ const answerEditor = (q, { choices, prefill, reopen, changed = () => {} }) => {
     input.setAttribute("aria-label", q.label);
     const box = document.createElement("input");
     box.type = "checkbox";
-    box.addEventListener("change", () => {
+    box.addEventListener("change", (event) => {
       input.value = box.checked ? DONT_KNOW : "";
       input.disabled = box.checked;
-      changed();
+      changed(event);
     });
     input.addEventListener("input", changed);
     const dontKnow = document.createElement("label");
@@ -186,6 +194,7 @@ const answerEditor = (q, { choices, prefill, reopen, changed = () => {} }) => {
     // The service trims a detail, so the spaces that a person types stay.
     setDetail: (text) => { if (detail && readDetail() !== text) detail.value = text; },
     readDetail,
+    takesNote: Boolean(detail),
     answer: () => {
       if (read()) return withDetail({ key: q.key, value: read() }, readDetail());
       // A note is saved with no answer beside it.
