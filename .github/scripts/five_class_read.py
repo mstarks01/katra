@@ -446,8 +446,34 @@ def _folded(text: str) -> str:
     return text.replace("*", "").replace("`", "").casefold()
 
 
+def merge_base(base: str, head: str) -> str:
+    """The one commit where ``head`` left ``base``: the start of each comparison
+    of a pull request. Two commits with another number of merge bases stop the
+    check, because a comparison from one of two merge bases can hide a changed
+    file."""
+    found = subprocess.run(
+        ["git", "merge-base", "--all", "--end-of-options", base, head],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    # Git exits with 1 where the commits have no merge base.
+    if found.returncode not in (0, 1):
+        raise SystemExit(
+            f"Git cannot compare {base} and {head}: {found.stderr.strip()}"
+        )
+    commits = found.stdout.split()
+    if len(commits) != 1:
+        raise SystemExit(
+            f"{base} and {head} have {len(commits)} merge bases, and a pull"
+            " request needs exactly one. Rebase the branch onto its base branch,"
+            " and push it again."
+        )
+    return commits[0]
+
+
 def changed_paths(base: str, head: str) -> list[str]:
-    """Each path the pull request changes, from the merge base of the two
+    """Each path the pull request changes, from the :func:`merge_base` of the two
     commits. A rename lists both its old and its new path."""
     listed = subprocess.run(
         [
@@ -457,7 +483,9 @@ def changed_paths(base: str, head: str) -> list[str]:
             "--no-renames",
             "-z",
             "--end-of-options",
-            f"{base}...{head}",
+            merge_base(base, head),
+            head,
+            "--",
         ],
         capture_output=True,
         text=True,

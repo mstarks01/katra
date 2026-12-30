@@ -166,6 +166,12 @@ The command applies the rules of the CI check "Five-class read" to the body and
 to the diff. It prints each missing section and each missing entry, and it
 exits with 1 when one is missing.
 
+A pull request needs exactly one merge base with its base branch. The checks
+"Five-class read" and "Ledger" refuse each other number, because a comparison
+from one of two merge bases can hide a changed file. Rebase the branch, then
+push it again. `merge_base` in `.github/scripts/five_class_read.py` holds the
+rule.
+
 Mark a new lint test `per_file` when it gives each file its own verdict, so that
 the command runs it on the changed files. `source_files` then gives the test only
 those files. A test that compares its finds with declared rows keeps the rows

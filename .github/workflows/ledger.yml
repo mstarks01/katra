@@ -36,9 +36,8 @@ jobs:
 
       # The base branch's copy of the code, in a tree of its own, so a pull
       # request that edits the check is not checked by its own edit. A base that
-      # holds no copy fails the step. A rename lists both of its paths.
-      # The diff goes to a file and not through a pipe, so a failed git diff
-      # fails the step and does not pass an empty list.
+      # holds no copy fails the step. PYTHONPATH holds the folder of
+      # five_class_read.py, which gives the merge base and the changed paths.
       - name: Ledger rows and code apart, grants from the maintainer only, and no machine path in a new record line
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -47,11 +46,10 @@ jobs:
           HEAD_OWNER: ${{ github.event.pull_request.head.repo.owner.login }}
         run: |
           set -euo pipefail
-          paths="$RUNNER_TEMP/paths"
-          git diff -z --name-only --no-renames "$BASE_SHA...$HEAD_SHA" > "$paths"
           git worktree add --quiet --detach "$RUNNER_TEMP/base" "$BASE_SHA"
           cd "$RUNNER_TEMP/base"
-          maintainer=$(PYTHONPATH=.github/scripts python3 -c \
+          export PYTHONPATH=.github/scripts
+          maintainer=$(python3 -c \
             'from five_class_read import MAINTAINER; print(MAINTAINER)')
           python3 -m evals.harness.ledger_isolation \
-            "$BASE_SHA" "$HEAD_SHA" "$AUTHOR" "$HEAD_OWNER" "$maintainer" < "$paths"
+            "$BASE_SHA" "$HEAD_SHA" "$AUTHOR" "$HEAD_OWNER" "$maintainer"

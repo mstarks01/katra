@@ -3,10 +3,8 @@
 Ledger rows and grants go to ``main`` through their own pull request, so a
 reverted candidate does not take its record with it (the "Isolation" section of
 ``.claude/skills/quality-audit/references/experiment-protocol.md``). This
-script reads the paths a pull request changes from standard input, each ended
-by a NUL byte as ``git diff -z`` writes them, and fails when they hold a ledger
-file and a code path. A NUL byte ends a path whatever characters it holds,
-where a list of lines quotes some paths, and a quoted path matches no pattern.
+script fails when the paths that a pull request changes hold a ledger file and a
+code path.
 
 A record pull request may also change a guide, an ADR, a test or an archived
 run, so only the paths in :data:`CODE` count as code: the paths a candidate
@@ -18,14 +16,14 @@ this repository, and :func:`evals.harness.machine_paths.check_records`, which
 refuses a new line of a record that holds a path of a developer machine.
 
 Standard library only: ``.github/workflows/ledger.yml`` runs the base branch's
-copy with the runner's own Python, before any dependency is installed. The diff
-goes to a file and not through a pipe, so a failed ``git diff`` fails the step
-and does not pass an empty list::
+copy with the runner's own Python, before any dependency is installed.
+``.github/scripts/five_class_read.py`` holds the rule of the merge base, so its
+folder is on the import path::
 
-    git diff -z --name-only --no-renames BASE...HEAD > paths
-    python3 -m evals.harness.ledger_isolation BASE HEAD AUTHOR HEAD_OWNER \\
-        MAINTAINER < paths
+    PYTHONPATH=.github/scripts python3 -m evals.harness.ledger_isolation \\
+        BASE HEAD AUTHOR HEAD_OWNER MAINTAINER
 
+Each check compares the head with the one merge base.
 ``GITHUB_STEP_SUMMARY`` names the file that gets the changed grants.
 """
 
@@ -35,6 +33,8 @@ import sys
 from collections.abc import Iterable
 from fnmatch import fnmatchcase
 from pathlib import PurePosixPath
+
+from five_class_read import changed_paths, merge_base
 
 from evals.harness.grant_changes import check_grants
 from evals.harness.machine_paths import RECORDS, check_records
@@ -83,7 +83,8 @@ def code_beside_ledger(paths: Iterable[str]) -> tuple[str, ...]:
 
 
 def main(base: str, head: str, author: str, head_owner: str, maintainer: str) -> int:
-    paths = [path for path in sys.stdin.read().split("\0") if path]
+    fork = merge_base(base, head)
+    paths = changed_paths(fork, head)
     code = code_beside_ledger(paths)
     if code:
         ledger = [path for path in paths if is_ledger(path)]
@@ -95,8 +96,8 @@ def main(base: str, head: str, author: str, head_owner: str, maintainer: str) ->
         )
         print("Ledger:", *map(log_line, ledger), sep="\n  ", file=sys.stderr)
         print("Code:", *map(log_line, code), sep="\n  ", file=sys.stderr)
-    refused = check_grants(base, head, author, head_owner, maintainer)
-    machine = check_records(base, head)
+    refused = check_grants(fork, head, author, head_owner, maintainer)
+    machine = check_records(fork, head)
     return 1 if code or refused or machine else 0
 
 

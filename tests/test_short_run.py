@@ -103,9 +103,9 @@ def test_a_commit_that_git_cannot_read_gives_no_answer(repo):
 
 
 def test_a_change_that_only_the_merge_makes_is_read(repo):
-    """The head joins two commits of ``main`` and drops the change of one, so git
-    has two merge bases, and a comparison of the two branches can miss the file.
-    The workflow compares the merge commit with its first parent."""
+    """The head joins two commits of ``main`` and drops the change of one, so the
+    two branches have two merge bases. The workflow compares the merge commit
+    with its first parent, in a checkout of two commits."""
     old = _head(repo)
     run_command(["git", "checkout", "-b", "side"], repo)
     fixed = _write(repo, "src/module.py")
@@ -121,5 +121,7 @@ def test_a_change_that_only_the_merge_makes_is_read(repo):
     run_command(["git", "checkout", "main"], repo)
     run_command(["git", *WHO, "merge", "--no-ff", "--no-edit", head], repo)
 
-    assert _answer(repo, base, head).stdout == "true\n", "the premise"
-    assert _answer(repo, "HEAD^1", "HEAD").stdout == "false\n"
+    assert "2 merge bases" in _answer(repo, base, head).stderr, "the premise"
+    checkout = repo / "checkout"
+    run_command(["git", "clone", "--depth=2", repo.as_uri(), str(checkout)], repo)
+    assert _answer(checkout, "HEAD^1", "HEAD").stdout == "false\n"

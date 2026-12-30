@@ -349,7 +349,8 @@ testpaths = ["tests"]
 # The eval harness (evals/harness) is imported by the offline eval tests but
 # is deliberately not part of the wheel — nothing under evals/ ships in the
 # production image (wayfinder ticket 009 decision 14).
-pythonpath = ["."]
+# The Ledger check in it imports five_class_read from .github/scripts.
+pythonpath = [".", ".github/scripts"]
 # If a test runs longer than this, with its fixtures, pytest prints the
 # stack of each thread. Thus a hang in CI names its test. No test stops.
 faulthandler_timeout = 300
