@@ -410,10 +410,10 @@ meets each check there.
 >   ([#3142](https://github.com/mstarks01/katra/issues/3142)). The run of a job
 >   with no catalog writes no row, so an answer loses none there. The trial
 >   writes the answers of such a job into an empty catalog, which it discards,
->   and reads only the pairs that cannot both hold. An example is
->   the answer "internal" to `exposure` beside "yes" to the part of
->   `reachability` that asks about the internet. An accepted part still projects into no
->   attribute (section 6).
+>   and reads only the pairs that cannot both hold. An example is the answer
+>   "internal" to `exposure` beside "yes" to the part of `reachability` that
+>   asks about the internet. An accepted part still projects into no attribute
+>   (section 6).
 > - **Two answers that can both hold apply.** An answer to a row behind an
 >   answered attribute writes its row beside the answer to the attribute.
 >   Where the two answers state one thing, one row states both.

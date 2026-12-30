@@ -782,8 +782,8 @@ def check_answers(
     answer take back an earlier one
     (:func:`~katra.fact_writes.check_fact_answers`). Two fact answers whose
     rows would disagree are refused
-    (:func:`~katra.fact_writes.refuse_disagreeing_facts`). One of the two
-    answers a row, so a job with no catalog holds no such pair.
+    (:func:`~katra.fact_writes.refuse_disagreeing_facts`). Such a pair needs
+    an answer to a row, so a job with no catalog cannot hold one.
     """
     if links and catalog is None:
         raise NoCatalogError(
