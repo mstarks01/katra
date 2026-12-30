@@ -1366,8 +1366,8 @@ def test_a_correction_that_disagrees_across_two_predicates_is_refused():
 
 
 def test_a_correction_at_the_limit_tries_the_answers_two_times(monkeypatch):
-    """The report holds as many answers as a job can, and each two of them
-    contradict each other."""
+    """The report holds as many answers as a job can, and the two answers about
+    each process contradict each other."""
     model = open_model()
     web = model.processes[0]
     names = [f"p{at}" for at in range(MAX_HELD_FACTS // 2)]

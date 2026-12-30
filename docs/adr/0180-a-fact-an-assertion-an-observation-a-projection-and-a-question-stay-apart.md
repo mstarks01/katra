@@ -429,7 +429,9 @@ meets each check there.
 >   one. The check then names only the pair with `exposure`. Where `exposure`
 >   goes back to "I don't know", the pair of the row and the part is new to the
 >   check, and the service refuses the request. The request that changes the
->   part too applies. This holds for a save at a pause and for a correction.
+>   part too applies. In the same way, a new answer to the row that contradicts
+>   the part applies while the job holds the pair with `exposure`. This holds
+>   for a save at a pause and for a correction.
 > - **Two answers that can both hold apply.** An answer to a row behind an
 >   answered attribute writes its row beside the answer to the attribute.
 >   Where the two answers state one thing, one row states both.
