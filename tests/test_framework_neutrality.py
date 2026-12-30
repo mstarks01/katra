@@ -296,6 +296,12 @@ DECLARED: dict[str, str] = {
         " does. The leads come from every package in PACKAGES. The state of a"
         " unit is read for the one package whose units apply by a rule."
     ),
+    "evals/experiments/QA-2026-12-30-03/account_leads.py": (
+        "This code is that framework's. The stored lane answers of the two runs"
+        " come from one package, whose claims carry an action at a place. No"
+        " record holds a lane answer with links of a package whose claims carry a"
+        " catalog identifier, so there is none to account."
+    ),
     "evals/experiments/QA-2026-10-27-01/price.py": (
         "This code is that framework's. It prices trial lead rules against the"
         " lanes that read them, which exists only for a package whose leads"

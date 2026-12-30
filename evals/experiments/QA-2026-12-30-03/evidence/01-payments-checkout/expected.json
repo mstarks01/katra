@@ -1,0 +1,113 @@
+{
+ "removed": [
+  [
+   "flow:process:storefront-api>process:order-service>submit-order",
+   "authentication",
+   "none"
+  ],
+  [
+   "flow:process:order-service>store:receipt-archive>append-receipt",
+   "encryption_in_transit",
+   "TLS"
+  ]
+ ],
+ "protocol": {},
+ "facts": {
+  "gateway": [
+   {
+    "subject": "flow:process:storefront-api>process:order-service>submit-order",
+    "predicate": "authentication-mechanism",
+    "value": "absent",
+    "words": "",
+    "quotes": [
+     "request_authentication: none"
+    ],
+    "removed": true
+   },
+   {
+    "subject": "flow:process:order-service>store:receipt-archive>append-receipt",
+    "predicate": "transport-encryption",
+    "value": "TLS",
+    "words": "tls|https",
+    "quotes": [
+     "tls_mode: simple"
+    ],
+    "removed": true
+   },
+   {
+    "subject": "flow:entity:shopper>process:storefront-api>place-order",
+    "predicate": "transport-encryption",
+    "value": "TLS",
+    "words": "tls|https",
+    "quotes": [
+     "minimum_version: TLSv1_2"
+    ],
+    "removed": false
+   },
+   {
+    "subject": "flow:entity:card-processor>process:storefront-api>settlement-webhook",
+    "predicate": "transport-encryption",
+    "value": "TLS",
+    "words": "tls|https",
+    "quotes": [
+     "minimum_version: TLSv1_2"
+    ],
+    "removed": false
+   }
+  ],
+  "specification": [
+   {
+    "subject": "flow:process:storefront-api>process:order-service>submit-order",
+    "predicate": "authentication-mechanism",
+    "value": "absent",
+    "words": "",
+    "quotes": [
+     "security: []"
+    ],
+    "removed": true
+   }
+  ]
+ },
+ "conflict": [
+  {
+   "subject": "flow:process:storefront-api>process:order-service>submit-order",
+   "predicate": "authentication-mechanism",
+   "value": "signed service token",
+   "words": "token",
+   "quotes": [
+    "The order service checks a signed service token on every call from the storefront\nAPI."
+   ],
+   "removed": true
+  }
+ ],
+ "open": [
+  [
+   "flow:entity:card-processor>process:storefront-api>settlement-webhook",
+   "authentication-mechanism"
+  ],
+  [
+   "flow:process:storefront-api>process:order-service>submit-order",
+   "transport-encryption"
+  ]
+ ],
+ "opposite": [
+  {
+   "subject": "flow:process:storefront-api>process:order-service>submit-order",
+   "predicate": "authentication-mechanism",
+   "value": "mutual TLS",
+   "words": "mtls|mutual",
+   "quotes": [
+    "request_authentication: mtls"
+   ]
+  },
+  {
+   "subject": "flow:process:order-service>store:receipt-archive>append-receipt",
+   "predicate": "transport-encryption",
+   "value": "absent",
+   "words": "",
+   "quotes": [
+    "tls_mode: disabled"
+   ]
+  }
+ ]
+}

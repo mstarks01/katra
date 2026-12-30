@@ -1,0 +1,17 @@
+openapi: 3.1.0
+info:
+  title: Order service
+  description: The gRPC methods of the order service, written as OpenAPI paths.
+  version: 2026-11-30
+servers:
+  - url: grpc://order-service.core.internal:50051
+    description: production
+paths:
+  /orders.v1.Orders/SubmitOrder:
+    post:
+      operationId: submitOrder
+      summary: The storefront API submits an order.
+      security: []
+      responses:
+        "200":
+          description: The order service stored the order.

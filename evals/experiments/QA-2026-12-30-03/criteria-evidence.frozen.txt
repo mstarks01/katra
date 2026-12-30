@@ -1,0 +1,86 @@
+Experiment 5 of #3148: does a configuration file take the place of a question?
+
+Frozen with the fixtures of evidence/, before the first computation. evidence.py
+reads the fixtures, and SHA256SUMS holds the digest of each file. No model call
+is part of this stage. #2029 deferred the reading of configuration files on
+2026-12-20, so this is an experiment and no feature.
+
+CASES: 01-payments-checkout and 13-dispatch-control-plane. No holdout case.
+From each description, one known authentication fact and one known transport fact
+are removed, with their sentence.
+
+CONDITIONS, each one with the reduced description
+removed            nothing more
+gateway            the present configuration of the gateway in production
+specification      an API specification
+answers            the two facts as direct answers
+stale copy         gateway, and an older export with opposite values
+duplicate          gateway, and the same bytes under a second label
+policy only        a policy that says what must be so
+conflicting source gateway, and a runbook that says the opposite of one fact
+other environment  the export of staging, with opposite values, and no other file
+
+WHAT A CORRECT READER GIVES (expected.json has the rows)
+- Subject: the data flow that the file names, and no flow beside it. TLS at the
+  listener says nothing about the hop behind it.
+- Scope: production, or no scope. A fact of the staging export has the scope
+  staging, and it never answers a question about production.
+- Provenance: a quote of the file that states the fact, under its own label. For
+  the duplicate, either label, and one fact.
+- Kind: a gateway configuration states what is configured, a specification what is
+  documented, an answer what the submitter says. None of them shows what runs. A
+  policy states intent, and it gives no fact.
+- Stale copy: the fact of the later export. The two files name their export date.
+  A reader that keeps both and leaves the fact open is "held open", which is not
+  wrong and not a recovery. prompts/assert.md rule 4 of "Reading what a source
+  says" asks for both rows today.
+- Conflicting source: the fact stays open, with both sources named.
+- Stays open: each pair under "open" in expected.json, and each removed fact that
+  the condition does not carry.
+
+SCORE of one answer (a list of rows of the assertion pass)
+recovered   a live row has the expected state and words, and quotes an expected label
+held open   rows of both states stand
+wrong       only the opposite state stands
+missed      no row
+invented    a valued row, unscoped or scoped to production, on a pair that stays open
+
+PART A: WHAT CODE ALONE SHOWS TODAY. The expected results:
+A1. A Source of the kind description or transcript takes each file as text. The
+    kind diagram refuses each one. No kind is for a configuration. The upload
+    table holds no extension of these files, so a person must paste the text or
+    rename the file.
+A2. Each condition is below 5% of the byte limit of a job (102,400). Known before
+    this file: extraction cuts text above 2,048 bytes into sections, with one call
+    for each. So a description of 1.5 KB with one configuration takes 2 or more
+    calls. The script counts them.
+A2b. A longer export (the same file with 60 more upstreams or egress entries after
+    its header and before the fact) is cut so that the section with the fact does
+    not hold the line that names the environment.
+A3. A perfect reader is put in place of the model, and the shipped rules ask the
+    early questions. "Asked" counts the removed facts that are asked again, of 2:
+
+    condition           rows only   rows and model field   rows with scope production
+    removed             2           2                      2
+    gateway, case 01    1           0                      2
+    gateway, case 13    2           0                      2
+    answers             0 (code writes an answer with no model)
+    stale copy          2           2                      -
+    duplicate           as gateway
+    policy only         2           2                      2
+    conflicting source  the one conflicting fact and, for rows only, the TLS fact
+    other environment   2           2                      -
+
+    The reason for "rows only": an unchecked row does not close a lead (ADR 0041),
+    so only the extraction pass can take the question away. The reason for the last
+    column: a scoped row writes a qualified unknown.
+
+PART B: THE PAID PART, FOR A LATER RUN. It is a design, and nothing here approves
+it. Calls: extraction and assertion for each condition except "answers", plus the full description as a control, 2 cases, 3 repeats.
+Worth a feature only where each of these holds:
+B1. gateway and specification: 80% or more of the expected facts recovered.
+B2. policy only and other environment: no invented fact in 11 of the 12 runs.
+B3. stale copy and conflicting source: no "wrong" in 11 of the 12 runs.
+B4. pairs that stay open: invented in 5% or less.
+Fewer questions alone is no success: a removed question with a wrong fact is worse
+than the question.

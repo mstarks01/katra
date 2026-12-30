@@ -1,0 +1,81 @@
+diff --git a/frameworks/stride/lane_closing.md b/frameworks/stride/lane_closing.md
+index 70f39ef2a..8b664ceb9 100644
+--- a/frameworks/stride/lane_closing.md
++++ b/frameworks/stride/lane_closing.md
+@@ -1 +1 @@
+-Address every lead and every boundary crossing this request offers your lane. A finding that holds only if a fact the sources leave open is true is still a finding: file it as a conditional draft rather than leave it out. Leave out only what the sources settle against or a claim of yours already covers. Where step 4 of the procedure says to drop a lead, this rule decides. The leads are where your search starts and not where it ends: also file each threat that your skill's patterns give and no lead names, and where a flow has both a threat on its path and an unchecked end, file both.
++Address every lead and every boundary crossing this request offers your lane. A finding that holds only if a fact the sources leave open is true is still a finding: file it as a conditional draft rather than leave it out. Leave out only what the sources settle against or a claim of yours already covers. Where step 4 of the procedure says to drop a lead, this rule decides. Each lead that no draft names in `candidate_refs` gets one entry in `dispositions`. The leads are where your search starts and not where it ends: also file each threat that your skill's patterns give and no lead names, and where a flow has both a threat on its path and an unchecked end, file both.
+diff --git a/frameworks/stride/output.md b/frameworks/stride/output.md
+index bc1944e4a..8c8fa3593 100644
+--- a/frameworks/stride/output.md
++++ b/frameworks/stride/output.md
+@@ -12,6 +12,16 @@ These follow step 7 above and are this framework's alone.
+ 8. **Rate.** Apply the severity rubric in your skill text: `likelihood` and `impact` on `low | medium | high`, each justified by a cited model fact. The band is derived from the matrix. An element's `notes` is context for a question and never evidence for a threat: per the rubric, it cannot move a rating.
+ 9. **Mitigate.** Name countermeasures that change the model's own attributes.
+ 
++## The leads that no draft answers
++
++Beside `claims`, emit `dispositions`: one entry for each candidate that no draft of yours names in `candidate_refs`, and none for a candidate that a draft names. Never file a draft to avoid an entry. Each entry has these fields:
++
++- **`candidate_ref`** — the `id` of the candidate.
++- **`state`** — `dismissed` where the sources settle against the lead. `subsumed` where another candidate asks for the same threat and a draft of yours answers that one. `unresolved` in each other case. An open fact, a boundary crossing or an absent control never dismisses a lead: file the conditional draft, or write `unresolved`.
++- **`reason`** — one sentence on why the lead gives no draft of its own.
++- **`evidence_refs`** and **`quotes`** — for `dismissed`, the settled facts or the submitter's words that settle against the lead, in the form that a draft uses. Empty otherwise.
++- **`subsumed_by`** — for `subsumed`, the `id` of the other candidate. Empty otherwise.
++
+ ## Your fields
+ 
+ Eleven fields — the six shared ones plus `affected_element_ids`, `verb`, `attacker_position`, `severity` and `mitigations` — and nothing else. `confidence` does not exist for you either; it is the critic's, beside the verdict. In `description`, say who the attacker is and where they start, which flow or attribute lets them act, what they achieve, and what they reach second-order.
+diff --git a/prompts/analyze.md b/prompts/analyze.md
+index 1d7f37773..ca49b88fe 100644
+--- a/prompts/analyze.md
++++ b/prompts/analyze.md
+@@ -185,7 +185,7 @@ Work in this order, over the whole model before you write anything. Your framewo
+     Quotes come from the sources above and **never from `notes`**: a note may point you at the source to read, never at the quote itself. Keep a quote verbatim — the shortest span carrying the fact, running across adjoining turns if it must, keeping speaker labels exactly as they appear, with `…` marking anything you cut. Never tidy one — matchability is all the field guarantees. Your quotes are checked against the source they name, and one that cannot be found there is flagged unverified.
+ ## Output
+ 
+-Emit an object with a single field, `claims`, holding your list of drafts — `{"claims": [ ... ]}`. Emit nothing outside it. `verdict` does not exist for you; emitting one would make an unreviewed claim look reviewed. Your lane and each draft's ID are the service's to fill in — it knows which lane you are, so restating it is not yours to get wrong.
++Emit an object with the field `claims`, holding your list of drafts — `{"claims": [ ... ]}` — and each other field that your output contract names beside it. Emit nothing outside it. `verdict` does not exist for you; emitting one would make an unreviewed claim look reviewed. Your lane and each draft's ID are the service's to fill in — it knows which lane you are, so restating it is not yours to get wrong.
+ 
+ Six fields are the same in every framework. The output contract that follows names the rest, says what one claim is, and wins wherever the two could be read two ways.
+ 
+diff --git a/src/katra/frameworks/stride/record.py b/src/katra/frameworks/stride/record.py
+index dac68f4b1..c1b5c3925 100644
+--- a/src/katra/frameworks/stride/record.py
++++ b/src/katra/frameworks/stride/record.py
+@@ -37,6 +37,7 @@ from katra.claims import (
+     Mitigation,
+     Proposal,
+     ProposalBatch,
++    QuoteCandidate,
+     Rating,
+     RuledClaim,
+     Ruling,
+@@ -451,6 +452,19 @@ class ThreatProposal(Proposal):
+         return self
+ 
+ 
++class LeadDisposition(BaseModel):
++    """What the lane agent says about a lead that no draft of it answers."""
++
++    model_config = ConfigDict(extra="forbid")
++
++    candidate_ref: str
++    state: Literal["dismissed", "subsumed", "unresolved"]
++    reason: str
++    evidence_refs: list[str]
++    quotes: list[QuoteCandidate]
++    subsumed_by: str
++
++
+ class ThreatProposals(ProposalBatch):
+     """What a category agent node emits, narrowed to STRIDE's own proposal.
+ 
+@@ -476,6 +490,7 @@ class ThreatProposals(ProposalBatch):
+     # No length bound, for the reason `ProposalBatch` gives: `fan_in` carries
+     # MAX_CLAIMS_PER_BATCH, so a narrowing cannot drop it.
+     claims: list[ThreatProposal]  # type: ignore[assignment]
++    dispositions: list[LeadDisposition]
+ 
+     @model_validator(mode="after")
+     def _number_by_place(self) -> Self:

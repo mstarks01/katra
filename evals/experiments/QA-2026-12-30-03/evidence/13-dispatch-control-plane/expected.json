@@ -1,0 +1,149 @@
+{
+ "removed": [
+  [
+   "flow:process:schedule-importer>process:dispatch-api>post-work-orders",
+   "authentication",
+   "API token"
+  ],
+  [
+   "flow:process:schedule-importer>entity:scheduling-partner>pull-schedule-feed",
+   "encryption_in_transit",
+   "HTTPS"
+  ]
+ ],
+ "protocol": {
+  "flow:process:schedule-importer>entity:scheduling-partner>pull-schedule-feed": "SOAP"
+ },
+ "facts": {
+  "gateway": [
+   {
+    "subject": "flow:process:schedule-importer>process:dispatch-api>post-work-orders",
+    "predicate": "authentication-mechanism",
+    "value": "API token",
+    "words": "token",
+    "quotes": [
+     "type: api_token"
+    ],
+    "removed": true
+   },
+   {
+    "subject": "flow:process:schedule-importer>entity:scheduling-partner>pull-schedule-feed",
+    "predicate": "transport-encryption",
+    "value": "HTTPS",
+    "words": "tls|https",
+    "quotes": [
+     "url: https://feeds.scheduling-partner.example/plan.asmx"
+    ],
+    "removed": true
+   },
+   {
+    "subject": "flow:process:schedule-importer>process:dispatch-api>post-work-orders",
+    "predicate": "transport-encryption",
+    "value": "TLS",
+    "words": "tls|https",
+    "quotes": [
+     "minimum_version: TLSv1_2"
+    ],
+    "removed": false
+   },
+   {
+    "subject": "flow:process:dispatch-console>process:dispatch-api>dispatch-requests",
+    "predicate": "transport-encryption",
+    "value": "TLS",
+    "words": "tls|https",
+    "quotes": [
+     "minimum_version: TLSv1_2"
+    ],
+    "removed": false
+   },
+   {
+    "subject": "flow:process:dispatch-console>process:dispatch-api>live-job-status",
+    "predicate": "transport-encryption",
+    "value": "TLS",
+    "words": "tls|https",
+    "quotes": [
+     "minimum_version: TLSv1_2"
+    ],
+    "removed": false
+   }
+  ],
+  "specification": [
+   {
+    "subject": "flow:process:schedule-importer>process:dispatch-api>post-work-orders",
+    "predicate": "authentication-mechanism",
+    "value": "API token",
+    "words": "token|key",
+    "quotes": [
+     "type: apiKey"
+    ],
+    "removed": true
+   },
+   {
+    "subject": "flow:process:schedule-importer>process:dispatch-api>post-work-orders",
+    "predicate": "transport-encryption",
+    "value": "HTTPS",
+    "words": "tls|https",
+    "quotes": [
+     "url: https://dispatch.control-plane.example"
+    ],
+    "removed": false
+   },
+   {
+    "subject": "flow:process:dispatch-console>process:dispatch-api>dispatch-requests",
+    "predicate": "transport-encryption",
+    "value": "HTTPS",
+    "words": "tls|https",
+    "quotes": [
+     "url: https://dispatch.control-plane.example"
+    ],
+    "removed": false
+   }
+  ]
+ },
+ "conflict": [
+  {
+   "subject": "flow:process:schedule-importer>process:dispatch-api>post-work-orders",
+   "predicate": "authentication-mechanism",
+   "value": "absent",
+   "words": "",
+   "quotes": [
+    "The work order endpoint of the dispatch API takes no credential."
+   ],
+   "removed": true
+  }
+ ],
+ "open": [
+  [
+   "flow:process:dispatch-console>process:dispatch-api>live-job-status",
+   "authentication-mechanism"
+  ],
+  [
+   "flow:process:schedule-importer>entity:scheduling-partner>pull-schedule-feed",
+   "authentication-mechanism"
+  ],
+  [
+   "flow:process:dispatch-console>process:dispatch-api>dispatch-requests",
+   "authentication-mechanism"
+  ]
+ ],
+ "opposite": [
+  {
+   "subject": "flow:process:schedule-importer>process:dispatch-api>post-work-orders",
+   "predicate": "authentication-mechanism",
+   "value": "absent",
+   "words": "",
+   "quotes": [
+    "type: none"
+   ]
+  },
+  {
+   "subject": "flow:process:schedule-importer>entity:scheduling-partner>pull-schedule-feed",
+   "predicate": "transport-encryption",
+   "value": "absent",
+   "words": "",
+   "quotes": [
+    "url: http://feeds"
+   ]
+  }
+ ]
+}

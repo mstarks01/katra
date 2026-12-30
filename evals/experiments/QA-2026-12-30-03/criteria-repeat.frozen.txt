@@ -1,0 +1,38 @@
+Experiment 1 of #3148, one more arm: a plain repeat where a lane links few leads.
+
+Frozen before its figures, and after leads.json. Known before this file: a run of 20
+calls of the fourth text, in which one tampering call of case 11 gave one claim and
+linked 1 of 5 leads, and the other call of the same request linked 5 of 5. The idea
+of the rule comes from that call, so that call is no independent evidence for it. I
+also saw the links and the must-finds of each of these 20 calls.
+
+THE RULE (arm E)
+Code repeats a lane call once, unchanged, where the share of its leads that a claim
+links is under a limit. The claims of both calls count. No new prompt, no schema and
+no disposition. A lane with no lead never repeats.
+
+DATA
+Each stored call with links: the runs of QA-2026-12-29-01 and QA-2026-12-30-01, the
+20 calls of the fourth text, and 60 calls of the six STRIDE lanes of cases 05, 10,
+16, 17 and 20, 30 with the present text and 30 with the third. A group is the calls
+with one text, one case and one lane, which got the same request.
+
+FIGURES, for the limits 30%, 50%, 70%, 90% and 100% and for each text
+- fires: the calls under the limit, with the 95% interval of Clopper and Pearson;
+- added: for each call that fires, the mean over the OTHER calls of its group of the
+  leads and the must-finds that the other call links or matches and this one does
+  not. A group with one call gives the fires and no "added";
+- cost: the mean cost of a call of the text, times the fires, for each job of six
+  lanes.
+The second try of the issue is the comparison. Give it its ceiling: it runs for each
+call with one or more leads with no link, and it finds each must-find at such a lead.
+
+WHAT DECIDES
+A limit is worth a design where, with the third and the fourth text together, it
+fires in 10% of the calls or fewer, and the repeats give half or more of the
+must-finds that the second try has as its ceiling. Any other limit is not. No new
+paid run is necessary for the added part, because a repeat of the same request is
+what the stored groups hold.
+
+EXPECTED: the limit 50% fires in 5% of the calls or fewer with the later texts, and
+costs less than 5% of a job.

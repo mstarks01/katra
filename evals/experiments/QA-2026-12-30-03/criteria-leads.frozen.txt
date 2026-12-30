@@ -1,0 +1,58 @@
+Experiment 1 of #3148, the free part: where does each lead of a lane go?
+
+Frozen before the first computation. Known before this file: the figures of
+QA-2026-12-29-01.md and QA-2026-12-30-01.md (leads linked per text: 73, 102
+and 106 of 112), ADR 0030, QA-2026-09-24-03-E1 and -E2.
+
+DATA
+The 24 answers of outputs.jsonl and the 10 new-prompt answers of
+outputs-repeat.jsonl of QA-2026-12-29-01, and the 60 answers of
+QA-2026-12-30-01. The old-prompt answers have no links, so each of their leads
+is "unknown". No answer of the fourth text (cb0b907e9) exists.
+
+UNIT
+One lead in one call. Claims that link to no lead are counted apart, and they
+are no fault.
+
+STATE OF A LEAD, from code only, the first line that holds
+1. not delivered: today's preparation gives the lead to a lane of the case, and
+   no call of the run asked that lane, or the request held no such lead.
+2. unknown: the answer has no field for a link.
+3. delivered, no link: no claim of the answer names its ID.
+4. kept by the fan-in: at least one claim that names its ID is a draft after the
+   shipped fan-in of today. The critic did not run, so what the critic does is
+   unknown, and the state says so.
+5. dropped at the proposal, the join or a rule of the package: each claim that
+   names its ID is dropped by the shipped fan-in. The state carries the
+   recorded causes.
+For a Report: a claim in rejected_claims is "rejected by the critic", a claim in
+claims or mitigated_claims "survives", and a claim in returned_claims "returned".
+A Report narrows its links to the claims it holds. So a lead with no link is
+"unknown" where the lane has a dropped claim, and "delivered, no link" where it
+has none.
+No state comes from an element that a claim and a lead share.
+
+The stored answers leave out severity and mitigations. The replay puts in one
+constant severity and one constant mitigation, because no drop reads them.
+
+EXPECTED
+a. The leads that today's preparation gives equal the stored leads in each call.
+b. Not delivered: only the elevation-of-privilege lane of case 06.
+c. The fan-in drops at most 5% of the claims that name a lead, and at most 2% of
+   the linked leads lose each of their claims.
+d. No link state "kept" is stated as "in the Report".
+
+THE CEILING OF THE PAID PART
+A disposition or a second try can add only what a lane left out. So count, for
+each missed must-find of a call, if a lead with no link sits at its place: the
+element set of the lead contains the elements of the reference, or the reverse.
+This is the grain of QA-2026-09-24-03-E1. It is a ceiling and no state.
+Expected with the third text: at most 2 of the 7 missed must-finds of the 20
+calls sit at a lead with no link.
+
+DECISION RULE FOR THE PAID PART
+Recommend the paid run where, with the third text, 3 or more different must-finds
+are missed in half or more of their calls and sit at a lead with no link in these
+calls. Below that, price the design, and recommend against the run. The rule has
+one more way in: the 24 lanes of QA-2026-12-29-01 with the present text, outside
+the tampering lane, hold 3 or more such must-finds.

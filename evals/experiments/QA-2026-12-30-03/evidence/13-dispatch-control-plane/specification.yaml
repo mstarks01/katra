@@ -1,0 +1,31 @@
+openapi: 3.1.0
+info:
+  title: Dispatch API
+  version: 2026-11-30
+servers:
+  - url: https://dispatch.control-plane.example
+    description: production
+paths:
+  /v1/dispatch:
+    post:
+      operationId: dispatchRequest
+      summary: The dispatch console sends a dispatch request.
+      description: This document does not say how an engineer signs in.
+      responses:
+        "200":
+          description: The request is accepted.
+  /v1/work-orders:
+    post:
+      operationId: postWorkOrders
+      summary: The schedule importer posts the parsed work orders.
+      security:
+        - apiToken: []
+      responses:
+        "202":
+          description: The work orders are accepted.
+components:
+  securitySchemes:
+    apiToken:
+      type: apiKey
+      in: header
+      name: X-Api-Token

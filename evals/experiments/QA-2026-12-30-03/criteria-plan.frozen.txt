@@ -1,0 +1,32 @@
+Experiment 1 of #3148: how many calls can decide the paid part?
+
+Frozen before the simulation, and after leads.json.
+
+DATA: the 9 must-finds of the five tampering lanes, each with its matches in the
+4 calls of the third text (leads.json). The chance p of each must-find is a draw
+from Beta(matches + 0.5, misses + 0.5), so 4 of 4 is not taken as certain.
+
+ARMS, one pass over the five lanes
+A  the fourth text, one call for each lane
+B  the same with a disposition for each lead that no claim names, one call
+C  B, then at most one second try about the unresolved leads
+D  A, then one plain repeat of the same request; the claims of both count
+C and D have the same cost, so the test of C is C against D.
+
+SCENARIOS
+null      the second try finds each must-find with the chance p, as a repeat does
+half      the second try finds each must-find that the first call missed with a
+          chance of 0.5, or p where p is higher
+ceiling   the second try finds each one that the first call missed
+measured  the second try finds a must-find only where a lead with no link sits at
+          its place, which is the share that leads.json gives
+
+DECISION: C is better where its must-finds matched, summed over the passes, are
+more than those of D by a margin. For each number of passes the margin is the
+smallest one with a false alarm of 10% or less under "null".
+
+ANSWER: the smallest number of passes with a power of 80% or more, for "half" and
+for "ceiling", up to 40 passes. 20,000 draws, seed 3148.
+
+EXPECTED: "ceiling" needs 4 passes or fewer, "half" needs more than 4, and
+"measured" has no number, because no must-find is at a lead with no link.

@@ -1,0 +1,26 @@
+# Service mesh configuration, exported from the control plane.
+# environment: staging
+# exported: 2026-12-14
+# revision: 41
+listeners:
+  - name: storefront-public
+    address: 0.0.0.0:443
+    tls:
+      certificate: storefront-public
+      minimum_version: TLSv1_2
+    routes:
+      - path: /orders
+        methods: [POST]
+        upstream: storefront-api
+      - path: /webhooks/settlement
+        methods: [POST]
+        upstream: storefront-api
+upstreams:
+  - name: order-service
+    callers: [storefront-api]
+    protocol: grpc
+    request_authentication: mtls
+  - name: receipt-archive
+    callers: [order-service]
+    protocol: http
+    tls_mode: disabled
