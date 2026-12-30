@@ -1,0 +1,1161 @@
+{
+ "01-1": {
+  "answers": [
+   "C1"
+  ],
+  "unsure": []
+ },
+ "01-2": {
+  "answers": [
+   "C2"
+  ],
+  "unsure": []
+ },
+ "01-3": {
+  "answers": [],
+  "unsure": []
+ },
+ "01-4": {
+  "answers": [
+   "C3"
+  ],
+  "unsure": []
+ },
+ "01-5": {
+  "answers": [
+   "C4"
+  ],
+  "unsure": []
+ },
+ "01-6": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "01-7": {
+  "answers": [
+   "C6"
+  ],
+  "unsure": []
+ },
+ "02-1": {
+  "answers": [],
+  "unsure": []
+ },
+ "02-2": {
+  "answers": [
+   "C4"
+  ],
+  "unsure": []
+ },
+ "02-3": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "02-4": {
+  "answers": [
+   "C6"
+  ],
+  "unsure": []
+ },
+ "03-1": {
+  "answers": [
+   "C1"
+  ],
+  "unsure": []
+ },
+ "03-2": {
+  "answers": [
+   "C2"
+  ],
+  "unsure": []
+ },
+ "03-3": {
+  "answers": [
+   "C3"
+  ],
+  "unsure": []
+ },
+ "03-4": {
+  "answers": [
+   "C4"
+  ],
+  "unsure": []
+ },
+ "03-5": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "03-6": {
+  "answers": [
+   "C6"
+  ],
+  "unsure": []
+ },
+ "04-1": {
+  "answers": [
+   "C1"
+  ],
+  "unsure": []
+ },
+ "04-2": {
+  "answers": [
+   "C2"
+  ],
+  "unsure": []
+ },
+ "04-3": {
+  "answers": [
+   "C3"
+  ],
+  "unsure": []
+ },
+ "04-4": {
+  "answers": [
+   "C4"
+  ],
+  "unsure": []
+ },
+ "04-5": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "04-6": {
+  "answers": [
+   "C6"
+  ],
+  "unsure": []
+ },
+ "05-1": {
+  "answers": [
+   "C1"
+  ],
+  "unsure": []
+ },
+ "05-2": {
+  "answers": [
+   "C2"
+  ],
+  "unsure": []
+ },
+ "05-3": {
+  "answers": [
+   "C3"
+  ],
+  "unsure": []
+ },
+ "05-4": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "05-5": {
+  "answers": [
+   "C6"
+  ],
+  "unsure": []
+ },
+ "06-1": {
+  "answers": [],
+  "unsure": []
+ },
+ "06-2": {
+  "answers": [],
+  "unsure": []
+ },
+ "06-3": {
+  "answers": [
+   "C4"
+  ],
+  "unsure": []
+ },
+ "06-4": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "07-1": {
+  "answers": [],
+  "unsure": []
+ },
+ "07-2": {
+  "answers": [],
+  "unsure": []
+ },
+ "07-3": {
+  "answers": [],
+  "unsure": []
+ },
+ "07-4": {
+  "answers": [
+   "C4"
+  ],
+  "unsure": []
+ },
+ "07-5": {
+  "answers": [
+   "C5",
+   "C6"
+  ],
+  "unsure": []
+ },
+ "07-6": {
+  "answers": [],
+  "unsure": []
+ },
+ "07-7": {
+  "answers": [],
+  "unsure": []
+ },
+ "08-1": {
+  "answers": [],
+  "unsure": []
+ },
+ "08-2": {
+  "answers": [],
+  "unsure": []
+ },
+ "08-3": {
+  "answers": [],
+  "unsure": []
+ },
+ "09-1": {
+  "answers": [
+   "C2"
+  ],
+  "unsure": []
+ },
+ "09-2": {
+  "answers": [
+   "C3"
+  ],
+  "unsure": []
+ },
+ "09-3": {
+  "answers": [
+   "C4"
+  ],
+  "unsure": []
+ },
+ "09-4": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "10-1": {
+  "answers": [],
+  "unsure": []
+ },
+ "10-2": {
+  "answers": [],
+  "unsure": []
+ },
+ "10-3": {
+  "answers": [],
+  "unsure": []
+ },
+ "10-4": {
+  "answers": [
+   "C4"
+  ],
+  "unsure": []
+ },
+ "10-5": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "10-6": {
+  "answers": [
+   "C6"
+  ],
+  "unsure": []
+ },
+ "11-1": {
+  "answers": [
+   "C1"
+  ],
+  "unsure": []
+ },
+ "11-2": {
+  "answers": [
+   "C2"
+  ],
+  "unsure": []
+ },
+ "11-3": {
+  "answers": [
+   "C3"
+  ],
+  "unsure": []
+ },
+ "11-4": {
+  "answers": [],
+  "unsure": []
+ },
+ "11-5": {
+  "answers": [
+   "C4"
+  ],
+  "unsure": []
+ },
+ "11-6": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "12-1": {
+  "answers": [],
+  "unsure": []
+ },
+ "12-2": {
+  "answers": [],
+  "unsure": []
+ },
+ "12-3": {
+  "answers": [],
+  "unsure": [
+   {
+    "id": "C3",
+    "why": "The claim names a missing message-integrity control and an attacker on the support-facing path, but it describes a forged request and not an altered one."
+   }
+  ]
+ },
+ "12-4": {
+  "answers": [
+   "C4"
+  ],
+  "unsure": []
+ },
+ "12-5": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "12-6": {
+  "answers": [
+   "C6"
+  ],
+  "unsure": []
+ },
+ "12-7": {
+  "answers": [],
+  "unsure": []
+ },
+ "12-8": {
+  "answers": [],
+  "unsure": []
+ },
+ "13-1": {
+  "answers": [],
+  "unsure": []
+ },
+ "13-2": {
+  "answers": [],
+  "unsure": []
+ },
+ "13-3": {
+  "answers": [],
+  "unsure": []
+ },
+ "13-4": {
+  "answers": [
+   "C4"
+  ],
+  "unsure": []
+ },
+ "13-5": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "13-6": {
+  "answers": [
+   "C6"
+  ],
+  "unsure": []
+ },
+ "14-1": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "14-2": {
+  "answers": [],
+  "unsure": []
+ },
+ "14-3": {
+  "answers": [],
+  "unsure": []
+ },
+ "14-4": {
+  "answers": [],
+  "unsure": []
+ },
+ "15-1": {
+  "answers": [
+   "C1"
+  ],
+  "unsure": []
+ },
+ "15-2": {
+  "answers": [
+   "C2"
+  ],
+  "unsure": []
+ },
+ "15-3": {
+  "answers": [
+   "C3"
+  ],
+  "unsure": []
+ },
+ "15-4": {
+  "answers": [
+   "C4"
+  ],
+  "unsure": []
+ },
+ "15-5": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "15-6": {
+  "answers": [
+   "C6"
+  ],
+  "unsure": []
+ },
+ "16-1": {
+  "answers": [
+   "C1"
+  ],
+  "unsure": []
+ },
+ "16-2": {
+  "answers": [
+   "C2"
+  ],
+  "unsure": []
+ },
+ "16-3": {
+  "answers": [
+   "C3"
+  ],
+  "unsure": []
+ },
+ "16-4": {
+  "answers": [
+   "C4"
+  ],
+  "unsure": []
+ },
+ "16-5": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "16-6": {
+  "answers": [
+   "C6"
+  ],
+  "unsure": []
+ },
+ "17-1": {
+  "answers": [],
+  "unsure": []
+ },
+ "17-2": {
+  "answers": [],
+  "unsure": []
+ },
+ "17-3": {
+  "answers": [
+   "C4"
+  ],
+  "unsure": []
+ },
+ "17-4": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "17-5": {
+  "answers": [],
+  "unsure": []
+ },
+ "18-1": {
+  "answers": [
+   "C2"
+  ],
+  "unsure": []
+ },
+ "18-2": {
+  "answers": [
+   "C3"
+  ],
+  "unsure": []
+ },
+ "18-3": {
+  "answers": [
+   "C4"
+  ],
+  "unsure": []
+ },
+ "18-4": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "19-1": {
+  "answers": [],
+  "unsure": []
+ },
+ "19-2": {
+  "answers": [
+   "C4"
+  ],
+  "unsure": []
+ },
+ "19-3": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "20-1": {
+  "answers": [
+   "C1"
+  ],
+  "unsure": []
+ },
+ "20-2": {
+  "answers": [
+   "C2"
+  ],
+  "unsure": []
+ },
+ "20-3": {
+  "answers": [],
+  "unsure": []
+ },
+ "20-4": {
+  "answers": [
+   "C3"
+  ],
+  "unsure": []
+ },
+ "20-5": {
+  "answers": [
+   "C4"
+  ],
+  "unsure": []
+ },
+ "20-6": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "21-1": {
+  "answers": [
+   "C2"
+  ],
+  "unsure": []
+ },
+ "21-2": {
+  "answers": [
+   "C3"
+  ],
+  "unsure": []
+ },
+ "21-3": {
+  "answers": [
+   "C4"
+  ],
+  "unsure": []
+ },
+ "21-4": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "21-5": {
+  "answers": [],
+  "unsure": []
+ },
+ "21-6": {
+  "answers": [],
+  "unsure": []
+ },
+ "22-1": {
+  "answers": [],
+  "unsure": []
+ },
+ "22-2": {
+  "answers": [
+   "C4"
+  ],
+  "unsure": []
+ },
+ "22-3": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "22-4": {
+  "answers": [
+   "C2"
+  ],
+  "unsure": []
+ },
+ "22-5": {
+  "answers": [
+   "C3"
+  ],
+  "unsure": []
+ },
+ "23-1": {
+  "answers": [
+   "C1"
+  ],
+  "unsure": []
+ },
+ "23-2": {
+  "answers": [
+   "C2"
+  ],
+  "unsure": []
+ },
+ "23-3": {
+  "answers": [
+   "C3"
+  ],
+  "unsure": []
+ },
+ "23-4": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "23-5": {
+  "answers": [
+   "C6"
+  ],
+  "unsure": []
+ },
+ "24-1": {
+  "answers": [
+   "C1"
+  ],
+  "unsure": []
+ },
+ "24-2": {
+  "answers": [
+   "C2"
+  ],
+  "unsure": []
+ },
+ "24-3": {
+  "answers": [
+   "C3"
+  ],
+  "unsure": []
+ },
+ "24-4": {
+  "answers": [
+   "C4"
+  ],
+  "unsure": []
+ },
+ "24-5": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "25-1": {
+  "answers": [
+   "C2"
+  ],
+  "unsure": []
+ },
+ "25-2": {
+  "answers": [
+   "C3"
+  ],
+  "unsure": []
+ },
+ "25-3": {
+  "answers": [
+   "C4"
+  ],
+  "unsure": []
+ },
+ "25-4": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "26-1": {
+  "answers": [],
+  "unsure": []
+ },
+ "26-2": {
+  "answers": [
+   "C4"
+  ],
+  "unsure": []
+ },
+ "26-3": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "26-4": {
+  "answers": [
+   "C6"
+  ],
+  "unsure": []
+ },
+ "27-1": {
+  "answers": [],
+  "unsure": []
+ },
+ "27-2": {
+  "answers": [],
+  "unsure": []
+ },
+ "27-3": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "27-4": {
+  "answers": [],
+  "unsure": []
+ },
+ "27-5": {
+  "answers": [],
+  "unsure": []
+ },
+ "28-1": {
+  "answers": [],
+  "unsure": []
+ },
+ "28-2": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "28-3": {
+  "answers": [],
+  "unsure": []
+ },
+ "28-4": {
+  "answers": [],
+  "unsure": []
+ },
+ "29-1": {
+  "answers": [
+   "C1"
+  ],
+  "unsure": []
+ },
+ "29-2": {
+  "answers": [
+   "C2"
+  ],
+  "unsure": []
+ },
+ "29-3": {
+  "answers": [
+   "C3"
+  ],
+  "unsure": []
+ },
+ "29-4": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "29-5": {
+  "answers": [],
+  "unsure": []
+ },
+ "29-6": {
+  "answers": [],
+  "unsure": []
+ },
+ "29-7": {
+  "answers": [],
+  "unsure": []
+ },
+ "30-1": {
+  "answers": [
+   "C2"
+  ],
+  "unsure": []
+ },
+ "30-2": {
+  "answers": [
+   "C3"
+  ],
+  "unsure": []
+ },
+ "30-3": {
+  "answers": [
+   "C4"
+  ],
+  "unsure": []
+ },
+ "30-4": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "31-1": {
+  "answers": [
+   "C1"
+  ],
+  "unsure": []
+ },
+ "31-2": {
+  "answers": [
+   "C2"
+  ],
+  "unsure": []
+ },
+ "31-3": {
+  "answers": [
+   "C3"
+  ],
+  "unsure": []
+ },
+ "31-4": {
+  "answers": [],
+  "unsure": []
+ },
+ "31-5": {
+  "answers": [
+   "C4"
+  ],
+  "unsure": []
+ },
+ "31-6": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "32-1": {
+  "answers": [
+   "C1"
+  ],
+  "unsure": []
+ },
+ "32-2": {
+  "answers": [
+   "C2"
+  ],
+  "unsure": []
+ },
+ "32-3": {
+  "answers": [
+   "C3"
+  ],
+  "unsure": []
+ },
+ "32-4": {
+  "answers": [
+   "C4"
+  ],
+  "unsure": []
+ },
+ "32-5": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "33-1": {
+  "answers": [
+   "C1"
+  ],
+  "unsure": []
+ },
+ "33-2": {
+  "answers": [
+   "C2"
+  ],
+  "unsure": []
+ },
+ "33-3": {
+  "answers": [
+   "C3"
+  ],
+  "unsure": []
+ },
+ "33-4": {
+  "answers": [
+   "C4"
+  ],
+  "unsure": []
+ },
+ "33-5": {
+  "answers": [
+   "C5",
+   "C6"
+  ],
+  "unsure": []
+ },
+ "33-6": {
+  "answers": [],
+  "unsure": []
+ },
+ "33-7": {
+  "answers": [],
+  "unsure": []
+ },
+ "34-1": {
+  "answers": [
+   "C1"
+  ],
+  "unsure": []
+ },
+ "34-2": {
+  "answers": [],
+  "unsure": []
+ },
+ "34-3": {
+  "answers": [
+   "C2"
+  ],
+  "unsure": []
+ },
+ "34-4": {
+  "answers": [],
+  "unsure": []
+ },
+ "34-5": {
+  "answers": [
+   "C3"
+  ],
+  "unsure": []
+ },
+ "34-6": {
+  "answers": [
+   "C4"
+  ],
+  "unsure": []
+ },
+ "34-7": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "35-1": {
+  "answers": [
+   "C2"
+  ],
+  "unsure": []
+ },
+ "35-2": {
+  "answers": [
+   "C3"
+  ],
+  "unsure": []
+ },
+ "35-3": {
+  "answers": [
+   "C4"
+  ],
+  "unsure": []
+ },
+ "35-4": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "36-1": {
+  "answers": [],
+  "unsure": []
+ },
+ "36-2": {
+  "answers": [
+   "C4"
+  ],
+  "unsure": []
+ },
+ "36-3": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "36-4": {
+  "answers": [],
+  "unsure": []
+ },
+ "36-5": {
+  "answers": [],
+  "unsure": []
+ },
+ "37-1": {
+  "answers": [
+   "C1"
+  ],
+  "unsure": []
+ },
+ "37-2": {
+  "answers": [
+   "C2"
+  ],
+  "unsure": []
+ },
+ "37-3": {
+  "answers": [
+   "C3"
+  ],
+  "unsure": []
+ },
+ "37-4": {
+  "answers": [
+   "C4"
+  ],
+  "unsure": []
+ },
+ "37-5": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "38-1": {
+  "answers": [],
+  "unsure": []
+ },
+ "38-2": {
+  "answers": [],
+  "unsure": []
+ },
+ "38-3": {
+  "answers": [],
+  "unsure": []
+ },
+ "38-4": {
+  "answers": [
+   "C4"
+  ],
+  "unsure": []
+ },
+ "38-5": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "38-6": {
+  "answers": [],
+  "unsure": []
+ },
+ "39-1": {
+  "answers": [
+   "C1"
+  ],
+  "unsure": []
+ },
+ "39-2": {
+  "answers": [],
+  "unsure": []
+ },
+ "39-3": {
+  "answers": [
+   "C2"
+  ],
+  "unsure": []
+ },
+ "39-4": {
+  "answers": [
+   "C3"
+  ],
+  "unsure": []
+ },
+ "39-5": {
+  "answers": [],
+  "unsure": []
+ },
+ "39-6": {
+  "answers": [
+   "C4"
+  ],
+  "unsure": []
+ },
+ "39-7": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ },
+ "40-1": {
+  "answers": [
+   "C1"
+  ],
+  "unsure": []
+ },
+ "40-2": {
+  "answers": [
+   "C2"
+  ],
+  "unsure": []
+ },
+ "40-3": {
+  "answers": [
+   "C3"
+  ],
+  "unsure": []
+ },
+ "40-4": {
+  "answers": [
+   "C4"
+  ],
+  "unsure": []
+ },
+ "40-5": {
+  "answers": [
+   "C5"
+  ],
+  "unsure": []
+ }
+}
