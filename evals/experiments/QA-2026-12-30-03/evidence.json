@@ -52,6 +52,9 @@
    ],
    "environment shown": false
   },
+  "full description": {
+   "extraction calls": 1
+  },
   "conditions": {
    "removed": {
     "bytes": 1197,
@@ -361,6 +364,9 @@
     "# revision: 88"
    ],
    "environment shown": false
+  },
+  "full description": {
+   "extraction calls": 2
   },
   "conditions": {
    "removed": {

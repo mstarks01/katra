@@ -206,6 +206,31 @@ def _carries(row: Mapping[str, Any], fact: Expected, texts: Mapping[str, str]) -
     return quoted and re.search(fact.words, row["value"], re.IGNORECASE) is not None
 
 
+def field_rows(model: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """The control fields of the data flows of a System Model, as rows for
+    :func:`score`.
+
+    Only a value of such a field takes a question away, so a real answer needs a
+    score for the fields beside the score for its rows.
+    """
+    return [
+        {
+            "subject": flow["id"],
+            "predicate": predicate,
+            "value": {"unknown": UNKNOWN, "absent": ABSENT}.get(
+                flow[attribute]["state"], flow[attribute]["detail"]
+            ),
+            "scope": [],
+            "quotes": [
+                {"source_label": cited["label"], "quote": cited["excerpt"]}
+                for cited in flow["citations"]
+            ],
+        }
+        for flow in model["data_flows"]
+        for predicate, attribute in ATTRIBUTES.items()
+    ]
+
+
 def row_of(
     fact: Mapping[str, Any], label: str, environment: str | None
 ) -> dict[str, Any]:
@@ -218,9 +243,7 @@ def row_of(
         "value": fact["value"],
         "scope": scope,
         "basis": "stated",
-        "quotes": [
-            {"source_label": label, "quote": quote} for quote in fact["quotes"]
-        ],
+        "quotes": [{"source_label": label, "quote": quote} for quote in fact["quotes"]],
     }
 
 
@@ -395,17 +418,22 @@ def intake_today(case_id: str) -> dict[str, Any]:
     return found
 
 
+def extraction_calls(sources: Sequence[Source]) -> int:
+    """One call for each section, or one call where the text takes no cut."""
+    plan = extract_plan(sources, {})
+    return 1 if plan is None else len(plan.sections)
+
+
 def size_today(case_id: str, condition: str) -> dict[str, Any]:
     """The bytes of a condition, its share of the limit and its extraction calls."""
     sources = sources_of(case_id, condition)
     limits = source_limits()
     size = sum(source.size_bytes() for source in sources)
-    plan = extract_plan(sources, {})
     return {
         "bytes": size,
         "share of the limit": round(size / limits.max_total_bytes, 4),
         "breach": limits.breach(sources) is not None,
-        "extraction calls": 1 if plan is None else len(plan.sections),
+        "extraction calls": extraction_calls(sources),
     }
 
 
@@ -439,9 +467,11 @@ def main() -> None:
         case_id: {
             "intake": intake_today(case_id),
             "longer export": sections_today(case_id),
+            "full description": {"extraction calls": extraction_calls(full)},
             "conditions": {name: reading(case_id, name) for name in CONDITIONS},
         }
         for case_id in CASES
+        for full in [load_case(CORPUS_DIR / case_id).sources]
     }
     text = json.dumps(found, indent=1)
     (HERE / "evidence.json").write_text(text + "\n", encoding="utf-8")

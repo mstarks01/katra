@@ -50,7 +50,6 @@ NO_LINK = "delivered, no link"
 KEPT = "kept by the fan-in, critic unknown"
 DROPPED = "each linked claim dropped by the fan-in"
 SURVIVES = "survives in the Report"
-RETURNED = "returned with its unit"
 REJECTED = "each linked claim rejected by the critic"
 
 #: The two fields that a stored answer leaves out. No drop reads them.
@@ -110,8 +109,8 @@ def account_block(
     """The state of each lead of a STRIDE block, by lane.
 
     ``leads`` is what each lane read. The block narrows its links to the claims
-    that it holds, so where a claim of the lane was dropped, a lead with no link
-    is unknown.
+    that it holds, so where a claim of the lane was dropped or returned, a lead with
+    no link is unknown.
     """
     place = {
         claim.id: state
@@ -120,14 +119,17 @@ def account_block(
             (SURVIVES, [*block.claims, *block.mitigated_claims]),
         )
         for claim in claims
-    } | {returned.claim_id: RETURNED for returned in block.returned_claims}
+    }
     linked: dict[tuple[str, tuple[str, ...]], set[str]] = defaultdict(set)
     for link in block.answered_candidates or ():
         linked[link.rule_id, tuple(link.element_ids)].add(place[link.claim_id])
     found = {}
     for lane, offered in leads.items():
-        prefix = STRIDE.compose_id(lane, "")
-        lost = any(d.claim_id.startswith(prefix) for d in block.dropped_claims)
+        prefix = STRIDE.id_rule.prefix[lane]
+        lost = any(
+            gone.claim_id.startswith(prefix)
+            for gone in (*block.dropped_claims, *block.returned_claims)
+        )
         silent = UNKNOWN if lost or block.answered_candidates is None else NO_LINK
         found[lane] = [
             Lead(
@@ -136,7 +138,7 @@ def account_block(
                 next(
                     (
                         state
-                        for state in (SURVIVES, RETURNED, REJECTED)
+                        for state in (SURVIVES, REJECTED)
                         if state in linked[lead.rule_id, tuple(lead.element_ids)]
                     ),
                     silent,
