@@ -22,7 +22,7 @@ from pydantic import Field
 
 import katra.fan_in as fan_in_module
 import katra.graph as graph_module
-from evals.harness import modes
+from evals.harness import modes, prices
 from evals.harness.archive import kind_of
 from evals.harness.bundle import reports_dir, write_failures
 from evals.harness.coverage import aggregate_coverage, coverage_totals
@@ -396,6 +396,9 @@ def test_a_case_that_fails_at_report_validation_is_still_metered(monkeypatch, ca
 def test_a_case_the_fan_in_refused_does_not_stop_a_sweep_under_a_cap(monkeypatch, case):
     """Each model call of the case reported before the fan-in refused it, so its
     spend is known and the next case runs."""
+    rates = {EVAL_MODEL: prices.UnitPrices(EVAL_MODEL, 1e-6, 4e-6, None)}
+    monkeypatch.setattr(prices, "unit_prices", rates.get)
+
     run = sweep(monkeypatch, case, DEAD, cap=1000.0)
 
     assert run.stopped_before == ()
