@@ -70,8 +70,12 @@
   // The saved shares by `shareKey` (ADR 0114): the draft's over those the
   // report's run read. A follow-up share replaces the saved one of its
   // question, so a box sends the elements that one covers too.
-  const SAVED_SHARES = new Map([...(EARLIER.shares || []), ...(DRAFT.shares || [])]
-    .map(share => [shareKey(share.answer.key), share]));
+  const SAVED_SHARES = new Map([...boxShares(EARLIER.shares || []), ...boxShares(DRAFT.shares || [])]);
+  // The shares that no box shows. A saved share ends each one of the draft for
+  // its question. One that the run read stays, because the follow-up refuses to
+  // reopen its parts.
+  const RUN_OTHERS = otherShares(EARLIER.shares || []);
+  let draftOthers = otherShares(DRAFT.shares || []);
   // An answer to start an editor from: the draft's, over a kept answer's.
   const startFrom = (kept, key) => {
     const drafted = DRAFT_FACTS.get(questionKey(key));
@@ -1092,6 +1096,11 @@
     })
     .filter(({ answer }) => answer);
 
+  // The answer that each row shows, by its key. A compact row reads none.
+  const rowAnswers = () => new Map([...QUESTION_ROWS]
+    .map(([key, row]) => [key, row.compact ? row.start : row.read()])
+    .filter(([, answer]) => answer));
+
   if (RESUMED_BY) {
     // The follow-up has run, or runs now: the page offers no second one.
     const note = h("p", { class: "meta" }, "Your answers to this report started its follow-up, so this report asks " +
@@ -1258,12 +1267,21 @@
     // the box's share carries it (ADR 0114).
     const entered = () => {
       const edited = changes();
+      const shares = list.changedShares((key) => SAVED_SHARES.get(key) || null);
+      const sent = new Set(shares.map((share) => shareKey(share.answer.key)));
+      const covered = sharesByKey([...RUN_OTHERS, ...draftOthers, ...SAVED_SHARES.values()]);
+      const facts = edited.filter(({ row }) => row.kind !== "link" && !row.inherited)
+        .map(({ row, read, answer }) => {
+          const share = covered.get(rowKey(row));
+          if (!share) return answer;
+          const box = shareKey(row.q.key);
+          return partOverShare(read, row.start, share, sent.has(box) && SAVED_SHARES.get(box) === share);
+        });
       return {
         edited,
         links: edited.filter(({ row }) => row.kind === "link").map(({ answer }) => answer),
-        facts: edited.filter(({ row }) => row.kind !== "link" && !row.inherited)
-          .map(({ answer }) => answer),
-        shares: list.changedShares((key) => SAVED_SHARES.get(key) || null),
+        facts: [...facts, ...answersOfOthers([...RUN_OTHERS, ...draftOthers], shares, facts, rowAnswers())],
+        shares,
       };
     };
     const fitsOne = ({ links, facts, shares }) => links.length <= ANSWER_LIMITS.links
@@ -1294,6 +1312,7 @@
         else DRAFT_FACTS.set(questionKey(answer.key), answer);
       });
       for (const share of shares) SAVED_SHARES.set(shareKey(share.answer.key), share);
+      draftOthers = draftOthers.filter((share) => !shares.some((one) => shareKey(one.answer.key) === shareKey(share.answer.key)));
     };
     const setBusy = (on) => {
       busy = on;

@@ -956,6 +956,167 @@ def test_one_shared_answer_saves_the_answer_for_every_element_ticked(page):
     assert share["answer"]["key"][0] == ""
 
 
+class TestASharedPartBesideAnOwnPart:
+    """An element holds a part of a shared answer, and its own answer to
+    another part of the question (ADR 0114)."""
+
+    def shared_box(self, page):
+        """The first box that asks one question in parts, the row of its first
+        element, and the two parts that the test answers."""
+        pause(page)
+        box = page.locator(
+            "#list details.question-group",
+            has=page.locator(".shared-controls select[data-facet]"),
+        ).first
+        shared = box.locator(".shared-controls select[data-facet]")
+        facets = [one.get_attribute("data-facet") for one in shared.all()[:2]]
+        return box, box.locator("tr[data-key]").first, facets
+
+    def part(self, holder, facet):
+        return holder.locator(f'select[data-facet="{facet}"]')
+
+    def tick(self, page, row, on: bool) -> dict:
+        """Tick or untick the element, and give the request that saves it."""
+        with page.expect_response(_post_to_answer) as done:
+            row.locator("input.share-answer").set_checked(on)
+        assert done.value.ok, done.value.text()
+        saved(page)
+        return done.value.request.post_data_json
+
+    def held(self, page, row) -> tuple[dict[str, str], int]:
+        """What the service holds of the element after a reload: its parts, and
+        how many shares cover it."""
+        key = json.loads(row.get_attribute("data-key"))
+        page.reload()
+        page.wait_for_selector("#asked", state="visible")
+        run = page.url.split("run=")[1].split("&")[0]
+        questions = page.evaluate(
+            "(run) => fetch('/workspace/runs/' + run).then((r) => r.json())", run
+        )["questions"]
+        (answer,) = [
+            one["answer"]["facets"]
+            for one in questions["answered_early"]
+            if one["key"] == key
+        ]
+        covering = [s for s in questions["answered_shares"] if key[0] in s["covers"]]
+        open_groups(page)
+        return answer, len(covering)
+
+    def test_an_untick_leaves_only_the_own_part(self, page):
+        box, row, (first, second) = self.shared_box(page)
+        choose(page, self.part(row, second), "no")
+        self.part(box.locator(".shared-controls"), first).select_option("yes")
+        self.tick(page, row, True)
+        assert self.held(page, row) == ({first: "yes", second: "no"}, 1)
+
+        sent = self.tick(page, row, False)
+
+        assert sent["facts"] == []
+        assert self.held(page, row) == ({second: "no"}, 0)
+        assert self.part(row, first).input_value() == ""
+        assert self.part(row, second).input_value() == "no"
+
+    def test_an_edit_by_hand_keeps_each_part_that_the_row_shows(self, page):
+        """The element leaves the share, and the shared part is its own from
+        then on."""
+        box, row, (first, second) = self.shared_box(page)
+        self.part(box.locator(".shared-controls"), first).select_option("yes")
+        self.tick(page, row, True)
+
+        with page.expect_response(_post_to_answer) as done:
+            self.part(row, second).select_option("no")
+
+        assert done.value.ok, done.value.text()
+        saved(page)
+        assert not row.locator("input.share-answer").is_checked()
+        both = {first: "yes", second: "no"}
+        assert self.held(page, row) == (both, 0)
+        assert self.part(row, first).input_value() == "yes"
+
+    def send(self, page, **answers) -> None:
+        """Save ``answers`` as a client of the API does, and show them."""
+        sent = page.evaluate(
+            """(body) => {
+              const run = new URLSearchParams(location.search).get("run");
+              const post = (questions) => fetch("/answer/" + run, { method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ links: [], facts: [], ...body, save: true,
+                  revision: questions.revision }) });
+              return fetch("/workspace/runs/" + run).then((r) => r.json())
+                .then(({ questions }) => post(questions)).then((r) => r.status);
+            }""",
+            answers,
+        )
+        assert sent == 200
+        page.reload()
+        page.wait_for_selector("#asked", state="visible")
+        open_groups(page)
+
+    def test_a_changed_share_keeps_the_second_share_of_its_question(self, page):
+        """An API client gave the first element an own answer to one shared
+        part. The page then unticks the other element."""
+        box, row, (first, second) = self.shared_box(page)
+        rows = box.locator("tr[data-key]")
+        keys = [json.loads(one.get_attribute("data-key")) for one in rows.all()]
+        shared = {"key": ["", *keys[0][1:]], "facets": {first: "yes", second: "yes"}}
+        covers = [key[0] for key in keys]
+        self.send(page, shares=[{"answer": shared, "covers": covers}])
+        self.send(page, facts=[{"key": keys[0], "facets": {first: "no"}}])
+        assert self.held(page, row) == ({first: "no", second: "yes"}, 1)
+        assert not row.locator("input.share-answer").is_checked()
+
+        self.tick(page, rows.nth(1), False)
+
+        assert self.held(page, row) == ({first: "no", second: "yes"}, 0)
+
+    def test_a_blank_part_of_a_second_share_stops_no_start(self, page):
+        """The page sends no share, so it cannot take the part back. The part
+        stays, as each saved answer that a person blanks."""
+        box, row, (first, second) = self.shared_box(page)
+        rows = box.locator("tr[data-key]").all()
+        key, other = (json.loads(one.get_attribute("data-key")) for one in rows)
+        shared = {"key": ["", *key[1:]], "facets": {first: "yes", second: "yes"}}
+        self.send(page, shares=[{"answer": shared, "covers": [key[0], other[0]]}])
+        self.send(page, facts=[{"key": key, "facets": {first: "no"}}])
+
+        with page.expect_response(_post_to_answer) as done:
+            self.part(row, second).select_option("")
+
+        assert done.value.ok, done.value.text()
+        saved(page)
+        assert self.held(page, row)[0] == {first: "no", second: "yes"}
+
+
+def test_an_untick_of_a_control_beside_an_edit_of_a_shared_part(zoned_page):
+    """The page sends the edited part alone. The other part is the Control's,
+    so it goes with the untick."""
+    page = zoned_page
+    key = ["", "", "", "", "audit-evidence", ""]
+    store = "store:orders-db"
+    facts = [
+        {"key": key, "facets": {"records-actor": "yes", "record-protected": "yes"}}
+    ]
+    audit = keep_control(
+        page, "Audit", {"type": "store", "name": "Orders DB"}, facts=facts
+    )
+    submit_with_controls(page)
+    answer = {"key": key, "facets": {"records-actor": "yes"}}
+    TestASharedPartBesideAnOwnPart().send(
+        page, shares=[{"answer": answer, "covers": [store]}]
+    )
+    page.click("#earlier summary")
+    row = page.locator("#earlier p", has_text="shared answer")
+    row.locator("button", has_text="Change").click()
+    held = _hold_answers(page)
+    page.click(f"#offer-{audit}")
+    page.locator('#earlier select[data-facet="records-actor"]').select_option("no")
+    page.wait_for_timeout(600)
+    _release(page, held, 2)
+
+    (sent,) = held[1].request.post_data_json["facts"]
+    assert sent == {"key": [store, *key[1:]], "facets": {"records-actor": "no"}}
+
+
 def test_cover_every_element_waits_for_a_shared_answer(page):
     """The button "Cover every element" is disabled while the shared answer is
     empty, so a click copies no empty value. A choice enables it (ADR 0113)."""

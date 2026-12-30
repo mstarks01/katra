@@ -678,14 +678,24 @@
     const links = [];
     const shares = [];
     const skip = [];
-    for (const edit of sent.values()) {
+    const held = (view || {}).answered_shares || [];
+    const covered = sharesByKey(held);
+    const inBoxes = boxShares(held);
+    for (const [key, edit] of sent) {
       if (edit.skip) skip.push(edit.q.key);
       if (!edit.answer) continue;
       if (edit.kind === "link") links.push(edit.answer);
       else if (edit.kind === "share") shares.push(edit.answer);
+      else if (covered.has(key)) {
+        const share = covered.get(key);
+        const box = shareKey(edit.q.key);
+        const own = partOverShare(edit.answer, baseOf(edit), share, edits.has(box) && inBoxes.get(box) === share);
+        if (own) facts.push(own);
+      }
       // An edit that only blanks a facet sends the others, as it stands.
       else facts.push(changedPart(edit.answer, baseOf(edit)) || edit.answer);
     }
+    facts.push(...answersOfOthers(otherShares(held), shares, facts, answersOf(view || {})));
     if (!facts.length && !links.length && !shares.length && !skip.length) return null;
     return {
       links, facts, ...(shares.length ? { shares } : {}), save: true, skip, presented: presented(), revision,
@@ -699,9 +709,13 @@
   const batch = () => {
     const sent = new Map();
     const count = { facts: 0, links: 0, skips: 0 };
+    const others = otherShares((view || {}).answered_shares || []);
     for (const [key, edit] of sendable()) {
       const need = { facts: 0, links: 0, skips: edit.skip ? 1 : 0 };
-      if (edit.kind === "share") need.facts = coveredCount([edit.answer]);
+      // The request also answers each element of another share (`bodyOf`).
+      if (edit.kind === "share") {
+        need.facts = coveredCount([edit.answer, ...others.filter((share) => shareKey(share.answer.key) === key)]);
+      }
       else if (edit.answer) need[edit.kind === "link" ? "links" : "facts"] = 1;
       const over = Object.keys(need).some((kind) => count[kind] + need[kind] > ANSWER_LIMITS[kind]);
       if (over) continue;
@@ -796,7 +810,7 @@
     for (const a of data.answered_links || []) {
       held.set(questionKey(a.key), { principal: a.principal, element: a.answer.element });
     }
-    for (const share of data.answered_shares || []) held.set(shareKey(share.answer.key), share);
+    for (const [key, share] of boxShares(data.answered_shares || [])) held.set(key, share);
     return held;
   };
   // Read the answers again, after a stale save or a lost response. An edit

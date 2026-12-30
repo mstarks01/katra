@@ -126,11 +126,14 @@ __all__ = [
     "fact_record",
     "fact_status",
     "facts_named",
+    "joined",
+    "kept_after",
     "key_ref",
     "left_of",
     "merged_facts",
     "needed_facets",
     "needs_of",
+    "overlap",
     "own_part",
     "part_answers",
     "quotes_answer",
@@ -735,6 +738,34 @@ def left_of(fact: FactAnswer, written: FactAnswer) -> FactAnswer | None:
     if not (facets or detail):
         return None
     return _with_facets(fact, facets).model_copy(update={"detail": detail})
+
+
+def kept_after(fact: FactAnswer, written: FactAnswer) -> FactAnswer | None:
+    """What stays of ``fact`` after ``written``, which was merged into it before,
+    goes. It is :func:`left_of`, and a detail that ``written`` does not hold stays
+    alone after an answer in one value goes: a later note added it."""
+    if written.facets is None and fact.detail and not written.detail:
+        return _with_facets(fact, {})
+    return left_of(fact, written)
+
+
+def overlap(one: FactAnswer, other: FactAnswer) -> bool:
+    """Whether two answers to one question both answer one part of it, or both
+    hold a detail. An answer in one value has one part."""
+    if one.detail and other.detail:
+        return True
+    if one.facets is None or other.facets is None:
+        return one.facets is other.facets
+    return not one.facets.keys().isdisjoint(other.facets)
+
+
+def joined(one: FactAnswer, other: FactAnswer) -> FactAnswer:
+    """One answer with each part and the detail of two that do not
+    :func:`overlap`."""
+    # A value replaces an earlier note, so the note alone goes last.
+    earlier, later = (other, one) if one.only_note else (one, other)
+    (both,) = merged_facts([earlier], [later])
+    return both
 
 
 def split_by(

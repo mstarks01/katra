@@ -673,17 +673,16 @@ class QuestionSet:
                 " read that job, and answer here again only if it fails"
             )
         links = given.links
-        check_shares(given.shares, given.facts)
         shares, past = merged_shares(earlier.shares, given.shares, given.facts)
         covered = frozenset().union(*(share.keys() for share in given.shares))
-        taken_back = {key: told for key, told in past.items() if key not in covered}
+        # A follow-up reopens no part, so there an own answer to another part keeps
+        # what the share wrote.
+        staying = covered if self.waiting else covered | {f.key for f in given.facts}
+        taken_back = {key: told for key, told in past.items() if key not in staying}
         # A shared note answers nothing, so its take-back reopens nothing.
         reopened = [key for key, told in taken_back.items() if not told.only_note]
         check_take_back(reopened, earlier.facts, reopen=self.waiting)
-        facts = (
-            *given.facts,
-            *(fact for share in given.shares for fact in share.facts()),
-        )
+        facts = given.written().facts
         earlier = AnswerSet(
             links=earlier.links,
             facts=without_shares(earlier.facts, taken_back),
@@ -2115,6 +2114,8 @@ class AnswerState:
                 control_facts=self.control_facts,
             )
         given = answers.given
+        refuse_repeated_facts(given.facts)
+        check_shares(given.shares, given.facts)
         if not self.waiting:
             if answers.save and given.empty:
                 raise ValueError("a saved draft answers at least one question")

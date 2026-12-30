@@ -37,13 +37,19 @@ read. Precedence and retraction would hold by construction, but every reader
 would have to read the derived answers, and one missed reader would disagree
 with the rest.
 
-**The precedence is stated.** A covered element holds the share's answer:
+**The precedence is stated, part by part.** A covered element holds each part
+of the share's answer, and its own answer to each other part:
 
-- A submission that gives a covered element its own answer as well is
-  refused, and so is a submission with two shares of one question.
-- A later answer of an element's own takes it out of every earlier share.
-- In a draft of a report, a share takes the place of the element's own draft
-  answer, also where the share answers another part.
+- A submission that gives a covered element its own answer to a part of the
+  share, or a note beside the note of the share, is refused. So is a submission
+  with two shares of one question.
+- A later answer of an element's own wins for the parts that it names. The
+  element leaves the share, and a second share of the same question holds what
+  the first one still writes there, for that element alone. An own answer to
+  other parts changes no share, and an own answer to each part of the share
+  leaves nothing of it.
+- In a draft of a report, a share takes the place of the parts that it names
+  in the element's own draft answer.
 - A share replaces the earlier share of its question, and at a pause a part that
   only the earlier share answered goes. An element that leaves
   `covers` loses only the parts and the note the share wrote, and an empty `covers` takes
@@ -51,8 +57,23 @@ with the rest.
 
 **Each covered element counts as a fact answer** toward the bound of one
 request and toward the limit a job holds. A report's draft holds its shares as
-sent; `AnswerSet.expanded` writes them out where a reader needs each element's
+sent; `SentAnswers.written` writes them out where a reader needs each element's
 answer, such as `held_answers`.
+
+**The stored shares tell which parts of a fact answer a share wrote.** An own
+answer to one part gives a job two shares of one question, and never two that
+cover one element. So a withdrawal needs no field that records the origin of a
+part ([#3142](https://github.com/mstarks01/katra/issues/3142)).
+
+**A page sends the shared parts of a row where a hand edit takes the element
+out of its share.** They are then the element's own. An untick clears these parts
+of the row, and the page sends the share without the element. So the service keeps
+a shared part after an edit and removes it after an untick.
+
+**A box shows one share of its question, the first one with the most parts.** A
+changed share replaces each share of the question. So the page sends the
+answer of each element that another share covers as the element's own, as its row
+shows it. A client of the API sends such an answer itself.
 
 ## Consequences
 

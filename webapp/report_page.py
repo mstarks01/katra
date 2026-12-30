@@ -490,7 +490,10 @@ def _draft_payload(state: AnswerState) -> dict[str, object]:
                 link.model_dump(mode="json") | {"key": fold_principal(link.principal)}
                 for link in state.draft.links
             ],
-            "facts": [fact.model_dump(mode="json") for fact in state.draft.facts],
+            # A row shows the answer of its share, so each covered element has one.
+            "facts": [
+                fact.model_dump(mode="json") for fact in state.draft.written().facts
+            ],
             "shares": [share.model_dump(mode="json") for share in state.draft.shares],
         },
         # The shares the report's run read, which a follow-up share of the

@@ -15,7 +15,8 @@ import shutil
 import subprocess
 import threading
 from dataclasses import asdict, replace
-from types import MappingProxyType
+from types import MappingProxyType, SimpleNamespace
+from typing import cast
 
 import pytest
 from fastapi.testclient import TestClient
@@ -69,6 +70,7 @@ from tests.test_webapp import LOOPBACK, SAME_ORIGIN, WEBAPP_LIMITS, posted, star
 from webapp.files_page import file_refusals
 from webapp.main import create_app
 from webapp.page_words import FORM_WORDS, island_tables
+from webapp.report_page import _draft_payload
 from webapp.uploads import PAGE_SOURCE_LABELS
 
 #: The shipped tier config, as the webapp tests build it: one fixture, used here.
@@ -5306,6 +5308,145 @@ calls.push({ tags: box.all("span").filter(s => (s.className || "").startsWith("r
                 "covers": [store.id, flow.id],
             }
         ]
+
+    def test_an_edit_by_hand_sends_each_part_that_the_row_shows(self):
+        """The element leaves its saved share, and the draft keeps the part
+        that the share wrote as the element's own."""
+        payloads, store, flow = self.payloads(
+            {"draft": {"links": [], "facts": [], "shares": []}, "revision": 0}
+        )
+        edit = """
+const size = box.all("select").find(s => s.dataset.facet === "size" && s.dataset.key);
+size.value = "no"; size.listeners.change();
+await box.all("button").find(b => b.textContent === "Save draft").listeners.click();
+"""
+        steps = self.STEPS.replace("TICK", "[0, 1]") + edit
+        calls = _run_answer_block(payloads, steps)["calls"]
+        # The page sends the own answers, then each share, in requests of their own.
+        *_, own, shared = [c["body"] for c in calls if "body" in c]
+        given = [(fact["key"][0], fact["facets"]) for fact in own["facts"]]
+        sent = [(one["covers"], one["answer"]["facets"]) for one in shared["shares"]]
+        assert given == [(store.id, {"rate": "yes", "size": "no"})]
+        assert sent == [([flow.id], {"rate": "yes"})]
+
+    def saved_after(self, steps, *shares, facts=(), run=()) -> tuple[list, list]:
+        """The own answers and the shares that the page sends after ``steps``,
+        where a draft holds ``shares`` and ``facts`` at a reload, and the
+        report's run read the shares ``run``."""
+        # The fields that the payload reads of an Answer State.
+        state = SimpleNamespace(
+            draft=SentAnswers(facts=facts, shares=shares),
+            answers=AnswerSet(shares=run),
+            revision=0,
+        )
+        earlier = _draft_payload(cast(AnswerState, state))
+        payloads, _, _ = self.payloads(earlier)
+        save = """
+await box.all("button").find(b => b.textContent === "Save draft").listeners.click();
+"""
+        calls = _run_answer_block(payloads, steps + save)["calls"]
+        bodies = [c["body"] for c in calls if "body" in c]
+        given = [fact for body in bodies for fact in body["facts"]]
+        sent = [share for body in bodies for share in body.get("shares", [])]
+        return (
+            [(fact["key"][0], fact["facets"]) for fact in given],
+            [(share["covers"], share["answer"]["facets"]) for share in sent],
+        )
+
+    def share(self, facets, *covers) -> SharedAnswer:
+        answer = FactAnswer.model_validate({"key": _LIMITS_SHAPE, "facets": facets})
+        return SharedAnswer(answer=answer, covers=covers)
+
+    def test_an_edit_by_hand_after_a_reload_keeps_the_shared_part(self):
+        """The row shows the part of the share, and the request holds it."""
+        _, store, flow = self.payloads({})
+        edit = """
+const size = box.all("select").find(s => s.dataset.facet === "size" && s.dataset.key);
+size.value = "no"; size.listeners.change();
+"""
+        given, sent = self.saved_after(
+            edit, self.share({"rate": "yes"}, store.id, flow.id)
+        )
+        assert given == [(store.id, {"rate": "yes", "size": "no"})]
+        assert sent == [([flow.id], {"rate": "yes"})]
+
+    def test_a_changed_share_keeps_the_answer_of_an_element_outside_it(self):
+        """The draft holds a second share of the question for the store. The
+        new share replaces it, so the page sends what the row shows."""
+        _, store, flow = self.payloads({})
+        untick = """
+const tick = box.all("input").filter(i => i.className === "share-answer")[1];
+tick.checked = false; tick.listeners.change();
+"""
+        own = FactAnswer.model_validate(
+            {"key": [store.id, *_LIMITS_SHAPE[1:]], "facets": {"rate": "no"}}
+        )
+        both = {"rate": "yes", "size": "yes"}
+        given, sent = self.saved_after(
+            untick,
+            self.share(both, flow.id),
+            self.share({"size": "yes"}, store.id),
+            facts=(own,),
+        )
+        assert given == [(store.id, {"rate": "no", "size": "yes"})]
+        assert sent == [([], both)]
+
+    @pytest.mark.parametrize("edited", [True, False], ids=["edit", "draft"])
+    def test_an_own_part_beside_a_second_share_sends_the_shared_part(self, edited):
+        """A follow-up reopens no part that the run of the report read, so the
+        page names the shared part where another share of the question goes."""
+        _, store, flow = self.payloads({})
+        edit = """
+const size = box.all("select").find(s => s.dataset.facet === "size" && s.dataset.key);
+size.value = "yes"; size.listeners.change();
+"""
+        tick = """
+const tick = box.all("input").filter(i => i.className === "share-answer")[1];
+tick.checked = true; tick.listeners.change();
+"""
+        key = [store.id, *_LIMITS_SHAPE[1:]]
+        own = FactAnswer.model_validate({"key": key, "facets": {"size": "yes"}})
+        both = {"rate": "no", "quota": "yes"}
+        given, sent = self.saved_after(
+            (edit if edited else "") + tick,
+            facts=() if edited else (own,),
+            run=(
+                self.share(both, "process:worker"),
+                self.share({"quota": "yes"}, store.id),
+            ),
+        )
+        assert given == [(store.id, {"quota": "yes"} | {"size": "yes"})]
+        assert sent == [(["process:worker", flow.id], both)]
+
+    def test_an_untick_sends_no_part_that_the_row_shows_blank(self):
+        """Also where a second share of the question held the element before. A
+        part that the run of the report read stays, because the follow-up reopens
+        none."""
+        _, store, flow = self.payloads({})
+        toggle = """
+{ const tick = box.all("input").filter(i => i.className === "share-answer")[0];
+  tick.checked = !tick.checked; tick.listeners.change(); }
+"""
+        save = """
+await box.all("button").find(b => b.textContent === "Save draft").listeners.click();
+"""
+        rate, size = {"rate": "yes"}, {"size": "yes"}
+        for run in ((), (self.share(size, store.id),)):
+            given, sent = self.saved_after(
+                toggle,
+                self.share(rate, store.id, flow.id),
+                run=(self.share({**size, **rate}, "process:worker"), *run),
+            )
+            assert given == ([(store.id, size)] if run else [])
+            assert sent == [([flow.id], rate)]
+
+        given, sent = self.saved_after(
+            toggle + save + toggle,
+            self.share(rate | size, flow.id),
+            self.share(size, store.id),
+        )
+        assert given == []
+        assert [set(covers) for covers, _ in sent] == [{store.id, flow.id}, {flow.id}]
 
     def test_a_share_keeps_the_parts_the_saved_one_covers(self):
         held = {

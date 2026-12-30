@@ -729,7 +729,7 @@ const questionList = ({
   // each element it covers is ticked and holds it. A box whose share waits to be
   // saved (`pending`) keeps what the person did.
   const restoreShares = (shares, pending) => {
-    const held = new Map(shares.map((share) => [shareKey(share.answer.key), share]));
+    const held = boxShares(shares);
     for (const box of boxes) {
       const members = box.rows.filter((row) => row.kind === "fact");
       if (!box.shared || !members.length) continue;
@@ -796,6 +796,23 @@ const shareKey = (key) => `share:${questionKey(shapeOf(key))}`;
 // that covers it (`SharedAnswer.key_of`).
 const sharesByKey = (shares) => new Map(shares.flatMap((share) => share.covers
   .map((element) => [questionKey(withElement(share.answer.key, element)), share])));
+// The share that each box shows, by its `shareKey`. An own answer to one part
+// of a share leaves a second share of the question with the other parts, for
+// that element alone. The box shows the first one with the most parts.
+const boxShares = (shares) => {
+  const parts = (share) => Object.keys(share.answer.facets || {}).length;
+  const found = new Map();
+  for (const share of shares) {
+    const key = shareKey(share.answer.key);
+    if (!found.has(key) || parts(share) > parts(found.get(key))) found.set(key, share);
+  }
+  return found;
+};
+// Each share that no box shows.
+const otherShares = (shares) => {
+  const shown = new Set(boxShares(shares).values());
+  return shares.filter((share) => !shown.has(share));
+};
 // How many elements the shares cover. Each counts as one fact answer in a
 // request (ADR 0114).
 const coveredCount = (shares) => shares.reduce((n, share) => n + share.covers.length, 0);
@@ -882,6 +899,40 @@ const changedPart = (answer, start) => {
   if (!Object.keys(given).length && note === (start.detail || "")) return null;
   // The service takes an answer with no facet only where it holds a note.
   return Object.keys(given).length || note ? withDetail({ key: answer.key, facets: given }, note) : answer;
+};
+// What a page sends of `answer` where `share` covers the element and the
+// service holds `start`. The answer takes over each part that the share wrote
+// and that the row still shows, so these stay when the element leaves the
+// share. `leaves` says that the page sends the share of the box without the
+// element, which takes back each part that the row does not show. Where it does
+// not, the answer takes over each part of the share. Null where nothing is left
+// to send.
+const partOverShare = (answer, start, share, leaves) => {
+  const part = changedPart(answer, start);
+  if (!answer.facets || !share.answer.facets) return part && answer;
+  const written = Object.entries(share.answer.facets)
+    .filter(([facet]) => !leaves || facet in answer.facets)
+    .map(([facet, value]) => [facet, answer.facets[facet] || value]);
+  const facets = { ...Object.fromEntries(written), ...(part && part.facets) };
+  const note = (part && part.detail) || "";
+  return Object.keys(facets).length || note ? withDetail({ key: answer.key, facets }, note) : null;
+};
+// The answers that a request sends beside its `shares`, because a share
+// replaces each share of its question. The row of an element of one of the
+// `others` (`otherShares`) shows its answer with no tick, so the page sends that
+// answer as the element's own. `current` holds the answer of each row by key. An
+// element that `facts` or a share of the request answers sends none here.
+const answersOfOthers = (others, shares, facts, current) => {
+  const sent = new Set(shares.map((share) => shareKey(share.answer.key)));
+  const answered = new Set([...facts.map((fact) => questionKey(fact.key)), ...sharesByKey(shares).keys()]);
+  return [...sharesByKey(others)]
+    .filter(([key, share]) => sent.has(shareKey(share.answer.key)) && !answered.has(key))
+    .map(([key, share]) => {
+      const now = current.get(key);
+      if (!now) return { ...share.answer, key: JSON.parse(key) };
+      if (!now.facets || !share.answer.facets) return now;
+      return withDetail({ key: now.key, facets: { ...share.answer.facets, ...now.facets } }, now.detail);
+    });
 };
 // Two answers are one answer when the fields the submitter gives agree. The
 // service serves every field, with its defaults and with the value it

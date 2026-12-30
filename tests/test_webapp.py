@@ -1432,7 +1432,8 @@ def run_viewer_helpers(script: str):
         f"{FIRST_VIEWER_CONSTANT} is gone, so this test no longer knows where"
         " the viewer's helper block ends."
     )
-    helpers = page_javascript("dom.js") + javascript.split(FIRST_VIEWER_CONSTANT)[0]
+    shared = page_javascript("dom.js") + page_javascript("question_list.js")
+    helpers = shared + javascript.split(FIRST_VIEWER_CONSTANT)[0]
     with tempfile.NamedTemporaryFile("w", suffix=".mjs") as handle:
         handle.write(VIEWER_DOM_SHIM + helpers + script)
         handle.flush()
@@ -2500,6 +2501,10 @@ SHARED_ROW_RULES: dict[str, tuple[str, ...]] = {
     "keyRef": ("question_list.js", "first_run.js"),
     "shareKey": ("question_list.js", "report_view.js", "first_run.js"),
     "sharesByKey": ("report_view.js", "first_run.js"),
+    "boxShares": ("question_list.js", "report_view.js", "first_run.js"),
+    "otherShares": ("report_view.js", "first_run.js"),
+    "partOverShare": ("report_view.js", "first_run.js"),
+    "answersOfOthers": ("report_view.js", "first_run.js"),
     "coveredCount": ("report_view.js", "first_run.js"),
     "shareChanged": ("question_list.js", "first_run.js"),
     "sameShare": ("question_list.js", "first_run.js"),

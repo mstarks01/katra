@@ -22,9 +22,20 @@ from typing import Annotated, Self
 
 from pydantic import AfterValidator, BaseModel, ConfigDict
 
-from katra.answer_shares import SharedAnswer, merged_shares, without_shares
-from katra.claims import UnknownKey
-from katra.fact_answers import MAX_HELD_FACTS, FactAnswer, merged_facts, own_part
+from katra.answer_shares import (
+    SharedAnswer,
+    answers_by_key,
+    merged_shares,
+    without_shares,
+)
+from katra.fact_answers import (
+    MAX_HELD_FACTS,
+    FactAnswer,
+    joined,
+    left_of,
+    merged_facts,
+    own_part,
+)
 from katra.links import MAX_HELD_LINKS, LinkAnswer, merged_links
 
 
@@ -51,23 +62,21 @@ class _Answers(BaseModel):
         that the new share covers keeps a part that the new share leaves out,
         because an :class:`AnswerSet` holds the answer of a share as a fact too.
         :meth:`~katra.answer_state.QuestionSet.admit` removes such a part at a
-        pause. ``earlier`` also loses each fact that :meth:`_unwritten` names."""
+        pause."""
         shares, past = merged_shares(earlier.shares, self.shares, self.facts)
-        gone = self._unwritten()
-        kept = [
-            fact for fact in without_shares(earlier.facts, past) if fact.key not in gone
-        ]
+        answered = {fact.key for fact in self.facts}
+        gone = {key: told for key, told in past.items() if key not in answered}
+        kept = self._beside_shares(without_shares(earlier.facts, gone))
         return type(self)(
             links=tuple(merged_links(earlier.links, self.links)),
             facts=tuple(merged_facts(kept, self.facts)),
             shares=shares,
         )
 
-    def _unwritten(self) -> frozenset[UnknownKey]:
-        """The question of each element that a share covers, where the set does
-        not hold the answer of the share as a fact. An own answer that a draft
-        holds there leaves it, also where the share answers another part."""
-        return frozenset()
+    def _beside_shares(self, earlier: Sequence[FactAnswer]) -> Sequence[FactAnswer]:
+        """What stays of ``earlier`` beside the shares of this set, where the
+        set does not hold the answer of a share as a fact."""
+        return earlier
 
 
 class AnswerSet(_Answers):
@@ -98,17 +107,27 @@ class AnswerSet(_Answers):
 class SentAnswers(_Answers):
     """Answers with each share held as a request sent it."""
 
-    def _unwritten(self) -> frozenset[UnknownKey]:
-        return frozenset().union(*(share.keys() for share in self.shares))
+    def _beside_shares(self, earlier: Sequence[FactAnswer]) -> Sequence[FactAnswer]:
+        """Each own answer of a draft loses the parts that a share writes."""
+        shared = answers_by_key(self.shares)
+        kept = (
+            left_of(fact, shared[fact.key]) if fact.key in shared else fact
+            for fact in earlier
+        )
+        return tuple(fact for fact in kept if fact is not None)
 
     def written(self) -> AnswerSet:
         """These answers with each share's answer written as each covered
-        element's own (:meth:`~katra.answer_shares.SharedAnswer.facts`)."""
-        written = [fact for share in self.shares for fact in share.facts()]
+        element's own (:meth:`~katra.answer_shares.SharedAnswer.facts`), beside
+        its own answer to another part. The answers of ``facts`` come first, in
+        their order, because a refusal names one by its position."""
+        written = {fact.key: fact for fact in self.facts}
+        for share in self.shares:
+            for fact in share.facts():
+                own = written.get(fact.key)
+                written[fact.key] = fact if own is None else joined(fact, own)
         return AnswerSet(
-            links=self.links,
-            facts=tuple(merged_facts(self.facts, written)),
-            shares=self.shares,
+            links=self.links, facts=tuple(written.values()), shares=self.shares
         )
 
 
