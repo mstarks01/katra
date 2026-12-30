@@ -44,6 +44,7 @@ from katra.fact_answers import (
     joined,
     left_of,
     merged_facts,
+    needed_facets,
     own_part,
     sent_ref,
     without_part,
@@ -94,8 +95,7 @@ class TakeBack(BaseModel):
         for a link. Its values say nothing."""
         if isinstance(self.key, str):
             return None
-        every = [facet.id for facet in answer_facets(self.key)]
-        facets = dict.fromkeys(self.facets or every, UNKNOWN) or None
+        facets = dict.fromkeys(needed_facets(self.key, self.facets), UNKNOWN) or None
         return FactAnswer(key=self.key, value=UNKNOWN, facets=facets)
 
 
