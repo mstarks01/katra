@@ -68,7 +68,8 @@ part ([#3142](https://github.com/mstarks01/katra/issues/3142)).
 **A page sends the shared parts of a row where a hand edit takes the element
 out of its share.** They are then the element's own. An untick clears these parts
 of the row, and the page sends the share without the element. So the service keeps
-a shared part after an edit and removes it after an untick.
+a shared part after an edit and removes it after an untick. A shared part that a
+person sets to "(leave unanswered)" in the row goes from that element too.
 
 **A box shows one share of its question, the first one with the most parts.** A
 changed share replaces each share of the question. So the page sends the

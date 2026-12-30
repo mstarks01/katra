@@ -717,7 +717,9 @@ class TestTheAdaptiveList:
     def test_a_save_must_answer_something_and_a_final_report_saves_nothing(
         self,
     ):
-        with pytest.raises(ValueError, match="answers or skips at least one"):
+        with pytest.raises(
+            ValueError, match="answers, skips or takes back at least one"
+        ):
             admit(_asked_after([]), facts=[], save=True)
         final = _asked_after([], waiting=False, final=True)
         answer = FactAnswer(key=CAPACITY, value="unknown")

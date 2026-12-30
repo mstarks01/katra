@@ -184,8 +184,13 @@ shows the whole list, sends what it presented, and names no round. A chosen
 option saves at once, and typed text saves 400 ms after the last keystroke.
 The page compares what each row and each shared answer shows with what the service
 holds, and it sends the difference until nothing is left. "Saved" means that
-nothing is left to send. A part that the submitter leaves blank over a saved answer
-sends nothing, so the saved answer stays. The report page sends its draft by the same comparison.
+nothing is left to send. The latest choice of the submitter counts (maintainer's
+decision of 2026-12-30: "The analysis should use whichever answer the user set most
+recently"). So a part that they set to "(leave unanswered)" over a saved answer takes
+that answer back, and the job stores what is left. A part that an earlier analysis
+read stays, because no stored field says that it went. The page then says so. "I
+don't know" replaces the answer at a pause and in a correction, and another answer
+replaces it in a follow-up. The report page sends its draft by the same comparison.
 A part of a row that the submitter did not change follows the service.
 Each row is keyed by its question and stays in place when the list is read
 again. Where a save meets an answer that changed elsewhere, the row says so

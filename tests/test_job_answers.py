@@ -293,7 +293,7 @@ class TestAnsweringAWaitingJob:
     def test_an_empty_save_is_refused_in_the_rules_own_words(self):
         store = memory_store()
         job = waiting(store)
-        with pytest.raises(Refused, match="answers or skips at least one"):
+        with pytest.raises(Refused, match="answers, skips or takes back at least one"):
             asyncio.run(
                 operations(store).answer(
                     job,

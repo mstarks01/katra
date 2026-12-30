@@ -65,17 +65,22 @@ const answerDetail = (value, subject) => {
   return detail;
 };
 const withDetail = (answer, detail) => (detail ? { ...answer, detail } : answer);
-// One facet's select, starting from `before`. `blank` labels the empty option,
-// or is null for no empty option.
-const facetSelect = (blank, before, reopen) => {
+// One facet's select, starting from `before`. `settled` is the answer that the
+// service keeps: over a known one, the select offers no blank and no "I don't know".
+const facetSelect = (before, settled = "") => {
   const select = document.createElement("select");
-  if (blank != null) select.append(optionOf(blank, ""));
+  if (!settled) select.append(optionOf(LEAVE_UNANSWERED, ""));
+  const dontKnow = offersDontKnow(settled, false);
   for (const [label, value] of FACET_CHOICES) {
-    if (value !== DONT_KNOW || offersDontKnow(before, reopen)) select.append(optionOf(label, value));
+    if (value !== DONT_KNOW || dontKnow) select.append(optionOf(label, value));
   }
   select.value = before;
   return select;
 };
+// Whether the focus goes from `controls` to another part of the page. A person who
+// goes to another window comes back to the control.
+const leaves = (event, controls) =>
+  !controls.includes(event.relatedTarget) && !controls.includes(document.activeElement);
 let suggestLists = 0;
 // The input for one answer that is not a facet table: a select of `choices`
 // with a detail beside it, a control's none / don't know / mechanism, or a
@@ -90,7 +95,8 @@ let suggestLists = 0;
 // `nodes` follow the label, and `controls` are the selects and text inputs
 // among them, in order. `read` is the answer's value, or "" for none;
 // `set` writes a value into the input; `answer` is the answer as the service
-// takes it, or null; `known` is whether it says more than "I don't know".
+// takes it, or null; `known` is whether it says more than "I don't know";
+// `incomplete` is whether the person chose to name a mechanism and gave no name yet.
 const answerEditor = (q, { choices, prefill, reopen, changed = () => {} }) => {
   const value = (prefill && !onlyNote(prefill) && prefill.value) || "";
   const dontKnowOffered = offersDontKnow(value, reopen);
@@ -99,6 +105,7 @@ const answerEditor = (q, { choices, prefill, reopen, changed = () => {} }) => {
   let set;
   let nodes;
   let controls;
+  let incomplete = () => false;
   // A closed answer takes a detail beside it; free text needs none.
   let detail = null;
   if (q.form === "choice") {
@@ -139,8 +146,7 @@ const answerEditor = (q, { choices, prefill, reopen, changed = () => {} }) => {
     state.append(optionOf(LEAVE_UNANSWERED, ""), optionOf("There is none", "none"));
     if (dontKnowOffered) state.append(optionOf(DONT_KNOW_WORDS, DONT_KNOW));
     state.append(optionOf("A mechanism, in my own words:", "mechanism"));
-    // The state is the answer: blank sends nothing, and the text is read
-    // only under "mechanism". Typing a mechanism chooses it.
+    // The state is the answer, and the text is read only under "mechanism". Typing a mechanism chooses it.
     const fix = () => { input.disabled = state.value === "none" || state.value === DONT_KNOW; };
     state.addEventListener("change", (event) => {
       fix();
@@ -150,6 +156,15 @@ const answerEditor = (q, { choices, prefill, reopen, changed = () => {} }) => {
       if (input.value.trim()) state.value = "mechanism";
       changed(event);
     });
+    incomplete = () => state.value === "mechanism" && !input.value.trim();
+    // A mechanism with no name is no answer once the person leaves it, so the select
+    // says so.
+    const leave = (event) => {
+      if (!incomplete() || !leaves(event, [state, input])) return;
+      state.value = "";
+      changed(event);
+    };
+    for (const control of [state, input]) control.addEventListener("focusout", leave);
     set = (next) => {
       const fixed = next === "none" || next === DONT_KNOW;
       chooseIn(state, fixed || !next ? next : "mechanism");
@@ -172,7 +187,17 @@ const answerEditor = (q, { choices, prefill, reopen, changed = () => {} }) => {
       input.disabled = box.checked;
       changed(event);
     });
-    input.addEventListener("input", changed);
+    // The text is blank where the person leaves the input, not while they type.
+    let typed = false;
+    input.addEventListener("input", (event) => {
+      typed = true;
+      changed(event);
+    });
+    input.addEventListener("focusout", (event) => {
+      if (!typed || !leaves(event, [input])) return;
+      typed = false;
+      if (!read()) changed(event);
+    });
     const dontKnow = document.createElement("label");
     dontKnow.append(box, ` ${DONT_KNOW_WORDS}`);
     set = (next) => {
@@ -201,5 +226,6 @@ const answerEditor = (q, { choices, prefill, reopen, changed = () => {} }) => {
       return readDetail() ? { key: q.key, facets: {}, detail: readDetail() } : null;
     },
     known: () => Boolean(read()) && read() !== DONT_KNOW,
+    incomplete,
   };
 };

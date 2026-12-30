@@ -10,8 +10,8 @@
 // for when. The page hands in: `list`, the node the boxes go in;
 // `onEdit(rows, event)`, run on each edit with the rows that it changed, which
 // are none where only the shared answer of a box changed;
-// `inputFor(q, prefill, changed)`, the answerEditor for a row; `reopen`,
-// whether a facet offers "I don't know" over a known answer; `contextOf(q)`,
+// `inputFor(q, prefill, changed)`, the answerEditor for a row; `settled(row)`, the
+// answer whose facets offer no blank and no "I don't know", or null; `contextOf(q)`,
 // the lines under a question's "?"; `notes(row)`, nodes under a row's title;
 // `extras(row)`, nodes after a row's input, such as a skip button; and
 // `hueOf(id)`, an element's hue (katra.element_hues) or undefined.
@@ -29,7 +29,7 @@ const questionList = ({
   list,
   onEdit,
   inputFor,
-  reopen,
+  settled = () => null,
   contextOf = () => [],
   notes = () => [],
   extras = () => [],
@@ -76,18 +76,48 @@ const questionList = ({
   // after an edit since then is the person's.
   let requestOut = false;
   const changed = (rows, event) => {
-    for (const row of rows) row.editedSince = requestOut;
+    for (const row of rows) {
+      row.editedSince = requestOut;
+      forgetBlanks(row);
+    }
     onEdit(rows, event);
   };
-  // An edit to a row under a shared answer makes it an exception, which the
-  // shared answer leaves alone from then on.
-  const edited = (row, event) => {
-    if (row.box && row.box.shared) {
-      row.exception = true;
-      row.inherited = false;
-      if (row.tick) row.tick.checked = false;
-      showCovers(row.box);
-    }
+  // `row.leftOut` holds each part that the person set to "(leave unanswered)" in the
+  // row: the ID of a facet, or "" for a value or a link. A shared answer that goes
+  // leaves a part blank too, and that blank follows the service. A part that shows an
+  // answer again is no blank. `row.noteOut` says the same of the note.
+  const forgetBlanks = (row) => {
+    const answer = row.read();
+    const shown = partsOf(answer);
+    for (const part of [...row.leftOut]) if (shown[part]) row.leftOut.delete(part);
+    if (answer && answer.detail) row.noteOut = false;
+  };
+  // What the row says, where the service holds `held`: what it shows, with `held` in
+  // each part that is blank and that the person did not blank. `row.typing` says that
+  // they still type the answer.
+  const said = (row, held) => {
+    const shown = row.read();
+    const blank = Object.entries(partsOf(held)).filter(([part]) => !row.typing && !row.leftOut.has(part));
+    const note = (shown && shown.detail) || (!row.noteOut && held && held.detail) || "";
+    return answerOf({ ...Object.fromEntries(blank), ...partsOf(shown) }, note);
+  };
+  // Make a row under a shared answer an exception, which keeps what it shows and
+  // which the shared answer leaves alone from then on.
+  const leaveShare = (row) => {
+    if (!row.box || !row.box.shared) return;
+    row.exception = true;
+    row.inherited = false;
+    if (row.tick) row.tick.checked = false;
+    showCovers(row.box);
+  };
+  const edited = (row, event, part = "") => {
+    leaveShare(row);
+    if (part === null) row.noteOut = !(row.read() || {}).detail;
+    // An edit of a note blanks no part, and neither does a text that the person still
+    // types.
+    const blank = part !== null && !partsOf(row.read())[part];
+    row.typing = blank && (event?.type === "input" || Boolean(row.incomplete?.()));
+    if (blank && !row.typing) row.leftOut.add(part);
     changed([row], event);
   };
   // The elements the `held` share covers that the box's fact rows `members`
@@ -125,12 +155,17 @@ const questionList = ({
   // what the held share of its box wrote.
   const ownSaved = (row) => {
     const { saved, box: { held } } = row;
-    if (!saved || !held || !held.covers.includes(keyRef(row.q.key).element_id)) return saved;
-    const { answer } = held;
-    const facets = Object.fromEntries(Object.entries(saved.facets || {})
-      .filter(([facet]) => !(answer.facets && facet in answer.facets)));
-    const detail = answer.detail ? "" : saved.detail || "";
-    return Object.keys(facets).length || detail ? withDetail({ key: saved.key, facets }, detail) : null;
+    const covered = saved && held && held.covers.includes(keyRef(row.q.key).element_id);
+    return covered ? withoutShare(saved, held) : saved;
+  };
+  // Show in an opened row the saved own answer of its element, under the shared answer
+  // that its box shows now. A change of that one can wait for its save, and the held
+  // share then wrote another answer.
+  const showCurrent = (row) => {
+    const { box } = row;
+    if (!box || !box.shared) return;
+    const [own, shared] = [ownSaved(row), row.inherited && box.sharedAnswer()];
+    row.show(shared ? answeredOver(own, shared) : own);
   };
   // The note that the held share of its box wrote for an element, or "".
   const heldNote = (row) => {
@@ -146,7 +181,7 @@ const questionList = ({
     const note = (shown && shown.detail) || "";
     const shared = heldNote(row);
     const detail = covered ? note || shared : note === shared ? "" : note;
-    row.show({ ...withHeld(shown, null, ownSaved(row)), detail });
+    row.show({ ...said(row, ownSaved(row)), detail });
   };
   // Undo the last change of a shared answer: the answer before it, and each
   // element it wrote as that element was. One step back.
@@ -183,8 +218,10 @@ const questionList = ({
     const box = row.box;
     if (!box || !box.shared || row.compact) return;
     box.typed = false;
+    row.coveredByAll = false;
     if (row.tick.checked) {
-      row.exception = false;
+      // A blank shared answer takes the place of no own answer.
+      if (box.sharedAnswer()) row.exception = false;
       box.sharedWrite(row);
       row.inherited = true;
       showOwn(row);
@@ -219,6 +256,7 @@ const questionList = ({
       if (row.exception || (own && !onlyNote(own))) continue;
       row.tick.checked = true;
       tickChanged(row);
+      row.coveredByAll = true;
     }
   };
 
@@ -274,10 +312,11 @@ const questionList = ({
   const drawFact = (row, prefill) => {
     const q = row.q;
     const title = questionTitle(q, q.label);
-    const { input, nodes, read, set, setDetail, answer, readDetail, takesNote, known } = inputFor(q, prefill, (event) =>
-      edited(row, event),
+    const { input, nodes, read, set, setDetail, answer, readDetail, takesNote, known, incomplete } = inputFor(q, prefill, (event) =>
+      edited(row, event, event?.target?.className === "answer-detail" ? null : ""),
     );
     row.input = input;
+    row.incomplete = incomplete;
     // An input with no note keeps the note that the service holds.
     row.read = () => {
       const kept = !takesNote && row.saved && row.saved.detail;
@@ -310,6 +349,7 @@ const questionList = ({
     fields.className = "answer-fields";
     fields.append(shown, " ", button("Change", () => {
       drawFact(row, answer);
+      showCurrent(row);
       if (row.input && typeof row.input.focus === "function") row.input.focus();
     }, "quiet"));
     row.node.replaceChildren(title, ...notes(row), fields);
@@ -445,21 +485,22 @@ const questionList = ({
     const grid = row.grid;
     const name = document.createElement("td");
     name.append(...(row.tick ? [row.tick] : []), questionTitle(q, partTag(q)), ...notes(row));
-    // A facet answered before offers no blank where the page cannot reopen
-    // it: the service keeps the earlier answer to a facet left out.
+    // A facet that a report read offers no blank and no "I don't know" in its
+    // follow-up, which refuses each of the two.
     const selects = q.facets.map((facet) => {
       const before = (prefill && prefill.facets && prefill.facets[facet.id]) || "";
-      const select = facetSelect(reopen || !before ? LEAVE_UNANSWERED : null, before, reopen);
+      const fixed = settled(row)?.facets?.[facet.id];
+      const select = facetSelect(before, fixed);
       select.dataset.key = questionKey(q.key);
       select.dataset.facet = facet.id;
       select.setAttribute("aria-label", `${q.element}: ${facet.question}`);
-      select.addEventListener("change", (event) => edited(row, event));
+      select.addEventListener("change", (event) => edited(row, event, facet.id));
       const cell = document.createElement("td");
       cell.append(select);
       return cell;
     });
     const detail = answerDetail((prefill && prefill.detail) || "", q.label);
-    detail.addEventListener("input", (event) => edited(row, event));
+    detail.addEventListener("input", (event) => edited(row, event, null));
     const detailCell = document.createElement("td");
     detailCell.append(detail, " ", ...extras(row));
     const inputs = selects.map((cell) => cell.children[0]);
@@ -515,7 +556,10 @@ const questionList = ({
     const shown = document.createElement("td");
     shown.textContent = answerText(answer);
     const change = document.createElement("td");
-    change.append(button("Change", () => drawFacetRow(row, answer), "quiet"));
+    change.append(button("Change", () => {
+      drawFacetRow(row, answer);
+      showCurrent(row);
+    }, "quiet"));
     row.compact = true;
     row.read = () => null;
     row.cells = [];
@@ -524,6 +568,8 @@ const questionList = ({
   };
   // Draw a row's open editor, with `prefill` as its saved answer or null.
   const drawOpen = (row, prefill) => {
+    row.leftOut = new Set();
+    row.noteOut = row.typing = false;
     if (row.kind === "link") drawLink(row, prefill ? prefill.element : "");
     else if (row.q.form === "facets") drawFacetRow(row, prefill);
     else drawFact(row, prefill);
@@ -531,6 +577,8 @@ const questionList = ({
   };
   // Draw a row's saved answer, compact.
   const drawSaved = (row, answer) => {
+    row.leftOut = new Set();
+    row.noteOut = row.typing = false;
     row.saved = answer;
     if (row.kind === "link") drawCompactLink(row, answer);
     else if (row.q.form === "facets") drawCompactFacets(row, answer);
@@ -586,14 +634,17 @@ const questionList = ({
   // shared answer leaves alone. A capability asks about the whole
   // application, so it never shares.
   const applyShared = (box, write, event) => {
+    // A person who leaves a blank shared answer changes nothing, so "Undo" stays.
+    if (event?.type === "focusout" && !box.lastShared && !box.sharedAnswer()) return;
     const undo = { shared: box.lastShared || null, rows: [] };
     for (const row of box.rows) {
-      if (row.kind !== "fact" || row.compact || row.exception) continue;
+      if (row.kind !== "fact" || row.compact || (row.exception && !row.inherited)) continue;
       if (row.tick && !row.tick.checked) continue;
       undo.rows.push({ row, answer: row.read(), inherited: row.inherited });
       write(row);
       showOwn(row);
       row.inherited = true;
+      if (box.sharedAnswer()) row.exception = false;
     }
     // A typed answer is one change, so one Undo takes all of it back.
     const typed = Boolean(event && event.type === "input");
@@ -612,7 +663,7 @@ const questionList = ({
       box.grid.shared = q.facets.map((facet) => {
         const label = document.createElement("label");
         label.className = "shared-facet";
-        const select = facetSelect(LEAVE_UNANSWERED, "", reopen);
+        const select = facetSelect("");
         select.dataset.facet = facet.id;
         select.addEventListener("change", (event) =>
           applyShared(box, (row) => row.setFacet && row.setFacet(facet.id, select.value), event));
@@ -635,6 +686,7 @@ const questionList = ({
         return Object.keys(facets).length ? { facets } : null;
       };
       box.sharedNoteAlone = () => false;
+      box.sharedShown = () => null;
       box.sharedSet = (answer) => {
         for (const select of selects) select.value = (answer.facets || {})[select.dataset.facet] || "";
       };
@@ -659,6 +711,7 @@ const questionList = ({
       return rest;
     };
     box.sharedNoteAlone = () => onlyNote(shared.answer());
+    box.sharedShown = shared.answer;
     box.sharedTakesNote = shared.takesNote;
     box.sharedSet = (answer) => {
       shared.set(onlyNote(answer) ? "" : answer.value);
@@ -827,6 +880,15 @@ const questionList = ({
     const share = shareOf(box, held);
     return shareChanged(share, held) ? share : null;
   };
+  // What the person set in a row over a part of the `held` share stays the
+  // element's own, also a part that they left unanswered.
+  const coverHeld = (row, held) => {
+    const covered = Boolean(held && held.covers.includes(keyRef(row.q.key).element_id));
+    const own = covered && row.exception && !row.compact
+      && replaced(null, held.answer, said(row, held.answer));
+    if (covered && !own && !row.compact) row.show(said(row, row.saved));
+    cover(row, covered && !own);
+  };
   const cover = (row, covered) => {
     row.inherited = covered;
     if (covered) row.exception = false;
@@ -849,9 +911,11 @@ const questionList = ({
   // request replaces no edit made after it went out.
   const sending = (rows, entries, sent) => {
     requestOut = true;
-    const waits = new Set(entries.filter((entry) => !sent.includes(entry)).map((entry) => entry.key));
+    const waits = new Map(entries.filter((entry) => !sent.includes(entry)).map((entry) => [entry.key, entry]));
     for (const row of rows) {
-      row.sent = !waits.has(rowKey(row));
+      const waiting = waits.get(rowKey(row));
+      row.sent = !waiting;
+      row.waits = waiting?.after ? waiting.answer : null;
       row.editedSince = false;
     }
     for (const box of boxes) {
@@ -862,7 +926,8 @@ const questionList = ({
     }
   };
   // Forget the request that `sending` noted, because the service does not hold it.
-  // `landed` holds the key of each answer and each share that it does hold.
+  // `landed` holds the key of each share and each answer that a landed part of the
+  // request changed.
   const notSent = (rows, landed = new Set()) => {
     requestOut = false;
     for (const row of rows) if (!landed.has(rowKey(row))) row.sent = row.editedSince = false;
@@ -873,19 +938,25 @@ const questionList = ({
   };
   // Show the shares that the service holds now, `held` by `shareKey`. A box that
   // a person did not change takes the answer and the ticks of its share. A row
-  // that is new in the box takes its tick.
+  // that is new in the box takes its tick. Gives whether a share took the place of
+  // a shared answer or a note that covers no element yet, which no request held.
   const followShares = (held) => {
+    let dropped = false;
     requestOut = false;
     for (const box of boxes) {
       const members = box.rows.filter((row) => row.kind === "fact");
       if (!box.shared || !members.length) continue;
       const share = held.get(shareKey(members[0].q.key)) || null;
       const covers = (row) => Boolean(share && share.covers.includes(keyRef(row.q.key).element_id));
-      for (const row of members) if (row.inherited === undefined) cover(row, covers(row));
+      const added = members.filter((row) => row.inherited === undefined);
+      for (const row of added) coverHeld(row, share);
+      const unsent = box.held !== undefined && (box.sharedAnswer() || box.sharedShown());
+      const before = box.held && box.held.answer;
       if (takes(box, share)) {
+        dropped ||= Boolean(share && unsent && !sameAnswer(unsent, before) && !sameAnswer(unsent, share.answer));
         box.sharedSet(share ? share.answer : { value: "", facets: {} });
         box.lastShared = share && share.answer;
-        for (const row of members) cover(row, covers(row));
+        for (const row of members) coverHeld(row, share);
       }
       box.held = share;
       for (const row of members) {
@@ -893,28 +964,49 @@ const questionList = ({
         row.refill = false;
         if (!row.compact) showOwn(row, Boolean(row.inherited && box.sharedAnswer()));
       }
+      // A part that a shared answer left blank shows the own answer that the service
+      // holds. The part that a held share writes can be on its way out.
+      for (const row of members) if (!row.compact) row.show(said(row, ownSaved(row)));
+      for (const row of added) if (!row.compact && sameAnswer(row.read(), row.saved)) showCurrent(row);
       showCovers(box);
     }
+    return dropped;
   };
-  // Show the held share of the box of `key` in place of what a person did.
+  // Show the held share of the box of `key` in place of what a person did to the
+  // shared answer and the ticks. An answer given in a row stays.
   const dropShare = (key) => {
     for (const box of boxes) {
       const members = box.rows.filter((row) => row.kind === "fact");
       if (!box.shared || !members.length || shareKey(members[0].q.key) !== key) continue;
+      const share = shareOf(box);
       for (const row of members) {
-        if (row.inherited && !row.compact) row.show(row.saved);
+        if (!row.exception && !row.compact) {
+          const own = row.inherited ? ownBeside(row.read(), row.saved, share) : null;
+          row.exception = Boolean(own);
+          row.show(own ? filled(own, row.saved) : row.saved);
+        }
         row.inherited = undefined;
       }
       box.held = undefined;
       box.sharedSet({ value: "", facets: {} });
     }
   };
+  // Show the answer that the service holds in a row, or none, in place of what the
+  // person did there, with the tick of the share that covers it.
+  const showHeld = (row) => {
+    if (!row.compact) row.show(row.saved);
+    if (!row.box || !row.box.shared) return;
+    row.exception = false;
+    coverHeld(row, row.box.held);
+    showCovers(row.box);
+  };
   // Show the answer `now` that the service holds in a row, or null, in each part
   // that a person did not change (`withHeld`).
   const followAnswer = (row, now) => {
-    const { saved: was, sent, editedSince } = row;
+    const { saved: was, sent, editedSince, waits } = row;
     row.saved = now;
     row.sent = row.editedSince = false;
+    row.waits = null;
     if (sameAnswer(was, now)) return;
     if (row.compact) {
       if (now) drawSaved(row, now);
@@ -922,7 +1014,10 @@ const questionList = ({
     }
     const shown = row.read();
     if (!editedSince) {
-      row.show(withHeld(shown, was, now, sent));
+      row.show(withHeld(said(row, was), was, now, sent));
+      // A note follows the service, as `withHeld` says.
+      if (waits && !onlyNote(waits)) row.show(answeredOver(row.read(), { facets: waits.facets }));
+      forgetBlanks(row);
       return;
     }
     // Each part that the row shows is the person's. A row that they ticked follows
@@ -938,7 +1033,8 @@ const questionList = ({
   // holds what `rows` and the boxes show. `row.saved` and the shares are
   // what the service holds now: `shown` holds the share of each box by
   // `shareKey`, and `others` the shares that no box shows. Each entry has the
-  // `key` of its question or of its share, a `kind`, and the `answer` to send.
+  // `key` of its question or of its share, a `kind`, and the `answer` to send, or
+  // null. `takes` holds each part to take back (`takenBack`), or null.
   // An entry with `after` goes in a request after that of the share it names. An
   // empty list says that every answer is saved.
   const left = (rows, { shown, others }) => {
@@ -967,9 +1063,12 @@ const questionList = ({
         entry.answer = ownBeside(row.read(), leaving.has(box) ? ownSaved(row) : row.saved, shares.get(row.box));
         if (leaving.has(box)) entry.after = box;
       } else if (share) {
-        entry.answer = partOverShare(row.read(), row.saved, share, leaving.has(box) && shown.get(box) === share);
+        entry.answer = partOverShare(
+          row.read(), row.saved, share, leaving.has(box) && shown.get(box) === share, row.leftOut,
+        );
       } else entry.answer = changedPart(row.read(), row.saved);
-      if (entry.answer) found.push(entry);
+      entry.takes = takenBack(row, row.saved);
+      if (entry.answer || entry.takes) found.push(entry);
     }
     // One request gives an element its own answer or the shared one. An element
     // with a row outside the box, which the person edits, leaves the share.
@@ -978,7 +1077,7 @@ const questionList = ({
       ? { ...entry, answer: withoutElements(entry.answer, own) } : entry));
   };
   return {
-    place, removeRow, drawOpen, drawSaved, drawAlone, untick, followShares, followAnswer, dropShare, left, sending, notSent,
+    place, removeRow, drawOpen, drawSaved, drawAlone, untick, leaveShare, followShares, followAnswer, dropShare, showHeld, said, left, sending, notSent,
   };
 };
 
@@ -1098,13 +1197,19 @@ const sameShare = (a, b) => {
   const covers = (share) => [...share.covers].sort().join("\n");
   return sameAnswer(a.answer, b.answer) && covers(a) === covers(b);
 };
+// Each part of an answer, or of null, by name: a facet by its ID, and a value or the
+// element of a link by "".
+const partsOf = (answer) => (!answer ? {} : answer.facets || { "": answer.element || answer.value });
+// The answer with the parts `parts` (`partsOf`) and the note `detail`.
+const answerOf = ({ "": value = "", ...facets }, detail) => ({
+  value, element: value, facets: Object.keys(facets).length || !value ? facets : undefined, detail,
+});
 // What a row shows after the service holds `now` in place of `was`: `shown`, with
 // each part that a person did not change taken from `now`. A part is one facet,
 // the value, the element of a link, or the note. Each answer can be null. `sent`
 // says that a request held what the row shows (`sending`): each part that the
 // request changed is then the service's.
 const withHeld = (shown, was, now, sent = false) => {
-  const partsOf = (answer) => (!answer ? {} : answer.facets || { "": answer.element || answer.value });
   const noteOf = (answer) => (answer && answer.detail) || "";
   const pick = (mine = "", before = "", held = "") =>
     (mine === before || (sent && held !== before) ? held : mine);
@@ -1114,13 +1219,51 @@ const withHeld = (shown, was, now, sent = false) => {
     const said = pick(mine[part], before[part], held[part]);
     if (said) next[part] = said;
   }
-  const detail = pick(noteOf(shown), noteOf(was), noteOf(now));
-  const { "": value = "", ...facets } = next;
-  const inParts = Object.keys(facets).length || !value;
-  return { value, element: value, facets: inParts ? facets : undefined, detail };
+  return answerOf(next, pick(noteOf(shown), noteOf(was), noteOf(now)));
 };
+// `shown` with each blank part taken from `held`. A blank note stays blank, because a
+// person can take a note away. Each answer can be null.
+const filled = (shown, held) => ({ ...withHeld(shown, null, held), detail: (shown && shown.detail) || "" });
 // Whether a person and somebody else changed one part of `was` to two answers.
 const clash = (shown, was, now) => !sameAnswer(withHeld(shown, was, now), withHeld(now, was, shown));
+// What stays of `answer`, which `share` covers, after the element leaves the share, or
+// null: each part and the note that the share did not write.
+const withoutShare = (answer, { answer: shared }) => {
+  const detail = shared.detail ? "" : answer.detail || "";
+  // A share of a note alone wrote no value.
+  if (!answer.facets && shared.facets) return { ...answer, detail };
+  const facets = Object.fromEntries(Object.entries(answer.facets || {})
+    .filter(([facet]) => !(shared.facets && facet in shared.facets)));
+  return Object.keys(facets).length || detail ? withDetail({ key: answer.key, facets }, detail) : null;
+};
+// What stays of `held`, or of null, after a request takes the parts `takes` back
+// (`takenBack`, `without_part`): the other parts and the note.
+const withoutPart = (held, takes) => {
+  const facets = Object.fromEntries(Object.entries((held && held.facets) || {})
+    .filter(([facet]) => takes.length && !takes.includes(facet)));
+  const detail = (held && held.detail) || "";
+  return Object.keys(facets).length || detail ? { key: held.key, facets, detail } : null;
+};
+// What the service holds after a request gives `answer` over `held`, or null, as an own
+// answer or as that of a share (`merged_facts`): each part that it names, and its
+// note. A test holds this rule, `withoutPart` and `withoutShare` equal to those of
+// the service.
+const answeredOver = (held, answer) => {
+  if (onlyNote(answer)) {
+    if (held && !onlyNote(held)) return { ...held, detail: answer.detail || "" };
+    return answer.detail ? answer : null;
+  }
+  if (!answer.facets || !held || !held.facets) return answer;
+  return { ...held, facets: { ...held.facets, ...answer.facets }, detail: answer.detail || held.detail || "" };
+};
+// Whether `next` holds another answer than `now` in a part that changed since `was`,
+// also a part that went. Each answer can be null.
+const replaced = (was, now, next) => {
+  const [before, after, last] = [was, now, next]
+    .map((answer) => ({ ...partsOf(answer), detail: answer && answer.detail }));
+  return Object.keys({ ...before, ...after }).some((part) =>
+    (after[part] || "") !== (before[part] || "") && (after[part] || "") !== (last[part] || ""));
+};
 // Whether the answer `held` by the service, or null, holds what a request said with
 // `answer`: each part that it names, and its note or that the note goes.
 const holdsAnswer = (held, answer) => {
@@ -1135,8 +1278,8 @@ const holdsAnswer = (held, answer) => {
 // wrote is no answer of the submitter. A changed note alone sends no facet and no
 // value, for the same reason, and an empty map with no note takes the note away
 // (FactAnswer.takes_note). A request that gives a facet keeps the note, so the
-// note goes with the next one. A blank part sends nothing. Null where nothing is
-// left to send.
+// note goes with the next one. `takenBack` gives the blank parts. Null where
+// nothing is left to send.
 const changedPart = (answer, start) => {
   if (!start) return answer;
   if (sameAnswer(answer, start)) return null;
@@ -1150,14 +1293,27 @@ const changedPart = (answer, start) => {
     .filter(([facet, value]) => value !== start.facets[facet]));
   return Object.keys(given).length ? withDetail({ key: answer.key, facets: given }, note) : noted;
 };
+// The parts of `held`, what the service holds, that the person set to "(leave
+// unanswered)" in `row` (`leftOut`): the IDs of the facets, an empty list for a whole
+// answer in one value or a link, or null for none. A note goes on its own way
+// (`changedPart`).
+const takenBack = (row, held) => {
+  const shown = partsOf(row.read());
+  const gone = Object.keys(partsOf(held)).filter((part) => !shown[part] && row.leftOut.has(part));
+  if (!gone.length) return null;
+  return held.facets ? gone : [];
+};
+// Whether `held`, or null, holds a part that a request took back (`takenBack`).
+const holdsPart = (held, takes) => Boolean(held) && !onlyNote(held)
+  && (!takes.length || takes.some((facet) => held.facets && facet in held.facets));
 // What a page sends of `answer` where `share` covers the element and the
 // service holds `start`. The answer takes over each part and the note that the share
 // wrote and that the row still shows, so these stay when the element leaves the
 // share. `leaves` says that the page sends the share of the box without the
-// element, which takes back each part that the row does not show. Where it does
-// not, an edit takes over each part of the share. Null where nothing is left
-// to send.
-const partOverShare = (answer, start, share, leaves) => {
+// element, which takes back each part that the row does not show. Where it does not,
+// an edit takes over each part of the share outside `leftOut`. Null where nothing is
+// left to send.
+const partOverShare = (answer, start, share, leaves, leftOut) => {
   const part = changedPart(answer, start);
   const sharedNote = (leaves && share.answer.detail) || "";
   if (!answer) return sharedNote ? null : part;
@@ -1168,7 +1324,7 @@ const partOverShare = (answer, start, share, leaves) => {
     return note ? withDetail({ key: answer.key, facets: {} }, note) : part;
   }
   const written = Object.entries(share.answer.facets)
-    .filter(([facet]) => !leaves || facet in answer.facets)
+    .filter(([facet]) => facet in answer.facets || !(leaves || leftOut.has(facet)))
     .map(([facet, value]) => [facet, answer.facets[facet] || value]);
   const facets = { ...Object.fromEntries(written), ...(part && part.facets) };
   return Object.keys(facets).length || note ? withDetail({ key: answer.key, facets }, note) : part;
@@ -1196,11 +1352,11 @@ const NOT_KEPT = "The service did not keep an answer of this page. Change it, th
 // `answersOfOthers`.
 const nextRequest = (left, others, current) => {
   const sent = [];
-  const count = { facts: 0, links: 0, skips: 0 };
+  const count = { facts: 0, links: 0, skips: 0, take_backs: 0 };
   const waits = new Set(left.filter((entry) => entry.kind === "share").map((entry) => entry.key));
   for (const entry of left) {
     if (waits.has(entry.after)) continue;
-    const need = { facts: 0, links: 0, skips: entry.skip ? 1 : 0 };
+    const need = { facts: 0, links: 0, skips: entry.skip ? 1 : 0, take_backs: entry.takes ? 1 : 0 };
     if (entry.kind === "share") {
       need.facts = coveredCount([entry.answer, ...others.filter((share) => shareKey(share.answer.key) === entry.key)]);
     } else if (entry.answer) need[entry.kind === "link" ? "links" : "facts"] = 1;
@@ -1211,9 +1367,15 @@ const nextRequest = (left, others, current) => {
   const answersOf = (kind) => sent.filter((entry) => entry.kind === kind && entry.answer).map((entry) => entry.answer);
   const [links, facts, shares] = ["link", "fact", "share"].map(answersOf);
   facts.push(...answersOfOthers(others, shares, facts, current));
+  const takeBack = sent.filter((entry) => entry.takes).map(({ q, takes }) => ({ key: q.key, facets: takes }));
   return {
     sent,
-    body: { links, facts, ...(shares.length ? { shares } : {}) },
+    body: {
+      links,
+      facts,
+      ...(shares.length ? { shares } : {}),
+      ...(takeBack.length ? { take_back: takeBack } : {}),
+    },
     skip: sent.filter((entry) => entry.skip).map((entry) => entry.q.key),
   };
 };

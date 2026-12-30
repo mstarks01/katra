@@ -461,16 +461,26 @@ def test_the_report_draws_in_the_chosen_theme(page):
     assert page.locator(".viz-root").evaluate(ink) != light
 
 
-def test_clearing_a_control_sends_no_answer_for_it(page):
-    """Blank after "There is none" still sent ``none`` (#1289, B1)."""
+def test_a_control_answer_left_unanswered_is_taken_back(page):
+    """The page saves "There is none", and "(leave unanswered)" takes it back. The
+    start then sends no answer."""
     pause(page)
     control = page.locator('#questions select:has(option[value="mechanism"])').first
-    choose(page, control, "none")
-    control.select_option("")
+    with page.expect_response(_post_to_answer) as first:
+        control.select_option("none")
+    (fact,) = first.value.request.post_data_json["facts"]
+    key = json.dumps(json.dumps(fact["key"], separators=(",", ":")))
+    row = page.locator(f"#list :is(tr, p)[data-key={key}]")
+    page.locator("#continue").focus()
+    row.get_by_role("button", name="Change").click()
+    with page.expect_request("**/answer/*") as sent:
+        row.locator("select").select_option("")
+    (taken,) = sent.value.post_data_json["take_back"]
+    assert taken["facets"] == []
+    saved(page)
     with page.expect_request("**/answer/*") as sent:
         page.click("#continue")
-    facts = sent.value.post_data_json["facts"]
-    assert all(fact.get("value") != "none" for fact in facts)
+    assert sent.value.post_data_json["facts"] == []
 
 
 def test_a_submitter_who_skips_every_question_reaches_a_report_that_says_what_is_open(
@@ -1104,8 +1114,8 @@ class TestASharedPartBesideAnOwnPart:
         assert self.held(page, row) == ({first: "no", second: "yes"}, 0)
 
     def test_a_blank_part_of_a_second_share_stops_no_start(self, page):
-        """A blank part sends nothing, so the part stays, as each saved answer
-        that a person blanks."""
+        """The person takes the shared part back from this element, and the
+        start then works."""
         box, row, (first, second) = self.shared_box(page)
         rows = box.locator("tr[data-key]").all()
         key, other = (json.loads(one.get_attribute("data-key")) for one in rows)
@@ -1116,7 +1126,7 @@ class TestASharedPartBesideAnOwnPart:
         self.part(row, second).select_option("")
 
         saved(page)
-        assert self.held(page, row)[0] == {first: "no", second: "yes"}
+        assert self.held(page, row)[0] == {first: "no"}
         page.click("#continue")
         page.wait_for_url("**/report/**")
 

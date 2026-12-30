@@ -43,7 +43,13 @@ from katra.budgets import BudgetPolicy
 from katra.claims import UNKNOWN_KEY_FIELDS
 from katra.controls import ControlLimits
 from katra.deployment import Deployment
-from katra.fact_answers import FactAnswer, key_ref
+from katra.fact_answers import (
+    FactAnswer,
+    kept_after,
+    key_ref,
+    merged_facts,
+    without_part,
+)
 from katra.job_answers import OWNER_FILE_GONE
 from katra.jobs import (
     JOB_ID_PATTERN,
@@ -2585,6 +2591,9 @@ def run_list_rules(program: str) -> object:
         pytest.skip("no node on PATH to run the page's script")
     javascript = page_javascript("question_list.js")
     rules = javascript[javascript.index("const questionKey = ") :]
+    editor = page_javascript("answer_editor.js").splitlines()
+    helpers = ("const onlyNote = ", "const withDetail = ")
+    rules += "\n".join(line for line in editor if line.startswith(helpers)) + "\n"
     done = subprocess.run(
         [node, "-"], input=rules + program, capture_output=True, text=True, check=True
     )
@@ -2629,6 +2638,73 @@ def test_the_page_reads_a_key_and_a_share_as_the_service_does():
         "shapes": [list(share.shape) for share in shares for _ in share.covers],
         "covered": [sorted(map(list, share.keys())) for share in shares],
     }
+
+
+def test_the_page_merges_an_answer_as_the_service_does():
+    """``answeredOver``, ``withoutShare`` and ``withoutPart`` in question_list.js are
+    second readers of :func:`merged_facts`, :func:`kept_after` and
+    :func:`without_part`, because the page works out what a request with a lost
+    response left. Each pair of answers is put to both."""
+    key = ("datastore:db", "", "", "", "stored-copy-access", "")
+    told = [
+        {"value": "yes"},
+        {"value": "no"},
+        {"facets": {"encrypted": "yes"}},
+        {"facets": {"encrypted": "no", "restricted": "yes"}},
+        {"facets": {}},
+    ]
+    answers = [
+        FactAnswer.model_validate({"key": key, "detail": note, **one})
+        for one in told
+        for note in ("", "we checked it", "since May")
+    ]
+    given = [
+        (held, new)
+        for held in (None, *(one for one in answers if not one.takes_note))
+        for new in answers
+    ]
+    # A share goes only from an answer that it wrote.
+    written = [
+        (merged_facts([held] if held else [], [share])[0], share)
+        for held, share in given
+        if not share.takes_note
+    ]
+
+    held_facts = [one for one in answers if not one.takes_note]
+    taken = [
+        (held, facets)
+        for held in held_facts
+        for facets in ([], ["encrypted"], ["encrypted", "restricted"])
+        if held.facets or not facets
+    ]
+
+    def parts(answer: FactAnswer | None) -> dict | None:
+        if answer is None:
+            return None
+        said = answer.value if answer.facets is None else answer.facets
+        return {"said": said, "detail": answer.detail}
+
+    def served(pairs) -> str:
+        return json.dumps(
+            [[one and one.model_dump(mode="json") for one in pair] for pair in pairs]
+        )
+
+    page = run_list_rules(
+        "const parts = (answer) => (!answer ? null"
+        " : { said: answer.facets || answer.value, detail: answer.detail || '' });\n"
+        "console.log(JSON.stringify({\n"
+        f"  over: {served(given)}.map(([held, one]) => parts(answeredOver(held, one))),\n"
+        f"  left: {served(written)}"
+        ".map(([held, answer]) => parts(withoutShare(held, { answer }))),\n"
+        f"  gone: {json.dumps([[one.model_dump(mode='json'), at] for one, at in taken])}"
+        ".map(([held, takes]) => parts(withoutPart(held, takes))),\n"
+        "}));"
+    )
+
+    merged = [merged_facts([held] if held else [], [new]) for held, new in given]
+    assert page["over"] == [parts(one[0] if one else None) for one in merged]
+    assert page["left"] == [parts(kept_after(held, share)) for held, share in written]
+    assert page["gone"] == [parts(without_part(held, at)) for held, at in taken]
 
 
 #: Every script the two pages that take answers load.
