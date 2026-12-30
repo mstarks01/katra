@@ -2503,6 +2503,41 @@ await ids.continue.listeners.click(); await settle();
     assert not any("shares" in body for body in bodies)
 
 
+def test_a_shared_note_is_saved_after_its_rows_close():
+    """The service holds an answer for each element, so each row is compact while
+    the person types the rest of the note."""
+    rows = [
+        _control_row(flow, "choice") | {"choices": [{"id": "yes", "name": ""}]}
+        for flow in valid_model().data_flows[:2]
+    ]
+    steps = (
+        _SHARED_STEPS.replace("FACTS", json.dumps(rows))
+        + """
+let held = [];
+globalThis.fetch = async (url, init) => {
+  const body = JSON.parse(init.body);
+  if (body.shares) held = body.shares;
+  calls.push({ url, body });
+  const answer = { ...held[0].answer, facets: null };
+  return { ok: true, status: 200, json: async () => ({ run: "r1", element_hues: {}, link_questions: [],
+    early_questions: [], answered_links: [], answered_shares: held, revision: calls.length,
+    answered_early: ROWS.map((q) => ({ ...q, answer: { ...answer, key: q.key } })) }) };
+};
+for (const row of rowsOf()) { const tick = child(row, "input"); tick.checked = true; tick.listeners.change(); }
+const value = child(shared[0].children[0], "select");
+value.value = "yes"; value.listeners.change(); await settle(); await settle();
+const words = walk(shared[0]).find(n => n.className === "answer-detail");
+words.value = "on each call"; words.listeners.input({ type: "input" }); await settle(); await settle();
+calls.push({ compact: rowsOf().every((row) => !walk(row).some((n) => n.tag === "select")) });
+""".replace("ROWS", json.dumps(rows))
+    )
+    calls = _run_form_script(steps)["calls"]
+    assert {"compact": True} in calls
+    shares = [s for c in calls if "body" in c for s in c["body"].get("shares", [])]
+    assert shares[-1]["answer"]["detail"] == "on each call"
+    assert shares[-1]["covers"] == [row["key"][0] for row in rows]
+
+
 def test_a_part_ticked_after_a_reload_joins_the_held_share():
     """An element the held share covers is answered, so a reload lists it
     under "Your answers", marked shared. An element ticked then joins the

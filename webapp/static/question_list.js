@@ -107,6 +107,12 @@ const questionList = ({
         ? "This answer covers no element yet. Tick each element it covers, or use Cover every element."
         : "This answer covers no element yet."]));
   };
+  // A change of a shared answer that wrote none of `rows`, because each element it
+  // covers has a compact row. The change is an edit of the box all the same.
+  const editedCompact = (box, rows) => {
+    const covered = box.rows.find((row) => row.kind === "fact" && row.inherited);
+    if (!rows.length && covered) onEdit(covered);
+  };
   // Undo the last change of a shared answer: the answer before it, and each
   // element it wrote as that element was. One step back.
   const undoShared = (box) => {
@@ -126,6 +132,7 @@ const questionList = ({
     }
     box.lastShared = undo.shared;
     for (const { row } of undo.rows) onEdit(row);
+    editedCompact(box, undo.rows);
     showCovers(box);
   };
   // An element a person ticks takes the shared answer. Unticking it takes back
@@ -529,6 +536,7 @@ const questionList = ({
     }
     box.undo = undo;
     box.lastShared = box.sharedAnswer();
+    editedCompact(box, undo.rows);
     if (box.undoButton) box.undoButton.hidden = false;
     showCovers(box);
   };
