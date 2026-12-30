@@ -201,7 +201,9 @@ class TestTheDraft:
             job,
             {"facts": _facts(range(MAX_FACT_ANSWERS)), "save": True, "revision": 0},
         )
-        assert first.json() == {"saved": True, "revision": 1}
+        kept = first.json()
+        assert (kept["saved"], kept["revision"]) == (True, 1)
+        assert len(kept["draft"]["facts"]) == MAX_FACT_ANSWERS
         second = _post(
             client,
             job,

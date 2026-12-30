@@ -494,7 +494,7 @@
   // A paused run's questions: one adaptive list, saved as the submitter answers
   // (ADR 0078). The service decides what the list holds and in what order.
   // This page draws each row once, by its key, keeps it in place while the
-  // list around it changes, and sends each change on its own. The service
+  // list around it changes, and sends what is left to save. The service
   // answers every save with the list again, and the page reconciles by key.
   // Every label and option is untrusted and lands as text.
   // ------------------------------------------------------------------------
@@ -513,19 +513,25 @@
   // Every row the page has drawn, by its key as a string: the question, its
   // node, its editor, and the answer the service last acknowledged for it.
   const rows = new Map();
-  // The submitter's edits the service has not acknowledged, by key string:
-  // { q, kind, base, answer, skip, refused, conflict }. `q` and `kind` name
-  // the question, and `base` is the saved answer the edit was made over.
-  // `conflict` is set only while another tab's save contradicts the edit:
-  // { theirs }, the answer saved there, or null where it was removed.
-  // Every edit is a new entry, and an acknowledgement clears an entry only
-  // while it is the one it sent.
-  const edits = new Map();
+  // What the rows and the boxes do not show of what is left to send, by key
+  // string. `skips` holds each question that the submitter skips and that the
+  // service did not take yet. `fixes` holds the other half of a correction
+  // (`offerCorrection`) where its question has no row. `conflicts` holds the
+  // answer, or null, that another tab saved over an answer of this page.
+  // `refused` holds what the service refused, as it was sent: the page sends it
+  // again after an edit, a retry, a start or a save that lands, because one answer
+  // of a request refuses the others. `unkept` holds what the service took and does
+  // not hold: a save that lands does not send it again.
+  const skips = new Map();
+  const fixes = new Map();
+  const conflicts = new Map();
+  const refused = new Map();
+  const unkept = new Map();
   // How long the page waits after a keystroke before it saves. A chosen
   // option is saved at once. 400 ms is the initial target #1632 sets; no
   // measurement of typing chose it.
   const AUTOSAVE_DELAY = 400;
-  // `rowKey` and `changedPart` are question_list.js's, shared with the report page.
+  // `rowKey` is question_list.js's, shared with the report page.
   const say = (node, text) => {
     if (node) node.textContent = text;
   };
@@ -540,11 +546,14 @@
     const active = document.activeElement;
     return Boolean(active && typeof node.contains === "function" && node.contains(active));
   };
+  // The key of each answer that was left to send at the last list of the service
+  // (`reconcile`).
+  let waiting = new Set();
   // An element that holds its box's shared answer waits on the box's share.
-  const dirty = (row) => edits.has(rowKey(row))
-    || Boolean(row.inherited && edits.has(shareKey(row.q.key)));
-  // A row the page must not rebuild: the submitter is editing it, or its edit is
-  // not acknowledged yet.
+  const dirty = (row) => waiting.has(rowKey(row))
+    || Boolean(row.inherited && waiting.has(shareKey(row.q.key)));
+  // A row the page must not rebuild: the submitter is editing it, or the service
+  // does not hold what it shows.
   const busy = (row) => dirty(row) || focused(row.node);
 
   // The parts of the question area. The intro is redrawn from each payload,
@@ -626,12 +635,16 @@
   };
 
   // ---- Saving -------------------------------------------------------------
-  // One request at a time, for this run. A request carries the edits as they
-  // stood when it was sent; an edit made while it was in flight is a new
-  // entry and goes in the next request.
+  // One request at a time, for this run. Each request holds what is left to send
+  // when it goes out (`left`), and the next one follows until nothing is left.
   let saveTimer = null;
   let saving = false;
   let again = false;
+  // What the last request held, where its response was lost.
+  let lostRequest = "";
+  // The entries of a request with a lost response, until the page reads the
+  // answers again and knows whether they landed. Null with none.
+  let unread = null;
   // A save that landed, or one in flight, says nothing; the other states do.
   // The save line says something only on an error: a failed save, or an
   // answer that changed elsewhere. `state` is always on the line's data.
@@ -646,14 +659,41 @@
     // "Save now" shows after a failed save, so it can be retried by hand.
     saveButton.hidden = state !== "failed";
   };
-  // The status the edits warrant: a conflict first, then anything unsaved.
+  // Every entry that is left to send (`questionList.left`), with the skips and
+  // the corrections. "Saved" says that there is none.
+  const left = () => {
+    const found = listLeft(rows.values(), sharesOf(view || {}));
+    for (const [key, { q, answer }] of fixes) found.push({ key, kind: "fact", q, answer });
+    for (const [key, skip] of skips) {
+      const entry = found.find((each) => each.key === key);
+      if (entry) entry.skip = skip;
+      else found.push({ key, ...skip, answer: null, skip });
+    }
+    return found;
+  };
+  const sentAs = ({ answer, skip }) => JSON.stringify([answer, Boolean(skip)]);
+  const isRefused = (entry) => [refused, unkept].some((kept) => kept.get(entry.key) === sentAs(entry));
+  const retryRefused = () => {
+    refused.clear();
+    unkept.clear();
+  };
+  // The entries of `entries` that a request can send now.
+  const ready = (entries = left()) =>
+    entries.filter((entry) => !isRefused(entry) && !conflicts.has(entry.key));
+  // The status that the answers of the page warrant.
   const showState = () => {
-    const conflict = [...edits.values()].some((edit) => edit.conflict);
-    setStatus(conflict ? "conflict" : edits.size ? "unsaved" : "saved");
+    const entries = left();
+    if (conflicts.size) setStatus("conflict");
+    else if (unread || entries.some(isRefused)) setStatus("failed");
+    else setStatus(entries.length ? "unsaved" : "saved");
   };
   const scheduleSave = (delay) => {
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => flush(), delay);
+  };
+  const stopTimer = () => {
+    clearTimeout(saveTimer);
+    saveTimer = null;
   };
   // The listed early questions this page shows: every row drawn from the
   // list the service serves now. The service records only these as shown,
@@ -662,153 +702,115 @@
     [...rows.values()]
       .filter((row) => row.kind === "fact" && row.listed)
       .map((row) => row.q.key);
-  // What an edit of a fact starts from: the answer its row was drawn from,
-  // with each facet that the service holds now. A save can land while the row
-  // is in use, and an untick can take a facet of a Control away.
-  const baseOf = (edit) => {
-    const now = answersOf(view || {}).get(questionKey(edit.q.key));
-    if (!edit.base || !edit.base.facets || !now || !now.facets) return now || edit.base;
-    return { ...now, facets: { ...edit.base.facets, ...now.facets } };
-  };
-  // The edits a request sends: every unacknowledged one that is not refused
-  // and not in conflict. Returns the request body, or null where nothing is
-  // left to send.
-  const bodyOf = (sent) => {
-    const facts = [];
-    const links = [];
-    const shares = [];
-    const skip = [];
-    const held = (view || {}).answered_shares || [];
-    const covered = sharesByKey(held);
-    const inBoxes = boxShares(held);
-    for (const [key, edit] of sent) {
-      if (edit.skip) skip.push(edit.q.key);
-      if (!edit.answer) continue;
-      if (edit.kind === "link") links.push(edit.answer);
-      else if (edit.kind === "share") shares.push(edit.answer);
-      else if (covered.has(key) && !(rows.get(key) || {}).inherited) {
-        const share = covered.get(key);
-        const box = shareKey(edit.q.key);
-        const own = partOverShare(edit.answer, baseOf(edit), share, edits.has(box) && inBoxes.get(box) === share);
-        if (own) facts.push(own);
-      }
-      // An edit that only blanks a facet sends the others, as it stands.
-      else facts.push(changedPart(edit.answer, baseOf(edit)) || edit.answer);
-    }
-    facts.push(...answersOfOthers(otherShares(held), shares, facts, answersOf(view || {})));
-    if (!facts.length && !links.length && !shares.length && !skip.length) return null;
-    return {
-      links, facts, ...(shares.length ? { shares } : {}), save: true, skip, presented: presented(), revision,
-    };
-  };
-  const sendable = () =>
-    new Map([...edits].filter(([, edit]) => !edit.refused && !edit.conflict));
-  // The edits one request carries: the sendable ones, in order, up to the
-  // limits the service publishes for one request (ANSWER_LIMITS). The rest
-  // go in the next request.
-  const batch = () => {
-    const sent = new Map();
-    const count = { facts: 0, links: 0, skips: 0 };
-    const others = otherShares((view || {}).answered_shares || []);
-    const ready = sendable();
-    for (const [key, edit] of ready) {
-      // The own edit of an element goes after the share that covers it.
-      const row = rows.get(key);
-      if (row && row.inherited && ready.has(shareKey(row.q.key))) continue;
-      const need = { facts: 0, links: 0, skips: edit.skip ? 1 : 0 };
-      // The request also answers each element of another share (`bodyOf`).
-      if (edit.kind === "share") {
-        need.facts = coveredCount([edit.answer, ...others.filter((share) => shareKey(share.answer.key) === key)]);
-      }
-      else if (edit.answer) need[edit.kind === "link" ? "links" : "facts"] = 1;
-      const over = Object.keys(need).some((kind) => count[kind] + need[kind] > ANSWER_LIMITS[kind]);
-      if (over) continue;
-      for (const kind of Object.keys(need)) count[kind] += need[kind];
-      sent.set(key, edit);
-    }
-    return sent;
-  };
-  // Save the edits that wait. While a request is in flight, the edits wait
-  // for it, and the promise returned settles once they are sent too, so a
-  // caller that awaits it sees every edit made before the call answered.
+  // Send what is left. While a request is in flight, the promise returned
+  // settles once the requests after it are sent too, so a caller that awaits it
+  // sees every edit made before the call answered.
   let inFlight = Promise.resolve();
   const flush = () => {
-    clearTimeout(saveTimer);
-    if (saving) {
-      again = true;
-      return inFlight;
-    }
-    inFlight = send();
+    stopTimer();
+    if (saving) again = true;
+    else inFlight = send();
     return inFlight;
   };
   const send = async () => {
     saving = true;
+    try {
+      do again = false;
+      // A person still types where a timer runs, and its end sends the rest.
+      while (await sendNext() && (again || !saveTimer));
+    } finally {
+      saving = false;
+    }
+  };
+  // The service took an entry: a skip and a correction that it held wait no more.
+  const dropTaken = (entry) => {
+    if (skips.get(entry.key) === entry.skip) skips.delete(entry.key);
+    if (fixes.get(entry.key)?.answer === entry.answer) fixes.delete(entry.key);
+  };
+  // Send the next request. Gives whether another one can follow.
+  const sendNext = async () => {
     // A Control save in flight returns the next revision: wait for it. With
     // none, the request goes out at once, as leaving the page needs.
     if (scopeInFlight) await scopeInFlight;
-    const sent = batch();
-    const body = bodyOf(sent);
-    if (!body) {
-      // The service holds what these edits say.
-      acknowledge(sent);
-      saving = false;
+    if (unread && !await resync()) return false;
+    const { others } = sharesOf(view || {});
+    const entries = left();
+    const { sent, body, skip } = nextRequest(ready(entries), others, answersOf(view || {}));
+    if (!sent.length) {
       showState();
-      return;
+      return false;
     }
     setStatus("saving");
+    sending(rows.values(), entries, sent);
     try {
       const response = await fetch("/answer/" + pausedRun, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
+        body: JSON.stringify({ ...body, save: true, skip, presented: presented(), revision }),
       });
       await recentLogin.refused(response);
       // A refusal can carry a contradiction beside its message, so the page
       // reads the body once here.
       const data = await jsonOf(response);
-      const problem = refusalMessage(data) ?? "The service did not save these answers. Retry.";
       if (response.ok && data) {
-        acknowledge(sent);
-        // A batch that left edits behind is followed by the next one.
-        if (sendable().size) again = true;
+        const asSent = new Map(sent.map((entry) => [entry.key, sentAs(entry)]));
+        for (const entry of sent) dropTaken(entry);
         answerProblem.hidden = true;
-        // A save answers with the list again; a stand-in may answer less.
-        if (data.early_questions) reconcile(data);
+        lostRequest = "";
+        refused.clear();
+        reconcile(data);
+        // The service took these answers and does not hold them, so the page
+        // does not send them without end.
+        const lost = left().filter((entry) => asSent.get(entry.key) === sentAs(entry));
+        for (const entry of lost) unkept.set(entry.key, sentAs(entry));
+        if (lost.length) refuse(NOT_KEPT);
         showState();
-      } else if (response.ok || response.status === 409) {
-        // Another tab saved first, or an ok answer came with no readable
-        // body and the save may have landed. Read the answers again, keep
-        // every edit that does not contradict them, and show the ones that
-        // do.
-        await resync();
-      } else {
-        for (const [key, edit] of sent) {
-          if (edits.get(key) === edit) edit.refused = true;
-        }
-        refuse(problem);
-        setStatus("failed", problem);
-        if (data?.contradiction) offerCorrection(data.contradiction);
+        return true;
       }
+      if (response.ok) return await readBack(sent);
+      if (response.status === 409) {
+        // Another tab saved first. Read the answers again, keep every edit that
+        // does not contradict them, and show the ones that do.
+        return await resync();
+      }
+      notSent(rows.values());
+      for (const entry of sent) {
+        refused.set(entry.key, sentAs(entry));
+        // The submitter can correct a row that its skip hid.
+        if (entry.skip && rows.has(entry.key)) rows.get(entry.key).node.hidden = false;
+      }
+      const problem = refusalMessage(data) ?? "The service did not save these answers. Retry.";
+      refuse(problem);
+      setStatus("failed", problem);
+      if (data?.contradiction) offerCorrection(data.contradiction);
+      return again;
     } catch {
-      // The response was lost, and the save may have landed. Read the
-      // answers back before anything is sent again.
-      setStatus("failed", "The connection was interrupted. Retry to save again.");
-      await resync();
-    } finally {
-      saving = false;
-      if (again) {
-        again = false;
-        await flush();
-      }
+      return await readBack(sent);
     }
   };
-  // An acknowledgement clears each entry it sent; an edit made since is a new
-  // entry, which stays and is sent next.
-  const acknowledge = (sent) => {
-    for (const [key, edit] of sent) {
-      if (edits.get(key) === edit) edits.delete(key);
-    }
+  // The response was lost, or has no readable body, and the save may have landed.
+  // Read the answers back before anything is sent again. What is lost twice waits
+  // for the submitter.
+  const readBack = async (sent) => {
+    const words = "The connection was interrupted. Retry to save again.";
+    setStatus("failed", words);
+    const request = JSON.stringify(sent.map((entry) => [entry.key, sentAs(entry)]));
+    const twice = request === lostRequest;
+    lostRequest = request;
+    unread = sent;
+    if (!await resync()) return false;
+    if (!twice) return true;
+    const asSent = new Map(sent.map((entry) => [entry.key, sentAs(entry)]));
+    const lost = left().filter((entry) => asSent.get(entry.key) === sentAs(entry));
+    for (const entry of lost) refused.set(entry.key, sentAs(entry));
+    if (lost.length) setStatus("failed", words);
+    return again;
   };
+  // The shares that the service holds: the one that each box shows, by its
+  // `shareKey`, and the others.
+  const sharesOf = (data) => ({
+    shown: boxShares(data.answered_shares || []), others: otherShares(data.answered_shares || []),
+  });
   // What the service holds for each answered question, by key string.
   const answersOf = (data) => {
     const held = new Map();
@@ -816,13 +818,32 @@
     for (const a of data.answered_links || []) {
       held.set(questionKey(a.key), { principal: a.principal, element: a.answer.element });
     }
-    for (const [key, share] of boxShares(data.answered_shares || [])) held.set(key, share);
     return held;
   };
-  // Read the answers again, after a stale save or a lost response. An edit
-  // the service already holds is acknowledged; an edit over an answer that
-  // changed since this page read it is a conflict for the submitter to settle;
-  // every other edit is kept and sent again.
+  // The entries of `sent` that the questions `data` hold.
+  const landed = (sent, data) => {
+    const held = answersOf(data);
+    const { shown } = sharesOf(data);
+    const listed = new Set([...data.early_questions, ...data.link_questions].map((q) => questionKey(q.key)));
+    return sent.filter(({ key, kind, answer, skip }) => {
+      if (skip && listed.has(key)) return false;
+      if (!answer) return true;
+      if (kind !== "share") return holdsAnswer(held.get(key) || null, answer);
+      return coveredCount([answer]) ? sameShare(shown.get(key), answer) : !shown.has(key);
+    });
+  };
+  // The key of each question that the entries `sent` change: a share changes the
+  // answer of each element that it covers or that the share before it covered.
+  const keysOf = (sent) => new Set(sent.flatMap(({ key, kind, answer }) => {
+    if (kind !== "share") return [key];
+    const before = sharesOf(view).shown.get(key);
+    return [key, ...sharesByKey(before ? [answer, before] : [answer]).keys()];
+  }));
+  // Read the answers again, after a stale save or a lost response. An answer of a
+  // request that landed with a lost response is the page's own: an edit made after
+  // it went out stays (`sending`). Another tab can have changed each other answer
+  // (`findConflicts`). What is still left is sent again. Gives whether the page read
+  // the answers.
   const resync = async () => {
     let payload;
     try {
@@ -831,46 +852,55 @@
       if (!response.ok || !payload) throw new Error();
     } catch {
       setStatus("failed", "Could not read the saved answers. Retry.");
-      return;
+      return false;
     }
     if (!payload.questions) {
       // The run no longer waits: its answers started a run, or it stopped.
       refuse("This analysis no longer waits for answers. Open Analyses to see where it went.");
       startButton.disabled = true;
-      return;
+      return false;
     }
     const latest = payload.questions;
-    const theirs = answersOf(latest);
-    for (const [key, edit] of edits) {
-      const held = theirs.get(key);
-      const same = edit.kind === "share" ? sameShare : sameAnswer;
-      if (edit.answer && same(held, edit.answer)) {
-        edits.delete(key);
-      } else if (edit.kind === "share" && !same(held, edit.base)) {
-        // A shared answer changed in another tab: the page shows the saved
-        // one, and says so, rather than overwrite it.
-        edits.delete(key);
-        refuse("A shared answer changed in another tab or window. The page shows the saved one.");
-      } else if (!same(held, edit.base)) {
-        // An edit with no row on the page is the other half of a correction,
-        // and the answer it corrected changed: it is dropped, not shown.
-        if (rows.has(key)) edit.conflict = { theirs: theirs.get(key) || null };
-        else edits.delete(key);
-      }
-    }
+    const taken = landed(unread || [], latest);
+    unread = null;
+    for (const entry of taken) dropTaken(entry);
+    const own = keysOf(taken);
+    notSent(rows.values(), own);
+    findConflicts(latest, own);
     reconcile(latest);
     showState();
-    // The edits that stand are sent again: now, or once the request that
-    // met the conflict has returned.
-    if (sendable().size) {
-      if (saving) again = true;
-      else scheduleSave(0);
+    return true;
+  };
+  // An answer of this page over one that changed since the page read it is a
+  // conflict for the submitter to settle, unless this page changed it: `own` holds
+  // the key of each answer that it did.
+  const findConflicts = (latest, own) => {
+    const [was, now] = [answersOf(view), answersOf(latest)];
+    const [shared, sharedNow] = [sharesOf(view).shown, sharesOf(latest).shown];
+    for (const { key, kind, answer } of left()) {
+      if (own.has(key)) continue;
+      if (kind === "share") {
+        const [before, after] = [shared.get(key) || null, sharedNow.get(key) || null];
+        const saved = coveredCount([answer]) ? sameShare(after, answer) : !after;
+        if (saved || sameShare(before, after)) continue;
+        // A shared answer changed in another tab: the page shows the saved
+        // one, and says so, rather than overwrite it.
+        dropShare(key);
+        refuse("A shared answer changed in another tab or window. The page shows the saved one.");
+        continue;
+      }
+      const [before, after] = [was.get(key) || null, now.get(key) || null];
+      const row = rows.get(key);
+      if (!row) {
+        // The answer that this half of a correction corrects changed.
+        if (!sameAnswer(before, after)) fixes.delete(key);
+      } else if (clash(row.read(), before, after)) conflicts.set(key, after);
     }
   };
-  // Leaving the page with an edit the service has not acknowledged sends it,
-  // and the browser asks the submitter to confirm.
+  // Leaving the page with an answer that is not saved sends it, and the browser
+  // asks the submitter to confirm.
   window.addEventListener("beforeunload", (event) => {
-    if (!edits.size && !saving) return;
+    if (!saving && !unread && !left().length) return;
     flush();
     event.preventDefault();
     event.returnValue = "";
@@ -881,9 +911,10 @@
   // "no", or "yes" to the ancestor over a "yes". The service decides again.
   const offerCorrection = ({ part, ancestor }) => {
     const [partKey, ancestorKey] = [questionKey(part), questionKey(ancestor)];
-    const mine = [partKey, ancestorKey].find((key) => edits.has(key) && edits.get(key).refused);
-    const own = mine && edits.get(mine);
-    if (!own || !own.answer) return;
+    const own = left().find((entry) =>
+      [partKey, ancestorKey].includes(entry.key) && entry.answer && isRefused(entry));
+    if (!own) return;
+    const mine = own.key;
     const otherKey = mine === partKey ? ancestorKey : partKey;
     const other = questionOf(otherKey);
     // The sources state the other side: nothing on the page answers it.
@@ -891,14 +922,13 @@
     const value = own.answer.value;
     const fix = button(`Answer “${other.label}” “${value}” too, in one save`, () => {
       fix.remove();
-      delete own.refused;
-      edits.set(otherKey, {
-        q: other,
-        kind: "fact",
-        base: answersOf(view).get(otherKey) || null,
-        answer: { key: other.key, value },
-        skip: false,
-      });
+      retryRefused();
+      const answer = { key: other.key, value };
+      const row = rows.get(otherKey);
+      if (row) {
+        if (row.compact) drawOpen(row, row.saved);
+        row.show(answer);
+      } else fixes.set(otherKey, { q: other, answer });
       flush();
     }, "quiet");
     answerProblem.append(" ", fix);
@@ -914,95 +944,36 @@
       ...(view.early_held_back || []),
       ...(view.early_below_floor || []),
     ].find((q) => questionKey(q.key) === key) || null;
-  // "Save now": every editor's current value, and every refused edit again.
-  saveButton.addEventListener("click", () => {
-    collectEdits();
-    for (const edit of edits.values()) delete edit.refused;
-    if (sendable().size) flush();
-    else resync();
+  // "Save now": what is left, and every refused answer again.
+  saveButton.addEventListener("click", async () => {
+    retryRefused();
+    // With nothing left, the page did not read the answers after its last request.
+    if (ready().length || await resync() && ready().length) flush();
   });
 
   // ---- Edits --------------------------------------------------------------
-  // Register what a row's editor holds now. A value equal to the saved one is
-  // no edit; a blank sends nothing, and a saved answer stays as it was.
-  // The share of a row's box, as one edit for the box (ADR 0114). A share equal
-  // to the saved one is no edit, and a box that shares nothing and held no
-  // share sends none.
-  const registerShare = (row) => {
-    const key = shareKey(row.q.key);
-    const base = answersOf(view || {}).get(key) || null;
-    const share = shareOf(row.box, base);
-    if (!shareChanged(share, base)) {
-      edits.delete(key);
-      return false;
+  // The submitter changed `changed` rows, or a shared answer alone.
+  const onEdit = (changed, event) => {
+    for (const row of changed) {
+      if (row.conflict) clearConflict(row);
+      // An answer takes the place of a skip that waits.
+      if (!row.node.hidden) skips.delete(rowKey(row));
     }
-    const pending = edits.get(key);
-    if (pending && !pending.refused && sameShare(pending.answer, share)) return false;
-    edits.set(key, { q: null, kind: "share", base, answer: share, skip: false });
-    return true;
-  };
-  const registerEdit = (row) => {
-    const shared = Boolean(row.kind === "fact" && row.box && row.box.shared);
-    const boxChanged = shared && registerShare(row);
-    // The box's share carries the answer of an element that holds it. Only an
-    // own edit from before the tick stays (`ownBeside`).
-    if (row.inherited) {
-      const key = rowKey(row);
-      const waits = edits.get(key);
-      const share = shareOf(row.box, answersOf(view || {}).get(shareKey(row.q.key)) || null);
-      const own = waits && ownBeside(waits.answer, row.saved, share);
-      if (!own) edits.delete(key);
-      // A refused edit is sent again, as `registerOwn` does.
-      else if (waits.skip || waits.refused || !sameAnswer(own, waits.answer)) {
-        edits.set(key, { ...waits, answer: own, skip: false, refused: false });
-      }
-      return boxChanged;
-    }
-    return registerOwn(row) || boxChanged;
-  };
-  const registerOwn = (row) => {
-    const key = rowKey(row);
-    const answer = row.read();
-    if (!answer || sameAnswer(answer, row.saved)) {
-      edits.delete(key);
-      return false;
-    }
-    // The same answer already waits to be saved: it is sent once.
-    const pending = edits.get(key);
-    if (pending && !pending.skip && !pending.refused && !pending.conflict
-      && sameAnswer(pending.answer, answer)) return false;
-    edits.set(key, { q: row.q, kind: row.kind, base: row.saved, answer, skip: false });
-    return true;
-  };
-  // The share of a row's box changed, and no row did.
-  const onShareEdit = (row) => {
-    const changed = registerShare(row);
     if (saving) setStatus("saving");
     else showState();
-    if (changed) scheduleSave(0);
-  };
-  const onEdit = (row, event) => {
-    const typed = Boolean(event && event.type === "input");
-    const changed = registerEdit(row);
-    if (row.conflict) clearConflict(row);
-    if (saving) setStatus("saving");
-    else showState();
-    if (changed) scheduleSave(typed ? AUTOSAVE_DELAY : 0);
+    if (ready().length) scheduleSave(event && event.type === "input" ? AUTOSAVE_DELAY : 0);
     updateQuestionActions();
   };
   // Skip one listed question for now, with any part answer it holds. A skip
   // is not an answer: the fact stays open, and "Answer it" opens it again.
   const skipRow = (row) => {
-    const key = rowKey(row);
     const answer = row.read();
     const partial = answer && (onlyNote(answer) || (row.q.form === "facets" && row.open && row.open()));
-    edits.set(key, {
-      q: row.q,
-      kind: row.kind,
-      base: row.saved,
-      answer: partial ? answer : null,
-      skip: true,
-    });
+    if (!partial) {
+      untick(row);
+      row.show(row.saved);
+    }
+    skips.set(rowKey(row), { q: row.q, kind: row.kind });
     row.node.hidden = true;
     scheduleSave(0);
     setStatus("unsaved");
@@ -1018,8 +989,7 @@
   };
   const clearConflict = (row) => {
     delete row.conflict;
-    const edit = edits.get(rowKey(row));
-    if (edit) delete edit.conflict;
+    conflicts.delete(rowKey(row));
     if (row.conflictNode) {
       row.conflictNode.remove();
       row.conflictNode = null;
@@ -1027,26 +997,22 @@
   };
   // The submitter settles a conflict: keep this page's answer, or take the one
   // saved elsewhere. Neither happens in silence.
-  const showConflict = (row, edit) => {
+  const showConflict = (row) => {
     if (row.conflictNode) row.conflictNode.remove();
     const note = document.createElement("div");
     note.className = "conflict";
-    const { theirs } = edit.conflict;
+    const theirs = conflicts.get(rowKey(row));
     const text = document.createElement("span");
     text.textContent = theirs
       ? `Changed elsewhere to “${theirs.element ? linkAnswerText(theirs) : answerText(theirs)}”. `
       : "Removed elsewhere. ";
     const keep = button("Keep mine", () => {
-      row.saved = theirs;
-      edit.base = theirs;
       clearConflict(row);
       scheduleSave(0);
     }, "quiet");
     const take = button("Take theirs", () => {
-      edits.delete(rowKey(row));
       clearConflict(row);
-      row.saved = theirs;
-      if (theirs) row.set(theirs);
+      row.show(theirs);
       showState();
     }, "quiet");
     note.append(text, keep, " ", take);
@@ -1059,10 +1025,11 @@
   // Drawn by questionList, as every page that asks open facts draws them. A
   // job waiting at its pause takes "I don't know" over a known answer, so
   // every input offers it. Each row offers "Skip for now".
-  const { place, removeRow: unplace, drawOpen, drawSaved, drawAlone, shareOf, restoreShares } = questionList({
+  const {
+    place, removeRow: unplace, drawOpen, drawSaved, drawAlone, untick, followShares, followAnswer, dropShare, sending, notSent, left: listLeft,
+  } = questionList({
     list,
     onEdit,
-    onShareEdit,
     inputFor,
     reopen: true,
     contextOf,
@@ -1076,9 +1043,9 @@
   };
 
   // ---- Reconcile ----------------------------------------------------------
-  // The list the service serves now, drawn over the rows the page holds. A
-  // row the submitter is editing, or whose edit is not acknowledged, stays as it
-  // is; everything else follows the service. Rows are matched by key and
+  // The list the service serves now, drawn over the rows the page holds. Each
+  // part of an answer that the submitter did not change follows the service, and
+  // a row that they edit, or that is not saved, stays open. Rows are matched by key and
   // never moved: a new row is inserted where the service's order puts it.
   let pass = 0;
   let updateQuestionActions = () => {};
@@ -1093,6 +1060,9 @@
     revision = data.revision;
     pass += 1;
     const held = answersOf(data);
+    for (const [key, row] of rows) followAnswer(row, held.get(key) || null);
+    const { shown } = sharesOf(data);
+    followShares(shown);
     const listed = [
       ...data.link_questions.map((q) => ({
         q: { ...q, group: "links", group_heading: LINK_GROUP_HEADING },
@@ -1100,6 +1070,11 @@
       })),
       ...data.early_questions.map((q) => ({ q, kind: "fact" })),
     ];
+    // The service took an answer to a question that the submitter then skipped, so
+    // no skip of it is left.
+    const listedNow = new Set(listed.map(rowKey));
+    for (const key of [...skips.keys()]) if (!listedNow.has(key)) skips.delete(key);
+    waiting = new Set(left().map((entry) => entry.key));
     // A new row the service ranks above the editor the submitter is typing
     // in waits until the focus leaves that editor, so the editor does not
     // move. A new row below it is drawn at once.
@@ -1125,7 +1100,9 @@
       } else {
         row.q = q;
         row.listed = true;
-        row.node.hidden = false;
+        // A row whose skip waits stays hidden, unless the submitter must settle a
+        // conflict in it.
+        row.node.hidden = skips.has(key) && !conflicts.has(key);
         if (row.skipButton) row.skipButton.hidden = false;
         // A row answered in part comes back listed: its editor stays open.
         if (row.compact && !busy(row)) drawOpen(row, held.get(key) || null);
@@ -1137,17 +1114,15 @@
       if (row.seen === pass) continue;
       row.listed = false;
       if (row.skipButton) row.skipButton.hidden = true;
-      // What the service holds is what the row has saved, unless an edit is
-      // still on its way: a row kept open because it has the focus must not
-      // send an acknowledged answer again.
-      if (held.has(key) && !dirty(row)) row.saved = held.get(key);
-      if (busy(row)) {
-        // The edit goes with the next save; the service then says what
-        // became of the question.
-        const edit = edits.get(key);
-        if (edit && edit.conflict && !row.conflict) showConflict(row, edit);
+      // The answer goes with the next save; the service then says what became
+      // of the question.
+      if (row.node.hidden && !dirty(row)) {
+        // The submitter skipped it: "Skipped for now" lists it, with the part
+        // that the service holds.
+        removeRow(row);
         continue;
       }
+      if (busy(row)) continue;
       if (held.has(key)) {
         // Answered: compact, in place, still editable.
         const answer = held.get(key);
@@ -1156,12 +1131,9 @@
       }
       removeRow(row);
     }
-    for (const [key, row] of rows) {
-      if (row.seen === pass && held.has(key) && !dirty(row)) row.saved = held.get(key);
-      const edit = edits.get(key);
-      if (edit && edit.conflict && !row.conflict) showConflict(row, edit);
-    }
-    restoreShares(data.answered_shares || [], (key) => edits.has(key));
+    for (const [key, row] of rows) if (conflicts.has(key) && !row.conflict) showConflict(row);
+    // The rows and the boxes that this list drew take the held shares too.
+    followShares(shown);
     openFirstBatch();
     drawIntro(data);
     drawCarried(data);
@@ -1197,7 +1169,8 @@
   list.addEventListener("focusout", () => {
     if (!queued) return;
     setTimeout(() => {
-      if (view && ![...rows.values()].some((row) => focused(row.node))) reconcile(view);
+      // The answer of a request in flight draws the list too.
+      if (view && !saving && ![...rows.values()].some((row) => focused(row.node))) reconcile(view);
     }, 0);
   });
   // The intro: what will not run, why the list ends, and what stays open.
@@ -1321,7 +1294,7 @@
   // Save every rename the run holds after this change, and nothing else.
   const saveRenames = (renames) => answerAction(async () => {
     await flush();
-    if (edits.size) {
+    if (left().length) {
       refuse(UNSAVED_ANSWERS);
       return;
     }
@@ -1361,7 +1334,7 @@
     await flush();
     // A refused answer can wait for this change: an own answer can contradict
     // the Control.
-    if (sendable().size) {
+    if (ready().length) {
       refuse(UNSAVED_ANSWERS);
       return false;
     }
@@ -1395,9 +1368,8 @@
       answerProblem.hidden = true;
       formControls.accepted(scopes);
       if (data.early_questions) reconcile(data);
-      const waiting = [...edits.values()].filter((edit) => edit.refused);
-      for (const edit of waiting) delete edit.refused;
-      if (waiting.length) scheduleSave(0);
+      retryRefused();
+      if (ready().length) scheduleSave(0);
       return true;
     } finally {
       answered();
@@ -1603,7 +1575,7 @@
         return;
       }
       await flush();
-      if (edits.size) {
+      if (left().length) {
         refuse("Some answers are not saved yet. Save them, then amend.");
         return;
       }
@@ -1772,7 +1744,9 @@
     if (pausedRun !== data.run) {
       // A different run: start the page afresh.
       rows.clear();
-      edits.clear();
+      for (const kept of [skips, fixes, conflicts, refused, unkept]) kept.clear();
+      lostRequest = "";
+      unread = null;
       list.replaceChildren();
       tailDrawn = false;
       detectedDrawn = false;
@@ -1785,7 +1759,7 @@
     frame();
     skipButton.hidden = false;
     reconcile(data);
-    setStatus(edits.size ? "unsaved" : "saved");
+    showState();
     asked.hidden = false;
     // Why the service did not continue the job at its pause (ADR 0125).
     if (data.refusal) refuse(data.refusal);
@@ -1816,13 +1790,6 @@
   const answerProblem = document.getElementById("answer-problem");
   const refuse = (message) => show("answer-problem", message);
 
-  // Register every editor's current value, for a start or a skip that must
-  // not lose what the submitter typed and did not commit.
-  const collectEdits = () => {
-    for (const row of rows.values()) {
-      if (!row.compact && row.read) registerEdit(row);
-    }
-  };
   // The job that a start of the paused run made, read from the snapshot of
   // the run. Null where the snapshot names no such job or does not arrive.
   const startedRun = async () => {
@@ -1840,16 +1807,13 @@
     starting = true;
     startButton.disabled = true;
     try {
-      collectEdits();
-      if (edits.size) {
-        await flush();
-        if (edits.size) {
-          // A refusal names the answer; anything else needs a retry.
-          if (![...edits.values()].some((edit) => edit.refused)) {
-            refuse("Some answers are not saved. Save them, then start the analysis.");
-          }
-          return;
-        }
+      retryRefused();
+      await flush();
+      const unsent = left();
+      if (unread || unsent.length) {
+        // A refusal names the answer; anything else needs a retry.
+        if (!unsent.some(isRefused)) refuse("Some answers are not saved. Save them, then start the analysis.");
+        return;
       }
       const resumed = await fetch("/answer/" + pausedRun, {
         method: "POST",
@@ -1905,7 +1869,7 @@
   noRestButton.addEventListener("click", () => {
     for (const row of blankCapabilities()) {
       row.set({ value: "no" });
-      onEdit(row);
+      onEdit([row]);
     }
   });
 
@@ -1913,7 +1877,6 @@
   // answered only in part: its facets given are kept, and the rest are set
   // aside for now (QuestionSet.presented).
   skipButton.addEventListener("click", () => answerAction(async () => {
-    collectEdits();
     for (const row of [...rows.values()]) {
       if (!row.listed || row.compact || row.node.hidden) continue;
       const answer = row.read();

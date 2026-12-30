@@ -62,27 +62,38 @@
   // left out, which the question asks again. Keyed by the fact's key.
   const RETAINED = new Map((EARLIER.retained || []).map(a => [questionKey(a.key), a]));
   // The follow-up's saved draft (ADR 0070): answers saved in batches that no
-  // run has read yet. Every editor starts from its draft answer.
-  const DRAFT = EARLIER.draft || { links: [], facts: [], shares: [] };
-  const DRAFT_FACTS = new Map(DRAFT.facts.map(a => [questionKey(a.key), a]));
+  // run has read yet. Every editor starts from its draft answer, and each save
+  // answers with the whole draft.
+  let draftFacts;
   // Keyed by the principal's fold, as every other link map.
-  const DRAFT_LINKS = new Map(DRAFT.links.map(a => [a.key, a.element]));
-  // The saved shares by `shareKey` (ADR 0114): the draft's over those the
-  // report's run read. A follow-up share replaces the saved one of its
-  // question, so a box sends the elements that one covers too.
-  const SAVED_SHARES = new Map([...boxShares(EARLIER.shares || []), ...boxShares(DRAFT.shares || [])]);
-  // The shares that no box shows. A saved share ends each one of the draft for
-  // its question. One that the run read stays, because the follow-up refuses to
+  let draftLinks;
+  // The saved shares (ADR 0114), as `questionList.left` takes them: the draft's
+  // over those the report's run read. A follow-up share replaces the saved one of
+  // its question, so a box sends the elements that one covers too. A share that
+  // the run read and that no box shows stays, because the follow-up refuses to
   // reopen its parts.
-  const RUN_OTHERS = otherShares(EARLIER.shares || []);
-  let draftOthers = otherShares(DRAFT.shares || []);
+  let savedShares;
+  const takeDraft = ({ links, facts, shares }) => {
+    draftFacts = new Map(facts.map(a => [questionKey(a.key), a]));
+    draftLinks = new Map(links.map(a => [a.key, a.element]));
+    const ran = EARLIER.shares || [];
+    savedShares = {
+      shown: new Map([...boxShares(ran), ...boxShares(shares)]),
+      others: [...otherShares(ran), ...otherShares(shares)],
+    };
+  };
+  takeDraft({ links: [], facts: [], shares: [], ...EARLIER.draft });
   // An answer to start an editor from: the draft's, over a kept answer's.
   const startFrom = (kept, key) => {
-    const drafted = DRAFT_FACTS.get(questionKey(key));
+    const drafted = draftFacts.get(questionKey(key));
     if (!drafted) return kept || null;
     if (!drafted.facets) return drafted;
     if (kept && onlyNote(drafted)) return { ...kept, detail: drafted.detail };
-    return { ...drafted, facets: { ...((kept && kept.facets) || {}), ...drafted.facets } };
+    return {
+      ...drafted,
+      facets: { ...((kept && kept.facets) || {}), ...drafted.facets },
+      detail: drafted.detail || (kept && kept.facets && kept.detail) || "",
+    };
   };
   // Where each finding's facts came from, built server-side: the label of the
   // owner's answers Source, the attributes the owner answered, and why each
@@ -984,10 +995,12 @@
     }
     return parts;
   };
-  // The answers a row starts from: the draft's, over a kept answer's.
-  const startOf = (row) => (row.kind === "link"
-    ? (DRAFT_LINKS.has(row.q.key) ? { principal: row.q.principal, element: DRAFT_LINKS.get(row.q.key) } : null)
-    : startFrom(RETAINED.get(questionKey(row.q.key)), row.q.key));
+  // The answer that the service holds for a row: the draft's, over the answer
+  // `ran` that the report's run read.
+  const startOf = ({ q, kind, ran }) => {
+    if (kind !== "link") return startFrom(ran || RETAINED.get(questionKey(q.key)), q.key);
+    return draftLinks.has(q.key) ? { principal: q.principal, element: draftLinks.get(q.key) } : ran || null;
+  };
 
   // Select one group of the list: its box shows, open, and every other box
   // hides. The index marks it.
@@ -1017,7 +1030,6 @@
     const list = questionList({
       list: el("list"),
       onEdit,
-      onShareEdit: onEdit,
       reopen,
       inputFor: (q, prefill, changed) => answerEditor(q, {
         choices: q.choices.map(id => ({ id, name: NAMES[id] })),
@@ -1030,14 +1042,13 @@
       hueOf,
     });
     let prev = null;
-    entries.forEach(({ q, kind, saved, compact }) => {
-      const row = { q, kind, node: h("p", { class: "question" }), saved: null };
+    entries.forEach(({ q, kind, ran, saved, compact }) => {
+      const row = { q, kind, ran, node: h("p", { class: "question" }), saved: null };
       row.node.dataset.key = rowKey(row);
       QUESTION_ROWS.set(rowKey(row), row);
       list.place(row, prev);
       if (compact) list.drawSaved(row, saved);
       else list.drawOpen(row, saved);
-      row.start = saved;
       prev = row;
     });
     el("question-layout").hidden = false;
@@ -1070,36 +1081,31 @@
       ...EARLIER_LINKS.map(a => ({
         q: { ...linkQuestion(a), ...EARLIER_GROUP },
         kind: "link",
-        saved: DRAFT_LINKS.has(a.key)
-          ? { principal: a.principal, element: DRAFT_LINKS.get(a.key) }
-          : { principal: a.principal, element: a.answer.element },
-        compact: !DRAFT_LINKS.has(a.key),
+        ran: { principal: a.principal, element: a.answer.element },
+        compact: !draftLinks.has(a.key),
       })),
       ...EARLIER_FACTS.map(a => ({
         q: earlierFact(a),
         kind: "fact",
-        saved: startFrom(a.answer, a.key),
-        compact: !DRAFT_FACTS.has(questionKey(a.key)),
+        ran: a.answer,
+        compact: !draftFacts.has(questionKey(a.key)),
       })),
-    ].map(entry => ({ ...entry, saved: entry.saved || startOf(entry) }));
+    ].map(entry => ({ ...entry, saved: startOf(entry) }));
 
   // The action area: what the answers on the page are, and the two buttons.
   const status = h("p", { class: "save-line" });
   status.setAttribute("role", "status");
   const problem = h("p", { class: "problem" });
   problem.hidden = true;
-  // Every row whose answer would be sent, with what it sends and the whole
-  // answer it read, which a save keeps as the row's start.
+  // What each row that a person changed sends as the row's own answer.
   const changes = () => [...QUESTION_ROWS.values()]
-    .map(row => {
-      const read = row.read ? row.read() : null;
-      return { row, read, answer: changedPart(read, row.start) };
-    })
-    .filter(({ answer }) => answer);
+    .filter(row => !row.compact)
+    .map(row => changedPart(row.read(), row.saved))
+    .filter(answer => answer);
 
   // The answer that each row shows, by its key. A compact row reads none.
   const rowAnswers = () => new Map([...QUESTION_ROWS]
-    .map(([key, row]) => [key, row.compact ? row.start : row.read()])
+    .map(([key, row]) => [key, row.compact ? row.saved : row.read()])
     .filter(([, answer]) => answer));
 
   if (RESUMED_BY) {
@@ -1131,9 +1137,18 @@
       let saving = false;
       save.addEventListener("click", async () => {
         if (saving) return;
-        const facts = changes().map(({ answer }) => answer);
+        problem.hidden = true;
+        const facts = changes();
         if (!facts.length) {
           status.textContent = "No new corrections to save.";
+          return;
+        }
+        // The service keeps the note of an answer in parts.
+        const cleared = [...QUESTION_ROWS.values()].find(({ compact, read, saved }) =>
+          !compact && saved.facets && saved.detail && !(read() || {}).detail);
+        if (cleared) {
+          show(problem, `A correction cannot take a note away. Write another note for “${cleared.q.label}”.`);
+          status.textContent = NOT_SAVED;
           return;
         }
         saving = save.disabled = true;
@@ -1173,8 +1188,10 @@
         status.textContent = text;
         return;
       }
-      const n = changes().length;
-      const drafted = DRAFT_FACTS.size + DRAFT_LINKS.size;
+      // One shared answer is one entry, and changes many rows.
+      const waiting = left().length;
+      const n = waiting && Math.max(waiting, changes().length);
+      const drafted = draftFacts.size + draftLinks.size;
       status.textContent = n
         ? `${n} of ${counted(questionTotal, "question", "questions")} edited · Unsaved changes`
         : drafted
@@ -1236,7 +1253,8 @@
         return lines;
       },
     });
-    list.restoreShares([...SAVED_SHARES.values()], () => false);
+    list.followShares(savedShares.shown);
+    const left = () => list.left(QUESTION_ROWS.values(), savedShares);
     recentLogin.atOpen(RECENT_LOGIN);
 
     // A POST of the answers. Where the server refuses it for an old login,
@@ -1255,8 +1273,8 @@
         // An accepted answer that is not JSON reads as a lost connection.
         if (response.ok && !reply) throw new Error();
       } catch {
-        throw new Error("The connection was interrupted. Your answers are still on this page;"
-          + " reload it to check what was saved, or try again.");
+        throw new Error("The connection was interrupted. Your answers are still on this page."
+          + " Reload it to check what was saved.");
       }
       if (await recentLogin.refused(response, again)) {
         throw Object.assign(new Error(""), { reauth: true });
@@ -1264,61 +1282,27 @@
       if (!response.ok) throw new Error(await messageOf(response, "The service did not save your answers. They are still on this page."));
       return reply;
     };
-    // An element that holds its box's shared answer sends no answer of its own:
-    // the box's share carries it (ADR 0114).
-    const entered = () => {
-      const edited = changes();
-      const shares = list.changedShares((key) => SAVED_SHARES.get(key) || null);
-      const sent = new Set(shares.map((share) => shareKey(share.answer.key)));
-      const covered = sharesByKey([...RUN_OTHERS, ...draftOthers, ...SAVED_SHARES.values()]);
-      const facts = edited.filter(({ row }) => row.kind !== "link" && !row.inherited)
-        .map(({ row, read, answer }) => {
-          const share = covered.get(rowKey(row));
-          if (!share) return answer;
-          const box = shareKey(row.q.key);
-          return partOverShare(read, row.start, share, sent.has(box) && SAVED_SHARES.get(box) === share);
-        });
-      return {
-        edited,
-        links: edited.filter(({ row }) => row.kind === "link").map(({ answer }) => answer),
-        facts: [...facts, ...answersOfOthers([...RUN_OTHERS, ...draftOthers], shares, facts, rowAnswers())],
-        shares,
-        beside: edited.filter(({ row }) => row.inherited)
-          .map(({ row, read }) => ownBeside(read, row.start, list.shareOf(row.box))).filter(Boolean),
-      };
-    };
-    const fitsOne = ({ links, facts, shares, beside }) => links.length <= ANSWER_LIMITS.links
-      && !beside.length && facts.length + coveredCount(shares) <= ANSWER_LIMITS.facts;
-    // Save the answers in as many requests as the limits need, each naming
-    // the revision the last one returned: the answers in parts, then each
-    // share, then the own answers beside a share (`ownBeside`). A row then
-    // starts from what it saved. A retry after a refusal for an old login sends
-    // each part again, and the server keeps the same answers.
-    const saveInParts = async ({ edited, links, facts, shares, beside }, again) => {
-      const parts = Math.max(Math.ceil(facts.length / ANSWER_LIMITS.facts),
-        Math.ceil(links.length / ANSWER_LIMITS.links), shares.length || beside.length ? 0 : 1);
-      const requests = [];
-      for (let part = 0; part < parts; part += 1) {
-        requests.push({
-          links: links.slice(part * ANSWER_LIMITS.links, (part + 1) * ANSWER_LIMITS.links),
-          facts: facts.slice(part * ANSWER_LIMITS.facts, (part + 1) * ANSWER_LIMITS.facts),
-        });
-      }
-      for (const share of shares) requests.push({ links: [], facts: [], shares: [share] });
-      for (let at = 0; at < beside.length; at += ANSWER_LIMITS.facts) {
-        requests.push({ links: [], facts: beside.slice(at, at + ANSWER_LIMITS.facts) });
-      }
-      for (const request of requests) {
-        const reply = await post({ ...request, save: true, revision }, again);
+    // Save what is left to send, in as many requests as it needs, each naming the
+    // revision the last one returned. A retry after a refusal for an old login
+    // sends what is left then.
+    const saveLeft = async (again) => {
+      let before = "";
+      for (;;) {
+        const entries = left();
+        const { sent, body } = nextRequest(entries, savedShares.others, rowAnswers());
+        if (!sent.length) return;
+        const now = JSON.stringify(body);
+        // The service took these answers and does not hold them.
+        if (now === before) throw new Error(NOT_KEPT);
+        before = now;
+        list.sending(QUESTION_ROWS.values(), entries, sent);
+        const reply = await post({ ...body, save: true, revision }, again);
         revision = reply.revision;
+        takeDraft(reply.draft);
+        for (const row of QUESTION_ROWS.values()) list.followAnswer(row, startOf(row));
+        list.followShares(savedShares.shown);
+        recount();
       }
-      edited.forEach(({ row, read, answer }) => {
-        row.start = read;
-        if (row.kind === "link") DRAFT_LINKS.set(row.q.key, answer.element);
-        else DRAFT_FACTS.set(questionKey(answer.key), answer);
-      });
-      for (const share of shares) SAVED_SHARES.set(shareKey(share.answer.key), share);
-      draftOthers = draftOthers.filter((share) => !shares.some((one) => shareKey(one.answer.key) === shareKey(share.answer.key)));
     };
     const setBusy = (on) => {
       busy = on;
@@ -1326,8 +1310,7 @@
     };
     save.addEventListener("click", async () => {
       if (busy) return;
-      const answers = entered();
-      if (!answers.edited.length && !answers.shares.length) {
+      if (!left().length) {
         showState("No new answers to save.");
         return;
       }
@@ -1335,7 +1318,7 @@
       problem.hidden = true;
       showState("Saving…");
       try {
-        await saveInParts(answers, () => save.click());
+        await saveLeft(() => save.click());
         showState();
       } catch (error) {
         problem.textContent = error.message;
@@ -1351,19 +1334,9 @@
       problem.hidden = true;
       showState("Starting the follow-up…");
       try {
-        let answers = entered();
-        if (!fitsOne(answers)) {
-          // More than one request carries: save them all first, then run on
-          // the draft.
-          await saveInParts(answers, () => update.click());
-          answers = { links: [], facts: [], shares: [], beside: [] };
-        }
-        const reply = await post({
-          links: answers.links,
-          facts: answers.facts,
-          ...(answers.shares.length ? { shares: answers.shares } : {}),
-          revision,
-        }, () => update.click());
+        // The follow-up runs on the draft.
+        await saveLeft(() => update.click());
+        const reply = await post({ links: [], facts: [], revision }, () => update.click());
         // The form page follows a run's progress and opens its report.
         location.href = "/?follow=" + encodeURIComponent(reply.run);
       } catch (error) {
@@ -1375,7 +1348,7 @@
     });
     // Leaving with answers that are not saved asks first.
     window.addEventListener("beforeunload", (event) => {
-      if (busy || (!changes().length && !list.changedShares((key) => SAVED_SHARES.get(key) || null).length)) return;
+      if (busy || !left().length) return;
       event.preventDefault();
       event.returnValue = "";
     });

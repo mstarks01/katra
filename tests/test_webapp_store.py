@@ -440,7 +440,8 @@ class TestARestart:
                 json={"links": [], "facts": [dict(FACT)], "save": True, "revision": 0},
                 headers=SAME_ORIGIN,
             )
-            assert draft.json() == {"saved": True, "revision": 1}
+            kept = draft.json()
+            assert (kept["saved"], kept["revision"]) == (True, 1)
             answered = completed(client)
             final = client.post(
                 f"/answer/{answered}",

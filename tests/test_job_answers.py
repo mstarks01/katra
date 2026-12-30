@@ -456,9 +456,9 @@ class TestAnsweringAReport:
                 caller_role="member",
             )
         )
-        assert outcome == DraftSaved(job_id=job, revision=1)
         record = asyncio.run(store.get(job))
         assert record is not None
+        assert outcome == DraftSaved(job_id=job, revision=1, draft=record.draft)
         assert [fact.key for fact in record.draft.facts] == [ASKED]
 
     def test_a_correction_needs_a_final_report(self):

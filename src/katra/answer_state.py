@@ -653,8 +653,9 @@ class QuestionSet:
         ``given`` is this submission's answers. A refusal names the submitter's own
         choices, so its message is safe to show. A link answer to a job with no
         catalog raises :class:`~katra.links.NoCatalogError`. ``save`` admits
-        answers a waiting job keeps, or a report's draft (ADR 0070), which must
-        answer or skip something and starts nothing. ``skips`` names questions the
+        answers a waiting job keeps, or a report's draft (ADR 0070), and starts
+        nothing. A save of a waiting job must answer or skip something. ``skips``
+        names questions the
         submitter skips for now; only a save skips. ``presented`` names the early
         questions the page showed, which is what the record keeps as shown and what
         a skip must be of (:meth:`presented`). A report's one follow-up is refused
@@ -690,7 +691,9 @@ class QuestionSet:
         opened = taken_back.keys() - {fact.key for fact in left}
         answerable = [*left, *(FactAnswer(key=key, value=UNKNOWN) for key in opened)]
         earlier = AnswerSet(links=earlier.links, facts=left, shares=earlier.shares)
-        if save and not (links or facts or given.shares or skips):
+        # A draft can lose its last answer: `AnswerState.answer` refuses a save
+        # that sends none.
+        if save and self.waiting and not (links or facts or given.shares or skips):
             raise ValueError("a save answers or skips at least one question")
         # A follow-up reopens no part, so there a part that a new share leaves out
         # keeps its answer.
@@ -705,7 +708,7 @@ class QuestionSet:
             raise ValueError(
                 "this report is final: its follow-up has run, so it takes no answers"
             )
-        if not (links or facts or given.shares or self.waiting):
+        if not (save or links or facts or given.shares or self.waiting):
             raise ValueError(
                 "no answers were sent; only a job waiting on answers can continue"
                 " without them"
@@ -810,6 +813,8 @@ class QuestionSet:
         check_fact_answers(
             facts, self.model, self.catalog, list(current.values()), reopen=True
         )
+        if any(fact.takes_note for fact in facts):
+            raise ValueError("a correction changes a note and takes none away")
         after = {f.key: f for f in merged_facts(list(current.values()), facts)}
         if all(after[f.key].value == current[f.key].value for f in facts):
             raise ValueError("these corrections change no answer")
@@ -1532,8 +1537,8 @@ def _adds_information(earlier: AnswerSet, given: AnswerSet) -> bool:
     before = {fact.key: fact for fact in earlier.facts}
     after = {fact.key: fact for fact in merged_facts(earlier.facts, given.facts)}
     return any(
-        _known_content(after[fact.key]) != _known_content(before.get(fact.key))
-        or _detail(after[fact.key]) != _detail(before.get(fact.key))
+        _known_content(after.get(fact.key)) != _known_content(before.get(fact.key))
+        or _detail(after.get(fact.key)) != _detail(before.get(fact.key))
         for fact in given.facts
     )
 
@@ -2149,6 +2154,14 @@ class AnswerState:
         else:
             whole = held.over(control_answers(controls))
         written = within_held_limits(whole)
+        noted = {fact.key for fact in written.facts if fact.detail}
+        for fact in answers.given.facts:
+            if fact.takes_note and fact.key in noted:
+                raise ValueError(
+                    "an earlier analysis read the note of"
+                    f' "{fact_label(fact.key, self.checkpoint.graph())}", so it stays; write'
+                    " another note to change it"
+                )
         sources = with_link_answers(
             [source for source in admitted.sources if source.kind != "answers"],
             written.links,

@@ -182,6 +182,11 @@ eval replay are the callers, and both read the list.
 **The first-run page saves each answer as the submitter gives it.** The page
 shows the whole list, sends what it presented, and names no round. A chosen
 option saves at once, and typed text saves 400 ms after the last keystroke.
+The page compares what each row and each shared answer shows with what the service
+holds, and it sends the difference until nothing is left. "Saved" means that
+nothing is left to send. A part that the submitter leaves blank over a saved answer
+sends nothing, so the saved answer stays. The report page sends its draft by the same comparison.
+A part of a row that the submitter did not change follows the service.
 Each row is keyed by its question and stays in place when the list is read
 again. Where a save meets an answer that changed elsewhere, the row says so
 and offers "Keep mine" and "Take theirs"; neither choice happens in silence.

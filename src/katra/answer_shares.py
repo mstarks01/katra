@@ -75,6 +75,8 @@ class SharedAnswer(BaseModel):
                 "a shared answer's key names an attribute or a question kind"
                 " and leaves the element empty"
             )
+        if answer.takes_note:
+            raise ValueError("a shared answer holds an answer or a note")
         return answer
 
     @field_validator("covers")

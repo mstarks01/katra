@@ -40,7 +40,7 @@ from pydantic import ValidationError
 
 from katra import budgets
 from katra.account_model import Role
-from katra.answer_sets import NO_ANSWERS, AnswerSet, within_held_limits
+from katra.answer_sets import NO_ANSWERS, AnswerSet, SentAnswers, within_held_limits
 from katra.answer_state import (
     ANSWER_LIMITS,
     AlreadyResumed,
@@ -500,10 +500,12 @@ class Answerable:
 @dataclass(frozen=True)
 class DraftSaved:
     """A finished report's draft the job keeps. No model ran. ``revision`` is
-    the revision the draft's next save names."""
+    the revision the draft's next save names, and ``draft`` every answer of the
+    draft."""
 
     job_id: str
     revision: int
+    draft: SentAnswers
 
 
 @dataclass(frozen=True)
@@ -1075,7 +1077,9 @@ class JobAnswers:
                     " first; read the questions again"
                 )
             # A draft runs nothing and uses no follow-up (ADR 0070).
-            return DraftSaved(job_id=parent.id, revision=outcome.revision + 1)
+            return DraftSaved(
+                job_id=parent.id, revision=outcome.revision + 1, draft=outcome.draft
+            )
         if isinstance(outcome, SavedAnswers):
             kept = await built_off_loop(
                 owner_id, partial(facts_once, outcome.control_facts)

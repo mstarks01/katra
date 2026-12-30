@@ -24,6 +24,7 @@ from fastapi.responses import (
 
 from katra import Report
 from katra.answer_forms import answer_form
+from katra.answer_sets import SentAnswers
 from katra.answer_shares import SharedAnswer
 from katra.answer_state import ANSWER_LIMITS, AnswerState
 from katra.assertions import FACET_ANSWERS
@@ -482,20 +483,23 @@ def _corrections_payload(
     }
 
 
+def draft_answers(draft: SentAnswers) -> dict[str, object]:
+    """A report's draft as its page reads it, at the load and after a save."""
+    return {
+        "links": [
+            link.model_dump(mode="json") | {"key": fold_principal(link.principal)}
+            for link in draft.links
+        ],
+        # A row shows the answer of its share, so each covered element has one.
+        "facts": [fact.model_dump(mode="json") for fact in draft.written().facts],
+        "shares": [share.model_dump(mode="json") for share in draft.shares],
+    }
+
+
 def _draft_payload(state: AnswerState) -> dict[str, object]:
     """A report's follow-up draft and the revision a save names (ADR 0070)."""
     return {
-        "draft": {
-            "links": [
-                link.model_dump(mode="json") | {"key": fold_principal(link.principal)}
-                for link in state.draft.links
-            ],
-            # A row shows the answer of its share, so each covered element has one.
-            "facts": [
-                fact.model_dump(mode="json") for fact in state.draft.written().facts
-            ],
-            "shares": [share.model_dump(mode="json") for share in state.draft.shares],
-        },
+        "draft": draft_answers(state.draft),
         # The shares the report's run read, which a follow-up share of the
         # same question replaces (ADR 0114).
         "shares": [share.model_dump(mode="json") for share in state.answers.shares],

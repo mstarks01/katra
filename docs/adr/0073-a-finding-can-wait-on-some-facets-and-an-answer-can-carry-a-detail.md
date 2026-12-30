@@ -47,8 +47,12 @@ capability's quoted evidence holds it. No code reads a fact out of it, so a
 detail never changes which questions are asked. A changed detail counts as new
 information for the follow-up. A later facet answer that sends no detail keeps
 the earlier one. A detail alone (an empty `facets` map) leaves the answer as it
-was, for each kind of fact, and answers nothing. Both pages offer the detail beside a closed answer and beside
-each row of a facet table.
+was, for each kind of fact, and answers nothing. An empty `facets` map with no
+detail takes the held detail away. The service applies it and stores no such
+answer. A detail that an earlier analysis read stays, because no stored field
+says that it went, so the service refuses that request
+([#3142](https://github.com/mstarks01/katra/issues/3142)). Both pages offer the
+detail beside a closed answer and beside each row of a facet table.
 
 ## Consequences
 

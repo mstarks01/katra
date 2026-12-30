@@ -635,7 +635,44 @@ def test_the_report_page_may_reach_its_own_origin_and_nothing_else(tiers, runner
 # A stand-in DOM, fetch, EventSource and location: enough to run the real
 # form-page script through the question flow under ``node``. No browser is
 # needed, so the flow a person walks is checked on every run of the suite.
-_FORM_HARNESS = r"""
+#: A stand-in for what the service holds after a save: each shared answer
+#: replaces the one of its question, and each own answer goes over the held one.
+_KEEPS = r"""
+const keeps = ({ facts = [], links = [], shares = [] }, body, linkKey) => {
+  const id = (key) => JSON.stringify(key);
+  const answers = new Map(facts.map((fact) => [id(fact.key), fact]));
+  const shared = new Map(shares.map((share) => [id(share.answer.key), share]));
+  const placed = new Map(links.map((link) => [linkKey(link), link]));
+  const write = (fact) => {
+    const before = answers.get(id(fact.key));
+    const noteAlone = fact.facets && !Object.keys(fact.facets).length;
+    const onlyNoted = !before || (before.facets && !Object.keys(before.facets).length);
+    if (noteAlone && !fact.detail && onlyNoted) {
+      answers.delete(id(fact.key));
+      return;
+    }
+    if (noteAlone && before) answers.set(id(fact.key), { ...before, detail: fact.detail || "" });
+    else if (fact.facets && before && before.facets) {
+      answers.set(id(fact.key), { ...fact, facets: { ...before.facets, ...fact.facets }, detail: fact.detail || before.detail });
+    } else answers.set(id(fact.key), fact);
+  };
+  for (const share of body.shares || []) {
+    const of = (one) => one.covers.map((element) => ({ ...one.answer, key: [element, ...one.answer.key.slice(1)] }));
+    const before = shared.get(id(share.answer.key));
+    for (const fact of before ? of(before) : []) answers.delete(id(fact.key));
+    if (share.covers.length) shared.set(id(share.answer.key), share);
+    else shared.delete(id(share.answer.key));
+    of(share).forEach(write);
+  }
+  (body.facts || []).forEach(write);
+  for (const link of body.links || []) placed.set(linkKey(link), link);
+  return { facts: [...answers.values()], links: [...placed.values()], shares: [...shared.values()] };
+};
+"""
+
+_FORM_HARNESS = (
+    _KEEPS
+    + r"""
 const calls = [], streams = [];
 // A node's text with its children's, as a browser gives textContent.
 const textOf = (n) => typeof n === "string" ? n : [n.textContent || "", ...(n.children || []).map(textOf)].join("");
@@ -713,15 +750,50 @@ globalThis.window = { scrollTo() {}, listeners: {}, addEventListener(name, fn) {
 globalThis.fetch = async (url, init) => {
   // The form lists the operator's Controls as it loads; this page has none.
   if (url === "/workspace/controls") return { ok: true, json: async () => [] };
-  calls.push({ url, body: init && init.body ? JSON.parse(init.body) : null });
-  const next = url === "/analyze" ? "r1" : "r2";
-  return { ok: true, json: async () => ({ run: next }) };
+  const body = init && init.body ? JSON.parse(init.body) : null;
+  calls.push({ url, body });
+  if (url.startsWith("/answer/")) return { ok: true, json: async () => replied(init) };
+  return { ok: true, json: async () => ({ run: url === "/analyze" ? "r1" : "r2" }) };
 };
+// The answer of the stand-in service to a request on the answer route: the
+// questions after a save, and the run that a start makes.
+const replied = (init) => {
+  const body = JSON.parse(init.body);
+  if (body.save) {
+    const held = keeps({
+      facts: (served.answered_early || []).map((row) => row.answer),
+      links: (served.answered_links || []).map((row) => ({ principal: row.principal, ...row.answer })),
+      shares: served.answered_shares,
+    }, body, (link) => link.principal);
+    const rowOf = (questions, same) => (questions || []).find(same) || {};
+    const question = (key) => (row) => JSON.stringify(row.key) === JSON.stringify(key);
+    const skipped = new Set((body.skip || []).map((key) => JSON.stringify(key)));
+    const listed = served.early_questions.filter((row) => !skipped.has(JSON.stringify(row.key)));
+    served = { ...served, revision: (served.revision || 0) + 1, answered_shares: held.shares,
+      early_questions: listed,
+      answered_early: held.facts.map((answer) => ({
+        ...rowOf([...served.early_questions, ...(served.answered_early || [])], question(answer.key)),
+        key: answer.key, answer })),
+      answered_links: held.links.map(({ principal, element }) => ({
+        ...rowOf([...served.link_questions, ...(served.answered_links || [])], (row) => row.principal === principal),
+        principal, answer: { element } })) };
+    return served;
+  }
+  return { run: "r2" };
+};
+// The questions that the stand-in service holds, from the frame of the pause.
+let served = null;
 globalThis.EventSource = class { constructor(url) { this.url = url;
   this.listeners = {}; streams.push(this); }
-  addEventListener(name, fn) { this.listeners[name] = fn; } close() {} };
+  addEventListener(name, fn) {
+    this.listeners[name] = name !== "questions" ? fn : (event) => {
+      served = JSON.parse(event.data);
+      return fn(event);
+    };
+  } close() {} };
 const settle = () => new Promise((r) => setTimeout(r, 0));
 """
+)
 
 
 #: What the form reads of the image upload: a service that reads no image.
@@ -963,7 +1035,7 @@ streams[1].listeners.done({ data: JSON.stringify({ url: "/report/r2" }) });
     }
     assert seen["calls"][2] == {
         "url": "/answer/r1",
-        "body": {"links": [], "facts": [], "presented": []},
+        "body": {"links": [], "facts": [], "presented": [], "revision": 1},
     }
     assert seen["streams"] == ["/events/r1", "/events/r2"]
     assert seen["href"] == "/report/r2"
@@ -1196,6 +1268,7 @@ await ids.continue.listeners.click(); await settle();
         "links": [],
         "facts": [],
         "presented": [key, kind],
+        "revision": 1,
     }
 
 
@@ -1273,8 +1346,20 @@ class TestFactAnswers:
 # about; every other block, and every field of a finding it leaves out, takes
 # a sample report's value, so the page draws its report as it is served.
 # ``box`` reaches the Questions section: the list, its actions and its state.
-_VIEWER_ANSWER_HARNESS = r"""
+_VIEWER_ANSWER_HARNESS = (
+    _KEEPS
+    + r"""
 const calls = [];
+// What the stand-in service answers a save with: the next revision and the
+// draft that it holds.
+let draft = JSON.parse(document.getElementById("earlier").textContent).draft;
+let revision = JSON.parse(document.getElementById("earlier").textContent).revision || 0;
+const saves = (body) => {
+  draft = keeps(draft || {}, body, (link) => link.principal);
+  draft.links = draft.links.map((link) => ({ ...link, key: link.key || link.principal }));
+  revision += 1;
+  return { saved: true, revision, draft };
+};
 Node.prototype.all = function (tag) {
   const out = [];
   const walk = (n) => { for (const c of n.children) if (typeof c === "object") {
@@ -1283,14 +1368,16 @@ Node.prototype.all = function (tag) {
   return out;
 };
 globalThis.fetch = async (url, init) => {
-  calls.push({ url, body: JSON.parse(init.body) });
-  return { ok: true, json: async () => ({ run: "r2" }) };
+  const body = JSON.parse(init.body);
+  calls.push({ url, body });
+  return { ok: true, json: async () => (body.save ? saves(body) : { run: "r2" }) };
 };
 const box = { all: (tag) => ["list", "question-actions", "questions-state"]
   .flatMap(id => document.getElementById(id).all(tag)) };
 // The button that starts the follow-up, beside "Save draft".
 const followUp = () => box.all("button").find(b => b.textContent === "Update report");
 """
+)
 
 #: Every field of a finding the page reads, for a test that names only some.
 _CLAIM_DEFAULTS = {
@@ -1515,7 +1602,7 @@ const inputs = box.all("input").filter(i => i.type === "text");
 inputs.forEach(i => { i.value = "the release team"; });
 await followUp().listeners.click();
 """
-    lines, used, sent = _run_answer_block(payloads, steps)["calls"]
+    lines, used, sent, _ = _run_answer_block(payloads, steps)["calls"]
     assert (
         "No conditional finding waits on this fact. The next analysis reads the answer."
         in lines
@@ -1533,6 +1620,7 @@ def test_the_report_page_sends_both_kinds_of_answer_and_follows_the_run():
         "report": {"system_model": model},
         "link_questions": [
             {
+                "key": "customer accounts",
                 "principal": "customer accounts",
                 "rows": 1,
                 "options": [{"id": "entity:customer", "name": "Customer"}],
@@ -1577,9 +1665,11 @@ await button.listeners.click();
                     {"principal": "customer accounts", "element": "entity:customer"}
                 ],
                 "facts": [{"key": list(FACT["key"]), "value": "TLS 1.3"}],
+                "save": True,
                 "revision": 0,
             },
-        }
+        },
+        {"url": "/answer/r1", "body": {"links": [], "facts": [], "revision": 1}},
     ]
     assert seen["href"] == "/?follow=r2"
 
@@ -2575,7 +2665,8 @@ for (const row of rowsOf()) { const tick = child(row, "input"); tick.checked = t
 const value = child(shared[0].children[0], "select");
 value.value = "yes"; value.listeners.change(); await settle(); await settle();
 const words = walk(shared[0]).find(n => n.className === "answer-detail");
-words.value = "on each call"; words.listeners.input({ type: "input" }); await settle(); await settle();
+words.value = "on each call"; words.listeners.input({ type: "input" });
+await ids.save.listeners.click(); await settle();
 calls.push({ compact: rowsOf().every((row) => !walk(row).some((n) => n.tag === "select")) });
 """.replace("ROWS", json.dumps(rows))
     )
@@ -3090,6 +3181,7 @@ def test_the_report_page_offers_one_optional_follow_up():
         "report": {"system_model": valid_model().model_dump(mode="json")},
         "link_questions": [
             {
+                "key": "customer accounts",
                 "principal": "customer accounts",
                 "rows": 1,
                 "options": [{"id": "entity:customer", "name": "Customer"}],
@@ -3640,14 +3732,14 @@ await ids.continue.listeners.click(); await settle();
     ("before", "note", "sent"),
     [
         ("", "at the gateway", {"facets": {}, "detail": "at the gateway"}),
-        ("at the gateway", "", {"facets": {"rate": "yes"}}),
+        ("at the gateway", "", {"facets": {}}),
     ],
     ids=["written", "removed"],
 )
 def test_a_note_alone_sends_no_facet(before, note, sent):
     """The earlier facet can be that of a Control, so the page does not send it
-    back beside the note. The service refuses an answer with no facet and no
-    note."""
+    back beside the note. An answer with no facet and no note takes the note
+    away."""
     fact = facet_fact(valid_model().data_stores[0])
     answer = {"key": fact["key"], "facets": {"rate": "yes"}, "detail": before}
     earlier = {**fact, "answer": answer}
@@ -3713,7 +3805,7 @@ globalThis.fetch = (url, init) => {{
 }};
 rate.value = "no";
 ids.save.listeners.click(); await settle();
-rate.value = "yes"; size.value = "no";
+rate.value = "yes"; size.value = "no"; size.listeners.change({{ type: "change" }});
 ids.save.listeners.click(); await settle();
 land({{ ok: true, status: 200, json: async () => ({payload("no")}) }}); await settle();
 """
@@ -3858,6 +3950,30 @@ await pressed("Save corrections").listeners.click();
             "facts": [{"key": list(FACT["key"]), "value": "unknown"}],
             "revision": 3,
         }
+
+    def test_a_correction_that_clears_a_note_is_not_sent(self):
+        """The service keeps the note of an answer in parts, so the page says so
+        and sends no other part as if all were saved."""
+        store = valid_model().data_stores[0]
+        key = [store.id, "", "", "", "capacity-limits", ""]
+        answer = {"key": key, "facets": {"rate": "yes"}, "detail": "we checked it"}
+        row = facet_fact(store) | {"answer": answer, "corrected": False}
+        payloads = {
+            "report": {"system_model": valid_model().model_dump(mode="json")},
+            "final": True,
+            "corrections": {"answers": [row], "findings": [], "revision": 3},
+        }
+        steps = """
+const pressed = (text) => box.all("button").find(b => b.textContent === text);
+await pressed("Change").listeners.click();
+const rate = box.all("select").find(s => s.dataset.facet === "rate");
+rate.value = "no"; rate.listeners.change();
+box.all("input").find(i => i.className === "answer-detail").value = "";
+await pressed("Save corrections").listeners.click();
+calls.push({ said: box.all("p").map(p => p.textContent).join(" ") });
+"""
+        (seen,) = _run_answer_block(payloads, steps)["calls"]
+        assert "A correction cannot take a note away" in seen["said"]
 
 
 def test_a_paused_run_starts_one_analysis(tiers):
@@ -4019,7 +4135,7 @@ select.value = "unknown"; select.listeners.change();
 detail.value = "a session cookie"; detail.listeners.input();
 await followUp().listeners.click();
 """
-    offered, said, sent = _run_answer_block(payloads, steps)["calls"]
+    offered, said, sent, _ = _run_answer_block(payloads, steps)["calls"]
 
     assert offered == ["", "unknown"]
     assert any("holds nothing that this answer can name" in text for text in said)
@@ -4227,7 +4343,12 @@ class TestEarlierAnswers:
             },
             headers=SAME_ORIGIN,
         )
-        assert saved.json() == {"saved": True, "revision": 1}
+        held = {"key": key, "value": "no", "facets": None, "detail": ""}
+        assert saved.json() == {
+            "saved": True,
+            "revision": 1,
+            "draft": {"links": [], "facts": [held], "shares": []},
+        }
         stale = client.post(
             f"/answer/{report}",
             json={
@@ -4297,6 +4418,7 @@ EARLIER_ROW = {
     "answer": dict(FACT) | {"key": list(FACT["key"])},
 }
 EARLIER_LINK = {
+    "key": "customer accounts",
     "principal": "customer accounts",
     "options": [{"id": "entity:customer", "name": "Customer"}],
     "answer": LINK,
@@ -4318,13 +4440,14 @@ const [state] = box.all("select");
 state.value = "none"; state.listeners.change();
 await followUp().listeners.click();
 """
-    summaries, sent = _run_answer_block(payloads, steps)["calls"]
+    summaries, sent, _ = _run_answer_block(payloads, steps)["calls"]
 
     assert summaries[0] == "Answers this report read"
     assert sent["url"] == "/answer/r1"
     assert sent["body"] == {
         "links": [],
         "facts": [{"key": list(FACT["key"]), "value": "none"}],
+        "save": True,
         "revision": 0,
     }
 
@@ -4343,11 +4466,12 @@ const [select] = box.all("select");
 select.value = "none";
 await followUp().listeners.click();
 """
-    (sent,) = _run_answer_block(payloads, steps)["calls"]
+    sent, _ = _run_answer_block(payloads, steps)["calls"]
 
     assert sent["body"] == {
         "links": [{"principal": "customer accounts", "element": NONE_OF_THESE}],
         "facts": [],
+        "save": True,
         "revision": 0,
     }
 
@@ -4703,13 +4827,6 @@ def _draft_payloads(count, *, draft=(), revision=0):
 # answers a save (the next revision) or a run (the run's ID).
 _FILL_AND_SERVE = """
 for (const input of box.all("input").filter(i => i.type === "text")) input.value = "known";
-let revision = 0;
-globalThis.fetch = async (url, init) => {
-  const body = JSON.parse(init.body);
-  calls.push({ url, body });
-  if (body.save) revision += 1;
-  return { ok: true, json: async () => (body.save ? { saved: true, revision } : { run: "r2" }) };
-};
 const button = (text) => box.all("button").find(b => b.textContent === text);
 const text = (n) => typeof n === "string" ? n
   : [n.textContent || "", ...(n.children || []).map(text)].join("");
@@ -4737,28 +4854,19 @@ calls.push({ said: text(document.getElementById("question-actions")) });
         assert all(c["body"]["save"] for c in saves)
         assert "Saved draft: 5 answers" in page["said"]
 
-    def test_a_run_larger_than_one_request_saves_first_and_runs_on_the_draft(self):
+    @pytest.mark.parametrize(("count", "sent"), [(1, [1]), (3, [2, 1])])
+    def test_a_run_saves_first_and_runs_on_the_draft(self, count, sent):
         steps = (
             _FILL_AND_SERVE
             + """
 await button("Update report").listeners.click();
 """
         )
-        seen = _run_answer_block(_draft_payloads(3), steps)
+        seen = _run_answer_block(_draft_payloads(count), steps)
         *saves, run = seen["calls"]
-        assert [len(c["body"]["facts"]) for c in saves] == [2, 1]
-        assert run["body"] == {"links": [], "facts": [], "revision": 2}
+        assert [len(c["body"]["facts"]) for c in saves] == sent
+        assert run["body"] == {"links": [], "facts": [], "revision": len(sent)}
         assert seen["href"] == "/?follow=r2"
-
-    def test_a_run_within_one_request_sends_its_answers_at_once(self):
-        steps = (
-            _FILL_AND_SERVE
-            + """
-await button("Update report").listeners.click();
-"""
-        )
-        (run,) = _run_answer_block(_draft_payloads(2), steps)["calls"]
-        assert len(run["body"]["facts"]) == 2 and "save" not in run["body"]
 
     @pytest.mark.parametrize(
         "failure",
@@ -4792,7 +4900,7 @@ calls.push({{
         assert not after["disabled"]
         assert seen["href"] == ""
 
-    def test_an_edit_during_a_save_stays_unsaved(self):
+    def test_an_edit_during_a_save_goes_in_the_next_request(self):
         """A save marks as saved what it sent, never an edit made during it."""
         steps = (
             _FILL_AND_SERVE
@@ -4804,11 +4912,11 @@ globalThis.fetch = (url, init) => new Promise((resolve) => {
 });
 const first = button("Save draft").listeners.click();
 await new Promise((r) => setTimeout(r, 0));
-box.all("input").filter(i => i.type === "text")[0].value = "edited during the save";
+const [edited] = box.all("input").filter(i => i.type === "text");
+edited.value = "edited during the save"; edited.listeners.input({ type: "input" });
+globalThis.fetch = served;
 release();
 await first;
-globalThis.fetch = served;
-await button("Save draft").listeners.click();
 """
         )
         calls = _run_answer_block(_draft_payloads(2), steps)["calls"]
@@ -5534,10 +5642,9 @@ await box.all("button").find(b => b.textContent === "Save draft").listeners.clic
 """
         steps = self.STEPS.replace("TICK", "[0, 1]") + edit
         calls = _run_answer_block(payloads, steps)["calls"]
-        # The page sends the own answers, then each share, in requests of their own.
-        *_, own, shared = [c["body"] for c in calls if "body" in c]
-        given = [(fact["key"][0], fact["facets"]) for fact in own["facts"]]
-        sent = [(one["covers"], one["answer"]["facets"]) for one in shared["shares"]]
+        *_, last = [c["body"] for c in calls if "body" in c]
+        given = [(fact["key"][0], fact["facets"]) for fact in last["facts"]]
+        sent = [(one["covers"], one["answer"]["facets"]) for one in last["shares"]]
         assert given == [(store.id, {"rate": "yes", "size": "no"})]
         assert sent == [([flow.id], {"rate": "yes"})]
 
@@ -5925,7 +6032,7 @@ actor.value = "yes";
 box.all("input").find(i => i.className === "answer-detail").value = "only on writes";
 await followUp().listeners.click();
 """
-        [sent] = _run_answer_block(self.report_payloads({}), steps)["calls"]
+        sent, _ = _run_answer_block(self.report_payloads({}), steps)["calls"]
         [fact] = sent["body"]["facts"]
         assert fact["facets"] == {"records-actor": "yes"}
         assert fact["detail"] == "only on writes"

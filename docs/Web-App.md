@@ -2090,7 +2090,7 @@ page saves an answer. `/v1` asks no questions
 | Route | Body | Answer |
 | --- | --- | --- |
 | `POST /analyze` | The submission, with `"questions": true` where you tick **Ask me questions**, and `answers_from` for **Reuse answers from**. | `{"run"}`: the ID of the new job. |
-| `POST /answer/{run}` | `links`, `facts`, `shares`, `skip`, `presented`, `renames`, `control_scopes`, `revision` and `save`. | `{"run"}` with the ID of the new job where the answers start one. A save to a paused job answers `{"run"}` with the job's questions object. A save of a report's draft answers `{"saved": true, "revision"}`. |
+| `POST /answer/{run}` | `links`, `facts`, `shares`, `skip`, `presented`, `renames`, `control_scopes`, `revision` and `save`. | `{"run"}` with the ID of the new job where the answers start one. A save to a paused job answers `{"run"}` with the job's questions object. A save of a report's draft answers `{"saved": true, "revision", "draft"}`, where `draft` holds the whole draft. |
 | `POST /amend/{run}` | `{"text", "revision"}`. | `{"run"}`: the ID of the new job. |
 | `POST /correct/{run}` | `{"facts", "revision"}`. | `{"run"}`. No job starts. |
 
@@ -2487,7 +2487,10 @@ A question kind with facets takes only a `facets` map, or the value
 `unknown`. A facet that you leave out has no answer. In a later save, a facet
 answer adds to the earlier answer: a facet that you leave out keeps its
 earlier answer. Each fact takes an empty map with a `detail`: it keeps the note,
-answers nothing and leaves an earlier answer as it was. An answer whose facets are all `unknown` says that you do not
+answers nothing and leaves an earlier answer as it was. An empty map with no
+`detail` takes the note away and leaves the rest of the answer. The service
+refuses this with `400` where an earlier analysis read the note, so you can only
+write another note there. An answer whose facets are all `unknown` says that you do not
 know. A finding counts as covered only when each facet of the kind has `yes`,
 `no` or `not applicable`, because the reviewer names the kind that a finding
 waits on, not a facet.
@@ -2588,8 +2591,8 @@ element, and checks each one as any other answer. The service refuses with
 share, and a body with two shares of one question. A share replaces each earlier
 share of its question. So an element that leaves `covers` loses only the parts and the note
 that the share wrote, and an empty `covers` takes the share back. In the follow-up of a
-report, the service drops a share with an empty `covers`, and the earlier
-share stays. The follow-up of a report also refuses a share that takes an
+report, an empty `covers` takes back only a share of the draft, and a share that
+the report read stays. The follow-up of a report also refuses a share that takes an
 element back. It refuses an `unknown` answer to that element in the same way:
 send a value to change it. A later answer of the element's own takes over the
 parts that it names, and the share keeps its other parts there. So
