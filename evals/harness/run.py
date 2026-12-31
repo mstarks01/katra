@@ -3126,8 +3126,9 @@ COMMANDS: dict[str, Command] = {
         arguments=question_prior.arguments,
     ),
     "critic-replay": Command(
-        help="send one archived case's critic request again and compare its"
-        " verdicts with the archived ones (#1091, one paid call)",
+        help="send one archived case's critic requests again and compare the"
+        " verdicts with the archived ones (#1091, one paid call for each batch"
+        " of drafts)",
         run=critic_replay.command_critic_replay,
         arguments=critic_replay.arguments,
     ),

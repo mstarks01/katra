@@ -95,6 +95,7 @@ def test_offline_mode_refuses_a_single_node_replay():
         Deployment.from_env(),
         FrameworkNodes("stride").node(CRITIC_ROLE),
         schemas_for("stride").rulings,
+        None,
     )
     turn = types.Content(role="user", parts=[types.Part(text="drafts")])
 

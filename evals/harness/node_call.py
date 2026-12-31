@@ -15,14 +15,18 @@ The user turn is the caller's, because it differs by node: a lane receives
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable, Mapping
-from dataclasses import dataclass
-from typing import Any
+import asyncio
+import json
+import sys
+from collections.abc import Awaitable, Callable, Coroutine, Mapping, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, TypeVar
 
 from google.adk.models.llm_request import LlmRequest
 from google.genai import types
 
-from evals.harness.consent import reported_usage
+from evals.harness import consent
 from katra.binding import build_adapter, build_tier_adapters
 from katra.deployment import Deployment
 from katra.execution import (
@@ -32,9 +36,13 @@ from katra.execution import (
     event_usage,
 )
 from katra.model_tiers import Binding, TierSelection
+from katra.offline import LiveInferenceRefused
 from katra.provider import ExecutedLlm, answer_text
 from katra.report import NodeRun, TokenUsage
 from katra.sampling import TierSampling
+
+#: What the work of one replay gives.
+T = TypeVar("T")
 
 #: One call: the instruction and the user turn in, the model's raw text out.
 NodeCall = Callable[[str, types.Content], Awaitable[str]]
@@ -73,7 +81,7 @@ def node_call(
     deployment: Deployment,
     graph_node: str,
     schema: Any,
-    spent: list[float | None] | None = None,
+    spent: list[float | None] | None,
     seen: list[dict[str, Any]] | None = None,
 ) -> NodeCall:
     """The call ``graph_node`` makes, on this deployment's route for it.
@@ -218,11 +226,110 @@ def measured_run(
         model=route,
         requested_model=route,
         duration_ms=0,
-        usage=reported_usage(reported) or fallback,
+        usage=consent.reported_usage(reported) or fallback,
         attempts=attempts,
         reasks=reasks,
         reported_charge_usd=charge,
     )
+
+
+@dataclass
+class HeldCalls:
+    """The calls of one replay under one accepted amount.
+
+    ``accepted`` is what :func:`~evals.harness.consent.gate` returned, and
+    ``names`` names each call that the replay sends, in order. ``steps`` holds
+    the node run of each call that ran.
+    """
+
+    accepted: float | None
+    names: Sequence[str]
+    steps: list[list[NodeRun]] = field(default_factory=list)
+
+    def wrap(
+        self, paid: NodeCall, seen: list[dict[str, Any]], route: str, node: str
+    ) -> NodeCall:
+        """``paid`` with :func:`~evals.harness.consent.hold` before each call.
+
+        ``seen`` is the list that ``paid`` records its answers in. A call that
+        raises counts too, with no usage. No hand is here to accept more, so a
+        hold that does not pass raises :class:`~evals.harness.consent.ConsentRefused`.
+        """
+
+        async def call(instruction: str, turn: types.Content) -> str:
+            ran = len(self.steps)
+            consent.hold(
+                self.accepted, self.steps, self.names[ran:], None, ran=ran, unit="call"
+            )
+            answered = len(seen)
+            try:
+                return await paid(instruction, turn)
+            finally:
+                entry = seen[answered] if len(seen) > answered else None
+                self.steps.append([measured_run(entry, None, route, node)])
+
+        return call
+
+    def stopped(self, refusal: consent.ConsentRefused) -> str:
+        """Why the replay stopped, with the name of the call that did not run."""
+        return f"before {self.names[len(self.steps)]}: {refusal}"
+
+
+def batch_names(count: int) -> list[str]:
+    """The name of each call of a critic that sends ``count`` batches of drafts."""
+    return [f"call {number} of {count}" for number in range(1, count + 1)]
+
+
+def run_held(
+    held: HeldCalls, work: Callable[[], Coroutine[Any, Any, T]]
+) -> tuple[T, None] | tuple[None, str]:
+    """What ``work`` gives, or why it stopped, so that the caller can write the
+    paid answers: the hold, offline mode, a failed call or an answer that does
+    not parse."""
+    try:
+        return asyncio.run(work()), None
+    except consent.ConsentRefused as refusal:
+        return None, held.stopped(refusal)
+    except LiveInferenceRefused as refusal:
+        return None, str(refusal)
+    except Exception as error:  # noqa: BLE001 - keep the paid answers so far
+        return None, f"{type(error).__name__}: {error}"
+
+
+def write_stopped(
+    out: Path | None,
+    record: Mapping[str, Any] | None,
+    route: NodeRoute,
+    seen: Sequence[Mapping[str, Any]],
+    spent: list[float | None],
+    stopped: str,
+) -> int:
+    """Write the paid answers and the reason to ``out``, print the spend and the
+    reason, and return the exit code of a stopped run."""
+    if out is not None:
+        out.write_text(
+            answers_file(record, route, seen, {"stopped": stopped}), encoding="utf-8"
+        )
+    print(spent_line(spent))
+    print(f"stopped {stopped}", file=sys.stderr)
+    return 1
+
+
+def answers_file(
+    record: Mapping[str, Any] | None,
+    route: NodeRoute,
+    seen: Sequence[Mapping[str, Any]],
+    result: Mapping[str, Any],
+) -> str:
+    """The text of a replay's output file: its record, its route, the answer of
+    each of its calls (``answers``, one entry for each call), and ``result``:
+    what the answers gave, or why the replay stopped."""
+    written = {
+        "record": record,
+        "call": {**route.record(), "answers": list(seen)},
+        **result,
+    }
+    return json.dumps(written, indent=2) + "\n"
 
 
 def spent_line(spent: list[float | None]) -> str:

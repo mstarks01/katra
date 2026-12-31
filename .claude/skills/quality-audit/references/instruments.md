@@ -55,8 +55,8 @@ operator to what they accept; see `evals/harness/consent.py` and
 `evals/TUNING.md`.
 
 `python -m evals.harness.run lane-replay <artifact> --case <case> --framework <package> --lane <lane> --accept-cost <usd>`
-costs one lane call. `python -m evals.harness.run critic-replay <artifact> --case <case> --framework <package> --accept-cost <usd>`
-costs one critic call, compares each draft's verdict with the archived one, and counts a draft with no archived verdict on its own line. Pass `--out <file>` to keep the rulings, because a status says what moved and not why. It rebuilds the request one lane made from the sweep's
+costs one lane call, or one for each target batch of the lane. `python -m evals.harness.run critic-replay <artifact> --case <case> --framework <package> --accept-cost <usd>`
+costs one critic call for each batch of drafts, compares each draft's verdict with the archived one, and counts a draft with no archived verdict on its own line. Pass `--out <file>` to keep the rulings, because a status says what moved and not why. It rebuilds the request one lane made from the sweep's
 `<case>.lanes.json` and sends it again, so a `place` loss can be read against
 what the lane was shown. The material is the run's and the prompt files are
 this checkout's, and the command prints both commits. To compare a lane with and without the assertion catalog, use
@@ -69,12 +69,14 @@ element IDs.
 
 Each replay reads `--accept-cost` through the consent gate: pass the dollars
 you accept, or `unknown` to accept a cost nobody states. On a priced route,
-or on a route that reports its charge, the amount caps the run. A one-call
-replay runs its call with no bound. To send many lane calls under one cap, use
+or on a route that reports its charge, the amount caps the run. The first
+call runs with no bound, so a replay of one call has none. To send many lane calls under one cap, use
 `lane-replay --framework <package> --plan <file> --out <folder> --accept-cost <usd>`:
 each line of the file is a JSON object with `case`, `lane` and `prepare_today`.
-The hold runs before each call and stops before a call that can pass the cap.
-Each output file records the call's binding, route, sampling and token usage.
+The hold runs before each call of a lane or a critic replay and stops before a
+call that can pass the cap.
+Each output file records the binding, the route and the sampling, and the token
+usage of each call.
 
 `python -m evals.harness.run recritic-replay <artifact> --case <case> --framework <package> --draft <id> --fault <shape> --accept-cost <usd>`
 costs one re-ask call. It reads the case's critic first pass from its report
