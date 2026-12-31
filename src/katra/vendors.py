@@ -1666,13 +1666,20 @@ class Vendor:
 #: sentence, also percent-encoded or escaped.
 _JOINED = r"""[\\"'`\s]*(?:[:=]|%(?:25)*3[AD])[\\"'`\s]*"""
 
-#: The slash of a path, also percent-encoded.
-_SLASH = r"(?:/|%(?:25)*2F)"
+#: The slash of a path, also escaped or percent-encoded.
+_SLASH = r"(?:\\*/|%(?:25)*2F)"
 
-#: A word that a Google Cloud project ID can be and that is no plain English
-#: word: it holds a digit or a hyphen. Without that rule, a shape hides the word
-#: that states the fault.
-_GOOGLE_ID = r"(?=[a-z.]{0,63}[0-9-])[a-z0-9](?:[a-z0-9:.-]{0,98}[a-z0-9])?"
+#: A project number, or a word that a Google Cloud project ID can be and that is
+#: no plain English word: it holds a digit or a hyphen. A status code is neither.
+#: A region has the form of an ID, so a region right after ``project`` is hidden.
+_GOOGLE_ID = (
+    r"(?:\d{6,}|(?=[a-z.]{1,63}[0-9-])[a-z][a-z0-9:.-]{0,98}[a-z0-9])(?![a-z0-9])"
+)
+
+#: Any value but the words that say that a request had none.
+_SOME_GOOGLE_ID = (
+    r"(?!(?:none|null)\b)(?P<account>[a-z0-9](?:[a-z0-9:.-]{0,98}[a-z0-9])?)"
+)
 
 #: How Google Cloud spells the project of a call. Many of its errors hold the
 #: project number in place of the ID. The number comes from Google, so no
@@ -1681,16 +1688,27 @@ _GOOGLE_PRIVATE_SHAPES = (
     # A resource name, and the query of a link to the console.
     re.compile(
         rf"(?i)(?:projects{_SLASH}|project(?:[_-]?(?:number|id))?(?:=|%(?:25)*3D))"
-        r"(?!(?:none|null)\b)(?P<account>[a-z0-9](?:[a-z0-9:.-]*[a-z0-9])?)"
+        rf"{_SOME_GOOGLE_ID}"
     ),
+    # A field of JSON, and the consumer of a quota.
+    re.compile(
+        r"(?i)project(?:[ _-]?(?:number|id))?[\\\"'`]*\s*:\s*\\*[\"'`]"
+        rf"{_SOME_GOOGLE_ID}"
+    ),
+    re.compile(rf"(?i)\bconsumer\s+[\\\"'`]*project:{_SOME_GOOGLE_ID}"),
     re.compile(
         rf"(?i)(?:project(?:[ _-]?(?:number|id))?|containerInfo){_JOINED}"
         rf"(?P<account>{_GOOGLE_ID})"
     ),
+    # A sentence.
     re.compile(r"(?i)\bproject\s+(?:number\s+|id\s+)?[\"'`#]*(?P<account>\d{6,})"),
-    re.compile(r"(?i)\bproject\s+\\?[\"'`](?P<account>[a-z0-9:.-]+)[\\\"'`]"),
+    re.compile(rf"(?i)\bproject\s+\\*[\"'`]{_SOME_GOOGLE_ID}\\*[\"'`]"),
     re.compile(
         rf"(?i)\b(?:use|resource|in|for|on)\s+project\s+(?P<account>{_GOOGLE_ID})"
+    ),
+    re.compile(
+        rf"(?i)\bproject\s+(?P<account>{_GOOGLE_ID})"
+        r"(?=\s+(?:has|is|was|does|cannot|not)\b)"
     ),
     # The address of a service account: its name, and its project or its number.
     re.compile(

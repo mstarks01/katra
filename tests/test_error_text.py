@@ -47,7 +47,9 @@ ERRORS: Mapping[VendorName, Said] = {
         ' {"consumer": "projects/839201746512", "containerInfo": "839201746512",'
         ' "x": "project_number:839201746512"} Permission denied on resource project'
         " other-quota-9: grant the caller permission to use project other-quota-9."
-        " Project 'other-quota-9' not found."
+        " Project 'other-quota-9' not found. The project other-quota-9 has been"
+        ' deleted. {"project_id": "acmecorp"} Consumer \'project:acmecorp\' has been'
+        " suspended. https:\\/\\/host\\/v1\\/projects\\/839201746512\\/locations"
         " Vertex AI API has not been used in project 839201746512 before or it is"
         " disabled: https://console.developers.google.com/apis/api/"
         "aiplatform.googleapis.com/overview?project=839201746512"
@@ -57,7 +59,7 @@ ERRORS: Mapping[VendorName, Said] = {
         " 839201746512-compute@developer.gserviceaccount.com and"
         " service-839201746512@gcp-sa-aiplatform.iam.gserviceaccount.com"
         " Authorization: Bearer ya29.a0Af_H6SMBx-secret",
-        (PROJECT, NUMBER, "other-quota-9", "a0Af_H6SMBx"),
+        (PROJECT, NUMBER, "other-quota-9", "acmecorp", "a0Af_H6SMBx"),
         ("404 NOT_FOUND", "us-east5", "models/gemini-3.8-flash", "was not found"),
     ),
     "anthropic": Said(
@@ -195,6 +197,10 @@ def test_a_region_survives(name):
     [
         "project: None, location: us-east5",
         "project_id=None",
+        "Project 'None' not found",
+        '{"project_id": "null"}',
+        "project: 403 Permission denied",
+        "Could not get project: 404 NOT_FOUND",
         "project_id: PERMISSION_DENIED",
         "the project/location pair is not valid",
         "the resource project cannot be found",
