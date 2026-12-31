@@ -181,9 +181,8 @@ class Held:
 
 
 class NotDrawn(AssertionError):
-    """The page shows no editor of an element. A list beside the questions waits
-    for the next save while the person edits inside it, so an element that a save
-    moves there shows after that save."""
+    """The page shows no editor of an element. An element that the person edits in a
+    list beside the questions stays there until the next save after the edit."""
 
 
 @dataclass
@@ -420,6 +419,7 @@ class Questions:
             "answered_early",
             "skipped_early",
             "early_held_back",
+            "early_below_floor",
         )
         return {tuple(q["key"]): q["label"] for name in lists for q in served[name]}
 
@@ -955,16 +955,16 @@ def _forward(route):
 
 def _elsewhere(pause, **answers) -> None:
     """Another tab saves ``answers``."""
+    body = {"links": [], "facts": [], **answers, "save": True}
     sent = pause.page.evaluate(
-        """async (body) => {
-          const run = new URLSearchParams(location.search).get("run");
-          const { questions } = await fetch("/workspace/runs/" + run).then((r) => r.json());
-          const request = { links: [], facts: [], ...body, save: true, revision: questions.revision };
+        """(body) => {
+          const run = new URLSearchParams(location.search).get("run")
+            || location.pathname.split("/").pop();
           return fetch("/answer/" + run, { method: "POST",
-            headers: { "Content-Type": "application/json" }, body: JSON.stringify(request) })
+            headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
             .then((r) => r.status);
         }""",
-        answers,
+        body | {"revision": pause.served()["revision"]},
     )
     assert sent == 200
 
@@ -3047,6 +3047,115 @@ def test_a_control_change_whose_response_is_lost_does_not_block_the_start(zoned_
     with page.expect_response(lambda one: "/answer/" in one.url) as started:
         page.get_by_role("button", name="Start the analysis").click()
     assert started.value.ok, started.value.text()
+
+
+def test_a_line_beside_an_open_editor_holds_the_saved_note(pause):
+    """The answers beside the list follow each save, also while the person edits
+    another answer there. So "Change" opens the saved note, and a new value keeps
+    it."""
+    pause.row(CHOICE, CACHE).get_by_role("button", name="Skip for now").click()
+    pause.put(pause.row(CHOICE, ORDERS), "value", "no")
+    pause.settle()
+    pause.reload()
+    pause.put(pause.row(CHOICE, CACHE), "value", "unknown")
+    pause.settle()
+    held = _hold_next(pause)
+    pause.put(pause.row(CHOICE, CACHE), "note", "we checked it")
+    pause.until(lambda: len(held) == 1)
+    pause.row(CHOICE, ORDERS)
+    held[0].continue_()
+    pause.settle()
+
+    pause.put(pause.row(CHOICE, CACHE), "value", "yes")
+    pause.settle()
+    said = {"value": "yes", "note": "we checked it"}
+    assert pause.held().answers[key_of(CHOICE, CACHE)] == said
+    assert pause.shown().rows[key_of(CHOICE, CACHE)] == said
+
+
+def test_an_answer_has_one_editor(pause):
+    """An answer that a person still edits under "Skipped for now" has no second line
+    under "Your answers", whose editor would take its place."""
+    pause.row(CHOICE, CACHE).get_by_role("button", name="Skip for now").click()
+    pause.settle()
+    pause.put(pause.row(CHOICE, CACHE), "value", "unknown")
+    pause.settle()
+    label = pause.labels()[key_of(CHOICE, CACHE)]
+    lines = pause.page.locator(":is(#earlier, #skipped, #more) p", has_text=label)
+    assert lines.count() == 1
+
+
+def test_a_question_answered_in_part_outside_the_list_has_one_editor(pause):
+    """The list leaves the question out, and the service gives it both as answered and
+    as left out."""
+
+    def listed(question, _) -> bool:
+        return question.key[1:] == CHOICE[1:]
+
+    with mock.patch.object(answer_state, "passes_floor", listed):
+        pause.reload()
+        pause.put(pause.row(PARTS, ORDERS), FACETS[0], "yes")
+        pause.settle()
+        pause.reload()
+        label = pause.labels()[key_of(PARTS, ORDERS)]
+        lines = pause.page.locator(":is(#earlier, #skipped, #more) p", has_text=label)
+        assert lines.count() == 1
+        pause.put(pause.row(PARTS, ORDERS), FACETS[1], "no")
+        pause.settle()
+        said = dict(zip(FACETS, ("yes", "no"), strict=True))
+        assert pause.held().answers[key_of(PARTS, ORDERS)] == said
+
+
+def test_a_question_that_comes_back_to_the_list_shows_there(pause):
+    """A person sets an answer beside the list back to "(leave unanswered)" and goes
+    on. The question then shows in the list."""
+    pause.put(pause.row(CHOICE, CACHE), "value", "yes")
+    pause.settle()
+    pause.reload()
+    pause.put(pause.row(CHOICE, CACHE), "value", "")
+    pause.settle()
+    pause.put(pause.row(CHOICE, ORDERS), "value", "no")
+    pause.settle()
+    key = json.dumps(json.dumps(key_of(CHOICE, CACHE), separators=(",", ":")))
+    assert pause.page.locator(f"#list p[data-key={key}]").count() == 1
+
+
+@pytest.mark.parametrize("gone", [FACETS[1:], FACETS], ids=["shared part", "each part"])
+def test_a_take_back_in_a_second_share_beside_a_changed_shared_answer(asked, gone):
+    """An own part that another request gave puts the element in a second share of the
+    question. One request then takes parts of the element back and changes the shared
+    answer."""
+    encrypted, restricted = FACETS
+    asked.put(asked.shared(PARTS), encrypted, "yes")
+    asked.put(asked.shared(PARTS), restricted, "no")
+    asked.tick(PARTS, ORDERS)
+    asked.tick(PARTS, LOG)
+    asked.settle()
+    note = "we checked it"
+    fact = {"key": key_of(PARTS, ORDERS), "facets": {encrypted: "no"}, "detail": note}
+    _elsewhere(asked, facts=[fact])
+    if asked.report:
+        asked.reload()
+    else:
+        asked.put(asked.row(CHOICE, LOG), "value", "yes")
+        asked.settle()
+    assert len(asked.held().shares) == 2
+
+    held = [] if asked.report else _hold_next(asked)
+    asked.put(asked.row(CHOICE, CACHE), "value", "yes")
+    asked.until(lambda: asked.report or len(held) == 1)
+    for part in gone:
+        asked.put(asked.row(PARTS, ORDERS), part, "")
+    asked.put(asked.shared(PARTS), encrypted, "unknown")
+    for route in held:
+        route.continue_()
+    asked.settle()
+
+    own = {part: "no" for part in FACETS if part not in gone} | {"note": note}
+    answers = asked.held().answers
+    assert answers[key_of(PARTS, LOG)] == {encrypted: "unknown", restricted: "no"}
+    assert answers[key_of(PARTS, ORDERS)] == own
+    assert asked.shown().rows[key_of(PARTS, ORDERS)] == own
 
 
 # ---- Random jobs ----------------------------------------------------------------

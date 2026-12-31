@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
 from tests.test_webapp_questions import _run_form_script, _text_row
 
 YES_NO = [{"id": "yes", "name": ""}, {"id": "no", "name": ""}]
@@ -435,11 +437,15 @@ calls.push({ dirty: leave() });
     assert posts == [[{"key": AUTH["key"], "value": "yes"}]], "sent at once"
 
 
-def test_a_contradiction_the_service_names_is_corrected_in_one_save():
+@pytest.mark.parametrize("note", ["", "we checked it"], ids=["", "note"])
+def test_a_contradiction_the_service_names_is_corrected_in_one_save(note):
     """A "no" to a parent over a saved "yes" to its part is refused, and the
     refusal names both. The page offers to answer the part "no" too, and
-    sends the two answers in one save."""
-    first = payload(early_questions=[OAUTH], answered_early=[answer(PART, "yes")])
+    sends the two answers in one save. The part keeps its note."""
+    part = answer(PART, "yes")
+    noted = {"detail": note} if note else {}
+    part["answer"] |= noted
+    first = payload(early_questions=[OAUTH], answered_early=[part])
     named = {"part": PART["key"], "ancestor": OAUTH["key"]}
     steps = f"""
 globalThis.fetch = async (url, init) => {{ record(url, init);
@@ -463,7 +469,10 @@ calls.push({{ status: ids["save-status"].dataset.state }});
     posts = [c["body"]["facts"] for c in seen if c.get("url") == "/answer/r1"]
     assert posts == [
         [{"key": OAUTH["key"], "value": "no"}],
-        [{"key": OAUTH["key"], "value": "no"}, {"key": PART["key"], "value": "no"}],
+        [
+            {"key": OAUTH["key"], "value": "no"},
+            {"key": PART["key"], "value": "no"} | noted,
+        ],
     ]
     assert seen[-1] == {"status": "saved"}
 
