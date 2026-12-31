@@ -5,7 +5,8 @@ when its references dangle, when its severity bands contradict the matrix, or
 when its summary disagrees with its own contents. Must-find recall is computed,
 printed and written to the artifact, and it deliberately does not block until
 baseline sweeps have established its normal range. A gate that fires before
-anybody knows that range trains people to bypass it.
+anybody knows that range trains people to bypass it. A sweep that stopped before
+its last case also exits 1, because it measured a part of the cases.
 
 Everything the run measured lands in one JSON artifact: every matching ruling
 with its rationale, every bucket decision, the severity confusion, the near-far
@@ -1303,7 +1304,10 @@ def command_run(args: argparse.Namespace) -> int:
             " are not blessed",
             file=sys.stderr,
         )
-    return 1 if failures or uncertified_blocks else 0
+    # A sweep that stopped measured a part of the cases, and a script reads that
+    # from the exit code.
+    stopped = bool(mode_run.stopped_before)
+    return 1 if failures or uncertified_blocks or stopped else 0
 
 
 def _print_usage(usage: dict[str, TokenUsage]) -> None:

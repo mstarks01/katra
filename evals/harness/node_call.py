@@ -36,7 +36,6 @@ from katra.execution import (
     event_usage,
 )
 from katra.model_tiers import Binding, TierSelection
-from katra.offline import LiveInferenceRefused
 from katra.provider import ExecutedLlm, answer_text
 from katra.report import NodeRun, TokenUsage
 from katra.sampling import TierSampling
@@ -239,12 +238,14 @@ class HeldCalls:
 
     ``accepted`` is what :func:`~evals.harness.consent.gate` returned, and
     ``names`` names each call that the replay sends, in order. ``steps`` holds
-    the node run of each call that ran.
+    the node run of each call that ran, and ``raised`` says that the last of
+    them raised, which ends the replay.
     """
 
     accepted: float | None
     names: Sequence[str]
     steps: list[list[NodeRun]] = field(default_factory=list)
+    raised: bool = False
 
     def wrap(
         self, paid: NodeCall, seen: list[dict[str, Any]], route: str, node: str
@@ -264,6 +265,9 @@ class HeldCalls:
             answered = len(seen)
             try:
                 return await paid(instruction, turn)
+            except Exception:
+                self.raised = True
+                raise
             finally:
                 entry = seen[answered] if len(seen) > answered else None
                 self.steps.append([measured_run(entry, None, route, node)])
@@ -273,6 +277,15 @@ class HeldCalls:
     def stopped(self, refusal: consent.ConsentRefused) -> str:
         """Why the replay stopped, with the name of the call that did not run."""
         return f"before {self.names[len(self.steps)]}: {refusal}"
+
+    def failed(self, error: Exception) -> str:
+        """Why the replay stopped on ``error``, with the name of the last call
+        where one ran: the call that raised, or the call before the fault."""
+        text = f"{type(error).__name__}: {error}"
+        if not self.steps:
+            return text
+        last = self.names[len(self.steps) - 1]
+        return f"{last} failed: {text}" if self.raised else f"after {last}: {text}"
 
 
 def batch_names(count: int) -> list[str]:
@@ -290,10 +303,8 @@ def run_held(
         return asyncio.run(work()), None
     except consent.ConsentRefused as refusal:
         return None, held.stopped(refusal)
-    except LiveInferenceRefused as refusal:
-        return None, str(refusal)
     except Exception as error:  # noqa: BLE001 - keep the paid answers so far
-        return None, f"{type(error).__name__}: {error}"
+        return None, held.failed(error)
 
 
 def write_stopped(

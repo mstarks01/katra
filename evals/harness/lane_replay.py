@@ -112,7 +112,6 @@ from katra.graph_state import (
 )
 from katra.markdown_loader import MarkdownLoader
 from katra.node_requests import node_request
-from katra.offline import LiveInferenceRefused
 from katra.preparation import framework_lane_inputs
 from katra.prompts import lane_closing
 from katra.system_model import ELEMENT_GROUPS, SystemModel
@@ -836,14 +835,13 @@ def command_lane_replay(args: argparse.Namespace) -> int:
                 schema_error = str(error)
             except consent.ConsentRefused as refusal:
                 stopped = held.stopped(refusal)
-            except LiveInferenceRefused as refusal:
-                stopped = str(refusal)
             except Exception as error:  # noqa: BLE001 - keep the paid answers so far
-                stopped = f"{request.name} failed: {type(error).__name__}: {error}"
+                stopped = held.failed(error)
             if stopped is not None:
                 # The answers of the calls this request already paid for stay
-                # on disk, beside the reason the plan stopped.
-                if seen and request.out is not None:
+                # on disk, beside the reason the plan stopped. A request that the
+                # hold refused before its first call sent nothing, so it has no file.
+                if request.out is not None and (seen or held.raised):
                     stopped_file = answers_file(
                         records[index], route, seen, {"stopped": stopped}
                     )

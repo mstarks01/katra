@@ -910,8 +910,6 @@ async def _run(
         stopped: str | None = None
         try:
             called = await CALLS[step.stage](step, deployment, seen)
-        except LiveInferenceRefused as refusal:
-            return str(refusal)
         except Exception as error:  # noqa: BLE001 - keep the paid answers so far
             stopped = f"{step.name} failed: {type(error).__name__}: {error}"
             if not seen:

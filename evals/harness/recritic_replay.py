@@ -29,7 +29,6 @@ one a real graph run sent, for each shape a STRIDE case can carry.
 from __future__ import annotations
 
 import argparse
-import asyncio
 import json
 import sys
 from collections.abc import Mapping, Sequence
@@ -53,7 +52,17 @@ from evals.harness.critic_replay import (
     shared_keys,
 )
 from evals.harness.modes import EvalRunError
-from evals.harness.node_call import NodeCall, node_call, node_route, spent_line
+from evals.harness.node_call import (
+    HeldCalls,
+    NodeCall,
+    answers_file,
+    batch_names,
+    node_call,
+    node_route,
+    run_held,
+    spent_line,
+    write_stopped,
+)
 from evals.harness.paths import REPO_ROOT
 from evals.harness.reference import CorpusError, refuse_holdout
 from evals.harness.run_record import loaded, run_record_for
@@ -361,7 +370,8 @@ def arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--out",
         type=Path,
-        help="also write the problems sent, the answer and what it repaired here",
+        help="also write the problems sent, the answer and what it repaired here."
+        " A call that raises writes the route and the error",
     )
 
 
@@ -392,7 +402,7 @@ def command_recritic_replay(args: argparse.Namespace) -> int:
         node = FrameworkNodes(args.framework).node(RECRITIC_ROLE)
         deployment = Deployment.from_env()
         route = node_route(deployment, node)
-        consent.gate(
+        accepted = consent.gate(
             consent.replay_estimate([route.selection], deployment.tiers),
             args.accept_cost,
             None,
@@ -409,23 +419,26 @@ def command_recritic_replay(args: argparse.Namespace) -> int:
     )
     spent: list[float | None] = []
     seen: list[dict[str, Any]] = []
-    call = node_call(
+    paid = node_call(
         deployment,
         node,
         schemas_for(args.framework).rulings,
         spent,
         seen,
     )
-    result = asyncio.run(replay(archived, view, call, package_loader, prompt_loader))
+    held = HeldCalls(accepted, batch_names(1))
+    call = held.wrap(paid, seen, route.selection.route, node)
+    result, stopped = run_held(
+        held, lambda: replay(archived, view, call, package_loader, prompt_loader)
+    )
+    if result is None:
+        assert stopped is not None
+        return write_stopped(args.out, record, route, seen, spent, stopped)
     if args.out is not None:
-        payload = {
-            "record": record,
-            "call": {**route.record(), "answer": seen[0] if seen else None},
-            "draft": args.draft,
-            "fault": args.fault,
-            **result,
-        }
-        args.out.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+        repaired = {"draft": args.draft, "fault": args.fault, **result}
+        args.out.write_text(
+            answers_file(record, route, seen, repaired), encoding="utf-8"
+        )
     if result["schema_error"] is not None:
         print(f"the answer was not read: {result['schema_error']}")
     print(

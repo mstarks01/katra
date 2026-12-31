@@ -22,9 +22,11 @@ from evals.adversarial import runner
 from evals.critic_review import __main__ as critic_review
 from evals.harness import (
     critic_replay,
+    follow_up_policies,
     judge_replay,
     lane_replay,
     modes,
+    question_prior,
     recritic_replay,
     run,
 )
@@ -146,12 +148,13 @@ def _critic_replay(setting: Setting, amount: str, *more: str) -> int:
     return run.main(["critic-replay", *archived, *more, f"--accept-cost={amount}"])
 
 
-def _recritic_replay(setting: Setting, amount: str) -> int:
+def _recritic_replay(setting: Setting, amount: str, *more: str) -> int:
     archived = setting.archived_sweep()
     setting.stub_node_call(recritic_replay)
     setting.critic_batches_of(2)
     fault = ["--draft", "S-01", "--fault", "refused-text"]
-    return run.main(["recritic-replay", *archived, *fault, f"--accept-cost={amount}"])
+    named = [*archived, *fault, *more]
+    return run.main(["recritic-replay", *named, f"--accept-cost={amount}"])
 
 
 def _judge_replay(setting: Setting, amount: str) -> int:
@@ -238,8 +241,9 @@ def test_an_amount_the_gate_refuses_sends_no_call(name, amount, setting, capsys)
 
 @pytest.mark.parametrize("name", sorted(set(PROGRAMS) - set(ONE_STEP)))
 def test_the_amount_stops_the_program_between_two_paid_steps(name, setting, capsys):
-    """The first step passes the cap, so the hold refuses the second."""
-    PROGRAMS[name](setting, CAP)
+    """The first step passes the cap, so the hold refuses the second. A script
+    reads the stop from the exit code."""
+    assert PROGRAMS[name](setting, CAP) == 1
 
     assert len(setting.sent) == 1
     printed = capsys.readouterr()
@@ -274,7 +278,10 @@ def test_a_stopped_critic_run_writes_the_paid_answer_and_no_score(start, setting
 
 @pytest.mark.parametrize(
     ("second", "paid", "reason"),
-    [(RuntimeError("provider down"), 1, "provider down"), ("no JSON", 2, "JSON")],
+    [
+        (RuntimeError("down"), 1, "call 2 of 3 failed: RuntimeError: down"),
+        ("no JSON", 2, "after call 2 of 3: JSONDecodeError"),
+    ],
     ids=["a failed call", "an answer that does not parse"],
 )
 @pytest.mark.parametrize("start", [_critic_replay, _critic_review])
@@ -290,6 +297,51 @@ def test_a_critic_run_whose_second_call_fails_keeps_the_paid_answers(
     assert len(written["call"]["answers"]) == paid
     assert reason in written["stopped"]
     assert "spent:" in capsys.readouterr().out
+
+
+def test_a_re_ask_whose_call_fails_writes_what_it_knows(setting, capsys):
+    setting.answers = [RuntimeError("down")]
+    out = setting.folder / "re-ask.json"
+
+    assert _recritic_replay(setting, AMPLE, "--out", str(out)) == 1
+
+    written = json.loads(out.read_text(encoding="utf-8"))
+    assert written["stopped"] == "call 1 of 1 failed: RuntimeError: down"
+    assert written["call"]["route"]
+    assert written["call"]["answers"] == []
+    assert written["record"]["table"]["fault"] == "refused-text"
+    assert "spent:" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("reader", [question_prior, follow_up_policies])
+def test_a_reader_of_rulings_refuses_a_stopped_replay_in_one_line(
+    reader, setting, capsys
+):
+    """A stopped critic replay ruled on a part of the drafts, so no reader of
+    its rulings counts it."""
+    replays = setting.folder / "replays"
+    replays.mkdir()
+    out, _ = setting.fixtures.getfixturevalue("recorded")
+    golden = setting.fixtures.getfixturevalue("case")
+    ruled = replays / f"{golden.id}.rulings.json"
+    assert _critic_replay(setting, CAP, "--out", str(ruled)) == 1
+    argv = {
+        question_prior: [
+            *["question-prior", str(out), "--framework", "stride"],
+            *["--replay", str(replays), "--out", str(setting.folder / "prior.json")],
+        ],
+        follow_up_policies: [
+            *["follow-up-policies", "--root", str(out.parent)],
+            *["--samples", str(replays), str(replays)],
+        ],
+    }[reader]
+    capsys.readouterr()
+
+    assert run.main(argv) == 1
+
+    (line,) = capsys.readouterr().err.splitlines()
+    assert str(ruled) in line
+    assert "stopped" in line
 
 
 def test_a_critic_review_writes_its_route_and_the_answer_of_each_call(setting):

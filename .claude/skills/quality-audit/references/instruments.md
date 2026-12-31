@@ -85,7 +85,8 @@ and puts one fault of the shape on the draft. `FaultShape` in
 problem the check names. The round's check must name exactly the problems `PROBLEMS_BY_SHAPE`
 gives the shape, or the command refuses the view before the call. With `--out
 <file>` it writes the problems the re-ask was sent, its answer, the problems
-that remain and each ruling it changed that no problem named.
+that remain and each ruling it changed that no problem named. Where the call
+raises, the file holds the route and the error.
 
 `python -m evals.harness.run judge-replay <artifact> --out <file> --judge <vendor>/<model> --accept-cost <amount>`
 costs one judge call for each case and sample (two samples by default). The

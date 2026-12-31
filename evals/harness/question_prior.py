@@ -27,6 +27,7 @@ from typing import cast
 
 from evals.harness.artifact import EvalArtifact, ProvenanceError, load_artifact
 from evals.harness.bundle import finished_file, read_report
+from evals.harness.critic_replay import replayed_claims
 from evals.harness.modes import EvalRunError
 from evals.harness.reference import (
     CorpusError,
@@ -43,7 +44,6 @@ from katra.early_questions import (
     load_prior,
 )
 from katra.fact_answers import routed_facts
-from katra.file_reads import read_json_object
 from katra.frameworks import PACKAGES
 from katra.graph_api import SystemGraph, graph_element_nodes
 from katra.open_facts import fact_routes
@@ -74,7 +74,7 @@ def report_findings(report: Report, framework: FrameworkName) -> list[list[Unkno
 def replay_findings(path: Path, report: Report) -> list[list[UnknownRef]]:
     """Each ruling's open facts, as a critic replay of ``report``'s drafts
     wrote them, each routed as :func:`report_findings` routes it."""
-    claims = read_json_object(path, EvalRunError)["claims"]
+    claims = replayed_claims(path)
     routes = fact_routes(report.graph())
     return [
         routed_facts([UnknownRef.model_validate(ref) for ref in refs], routes)
