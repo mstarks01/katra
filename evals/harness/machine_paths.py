@@ -69,11 +69,10 @@ def new_lines(before: str, after: str) -> Iterator[tuple[int, str]]:
             yield number, line
 
 
-def machine_path_lines(base: str, head: str) -> list[str]:
+def machine_path_lines(start: str, head: str) -> list[str]:
     """``path:line`` for each line under :data:`RECORDS` that ``head`` adds to
-    or changes from the merge base with ``base``, and that holds a
-    :data:`MACHINE_PATH`."""
-    fork = git(Path(), "merge-base", names=[base, head]).strip()
+    or changes from ``start``, the merge base of the pull request, and that holds
+    a :data:`MACHINE_PATH`."""
     listed = git(
         Path(),
         "diff",
@@ -81,22 +80,22 @@ def machine_path_lines(base: str, head: str) -> list[str]:
         "--no-renames",
         "--diff-filter=d",
         "-z",
-        names=[fork, head],
+        names=[start, head],
         paths=[RECORDS],
     )
     return [
         f"{path}:{number}"
         for path in filter(None, listed.split("\0"))
-        for number, line in new_lines(_text(fork, path), _text(head, path))
+        for number, line in new_lines(_text(start, path), _text(head, path))
         if holds_a_machine_path(line)
     ]
 
 
-def check_records(base: str, head: str) -> int:
+def check_records(start: str, head: str) -> int:
     """Print each line of :func:`machine_path_lines` by its path and number, and
     give the exit status: 1 where one exists. The log holds no text of a line,
     because a home folder holds the name of a user."""
-    found = machine_path_lines(base, head)
+    found = machine_path_lines(start, head)
     if not found:
         return 0
     print(

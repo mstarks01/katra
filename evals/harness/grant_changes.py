@@ -24,7 +24,7 @@ from collections import Counter
 from collections.abc import Iterator, Mapping
 from pathlib import Path, PurePosixPath
 
-from evals.harness.git_calls import git, git_bytes
+from evals.harness.git_calls import git_bytes
 from evals.harness.printable import html_line
 
 #: The folder of the grant files. A path is compared with its case folded,
@@ -97,17 +97,16 @@ def changed_grants(base: Entries, head: Entries) -> Iterator[str]:
 
 
 def check_grants(
-    base: str, head: str, author: str, head_owner: str, maintainer: str
+    start: str, head: str, author: str, head_owner: str, maintainer: str
 ) -> int:
     """Write the changed grants of a pull request to the job summary, and give
     the exit status: 1 where ``author`` or ``head_owner``, the owner of the
     repository of the head, is not the maintainer, and where the grants do not
     fit in the summary.
 
-    The log gets a count and none of the text. ``base`` is the tip of the base
-    branch, so the comparison starts from the merge base."""
-    fork = git(Path(), "merge-base", names=[base, head]).strip()
-    before, after = grant_entries(fork), grant_entries(head)
+    The log gets a count and none of the text. ``start`` is the merge base of the
+    pull request, so a grant that the base branch gained since is no change."""
+    before, after = grant_entries(start), grant_entries(head)
     if before == after:
         return 0
     lines = list(changed_grants(before, after))
