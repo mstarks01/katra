@@ -113,8 +113,10 @@ price of each model. Under the label `capped` there is no estimate, and the
 amount after `--accept-cost` caps the sweep.
 
 - Set the cap above the cost that you expect plus the cost of the dearest case.
-  The sweep stops before a case that can pass the cap.
-- The first case runs with no bound, so a sweep can pass its cap.
+  The sweep stops before a case when the spend so far plus the dearest case so
+  far passes the cap.
+- A sweep can pass its cap. The first case runs with no bound, and a later case
+  can cost more than each case before it.
 - A sweep that stops at its cap cannot become a Baseline, because a Baseline
   needs each case.
 - In a loop, each sweep gets the whole cap. The loop can spend about the cap
@@ -143,7 +145,7 @@ uv run python -m evals.harness.run run --mode analysis --framework stride \
 
 **A full sweep reads each Holdout Case that the corpus holds.** Tell the
 maintainer, who records the read in the experiment ledger.
-`python -m evals.harness.run experiments --holdouts` prints the reads.
+`uv run python -m evals.harness.run experiments --holdouts` prints the reads.
 
 **Git ignores `evals/runs/`.** Copy each artifact, its `.reports/` folder, the
 tiers files and the sampling file off the machine yourself.
@@ -164,10 +166,10 @@ uv run python -m evals.harness.run run --mode analysis --framework stride \
 
 ## The three stages
 
-The stages change one tier at a time. Write down the gate of a stage, the rule
-that a configuration must pass, before the first sweep of that stage. A gate that
-you write after the sweeps moves to fit the results. Choose on the development
-cases only.
+The stages change one tier at a time. The gate of a stage is the rule that a
+configuration must pass. Write it down before the first sweep of the stage,
+because a gate that you write later moves to fit the results. Choose on the
+development cases only.
 
 ### The candidate models
 
@@ -178,9 +180,9 @@ cases only.
 | `gemini-3.8-flash` | base candidate, and the configuration that the others compare with in stage 1; strong candidate |
 | `gemini-3.8-flash-cyber` | strong candidate, and the first step of stage 2 |
 
-Katra refuses a preview model, so the table holds none. If Vertex does not serve
-`gemini-3.8-flash-cyber` at your location, leave it out of stage 1 and start stage
-2 at step 2.
+Katra refuses a preview model, so the table holds none. It is possible that Vertex
+does not serve `gemini-3.8-flash-cyber` at your location. Then leave it out of
+stage 1, and start stage 2 at step 2.
 
 ### Stage 1: the base tier
 
@@ -206,7 +208,8 @@ for run in 1 2 3 4 5; do
 done
 ```
 
-The winner is the configuration with the lowest cost that passes the gate.
+The winner is the configuration with the lowest cost that passes the gate. If none
+passes, keep `gemini-3.8-flash` at `preset`.
 
 ### Stage 2: the strong tier
 
@@ -236,14 +239,15 @@ for run in 1 2 3 4 5; do
 done
 ```
 
-Stop at the first step that fails the gate. The step before it is the winner.
+The gate compares each later step with your first step. Stop at the first step that
+fails the gate. The step before it is the winner.
 
 ### Stage 3: the two winners together
 
 Stage 3 runs both winners in `end-to-end` mode. A Deployment promotes these
-sweeps, so the thinking levels must be in a sampling file. A run with a
-`KATRA_SAMPLING_*` override is not certified. See
-[Certification](../evals/TUNING.md#certification).
+sweeps, so put the thinking levels in a sampling file and not in the shell.
+`promote` refuses a value that the sampling file of the Deployment leaves unset,
+and the shipped file leaves `thinking` unset.
 
 Make the sampling file:
 

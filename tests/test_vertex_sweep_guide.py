@@ -31,9 +31,9 @@ from evals.harness.paths import CORPUS_DIR, REPO_ROOT
 from evals.harness.prices import unit_prices
 from katra.deployment import Deployment
 from katra.errors import ConfigError
-from katra.model_tiers import load_model_tiers
+from katra.model_tiers import SUPPORTED_VERSION, load_model_tiers
+from tests.markdown_blocks import code_blocks
 from tests.test_doc_command_lints import MODULE, command_parsers
-from tests.test_documented_deploy_envs import code_blocks
 
 GUIDE = (REPO_ROOT / "docs" / "Vertex-Sweeps.md").read_text(encoding="utf-8")
 
@@ -174,7 +174,7 @@ def _refused_models(guide: str, folder: Path) -> dict[str, str]:
     path = folder / "tiers.toml"
     for model in set(re.findall(r"\bgemini-\d[\w.-]*\w", guide)):
         path.write_text(
-            'version = 10\nreview_independence = "shared"\n'
+            f'version = {SUPPORTED_VERSION}\nreview_independence = "shared"\n'
             + "".join(
                 f'[tiers.{tier}]\nvendor = "vertex"\nmodel = "{model}"\n'
                 for tier in ("base", "strong")

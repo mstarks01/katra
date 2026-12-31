@@ -41,7 +41,6 @@ from __future__ import annotations
 import os
 import re
 import shlex
-import textwrap
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -54,6 +53,7 @@ from katra.errors import ConfigError
 from katra.network import TLS_CERT_FILE_VAR
 from katra.sql_store import create_database, engine_for
 from katra.store_settings import StoreConfigError
+from tests.markdown_blocks import code_blocks
 from tests.sql_stores import PLATFORM_CREDENTIAL
 from tests.test_container_image import docker_runs, stages
 from tests.test_network import tls_files
@@ -138,14 +138,6 @@ def _section(text: str, heading: str) -> str:
             break
         body.append(line)
     return "\n".join(body)
-
-
-def code_blocks(text: str, language: str) -> list[str]:
-    """Each code block of ``language`` in ``text``, without its indent."""
-    found = re.findall(
-        rf"^( *)```{language}\n(.*?)^\1```", text, re.DOTALL | re.MULTILINE
-    )
-    return [textwrap.dedent(body) for _, body in found]
 
 
 def _block(text: str, language: str, index: int = 0) -> str:

@@ -101,6 +101,7 @@ from katra.token_caps import (
     TOKEN_CAPS,
     prompt_key,
 )
+from tests.markdown_blocks import code_blocks
 from tests.source_tree import (
     MODEL_TEXT,
     declared_subset,
@@ -178,11 +179,10 @@ EXEMPLAR_SYSTEM_RE = re.compile(
 
 #: A fenced ``json`` draft inside an exemplar file, anchored at the line start
 #: so a fence quoted inside a draft cannot end one.
-JSON_BLOCK_RE = re.compile(r"^```json\n(.*?)^```", re.MULTILINE | re.DOTALL)
 
 
 def json_blocks(text):
-    return JSON_BLOCK_RE.findall(text)
+    return code_blocks(text, "json")
 
 
 def proposal_type(framework):

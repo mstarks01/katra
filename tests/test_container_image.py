@@ -26,6 +26,7 @@ from evals.harness.paths import REPO_ROOT
 from image_cuts import read_cuts
 from katra import install_paths
 from tests.factories import wheel_includes
+from tests.markdown_blocks import code_blocks
 from tests.source_tree import (
     NOT_THE_SERVICE,
     PYTHON,
@@ -1163,7 +1164,7 @@ def test_the_guide_gives_the_run_settings_for_kubernetes():
     """The one YAML block of the guide holds each line of the pod, and the
     sentence after it gives the task limit."""
     text = _text(REPO_ROOT / "docs/First-Run.md")
-    (block,) = re.findall(r"```yaml\n(.*?)```", text, re.DOTALL)
+    (block,) = code_blocks(text, "yaml")
     lines = {line.strip().removeprefix("- ") for line in block.splitlines()}
 
     assert [line for line in KUBERNETES_SETTINGS if line not in lines] == []
