@@ -1482,7 +1482,7 @@ const nextRequest = (left, others, current) => {
   const [links, facts, shares] = ["link", "fact", "share"].map(answersOf);
   const takeBack = sent.filter((entry) => entry.takes).map(({ q, takes }) => ({ key: q.key, facets: takes }));
   // The service refuses an answer beside a take-back of the whole answer.
-  const whole = takeBack.filter(({ facets }) => !facets.length);
+  const whole = takeBack.filter((each) => each.facets.length === 0);
   facts.push(...answersOfOthers(others, shares, [...facts, ...whole], current));
   return {
     sent,
