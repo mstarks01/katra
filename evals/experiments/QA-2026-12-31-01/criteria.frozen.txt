@@ -1,0 +1,30 @@
+QA-2026-12-31-01, criteria. Written before the first result of charge_losses.py.
+
+Data. The stored STRIDE lane answers of QA-2026-12-29-01, QA-2026-12-30-01 and
+QA-2026-12-30-04. No call. No holdout case. Each answer goes through the shipped
+preparation (signed facts), the shipped fan-in, the shipped scorer and the shipped
+loss attribution (evals.harness.losses.attribute_case). No critic ran, so each draft
+counts as surviving, and the cause "critic" cannot occur.
+
+Groups. The calls of one text, case and pass that hold several lanes are scored
+together, so "misfiled" can be read. Only the references of the lanes that were
+called count.
+
+E1. Question: which cause holds the missed must-finds on text near main?
+  Hypothesis: most missed must-finds of the six lanes are charged to verb or position:
+  the lane writes a claim at the place and the scorer refuses its action or attacker.
+  Population of the decision: the third text, six lanes, cases 05, 10, 16, 17, 20.
+  Supported: verb + position is 50% or more of the missed must-finds.
+  Refuted: place + unled is 50% or more.
+  Else: inconclusive.
+  The other texts are reported apart and decide nothing.
+
+E2. Question: which open conflicts of held_wording.toml show an effect in the answers?
+  P2:  missed must-finds with the verb pair abuse-grant / escalate, both directions.
+  P7, P8: claims cannot be judged without a reader. Not counted.
+  P10: claims that the fan-in drops because the lane does not file the verb.
+  S3:  claims that the fan-in drops because no ground stays after an unverified quote.
+  A conflict with 0 in all answers shows no effect here. This does not show that it
+  has none.
+  Hypothesis: at least one of P2, P10 and S3 costs 2 or more different must-finds or
+  2% or more of the claims. Refuted where none does.
