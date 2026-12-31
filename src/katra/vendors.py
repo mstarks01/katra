@@ -38,6 +38,7 @@ enforced here rather than in the adapter.
 
 from __future__ import annotations
 
+import contextlib
 import importlib.util
 import re
 from collections.abc import Callable, Mapping
@@ -349,6 +350,11 @@ class _CredentialVar:
     A region is required and is not a secret, and one list answering both
     questions gave the wrong answer to the second.
 
+    ``names_account`` says that the value names the account of the deployment at
+    the vendor. It is no credential, but it is private: a provider error that
+    holds it goes to other people. :meth:`Vendor.private_values` reads it. A
+    region names no account.
+
     ``shape`` is the pattern that a value which is not a secret must match in
     full. A secret entry has no shape, because
     :func:`~katra.config_files.secret_refusal` is its rule.
@@ -365,6 +371,7 @@ class _CredentialVar:
     kwarg: str
     var: str
     secret: bool
+    names_account: bool
     shape: re.Pattern[str] | None
     known: Callable[[], frozenset[str] | None] | None
     suggestions: tuple[str, ...]
@@ -419,6 +426,7 @@ def _api_key_source(vendor: VendorName) -> _CredentialSource:
                 "api_key",
                 _api_key_var(vendor),
                 secret=True,
+                names_account=False,
                 shape=None,
                 known=None,
                 suggestions=(),
@@ -1274,6 +1282,15 @@ class Vendor:
     #: stops a family arriving through a gateway under a vendor that did not
     #: train it, and the number of routes to one family only ever grows.
     form_rules: tuple[_FormRule, ...]
+    #: The shapes in which an error of this vendor spells a private value that no
+    #: variable of the deployment holds: an account address that the vendor looks
+    #: up, or a token that the platform's identity gets. Each pattern has one
+    #: named group, ``account`` or ``token``, around the value.
+    #: :func:`katra.error_text.clean_error_text` reads them.
+    #:
+    #: Each shape is a claim about the vendor's error text, and no list of them is
+    #: complete. A row whose vendor names no account in its errors states ``()``.
+    private_shapes: tuple[re.Pattern[str], ...]
     #: The client library this vendor's provider needs in the image. ``None``
     #: is a real answer and not an absent one: every row states whether it
     #: needs a library.
@@ -1565,12 +1582,32 @@ class Vendor:
         """Only the variables holding credential material.
 
         A narrower question than :meth:`required_env_vars` answers, and the
-        difference matters: a caller redacting provider error text must remove
-        a key and must **not** remove a region. One list answering both
-        questions would remove the region, which is the one fact that diagnoses a
-        wrong-region request.
+        difference matters: a region is required and is no secret.
+        :meth:`private_values` gives what provider error text must not hold.
         """
         return tuple(entry.var for entry in self._source_for(mode).env if entry.secret)
+
+    def private_values(self, env: Mapping[str, str]) -> dict[str, str]:
+        """Each value in ``env`` that no text for another person may hold, by its
+        variable, over all the credential modes: the credentials, and each address
+        that names the account of the deployment.
+
+        A region is not in it, because the region diagnoses a wrong-region
+        request. A secret file that this process cannot read gives no value,
+        because it put none into a request.
+        """
+        values = {}
+        for mode in self.credential_modes:
+            for entry in self._source_for(mode).env:
+                value = ""
+                if entry.secret:
+                    with contextlib.suppress(ProviderAuthError):
+                        value = read_secret(env, entry.var, ProviderAuthError)
+                elif entry.names_account:
+                    value = plain_value(env, entry.var)
+                if value:
+                    values[entry.var] = value
+        return values
 
     def env_suggestions(self) -> dict[str, tuple[str, ...]]:
         """The suggested values of each variable that has some, over all the
@@ -1625,6 +1662,89 @@ class Vendor:
         return value
 
 
+#: How a name and its value are joined in error text: in a URL, JSON or a
+#: sentence, also percent-encoded or escaped.
+_JOINED = r"""[\\"'`\s]*(?:[:=]|%(?:25)*3[AD])[\\"'`\s]*"""
+
+#: The slash of a path, also percent-encoded.
+_SLASH = r"(?:/|%(?:25)*2F)"
+
+#: A word that a Google Cloud project ID can be and that is no plain English
+#: word: it holds a digit or a hyphen. Without that rule, a shape hides the word
+#: that states the fault.
+_GOOGLE_ID = r"(?=[a-z.]{0,63}[0-9-])[a-z0-9](?:[a-z0-9:.-]{0,98}[a-z0-9])?"
+
+#: How Google Cloud spells the project of a call. Many of its errors hold the
+#: project number in place of the ID. The number comes from Google, so no
+#: variable holds it (https://cloud.google.com/apis/design/resource_names).
+_GOOGLE_PRIVATE_SHAPES = (
+    # A resource name, and the query of a link to the console.
+    re.compile(
+        rf"(?i)(?:projects{_SLASH}|project(?:[_-]?(?:number|id))?(?:=|%(?:25)*3D))"
+        r"(?!(?:none|null)\b)(?P<account>[a-z0-9](?:[a-z0-9:.-]*[a-z0-9])?)"
+    ),
+    re.compile(
+        rf"(?i)(?:project(?:[ _-]?(?:number|id))?|containerInfo){_JOINED}"
+        rf"(?P<account>{_GOOGLE_ID})"
+    ),
+    re.compile(r"(?i)\bproject\s+(?:number\s+|id\s+)?[\"'`#]*(?P<account>\d{6,})"),
+    re.compile(r"(?i)\bproject\s+\\?[\"'`](?P<account>[a-z0-9:.-]+)[\\\"'`]"),
+    re.compile(
+        rf"(?i)\b(?:use|resource|in|for|on)\s+project\s+(?P<account>{_GOOGLE_ID})"
+    ),
+    # The address of a service account: its name, and its project or its number.
+    re.compile(
+        r"(?i)(?<![a-z0-9-])(?P<account>[a-z0-9-]{1,64}(?:@|%(?:25)*40)[a-z0-9.-]{1,100}?)"
+        r"\.gserviceaccount\.com"
+    ),
+    re.compile(r"(?P<token>ya29\.[A-Za-z0-9._-]+)"),
+)
+
+#: How AWS spells the account of a call: the account field of an ARN, and the
+#: account ID in a sentence
+#: (https://docs.aws.amazon.com/IAM/latest/UserGuide/reference-arns.html).
+#: The token of a temporary identity goes in a header of the request.
+_AWS_PRIVATE_SHAPES = (
+    re.compile(
+        r"(?i)arn(?::|%(?:25)*3A)aws[a-z-]*(?:(?::|%(?:25)*3A)[a-z0-9-]*){2}"
+        r"(?::|%(?:25)*3A)(?P<account>\d{12})"
+    ),
+    re.compile(
+        r"(?i)\baccount(?:[ _-]?id)?[\s:=\"'\\(#]{0,8}(?P<account>\d{12})(?!\d)"
+    ),
+    re.compile(
+        rf"(?i)x-amz-security-token{_JOINED}(?P<token>[A-Za-z0-9+/=%_-]{{16,}})"
+    ),
+)
+
+#: How OpenAI spells the organization and the project of a key: by their IDs, in
+#: a sentence, and in the two headers of a request.
+_OPENAI_PRIVATE_SHAPES = (
+    re.compile(r"\b(?P<account>(?:org-|proj_)[A-Za-z0-9]{8,})"),
+    re.compile(
+        r"(?i)\bin\s+organization\s+[\"'`]?(?P<account>(?=[a-z_]*[0-9-])[a-z0-9_-]+)"
+    ),
+    re.compile(
+        rf"(?i)openai-(?:organization|project){_JOINED}(?P<account>[a-z0-9_-]+)"
+    ),
+)
+
+#: How Anthropic spells the organization of a key: beside ``org`` or
+#: ``organization`` in a rate limit error, and in a response header.
+_ANTHROPIC_PRIVATE_SHAPES = (
+    re.compile(r"\(org:\s*(?P<account>[^,)\s]+)"),
+    re.compile(
+        rf"(?i)organization(?:[_-]id)?(?:{_JOINED}|\s+)\(?"
+        r"(?P<account>[0-9a-f]{8}-[0-9a-f-]{27})"
+    ),
+)
+
+#: How OpenRouter spells the account of a key: ``user_id`` beside ``error``.
+_OPENROUTER_PRIVATE_SHAPES = (
+    re.compile(rf"user_id{_JOINED}(?P<account>[A-Za-z0-9_-]+)"),
+)
+
+
 #: The registry. A missing key raises, which is the point: a table nobody can
 #: be silent in, rather than a default that answers for a vendor its author
 #: never considered.
@@ -1671,6 +1791,7 @@ VENDORS: dict[VendorName, Vendor] = {
                         "vertex_project",
                         VERTEX_PROJECT_VAR,
                         secret=False,
+                        names_account=True,
                         shape=VERTEX_PROJECT,
                         known=None,
                         suggestions=(),
@@ -1679,6 +1800,7 @@ VENDORS: dict[VendorName, Vendor] = {
                         "vertex_location",
                         VERTEX_LOCATION_VAR,
                         secret=False,
+                        names_account=False,
                         shape=REGION,
                         known=None,
                         suggestions=VERTEX_LOCATIONS,
@@ -1693,6 +1815,7 @@ VENDORS: dict[VendorName, Vendor] = {
             ),
         },
         form_rules=(_CLAUDE_RULE, _VERTEX_ENDPOINT_RULE, _CATCH_ALL),
+        private_shapes=_GOOGLE_PRIVATE_SHAPES,
         sdk=None,
     ),
     "anthropic": Vendor(
@@ -1716,6 +1839,7 @@ VENDORS: dict[VendorName, Vendor] = {
         schema_rules=(_every_model("bounds_described"),),
         credential_sources={CredentialMode.API_KEY: _api_key_source("anthropic")},
         form_rules=(_CLAUDE_RULE, _CATCH_ALL),
+        private_shapes=_ANTHROPIC_PRIVATE_SHAPES,
         sdk=None,
     ),
     "openai": Vendor(
@@ -1737,6 +1861,7 @@ VENDORS: dict[VendorName, Vendor] = {
         schema_rules=(_CLAUDE_BOUNDS, _every_model("as_built")),
         credential_sources={CredentialMode.API_KEY: _api_key_source("openai")},
         form_rules=(_CLAUDE_RULE, _CATCH_ALL),
+        private_shapes=_OPENAI_PRIVATE_SHAPES,
         sdk=None,
     ),
     "bedrock": Vendor(
@@ -1789,6 +1914,7 @@ VENDORS: dict[VendorName, Vendor] = {
                         "api_key",
                         _api_key_var("bedrock"),
                         secret=True,
+                        names_account=False,
                         shape=None,
                         known=None,
                         suggestions=(),
@@ -1797,6 +1923,7 @@ VENDORS: dict[VendorName, Vendor] = {
                         "aws_region_name",
                         BEDROCK_REGION_VAR,
                         secret=False,
+                        names_account=False,
                         shape=REGION,
                         known=bedrock_regions,
                         suggestions=(),
@@ -1823,6 +1950,7 @@ VENDORS: dict[VendorName, Vendor] = {
                         "aws_region_name",
                         BEDROCK_REGION_VAR,
                         secret=False,
+                        names_account=False,
                         shape=REGION,
                         known=bedrock_regions,
                         suggestions=(),
@@ -1837,6 +1965,7 @@ VENDORS: dict[VendorName, Vendor] = {
         # the catch-all, where only the shared denylist applies, scope segment
         # and all.
         form_rules=(_BEDROCK_CLAUDE_RULE, _CATCH_ALL),
+        private_shapes=_AWS_PRIVATE_SHAPES,
         # Both of Bedrock's credential modes need ``boto3`` and not ``botocore``
         # alone — ``converse_handler`` calls ``get_credentials`` before anything
         # reads a bearer token, and with no AWS kwarg that chain ends in a bare
@@ -1884,6 +2013,7 @@ VENDORS: dict[VendorName, Vendor] = {
         # vendor gives it, and a tier row moved between ``gemini`` and
         # ``vertex`` meets one set of legal identifiers.
         form_rules=(_CLAUDE_RULE, _CATCH_ALL),
+        private_shapes=_GOOGLE_PRIVATE_SHAPES,
         sdk=None,
     ),
     # An aggregator: one endpoint in front of many providers' catalogues. The
@@ -1996,6 +2126,7 @@ VENDORS: dict[VendorName, Vendor] = {
         # — 90-odd families in the pinned map — reaching the catch-all, where
         # only the shared denylist applies, gateway segment and all.
         form_rules=(_OPENROUTER_CLAUDE_RULE, _CATCH_ALL),
+        private_shapes=_OPENROUTER_PRIVATE_SHAPES,
         # An HTTPS endpoint with a bearer token. Nothing signs its own request.
         sdk=None,
     ),

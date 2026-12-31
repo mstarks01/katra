@@ -389,6 +389,10 @@ _THE_WALK = frozenset({"tests/source_tree.py", "tests/test_source_tree.py"})
 #: the ruling of #3061 accepts that gap. A walk in each other file fails. An
 #: entry is stale, and fails, only when its file walks nothing.
 DATA_WALKS: dict[str, str] = {
+    "tests/test_accept_cost_lints.py": (
+        "lists the temporary folder of the test, to read each file that a"
+        " failed program wrote there"
+    ),
     "tests/image_checks.py": (
         "lists the temporary folder of the probe's bundle, which the check"
         " makes, to find each file that the probe wrote there"

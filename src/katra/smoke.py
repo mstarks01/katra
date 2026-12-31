@@ -41,7 +41,6 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import contextlib
 import json
 import sys
 from collections.abc import Mapping, Sequence
@@ -51,9 +50,9 @@ from pathlib import Path
 from typing import Any
 
 from katra.claims import FrameworkName
-from katra.config_files import read_secret
 from katra.deployment import Deployment
 from katra.engine import Engine
+from katra.error_text import clean_error
 from katra.errors import ConfigError
 from katra.file_writes import replace_file
 from katra.frameworks import selectable_without_options
@@ -70,7 +69,6 @@ from katra.report import (
 )
 from katra.sampling import TierSampling
 from katra.sources import Source
-from katra.vendors import ProviderAuthError, vendor_for
 
 # The fixture, and it is part of the contract rather than a sample: every
 # provider is asked the same question, so a lane that swapped in its own text
@@ -667,30 +665,10 @@ def _tier_summary(deployment: Deployment) -> dict[Binding, dict[str, str]]:
     }
 
 
-def _redacted(text: str, deployment: Deployment) -> str:
-    """A provider's error text with any declared credential value removed.
-
-    Errors from a provider library can echo the request that produced them, and
-    this text goes into a CI job summary that outlives the run. The vendor
-    registry already knows which variables name the files that hold credential
-    material for the selected vendors, so the substitution is exact rather than
-    a guess at what a key looks like (OWASP A09). Names survive; values never do.
-
-    ``secret_env_vars``, not ``required_env_vars``. The wider list holds
-    addressing config too, and substituting a region out of a provider message
-    hides the one fact that diagnoses a wrong-region request — a corrupted
-    diagnostic, in the file whose whole job is to report one.
-    """
-    for vendor in deployment.tiers.bound_vendors:
-        mode = deployment.tiers.credential_mode(vendor)
-        for var in vendor_for(vendor).secret_env_vars(mode):
-            # A file this process cannot read put no value into a request.
-            value = ""
-            with contextlib.suppress(ProviderAuthError):
-                value = read_secret(deployment.env, var, ProviderAuthError)
-            if value:
-                text = text.replace(value, f"${{{var}}}")
-    return text[:MAX_FAILURE_CHARS]
+def _failure_text(error: Exception, deployment: Deployment) -> str:
+    """What the run's ``failure`` says of ``error``: this text goes into a CI job
+    summary that outlives the run, so it holds no private value."""
+    return clean_error(error, deployment.env)[:MAX_FAILURE_CHARS]
 
 
 async def run_smoke(deployment: Deployment | None = None) -> SmokeResult:
@@ -733,7 +711,7 @@ async def run_smoke(deployment: Deployment | None = None) -> SmokeResult:
         return SmokeResult(
             tiers=tiers,
             checks=_unreached("the adapters did not build, so no provider was reached"),
-            failure=_redacted(f"{type(exc).__name__}: {exc}", deployment),
+            failure=_failure_text(exc, deployment),
         )
 
     try:
@@ -744,7 +722,7 @@ async def run_smoke(deployment: Deployment | None = None) -> SmokeResult:
         return SmokeResult(
             tiers=tiers,
             checks=_unreached("the run did not complete"),
-            failure=_redacted(f"{type(exc).__name__}: {exc}", deployment),
+            failure=_failure_text(exc, deployment),
         )
 
     if isinstance(outcome, PipelineRejected):
