@@ -474,13 +474,15 @@ def merge_base(base: str, head: str) -> str:
 
 def changed_paths(base: str, head: str) -> list[str]:
     """Each path the pull request changes, from the :func:`merge_base` of the two
-    commits. A rename lists both its old and its new path."""
+    commits. A rename lists both its old and its new path. No git configuration
+    and no ``.gitmodules`` of the pull request hides a submodule entry."""
     listed = subprocess.run(
         [
             "git",
             "diff",
             "--name-only",
             "--no-renames",
+            "--ignore-submodules=none",
             "-z",
             "--end-of-options",
             merge_base(base, head),

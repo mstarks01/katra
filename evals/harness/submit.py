@@ -236,9 +236,15 @@ def changed_paths(root: Path) -> list[str]:
     if cached is not None:
         return cached
     # Without renames, a file moved into the allow list names both ends rather
-    # than only the new one, so the stray check sees where it came from.
+    # than only the new one, so the stray check sees where it came from. No
+    # git configuration and no ``.gitmodules`` hides a submodule entry.
     tracked = _git(
-        root, "diff", "--name-only", "--no-renames", names=[BASE_REF]
+        root,
+        "diff",
+        "--name-only",
+        "--no-renames",
+        "--ignore-submodules=none",
+        names=[BASE_REF],
     ).splitlines()
     porcelain = _git(
         root, "status", "--porcelain", "--untracked-files=all"
