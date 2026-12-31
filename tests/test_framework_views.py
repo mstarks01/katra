@@ -3,7 +3,6 @@ not select (#3182)."""
 
 from __future__ import annotations
 
-from collections import Counter
 from collections.abc import Sequence
 from functools import cache
 
@@ -17,14 +16,14 @@ from katra.capabilities import CAPABILITIES
 from katra.claims import FrameworkName
 from katra.field_capabilities import with_field_capabilities
 from katra.framework_views import FrameworkView, _option_choices, framework_views
-from katra.frameworks import PACKAGES, readers_of_capabilities, reads_capabilities
+from katra.frameworks import PACKAGES, reads_capabilities
 from katra.graph import preparation_inputs
 from katra.markdown_loader import MarkdownLoader
 from katra.preparation import derive_preparation
 from katra.report import FrameworkSelection, Report
 from katra.sources import source_texts
 from katra.system_model import CapabilityStatement, SystemModel, quoted_citations
-from tests.factories import repo_package_loaders, sample_report, valid_model
+from tests.factories import repo_package_loaders, sample_report
 
 NAMES: tuple[FrameworkName, ...] = tuple(PACKAGES)
 #: A selection of one framework, and a framework that it leaves out.
@@ -146,3 +145,114 @@ def test_a_view_equals_a_job_that_selects_the_framework_at_the_start(
             ]
             assert view.leads
     assert seen == {unit.entry.unit for unit in view.units}
+
+
+def case(number: str) -> GoldenCase:
+    (found,) = [each for each in cases() if each.id.startswith(number)]
+    return found
+
+
+def test_a_job_that_selected_each_framework_has_no_view():
+    report = finished(case("01").model, None, NAMES)
+    assert framework_views(report, report.graph(), NAMES) == ()
+
+
+def test_a_view_shows_only_the_frameworks_it_is_given():
+    """The caller gives the frameworks that a user can run, and the view adds
+    none."""
+    report = finished(case("01").model, None, ["stride"])
+    assert framework_views(report, report.graph(), ["stride"]) == ()
+
+
+@pytest.mark.parametrize("name", NAMES)
+def test_a_view_shows_the_units_or_the_leads_of_a_package(name):
+    """A package whose rules decide each unit shows its units, and each other
+    package shows its leads."""
+    selected = next(other for other in NAMES if other != name)
+    view = view_of(case("01").model, None, selected, name)
+    assert view.precondition == "satisfied"
+    assert bool(view.units) == reads_capabilities([name])
+    assert bool(view.leads) != bool(view.units)
+
+
+def test_an_unread_capability_is_not_an_unknown_one():
+    """A requirement that waits on a capability that the job asked no reader for
+    reads as not read, and the view names the question of the capability."""
+    model = with_field_capabilities(case("01").model)
+    view = view_of(model, None, "stride", "asvs")
+    waiting = [unit for unit in view.units if unit.entry.state == "unknown"]
+    assert waiting
+    assert {unit.state for unit in waiting} == {"not-read"}
+    for unit in waiting:
+        assert unit.not_read
+        assert set(unit.not_read) <= set(view.not_read)
+
+
+def test_a_capability_that_two_statements_dispute_is_open_and_not_unread():
+    """The assessment holds statements about the capability, so a new read is
+    not what it waits on."""
+    model = with_field_capabilities(case("01").model)
+    quoted = next(c for e in model.elements() for c in quoted_citations(e))
+    unread = view_of(model, None, "stride", "asvs")
+    key = next(
+        key for unit in unread.units for key in unit.entry.missing if unit.not_read
+    )
+    both = [
+        CapabilityStatement(
+            capability=key,
+            state=state,
+            source_excerpt=quoted.excerpt,
+            source_label=quoted.label,
+            origin="reader",
+        )
+        for state in ("present", "absent")
+    ]
+    disputed = model.model_copy(update={"capabilities": [*model.capabilities, *both]})
+    view = view_of(disputed, None, "stride", "asvs")
+    question = CAPABILITIES[key].page_question
+    assert question not in view.not_read
+    assert any(question in unit.unknown for unit in view.units)
+    assert all(question not in unit.not_read for unit in view.units)
+
+
+def test_a_view_names_the_predicates_that_no_pass_extracted():
+    """With no assertion catalog no pass read a predicate, so the view names each
+    one that the framework reads. A job that ran the pass asked for those of its
+    own frameworks."""
+    model = with_field_capabilities(case("01").model)
+    without = view_of(model, None, "asvs", "stride")
+    record = record_of(catalog_of(case("01")))
+    assert record is not None
+    with_record = view_of(model, record, "asvs", "stride")
+    assert without.not_read
+    assert set(with_record.not_read) < set(without.not_read)
+
+
+@pytest.mark.parametrize("selected", NAMES)
+def test_a_view_changes_no_byte_of_the_report(selected):
+    model = with_field_capabilities(case("01").model)
+    report = finished(model, record_of(catalog_of(case("01"))), [selected])
+    before = report.model_dump_json()
+    framework_views(report, report.graph(), NAMES)
+    assert report.model_dump_json() == before
+
+
+def test_a_lead_names_each_open_fact_that_its_rule_read():
+    """A lead whose rule read an attribute that the Sources do not state gives
+    the question of that attribute."""
+    view = view_of(case("01").model, None, "asvs", "stride")
+    read = [
+        lead
+        for lead in view.leads
+        if str(lead.candidate.facts.get("encryption_in_transit")).startswith("unknown")
+    ]
+    assert read
+    for lead in read:
+        assert any("encrypted" in question for question in lead.open_facts)
+
+
+def test_every_option_is_a_closed_set_of_choices():
+    """A view covers each choice of an option, so an option that is not a closed
+    set gives a view no unit."""
+    for name, package in PACKAGES.items():
+        assert list(_option_choices(package)), name

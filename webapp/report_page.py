@@ -263,10 +263,7 @@ def render_report(
         report_marks=_page_json(_marks_payload(report, graph)),
         units=_page_json(unit_rows(report)),
         framework_views=_page_json(
-            [
-                _view_payload(view)
-                for view in framework_views(report, graph, runnable)
-            ]
+            [_view_payload(view) for view in framework_views(report, graph, runnable)]
         ),
         fixes=_page_json(fixes_by_framework(report.analyses, graph)),
         fact_questions=script_json(asked["fact_questions"]),
@@ -694,9 +691,7 @@ def add_report_routes(app: FastAPI, cell: Cell, workspace: Workspace) -> None:
         brand = brand_of(request)
         page = await built_off_loop(
             owner_id,
-            lambda: _page(
-                answerable, report, previous, recent_login, runnable, brand
-            ),
+            lambda: _page(answerable, report, previous, recent_login, runnable, brand),
         )
         return response(shown(page, request))
 

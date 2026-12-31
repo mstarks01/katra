@@ -333,8 +333,10 @@ def test_conditional_and_dismissed_findings_each_keep_their_own_row():
 
 def test_the_report_is_the_section_a_reader_lands_on():
     parts = run_report_page(two_findings())
-    # The report holds no item that the analyst added, so its list hides too.
+    # The page has no view of another framework to show, and the report holds no
+    # item that the analyst added, so those lists hide too.
     assert parts["hidden"].split() == [
+        "framework-views",
         "added-title",
         "added",
         "questions-view",
@@ -352,6 +354,7 @@ def test_about_holds_the_identifiers_the_model_and_the_pipeline():
     sit under About the analysis, which hides the report."""
     parts = run_report_page(two_findings(), search="?view=about")
     assert parts["hidden"].split() == [
+        "framework-views",
         "added-title",
         "added",
         "report-view",

@@ -993,7 +993,7 @@
     const box = h("details", { class: "framework-view" });
     box.append(h("summary", {}, `${name} · no analysis ran`));
     box.append(h("p", {}, `This assessment did not select ${name}, so no analysis ran for it. ` +
-      "Fixed rules read the facts that the assessment holds, and this list is the result. It holds no findings."));
+      "What follows comes from fixed rules that read the facts of this assessment. It holds no findings."));
     const note = WORDS.view_gate_notes[view.precondition];
     if (note) box.append(h("p", { class: "gate-note" }, note.replaceAll("{name}", name)));
     if (view.deciding.length) box.append(factList("An answer to one of these can decide it", view.deciding));
@@ -1001,6 +1001,9 @@
       box.append(h("h3", {}, "Leads"),
         h("p", { class: "meta" }, "A lead is a question that a rule raised for an analysis to investigate. It is not a finding, and no one investigated it."),
         ...view.leads.map(leadRow));
+    }
+    if (!note && !view.leads.length && !view.units.length) {
+      box.append(h("p", {}, "No rule raised a lead from the facts of this assessment."));
     }
     view.units.forEach(({ state, rows }) => {
       const [label, meaning] = WORDS.view_units[state];

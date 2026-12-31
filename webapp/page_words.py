@@ -122,23 +122,31 @@ VIEW_UNIT_WORDS: Mapping[UnitState, tuple[str, str]] = MappingProxyType(
     {
         "applicable": (
             "Applies",
-            "Each of these has a subject in this system. No one checked whether"
-            " the system meets it.",
+            (
+                "Each of these has a subject in this system. No one checked whether"
+                " the system meets it."
+            ),
         ),
         "not-read": (
             "Not read yet",
-            "Each of these waits on a fact that this analysis did not ask the"
-            " sources for. The sources can state it.",
+            (
+                "Each of these waits on a fact that this analysis did not ask the"
+                " sources for. The sources can state it."
+            ),
         ),
         "open": (
-            "Open",
-            "Each of these waits on a fact that the sources do not state, or that"
-            " they state in two ways.",
+            "Not decided",
+            (
+                "Each of these waits on a fact that the sources do not state, or that"
+                " they state in two ways."
+            ),
         ),
         "not-applicable": (
             "Does not apply",
-            "The facts of this assessment say that each of these has no subject"
-            " in this system.",
+            (
+                "The facts of this assessment say that each of these has no subject"
+                " in this system."
+            ),
         ),
     }
 )

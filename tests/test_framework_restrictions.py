@@ -36,6 +36,7 @@ from katra.account_model import (
 )
 from katra.authorization import PERMISSIONS, Permission, runnable_frameworks
 from katra.frameworks import PACKAGES
+from katra.job_answers import JobAnswers
 from katra.jobs import NEVER_STARTED_MESSAGE, JobRecord, Surface
 from katra.sources import Source
 from katra.sql_store import SqlJobStore
@@ -61,6 +62,7 @@ from tests.test_api import auth, make_client, one_framework, submission
 from tests.test_job_store import new_record
 from tests.test_login import rows, write
 from tests.test_machine_accounts import SAME_ORIGIN, SECURE, events, make_machine
+from tests.test_report_page import payloads_of
 from tests.test_webapp import (  # noqa: F401
     CARRIED,
     COMPLETE_OPTIONS,
@@ -513,6 +515,52 @@ def waiting(store, owner_id: str, surface: Surface) -> JobRecord:
 
     in_thread(seed())
     return record
+
+
+def viewed(client, run: str) -> list[str]:
+    """The frameworks whose views the report page of ``run`` shows."""
+    page = client.get(f"/report/{run}")
+    assert page.status_code == 200, page.text
+    views = json.loads(payloads_of(page.text)["framework_views"])
+    return [view["framework"] for view in views]
+
+
+class TestTheViewsOfAReport:
+    def finished(self, client) -> str:
+        """A finished job of the caller that selected ``OPEN`` alone."""
+        run = analyze(client, [OPEN]).json()["run"]
+        assert '"status":"completed"' in client.get(f"/events/{run}").text
+        return run
+
+    def test_a_report_shows_no_view_of_a_framework_its_reader_cannot_run(self, web):
+        client, store = web
+        as_member(client, store)
+        run = self.finished(client)
+        before = viewed(client, run)
+        as_administrator(client)
+        restrict(client)
+        as_member(client, store)
+        assert before == [name for name in CARRIED if name != OPEN]
+        assert viewed(client, run) == [name for name in before if name != RESTRICTED]
+
+    def test_a_reader_with_no_right_to_the_job_gets_no_view(self, web):
+        client, store = web
+        as_member(client, store)
+        run = self.finished(client)
+        as_administrator(client)
+        as_member(client, store, "mallory")
+        refused = client.get(f"/report/{run}")
+        assert refused.status_code == 404
+        assert "framework_views" not in refused.text
+
+    def test_a_withheld_report_gives_no_view(self, web, monkeypatch):
+        client, store = web
+        as_member(client, store)
+        run = self.finished(client)
+        monkeypatch.setattr(JobAnswers, "withheld", lambda self, record: object())
+        refused = client.get(f"/report/{run}")
+        assert refused.status_code == 404
+        assert "framework_views" not in refused.text
 
 
 def restrict_to(store, owner_id: str) -> None:
