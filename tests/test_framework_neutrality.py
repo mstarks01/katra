@@ -302,6 +302,15 @@ DECLARED: dict[str, str] = {
         " record holds a lane answer with links of a package whose claims carry a"
         " catalog identifier, so there is none to account."
     ),
+    "evals/experiments/QA-2026-12-31-01/charge_losses.py": (
+        "This code is that framework's. It charges the misses of stored lane"
+        " answers to a verb, a place or an attacker position, which only the"
+        " claims of a package that states an action at a place carry."
+    ),
+    "evals/experiments/QA-2026-12-31-01/count_conflicts.py": (
+        "This code is that framework's. It counts the claims whose verb their"
+        " lane does not file, which only a package whose claims carry a verb has."
+    ),
     "evals/experiments/QA-2026-10-27-01/price.py": (
         "This code is that framework's. It prices trial lead rules against the"
         " lanes that read them, which exists only for a package whose leads"

@@ -1,0 +1,18 @@
+third, six lanes: 179 claims, 1 with a verb of another lane, 109 quotes, 0 not verified
+before #3156, six lanes: 139 claims, 0 with a verb of another lane, 78 quotes, 0 not verified
+before #3156, 24 lanes: 163 claims, 2 with a verb of another lane, 81 quotes, 2 not verified
+fourth (main), tampering: 157 claims, 2 with a verb of another lane, 64 quotes, 1 not verified
+fourth (main), disclosure: 106 claims, 0 with a verb of another lane, 38 quotes, 1 not verified
+third, tampering: 165 claims, 0 with a verb of another lane, 91 quotes, 1 not verified
+before #3156, tampering: 99 claims, 1 with a verb of another lane, 62 quotes, 0 not verified
+
+Missed must-finds with the third and the fourth text:
+  12-overclaiming-supplier-portal 17: 8 of 8 calls
+  06-cookbook-online-game 3: 7 of 8 calls
+  05-cookbook-queue-webapp 10: 1 of 1 calls
+  10-cookbook-generic-cms 0: 1 of 1 calls
+  10-cookbook-generic-cms 15: 1 of 1 calls
+  10-cookbook-generic-cms 17: 1 of 1 calls
+  16-library-lending-interview 10: 1 of 1 calls
+  11-sparse-shift-scheduling 4: 1 of 8 calls
+  13-dispatch-control-plane 4: 1 of 8 calls
