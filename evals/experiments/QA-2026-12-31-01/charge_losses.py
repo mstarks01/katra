@@ -70,12 +70,14 @@ def arms() -> dict[str, list[dict[str, Any]]]:
     ]
     return {
         "third, six lanes": [call for call in lanes if call["text"] == "third"],
-        "present, six lanes": [call for call in lanes if call["text"] == "present"],
-        "present, 24 lanes": calls("QA-2026-12-29-01/outputs.jsonl"),
+        "before #3156, six lanes": [
+            call for call in lanes if call["text"] == "present"
+        ],
+        "before #3156, 24 lanes": calls("QA-2026-12-29-01/outputs.jsonl"),
         "fourth (main), tampering": [c for c in fourth if c["lane"] == "tampering"],
         "fourth (main), disclosure": [c for c in fourth if c["lane"] != "tampering"],
         "third, tampering": calls("QA-2026-12-30-01/outputs-third.jsonl"),
-        "present, tampering": [c for c in tampering if c["text"] == "present"],
+        "before #3156, tampering": [c for c in tampering if c["text"] == "present"],
     }
 
 

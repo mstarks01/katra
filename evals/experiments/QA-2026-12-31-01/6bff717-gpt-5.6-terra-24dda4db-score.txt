@@ -82,5 +82,5 @@ The scored numbers above read maintainer votes only.
 
 Question kinds: 0 typed, 34 free text; fallback 34/34 (100%) (instrument, non-gating)
 
-286 vote(s) read from /home/me/katra/evals/review/votes
+286 vote(s) read from evals/review/votes
 scored artifact written to evals/experiments/QA-2026-12-31-01/6bff717-gpt-5.6-terra-24dda4db-rescored.json

@@ -12,8 +12,6 @@ from collections import Counter
 
 from charge_losses import arms, case_today, charge, passes
 
-from katra.frameworks.stride.record import LANES_OF_VERB
-
 
 def main() -> None:
     held: Counter[tuple[str, int]] = Counter()
@@ -21,14 +19,12 @@ def main() -> None:
     for arm, found in arms().items():
         claims = foreign = unverified = quotes = 0
         for case_id, by_lane in passes(found):
-            missed, _, result, _ = charge(case_id, by_lane)
+            missed, drafts, result, _ = charge(case_id, by_lane)
+            foreign += sum(bool(draft.misfiled(draft)) for draft in drafts)
             unverified += len(result.marks.unverified_grounds)
-            for lane, call in by_lane.items():
+            for call in by_lane.values():
                 claims += len(call["claims"])
                 quotes += sum(len(claim["quotes"]) for claim in call["claims"])
-                foreign += sum(
-                    lane not in LANES_OF_VERB[claim["verb"]] for claim in call["claims"]
-                )
             if arm.startswith(("third", "fourth")):
                 lost.update((case_id, loss.reference_index) for loss in missed)
                 held.update(called_must_finds(case_id, set(by_lane)))
