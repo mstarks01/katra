@@ -1606,7 +1606,7 @@ def _postgres(url: URL, env: Mapping[str, str]) -> dict[str, Any]:
     refuse_unread(
         env,
         ("KATRA_DATABASE_",),
-        DATABASES["postgresql+asyncpg"].reads + credentials.reads + source.reads,
+        database_reads(env),
         f"{source.database} with {name} credentials",
     )
     return {
@@ -1664,7 +1664,7 @@ def _sqlite(url: URL, env: Mapping[str, str]) -> dict[str, Any]:
     refuse_unread(
         env,
         ("KATRA_DATABASE_",),
-        DATABASES["sqlite+aiosqlite"].reads,
+        database_reads(env),
         "a SQLite database",
     )
     check_private(
@@ -1844,13 +1844,16 @@ def _database(url: URL) -> Database:
 
 
 def database_reads(env: Mapping[str, str]) -> tuple[str, ...]:
-    """The database settings that the settings in ``env`` select: the reads
-    of the row of :data:`DATABASES` for the driver of the URL, and where the
+    """The database settings that the settings in ``env`` select.
+
+    **The one reader of which database settings apply.** It joins the reads of
+    the row of :data:`DATABASES` for the driver of the URL, and where the
     database reads a mode, those of the row of :data:`DATABASE_CREDENTIALS` and
     of its :class:`PasswordSource`.
 
-    The Settings page shows only these. Where the URL, the mode or the provider
-    names no row, the list stops at the setting that names none.
+    The Settings page shows only these, and the ``connect`` of each database
+    refuses each other one. Where the URL, the mode or the provider names no
+    row, the list stops at the setting that names none.
     """
     try:
         reads = _database(database_url(env)).reads

@@ -585,11 +585,11 @@ function notes(row, shared = null) {
 // The server sends it only for a row that a save sets, and only to a caller
 // who may read the Audit page.
 function changedBy(row) {
-  const change = row.changed_by;
-  if (!change) return null;
-  const day = new Date(change.time).toLocaleDateString(undefined, { dateStyle: "medium" });
+  const lastChange = row.changed_by;
+  if (!lastChange) return null;
+  const day = new Date(lastChange.time).toLocaleDateString(undefined, { dateStyle: "medium" });
   return h("small", { class: "changed-by" },
-    h("a", { href: `/audit?record=${encodeURIComponent(change.seq)}`, title: `Audit Record ${change.seq}` }, `Changed by ${change.account}, `, h("time", { datetime: change.time }, day)));
+    h("a", { href: `/audit?record=${encodeURIComponent(lastChange.seq)}`, title: `Audit Record ${lastChange.seq}` }, `Changed by ${lastChange.account}, `, h("time", { datetime: lastChange.time }, day)));
 }
 
 // The help under a row's name: why the page only shows it, else what it does
@@ -1010,10 +1010,10 @@ function focusPlace() {
   return { id: focused.id, start: focused.selectionStart, end: focused.selectionEnd };
 }
 function focusAgain(place) {
-  const control = place && document.getElementById(place.id);
-  if (!control) return;
-  control.focus();
-  if (place.start != null && control.selectionStart != null) control.setSelectionRange(place.start, place.end);
+  const target = place && document.getElementById(place.id);
+  if (!target) return;
+  target.focus();
+  if (place.start != null && target.selectionStart != null) target.setSelectionRange(place.start, place.end);
 }
 
 // The steps of a new install, where no tier names a vendor yet, at the top

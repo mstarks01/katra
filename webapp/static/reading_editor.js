@@ -376,13 +376,13 @@ function mountReadingEditor(container, reading, {
     if (type === "click") labelEditor.close(true);
   };
   const model = () => {
-    const model = { trust_boundaries: boundaries.map(b => ({ id: b.key, name: b.name })), data_flows: [] };
-    Object.values(TYPES).forEach(({ field }) => { model[field] = []; });
-    elements.forEach(e => model[TYPES[e.type].field].push({ id: e.key, name: e.name, trust_zone: e.boundary || "unknown" }));
-    model.data_flows = flows.filter(f => f.source.kind === "element" && f.destination.kind === "element")
+    const drawing = { trust_boundaries: boundaries.map(b => ({ id: b.key, name: b.name })), data_flows: [] };
+    Object.values(TYPES).forEach((type) => { drawing[type.field] = []; });
+    elements.forEach(e => drawing[TYPES[e.type].field].push({ id: e.key, name: e.name, trust_zone: e.boundary || "unknown" }));
+    drawing.data_flows = flows.filter(f => f.source.kind === "element" && f.destination.kind === "element")
       .map(f => ({ id: f.key, name: flowLabel(f), source: f.source.key, destination: f.destination.key,
         direction: DIRECTIONS[f.direction].drawn }));
-    return model;
+    return drawing;
   };
   // A data flow crosses a trust boundary where its two elements name two
   // different ones, and may cross one where an element names none
@@ -501,18 +501,18 @@ function mountReadingEditor(container, reading, {
   const input = (name, value, max, apply) => h("input", { type: "text", value, maxlength: max, "data-field": name,
     on: { change: event => apply(event.target.value.trim(), event.target) } });
   const choice = (name, options, value, apply) => {
-    const select = h("select", { "data-field": name, on: { change: event => apply(event.target.value) } },
+    const menu = h("select", { "data-field": name, on: { change: event => apply(event.target.value) } },
       options.map(option => (option.group
         ? h("optgroup", { label: option.group }, option.options.map(each =>
           h("option", { value: each.value, selected: each.value === value }, each.text)))
         : h("option", { value: option.value, selected: option.value === value, disabled: option.disabled || false },
           option.text))));
-    return select;
+    return menu;
   };
   const say = (where, text) => {
-    const line = where.querySelector(".reading-refusal") || h("p", { class: "reading-refusal", role: "alert" });
-    line.textContent = text;
-    where.append(line);
+    const refusalLine = where.querySelector(".reading-refusal") || h("p", { class: "reading-refusal", role: "alert" });
+    refusalLine.textContent = text;
+    where.append(refusalLine);
   };
   // Give `item` the name `name`, or give the reason it is refused. A new
   // name is the person's, so the model no longer made it up.

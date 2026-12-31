@@ -14,7 +14,7 @@ import random
 
 import pytest
 
-from evals.harness import judge_replay, plants
+from evals.harness import consent, judge_replay, plants
 from evals.harness.artifact import load_artifact, rendered_sources
 from evals.harness.bundle import read_report, stride_threats
 from evals.harness.flow_ids import current_flow_ids
@@ -22,7 +22,7 @@ from evals.harness.identity import SubsetVerbIdentity
 from evals.harness.judge_replay import JUDGE_NODE
 from evals.harness.ledger import Ledger
 from evals.harness.modes import EvalRunError
-from evals.harness.node_call import measured_run
+from evals.harness.node_call import HeldCalls, measured_run
 from evals.harness.paths import CORPUS_DIR, REPO_ROOT
 from evals.harness.reference import flows_by_case, load_case
 from evals.harness.scorer import score_case
@@ -676,9 +676,9 @@ def test_a_call_that_reports_no_usage_counts_at_its_estimate(usage):
     request = judge_replay.Request("c", 1, (("F-01", "k"),), "x" * 400)
     fallback = judge_replay.request_usage("instruction", request)
 
-    run = measured_run(None, fallback, "anthropic/claude-opus-5", JUDGE_NODE)
+    run = measured_run([], fallback, "anthropic/claude-opus-5", JUDGE_NODE)
     reported = measured_run(
-        {"usage": usage, "attempts": 1, "reasks": 0, "reported_charge_usd": None},
+        [{"usage": usage, "attempts": 1, "reasks": 0, "reported_charge_usd": None}],
         fallback,
         "anthropic/claude-opus-5",
         JUDGE_NODE,
@@ -698,6 +698,48 @@ def test_usage_within_the_accepted_amount_runs_every_call(sweep, tmp_path, monke
 
     assert code == 0
     assert len(sent) == 2
+
+
+def test_a_typed_amount_is_asked_for_again_at_the_cap(sweep, tmp_path, monkeypatch):
+    """With no ``--accept-cost`` a hand is here, so the hold asks before the call
+    that can pass the cap, and the larger amount runs it."""
+    usage = TokenUsage(prompt_tokens=2_000_000, total_tokens=2_000_000).model_dump()
+    sent, asked = [], []
+    monkeypatch.setattr(judge_replay, "selection_call", _scripted(usage, sent=sent))
+
+    def typed(prompt):
+        asked.append(len(sent))
+        return prompt.split("(")[1].split(")")[0]
+
+    monkeypatch.setattr("builtins.input", typed)
+
+    code = judge_replay.command_judge_replay(_args(sweep, tmp_path / "out.json"))
+
+    assert (code, len(sent)) == (0, 2)
+    assert asked == [0, 1]
+
+
+@pytest.mark.parametrize("earlier", [0, 1])
+def test_a_held_call_that_raises_counts_with_no_usage(earlier):
+    """Its spend is not known, so the hold sends no call after it. The entry of
+    an earlier call in ``seen`` never stands for it."""
+    usage = TokenUsage(prompt_tokens=10, total_tokens=10)
+    entry = {"attempts": 1, "reasks": 0, "reported_charge_usd": None}
+    seen = [{"usage": usage.model_dump(), **entry}] * earlier
+
+    async def failing(_instruction, _turn):
+        raise RuntimeError("the call broke")
+
+    held = HeldCalls(100.0, ["one", "two"], {})
+    call = held.wrap(failing, seen, "anthropic/claude-opus-5", JUDGE_NODE)
+
+    with pytest.raises(RuntimeError, match="the call broke"):
+        asyncio.run(call("instruction", None))
+    ((run,),) = held.steps
+    assert run.usage is None
+    with pytest.raises(consent.ConsentRefused, match="reported no token usage"):
+        asyncio.run(call("instruction", None))
+    assert len(held.steps) == 1
 
 
 def test_a_provider_error_keeps_the_paid_answers(sweep, tmp_path, monkeypatch):
@@ -853,7 +895,6 @@ def test_a_judge_call_prices_as_a_graph_run_prices_the_same_response(monkeypatch
     from google.adk.models.llm_response import LlmResponse
     from google.genai import types
 
-    from evals.harness import consent
     from katra.execution import event_attempts, event_reasks, event_usage
     from katra.provider import REASKS_METADATA_KEY
     from katra.report import NodeRun
@@ -878,7 +919,7 @@ def test_a_judge_call_prices_as_a_graph_run_prices_the_same_response(monkeypatch
         reasks=event_reasks(response),
     )
 
-    replayed = measured_run(seen[0], TokenUsage(), route, JUDGE_NODE)
+    replayed = measured_run(seen, TokenUsage(), route, JUDGE_NODE)
 
     assert (replayed.attempts, replayed.reasks) == (3, 1)
     assert consent.spent([replayed]) == consent.spent([swept]) > 0

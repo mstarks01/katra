@@ -316,7 +316,7 @@ const modelDiagram = (() => {
       ...columnX.flatMap((x, l) => [{ x: x + D.inset / 2, cost: 400 }, { x: x + columnW[l] - D.inset / 2, cost: 400 }]),
     ];
     const occupied = [];
-    const line = (a, b) => [a, { x: a.x + (b.x - a.x) / 3, y: a.y + (b.y - a.y) / 3 },
+    const straight = (a, b) => [a, { x: a.x + (b.x - a.x) / 3, y: a.y + (b.y - a.y) / 3 },
       { x: a.x + 2 * (b.x - a.x) / 3, y: a.y + 2 * (b.y - a.y) / 3 }, b];
     routes.forEach(r => {
       if (!r.out) {
@@ -346,7 +346,7 @@ const modelDiagram = (() => {
           const B = { x: channel.x, y: r.q.y - step };
           r.curves = [
             [r.p, { x: r.p.x, y: r.p.y + step / 2 }, { x: A.x, y: A.y - step / 2 }, A],
-            line(A, B),
+            straight(A, B),
             [B, { x: B.x, y: B.y + step / 2 }, { x: r.q.x, y: r.q.y - step / 2 }, r.q],
           ];
           return;

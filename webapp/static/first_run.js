@@ -140,7 +140,7 @@
     transcript: { label: PAGE_LABELS.transcript, text: null },
     diagram: { label: PAGE_LABELS.diagram, text: null },
   };
-  const held = () => Object.entries(UPLOADS).filter(([, upload]) => upload.text !== null);
+  const filledUploads = () => Object.entries(UPLOADS).filter(([, upload]) => upload.text !== null);
 
   // The Owner Files this analysis copies (ADR 0119). "Select from Files"
   // lists the files in Files in a dialog, and the form lists the chosen ones.
@@ -156,7 +156,7 @@
   // An image row counts here for no byte: the server counts the text of its
   // reading, not the bytes of its image.
   const updateDescriptionRemaining = () => {
-    const used = [box.value, ...held().map(([, upload]) => upload.text)]
+    const used = [box.value, ...filledUploads().map(([, upload]) => upload.text)]
       .reduce((sum, text) => sum + new TextEncoder().encode(text).length, 0)
       + chosenFiles().reduce((sum, file) => sum + file.size_bytes, 0);
     const remaining = maxDescriptionBytes - used;
@@ -166,11 +166,11 @@
     remainingNote.classList.toggle("field-error", remaining < 0);
     return remaining;
   };
-  const needsDescription = () => !held().length && !chosen.size && !formDiagrams.count();
+  const needsDescription = () => !filledUploads().length && !chosen.size && !formDiagrams.count();
   // How many more sources the analysis takes: the description where it holds
   // text, each upload, each chosen file and each diagram count one each.
   const sourceRoom = () => formDiagrams.maxSources
-    - (box.value.trim() ? 1 : 0) - held().length - chosen.size - formDiagrams.count();
+    - (box.value.trim() ? 1 : 0) - filledUploads().length - chosen.size - formDiagrams.count();
   const removeButton = (id) => button("Remove", () => { chosen.delete(id); drawChosen(); }, "quiet");
   const drawChosen = () => {
     const present = new Set(ownerFiles.map((file) => file.id));
@@ -314,7 +314,7 @@
     ...(box.value.trim() || needsDescription()
       ? [{ kind: "description", label: PAGE_LABELS.description, text: box.value }]
       : []),
-    ...held().map(([kind, upload]) => ({ kind, label: upload.label, text: upload.text })),
+    ...filledUploads().map(([kind, upload]) => ({ kind, label: upload.label, text: upload.text })),
   ];
 
   // The start button is off while a submission or a run is under way, and
@@ -674,7 +674,7 @@
     }
     return found;
   };
-  const sentAs = ({ answer, takes, skip }) => JSON.stringify([answer, takes || null, Boolean(skip)]);
+  const sentAs = ({ answer, partsBack, skip }) => JSON.stringify([answer, partsBack || null, Boolean(skip)]);
   const isRefused = (entry) => [refused, unkept].some((kept) => kept.get(entry.key) === sentAs(entry));
   const retryRefused = () => {
     refused.clear();
@@ -776,14 +776,14 @@
         // does not send them without end.
         const lost = left().filter((entry) => asSent.get(entry.key) === sentAs(entry));
         for (const entry of lost) {
-          if (entry.takes && !entry.answer) showHeld(rows.get(entry.key));
+          if (entry.partsBack && !entry.answer) showHeld(rows.get(entry.key));
           else unkept.set(entry.key, sentAs(entry));
         }
         if (lost.some((entry) => unkept.has(entry.key))) refuse(NOT_KEPT);
         // A Control states a fact that the submitter left unanswered, so its answer
         // shows again.
         const held = answersOf(view);
-        const stated = sent.find(({ key, takes }) => takes && holdsPart(held.get(key), takes));
+        const stated = sent.find(({ key, partsBack }) => partsBack && holdsPart(held.get(key), partsBack));
         if (stated) {
           refuse(`A Control answers “${stated.q.label}”, so its answer shows again.`
             + " Untick the Control, or choose another answer.");
@@ -853,9 +853,9 @@
     const held = answersOf(data);
     const { shown } = sharesOf(data);
     const listed = new Set([...data.early_questions, ...data.link_questions].map((q) => questionKey(q.key)));
-    return sent.filter(({ key, kind, answer, takes, skip }) => {
+    return sent.filter(({ key, kind, answer, partsBack, skip }) => {
       if (skip && listed.has(key)) return false;
-      if (takes && holdsPart(held.get(key), takes)) return false;
+      if (partsBack && holdsPart(held.get(key), partsBack)) return false;
       if (!answer) return true;
       if (kind !== "share") return holdsAnswer(held.get(key) || null, answer);
       return coveredCount([answer]) ? sameShare(shown.get(key), answer) : !shown.has(key);
@@ -871,7 +871,7 @@
     const shares = taken.filter(({ kind }) => kind === "share");
     const changed = new Set(taken.map(({ key }) => key));
     // The service takes the parts back before it reads the answers of the request.
-    for (const { key, takes } of taken) if (takes) held.set(key, withoutPart(held.get(key) || null, takes));
+    for (const { key, partsBack } of taken) if (partsBack) held.set(key, withoutPart(held.get(key) || null, partsBack));
     for (const { key, answer } of shares) {
       const [old, covered] = [shown.get(key), sharesByKey([answer])];
       for (const each of sharesByKey(old ? [answer, old] : [answer]).keys()) {
@@ -1311,7 +1311,7 @@
   // Redrawn from each payload.
   const drawIntro = (data) => {
     intro.replaceChildren();
-    const left = data.early_stop == null;
+    const asksMore = data.early_stop == null;
     // Each selected analysis whose precondition does not hold yet
     // (QuestionSet.gates): it will not run as the model reads now.
     const gates = Object.entries(data.framework_gates || {}).filter(([, state]) => state !== "satisfied");
@@ -1321,23 +1321,23 @@
       note.textContent = FORM_WORDS.gate_notes[state].replace("{name}", frameworkName(name));
       intro.append(note);
     }
-    if (!left) {
-      const ready = document.createElement("p");
-      ready.className = "hint";
+    if (!asksMore) {
+      const introLine = document.createElement("p");
+      introLine.className = "hint";
       // The service's own reason decides the sentence (QuestionSet.empty_list_reason).
       // No reason says every fact is settled, so the page lists what stays open.
       const heldBack = counted((data.early_held_back || []).length, "more question is", "more questions are");
-      ready.textContent = data.asks === false
+      introLine.textContent = data.asks === false
         ? "This analysis asks no questions. Untick or resolve a Control, then choose Start the analysis."
         : FORM_WORDS.empty_list[data.early_stop].replace("{held_back}", heldBack)
           + " You can still change an answer below. Nothing runs until you choose Start the analysis.";
-      intro.append(ready);
+      intro.append(introLine);
     }
     // What the pause leaves open (PauseSummary): never "everything is settled".
     const summary = data.early_summary;
     // What the list asks now, and what an answer can still add. An answer can
     // raise either count, so the line names no total (PauseSummary).
-    if (summary && left && summary.recommended) {
+    if (summary && asksMore && summary.recommended) {
       const now = document.createElement("p");
       now.className = "hint list-progress";
       now.textContent = `${counted(summary.recommended, "question is", "questions are")} in the list,`
@@ -1366,7 +1366,7 @@
             + (band.unaskable ? `, and no open question can settle ${band.unaskable} of them` : ""));
         }
       }
-      if (!left && open.length) {
+      if (!asksMore && open.length) {
         const lead = document.createElement("p");
         lead.className = "hint";
         lead.textContent = "Still open:";
@@ -1866,7 +1866,7 @@
   // ---- Showing the list ---------------------------------------------------
   const showQuestions = (data) => {
     // The service says whether the pause asks anything more (QuestionSet.empty_list_reason).
-    const left = data.early_stop == null;
+    const asksMore = data.early_stop == null;
     const saved = (data.answered_early || []).length || (data.answered_links || []).length
       || (data.skipped_early || []).length || (data.skipped_links || []).length;
     const gates = Object.entries(data.framework_gates || {}).filter(([, state]) => state !== "satisfied");
@@ -1877,7 +1877,7 @@
     // between, where the job's owner opens it. After a save, or after a
     // refused continue, only the start button starts it, and only the start
     // button starts the job of another account.
-    if (data.owned_by_viewer && !left && !saved && !gates.length && !optional
+    if (data.owned_by_viewer && !asksMore && !saved && !gates.length && !optional
       && !data.refusal) {
       startPause(data.run);
       revision = data.revision;
@@ -1917,15 +1917,15 @@
   // Keep bulk-answer and start actions in sync with the changing question set.
   updateQuestionActions = () => {
     if (!view) return;
-    const left = view.early_stop == null;
+    const asksMore = view.early_stop == null;
     const blank = blankCapabilities().length;
     noRestButton.hidden = !blank;
     noRestHint.hidden = !blank;
     noRestButton.disabled = answerBusy;
     noRestButton.textContent = "Answer “no” to every question about the application"
       + ` left blank (${blank})`;
-    skipButton.disabled = answerBusy || !left;
-    startButton.className = left ? "" : "primary";
+    skipButton.disabled = answerBusy || !asksMore;
+    startButton.className = asksMore ? "" : "primary";
   };
 
   // A refused answer is shown beside the list, and every answer stays as it
@@ -2152,7 +2152,7 @@
     const put = () => sessionStorage.setItem(key, JSON.stringify(entry));
     try {
       put();
-      for (const [kind, upload] of held()) {
+      for (const [kind, upload] of filledUploads()) {
         entry.uploads[kind] = { text: upload.text, name: document.getElementById(`${kind}-name`).textContent };
         try {
           put();

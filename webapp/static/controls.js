@@ -325,20 +325,20 @@
       order.push(unit.id);
       const kids = (children.get(unit.id) ?? []).filter((kid) => !words.length || shown.has(kid.id));
       // A search opens every line it shows, so a line then has no toggle.
-      const open = words.length > 0 || pending.open.has(unit.id);
+      const expanded = words.length > 0 || pending.open.has(unit.id);
       const text = unit.label ? `${unit.id} · ${unit.label}` : unit.id;
       return h("li", { class: `unit unit-${unit.grain}` },
         h("div", { class: "unit-line" },
-          kids.length && !words.length ? h("button", { type: "button", class: "quiet unit-toggle", id: `unit-open-${framework}-${unit.id}`, "aria-expanded": open ? "true" : "false",
+          kids.length && !words.length ? h("button", { type: "button", class: "quiet unit-toggle", id: `unit-open-${framework}-${unit.id}`, "aria-expanded": expanded ? "true" : "false",
             on: { click: () => {
               if (pending.open.has(unit.id)) pending.open.delete(unit.id);
               else pending.open.add(unit.id);
               drawTree();
-            } } }, h("span", { "aria-hidden": "true" }, open ? "▾ " : "▸ "), text) : h("span", {}, text),
+            } } }, h("span", { "aria-hidden": "true" }, expanded ? "▾ " : "▸ "), text) : h("span", {}, text),
           added(unit) ? h("span", { class: "sub" }, "Added")
             : h("button", { type: "button", class: "quiet", id: `unit-add-${framework}-${unit.id}`, "aria-label": `Add ${unit.id}`,
               on: { click: () => addUnit(framework, unit, order) } }, "Add")),
-        kids.length && open ? h("ul", {}, ...kids.map(line)) : null);
+        kids.length && expanded ? h("ul", {}, ...kids.map(line)) : null);
     };
     const roots = (children.get("") ?? []).filter((unit) => !words.length || shown.has(unit.id));
     const count = all.filter(matches).length;
@@ -531,7 +531,7 @@
       : a.updated_at.localeCompare(b.updated_at));
     return shown.sort((a, b) => (sort.descending ? -order(a, b) : order(a, b)));
   };
-  const row = (control) => {
+  const controlRow = (control) => {
     const facts = factTexts(control);
     return h("tr", {},
       h("td", {}, h("input", { type: "checkbox", id: `select-${control.id}`, checked: chosen.has(control.id), "aria-label": `Select ${control.name}`,
@@ -581,7 +581,7 @@
     }
     showTable("controls-table", "controls-empty", shown.length);
     el("controls-empty").textContent = controls.length ? "No Controls match your filters." : "No Controls yet.";
-    redraw(el("controls-list"), shown.map(row));
+    redraw(el("controls-list"), shown.map(controlRow));
   };
   const draw = () => {
     drawEditor();
