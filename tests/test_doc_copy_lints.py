@@ -91,6 +91,7 @@ from katra.store_backends import MAX_RETENTION_DAYS
 from katra.system_model import EXCERPT_MAX_CHARS, ElementPrefix, _Element
 from katra.vendors import VENDORS, CredentialMode
 from tests.factories import valid_model, wheel_includes
+from tests.markdown_blocks import code_blocks
 from tests.source_tree import guide_files
 from tests.test_api import make_client
 from webapp.workspace import MAX_RUNS
@@ -121,7 +122,6 @@ SHIPPED_PATHS = ConfigPaths.from_env({})
 SHIPPED_RESILIENCE = load_resilience(SHIPPED_PATHS.resilience, env={})
 SHIPPED_SAMPLING = load_sampling(SHIPPED_PATHS.sampling, env={})
 
-_TOML_FENCE = re.compile(r"^```toml\n(.*?)^```", re.DOTALL | re.MULTILINE)
 _ASSIGNMENT = re.compile(r"`([a-z_]+ = [^`\n]+)`")
 _NUMBER_WORDS = {
     "twice": 2,
@@ -543,8 +543,6 @@ def test_the_detected_type_list_is_every_element_prefix():
 
 # Fact questions and answers: the key and the kinds that FactAnswer reads.
 
-_JSON_FENCE = re.compile(r"^```json\n(.*?)^```", re.DOTALL | re.MULTILINE)
-
 
 def _keyed(value: object) -> list[dict]:
     """Every JSON object in ``value``, at any depth, that holds a ``key``."""
@@ -560,7 +558,7 @@ def test_each_fact_key_example_is_a_key_the_service_reads():
     """A fact question's ``key`` and a fact answer read as the service reads them."""
     keyed = [
         found
-        for block in _JSON_FENCE.findall(WEB_APP.read_text(encoding="utf-8"))
+        for block in code_blocks(WEB_APP.read_text(encoding="utf-8"), "json")
         if '"key"' in block
         for found in _keyed(json.loads(block))
     ]
@@ -734,7 +732,7 @@ def test_every_tier_example_states_the_supported_version():
     shown = [
         (path.name, example["version"])
         for path in GUIDES
-        for block in _TOML_FENCE.findall(path.read_text(encoding="utf-8"))
+        for block in code_blocks(path.read_text(encoding="utf-8"), "toml")
         if "tiers" in (example := tomllib.loads(block)) and "version" in example
     ]
 
@@ -751,7 +749,7 @@ def test_every_tier_example_in_a_guide_selects_a_profiled_model():
     shown = [
         (path.name, name, tier["vendor"], tier["model"])
         for path in GUIDES
-        for block in _TOML_FENCE.findall(path.read_text(encoding="utf-8"))
+        for block in code_blocks(path.read_text(encoding="utf-8"), "toml")
         for name, tier in tomllib.loads(block).get("tiers", {}).items()
         if "model" in tier
     ]
@@ -811,7 +809,7 @@ def test_the_override_example_is_an_override_the_loader_takes():
     """The guide's override example names a key that can carry one, with a
     vendor and a model."""
     text = section(CONFIGURATION, "### Node overrides")
-    (block,) = _TOML_FENCE.findall(text)
+    (block,) = code_blocks(text, "toml")
     overrides = tomllib.loads(block)["nodes"]
 
     assert overrides
@@ -851,7 +849,7 @@ def test_the_diagram_reader_step_is_the_install_the_app_runs():
     checkout, and names the directory that ``force-include`` bundles the
     reader in."""
     text = section(HTTP_API, "#### The diagram reader step")
-    fences = re.findall(r"^```bash\n(.*?)\n```", text, re.DOTALL | re.MULTILINE)
+    fences = code_blocks(text, "bash")
     steps = _install_steps()
     prefix = steps[0][-1]
     directory = Path(prefix).name
@@ -1005,6 +1003,6 @@ def test_the_attribute_bound_is_each_attribute_field():
 
 
 def test_the_log_configuration_block_is_the_shipped_configuration():
-    [block] = re.findall(r"```json\n(.*?)```", section(HTTP_API, "## Logs"), re.DOTALL)
+    [block] = code_blocks(section(HTTP_API, "## Logs"), "json")
 
     assert json.loads(block) == LOG_CONFIG
