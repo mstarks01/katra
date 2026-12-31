@@ -426,7 +426,7 @@ def command_recritic_replay(args: argparse.Namespace) -> int:
         spent,
         seen,
     )
-    held = HeldCalls(accepted, batch_names(1))
+    held = HeldCalls(accepted, batch_names(1), deployment.env)
     call = held.wrap(paid, seen, route.selection.route, node)
     result, stopped = run_held(
         held, lambda: replay(archived, view, call, package_loader, prompt_loader)

@@ -84,6 +84,7 @@ from evals.harness.reference import (
 from evals.harness.run_record import Selections, loaded, run_record
 from katra.claims import ProposalBatch
 from katra.deployment import Deployment
+from katra.error_text import clean_error
 from katra.execution import GraphRun
 from katra.frameworks import PACKAGES, FrameworkName, schemas_for
 from katra.graph import ENTRY_EXTRACT_ONLY
@@ -400,14 +401,15 @@ async def _extract(step: Step, deployment: Deployment, seen: Seen) -> Called:
     except CaseFailure as failure:
         if isinstance(failure.cause, LiveInferenceRefused):
             raise failure.cause from failure
-        return _unmetered(step, deployment, digest, str(failure.cause))
+        failed = clean_error(failure.cause, deployment.env)
+        return _unmetered(step, deployment, digest, failed)
     if not any(run.node == EXTRACT_NODE for run in graph_run.node_runs):
         # A node that wrote no text gets no node run.
         return _unmetered(step, deployment, digest, "extract wrote nothing")
     try:
         return _scored_extraction(step, graph_run, digest)
     except Exception as error:  # noqa: BLE001 - keep the paid call
-        failed = f"{type(error).__name__}: {error}"
+        failed = clean_error(error, deployment.env)
         return Called(tuple(graph_run.node_runs), digest, {"failed": failed})
 
 
@@ -911,7 +913,7 @@ async def _run(
         try:
             called = await CALLS[step.stage](step, deployment, seen)
         except Exception as error:  # noqa: BLE001 - keep the paid answers so far
-            stopped = f"{step.name} failed: {type(error).__name__}: {error}"
+            stopped = f"{step.name} failed: {clean_error(error, deployment.env)}"
             if not seen:
                 return stopped
             called = Called(

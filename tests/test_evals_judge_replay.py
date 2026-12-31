@@ -840,7 +840,7 @@ def _adapter_call_on(response):
     seen: list = []
     spent: list = []
     call = module.adapter_call(
-        Adapter(), judge_replay.JUDGE_SAMPLING, None, spent, seen
+        Adapter(), judge_replay.JUDGE_SAMPLING, None, {}, spent, seen
     )
     asyncio.run(call("instruction", types.Content(role="user", parts=[])))
     return seen, spent

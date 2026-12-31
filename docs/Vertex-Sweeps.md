@@ -150,6 +150,15 @@ maintainer, who records the read in the experiment ledger.
 **Git ignores `evals/runs/`.** Copy each artifact, its `.reports/` folder, the
 tiers files and the sampling file off the machine yourself.
 
+**You can send these files to the maintainer.** Where a call fails, Katra writes
+the error of Vertex into the artifact and into the `.reports/` folder, and prints
+it. Before that, Katra replaces the value of `KATRA_VERTEX_PROJECT`. It also hides
+the project number and the address of a service account, where Vertex writes them in
+a known form. The region and the model stay in the text. No rule knows each form,
+and Python can print a crash or a warning that Katra does not change. So where a
+sweep failed, search its artifact, its `.reports/` folder and its `.log` file for
+your project ID and your project number before you send them.
+
 ## One STRIDE Baseline
 
 This is one sweep of the whole corpus in `analysis` mode, with one model on both

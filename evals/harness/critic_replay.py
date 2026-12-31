@@ -456,7 +456,8 @@ def command_critic_replay(args: argparse.Namespace) -> int:
     )
     spent: list[float | None] = []
     seen: list[dict[str, Any]] = []
-    held = HeldCalls(accepted, batch_names(len(round_of(archived).batches())))
+    names = batch_names(len(round_of(archived).batches()))
+    held = HeldCalls(accepted, names, deployment.env)
     paid = node_call(
         deployment,
         node,

@@ -52,7 +52,7 @@ from katra.smoke import (
     Check,
     CheckResult,
     SmokeResult,
-    _redacted,
+    _failure_text,
     analyze_nodes,
     checks_for,
     critic_nodes,
@@ -359,8 +359,8 @@ class TestALaneThatNeverRan:
         deployment = Deployment.from_env(
             env=TEST_TIER_ENV | secret_env("KATRA_OPENAI_API_KEY_FILE", key)
         )
-        redacted = _redacted(
-            f"provider rejected Authorization: Bearer {key}", deployment
+        redacted = _failure_text(
+            RuntimeError(f"provider rejected Authorization: Bearer {key}"), deployment
         )
 
         assert key not in redacted
@@ -382,7 +382,7 @@ class TestALaneThatNeverRan:
         )
         text = f"404 Publisher Model not found in region {region}"
 
-        assert _redacted(text, deployment) == text
+        assert _failure_text(ValueError(text), deployment) == f"ValueError: {text}"
 
 
 class TestDrivingTheEngine:

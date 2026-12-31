@@ -29,6 +29,7 @@ from google.genai import types
 from evals.harness import consent
 from katra.binding import build_adapter, build_tier_adapters
 from katra.deployment import Deployment
+from katra.error_text import clean_error, clean_error_text
 from katra.execution import (
     event_attempts,
     event_reasks,
@@ -108,7 +109,7 @@ def node_call(
         deployment.resilience,
         env=deployment.env,
     )[route.binding]
-    return adapter_call(adapter, route.sampling, schema, spent, seen)
+    return adapter_call(adapter, route.sampling, schema, deployment.env, spent, seen)
 
 
 def selection_call(
@@ -139,17 +140,19 @@ def selection_call(
         deployment.resilience,
         deployment.env,
     )
-    return adapter_call(adapter, sampling, schema, spent, seen)
+    return adapter_call(adapter, sampling, schema, deployment.env, spent, seen)
 
 
 def adapter_call(
     adapter: ExecutedLlm,
     sampling: TierSampling,
     schema: Any,
+    env: Mapping[str, str],
     spent: list[float | None] | None,
     seen: list[dict[str, Any]] | None,
 ) -> NodeCall:
-    """One call through ``adapter``, with ``sampling`` and ``schema`` on the request."""
+    """One call through ``adapter``, with ``sampling`` and ``schema`` on the
+    request. ``env`` holds the values that no recorded error message may hold."""
 
     async def call(instruction: str, turn: types.Content) -> str:
         config = sampling.to_generate_content_config()
@@ -173,7 +176,9 @@ def adapter_call(
                     "finish_reason": None
                     if response.finish_reason is None
                     else str(response.finish_reason),
-                    "error_message": response.error_message,
+                    "error_message": None
+                    if response.error_message is None
+                    else clean_error_text(response.error_message, env),
                     "output_tokens": None
                     if usage is None
                     else usage.candidates_token_count,
@@ -239,11 +244,13 @@ class HeldCalls:
     ``accepted`` is what :func:`~evals.harness.consent.gate` returned, and
     ``names`` names each call that the replay sends, in order. ``steps`` holds
     the node run of each call that ran, and ``raised`` says that the last of
-    them raised, which ends the replay.
+    them raised, which ends the replay. ``env`` is the environment of the
+    deployment, whose private values the reason of a stop leaves out.
     """
 
     accepted: float | None
     names: Sequence[str]
+    env: Mapping[str, str]
     steps: list[list[NodeRun]] = field(default_factory=list)
     raised: bool = False
 
@@ -281,7 +288,7 @@ class HeldCalls:
     def failed(self, error: Exception) -> str:
         """Why the replay stopped on ``error``, with the name of the last call
         where one ran: the call that raised, or the call before the fault."""
-        text = f"{type(error).__name__}: {error}"
+        text = clean_error(error, self.env)
         if not self.steps:
             return text
         last = self.names[len(self.steps) - 1]

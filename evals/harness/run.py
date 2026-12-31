@@ -131,6 +131,7 @@ from evals.harness.calibration import (
     measure_merges,
 )
 from evals.harness.certify import PromotionPlan, plan_promotion, promote
+from evals.harness.clean_lines import log_clean_lines
 from evals.harness.coverage import TaggedRow
 from evals.harness.critic_yield import CriticAudit, CriticYield, score_case_with_yield
 from evals.harness.entry_refusal import ENTRY_ERRORS, refuse_entry
@@ -204,6 +205,7 @@ from katra.claims import (
 from katra.critic import CriticOutputError
 from katra.deployment import Deployment
 from katra.early_questions import PriorError
+from katra.error_text import clean_error_text
 from katra.frameworks import PACKAGES
 from katra.graph import Pipeline
 from katra.graph_api import SystemGraph
@@ -439,8 +441,9 @@ async def _run_mode(
         ``repr`` rather than ``str``: a provider error's message is sometimes
         empty, and a line naming no type would tell a reader nothing at all.
         """
-        failures.append(f"{case.id}: the sweep stopped here: {error!r}")
-        payloads.append({"case": case.id, "run_failure": repr(error)})
+        text = clean_error_text(repr(error), deployment.env)
+        failures.append(f"{case.id}: the sweep stopped here: {text}")
+        payloads.append({"case": case.id, "run_failure": text})
 
     async def run_one(case: GoldenCase, pipeline: Pipeline) -> _CaseOutcome:
         """One case's work, sharing nothing with the cases beside it.
@@ -541,7 +544,7 @@ async def _run_mode(
             # record of what the failing node was given and wrote (#1097).
             if outcome.state:
                 failed_states[case.id] = {
-                    "error": repr(outcome.error),
+                    "error": clean_error_text(repr(outcome.error), deployment.env),
                     "state": dict(outcome.state),
                 }
                 if isinstance(outcome.error, UnfinishedCompletionError):
@@ -3235,6 +3238,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             command.arguments(sub)
         sub.set_defaults(func=command.run)
     args = parser.parse_args(argv)
+    log_clean_lines()
     # Each command refuses here in one line. A corpus that does not load and a
     # configuration this process cannot run on go through `refuse_entry`, as
     # in each other entry point: the error names the case and the field, or

@@ -39,6 +39,7 @@ from evals.critic_review.replay import critic_round, replay_critic
 from evals.harness import consent
 from evals.harness.artifact import ProvenanceError, corpus_digest
 from evals.harness.bundle import check_out
+from evals.harness.clean_lines import log_clean_lines
 from evals.harness.modes import EvalRunError
 from evals.harness.node_call import (
     HeldCalls,
@@ -92,6 +93,7 @@ def main(argv: list[str] | None = None) -> int:
         help="write the run record, each answer and the full per-fixture record here",
     )
     args = parser.parse_args(argv)
+    log_clean_lines()
     try:
         check_out(args.out)
     except EvalRunError as refusal:
@@ -149,7 +151,7 @@ def main(argv: list[str] | None = None) -> int:
         print(refusal, file=sys.stderr)
         return 1
     batches = critic_round(fixtures, model, package).batches()
-    held = HeldCalls(accepted, batch_names(len(batches)))
+    held = HeldCalls(accepted, batch_names(len(batches)), deployment.env)
     call = held.wrap(paid, seen, route.selection.route, node)
     result, stopped = run_held(
         held,

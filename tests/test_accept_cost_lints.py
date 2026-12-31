@@ -10,11 +10,14 @@ from __future__ import annotations
 
 import ast
 import json
+import logging
+import sys
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from types import ModuleType
 from typing import Any
+from urllib.parse import quote
 
 import pytest
 
@@ -34,6 +37,7 @@ from katra import critic_round, frameworks
 from katra.frameworks import PACKAGES
 from katra.report import NodeRun, TokenUsage
 from tests.source_tree import PYTHON, SHORTEST_REASON, module_name, parse, source_files
+from tests.test_error_text import ERRORS, deployment_values, leaks, private_env
 from tests.test_evals_judge_replay import _scripted as scripted_judge
 from tests.test_evals_judge_replay import sweep  # noqa: F401  (fixture)
 from tests.test_evals_lane_replay import finished, recorded  # noqa: F401  (fixture)
@@ -81,6 +85,17 @@ class Setting:
 
         self.patch.setattr(module, "node_call", stub)
 
+    def raising(self, *_: Any) -> Callable[..., Any]:
+        """A call that raises the next of ``answers``."""
+
+        async def call(_instruction: str, _turn: Any) -> str:
+            self.sent.append("raised")
+            error = self.answers.pop(0)
+            assert isinstance(error, Exception)
+            raise error
+
+        return call
+
     def critic_batches_of(self, size: int) -> None:
         """Cut the drafts of each critic into batches of ``size``, one call each."""
         stride = replace(PACKAGES["stride"], critic_batch_size=size)
@@ -106,9 +121,14 @@ def answered(text: str) -> dict[str, Any]:
     }
 
 
-def _sweep(setting: Setting, amount: str) -> int:
+def _sweep(setting: Setting, amount: str, *more: str) -> int:
     async def extraction(golden, _pipeline) -> modes.ExtractionResult:
         setting.sent.append(golden.id)
+        if setting.answers:
+            cause = setting.answers.pop(0)
+            assert isinstance(cause, Exception)
+            state = {"written": "before the fault"}
+            raise modes.CaseFailure(cause, (), state=state, each_call_reported=False)
         called = NodeRun(
             node="extract",
             model="anthropic/claude-sonnet-5",
@@ -123,7 +143,7 @@ def _sweep(setting: Setting, amount: str) -> int:
     setting.patch.setattr(modes, "run_extraction", extraction)
     cases = ["--case", CASE, "--case", "02-iot-fleet-telemetry"]
     return run.main(
-        ["run", "--mode", "extraction", *cases, f"--accept-cost={amount}"],
+        ["run", "--mode", "extraction", *cases, *more, f"--accept-cost={amount}"],
     )
 
 
@@ -160,6 +180,8 @@ def _recritic_replay(setting: Setting, amount: str, *more: str) -> int:
 def _judge_replay(setting: Setting, amount: str) -> int:
     judged = setting.fixtures.getfixturevalue("sweep")
     stub = scripted_judge(USAGE.model_dump(), sent=setting.sent)
+    if setting.answers:
+        stub = setting.raising
     setting.patch.setattr(judge_replay, "selection_call", stub)
     out = str(setting.folder / "judged.json")
     named = [str(judged), "--out", out, "--judge", "anthropic/claude-opus-5"]
@@ -180,7 +202,7 @@ def _critic_review(setting: Setting, amount: str, *more: str) -> int:
 
 #: Each module that declares ``--accept-cost``, with a run of its program on an
 #: input that needs more than one paid step, except in :data:`ONE_STEP`.
-PROGRAMS: Mapping[str, Callable[[Setting, str], int]] = {
+PROGRAMS: Mapping[str, Callable[..., int]] = {
     "evals.adversarial.runner": _adversarial,
     "evals.critic_review.__main__": _critic_review,
     "evals.harness.critic_replay": _critic_replay,
@@ -379,3 +401,96 @@ def test_an_adversarial_lane_of_several_calls_is_refused_before_the_first(
 
     assert setting.sent == []
     assert "a step is one" in capsys.readouterr().err
+
+
+#: The option that makes a program write its file, where its run above has none.
+WRITES_WITH: Mapping[Callable[..., int], tuple[str, ...]] = {
+    _sweep: ("--out",),
+    _critic_replay: ("--out", "--raw"),
+    _critic_review: ("--out",),
+    _recritic_replay: ("--out",),
+}
+
+
+@pytest.mark.parametrize("vendor", sorted(ERRORS))
+@pytest.mark.parametrize("name", sorted(PROGRAMS))
+def test_no_file_or_line_of_a_failed_run_holds_a_private_value(
+    name, vendor, setting, monkeypatch, capsys
+):
+    """The first paid call raises the error of each vendor in turn, with the
+    values of the deployment in it. The reason of the stop still tells the fault."""
+    env = private_env()
+    for var, value in env.items():
+        monkeypatch.setenv(var, value)
+    said = ERRORS[vendor]
+    keys = " ".join(quote(value, safe="") for value in deployment_values(env))
+    setting.answers = [RuntimeError(f"{said.text} {keys}")]
+    start = PROGRAMS[name]
+    files = [
+        part
+        for option in WRITES_WITH.get(start, ())
+        for part in (option, str(setting.folder / f"failed{option}.json"))
+    ]
+
+    assert start(setting, AMPLE, *files) == 1
+
+    printed = capsys.readouterr()
+    written = {
+        path.relative_to(setting.folder).as_posix(): path.read_text(encoding="utf-8")
+        for path in setting.folder.rglob("*.json")
+    }
+    assert setting.sent
+    for where, text in {**written, "terminal": printed.out + printed.err}.items():
+        assert leaks(text, env) == [], where
+    # An adversarial step whose first call raises writes no file.
+    told = [printed.err] if start is _adversarial else list(written.values())
+    assert any(said.kept[-1] in text for text in told)
+
+
+def test_the_file_of_a_failed_extraction_call_holds_no_private_value(
+    setting, monkeypatch
+):
+    """The adversarial run writes the cause of a graph that failed."""
+    env = private_env()
+    for var, value in env.items():
+        monkeypatch.setenv(var, value)
+
+    async def failing(*_: Any) -> None:
+        cause = RuntimeError(ERRORS["vertex"].text)
+        raise modes.CaseFailure(cause, (), each_call_reported=False)
+
+    monkeypatch.setattr(runner, "run_graph", failing)
+    named = ["--case", "08-benign-control", "--out", str(setting.folder)]
+
+    assert run.main(["adversarial", *named, f"--accept-cost={AMPLE}"]) == 1
+
+    (written,) = [path.read_text("utf-8") for path in setting.folder.glob("*.json")]
+    assert "404 NOT_FOUND" in written
+    assert leaks(written, env) == []
+
+
+@pytest.mark.parametrize("name", sorted(PROGRAMS))
+def test_each_program_logs_through_the_clean_lines(name, setting, monkeypatch):
+    """The agent library logs a failed call with its traceback, and a person saves
+    the terminal of a sweep in a file."""
+    env = private_env()
+    for var, value in env.items():
+        monkeypatch.setenv(var, value)
+    configured: list[logging.Handler] = []
+    monkeypatch.setattr(
+        logging, "basicConfig", lambda handlers: configured.extend(handlers)
+    )
+
+    PROGRAMS[name](setting, "0")
+
+    (handler,) = configured
+    for said in ERRORS.values():
+        try:
+            raise RuntimeError(said.text)
+        except RuntimeError:
+            record = logging.LogRecord(
+                "adk", logging.ERROR, "", 1, "failed", (), sys.exc_info()
+            )
+        line = handler.format(record)
+        assert "Traceback" in line and said.kept[-1] in line
+        assert leaks(line, env) == []

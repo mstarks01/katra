@@ -113,6 +113,7 @@ from evals.harness.scorer import score_case
 from evals.reference_facts import facts_path, load_facts
 from katra.claim_identity import report_rows
 from katra.deployment import Deployment
+from katra.error_text import clean_error
 from katra.execution import seed_state
 from katra.frameworks.stride.record import Threat
 from katra.graph_state import STATE_INPUT_TEXT, STATE_SOURCE_TEXTS
@@ -942,7 +943,7 @@ def command_judge_replay(args: argparse.Namespace) -> int:
             except Exception as error:  # noqa: BLE001 - keep the paid answers so far
                 stopped = (
                     f"{request.case} sample {request.sample} failed:"
-                    f" {type(error).__name__}: {error}"
+                    f" {clean_error(error, deployment.env)}"
                 )
                 break
             entry = seen[answered] if len(seen) > answered else None

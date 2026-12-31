@@ -809,7 +809,7 @@ def command_lane_replay(args: argparse.Namespace) -> int:
             ]
             for number in range(1, count + 1)
         ]
-        held = HeldCalls(accepted, calls)
+        held = HeldCalls(accepted, calls, deployment.env)
         print(f"{len(calls)} calls in {len(requests)} lane request(s)")
         for index, request in enumerate(requests):
             route = routes[request.lane.node_name]

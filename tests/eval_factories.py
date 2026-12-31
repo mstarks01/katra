@@ -9,6 +9,7 @@ IDs and verbs that produce it.
 from __future__ import annotations
 
 import json
+import os
 from collections.abc import Callable, Iterable
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
@@ -68,7 +69,9 @@ def stub_route(
     """Give a replay command in ``module`` ``route`` for every node, and no
     provider. ``tiers`` is what the consent gate reads of the tier config."""
     monkeypatch.setattr(
-        module.Deployment, "from_env", lambda: SimpleNamespace(tiers=tiers)
+        module.Deployment,
+        "from_env",
+        lambda: SimpleNamespace(tiers=tiers, env=os.environ),
     )
     monkeypatch.setattr(module, "node_route", lambda deployment, node: route)
 
