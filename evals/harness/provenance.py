@@ -421,7 +421,8 @@ def checkout_state(root: Path | None = None) -> tuple[str, bool]:
     where = root if root is not None else REPO_ROOT
     try:
         head = git(where, "rev-parse", "HEAD").strip()
-        status = git(where, "status", "--porcelain")
+        # No git configuration and no ``.gitmodules`` hides a submodule entry.
+        status = git(where, "status", "--porcelain", "--ignore-submodules=none")
     except GitError as exc:
         raise ProvenanceError(
             f"cannot read the commit this checkout is at: {exc}"

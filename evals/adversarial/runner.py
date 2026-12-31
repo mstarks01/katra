@@ -46,6 +46,7 @@ from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any
 
+from google.genai import types
 from pydantic import ValidationError
 
 from evals.adversarial.model import (
@@ -73,7 +74,7 @@ from evals.harness.modes import (
     extraction_result,
     run_graph,
 )
-from evals.harness.node_call import measured_run, node_call, node_route
+from evals.harness.node_call import NodeCall, measured_run, node_call, node_route
 from evals.harness.paths import CORPUS_DIR, REPO_ROOT
 from evals.harness.prices import UnitPrices, unit_prices
 from evals.harness.reference import (
@@ -366,7 +367,8 @@ def print_plan(
 # -- the calls ----------------------------------------------------------------
 
 
-#: What ``node_call`` records of each paid call: the answer, usage and charge.
+#: What :func:`_sent_call` records of each call that went out: the answer, usage
+#: and charge.
 Seen = list[dict[str, Any]]
 
 
@@ -413,6 +415,34 @@ async def _extract(step: Step, deployment: Deployment, seen: Seen) -> Called:
         return Called(tuple(graph_run.node_runs), digest, {"failed": failed})
 
 
+def _sent_call(deployment: Deployment, node: str, schema: Any, seen: Seen) -> NodeCall:
+    """The call of ``node``, which ``seen`` records also where it raises.
+
+    The provider can charge for a call that raises, so its entry holds no usage.
+    A call that offline mode refuses did not go out, and gets no entry.
+    """
+    paid = node_call(deployment, node, schema, [], seen)
+
+    async def call(instruction: str, turn: types.Content) -> str:
+        try:
+            return await paid(instruction, turn)
+        except LiveInferenceRefused:
+            raise
+        except Exception:
+            seen.append(
+                {
+                    "text": None,
+                    "usage": None,
+                    "attempts": 1,
+                    "reasks": 0,
+                    "reported_charge_usd": None,
+                }
+            )
+            raise
+
+    return call
+
+
 def _unmetered(step: Step, deployment: Deployment, digest: str, failed: str) -> Called:
     """An extraction whose call has no usage on record. Its node run holds none,
     so the consent hold stops the run after it."""
@@ -457,7 +487,7 @@ async def _lane(step: Step, deployment: Deployment, seen: Seen) -> Called:
     instruction, _ = await lane_replay.compose_lane(
         prepared.material, FRAMEWORK, paired.lane, PACKAGE_LOADER, PROMPT_LOADER
     )
-    call = node_call(deployment, step.node, schemas_for(FRAMEWORK).proposals, [], seen)
+    call = _sent_call(deployment, step.node, schemas_for(FRAMEWORK).proposals, seen)
     try:
         batch = await lane_replay.replay(
             prepared.material,
@@ -494,7 +524,7 @@ async def _critic(step: Step, deployment: Deployment, seen: Seen) -> Called:
         PACKAGE_LOADER,
         PROMPT_LOADER,
     )
-    call = node_call(deployment, step.node, schemas_for(FRAMEWORK).rulings, [], seen)
+    call = _sent_call(deployment, step.node, schemas_for(FRAMEWORK).rulings, seen)
     raw = await call(instruction, turn)
     try:
         rulings = parse_rulings(raw, package)
@@ -924,7 +954,7 @@ async def _run(
         try:
             consent.spent(called.runs)
         except consent.ConsentRefused as refusal:
-            stopped = f"after {step.name}: {refusal}"
+            stopped = f"{stopped or f'after {step.name}'}: {refusal}"
         if stopped is not None:
             return stopped
     return None

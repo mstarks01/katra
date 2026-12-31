@@ -400,6 +400,7 @@ def test_an_adversarial_lane_of_several_calls_is_refused_before_the_first(
     assert _adversarial(setting, AMPLE) == 1
 
     assert setting.sent == []
+    assert runner.call_files(setting.folder) == []
     assert "a step is one" in capsys.readouterr().err
 
 
@@ -442,9 +443,7 @@ def test_no_file_or_line_of_a_failed_run_holds_a_private_value(
     assert setting.sent
     for where, text in {**written, "terminal": printed.out + printed.err}.items():
         assert leaks(text, env) == [], where
-    # An adversarial step whose first call raises writes no file.
-    told = [printed.err] if start is _adversarial else list(written.values())
-    assert any(said.kept[-1] in text for text in told)
+    assert any(said.kept[-1] in text for text in written.values())
 
 
 def test_the_file_of_a_failed_extraction_call_holds_no_private_value(

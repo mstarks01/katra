@@ -35,7 +35,7 @@ answer is saved as each ticked element's own answer, through the save that
 exists. A facets row has a tick too. The list of elements stays open under the
 shared question.
 
-**The button "Cover every part" ticks each element that has no answer of its
+**The button "Cover every element" ticks each element that has no answer of its
 own** (maintainer's decision of 2026-11-01). It sits beside the shared answer.
 An element with its own answer, given by hand or before a reload, stays
 unticked. When the shared answer holds a value and no element is ticked, the
@@ -44,10 +44,14 @@ button. The button is disabled while the shared answer is empty, so it never
 copies an empty value. The elements still start unticked, so a choice alone
 covers no element.
 
-**Unticking an element takes back only what the shared answer wrote.** An
-element that took the shared answer and is then unticked returns to blank. An
-element that a person answered by hand is an exception: it is unticked, and the shared
-answer leaves it alone.
+**The shared answer leaves an unticked element alone.** An answer that a person
+gives by hand in the row of a ticked element unticks it. A person can also tick
+an element that has its own answer. The shared answer then takes the place of
+that answer in the row, and "Undo" puts the own answer back.
+
+**Unticking an element takes back only what the shared answer wrote.** Each part
+that the shared answer wrote goes blank. It shows the element's own answer again
+where the service holds one.
 
 **The page's `shareable` rule has a second reader**, the instrument, and a
 test puts each pair of served questions to both.
@@ -61,7 +65,7 @@ the elements makes 123 choices and over-claims none. An owner who shares and
 then corrects each element that differs would make 70. These are offline counts
 over a corpus; the live effect on owners is unmeasured.
 
-"Cover every part" takes one click a box. An owner who uses it on each box
+"Cover every element" takes one click a box. An owner who uses it on each box
 makes 36 choices and 36 clicks over the STRIDE boxes, and over-claims only the
 elements that the owner chose to cover. The page never covers an element on
 its own.
@@ -75,6 +79,7 @@ The service stores the elements a shared answer covers
 `test_one_shared_answer_fills_only_the_elements_a_person_ticks`,
 `test_cover_every_element_ticks_each_element_with_no_answer_of_its_own` and
 `test_unticking_an_element_takes_back_only_the_shared_answer` in
-`tests/test_webapp_questions.py`, and
+`tests/test_webapp_questions.py`,
 `test_one_shared_answer_saves_the_answer_for_every_element_ticked` in
-`tests/test_browser.py`.
+`tests/test_browser.py`, and
+`test_undo_returns_a_later_tick_to_its_own_answer` in `tests/test_page_saves.py`.

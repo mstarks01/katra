@@ -99,6 +99,7 @@ from katra.fact_answers import (
     answered_keys,
     attribute_place,
     fact_label,
+    fact_line,
     fact_status,
     key_ref,
     merged_facts,
@@ -659,11 +660,11 @@ class QuestionSet:
         choices, so its message is safe to show. A link answer to a job with no
         catalog raises :class:`~katra.links.NoCatalogError`. ``save`` admits
         answers a waiting job keeps, or a report's draft (ADR 0070), and starts
-        nothing. A save of a waiting job must answer or skip something. ``skips``
-        names questions the
-        submitter skips for now; only a save skips. ``presented`` names the early
-        questions the page showed, which is what the record keeps as shown and what
-        a skip must be of (:meth:`presented`). A report's one follow-up is refused
+        nothing. A save of a waiting job must answer, skip or take back something.
+        ``skips`` names questions the submitter skips for now; only a save skips.
+        ``presented`` names the early questions the page showed, which is what the
+        record keeps as shown and what a skip must be of
+        (:meth:`_check_presented`). A report's one follow-up is refused
         where its answers add no information (:func:`_adds_information`), so it
         does not go to a run that reads nothing new.
 
@@ -803,7 +804,11 @@ class QuestionSet:
         to a fact its run's answers covered, "I don't know" included. No model
         runs; the corrections are kept beside the report, which says which
         findings rest on them. ``earlier_facts`` is what the run read and
-        ``corrections`` what was corrected before. A correction whose row
+        ``corrections`` what was corrected before. A correction changes an
+        answer where it changes the line that findings quote
+        (:func:`~katra.fact_answers.fact_line`): its value or its note. "I
+        don't know" for an open part is such a change, and it is no information
+        for a follow-up (:func:`_adds_information`). A correction whose row
         disagrees with the row of another answer is refused
         (:func:`~katra.fact_writes.refuse_disagreeing_facts`).
         """
@@ -827,7 +832,7 @@ class QuestionSet:
         if any(fact.takes_note for fact in facts):
             raise ValueError("a correction changes a note and takes none away")
         after = {f.key: f for f in merged_facts(list(current.values()), facts)}
-        if all(after[f.key].value == current[f.key].value for f in facts):
+        if all(fact_line(after[f.key]) == fact_line(current[f.key]) for f in facts):
             raise ValueError("these corrections change no answer")
         if self.catalog is not None:
             refuse_disagreeing_facts(

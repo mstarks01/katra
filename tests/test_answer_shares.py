@@ -31,8 +31,10 @@ from katra.fact_answers import (
     MAX_HELD_FACTS,
     STORED,
     FactAnswer,
+    answer_facets,
     fact_line,
     key_ref,
+    merged_facts,
 )
 from katra.jobs import JobRecord
 from katra.system_model import ELEMENT_ID_MAX_CHARS, SystemModel, control_from_text
@@ -615,6 +617,56 @@ class TestARequestTakesANoteAway:
             final.correct([taken], revision=3)
         changed = FactAnswer(key=AUDIT, facets={"records-actor": "no"})
         assert final.correct([changed], revision=3) == [changed]
+
+    @pytest.mark.parametrize(
+        ("read", "sent", "after"),
+        [
+            (
+                {"value": "internal", "detail": "we checked it"},
+                {"facets": {}, "detail": "only in staging"},
+                ("internal", "only in staging"),
+            ),
+            (
+                {"value": "internal", "detail": "we checked it"},
+                {"value": "internal"},
+                ("internal", ""),
+            ),
+            (
+                {"facets": ACTOR, "detail": "we checked it"},
+                {"facets": {}, "detail": "only in staging"},
+                (FactAnswer(key=AUDIT, facets=ACTOR).value, "only in staging"),
+            ),
+        ],
+        ids=["one value", "one value, no note", "parts"],
+    )
+    def test_a_correction_of_the_note_alone_changes_the_answer(self, read, sent, after):
+        key = AUDIT if "facets" in read else EXPOSURE
+        final = replace(
+            paused(checkpoint=checkpoint()),
+            waiting=False,
+            final=True,
+            answers=AnswerSet(facts=(FactAnswer(key=key, **read),)),
+        )
+        given = FactAnswer(key=key, **sent)
+
+        corrections = final.correct([given], revision=3)
+
+        assert corrections == [given]
+        (fact,) = merged_facts(final.answers.facts, corrections)
+        assert (fact.value, fact.detail) == after
+        with pytest.raises(ValueError, match="change no answer"):
+            replace(final, corrections=corrections).correct([given], revision=3)
+
+    def test_a_correction_says_that_an_open_part_is_not_known(self):
+        final = replace(
+            paused(checkpoint=checkpoint()),
+            waiting=False,
+            final=True,
+            answers=AnswerSet(facts=(FactAnswer(key=AUDIT, facets=ACTOR),)),
+        )
+        other = next(f.id for f in answer_facets(AUDIT) if f.id not in ACTOR)
+        given = FactAnswer(key=AUDIT, facets={other: "unknown"})
+        assert final.correct([given], revision=3) == [given]
 
 
 def test_a_share_writes_only_its_own_question():

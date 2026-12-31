@@ -56,7 +56,7 @@ those across every save (`MAX_HELD_FACTS`, `MAX_HELD_LINKS`), and the answer
 check refuses a save or a run that would pass them. No schema bound limits how
 many facts a model or report can leave open, so the held ceiling is a refusal
 point, not a measured maximum. The deployment's source limits bound the
-answers' text as well. The questions route publishes all four as
+answers' text as well. The questions route publishes these ceilings in
 `answer_limits`, and the report page reads them.
 
 **The report page saves in batches.** "Save draft" splits the answers into
