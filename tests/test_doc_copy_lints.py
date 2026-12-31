@@ -33,12 +33,13 @@ from evals.harness.paths import REPO_ROOT
 from katra import install_paths, resilience
 from katra.account_model import ApiSource
 from katra.analysis import CONTROL_ATTRIBUTES
-from katra.answer_state import EARLY_RULES, POLICY_VERSION
+from katra.answer_state import EARLY_RULES, MAX_SKIPS, POLICY_VERSION
 from katra.api import MAX_EVENT_STREAMS_PER_ACCOUNT, max_body_bytes
 from katra.assertions import Basis
 from katra.auth import (
     ACCEPTED_ALGORITHMS,
 )
+from katra.carried_renames import MAX_RENAMES
 from katra.claims import (
     GROUND_TEXT_MAX_CHARS,
     GroundKind,
@@ -54,6 +55,7 @@ from katra.diagrams import _install_steps
 from katra.fact_answers import (
     MAX_DETAIL_CHARS,
     MAX_FACT_ANSWERS,
+    MAX_HELD_FACTS,
     FactAnswer,
     FactStatus,
     fact_kind,
@@ -62,7 +64,7 @@ from katra.fan_in import BOUND_HOPS
 from katra.frameworks import SCHEMAS
 from katra.jobs import CHECK_SECONDS, TERMINAL_STATUSES
 from katra.ladder import Rung
-from katra.links import MAX_LINK_ANSWERS
+from katra.links import MAX_HELD_LINKS, MAX_LINK_ANSWERS
 from katra.log_lines import LOG_CONFIG
 from katra.model_size import MAX_ELEMENTS, max_length_of
 from katra.model_tiers import (
@@ -946,6 +948,13 @@ BOUND_COPIES: list[tuple[Path, str, int]] = [
     (WEB_APP, r"or a line longer than ([\d,]+) characters", EXCERPT_MAX_CHARS),
     (WEB_APP, r"more than its limit: (\d+) links", MAX_LINK_ANSWERS),
     (WEB_APP, r"more than its limit: \d+ links, (\d+) facts", MAX_FACT_ANSWERS),
+    (WEB_APP, r"(\d+) shared answers, \d+ skips", MAX_FACT_ANSWERS),
+    (WEB_APP, r"shared answers, (\d+) skips", MAX_SKIPS),
+    (WEB_APP, r"\d+ skips, (\d+) take-backs", MAX_SKIPS),
+    (WEB_APP, r"take-backs, ([\d,]+) presented questions", MAX_HELD_FACTS),
+    (WEB_APP, r"presented questions, ([\d,]+) renames", MAX_RENAMES),
+    (WEB_APP, r"the job would hold more than ([\d,]+) facts", MAX_HELD_FACTS),
+    (WEB_APP, r"more than [\d,]+ facts or (\d+) links", MAX_HELD_LINKS),
     (HTTP_API, r"`pg_advisory_xact_lock\((\d+)\)`", _ADMISSION_LOCK_KEY),
     (HTTP_API, r"a whole number of days from 1 to (\d+)", MAX_RETENTION_DAYS),
     (HTTP_API, r"must be a whole number from 1 to (\d+)", MAX_RETENTION_DAYS),

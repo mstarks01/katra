@@ -618,6 +618,12 @@ class TestARequestTakesANoteAway:
         other = FactAnswer(key=EXPOSURE, value="internet-facing")
         assert final.correct([other], revision=3) == [other]
 
+        unsure = FactAnswer(key=AUDIT, value="unknown", detail="checked")
+        final = replace(final, answers=AnswerSet(facts=(unsure,)))
+        part = FactAnswer(key=AUDIT, facets={"records-actor": "unknown"})
+        with pytest.raises(ValueError, match="takes none away"):
+            final.correct([part], revision=3)
+
     def test_a_correction_takes_none(self):
         """The change of the part alone is a correction."""
         noted = FactAnswer(key=AUDIT, facets=ACTOR, detail="we checked it")

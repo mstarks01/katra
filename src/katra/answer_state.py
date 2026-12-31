@@ -835,9 +835,9 @@ class QuestionSet:
             raise ValueError(kept_note)
         after = {f.key: f for f in merged_facts(list(current.values()), facts)}
         for fact in facts:
-            held = current[fact.key]
-            bare = held.model_copy(update={"detail": ""})
-            if held.detail and after[fact.key] == bare:
+            held, now = current[fact.key], after[fact.key]
+            same = (held.value, held.only_note) == (now.value, now.only_note)
+            if same and held.detail and not now.detail:
                 raise ValueError(kept_note)
         if all(fact_line(after[f.key]) == fact_line(current[f.key]) for f in facts):
             raise ValueError("these corrections change no answer")
