@@ -16,12 +16,12 @@ from katra.assertions import AssertionCatalog, AssertionRecord
 from katra.capabilities import CAPABILITIES
 from katra.claims import FrameworkName, UnknownRef
 from katra.field_capabilities import with_field_capabilities
-from katra.framework_views import FrameworkView, _option_choices, framework_views
+from katra.framework_views import FrameworkView, framework_views, option_sets
 from katra.frameworks import PACKAGES
 from katra.graph import preparation_inputs
 from katra.markdown_loader import MarkdownLoader
 from katra.model_size import MAX_ELEMENTS
-from katra.open_facts import element_names, label_of
+from katra.open_facts import element_names, label_of, open_attribute
 from katra.preparation import derive_preparation
 from katra.report import FrameworkSelection, Report
 from katra.sources import source_texts
@@ -127,8 +127,8 @@ def test_a_view_equals_a_job_that_selects_the_framework_at_the_start(
     package = PACKAGES[added]
     inputs, *_ = preparation_inputs(model.model_dump(mode="json"), record)
     seen = set()
-    for options in _option_choices(package):
-        chosen = {selected: next(_option_choices(PACKAGES[selected])), added: options}
+    for options in option_sets(package):
+        chosen = {selected: next(option_sets(PACKAGES[selected])), added: options}
         job = derive_preparation(
             inputs,
             chosen,
@@ -258,24 +258,31 @@ def test_a_lead_names_each_open_fact_that_its_rule_read():
         assert any("encrypted" in question for question in lead.open_facts)
 
 
-def test_a_lead_names_the_trust_zones_that_an_assumption_gave():
-    """A lead about a flow that crosses a trust boundary reads the zone of each
-    end. Where an Assumption gives a zone, the lead asks for it as an open
-    fact."""
-    model = case("01").model
+@pytest.mark.parametrize(
+    ("number", "zone_facts"),
+    [("01", {"source_zone", "destination_zone"}), ("22", {"from_zone", "to_zone"})],
+    ids=["a crossing", "a path through an unplaced element"],
+)
+def test_a_lead_names_each_open_trust_zone_that_its_rule_read(number, zone_facts):
+    """A lead about a flow that crosses a trust boundary, or about a path
+    through an element with no trust boundary, reads the zone of each end of its
+    flows. Where no Source states that zone, the lead asks for it, also where an
+    Assumption gives it."""
+    model = case(number).model
     view = view_of(model, None, "asvs", "stride")
     graph = finished(model, None, ["asvs"]).graph()
     names = element_names(graph)
     ends = {flow.id: (flow.source, flow.destination) for flow in model.data_flows}
     asked = 0
     for lead in view.leads:
-        if "source_zone" not in lead.candidate.facts:
+        if not zone_facts <= lead.candidate.facts.keys():
             continue
         flows = [ends[each] for each in lead.candidate.element_ids if each in ends]
-        for end in {end for flow in flows for end in flow} & graph.assumed_zones():
-            zone = UnknownRef(element_id=end, attribute=ZONE_ATTRIBUTE)
-            assert label_of(zone, names, graph) in lead.open_facts
-            asked += 1
+        for end in {end for flow in flows for end in flow}:
+            if open_attribute(graph, end, ZONE_ATTRIBUTE):
+                zone = UnknownRef(element_id=end, attribute=ZONE_ATTRIBUTE)
+                assert label_of(zone, names, graph) in lead.open_facts
+                asked += 1
     assert asked
 
 
@@ -283,7 +290,7 @@ def test_every_option_is_a_closed_set_of_choices():
     """A view covers each choice of an option, so an option that is not a closed
     set gives a view no unit."""
     for name, package in PACKAGES.items():
-        assert list(_option_choices(package)), name
+        assert list(option_sets(package)), name
 
 
 def test_a_view_at_the_model_size_limit_asks_each_open_fact_once(monkeypatch):

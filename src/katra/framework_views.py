@@ -51,6 +51,7 @@ __all__ = [
     "ViewedUnit",
     "WaitingState",
     "framework_views",
+    "option_sets",
 ]
 
 #: What a view says of one unit. ``not-read`` is an undecided unit that waits
@@ -265,7 +266,7 @@ def _units(
     its rule. The user chooses the options when the user selects the framework,
     so a view shows the units of each choice and the band of each unit."""
     entries: dict[str, ApplicabilityEntry] = {}
-    for options in _option_choices(package):
+    for options in option_sets(package):
         for entry in package.record.applicability(graph, options):
             entries.setdefault(entry.unit, entry)
     for unit, entry in entries.items():
@@ -284,7 +285,7 @@ def _page_questions(keys: Iterable[str]) -> tuple[str, ...]:
     return tuple(table_entry(CAPABILITIES, key).page_question for key in keys)
 
 
-def _option_choices(package: FrameworkPackage) -> Iterator[dict[str, Any]]:
+def option_sets(package: FrameworkPackage) -> Iterator[dict[str, Any]]:
     """Each set of options that a job can select ``package`` with."""
     choices = option_choices(package.name)
     for chosen in product(*choices.values()):

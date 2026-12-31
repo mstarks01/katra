@@ -2412,6 +2412,20 @@ def _folds_a_quote(node: ast.AST) -> bool:
     return of_a_span or of_a_support
 
 
+def _reads_option_choices(node: ast.AST) -> bool:
+    """A function that reads the fields of a package's options and the values
+    of a closed set."""
+    return (
+        isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
+        and _calls_each(node, "get_args")
+        and any(
+            _loads_attribute(part, "model_fields")
+            and _loads_attribute(part.value, "options")
+            for part in ast.walk(node)
+        )
+    )
+
+
 def _opens_an_attribute(node: ast.AST) -> bool:
     """A function that asks both ways an attribute stays open: the reading of
     its value, and the zone an Assumption names, of a model or of the typed
@@ -4722,6 +4736,12 @@ ONE_READERS: dict[str, _OneReader] = {
     ),
     "whether a job has ended": _OneReader(
         _ends_a_job, ("src/katra/jobs.py", "ended"), {}, ""
+    ),
+    "the choices of an option of a package": _OneReader(
+        _reads_option_choices,
+        ("src/katra/frameworks/__init__.py", "option_choices"),
+        {},
+        ("src/", "webapp/", "evals/"),
     ),
     "whether an attribute is open": _OneReader(
         _opens_an_attribute,

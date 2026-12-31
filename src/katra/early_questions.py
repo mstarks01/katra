@@ -501,9 +501,10 @@ def early_questions(
     )
 
 
-#: The candidate facts that name a field by another name: the zone of either
-#: end of a flow is that end's ``trust_zone``.
-ZONE_FACTS = frozenset({"source_zone", "destination_zone"})
+#: The candidate facts that name a field by another name. The zone of either end
+#: of a flow is that end's ``trust_zone``, and so is each zone that a
+#: **Through Path** joins.
+ZONE_FACTS = frozenset({"source_zone", "destination_zone", "from_zone", "to_zone"})
 
 
 def reads(

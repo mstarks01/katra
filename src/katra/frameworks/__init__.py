@@ -929,8 +929,9 @@ def check_unit(framework: str, unit_id: str) -> None:
 
 def option_choices(name: FrameworkName) -> Mapping[str, tuple[Any, ...]]:
     """The choices of each option that the package of ``name`` declares, by the
-    field of the option. The form of a new analysis offers them, and a
-    **Framework View** covers them.
+    field of the option. **The one reader of the choices of an option**, which
+    ``ONE_READERS`` of ``tests/test_one_reader_lints.py`` holds. The form of a
+    new analysis offers them, and a **Framework View** covers them.
 
     Raises :class:`FrameworkPackageError` for an option that is not a closed
     set of choices, because neither one can list its values.
