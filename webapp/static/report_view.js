@@ -1153,9 +1153,12 @@
           status.textContent = "No new corrections to save.";
           return;
         }
-        // The service keeps the note of an answer in parts.
-        const cleared = [...QUESTION_ROWS.values()].find(({ compact, read, saved }) =>
-          !compact && saved.facets && saved.detail && !(read() || {}).detail);
+        // The service keeps the note of an answer in parts, and of a value that stays.
+        const cleared = [...QUESTION_ROWS.values()].find(({ compact, read, saved }) => {
+          if (compact || !saved.detail) return false;
+          const now = read() || {};
+          return !now.detail && (saved.facets || now.value === saved.value);
+        });
         if (cleared) {
           show(problem, `A correction cannot take a note away. Write another note for “${cleared.q.label}”.`);
           status.textContent = NOT_SAVED;

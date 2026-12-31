@@ -47,7 +47,7 @@ covers no element.
 **The shared answer leaves an unticked element alone.** An answer that a person
 gives by hand in the row of a ticked element unticks it. A person can also tick
 an element that has its own answer. The shared answer then takes the place of
-that answer in the row, and "Undo" puts the own answer back.
+each part that it names in the row, and "Undo" puts the own answer back.
 
 **Unticking an element takes back only what the shared answer wrote.** Each part
 that the shared answer wrote goes blank. It shows the element's own answer again

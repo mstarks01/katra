@@ -2113,14 +2113,32 @@ def test_a_correction_of_a_note_is_saved_and_shown(browser, tiers, shape):
             report.page.get_by_role("button", name="Save corrections").click()
         assert saved.value.ok, saved.value.text()
 
-        report.page.get_by_text("Corrected after this report").first.wait_for()
+        report.page.locator("#list").get_by_text(
+            "Corrected after this report"
+        ).wait_for()
         held = json.loads(report.page.locator("#corrections").text_content())
         answers = {
             tuple(row["key"]): parts_of(row["answer"]) for row in held["answers"]
         }
         assert answers[key] == {part: "yes", "note": "only in staging"}
         assert held["findings"]
-        assert report.page.get_by_text("only in staging").first.is_visible()
+        note = report.row(shape, ORDERS).locator(".answer-detail")
+        assert note.input_value() == "only in staging"
+
+
+@pytest.mark.parametrize("shape", [CHOICE, PARTS], ids=["one value", "a part"])
+def test_a_correction_that_clears_a_note_is_not_sent(browser, tiers, shape):
+    given = {"value": "yes"} if shape == CHOICE else {"facets": {FACETS[0]: "yes"}}
+    read = [{"key": key_of(shape, ORDERS), "detail": "we checked it", **given}]
+    with final_report(browser, tiers, read) as report:
+        sent = []
+        report.page.on("request", lambda one: sent.append(one.url))
+        report.put(report.row(shape, ORDERS), "note", "")
+        report.page.get_by_role("button", name="Save corrections").click()
+
+        said = report.page.locator("#question-actions .problem").inner_text()
+        assert "A correction cannot take a note away" in said
+        assert not [url for url in sent if "/correct/" in url]
 
 
 @pytest.mark.parametrize("reload", [False, True], ids=["same page", "reload"])

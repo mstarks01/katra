@@ -808,7 +808,8 @@ class QuestionSet:
         answer where it changes the line that findings quote
         (:func:`~katra.fact_answers.fact_line`): its value or its note. "I
         don't know" for an open part is such a change, and it is no information
-        for a follow-up (:func:`_adds_information`). A correction whose row
+        for a follow-up (:func:`_adds_information`). A correction that only takes
+        a note away is refused. A correction whose row
         disagrees with the row of another answer is refused
         (:func:`~katra.fact_writes.refuse_disagreeing_facts`).
         """
@@ -829,9 +830,15 @@ class QuestionSet:
         check_fact_answers(
             facts, self.model, self.catalog, list(current.values()), reopen=True
         )
+        kept_note = "a correction changes a note and takes none away"
         if any(fact.takes_note for fact in facts):
-            raise ValueError("a correction changes a note and takes none away")
+            raise ValueError(kept_note)
         after = {f.key: f for f in merged_facts(list(current.values()), facts)}
+        for fact in facts:
+            held = current[fact.key]
+            bare = held.model_copy(update={"detail": ""})
+            if held.detail and after[fact.key] == bare:
+                raise ValueError(kept_note)
         if all(fact_line(after[f.key]) == fact_line(current[f.key]) for f in facts):
             raise ValueError("these corrections change no answer")
         if self.catalog is not None:

@@ -367,8 +367,8 @@ def print_plan(
 # -- the calls ----------------------------------------------------------------
 
 
-#: What :func:`_sent_call` records of each call that went out: the answer, usage
-#: and charge.
+#: What ``node_call`` records of each call that answered: the answer, usage and
+#: charge.
 Seen = list[dict[str, Any]]
 
 
@@ -415,12 +415,18 @@ async def _extract(step: Step, deployment: Deployment, seen: Seen) -> Called:
         return Called(tuple(graph_run.node_runs), digest, {"failed": failed})
 
 
-def _sent_call(deployment: Deployment, node: str, schema: Any, seen: Seen) -> NodeCall:
-    """The call of ``node``, which ``seen`` records also where it raises.
+class CallRaised(Exception):
+    """A call that went out and raised ``cause``. The provider can charge for it,
+    and its usage is not known."""
 
-    The provider can charge for a call that raises, so its entry holds no usage.
-    A call that offline mode refuses did not go out, and gets no entry.
-    """
+    def __init__(self, cause: Exception) -> None:
+        super().__init__(str(cause))
+        self.cause = cause
+
+
+def _sent_call(deployment: Deployment, node: str, schema: Any, seen: Seen) -> NodeCall:
+    """The call of ``node``, which raises :class:`CallRaised` where it went out and
+    failed. A call that offline mode refuses did not go out."""
     paid = node_call(deployment, node, schema, [], seen)
 
     async def call(instruction: str, turn: types.Content) -> str:
@@ -428,17 +434,8 @@ def _sent_call(deployment: Deployment, node: str, schema: Any, seen: Seen) -> No
             return await paid(instruction, turn)
         except LiveInferenceRefused:
             raise
-        except Exception:
-            seen.append(
-                {
-                    "text": None,
-                    "usage": None,
-                    "attempts": 1,
-                    "reasks": 0,
-                    "reported_charge_usd": None,
-                }
-            )
-            raise
+        except Exception as error:
+            raise CallRaised(error) from error
 
     return call
 
@@ -943,8 +940,11 @@ async def _run(
         try:
             called = await CALLS[step.stage](step, deployment, seen)
         except Exception as error:  # noqa: BLE001 - keep the paid answers so far
-            stopped = f"{step.name} failed: {clean_error(error, deployment.env)}"
-            if not seen:
+            sent = seen or isinstance(error, CallRaised)
+            cause = error.cause if isinstance(error, CallRaised) else error
+            stopped = f"{step.name} failed: {clean_error(cause, deployment.env)}"
+            # No call went out.
+            if not sent:
                 return stopped
             called = Called(
                 (_measured(step, deployment, seen),), None, {"failed": stopped}

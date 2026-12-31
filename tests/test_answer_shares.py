@@ -603,6 +603,21 @@ class TestARequestTakesANoteAway:
         with pytest.raises(ValueError, match="an answer or a note"):
             _shape(AUDIT, AUDIT[0], facets={})
 
+    def test_a_correction_of_one_value_takes_none(self):
+        """The same value with no note is no other answer. Another value is one."""
+        final = replace(
+            paused(checkpoint=checkpoint()),
+            waiting=False,
+            final=True,
+            answers=AnswerSet(
+                facts=(FactAnswer(key=EXPOSURE, value="internal", detail="checked"),)
+            ),
+        )
+        with pytest.raises(ValueError, match="takes none away"):
+            final.correct([FactAnswer(key=EXPOSURE, value="internal")], revision=3)
+        other = FactAnswer(key=EXPOSURE, value="internet-facing")
+        assert final.correct([other], revision=3) == [other]
+
     def test_a_correction_takes_none(self):
         """The change of the part alone is a correction."""
         noted = FactAnswer(key=AUDIT, facets=ACTOR, detail="we checked it")
@@ -619,41 +634,25 @@ class TestARequestTakesANoteAway:
         assert final.correct([changed], revision=3) == [changed]
 
     @pytest.mark.parametrize(
-        ("read", "sent", "after"),
-        [
-            (
-                {"value": "internal", "detail": "we checked it"},
-                {"facets": {}, "detail": "only in staging"},
-                ("internal", "only in staging"),
-            ),
-            (
-                {"value": "internal", "detail": "we checked it"},
-                {"value": "internal"},
-                ("internal", ""),
-            ),
-            (
-                {"facets": ACTOR, "detail": "we checked it"},
-                {"facets": {}, "detail": "only in staging"},
-                (FactAnswer(key=AUDIT, facets=ACTOR).value, "only in staging"),
-            ),
-        ],
-        ids=["one value", "one value, no note", "parts"],
+        ("key", "read"),
+        [(EXPOSURE, {"value": "internal"}), (AUDIT, {"facets": ACTOR})],
+        ids=["one value", "parts"],
     )
-    def test_a_correction_of_the_note_alone_changes_the_answer(self, read, sent, after):
-        key = AUDIT if "facets" in read else EXPOSURE
+    def test_a_correction_of_the_note_alone_changes_the_answer(self, key, read):
+        noted = FactAnswer(key=key, detail="we checked it", **read)
         final = replace(
             paused(checkpoint=checkpoint()),
             waiting=False,
             final=True,
-            answers=AnswerSet(facts=(FactAnswer(key=key, **read),)),
+            answers=AnswerSet(facts=(noted,)),
         )
-        given = FactAnswer(key=key, **sent)
+        given = FactAnswer(key=key, facets={}, detail="only in staging")
 
         corrections = final.correct([given], revision=3)
 
         assert corrections == [given]
         (fact,) = merged_facts(final.answers.facts, corrections)
-        assert (fact.value, fact.detail) == after
+        assert (fact.value, fact.detail) == (noted.value, "only in staging")
         with pytest.raises(ValueError, match="change no answer"):
             replace(final, corrections=corrections).correct([given], revision=3)
 
