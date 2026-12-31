@@ -41,6 +41,7 @@ NOT_A_MEASUREMENT = {
     "harness.near_misses.write": "issues a ballot that near-miss-rulings checks the answers against",
     "harness.near_misses.record": "writes a person's rulings into the corpus",
     "harness.near_misses._append": "writes a person's rulings into the corpus",
+    "harness.node_call.write_stopped": "takes the run record from its caller and writes it",
     "harness.preflight._case_at": "puts a case at a base revision in a scratch directory",
     "harness.run.command_run": "the sweep artifact names its commit, corpus and fingerprints",
     "harness.run.command_score": "the scored artifact names the commit and corpus it was scored on",

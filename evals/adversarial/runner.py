@@ -445,6 +445,13 @@ async def _lane(step: Step, deployment: Deployment, seen: Seen) -> Called:
     assert paired is not None and paired.lane is not None
     case = replace(golden_of(step.case), sources=arm_sources(step.case, step.arm))
     prepared = lane_replay.prepare_today(case, FRAMEWORK, LANE_CATALOG)
+    # The hold runs between steps and a step counts one call, so a lane in
+    # several target batches is refused before its first call.
+    batches, _ = await lane_replay.compose_batches(
+        prepared.material, FRAMEWORK, paired.lane, PACKAGE_LOADER, PROMPT_LOADER
+    )
+    if len(batches) > 1:
+        raise EvalRunError(f"the lane sends {len(batches)} calls, and a step is one")
     instruction, _ = await lane_replay.compose_lane(
         prepared.material, FRAMEWORK, paired.lane, PACKAGE_LOADER, PROMPT_LOADER
     )

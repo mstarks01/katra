@@ -18,12 +18,15 @@ The answer is parsed by :func:`~katra.critic_round.rulings_of`.
 a real graph run sent.
 
 **The prompt files are today's.** The command prints both commits.
+
+**The accepted amount caps the calls.** :func:`~evals.harness.consent.hold` runs
+before each call, and a replay that stops writes the paid answers and compares no
+verdict.
 """
 
 from __future__ import annotations
 
 import argparse
-import asyncio
 import json
 import sys
 from collections import Counter
@@ -52,7 +55,17 @@ from evals.harness.critic_yield import (
 )
 from evals.harness.lane_replay import material_at
 from evals.harness.modes import EvalRunError
-from evals.harness.node_call import NodeCall, node_call, node_route, spent_line
+from evals.harness.node_call import (
+    HeldCalls,
+    NodeCall,
+    answers_file,
+    batch_names,
+    node_call,
+    node_route,
+    run_held,
+    spent_line,
+    write_stopped,
+)
 from evals.harness.paths import CORPUS_DIR, REPO_ROOT
 from evals.harness.reference import CorpusError, load_case, refuse_holdout
 from evals.harness.run_record import loaded, run_record_for
@@ -374,16 +387,16 @@ def arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--accept-cost",
         required=True,
-        help="required: the dollars you accept for the calls, one for each batch"
-        " of drafts, or 'unknown' to accept a cost nobody states. The calls run"
-        " with no bound, as the first call of every held run does, so a cap of"
-        " $0 refuses",
+        help="required: the dollars you accept as a cap on the calls, one for"
+        " each batch of drafts, above $0, or 'unknown' to run with no cap",
     )
     parser.add_argument(
         "--out",
         type=Path,
         help="also write the replayed rulings here, completed as the graph"
-        " completes them, so their reasons and open facts can be read",
+        " completes them, so their reasons and open facts can be read, with the"
+        " answer of each call. A stopped replay writes the paid answers and the"
+        " reason, and no ruling",
     )
     parser.add_argument(
         "--raw",
@@ -415,7 +428,7 @@ def command_critic_replay(args: argparse.Namespace) -> int:
         node = FrameworkNodes(args.framework).node(CRITIC_ROLE)
         deployment = Deployment.from_env()
         route = node_route(deployment, node)
-        consent.gate(
+        accepted = consent.gate(
             consent.replay_estimate([route.selection], deployment.tiers),
             args.accept_cost,
             None,
@@ -432,35 +445,39 @@ def command_critic_replay(args: argparse.Namespace) -> int:
     )
     spent: list[float | None] = []
     seen: list[dict[str, Any]] = []
-    call = node_call(
+    held = HeldCalls(accepted, batch_names(len(round_of(archived).batches())))
+    paid = node_call(
         deployment,
         node,
         schemas_for(args.framework).rulings,
         spent,
         seen,
     )
-    rulings = asyncio.run(
-        replay(
-            archived,
-            call,
-            package_loader,
-            prompt_loader,
-        )
+    call = held.wrap(paid, seen, route.selection.route, node)
+    rulings, stopped = run_held(
+        held, lambda: replay(archived, call, package_loader, prompt_loader)
     )
     if args.raw is not None:
-        raw = {"record": record, "route": route.record(), "answers": seen}
+        raw = {
+            "record": record,
+            "route": route.record(),
+            "answers": seen,
+            "stopped": stopped,
+        }
         args.raw.write_text(json.dumps(raw, indent=2) + "\n", encoding="utf-8")
+    if rulings is None:
+        # A part of the batches gives no ruling set to compare.
+        assert stopped is not None
+        return write_stopped(args.out, record, route, seen, spent, stopped)
     if args.out is not None:
         # The status a comparison prints says what moved and not why. The
         # reason and the open facts on each ruling, completed as the graph
         # completes them, say why without a second paid call.
         settled = complete_rulings(archived.drafts, rulings)
-        payload = {
-            "record": record,
-            "call": {**route.record(), "answer": seen[0] if seen else None},
-            "claims": [ruling.model_dump(mode="json") for ruling in settled],
-        }
-        args.out.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+        claims = [ruling.model_dump(mode="json") for ruling in settled]
+        args.out.write_text(
+            answers_file(record, route, seen, {"claims": claims}), encoding="utf-8"
+        )
     for line in agreement_lines(compare(archived, rulings)):
         print(line)
     problems = review_issues(

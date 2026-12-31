@@ -1,10 +1,13 @@
 """Run the signed fixture set against a live critic and print both halves.
 
-    python -m evals.critic_review --accept-cost unknown
+    python -m evals.critic_review --accept-cost <usd>
 
-One model call. The set is nine drafts and a critic reads them together, which
-is also how it reads a real job — so this costs about what one critic node of
-one case costs, and is the narrowest instrument that can see the review change.
+One model call for each batch of drafts, and the set of nine drafts fits one
+batch. A critic reads a batch together, which is also how it reads a real job —
+so this costs about what one critic node of one case costs, and is the narrowest
+instrument that can see the review change. The command takes consent through
+:func:`~evals.harness.consent.gate`, and :func:`~evals.harness.consent.hold` runs
+before each call.
 
 It prints the three measures and never one. A critic that rejects every draft
 removes every unsupported finding and destroys the report, and the preserved
@@ -21,10 +24,9 @@ claim for its recommendation and this number never moves the other two.
 from __future__ import annotations
 
 import argparse
-import asyncio
-import json
 import sys
 from pathlib import Path
+from typing import Any
 
 from evals.critic_review.loading import (
     CASES_FILE,
@@ -33,11 +35,21 @@ from evals.critic_review.loading import (
     load_fixtures,
 )
 from evals.critic_review.model import CriticFixture
-from evals.critic_review.replay import replay_critic
+from evals.critic_review.replay import critic_round, replay_critic
+from evals.harness import consent
 from evals.harness.artifact import ProvenanceError, corpus_digest
 from evals.harness.bundle import check_out
 from evals.harness.modes import EvalRunError
-from evals.harness.node_call import node_call
+from evals.harness.node_call import (
+    HeldCalls,
+    answers_file,
+    batch_names,
+    node_call,
+    node_route,
+    run_held,
+    spent_line,
+    write_stopped,
+)
 from evals.harness.paths import REPO_ROOT
 from evals.harness.run_record import loaded, run_record_for
 from katra.deployment import Deployment
@@ -72,11 +84,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--accept-cost",
         required=True,
-        help="the spend you accept for one critic call, or 'unknown' on a"
-        " gateway route that prices nothing before the call",
+        help="required: the dollars you accept as a cap on the calls, one for"
+        " each batch of drafts, above $0, or 'unknown' to run with no cap",
     )
     parser.add_argument(
-        "--out", help="write the run record and the full per-fixture record here"
+        "--out",
+        help="write the run record, each answer and the full per-fixture record here",
     )
     args = parser.parse_args(argv)
     try:
@@ -114,29 +127,47 @@ def main(argv: list[str] | None = None) -> int:
         print(error, file=sys.stderr)
         return 1
     model = corpus_model(case_id)
+    spent: list[float | None] = []
+    seen: list[dict[str, Any]] = []
     try:
         # The node's own route, sampling and output schema, through the one
         # helper every replay uses. The request it sends is the graph's,
         # instruction and user turn, rendered by the critic's round.
-        node = node_call(
-            Deployment.from_env(),
-            FrameworkNodes(framework).node(CRITIC_ROLE),
-            schemas_for(framework).rulings,
+        deployment = Deployment.from_env()
+        node = FrameworkNodes(framework).node(CRITIC_ROLE)
+        route = node_route(deployment, node)
+        accepted = consent.gate(
+            consent.replay_estimate([route.selection], deployment.tiers),
+            args.accept_cost,
+            None,
         )
-        score, problems = asyncio.run(
-            replay_critic(
-                fixtures,
-                model,
-                corpus_sources(case_id),
-                package,
-                package_loader,
-                prompt_loader,
-                node,
-            )
-        )
+        paid = node_call(deployment, node, schemas_for(framework).rulings, spent, seen)
     except ConfigError as error:
         print(config_refusal(error), file=sys.stderr)
         return 1
+    except consent.ConsentRefused as refusal:
+        print(refusal, file=sys.stderr)
+        return 1
+    batches = critic_round(fixtures, model, package).batches()
+    held = HeldCalls(accepted, batch_names(len(batches)))
+    call = held.wrap(paid, seen, route.selection.route, node)
+    result, stopped = run_held(
+        held,
+        lambda: replay_critic(
+            fixtures,
+            model,
+            corpus_sources(case_id),
+            package,
+            package_loader,
+            prompt_loader,
+            call,
+        ),
+    )
+    out = Path(args.out) if args.out else None
+    if result is None:
+        assert stopped is not None
+        return write_stopped(out, record, route, seen, spent, stopped)
+    score, problems = result
 
     removed, of_removed = score.unsupported_removed
     preserved, of_preserved = score.valid_preserved
@@ -190,12 +221,12 @@ def main(argv: list[str] | None = None) -> int:
     for problem in problems:
         print(f"REVIEW PROBLEM: {problem}", file=sys.stderr)
 
-    if args.out:
-        written = {"record": record, **score.to_json()}
-        Path(args.out).write_text(
-            json.dumps(written, indent=2) + "\n", encoding="utf-8"
+    if out is not None:
+        out.write_text(
+            answers_file(record, route, seen, score.to_json()), encoding="utf-8"
         )
-        print(f"record written to {args.out}")
+        print(f"record written to {out}")
+    print(spent_line(spent))
     return 0 if all(outcome.passes for outcome in score.outcomes) else 1
 
 

@@ -49,7 +49,7 @@ import argparse
 import asyncio
 import json
 import sys
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from pathlib import Path
 from types import SimpleNamespace
@@ -71,9 +71,9 @@ from evals.harness.descendants import FRAMEWORK as SCORED
 from evals.harness.descendants import lane_must_finds
 from evals.harness.modes import EvalRunError, case_framework_options
 from evals.harness.node_call import (
+    HeldCalls,
     NodeCall,
-    NodeRoute,
-    measured_run,
+    answers_file,
     node_call,
     node_route,
     spent_line,
@@ -115,7 +115,6 @@ from katra.node_requests import node_request
 from katra.offline import LiveInferenceRefused
 from katra.preparation import framework_lane_inputs
 from katra.prompts import lane_closing
-from katra.report import NodeRun
 from katra.system_model import ELEMENT_GROUPS, SystemModel
 from katra.target_batches import batch_requests, joined_proposals
 
@@ -798,7 +797,6 @@ def command_lane_replay(args: argparse.Namespace) -> int:
         return 1
     schema = schemas_for(args.framework).proposals
     spent: list[float | None] = []
-    steps: list[list[NodeRun]] = []
     stopped: str | None = None
     unread = 0
     with asyncio.Runner() as runner:
@@ -812,40 +810,15 @@ def command_lane_replay(args: argparse.Namespace) -> int:
             ]
             for number in range(1, count + 1)
         ]
+        held = HeldCalls(accepted, calls)
         print(f"{len(calls)} calls in {len(requests)} lane request(s)")
         for index, request in enumerate(requests):
             route = routes[request.lane.node_name]
             seen: list[dict[str, Any]] = []
             paid = node_call(deployment, request.lane.node_name, schema, spent, seen)
-
-            async def call(
-                instruction: str,
-                turn: types.Content,
-                paid: NodeCall = paid,
-                seen: list[dict[str, Any]] = seen,
-                route: NodeRoute = route,
-                node: str = request.lane.node_name,
-            ) -> str:
-                # Before each call, never once for a lane: a lane in target
-                # batches sends one call for each target batch.
-                nonlocal accepted
-                accepted = consent.hold(
-                    accepted,
-                    steps,
-                    calls[len(steps) :],
-                    None,
-                    ran=len(steps),
-                    unit="call",
-                )
-                answered = len(seen)
-                try:
-                    return await paid(instruction, turn)
-                finally:
-                    entry = seen[answered] if len(seen) > answered else None
-                    steps.append(
-                        [measured_run(entry, None, route.selection.route, node)]
-                    )
-
+            # Before each call, never once for a lane: a lane in target batches
+            # sends one call for each target batch.
+            call = held.wrap(paid, seen, route.selection.route, request.lane.node_name)
             batch, schema_error = None, None
             try:
                 batch = runner.run(
@@ -862,7 +835,7 @@ def command_lane_replay(args: argparse.Namespace) -> int:
             except ValidationError as error:
                 schema_error = str(error)
             except consent.ConsentRefused as refusal:
-                stopped = f"before {calls[len(steps)]}: {refusal}"
+                stopped = held.stopped(refusal)
             except LiveInferenceRefused as refusal:
                 stopped = str(refusal)
             except Exception as error:  # noqa: BLE001 - keep the paid answers so far
@@ -871,7 +844,7 @@ def command_lane_replay(args: argparse.Namespace) -> int:
                 # The answers of the calls this request already paid for stay
                 # on disk, beside the reason the plan stopped.
                 if seen and request.out is not None:
-                    stopped_file = _answers_file(
+                    stopped_file = answers_file(
                         records[index], route, seen, {"stopped": stopped}
                     )
                     request.out.write_text(stopped_file, encoding="utf-8")
@@ -882,7 +855,7 @@ def command_lane_replay(args: argparse.Namespace) -> int:
                 else batch.model_dump(mode="json")
             )
             if request.out is not None:
-                answered_file = _answers_file(records[index], route, seen, dumped)
+                answered_file = answers_file(records[index], route, seen, dumped)
                 request.out.write_text(answered_file, encoding="utf-8")
             unread += batch is None
             try:
@@ -898,23 +871,6 @@ def command_lane_replay(args: argparse.Namespace) -> int:
     if unread:
         print(f"{unread} answer(s) were not read under the schema", file=sys.stderr)
     return 1 if stopped is not None or unread else 0
-
-
-def _answers_file(
-    record: Mapping[str, Any] | None,
-    route: NodeRoute,
-    seen: Sequence[Mapping[str, Any]],
-    result: Mapping[str, Any],
-) -> str:
-    """The text of one lane request's file: its record, its route, the answer
-    of each of its calls (``answers``, one entry for each call), and
-    ``result``: the parsed drafts, the schema error, or why the plan stopped."""
-    written = {
-        "record": record,
-        "call": {**route.record(), "answers": list(seen)},
-        **result,
-    }
-    return json.dumps(written, indent=2) + "\n"
 
 
 def _call_count(
