@@ -349,7 +349,7 @@ def _view_payload(view: FrameworkView) -> dict[str, object]:
                 # a fact, which nobody knows of a fact that no reader read.
                 "reason": "" if unit.entry.missing else unit.entry.reason,
                 "not_read": unit.not_read,
-                "unknown": unit.unknown,
+                "unsettled": unit.unsettled,
             }
             for unit in view.units
             if unit.state == state

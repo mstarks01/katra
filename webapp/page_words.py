@@ -24,7 +24,7 @@ from katra.claims import (
     VerdictStatus,
 )
 from katra.fact_answers import FactStatus
-from katra.framework_views import UnitState
+from katra.framework_views import UnitState, WaitingState
 from katra.frameworks import PACKAGES, PreconditionResult, framework_names
 from katra.job_state import (
     PageStatus,
@@ -149,6 +149,12 @@ VIEW_UNIT_WORDS: Mapping[UnitState, tuple[str, str]] = MappingProxyType(
             ),
         ),
     }
+)
+
+#: The label over the facts that a unit of a view waits on, by the state that
+#: such a fact puts the unit in.
+VIEW_FACT_LABELS: Mapping[WaitingState, str] = MappingProxyType(
+    {"not-read": "Not read yet", "open": "Not settled by the sources"}
 )
 
 #: What a view says of a framework whose **Precondition** is not satisfied.
@@ -536,6 +542,7 @@ ReportTable = Literal[
     "source_notes",
     "framework_names",
     "view_units",
+    "view_facts",
     "view_gate_notes",
     "unit_text_credits",
 ]
@@ -553,6 +560,7 @@ REPORT_WORDS: Mapping[ReportTable, Mapping[Any, object]] = MappingProxyType(
         "source_notes": SOURCE_NOTES,
         "framework_names": FRAMEWORK_DISPLAY_NAMES,
         "view_units": VIEW_UNIT_WORDS,
+        "view_facts": VIEW_FACT_LABELS,
         "view_gate_notes": VIEW_GATE_NOTES,
         "unit_text_credits": UNIT_TEXT_CREDITS,
     }

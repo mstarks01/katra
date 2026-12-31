@@ -29,7 +29,7 @@ from katra.claims import (
 )
 from katra.execution import AnswerFailureKind
 from katra.fact_answers import FactStatus
-from katra.framework_views import UnitState
+from katra.framework_views import UnitState, WaitingState
 from katra.frameworks import CONTENT_LICENSE, PreconditionResult
 from katra.job_state import PageStatus
 from katra.jobs import JobFailure, JobFailureKind, RunFailureKind
@@ -62,6 +62,7 @@ REPORT_TABLES = {
     "SOURCE_NOTES": page_words.NotedSourceField,
     "FRAMEWORK_DISPLAY_NAMES": FrameworkName,
     "VIEW_UNIT_WORDS": UnitState,
+    "VIEW_FACT_LABELS": WaitingState,
     "VIEW_GATE_NOTES": PreconditionResult,
     "UNIT_TEXT_CREDITS": FrameworkName,
 }

@@ -19,9 +19,10 @@ from __future__ import annotations
 
 from collections.abc import Collection, Iterable, Iterator, Mapping
 from dataclasses import dataclass
+from functools import cache
 from itertools import product
 from types import MappingProxyType
-from typing import Any, Literal, get_args
+from typing import Any, Literal
 
 from katra.assertions import EXTRACTED
 from katra.candidates import Candidate, generate_candidates
@@ -31,29 +32,35 @@ from katra.early_questions import reads
 from katra.frameworks import (
     FrameworkPackage,
     PreconditionResult,
+    option_choices,
     package_for,
-    reads_capabilities,
     run_precondition,
     unprojected_predicates,
     vocabulary,
 )
-from katra.graph_api import SystemGraph
-from katra.open_facts import element_names, gaps, label_of
+from katra.graph_api import SystemGraph, graph_flows
+from katra.open_facts import element_names, label_of, open_attribute
 from katra.parsing import table_entry
 from katra.report import Report
+from katra.system_model import ZONE_ATTRIBUTE
 
 __all__ = [
     "FrameworkView",
     "UnitState",
     "ViewedLead",
     "ViewedUnit",
+    "WaitingState",
     "framework_views",
 ]
 
-#: What a view says of one unit. ``not-read`` is an open unit that waits on a
-#: fact that no reader was asked for, and ``open`` is one whose Sources were
-#: read and do not say.
+#: What a view says of one unit. ``not-read`` is an undecided unit that waits
+#: on a fact that no reader was asked for. ``open`` is one that waits only on
+#: facts that the Sources were read for, and that they do not state or state in
+#: two ways.
 UnitState = Literal["applicable", "not-read", "open", "not-applicable"]
+
+#: The state of a unit that waits on a fact.
+WaitingState = Literal["not-read", "open"]
 
 #: The state of a unit in a view, by its applicability, where each fact that it
 #: waits on was read.
@@ -69,7 +76,8 @@ _READ_STATE: Mapping[Applicability, UnitState] = MappingProxyType(
 @dataclass(frozen=True)
 class ViewedLead:
     """One lead of a Candidate rule, with the question of its rule and the
-    question of each open fact that the rule read."""
+    question of each open fact that the rule read. An open fact is one that the
+    model does not state, or a trust zone that an Assumption gives."""
 
     question: str
     candidate: Candidate
@@ -85,10 +93,10 @@ class ViewedUnit:
     state: UnitState
     #: The band of the unit, as its package ranks it, or blank with none.
     band: str
-    #: The question of each fact that the unit waits on and that no reader was
-    #: asked for, and of each one that the Sources were read for.
+    #: The question of each fact that the unit waits on: those that no reader was
+    #: asked for, and those that the Sources were read for and do not settle.
     not_read: tuple[str, ...]
-    unknown: tuple[str, ...]
+    unsettled: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -114,7 +122,11 @@ def framework_views(
 ) -> tuple[FrameworkView, ...]:
     """The view of each of ``frameworks`` that the job of ``report`` did not
     select, in their order. ``graph`` is the typed graph of ``report``
-    (:meth:`~katra.report.Report.graph`)."""
+    (:meth:`~katra.report.Report.graph`).
+
+    A package whose precondition gives no
+    :data:`~katra.frameworks.PreconditionResult` raises here, as it does in a
+    job. No view hides a fault of a package."""
     selected = {selection.name for selection in report.job.frameworks}
     return tuple(
         _view(package_for(name), report, graph, selected)
@@ -129,8 +141,8 @@ def _view(
     graph: SystemGraph,
     selected: Collection[FrameworkName],
 ) -> FrameworkView:
-    """The view of ``package``. A package whose rules decide each of its units
-    gives the units, and each other package gives its leads."""
+    """The view of ``package``. A package whose record states the applicability
+    of its units gives the units, and each other package gives its leads."""
     precondition = run_precondition(package, graph)
     if precondition != "satisfied":
         names = element_names(graph)
@@ -148,12 +160,12 @@ def _view(
     predicates = _unread_predicates(
         package, selected if report.ran_assertion_pass else ()
     )
-    decides_units = reads_capabilities([package.name])
+    units = tuple(_units(package, graph, capabilities))
     return FrameworkView(
         package.name,
         precondition,
-        leads=() if decides_units else tuple(_leads(package, graph)),
-        units=tuple(_units(package, graph, capabilities)) if decides_units else (),
+        leads=() if units else tuple(_leads(package, graph)),
+        units=units,
         not_read=(
             *(
                 capability.page_question
@@ -178,6 +190,9 @@ def _unread_capabilities(
     Code proves some capabilities from a closed field in each job, and an
     answer or a **Control** can state one. So a key that a statement names, or
     that a stated key implies, is not here.
+
+    The Report does not record whether the capability reader ran, so this rule
+    counts each key of a selected framework as asked for.
     """
     stated = graph.capability_facts()
     implied = {key for key, fact in resolve(stated).items() if fact.state != "unknown"}
@@ -203,24 +218,44 @@ def _unread_predicates(
 def _leads(package: FrameworkPackage, graph: SystemGraph) -> Iterator[ViewedLead]:
     """Each lead of the rules of ``package``, in the order of its lanes."""
     names = element_names(graph)
-    open_at: dict[str, dict[str, str]] = {}
-    for gap in gaps(graph):
-        for element_id in gap.element_ids:
-            fact = UnknownRef(element_id=element_id, attribute=gap.attribute)
-            question = label_of(fact, names, graph)
-            open_at.setdefault(element_id, {})[gap.attribute] = question
+    ends = {flow.id: (flow.source, flow.destination) for flow in graph_flows(graph)}
+
+    @cache
+    def question_of(element_id: str, attribute: str) -> str | None:
+        """The question of this attribute, or ``None`` where it is not open."""
+        if not open_attribute(graph, element_id, attribute):
+            return None
+        fact = UnknownRef(element_id=element_id, attribute=attribute)
+        return label_of(fact, names, graph)
+
     for held in generate_candidates(graph, package.lanes, package.rules).values():
         for candidate in held.candidates:
+            questions = (
+                question_of(*place) for place in _places_read(candidate, graph, ends)
+            )
             yield ViewedLead(
                 held.questions[candidate.rule_id],
                 candidate,
-                tuple(
-                    question
-                    for element_id in dict.fromkeys(candidate.element_ids)
-                    for attribute, question in open_at.get(element_id, {}).items()
-                    if reads(candidate, (), attribute)
-                ),
+                tuple(dict.fromkeys(filter(None, questions))),
             )
+
+
+def _places_read(
+    candidate: Candidate, graph: SystemGraph, ends: Mapping[str, tuple[str, str]]
+) -> Iterator[tuple[str, str]]:
+    """Each element and attribute that the rule of ``candidate`` read, on the
+    elements that the candidate names. A rule about a flow reads the zone of
+    each of its ends, so the zone of an end is a place too, where the candidate
+    names the flow alone."""
+    named = tuple(dict.fromkeys(candidate.element_ids))
+    for element_id in named:
+        for attribute in graph.attribute_names(element_id):
+            if reads(candidate, (), attribute):
+                yield element_id, attribute
+    if reads(candidate, (), ZONE_ATTRIBUTE):
+        for flow_id in named:
+            for end in ends.get(flow_id, ()):
+                yield end, ZONE_ATTRIBUTE
 
 
 def _units(
@@ -250,9 +285,7 @@ def _page_questions(keys: Iterable[str]) -> tuple[str, ...]:
 
 
 def _option_choices(package: FrameworkPackage) -> Iterator[dict[str, Any]]:
-    """Each set of options that a job can select ``package`` with. Each option
-    is a closed set of choices, as the form of a new analysis reads it."""
-    fields = package.options.model_fields
-    choices = [get_args(field.annotation) for field in fields.values()]
-    for chosen in product(*choices):
-        yield dict(zip(fields, chosen, strict=True))
+    """Each set of options that a job can select ``package`` with."""
+    choices = option_choices(package.name)
+    for chosen in product(*choices.values()):
+        yield dict(zip(choices, chosen, strict=True))

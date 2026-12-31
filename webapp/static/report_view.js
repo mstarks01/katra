@@ -493,11 +493,6 @@
     return block;
   }
 
-  // The questions that the agent says a finding answers, with what the scopes
-  // of the facts behind each one leave open. The first finding that answers a
-  // lead shows its comparisons, and each other one names that finding. The
-  // words are the service's, and a fact quotes the submission, so each string
-  // goes in as text.
   // The elements that a lead is about, each as its tag.
   const leadElements = (ids) => {
     const about = h("div", { class: "refs" });
@@ -516,6 +511,11 @@
     });
     return lead.left_out ? [...shown, h("p", { class: "meta" }, `${lead.left_out}.`)] : shown;
   };
+  // The questions that the agent says a finding answers, with what the scopes
+  // of the facts behind each one leave open. The first finding that answers a
+  // lead shows its comparisons, and each other one names that finding. The
+  // words are the service's, and a fact quotes the submission, so each string
+  // goes in as text.
   function answeredBlock(marks, t) {
     const block = h("div", { class: "field answered" });
     const leads = marks.answered.get(t.id) || [];
@@ -954,7 +954,7 @@
   // view shows no finding, no severity and no verdict. Every string is
   // untrusted and lands as text.
   const VIEWS = JSON.parse(document.getElementById("framework_views").textContent);
-  // A closed list of the questions or the facts `lines`, under `label`.
+  // A list of the questions or the facts `lines`, under `label`.
   const factList = (label, lines) => {
     const box = h("div", { class: "field" });
     const list = h("ul");
@@ -972,7 +972,7 @@
   };
   // One rule's question, with each place where the rule raised it.
   const leadRow = ({ question, places }) => viewRow(
-    [h("span", { class: "state" }, counted(places.length, "lead", "leads")), h("span", { class: "question" }, question)],
+    [h("span", { class: "state" }, counted(places.length, "lead", "leads")), proseEl("span", "question", question)],
     places.map(place => {
       const item = h("div", { class: "lead" });
       item.append(leadElements(place.element_ids));
@@ -987,8 +987,8 @@
       h("div", { class: "lbl" }, `What ${frameworkName(view.framework)} ${view.version} asks`),
       h("p", { class: "req" }, row.text),
       ...(row.reason ? [h("div", { class: "lbl" }, APPLIES_HERE), h("p", {}, row.reason)] : []),
-      ...(row.not_read.length ? [factList(WORDS.view_units["not-read"][0], row.not_read)] : []),
-      ...(row.unknown.length ? [factList("Not stated in the sources", row.unknown)] : []),
+      ...(row.not_read.length ? [factList(WORDS.view_facts["not-read"], row.not_read)] : []),
+      ...(row.unsettled.length ? [factList(WORDS.view_facts.open, row.unsettled)] : []),
     ]);
   VIEWS.forEach(view => {
     const name = frameworkName(view.framework);
@@ -1018,7 +1018,7 @@
       const group = h("details", { class: "finding-group" });
       group.append(h("summary", {}, `Facts not read yet · ${view.not_read.length}`),
         h("p", { class: "meta" }, `${name} uses these facts, and this analysis did not ask the sources for them. They are not unknown: the sources can state them.`),
-        factList(WORDS.view_units["not-read"][0], view.not_read));
+        factList(WORDS.view_facts["not-read"], view.not_read));
       box.append(group);
     }
     const credit = WORDS.unit_text_credits[view.framework];

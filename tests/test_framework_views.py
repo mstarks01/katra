@@ -3,6 +3,7 @@ not select (#3182)."""
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Sequence
 from functools import cache
 
@@ -13,17 +14,24 @@ from evals.harness.reference import GoldenCase, development_cases, load_corpus
 from evals.reference_facts import facts_path, load_facts, reference_catalog
 from katra.assertions import AssertionCatalog, AssertionRecord
 from katra.capabilities import CAPABILITIES
-from katra.claims import FrameworkName
+from katra.claims import FrameworkName, UnknownRef
 from katra.field_capabilities import with_field_capabilities
 from katra.framework_views import FrameworkView, _option_choices, framework_views
-from katra.frameworks import PACKAGES, reads_capabilities
+from katra.frameworks import PACKAGES
 from katra.graph import preparation_inputs
 from katra.markdown_loader import MarkdownLoader
+from katra.model_size import MAX_ELEMENTS
+from katra.open_facts import element_names, label_of
 from katra.preparation import derive_preparation
 from katra.report import FrameworkSelection, Report
 from katra.sources import source_texts
-from katra.system_model import CapabilityStatement, SystemModel, quoted_citations
-from tests.factories import repo_package_loaders, sample_report
+from katra.system_model import (
+    ZONE_ATTRIBUTE,
+    CapabilityStatement,
+    SystemModel,
+    quoted_citations,
+)
+from tests.factories import drawn_model, repo_package_loaders, sample_report
 
 NAMES: tuple[FrameworkName, ...] = tuple(PACKAGES)
 #: A selection of one framework, and a framework that it leaves out.
@@ -136,7 +144,7 @@ def test_a_view_equals_a_job_that_selects_the_framework_at_the_start(
         units = {unit.entry.unit: unit.entry for unit in view.units}
         assert [units[entry.unit] for entry in entries] == entries
         seen |= {entry.unit for entry in entries}
-        if not reads_capabilities([added]):
+        if not entries:
             fired = job.lanes[added].inputs.candidates.values()
             assert [lead.candidate for lead in view.leads] == [
                 candidate.model_copy(update={"id": None, "scope_note": None})
@@ -166,12 +174,11 @@ def test_a_view_shows_only_the_frameworks_it_is_given():
 
 @pytest.mark.parametrize("name", NAMES)
 def test_a_view_shows_the_units_or_the_leads_of_a_package(name):
-    """A package whose rules decide each unit shows its units, and each other
-    package shows its leads."""
+    """A package whose record states the applicability of its units shows the
+    units, and each other package shows its leads."""
     selected = next(other for other in NAMES if other != name)
     view = view_of(case("01").model, None, selected, name)
     assert view.precondition == "satisfied"
-    assert bool(view.units) == reads_capabilities([name])
     assert bool(view.leads) != bool(view.units)
 
 
@@ -211,7 +218,7 @@ def test_a_capability_that_two_statements_dispute_is_open_and_not_unread():
     view = view_of(disputed, None, "stride", "asvs")
     question = CAPABILITIES[key].page_question
     assert question not in view.not_read
-    assert any(question in unit.unknown for unit in view.units)
+    assert any(question in unit.unsettled for unit in view.units)
     assert all(question not in unit.not_read for unit in view.units)
 
 
@@ -251,8 +258,60 @@ def test_a_lead_names_each_open_fact_that_its_rule_read():
         assert any("encrypted" in question for question in lead.open_facts)
 
 
+def test_a_lead_names_the_trust_zones_that_an_assumption_gave():
+    """A lead about a flow that crosses a trust boundary reads the zone of each
+    end. Where an Assumption gives a zone, the lead asks for it as an open
+    fact."""
+    model = case("01").model
+    view = view_of(model, None, "asvs", "stride")
+    graph = finished(model, None, ["asvs"]).graph()
+    names = element_names(graph)
+    ends = {flow.id: (flow.source, flow.destination) for flow in model.data_flows}
+    asked = 0
+    for lead in view.leads:
+        if "source_zone" not in lead.candidate.facts:
+            continue
+        flows = [ends[each] for each in lead.candidate.element_ids if each in ends]
+        for end in {end for flow in flows for end in flow} & graph.assumed_zones():
+            zone = UnknownRef(element_id=end, attribute=ZONE_ATTRIBUTE)
+            assert label_of(zone, names, graph) in lead.open_facts
+            asked += 1
+    assert asked
+
+
 def test_every_option_is_a_closed_set_of_choices():
     """A view covers each choice of an option, so an option that is not a closed
     set gives a view no unit."""
     for name, package in PACKAGES.items():
         assert list(_option_choices(package)), name
+
+
+def test_a_view_at_the_model_size_limit_asks_each_open_fact_once(monkeypatch):
+    """A hub with a flow to and from each host has the most pairs of zones that
+    a model can hold, so its open facts sit behind many leads. The view makes
+    the question of each open fact one time, whatever number of leads read it."""
+    hosts = (MAX_ELEMENTS - 1) // 4
+    model = drawn_model(
+        (
+            tuple(f"Zone {i}" for i in range(hosts)),
+            (
+                ("Hub", "process", None),
+                *((f"Host {i}", "process", f"Zone {i}") for i in range(hosts)),
+            ),
+            tuple(
+                flow
+                for i in range(hosts)
+                for flow in ((f"Host {i}", "Hub", "in"), ("Hub", f"Host {i}", "out"))
+            ),
+        )
+    )
+    asked: Counter[tuple[str, str]] = Counter()
+
+    def counted(fact, names, graph):
+        asked[fact.element_id, fact.attribute] += 1
+        return label_of(fact, names, graph)
+
+    monkeypatch.setattr("katra.framework_views.label_of", counted)
+    view = view_of(model, None, "asvs", "stride")
+    assert len(view.leads) > len(asked)
+    assert set(asked.values()) == {1}

@@ -651,8 +651,8 @@ async def runnable_frameworks(
     """The frameworks that the account ``owner_id`` can run, in the order of
     ``carried`` (ADR 0148). **The one reader of a Framework Restriction**:
     the picker, the refusal text, the submission check, the check of a run
-    from a paused job, the start of a queued job and the Controls editor call
-    it.
+    from a paused job, the start of a queued job, the Controls editor and the
+    views of the report page call it.
     ``tests/test_one_reader_lints.py`` holds this rule.
 
     A role that can change a restriction runs each carried framework, because

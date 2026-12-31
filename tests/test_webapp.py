@@ -25,10 +25,12 @@ from collections.abc import Sequence
 from dataclasses import asdict, replace
 from datetime import UTC, datetime
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, get_args
 
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import create_model
 
 from evals.harness.paths import REPO_ROOT
 from katra import FrameworkName, PipelineCompleted, Source, SourceLimits
@@ -51,6 +53,7 @@ from katra.fact_answers import (
     merged_facts,
     without_part,
 )
+from katra.frameworks import FrameworkPackageError, option_choices
 from katra.job_answers import OWNER_FILE_GONE
 from katra.jobs import (
     JOB_ID_PATTERN,
@@ -871,12 +874,13 @@ def test_a_refused_selection_leaves_the_gate_open_for_the_next_submitter(client)
     run_to_completion(client)
 
 
-def test_an_option_that_is_not_a_closed_set_fails_loudly(client):
-    """A control that cannot be filled in is a defect, not a blank field."""
-    from webapp.analysis_form import option_control
-
-    with pytest.raises(RuntimeError, match="closed set"):
-        option_control("stride", "budget", int)
+def test_an_option_that_is_not_a_closed_set_fails_loudly(monkeypatch):
+    """The form can list no value of such an option, and a view of a framework
+    can cover none, so the reader of the choices raises."""
+    package = SimpleNamespace(options=create_model("Budget", budget=(int, ...)))
+    monkeypatch.setattr("katra.frameworks.package_for", lambda name: package)
+    with pytest.raises(FrameworkPackageError, match="closed set"):
+        option_choices("stride")
 
 
 def test_the_workspace_deletes_the_oldest_finished_job_and_stays_bounded(tiers):
