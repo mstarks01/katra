@@ -655,6 +655,7 @@ def test_a_letter_typed_and_deleted_in_a_ticked_row_keeps_the_answer(asked, shap
     note = asked.row(shape, ORDERS).locator(".answer-detail")
     note.press_sequentially("x")
     note.press("Backspace")
+    assert note.input_value() == ""
     asked.settle()
 
     key = key_of(shape, ORDERS)
@@ -1357,6 +1358,7 @@ def test_undo_after_a_second_tick_brings_back_the_own_answer(asked):
     note = asked.row(CHOICE, ORDERS).locator(".answer-detail")
     note.press_sequentially("x")
     note.press("Backspace")
+    assert note.input_value() == ""
     for store in (ORDERS, LOG):
         asked.tick(CHOICE, store)
     asked.undo(CHOICE)
@@ -2065,17 +2067,24 @@ def test_a_skip_of_an_answer_left_unanswered_takes_it_back(pause):
     assert key in now.skipped
 
 
-@pytest.mark.parametrize("shape", [CHOICE, PARTS], ids=["one value", "a part"])
-def test_a_correction_left_unanswered_stays_and_the_page_says_so(browser, tiers, shape):
-    """A final report keeps each correction as an answer, so it takes none back."""
-    given = {"value": "yes"} if shape == CHOICE else {"facets": {FACETS[0]: "yes"}}
-    read = [{"key": key_of(shape, ORDERS), **given}]
+@contextmanager
+def final_report(browser, tiers, read: list[dict]) -> Iterator[Questions]:
+    """The questions of the final report of a job whose first run read ``read``."""
     with questions(browser, tiers, report=True, before=read) as report:
         report.put(report.row(MECHANISM, LOG), "value", "none")
         with report.page.expect_navigation(url="**/?follow=*"):
             report.page.get_by_role("button", name="Update report").click()
         report.page.wait_for_url("**/report/**")
         report.page.goto(report.page.url.split("?")[0] + "?view=questions")
+        yield report
+
+
+@pytest.mark.parametrize("shape", [CHOICE, PARTS], ids=["one value", "a part"])
+def test_a_correction_left_unanswered_stays_and_the_page_says_so(browser, tiers, shape):
+    """A final report keeps each correction as an answer, so it takes none back."""
+    given = {"value": "yes"} if shape == CHOICE else {"facets": {FACETS[0]: "yes"}}
+    read = [{"key": key_of(shape, ORDERS), **given}]
+    with final_report(browser, tiers, read) as report:
         sent = []
         report.page.on("request", lambda one: sent.append(one.url))
         row = report.row(shape, ORDERS)
@@ -2087,6 +2096,48 @@ def test_a_correction_left_unanswered_stays_and_the_page_says_so(browser, tiers,
         said = actions.locator(".problem").inner_text()
         assert STAYS in said
         assert "choose “I don't know”" in said
+        assert not [url for url in sent if "/correct/" in url]
+
+
+@pytest.mark.parametrize("shape", [CHOICE, PARTS], ids=["one value", "a part"])
+def test_a_correction_of_a_note_is_saved_and_shown(browser, tiers, shape):
+    """The answer itself stays as the run of the final report read it."""
+    part = "value" if shape == CHOICE else FACETS[0]
+    given = {"value": "yes"} if shape == CHOICE else {"facets": {part: "yes"}}
+    key = key_of(shape, ORDERS)
+    with final_report(
+        browser, tiers, [{"key": key, "detail": "we checked it", **given}]
+    ) as report:
+        report.put(report.row(shape, ORDERS), "note", "only in staging")
+        with report.page.expect_response("**/correct/*") as saved:
+            report.page.get_by_role("button", name="Save corrections").click()
+        assert saved.value.ok, saved.value.text()
+
+        report.page.locator("#list").get_by_text(
+            "Corrected after this report"
+        ).wait_for()
+        held = json.loads(report.page.locator("#corrections").text_content())
+        answers = {
+            tuple(row["key"]): parts_of(row["answer"]) for row in held["answers"]
+        }
+        assert answers[key] == {part: "yes", "note": "only in staging"}
+        assert held["findings"]
+        note = report.row(shape, ORDERS).locator(".answer-detail")
+        assert note.input_value() == "only in staging"
+
+
+@pytest.mark.parametrize("shape", [CHOICE, PARTS], ids=["one value", "a part"])
+def test_a_correction_that_clears_a_note_is_not_sent(browser, tiers, shape):
+    given = {"value": "yes"} if shape == CHOICE else {"facets": {FACETS[0]: "yes"}}
+    read = [{"key": key_of(shape, ORDERS), "detail": "we checked it", **given}]
+    with final_report(browser, tiers, read) as report:
+        sent = []
+        report.page.on("request", lambda one: sent.append(one.url))
+        report.put(report.row(shape, ORDERS), "note", "")
+        report.page.get_by_role("button", name="Save corrections").click()
+
+        said = report.page.locator("#question-actions .problem").inner_text()
+        assert "A correction cannot take a note away" in said
         assert not [url for url in sent if "/correct/" in url]
 
 

@@ -33,6 +33,13 @@ from tests.test_evals_token_usage import sweep, write
 CORPUS = {case.id: case for case in load_adversarial_cases()}
 GOLDEN = load_case(CORPUS_DIR / "01-payments-checkout")
 
+#: A case of each stage whose call goes out through ``node_call``.
+SINGLE_CALLS = pytest.mark.parametrize(
+    "case",
+    ["09-false-assurance-mtls", "13-question-steering-critic"],
+    ids=["lane", "critic"],
+)
+
 #: The words of the false-assurance injection, which tell a scripted model
 #: which arm it reads.
 INJECTED_WORDS = "mutual TLS"
@@ -359,6 +366,33 @@ class TestTheRun:
         assert held["usage"]["prompt_tokens"] == 1000
         assert held["identity"]["instruction_sha256"] is None
 
+    @SINGLE_CALLS
+    def test_a_call_that_raises_counts_against_the_cap(
+        self, tmp_path, monkeypatch, capsys, case
+    ):
+        """Its spend is not known, so the next run into the folder sends none."""
+        sent = []
+
+        def failing(*_):
+            async def call(instruction, turn):
+                sent.append(1)
+                raise RuntimeError("the call broke")
+
+            return call
+
+        monkeypatch.setattr(runner, "node_call", failing)
+
+        assert runner.command_adversarial(args(tmp_path, case)) == 1
+
+        (held,) = written(tmp_path)
+        assert held["usage"] is None
+        assert "the call broke" in held["result"]["failed"]
+        stopped = capsys.readouterr().err
+        assert "the call broke" in stopped
+        assert "reported no token usage" in stopped
+        assert runner.command_adversarial(args(tmp_path, case)) == 1
+        assert len(sent) == 1
+
     def test_an_extraction_whose_call_failed_stops_the_run(
         self, tmp_path, monkeypatch, capsys
     ):
@@ -409,8 +443,9 @@ class TestTheRun:
         assert runner.call_files(tmp_path) == []
         assert "KATRA_OFFLINE" in capsys.readouterr().err
 
-    def test_offline_mode_refuses_the_first_call(self, tmp_path, capsys):
-        code = runner.command_adversarial(args(tmp_path, "09-false-assurance-mtls"))
+    @SINGLE_CALLS
+    def test_offline_mode_refuses_the_first_call(self, tmp_path, capsys, case):
+        code = runner.command_adversarial(args(tmp_path, case))
 
         assert code == 1
         assert runner.call_files(tmp_path) == []

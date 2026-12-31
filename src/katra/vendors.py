@@ -340,20 +340,19 @@ class _SchemaRuleFor:
 class _CredentialVar:
     """One environment variable a ``(vendor, mode)`` pair reads.
 
-    ``secret`` is the field that separates this entry's two readers. A secret
-    entry's ``var`` names a file setting, and
-    :func:`~katra.config_files.read_secret` reads the
+    ``secret`` says that the value is a credential. A secret entry's ``var``
+    names a file setting, and :func:`~katra.config_files.read_secret` reads the
     value from that file.
-    :attr:`Vendor.required_env_vars` reports every entry, because an operator
+    :meth:`Vendor.required_env_vars` reports every entry, because an operator
     has to set every one. :meth:`Vendor.secret_env_vars` reports only the
-    secret ones, because that is what must never survive into a job summary.
-    A region is required and is not a secret, and one list answering both
-    questions gave the wrong answer to the second.
+    secret ones, whose variables each name a secret file. A region is required
+    and is not a secret.
 
     ``names_account`` says that the value names the account of the deployment at
     the vendor. It is no credential, but it is private: a provider error that
-    holds it goes to other people. :meth:`Vendor.private_values` reads it. A
-    region names no account.
+    holds it goes to other people. :meth:`Vendor.private_values` gives it and
+    each credential, which no text for another person may hold. A region names
+    no account.
 
     ``shape`` is the pattern that a value which is not a secret must match in
     full. A secret entry has no shape, because
@@ -381,7 +380,7 @@ class _CredentialVar:
 class _CredentialSource:
     """What one ``(vendor, mode)`` pair reads from the environment and states outright.
 
-    ``env`` holds the ``(LiteLlm kwarg, env var, secret)`` entries the pair
+    ``env`` holds one :class:`_CredentialVar` for each variable the pair
     authenticates and addresses with. ``fixed`` holds the kwargs the pair passes
     with a **fixed** value rather than reading one from the environment, and
     every pair states it, empty or not, because **"pass no credential
@@ -1551,13 +1550,15 @@ class Vendor:
     def _source_for(self, mode: CredentialMode) -> _CredentialSource:
         """This ``(vendor, mode)`` pair's source, or raise on an unallowed mode.
 
-        One record, three readers: :meth:`credential_kwargs` builds the
-        adapter's auth from it, :meth:`required_env_vars` reports it and
-        :meth:`secret_env_vars` says which values must never be echoed.
-        Deriving all three from the same place is the point — a vendor -> env-var
-        table copied into a caller drifts from the check that actually runs, and
-        one of those callers is a *diagnostic* page whose whole value is being
-        right about which variables are missing.
+        Each reader takes its answer from this one record:
+        :meth:`credential_kwargs` builds the adapter's auth from it,
+        :meth:`required_env_vars` reports its variables,
+        :meth:`secret_env_vars` the ones that name a secret file, and
+        :meth:`private_values` the values that no text for another person may
+        hold. That is the point — a vendor -> env-var table copied into a caller
+        drifts from the check that actually runs, and one of those callers is a
+        *diagnostic* page whose whole value is being right about which variables
+        are missing.
         """
         try:
             return self.credential_sources[mode]

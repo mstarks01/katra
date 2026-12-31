@@ -243,8 +243,15 @@ def source_files(
 def changed_files(since: str) -> frozenset[str]:
     """Each file that differs between the merge base with ``since`` and the
     working tree, relative to :data:`REPO_ROOT`: a deleted file, both names of a
-    renamed one and an untracked one included."""
-    differing = _git("diff", "--name-only", "--no-renames", "-z", merge_base(since))
+    renamed one, an untracked one and a submodule entry that git hides included."""
+    differing = _git(
+        "diff",
+        "--name-only",
+        "--no-renames",
+        "--ignore-submodules=none",
+        "-z",
+        merge_base(since),
+    )
     untracked = _git("ls-files", "--others", "--exclude-standard", "-z")
     return frozenset(name for name in f"{differing}{untracked}".split("\0") if name)
 

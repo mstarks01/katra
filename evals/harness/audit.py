@@ -1012,10 +1012,12 @@ def changed_since(revision: str, root: Path | None) -> tuple[str, ...] | None:
         listed = git(
             root if root is not None else REPO_ROOT,
             # Without renames, a moved file names both ends rather than only
-            # the new one, so a row that reads either path is stale.
+            # the new one, so a row that reads either path is stale. No git
+            # configuration and no ``.gitmodules`` hides a submodule entry.
             "diff",
             "--name-only",
             "--no-renames",
+            "--ignore-submodules=none",
             names=[current_commit(revision)],
         )
     except GitError:

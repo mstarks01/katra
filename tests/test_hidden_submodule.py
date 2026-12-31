@@ -1,10 +1,9 @@
-"""No git configuration hides a submodule entry from the five-class read, the
-ledger check, the short run, the check of a candidate change and the check of a
-submission.
+"""No git configuration hides a submodule entry from a reader that lists changed
+paths or asks whether a checkout is clean.
 
 ``ignore = all`` in ``.gitmodules``, ``submodule.<name>.ignore`` and
 ``diff.ignoreSubmodules`` each tell ``git diff`` to leave out a submodule entry.
-Each of the five overrides them, and runs here over a scratch repository.
+Each reader here overrides them, and runs over a scratch repository.
 """
 
 from __future__ import annotations
@@ -15,7 +14,8 @@ import sys
 
 import pytest
 
-from evals.harness import audit, submit
+from evals.harness import audit, provenance, submit
+from tests import source_tree
 from tests.test_five_class_read import SCRIPT
 from tests.test_ledger_isolation import Repo
 
@@ -108,3 +108,22 @@ def test_a_hidden_entry_is_a_path_of_a_submission(repo):
     repo.git("update-ref", f"refs/remotes/{submit.BASE_REF}", repo.base)
     repo.commit()
     assert submit.changed_paths(repo.root) == [LINK]
+
+
+def test_a_hidden_entry_is_a_change_since_the_revision_of_a_ledger_row(repo):
+    """The staleness of a row reads this list."""
+    repo.commit()
+    assert audit.changed_since(repo.base, repo.root) == (LINK,)
+
+
+def test_a_hidden_entry_is_a_changed_file_of_a_narrowed_run(repo, monkeypatch):
+    """The lints of a change read this list."""
+    monkeypatch.setattr(source_tree, "REPO_ROOT", repo.root)
+    # The answer is cached by revision, and two scratch repositories can share one.
+    read = source_tree.changed_files.__wrapped__
+    assert read(repo.base) == {LINK}
+
+
+def test_a_checkout_with_a_hidden_entry_is_not_clean(repo):
+    """A run record and an artifact say whether the checkout is clean."""
+    assert provenance.checkout_state(repo.root) == (repo.base, False)

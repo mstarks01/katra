@@ -126,8 +126,8 @@ class AmendmentSubmission(BaseModel):
 
 
 class CorrectionsSubmission(BaseModel):
-    """Corrections to a final report's answers (ADR 0054): changed values, or
-    "I don't know" in place of an answer that was a guess."""
+    """Corrections to a final report's answers (ADR 0054): changed values and
+    notes, or "I don't know" in place of an answer that was a guess."""
 
     model_config = ConfigDict(extra="forbid")
 

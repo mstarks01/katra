@@ -2659,8 +2659,8 @@ the batch that sends it.
 ### Corrections
 
 **A final report takes corrections.** Send them to `POST /correct/{run}`: a
-new value for an answer that the run of the report read, or `unknown` where
-the answer was a guess. The service keeps them beside the report, and does not
+new value or a new note for an answer that the run of the report read, or
+`unknown` where the answer was a guess. The service keeps them beside the report, and does not
 write the report again. A correction takes no answer back, because the
 service stores each correction as an answer. Where a person sets an answer to
 "(leave unanswered)", the page sends nothing. It says that the answer stays, and
@@ -2672,12 +2672,17 @@ it. The analysis does not run again. A correction carries the `revision` that
 its questions came with
 ([ADR 0090](adr/0090-a-correction-names-the-revision-it-read.md)).
 
-The service refuses a correction with `400` where the report is not final,
-`facts` is empty, `revision` is missing, a correction names no answer that the
-report read, or a correction changes no answer. It also refuses a correction
-that cannot hold beside another answer. Correct the two answers in one request
-then. It refuses with `409` where another correction
-moved the revision.
+The service refuses a correction with `400` for each of these causes:
+
+- The report is not final.
+- `facts` is empty, or `revision` is missing.
+- A correction names no answer that the report read.
+- The corrections change no value and no note.
+- A correction only takes a note away.
+- A correction cannot hold beside another answer. Correct the two answers in one
+  request then.
+
+It refuses with `409` where another correction moved the revision.
 
 ### Refusals of an answer
 
@@ -2685,8 +2690,9 @@ moved the revision.
 | --- | --- |
 | `400` | The request sends `links` and this deployment builds no assertion catalog. Two answers name the same principal or the same fact. A fact answer states a fact that cannot hold beside another answer of the request or an earlier answer, such as no validation beside a question part that says that the body is validated. Two questions ask one fact, such as a link question and the question of an open row, and their answers cannot both hold; the message then names both questions. A link answer names a principal that the job did not ask about. A fact answer names a fact that the job did not ask, a value that the fact cannot take, or a line longer than 1,000 characters. |
 | `400` | The answers leave a capability present while an ancestor capability is absent. The body then carries `contradiction`, `{"part", "ancestor"}`: the keys of the two capability questions, which a page can answer together in one request. |
-| `400` | `links` and `facts` are both empty and the job does not wait on answers. An empty list means "continue with no answers". Or the job's report is final: its follow-up ran. |
-| `400` | An entry of `links` or `facts` is malformed, or a list holds more than its limit: 50 links, 200 facts. |
+| `400` | The request changes nothing. A run of a report holds no answer, and the report has no draft. A save of a draft holds no answer and no `take_back`. A save of a paused job holds no answer, no `skip` and no `take_back`, and states no `renames` and no `control_scopes`. Each answer of a follow-up is `unknown` or repeats an earlier answer. A start of a paused job with no answers is not refused: it means "continue with no answers". Or the job's report is final: its follow-up ran. |
+| `400` | A `take_back` comes outside a save. It names one question two times, an answer that the job does not hold, an answer that an earlier analysis read, or a part that the same request answers. |
+| `400` | An entry of a list is malformed, or a list holds more than its limit: 50 links, 200 facts, 200 shared answers, 250 skips, 250 take-backs, 1,000 presented questions, 1,000 renames. Each element that a shared answer covers counts as a fact. Or the job would hold more than 1,000 facts or 250 links. |
 | `400` | The sources of the job, with the answers composed in, are over the size or count limit of this deployment. The service refuses a save too, so no saved answer holds a job that no start can run. |
 | `404` | The job is not yours, or does not exist. |
 | `409` | The job is not completed and does not wait on answers. Or its report is withheld, its report carries no catalog, or it is [from another schema version](HTTP-API.md#a-job-from-an-older-schema-version). |

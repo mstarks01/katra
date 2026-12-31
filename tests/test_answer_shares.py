@@ -31,8 +31,10 @@ from katra.fact_answers import (
     MAX_HELD_FACTS,
     STORED,
     FactAnswer,
+    answer_facets,
     fact_line,
     key_ref,
+    merged_facts,
 )
 from katra.jobs import JobRecord
 from katra.system_model import ELEMENT_ID_MAX_CHARS, SystemModel, control_from_text
@@ -601,6 +603,27 @@ class TestARequestTakesANoteAway:
         with pytest.raises(ValueError, match="an answer or a note"):
             _shape(AUDIT, AUDIT[0], facets={})
 
+    def test_a_correction_of_one_value_takes_none(self):
+        """The same value with no note is no other answer. Another value is one."""
+        final = replace(
+            paused(checkpoint=checkpoint()),
+            waiting=False,
+            final=True,
+            answers=AnswerSet(
+                facts=(FactAnswer(key=EXPOSURE, value="internal", detail="checked"),)
+            ),
+        )
+        with pytest.raises(ValueError, match="takes none away"):
+            final.correct([FactAnswer(key=EXPOSURE, value="internal")], revision=3)
+        other = FactAnswer(key=EXPOSURE, value="internet-facing")
+        assert final.correct([other], revision=3) == [other]
+
+        unsure = FactAnswer(key=AUDIT, value="unknown", detail="checked")
+        final = replace(final, answers=AnswerSet(facts=(unsure,)))
+        part = FactAnswer(key=AUDIT, facets={"records-actor": "unknown"})
+        with pytest.raises(ValueError, match="takes none away"):
+            final.correct([part], revision=3)
+
     def test_a_correction_takes_none(self):
         """The change of the part alone is a correction."""
         noted = FactAnswer(key=AUDIT, facets=ACTOR, detail="we checked it")
@@ -615,6 +638,40 @@ class TestARequestTakesANoteAway:
             final.correct([taken], revision=3)
         changed = FactAnswer(key=AUDIT, facets={"records-actor": "no"})
         assert final.correct([changed], revision=3) == [changed]
+
+    @pytest.mark.parametrize(
+        ("key", "read"),
+        [(EXPOSURE, {"value": "internal"}), (AUDIT, {"facets": ACTOR})],
+        ids=["one value", "parts"],
+    )
+    def test_a_correction_of_the_note_alone_changes_the_answer(self, key, read):
+        noted = FactAnswer(key=key, detail="we checked it", **read)
+        final = replace(
+            paused(checkpoint=checkpoint()),
+            waiting=False,
+            final=True,
+            answers=AnswerSet(facts=(noted,)),
+        )
+        given = FactAnswer(key=key, facets={}, detail="only in staging")
+
+        corrections = final.correct([given], revision=3)
+
+        assert corrections == [given]
+        (fact,) = merged_facts(final.answers.facts, corrections)
+        assert (fact.value, fact.detail) == (noted.value, "only in staging")
+        with pytest.raises(ValueError, match="change no answer"):
+            replace(final, corrections=corrections).correct([given], revision=3)
+
+    def test_a_correction_says_that_an_open_part_is_not_known(self):
+        final = replace(
+            paused(checkpoint=checkpoint()),
+            waiting=False,
+            final=True,
+            answers=AnswerSet(facts=(FactAnswer(key=AUDIT, facets=ACTOR),)),
+        )
+        other = next(f.id for f in answer_facets(AUDIT) if f.id not in ACTOR)
+        given = FactAnswer(key=AUDIT, facets={other: "unknown"})
+        assert final.correct([given], revision=3) == [given]
 
 
 def test_a_share_writes_only_its_own_question():

@@ -128,6 +128,17 @@ class TestTheRoute:
         assert questions["corrections"] == [back.model_dump(mode="json")]
         assert questions["corrected_findings"] == ["stride/S-01"]
 
+    def test_a_correction_of_the_note_marks_the_finding(self, tiers):
+        client, store, job = finished_client(tiers)
+        note = FactAnswer(key=ASKED.key, facets={}, detail="only in staging")
+
+        response = correct(client, job, note)
+
+        assert response.status_code == 200, response.text
+        assert asyncio.run(store.get(job)).corrections == [note]
+        questions = served_questions(client, job)
+        assert questions["corrected_findings"] == ["stride/S-01"]
+
     def test_two_corrections_that_read_one_revision_land_once(self, tiers):
         """The second correction would drop the first, so it gets 409 (ADR 0090)."""
         client, store, job = finished_client(tiers)
