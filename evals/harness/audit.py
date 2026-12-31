@@ -1032,10 +1032,12 @@ def paths_between(
         listed = git(
             root if root is not None else REPO_ROOT,
             # Without renames, a file moved out of a protected path names
-            # both ends rather than only the new one.
+            # both ends rather than only the new one. No git configuration and
+            # no ``.gitmodules`` hides a submodule entry.
             "diff",
             "--name-only",
             "--no-renames",
+            "--ignore-submodules=none",
             names=[current_commit(base), commit],
         )
     except GitError:
