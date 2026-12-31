@@ -30,7 +30,7 @@ from katra.claims import (
 from katra.execution import AnswerFailureKind
 from katra.fact_answers import FactStatus
 from katra.framework_views import UnitState
-from katra.frameworks import PreconditionResult
+from katra.frameworks import CONTENT_LICENSE, PreconditionResult
 from katra.job_state import PageStatus
 from katra.jobs import JobFailure, JobFailureKind, RunFailureKind
 from katra.report import SourceRef
@@ -501,3 +501,16 @@ def test_a_message_of_the_gate_names_the_trust_boundary_and_the_flow_on_a_page()
         "the destination 'process:gone' of a data flow is not an external entity,"
         " a process or a data store of the system model"
     ) in shown
+
+
+def test_a_view_credits_each_text_that_carries_another_licence():
+    """The view of a framework shows the texts of its units on a report of
+    another framework, so it names the source and the licence of a text that
+    this repository did not write."""
+    for name, licence in CONTENT_LICENSE.items():
+        credit = page_words.UNIT_TEXT_CREDITS[name]
+        if licence == "Apache-2.0":
+            assert credit is None, name
+        else:
+            assert credit is not None, name
+            assert licence.replace("-", " ") in credit.replace("-", " "), name

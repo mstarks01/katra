@@ -36,6 +36,7 @@ from katra.analysis import through_paths
 from katra.assertions import ABSENT, Assertion, AssertionCatalog, Subject
 from katra.basis import unbased_attributes
 from katra.brand import DEFAULT_BRAND, DEFAULT_NAME
+from katra.claims import FrameworkName
 from katra.frameworks import PACKAGES
 from katra.graph_api import RecordGraph
 from katra.images import IMAGE_EXTENSIONS, Size, png_size

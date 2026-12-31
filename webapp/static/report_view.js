@@ -221,7 +221,7 @@
 
   // The label and the meaning of a rejected claim that rules on its unit, by
   // the step that ended it. For `evidence` the page says which reader ruled:
-  // the lane excluded it and the critic agreed, while APPLIES_HERE on
+  // the lane excluded it and the critic agreed, while "Does it apply here?" on
   // the same row still carries the rule's own answer, which may be unknown.
   const UNIT_RULING = WORDS.unit_ruling;
   // The heading of the group of findings a Control row covers, and the words
@@ -356,6 +356,8 @@
     return { asked, answered, notAsked, unverified, repaired, references, mentions, composed, unmitigated, unknown, groundless, unreconciled, settled, returned, unchecked, sources };
   }
 
+  // The label over the reason why a unit applies or does not.
+  const APPLIES_HERE = "Does it apply here?";
   // The label of each severity level.
   const SEV = WORDS.severity;
   // Every severity level, most severe first: the service's own order.
