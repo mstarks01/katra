@@ -36,6 +36,7 @@ from katra.analysis import through_paths
 from katra.assertions import ABSENT, Assertion, AssertionCatalog, Subject
 from katra.basis import unbased_attributes
 from katra.brand import DEFAULT_BRAND, DEFAULT_NAME
+from katra.claims import FrameworkName
 from katra.frameworks import PACKAGES
 from katra.graph_api import RecordGraph
 from katra.images import IMAGE_EXTENSIONS, Size, png_size
@@ -4760,9 +4761,10 @@ def test_each_arrow_answers_and_closes_its_own_row(browser, matched):
     context.close()
 
 
-def _drawn(browser, report, **options):
+def _drawn(browser, report, runnable=(), **options):
     """A rendered report's About section in a browser, and its script errors.
-    Each Playwright page option in ``options`` goes to the new page."""
+    ``runnable`` holds the frameworks that the caller can run, and each
+    Playwright page option in ``options`` goes to the new page."""
     from tests.factories import report_state
     from webapp.report_page import render_report
 
@@ -4776,6 +4778,7 @@ def _drawn(browser, report, **options):
         parent=None,
         controls=(),
         recent_login=None,
+        runnable=runnable,
         brand=DEFAULT_BRAND,
     ).html
     page.route(
@@ -4838,6 +4841,74 @@ def test_the_page_writes_the_comparisons_of_a_lead_once(browser):
     assert errors == []
     assert text.count("where environment is staging") == 1
     assert text.count("S-01 shows what is open.") == 2
+
+
+def _view_report(case_number: str, selected: FrameworkName):
+    """The finished report of one corpus case under the framework ``selected``."""
+    from tests import test_framework_views as views
+
+    (case,) = [case for case in views.cases() if case.id.startswith(case_number)]
+    record = views.record_of(views.catalog_of(case))
+    return views.finished(case.model, record, [selected])
+
+
+@pytest.mark.parametrize("width", [1280, 390])
+def test_the_keyboard_opens_the_view_of_a_framework_that_did_not_run(browser, width):
+    """The view is closed at the start. The keyboard opens it and a lead in it.
+    It says that no analysis ran, shows the open facts of the lead, holds no
+    control, and fits the page."""
+    report = _view_report("01", "asvs")
+    page, errors = _drawn(
+        browser, report, tuple(PACKAGES), viewport={"width": width, "height": 900}
+    )
+    page.click("#report-tab")
+    view = page.locator(".framework-view")
+    closed = view.evaluate("view => view.open")
+    view.locator("> summary").focus()
+    page.keyboard.press("Enter")
+    page.keyboard.press("Tab")
+    page.keyboard.press("Enter")
+    text = view.inner_text()
+    controls = view.locator("button, a, input").count()
+    wide = page.evaluate("document.documentElement.scrollWidth")
+    page.close()
+
+    assert errors == []
+    assert closed is False
+    assert "STRIDE · no analysis ran" in text
+    assert "It is not a finding" in text
+    assert "what authentication, if any, is used?" in text
+    assert controls == 0
+    assert wide <= width
+
+
+def test_a_view_draws_submitted_text_as_text(browser):
+    """An element name of a view that holds markup makes no element."""
+    report = _view_report("01", "asvs")
+    markup = "<img src=x onerror=alert(1)>"
+    for element in report.system_model.processes:
+        element.name = markup
+    page, errors = _drawn(browser, report, tuple(PACKAGES))
+    text = page.locator(".framework-view").evaluate("view => view.textContent")
+    images = page.locator(".framework-view img").count()
+    page.close()
+
+    assert errors == []
+    assert markup in text
+    assert images == 0
+
+
+def test_the_complete_export_leaves_the_views_out(browser):
+    """A view is no part of the report, so a print does not hold one."""
+    page, errors = _drawn(browser, _view_report("01", "asvs"), tuple(PACKAGES))
+    page.click("#report-tab")
+    shown = page.locator("#framework-views").is_visible()
+    page.emulate_media(media="print")
+    printed = page.locator("#framework-views").is_visible()
+    page.close()
+
+    assert errors == []
+    assert (shown, printed) == (True, False)
 
 
 #: Each drawn element's box and the box of the zone it is drawn in.

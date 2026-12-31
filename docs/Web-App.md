@@ -207,6 +207,19 @@ the same in every view. A trust boundary shows as a grey tag, and a data flow as
 two endpoint tags with an arrow between them. A question about an element and
 the Controls section show the element as the same tag.
 
+**Other frameworks**, at the end of **Report**, has a closed view of each
+framework that you can run and that the analysis did not select. No analysis ran
+for it, so the view holds no finding, severity or verdict. Fixed rules compute
+it from the facts of the assessment each time the page opens. For STRIDE the
+view shows each lead: a question that a rule raised for an analysis to
+investigate, with the elements and the open facts behind it. For ASVS it shows
+each requirement of the three levels, and whether the requirement applies, does
+not apply or is **Not decided**. A requirement reads **Not read yet** where it
+waits on a fact that this analysis did not ask the sources for. Where the system
+model shows that a framework does not apply, the view says that alone. Where the
+model does not say, the view lists the questions that can decide it. The exports
+and a print leave the views out.
+
 **Questions** shows only for an analysis with **Ask me questions to make the
 report better.** ticked. It asks the facts that the conditional findings need,
 in the same list as the questions before the analysis: a group for each kind

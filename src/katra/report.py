@@ -998,6 +998,11 @@ class Report(BaseModel):
         job ran no pass."""
         return catalog_of(self.assertions)
 
+    @property
+    def ran_assertion_pass(self) -> bool:
+        """Whether the job of the report ran an assertion pass."""
+        return self.assertions is not None
+
     def refused_rows(self) -> int | None:
         """How many rows the resolver and the gate refused
         (:meth:`~katra.assertions.AssertionRecord.refused_rows`), or ``None``

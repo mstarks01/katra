@@ -149,6 +149,8 @@ def test_nothing_outside_the_prompt_seam_reads_a_candidate():
     build a candidate's type and never read one. The fan-in also checks which
     candidates a proposal says it answers, and ``report_marks`` puts that
     statement in words for the report page and the Markdown export (ADR 0185).
+    ``framework_views`` shows the candidates of a framework that the job did not
+    select, for which no agent wrote a claim.
     Neither the evidence seam, the critic nor the report imports ``candidates``.
     They import the framework registry, which imports it, so this lint holds the
     direct import only.
@@ -158,6 +160,7 @@ def test_nothing_outside_the_prompt_seam_reads_a_candidate():
         f"{package}/coverage.py",
         f"{package}/early_questions.py",
         f"{package}/fan_in.py",
+        f"{package}/framework_views.py",
         f"{package}/graph.py",
         f"{package}/preparation.py",
         f"{package}/report_marks.py",

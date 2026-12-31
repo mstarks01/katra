@@ -47,7 +47,7 @@ from katra.report_marks import (
     ADDED_BY_ANALYST,
     ANSWERED_HEADING,
     ANSWERED_NOTE,
-    AnsweredLead,
+    LeadInWords,
     answered_leads,
     dropped_candidate_lines,
     first_claims,
@@ -87,10 +87,10 @@ def _rejection_clause(verdict: Verdict) -> str:
 
 def _answered_lines(
     claim_id: str,
-    leads: Sequence[AnsweredLead],
+    leads: Sequence[LeadInWords],
     dropped: Sequence[str],
     names: Mapping[str, str],
-    first: Mapping[AnsweredLead, str],
+    first: Mapping[LeadInWords, str],
 ) -> list[str]:
     """The questions that a finding answers, as the agent stated them, with what
     each leaves open, and the ones that the service dropped.

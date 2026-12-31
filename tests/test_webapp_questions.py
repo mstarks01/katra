@@ -1405,6 +1405,7 @@ def _report_payloads(payloads: dict) -> dict:
             parent=None,
             controls=(),
             recent_login=None,
+            runnable=(),
             brand=DEFAULT_BRAND,
         ).html
     )
@@ -1690,6 +1691,7 @@ def test_the_served_draft_keys_each_link_by_its_fold():
             parent=None,
             controls=(),
             recent_login=None,
+            runnable=(),
             brand=DEFAULT_BRAND,
         ).html
     )
@@ -1720,6 +1722,7 @@ def test_the_report_page_offers_each_element_of_a_link_by_its_name():
             parent=None,
             controls=(),
             recent_login=None,
+            runnable=(),
             brand=DEFAULT_BRAND,
         ).html
     )

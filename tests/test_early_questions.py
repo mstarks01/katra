@@ -1270,3 +1270,14 @@ class TestAJobWithNoRowsComparesNoSources:
 
     def test_a_job_with_no_reading_says_nothing(self):
         assert self.listed(readings=False)["conflict"] is None
+
+
+def test_the_zone_that_a_path_lead_reads_counts_for_its_question():
+    """A lead about a path through an element with no trust boundary reads the
+    trust boundary of that element, so the question about it comes first where
+    each such lead reads it."""
+    model = stored_model(CORPUS_DIR / "22-multihomed-firewall" / "model.json")
+    graph = RecordGraph.of_extracted(model, None)
+    first, *_ = early_questions(graph, {"stride": {}})
+    ref = key_ref(first.key)
+    assert (ref.element_id, ref.attribute) == ("process:firewall", "trust_zone")

@@ -57,7 +57,7 @@ import sys
 import time
 from collections.abc import Callable, Iterator, Mapping
 from pathlib import Path
-from typing import Any, Literal, get_args
+from typing import Any, Literal
 
 from google.adk.workflow import FunctionNode
 
@@ -74,6 +74,7 @@ from katra.frameworks import (
     PACKAGES,
     FrameworkName,
     FrameworkPackage,
+    option_choices,
 )
 from katra.graph_api import RecordGraph
 from katra.grounding import PreparedSource, prepare_source
@@ -435,22 +436,12 @@ def _minimal_options(package: FrameworkPackage) -> dict[str, Any]:
     package's own model rather than written down per package, so a package added
     tomorrow needs no edit here.
 
-    A required field this cannot pick a value from raises rather than being
-    skipped or guessed at. The absent default exists to stop a value being
-    invented, and a benchmark is not the place to start.
+    :func:`~katra.frameworks.option_choices` raises for an option that is not
+    a closed set, so this invents no value.
     """
-    chosen: dict[str, Any] = {}
-    for field, info in package.options.model_fields.items():
-        if not info.is_required():
-            continue
-        allowed = get_args(info.annotation)
-        if not allowed:
-            raise TypeError(
-                f"package {package.name!r} requires option {field!r}, and this"
-                f" benchmark cannot pick a value from {info.annotation!r}"
-            )
-        chosen[field] = allowed[0]
-    return chosen
+    return {
+        field: choices[0] for field, choices in option_choices(package.name).items()
+    }
 
 
 def analysis_of(final_state: Mapping[str, Any]) -> graph.Analysis:

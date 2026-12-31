@@ -108,6 +108,7 @@ on:
       - "!src/katra/detected_facts.py"
       - "!src/katra/engine.py"
       - "!src/katra/fixes.py"
+      - "!src/katra/framework_views.py"
       - "!src/katra/gcp_identity.py"
       - "!src/katra/gcs_objects.py"
       - "!src/katra/host_needs.py"

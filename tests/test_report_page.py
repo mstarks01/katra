@@ -109,6 +109,7 @@ def page_script() -> str:
         parent=None,
         controls=(),
         recent_login=None,
+        runnable=(),
         brand=DEFAULT_BRAND,
     ).html
     # The head's theme script, then the page's code slot.
@@ -165,6 +166,7 @@ def page(answered=(), shown=(), final=False, skipped=()):
         parent=None,
         controls=(),
         recent_login=None,
+        runnable=(),
         brand=DEFAULT_BRAND,
     ).html
 
@@ -226,6 +228,7 @@ def two_findings():
         parent=None,
         controls=(),
         recent_login=None,
+        runnable=(),
         brand=DEFAULT_BRAND,
     ).html
 
@@ -288,6 +291,7 @@ def test_findings_that_rest_on_one_missing_control_share_a_group(monkeypatch):
             parent=None,
             controls=(),
             recent_login=None,
+            runnable=(),
             brand=DEFAULT_BRAND,
         ).html
     )["analyses"]
@@ -317,6 +321,7 @@ def test_conditional_and_dismissed_findings_each_keep_their_own_row():
             parent=None,
             controls=(),
             recent_login=None,
+            runnable=(),
             brand=DEFAULT_BRAND,
         ).html
     )["analyses"]
@@ -328,8 +333,10 @@ def test_conditional_and_dismissed_findings_each_keep_their_own_row():
 
 def test_the_report_is_the_section_a_reader_lands_on():
     parts = run_report_page(two_findings())
-    # The report holds no item that the analyst added, so its list hides too.
+    # The page has no view of another framework to show, and the report holds no
+    # item that the analyst added, so those lists hide too.
     assert parts["hidden"].split() == [
+        "framework-views",
         "added-title",
         "added",
         "questions-view",
@@ -347,6 +354,7 @@ def test_about_holds_the_identifiers_the_model_and_the_pipeline():
     sit under About the analysis, which hides the report."""
     parts = run_report_page(two_findings(), search="?view=about")
     assert parts["hidden"].split() == [
+        "framework-views",
         "added-title",
         "added",
         "report-view",
@@ -388,6 +396,7 @@ def test_a_corrected_finding_is_marked_on_its_card():
         parent=None,
         controls=(),
         recent_login=None,
+        runnable=(),
         brand=DEFAULT_BRAND,
     ).html
     assert "Corrected after this report" in run_report_page(html)["analyses"]
@@ -411,6 +420,7 @@ def test_an_owner_s_answer_is_marked_as_unchecked():
         parent=None,
         controls=(),
         recent_login=None,
+        runnable=(),
         brand=DEFAULT_BRAND,
     ).html
     text = run_report_page(html)["analyses"]
@@ -441,6 +451,7 @@ def test_a_quote_no_check_read_is_marked_as_unchecked(checked):
         parent=None,
         controls=(),
         recent_login=None,
+        runnable=(),
         brand=DEFAULT_BRAND,
     ).html
     text = run_report_page(html)["analyses"]
@@ -467,6 +478,7 @@ def test_an_owner_s_answer_keeps_its_label_in_an_unchecked_block():
         parent=None,
         controls=(),
         recent_login=None,
+        runnable=(),
         brand=DEFAULT_BRAND,
     ).html
     text = run_report_page(html)["analyses"]
@@ -532,6 +544,7 @@ def test_the_page_counts_a_re_ask_where_the_block_does(kind):
             parent=None,
             controls=(),
             recent_login=None,
+            runnable=(),
             brand=DEFAULT_BRAND,
         ).html
     )["framework-notes"]
@@ -580,6 +593,7 @@ def test_a_description_names_an_element_by_its_name():
             parent=None,
             controls=(),
             recent_login=None,
+            runnable=(),
             brand=DEFAULT_BRAND,
         ).html
     )["analyses"]
@@ -631,6 +645,7 @@ def test_a_description_names_an_evidence_reference_by_its_label():
             parent=None,
             controls=(),
             recent_login=None,
+            runnable=(),
             brand=DEFAULT_BRAND,
         ).html
     )["analyses"]
@@ -722,6 +737,7 @@ def test_a_follow_up_says_how_each_finding_moved():
         parent=None,
         controls=(),
         recent_login=None,
+        runnable=(),
         brand=DEFAULT_BRAND,
     ).html
     text = run_report_page(html)["analyses"]
@@ -799,6 +815,7 @@ def test_every_ground_kind_renders_its_label_and_its_reference():
             parent=None,
             controls=(),
             recent_login=None,
+            runnable=(),
             brand=DEFAULT_BRAND,
         ).html
     )["analyses"]
@@ -959,6 +976,7 @@ def test_a_count_of_one_reads_in_the_singular():
             parent=None,
             controls=(),
             recent_login=None,
+            runnable=(),
             brand=DEFAULT_BRAND,
         ).html
     )
@@ -997,6 +1015,7 @@ def test_the_export_lists_the_link_answers_and_the_corrections_the_page_shows():
         parent=None,
         controls=(),
         recent_login=None,
+        runnable=(),
         brand=DEFAULT_BRAND,
     ).html
     printed = run_report_page(follow_up)["export-questions"]
@@ -1014,6 +1033,7 @@ def test_the_export_lists_the_link_answers_and_the_corrections_the_page_shows():
         parent=None,
         controls=(),
         recent_login=None,
+        runnable=(),
         brand=DEFAULT_BRAND,
     ).html
     printed = run_report_page(final)["export-questions"]
@@ -1033,6 +1053,7 @@ def test_the_page_carries_the_zones_the_service_assumed():
             parent=None,
             controls=(),
             recent_login=None,
+            runnable=(),
             brand=DEFAULT_BRAND,
         ).html,
     )
@@ -1101,6 +1122,7 @@ def test_the_pipeline_shows_each_fingerprint_once_with_its_steps():
             parent=None,
             controls=(),
             recent_login=None,
+            runnable=(),
             brand=DEFAULT_BRAND,
         ).html
     )["nodes"]
@@ -1173,6 +1195,7 @@ def read_from_an_image(sent_size=(2576, 1932)):
         parent=None,
         controls=(),
         recent_login=None,
+        runnable=(),
         brand=DEFAULT_BRAND,
     ).html
     return run_report_page(html, search="?view=about")["report-facts"]
@@ -1228,6 +1251,7 @@ def test_a_render_builds_one_graph_of_the_report(monkeypatch, final):
         parent=None,
         controls=(),
         recent_login=None,
+        runnable=(),
         brand=DEFAULT_BRAND,
     )
 
@@ -1256,6 +1280,7 @@ def test_the_changes_read_the_graph_of_the_page(monkeypatch):
         parent=None,
         controls=(),
         recent_login=None,
+        runnable=(),
         brand=DEFAULT_BRAND,
     )
 

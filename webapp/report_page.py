@@ -13,6 +13,7 @@ from collections.abc import Collection, Mapping, Sequence
 from contextlib import suppress
 from dataclasses import asdict
 from pathlib import Path
+from typing import get_args
 
 from fastapi import FastAPI, Request
 from fastapi.responses import (
@@ -22,7 +23,7 @@ from fastapi.responses import (
     Response,
 )
 
-from katra import Report
+from katra import FrameworkName, Report
 from katra.answer_forms import answer_form
 from katra.answer_sets import SentAnswers
 from katra.answer_shares import SharedAnswer
@@ -54,6 +55,7 @@ from katra.fact_answers import (
     merged_facts,
 )
 from katra.fixes import fixes_by_framework
+from katra.framework_views import FrameworkView, UnitState, framework_views
 from katra.frameworks import PACKAGES, package_for
 from katra.graph_api import SystemGraph, graph_element_names
 from katra.job_answers import (
@@ -83,10 +85,11 @@ from katra.report_marks import (
     ADDED_BY_ANALYST,
     ANSWERED_HEADING,
     ANSWERED_NOTE,
-    AnsweredLead,
+    LeadInWords,
     answered_leads,
     dropped_candidate_lines,
     first_claims,
+    lead_in_words,
     open_elsewhere,
     refused_count_line,
     rest_only_lines,
@@ -177,6 +180,7 @@ def render_report(
     controls: Sequence[SectionEntry],
     recent_login: RecentLoginFields | None,
     *,
+    runnable: Sequence[FrameworkName],
     brand: Brand,
 ) -> RenderedPage:
     """``report_view.html``, carrying this run's report, in the app of the
@@ -195,6 +199,10 @@ def render_report(
     ``recent_login`` holds the fields of :func:`~webapp.login.recent_login_fields`
     where a save of the page needs a recent login, and is ``None`` where it
     needs none; the page then reads an empty object.
+
+    ``runnable`` holds the frameworks that the caller can run. The page shows
+    a view of each one that the job did not select
+    (:mod:`katra.framework_views`).
 
     The template is a self-contained renderer for the report schema — no build
     step, no framework, its own inline CSS and JS. It sits in the workspace
@@ -254,6 +262,9 @@ def render_report(
         ),
         report_marks=_page_json(_marks_payload(report, graph)),
         units=_page_json(unit_rows(report)),
+        framework_views=_page_json(
+            [_view_payload(view) for view in framework_views(report, graph, runnable)]
+        ),
         fixes=_page_json(fixes_by_framework(report.analyses, graph)),
         fact_questions=script_json(asked["fact_questions"]),
         question_fallback=_page_json(question_fallback(report.analyses).to_json()),
@@ -316,8 +327,53 @@ def render_report(
     )
 
 
+def _view_payload(view: FrameworkView) -> dict[str, object]:
+    """One view as the page draws it: its leads under the question of their
+    rule, and its units under their state, in the order of
+    :data:`~katra.framework_views.UnitState`."""
+    package = package_for(view.framework)
+    leads: dict[str, list[dict[str, object]]] = {}
+    for lead in view.leads:
+        words = asdict(lead_in_words(lead.question, lead.candidate))
+        leads.setdefault(lead.question, []).append(
+            words | {"open_facts": lead.open_facts}
+        )
+    states: tuple[UnitState, ...] = get_args(UnitState)
+    units = {
+        state: [
+            {
+                "unit": unit.entry.unit,
+                "text": package.record.text_of_unit(unit.entry.unit),
+                "band": unit.band,
+                # The reason of an open unit says that the input does not state
+                # a fact, which nobody knows of a fact that no reader read.
+                "reason": "" if unit.entry.missing else unit.entry.reason,
+                "not_read": unit.not_read,
+                "unsettled": unit.unsettled,
+            }
+            for unit in view.units
+            if unit.state == state
+        ]
+        for state in states
+    }
+    return {
+        "framework": view.framework,
+        "version": package.version,
+        "precondition": view.precondition,
+        "deciding": view.deciding,
+        "leads": [
+            {"question": question, "places": places}
+            for question, places in leads.items()
+        ],
+        "units": [
+            {"state": state, "rows": rows} for state, rows in units.items() if rows
+        ],
+        "not_read": view.not_read,
+    }
+
+
 def _answered_payload(
-    answered: Mapping[str, Sequence[AnsweredLead]],
+    answered: Mapping[str, Sequence[LeadInWords]],
 ) -> dict[str, object]:
     """Each lead that a claim answers, once, with the claim that shows its
     comparisons, and for each claim the places of its leads in that list."""
@@ -572,11 +628,13 @@ def _page(
     report: Report,
     previous: Report | None,
     recent_login: RecentLoginFields | None,
+    runnable: Sequence[FrameworkName],
     brand: Brand,
 ) -> RenderedPage:
     """The report page of ``answerable``'s job. ``previous`` is the report of
     the job whose answers started this one, where the page may show it.
-    ``recent_login`` is what :func:`_recent_login` gives for the caller."""
+    ``recent_login`` is what :func:`_recent_login` gives for the caller, and
+    ``runnable`` is the frameworks that the caller can run."""
     resumption = answerable.record.resumption
     return render_report(
         report,
@@ -585,6 +643,7 @@ def _page(
         None if resumption is None else resumption.parent_id,
         _section(answerable.record, report),
         recent_login,
+        runnable=runnable,
         brand=brand,
     )
 
@@ -628,10 +687,11 @@ def add_report_routes(app: FastAPI, cell: Cell, workspace: Workspace) -> None:
             with suppress(UnreadableSchema):
                 previous = await workspace.store.report(parent.id, owner_id)
         recent_login = _recent_login(request, owner_id)
+        runnable = await answers.runnable(owner_id, caller_role=caller_of(request).role)
         brand = brand_of(request)
         page = await built_off_loop(
             owner_id,
-            lambda: _page(answerable, report, previous, recent_login, brand),
+            lambda: _page(answerable, report, previous, recent_login, runnable, brand),
         )
         return response(shown(page, request))
 

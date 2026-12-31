@@ -7,7 +7,6 @@ import json
 from collections.abc import Sequence
 from dataclasses import asdict
 from pathlib import Path
-from typing import get_args
 
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse, Response
@@ -16,7 +15,12 @@ from katra import FrameworkName
 from katra.answer_state import ANSWER_LIMITS
 from katra.assertions import FACET_ANSWERS
 from katra.authorization import caller_of, granted_owner
-from katra.frameworks import ElementCategories, framework_display_name, package_for
+from katra.frameworks import (
+    ElementCategories,
+    framework_display_name,
+    option_choices,
+    package_for,
+)
 from katra.sources import MAX_SYSTEM_NAME_CHARS
 from katra.system_model import ELEMENT_TYPE_NOUNS
 from webapp.cell import Cell
@@ -200,8 +204,8 @@ def _framework_fields(frameworks: Sequence[FrameworkName]) -> str:
     rows = []
     for name in frameworks:
         options = "".join(
-            option_control(name, field, annotation)
-            for field, annotation in _option_fields(name)
+            option_control(name, field, choices)
+            for field, choices in option_choices(name).items()
         )
         categories = _categories_attribute(package_for(name).element_categories)
         rows.append(
@@ -213,36 +217,15 @@ def _framework_fields(frameworks: Sequence[FrameworkName]) -> str:
     return "\n".join(rows)
 
 
-def _option_fields(name: FrameworkName) -> list[tuple[str, object]]:
-    """One ``(field, annotation)`` per option the named package declares."""
-    return [
-        (field, spec.annotation)
-        for field, spec in package_for(name).options.model_fields.items()
-    ]
-
-
-def option_control(name: FrameworkName, field: str, annotation: object) -> str:
-    """One option's ``<select>``, its choices read off the field's own type.
-
-    **A closed set is the only option this app can render.** A package declares
-    its options as a Pydantic model and this walks the declaration, so the
-    choices offered and the choices accepted are one source rather than two
-    that drift. A field annotated as anything but a ``Literal`` raises rather
-    than rendering a control that cannot be filled in — the same fail-loud
-    :func:`~webapp.report_page.render_report` takes when its template has no
-    block to inject into.
+def option_control(name: FrameworkName, field: str, choices: Sequence[object]) -> str:
+    """One option's ``<select>``, over the ``choices`` that its field accepts
+    (:func:`~katra.frameworks.option_choices`).
 
     Each choice carries its **JSON** in ``value``, and the page parses it back
     before posting. A level is ``Literal[1, 2, 3]``, so a control posting the
     string ``"1"`` would hand the options model a value of the wrong type and
     turn a filled-in form into a 400.
     """
-    choices = get_args(annotation)
-    if not choices:
-        raise RuntimeError(
-            f"framework {name!r} declares option {field!r} as {annotation!r},"
-            " which is not a closed set of choices this form can offer"
-        )
     rendered = "".join(
         f'<option value="{escape(json.dumps(choice))}">{escape(str(choice))}</option>'
         for choice in choices

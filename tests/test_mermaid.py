@@ -99,6 +99,7 @@ def test_the_report_page_carries_the_mermaid_text():
             parent=None,
             controls=(),
             recent_login=None,
+            runnable=(),
             brand=DEFAULT_BRAND,
         ).html,
     )

@@ -391,6 +391,12 @@ DECLARED: dict[str, str] = {
         " per-case mechanical dispatch is `PACKAGE_SCORERS`, a table keyed by"
         " framework."
     ),
+    "webapp/page_words.py": (
+        "UNIT_TEXT_CREDITS is a table keyed by framework, and"
+        " tests/test_page_words.py holds its keys to `FrameworkName`. A package"
+        " whose text carries another licence than the repository names its"
+        " source there."
+    ),
     "webapp/review.py": (
         "QUESTIONS is a table keyed by framework, checked against PACKAGES at"
         " import: a package without a reviewer question fails the app rather"

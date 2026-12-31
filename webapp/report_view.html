@@ -124,6 +124,19 @@
   .unit-body p.req { color: var(--ink-2); }
   .unit-body p.t { font-weight: 600; }
 
+  /* The views of the frameworks that the job did not select. */
+  #framework-views { border-top: 1px solid var(--border); margin-top: 36px; padding-top: 8px; }
+  #framework-views > h2 { font-size: 17px; margin: 12px 0; }
+  .framework-view { border: 1px solid var(--border); border-radius: 8px; padding: 0 14px;
+    margin-bottom: 10px; font-size: 0.9rem; }
+  .framework-view > summary { cursor: pointer; font-weight: 600; padding: 12px 0; }
+  .framework-view > p { margin: 0 0 12px; }
+  .framework-view h3 { font-size: 15px; margin: 18px 0 4px; }
+  .framework-view .finding-group { margin-top: 10px; }
+  .framework-view .question { overflow-wrap: anywhere; }
+  .framework-view .lead + .lead { border-top: 1px solid var(--hairline); margin-top: 10px; padding-top: 10px; }
+  .framework-view .field ul { margin: 4px 0 8px; padding-left: 20px; }
+
   .dropped { color: var(--ink-2); font-size: 0.82rem; margin: 0 0 16px;
     padding-left: 12px; border-left: 2px solid var(--sev-medium); }
   .dropped ul { margin: 4px 0 0; padding-left: 18px; }
@@ -315,7 +328,7 @@
     border-radius: 8px; background: var(--surface); font-size: 0.9rem; }
   .preview-bar span { flex: 1 1 auto; font-weight: 600; }
   .exporting #report-head, .exporting #analysis-tabs, .exporting #invite,
-  .exporting .finding-open, .exporting .mermaid-link { display: none; }
+  .exporting #framework-views, .exporting .finding-open, .exporting .mermaid-link { display: none; }
   .controls-table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
   .controls-table th, .controls-table td { text-align: left; vertical-align: top; padding: 8px; border-bottom: 1px solid var(--hairline); overflow-wrap: anywhere; }
   .controls-table .tag { font-size: 0.78rem; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--hairline); }
@@ -332,7 +345,7 @@
   /* A print is the complete export: no navigation and no controls. */
   @media print {
     .skip-link, .sidebar, #analysis-tabs, #report-head, #invite,
-    #preview-bar, .mermaid-link { display: none; }
+    #framework-views, #preview-bar, .mermaid-link { display: none; }
     .workspace { display: block; min-height: 0; }
     main.report-main > .viz-root { min-height: 0; padding: 0; background: none; }
     .finding { break-inside: avoid; }
@@ -365,7 +378,11 @@
 
     <!-- One section per framework the job selected, built in JS: the count
          and the names are the report's, not this file's. -->
-    <div id="report-view"><div id="analyses"></div><div id="invite"></div></div>
+    <div id="report-view"><div id="analyses"></div><div id="invite"></div>
+      <!-- What code alone says under each framework that the job did not
+           select, built in JS. It is no part of the report, so the complete
+           export and a print leave it out. -->
+      <section id="framework-views" aria-labelledby="views-title"><h2 id="views-title">Other frameworks</h2></section></div>
 
     <!-- The questions the conditional findings rest on, in the question list
          the early questions use, or a final report's answers to correct. -->
@@ -447,6 +464,10 @@
 <!-- The units each framework answers for, with each one's own text, joined by
      webapp/report_page.py because the page knows no package. Escaped the same way. -->
 <script type="application/json" id="units" nonce="__CSP_NONCE__"><!--units--></script>
+
+<!-- The view of each framework that the job did not select, from
+     katra.framework_views. Escaped the same way. -->
+<script type="application/json" id="framework_views" nonce="__CSP_NONCE__"><!--framework_views--></script>
 
 <!-- The missing controls two or more confirmed findings rest on, grouped by
      katra.fixes, which decides the grouping and the order.
