@@ -939,7 +939,8 @@ def test_a_split_lane_whose_second_call_fails_keeps_the_first_answer(
         (out / f"001-{case.id}-spoofing-none.json").read_text(encoding="utf-8")
     )
     assert [answer["text"] for answer in held["call"]["answers"]] == [first]
-    assert "RuntimeError: provider down" in held["stopped"]
+    assert "call 2 of" in held["stopped"]
+    assert "failed: RuntimeError: provider down" in held["stopped"]
 
 
 def test_a_plan_inside_the_cap_runs_every_call(
@@ -1011,7 +1012,8 @@ def test_a_failed_call_keeps_the_files_before_it_and_exits_one(
     monkeypatch,
     capsys,
 ):
-    """A refused or failed call stops the plan, and the paid answers stay."""
+    """A refused or failed call stops the plan, and the paid answers stay. The
+    file of the call that raised holds its route and the reason."""
     plan, out = _plan(tmp_path, case.id, ["spoofing", "tampering", "repudiation"])
     sent: list[str] = []
     answers = [json.dumps({"claims": []}), LiveInferenceRefused("offline")]
@@ -1025,7 +1027,13 @@ def test_a_failed_call_keeps_the_files_before_it_and_exits_one(
     assert len(sent) == 2
     assert "offline" in capsys.readouterr().err
     assert (out / f"001-{case.id}-spoofing-none.json").exists()
-    assert not (out / f"002-{case.id}-tampering-none.json").exists()
+    failed = json.loads(
+        (out / f"002-{case.id}-tampering-none.json").read_text(encoding="utf-8")
+    )
+    assert failed["call"]["route"] == PRICED_ROUTE.selection.route
+    assert failed["call"]["answers"] == []
+    assert "tampering-none call 1 of 1 failed: LiveInference" in failed["stopped"]
+    assert not (out / f"003-{case.id}-repudiation-none.json").exists()
 
 
 def test_an_answer_outside_the_schema_is_written_and_exits_one(

@@ -327,9 +327,10 @@ jobs:
       # this job needs, and it keeps the near/far exemplar delta in a single
       # artifact, which a per-case matrix would split apart.
       #
-      # Only structural failures set a non-zero exit status: must-find recall
-      # and the other quality metrics are computed and written to the artifact,
-      # but do not block. A gate that fires before anyone knows the normal
+      # A structural failure, a failed case or a sweep that stopped before its
+      # last case sets a non-zero exit status. Must-find recall and the other
+      # quality metrics are computed and written to the artifact, but do not
+      # block. A gate that fires before anyone knows the normal
       # range trains people to bypass it.
       - name: Run golden-case evals
         env:

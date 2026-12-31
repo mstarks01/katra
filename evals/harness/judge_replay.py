@@ -123,7 +123,6 @@ from katra.model_tiers import (
     source_vendor_breach,
     validate_model_string,
 )
-from katra.offline import LiveInferenceRefused
 from katra.preparation import render_model
 from katra.report import NodeRun, TokenUsage
 from katra.sampling import TierSampling, output_target
@@ -940,9 +939,6 @@ def command_judge_replay(args: argparse.Namespace) -> int:
             answered = len(seen)
             try:
                 raws[index] = runner.run(_ask(call, instruction, request))
-            except LiveInferenceRefused as refusal:
-                stopped = str(refusal)
-                break
             except Exception as error:  # noqa: BLE001 - keep the paid answers so far
                 stopped = (
                     f"{request.case} sample {request.sample} failed:"

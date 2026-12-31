@@ -116,7 +116,7 @@ that reports no token usage, or a usage of zero tokens. When the sum
 passes the amount, a terminal shows the new number and asks you to accept it
 again; under `--accept-cost` nobody is there to ask, so the sweep stops. A stopped sweep keeps every report it
 already paid for, and its artifact records the cases it never ran, so it
-reads as the partial record it is.
+reads as the partial record it is. The command then exits 1.
 
 **A sweep can pass the amount by a part of one batch.** The first batch runs
 with no bound, so the sweep can pass the amount by the cost of that batch less
@@ -893,6 +893,7 @@ Not every metric stops the world. The gating is deliberately staged:
 | Signal | Blocks a run? | Why |
 | --- | --- | --- |
 | **Structural validity** (report parses, references resolve, severity matches the matrix, summary matches contents) | **Yes, always** | A malformed report is never a valid result. |
+| **A sweep that stopped before its last case** | **Yes, always** | It measured a part of the cases, and its artifact names the others. |
 | **Certification** (every fingerprint blessed) | Only under `--require-certified` | Surfaced on every run, so a configuration that has drifted is never trusted silently. |
 | **must-find recall, near/far delta, critic yield, coverage** | No — printed and recorded | These are findings to act on, not build breakers, until enough baselines exist to know what "normal" is. |
 | **applicability recall, precision and `off_catalog`** | No — printed and recorded | Same reason, and they cost no provider call. |

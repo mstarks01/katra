@@ -378,6 +378,17 @@ async def replay(
     )
 
 
+def replayed_claims(path: Path) -> list[Any]:
+    """The rulings in the ``--out`` file of a critic replay, or a refusal. A
+    replay that stopped ruled on a part of the drafts, so its file holds none."""
+    held = read_json_object(path, EvalRunError)
+    if "claims" not in held:
+        why = "its critic replay stopped" if "stopped" in held else "no 'claims' key"
+        raise EvalRunError(f"{path} holds no rulings: {why}")
+    claims: list[Any] = held["claims"]
+    return claims
+
+
 def arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("artifact", type=Path, help="the sweep whose critic to replay")
     parser.add_argument("--case", required=True, help="the case the critic ran on")
