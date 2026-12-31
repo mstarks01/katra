@@ -83,8 +83,8 @@ def code_beside_ledger(paths: Iterable[str]) -> tuple[str, ...]:
 
 
 def main(base: str, head: str, author: str, head_owner: str, maintainer: str) -> int:
-    fork = merge_base(base, head)
-    paths = changed_paths(fork, head)
+    start = merge_base(base, head)
+    paths = changed_paths(start, head)
     code = code_beside_ledger(paths)
     if code:
         ledger = [path for path in paths if is_ledger(path)]
@@ -96,8 +96,8 @@ def main(base: str, head: str, author: str, head_owner: str, maintainer: str) ->
         )
         print("Ledger:", *map(log_line, ledger), sep="\n  ", file=sys.stderr)
         print("Code:", *map(log_line, code), sep="\n  ", file=sys.stderr)
-    refused = check_grants(fork, head, author, head_owner, maintainer)
-    machine = check_records(fork, head)
+    refused = check_grants(start, head, author, head_owner, maintainer)
+    machine = check_records(start, head)
     return 1 if code or refused or machine else 0
 
 

@@ -1,9 +1,8 @@
-"""Each check of a pull request starts from the one merge base of its commits,
-and refuses a pull request that has another number of them.
+"""The checks "Five-class read" and "Ledger" start from the one merge base of a
+pull request, and refuse a pull request that has none or more than one.
 
 ``merge_base`` in ``.github/scripts/five_class_read.py`` holds the rule. The
-"Five-class read" check and each check of the ``Ledger`` workflow run here over
-one history in a scratch repository.
+two checks run here over one history in a scratch repository.
 """
 
 from __future__ import annotations

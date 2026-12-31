@@ -448,9 +448,9 @@ def _folded(text: str) -> str:
 
 def merge_base(base: str, head: str) -> str:
     """The one commit where ``head`` left ``base``: the start of each comparison
-    of a pull request. Two commits with another number of merge bases stop the
-    check, because a comparison from one of two merge bases can hide a changed
-    file."""
+    of a pull request. Two commits that have no merge base or more than one
+    stop the check, because a comparison from one of two merge bases can hide a
+    changed file."""
     found = subprocess.run(
         ["git", "merge-base", "--all", "--end-of-options", base, head],
         capture_output=True,

@@ -1750,7 +1750,7 @@ def test_each_source_file_is_the_file_of_its_module_name():
     directions, so each one gives back what the other takes."""
     paths = declared_subset(
         source_files(*PYTHON),
-        {".github/scripts": "a script here runs by its path, and no import names it"},
+        {".github/scripts": "an import names a script here with no package"},
     )
 
     assert [path for path in paths if source_file(module_name(path)) != path] == []

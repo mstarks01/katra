@@ -97,16 +97,16 @@ def changed_grants(base: Entries, head: Entries) -> Iterator[str]:
 
 
 def check_grants(
-    fork: str, head: str, author: str, head_owner: str, maintainer: str
+    start: str, head: str, author: str, head_owner: str, maintainer: str
 ) -> int:
     """Write the changed grants of a pull request to the job summary, and give
     the exit status: 1 where ``author`` or ``head_owner``, the owner of the
     repository of the head, is not the maintainer, and where the grants do not
     fit in the summary.
 
-    The log gets a count and none of the text. ``fork`` is the merge base of the
+    The log gets a count and none of the text. ``start`` is the merge base of the
     pull request, so a grant that the base branch gained since is no change."""
-    before, after = grant_entries(fork), grant_entries(head)
+    before, after = grant_entries(start), grant_entries(head)
     if before == after:
         return 0
     lines = list(changed_grants(before, after))
