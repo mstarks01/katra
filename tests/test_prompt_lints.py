@@ -177,11 +177,8 @@ EXEMPLAR_SYSTEM_RE = re.compile(
 )
 
 
-#: A fenced ``json`` draft inside an exemplar file, anchored at the line start
-#: so a fence quoted inside a draft cannot end one.
-
-
 def json_blocks(text):
+    """Each fenced ``json`` draft of an exemplar file."""
     return code_blocks(text, "json")
 
 
