@@ -3315,6 +3315,17 @@ def _cuts_with_a_sign(node: ast.AST) -> bool:
 
 #: Each rule a docstring calls "the one reader" of, by the rule's name.
 ONE_READERS: dict[str, _OneReader] = {
+    "which database settings apply": _OneReader(
+        lambda node: _loads_attribute(node, "reads"),
+        ("src/katra/sql_store.py", "database_reads"),
+        {
+            ("src/katra/sql_store.py", "_iam_source"): (
+                "it copies the reads of the provider into the source of the"
+                " password, and database_reads joins them"
+            ),
+        },
+        "src/katra/sql_store.py",
+    ),
     "the flow map of a typed graph": _OneReader(
         lambda node: _calls(node, "of_graph"),
         ("evals/harness/identity.py", "of_system_graph"),

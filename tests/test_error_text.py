@@ -2,7 +2,7 @@
 
 :data:`ERRORS` holds one error for each vendor, in the words that the vendor
 uses, with the values that the vendor itself looks up. The tests of the files
-that each eval program writes read it too (``test_accept_cost_lints.py``).
+that each eval program writes read it too (``test_accept_cost.py``).
 """
 
 from __future__ import annotations

@@ -569,7 +569,7 @@ CALLS: dict[InjectedStage, Callable[[Step, Deployment, Seen], Awaitable[Called]]
 
 def _measured(step: Step, deployment: Deployment, seen: Seen) -> NodeRun:
     route = node_route(deployment, step.node).selection.route
-    return measured_run(seen[0] if seen else None, None, route, step.node)
+    return measured_run(seen, None, route, step.node)
 
 
 # -- the folder -----------------------------------------------------------------

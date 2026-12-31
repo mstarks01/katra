@@ -76,7 +76,7 @@ other. For an external or a direct row, the mapping reader accepted the author's
 
 **An expected link** is one that both blind readers gave: 45 links. One reader alone gave 5
 more, and these count for neither figure. The two readers gave the same relation for 41 of
-the 45.
+the 45. [`mapping-relations.md`](mapping-relations.md) corrects the reading of this figure.
 
 **What changed after the freeze.** The probe got corrections to its imports and to the small
 system of the cases. It also got the arms for one resource, the arms that count each

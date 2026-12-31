@@ -174,6 +174,8 @@ Offline, the conversion of its saved outputs loses nothing, so the loss of norma
 projection is zero, and the extraction's own loss is what it was. No model call measured an
 extraction that writes the graph directly. 1,165 of the 2,281 archived outputs fail today's gate
 or carry an issue, and stage A does not cover them.
+[`structured-knowledge-checks.md`](structured-knowledge-checks.md) corrects the reading of this
+figure.
 
 ## Recommendation
 

@@ -206,21 +206,23 @@ def adapter_call(
 
 
 def measured_run(
-    entry: Mapping[str, Any] | None,
+    answers: Sequence[Mapping[str, Any]],
     fallback: TokenUsage | None,
     route: str,
     node: str,
 ) -> NodeRun:
     """One replayed call as a node run that :func:`~evals.harness.consent.hold`
-    prices: the usage the provider reported, as ``seen`` records it, or
-    ``fallback`` where it reported none. The attempts and re-asks the retry
+    prices. ``answers`` is what ``seen`` got from the call: one entry, or none
+    where the call recorded no answer. The run holds the usage that the provider
+    reported, or ``fallback`` where it reported none. The attempts and re-asks the retry
     driver stamped go on the run too, so the hold prices each failed attempt
     as a graph run's node run does. The charge the provider reported goes on
     the run as ``reported_charge_usd``, which the hold counts where the price
     map holds no rate for the route."""
-    if entry is None:
+    if not answers:
         reported, attempts, reasks, charge = None, 1, 0, None
     else:
+        entry = answers[0]
         usage = entry["usage"]
         reported = None if usage is None else TokenUsage.model_validate(usage)
         attempts, reasks = entry["attempts"], entry["reasks"]
@@ -276,8 +278,8 @@ class HeldCalls:
                 self.raised = True
                 raise
             finally:
-                entry = seen[answered] if len(seen) > answered else None
-                self.steps.append([measured_run(entry, None, route, node)])
+                run = measured_run(seen[answered:], None, route, node)
+                self.steps.append([run])
 
         return call
 

@@ -674,7 +674,7 @@
     }
     return found;
   };
-  const sentAs = ({ answer, takes, skip }) => JSON.stringify([answer, takes || null, Boolean(skip)]);
+  const sentAs = ({ answer, partsBack, skip }) => JSON.stringify([answer, partsBack || null, Boolean(skip)]);
   const isRefused = (entry) => [refused, unkept].some((kept) => kept.get(entry.key) === sentAs(entry));
   const retryRefused = () => {
     refused.clear();
@@ -776,14 +776,14 @@
         // does not send them without end.
         const lost = left().filter((entry) => asSent.get(entry.key) === sentAs(entry));
         for (const entry of lost) {
-          if (entry.takes && !entry.answer) showHeld(rows.get(entry.key));
+          if (entry.partsBack && !entry.answer) showHeld(rows.get(entry.key));
           else unkept.set(entry.key, sentAs(entry));
         }
         if (lost.some((entry) => unkept.has(entry.key))) refuse(NOT_KEPT);
         // A Control states a fact that the submitter left unanswered, so its answer
         // shows again.
         const held = answersOf(view);
-        const stated = sent.find(({ key, takes }) => takes && holdsPart(held.get(key), takes));
+        const stated = sent.find(({ key, partsBack }) => partsBack && holdsPart(held.get(key), partsBack));
         if (stated) {
           refuse(`A Control answers “${stated.q.label}”, so its answer shows again.`
             + " Untick the Control, or choose another answer.");
@@ -853,9 +853,9 @@
     const held = answersOf(data);
     const { shown } = sharesOf(data);
     const listed = new Set([...data.early_questions, ...data.link_questions].map((q) => questionKey(q.key)));
-    return sent.filter(({ key, kind, answer, takes, skip }) => {
+    return sent.filter(({ key, kind, answer, partsBack, skip }) => {
       if (skip && listed.has(key)) return false;
-      if (takes && holdsPart(held.get(key), takes)) return false;
+      if (partsBack && holdsPart(held.get(key), partsBack)) return false;
       if (!answer) return true;
       if (kind !== "share") return holdsAnswer(held.get(key) || null, answer);
       return coveredCount([answer]) ? sameShare(shown.get(key), answer) : !shown.has(key);
@@ -871,7 +871,7 @@
     const shares = taken.filter(({ kind }) => kind === "share");
     const changed = new Set(taken.map(({ key }) => key));
     // The service takes the parts back before it reads the answers of the request.
-    for (const { key, takes } of taken) if (takes) held.set(key, withoutPart(held.get(key) || null, takes));
+    for (const { key, partsBack } of taken) if (partsBack) held.set(key, withoutPart(held.get(key) || null, partsBack));
     for (const { key, answer } of shares) {
       const [old, covered] = [shown.get(key), sharesByKey([answer])];
       for (const each of sharesByKey(old ? [answer, old] : [answer]).keys()) {
@@ -1311,7 +1311,7 @@
   // Redrawn from each payload.
   const drawIntro = (data) => {
     intro.replaceChildren();
-    const left = data.early_stop == null;
+    const asksMore = data.early_stop == null;
     // Each selected analysis whose precondition does not hold yet
     // (QuestionSet.gates): it will not run as the model reads now.
     const gates = Object.entries(data.framework_gates || {}).filter(([, state]) => state !== "satisfied");
@@ -1321,7 +1321,7 @@
       note.textContent = FORM_WORDS.gate_notes[state].replace("{name}", frameworkName(name));
       intro.append(note);
     }
-    if (!left) {
+    if (!asksMore) {
       const ready = document.createElement("p");
       ready.className = "hint";
       // The service's own reason decides the sentence (QuestionSet.empty_list_reason).
@@ -1337,7 +1337,7 @@
     const summary = data.early_summary;
     // What the list asks now, and what an answer can still add. An answer can
     // raise either count, so the line names no total (PauseSummary).
-    if (summary && left && summary.recommended) {
+    if (summary && asksMore && summary.recommended) {
       const now = document.createElement("p");
       now.className = "hint list-progress";
       now.textContent = `${counted(summary.recommended, "question is", "questions are")} in the list,`
@@ -1366,7 +1366,7 @@
             + (band.unaskable ? `, and no open question can settle ${band.unaskable} of them` : ""));
         }
       }
-      if (!left && open.length) {
+      if (!asksMore && open.length) {
         const lead = document.createElement("p");
         lead.className = "hint";
         lead.textContent = "Still open:";
@@ -1866,7 +1866,7 @@
   // ---- Showing the list ---------------------------------------------------
   const showQuestions = (data) => {
     // The service says whether the pause asks anything more (QuestionSet.empty_list_reason).
-    const left = data.early_stop == null;
+    const asksMore = data.early_stop == null;
     const saved = (data.answered_early || []).length || (data.answered_links || []).length
       || (data.skipped_early || []).length || (data.skipped_links || []).length;
     const gates = Object.entries(data.framework_gates || {}).filter(([, state]) => state !== "satisfied");
@@ -1877,7 +1877,7 @@
     // between, where the job's owner opens it. After a save, or after a
     // refused continue, only the start button starts it, and only the start
     // button starts the job of another account.
-    if (data.owned_by_viewer && !left && !saved && !gates.length && !optional
+    if (data.owned_by_viewer && !asksMore && !saved && !gates.length && !optional
       && !data.refusal) {
       startPause(data.run);
       revision = data.revision;
@@ -1917,15 +1917,15 @@
   // Keep bulk-answer and start actions in sync with the changing question set.
   updateQuestionActions = () => {
     if (!view) return;
-    const left = view.early_stop == null;
+    const asksMore = view.early_stop == null;
     const blank = blankCapabilities().length;
     noRestButton.hidden = !blank;
     noRestHint.hidden = !blank;
     noRestButton.disabled = answerBusy;
     noRestButton.textContent = "Answer “no” to every question about the application"
       + ` left blank (${blank})`;
-    skipButton.disabled = answerBusy || !left;
-    startButton.className = left ? "" : "primary";
+    skipButton.disabled = answerBusy || !asksMore;
+    startButton.className = asksMore ? "" : "primary";
   };
 
   // A refused answer is shown beside the list, and every answer stays as it
