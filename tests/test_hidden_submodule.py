@@ -1,9 +1,10 @@
-"""Each check that judges the name of a changed path sees a submodule entry,
-whatever the git configuration says.
+"""No git configuration hides a submodule entry from the five-class read, the
+ledger check, the short run, the check of a candidate change and the check of a
+submission.
 
 ``ignore = all`` in ``.gitmodules``, ``submodule.<name>.ignore`` and
 ``diff.ignoreSubmodules`` each tell ``git diff`` to leave out a submodule entry.
-Each check overrides them, and runs here over a scratch repository.
+Each of the five overrides them, and runs here over a scratch repository.
 """
 
 from __future__ import annotations
