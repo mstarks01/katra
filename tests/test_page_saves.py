@@ -8,29 +8,21 @@ start gives to the run.
 :class:`Questions` drives either page. :func:`random_job` gives one job random
 actions from a seed and makes the three comparisons. :func:`two_tabs_job` opens a
 paused job in two tabs, loses some responses and amends some jobs, and checks that
-no tab replaces an answer of the other one without a question. A longer run than
-that of CI sets the number of jobs of each page::
-
-    PAGE_SAVES_JOBS=600 pytest -s tests/test_page_saves.py -k random
-
-An account can hold 20 jobs that wait for answers, and an amended job of ``two tabs``
-stays, so a run of these takes at most 20 jobs.
-
-``PAGE_SAVES_FIRST`` is the first seed. ``PAGE_SAVES_CATALOG=1`` serves jobs with
-an assertion catalog, and ``PAGE_SAVES_WIDTH=390`` uses the width of a phone.
-The waits of a job use real time. A seed gives the same actions, but a save can land
-at another moment, so a failure does not always come back.
+no tab replaces an answer of the other one without a question.
+``python -m tests.page_jobs`` (:mod:`tests.page_jobs`) runs more jobs than CI does,
+and runs one seed again.
 """
 
 from __future__ import annotations
 
 import json
-import os
 import random
 import time
+import traceback
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from pathlib import Path
 from types import MappingProxyType
 from typing import Any
 from unittest import mock
@@ -44,7 +36,9 @@ from katra.jobs import Checkpoint, PipelineAwaiting, PipelineCompleted
 from tests import test_browser
 from tests import test_webapp_questions as web
 from tests.factories import HANG_SECONDS, asking_threat, sample_analysis
+from tests.page_jobs import JOBS, Batch, QuestionPage, Ran
 from tests.test_webapp_controls import zoned_model
+from webapp import page as page_files
 
 browser = test_browser.browser
 tiers = test_browser.tiers
@@ -3068,8 +3062,6 @@ _SAID: Mapping[Key, Mapping[str, tuple[str, ...]]] = MappingProxyType(
 #: Each part that the Control of a controlled job states.
 _CONTROLLED = {(key_of(PARTS, ORDERS), FACETS[0]), (key_of(CHOICE, ORDERS), "value")}
 _NOTES = ("we checked it", "since May", "")
-#: The random jobs of each page, and of two tabs, in one run of the suite.
-JOBS = MappingProxyType({"pause": 8, "report": 8, "two tabs": 4})
 
 
 class RandomJob:
@@ -3509,8 +3501,6 @@ class TwoTabs:
         self.read = [tab.asked.held() for tab in self.tabs]
         #: The tab that saved last, which is not behind.
         self.last = 0
-        #: How many times a tab asked, and how many responses were lost.
-        self.asked = self.lost = 0
         #: The questions with a conflict after the last round.
         self.asks: set[Key] = set()
 
@@ -3632,7 +3622,6 @@ class TwoTabs:
         if way == "goes":
             held[0].continue_()
         else:
-            self.lost += 1
             held[0].abort()
         if way != "goes":
             # The page reads an equal change of the other tab as its own, which landed.
@@ -3701,7 +3690,6 @@ class TwoTabs:
         page = tab.asked.page
         conflicts = page.locator(".conflict")
         while conflicts.count():
-            self.asked += 1
             choice = self.random.choice(("Keep mine", "Take theirs"))
             self.log.append(choice)
             conflicts.first.get_by_role("button", name=choice).evaluate(
@@ -3744,8 +3732,8 @@ class TwoTabs:
 
 
 def two_tabs_job(
-    browser, base: str, runner: StoresRunner, seed: int, *, width=1280
-) -> tuple[int, int]:
+    browser, base: str, runner: StoresRunner, seed: int, *, width: int
+) -> Ran:
     """Run the job of ``seed`` in two tabs, as :func:`random_job` runs one tab."""
     with (
         job(browser, base, runner, width=width) as first,
@@ -3753,17 +3741,18 @@ def two_tabs_job(
     ):
         driver = TwoTabs(first, second, seed)
         driver.run()
-        print(f"seed {seed}: asked {driver.asked}, lost {driver.lost}")
-        return sum(len(tab.asked.posts) for tab in driver.tabs), sum(
-            tab.missed for tab in driver.tabs
+        return Ran(
+            seed,
+            requests=sum(len(tab.asked.posts) for tab in driver.tabs),
+            missed=sum(tab.missed for tab in driver.tabs),
+            trace="\n".join([*driver.log, *(tab.asked.sent() for tab in driver.tabs)]),
         )
 
 
 def random_job(
-    browser, base: str, runner: StoresRunner, seed: int, *, report=False, width=1280
-) -> tuple[int, int]:
-    """Run the random job of ``seed``, and give how many requests its page sent
-    and how many actions found their control gone.
+    browser, base: str, runner: StoresRunner, seed: int, *, report: bool, width: int
+) -> Ran:
+    """Run the random job of ``seed``.
 
     One job in three starts from answers: on the pause page a Control gives them,
     and on the report page the run of the report read them."""
@@ -3784,49 +3773,63 @@ def random_job(
         driver.control = runner.control if controlled else None
         driver.settled = frozenset(tuple(row["key"]) for row in before)
         driver.run(chosen.randint(12, 28))
-        return len(asked.posts), driver.missed
+        trace = "\n".join([*driver.log, asked.sent()])
+        return Ran(seed, len(asked.posts), driver.missed, trace)
 
 
-def _setting(name: str, default: int) -> int:
-    return int(os.environ.get(f"PAGE_SAVES_{name}", default))
+def ran_jobs(browser, tiers, asks: QuestionPage, batch: Batch) -> list[Ran]:
+    """Run each job of ``batch``. An error of one job stops no other one."""
+    scripts = Path(batch.scripts) if batch.scripts else page_files._STATIC
+    ran = []
+    with (
+        mock.patch.object(page_files, "_STATIC", scripts),
+        service(tiers, catalog=batch.catalog) as (base, runner),
+    ):
+        for seed in range(batch.first, batch.first + batch.jobs):
+            place = (browser, base, runner, seed)
+            try:
+                if asks == "two-tabs":
+                    one = two_tabs_job(*place, width=batch.width)
+                else:
+                    one = random_job(*place, report=asks == "report", width=batch.width)
+            except Exception as wrong:  # noqa: BLE001 - keep the other jobs
+                problem = str(wrong)
+                if not isinstance(wrong, AssertionError):
+                    where = "".join(traceback.format_tb(wrong.__traceback__))
+                    problem = f"{type(wrong).__name__}: {wrong}\n{where}"
+                trace = "\n".join(getattr(wrong, "__notes__", ()))
+                one = Ran(seed, trace=trace, problem=problem or repr(wrong))
+            ran.append(one)
+    return ran
 
 
 @pytest.mark.parametrize("asks", JOBS)
 def test_a_random_job_saves_what_its_page_shows(browser, tiers, asks):
     """The page, the stored job and the run hold one set of answers after each
-    settled step of each random job. The module docstring says how to run more
-    jobs than the :data:`JOBS` of each page."""
-    from playwright.sync_api import Error as PlaywrightError
-
-    first, count = _setting("FIRST", 0), _setting("JOBS", JOBS[asks])
-    requests, missed, failed = 0, 0, []
-    catalog = bool(_setting("CATALOG", 0))
-    with service(tiers, catalog=catalog) as (base, runner):
-        for seed in range(first, first + count):
-            try:
-                width = _setting("WIDTH", 1280)
-                if asks == "two tabs":
-                    sent, gone = two_tabs_job(browser, base, runner, seed, width=width)
-                else:
-                    sent, gone = random_job(
-                        browser,
-                        base,
-                        runner,
-                        seed,
-                        report=asks == "report",
-                        width=width,
-                    )
-                requests += sent
-                missed += gone
-            except (AssertionError, PlaywrightError) as wrong:
-                failed.append(
-                    "\n".join(
-                        [f"seed {seed}: {wrong}", *getattr(wrong, "__notes__", ())]
-                    )
-                )
-    print(
-        f"{asks}: {count} jobs, {requests} requests, {len(failed)} failed,"
-        f" {missed} actions with no control"
-    )
+    settled step of each random job. :mod:`tests.page_jobs` gives more jobs than
+    the :data:`~tests.page_jobs.JOBS` of the suite."""
+    batch = Batch.given(asks)
+    ran = ran_jobs(browser, tiers, asks, batch)
+    if batch.results:
+        # The command reads each job and gives the verdict.
+        Path(batch.results).write_text(json.dumps(ran), encoding="utf-8")
+        return
+    failed = [
+        f"seed {one.seed}: {one.problem}\n{one.trace}" for one in ran if one.problem
+    ]
     assert not failed, "\n\n".join(failed)
-    assert missed <= max(3, count // 5), f"{missed} actions found no control"
+    missed = sum(one.missed for one in ran)
+    assert missed <= max(3, batch.jobs // 5), f"{missed} actions found no control"
+
+
+def test_an_error_of_one_random_job_stops_no_other_one(tiers, monkeypatch):
+    def random_job(browser, base, runner, seed, **_):
+        if seed == 1:
+            raise KeyError("store")
+        return Ran(seed)
+
+    monkeypatch.setattr(f"{__name__}.random_job", random_job)
+    first, wrong, last = ran_jobs(None, tiers, "pause", Batch(3))
+    assert (first, last) == (Ran(0), Ran(2))
+    assert wrong.seed == 1
+    assert wrong.problem.startswith("KeyError: 'store'\n  File ")

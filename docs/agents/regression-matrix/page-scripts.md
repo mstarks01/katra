@@ -3,6 +3,11 @@
 `docs/agents/regression-matrix.md` holds the rules for a row and the modules of
 each area.
 
+A change to a script of the question pages that holds answers also needs the random jobs of
+`python -m tests.page_jobs` before the push. "The checks before a push" in
+`docs/agents/code-review.md` gives the commands. A failed seed gives the actions
+for a new test and its row here.
+
 | Failure | Provenance | Contract | Production seam | Expected outcome | Test |
 |---|---|---|---|---|---|
 | An administrator loses unsaved changes with one click on a link | Spec #2675 | While a change waits, a link to another page of the app asks first and the window holds a `beforeunload` handler; a link that only scrolls never asks; a save or a discard removes both | `webapp/static/leave_guard.js`, with the count of each page script | The confirmation "Leave this page?"; "Stay" keeps the change and the focus on the link; with no change the link leaves at once | `test_browser.py::test_a_link_off_the_settings_page_asks_while_a_change_waits`; `test_browser.py::test_each_administration_page_asks_before_it_drops_a_change` |

@@ -3,6 +3,11 @@
 `docs/agents/regression-matrix.md` holds the rules for a row and the modules of
 each area.
 
+A change to `katra.answer_state`, `katra.answer_sets` or `katra.answer_bodies` also needs the random jobs of
+`python -m tests.page_jobs` before the push. "The checks before a push" in
+`docs/agents/code-review.md` gives the commands. A failed seed gives the actions
+for a new test and its row here.
+
 | Failure | Provenance | Contract | Production seam | Expected outcome | Test |
 |---|---|---|---|---|---|
 | A claim does not say which Sources it rests on | Scripted fixture | Each claim says "Based on" its quoted Sources and the Sources of its cited elements; one line counts the findings that rest on one Source alone | `katra.report_marks.claim_sources`, `katra.graph.assemble_report` | `claim_sources` on each block; a block whose Sources its grounds do not give fails the load | `test_report_marks.py::TestTheSourcesOfEachClaim` |

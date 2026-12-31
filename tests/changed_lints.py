@@ -49,14 +49,7 @@ from tests.source_tree import (
     parse,
     text_at,
 )
-from tests.suite_part import SHARD_IDS_VAR, SHARD_VAR, XDIST_WORKER_VAR
-
-#: The arguments of each pytest run.
-PYTEST = ("-q", "-p", "no:cacheprovider")
-
-#: The variables of the parent pytest run that a child run must not inherit:
-#: the CI part that the child would run and write the test IDs of.
-PARENT_RUN_VARS = (SHARD_VAR, SHARD_IDS_VAR, XDIST_WORKER_VAR)
+from tests.suite_part import PARENT_RUN_VARS, PYTEST, child_env
 
 #: The suffixes of a rule table that a lint opens by its file name.
 _TABLES = (".toml", ".json", ".tsv")
@@ -154,13 +147,10 @@ def _per_file_tests(lint: Path) -> list[str]:
     ]
 
 
-def child_env(since: str) -> dict[str, str]:
+def narrowed_env(since: str) -> dict[str, str]:
     """The environment of a child pytest that narrows the lints to the files
     changed since ``since``."""
-    env = {
-        var: value for var, value in os.environ.items() if var not in PARENT_RUN_VARS
-    }
-    return env | {CHANGED_SINCE_VAR: since}
+    return child_env() | {CHANGED_SINCE_VAR: since}
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -187,7 +177,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         narrowed = subprocess.run(
             [sys.executable, "-m", "pytest", *PYTEST, *per_file],
             cwd=REPO_ROOT,
-            env=child_env(since),
+            env=narrowed_env(since),
             check=False,
         )
         failed = narrowed.returncode != 0

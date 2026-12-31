@@ -13,11 +13,10 @@ from evals.harness.paths import REPO_ROOT
 from tests import changed_lints
 from tests.changed_lints import (
     CHANGED_SINCE_VAR,
-    PARENT_RUN_VARS,
-    PYTEST,
-    child_env,
+    narrowed_env,
     reads_a_change,
 )
+from tests.suite_part import PARENT_RUN_VARS, PYTEST
 
 ONE_READER = REPO_ROOT / "tests" / "test_one_reader_lints.py"
 
@@ -78,7 +77,7 @@ def test_each_per_file_test_holds_on_a_part_of_the_tree():
         [sys.executable, "-m", "pytest", *PYTEST, "-m", "per_file"]
         + [str(lint) for lint in changed_lints.lint_modules()],
         cwd=REPO_ROOT,
-        env=child_env("HEAD"),
+        env=narrowed_env("HEAD"),
         capture_output=True,
         text=True,
         check=False,
