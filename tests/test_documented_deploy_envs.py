@@ -140,7 +140,7 @@ def _section(text: str, heading: str) -> str:
     return "\n".join(body)
 
 
-def _blocks(text: str, language: str) -> list[str]:
+def code_blocks(text: str, language: str) -> list[str]:
     """Each code block of ``language`` in ``text``, without its indent."""
     found = re.findall(
         rf"^( *)```{language}\n(.*?)^\1```", text, re.DOTALL | re.MULTILINE
@@ -149,7 +149,7 @@ def _blocks(text: str, language: str) -> list[str]:
 
 
 def _block(text: str, language: str, index: int = 0) -> str:
-    blocks = _blocks(text, language)
+    blocks = code_blocks(text, language)
     assert len(blocks) > index, f"no {language} block {index} in the section"
     return blocks[index]
 
@@ -204,7 +204,7 @@ def _compose_env(compose: str) -> dict[str, str]:
 
 def _pod_env(first_run: str) -> dict[str, str]:
     """The ``env`` of the container of the one pod of the guide."""
-    blocks = _blocks(first_run, "yaml")
+    blocks = code_blocks(first_run, "yaml")
     assert len(blocks) == 1, "the first-run guide does not give exactly one yaml block"
     (container,) = yaml.safe_load(blocks[0])["spec"]["containers"]
     assert "envFrom" not in container, "the test cannot read an envFrom"

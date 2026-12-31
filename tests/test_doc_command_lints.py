@@ -64,7 +64,7 @@ _INVOCATION = re.compile(
 )
 
 
-def _parsers() -> dict[str, argparse.ArgumentParser]:
+def command_parsers() -> dict[str, argparse.ArgumentParser]:
     """Each subcommand's parser, built the way ``main`` builds it."""
     built = {}
     for name, command in COMMANDS.items():
@@ -124,7 +124,7 @@ def test_every_documented_command_exists():
 def unaccepted_flags(rest: str) -> list[str]:
     """The flags in one invocation that its subcommand does not accept."""
     tokens = _tokens(rest)
-    parsers = _parsers()
+    parsers = command_parsers()
     if not tokens or tokens[0] not in parsers:
         return []
     accepted = _options(parsers[tokens[0]])

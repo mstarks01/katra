@@ -124,7 +124,7 @@ say "the labels" or "the reference set", read *what an agent recorded*.
 
 Nothing in this directory ships in the production image — the corpus, the
 ledger, and the scorer are test-side only, and the package build takes just
-`src/katra`. Three companion guides:
+`src/katra`. Four companion guides:
 
 - **[BLESSING.md](BLESSING.md)** — how to author a new golden case, including a
   reference set per framework it declares.
@@ -134,6 +134,9 @@ ledger, and the scorer are test-side only, and the package build takes just
 - **[TUNING.md](TUNING.md)** — how to use these evals to improve the models. Read
   it per instrument: every score is computed offline, and only producing
   a fresh sweep's reports needs credentials.
+- **[Vertex-Sweeps.md](../docs/Vertex-Sweeps.md)** — the commands of a sweep
+  with Gemini models on Vertex AI, from a new machine to the chosen model of
+  each tier.
 
 ## Layout
 

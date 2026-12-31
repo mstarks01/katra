@@ -7,7 +7,11 @@
 # co-author or its source, in any form. The pre-push hook runs this over the
 # commits being pushed, and .github/workflows/attribution.yml runs the base
 # branch's copy of it over a pull request's commits and body and over every
-# push to main.
+# push to main. The rule also covers issues, comments, code, documentation and
+# generated files, which this check does not read.
+#
+# A model that the service runs, such as the model of a tier, is not
+# attribution, so a text can name one.
 #
 #     check-attribution <git log range arguments>   e.g. origin/main..HEAD
 #     check-attribution --text                      reads standard input

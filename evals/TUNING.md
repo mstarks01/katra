@@ -45,7 +45,9 @@ runs" in [`AGENTS.md`](../AGENTS.md).
   models, so you need whatever the tiers in `config/model_tiers.toml` select —
   Google Cloud application default credentials plus a project and location for
   Vertex, or an API key for Anthropic or OpenAI. See
-  [Configuration](../docs/Configuration.md#provider-environment). Scoring
+  [Configuration](../docs/Configuration.md#provider-environment). For Gemini
+  models on Vertex, [Vertex-Sweeps](../docs/Vertex-Sweeps.md) gives the commands,
+  from a new machine on. Scoring
   itself is offline — the matcher is a rule and the standing of the unmatched
   comes from the vote ledger — and so are `verify_corpus.py`, `pytest` and
   `calibrate`.
