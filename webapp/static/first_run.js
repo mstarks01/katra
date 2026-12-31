@@ -140,7 +140,7 @@
     transcript: { label: PAGE_LABELS.transcript, text: null },
     diagram: { label: PAGE_LABELS.diagram, text: null },
   };
-  const held = () => Object.entries(UPLOADS).filter(([, upload]) => upload.text !== null);
+  const filledUploads = () => Object.entries(UPLOADS).filter(([, upload]) => upload.text !== null);
 
   // The Owner Files this analysis copies (ADR 0119). "Select from Files"
   // lists the files in Files in a dialog, and the form lists the chosen ones.
@@ -156,7 +156,7 @@
   // An image row counts here for no byte: the server counts the text of its
   // reading, not the bytes of its image.
   const updateDescriptionRemaining = () => {
-    const used = [box.value, ...held().map(([, upload]) => upload.text)]
+    const used = [box.value, ...filledUploads().map(([, upload]) => upload.text)]
       .reduce((sum, text) => sum + new TextEncoder().encode(text).length, 0)
       + chosenFiles().reduce((sum, file) => sum + file.size_bytes, 0);
     const remaining = maxDescriptionBytes - used;
@@ -166,11 +166,11 @@
     remainingNote.classList.toggle("field-error", remaining < 0);
     return remaining;
   };
-  const needsDescription = () => !held().length && !chosen.size && !formDiagrams.count();
+  const needsDescription = () => !filledUploads().length && !chosen.size && !formDiagrams.count();
   // How many more sources the analysis takes: the description where it holds
   // text, each upload, each chosen file and each diagram count one each.
   const sourceRoom = () => formDiagrams.maxSources
-    - (box.value.trim() ? 1 : 0) - held().length - chosen.size - formDiagrams.count();
+    - (box.value.trim() ? 1 : 0) - filledUploads().length - chosen.size - formDiagrams.count();
   const removeButton = (id) => button("Remove", () => { chosen.delete(id); drawChosen(); }, "quiet");
   const drawChosen = () => {
     const present = new Set(ownerFiles.map((file) => file.id));
@@ -314,7 +314,7 @@
     ...(box.value.trim() || needsDescription()
       ? [{ kind: "description", label: PAGE_LABELS.description, text: box.value }]
       : []),
-    ...held().map(([kind, upload]) => ({ kind, label: upload.label, text: upload.text })),
+    ...filledUploads().map(([kind, upload]) => ({ kind, label: upload.label, text: upload.text })),
   ];
 
   // The start button is off while a submission or a run is under way, and
@@ -1322,16 +1322,16 @@
       intro.append(note);
     }
     if (!asksMore) {
-      const ready = document.createElement("p");
-      ready.className = "hint";
+      const introLine = document.createElement("p");
+      introLine.className = "hint";
       // The service's own reason decides the sentence (QuestionSet.empty_list_reason).
       // No reason says every fact is settled, so the page lists what stays open.
       const heldBack = counted((data.early_held_back || []).length, "more question is", "more questions are");
-      ready.textContent = data.asks === false
+      introLine.textContent = data.asks === false
         ? "This analysis asks no questions. Untick or resolve a Control, then choose Start the analysis."
         : FORM_WORDS.empty_list[data.early_stop].replace("{held_back}", heldBack)
           + " You can still change an answer below. Nothing runs until you choose Start the analysis.";
-      intro.append(ready);
+      intro.append(introLine);
     }
     // What the pause leaves open (PauseSummary): never "everything is settled".
     const summary = data.early_summary;
@@ -2152,7 +2152,7 @@
     const put = () => sessionStorage.setItem(key, JSON.stringify(entry));
     try {
       put();
-      for (const [kind, upload] of held()) {
+      for (const [kind, upload] of filledUploads()) {
         entry.uploads[kind] = { text: upload.text, name: document.getElementById(`${kind}-name`).textContent };
         try {
           put();

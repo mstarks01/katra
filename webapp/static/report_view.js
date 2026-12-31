@@ -208,8 +208,8 @@
     return frag;
   };
   // An element of the prose `text`, for the fields a model wrote rather than the ones this page words.
-  const proseEl = (tag, cls, text) => {
-    const n = h(tag, { class: cls });
+  const proseEl = (tagName, cls, text) => {
+    const n = h(tagName, { class: cls });
     n.append(prose(text));
     return n;
   };

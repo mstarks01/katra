@@ -557,17 +557,17 @@ function recordCard(record, target, values, answered, framework) {
     return card;
   }
   answered.set(target.fingerprint, record.label);
-  const select = document.createElement("select");
-  select.dataset.finding = target.fingerprint;
-  select.dataset.framework = framework;
+  const markMenu = document.createElement("select");
+  markMenu.dataset.finding = target.fingerprint;
+  markMenu.dataset.framework = framework;
   for (const value of ["", ...values]) {
     const o = document.createElement("option");
     o.value = value;
     o.textContent = value ? value[0].toUpperCase() + value.slice(1) : "—";
-    select.append(o);
+    markMenu.append(o);
   }
   const mark = h("div", { class: "mark" });
-  mark.append(h("span", { class: "hint" }, "Your mark"), select);
+  mark.append(h("span", { class: "hint" }, "Your mark"), markMenu);
   card.append(mark);
   return card;
 }

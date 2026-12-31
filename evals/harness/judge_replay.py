@@ -919,8 +919,9 @@ def command_judge_replay(args: argparse.Namespace) -> int:
     )
     # The sweep's own hold, between calls rather than between cases: it prices
     # the usage each call reported, and it asks again by typing, or stops where
-    # --accept-cost leaves no hand to ask. This loop does not use
-    # HeldCalls, which never asks and which refuses a call with no usage.
+    # --accept-cost leaves no hand to ask. HeldCalls never asks, and it sends no
+    # call after one that reported no usage. This loop counts such a call at its
+    # estimate, so it does not use HeldCalls.
     ask = None if args.accept_cost is not None else input
     steps: list[list[NodeRun]] = []
     stopped: str | None = None

@@ -1057,7 +1057,7 @@ const questionList = ({
         const wrote = Object.entries(partsOf(share ? share.answer : box.sharedAnswer()));
         // A part that the element holds otherwise is a newer answer of another tab than
         // the one that "Undo" puts back.
-        if (wrote.some(([part, said]) => now[part] && now[part] !== said)) box.undo.rows.delete(rowKey(row));
+        if (wrote.some(([part, value]) => now[part] && now[part] !== value)) box.undo.rows.delete(rowKey(row));
         else if (covers(row) ? row.inherited : wrote.some(([part]) => !now[part])) undone.split = false;
       }
       for (const row of members) {
