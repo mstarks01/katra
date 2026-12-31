@@ -871,12 +871,6 @@ const questionList = ({
   // order, or first where there is none. A row joins `prev`'s box where the
   // groups match, and a facet row joins its table; otherwise a new box opens
   // right after `prev`'s box. The row's node is created here.
-  const insertAfter = (parent, node, after) => {
-    const children = [...parent.children];
-    const at = after ? children.indexOf(after) : -1;
-    const next = children[at + 1] || null;
-    parent.insertBefore(node, next);
-  };
   const place = (row, before) => {
     // A row opened from a box beside the list has no place in it.
     const prev = before && before.box ? before : null;
@@ -1194,6 +1188,13 @@ const questionList = ({
 };
 
 // The rules both pages read, so neither keeps its own copy.
+// Put `node` in `parent` after its child `after`, or first where that is null.
+const insertAfter = (parent, node, after) => {
+  const children = [...parent.children];
+  const at = after ? children.indexOf(after) : -1;
+  const next = children[at + 1] || null;
+  parent.insertBefore(node, next);
+};
 // A question's key as every page map holds it: the JSON of the key the
 // service serves, for a link row and a fact row alike. One reader, so a
 // finding's link and the question it reaches agree on every page.
@@ -1481,9 +1482,7 @@ const nextRequest = (left, others, current) => {
   const answersOf = (kind) => sent.filter((entry) => entry.kind === kind && entry.answer).map((entry) => entry.answer);
   const [links, facts, shares] = ["link", "fact", "share"].map(answersOf);
   const takeBack = sent.filter((entry) => entry.takes).map(({ q, takes }) => ({ key: q.key, facets: takes }));
-  // The service refuses an answer beside a take-back of the whole answer.
-  const whole = takeBack.filter((each) => each.facets.length === 0);
-  facts.push(...answersOfOthers(others, shares, [...facts, ...whole], current));
+  facts.push(...answersOfOthers(others, shares, { facts, takeBack }, current));
   return {
     sent,
     body: {
@@ -1499,19 +1498,27 @@ const nextRequest = (left, others, current) => {
 // replaces each share of its question. The row of an element of one of the
 // `others` (`otherShares`) shows its answer with no tick, so the page sends that
 // answer as the element's own. `current` holds the answer of each row by key. An
-// element that a share or one of the `entries` of the request answers or takes back
-// sends none here.
-const answersOfOthers = (others, shares, entries, current) => {
+// element that a share or one of the `facts` of the request answers sends none here.
+// The service refuses an answer beside a take-back of the same part (`takeBack`), so
+// the element sends the other parts, and nothing where the whole answer goes.
+const answersOfOthers = (others, shares, { facts, takeBack }, current) => {
   const sent = new Set(shares.map((share) => shareKey(share.answer.key)));
-  const answered = new Set([...entries.map((entry) => questionKey(entry.key)), ...sharesByKey(shares).keys()]);
+  const gone = new Map(takeBack.map(({ key, facets }) => [questionKey(key), facets]));
+  const whole = [...gone].filter(([, facets]) => facets.length === 0).map(([key]) => key);
+  const answered = new Set([
+    ...facts.map((fact) => questionKey(fact.key)), ...whole, ...sharesByKey(shares).keys(),
+  ]);
   return [...sharesByKey(others)]
     .filter(([key, share]) => sent.has(shareKey(share.answer.key)) && !answered.has(key))
     .map(([key, share]) => {
       const now = current.get(key);
-      if (!now) return { ...share.answer, key: JSON.parse(key) };
-      if (!now.facets || !share.answer.facets) return now;
-      return withDetail({ key: now.key, facets: { ...share.answer.facets, ...now.facets } }, now.detail);
-    });
+      let own = now || { ...share.answer, key: JSON.parse(key) };
+      if (now?.facets && share.answer.facets) {
+        own = withDetail({ key: now.key, facets: { ...share.answer.facets, ...now.facets } }, now.detail);
+      }
+      return gone.has(key) ? withoutPart(own, gone.get(key)) : own;
+    })
+    .filter((answer) => answer);
 };
 // Two answers are one answer when the fields the submitter gives agree. The
 // service serves every field, with its defaults and with the value it

@@ -1030,12 +1030,13 @@
     const fix = button(`Answer “${other.label}” “${value}” too, in one save`, () => {
       fix.remove();
       retryRefused();
-      const answer = { key: other.key, value };
       const row = rows.get(otherKey);
-      if (row) {
-        if (row.compact) drawOpen(row, row.saved);
-        row.show(answer);
-      } else fixes.set(otherKey, { q: other, answer });
+      if (row?.compact) drawOpen(row, row.saved);
+      // The correction changes the value alone, so the note stays.
+      const now = row ? row.read() : answersOf(view).get(otherKey);
+      const answer = withDetail({ key: other.key, value }, now?.detail);
+      if (row) row.show(answer);
+      else fixes.set(otherKey, { q: other, answer });
       flush();
     }, "quiet");
     answerProblem.append(" ", fix);
@@ -1205,6 +1206,9 @@
       if (!row) conflicts.delete(key);
       else if (!dirty(row)) clearConflict(row);
     }
+    // `drawBoxes` draws the line of a row beside the list again, or the list draws the
+    // question, unless the submitter still edits the row.
+    for (const [key, row] of [...rows]) if (row.lazyBox && !busy(row)) rows.delete(key);
     // A new row the service ranks above the editor the submitter is typing
     // in waits until the focus leaves that editor, so the editor does not
     // move. A new row below it is drawn at once.
@@ -1733,8 +1737,8 @@
     if (data.asks) tail.append(fix);
   };
   // The boxes beside the list: every earlier answer, every skipped question,
-  // and the questions the list leaves out. Each is redrawn from the payload
-  // unless the submitter is editing inside it; then it waits for the next save.
+  // and the questions the list leaves out. Each is redrawn from the payload,
+  // except a row that the submitter edits.
   // "Answer it" and "Change" build an editor only when pressed.
   const drawBoxes = (data) => {
     const held = answersOf(data);
@@ -1750,10 +1754,11 @@
       .flatMap((control) => control.facts.map((at) => ({ ...data.control_facts[at], name: control.name })))
       .filter((f) => f.state !== "stated")
       .map((f) => [questionKey(f.answer.key), f]));
-    // A question the list holds, compact or open, is not drawn in a box too.
-    const inList = (key) => {
+    // A question has one editor. One that the list holds, compact or open, or that the
+    // submitter edits in another box has no line in this one.
+    const elsewhere = (box, key) => {
       const row = rows.get(key);
-      return Boolean(row && !row.lazyBox);
+      return Boolean(row && row.lazyBox !== box);
     };
     const lazyRow = (box, q, kind, before) => {
       const key = rowKey({ q, kind });
@@ -1782,40 +1787,50 @@
       }
       row.append(kept);
       // A fact no question asks is listed, and no editor can change it.
-      if (kind === "control") {
-        box.append(row);
-        return;
-      }
+      if (kind === "control") return row;
       const open = button(before ? "Change" : "Answer it", () => {
         open.hidden = true;
         kept.hidden = true;
-        const entry = { q, kind, node: row, saved: before || null, listed: false, lazyBox: box };
+        const entry = { q, kind, node: row, saved: before || null, listed: false, lazyBox: box, line: row };
         rows.set(key, entry);
         drawAlone(entry, row, before || null);
         if (entry.input && typeof entry.input.focus === "function") entry.input.focus();
       }, "quiet");
       row.append(" ", open);
-      box.append(row);
+      return row;
     };
+    // Draw each line of a box again, because "Change" starts from the answer that its
+    // line shows. The line of a row that the submitter edits stays in its place.
     const redraw = (box, title, entries) => {
-      if (holdsLazyBusy(box)) return;
-      for (const [key, row] of [...rows]) if (row.lazyBox === box) rows.delete(key);
-      box.replaceChildren();
-      box.hidden = !entries.length;
+      const edited = new Map();
+      for (const [key, row] of rows) {
+        if (row.lazyBox === box) edited.set(key, row.line);
+      }
+      const stays = new Set(edited.values());
+      for (const line of [...box.children]) if (!stays.has(line)) line.remove();
       const summary = document.createElement("summary");
-      summary.textContent = title(entries.length);
-      box.append(summary);
-      for (const { q, kind, before } of entries) lazyRow(box, q, kind, before);
+      insertAfter(box, summary, null);
+      let prev = summary;
+      for (const { q, kind, before } of entries) {
+        const key = rowKey({ q });
+        const line = edited.get(key) || lazyRow(box, q, kind, before);
+        if (!edited.delete(key)) insertAfter(box, line, prev);
+        prev = line;
+      }
+      // An edited row whose question a save moved to another box counts here too.
+      const count = entries.length + edited.size;
+      summary.textContent = title(count);
+      box.hidden = !count;
     };
-    const outside = (entries) =>
-      entries.filter((entry) => !inList(rowKey(entry)));
+    const outside = (box, entries) =>
+      entries.filter((entry) => !elsewhere(box, rowKey(entry)));
     // A question answered in part and skipped has its one editor under
     // "Skipped for now", so the page cannot send two answers to one key.
     const setAside = new Set([
       ...(data.skipped_links || []).map((q) => questionKey(q.key)),
       ...(data.skipped_early || []).map((q) => questionKey(q.key)),
     ]);
-    const answered = outside([
+    const answered = outside(earlierBox, [
       ...(data.answered_links || []).map((a) => ({ q: a, kind: "link", before: { principal: a.principal, element: a.answer.element } })),
       ...(data.answered_early || []).map((a) => ({ q: a, kind: "fact", before: a.answer })),
     ]).filter((entry) => !setAside.has(rowKey(entry)));
@@ -1823,18 +1838,20 @@
     const listed = new Set(answered.map(rowKey));
     for (const f of controlFacts.values()) {
       const q = { key: f.answer.key, label: f.label, origin: { rung: "control", name: f.name } };
-      if (f.state === "written" && !listed.has(questionKey(q.key)) && !inList(questionKey(q.key))) {
+      if (f.state === "written" && !listed.has(questionKey(q.key)) && !elsewhere(earlierBox, questionKey(q.key))) {
         answered.push({ q, kind: "control", before: f.answer });
       }
     }
     redraw(earlierBox, (n) => `Your answers (${n})`, answered);
-    const skipped = outside([
+    const skipped = outside(skippedBox, [
       ...(data.skipped_links || []).map((q) => ({ q, kind: "link", before: null })),
       ...(data.skipped_early || []).map((q) => ({ q, kind: "fact", before: held.get(questionKey(q.key)) || null })),
     ]);
     redraw(skippedBox, (n) => `Skipped for now (${n}, optional)`, skipped);
-    const more = outside([...(data.early_held_back || []), ...(data.early_below_floor || [])]
-      .map((q) => ({ q, kind: "fact", before: held.get(questionKey(q.key)) || null })));
+    // "Your answers" lists a question that is answered in part.
+    const more = outside(moreBox, [...(data.early_held_back || []), ...(data.early_below_floor || [])]
+      .map((q) => ({ q, kind: "fact", before: held.get(questionKey(q.key)) || null })))
+      .filter((entry) => !listed.has(rowKey(entry)));
     redraw(moreBox, (n) => `More questions (${n}, optional, not in the list)`, more);
     if (!moreBox.hidden) {
       const moreHint = document.createElement("p");
@@ -1845,8 +1862,6 @@
       moreBox.insertBefore(moreHint, [...moreBox.children][1] || null);
     }
   };
-  const holdsLazyBusy = (box) =>
-    [...rows.values()].some((row) => row.lazyBox === box && busy(row));
 
   // ---- Showing the list ---------------------------------------------------
   const showQuestions = (data) => {
