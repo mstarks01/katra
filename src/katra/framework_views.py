@@ -10,8 +10,8 @@ assessment for that framework.
 
 **A fact that no reader was asked for is not an unknown fact.** An unknown fact
 is one that the Sources were read for and do not state. A fact that a view needs
-and that the job did not ask for is "not read". :func:`_not_read` derives those
-facts from the frameworks of the job and the present
+and that the job did not ask for is "not read". The view derives those facts
+from the frameworks of the job and the present
 :func:`~katra.frameworks.vocabulary`.
 """
 
@@ -146,7 +146,7 @@ def _view(
         )
     capabilities = _unread_capabilities(package, graph, selected)
     predicates = _unread_predicates(
-        package, selected if report.assertions is not None else ()
+        package, selected if report.ran_assertion_pass else ()
     )
     decides_units = reads_capabilities([package.name])
     return FrameworkView(

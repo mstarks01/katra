@@ -170,7 +170,7 @@ UNIT_TEXT_CREDITS: Mapping[FrameworkName, str | None] = MappingProxyType(
     {
         "asvs": (
             "Requirement texts: OWASP Application Security Verification Standard"
-            " 5.0.0 (https://github.com/OWASP/ASVS), CC BY-SA 4.0."
+            " (https://github.com/OWASP/ASVS), CC BY-SA 4.0."
         ),
         "stride": None,
     }

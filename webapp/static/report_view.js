@@ -221,7 +221,7 @@
 
   // The label and the meaning of a rejected claim that rules on its unit, by
   // the step that ended it. For `evidence` the page says which reader ruled:
-  // the lane excluded it and the critic agreed, while "Does it apply here?" on
+  // the lane excluded it and the critic agreed, while APPLIES_HERE on
   // the same row still carries the rule's own answer, which may be unknown.
   const UNIT_RULING = WORDS.unit_ruling;
   // The heading of the group of findings a Control row covers, and the words
@@ -803,7 +803,7 @@
         body.append(h("p", { class: "req" }, row.text));
       }
       if (applies[row.unit]) {
-        body.append(h("div", { class: "lbl" }, "Does it apply here?"));
+        body.append(h("div", { class: "lbl" }, APPLIES_HERE));
         // Plain text: the reason quotes the submitter, so no backtick is read.
         body.append(h("p", {}, applies[row.unit].reason));
       }
@@ -984,7 +984,7 @@
     [
       h("div", { class: "lbl" }, `What ${frameworkName(view.framework)} ${view.version} asks`),
       h("p", { class: "req" }, row.text),
-      ...(row.reason ? [h("div", { class: "lbl" }, "Does it apply here?"), h("p", {}, row.reason)] : []),
+      ...(row.reason ? [h("div", { class: "lbl" }, APPLIES_HERE), h("p", {}, row.reason)] : []),
       ...(row.not_read.length ? [factList(WORDS.view_units["not-read"][0], row.not_read)] : []),
       ...(row.unknown.length ? [factList("Not stated in the sources", row.unknown)] : []),
     ]);

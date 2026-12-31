@@ -4842,7 +4842,7 @@ def test_the_page_writes_the_comparisons_of_a_lead_once(browser):
     assert text.count("S-01 shows what is open.") == 2
 
 
-def _view_report(case_number: str, selected: str):
+def _view_report(case_number: str, selected: FrameworkName):
     """The finished report of one corpus case under the framework ``selected``."""
     from tests import test_framework_views as views
 
