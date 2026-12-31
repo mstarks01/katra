@@ -150,6 +150,30 @@ minutes and 1.1 GB for a small change, and 3.5 minutes and 1.2 GB for a large
 one, because it runs the lints of the third item. CI runs the full lint set. Do
 not run `pytest -m lint` before a push.
 
+A change to a page script that holds answers needs random jobs too. These scripts
+are `answer_editor.js`, `question_list.js`, `first_run.js` and `report_view.js` in
+`webapp/static/`. The same holds for a change to `answer_state.py`,
+`answer_sets.py` or `answer_bodies.py` in `src/katra/`. Run 60 jobs of each page
+before the push, with a first seed that no earlier run used:
+
+```sh
+for page in pause report two-tabs; do
+  uv run --group browser python -m tests.page_jobs $page --jobs 60 --first <seed> --processes 3
+done
+```
+
+The three commands took 8 minutes and 2.5 GB in a measured run. 60 jobs are
+sufficient to find a fault such as these two. On the page scripts of `549dafe73`,
+"Undo" loses an own answer: 11 of 60 jobs failed on the page of a paused analysis,
+and 13 of 60 on the page of a report. On the page scripts of `4ffaf6bb6`, one tab
+replaces an answer of the other one: 16 of 60 jobs in two tabs failed. A fault that
+needs a slow machine can stay hidden.
+
+The docstring of `tests/page_jobs.py` gives each option. `--seed` runs one job
+again with its actions, `--load` makes the machine slow, and
+`--scripts origin/main` serves the page scripts of `main`, which shows whether the
+scripts of the change make a failure. The service stays that of the working tree.
+
 A pull request to `main` that changes only files under `docs/research/` gets a
 short CI run: the static checks and the full lint set. The other tests read none
 of those files. The push to `main` after its merge runs the full suite.
