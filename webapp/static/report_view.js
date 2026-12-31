@@ -496,6 +496,24 @@
   // lead shows its comparisons, and each other one names that finding. The
   // words are the service's, and a fact quotes the submission, so each string
   // goes in as text.
+  // The elements that a lead is about, each as its tag.
+  const leadElements = (ids) => {
+    const about = h("div", { class: "refs" });
+    ids.forEach((id, i) => about.append(...(i ? [" | "] : []), ref(id)));
+    return about;
+  };
+  // Each open comparison of a lead, with its facts, then the count of the
+  // comparisons that the service leaves out.
+  const leadComparisons = (lead) => {
+    const shown = lead.comparisons.map(each => {
+      const open = h("div", { class: "comparison" });
+      const facts = h("ul");
+      each.facts.forEach(fact => facts.append(h("li", { class: "meta" }, fact)));
+      open.append(`${each.reason}:`, facts);
+      return open;
+    });
+    return lead.left_out ? [...shown, h("p", { class: "meta" }, `${lead.left_out}.`)] : shown;
+  };
   function answeredBlock(marks, t) {
     const block = h("div", { class: "field answered" });
     const leads = marks.answered.get(t.id) || [];
@@ -506,20 +524,11 @@
     const list = h("ul");
     leads.forEach(lead => {
       const item = proseEl("li", null, lead.question);
-      const about = h("div", { class: "refs" });
-      lead.element_ids.forEach((id, i) => about.append(...(i ? [" | "] : []), ref(id)));
-      item.append(about);
+      item.append(leadElements(lead.element_ids));
       if (lead.scopes) item.append(h("p", { class: "unknown" }, lead.scopes));
       const here = lead.shown_in === t.id;
       if (!here && lead.comparisons.length) item.append(h("p", { class: "meta" }, `${lead.elsewhere}.`));
-      (here ? lead.comparisons : []).forEach(each => {
-        const open = h("div", { class: "comparison" });
-        const facts = h("ul");
-        each.facts.forEach(fact => facts.append(h("li", { class: "meta" }, fact)));
-        open.append(`${each.reason}:`, facts);
-        item.append(open);
-      });
-      if (here && lead.left_out) item.append(h("p", { class: "meta" }, `${lead.left_out}.`));
+      if (here) item.append(...leadComparisons(lead));
       list.append(item);
     });
     if (leads.length) block.append(list);
@@ -936,6 +945,82 @@
     el("analyses").append(section);
     frameworkNotes(block, marks);
   }
+
+  // ---- The other frameworks ---------------------------------------------------
+  // What code alone says of the assessment under each framework that the job
+  // did not select (katra.framework_views). No analysis ran for these, so a
+  // view shows no finding, no severity and no verdict. Every string is
+  // untrusted and lands as text.
+  const VIEWS = JSON.parse(document.getElementById("framework_views").textContent);
+  // A closed list of the questions or the facts `lines`, under `label`.
+  const factList = (label, lines) => {
+    const box = h("div", { class: "field" });
+    const list = h("ul");
+    lines.forEach(line => list.append(h("li", {}, line)));
+    box.append(h("div", { class: "lbl" }, label), list);
+    return box;
+  };
+  // A closed row: `head` on the row, and `body` under it.
+  const viewRow = (head, body) => {
+    const row = h("details", { class: "unit" });
+    const inner = h("div", { class: "unit-body" });
+    inner.append(...body);
+    row.append(h("summary", {}, ...head), inner);
+    return row;
+  };
+  // One rule's question, with each place where the rule raised it.
+  const leadRow = ({ question, places }) => viewRow(
+    [h("span", { class: "state" }, counted(places.length, "lead", "leads")), h("span", { class: "question" }, question)],
+    places.map(place => {
+      const item = h("div", { class: "lead" });
+      item.append(leadElements(place.element_ids));
+      if (place.open_facts.length) item.append(factList("Open facts", place.open_facts));
+      if (place.scopes) item.append(h("p", { class: "meta" }, place.scopes));
+      item.append(...leadComparisons(place));
+      return item;
+    }));
+  const viewUnitRow = (view, row) => viewRow(
+    [code(row.unit), ...(row.band ? [h("span", { class: "state" }, row.band)] : []), h("span", { class: "gist" }, row.text)],
+    [
+      h("div", { class: "lbl" }, `What ${frameworkName(view.framework)} ${view.version} asks`),
+      h("p", { class: "req" }, row.text),
+      ...(row.reason ? [h("div", { class: "lbl" }, "Does it apply here?"), h("p", {}, row.reason)] : []),
+      ...(row.not_read.length ? [factList(WORDS.view_units["not-read"][0], row.not_read)] : []),
+      ...(row.unknown.length ? [factList("Not stated in the sources", row.unknown)] : []),
+    ]);
+  VIEWS.forEach(view => {
+    const name = frameworkName(view.framework);
+    const box = h("details", { class: "framework-view" });
+    box.append(h("summary", {}, `${name} · no analysis ran`));
+    box.append(h("p", {}, `This assessment did not select ${name}, so no analysis ran for it. ` +
+      "Fixed rules read the facts that the assessment holds, and this list is the result. It holds no findings."));
+    const note = WORDS.view_gate_notes[view.precondition];
+    if (note) box.append(h("p", { class: "gate-note" }, note.replaceAll("{name}", name)));
+    if (view.deciding.length) box.append(factList("An answer to one of these can decide it", view.deciding));
+    if (view.leads.length) {
+      box.append(h("h3", {}, "Leads"),
+        h("p", { class: "meta" }, "A lead is a question that a rule raised for an analysis to investigate. It is not a finding, and no one investigated it."),
+        ...view.leads.map(leadRow));
+    }
+    view.units.forEach(({ state, rows }) => {
+      const [label, meaning] = WORDS.view_units[state];
+      const group = h("details", { class: "finding-group" });
+      group.append(h("summary", {}, `${label} · ${rows.length}`), h("p", { class: "meta" }, meaning),
+        ...rows.map(row => viewUnitRow(view, row)));
+      box.append(group);
+    });
+    if (view.not_read.length) {
+      const group = h("details", { class: "finding-group" });
+      group.append(h("summary", {}, `Facts not read yet · ${view.not_read.length}`),
+        h("p", { class: "meta" }, `${name} uses these facts, and this analysis did not ask the sources for them. They are not unknown: the sources can state them.`),
+        factList(WORDS.view_units["not-read"][0], view.not_read));
+      box.append(group);
+    }
+    const credit = WORDS.unit_text_credits[view.framework];
+    if (credit && view.units.length) box.append(h("p", { class: "meta" }, credit));
+    el("framework-views").append(box);
+  });
+  el("framework-views").hidden = !VIEWS.length;
 
   // ---- Questions --------------------------------------------------------------
   // What the report asks: which element each principal is (link questions),

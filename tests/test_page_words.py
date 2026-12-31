@@ -29,6 +29,7 @@ from katra.claims import (
 )
 from katra.execution import AnswerFailureKind
 from katra.fact_answers import FactStatus
+from katra.framework_views import UnitState
 from katra.frameworks import PreconditionResult
 from katra.job_state import PageStatus
 from katra.jobs import JobFailure, JobFailureKind, RunFailureKind
@@ -60,6 +61,9 @@ REPORT_TABLES = {
     "CHANGE_LINES": Change,
     "SOURCE_NOTES": page_words.NotedSourceField,
     "FRAMEWORK_DISPLAY_NAMES": FrameworkName,
+    "VIEW_UNIT_WORDS": UnitState,
+    "VIEW_GATE_NOTES": PreconditionResult,
+    "UNIT_TEXT_CREDITS": FrameworkName,
 }
 
 
@@ -116,6 +120,7 @@ def test_the_report_page_reads_each_table_from_its_island():
         parent=None,
         controls=(),
         recent_login=None,
+        runnable=(),
         brand=DEFAULT_BRAND,
     ).html
     sent = _island(page, "report_words")
@@ -203,6 +208,7 @@ def test_the_report_page_carries_the_facet_answers():
         parent=None,
         controls=(),
         recent_login=None,
+        runnable=(),
         brand=DEFAULT_BRAND,
     ).html
     assert _island(page, "facet_answers") == list(FACET_ANSWERS)

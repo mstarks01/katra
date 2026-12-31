@@ -274,8 +274,8 @@ class OpenLine:
 
 
 @dataclass(frozen=True)
-class AnsweredLead:
-    """One lead that a finding answers, in the words that a report shows."""
+class LeadInWords:
+    """One lead of a Candidate rule, in the words that a page shows."""
 
     question: str
     element_ids: tuple[str, ...]
@@ -288,7 +288,7 @@ class AnsweredLead:
 
 def answered_leads(
     block: FrameworkAnalysis, graph: SystemGraph
-) -> dict[str, list[AnsweredLead]]:
+) -> dict[str, list[LeadInWords]]:
     """The leads that each claim of ``block`` answers, by claim ID, as its lane
     agent stated them (:class:`~katra.claims.AnsweredCandidate`).
 
@@ -297,7 +297,7 @@ def answered_leads(
     another version or of no known version, so a lead has the facts and the
     scopes that the lane read. A block that states no link
     runs no rule, and the rules run once for a block. Claims that answer one
-    lead share one :class:`AnsweredLead`, and :func:`first_claims` says which
+    lead share one :class:`LeadInWords`, and :func:`first_claims` says which
     claim shows its comparisons.
     """
     links = block.answered_candidates
@@ -310,8 +310,8 @@ def answered_leads(
         for held in generate_candidates(graph, package.lanes, package.rules).values()
         for candidate in held.candidates
     }
-    in_words: dict[tuple[str, tuple[str, ...]], AnsweredLead] = {}
-    found: dict[str, list[AnsweredLead]] = {}
+    in_words: dict[tuple[str, tuple[str, ...]], LeadInWords] = {}
+    found: dict[str, list[LeadInWords]] = {}
     for link in links:
         key = (link.rule_id, link.element_ids)
         if key not in in_words:
@@ -322,8 +322,8 @@ def answered_leads(
 
 
 def first_claims(
-    answered: Mapping[str, Sequence[AnsweredLead]],
-) -> dict[AnsweredLead, str]:
+    answered: Mapping[str, Sequence[LeadInWords]],
+) -> dict[LeadInWords, str]:
     """The first claim that answers each lead of ``answered``.
 
     The report page and the Markdown export write the comparisons of a lead
@@ -331,7 +331,7 @@ def first_claims(
     their text grows with the leads, and not with the links, whose count the
     agents control.
     """
-    first: dict[AnsweredLead, str] = {}
+    first: dict[LeadInWords, str] = {}
     for claim_id, found in answered.items():
         for lead in found:
             first.setdefault(lead, claim_id)
@@ -345,23 +345,29 @@ def open_elsewhere(claim_id: str) -> str:
 
 def _answered_lead(
     link: AnsweredCandidate, question: str | None, candidate: Candidate | None
-) -> AnsweredLead:
+) -> LeadInWords:
     """``link`` in words. Where the rules give no such lead, the line says so
     and names the rule, because the statement of the agent still stands."""
     if question is None or candidate is None:
         gone = f"The rules of this service do not give this question again ({link.rule_id})"
-        return AnsweredLead(gone, link.element_ids, "", (), "")
+        return LeadInWords(gone, link.element_ids, "", (), "")
+    return lead_in_words(question, candidate)
+
+
+def lead_in_words(question: str, candidate: Candidate) -> LeadInWords:
+    """``candidate`` in words, where ``question`` is the question of its rule.
+    A lead that is not settled says so, with each open comparison of it."""
     if candidate.scope_evidence is None or candidate.scope_open is None:
-        return AnsweredLead(question, link.element_ids, "", (), "")
+        return LeadInWords(question, candidate.element_ids, "", (), "")
     comparisons = []
     for each in candidate.scope_open.comparisons:
         one, many = _SCOPE_NOUNS[each.kind]
         reason = _OPEN_REASONS[each.reason].format(one=one, many=many)
         comparisons.append(OpenLine(reason, each.facts))
     more = candidate.scope_open.left_out
-    return AnsweredLead(
+    return LeadInWords(
         question,
-        link.element_ids,
+        candidate.element_ids,
         _OPEN_SCOPES[candidate.scope_evidence],
         tuple(comparisons),
         f"{more} more open {'comparison' if more == 1 else 'comparisons'}"

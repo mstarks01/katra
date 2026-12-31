@@ -151,6 +151,7 @@ def test_the_report_page_keeps_each_answer_it_posts_back_exact():
         parent=None,
         controls=(),
         recent_login=None,
+        runnable=(),
         brand=DEFAULT_BRAND,
     ).html
     earlier = json.loads(payloads_of(html)["earlier"])

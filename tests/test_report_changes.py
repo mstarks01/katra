@@ -410,6 +410,7 @@ def test_the_report_page_shows_the_merge_and_the_ambiguous_lines():
         parent=None,
         controls=(),
         recent_login=None,
+        runnable=(),
         brand=DEFAULT_BRAND,
     ).html
 

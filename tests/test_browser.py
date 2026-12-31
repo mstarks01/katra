@@ -4776,6 +4776,7 @@ def _drawn(browser, report, **options):
         parent=None,
         controls=(),
         recent_login=None,
+        runnable=(),
         brand=DEFAULT_BRAND,
     ).html
     page.route(

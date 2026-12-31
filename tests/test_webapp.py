@@ -1055,6 +1055,7 @@ def test_the_injection_point_escapes_every_angle_bracket():
         parent=None,
         controls=(),
         recent_login=None,
+        runnable=(),
         brand=DEFAULT_BRAND,
     ).html
 
@@ -1600,6 +1601,7 @@ def test_no_free_text_field_reaches_the_page_as_markup():
         parent=None,
         controls=(),
         recent_login=None,
+        runnable=(),
         brand=DEFAULT_BRAND,
     ).html
 
@@ -1687,6 +1689,7 @@ def test_a_submitted_nonce_placeholder_is_not_substituted():
         parent=None,
         controls=(),
         recent_login=None,
+        runnable=(),
         brand=DEFAULT_BRAND,
     )
 
@@ -1717,6 +1720,7 @@ def test_the_page_carries_the_link_questions_its_catalog_raises():
         parent=None,
         controls=(),
         recent_login=None,
+        runnable=(),
         brand=DEFAULT_BRAND,
     )
 
@@ -2884,6 +2888,7 @@ class TestTheReportPageGetsARowPerUnit:
             parent=None,
             controls=(),
             recent_login=None,
+            runnable=(),
             brand=DEFAULT_BRAND,
         ).html
 

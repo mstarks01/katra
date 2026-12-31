@@ -24,6 +24,7 @@ from katra.claims import (
     VerdictStatus,
 )
 from katra.fact_answers import FactStatus
+from katra.framework_views import UnitState
 from katra.frameworks import PACKAGES, PreconditionResult, framework_names
 from katra.job_state import (
     PageStatus,
@@ -112,6 +113,58 @@ UNIT_RULING_WORDS: Mapping[UnitRuling, tuple[str, str]] = MappingProxyType(
             "Excluded by review",
             "A lane excluded it and the critic agreed. The rule's own answer is above.",
         ),
+    }
+)
+
+#: What a view of a framework that the job did not select says of a group of
+#: units: its label, and what it means. No entry says that a unit is met.
+VIEW_UNIT_WORDS: Mapping[UnitState, tuple[str, str]] = MappingProxyType(
+    {
+        "applicable": (
+            "Applies",
+            "Each of these has a subject in this system. No one checked whether"
+            " the system meets it.",
+        ),
+        "not-read": (
+            "Not read yet",
+            "Each of these waits on a fact that this analysis did not ask the"
+            " sources for. The sources can state it.",
+        ),
+        "open": (
+            "Open",
+            "Each of these waits on a fact that the sources do not state, or that"
+            " they state in two ways.",
+        ),
+        "not-applicable": (
+            "Does not apply",
+            "The facts of this assessment say that each of these has no subject"
+            " in this system.",
+        ),
+    }
+)
+
+#: What a view says of a framework whose **Precondition** is not satisfied.
+#: ``{name}`` stands for the framework.
+VIEW_GATE_NOTES: Mapping[PreconditionResult, str | None] = MappingProxyType(
+    {
+        "satisfied": None,
+        "refuted": "The system model shows that {name} does not apply to this system.",
+        "undecidable": (
+            "The facts of this assessment do not say whether {name} applies to"
+            " this system."
+        ),
+    }
+)
+
+#: The credit under the texts of a framework's units, or ``None`` where this
+#: repository wrote the texts or the framework has none.
+UNIT_TEXT_CREDITS: Mapping[FrameworkName, str | None] = MappingProxyType(
+    {
+        "asvs": (
+            "Requirement texts: OWASP Application Security Verification Standard"
+            " 5.0.0 (https://github.com/OWASP/ASVS), CC BY-SA 4.0."
+        ),
+        "stride": None,
     }
 )
 
@@ -474,6 +527,9 @@ ReportTable = Literal[
     "recommendations",
     "source_notes",
     "framework_names",
+    "view_units",
+    "view_gate_notes",
+    "unit_text_credits",
 ]
 
 #: Every table the report page reads, by its key in the ``report_words`` island.
@@ -488,6 +544,9 @@ REPORT_WORDS: Mapping[ReportTable, Mapping[Any, object]] = MappingProxyType(
         "recommendations": RECOMMENDATION_HEADINGS,
         "source_notes": SOURCE_NOTES,
         "framework_names": FRAMEWORK_DISPLAY_NAMES,
+        "view_units": VIEW_UNIT_WORDS,
+        "view_gate_notes": VIEW_GATE_NOTES,
+        "unit_text_credits": UNIT_TEXT_CREDITS,
     }
 )
 
