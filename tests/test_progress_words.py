@@ -332,6 +332,7 @@ JOB_ENTRIES: dict[graph.Entry, ProgressMode] = {
     graph.ENTRY_HEAD_ONLY: "to-questions",
     graph.ENTRY_EXTRACT: "to-report",
     graph.ENTRY_RESUME: "to-report",
+    graph.ENTRY_LINKED: "to-report",
 }
 
 
@@ -700,13 +701,18 @@ def test_the_stream_of_a_run_that_ended_carries_no_node_frame(tiers):
 #: parent, with the stage where the bar of the Resumed Job starts: the stage
 #: where a paused parent stopped, counted in the stages of a run to the
 #: report. The parent in the ``to-report`` mode that asked for answers is a
-#: finished report, and the bar of its follow-up starts at 0.
+#: finished report, and the bar of its follow-up starts at 0. So does the bar
+#: of a Linked Job, which starts from the facts of a finished report.
 PARENT_RUNS: dict[tuple[RunStart, ProgressMode], tuple[list[str], int]] = {
     ("answers", "to-questions"): (
         [graph.EXTRACT_NODE, graph.VALIDATE_NODE, graph.ASSERT_NODE, "catalog"],
         3,
     ),
     ("answers", "to-report"): (
+        [graph.EXTRACT_NODE, graph.PREPARE_NODE, graph.ASSEMBLE_NODE],
+        0,
+    ),
+    ("facts", "to-report"): (
         [graph.EXTRACT_NODE, graph.PREPARE_NODE, graph.ASSEMBLE_NODE],
         0,
     ),
@@ -755,8 +761,9 @@ def resumed_job(
         resumption=Resumption(
             parent_id=parent.id,
             checkpoint=Checkpoint(system_model=report.system_model, assertions=None),
-            follow_up=graph.ASSEMBLE_NODE in nodes,
+            follow_up=graph.ASSEMBLE_NODE in nodes and start != "facts",
         ),
+        adds=sample_names()[0] if start == "facts" else None,
         parent_revision=parent.revision,
     )
     child.transition("running")

@@ -400,6 +400,11 @@ STATE_ASSERTION_PROPOSAL = StateKey[dict[str, Any]]("assertion_proposal")
 # What ``capabilities`` emits: a ``CapabilityReading``, before code checks its
 # rows and writes them into the valid model (ADR 0086).
 STATE_CAPABILITY_READING = StateKey[dict[str, Any]]("capability_reading")
+#: Each key that the run of a Linked Job asks the capability reader for
+#: (:attr:`~katra.jobs.Resumption.unread`). The node ``unread_capabilities``
+#: renders the table of the reader from it, and ``stated`` drops a row on any
+#: other key. Absent on each other job.
+STATE_UNREAD_CAPABILITIES = StateKey[list[str]]("unread_capabilities")
 # What ``prepare`` made of that proposal: an ``AssertionRecord``, the catalog
 # every lane selected from and the rows the resolver refused. Written once by
 # ``prepare`` and read by every ``merge`` and by ``assemble``, so the catalog an
@@ -578,6 +583,7 @@ SHARED_STRUCTURED_KEYS: frozenset[StateKey[Any]] = frozenset(
         STATE_ASSERT_SECTIONS,
         STATE_ASSERTION_PROPOSAL,
         STATE_CAPABILITY_READING,
+        STATE_UNREAD_CAPABILITIES,
         STATE_ASSERTION_CATALOG,
         STATE_VALID_MODEL,
         STATE_DOMAIN_PACKS,

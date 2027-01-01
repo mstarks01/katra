@@ -46,12 +46,14 @@ from katra.answer_state import (
     AlreadyResumed,
     Answers,
     AnswerState,
+    LinkedJob,
     SavedAnswers,
     SavedDraft,
     SourcesOverLimit,
 )
 from katra.authorization import Restrictions, runnable_frameworks
 from katra.budgets import BudgetPolicy
+from katra.capabilities import CAPABILITIES, CapabilityKey
 from katra.certification import CertificationGate, CertifyResult
 from katra.characters import without_emoji
 from katra.claims import (
@@ -68,6 +70,8 @@ from katra.errors import ConfigError, refusal_text
 from katra.execution import measured_input
 from katra.fact_answers import FactAnswer
 from katra.fact_writes import LineageConflict
+from katra.framework_views import START_REFUSALS, added_reading
+from katra.frameworks import package_for
 from katra.graph import ASSERT_NODE, EXTRACT_NODE, Entry
 from katra.graph_api import SystemGraph
 from katra.job_controls import (
@@ -98,6 +102,7 @@ from katra.jobs import (
     UnreadableSchema,
     WorkStore,
     Yielded,
+    ended,
     readable,
 )
 from katra.links import (
@@ -407,7 +412,11 @@ class Answerable:
             revision=record.revision,
             resumed_by=self.resumed_by,
             draft=record.draft,
-            carried_in=record.carried,
+            # A finished job asks for no carried answer. A Linked Job only keeps
+            # the answers that its framework does not read.
+            carried_in=record.carried
+            if record.status == "awaiting-answers"
+            else NO_ANSWERS,
             renames=tuple(record.carried_renames),
             controls=tuple(record.controls),
             scopes=None
@@ -1125,6 +1134,102 @@ class JobAnswers:
             controls=parent.controls,
             control_scopes=scopes,
             control_facts=outcome.control_facts,
+            assertion_pass=parent.assertion_pass,
+        )
+        return await self.admit(record, start=start)
+
+    async def add_framework(
+        self,
+        job_id: str,
+        owner_id: str,
+        requested: Requested,
+        *,
+        start: Start,
+        caller_role: Role,
+    ) -> Started:
+        """Start the **Linked Job** that analyses a finished assessment under a
+        framework that its job did not select (ADR 0054).
+
+        The new job runs the lanes and the critic of ``requested`` over the
+        stored record. It extracts nothing and runs no assertion pass. It
+        reads the Sources only for each Capability that no reader of the
+        assessment was asked for (:func:`~katra.framework_views.added_reading`),
+        so the reading changes no fact that the assessment holds. It is
+        admitted as a new job. The parent keeps its report, its answers and its
+        own follow-up, and the new job's report offers one follow-up.
+
+        Where ``job_id`` has a follow-up with a report, the new job starts from
+        that report, which holds each later answer. So it asks no answer of
+        the follow-up again.
+
+        A framework that the owner cannot run raises
+        :class:`~katra.selection.SelectionError`, as at a submission
+        (ADR 0148). :class:`Refused` says why the assessment cannot take the
+        framework: the job selected it already, its follow-up still runs, the
+        job is a Linked Job or comes from one, or
+        :data:`~katra.framework_views.START_REFUSALS`. The store refuses a
+        second Linked Job for one framework (``already_added``).
+        """
+        answerable = await self.answerable(job_id, owner_id)
+        self.servable(answerable.record)
+        while answerable.resumed_by is not None:
+            later = await self.envelope(answerable.resumed_by, owner_id)
+            if not ended(later):
+                raise Refused(
+                    "The follow-up of this report still runs. Wait for its report,"
+                    " which holds your later answers."
+                )
+            self.servable(later)
+            answerable = await self.answerable(later.id, owner_id)
+        parent, report = answerable.record, answerable.report
+        if report is None:
+            await self.missing(parent, "report")
+        (selection,) = resolve_selection(
+            await self.runnable(owner_id, caller_role=caller_role), [requested]
+        )
+        if selection.name in parent.selection():
+            raise Refused("This assessment holds an analysis of this framework.")
+        if (await self.store.additions(parent.id, owner_id)).linked:
+            raise Refused(
+                "This analysis was added to an earlier one. Add a framework from"
+                " the report of the first analysis."
+            )
+
+        def linked() -> tuple[LinkedJob, tuple[CapabilityKey, ...]]:
+            reading = added_reading(package_for(selection.name), report, report.graph())
+            if reading.refusal is not None:
+                raise Refused(START_REFUSALS[reading.refusal])
+            state = answerable.state()
+            return (
+                self._refusing(state.linked, selection.name, limits=self.limits),
+                tuple(key for key in CAPABILITIES if key in reading.capabilities),
+            )
+
+        added, unread = await built_off_loop(owner_id, linked)
+        record = JobRecord.create(
+            owner_id=owner_id,
+            caller_role=caller_role,
+            sources=added.run.sources,
+            frameworks=[selection],
+            system_name=parent.system_name,
+            title=parent.title,
+            ask_questions=parent.ask_questions,
+            answers=added.run.answers,
+            shown_early=added.run.shown,
+            skipped_early=added.run.skipped,
+            resumption=Resumption(
+                parent_id=parent.id,
+                checkpoint=added.run.checkpoint,
+                certification=parent.certification,
+                follow_up=added.run.follow_up,
+                unread=unread,
+            ),
+            adds=selection.name,
+            parent_revision=parent.revision,
+            carried=added.set_aside,
+            controls=parent.controls,
+            control_scopes=parent.control_scopes,
+            control_facts=added.run.control_facts,
             assertion_pass=parent.assertion_pass,
         )
         return await self.admit(record, start=start)

@@ -24,6 +24,7 @@ from katra.brand import DEFAULT_BRAND
 from katra.claim_identity import finding_key
 from katra.claims import MitigatingRow, UnknownRef, Verdict
 from katra.graph_api import RecordGraph
+from katra.jobs import NO_ADDITIONS
 from katra.report import Report
 from katra.report_changes import FindingChange, report_changes
 from tests import test_webapp
@@ -412,6 +413,8 @@ def test_the_report_page_shows_the_merge_and_the_ambiguous_lines():
         recent_login=None,
         runnable=(),
         brand=DEFAULT_BRAND,
+        adds=None,
+        additions=NO_ADDITIONS,
     ).html
 
     text = run_report_page(html)["analyses"]

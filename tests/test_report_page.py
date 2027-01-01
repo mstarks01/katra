@@ -19,6 +19,7 @@ from katra.brand import DEFAULT_BRAND
 from katra.claims import UnknownRef, UnreconciledKind, UnreconciledRuling
 from katra.fact_answers import FactAnswer
 from katra.frameworks import framework_display_name
+from katra.jobs import NO_ADDITIONS
 from katra.readings import reading_mermaid
 from katra.report import InputRef, Report
 from katra.sources import Source
@@ -111,6 +112,8 @@ def page_script() -> str:
         recent_login=None,
         runnable=(),
         brand=DEFAULT_BRAND,
+        adds=None,
+        additions=NO_ADDITIONS,
     ).html
     # The head's theme script, then the page's code slot.
     _, script = re.findall(r"<script nonce=\"[^\"]*\">(.*?)</script>", html, re.DOTALL)
@@ -168,6 +171,8 @@ def page(answered=(), shown=(), final=False, skipped=()):
         recent_login=None,
         runnable=(),
         brand=DEFAULT_BRAND,
+        adds=None,
+        additions=NO_ADDITIONS,
     ).html
 
 
@@ -230,6 +235,8 @@ def two_findings():
         recent_login=None,
         runnable=(),
         brand=DEFAULT_BRAND,
+        adds=None,
+        additions=NO_ADDITIONS,
     ).html
 
 
@@ -293,6 +300,8 @@ def test_findings_that_rest_on_one_missing_control_share_a_group(monkeypatch):
             recent_login=None,
             runnable=(),
             brand=DEFAULT_BRAND,
+            adds=None,
+            additions=NO_ADDITIONS,
         ).html
     )["analyses"]
     assert (
@@ -323,6 +332,8 @@ def test_conditional_and_dismissed_findings_each_keep_their_own_row():
             recent_login=None,
             runnable=(),
             brand=DEFAULT_BRAND,
+            adds=None,
+            additions=NO_ADDITIONS,
         ).html
     )["analyses"]
     assert "Conditional findings · 1" in text
@@ -398,6 +409,8 @@ def test_a_corrected_finding_is_marked_on_its_card():
         recent_login=None,
         runnable=(),
         brand=DEFAULT_BRAND,
+        adds=None,
+        additions=NO_ADDITIONS,
     ).html
     assert "Corrected after this report" in run_report_page(html)["analyses"]
 
@@ -422,6 +435,8 @@ def test_an_owner_s_answer_is_marked_as_unchecked():
         recent_login=None,
         runnable=(),
         brand=DEFAULT_BRAND,
+        adds=None,
+        additions=NO_ADDITIONS,
     ).html
     text = run_report_page(html)["analyses"]
     assert "your answer; the service did not check it" in text
@@ -453,6 +468,8 @@ def test_a_quote_no_check_read_is_marked_as_unchecked(checked):
         recent_login=None,
         runnable=(),
         brand=DEFAULT_BRAND,
+        adds=None,
+        additions=NO_ADDITIONS,
     ).html
     text = run_report_page(html)["analyses"]
     quote = threat.grounds[0]
@@ -480,6 +497,8 @@ def test_an_owner_s_answer_keeps_its_label_in_an_unchecked_block():
         recent_login=None,
         runnable=(),
         brand=DEFAULT_BRAND,
+        adds=None,
+        additions=NO_ADDITIONS,
     ).html
     text = run_report_page(html)["analyses"]
     assert "your answer; the service did not check it" in text
@@ -546,6 +565,8 @@ def test_the_page_counts_a_re_ask_where_the_block_does(kind):
             recent_login=None,
             runnable=(),
             brand=DEFAULT_BRAND,
+            adds=None,
+            additions=NO_ADDITIONS,
         ).html
     )["framework-notes"]
 
@@ -595,6 +616,8 @@ def test_a_description_names_an_element_by_its_name():
             recent_login=None,
             runnable=(),
             brand=DEFAULT_BRAND,
+            adds=None,
+            additions=NO_ADDITIONS,
         ).html
     )["analyses"]
 
@@ -647,6 +670,8 @@ def test_a_description_names_an_evidence_reference_by_its_label():
             recent_login=None,
             runnable=(),
             brand=DEFAULT_BRAND,
+            adds=None,
+            additions=NO_ADDITIONS,
         ).html
     )["analyses"]
 
@@ -739,6 +764,8 @@ def test_a_follow_up_says_how_each_finding_moved():
         recent_login=None,
         runnable=(),
         brand=DEFAULT_BRAND,
+        adds=None,
+        additions=NO_ADDITIONS,
     ).html
     text = run_report_page(html)["analyses"]
 
@@ -817,6 +844,8 @@ def test_every_ground_kind_renders_its_label_and_its_reference():
             recent_login=None,
             runnable=(),
             brand=DEFAULT_BRAND,
+            adds=None,
+            additions=NO_ADDITIONS,
         ).html
     )["analyses"]
 
@@ -978,6 +1007,8 @@ def test_a_count_of_one_reads_in_the_singular():
             recent_login=None,
             runnable=(),
             brand=DEFAULT_BRAND,
+            adds=None,
+            additions=NO_ADDITIONS,
         ).html
     )
     assert "1 confirmed finding: 1 high." in parts["analyses"]
@@ -1017,6 +1048,8 @@ def test_the_export_lists_the_link_answers_and_the_corrections_the_page_shows():
         recent_login=None,
         runnable=(),
         brand=DEFAULT_BRAND,
+        adds=None,
+        additions=NO_ADDITIONS,
     ).html
     printed = run_report_page(follow_up)["export-questions"]
     assert "Answers this report readbatch loaderAnswer: none of these" in printed
@@ -1035,6 +1068,8 @@ def test_the_export_lists_the_link_answers_and_the_corrections_the_page_shows():
         recent_login=None,
         runnable=(),
         brand=DEFAULT_BRAND,
+        adds=None,
+        additions=NO_ADDITIONS,
     ).html
     printed = run_report_page(final)["export-questions"]
     assert "Answer: I don't know" in printed
@@ -1055,6 +1090,8 @@ def test_the_page_carries_the_zones_the_service_assumed():
             recent_login=None,
             runnable=(),
             brand=DEFAULT_BRAND,
+            adds=None,
+            additions=NO_ADDITIONS,
         ).html,
     )
     assert json.loads(assumed) == sorted(report.system_model.assumed_zone_elements())
@@ -1124,6 +1161,8 @@ def test_the_pipeline_shows_each_fingerprint_once_with_its_steps():
             recent_login=None,
             runnable=(),
             brand=DEFAULT_BRAND,
+            adds=None,
+            additions=NO_ADDITIONS,
         ).html
     )["nodes"]
     assert "StepModelTime" in nodes
@@ -1197,6 +1236,8 @@ def read_from_an_image(sent_size=(2576, 1932)):
         recent_login=None,
         runnable=(),
         brand=DEFAULT_BRAND,
+        adds=None,
+        additions=NO_ADDITIONS,
     ).html
     return run_report_page(html, search="?view=about")["report-facts"]
 
@@ -1253,6 +1294,8 @@ def test_a_render_builds_one_graph_of_the_report(monkeypatch, final):
         recent_login=None,
         runnable=(),
         brand=DEFAULT_BRAND,
+        adds=None,
+        additions=NO_ADDITIONS,
     )
 
     assert len(built) == 1
@@ -1282,6 +1325,8 @@ def test_the_changes_read_the_graph_of_the_page(monkeypatch):
         recent_login=None,
         runnable=(),
         brand=DEFAULT_BRAND,
+        adds=None,
+        additions=NO_ADDITIONS,
     )
 
     assert sorted(map(id, built)) == sorted(map(id, (report, previous)))

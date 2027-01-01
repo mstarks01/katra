@@ -71,7 +71,8 @@ const workspace = (() => {
       const link = h("a", { class: "analysis-row" });
       const generated = h("time", {}, "Generated " + new Date(report.generated_at).toLocaleString(undefined, {dateStyle: "medium", timeStyle: "short"}));
       generated.dateTime = report.generated_at;
-      link.append(h("strong", {}, report.name), generated);
+      const frameworks = h("span", {}, report.frameworks.map((name) => frameworkNames[name]).join(" · "));
+      link.append(h("strong", {}, report.name), frameworks, generated);
       link.href = "/report/" + encodeURIComponent(report.run);
       el("report-list").append(link);
     });

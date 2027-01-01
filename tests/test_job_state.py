@@ -90,6 +90,7 @@ def _unreadable(status: JobStatus | None, job_id: str = "job-1") -> UnreadableRe
         reserved_tokens=0,
         measured_tokens=None,
         surface="web",
+        adds=None,
     )
 
 

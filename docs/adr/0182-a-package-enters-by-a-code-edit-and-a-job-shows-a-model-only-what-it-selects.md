@@ -60,6 +60,9 @@
   for a third package starts before that package exists, a test in place of
   a filter holds two of the rules, and the instruction digest covers each output
   schema
+- **Amended by**: the maintainer's rulings of 2026-12-31 on
+  [#3182](https://github.com/mstarks01/katra/issues/3182), under which a
+  **Linked Job** selects a framework that its parent did not (rule 4)
 - **Evidence**: the comments on #2913:
   [test 20](https://github.com/mstarks01/katra/issues/2913#issuecomment-8046792715),
   [test 26](https://github.com/mstarks01/katra/issues/2913#issuecomment-8049409066),
@@ -115,7 +118,7 @@ store a fact that no selected package reads.
 | 1. A package is a code edit | Holds | The three lints that rule 1 names |
 | 2. Data needs no core edit | Holds for a table | `tests/test_standards_links.py`. No loader for a data file of concepts exists. |
 | 3. A class for each predicate | Holds | The package gate and `tests/test_predicate_readers.py` |
-| 4. An unselected package changes no input of a model | Holds for the questions, for a job that continues another, for the carried answers, for the assertion pass, for the capability reader, for the critic and its re-ask, and for the instruction digest | The code that rule 4 names, `tests/test_reuse_answers.py` and `tests/test_job_vocabulary.py` |
+| 4. An unselected package changes no input of a model | Holds for the questions, for a job that continues another, for a **Linked Job**, for the carried answers, for the assertion pass, for the capability reader, for the critic and its re-ask, and for the instruction digest | The code that rule 4 names, `tests/test_reuse_answers.py`, `tests/test_linked_framework.py` and `tests/test_job_vocabulary.py` |
 | 5. The shared limits stay | Holds | It needs no code |
 | 6. A Capability key belongs to no package | The key names no package. A test guards the parent of a field row. | `tests/test_field_capabilities.py`. `tests/test_job_vocabulary.py` holds that the capability reader states only an active key. |
 | 7. The Evidence Catalog follows the selection | Holds for the rows of the assertion pass. Each package reads each predicate, so no other row is outside a selection. | The gate, `tests/test_job_vocabulary.py` and `tests/test_predicate_readers.py` |
@@ -343,11 +346,31 @@ the checkpoint and the selection of that job, so the selection sets no part asid
 there. An "I don't know" writes the note and the extracted value of the notes,
 and the attribute stays open.
 
+**A Linked Job selects a framework that its parent did not select**, by the
+maintainer's rulings of 2026-12-31 (ADR 0054). It starts from the record of its
+parent and has the active vocabulary of its own framework. So its lanes and its
+critic get what a job that selects the framework at the start gives them for the
+same record and the same answers. One case differs. Where a correction to "I don't
+know" opens a trust zone again, the Assumption on the zone has the words of code
+and not those of extraction. The model that it starts from holds the value
+that extraction gave to each attribute, and each statement of the capability
+reader on a key that its framework reads. The run writes each answer
+again, so no part of an answer that it does not take stays. An answer that states
+a Capability that its framework does not read is set aside, and
+`JobRecord.carried` of the Linked Job keeps it. The capability reader gets only
+the keys that no reader of the assessment was asked for and that the assessment
+holds nothing about.
+
 Today:
 
 - A resumed job and an amended job take the selection of the job that they
   continue (`parent.whole_frameworks()` in `job_answers.py`). So no resume and
   no amendment on `main` changes the selection.
+- `JobAnswers.add_framework` starts a Linked Job with the framework that the
+  owner adds. `AnswerState.linked` gives the answers and `fact_writes.linked_model`
+  gives the model that it starts from.
+  `tests/test_linked_framework.py::test_a_linked_job_sends_the_requests_of_a_job_that_selects_the_framework`
+  holds the equality for each development case.
 - A new job can carry the answers of an earlier job (`carried_from` in
   `job_answers.py`), and the new job can have another selection.
   `carried_from` does not compare the packages of the two jobs.
@@ -580,7 +603,7 @@ parent Capability. A new package states its own rows in its code edit.
 | --- | --- | --- |
 | The table of the assertion pass | `prompts.render_predicates` renders the extracted predicates of the active vocabulary, which are each of the 27 for each present selection | No change |
 | The enums of the assertion pass | `assertions.proposal_schema` lists the extracted predicates of the active vocabulary, and the types of their subjects, which are each of the 6 for each present selection | No change |
-| The table of the capability reader | `extraction_gate.judge_extraction` renders the active Capability keys that no statement answers. A job whose packages read no key gets no table | No change |
+| The table of the capability reader | `extraction_gate.judge_extraction` renders the active Capability keys that no statement answers. A job whose packages read no key gets no table. For a Linked Job, `graph` renders only the keys of `Resumption.unread` | No change |
 | The enum of the capability reader | `capability_reader.reading_schema` lists the active Capability keys, which are each of the 166 for a job that selects ASVS | No change |
 | The prompts and the schemas of the critic and of the re-ask | The kinds of the critic's package (rule 8), which are each of the 15 kinds for each present package | No change |
 | The instruction digest | `graph.instruction_digest` expands the capability table with the active Capability keys, and holds each output schema of a node (rule 9) | No change |

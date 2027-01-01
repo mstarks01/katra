@@ -17,7 +17,9 @@ from katra.claims import UnknownKey
 from katra.fact_answers import FactAnswer, SkipKey
 from katra.job_controls import ControlFacts, ControlResolution, CopiedControl
 from katra.jobs import (
+    NO_ADDITIONS,
     RESTART_FAILURES,
+    Additions,
     Admission,
     Checkpoint,
     Claimed,
@@ -31,6 +33,7 @@ from katra.jobs import (
     Surface,
     UsageRow,
     Yielded,
+    additions_of,
     check_bounds,
     check_job_save,
     check_status_save,
@@ -176,7 +179,10 @@ class InMemoryJobStore:
             parent_record = self._records.get(parent)
             if parent_record is None or parent_record.owner_id != record.owner_id:
                 return Admission(outcome="parent_missing", active=0)
-            if self._resumed_by(parent) is not None:
+            if record.adds is not None:
+                if record.adds in self._additions(parent, record.owner_id).jobs:
+                    return Admission(outcome="already_added", active=0)
+            elif self._resumed_by(parent) is not None:
                 return Admission(outcome="resumed_already", active=0)
             if parent_record.revision != record.parent_revision:
                 return Admission(outcome="parent_stale", active=0)
@@ -259,6 +265,28 @@ class InMemoryJobStore:
         if record is None or record.owner_id != owner_id:
             return None
         return self._resumed_by(job_id)
+
+    def _additions(self, job_id: str, owner_id: str) -> Additions:
+        rows = {
+            row.job_id if isinstance(row, UsageRow) else row.id: row
+            for row in self._rows()
+            if row.owner_id == owner_id
+        }
+        if job_id not in rows:
+            return NO_ADDITIONS
+        parents = {each: _parent_id(row) for each, row in rows.items()}
+
+        def root(each: str) -> str:
+            above = parents.get(each)
+            return each if above is None else root(above)
+
+        assessment = {
+            each: row for each, row in rows.items() if root(each) == root(job_id)
+        }
+        return additions_of(job_id, assessment, parents, self._records)
+
+    async def additions(self, job_id: str, owner_id: str) -> Additions:
+        return self._additions(job_id, owner_id)
 
     async def get(self, job_id: str) -> JobRecord | None:
         record = self._records.get(job_id)
@@ -558,6 +586,7 @@ class InMemoryJobStore:
             measured_tokens=record.measured_tokens,
             status=record.status,
             parent_id=parent_of(record),
+            adds=record.adds,
         )
         return 0
 

@@ -22,7 +22,8 @@
   // both handed to it. Same escape, same discipline — every string below is
   // still untrusted and still goes in as text.
   const UNITS = JSON.parse(document.getElementById("units").textContent);
-  // The run whose answers started this one, or null.
+  // The run whose answers started this one, or that this one adds a framework
+  // to, or null.
   const PARENT_RUN = JSON.parse(document.getElementById("parent_run").textContent);
   // The recent-login window and whether the page asks for a login at open,
   // where a save of the page needs a recent login (ADR 0139). Empty otherwise.
@@ -990,11 +991,101 @@
       ...(row.not_read.length ? [factList(WORDS.view_facts["not-read"], row.not_read)] : []),
       ...(row.unsettled.length ? [factList(WORDS.view_facts.open, row.unsettled)] : []),
     ]);
+  // The analysis of a framework that the user added, by the framework: its run,
+  // or null where the run was deleted.
+  const ADDITIONS = JSON.parse(document.getElementById("additions").textContent);
+  // The framework that this run adds to the assessment of PARENT_RUN, or null.
+  const ADDS = JSON.parse(document.getElementById("adds").textContent);
+  // Whether the page holds answers that are not saved. The form of the
+  // questions sets it.
+  let unsaved = () => false;
+  const START_UNKNOWN = "The connection was interrupted. Reload this page to check whether the analysis started.";
+  // What the step that starts the analysis of a view does, its options and its
+  // button.
+  const viewStart = (view, name) => {
+    const box = h("div", { class: "view-start" });
+    if (view.refusal) {
+      box.append(h("p", {}, view.refusal));
+      return box;
+    }
+    box.append(h("p", {}, `You can run ${name} on this assessment. This step uses model calls. ` +
+      "It starts from the facts and the saved answers of this assessment, and it changes none of them. " +
+      "It reads the sources only for facts that this assessment did not ask them for. " +
+      `The new analysis gets its own report${KATRA_ASKS ? " and one follow-up" : ""}.`));
+    const row = h("div", { class: "row" });
+    // Each choice carries its JSON, so the service gets a value of the type
+    // that the option declares.
+    const selects = Object.entries(view.options).map(([field, choices]) => {
+      const select = h("select", { "data-option": field });
+      choices.forEach(choice => select.append(h("option", { value: JSON.stringify(choice) }, String(choice))));
+      const label = h("label", {}, `${field} `);
+      label.append(select);
+      row.append(label);
+      return [field, select];
+    });
+    const start = h("button", { type: "button", class: "primary" }, `Run the ${name} analysis`);
+    const status = h("span", { class: "meta", role: "status" });
+    const problem = h("p", { class: "problem", role: "alert" });
+    problem.hidden = true;
+    const ready = () => {
+      start.disabled = false;
+      status.textContent = "";
+    };
+    const run = async () => {
+      start.disabled = true;
+      problem.hidden = true;
+      status.textContent = "Starting the analysis…";
+      try {
+        if (unsaved()) throw new Error("This page holds answers that are not saved. Save them first, so that the new analysis reads them.");
+        const options = Object.fromEntries(selects.map(([field, select]) => [field, JSON.parse(select.value)]));
+        const response = await fetch("/add-framework/" + encodeURIComponent(R.job.id), {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ framework: { name: view.framework, options } }),
+        }).catch(() => null);
+        if (!response) throw new Error(START_UNKNOWN);
+        if (await recentLogin.refused(response, run)) {
+          ready();
+          return;
+        }
+        if (!response.ok) throw new Error(await messageOf(response, "The service did not start the analysis."));
+        const reply = await jsonOf(response);
+        if (!reply) throw new Error(START_UNKNOWN);
+        location.href = "/?follow=" + encodeURIComponent(reply.run);
+      } catch (error) {
+        problem.textContent = error.message;
+        problem.hidden = false;
+        ready();
+      }
+    };
+    start.addEventListener("click", run);
+    row.append(start, status);
+    box.append(row, problem);
+    return box;
+  };
+  // Where the analysis of an added framework is. The form page follows a run
+  // that is not finished, and opens the report of a finished one.
+  const viewAdded = (run, name) => {
+    const line = h("p", {}, `${name} was added to this assessment as its own analysis. `);
+    line.append(run === null
+      ? "That analysis was deleted, and this assessment takes no second one."
+      : Object.assign(h("a", {}, `Open the ${name} analysis`), { href: "/?follow=" + encodeURIComponent(run) }));
+    return line;
+  };
   VIEWS.forEach(view => {
     const name = frameworkName(view.framework);
     const box = h("details", { class: "framework-view" });
-    box.append(h("summary", {}, `${name} · no analysis ran`));
-    box.append(h("p", {}, `This assessment did not select ${name}, so no analysis ran for it. ` +
+    const added = Object.hasOwn(ADDITIONS, view.framework);
+    box.append(h("summary", {}, `${name} · ${added ? "added as its own analysis" : "no analysis ran"}`));
+    el("framework-views").append(box);
+    if (added) box.append(viewAdded(ADDITIONS[view.framework], name));
+    if (view.failed) {
+      box.append(h("p", {}, `The service could not compute what the facts of this assessment say for ${name}. ` +
+        "The report on this page is complete without it."));
+      return;
+    }
+    if (!added) box.append(viewStart(view, name));
+    box.append(h("p", {}, `This report holds no ${name} analysis. ` +
       "What follows comes from fixed rules that read the facts of this assessment. It holds no findings."));
     const note = WORDS.view_gate_notes[view.precondition];
     if (note) box.append(h("p", { class: "gate-note" }, note.replaceAll("{name}", name)));
@@ -1023,9 +1114,16 @@
     }
     const credit = WORDS.unit_text_credits[view.framework];
     if (credit && view.units.length) box.append(h("p", { class: "meta" }, credit));
-    el("framework-views").append(box);
   });
-  el("framework-views").hidden = !VIEWS.length;
+  if (ADDS) {
+    const line = h("p", {}, `This analysis adds ${frameworkName(ADDS)} to an earlier assessment. `);
+    line.append(PARENT_RUN === null
+      ? "The report of the first analysis was deleted."
+      : Object.assign(h("a", {}, "Open the report of the first analysis"), {
+        href: `/report/${encodeURIComponent(PARENT_RUN)}` }));
+    el("framework-views").append(line);
+  }
+  el("framework-views").hidden = !VIEWS.length && !ADDS;
 
   // ---- Questions --------------------------------------------------------------
   // What the report asks: which element each principal is (link questions),
@@ -1449,6 +1547,7 @@
         setBusy(false);
       }
     });
+    unsaved = () => busy || left().length > 0;
     // Leaving with answers that are not saved asks first.
     window.addEventListener("beforeunload", (event) => {
       if (busy || !left().length) return;
@@ -1609,7 +1708,7 @@
   // report does not carry is left out, never made up.
   const facts = [
     ["Report ID", code(R.job.id)],
-    ["Follow-up of", PARENT_RUN && Object.assign(h("a", {}, PARENT_RUN), {
+    [ADDS ? "Added to" : "Follow-up of", PARENT_RUN && Object.assign(h("a", {}, PARENT_RUN), {
       href: `/report/${encodeURIComponent(PARENT_RUN)}` })],
     ["Follow-up run", RESUMED_BY && Object.assign(h("a", {}, RESUMED_BY), {
       href: `/report/${encodeURIComponent(RESUMED_BY)}` })],

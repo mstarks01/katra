@@ -865,6 +865,7 @@ class TestTheRateLimitCountsNoReading:
             measured_tokens=10,
             status="completed",
             parent_id=None,
+            adds=None,
         )
         common = {
             "other_tokens": 0,

@@ -45,11 +45,15 @@ from katra.report import Report
 from katra.system_model import ZONE_ATTRIBUTE
 
 __all__ = [
+    "START_REFUSALS",
+    "AddedReading",
     "FrameworkView",
+    "StartRefusal",
     "UnitState",
     "ViewedLead",
     "ViewedUnit",
     "WaitingState",
+    "added_reading",
     "framework_views",
     "option_sets",
 ]
@@ -59,6 +63,26 @@ __all__ = [
 #: facts that the Sources were read for, and that they do not state or state in
 #: two ways.
 UnitState = Literal["applicable", "not-read", "open", "not-applicable"]
+
+#: Why no **Linked Job** can run a framework over a finished assessment: its
+#: **Precondition** is refuted, or it reads a predicate that no assertion pass
+#: read for the assessment.
+StartRefusal = Literal["refuted", "facts-not-read"]
+
+#: The words of each refusal, on the page and in the answer to a request.
+START_REFUSALS: Mapping[StartRefusal, str] = MappingProxyType(
+    {
+        "refuted": (
+            "The system model shows that this framework does not apply to this"
+            " system, so its analysis cannot start."
+        ),
+        "facts-not-read": (
+            "This assessment did not read the sources for every fact that this"
+            " framework needs, so its analysis cannot start from here. Submit the"
+            " description again with this framework selected."
+        ),
+    }
+)
 
 #: The state of a unit that waits on a fact.
 WaitingState = Literal["not-read", "open"]
@@ -101,6 +125,26 @@ class ViewedUnit:
 
 
 @dataclass(frozen=True)
+class AddedReading:
+    """What a finished assessment holds and lacks for a framework that its job
+    did not select. It says whether a **Linked Job** can run the framework, and
+    what that job reads (ADR 0054). The view shows it, and the start obeys it.
+    """
+
+    precondition: PreconditionResult
+    #: Each **Capability** key that the job reads the Sources for.
+    capabilities: frozenset[str]
+    #: Each predicate that no assertion pass read.
+    predicates: frozenset[str]
+
+    @property
+    def refusal(self) -> StartRefusal | None:
+        if self.precondition == "refuted":
+            return "refuted"
+        return "facts-not-read" if self.predicates else None
+
+
+@dataclass(frozen=True)
 class FrameworkView:
     """What code says of one assessment under one framework.
 
@@ -116,6 +160,8 @@ class FrameworkView:
     units: tuple[ViewedUnit, ...] = ()
     #: Each fact that the framework reads and that no reader was asked for.
     not_read: tuple[str, ...] = ()
+    #: Why no analysis of the framework can start from this assessment.
+    refusal: StartRefusal | None = None
 
 
 def framework_views(
@@ -130,7 +176,7 @@ def framework_views(
     job. No view hides a fault of a package."""
     selected = {selection.name for selection in report.job.frameworks}
     return tuple(
-        _view(package_for(name), report, graph, selected)
+        _view(package_for(name), report, graph)
         for name in frameworks
         if name not in selected
     )
@@ -140,11 +186,11 @@ def _view(
     package: FrameworkPackage,
     report: Report,
     graph: SystemGraph,
-    selected: Collection[FrameworkName],
 ) -> FrameworkView:
     """The view of ``package``. A package whose record states the applicability
     of its units gives the units, and each other package gives its leads."""
-    precondition = run_precondition(package, graph)
+    reading = added_reading(package, report, graph)
+    precondition = reading.precondition
     if precondition != "satisfied":
         names = element_names(graph)
         return FrameworkView(
@@ -156,11 +202,9 @@ def _view(
             )
             if precondition == "undecidable"
             else (),
+            refusal=reading.refusal,
         )
-    capabilities = _unread_capabilities(package, graph, selected)
-    predicates = _unread_predicates(
-        package, selected if report.ran_assertion_pass else ()
-    )
+    capabilities, predicates = reading.capabilities, reading.predicates
     units = tuple(_units(package, graph, capabilities))
     return FrameworkView(
         package.name,
@@ -179,6 +223,20 @@ def _view(
                 if name in predicates
             ),
         ),
+        refusal=reading.refusal,
+    )
+
+
+def added_reading(
+    package: FrameworkPackage, report: Report, graph: SystemGraph
+) -> AddedReading:
+    """The :class:`AddedReading` of ``package`` over ``report``, whose job did
+    not select it. ``graph`` is the typed graph of ``report``."""
+    selected = {selection.name for selection in report.job.frameworks}
+    return AddedReading(
+        run_precondition(package, graph),
+        _unread_capabilities(package, graph, selected),
+        _unread_predicates(package, selected if report.ran_assertion_pass else ()),
     )
 
 

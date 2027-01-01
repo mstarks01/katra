@@ -10,6 +10,7 @@ import pytest
 from katra.brand import DEFAULT_BRAND
 from katra.diagrams import read_diagram
 from katra.graph_api import RecordGraph
+from katra.jobs import NO_ADDITIONS
 from katra.mermaid import model_mermaid, styled_mermaid
 from katra.mermaid_labels import UNKNOWN_DETAIL
 from katra.readings import DfdEnd, TypedDfd, reading_mermaid
@@ -101,6 +102,8 @@ def test_the_report_page_carries_the_mermaid_text():
             recent_login=None,
             runnable=(),
             brand=DEFAULT_BRAND,
+            adds=None,
+            additions=NO_ADDITIONS,
         ).html,
     )
     assert json.loads(carried) == styled_mermaid(

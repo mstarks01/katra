@@ -561,6 +561,7 @@ def upgrade() -> None:
         sa.Column("system_name", sa.Text()),
         sa.Column("title", sa.Text()),
         sa.Column("amends", sa.String(64)),
+        sa.Column("adds", sa.String(64)),
         sa.Column("error", sa.Text()),
         sa.Column("ask_questions", sa.Boolean(), nullable=False),
         sa.Column("continues_at_pause", sa.Boolean(), nullable=False),
@@ -593,6 +594,7 @@ def upgrade() -> None:
         sa.Column("measured_tokens", sa.BigInteger()),
         sa.Column("status", sa.String(32), nullable=False),
         sa.Column("parent_id", sa.String(64), index=True),
+        sa.Column("adds", sa.String(64)),
     )
     op.create_table(
         "owner_files",

@@ -32,7 +32,7 @@ from katra.fact_answers import FactStatus
 from katra.framework_views import UnitState, WaitingState
 from katra.frameworks import CONTENT_LICENSE, PreconditionResult
 from katra.job_state import PageStatus
-from katra.jobs import JobFailure, JobFailureKind, RunFailureKind
+from katra.jobs import NO_ADDITIONS, JobFailure, JobFailureKind, RunFailureKind
 from katra.report import SourceRef
 from katra.report_changes import Change, FindingChange
 from katra.retry import FailureKind
@@ -123,6 +123,8 @@ def test_the_report_page_reads_each_table_from_its_island():
         recent_login=None,
         runnable=(),
         brand=DEFAULT_BRAND,
+        adds=None,
+        additions=NO_ADDITIONS,
     ).html
     sent = _island(page, "report_words")
     script = page_javascript("report_view.js")
@@ -211,6 +213,8 @@ def test_the_report_page_carries_the_facet_answers():
         recent_login=None,
         runnable=(),
         brand=DEFAULT_BRAND,
+        adds=None,
+        additions=NO_ADDITIONS,
     ).html
     assert _island(page, "facet_answers") == list(FACET_ANSWERS)
 

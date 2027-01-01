@@ -40,7 +40,7 @@ from katra.claims import FrameworkName
 from katra.frameworks import PACKAGES
 from katra.graph_api import RecordGraph
 from katra.images import IMAGE_EXTENSIONS, Size, png_size
-from katra.jobs import Checkpoint, PipelineAwaiting, PipelineCompleted
+from katra.jobs import NO_ADDITIONS, Checkpoint, PipelineAwaiting, PipelineCompleted
 from katra.owner_files import IMAGE_FORMAT, NOT_UTF_8
 from katra.report_marks import ADDED_BY_ANALYST, UNBASED_ATTRIBUTE
 from katra.retry import CallPlace, FailureKind
@@ -4780,6 +4780,8 @@ def _drawn(browser, report, runnable=(), **options):
         recent_login=None,
         runnable=runnable,
         brand=DEFAULT_BRAND,
+        adds=None,
+        additions=NO_ADDITIONS,
     ).html
     page.route(
         "http://report.test/report/r1",
@@ -4855,8 +4857,8 @@ def _view_report(case_number: str, selected: FrameworkName):
 @pytest.mark.parametrize("width", [1280, 390])
 def test_the_keyboard_opens_the_view_of_a_framework_that_did_not_run(browser, width):
     """The view is closed at the start. The keyboard opens it and a lead in it.
-    It says that no analysis ran, shows the open facts of the lead, holds no
-    control, and fits the page."""
+    It says that no analysis ran and that a start uses model calls, shows the
+    open facts of the lead, and fits the page."""
     report = _view_report("01", "asvs")
     page, errors = _drawn(
         browser, report, tuple(PACKAGES), viewport={"width": width, "height": 900}
@@ -4867,9 +4869,10 @@ def test_the_keyboard_opens_the_view_of_a_framework_that_did_not_run(browser, wi
     view.locator("> summary").focus()
     page.keyboard.press("Enter")
     page.keyboard.press("Tab")
+    start = page.evaluate("document.activeElement.textContent")
+    page.keyboard.press("Tab")
     page.keyboard.press("Enter")
     text = view.inner_text()
-    controls = view.locator("button, a, input").count()
     wide = page.evaluate("document.documentElement.scrollWidth")
     page.close()
 
@@ -4878,7 +4881,8 @@ def test_the_keyboard_opens_the_view_of_a_framework_that_did_not_run(browser, wi
     assert "STRIDE · no analysis ran" in text
     assert "It is not a finding" in text
     assert "what authentication, if any, is used?" in text
-    assert controls == 0
+    assert start == "Run the STRIDE analysis"
+    assert "This step uses model calls." in text
     assert wide <= width
 
 
@@ -4896,6 +4900,126 @@ def test_a_view_draws_submitted_text_as_text(browser):
     assert errors == []
     assert markup in text
     assert images == 0
+
+
+def serve_assessment(tiers, selected: FrameworkName):
+    """The app with one finished assessment of the first corpus case under
+    ``selected``. Yields its base URL, its store and the ID of the job."""
+    from tests.factories import WEB_OWNER, StubPipelineRunner, memory_store
+    from tests.test_linked_framework import an_assessment
+    from webapp.workspace import Workspace
+
+    store = memory_store()
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        _, job = pool.submit(
+            an_assessment, selected, store=store, owner=WEB_OWNER
+        ).result()
+    app = web.app_for(tiers, StubPipelineRunner(), workspace=Workspace(store=store))
+    for url in serve(app):
+        yield url, store, job.id
+
+
+@pytest.fixture
+def assessment(tiers):
+    yield from serve_assessment(tiers, "stride")
+
+
+@pytest.mark.parametrize("width", [1280, 390])
+def test_the_keyboard_starts_the_analysis_of_an_added_framework(
+    browser, assessment, width
+):
+    """The keyboard opens the view, chooses the level and starts. The page then
+    follows the run to its report, which links back. The first report links to
+    the new one and offers no second start."""
+    served, store, first = assessment
+    context = _new_context(browser, served, viewport={"width": width, "height": 900})
+    page = context.new_page()
+    errors: list[str] = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.goto(f"/report/{first}")
+    page.locator(".framework-view > summary").focus()
+    page.keyboard.press("Enter")
+    page.keyboard.press("Tab")
+    page.keyboard.press("3")
+    chosen = page.locator(".view-start select").input_value()
+    page.keyboard.press("Tab")
+    wide = page.evaluate("document.documentElement.scrollWidth")
+    page.keyboard.press("Enter")
+    back = page.get_by_role("link", name="Open the report of the first analysis")
+    back.wait_for()
+    added = page.url.rsplit("/", 1)[1]
+    back.click()
+    page.locator(".framework-view > summary").click()
+    link = page.get_by_role("link", name="Open the OWASP ASVS analysis")
+    link.wait_for()
+    starts = page.locator(".view-start").count()
+    link.click()
+    back.wait_for()
+    again = page.url.rsplit("/", 1)[1]
+    context.close()
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        job = pool.submit(asyncio.run, store.get(added)).result()
+
+    assert errors == []
+    assert chosen == "3"
+    assert [dict(one.options) for one in job.whole_frameworks()] == [{"level": 3}]
+    assert starts == 0
+    assert again == added
+    assert wide <= width
+
+
+def test_a_refused_start_says_why_and_can_be_sent_again(browser, assessment):
+    """The page shows the words of the service as text and gives the button
+    back."""
+    served, _, first = assessment
+    context = _new_context(browser, served)
+    page = context.new_page()
+    page.route(
+        "**/add-framework/*",
+        lambda route: route.fulfill(status=409, json={"message": "Wait <b>here</b>."}),
+    )
+    page.goto(f"/report/{first}")
+    page.locator(".framework-view > summary").click()
+    start = page.get_by_role("button", name="Run the OWASP ASVS analysis")
+    start.click()
+    problem = page.locator(".view-start .problem")
+    problem.wait_for()
+    shown = problem.inner_text()
+    enabled = start.is_enabled()
+    context.close()
+
+    assert shown == "Wait <b>here</b>."
+    assert enabled
+
+
+def test_a_start_waits_for_the_answers_that_are_not_saved(browser, assessment):
+    """A Linked Job reads the saved answers, and an assessment takes one, so the
+    page sends no start while it holds an answer that is not saved."""
+    served, _, first = assessment
+    context = _new_context(browser, served)
+    page = context.new_page()
+    sent: list[str] = []
+    page.route("**/add-framework/*", lambda route: sent.append(route.request.url))
+    page.goto(f"/report/{first}?view=questions")
+    answer = page.locator(":is(input, select)[data-key]").first
+    answer.evaluate("""n => {
+        n.value = n.tagName === "SELECT"
+            ? [...n.options].map(o => o.value).find(v => v && v !== "unknown")
+            : "mutual TLS";
+        n.dispatchEvent(new Event(n.tagName === "SELECT" ? "change" : "input",
+            { bubbles: true }));
+    }""")
+    assert "Unsaved changes" in page.inner_text("#question-actions")
+    page.click("#report-tab")
+    page.locator(".framework-view > summary").click()
+    page.get_by_role("button", name="Run the OWASP ASVS analysis").click()
+    problem = page.locator(".view-start .problem")
+    problem.wait_for()
+    shown = problem.inner_text()
+    context.close()
+
+    assert "answers that are not saved" in shown
+    assert sent == []
 
 
 def test_the_complete_export_leaves_the_views_out(browser):

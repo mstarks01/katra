@@ -32,6 +32,7 @@ from katra.answer_sets import (
     SentAnswers,
 )
 from katra.budgets import BudgetPolicy, LimitOverride, spent_tokens
+from katra.claims import FrameworkName
 from katra.controls import (
     Control,
     ControlDocument,
@@ -48,6 +49,7 @@ from katra.job_controls import (
 )
 from katra.jobs import (
     NEVER_STARTED_MESSAGE,
+    NO_ADDITIONS,
     NON_LOCKING_STATUSES,
     RECORD_FIELDS,
     RESTART_FAILURE_MESSAGE,
@@ -1016,6 +1018,119 @@ class TestOrderingAndAtomicity:
         rec = new_record(reserved=900)
         reserve(store, rec)
         assert reserve(store, rec).outcome == "duplicate"
+
+
+def linked(parent: str, name: FrameworkName = "asvs") -> JobRecord:
+    """A **Linked Job** that adds ``name`` to the assessment of ``parent``."""
+    record = follow_up(parent)
+    assert record.resumption is not None
+    record.resumption = record.resumption.model_copy(update={"follow_up": False})
+    record.adds = name
+    return record
+
+
+def ended_as(store, record: JobRecord, status: JobStatus) -> str:
+    """The admitted ``record``, run to ``status``."""
+    record.transition("running")
+    if status == "completed":
+        record.report = sample_report()
+    record.transition(status)
+    asyncio.run(admit(store, record))
+    return record.id
+
+
+def take(store, record: JobRecord) -> str:
+    """The outcome of the admission of ``record`` under bounds that it cannot
+    reach."""
+    return reserve(store, record, budget=SEEDING_BUDGET).outcome
+
+
+class TestAnAddedFramework:
+    """An assessment takes one Linked Job for each framework, and a Linked Job
+    never locks its parent (ADR 0054)."""
+
+    def test_the_parent_and_the_linked_job_each_keep_a_follow_up(self, store):
+        parent = completed(store)
+        added = ended_as(store, linked(parent), "completed")
+        assert asyncio.run(store.resumed_by(parent, "alice")) is None
+        for job in (parent, added):
+            asyncio.run(admit(store, follow_up(job)))
+
+    def test_a_locked_parent_takes_a_framework(self, store):
+        parent = completed(store)
+        asyncio.run(admit(store, follow_up(parent)))
+        assert take(store, linked(parent)) == "admitted"
+
+    def test_a_second_job_for_one_framework_is_refused_from_each_report(self, store):
+        """The follow-up of the parent is of the same assessment."""
+        parent = completed(store)
+        final = ended_as(store, follow_up(parent), "completed")
+        asyncio.run(admit(store, linked(parent)))
+        for start in (parent, final):
+            assert take(store, linked(start)) == "already_added"
+        assert take(store, linked(parent, "stride")) == "admitted"
+        assert take(store, linked(completed(store))) == "admitted"
+
+    def test_of_simultaneous_starts_one_is_admitted(self, store):
+        parent = completed(store)
+
+        async def starts() -> list[str]:
+            admissions = await asyncio.gather(
+                *(
+                    store.reserve(
+                        linked(parent), ceiling=100, budget=SEEDING_BUDGET, places=100
+                    )
+                    for _ in range(5)
+                )
+            )
+            return sorted(admission.outcome for admission in admissions)
+
+        assert asyncio.run(starts()) == ["admitted"] + ["already_added"] * 4
+
+    @pytest.mark.parametrize("status", sorted(NON_LOCKING_STATUSES))
+    def test_a_job_with_no_report_holds_no_framework(self, store, status):
+        parent = completed(store)
+        ended_as(store, linked(parent), status)
+        assert asyncio.run(store.additions(parent, "alice")).jobs == {}
+        assert take(store, linked(parent)) == "admitted"
+
+    def test_a_deleted_job_with_a_report_holds_its_framework(self, store):
+        parent = completed(store)
+        added = ended_as(store, linked(parent), "completed")
+        assert isinstance(asyncio.run(store.delete(added, "alice")), int)
+        assert asyncio.run(store.additions(parent, "alice")).jobs == {"asvs": None}
+        assert take(store, linked(parent)) == "already_added"
+
+    def test_a_deleted_parent_takes_no_framework(self, store):
+        parent = completed(store)
+        assert isinstance(asyncio.run(store.delete(parent, "alice")), int)
+        assert take(store, linked(parent)) == "parent_missing"
+
+    def test_a_parent_whose_answers_moved_takes_no_framework(self, store):
+        parent = completed(store)
+        stale = linked(parent)
+        stale.parent_revision = 1
+        assert take(store, stale) == "parent_stale"
+
+    def test_each_job_of_the_assessment_reads_the_same_additions(self, store):
+        """The jobs that come from a Linked Job say so, and no other one does.
+        Another owner reads nothing."""
+        parent = completed(store)
+        final = ended_as(store, follow_up(parent), "completed")
+        added = ended_as(store, linked(parent), "completed")
+        last = ended_as(store, follow_up(added), "completed")
+        read = {
+            job: asyncio.run(store.additions(job, "alice"))
+            for job in (parent, final, added, last)
+        }
+        assert {job: found.linked for job, found in read.items()} == {
+            parent: False,
+            final: False,
+            added: True,
+            last: True,
+        }
+        assert all(found.jobs == {"asvs": added} for found in read.values())
+        assert asyncio.run(store.additions(parent, "mallory")) == NO_ADDITIONS
 
 
 class TestTheParentLock:
@@ -2931,6 +3046,7 @@ class TestTheSchemaVersion:
             reserved_tokens=0,
             measured_tokens=None,
             surface="web",
+            adds=None,
         )
         assert readable(record)
         assert not readable(record.model_copy(update={"schema_version": "2.10"}))

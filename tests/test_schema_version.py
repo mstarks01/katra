@@ -31,6 +31,7 @@ from tests.factories import (
 from tests.test_api import auth
 from tests.test_corrections import ANSWER, ASKED
 from tests.test_job_store import completed, follow_up
+from tests.test_linked_framework import ADDED, an_assessment
 from tests.test_links import catalog_client
 from tests.test_pause import waiting
 from tests.test_reuse_answers import submit_carrying
@@ -111,6 +112,12 @@ def a_final_report(store) -> tuple[str, str]:
     return job, job
 
 
+def an_assessment_to_add_to(store) -> tuple[str, str]:
+    """A completed assessment that can take the framework ``ADDED``."""
+    _, job = an_assessment(store=store, owner=WEB_OWNER)
+    return job.id, job.id
+
+
 #: Each web app route that parses a stored record: the seed, which returns the
 #: job to request and the job whose record states the version, the method,
 #: the path before the job, the body, and the status the route answers where
@@ -145,6 +152,14 @@ WEB_PARSING_ROUTES = [
         {"text": "The API also writes to an audit log.", "revision": 0},
         200,
         id="amendments",
+    ),
+    pytest.param(
+        an_assessment_to_add_to,
+        "POST",
+        "/add-framework",
+        {"framework": {"name": ADDED}},
+        200,
+        id="an-added-framework",
     ),
     pytest.param(a_final_report, "POST", "/correct", CORRECTION, 200, id="corrections"),
 ]

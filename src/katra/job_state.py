@@ -46,8 +46,9 @@ PageStatus = Literal[
 ]
 
 #: What a run does first: it reads a description, or it is a **Resumed Job**
-#: and continues the job it resumes, with answers or with Controls alone.
-RunStart = Literal["description", "answers", "controls"]
+#: and continues the job it resumes, with answers or with Controls alone. A
+#: **Linked Job** starts from the facts of its parent (``facts``).
+RunStart = Literal["description", "answers", "controls", "facts"]
 
 
 @dataclass(frozen=True)
@@ -166,8 +167,8 @@ async def run_origin(
 
     Raises :class:`LookupError` where the job resumes a job the store lacks,
     and :class:`UnreadableSchema` where it resumes a job that
-    :func:`~katra.jobs.readable` refuses. A job in flight locks its
-    parent, so the store holds it.
+    :func:`~katra.jobs.readable` refuses. The store keeps a
+    job while a job that started from it is in flight (ADR 0107).
     """
     resumption = await store.resumption(record.id, record.owner_id)
     parent = None
@@ -178,6 +179,8 @@ async def run_origin(
         if not readable(stored):
             raise UnreadableSchema(stored.schema_version)
         parent = stored
+    if record.adds is not None:
+        return RunOrigin("facts", resumption, parent)
     resumed = record if continuing else parent
     return RunOrigin(run_start_of(resumed), resumption, parent)
 

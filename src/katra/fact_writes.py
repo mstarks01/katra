@@ -68,6 +68,7 @@ from katra.fact_answers import (
     part_answers,
     quotes_answer,
 )
+from katra.field_capabilities import with_field_capabilities
 from katra.graph_api import RecordGraph
 from katra.grounding import keeps_text, normalize
 from katra.open_facts import (
@@ -82,9 +83,12 @@ from katra.system_model import (
     ANSWERED_FIELD,
     CONTROL_FIELDS,
     DESCRIPTION_MAX_CHARS,
+    ZONE_ATTRIBUTE,
+    Assumption,
     CapabilityStatement,
     ElementControl,
     SystemModel,
+    answered_places,
     attribute_names,
     control_from_text,
     dumped_elements,
@@ -101,6 +105,7 @@ __all__ = [
     "check_take_back",
     "every_row",
     "fact_rows",
+    "linked_model",
     "refuse_disagreeing_facts",
     "with_current_notes",
 ]
@@ -429,6 +434,53 @@ def answered_model(
         for statement in capability_statements(model.capabilities, answers)
     ]
     return with_extracted_values(model, SystemModel.model_validate(data))
+
+
+def linked_model(model: SystemModel, capabilities: Collection[str]) -> SystemModel:
+    """The model that a **Linked Job** starts from: ``model``, of a finished
+    Report, as the readers of the Sources left it.
+
+    The run of the Linked Job writes each held answer and each projection
+    again, so the model holds the value of extraction on each attribute
+    (:func:`~katra.assertions.with_values_of_extraction`) and no note of an
+    answer. A row of the capability reader stays where its key is in
+    ``capabilities``, the keys that the framework of the job reads, and code
+    writes each row that a closed field proves again. So the job starts from
+    the facts that a job with only its framework would hold.
+
+    An answer about a trust zone removes the **Assumption** on the zone. Where
+    extraction gave a zone, the zone was open, so that value was an inference,
+    and the Assumption comes back. An answer that states the zone removes it again.
+    """
+    restored = with_values_of_extraction(model)
+    inferred = [
+        Assumption(
+            assumption=f"{ZONE_ATTRIBUTE} is {element.trust_zone}",
+            element_id=element.id,
+            attribute=ZONE_ATTRIBUTE,
+            basis="No answer and no Source settles the zone that extraction gave.",
+        )
+        for element in restored.zoned_elements()
+        if (element.id, ZONE_ATTRIBUTE) in answered_places(model)
+        and (element.id, ZONE_ATTRIBUTE)
+        not in {(held.element_id, held.attribute) for held in restored.assumptions}
+        and element.trust_zone not in (None, "", UNKNOWN)
+    ]
+    return with_field_capabilities(
+        restored.model_copy(
+            update={
+                "assumptions": [*restored.assumptions, *inferred],
+                "answered": [],
+                "extracted_values": [],
+                "capabilities": [
+                    statement
+                    for statement in restored.capabilities
+                    if statement.origin == "reader"
+                    and statement.capability in capabilities
+                ],
+            }
+        )
+    )
 
 
 def with_current_notes(
