@@ -17,7 +17,9 @@ from katra.answer_state import Answers, AnswerState
 from katra.assertions import AssertionCatalog, AssertionRecord
 from katra.capabilities import CAPABILITIES
 from katra.capability_reader import CapabilityReading, with_stated_capabilities
+from katra.certification import CertificationGate
 from katra.claims import FrameworkName
+from katra.execution import emitted_state
 from katra.fact_answers import FactAnswer
 from katra.fact_writes import answered_model, linked_model
 from katra.field_capabilities import with_field_capabilities
@@ -28,7 +30,12 @@ from katra.framework_views import (
     option_sets,
 )
 from katra.frameworks import PACKAGES, vocabulary
-from katra.graph_state import CRITIC_ROLE, FrameworkNodes
+from katra.graph_state import (
+    CRITIC_ROLE,
+    STATE_INPUT_TEXT,
+    STATE_SUBMITTED_TEXT,
+    FrameworkNodes,
+)
 from katra.job_answers import (
     JobAnswers,
     NoSuchJob,
@@ -58,6 +65,7 @@ from tests.factories import (
     SCRIPTED_FRAMEWORKS,
     adk_runner,
     admit,
+    blessed_manifest,
     memory_store,
     scripted_pipeline,
 )
@@ -416,6 +424,13 @@ def test_the_reader_of_a_linked_job_gets_no_answer_of_the_owner():
     assert all(ANSWERS_LABEL in str(sent) for sent in ran.requests.values() if sent)
 
 
+def test_a_failed_linked_job_keeps_no_copy_of_the_submitted_text():
+    """The state kept with a failure leaves out each rendered copy of the
+    Sources."""
+    state = {STATE_INPUT_TEXT: "the text", STATE_SUBMITTED_TEXT: "the text", "x": 1}
+    assert emitted_state(state) == {"x": 1}
+
+
 @pytest.mark.parametrize(("first", "added"), PAIRS)
 @pytest.mark.parametrize("one", cases(), ids=lambda one: one.id)
 def test_a_new_reading_changes_no_unit_that_the_view_decided(one, first, added):
@@ -721,6 +736,21 @@ class TestTheRefusals:
             store, CASE, ADDED, read_model(CASE, ADDED), None, NO_ANSWERS
         )
         assert refusal(store, parent, FIRST) == START_REFUSALS["facts-not-read"]
+
+    def test_a_gate_that_requires_certification_refuses_a_new_reading(self):
+        """No manifest covers the graph with the reader, so the gate would
+        withhold the report after its model calls. A start with no reading
+        goes on."""
+        gate = CertificationGate(
+            manifest=blessed_manifest({}),
+            binding_of=lambda node: "strong",
+            require_certified=True,
+        )
+        store, parent = an_assessment(ADDED)
+        assert "only certified reports" in refusal(store, parent, FIRST, gate=gate)
+        store, parent = an_assessment(FIRST)
+        gated = replace(linking(store), gate=gate)
+        assert not unread_of(linked_to(store, parent, ADDED, gated))
 
     def test_a_second_start_is_refused_while_the_first_job_stands(self):
         store, parent = an_assessment()

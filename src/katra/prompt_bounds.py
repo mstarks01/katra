@@ -2,7 +2,8 @@
 (ADR 0156).
 
 Every LLM node of a graph reads the job's rendered sources as ``{input_text}``,
-beside its own instruction. A diagram Source renders with Mermaid's reading of
+beside its own instruction. The capability reader of a **Linked Job** reads less:
+the same sources without the answers. A diagram Source renders with Mermaid's reading of
 it, so the rendered sources can be larger than what the caller sent. The
 admission therefore renders the sources first, and then applies two checks:
 

@@ -60,9 +60,10 @@ names the finished job as its parent, and has its own report.
   record. It runs no extraction, no assertion pass and no other framework.
 - It reads the Sources only for each Capability key that its framework reads,
   that no reader of the assessment was asked for, and that the assessment holds
-  nothing about (`Resumption.unread`). The reader gets the Sources without the
-  answers of the owner, because code drops each row that quotes an answer. So it changes no fact of the
-  assessment, and no requirement that a **Framework View** shows as decided.
+  nothing about (`Resumption.unread`). So it changes no fact of the
+  assessment, and no requirement that a **Framework View** shows as decided. The
+  reader gets the Sources without the answers of the owner, because code drops
+  each row that quotes an answer.
 - It reads the answers of the assessment: a correction over the draft over the
   answers that the report read. It asks none of them again. It sets aside an
   answer that states a Capability that its framework does not read, and
@@ -91,6 +92,12 @@ does not hold, so the two reports would rest on different facts. The owner then
 submits the description again with the framework selected. An undecidable
 Precondition does not refuse the start, because the report of the Linked Job asks
 the fact that decides it.
+
+**A deployment that requires certification refuses a start that needs a new
+reading.** The instruction digest of that graph differs from each graph that a
+sweep runs, so no manifest covers it. The gate would withhold the report after
+the model calls. A Linked Job that reads no Source has the graph of a Resumed
+Job, and a manifest covers it.
 
 **The follow-up must add information.** A submission whose every answer is
 "I don't know", or repeats an earlier answer, is refused, and the follow-up is

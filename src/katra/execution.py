@@ -269,7 +269,7 @@ class _NodeFinish:
 
 
 def emitted_state(state: Mapping[str, Any]) -> dict[str, Any]:
-    """A session's state without the three keys the executor seeds from the sources.
+    """A session's state without the keys the executor renders from the sources.
 
     What the graph's nodes wrote, and any key a caller seeded through
     ``extra_state``. The job's own text is left out, because the caller holds
@@ -278,7 +278,13 @@ def emitted_state(state: Mapping[str, Any]) -> dict[str, Any]:
     return {
         key: value
         for key, value in state.items()
-        if key not in (STATE_INPUT_TEXT, STATE_SOURCE_TEXTS, STATE_DIAGRAM_READINGS)
+        if key
+        not in (
+            STATE_INPUT_TEXT,
+            STATE_SUBMITTED_TEXT,
+            STATE_SOURCE_TEXTS,
+            STATE_DIAGRAM_READINGS,
+        )
     }
 
 

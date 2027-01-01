@@ -2711,7 +2711,7 @@ The service refuses the start for each of these causes:
 
 | Status | Cause |
 | --- | --- |
-| `400` | The finished job selected the framework. The system model shows that the framework does not apply. The finished job ran no assertion pass, so no step read the facts that the framework needs. The follow-up of the finished job still runs. Or the job is itself the analysis of an added framework, or a follow-up of one: start from the first report. |
+| `400` | The finished job selected the framework. The system model shows that the framework does not apply. The finished job ran no assertion pass, so no step read the facts that the framework needs. The follow-up of the finished job still runs. The service requires certification, and the framework needs a new reading of the sources. Or the job is itself the analysis of an added framework, or a follow-up of one: start from the first report. |
 | `404` | The job is not yours, or does not exist. |
 | `409` | The job is not completed, its report is withheld, or it is [from another schema version](HTTP-API.md#a-job-from-an-older-schema-version). A job for this framework runs, or has a report. Or a save moved the revision of the finished job while the service read it. |
 | `422` | The deployment does not carry the framework, you cannot run it (ADR 0148), or an option has a value that the framework does not take. |

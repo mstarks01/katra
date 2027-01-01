@@ -1167,7 +1167,8 @@ class JobAnswers:
         :class:`~katra.selection.SelectionError`, as at a submission
         (ADR 0148). :class:`Refused` says why the assessment cannot take the
         framework: the job selected it already, its follow-up still runs, the
-        job is a Linked Job or comes from one, or
+        job is a Linked Job or comes from one, the gate would withhold a report
+        that rests on a new reading, or
         :data:`~katra.framework_views.START_REFUSALS`. The store refuses a
         second Linked Job for one framework (``already_added``).
         """
@@ -1204,6 +1205,16 @@ class JobAnswers:
             reading = added_reading(package_for(selection.name), report, report.graph())
             if reading.refusal is not None:
                 raise Refused(START_REFUSALS[reading.refusal])
+            gate = self.gate
+            if reading.capabilities and gate is not None and gate.require_certified:
+                # No sweep runs the graph of a Linked Job with a reader, so no
+                # manifest covers it, and the gate would withhold the report.
+                raise Refused(
+                    "This service shows only certified reports, and no"
+                    " certification covers the reading of the sources that this"
+                    " framework needs. Submit the description again with this"
+                    " framework selected."
+                )
             state = answerable.state()
             return (
                 self._refusing(state.linked, selection.name, limits=self.limits),
