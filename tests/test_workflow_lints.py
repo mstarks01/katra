@@ -1012,8 +1012,11 @@ def test_the_conformance_host_name_resolves_to_the_runner_before_any_request():
 RUST_ADVISORIES = WORKFLOW_DIR / "rust-advisories.yml"
 
 #: A stand-in for ``cargo-audit`` that fails on a lock file with the text
-#: ``vulnerable``.
-_AUDIT_STUB = '#!/bin/bash\n! grep -q vulnerable "${3#--file=}"\n'
+#: ``vulnerable``. It passes each file where its current folder holds a
+#: configuration, which can turn the real program off.
+_AUDIT_STUB = """#!/bin/bash
+[ -e .cargo/audit.toml ] || ! grep -q vulnerable "${3#--file=}"
+"""
 
 
 @pytest.mark.parametrize(
@@ -1028,14 +1031,15 @@ _AUDIT_STUB = '#!/bin/bash\n! grep -q vulnerable "${3#--file=}"\n'
 )
 def test_the_advisory_check_reads_each_tracked_lock_file(tmp_path, locks, passes):
     """The check reads each ``Cargo.lock`` that git tracks, and fails where one
-    of them fails or where git tracks none."""
+    of them fails or where git tracks none. A configuration of
+    ``cargo-audit`` in the tree has no effect."""
     tree, runner_temp = tmp_path / "tree", tmp_path / "runner"
     runner_temp.mkdir()
     stub = runner_temp / "cargo-audit"
     stub.write_text(_AUDIT_STUB, encoding="utf-8")
     stub.chmod(0o755)
     subprocess.run(["git", "init", "-q", tree], check=True)
-    for name, text in locks.items():
+    for name, text in {".cargo/audit.toml": "", **locks}.items():
         (tree / name).parent.mkdir(parents=True, exist_ok=True)
         (tree / name).write_text(text, encoding="utf-8")
     subprocess.run(["git", "-C", tree, "add", "."], check=True)

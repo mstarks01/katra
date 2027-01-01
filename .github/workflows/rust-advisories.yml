@@ -1,5 +1,6 @@
 # Compares each Cargo.lock that git tracks with the RustSec list of known
-# vulnerabilities. It finds only what somebody reported to that list.
+# vulnerabilities. It finds only what somebody reported to that list, and compares
+# only the packages of crates.io.
 #
 # The check has its own workflow, because a new report appears with no change in
 # the repository. The weekly run finds a new report, and a pull request runs the
@@ -11,22 +12,12 @@
 # The job fails on a vulnerability, on a list that it cannot fetch and on a tree
 # with no Cargo.lock. It prints an unmaintained or an unsound package as a
 # warning and passes.
-#
-# An exception for one report goes in .cargo/audit.toml, with its date and its
-# reason in a comment above its ID:
-#
-#   [advisories]
-#   ignore = [
-#     # 2027-01-31: no code of ours calls the function that the report names.
-#     "RUSTSEC-0000-0000",
-#   ]
 name: Rust advisories
 
 on:
   pull_request:
     paths:
       - "**/Cargo.lock"
-      - ".cargo/audit.toml"
       - ".github/workflows/rust-advisories.yml"
   schedule:
     - cron: "23 13 * * 1"
@@ -65,6 +56,12 @@ jobs:
       # cargo-audit reads the lock files and builds no crate. --no-yanked leaves
       # out the lookup of withdrawn releases, because cargo-audit passes when
       # that lookup fails.
+      #
+      # The audit runs outside the checkout, because cargo-audit reads
+      # .cargo/audit.toml in its current folder, and that file can turn the
+      # check off. So `exceptions` is the one place for an exception. Each has
+      # one line with its ID, its date and its reason:
+      #   --ignore=RUSTSEC-0000-0000 # 2027-01-31: why the report does no harm
       - name: Compare each Cargo.lock with the list
         run: |
           set -euo pipefail
@@ -73,9 +70,13 @@ jobs:
             echo "git tracks no Cargo.lock, so the check read nothing" >&2
             exit 1
           fi
+          exceptions=()
+          tree=$PWD
+          cd "$RUNNER_TEMP"
           failed=0
           for lock in "${locks[@]}"; do
             echo "== $lock"
-            "$RUNNER_TEMP/cargo-audit" audit --no-yanked --file="$lock" || failed=1
+            ./cargo-audit audit --no-yanked --file="$tree/$lock" "${exceptions[@]}" \
+              || failed=1
           done
           exit "$failed"
