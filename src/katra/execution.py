@@ -68,6 +68,8 @@ from katra.graph_state import (
     STATE_EXTRACT_PLAN,
     STATE_INPUT_TEXT,
     STATE_SOURCE_TEXTS,
+    STATE_SUBMITTED_TEXT,
+    STATE_UNREAD_CAPABILITIES,
     FrameworkNodes,
 )
 from katra.identity import build_identity, execution_fingerprint
@@ -460,6 +462,10 @@ def seed_state(
     # A rendered key carries no type, so the annotation states it.
     input_text: str = render_sources(sources, readings)
     seed[STATE_INPUT_TEXT] = input_text
+    if STATE_UNREAD_CAPABILITIES in seed:
+        seed[STATE_SUBMITTED_TEXT] = render_sources(
+            [source for source in sources if source.kind != "answers"], readings
+        )
     seed |= STATE_DIAGRAM_READINGS.entry(
         {label: reading.model_dump(mode="json") for label, reading in readings.items()}
     )

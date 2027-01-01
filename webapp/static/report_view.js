@@ -996,8 +996,8 @@
   const ADDITIONS = JSON.parse(document.getElementById("additions").textContent);
   // The framework that this run adds to the assessment of PARENT_RUN, or null.
   const ADDS = JSON.parse(document.getElementById("adds").textContent);
-  // Whether the page holds answers that are not saved. The form of the
-  // questions sets it.
+  // Whether the page holds answers or corrections that are not saved. The form
+  // of the questions sets it.
   let unsaved = () => false;
   const START_UNKNOWN = "The connection was interrupted. Reload this page to check whether the analysis started.";
   // What the step that starts the analysis of a view does, its options and its
@@ -1327,6 +1327,7 @@
       drawList(ENTRIES, { reopen: true, onEdit: showState, notes: (row) => correctionNote(row.q) });
       recentLogin.atOpen(RECENT_LOGIN);
       let saving = false;
+      unsaved = () => saving || changes().length > 0 || rowsLeftOut().length > 0;
       save.addEventListener("click", async () => {
         if (saving) return;
         problem.hidden = true;

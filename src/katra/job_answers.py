@@ -1160,7 +1160,8 @@ class JobAnswers:
 
         Where ``job_id`` has a follow-up with a report, the new job starts from
         that report, which holds each later answer. So it asks no answer of
-        the follow-up again.
+        the follow-up again. A deleted follow-up leaves no answer to read, and
+        the new job starts from the report before it.
 
         A framework that the owner cannot run raises
         :class:`~katra.selection.SelectionError`, as at a submission
@@ -1173,7 +1174,11 @@ class JobAnswers:
         answerable = await self.answerable(job_id, owner_id)
         self.servable(answerable.record)
         while answerable.resumed_by is not None:
-            later = await self.envelope(answerable.resumed_by, owner_id)
+            try:
+                later = await self.envelope(answerable.resumed_by, owner_id)
+            except NoSuchJob:
+                # Deleted, and its answers with it.
+                break
             if not ended(later):
                 raise Refused(
                     "The follow-up of this report still runs. Wait for its report,"

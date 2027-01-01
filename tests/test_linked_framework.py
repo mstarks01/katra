@@ -46,7 +46,7 @@ from katra.links import with_link_answers
 from katra.pipeline import entry_of
 from katra.report import FrameworkSelection, Report
 from katra.selection import SelectionError
-from katra.sources import SourceLimits, source_texts
+from katra.sources import ANSWERS_LABEL, SourceLimits, source_texts
 from katra.system_model import (
     UNKNOWN,
     ZONE_ATTRIBUTE,
@@ -152,6 +152,8 @@ class Ran:
     nodes: tuple[str, ...]
     #: Each request of each lane agent and critic, by its node.
     requests: Mapping[str, list[Any]]
+    #: Each request of the capability reader.
+    reader: list[Any]
 
 
 def run(
@@ -193,6 +195,12 @@ def run(
             for node, model in models.items()
             if node != graph.CAPABILITIES_NODE
         },
+        [
+            request
+            for node, model in models.items()
+            if node == graph.CAPABILITIES_NODE
+            for request in cast(RecordingLlm, model).requests
+        ],
     )
 
 
@@ -394,6 +402,20 @@ def test_the_critic_of_a_linked_job_gets_the_same_request(first, added):
     assert linked.requests == alone.requests
 
 
+def test_the_reader_of_a_linked_job_gets_no_answer_of_the_owner():
+    """Code drops a row that quotes an answer, so the reader gets the submitted
+    Sources alone. The lanes get the answers."""
+    given = AnswerSet(facts=attribute_answers(ADDED))
+    store, parent = an_assessment(ADDED, given)
+    job = linked_to(store, parent, FIRST)
+    assert ANSWERS_LABEL in {source.label for source in job.sources}
+    ran = run(CASE, job, reading_of(CASE, unread_of(job)))
+    (request,) = ran.reader
+    assert ANSWERS_LABEL not in str(request)
+    assert CASE.sources[0].label in str(request)
+    assert all(ANSWERS_LABEL in str(sent) for sent in ran.requests.values() if sent)
+
+
 @pytest.mark.parametrize(("first", "added"), PAIRS)
 @pytest.mark.parametrize("one", cases(), ids=lambda one: one.id)
 def test_a_new_reading_changes_no_unit_that_the_view_decided(one, first, added):
@@ -459,10 +481,10 @@ def an_assessment(
     return store, seed_report(store, CASE, first, model, record, answers, **fields)
 
 
-def attribute_answers() -> tuple[FactAnswer, ...]:
-    """Two known answers to attributes that the pause of ``FIRST`` asks."""
+def attribute_answers(name: FrameworkName = FIRST) -> tuple[FactAnswer, ...]:
+    """Two known answers to attributes that the pause of ``name`` asks."""
     record = record_of(catalog_of(CASE))
-    rows = asked_facts(CASE, read_model(CASE, FIRST), record, FIRST)
+    rows = asked_facts(CASE, read_model(CASE, name), record, name)
     answers = [FactAnswer.model_validate(_known_answer(row)) for row in rows]
     found = [one for one in answers if one.kind == "attribute"][:2]
     assert len(found) == 2
@@ -558,6 +580,13 @@ class TestAParentWithAFollowUp:
         assert job.resumption.parent_id == done.id
         assert answer in job.answers.facts
         assert asyncio.run(store.additions(parent.id, OWNER)).jobs == {ADDED: job.id}
+
+    def test_a_deleted_follow_up_leaves_the_report_before_it(self):
+        store, parent, follow_up, _ = self.followed()
+        finish_in(store, follow_up, run(CASE, follow_up, reading_of(CASE, ())).report)
+        asyncio.run(store.delete(follow_up.id, OWNER))
+        job = linked_to(store, parent, ADDED)
+        assert job.resumption.parent_id == parent.id
 
     def test_it_is_refused_while_the_follow_up_runs(self):
         store, parent, _, _ = self.followed()

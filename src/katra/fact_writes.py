@@ -464,7 +464,7 @@ def linked_model(model: SystemModel, capabilities: Collection[str]) -> SystemMod
         if (element.id, ZONE_ATTRIBUTE) in answered_places(model)
         and (element.id, ZONE_ATTRIBUTE)
         not in {(held.element_id, held.attribute) for held in restored.assumptions}
-        and element.trust_zone not in (None, "", UNKNOWN)
+        and element.trust_zone not in ("", UNKNOWN)
     ]
     return with_field_capabilities(
         restored.model_copy(

@@ -334,6 +334,12 @@ STATE_INPUT_TEXT = "input_text"
 # bytes *rendered* — one key per view, under this module's rule that a rendered
 # key is written once and never read back by Python.
 STATE_SOURCE_TEXTS = StateKey[dict[str, str]]("source_texts")
+# The Sources without the one that holds the submitter's answers, rendered for
+# the capability reader of a **Linked Job**. Code drops each row that quotes an
+# answer, so the reader gets none, as in each other job. The executor writes it
+# beside :data:`STATE_INPUT_TEXT`, only for a job that seeds
+# :data:`STATE_UNREAD_CAPABILITIES`.
+STATE_SUBMITTED_TEXT = "submitted_text"
 # Each ``diagram`` Source's reading as JSON, by label (ADR 0121): the structure
 # rendered into :data:`STATE_INPUT_TEXT`, kept structured for the gate.
 STATE_DIAGRAM_READINGS = StateKey[dict[str, dict[str, Any]]]("diagram_readings")
@@ -557,6 +563,7 @@ FRAMEWORK_STRUCTURED_ARTIFACTS: tuple[StateKey[Any], ...] = (
 SHARED_RENDERED_KEYS: frozenset[str] = frozenset(
     {
         STATE_INPUT_TEXT,
+        STATE_SUBMITTED_TEXT,
         STATE_SYSTEM_MODEL,
         STATE_BOUNDARY_CROSSINGS,
         STATE_EVIDENCE_CATALOG,

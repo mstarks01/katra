@@ -982,7 +982,8 @@ class JobRecord(BaseModel):
         facts out of that, so those come from the job that waited. Where that
         job is deleted, each carried answer that a Control kept out is lost. A
         Linked Job stores each answer that its framework does not read, so
-        those come from it and from each later job. No
+        those come from it and from each later job. Where it is deleted, only
+        the report that it started from still holds them. No
         fact of a Control is among them. An amendment
         copies the Controls, which write their facts again, and a new analysis
         asks for the facts that its own Controls do not state.

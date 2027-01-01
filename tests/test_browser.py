@@ -27,12 +27,14 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 from evals.harness.bundle import read_report
 from evals.harness.paths import CORPUS_DIR, REPO_ROOT
 from katra.analysis import through_paths
+from katra.answer_sets import AnswerSet
 from katra.assertions import ABSENT, Assertion, AssertionCatalog, Subject
 from katra.basis import unbased_attributes
 from katra.brand import DEFAULT_BRAND, DEFAULT_NAME
@@ -4902,9 +4904,10 @@ def test_a_view_draws_submitted_text_as_text(browser):
     assert images == 0
 
 
-def serve_assessment(tiers, selected: FrameworkName):
+def serve_assessment(tiers, selected: FrameworkName, **fields: Any):
     """The app with one finished assessment of the first corpus case under
-    ``selected``. Yields its base URL, its store and the ID of the job."""
+    ``selected``, seeded with ``fields``. Yields its base URL, its store and the
+    ID of the job."""
     from tests.factories import WEB_OWNER, StubPipelineRunner, memory_store
     from tests.test_linked_framework import an_assessment
     from webapp.workspace import Workspace
@@ -4912,7 +4915,7 @@ def serve_assessment(tiers, selected: FrameworkName):
     store = memory_store()
     with ThreadPoolExecutor(max_workers=1) as pool:
         _, job = pool.submit(
-            an_assessment, selected, store=store, owner=WEB_OWNER
+            an_assessment, selected, store=store, owner=WEB_OWNER, **fields
         ).result()
     app = web.app_for(tiers, StubPipelineRunner(), workspace=Workspace(store=store))
     for url in serve(app):
@@ -5010,6 +5013,45 @@ def test_a_start_waits_for_the_answers_that_are_not_saved(browser, assessment):
             { bubbles: true }));
     }""")
     assert "Unsaved changes" in page.inner_text("#question-actions")
+    page.click("#report-tab")
+    page.locator(".framework-view > summary").click()
+    page.get_by_role("button", name="Run the OWASP ASVS analysis").click()
+    problem = page.locator(".view-start .problem")
+    problem.wait_for()
+    shown = problem.inner_text()
+    context.close()
+
+    assert "answers that are not saved" in shown
+    assert sent == []
+
+
+@pytest.fixture
+def corrected_assessment(tiers):
+    """A final report that read two answers, so the page can correct them."""
+    from tests.test_linked_framework import attribute_answers
+
+    answers = AnswerSet(facts=attribute_answers("stride"))
+    yield from serve_assessment(tiers, "stride", answers=answers, follow_up=True)
+
+
+def test_a_start_waits_for_the_corrections_that_are_not_saved(
+    browser, corrected_assessment
+):
+    """A final report holds corrections, and a start reads the saved ones."""
+    served, _, first = corrected_assessment
+    context = _new_context(browser, served)
+    page = context.new_page()
+    sent: list[str] = []
+    page.route("**/add-framework/*", lambda route: sent.append(route.request.url))
+    page.goto(f"/report/{first}?view=questions")
+    row = earlier_answers(page).first
+    row.locator("button", has_text="Change").click()
+    row.locator("[data-key]").first.evaluate("""n => {
+        n.value = n.tagName === "SELECT" ? "unknown" : "another value";
+        n.dispatchEvent(new Event(n.tagName === "SELECT" ? "change" : "input",
+            { bubbles: true }));
+    }""")
+    assert "not saved yet" in page.inner_text("#question-actions")
     page.click("#report-tab")
     page.locator(".framework-view > summary").click()
     page.get_by_role("button", name="Run the OWASP ASVS analysis").click()

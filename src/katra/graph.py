@@ -269,6 +269,7 @@ from katra.graph_state import (
     STATE_REPAIR_SCOPE,
     STATE_SECTION_ELEMENTS,
     STATE_SOURCE_TEXTS,
+    STATE_SUBMITTED_TEXT,
     STATE_SYSTEM_MODEL,
     STATE_UNBASED_ATTRIBUTES,
     STATE_UNBASED_CONTROLS,
@@ -2948,14 +2949,25 @@ def _capabilities_node(
     prompt_loader: MarkdownLoader,
     resolve_model: ModelResolver,
     resolve_sampling: SamplingResolver,
+    *,
+    linked: bool,
 ) -> LlmAgent:
     """The capability reader: the sources in, the capabilities they state out.
     Its schema holds the keys that ``frameworks``, the selection of the graph,
-    reads (ADR 0182, rule 4)."""
+    reads (ADR 0182, rule 4).
+
+    In a ``linked`` job the Sources can hold the submitter's answers, and a row
+    that quotes one is dropped. So that reader gets
+    :data:`~katra.graph_state.STATE_SUBMITTED_TEXT`."""
+    instruction = compose_capabilities_prompt(prompt_loader)
+    if linked:
+        instruction = instruction.replace(
+            f"{{{STATE_INPUT_TEXT}}}", f"{{{STATE_SUBMITTED_TEXT}}}"
+        )
     return _llm_node(
         name=CAPABILITIES_NODE,
         tier_node=_SHARED_TIER_NODES[CAPABILITIES_NODE],
-        instruction=compose_capabilities_prompt(prompt_loader),
+        instruction=instruction,
         output_schema=reading_schema(vocabulary(frameworks).capabilities),
         output_key=STATE_CAPABILITY_READING,
         resolve_model=resolve_model,
@@ -2970,8 +2982,7 @@ def _unread_node_func(keys: GraphKeys) -> Callable[..., Any]:
     def unread(ctx) -> dict[str, int]:
         state = keys.state(ctx)
         asked = STATE_UNREAD_CAPABILITIES.of(state)
-        if asked is None:
-            raise ValueError(f"the job seeded no {STATE_UNREAD_CAPABILITIES!r}")
+        assert asked is not None, "a Linked Job seeds the keys that it reads"
         state.prompt(STATE_CAPABILITY_TABLE, render_capabilities(asked))
         return {"unread": len(asked)}
 
@@ -3551,7 +3562,11 @@ def build_pipeline(
     passes: list[tuple[Any, list[Any]]] = []
     if capability_reader:
         reader = _capabilities_node(
-            frameworks, prompt_loader, resolve_model, resolve_sampling
+            frameworks,
+            prompt_loader,
+            resolve_model,
+            resolve_sampling,
+            linked=entry == ENTRY_LINKED,
         )
         stated = _node(_stated_node_func(keys, frameworks), STATED_NODE)
         assertion_nodes.append(reader)

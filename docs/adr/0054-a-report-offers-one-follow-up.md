@@ -60,7 +60,8 @@ names the finished job as its parent, and has its own report.
   record. It runs no extraction, no assertion pass and no other framework.
 - It reads the Sources only for each Capability key that its framework reads,
   that no reader of the assessment was asked for, and that the assessment holds
-  nothing about (`Resumption.unread`). So it changes no fact of the
+  nothing about (`Resumption.unread`). The reader gets the Sources without the
+  answers of the owner, because code drops each row that quotes an answer. So it changes no fact of the
   assessment, and no requirement that a **Framework View** shows as decided.
 - It reads the answers of the assessment: a correction over the draft over the
   answers that the report read. It asks none of them again. It sets aside an
@@ -70,7 +71,8 @@ names the finished job as its parent, and has its own report.
   open or used. Where a follow-up has a report, the Linked Job starts from that
   report, whichever report the owner opened, because it holds the later answers.
   While the follow-up runs, the service refuses the start: its answers are not in
-  a report yet.
+  a report yet. A deleted follow-up leaves no answer, and the Linked Job starts from
+  the report before it.
 - The report of the Linked Job offers one follow-up under the rule above, and the
   report of that follow-up is final. The follow-up keeps the framework of the
   Linked Job.

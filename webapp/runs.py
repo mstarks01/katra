@@ -552,10 +552,9 @@ def add_run_routes(app: FastAPI, cell: Cell, workspace: Workspace) -> None:
         It needs no Deployment, so it stops a run while the cell is empty
         (ADR 0152)."""
         group = await workspace.analysis(run_id, granted_owner(request))
-        if not group:
-            return no_such_run()
         jobs = {job.id: job for job in group}
-        job = jobs[run_id]
+        if (job := jobs.get(run_id)) is None:
+            return no_such_run()
         while (later := await workspace.store.resumed_by(job.id, job.owner_id)) in jobs:
             job = jobs[later]
         if ended(job) or not await workspace.stop([job.id]):
