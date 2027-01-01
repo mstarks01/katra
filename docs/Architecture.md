@@ -360,6 +360,10 @@ is the `analysis` sweep's graph, and `tests/test_pause.py` holds each pair to
 one digest. A deployment that serves jobs that ask questions promotes a `heads`
 sweep and an `analysis` sweep beside its `end-to-end` sweep.
 
+No sweep runs the graph of a **Linked Job** that reads the Sources. So a deployment
+that requires certification refuses the start of such a job
+([ADR 0054](adr/0054-a-report-offers-one-follow-up.md)).
+
 | Variable | Effect |
 | --- | --- |
 | `KATRA_REQUIRE_CERTIFIED` | Withhold the report when the run is uncertified. Off by default. |

@@ -400,6 +400,7 @@ PHASES: Mapping[Phase, PhaseEntry] = MappingProxyType(
                 {
                     "extract",
                     "assert",
+                    "unread_capabilities",
                     "capabilities",
                     "stated",
                     "catalog",

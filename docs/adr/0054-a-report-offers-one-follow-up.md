@@ -97,7 +97,7 @@ the fact that decides it.
 reading.** The instruction digest of that graph differs from each graph that a
 sweep runs, so no manifest covers it. The gate would withhold the report after
 the model calls. A Linked Job that reads no Source has the graph of a Resumed
-Job, and a manifest covers it.
+Job, and a manifest can cover it.
 
 **The follow-up must add information.** A submission whose every answer is
 "I don't know", or repeats an earlier answer, is refused, and the follow-up is
