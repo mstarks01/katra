@@ -64,18 +64,18 @@ class JoinedReports:
     #: is empty.
     answers: Callable[[], ReportAnswers] | None
 
-    @property
-    def in_tabs_alone(self) -> frozenset[str]:
-        """Each framework whose analysis has a report or can still give one. The
-        page shows it in its tab and not as a Framework View. Where an analysis
-        ended with no report, the view stays and says whether the owner can start
-        it again."""
-        return frozenset(
-            name
+    def shows_view(self, name: str) -> bool:
+        """Whether the page shows the Framework View of ``name``. It does where the
+        owner can start the analysis. It also does where the owner deleted the
+        Linked Job and no job of that analysis can give a report: the view then
+        says that no second start is possible."""
+        if name not in self.additions.jobs:
+            return True
+        return self.additions.jobs[name] is None and all(
+            analysis.report is None
+            and analysis.state in ("failed", "stopped", "deleted")
             for analysis in self.analyses
-            if analysis.report is not None
-            or analysis.state not in ("failed", "stopped", "deleted")
-            for name in analysis.frameworks
+            if name in analysis.frameworks
         )
 
 

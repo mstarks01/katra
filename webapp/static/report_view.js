@@ -198,7 +198,8 @@
       ...(row.unsettled.length ? [factList(WORDS.view_facts.open, row.unsettled)] : []),
     ]);
   // The run of each framework that the user added, or null where it was deleted.
-  // The page shows a view of such a framework only where no run of it goes on or has a report.
+  // The page shows a view of such a framework only where no run of it can give a
+  // report any more.
   const ADDITIONS = island("additions");
   // The framework that this run adds to the assessment of PARENT_RUN, or null.
   const ADDS = island("adds");

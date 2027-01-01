@@ -152,6 +152,24 @@ class TestTheAnalyses:
         text = run_report_page(client.get(f"/report/{parent}").text)["framework-views"]
         assert "That analysis was deleted" in text
 
+    def test_no_view_calls_a_withheld_report_deleted(
+        self,
+        added,  # noqa: F811
+        monkeypatch,
+    ):
+        """The Linked Job holds the place of its framework, so no view offers a
+        start, also where its follow-up failed."""
+        client, store, parent, run = added
+        ends_as(store, started_follow_up(store, run), "failed")
+        monkeypatch.setattr(
+            JobAnswers,
+            "withheld",
+            lambda self, record: object() if record.id == run else None,
+        )
+        other = tabs(client, parent)[ADDED]
+        assert (other["state"], other["report"]) == ("failed", None)
+        assert payload(client, parent, "framework_views") == []
+
     def test_a_deleted_first_analysis_says_so(self, added):  # noqa: F811
         client, store, parent, run = added
         asyncio.run(store.delete(parent, MEMBER))

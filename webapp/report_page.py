@@ -301,7 +301,7 @@ def render_report(
                 _views(
                     report,
                     graph,
-                    [name for name in runnable if name not in joined.in_tabs_alone],
+                    [name for name in runnable if joined.shows_view(name)],
                     certified_only,
                 )
             )
