@@ -412,7 +412,7 @@ class Workspace:
                 dict.fromkeys(
                     selection.name
                     for item in related
-                    for selection in _selection_of(item)
+                    for selection in selection_of(item)
                 )
             ),
             "reports": [
@@ -420,7 +420,7 @@ class Workspace:
                     "run": item.id,
                     "name": name_of(item),
                     "generated_at": item.updated_at.isoformat(),
-                    "frameworks": [one.name for one in _selection_of(item)],
+                    "frameworks": [one.name for one in selection_of(item)],
                 }
                 for item in related
                 if served(answers, item)
@@ -467,7 +467,7 @@ def name_of(record: EnvelopeRead) -> str:
     return record.title or record.system_name or UNNAMED_JOB_NAME
 
 
-def _selection_of(record: EnvelopeRead) -> list[FrameworkSelection]:
+def selection_of(record: EnvelopeRead) -> list[FrameworkSelection]:
     """The selection the record holds: none on an envelope that leaves it out."""
     if isinstance(record, JobRecord) and record.frameworks is not None:
         return record.frameworks

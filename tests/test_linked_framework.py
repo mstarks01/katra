@@ -351,7 +351,9 @@ def both_runs(
     assert parent.report is not None
     before = parent.report.model_dump_json()
 
-    (view,) = framework_views(parent.report, parent.report.graph(), [added])
+    (view,) = framework_views(
+        parent.report, parent.report.graph(), [added], certified_only=False
+    )
     if view.precondition == "refuted":
         with pytest.raises(Refused, match="does not apply"):
             linked_to(store, parent, added)
@@ -440,12 +442,12 @@ def test_a_new_reading_changes_no_unit_that_the_view_decided(one, first, added):
     record = record_of(catalog_of(one) or AssertionCatalog())
     report = finished(read_model(one, first), record, [first])
     package = PACKAGES[added]
-    reading = added_reading(package, report, report.graph())
+    reading = added_reading(package, report, report.graph(), certified_only=False)
     held = {row.capability for row in report.system_model.capabilities}
     assert not reading.capabilities & held
     if reading.refusal is not None:
         return
-    (view,) = framework_views(report, report.graph(), [added])
+    (view,) = framework_views(report, report.graph(), [added], certified_only=False)
     decided = {
         unit.entry.unit: unit.state
         for unit in view.units
@@ -470,7 +472,7 @@ def test_a_new_reading_changes_no_unit_that_the_view_decided(one, first, added):
                 )
             }
         )
-        (after,) = framework_views(read, read.graph(), [added])
+        (after,) = framework_views(read, read.graph(), [added], certified_only=False)
         states = {unit.entry.unit: unit.state for unit in after.units}
         assert {unit: states[unit] for unit in decided} == decided
 

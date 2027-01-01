@@ -123,6 +123,7 @@ from katra.graph_api import SystemGraph
 from katra.identity import build_identity, execution_fingerprint
 from katra.images import Size
 from katra.jobs import (
+    NO_ADDITIONS,
     Checkpoint,
     JobRecord,
     NodeCallback,
@@ -197,6 +198,7 @@ from katra.vendors import (
     join_served,
     vendor_for,
 )
+from webapp.joined_reports import JoinedReports
 
 #: The checkout root, for this module and ``tests/image_checks.py``. The image
 #: check runs in an image that holds no ``evals`` package, so neither module can
@@ -255,6 +257,9 @@ TEST_TIER_ENV: dict[str, str] = {
 
 _KEY_DIR = Path(tempfile.mkdtemp(prefix="analysis-test-keys-"))
 atexit.register(shutil.rmtree, _KEY_DIR, ignore_errors=True)
+
+#: What a report page shows of its assessment, where the test makes no store.
+ALONE = JoinedReports(additions=NO_ADDITIONS, analyses=(), answers=None)
 
 
 def wheel_includes() -> dict[str, str]:

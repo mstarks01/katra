@@ -65,9 +65,10 @@ __all__ = [
 UnitState = Literal["applicable", "not-read", "open", "not-applicable"]
 
 #: Why no **Linked Job** can run a framework over a finished assessment: its
-#: **Precondition** is refuted, or it reads a predicate that no assertion pass
-#: read for the assessment.
-StartRefusal = Literal["refuted", "facts-not-read"]
+#: **Precondition** is refuted, it reads a predicate that no assertion pass
+#: read for the assessment, or the service shows only certified reports and the
+#: job would run the capability reader, whose graph no manifest covers.
+StartRefusal = Literal["refuted", "facts-not-read", "uncertified"]
 
 #: The words of each refusal, on the page and in the answer to a request.
 START_REFUSALS: Mapping[StartRefusal, str] = MappingProxyType(
@@ -80,6 +81,11 @@ START_REFUSALS: Mapping[StartRefusal, str] = MappingProxyType(
             "This assessment did not read the sources for every fact that this"
             " framework needs, so its analysis cannot start from here. Submit the"
             " description again with this framework selected."
+        ),
+        "uncertified": (
+            "This service shows only certified reports, and no certification"
+            " covers the reading of the sources that this framework needs. Submit"
+            " the description again with this framework selected."
         ),
     }
 )
@@ -136,12 +142,18 @@ class AddedReading:
     capabilities: frozenset[str]
     #: Each predicate that no assertion pass read.
     predicates: frozenset[str]
+    #: Whether the service shows only certified reports.
+    certified_only: bool
 
     @property
     def refusal(self) -> StartRefusal | None:
         if self.precondition == "refuted":
             return "refuted"
-        return "facts-not-read" if self.predicates else None
+        if self.predicates:
+            return "facts-not-read"
+        # No sweep runs the graph of a Linked Job with a reader, so no manifest
+        # covers it, and the gate would withhold the report.
+        return "uncertified" if self.capabilities and self.certified_only else None
 
 
 @dataclass(frozen=True)
@@ -165,18 +177,23 @@ class FrameworkView:
 
 
 def framework_views(
-    report: Report, graph: SystemGraph, frameworks: Iterable[FrameworkName]
+    report: Report,
+    graph: SystemGraph,
+    frameworks: Iterable[FrameworkName],
+    *,
+    certified_only: bool,
 ) -> tuple[FrameworkView, ...]:
     """The view of each of ``frameworks`` that the job of ``report`` did not
     select, in their order. ``graph`` is the typed graph of ``report``
-    (:meth:`~katra.report.Report.graph`).
+    (:meth:`~katra.report.Report.graph`), and ``certified_only`` says whether the
+    service shows only certified reports.
 
     A package whose precondition gives no
     :data:`~katra.frameworks.PreconditionResult` raises here, as it does in a
     job. No view hides a fault of a package."""
     selected = {selection.name for selection in report.job.frameworks}
     return tuple(
-        _view(package_for(name), report, graph)
+        _view(package_for(name), report, graph, certified_only)
         for name in frameworks
         if name not in selected
     )
@@ -186,10 +203,11 @@ def _view(
     package: FrameworkPackage,
     report: Report,
     graph: SystemGraph,
+    certified_only: bool,
 ) -> FrameworkView:
     """The view of ``package``. A package whose record states the applicability
     of its units gives the units, and each other package gives its leads."""
-    reading = added_reading(package, report, graph)
+    reading = added_reading(package, report, graph, certified_only=certified_only)
     precondition = reading.precondition
     if precondition != "satisfied":
         names = element_names(graph)
@@ -228,15 +246,21 @@ def _view(
 
 
 def added_reading(
-    package: FrameworkPackage, report: Report, graph: SystemGraph
+    package: FrameworkPackage,
+    report: Report,
+    graph: SystemGraph,
+    *,
+    certified_only: bool,
 ) -> AddedReading:
     """The :class:`AddedReading` of ``package`` over ``report``, whose job did
-    not select it. ``graph`` is the typed graph of ``report``."""
+    not select it. ``graph`` is the typed graph of ``report``, and
+    ``certified_only`` says whether the service shows only certified reports."""
     selected = {selection.name for selection in report.job.frameworks}
     return AddedReading(
         run_precondition(package, graph),
         _unread_capabilities(package, graph, selected),
         _unread_predicates(package, selected if report.ran_assertion_pass else ()),
+        certified_only,
     )
 
 

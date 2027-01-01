@@ -226,9 +226,25 @@ view says so, and the rest of the report shows as usual.
 Each view has a **Run the … analysis** button, with a choice for each option of
 the framework, such as the ASVS level. The step uses model calls, and the view says so before the
 start. It makes a new analysis with its own report
-([An added framework](#an-added-framework)). The view then links to it, and the
-new report links back. Where the analysis cannot start, the view gives the reason
-in place of the button.
+([An added framework](#an-added-framework)). A tab then takes the place of the
+view. Where the analysis cannot start, the view gives the reason in place of the
+button.
+
+**Report** has a tab for each analysis of the assessment, where there is more than
+one. The tab of another analysis loads its report and shows its findings below the
+tabs. It links to the page of that report, which has its questions, its answers and
+its downloads. A tab with no report says why: the run is in progress, it waits for
+answers, it failed, it was stopped or deleted, or the service withholds the report.
+Where a follow-up gives a later report, the tab shows that one. The exports and a
+print hold the report of the page alone.
+
+A box above the findings names each question to which another report of the
+assessment has an answer that this report did not read. It says that the answer is
+newer, where only the other analysis changed it after the added analysis started.
+Where both analyses changed it, the box says that the answers differ and that the
+service does not know which one is later. Nothing runs again by itself. To use the
+other answer here, give it in **Questions**, where that section asks the question or
+holds an earlier answer to it. In each other case this report takes no answer.
 
 **Questions** shows only for an analysis with **Ask me questions to make the
 report better.** ticked. It asks the facts that the conditional findings need,
@@ -2701,7 +2717,8 @@ sources for those facts alone. It changes no fact that the assessment holds. The
 new job counts toward the runs of your account and the token budget, as a
 submission does.
 
-**The two reports are apart.** The first report does not change, and it keeps its
+**The two reports are apart.** The page of each one shows the other in a tab. The
+first report does not change, and it keeps its
 own follow-up. The new report has one follow-up of its own, where the first job
 asks questions. An assessment takes one analysis for each added framework. You can
 start it again where it failed or was stopped. You cannot start it again after a

@@ -45,6 +45,11 @@ PageStatus = Literal[
     "unreadable",
 ]
 
+#: The state of one analysis of an assessment: the page status of its latest
+#: job, ``withheld`` where the service serves no report of a job that completed,
+#: or ``deleted`` where the owner deleted each job.
+AnalysisState = Literal[PageStatus, "withheld", "deleted"]
+
 #: What a run does first: it reads a description, or it is a **Resumed Job**
 #: and continues the job it resumes, with answers or with Controls alone. A
 #: **Linked Job** starts from the facts of its parent (``facts``).

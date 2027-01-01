@@ -31,14 +31,15 @@ from katra.execution import AnswerFailureKind
 from katra.fact_answers import FactStatus
 from katra.framework_views import UnitState, WaitingState
 from katra.frameworks import CONTENT_LICENSE, PreconditionResult
-from katra.job_state import PageStatus
-from katra.jobs import NO_ADDITIONS, JobFailure, JobFailureKind, RunFailureKind
+from katra.job_state import AnalysisState, PageStatus
+from katra.jobs import JobFailure, JobFailureKind, RunFailureKind
+from katra.newer_answers import AnswerOrder
 from katra.report import SourceRef
 from katra.report_changes import Change, FindingChange
 from katra.retry import FailureKind
 from katra.validation import validate
-from tests.factories import TEST_PLACE, report_state, sample_report, valid_model
-from tests.test_webapp import _island, page_javascript
+from tests.factories import ALONE, TEST_PLACE, report_state, sample_report, valid_model
+from tests.test_webapp import _island, page_javascript, viewer_javascript
 from webapp import page_words, review
 from webapp.report_page import render_report
 
@@ -65,6 +66,8 @@ REPORT_TABLES = {
     "VIEW_FACT_LABELS": WaitingState,
     "VIEW_GATE_NOTES": PreconditionResult,
     "UNIT_TEXT_CREDITS": FrameworkName,
+    "ANALYSIS_STATE_LABELS": AnalysisState,
+    "ANSWER_ORDER_WORDS": AnswerOrder,
 }
 
 
@@ -124,10 +127,11 @@ def test_the_report_page_reads_each_table_from_its_island():
         runnable=(),
         brand=DEFAULT_BRAND,
         adds=None,
-        additions=NO_ADDITIONS,
+        joined=ALONE,
+        certified_only=False,
     ).html
     sent = _island(page, "report_words")
-    script = page_javascript("report_view.js")
+    script = viewer_javascript()
 
     for name, table in page_words.REPORT_WORDS.items():
         assert sent[name] == {
@@ -150,7 +154,7 @@ def test_the_form_words_hold_each_form_table():
 
 
 def test_the_style_sheet_names_a_colour_for_each_severity_level():
-    """``report_view.js`` reads the colour of a level as ``--sev-<level>``."""
+    """``report_analyses.js`` reads the colour of a level as ``--sev-<level>``."""
     sheet = (REPO_ROOT / "webapp" / "report_view.html").read_text(encoding="utf-8")
     assert set(re.findall(r"--sev-([\w-]+):", sheet)) == set(get_args(SeverityLevel))
 
@@ -168,7 +172,7 @@ def test_each_island_names_each_of_its_keys(words, keys):
 
 
 def test_the_report_script_copies_no_word_of_a_table():
-    script = page_javascript("report_view.js")
+    script = viewer_javascript()
     tables = {name: dict(getattr(page_words, name)) for name in REPORT_TABLES}
     # ``new`` and ``unchanged`` spell their own keys, which the script compares.
     del tables["CHANGE_LINES"]["new"], tables["CHANGE_LINES"]["unchanged"]
@@ -214,7 +218,8 @@ def test_the_report_page_carries_the_facet_answers():
         runnable=(),
         brand=DEFAULT_BRAND,
         adds=None,
-        additions=NO_ADDITIONS,
+        joined=ALONE,
+        certified_only=False,
     ).html
     assert _island(page, "facet_answers") == list(FACET_ANSWERS)
 

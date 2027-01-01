@@ -19,12 +19,12 @@ from katra.brand import DEFAULT_BRAND
 from katra.claims import UnknownRef, UnreconciledKind, UnreconciledRuling
 from katra.fact_answers import FactAnswer
 from katra.frameworks import framework_display_name
-from katra.jobs import NO_ADDITIONS
 from katra.readings import reading_mermaid
 from katra.report import InputRef, Report
 from katra.sources import Source
 from katra.system_model import ElementControl
 from tests.factories import (
+    ALONE,
     DESCRIPTION_TEXT,
     HANG_SECONDS,
     READING_IMAGE_SHA256,
@@ -113,7 +113,8 @@ def page_script() -> str:
         runnable=(),
         brand=DEFAULT_BRAND,
         adds=None,
-        additions=NO_ADDITIONS,
+        joined=ALONE,
+        certified_only=False,
     ).html
     # The head's theme script, then the page's code slot.
     _, script = re.findall(r"<script nonce=\"[^\"]*\">(.*?)</script>", html, re.DOTALL)
@@ -172,7 +173,8 @@ def page(answered=(), shown=(), final=False, skipped=()):
         runnable=(),
         brand=DEFAULT_BRAND,
         adds=None,
-        additions=NO_ADDITIONS,
+        joined=ALONE,
+        certified_only=False,
     ).html
 
 
@@ -236,7 +238,8 @@ def two_findings():
         runnable=(),
         brand=DEFAULT_BRAND,
         adds=None,
-        additions=NO_ADDITIONS,
+        joined=ALONE,
+        certified_only=False,
     ).html
 
 
@@ -301,7 +304,8 @@ def test_findings_that_rest_on_one_missing_control_share_a_group(monkeypatch):
             runnable=(),
             brand=DEFAULT_BRAND,
             adds=None,
-            additions=NO_ADDITIONS,
+            joined=ALONE,
+            certified_only=False,
         ).html
     )["analyses"]
     assert (
@@ -333,7 +337,8 @@ def test_conditional_and_dismissed_findings_each_keep_their_own_row():
             runnable=(),
             brand=DEFAULT_BRAND,
             adds=None,
-            additions=NO_ADDITIONS,
+            joined=ALONE,
+            certified_only=False,
         ).html
     )["analyses"]
     assert "Conditional findings · 1" in text
@@ -344,10 +349,12 @@ def test_conditional_and_dismissed_findings_each_keep_their_own_row():
 
 def test_the_report_is_the_section_a_reader_lands_on():
     parts = run_report_page(two_findings())
-    # The page has no view of another framework to show, and the report holds no
-    # item that the analyst added, so those lists hide too.
+    # The page has no view of another framework to show, the assessment holds no
+    # other analysis, and the report holds no item that the analyst added, so those
+    # lists hide too.
     assert parts["hidden"].split() == [
         "framework-views",
+        "analysis-choice",
         "added-title",
         "added",
         "questions-view",
@@ -366,6 +373,7 @@ def test_about_holds_the_identifiers_the_model_and_the_pipeline():
     parts = run_report_page(two_findings(), search="?view=about")
     assert parts["hidden"].split() == [
         "framework-views",
+        "analysis-choice",
         "added-title",
         "added",
         "report-view",
@@ -410,7 +418,8 @@ def test_a_corrected_finding_is_marked_on_its_card():
         runnable=(),
         brand=DEFAULT_BRAND,
         adds=None,
-        additions=NO_ADDITIONS,
+        joined=ALONE,
+        certified_only=False,
     ).html
     assert "Corrected after this report" in run_report_page(html)["analyses"]
 
@@ -436,7 +445,8 @@ def test_an_owner_s_answer_is_marked_as_unchecked():
         runnable=(),
         brand=DEFAULT_BRAND,
         adds=None,
-        additions=NO_ADDITIONS,
+        joined=ALONE,
+        certified_only=False,
     ).html
     text = run_report_page(html)["analyses"]
     assert "your answer; the service did not check it" in text
@@ -469,7 +479,8 @@ def test_a_quote_no_check_read_is_marked_as_unchecked(checked):
         runnable=(),
         brand=DEFAULT_BRAND,
         adds=None,
-        additions=NO_ADDITIONS,
+        joined=ALONE,
+        certified_only=False,
     ).html
     text = run_report_page(html)["analyses"]
     quote = threat.grounds[0]
@@ -498,7 +509,8 @@ def test_an_owner_s_answer_keeps_its_label_in_an_unchecked_block():
         runnable=(),
         brand=DEFAULT_BRAND,
         adds=None,
-        additions=NO_ADDITIONS,
+        joined=ALONE,
+        certified_only=False,
     ).html
     text = run_report_page(html)["analyses"]
     assert "your answer; the service did not check it" in text
@@ -566,7 +578,8 @@ def test_the_page_counts_a_re_ask_where_the_block_does(kind):
             runnable=(),
             brand=DEFAULT_BRAND,
             adds=None,
-            additions=NO_ADDITIONS,
+            joined=ALONE,
+            certified_only=False,
         ).html
     )["framework-notes"]
 
@@ -617,7 +630,8 @@ def test_a_description_names_an_element_by_its_name():
             runnable=(),
             brand=DEFAULT_BRAND,
             adds=None,
-            additions=NO_ADDITIONS,
+            joined=ALONE,
+            certified_only=False,
         ).html
     )["analyses"]
 
@@ -671,7 +685,8 @@ def test_a_description_names_an_evidence_reference_by_its_label():
             runnable=(),
             brand=DEFAULT_BRAND,
             adds=None,
-            additions=NO_ADDITIONS,
+            joined=ALONE,
+            certified_only=False,
         ).html
     )["analyses"]
 
@@ -765,7 +780,8 @@ def test_a_follow_up_says_how_each_finding_moved():
         runnable=(),
         brand=DEFAULT_BRAND,
         adds=None,
-        additions=NO_ADDITIONS,
+        joined=ALONE,
+        certified_only=False,
     ).html
     text = run_report_page(html)["analyses"]
 
@@ -845,7 +861,8 @@ def test_every_ground_kind_renders_its_label_and_its_reference():
             runnable=(),
             brand=DEFAULT_BRAND,
             adds=None,
-            additions=NO_ADDITIONS,
+            joined=ALONE,
+            certified_only=False,
         ).html
     )["analyses"]
 
@@ -910,7 +927,7 @@ def test_the_page_reads_the_service_s_verdict_labels(island, table, words):
         json.dumps(dict(getattr(claims, words)))
     )
     assert re.search(
-        rf'const {table} = JSON\.parse\(document\.getElementById\("{island}"\)',
+        rf'const {table} = island\("{island}"\)',
         viewer_javascript(),
     )
 
@@ -923,7 +940,7 @@ def test_the_page_reads_the_service_s_element_type_nouns():
 
     assert _island(page(), "element_type_nouns") == dict(ELEMENT_TYPE_NOUNS)
     assert re.search(
-        r'const TYPE_NOUNS = JSON\.parse\(el\("element_type_nouns"\)',
+        r'const TYPE_NOUNS = island\("element_type_nouns"\)',
         viewer_javascript(),
     )
 
@@ -953,7 +970,7 @@ def test_the_page_reads_the_service_s_severity_order():
 
     assert _island(page(), "severity_order") == list(SEVERITY_ORDER)
     assert re.search(
-        r'const SEV_ORDER = JSON\.parse\(document\.getElementById\("severity_order"\)',
+        r'const SEV_ORDER = island\("severity_order"\)',
         viewer_javascript(),
     )
 
@@ -1008,7 +1025,8 @@ def test_a_count_of_one_reads_in_the_singular():
             runnable=(),
             brand=DEFAULT_BRAND,
             adds=None,
-            additions=NO_ADDITIONS,
+            joined=ALONE,
+            certified_only=False,
         ).html
     )
     assert "1 confirmed finding: 1 high." in parts["analyses"]
@@ -1049,7 +1067,8 @@ def test_the_export_lists_the_link_answers_and_the_corrections_the_page_shows():
         runnable=(),
         brand=DEFAULT_BRAND,
         adds=None,
-        additions=NO_ADDITIONS,
+        joined=ALONE,
+        certified_only=False,
     ).html
     printed = run_report_page(follow_up)["export-questions"]
     assert "Answers this report readbatch loaderAnswer: none of these" in printed
@@ -1069,7 +1088,8 @@ def test_the_export_lists_the_link_answers_and_the_corrections_the_page_shows():
         runnable=(),
         brand=DEFAULT_BRAND,
         adds=None,
-        additions=NO_ADDITIONS,
+        joined=ALONE,
+        certified_only=False,
     ).html
     printed = run_report_page(final)["export-questions"]
     assert "Answer: I don't know" in printed
@@ -1091,7 +1111,8 @@ def test_the_page_carries_the_zones_the_service_assumed():
             runnable=(),
             brand=DEFAULT_BRAND,
             adds=None,
-            additions=NO_ADDITIONS,
+            joined=ALONE,
+            certified_only=False,
         ).html,
     )
     assert json.loads(assumed) == sorted(report.system_model.assumed_zone_elements())
@@ -1162,7 +1183,8 @@ def test_the_pipeline_shows_each_fingerprint_once_with_its_steps():
             runnable=(),
             brand=DEFAULT_BRAND,
             adds=None,
-            additions=NO_ADDITIONS,
+            joined=ALONE,
+            certified_only=False,
         ).html
     )["nodes"]
     assert "StepModelTime" in nodes
@@ -1237,7 +1259,8 @@ def read_from_an_image(sent_size=(2576, 1932)):
         runnable=(),
         brand=DEFAULT_BRAND,
         adds=None,
-        additions=NO_ADDITIONS,
+        joined=ALONE,
+        certified_only=False,
     ).html
     return run_report_page(html, search="?view=about")["report-facts"]
 
@@ -1295,7 +1318,8 @@ def test_a_render_builds_one_graph_of_the_report(monkeypatch, final):
         runnable=(),
         brand=DEFAULT_BRAND,
         adds=None,
-        additions=NO_ADDITIONS,
+        joined=ALONE,
+        certified_only=False,
     )
 
     assert len(built) == 1
@@ -1326,7 +1350,8 @@ def test_the_changes_read_the_graph_of_the_page(monkeypatch):
         runnable=(),
         brand=DEFAULT_BRAND,
         adds=None,
-        additions=NO_ADDITIONS,
+        joined=ALONE,
+        certified_only=False,
     )
 
     assert sorted(map(id, built)) == sorted(map(id, (report, previous)))

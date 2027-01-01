@@ -57,7 +57,6 @@ from katra.frameworks import FrameworkPackageError, option_choices
 from katra.job_answers import OWNER_FILE_GONE
 from katra.jobs import (
     JOB_ID_PATTERN,
-    NO_ADDITIONS,
     JobRecord,
     RefusalOutcome,
 )
@@ -77,6 +76,7 @@ from katra.sources import ANSWERS_LABEL, FORMATS
 from katra.vendors import ProviderAuthError
 from tests.factories import (
     A_FACT_ANSWER,
+    ALONE,
     TEST_TIER_ENV,
     WEB_OWNER,
     GatedRunner,
@@ -1064,7 +1064,8 @@ def test_the_injection_point_escapes_every_angle_bracket():
         runnable=(),
         brand=DEFAULT_BRAND,
         adds=None,
-        additions=NO_ADDITIONS,
+        joined=ALONE,
+        certified_only=False,
     ).html
 
     payload = re.search(
@@ -1246,8 +1247,8 @@ def page_javascript(name: str) -> str:
 
 
 def viewer_javascript() -> str:
-    """The report viewer's script."""
-    return page_javascript("report_view.js")
+    """The report viewer's scripts: what draws a report, and its page."""
+    return page_javascript("report_analyses.js") + page_javascript("report_view.js")
 
 
 def _table_keys(page: str, table: str) -> set[str]:
@@ -1417,19 +1418,15 @@ class Node {
   }
 }
 globalThis.document = {
-  // Each data block is empty, but a report holds a model with its flows.
-  getElementById: (id) => Object.assign(new Node("script"), {
-    children: [id === "report" ? '{"system_model": {"data_flows": []}}' : "{}"],
-  }),
   createElement: (tag) => new Node(tag),
   createDocumentFragment: () => new Node("#fragment"),
   createTextNode: (t) => Object.assign(new Node("#text"), { children: [t] }),
 };
 """
 
-# The viewer's helpers run before this constant, and nothing before it touches
-# the page. Splitting here is what lets the test drive the real source rather
-# than a copy of it.
+# The helpers of ``reportAnalyses`` run before this constant, and nothing before
+# it touches the page. Splitting here is what lets the test drive the real source
+# rather than a copy of it.
 FIRST_VIEWER_CONSTANT = "const GROUND_KIND"
 
 
@@ -1450,8 +1447,13 @@ def run_viewer_helpers(script: str):
     )
     shared = page_javascript("dom.js") + page_javascript("question_list.js")
     helpers = shared + javascript.split(FIRST_VIEWER_CONSTANT)[0]
+    # The script runs inside the factory, with each data block empty but the model.
+    call = (
+        "};\nreportAnalyses((id) =>"
+        ' (id === "report" ? { system_model: { data_flows: [] } } : {}), {});'
+    )
     with tempfile.NamedTemporaryFile("w", suffix=".mjs") as handle:
-        handle.write(VIEWER_DOM_SHIM + helpers + script)
+        handle.write(VIEWER_DOM_SHIM + helpers + script + call)
         handle.flush()
         run = subprocess.run(
             [node, handle.name], capture_output=True, text=True, check=False
@@ -1612,7 +1614,8 @@ def test_no_free_text_field_reaches_the_page_as_markup():
         runnable=(),
         brand=DEFAULT_BRAND,
         adds=None,
-        additions=NO_ADDITIONS,
+        joined=ALONE,
+        certified_only=False,
     ).html
 
     assert MARKUP_PAYLOAD not in page
@@ -1702,7 +1705,8 @@ def test_a_submitted_nonce_placeholder_is_not_substituted():
         runnable=(),
         brand=DEFAULT_BRAND,
         adds=None,
-        additions=NO_ADDITIONS,
+        joined=ALONE,
+        certified_only=False,
     )
 
     nonce = re.search(r"script-src 'nonce-([^']+)'", rendered.csp).group(1)
@@ -1735,7 +1739,8 @@ def test_the_page_carries_the_link_questions_its_catalog_raises():
         runnable=(),
         brand=DEFAULT_BRAND,
         adds=None,
-        additions=NO_ADDITIONS,
+        joined=ALONE,
+        certified_only=False,
     )
 
     graph = RecordGraph.of_projected(report.system_model, report.assertion_catalog)
@@ -2073,6 +2078,7 @@ PAGE_SCRIPTS = {
         "answer_editor.js",
         "question_list.js",
         "model_diagram.js",
+        "report_analyses.js",
         "report_view.js",
     ),
     "webapp/login.py": ("service_answer.js", "passkey.js"),
@@ -2087,6 +2093,7 @@ PAGE_SCRIPTS = {
         "answer_editor.js",
         "question_list.js",
         "model_diagram.js",
+        "report_analyses.js",
         "report_view.js",
     ),
 }
@@ -2539,7 +2546,7 @@ SHARED_ROW_RULES: dict[str, tuple[str, ...]] = {
     "shareChanged": ("question_list.js",),
     "sameShare": ("question_list.js", "first_run.js"),
     "shareable": ("question_list.js",),
-    "elementTag": ("question_list.js", "report_view.js"),
+    "elementTag": ("question_list.js", "report_analyses.js", "report_view.js"),
 }
 
 
@@ -2800,7 +2807,13 @@ def test_the_link_group_heading_is_spelled_once():
 
 
 #: The pages that word a count, each loaded beside ``answer_editor.js``.
-COUNTED_PAGES = ("report_view.js", "first_run.js", "question_list.js", "workspace.js")
+COUNTED_PAGES = (
+    "report_analyses.js",
+    "report_view.js",
+    "first_run.js",
+    "question_list.js",
+    "workspace.js",
+)
 
 
 @pytest.mark.parametrize("page", COUNTED_PAGES)
@@ -2905,7 +2918,8 @@ class TestTheReportPageGetsARowPerUnit:
             runnable=(),
             brand=DEFAULT_BRAND,
             adds=None,
-            additions=NO_ADDITIONS,
+            joined=ALONE,
+            certified_only=False,
         ).html
 
         payload = re.search(
@@ -2927,7 +2941,7 @@ def test_a_ruling_that_a_unit_does_not_apply_sits_on_the_units_row():
     lints do."""
     from webapp.page import client_script
 
-    script = client_script("report_view.js")
+    script = client_script("report_analyses.js")
     assert "Object.hasOwn(UNIT_RULING, rulingStep(c))" in script
     assert "answersInUnits(block) &&" in script, "gated on the block answering in units"
     assert (

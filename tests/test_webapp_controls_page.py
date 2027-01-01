@@ -609,7 +609,7 @@ class TestTheReportSection:
 
         from webapp.report_export import controls_markdown
 
-        script = test_webapp.page_javascript("report_view.js")
+        script = test_webapp.viewer_javascript()
         assert "${row.title}" in script
         assert "row.title" in inspect.getsource(controls_markdown)
         assert "(version " not in script + inspect.getsource(controls_markdown)
@@ -887,13 +887,13 @@ def test_the_judgement_cells_name_each_judgement_field_of_each_record():
 
 @pytest.mark.parametrize("framework", sorted(PACKAGES))
 def test_the_report_page_reads_the_judgement_cells_the_csv_writes(framework):
-    """``severityLevel`` and ``mitigationSummaries`` in report_view.js read the
+    """``severityLevel`` and ``mitigationSummaries`` in report_analyses.js read the
     fields that :data:`JUDGEMENT_CELLS` reads, so each claim of each package is
     put to both."""
     node = shutil.which("node")
     if node is None:
         pytest.skip("no node on PATH to run the page's script")
-    script = test_webapp.page_javascript("report_view.js")
+    script = test_webapp.page_javascript("report_analyses.js")
     helpers = "\n".join(
         re.search(rf"^\s*const {name} = .*;$", script, re.MULTILINE).group(0)
         for name in ("severityLevel", "mitigationSummaries")
@@ -1034,7 +1034,12 @@ class TestTheTables:
 
         scripts = "".join(
             page_javascript(name)
-            for name in ("form_controls.js", "report_view.js", "controls.js")
+            for name in (
+                "form_controls.js",
+                "report_analyses.js",
+                "report_view.js",
+                "controls.js",
+            )
         )
         sentences = [
             *COVER_MEANINGS.values(),

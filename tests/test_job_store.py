@@ -1131,6 +1131,22 @@ class TestAnAddedFramework:
         }
         assert all(found.jobs == {"asvs": added} for found in read.values())
         assert asyncio.run(store.additions(parent, "mallory")) == NO_ADDITIONS
+        analyses = {None: (parent, final), "asvs": (added, last)}
+        assert all(found.analyses == analyses for found in read.values())
+        asyncio.run(store.delete(added, "alice"))
+        assert asyncio.run(store.additions(last, "alice")).analyses == {
+            None: (parent, final),
+            "asvs": (last,),
+        }
+
+    def test_a_later_start_takes_the_place_of_one_with_no_report(self, store):
+        parent = completed(store)
+        ended_as(store, linked(parent), "failed")
+        again = ended_as(store, linked(parent), "completed")
+        assert asyncio.run(store.additions(parent, "alice")).analyses == {
+            None: (parent,),
+            "asvs": (again,),
+        }
 
 
 class TestTheParentLock:

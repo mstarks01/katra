@@ -129,6 +129,7 @@ __all__ = [
     "joined",
     "kept_after",
     "key_ref",
+    "known_content",
     "left_of",
     "merged_facts",
     "needed_facets",
@@ -137,8 +138,10 @@ __all__ = [
     "own_part",
     "part_answers",
     "quotes_answer",
+    "reads_fact",
     "refuse_repeated_facts",
     "routed_facts",
+    "same_information",
     "sent_ref",
     "split_by",
     "stated_spans",
@@ -709,6 +712,32 @@ def merged_facts(
             fact = _with_facets(fact, facets).model_copy(update={"detail": detail})
         merged[fact.key] = fact
     return list(merged.values())
+
+
+def known_content(answer: FactAnswer | None) -> frozenset[tuple[str, str]]:
+    """What an answer states, without its "I don't know" parts."""
+    if answer is None:
+        return frozenset()
+    if answer.facets is not None:
+        return frozenset(
+            (facet, value) for facet, value in answer.facets.items() if value != UNKNOWN
+        )
+    return frozenset({("", answer.value)}) if answer.known else frozenset()
+
+
+def same_information(one: FactAnswer | None, other: FactAnswer | None) -> bool:
+    """Whether two answers to one fact tell an analysis the same: the same known
+    content and the same detail. So "I don't know" tells the same as no
+    answer."""
+    details = ["" if answer is None else answer.detail for answer in (one, other)]
+    return known_content(one) == known_content(other) and details[0] == details[1]
+
+
+def reads_fact(key: UnknownKey, capabilities: Collection[str]) -> bool:
+    """Whether frameworks that read ``capabilities`` read the fact of ``key``.
+    They read each fact but an answer about another **Capability** (ADR 0182,
+    rule 6)."""
+    return fact_kind(key) != "capability" or key_ref(key).capability in capabilities
 
 
 def _with_facets(fact: FactAnswer, facets: Mapping[str, str]) -> FactAnswer:

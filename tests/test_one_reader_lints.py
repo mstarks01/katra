@@ -4882,6 +4882,10 @@ ONE_READERS: dict[str, _OneReader] = {
                 "it lists the open facts a draft waits on as questions to ask,"
                 " and writes no condition"
             ),
+            ("src/katra/newer_answers.py", "_open_questions"): (
+                "it lists the open facts of a report, which another report of the"
+                " assessment can answer, and writes no condition"
+            ),
         },
         "",
     ),
@@ -5541,6 +5545,7 @@ def test_each_reader_of_waiting_facts_reads_them_as_asked():
         ("evals/harness/filler.py", "rows"),
         ("evals/harness/question_prior.py", "replay_findings"),
         ("evals/harness/question_prior.py", "report_findings"),
+        ("src/katra/newer_answers.py", "_open_questions"),
         ("src/katra/questions.py", "follow_up_needs"),
         ("src/katra/report_conditions.py", "conditions"),
         ("src/katra/report_conditions.py", "corrected_findings"),
