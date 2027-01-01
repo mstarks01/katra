@@ -124,6 +124,7 @@ on:
       - "!src/katra/login_records.py"
       - "!src/katra/machine_accounts.py"
       - "!src/katra/network.py"
+      - "!src/katra/newer_answers.py"
       - "!src/katra/objects.py"
       - "!src/katra/passkeys.py"
       - "!src/katra/principals.py"

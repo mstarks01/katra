@@ -42,7 +42,7 @@ from katra.claims import FrameworkName
 from katra.frameworks import PACKAGES
 from katra.graph_api import RecordGraph
 from katra.images import IMAGE_EXTENSIONS, Size, png_size
-from katra.jobs import NO_ADDITIONS, Checkpoint, PipelineAwaiting, PipelineCompleted
+from katra.jobs import Checkpoint, PipelineAwaiting, PipelineCompleted
 from katra.owner_files import IMAGE_FORMAT, NOT_UTF_8
 from katra.report_marks import ADDED_BY_ANALYST, UNBASED_ATTRIBUTE
 from katra.retry import CallPlace, FailureKind
@@ -55,7 +55,7 @@ from katra.system_model import (
 )
 from katra.vendors import VENDORS
 from tests import test_webapp_questions as web
-from tests.factories import DESCRIPTION_TEXT, FIREWALL, HANG_SECONDS, drawn_model
+from tests.factories import ALONE, DESCRIPTION_TEXT, FIREWALL, HANG_SECONDS, drawn_model
 from tests.test_webapp import CARRIED
 from webapp.page import WORKSPACE_STYLE
 from webapp.progress import STEP_WORDS
@@ -4783,7 +4783,8 @@ def _drawn(browser, report, runnable=(), **options):
         runnable=runnable,
         brand=DEFAULT_BRAND,
         adds=None,
-        additions=NO_ADDITIONS,
+        joined=ALONE,
+        certified_only=False,
     ).html
     page.route(
         "http://report.test/report/r1",
@@ -4932,8 +4933,8 @@ def test_the_keyboard_starts_the_analysis_of_an_added_framework(
     browser, assessment, width
 ):
     """The keyboard opens the view, chooses the level and starts. The page then
-    follows the run to its report, which links back. The first report links to
-    the new one and offers no second start."""
+    follows the run to its report. Each of the two reports opens the other one in
+    its tab, and the first one offers no second start."""
     served, store, first = assessment
     context = _new_context(browser, served, viewport={"width": width, "height": 900})
     page = context.new_page()
@@ -4946,29 +4947,144 @@ def test_the_keyboard_starts_the_analysis_of_an_added_framework(
     page.keyboard.press("3")
     chosen = page.locator(".view-start select").input_value()
     page.keyboard.press("Tab")
-    wide = page.evaluate("document.documentElement.scrollWidth")
     page.keyboard.press("Enter")
-    back = page.get_by_role("link", name="Open the report of the first analysis")
-    back.wait_for()
+    page.wait_for_url(lambda url: "/report/" in url and first not in url)
     added = page.url.rsplit("/", 1)[1]
-    back.click()
-    page.locator(".framework-view > summary").click()
-    link = page.get_by_role("link", name="Open the OWASP ASVS analysis")
-    link.wait_for()
-    starts = page.locator(".view-start").count()
-    link.click()
-    back.wait_for()
-    again = page.url.rsplit("/", 1)[1]
-    context.close()
     with ThreadPoolExecutor(max_workers=1) as pool:
         job = pool.submit(asyncio.run, store.get(added)).result()
+    own, loaded, starts, wide = {}, {}, [], []
+    for run, name in ((first, "OWASP ASVS"), (added, "STRIDE")):
+        page.goto(f"/report/{run}")
+        own[run] = page.locator("#analyses").inner_text()
+        starts.append(page.locator(".view-start").count())
+        page.locator("#analysis-choice a", has_text=name).focus()
+        page.keyboard.press("Enter")
+        other = page.locator(".other-analysis .analysis")
+        other.first.wait_for()
+        loaded[first if run == added else added] = "\n".join(other.all_inner_texts())
+        wide.append(page.evaluate("document.documentElement.scrollWidth"))
+        assert page.locator("#own-analysis").is_hidden()
+    context.close()
 
     assert errors == []
     assert chosen == "3"
     assert [dict(one.options) for one in job.whole_frameworks()] == [{"level": 3}]
-    assert starts == 0
-    assert again == added
-    assert wide <= width
+    assert starts == [0, 0]
+    assert all(own.values())
+    assert loaded == own
+    assert max(wide) <= width
+
+
+@pytest.fixture
+def joined_assessment(tiers):
+    """An app with two finished reports of one assessment, and their runs. The
+    second report holds markup in the text that a model writes."""
+    from tests.test_linked_framework import linked_to
+
+    for served, store, first in serve_assessment(tiers, "stride"):
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            parent = pool.submit(asyncio.run, store.get(first)).result()
+            added = pool.submit(linked_to, store, parent, "asvs").result()
+            pool.submit(_finish_linked, store, added).result()
+        yield served, store, first, added.id
+
+
+def _finish_linked(store, job) -> None:
+    from tests.test_linked_framework import (
+        CASE,
+        finish_in,
+        reading_of,
+        unread_of,
+    )
+    from tests.test_linked_framework import run as run_offline
+
+    report = run_offline(CASE, job, reading_of(CASE, unread_of(job))).report
+    for claim in report.analyses[0].claims:
+        claim.title = HOSTILE
+    finish_in(store, job, report)
+
+
+def test_a_report_that_does_not_load_stops_no_other_one(browser, joined_assessment):
+    """The tab says so and can try again, and the own report stays. A login page
+    in place of the report reads the same."""
+    served, _, first, added = joined_assessment
+    context = _new_context(browser, served)
+    page = context.new_page()
+    errors: list[str] = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.goto(f"/report/{first}")
+    shown = []
+    for refusal in (
+        {"status": 404, "body": "gone"},
+        {"status": 200, "body": "<h1>Log in</h1>", "content_type": "text/html"},
+    ):
+        page.route(
+            f"**/report/{added}", lambda route, _=None, r=refusal: route.fulfill(**r)
+        )
+        if not shown:
+            page.locator("#analysis-choice a", has_text="OWASP ASVS").click()
+        else:
+            page.get_by_role("button", name="Try again").focus()
+            page.keyboard.press("Enter")
+            # The button is gone, and the focus stays in the panel.
+            assert page.locator(".other-analysis :focus").count() == 1
+        problem = page.locator(".other-analysis .problem")
+        problem.wait_for()
+        shown.append(problem.inner_text())
+        page.unroute(f"**/report/{added}")
+    page.locator("#analysis-choice a", has_text="STRIDE").click()
+    own = page.locator("#analyses").is_visible()
+    page.locator("#analysis-choice a", has_text="OWASP ASVS").click()
+    page.get_by_role("button", name="Try again").click()
+    page.locator(".other-analysis .analysis").first.wait_for()
+    context.close()
+
+    assert errors == []
+    assert shown == ["This report did not load."] * 2
+    assert own
+
+
+def test_the_complete_export_holds_the_own_report_alone(browser, joined_assessment):
+    """The export is of the record of this page. Close gives the tab back."""
+    served, _, first, _ = joined_assessment
+    context = _new_context(browser, served)
+    page = context.new_page()
+    page.goto(f"/report/{first}")
+    page.locator("#analysis-choice a", has_text="OWASP ASVS").click()
+    other = page.locator(".other-analysis .analysis").first
+    other.wait_for()
+    page.evaluate("dispatchEvent(new Event('beforeprint'))")
+    printed = (
+        page.locator("#analyses").is_visible(),
+        other.is_visible(),
+        page.locator("#analysis-choice").is_visible(),
+    )
+    page.evaluate("dispatchEvent(new Event('afterprint'))")
+    after = other.is_visible()
+    context.close()
+
+    assert printed == (True, False, False)
+    assert after
+
+
+def test_the_text_of_a_loaded_report_stays_text(browser, joined_assessment):
+    """A report holds text that a model or a stranger wrote. The page that loads
+    it draws each string as text and runs none of it."""
+    served, _, first, _ = joined_assessment
+    context = _new_context(browser, served)
+    page = context.new_page()
+    page.goto(f"/report/{first}")
+    page.locator("#analysis-choice a", has_text="OWASP ASVS").click()
+    other = page.locator(".other-analysis .analysis").first
+    other.wait_for()
+    shown = other.text_content()
+    images = page.locator(".other-analysis img, .other-analysis script").count()
+    ran = page.evaluate("window.ran")
+    context.close()
+
+    assert HOSTILE in shown
+    assert images == 0
+    assert ran is None
 
 
 def test_a_refused_start_says_why_and_can_be_sent_again(browser, assessment):
@@ -9614,7 +9730,7 @@ def test_a_control_shows_each_element_as_its_tag(zoned_page):
     with page.expect_response("**/answer/**"):
         page.click("#continue")
     page.wait_for_url("**/report/**")
-    reached = page.locator('#controls-section .ref[title="store:orders-db"]')
+    reached = page.locator('.controls-section .ref[title="store:orders-db"]')
     assert reached.inner_text() == "Orders DB"
     assert reached.evaluate("(tag) => tag.style.getPropertyValue('--h')") != ""
 
@@ -9897,16 +10013,16 @@ def test_the_report_shows_the_controls_section_and_its_downloads(browser, tiers)
         with page.expect_response("**/answer/**"):
             page.click("#continue")
         page.wait_for_url("**/report/**")
-        page.wait_for_selector("#controls-section")
-        section = page.locator("#controls-section")
-        assert page.locator("#controls-section td.name").inner_text() == HOSTILE_CONTROL
+        page.wait_for_selector(".controls-section")
+        section = page.locator(".controls-section")
+        assert page.locator(".controls-section td.name").inner_text() == HOSTILE_CONTROL
         assert page.locator(".controls-summary dt").all_inner_texts() == [
             "Match",
             "Facts",
             "Rows",
         ]
         assert section.locator("img, b").count() == 0
-        page.click("#controls-section summary:has-text('spoofing')")
+        page.click(".controls-section summary:has-text('spoofing')")
         assert "S-01-2" in section.inner_text()
         assert "mitigates" in section.inner_text()
         assert "no finding" in section.inner_text()
@@ -9929,7 +10045,7 @@ def test_the_report_shows_the_controls_section_and_its_downloads(browser, tiers)
         page.keyboard.press("Escape")
         assert page.is_hidden("#export-menu")
         page.click("#export-preview")
-        assert page.is_visible("#controls-section")
+        assert page.is_visible(".controls-section")
         assert page.evaluate("window.ran") is None
         context.close()
         assert errors == [], f"the page raised: {errors}"
@@ -9971,10 +10087,10 @@ def test_a_covered_finding_shows_only_under_mitigation_applied(browser, tiers):
             has_not=page.locator("summary", has_text="Mitigation applied"),
         )
         assert "S-01" not in " ".join(others.all_inner_texts())
-        row = page.locator("#controls-section details.control-row", has_text="spoofing")
+        row = page.locator(".controls-section details.control-row", has_text="spoofing")
         assert row.locator("summary .tag").inner_text() == "mitigates"
         old = page.locator(
-            "#controls-section details.control-row", has_text="denial-of-service"
+            ".controls-section details.control-row", has_text="denial-of-service"
         )
         assert old.locator("summary .tag").inner_text() == "left out"
         old.locator("summary").click()
@@ -11650,7 +11766,7 @@ def test_a_member_s_hostile_fields_run_no_script_on_an_administrator_s_pages(
         # the value shows only in the parts that ``parts`` names.
         parts = {
             "#sysname": "the analysis name on the report",
-            "#controls-section td.name": "the Control name on the report",
+            ".controls-section td.name": "the Control name on the report",
             "#report-facts": "the Owner File name on the report",
         }
         shown = page.locator("body").text_content() or ""

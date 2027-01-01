@@ -27,9 +27,11 @@ from katra.fact_answers import FactStatus
 from katra.framework_views import UnitState, WaitingState
 from katra.frameworks import PACKAGES, PreconditionResult, framework_names
 from katra.job_state import (
+    AnalysisState,
     PageStatus,
 )
 from katra.jobs import JobFailure, JobFailureKind
+from katra.newer_answers import AnswerOrder
 from katra.report_changes import Change, FindingChange
 from katra.retry import FailureKind
 from katra.sources import SourceKind
@@ -530,7 +532,46 @@ SOURCE_NOTES: Mapping[NotedSourceField, ReadingNote] = MappingProxyType(
 )
 
 
-#: The keys of the ``report_words`` island, as ``report_view.js`` reads them.
+#: The label of each page status, in the order the status filter lists them.
+PAGE_STATUS_LABELS: Mapping[PageStatus, str] = MappingProxyType(
+    {
+        "waiting": "Waiting for a free place",
+        "running": "In progress",
+        "awaiting-answers": "Questions ready",
+        "completed": "Report ready",
+        "failed": "Failed",
+        "stopped": "Stopped",
+        "unreadable": "Cannot be read",
+    }
+)
+
+#: The label of each state of an analysis beside the report of another one.
+ANALYSIS_STATE_LABELS: Mapping[AnalysisState, str] = MappingProxyType(
+    {
+        **{status: PAGE_STATUS_LABELS[status] for status in PAGE_STATUS_LABELS},
+        "withheld": "Report withheld",
+        "deleted": "Deleted",
+    }
+)
+
+#: What a report page says of the answers of another report of its assessment,
+#: after the name of that report and before the questions.
+ANSWER_ORDER_WORDS: Mapping[AnswerOrder, str] = MappingProxyType(
+    {
+        "newer": (
+            "holds a newer answer to each question below. This report did not read"
+            " that answer, and its analysis does not run again by itself."
+        ),
+        "unknown": (
+            "holds a different answer to each question below. The service does not"
+            " know which answer is later."
+        ),
+    }
+)
+
+
+#: The keys of the ``report_words`` island, as ``report_analyses.js``
+#: and ``report_view.js`` read them.
 ReportTable = Literal[
     "why_open",
     "question_history",
@@ -545,6 +586,8 @@ ReportTable = Literal[
     "view_facts",
     "view_gate_notes",
     "unit_text_credits",
+    "analysis_states",
+    "answer_order",
 ]
 
 #: Every table the report page reads, by its key in the ``report_words`` island.
@@ -563,19 +606,8 @@ REPORT_WORDS: Mapping[ReportTable, Mapping[Any, object]] = MappingProxyType(
         "view_facts": VIEW_FACT_LABELS,
         "view_gate_notes": VIEW_GATE_NOTES,
         "unit_text_credits": UNIT_TEXT_CREDITS,
-    }
-)
-
-#: The label of each page status, in the order the status filter lists them.
-PAGE_STATUS_LABELS: Mapping[PageStatus, str] = MappingProxyType(
-    {
-        "waiting": "Waiting for a free place",
-        "running": "In progress",
-        "awaiting-answers": "Questions ready",
-        "completed": "Report ready",
-        "failed": "Failed",
-        "stopped": "Stopped",
-        "unreadable": "Cannot be read",
+        "analysis_states": ANALYSIS_STATE_LABELS,
+        "answer_order": ANSWER_ORDER_WORDS,
     }
 )
 

@@ -87,7 +87,7 @@ def view_of(
     added: FrameworkName,
 ) -> FrameworkView:
     report = finished(model, record, [selected])
-    (view,) = framework_views(report, report.graph(), [added])
+    (view,) = framework_views(report, report.graph(), [added], certified_only=False)
     return view
 
 
@@ -162,14 +162,16 @@ def case(number: str) -> GoldenCase:
 
 def test_a_job_that_selected_each_framework_has_no_view():
     report = finished(case("01").model, None, NAMES)
-    assert framework_views(report, report.graph(), NAMES) == ()
+    assert framework_views(report, report.graph(), NAMES, certified_only=False) == ()
 
 
 def test_a_view_shows_only_the_frameworks_it_is_given():
     """The caller gives the frameworks that a user can run, and the view adds
     none."""
     report = finished(case("01").model, None, ["stride"])
-    assert framework_views(report, report.graph(), ["stride"]) == ()
+    assert (
+        framework_views(report, report.graph(), ["stride"], certified_only=False) == ()
+    )
 
 
 @pytest.mark.parametrize("name", NAMES)
@@ -240,7 +242,7 @@ def test_a_view_changes_no_byte_of_the_report(selected):
     model = with_field_capabilities(case("01").model)
     report = finished(model, record_of(catalog_of(case("01"))), [selected])
     before = report.model_dump_json()
-    framework_views(report, report.graph(), NAMES)
+    framework_views(report, report.graph(), NAMES, certified_only=False)
     assert report.model_dump_json() == before
 
 

@@ -102,10 +102,13 @@ from katra.fact_answers import (
     fact_line,
     fact_status,
     key_ref,
+    known_content,
     merged_facts,
     overlap,
     part_answers,
+    reads_fact,
     refuse_repeated_facts,
+    same_information,
     split_by,
 )
 from katra.fact_writes import (
@@ -1290,7 +1293,7 @@ def _summary(
                 for (_, label), tally in sorted(counts.items())
             )
     shown = tuple(dict.fromkeys(introduced))
-    content = [_known_content(answer) for answer in answered]
+    content = [known_content(answer) for answer in answered]
     settles = [answer.settles for answer in answered]
     given = {answer.key: answer for answer in answered}
     return PauseSummary(
@@ -1561,26 +1564,9 @@ def _adds_information(earlier: AnswerSet, given: AnswerSet) -> bool:
     before = {fact.key: fact for fact in earlier.facts}
     after = {fact.key: fact for fact in merged_facts(earlier.facts, given.facts)}
     return any(
-        _known_content(after.get(fact.key)) != _known_content(before.get(fact.key))
-        or _detail(after.get(fact.key)) != _detail(before.get(fact.key))
+        not same_information(after.get(fact.key), before.get(fact.key))
         for fact in given.facts
     )
-
-
-def _detail(answer: FactAnswer | None) -> str:
-    """An answer's detail, which is new information wherever it changes."""
-    return "" if answer is None else answer.detail
-
-
-def _known_content(answer: FactAnswer | None) -> frozenset[tuple[str, str]]:
-    """What an answer states, without its "I don't know" parts."""
-    if answer is None:
-        return frozenset()
-    if answer.facets is not None:
-        return frozenset(
-            (facet, value) for facet, value in answer.facets.items() if value != UNKNOWN
-        )
-    return frozenset({("", answer.value)}) if answer.known else frozenset()
 
 
 #: The revision a request names: a whole number from zero, and never ``true``.
@@ -2275,9 +2261,7 @@ class AnswerState:
         set_aside = tuple(
             fact
             for fact in own.facts
-            if fact.kind == "capability"
-            and key_ref(fact.key).capability not in read
-            and fact.key not in stated
+            if not reads_fact(fact.key, read) and fact.key not in stated
         )
         kept = own.model_copy(
             update={"facts": tuple(f for f in own.facts if f not in set_aside)}

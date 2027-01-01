@@ -94,10 +94,50 @@ Precondition does not refuse the start, because the report of the Linked Job ask
 the fact that decides it.
 
 **A deployment that requires certification refuses a start that needs a new
-reading.** The instruction digest of that graph differs from each graph that a
-sweep runs, so no manifest covers it. The gate would withhold the report after
-the model calls. A Linked Job that reads no Source has the graph of a Resumed
-Job, and a manifest can cover it.
+reading.** Such a job runs the capability reader. The instruction digest of that
+graph differs from each graph that a sweep runs, so no manifest covers it. The
+gate would withhold the report after the model calls. A Linked Job that does not
+run the capability reader has the graph of a Resumed Job, and a manifest can cover
+it. The view of the framework gives this reason in place of the start.
+
+**The page of each report shows every analysis of its assessment.** Each report
+stays its own record: the page merges none, changes none and runs none. It has a
+tab for each analysis, with the state of its latest job. Where that job has no
+report that the service can serve, the tab says why. The page loads the report of
+another analysis when a reader opens its tab, from the page that the service serves
+for that report. So the checks of that page guard it: the owner, the gate of the
+certification and the schema version. The exports and a print hold the own report
+alone. A framework whose analysis runs or has a report shows no Framework View.
+Where the analysis failed or was stopped, the view stays, so the owner can start it
+again. Where the owner deleted its report, the view says that no second start is
+possible.
+
+**A report names each answer of another report that it did not read.** Code
+compares the stored answers and calls no model (`katra.newer_answers`). The
+comparison reads the latest report of each other analysis, and the follow-up of
+the report itself. A Linked Job takes a copy of the answers when it starts, and
+that copy is the base:
+
+- Where only the other analysis changed the answer after the base, the report says
+  that the other one holds a newer answer.
+- Where both analyses changed it, to different values, each report says that the
+  other one holds a different answer, and that the service does not know which one
+  is later. The store holds no time for an answer, by the maintainer's
+  [ruling](https://github.com/mstarks01/katra/issues/3182#issuecomment-8270715073)
+  of 2026-12-31.
+- Where the owner deleted the Linked Job that holds the base, or two Linked Jobs
+  started from different answers, the record shows no order. Each report then says
+  that the answers differ and that the service does not know which one is later.
+- Where the two hold the same information, or the report itself holds the later
+  answer, it says nothing.
+- An answer that the frameworks of the report do not read gives no mark. An answer
+  to a question of a reviewer counts only for a report that answered it or still
+  waits on it.
+- A report with a follow-up stands for the answers that its own run read. Each
+  other report stands for the answers that it holds now, with each saved draft
+  answer and each correction.
+
+The mark changes no byte of a report, and nothing runs again by itself.
 
 **The follow-up must add information.** A submission whose every answer is
 "I don't know", or repeats an earlier answer, is refused, and the follow-up is

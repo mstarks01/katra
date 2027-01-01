@@ -106,17 +106,17 @@ def _isolate_data_dir(
 
 @pytest.fixture
 def view_faults(caplog: pytest.LogCaptureFixture) -> pytest.LogCaptureFixture:
-    """The log of a test that expects a Framework View to fail; see
-    ``_no_view_fault``."""
+    """The log of a test that expects a Framework View or a comparison of the
+    answers of two reports to fail; see ``_no_view_fault``."""
     return caplog
 
 
 @pytest.fixture(autouse=True)
 def _no_view_fault(request: pytest.FixtureRequest) -> Iterator[None]:
-    """Fail each test in which the report page could not compute a Framework
-    View. The page shows such a fault as words and logs it, so without this
-    guard a fault in the rules of a package passes. A test that expects one
-    takes ``view_faults``."""
+    """Fail each test in which the report page could not compute a Framework View or
+    compare the answers of two reports. The page shows such a fault as words and
+    logs it, so without this guard a fault in those rules passes. A test that
+    expects one takes ``view_faults``."""
     faults: list[str] = []
     handler = logging.Handler(logging.ERROR)
     handler.emit = lambda record: faults.append(record.getMessage())  # type: ignore[method-assign]

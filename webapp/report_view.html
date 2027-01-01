@@ -331,7 +331,10 @@
     border-radius: 8px; background: var(--surface); font-size: 0.9rem; }
   .preview-bar span { flex: 1 1 auto; font-weight: 600; }
   .exporting #report-head, .exporting #analysis-tabs, .exporting #invite,
-  .exporting #framework-views, .exporting .finding-open, .exporting .mermaid-link { display: none; }
+  .exporting #framework-views, .exporting #analysis-choice,
+  .exporting #other-analyses, .exporting #newer-answers, .exporting .finding-open, .exporting .mermaid-link { display: none; }
+  .newer-answer { margin-bottom: 14px; }
+  .newer-answer ul { margin: 4px 0 0; padding-left: 18px; }
   .controls-table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
   .controls-table th, .controls-table td { text-align: left; vertical-align: top; padding: 8px; border-bottom: 1px solid var(--hairline); overflow-wrap: anywhere; }
   .controls-table .tag { font-size: 0.78rem; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--hairline); }
@@ -348,7 +351,7 @@
   /* A print is the complete export: no navigation and no controls. */
   @media print {
     .skip-link, .sidebar, #analysis-tabs, #report-head, #invite,
-    #framework-views, #preview-bar, .mermaid-link { display: none; }
+    #framework-views, #analysis-choice, #other-analyses, #newer-answers, #preview-bar, .mermaid-link { display: none; }
     .workspace { display: block; min-height: 0; }
     main.report-main > .viz-root { min-height: 0; padding: 0; background: none; }
     .finding { break-inside: avoid; }
@@ -381,11 +384,22 @@
 
     <!-- One section per framework the job selected, built in JS: the count
          and the names are the report's, not this file's. -->
-    <div id="report-view"><div id="analyses"></div><div id="invite"></div>
+    <div id="report-view">
+      <!-- One tab for each analysis of the assessment, built in JS. Hidden
+           where the assessment holds this analysis alone. -->
+      <nav class="section-nav" id="analysis-choice" aria-label="Analyses of this assessment" hidden></nav>
+      <!-- The other analyses, one panel each. A panel loads its report when a
+           reader opens it. It is no part of this report, so the complete export
+           and a print leave it out. -->
+      <div id="other-analyses"></div>
+      <div id="own-analysis">
+      <!-- Each question that another report answers in another way. -->
+      <div id="newer-answers"></div>
+      <div id="analyses"></div><div id="invite"></div>
       <!-- What code alone says under each framework that the job did not
            select, built in JS. It is no part of the report, so the complete
            export and a print leave it out. -->
-      <section id="framework-views" aria-labelledby="views-title"><h2 id="views-title">Other frameworks</h2></section></div>
+      <section id="framework-views" aria-labelledby="views-title"><h2 id="views-title">Other frameworks</h2></section></div></div>
 
     <!-- The questions the conditional findings rest on, in the question list
          the early questions use, or a final report's answers to correct. -->
@@ -476,6 +490,11 @@
 <script type="application/json" id="additions" nonce="__CSP_NONCE__"><!--additions--></script>
 <script type="application/json" id="adds" nonce="__CSP_NONCE__"><!--adds--></script>
 
+<!-- Each analysis of the assessment of this report, and each answer of
+     another report of it that this report did not read, from
+     webapp.joined_reports and katra.newer_answers. Escaped the same way. -->
+<script type="application/json" id="joined" nonce="__CSP_NONCE__"><!--joined--></script>
+<script type="application/json" id="newer" nonce="__CSP_NONCE__"><!--newer--></script>
 <!-- The missing controls two or more confirmed findings rest on, grouped by
      katra.fixes, which decides the grouping and the order.
      Escaped the same way. -->

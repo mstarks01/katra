@@ -81,13 +81,13 @@ from katra.job_controls import (
     section_summary,
 )
 from katra.jobs import (
-    Additions,
     Checkpoint,
     JobRecord,
     UnreadableSchema,
 )
 from katra.links import LinkAnswer, fold_principal, link_options
 from katra.mermaid import styled_mermaid
+from katra.newer_answers import newer_answers
 from katra.open_facts import gaps, reference_labels
 from katra.parsing import natural_order
 from katra.questions import question_fallback
@@ -114,6 +114,7 @@ from katra.report_marks import (
 from katra.sources import ANSWERS_LABEL
 from katra.system_model import ELEMENT_TYPE_NOUNS
 from webapp.cell import Cell
+from webapp.joined_reports import JoinedReports, joined_reports
 from webapp.login import RecentLoginFields, recent_login_fields, shown
 from webapp.page import (
     SIDEBAR,
@@ -131,8 +132,8 @@ from webapp.page_words import REPORT_WORDS, change_line, island_tables
 from webapp.report_export import report_csv, report_markdown
 from webapp.workspace import Workspace, job_or_none, name_of, served
 
-#: Takes one line for each view that the page could not compute. A test that
-#: expects none fails on such a line (``tests/conftest.py``).
+#: Takes one line for each view and each comparison that the page could not
+#: compute. A test that expects none fails on such a line (``tests/conftest.py``).
 VIEW_LOGGER = logging.getLogger("webapp.framework_views")
 
 VIEWER = Path(__file__).resolve().parent / "report_view.html"
@@ -200,7 +201,8 @@ def render_report(
     runnable: Sequence[FrameworkName],
     brand: Brand,
     adds: FrameworkName | None,
-    additions: Additions,
+    joined: JoinedReports,
+    certified_only: bool,
 ) -> RenderedPage:
     """``report_view.html``, carrying this run's report, in the app of the
     **Brand** ``brand``.
@@ -224,9 +226,13 @@ def render_report(
     ``runnable`` holds the frameworks that the caller can run. The page shows
     a view of each one that the job did not select
     (:mod:`katra.framework_views`), and starts its analysis from there.
-    ``additions`` holds each Linked Job that did so. A Linked Job and its
-    follow-up hold the facts of their own framework only, so their pages show
-    no view.
+    ``certified_only`` says whether the service shows only certified reports,
+    which can refuse a start. ``joined`` holds the other analyses of the
+    assessment (:mod:`webapp.joined_reports`). The page names each one and loads
+    its report on request. So it shows no view of a framework whose analysis runs
+    or has a report.
+    A Linked Job and its follow-up hold the facts of their own framework only,
+    so their pages show no view.
 
     The template is a self-contained renderer for the report schema — no build
     step, no framework, its own inline CSS and JS. It sits in the workspace
@@ -255,6 +261,7 @@ def render_report(
     """
     asked = state.questions.to_json()
     graph = report.graph()
+    additions = joined.additions
     return render(
         VIEWER.read_text(encoding="utf-8"),
         _REPORT_GRANTS,
@@ -268,6 +275,7 @@ def render_report(
             "answer_editor.js",
             "question_list.js",
             "model_diagram.js",
+            "report_analyses.js",
             "report_view.js",
         ),
         workspace_style=WORKSPACE_STYLE,
@@ -287,9 +295,24 @@ def render_report(
         report_marks=_page_json(_marks_payload(report, graph)),
         units=_page_json(unit_rows(report)),
         framework_views=_page_json(
-            [] if additions.linked else list(_views(report, graph, runnable))
+            []
+            if additions.linked
+            else list(
+                _views(
+                    report,
+                    graph,
+                    [name for name in runnable if joined.shows_view(name)],
+                    certified_only,
+                )
+            )
         ),
         additions=_page_json(dict(additions.jobs)),
+        joined=_page_json(
+            [analysis.to_json() for analysis in joined.analyses]
+            if len(joined.analyses) > 1
+            else []
+        ),
+        newer=_page_json(list(_newer_payload(report, graph, joined))),
         adds=_page_json(adds),
         fixes=_page_json(fixes_by_framework(report.analyses, graph)),
         fact_questions=script_json(asked["fact_questions"]),
@@ -353,35 +376,70 @@ def render_report(
     )
 
 
+def _log_fault(report: Report, what: str, fault: Exception) -> None:
+    """Log that the page could not compute ``what``. The line names the job, the
+    type and the place of the fault. It leaves the message out, because a
+    message can quote the submitted text."""
+    cause = fault.__cause__ or fault
+    # A cause that nothing raised has no traceback.
+    raised = cause.__traceback__ or fault.__traceback__
+    place = traceback.extract_tb(raised)[-1]
+    VIEW_LOGGER.error(
+        "job %s: %s failed: %s at %s:%s in %s",
+        report.job.id,
+        what,
+        type(cause).__name__,
+        Path(place.filename).name,
+        place.lineno,
+        place.name,
+    )
+
+
+def _newer_payload(
+    report: Report, graph: SystemGraph, joined: JoinedReports
+) -> Iterator[dict[str, object]]:
+    """Each answer of another report of the assessment that ``report`` did not
+    read (:mod:`katra.newer_answers`), with the run of that report. A fault in
+    the comparison with one report fails that comparison and not the page."""
+    for analysis in joined.analyses:
+        if joined.answers is None or analysis.answers is None:
+            continue
+        if analysis.report == report.job.id:
+            continue
+        source: dict[str, object] = {
+            "run": analysis.report,
+            "frameworks": analysis.frameworks,
+            "own": analysis.own,
+        }
+        try:
+            mine, other = joined.answers(), analysis.answers()
+            for mark in newer_answers(report, graph, mine, other):
+                yield source | asdict(mark)
+        except Exception as fault:  # noqa: BLE001 -- the docstring states why
+            _log_fault(report, f"the comparison with {analysis.report}", fault)
+            yield source | {"failed": True}
+
+
 def _views(
-    report: Report, graph: SystemGraph, frameworks: Sequence[FrameworkName]
+    report: Report,
+    graph: SystemGraph,
+    frameworks: Sequence[FrameworkName],
+    certified_only: bool,
 ) -> Iterator[dict[str, object]]:
     """The payload of the view of each of ``frameworks`` that the job of
     ``report`` did not select.
 
     **A fault in the rules of a framework that did not run fails its view and
     not the report.** The page then says that it could not compute the view.
-    The log line names the job, the framework, and the type and the place of
-    the fault. It leaves the message out, because a message can quote the
-    submitted text.
     """
     for name in frameworks:
         try:
-            yield from map(_view_payload, framework_views(report, graph, [name]))
-        except Exception as fault:  # noqa: BLE001 -- the docstring states why
-            cause = fault.__cause__ or fault
-            # A cause that nothing raised has no traceback.
-            raised = cause.__traceback__ or fault.__traceback__
-            place = traceback.extract_tb(raised)[-1]
-            VIEW_LOGGER.error(
-                "job %s: the view of %s failed: %s at %s:%s in %s",
-                report.job.id,
-                name,
-                type(cause).__name__,
-                Path(place.filename).name,
-                place.lineno,
-                place.name,
+            views = framework_views(
+                report, graph, [name], certified_only=certified_only
             )
+            yield from map(_view_payload, views)
+        except Exception as fault:  # noqa: BLE001 -- the docstring states why
+            _log_fault(report, f"the view of {name}", fault)
             yield {"framework": name, "failed": True}
 
 
@@ -692,14 +750,15 @@ def _page(
     runnable: Sequence[FrameworkName],
     brand: Brand,
     parent: str | None,
-    additions: Additions,
+    joined: JoinedReports,
+    certified_only: bool,
 ) -> RenderedPage:
     """The report page of ``answerable``'s job. ``previous`` is the report of
     the job whose answers started this one, where the page may show it.
     ``recent_login`` is what :func:`_recent_login` gives for the caller, and
     ``runnable`` is the frameworks that the caller can run. ``parent`` is the
-    run that this one names, and ``additions`` is the Linked Jobs of the
-    assessment."""
+    run that this one names, and ``joined`` is the analyses of the assessment.
+    ``certified_only`` says whether the service shows only certified reports."""
     return render_report(
         report,
         answerable.state(),
@@ -710,7 +769,8 @@ def _page(
         runnable=runnable,
         brand=brand,
         adds=answerable.record.adds,
-        additions=additions,
+        joined=joined,
+        certified_only=certified_only,
     )
 
 
@@ -760,7 +820,7 @@ def add_report_routes(app: FastAPI, cell: Cell, workspace: Workspace) -> None:
         brand = brand_of(request)
         named = None if resumption is None else resumption.parent_id
         shown_parent = None if adds and parent is None else named
-        additions = await workspace.store.additions(run_id, owner_id)
+        joined = await joined_reports(workspace, answers, answerable)
         page = await built_off_loop(
             owner_id,
             lambda: _page(
@@ -771,7 +831,8 @@ def add_report_routes(app: FastAPI, cell: Cell, workspace: Workspace) -> None:
                 runnable,
                 brand,
                 shown_parent,
-                additions,
+                joined,
+                answers.certified_only,
             ),
         )
         return response(shown(page, request))

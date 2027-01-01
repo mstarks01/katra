@@ -958,8 +958,7 @@ class JobRecord(BaseModel):
         started this job stays own where a draft or a correction changes it to
         the answer of the Control.
         """
-        corrected = AnswerSet(facts=tuple(self.corrections))
-        given = corrected.over(self.draft.written().over(self.answers))
+        given = self._with_later_answers(self.answers)
         written = control_answers(self.control_facts or [])
         if not earlier:
             held = self.answers
@@ -969,6 +968,17 @@ class JobRecord(BaseModel):
             held = earlier[0].own_answers(earlier[1:])
         started = self.answers.own(written.facts, held.facts)
         return given.own(written.facts, started.facts)
+
+    def _with_later_answers(self, read: AnswerSet) -> AnswerSet:
+        """The corrections over the draft over ``read``, what the run read."""
+        corrected = AnswerSet(facts=tuple(self.corrections))
+        return corrected.over(self.draft.written().over(read))
+
+    def latest_answers(self) -> AnswerSet:
+        """Every answer that this job holds now, its Controls' included: each
+        saved draft answer and correction over what its run wrote
+        (:meth:`written_answers`)."""
+        return self._with_later_answers(self.written_answers())
 
     def held_answers(self, earlier: Sequence[JobRecord | None]) -> AnswerSet:
         """Every answer a new analysis carries from this job.
@@ -1237,7 +1247,7 @@ class Admission:
 
 @dataclass(frozen=True)
 class Additions:
-    """What the **Linked Job**s of one assessment add to it."""
+    """The analyses of one assessment, and what its **Linked Job**s add to it."""
 
     #: The Linked Job of each framework that one adds
     #: (:func:`adds_to_the_assessment`). The ID is ``None`` where the owner
@@ -1247,9 +1257,17 @@ class Additions:
     #: one. Such a job holds the facts of its own framework only, so no other
     #: framework starts from it.
     linked: bool
+    #: The jobs of each analysis of the assessment, oldest first, without the ones
+    #: that the owner deleted. ``None`` names the first analysis, and each other key
+    #: is the framework that a Linked Job adds. A follow-up belongs to the analysis
+    #: of its parent. Where a Linked Job ended with no report and the owner started
+    #: it again, the later one is the analysis.
+    analyses: Mapping[str | None, tuple[str, ...]]
 
 
-NO_ADDITIONS = Additions(jobs=MappingProxyType({}), linked=False)
+NO_ADDITIONS = Additions(
+    jobs=MappingProxyType({}), linked=False, analyses=MappingProxyType({})
+)
 
 
 # Why a :meth:`JobStore.delete` changed nothing. ``absent`` says the job is
@@ -1395,9 +1413,9 @@ class JobStore(Protocol):
     async def resumed_by(self, job_id: str, owner_id: str) -> str | None: ...
 
     async def additions(self, job_id: str, owner_id: str) -> Additions:
-        """What the **Linked Job**s of the assessment of the owned job add to it.
-        An assessment is each job that the parent links join. Empty where the
-        owner holds no such job."""
+        """The analyses of the assessment of the owned job, and what its
+        **Linked Job**s add to it. An assessment is each job that the parent
+        links join. Empty where the owner holds no such job."""
         ...
 
     async def events_after(
@@ -2053,12 +2071,30 @@ def additions_of(
         for job, row in assessment.items()
         if (name := adds_to_the_assessment(row)) is not None
     }
-    above: str | None = job_id
-    linked = False
-    while above is not None and above in assessment and not linked:
-        linked = assessment[above].adds is not None
-        above = parents[above]
-    return Additions(jobs=added, linked=linked)
+
+    def start_of(job: str) -> str | None:
+        """The Linked Job that ``job`` is or comes from, or ``None``."""
+        above: str | None = job
+        while above is not None and above in assessment:
+            if assessment[above].adds is not None:
+                return above
+            above = parents[above]
+        return None
+
+    analyses: dict[str | None, list[str]] = {}
+    for job in sorted(assessment, key=lambda each: assessment[each].created_at):
+        start = start_of(job)
+        name = None if start is None else assessment[start].adds
+        if job == start:
+            analyses[name] = []
+        jobs = analyses.setdefault(name, [])
+        if job in kept:
+            jobs.append(job)
+    return Additions(
+        jobs=added,
+        linked=start_of(job_id) is not None,
+        analyses={name: tuple(jobs) for name, jobs in analyses.items()},
+    )
 
 
 def _holds_its_place(job: EnvelopeRead | UsageRow) -> bool:

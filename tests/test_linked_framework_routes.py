@@ -169,11 +169,11 @@ class TestThePages:
         assert payload(client, run, "framework_views") == []
         assert payload(client, run, "changes") == {}
         parts = run_report_page(client.get(f"/report/{run}").text)
-        assert "Open the report of the first analysis" in parts["framework-views"]
         assert "Added to" in parts["report-facts"]
         first = run_report_page(client.get(f"/report/{parent}").text)
-        assert "added as its own analysis" in first["framework-views"]
-        assert "uses model calls" not in first["framework-views"]
+        for shown in (parts, first):
+            assert shown["analysis-choice"] == "OWASP ASVSSTRIDE"
+            assert "framework-views" in shown["hidden"].split()
 
     def test_a_page_names_a_deleted_job_and_links_to_none(self, added):
         client, store, parent, run = added
@@ -186,8 +186,8 @@ class TestThePages:
         client, store, parent, run = added
         asyncio.run(store.delete(parent, MEMBER))
         assert payload(client, run, "parent_run") is None
-        text = run_report_page(client.get(f"/report/{run}").text)["framework-views"]
-        assert "The report of the first analysis was deleted." in text
+        parts = run_report_page(client.get(f"/report/{run}").text)
+        assert "OWASP ASVS · Deleted" in parts["analysis-choice"]
 
     def test_the_list_shows_one_analysis_with_both_reports(self, added):
         client, _, parent, run = added

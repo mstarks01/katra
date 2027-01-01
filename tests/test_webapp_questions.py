@@ -41,7 +41,6 @@ from katra.fact_writes import check_fact_answers
 from katra.frameworks import PACKAGES
 from katra.graph_api import RecordGraph
 from katra.jobs import (
-    NO_ADDITIONS,
     Checkpoint,
     PipelineAwaiting,
     PipelineCompleted,
@@ -56,6 +55,7 @@ from katra.sources import FORMATS
 from katra.system_model import ABSENT_WORD, ELEMENT_TYPE_NOUNS
 from tests import test_open_facts, test_questions, test_webapp
 from tests.factories import (
+    ALONE,
     HANG_SECONDS,
     WEB_OWNER,
     StubPipelineRunner,
@@ -1409,7 +1409,8 @@ def _report_payloads(payloads: dict) -> dict:
             runnable=(),
             brand=DEFAULT_BRAND,
             adds=None,
-            additions=NO_ADDITIONS,
+            joined=ALONE,
+            certified_only=False,
         ).html
     )
     merged = {name: json.loads(text) for name, text in served.items()}
@@ -1697,7 +1698,8 @@ def test_the_served_draft_keys_each_link_by_its_fold():
             runnable=(),
             brand=DEFAULT_BRAND,
             adds=None,
-            additions=NO_ADDITIONS,
+            joined=ALONE,
+            certified_only=False,
         ).html
     )
 
@@ -1730,7 +1732,8 @@ def test_the_report_page_offers_each_element_of_a_link_by_its_name():
             runnable=(),
             brand=DEFAULT_BRAND,
             adds=None,
-            additions=NO_ADDITIONS,
+            joined=ALONE,
+            certified_only=False,
         ).html
     )
     (read,) = json.loads(served["earlier"])["links"]
