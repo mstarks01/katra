@@ -1015,7 +1015,13 @@ const questionList = ({
   // request changed.
   const notSent = (rows, landed = new Set()) => {
     requestOut = false;
-    for (const row of rows) if (!landed.has(rowKey(row))) row.sent = row.editedSince = false;
+    for (const row of rows) {
+      if (landed.has(rowKey(row))) continue;
+      row.sent = row.editedSince = false;
+      // After an untick, a row whose own note never reached the service has none to take
+      // away. A note that arrives then comes from another tab.
+      if (row.refill && !ownSaved(row)?.detail) row.noteOut = false;
+    }
     for (const box of boxes) {
       const member = box.rows.find((row) => row.kind === "fact");
       if (!member || !landed.has(shareKey(member.q.key))) delete box.snap;

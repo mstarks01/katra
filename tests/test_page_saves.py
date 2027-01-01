@@ -1699,6 +1699,38 @@ def test_a_cleared_note_stays_cleared_after_the_shared_note_goes(asked, then):
     assert asked.shown().rows.get(key, given) == given
 
 
+@pytest.mark.parametrize("value", ["yes", "no"], ids=["shared value", "own value"])
+@pytest.mark.parametrize("then", ["untick", "undo"])
+def test_a_note_cleared_before_its_save_leaves_the_note_of_another_tab(
+    pause, then, value
+):
+    """The service refuses the save, so the job never held the cleared note. "Undo"
+    leaves an own answer with no note, so the page asks first."""
+    pause.tick(CHOICE, ORDERS)
+    pause.put(pause.shared(CHOICE), "value", "yes")
+    pause.put(pause.shared(CHOICE), "note", "we checked it")
+    pause.settle()
+    held = _hold_next(pause)
+    pause.put(pause.row(CHOICE, ORDERS), "note", "x")
+    pause.until(lambda: len(held) == 1)
+    pause.put(pause.row(CHOICE, ORDERS), "note", "")
+    pause.tick(CHOICE, ORDERS)
+    if then == "undo":
+        pause.undo(CHOICE)
+    else:
+        pause.tick(CHOICE, ORDERS, on=False)
+    key = key_of(CHOICE, ORDERS)
+    _elsewhere(pause, facts=[{"key": key, "value": value, "detail": "theirs"}])
+    held[0].continue_()
+    if then == "undo":
+        pause.page.get_by_role("button", name="Take theirs").click()
+    test_browser.saved(pause.page)
+
+    theirs = {"value": value, "note": "theirs"}
+    assert pause.held().answers[key] == theirs
+    assert pause.shown().rows.get(key, theirs) == theirs
+
+
 def test_undo_of_a_shared_note_during_a_save_leaves_the_row_blank(report):
     """The save that lands does not hold the "Undo", and the row still takes no note."""
     report.tick(CHOICE, ORDERS)
