@@ -1,9 +1,9 @@
 # Compares each Cargo.lock that git tracks with the RustSec list of known
 # vulnerabilities. It finds only what somebody reported to that list.
 #
-# Its own workflow, and not a step of ci.yml, because a new report appears with
-# no change in the repository. So the weekly run finds a new report, and a pull
-# request runs the check only where it changes a Cargo.lock or the check.
+# The check has its own workflow, because a new report appears with no change in
+# the repository. The weekly run finds a new report, and a pull request runs the
+# check only where it changes a Cargo.lock or the check.
 #
 # A failed weekly run sends a notification to the GitHub user who last changed
 # the `cron` line, and the Actions tab shows the run as failed.
