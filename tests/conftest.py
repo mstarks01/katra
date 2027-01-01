@@ -113,10 +113,10 @@ def view_faults(caplog: pytest.LogCaptureFixture) -> pytest.LogCaptureFixture:
 
 @pytest.fixture(autouse=True)
 def _no_view_fault(request: pytest.FixtureRequest) -> Iterator[None]:
-    """Fail each test in which the report page could not compute a Framework
-    View or compare the answers of two reports. The page
-    shows such a fault as words and logs it, so without this guard a fault in those
-    rules passes. A test that expects one takes ``view_faults``."""
+    """Fail each test in which the report page could not compute a Framework View or
+    compare the answers of two reports. The page shows such a fault as words and
+    logs it, so without this guard a fault in those rules passes. A test that
+    expects one takes ``view_faults``."""
     faults: list[str] = []
     handler = logging.Handler(logging.ERROR)
     handler.emit = lambda record: faults.append(record.getMessage())  # type: ignore[method-assign]

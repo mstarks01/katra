@@ -301,11 +301,7 @@ def render_report(
                 _views(
                     report,
                     graph,
-                    [
-                        name
-                        for name in runnable
-                        if name not in additions.jobs or not additions.analyses[name]
-                    ],
+                    [name for name in runnable if name not in joined.in_tabs_alone],
                     certified_only,
                 )
             )

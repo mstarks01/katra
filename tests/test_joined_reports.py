@@ -139,6 +139,19 @@ class TestTheAnalyses:
         assert (other["state"], other["report"]) == ("completed", later)
         assert payload(client, parent, "framework_views") == []
 
+    def test_a_failed_follow_up_of_a_deleted_report_keeps_the_reason(
+        self,
+        added,  # noqa: F811
+    ):
+        """No report is left, and no second start is possible. The view says so."""
+        client, store, parent, run = added
+        ends_as(store, started_follow_up(store, run), "failed")
+        asyncio.run(store.delete(run, MEMBER))
+        other = tabs(client, parent)[ADDED]
+        assert (other["state"], other["report"]) == ("failed", None)
+        text = run_report_page(client.get(f"/report/{parent}").text)["framework-views"]
+        assert "That analysis was deleted" in text
+
     def test_a_deleted_first_analysis_says_so(self, added):  # noqa: F811
         client, store, parent, run = added
         asyncio.run(store.delete(parent, MEMBER))

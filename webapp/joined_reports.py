@@ -64,6 +64,20 @@ class JoinedReports:
     #: is empty.
     answers: Callable[[], ReportAnswers] | None
 
+    @property
+    def in_tabs_alone(self) -> frozenset[str]:
+        """Each framework whose analysis has a report or can still give one. The
+        page shows it in its tab and not as a Framework View. Where an analysis
+        ended with no report, the view stays and says whether the owner can start
+        it again."""
+        return frozenset(
+            name
+            for analysis in self.analyses
+            if analysis.report is not None
+            or analysis.state not in ("failed", "stopped", "deleted")
+            for name in analysis.frameworks
+        )
+
 
 async def joined_reports(
     workspace: Workspace, answers: JobAnswers, shown: Answerable

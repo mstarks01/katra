@@ -1257,11 +1257,11 @@ class Additions:
     #: one. Such a job holds the facts of its own framework only, so no other
     #: framework starts from it.
     linked: bool
-    #: The jobs of each analysis of the assessment, oldest first, without the
-    #: ones that the owner deleted. ``None`` names the first analysis, and each
-    #: other key is the framework that a Linked Job adds. A follow-up
-    #: belongs to the analysis of its parent. Where a Linked Job ended with no
-    #: report and the owner started it again, the later one is the analysis.
+    #: The jobs of each analysis of the assessment, oldest first, without the ones
+    #: that the owner deleted. ``None`` names the first analysis, and each other key
+    #: is the framework that a Linked Job adds. A follow-up belongs to the analysis
+    #: of its parent. Where a Linked Job ended with no report and the owner started
+    #: it again, the later one is the analysis.
     analyses: Mapping[str | None, tuple[str, ...]]
 
 
