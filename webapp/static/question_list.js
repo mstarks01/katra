@@ -1073,7 +1073,7 @@ const questionList = ({
       for (const row of members) {
         if (row.compact) continue;
         const own = said(row, ownSaved(row));
-        row.show(row.inherited ? { ...own, detail: own.detail || heldNote(row) } : own);
+        row.show(row.inherited && box.sharedAnswer() ? { ...own, detail: own.detail || heldNote(row) } : own);
       }
       for (const row of added) if (!row.compact && sameAnswer(row.read(), row.saved)) showCurrent(row);
       showCovers(box);
