@@ -86,12 +86,13 @@ const questionList = ({
   // `row.leftOut` holds each part that the person set to "(leave unanswered)" in the
   // row: the ID of a facet, or "" for a value or a link. A shared answer that goes
   // leaves a part blank too, and that blank follows the service. A part that shows an
-  // answer again is no blank. `row.noteOut` says the same of the note.
+  // answer again is no blank. `row.noteOut` says that the person took the own note away,
+  // and the note of a shared answer in the row does not end that.
   const forgetBlanks = (row) => {
     const answer = row.read();
     const shown = partsOf(answer);
     for (const part of [...row.leftOut]) if (shown[part]) row.leftOut.delete(part);
-    if (answer && answer.detail) row.noteOut = false;
+    if (answer && answer.detail && !(row.inherited && answer.detail === heldNote(row))) row.noteOut = false;
   };
   // What the row says, where the service holds `held`: what it shows, with `held` in
   // each part that is blank and that the person did not blank. `row.typing` says that
@@ -1014,7 +1015,13 @@ const questionList = ({
   // request changed.
   const notSent = (rows, landed = new Set()) => {
     requestOut = false;
-    for (const row of rows) if (!landed.has(rowKey(row))) row.sent = row.editedSince = false;
+    for (const row of rows) {
+      if (landed.has(rowKey(row))) continue;
+      row.sent = row.editedSince = false;
+      // After an untick, a row whose own note never reached the service has none to take
+      // away. A note that arrives then comes from another tab.
+      if (row.refill && !ownSaved(row)?.detail) row.noteOut = false;
+    }
     for (const box of boxes) {
       const member = box.rows.find((row) => row.kind === "fact");
       if (!member || !landed.has(shareKey(member.q.key))) delete box.snap;
@@ -1067,8 +1074,15 @@ const questionList = ({
         if (!row.compact && !row.exception) showOwn(row, Boolean(row.inherited && box.sharedAnswer()));
       }
       // A part that a shared answer left blank shows the own answer that the service
-      // holds. The part that a held share writes can be on its way out.
-      for (const row of members) if (!row.compact) row.show(said(row, ownSaved(row)));
+      // holds. The part that a held share writes can be on its way out. A ticked row
+      // with a blank note shows the note that the held share and the box agree on, also
+      // where the person cleared an own note before the tick.
+      for (const row of members) {
+        if (row.compact) continue;
+        const own = said(row, ownSaved(row));
+        const shared = row.inherited && heldNote(row);
+        row.show(shared && shared === box.sharedAnswer()?.detail ? { ...own, detail: own.detail || shared } : own);
+      }
       for (const row of added) if (!row.compact && sameAnswer(row.read(), row.saved)) showCurrent(row);
       showCovers(box);
     }
@@ -1127,12 +1141,12 @@ const questionList = ({
       return;
     }
     // Each part that the row shows is the person's. A row that they ticked follows
-    // the note of the shared answer, and takes the rest from its own saved answer
-    // once the box has the new share.
+    // the note of the service unless they cleared it, and takes the rest from its own
+    // saved answer once the box has the new share.
     const ticked = Boolean(row.inherited && row.box && row.box.shared);
     if (ticked) row.refill = true;
     if (ticked && row.box.sharedAnswer() && shown) {
-      row.show({ ...shown, detail: withHeld(shown, was, now).detail });
+      row.show({ ...shown, detail: row.noteOut && !shown.detail ? "" : withHeld(shown, was, now).detail });
     }
   };
   // What a page sends, on each path: what is left to send so that the service
