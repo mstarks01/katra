@@ -1605,6 +1605,70 @@ def test_a_note_cleared_before_a_tick_is_the_note_of_the_share(asked):
     assert asked.shown().rows[key_of(CHOICE, ORDERS)]["note"] == "we checked it"
 
 
+@pytest.mark.parametrize("then", ["tick", "untick", "undo"])
+def test_a_note_cleared_before_a_tick_takes_an_equal_shared_note(asked, then):
+    """The job holds the own note until the save of the tick. The row then shows the
+    note of the shared answer. An untick or "Undo" brings no own note back."""
+    key, said = key_of(CHOICE, ORDERS), {"value": "no", "note": "we checked it"}
+    asked.put(asked.row(CHOICE, ORDERS), "note", said["note"])
+    asked.settle()
+    for part, words in said.items():
+        asked.put(asked.shared(CHOICE), part, words)
+    if not asked.report:
+        # The clear and the tick wait for this save, and go in one request.
+        held = _hold_next(asked)
+        asked.put(asked.row(PARTS, LOG), FACETS[0], "yes")
+        asked.until(lambda: len(held) == 1)
+    asked.put(asked.row(CHOICE, ORDERS), "note", "")
+    asked.tick(CHOICE, ORDERS)
+    if not asked.report:
+        held[0].continue_()
+    asked.settle()
+    assert asked.held().answers[key] == said
+    assert asked.shown().rows[key] == said
+
+    if then == "untick":
+        asked.tick(CHOICE, ORDERS, on=False)
+    elif then == "undo":
+        asked.undo(CHOICE)
+    asked.settle()
+    # "Undo" takes back the last change of the shared answer, which is its note.
+    left = {"tick": said, "untick": {}, "undo": {"value": "no"}}[then]
+    assert asked.held().answers.get(key, {}) == left
+    assert asked.shown().rows.get(key, left) == left
+
+
+@pytest.mark.parametrize("undo", [False, True], ids=["tick", "undo"])
+@pytest.mark.parametrize("shape", SHAPES[::2], ids=["parts", "choice"])
+def test_a_note_cleared_during_its_save_stays_cleared_under_a_tick(asked, shape, undo):
+    """The save that lands after the tick holds the note that the person took away."""
+    key, part = key_of(shape, ORDERS), "value" if shape == CHOICE else FACETS[0]
+    asked.put(asked.row(shape, ORDERS), part, "no")
+    asked.settle()
+    asked.put(asked.shared(shape), part, "yes")
+    held = _hold_next(asked, 2)
+    asked.put(asked.row(shape, ORDERS), "note", "x")
+    if asked.report:
+        asked.page.get_by_role("button", name="Save draft").click()
+    asked.until(lambda: len(held) == 1)
+    asked.put(asked.row(shape, ORDERS), "note", "")
+    asked.tick(shape, ORDERS)
+    held[0].continue_()
+    # The page read the first save before it sent the tick.
+    asked.until(lambda: len(held) == 2)
+    if undo:
+        asked.undo(shape)
+    held[1].continue_()
+    if asked.report:
+        save = asked.page.get_by_role("button", name="Save draft")
+        asked.until(save.is_enabled)
+    asked.settle()
+
+    left = {part: "no" if undo else "yes"}
+    assert asked.held().answers[key] == left
+    assert asked.shown().rows.get(key, left) == left
+
+
 def test_a_text_typed_under_your_answers_is_saved_when_the_focus_leaves(pause):
     pause.put(pause.row(MECHANISM, ORDERS), "value", "a vault")
     pause.settle()
