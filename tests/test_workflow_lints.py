@@ -14,8 +14,10 @@ does not need one.
 
 from __future__ import annotations
 
+import os
 import re
 import subprocess
+import textwrap
 from pathlib import Path
 
 import pytest
@@ -1005,3 +1007,49 @@ def test_the_conformance_host_name_resolves_to_the_runner_before_any_request():
     ]
     assert requests, "no step sends a request to the suite"
     assert pins and pins[0] < requests[0]
+
+
+RUST_ADVISORIES = WORKFLOW_DIR / "rust-advisories.yml"
+
+#: A stand-in for ``cargo-audit`` that fails on a lock file with the text
+#: ``vulnerable``.
+_AUDIT_STUB = '#!/bin/bash\n! grep -q vulnerable "${3#--file=}"\n'
+
+
+@pytest.mark.parametrize(
+    ("locks", "passes"),
+    [
+        ({"Cargo.lock": "clean", "b/Cargo.lock": "clean"}, True),
+        ({"Cargo.lock": "vulnerable", "b/Cargo.lock": "clean"}, False),
+        ({"Cargo.lock": "clean", "a/b/Cargo.lock": "vulnerable"}, False),
+        ({}, False),
+    ],
+    ids=["clean", "first vulnerable", "last vulnerable", "no lock file"],
+)
+def test_the_advisory_check_reads_each_tracked_lock_file(tmp_path, locks, passes):
+    """The check reads each ``Cargo.lock`` that git tracks, and fails where one
+    of them fails or where git tracks none."""
+    tree, runner_temp = tmp_path / "tree", tmp_path / "runner"
+    runner_temp.mkdir()
+    stub = runner_temp / "cargo-audit"
+    stub.write_text(_AUDIT_STUB, encoding="utf-8")
+    stub.chmod(0o755)
+    subprocess.run(["git", "init", "-q", tree], check=True)
+    for name, text in locks.items():
+        (tree / name).parent.mkdir(parents=True, exist_ok=True)
+        (tree / name).write_text(text, encoding="utf-8")
+    subprocess.run(["git", "-C", tree, "add", "."], check=True)
+    workflow = RUST_ADVISORIES.read_text(encoding="utf-8")
+    script = textwrap.dedent(workflow.rpartition("run: |\n")[2])
+
+    result = subprocess.run(
+        ["bash", "-c", script],
+        cwd=tree,
+        env=os.environ | {"RUNNER_TEMP": str(runner_temp)},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert (result.returncode == 0) is passes, result.stderr
+    assert re.findall(r"^== (.+)$", result.stdout, re.MULTILINE) == sorted(locks)

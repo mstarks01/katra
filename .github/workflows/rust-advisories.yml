@@ -1,0 +1,81 @@
+# Compares each Cargo.lock that git tracks with the RustSec list of known
+# vulnerabilities. It finds only what somebody reported to that list.
+#
+# Its own workflow, and not a step of ci.yml, because a new report appears with
+# no change in the repository. So the weekly run finds a new report, and a pull
+# request runs the check only where it changes a Cargo.lock or the check.
+#
+# A failed weekly run sends a notification to the GitHub user who last changed
+# the `cron` line, and the Actions tab shows the run as failed.
+#
+# The job fails on a vulnerability, on a list that it cannot fetch and on a tree
+# with no Cargo.lock. It prints an unmaintained or an unsound package as a
+# warning and passes.
+#
+# An exception for one report goes in .cargo/audit.toml, with its date and its
+# reason in a comment above its ID:
+#
+#   [advisories]
+#   ignore = [
+#     # 2027-01-31: no code of ours calls the function that the report names.
+#     "RUSTSEC-0000-0000",
+#   ]
+name: Rust advisories
+
+on:
+  pull_request:
+    paths:
+      - "**/Cargo.lock"
+      - ".cargo/audit.toml"
+      - ".github/workflows/rust-advisories.yml"
+  schedule:
+    - cron: "23 13 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  advisories:
+    name: Known vulnerabilities in the locked Rust packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # A release binary with a pinned version and sha256, as ci.yml fetches
+      # actionlint. A new version needs its new digest in the same change.
+      - name: Fetch cargo-audit
+        env:
+          CARGO_AUDIT_VERSION: 0.23.0
+          CARGO_AUDIT_SHA256: 4f01c74ed84b2dffd0b1d37012a62cdf2a92c96e25bdf8eec7fcc0d4d3eb7811
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          name="cargo-audit-x86_64-unknown-linux-musl-v${CARGO_AUDIT_VERSION}"
+          curl -fsSL -o "$name.tgz" \
+            "https://github.com/rustsec/rustsec/releases/download/cargo-audit/v${CARGO_AUDIT_VERSION}/$name.tgz"
+          echo "${CARGO_AUDIT_SHA256}  $name.tgz" | sha256sum -c -
+          tar xzf "$name.tgz" --strip-components=1 "$name/cargo-audit"
+
+      # cargo-audit reads the lock files and builds no crate. --no-yanked leaves
+      # out the lookup of withdrawn releases, because cargo-audit passes when
+      # that lookup fails.
+      - name: Compare each Cargo.lock with the list
+        run: |
+          set -euo pipefail
+          mapfile -d '' -t locks < <(git ls-files -z -- ':(glob)**/Cargo.lock')
+          if (( ${#locks[@]} == 0 )); then
+            echo "git tracks no Cargo.lock, so the check read nothing" >&2
+            exit 1
+          fi
+          failed=0
+          for lock in "${locks[@]}"; do
+            echo "== $lock"
+            "$RUNNER_TEMP/cargo-audit" audit --no-yanked --file="$lock" || failed=1
+          done
+          exit "$failed"
