@@ -51,6 +51,7 @@ STEP_STAGES: Mapping[NodeStep, ProgressStage | None] = MappingProxyType(
         "repair": "details",
         "validate": "details",
         "revalidate": "details",
+        "unread_capabilities": "details",
         "capabilities": "details",
         "stated": "details",
         "read": "details",
@@ -79,6 +80,7 @@ INITIAL_PROGRESS_WORDS: Mapping[RunStart, str] = MappingProxyType(
         ),
         "answers": "Using your answers to continue the analysis…",
         "controls": "Continuing with your Controls…",
+        "facts": "Starting from the facts of your earlier analysis…",
     }
 )
 
@@ -109,6 +111,7 @@ STEP_WORDS: Mapping[NodeStep, Mapping[ProgressMode, str]] = MappingProxyType(
         "validate": _NOTING_MEASURES,
         "revalidate": _NOTING_MEASURES,
         "reject": _same("Continuing the analysis…"),
+        "unread_capabilities": _IDENTIFYING_DETAILS,
         "capabilities": _IDENTIFYING_DETAILS,
         "stated": _IDENTIFYING_DETAILS,
         "read": _IDENTIFYING_DETAILS,
@@ -201,8 +204,9 @@ def progress_line(
 
     The bar of a Resumed Job starts at the stage where its paused parent
     stopped, and never goes below it. The bar of a follow-up of a finished
-    report starts at 0. So does the bar of a job whose parent holds a node
-    that no graph of the selection holds, a record of an earlier build.
+    report and of a Linked Job starts at 0. So does the bar of a job whose
+    parent holds a node that no graph of the selection holds, a record of an
+    earlier build.
     """
     if state.page_status != "running":
         raise ValueError(f"job {record.id} is not running, so it has no line")
@@ -221,7 +225,8 @@ def progress_line(
 
     lowest = 0
     parent = origin.parent
-    if parent is not None and not is_follow_up(origin.resumption):
+    adds = record.adds is not None
+    if parent is not None and not adds and not is_follow_up(origin.resumption):
         parent_nodes = completed_nodes(parent.events)
         if set(parent_nodes) <= steps.keys():
             lowest = complete(parent_nodes)

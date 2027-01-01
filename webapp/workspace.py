@@ -261,11 +261,11 @@ class Workspace:
         goes through :func:`~katra.store_backends.audited_delete` with the cause
         ``workspace`` and the time of the choice, so a chosen job that changes
         before the delete stays, and the workspace then holds one job over its
-        bound. A job that answers the job ``answering``, paused or finished,
-        may hold one place over the bound: that job stays the place to retry
-        from until its answer has a report, and it is never deleted to make
-        room for its own answer. Raises :class:`WorkspaceFull` where every
-        held job runs or waits.
+        bound. A job that starts from the job ``answering``, paused or finished,
+        may hold one place over the bound. It answers that job, or adds a
+        framework to it. So ``answering`` stays the place to retry from until
+        the new job has a report, and no delete makes room with it. Raises
+        :class:`WorkspaceFull` where every held job runs or waits.
         """
         async with self._account_locks[owner_id]:
             kept = (await self.store.account_tables.accounts.limits(owner_id)).kept(
@@ -303,7 +303,7 @@ class Workspace:
                 )
 
     async def parent_of(self, record: EnvelopeRead) -> str | None:
-        """The job this one resumes or amends: :func:`parent_of` over the
+        """The job that this one names as its parent: :func:`parent_of` over the
         record with its resumption, which an envelope leaves out.
 
         The resumption is read only where :func:`readable` accepts the
@@ -362,8 +362,9 @@ class Workspace:
     async def snapshots(
         self, answers: JobAnswers, owner_id: str
     ) -> list[dict[str, object]]:
-        """Latest retained job per analysis of ``owner_id``, with its retained
-        reports, newest first."""
+        """One job per analysis of ``owner_id``, with the retained reports of
+        the analysis, newest first. The job is the latest that waits for
+        answers, else the latest in flight, else the latest."""
         records = await self.store.owned_jobs(owner_id)
         roots = await self.analysis_roots(records)
         grouped: dict[str, list[EnvelopeRead]] = {}
@@ -371,7 +372,10 @@ class Workspace:
             grouped.setdefault(roots[record.id], []).append(record)
         snapshots = []
         for records in reversed(list(grouped.values())):
-            shown = records[-1]
+            shown = next(
+                (record for record in reversed(records) if not ended(record)),
+                records[-1],
+            )
             for record in reversed(records):
                 if await waits_for_answers(self.store, record):
                     shown = record
@@ -403,12 +407,20 @@ class Workspace:
             # Whether the run stops to ask a person, so the page shows its
             # progress under the Questions tab rather than Reports.
             "pauses": state.asks,
-            "frameworks": [selection.name for selection in _selection_of(record)],
+            # Each framework that a job of the analysis selects, once.
+            "frameworks": list(
+                dict.fromkeys(
+                    selection.name
+                    for item in related
+                    for selection in _selection_of(item)
+                )
+            ),
             "reports": [
                 {
                     "run": item.id,
                     "name": name_of(item),
                     "generated_at": item.updated_at.isoformat(),
+                    "frameworks": [one.name for one in _selection_of(item)],
                 }
                 for item in related
                 if served(answers, item)

@@ -44,6 +44,7 @@ from katra.fact_writes import answered_model
 from katra.graph import (
     ENTRY_EXTRACT,
     ENTRY_HEAD_ONLY,
+    ENTRY_LINKED,
     ENTRY_RESUME,
     Entry,
     GraphProducedNothing,
@@ -60,6 +61,7 @@ from katra.graph_state import (
     STATE_LINK_ANSWERS,
     STATE_UNBASED_ATTRIBUTES,
     STATE_UNBASED_CONTROLS,
+    STATE_UNREAD_CAPABILITIES,
     STATE_VALID_MODEL,
 )
 from katra.job_controls import (
@@ -240,9 +242,10 @@ class AdkPipelineRunner:
 
 
 def entry_of(job: JobRecord) -> Entry:
-    """Where a job's run starts: its sources, a paused head, or a checkpoint."""
+    """Where a job's run starts: its sources, a paused head, or a checkpoint,
+    with the capability reader first where a **Linked Job** needs a reading."""
     if job.resumption is not None:
-        return ENTRY_RESUME
+        return ENTRY_LINKED if job.resumption.unread else ENTRY_RESUME
     return ENTRY_HEAD_ONLY if job.pauses() else ENTRY_EXTRACT
 
 
@@ -322,6 +325,8 @@ def _seeded_state(job: JobRecord) -> dict[str, Any]:
         issues = new_model_issues(held.system_model, answered)
         if issues:
             raise AnswersLostError(AnswerLosses(model=issues))
+    if job.resumption is not None and job.resumption.unread:
+        seeded |= STATE_UNREAD_CAPABILITIES.entry(list(job.resumption.unread))
     if held is not None and held.assertions is not None:
         seeded |= STATE_ASSERTION_CATALOG.entry(held.assertions.model_dump(mode="json"))
     if held is not None and held.unbased_controls is not None:

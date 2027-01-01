@@ -1383,19 +1383,21 @@ def _starts_a_job(node: ast.AST) -> bool:
 def test_a_new_job_is_created_and_admitted_in_job_answers():
     """Only ``JobAnswers`` creates a job record and admits it with a ``start``.
 
-    A submission, a Resumed Job and an amended job are new jobs, and the three
-    operations that make them are the one admission's (ADR 0077). The engine
-    builds a record for an in-process run, which no store admits. A claim
-    starts a queued job through the same admission (ADR 0153).
+    A submission, a Resumed Job, an amended job and a Linked Job are new jobs,
+    and the four operations that make them are the one admission's (ADR 0077).
+    The engine builds a record for an in-process run, which no store admits. A
+    claim starts a queued job through the same admission (ADR 0153).
     """
     assert _sites(_mints_a_job) == [
         ("src/katra/engine.py", "_build_job"),
+        ("src/katra/job_answers.py", "add_framework"),
         ("src/katra/job_answers.py", "amend"),
         ("src/katra/job_answers.py", "answer"),
         ("src/katra/job_answers.py", "submit"),
     ]
     assert _sites(_starts_a_job) == [
         ("src/katra/job_answers.py", "_start_claimed"),
+        ("src/katra/job_answers.py", "add_framework"),
         ("src/katra/job_answers.py", "amend"),
         ("src/katra/job_answers.py", "answer"),
         ("src/katra/job_answers.py", "submit"),
@@ -4203,9 +4205,9 @@ ONE_READERS: dict[str, _OneReader] = {
         {},
         "",
     ),
-    "whether a resumed job locks its parent": _OneReader(
+    "whether a child read its parent into a report": _OneReader(
         lambda node: _loads(node, "NON_LOCKING_STATUSES"),
-        ("src/katra/jobs.py", "locks_its_parent"),
+        ("src/katra/jobs.py", "_holds_its_place"),
         {},
         "",
     ),

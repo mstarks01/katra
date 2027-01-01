@@ -41,6 +41,7 @@ from katra.fact_writes import check_fact_answers
 from katra.frameworks import PACKAGES
 from katra.graph_api import RecordGraph
 from katra.jobs import (
+    NO_ADDITIONS,
     Checkpoint,
     PipelineAwaiting,
     PipelineCompleted,
@@ -596,7 +597,7 @@ class TestTheAnswerPostLimit:
     """The answer, amendment and correction posts of one account share the
     ``answer_posts`` row of the limiter (ADR 0151)."""
 
-    @pytest.mark.parametrize("route", ["answer", "amend", "correct"])
+    @pytest.mark.parametrize("route", ["answer", "amend", "add-framework", "correct"])
     def test_a_post_past_the_bound_is_refused(self, tiers, runner, route):
         client = client_for(tiers, runner)
         paused = start(client, questions=True)
@@ -1407,6 +1408,8 @@ def _report_payloads(payloads: dict) -> dict:
             recent_login=None,
             runnable=(),
             brand=DEFAULT_BRAND,
+            adds=None,
+            additions=NO_ADDITIONS,
         ).html
     )
     merged = {name: json.loads(text) for name, text in served.items()}
@@ -1693,6 +1696,8 @@ def test_the_served_draft_keys_each_link_by_its_fold():
             recent_login=None,
             runnable=(),
             brand=DEFAULT_BRAND,
+            adds=None,
+            additions=NO_ADDITIONS,
         ).html
     )
 
@@ -1724,6 +1729,8 @@ def test_the_report_page_offers_each_element_of_a_link_by_its_name():
             recent_login=None,
             runnable=(),
             brand=DEFAULT_BRAND,
+            adds=None,
+            additions=NO_ADDITIONS,
         ).html
     )
     (read,) = json.loads(served["earlier"])["links"]

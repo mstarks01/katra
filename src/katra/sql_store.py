@@ -49,6 +49,7 @@ from collections.abc import (
     AsyncIterator,
     Awaitable,
     Callable,
+    Collection,
     Iterator,
     Mapping,
     Sequence,
@@ -148,8 +149,10 @@ from katra.job_controls import (
     CopiedControl,
 )
 from katra.jobs import (
+    NO_ADDITIONS,
     RESTART_FAILURES,
     TERMINAL_STATUSES,
+    Additions,
     Admission,
     Checkpoint,
     Claimed,
@@ -168,6 +171,7 @@ from katra.jobs import (
     UnreadableSchema,
     UsageRow,
     Yielded,
+    additions_of,
     check_bounds,
     check_job_save,
     check_status_save,
@@ -714,6 +718,7 @@ jobs = Table(
     Column("system_name", Text),
     Column("title", Text),
     Column("amends", String(64)),
+    Column("adds", String(64)),
     Column("error", Text),
     Column("ask_questions", Boolean, nullable=False),
     Column("continues_at_pause", Boolean, nullable=False),
@@ -771,6 +776,7 @@ usage_rows = Table(
     Column("measured_tokens", BigInteger),
     Column("status", String(32), nullable=False),
     Column("parent_id", String(64), index=True),
+    Column("adds", String(64)),
 )
 
 #: The ``owner_files`` table (ADR 0118): one row for each Owner File, which
@@ -1228,6 +1234,7 @@ def _envelope(row: Row[Any], events: Sequence[str]) -> EnvelopeRead:
         reserved_tokens=row.reserved_tokens,
         measured_tokens=row.measured_tokens,
         surface=row.surface,
+        adds=row.adds,
     )
 
 
@@ -2069,6 +2076,7 @@ _VIEW_COLUMNS = (
     "measured_tokens",
     "status",
     "parent_id",
+    "adds",
 )
 
 
@@ -2093,6 +2101,20 @@ def _usage_row(row: Row[Any]) -> dict[str, Any]:
 def _children(parent_id: str) -> CompoundSelect:
     """The admission view of each job that names ``parent_id`` as its parent."""
     return _admission_view(lambda table: table.c.parent_id == parent_id)
+
+
+def _linked_to(owner_id: str, job_ids: Collection[str]) -> CompoundSelect:
+    """The admission view of each job of ``owner_id`` that ``job_ids`` names,
+    and of each child of one."""
+
+    def near(table: Table) -> ColumnElement[bool]:
+        job_id = table.c.id if table is jobs else table.c.job_id
+        return and_(
+            table.c.owner_id == owner_id,
+            or_(job_id.in_(job_ids), table.c.parent_id.in_(job_ids)),
+        )
+
+    return _admission_view(near)
 
 
 def _countable_jobs_view(since: datetime, owner_id: str) -> CompoundSelect:
@@ -2305,6 +2327,39 @@ class SqlJobStore:
                 return row.job_id
         return None
 
+    async def additions(self, job_id: str, owner_id: str) -> Additions:
+        async with self._transaction() as connection:
+            return await self._additions(connection, job_id, owner_id)
+
+    async def _additions(
+        self, connection: AsyncConnection, job_id: str, owner_id: str
+    ) -> Additions:
+        """:meth:`additions` in ``connection``. It follows the parent links up and
+        down from ``job_id``, one query for each step, and a usage row keeps
+        the link of a deleted job."""
+        rows: dict[str, Row[Any]] = {}
+        asked: set[str] = set()
+        near = {job_id}
+        while near:
+            found = await connection.execute(_linked_to(owner_id, sorted(near)))
+            asked |= near
+            step = found.all()
+            rows |= {row.job_id: row for row in step}
+            ends = {end for row in step for end in (row.job_id, row.parent_id) if end}
+            near = ends - asked
+        if job_id not in rows:
+            return NO_ADDITIONS
+        kept = await connection.scalars(select(jobs.c.id).where(jobs.c.id.in_(rows)))
+        return additions_of(
+            job_id,
+            {
+                each: await self._admission_record(connection, row)
+                for each, row in rows.items()
+            },
+            {each: row.parent_id for each, row in rows.items()},
+            set(kept.all()),
+        )
+
     async def reserve(
         self,
         record: JobRecord,
@@ -2416,7 +2471,11 @@ class SqlJobStore:
                 )
                 if revision is None:
                     return Admission(outcome="parent_missing", active=0)
-                if await self._resumed_by(connection, parent) is not None:
+                if record.adds is not None:
+                    added = await self._additions(connection, parent, record.owner_id)
+                    if record.adds in added.jobs:
+                        return Admission(outcome="already_added", active=0)
+                elif await self._resumed_by(connection, parent) is not None:
                     return Admission(outcome="resumed_already", active=0)
                 if revision != record.parent_revision:
                     return Admission(outcome="parent_stale", active=0)

@@ -513,8 +513,9 @@ def reads(
     """Whether ``candidate``'s rule read ``field`` on the elements it names.
 
     **The one reader of the facts a candidate reads.** A rule reads each fact
-    it names, the ``trust_zone`` of a flow's end where it names that end's
-    zone, and the attribute it names where it reads a named attribute. It
+    it names, the ``trust_zone`` of an element where it names the zone of a
+    flow's end or of an end of a **Through Path** (:data:`ZONE_FACTS`), and the
+    attribute it names where it reads a named attribute. It
     reads a question kind where ``informed_by``, the rule's
     :attr:`~katra.candidates.Rule.informed_by`, names one of the
     kind's parts. It reads that kind on each element the candidate names, so

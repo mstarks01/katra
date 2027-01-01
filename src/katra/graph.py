@@ -269,9 +269,11 @@ from katra.graph_state import (
     STATE_REPAIR_SCOPE,
     STATE_SECTION_ELEMENTS,
     STATE_SOURCE_TEXTS,
+    STATE_SUBMITTED_TEXT,
     STATE_SYSTEM_MODEL,
     STATE_UNBASED_ATTRIBUTES,
     STATE_UNBASED_CONTROLS,
+    STATE_UNREAD_CAPABILITIES,
     STATE_VALID_MODEL,
     STATE_VALIDATION_ISSUES,
     FrameworkNodes,
@@ -387,6 +389,7 @@ logger = logging.getLogger(__name__)
 SharedNode = Literal[
     "extract",
     "assert",
+    "unread_capabilities",
     "capabilities",
     "stated",
     "catalog",
@@ -415,6 +418,9 @@ NodeStep = Literal[SharedNode, NodeRole, "analyze"]
 # every framework a job selects, so nothing here is per-framework.
 EXTRACT_NODE: SharedNode = "extract"
 ASSERT_NODE: SharedNode = "assert"
+#: Renders the capability table of a **Linked Job**: the keys that no reader of
+#: the assessment was asked for.
+UNREAD_NODE: SharedNode = "unread_capabilities"
 #: The capability reader: the sources and the capability table in, the
 #: capabilities the text states out (ADR 0086).
 CAPABILITIES_NODE: SharedNode = "capabilities"
@@ -498,6 +504,8 @@ def entry_steps(
         steps |= {"extract", "repair", "validate", "revalidate", "reject"}
     if capability_reader:
         steps |= {"capabilities", "stated"}
+        if entry == ENTRY_LINKED:
+            steps.add("unread_capabilities")
     if assertions:
         steps |= {"read", "assert"}
     if entry != ENTRY_HEAD_ONLY:
@@ -532,7 +540,13 @@ def model_nodes(
 # --- Routes -----------------------------------------------------------------
 
 Entry = Literal[
-    "extract", "prepare", "extract-only", "assert-only", "head-only", "resume"
+    "extract",
+    "prepare",
+    "extract-only",
+    "assert-only",
+    "head-only",
+    "resume",
+    "linked",
 ]
 
 ENTRY_EXTRACT: Entry = "extract"
@@ -553,6 +567,12 @@ parent's **Valid System Model** and assertion catalog, both seeded in state,
 with the submitter's answers. No reading node and no assertion pass runs, so
 an answer applies to the catalog that asked the question, and ``prepare``
 gates that catalog with the answers written in."""
+
+ENTRY_LINKED: Entry = "linked"
+"""A **Linked Job** whose framework reads a **Capability** that no reader of the
+assessment was asked for (ADR 0054): :data:`ENTRY_RESUME`, with the capability
+reader ahead of ``prepare``. The reader gets those keys alone, so it changes no
+fact that the assessment holds."""
 
 ENTRY_EXTRACT_ONLY: Entry = "extract-only"
 """The extraction eval mode: run ``extract`` and stop, leaving its emission at
@@ -601,12 +621,19 @@ EXTRACTING_ENTRIES: frozenset[Entry] = frozenset(
     {ENTRY_EXTRACT, ENTRY_EXTRACT_ONLY, ENTRY_HEAD_ONLY}
 )
 
-#: The entries that extract a model and pass it on, and so the ones the
-#: capability reader can sit behind the validity gate in. The extraction eval
-#: entry stops at its one node, and an entry that seeds a model reads the
-#: capabilities that model already carries.
-# partial: another entry stops at the extraction or starts after it
-READING_ENTRIES: frozenset[Entry] = EXTRACTING_ENTRIES - {ENTRY_EXTRACT_ONLY}
+#: The entries that start from a model and a catalog seeded in state, whose
+#: job runs no assertion pass.
+# partial: another entry builds its catalog, or reads none
+SEEDED_ENTRIES: frozenset[Entry] = frozenset({ENTRY_RESUME, ENTRY_LINKED})
+
+#: The entries that the capability reader can sit in: behind the validity gate
+#: of an entry that extracts a model and passes it on, and at the start of a
+#: Linked Job. The extraction eval entry stops at its one node, and each other
+#: entry that seeds a model reads the capabilities that model already carries.
+# partial: another entry stops at the extraction or reads a seeded model
+READING_ENTRIES: frozenset[Entry] = EXTRACTING_ENTRIES - {ENTRY_EXTRACT_ONLY} | {
+    ENTRY_LINKED
+}
 
 ROUTE_VALID = "valid"
 ROUTE_INVALID = "invalid"
@@ -2922,19 +2949,44 @@ def _capabilities_node(
     prompt_loader: MarkdownLoader,
     resolve_model: ModelResolver,
     resolve_sampling: SamplingResolver,
+    *,
+    linked: bool,
 ) -> LlmAgent:
     """The capability reader: the sources in, the capabilities they state out.
     Its schema holds the keys that ``frameworks``, the selection of the graph,
-    reads (ADR 0182, rule 4)."""
+    reads (ADR 0182, rule 4).
+
+    In a ``linked`` job the Sources can hold the submitter's answers, and a row
+    that quotes one is dropped. So that reader gets
+    :data:`~katra.graph_state.STATE_SUBMITTED_TEXT`."""
+    instruction = compose_capabilities_prompt(prompt_loader)
+    if linked:
+        instruction = instruction.replace(
+            f"{{{STATE_INPUT_TEXT}}}", f"{{{STATE_SUBMITTED_TEXT}}}"
+        )
     return _llm_node(
         name=CAPABILITIES_NODE,
         tier_node=_SHARED_TIER_NODES[CAPABILITIES_NODE],
-        instruction=compose_capabilities_prompt(prompt_loader),
+        instruction=instruction,
         output_schema=reading_schema(vocabulary(frameworks).capabilities),
         output_key=STATE_CAPABILITY_READING,
         resolve_model=resolve_model,
         resolve_sampling=resolve_sampling,
     )
+
+
+def _unread_node_func(keys: GraphKeys) -> Callable[..., Any]:
+    """Render the capability table of a Linked Job, from the keys that no
+    reader of its assessment was asked for."""
+
+    def unread(ctx) -> dict[str, int]:
+        state = keys.state(ctx)
+        asked = STATE_UNREAD_CAPABILITIES.of(state)
+        assert asked is not None, "a Linked Job seeds the keys that it reads"
+        state.prompt(STATE_CAPABILITY_TABLE, render_capabilities(asked))
+        return {"unread": len(asked)}
+
+    return unread
 
 
 def _stated_node_func(
@@ -2960,11 +3012,12 @@ def _stated_node_func(
                 CAPABILITIES_NODE,
             )
         model = SystemModel.model_validate(valid_model)
+        unread = STATE_UNREAD_CAPABILITIES.of(state)
         updated = with_stated_capabilities(
             model,
             CapabilityReading.model_validate(reading),
             seeded_source_texts(source_texts),
-            vocabulary(frameworks).capabilities,
+            vocabulary(frameworks).capabilities if unread is None else unread,
         )
         state.put(STATE_VALID_MODEL, updated.model_dump(mode="json"))
         return {"stated": len(updated.capabilities) - len(model.capabilities)}
@@ -3367,9 +3420,10 @@ def build_pipeline(
 
     ``capability_reader`` puts the ``capabilities`` node and the node that
     writes its checked rows right behind the validity gate, ahead of the
-    assertion pass (ADR 0086). It is refused on an entry that does not extract
-    a model, and on a selection whose frameworks read no capability, for the
-    same reason.
+    assertion pass (ADR 0086). In the graph of a **Linked Job** it sits ahead
+    of ``prepare``, behind the node that renders its table. It is refused on
+    each other entry that does not extract a model, and on a selection whose
+    frameworks read no capability, for the same reason.
     """
     if entry not in (
         ENTRY_EXTRACT,
@@ -3378,9 +3432,10 @@ def build_pipeline(
         ENTRY_ASSERT_ONLY,
         ENTRY_HEAD_ONLY,
         ENTRY_RESUME,
+        ENTRY_LINKED,
     ):
         raise ValueError(f"unknown graph entry point: {entry!r}")
-    if entry == ENTRY_RESUME and assertions:
+    if entry in SEEDED_ENTRIES and assertions:
         raise ValueError(
             "a resumed job reads the catalog its parent job built, so it runs no"
             " assertion pass"
@@ -3474,7 +3529,7 @@ def build_pipeline(
             frameworks,
             domain_loader,
             package_loaders,
-            SEEDED if entry == ENTRY_RESUME else assertions,
+            SEEDED if entry in SEEDED_ENTRIES else assertions,
         )
         assemble = _node(
             _assemble_node_func(keys, frameworks, disclaimers), ASSEMBLE_NODE
@@ -3507,11 +3562,18 @@ def build_pipeline(
     passes: list[tuple[Any, list[Any]]] = []
     if capability_reader:
         reader = _capabilities_node(
-            frameworks, prompt_loader, resolve_model, resolve_sampling
+            frameworks,
+            prompt_loader,
+            resolve_model,
+            resolve_sampling,
+            linked=entry == ENTRY_LINKED,
         )
         stated = _node(_stated_node_func(keys, frameworks), STATED_NODE)
         assertion_nodes.append(reader)
-        passes.append((reader, [reader, stated]))
+        reading = [reader, stated]
+        if entry == ENTRY_LINKED:
+            reading.insert(0, _node(_unread_node_func(keys), UNREAD_NODE))
+        passes.append((reading[0], reading))
     if assertions:
         read = _node(_read_model_node_func(keys), READ_MODEL_NODE)
         assert_node = _assert_node(

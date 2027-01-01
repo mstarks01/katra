@@ -312,6 +312,7 @@ EMPTY_CELL_RESPONSES = [
         for method, path in (
             ("POST", "/answer/r"),
             ("POST", "/amend/r"),
+            ("POST", "/add-framework/r"),
             ("POST", "/correct/r"),
             ("GET", "/events/r"),
             ("GET", "/report/r"),
@@ -339,7 +340,9 @@ def test_the_form_route_gives_the_diagnostic_page_while_the_cell_is_empty(tiers)
     assert "no model" in response.text
 
 
-@pytest.mark.parametrize("path", ["/analyze", "/answer/r", "/amend/r", "/correct/r"])
+@pytest.mark.parametrize(
+    "path", ["/analyze", "/answer/r", "/amend/r", "/add-framework/r", "/correct/r"]
+)
 def test_a_cross_origin_post_is_refused_before_the_empty_cell(tiers, path):
     client = TestClient(create_app(broken(tiers)), base_url=LOOPBACK)
     response = client.post(path, json={}, headers={"Sec-Fetch-Site": "cross-site"})

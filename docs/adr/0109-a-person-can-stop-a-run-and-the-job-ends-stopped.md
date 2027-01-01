@@ -37,10 +37,11 @@ takes answers again, and a paused parent waits again.
 
 **Only the first-run app has a stop control** (maintainer's decision,
 2026-10-30). The workspace keeps the task and the signal of each run that it
-starts. `POST /workspace/runs/{run}/stop` stops the run of the analysis that
-has not ended, and waits up to ten seconds for it to end. It answers `204`
-when the run ended, `202` when the run still ends, and `409` when this
-process runs no job of the analysis. The page labels `stopped` as "Stopped"
+starts. `POST /workspace/runs/{run}/stop` stops that run, or the run of the job
+that continues it, and waits up to ten seconds for it to end. The analysis of an
+added framework (ADR 0054) is another run, and it goes on. The route answers
+`204` when the run ended, `202` when the run still ends, and `409` when this
+process does not run it. The page labels `stopped` as "Stopped"
 and `failed` as "Failed" (maintainer's decision, 2026-10-30).
 
 ## Considered options

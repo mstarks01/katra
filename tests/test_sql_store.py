@@ -592,6 +592,7 @@ def every_field(owner_id: str = "alice") -> JobRecord:
             parent_id="job-" + "0" * 32, checkpoint=held, follow_up=True
         ),
         amends="job-" + "1" * 32,
+        adds="asvs",
         parent_revision=3,
         carried=AnswerSet(facts=(FactAnswer(key=KEY, value="mTLS"),)),
         ask_questions=True,

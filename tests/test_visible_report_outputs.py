@@ -15,7 +15,7 @@ from katra.brand import DEFAULT_BRAND
 from katra.claims import Ground
 from katra.fact_answers import FactAnswer
 from katra.graph_api import RecordGraph
-from katra.jobs import JobRecord
+from katra.jobs import NO_ADDITIONS, JobRecord
 from katra.mermaid import model_mermaid
 from katra.sources import Source
 from tests import test_webapp
@@ -153,6 +153,8 @@ def test_the_report_page_keeps_each_answer_it_posts_back_exact():
         recent_login=None,
         runnable=(),
         brand=DEFAULT_BRAND,
+        adds=None,
+        additions=NO_ADDITIONS,
     ).html
     earlier = json.loads(payloads_of(html)["earlier"])
     assert f"TLS{_ZWSP}{_TAG_A} 1.2" in json.dumps(earlier, ensure_ascii=False)

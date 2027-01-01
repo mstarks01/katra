@@ -9,7 +9,9 @@ value goes into the page through :func:`~webapp.page.script_json`.
 
 from __future__ import annotations
 
-from collections.abc import Collection, Mapping, Sequence
+import logging
+import traceback
+from collections.abc import Collection, Iterator, Mapping, Sequence
 from contextlib import suppress
 from dataclasses import asdict
 from pathlib import Path
@@ -55,8 +57,13 @@ from katra.fact_answers import (
     merged_facts,
 )
 from katra.fixes import fixes_by_framework
-from katra.framework_views import FrameworkView, UnitState, framework_views
-from katra.frameworks import PACKAGES, package_for
+from katra.framework_views import (
+    START_REFUSALS,
+    FrameworkView,
+    UnitState,
+    framework_views,
+)
+from katra.frameworks import PACKAGES, option_choices, package_for
 from katra.graph_api import SystemGraph, graph_element_names
 from katra.job_answers import (
     Answerable,
@@ -73,7 +80,12 @@ from katra.job_controls import (
     row_names,
     section_summary,
 )
-from katra.jobs import Checkpoint, JobRecord, UnreadableSchema
+from katra.jobs import (
+    Additions,
+    Checkpoint,
+    JobRecord,
+    UnreadableSchema,
+)
 from katra.links import LinkAnswer, fold_principal, link_options
 from katra.mermaid import styled_mermaid
 from katra.open_facts import gaps, reference_labels
@@ -119,10 +131,15 @@ from webapp.page_words import REPORT_WORDS, change_line, island_tables
 from webapp.report_export import report_csv, report_markdown
 from webapp.workspace import Workspace, job_or_none, name_of, served
 
+#: Takes one line for each view that the page could not compute. A test that
+#: expects none fails on such a line (``tests/conftest.py``).
+VIEW_LOGGER = logging.getLogger("webapp.framework_views")
+
 VIEWER = Path(__file__).resolve().parent / "report_view.html"
 
 #: The report page loads nothing external. It reaches its own origin to post
-#: answers to ``/answer/{run}`` and corrections to ``/correct/{run}``.
+#: answers to ``/answer/{run}``, corrections to ``/correct/{run}`` and the
+#: start of an added framework to ``/add-framework/{run}``.
 _REPORT_GRANTS = Grants(script=True, style=True, connect=True)
 
 
@@ -182,13 +199,17 @@ def render_report(
     *,
     runnable: Sequence[FrameworkName],
     brand: Brand,
+    adds: FrameworkName | None,
+    additions: Additions,
 ) -> RenderedPage:
     """``report_view.html``, carrying this run's report, in the app of the
     **Brand** ``brand``.
 
     ``previous`` is the report a follow-up's answers came from. The page then
     shows how each finding moved since it. ``parent`` is the ID of the run
-    whose answers started this one, or ``None``.
+    whose answers started this one, or ``None``. Where the run is a **Linked
+    Job**, ``adds`` is the framework that it adds, and ``parent`` is the run
+    that it adds the framework to, or ``None`` where that run was deleted.
 
     ``state`` is the run's :class:`~katra.answer_state.AnswerState`:
     its answers, whether a follow-up wrote its report, what the pause showed,
@@ -202,7 +223,10 @@ def render_report(
 
     ``runnable`` holds the frameworks that the caller can run. The page shows
     a view of each one that the job did not select
-    (:mod:`katra.framework_views`).
+    (:mod:`katra.framework_views`), and starts its analysis from there.
+    ``additions`` holds each Linked Job that did so. A Linked Job and its
+    follow-up hold the facts of their own framework only, so their pages show
+    no view.
 
     The template is a self-contained renderer for the report schema — no build
     step, no framework, its own inline CSS and JS. It sits in the workspace
@@ -263,8 +287,10 @@ def render_report(
         report_marks=_page_json(_marks_payload(report, graph)),
         units=_page_json(unit_rows(report)),
         framework_views=_page_json(
-            [_view_payload(view) for view in framework_views(report, graph, runnable)]
+            [] if additions.linked else list(_views(report, graph, runnable))
         ),
+        additions=_page_json(dict(additions.jobs)),
+        adds=_page_json(adds),
         fixes=_page_json(fixes_by_framework(report.analyses, graph)),
         fact_questions=script_json(asked["fact_questions"]),
         question_fallback=_page_json(question_fallback(report.analyses).to_json()),
@@ -327,6 +353,38 @@ def render_report(
     )
 
 
+def _views(
+    report: Report, graph: SystemGraph, frameworks: Sequence[FrameworkName]
+) -> Iterator[dict[str, object]]:
+    """The payload of the view of each of ``frameworks`` that the job of
+    ``report`` did not select.
+
+    **A fault in the rules of a framework that did not run fails its view and
+    not the report.** The page then says that it could not compute the view.
+    The log line names the job, the framework, and the type and the place of
+    the fault. It leaves the message out, because a message can quote the
+    submitted text.
+    """
+    for name in frameworks:
+        try:
+            yield from map(_view_payload, framework_views(report, graph, [name]))
+        except Exception as fault:  # noqa: BLE001 -- the docstring states why
+            cause = fault.__cause__ or fault
+            # A cause that nothing raised has no traceback.
+            raised = cause.__traceback__ or fault.__traceback__
+            place = traceback.extract_tb(raised)[-1]
+            VIEW_LOGGER.error(
+                "job %s: the view of %s failed: %s at %s:%s in %s",
+                report.job.id,
+                name,
+                type(cause).__name__,
+                Path(place.filename).name,
+                place.lineno,
+                place.name,
+            )
+            yield {"framework": name, "failed": True}
+
+
 def _view_payload(view: FrameworkView) -> dict[str, object]:
     """One view as the page draws it: its leads under the question of their
     rule, and its units under their state, in the order of
@@ -369,6 +427,9 @@ def _view_payload(view: FrameworkView) -> dict[str, object]:
             {"state": state, "rows": rows} for state, rows in units.items() if rows
         ],
         "not_read": view.not_read,
+        # What the start of the analysis asks for, and why none can start.
+        "options": option_choices(view.framework),
+        "refusal": None if view.refusal is None else START_REFUSALS[view.refusal],
     }
 
 
@@ -630,21 +691,26 @@ def _page(
     recent_login: RecentLoginFields | None,
     runnable: Sequence[FrameworkName],
     brand: Brand,
+    parent: str | None,
+    additions: Additions,
 ) -> RenderedPage:
     """The report page of ``answerable``'s job. ``previous`` is the report of
     the job whose answers started this one, where the page may show it.
     ``recent_login`` is what :func:`_recent_login` gives for the caller, and
-    ``runnable`` is the frameworks that the caller can run."""
-    resumption = answerable.record.resumption
+    ``runnable`` is the frameworks that the caller can run. ``parent`` is the
+    run that this one names, and ``additions`` is the Linked Jobs of the
+    assessment."""
     return render_report(
         report,
         answerable.state(),
         previous,
-        None if resumption is None else resumption.parent_id,
+        parent,
         _section(answerable.record, report),
         recent_login,
         runnable=runnable,
         brand=brand,
+        adds=answerable.record.adds,
+        additions=additions,
     )
 
 
@@ -675,23 +741,38 @@ def add_report_routes(app: FastAPI, cell: Cell, workspace: Workspace) -> None:
         # The page compares with the report before it where the store holds
         # that report under this service's schema version,
         # :meth:`~katra.job_answers.JobAnswers.servable` lets it be served and
-        # it loads, and else shows none, as for a parent that is gone.
+        # it loads, and else shows none, as for a parent that is gone. The
+        # parent of a Linked Job analysed other frameworks, so no finding of it
+        # moved, and the page links to it while it exists.
         resumption = answerable.record.resumption
+        adds = answerable.record.adds is not None
         parent = (
             None
             if resumption is None
             else await job_or_none(answers.owned(resumption.parent_id, owner_id))
         )
         previous = None
-        if parent is not None and served(answers, parent):
+        if parent is not None and not adds and served(answers, parent):
             with suppress(UnreadableSchema):
                 previous = await workspace.store.report(parent.id, owner_id)
         recent_login = _recent_login(request, owner_id)
         runnable = await answers.runnable(owner_id, caller_role=caller_of(request).role)
         brand = brand_of(request)
+        named = None if resumption is None else resumption.parent_id
+        shown_parent = None if adds and parent is None else named
+        additions = await workspace.store.additions(run_id, owner_id)
         page = await built_off_loop(
             owner_id,
-            lambda: _page(answerable, report, previous, recent_login, runnable, brand),
+            lambda: _page(
+                answerable,
+                report,
+                previous,
+                recent_login,
+                runnable,
+                brand,
+                shown_parent,
+                additions,
+            ),
         )
         return response(shown(page, request))
 

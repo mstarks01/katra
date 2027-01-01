@@ -68,6 +68,8 @@ from katra.graph_state import (
     STATE_EXTRACT_PLAN,
     STATE_INPUT_TEXT,
     STATE_SOURCE_TEXTS,
+    STATE_SUBMITTED_TEXT,
+    STATE_UNREAD_CAPABILITIES,
     FrameworkNodes,
 )
 from katra.identity import build_identity, execution_fingerprint
@@ -267,7 +269,7 @@ class _NodeFinish:
 
 
 def emitted_state(state: Mapping[str, Any]) -> dict[str, Any]:
-    """A session's state without the three keys the executor seeds from the sources.
+    """A session's state without the keys the executor renders from the sources.
 
     What the graph's nodes wrote, and any key a caller seeded through
     ``extra_state``. The job's own text is left out, because the caller holds
@@ -276,7 +278,13 @@ def emitted_state(state: Mapping[str, Any]) -> dict[str, Any]:
     return {
         key: value
         for key, value in state.items()
-        if key not in (STATE_INPUT_TEXT, STATE_SOURCE_TEXTS, STATE_DIAGRAM_READINGS)
+        if key
+        not in (
+            STATE_INPUT_TEXT,
+            STATE_SUBMITTED_TEXT,
+            STATE_SOURCE_TEXTS,
+            STATE_DIAGRAM_READINGS,
+        )
     }
 
 
@@ -460,6 +468,10 @@ def seed_state(
     # A rendered key carries no type, so the annotation states it.
     input_text: str = render_sources(sources, readings)
     seed[STATE_INPUT_TEXT] = input_text
+    if STATE_UNREAD_CAPABILITIES in seed:
+        seed[STATE_SUBMITTED_TEXT] = render_sources(
+            [source for source in sources if source.kind != "answers"], readings
+        )
     seed |= STATE_DIAGRAM_READINGS.entry(
         {label: reading.model_dump(mode="json") for label, reading in readings.items()}
     )

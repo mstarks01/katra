@@ -11,6 +11,8 @@
   [ADR 0182](0182-a-package-enters-by-a-code-edit-and-a-job-shows-a-model-only-what-it-selects.md), under which the
   reader's table and enum hold the Capability keys of the job's selection and
   not each key of the table
+- **Relates to**: [ADR 0054](0054-a-report-offers-one-follow-up.md), whose **Linked Job** runs
+  the reader only for the keys that no reader of the assessment was asked for
 - **Relates to**: [ADR 0084](0084-one-choice-answers-no-to-every-capability-question-left.md),
   after which a capability question costs a choice mostly where its answer
   is "yes"

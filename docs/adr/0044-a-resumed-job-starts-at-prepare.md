@@ -9,6 +9,9 @@
 - **Evidence**: `QA-2026-09-26-03-E3` and `-E4` in `evals/experiments/`
 - **Amended by**: [#2435](https://github.com/mstarks01/katra/issues/2435),
   by a ruling of the maintainer
+- **Relates to**: [ADR 0054](0054-a-report-offers-one-follow-up.md), whose **Linked Job** starts from the record of a
+  finished job under another framework, and can run the capability reader
+  before `prepare`
 
 ## Context
 

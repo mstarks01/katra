@@ -173,7 +173,9 @@ stopped, counted in the stages of a run toward a report, and the bar does not
 go below it. Its first line reads "Using your
 answers to continue the analysis…" after your answers, or "Continuing with
 your Controls…" after a pause for your Controls alone. A reload shows the same
-line. The bar of a follow-up starts at 0. So does the bar of a run that
+line. The bar of a follow-up starts at 0. So does the bar of the analysis of
+an added framework, whose first line reads "Starting from the facts of your
+earlier analysis…". So does the bar of a run that
 continues a job of an earlier version of the app, where that job holds a step
 that this version does not have.
 
@@ -218,7 +220,15 @@ not apply or is **Not decided**. A requirement reads **Not read yet** where it
 waits on a fact that this analysis did not ask the sources for. Where the system
 model shows that a framework does not apply, the view says that alone. Where the
 model does not say, the view lists the questions that can decide it. The exports
-and a print leave the views out.
+and a print leave the views out. Where the service cannot compute a view, the
+view says so, and the rest of the report shows as usual.
+
+Each view has a **Run the … analysis** button, with a choice for each option of
+the framework, such as the ASVS level. The step uses model calls, and the view says so before the
+start. It makes a new analysis with its own report
+([An added framework](#an-added-framework)). The view then links to it, and the
+new report links back. Where the analysis cannot start, the view gives the reason
+in place of the button.
 
 **Questions** shows only for an analysis with **Ask me questions to make the
 report better.** ticked. It asks the facts that the conditional findings need,
@@ -1973,7 +1983,7 @@ Each policy grants only what its own page does:
 
 | Page | Grants beyond `default-src 'none'` |
 | --- | --- |
-| Report | `script-src`/`style-src` nonce, plus `connect-src 'self'` for `/answer/{run}` and `/correct/{run}`. It loads nothing. |
+| Report | `script-src`/`style-src` nonce, plus `connect-src 'self'` for `/answer/{run}`, `/correct/{run}` and `/add-framework/{run}`. It loads nothing. |
 | Form | the same, for `/example`, `/analyze`, `/answer/{run}`, `/amend/{run}`, `/events/{run}`, `/workspace/runs`, `/workspace/files`, `/workspace/readings` and `/workspace/controls`, and `img-src 'self'` for the PNG of a Files image. No `data:` or `blob:` image: the thumbnail of a direct upload is a canvas. |
 | Diagnostic | `style-src` nonce only — it runs no script, so it is granted none. |
 | Settings | `script-src`/`style-src` nonce, plus `connect-src 'self'` for `/settings`, `/settings/check` and `/settings/secrets`. It draws its table from the data in the page. |
@@ -2105,6 +2115,7 @@ page saves an answer. `/v1` asks no questions
 | `POST /analyze` | The submission, with `"questions": true` where you tick **Ask me questions**, and `answers_from` for **Reuse answers from**. | `{"run"}`: the ID of the new job. |
 | `POST /answer/{run}` | `links`, `facts`, `shares`, `skip`, `take_back`, `presented`, `renames`, `control_scopes`, `revision` and `save`. | `{"run"}` with the ID of the new job where the answers start one. A save to a paused job answers `{"run"}` with the job's questions object. A save of a report's draft answers `{"saved": true, "revision", "draft"}`, where `draft` holds the whole draft. |
 | `POST /amend/{run}` | `{"text", "revision"}`. | `{"run"}`: the ID of the new job. |
+| `POST /add-framework/{run}` | `{"framework": {"name", "options"}}`. | `{"run"}`: the ID of the new job. |
 | `POST /correct/{run}` | `{"facts", "revision"}`. | `{"run"}`. No job starts. |
 
 A refusal is JSON with a `message`. A refusal of a capability contradiction
@@ -2131,8 +2142,8 @@ over the nodes it ran before it paused, under the rules of
 service refuses the questions and the answers of a paused job with `409` under
 the same rules. The job that your answers start carries the result of the job
 that you answered, paused or finished. The service serves its report only where
-both runs pass. `/answer/{run}`, `/amend/{run}`, `/correct/{run}` and an
-`answers_from` also refuse with `409` a job of
+both runs pass. `/answer/{run}`, `/amend/{run}`, `/correct/{run}`,
+`/add-framework/{run}` and an `answers_from` also refuse with `409` a job of
 [another schema version](HTTP-API.md#a-job-from-an-older-schema-version).
 An unreadable job that continues another job locks that job only where its
 stored status is `completed` or `awaiting-answers`.
@@ -2668,6 +2679,42 @@ replaces an earlier draft answer to the same fact or principal. A send with no
 `save` runs the follow-up on the draft and the answers that it carries, and an
 empty send runs it on the draft alone. A change to an earlier answer counts in
 the batch that sends it.
+
+### An added framework
+
+**Add a framework to a finished report.** Send its name and its options:
+
+```http
+POST /add-framework/{run}
+Content-Type: application/json
+
+{"framework": {"name": "asvs", "options": {"level": 2}}}
+```
+
+The service starts a new job for that framework alone, and answers with its
+`run`. The job starts from the System Model, the catalog and the answers of the
+finished job, so no extraction and no assertion pass runs again. A correction or a
+saved draft answer replaces the answer that the report read. Where the follow-up of
+the finished job has a report, the job starts from that report. Where the framework needs facts
+that the finished analysis did not ask the sources for, one step reads the
+sources for those facts alone. It changes no fact that the assessment holds. The
+new job counts toward the runs of your account and the token budget, as a
+submission does.
+
+**The two reports are apart.** The first report does not change, and it keeps its
+own follow-up. The new report has one follow-up of its own, where the first job
+asks questions. An assessment takes one analysis for each added framework. You can
+start it again where it failed or was stopped. You cannot start it again after a
+delete of its report, and a delete that makes room for a new analysis counts too.
+
+The service refuses the start for each of these causes:
+
+| Status | Cause |
+| --- | --- |
+| `400` | The finished job selected the framework. The system model shows that the framework does not apply. The finished job ran no assertion pass, so no step read the facts that the framework needs. The follow-up of the finished job still runs. The service requires certification, and the framework needs a new reading of the sources. Or the job is itself the analysis of an added framework, or a follow-up of one: start from the first report. |
+| `404` | The job is not yours, or does not exist. |
+| `409` | The job is not completed, its report is withheld, or it is [from another schema version](HTTP-API.md#a-job-from-an-older-schema-version). A job for this framework runs, or has a report. Or a save moved the revision of the finished job while the service read it. |
+| `422` | The deployment does not carry the framework, you cannot run it (ADR 0148), or an option has a value that the framework does not take. |
 
 ### Corrections
 

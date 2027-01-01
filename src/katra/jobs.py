@@ -37,6 +37,7 @@ from collections.abc import (
     AsyncIterator,
     Awaitable,
     Callable,
+    Container,
     Iterable,
     Mapping,
     Sequence,
@@ -77,6 +78,7 @@ from katra.assertion_use import assertion_use
 from katra.assertions import AssertionCatalog, AssertionRecord, catalog_of
 from katra.basis import UnbasedAttribute, UnbasedControl
 from katra.budgets import BudgetPolicy, measured_tokens, spent_tokens
+from katra.capabilities import CapabilityKey
 from katra.carried_renames import MAX_RENAMES, ElementRename, renamed
 from katra.certification import CertifyResult
 from katra.claims import FrameworkName, UnknownKey
@@ -204,7 +206,8 @@ def parent_of(record: JobRecord) -> str | None:
 
     A resumed job and a job an amendment started each lock their parent, so the
     parent takes no answers, while they are in flight or have a report
-    (ADR 0072).
+    (ADR 0072). A **Linked Job** has a parent too, and locks nothing
+    (:func:`locks_its_parent`).
     """
     if record.resumption is not None:
         return record.resumption.parent_id
@@ -262,6 +265,7 @@ RECORD_FIELDS: dict[str, EnvelopeHold] = {
     "skipped_early": "same-schema",
     "resumption": "never",
     "amends": "always",
+    "adds": "always",
     "parent_revision": "always",
     "carried": "same-schema",
     "carried_renames": "same-schema",
@@ -645,6 +649,11 @@ class Resumption(BaseModel):
     #: model and catalog the parent's run built, so its own verdict is combined
     #: with this one.
     certification: CertifyResult | None = None
+    #: Each **Capability** key that the run of a **Linked Job** asks the
+    #: capability reader for: a key that its framework reads and that no reader
+    #: of the assessment was asked for. Empty for each other job, whose run
+    #: calls no reader.
+    unread: tuple[CapabilityKey, ...] = ()
 
 
 def completed_nodes(events: Sequence[JobEvent]) -> list[str]:
@@ -740,6 +749,10 @@ class JobRecord(BaseModel):
     # description it extracts again with the amendment added. It locks that
     # job as a resumed job does.
     amends: str | None = None
+    # Set on a Linked Job: the framework that it adds to the assessment of its
+    # parent, a finished job that did not select it (ADR 0054). Its follow-up
+    # holds none.
+    adds: FrameworkName | None = None
     # The parent job's revision this job's answers were composed from.
     # Admission refuses the job where a save moved it since, so a batch saved
     # in another tab never misses the run in silence (ADR 0070).
@@ -747,7 +760,9 @@ class JobRecord(BaseModel):
     # The answers this job carries from an earlier job: the paused job its
     # amendment extracts again (ADR 0072), or the job a new analysis names
     # (ADR 0079). Its question set takes each one whose fact it still asks,
-    # and lists the rest. The extraction never reads them.
+    # and lists the rest. The extraction never reads them. A Linked Job holds
+    # here each answer of its parent that its framework does not read, and
+    # shows it to no model.
     carried: HeldAnswerSet = NO_ANSWERS
     # The owner's renames of the elements the carried answers name (ADR 0116):
     # each maps an earlier element to an element of this job's model.
@@ -849,6 +864,7 @@ class JobRecord(BaseModel):
         skipped_early: Sequence[SkipKey] = (),
         resumption: Resumption | None = None,
         amends: str | None = None,
+        adds: FrameworkName | None = None,
         parent_revision: int | None = None,
         carried: AnswerSet = NO_ANSWERS,
         controls: Sequence[CopiedControl] = (),
@@ -875,6 +891,7 @@ class JobRecord(BaseModel):
             skipped_early=list(skipped_early),
             resumption=resumption,
             amends=amends,
+            adds=adds,
             parent_revision=parent_revision,
             carried=carried,
             controls=list(controls),
@@ -963,7 +980,10 @@ class JobRecord(BaseModel):
         dropped one included. A Resumed Job stores none of those. It holds what
         the questions of the job that waited took, and the Controls kept their
         facts out of that, so those come from the job that waited. Where that
-        job is deleted, each carried answer that a Control kept out is lost. No
+        job is deleted, each carried answer that a Control kept out is lost. A
+        Linked Job stores each answer that its framework does not read, so
+        those come from it and from each later job. Where it is deleted, only
+        the report that it started from still holds them. No
         fact of a Control is among them. An amendment
         copies the Controls, which write their facts again, and a new analysis
         asks for the facts that its own Controls do not state.
@@ -981,6 +1001,9 @@ class JobRecord(BaseModel):
             controls = {fact.key: fact for fact in written.facts}
             stated = (split_by(one, controls.get(one.key))[1] for one in carried.facts)
             carried = AnswerSet(facts=tuple(one for one in stated if one is not None))
+        for job in reversed([self, *earlier[:-1]] if earlier else []):
+            if job is not None:
+                carried = job.carried.over(carried)
         return self.own_answers(earlier).over(carried)
 
     def written_answers(self) -> AnswerSet:
@@ -1109,6 +1132,8 @@ class UnreadableRecord(BaseModel):
     measured_tokens: int | None
     #: The app that submitted the job, which the web app's count bound reads.
     surface: Surface | None
+    #: The framework that a **Linked Job** adds, which its assessment reads.
+    adds: str | None
 
 
 #: What an envelope read returns: the envelope, or the record it cannot parse.
@@ -1149,8 +1174,10 @@ def ended(record: EnvelopeRead) -> bool:
 # the ID that the record's parent names: a delete removed it after the caller
 # read it.
 # ``resumed_already`` says another job already resumes or amends the parent
-# and locks it. ``parent_stale`` says a save changed the parent's revision
-# after the caller read it, so the caller reads the questions again.
+# and locks it. ``already_added`` says a Linked Job already adds the framework
+# of this one to the assessment (ADR 0054). ``parent_stale`` says a save changed
+# the parent's revision after the caller read it, so the caller reads the
+# questions again.
 # ``account_disabled`` says a disable of the owner's account landed after the
 # caller's check and before the job row (ADR 0143).
 #
@@ -1163,6 +1190,7 @@ RefusalOutcome = Literal[
     "over_owner_budget",
     "over_global_budget",
     "resumed_already",
+    "already_added",
     "parent_stale",
     "parent_missing",
     "account_disabled",
@@ -1207,9 +1235,26 @@ class Admission:
     max_owner_tokens: int = 0
 
 
+@dataclass(frozen=True)
+class Additions:
+    """What the **Linked Job**s of one assessment add to it."""
+
+    #: The Linked Job of each framework that one adds
+    #: (:func:`adds_to_the_assessment`). The ID is ``None`` where the owner
+    #: deleted the job.
+    jobs: Mapping[str, str | None]
+    #: Whether the job that the caller asked about is a Linked Job or comes from
+    #: one. Such a job holds the facts of its own framework only, so no other
+    #: framework starts from it.
+    linked: bool
+
+
+NO_ADDITIONS = Additions(jobs=MappingProxyType({}), linked=False)
+
+
 # Why a :meth:`JobStore.delete` changed nothing. ``absent`` says the job is
 # missing or another owner's. ``in_flight`` says the job has not
-# :func:`ended`. ``child`` says a job that resumes or amends it holds a slot
+# :func:`ended`. ``child`` says a job that names it as its parent holds a slot
 # (ADR 0107). ``changed`` says its last update is not before
 # ``updated_before``.
 DeleteRefusalReason = Literal["absent", "in_flight", "child", "changed"]
@@ -1349,6 +1394,12 @@ class JobStore(Protocol):
 
     async def resumed_by(self, job_id: str, owner_id: str) -> str | None: ...
 
+    async def additions(self, job_id: str, owner_id: str) -> Additions:
+        """What the **Linked Job**s of the assessment of the owned job add to it.
+        An assessment is each job that the parent links join. Empty where the
+        owner holds no such job."""
+        ...
+
     async def events_after(
         self, job_id: str, seen: int
     ) -> tuple[JobStatus, list[JobEvent]] | None: ...
@@ -1430,7 +1481,7 @@ class JobStore(Protocol):
 
         The number of objects the delete removed, or a :class:`DeleteRefusal`
         where nothing changed: the job is missing, another owner's, or not
-        :func:`ended`, or a job that resumes or amends it holds a slot
+        :func:`ended`, or a job that names it as its parent holds a slot
         (ADR 0107). The delete checks the child under the lock that admission
         takes on the parent, so a delete and the admission of a child never
         both land. Where ``updated_before`` is set, a job whose last update is
@@ -1914,6 +1965,7 @@ class UsageRow:
     measured_tokens: int | None
     status: JobStatus
     parent_id: str | None
+    adds: FrameworkName | None
 
 
 def reading_usage(reading_id: str, owner_id: str, tokens: int) -> UsageRow:
@@ -1932,6 +1984,7 @@ def reading_usage(reading_id: str, owner_id: str, tokens: int) -> UsageRow:
         measured_tokens=None,
         status="failed",
         parent_id=None,
+        adds=None,
     )
 
 
@@ -1967,11 +2020,53 @@ def locks_its_parent(child: EnvelopeRead | UsageRow) -> bool:
     that read its answers into a report. An unreadable child has ended, so its
     stored status locks only where it is terminal, and a usage row keeps the
     stored status of the job it held (ADR 0095). Each job store asks it.
+
+    A **Linked Job** never locks its parent: it reads the assessment under
+    another framework, and the parent keeps its own follow-up (ADR 0054).
     """
-    if holds_a_slot(child):
+    return child.adds is None and _holds_its_place(child)
+
+
+def adds_to_the_assessment(job: EnvelopeRead | UsageRow) -> str | None:
+    """The framework that the **Linked Job** ``job`` holds in its assessment,
+    or ``None`` for each other job.
+
+    Each job store asks it through :func:`additions_of`. An assessment takes
+    one Linked Job for each framework. A Linked Job that ended with no
+    report holds no framework, so the owner can start it again. The usage row
+    of a deleted one holds its framework, so a delete gives no second start.
+    """
+    return job.adds if _holds_its_place(job) else None
+
+
+def additions_of(
+    job_id: str,
+    assessment: Mapping[str, EnvelopeRead | UsageRow],
+    parents: Mapping[str, str | None],
+    kept: Container[str],
+) -> Additions:
+    """The :class:`Additions` of the assessment of the job ``job_id``, from each
+    job of it and the parent of each. ``kept`` holds the ID of each job that
+    the owner did not delete. Each job store reads the jobs and asks this."""
+    added = {
+        name: job if job in kept else None
+        for job, row in assessment.items()
+        if (name := adds_to_the_assessment(row)) is not None
+    }
+    above: str | None = job_id
+    linked = False
+    while above is not None and above in assessment and not linked:
+        linked = assessment[above].adds is not None
+        above = parents[above]
+    return Additions(jobs=added, linked=linked)
+
+
+def _holds_its_place(job: EnvelopeRead | UsageRow) -> bool:
+    """Whether ``job`` has not ended, or ended in a status that read its
+    answers into a report."""
+    if holds_a_slot(job):
         return True
-    status = child.status
-    return status in TERMINAL_STATUSES and status not in NON_LOCKING_STATUSES
+    return job.status in TERMINAL_STATUSES and job.status not in NON_LOCKING_STATUSES
 
 
 def check_bounds(

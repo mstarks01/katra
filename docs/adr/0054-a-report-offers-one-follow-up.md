@@ -12,6 +12,9 @@
 - **Evidence**: `QA-2026-09-26-03-E22` in `evals/experiments/`
 - **Amended by**: [#2435](https://github.com/mstarks01/katra/issues/2435),
   by a ruling of the maintainer
+- **Amended by**: [#3182](https://github.com/mstarks01/katra/issues/3182),
+  by the maintainer's rulings of 2026-12-31, under which a finished assessment
+  takes another framework apart from this limit
 
 ## Context
 
@@ -44,6 +47,57 @@ as a separate action with its cost shown and accepted, is not built.
 
 A lineage therefore runs the analysis at most twice: once when it starts and
 once for the follow-up. The rounds at the pause run no model.
+
+**The analysis of an added framework does not count against this limit**, by
+the maintainer's rulings of 2026-12-31 on
+[#3182](https://github.com/mstarks01/katra/issues/3182). The owner of a finished
+report can start the analysis of a framework that its job did not select. The
+service then starts a **Linked Job**: a new job that selects only that framework,
+names the finished job as its parent, and has its own report.
+`JobRecord.adds` names the framework. These rules apply:
+
+- The Linked Job runs the lanes and the critic of its framework over the stored
+  record. It runs no extraction, no assertion pass and no other framework.
+- It reads the Sources only for each Capability key that its framework reads,
+  that no reader of the assessment was asked for, and that the assessment holds
+  nothing about (`Resumption.unread`). So it changes no fact of the
+  assessment, and no requirement that a **Framework View** shows as decided. The
+  reader gets the Sources without the answers of the owner, because code drops
+  each row that quotes an answer.
+- It reads the answers of the assessment: a correction over the draft over the
+  answers that the report read. It asks none of them again. It sets aside an
+  answer that states a Capability that its framework does not read, and
+  keeps it (ADR 0182, rules 4 and 6).
+- It does not lock its parent. The parent can be final, or its follow-up can be
+  open or used. Where a follow-up has a report, the Linked Job starts from that
+  report, whichever report the owner opened, because it holds the later answers.
+  While the follow-up runs, the service refuses the start: its answers are not in
+  a report yet. A deleted follow-up leaves no answer, and the Linked Job starts from
+  the report before it.
+- The report of the Linked Job offers one follow-up under the rule above, and the
+  report of that follow-up is final. The follow-up keeps the framework of the
+  Linked Job.
+- An assessment takes one Linked Job for each framework. One that ended with no
+  report does not count. A deleted one with a report counts, so a delete
+  gives no second start. The delete that makes room for a new analysis
+  counts too.
+- Another framework starts from the report of the first analysis and not from a
+  Linked Job, which holds only the facts that its own framework reads.
+
+**The service refuses the start in two cases that the facts decide.** The
+**Precondition** of the framework is refuted: its lanes would not run. Or the
+assessment ran no assertion pass, and the framework reads a predicate. An
+assertion pass in the Linked Job would give it a catalog that the first report
+does not hold, so the two reports would rest on different facts. The owner then
+submits the description again with the framework selected. An undecidable
+Precondition does not refuse the start, because the report of the Linked Job asks
+the fact that decides it.
+
+**A deployment that requires certification refuses a start that needs a new
+reading.** The instruction digest of that graph differs from each graph that a
+sweep runs, so no manifest covers it. The gate would withhold the report after
+the model calls. A Linked Job that reads no Source has the graph of a Resumed
+Job, and a manifest can cover it.
 
 **The follow-up must add information.** A submission whose every answer is
 "I don't know", or repeats an earlier answer, is refused, and the follow-up is

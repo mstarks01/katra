@@ -480,6 +480,7 @@ ROUTES: dict[tuple[str, str], RouteRow] = {
             _work("PUT", f"/workspace/runs/{_ID}/title", "change"),
             _work("POST", f"/answer/{_ID}", "change"),
             _work("POST", f"/amend/{_ID}", "change"),
+            _work("POST", f"/add-framework/{_ID}", "change"),
             _work("GET", f"/events/{_ID}", "read"),
             _work("GET", f"/report/{_ID}", "read"),
             _work("GET", f"/report/{_ID}/export.md", "read"),

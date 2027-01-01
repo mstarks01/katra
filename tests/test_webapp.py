@@ -57,6 +57,7 @@ from katra.frameworks import FrameworkPackageError, option_choices
 from katra.job_answers import OWNER_FILE_GONE
 from katra.jobs import (
     JOB_ID_PATTERN,
+    NO_ADDITIONS,
     JobRecord,
     RefusalOutcome,
 )
@@ -447,7 +448,7 @@ def test_every_write_route_refuses_a_request_that_is_not_same_origin(client):
         for method in sorted(getattr(route, "methods", None) or ())
         if ROUTES[(method, route.path)].needs_same_origin(method)
     ]
-    assert len(writes) == 76, writes
+    assert len(writes) == 77, writes
     for method, path in writes:
         response = client.request(
             method, path, json={}, headers={"Sec-Fetch-Site": "cross-site"}
@@ -560,7 +561,7 @@ def _body_routes(client) -> list[tuple[str, str, int]]:
 
 
 def test_each_body_route_is_counted(client):
-    assert len(_body_routes(client)) == 38
+    assert len(_body_routes(client)) == 39
 
 
 def test_each_write_route_refuses_a_body_that_is_not_json(client):
@@ -926,6 +927,7 @@ def test_each_run_route_answers_a_malformed_id_as_a_missing_run_before_the_store
             bodies={
                 ("POST", "/answer/{run_id}"): {"links": [], "facts": []},
                 ("POST", "/amend/{run_id}"): {"text": "a CDN", "revision": 0},
+                ("POST", "/add-framework/{run_id}"): {"framework": {"name": "stride"}},
                 ("POST", "/correct/{run_id}"): {
                     "facts": [A_FACT_ANSWER],
                     "revision": 0,
@@ -1061,6 +1063,8 @@ def test_the_injection_point_escapes_every_angle_bracket():
         recent_login=None,
         runnable=(),
         brand=DEFAULT_BRAND,
+        adds=None,
+        additions=NO_ADDITIONS,
     ).html
 
     payload = re.search(
@@ -1607,6 +1611,8 @@ def test_no_free_text_field_reaches_the_page_as_markup():
         recent_login=None,
         runnable=(),
         brand=DEFAULT_BRAND,
+        adds=None,
+        additions=NO_ADDITIONS,
     ).html
 
     assert MARKUP_PAYLOAD not in page
@@ -1695,6 +1701,8 @@ def test_a_submitted_nonce_placeholder_is_not_substituted():
         recent_login=None,
         runnable=(),
         brand=DEFAULT_BRAND,
+        adds=None,
+        additions=NO_ADDITIONS,
     )
 
     nonce = re.search(r"script-src 'nonce-([^']+)'", rendered.csp).group(1)
@@ -1726,6 +1734,8 @@ def test_the_page_carries_the_link_questions_its_catalog_raises():
         recent_login=None,
         runnable=(),
         brand=DEFAULT_BRAND,
+        adds=None,
+        additions=NO_ADDITIONS,
     )
 
     graph = RecordGraph.of_projected(report.system_model, report.assertion_catalog)
@@ -2894,6 +2904,8 @@ class TestTheReportPageGetsARowPerUnit:
             recent_login=None,
             runnable=(),
             brand=DEFAULT_BRAND,
+            adds=None,
+            additions=NO_ADDITIONS,
         ).html
 
         payload = re.search(

@@ -334,6 +334,12 @@ STATE_INPUT_TEXT = "input_text"
 # bytes *rendered* — one key per view, under this module's rule that a rendered
 # key is written once and never read back by Python.
 STATE_SOURCE_TEXTS = StateKey[dict[str, str]]("source_texts")
+# The Sources without the one that holds the submitter's answers, rendered for
+# the capability reader of a **Linked Job**. Code drops each row that quotes an
+# answer, so the reader gets none, as in each other job. The executor writes it
+# beside :data:`STATE_INPUT_TEXT`, only for a job that seeds
+# :data:`STATE_UNREAD_CAPABILITIES`.
+STATE_SUBMITTED_TEXT = "submitted_text"
 # Each ``diagram`` Source's reading as JSON, by label (ADR 0121): the structure
 # rendered into :data:`STATE_INPUT_TEXT`, kept structured for the gate.
 STATE_DIAGRAM_READINGS = StateKey[dict[str, dict[str, Any]]]("diagram_readings")
@@ -400,6 +406,11 @@ STATE_ASSERTION_PROPOSAL = StateKey[dict[str, Any]]("assertion_proposal")
 # What ``capabilities`` emits: a ``CapabilityReading``, before code checks its
 # rows and writes them into the valid model (ADR 0086).
 STATE_CAPABILITY_READING = StateKey[dict[str, Any]]("capability_reading")
+#: Each key that the run of a Linked Job asks the capability reader for
+#: (:attr:`~katra.jobs.Resumption.unread`). The node ``unread_capabilities``
+#: renders the table of the reader from it, and ``stated`` drops a row on any
+#: other key. Absent on each other job.
+STATE_UNREAD_CAPABILITIES = StateKey[list[str]]("unread_capabilities")
 # What ``prepare`` made of that proposal: an ``AssertionRecord``, the catalog
 # every lane selected from and the rows the resolver refused. Written once by
 # ``prepare`` and read by every ``merge`` and by ``assemble``, so the catalog an
@@ -552,6 +563,7 @@ FRAMEWORK_STRUCTURED_ARTIFACTS: tuple[StateKey[Any], ...] = (
 SHARED_RENDERED_KEYS: frozenset[str] = frozenset(
     {
         STATE_INPUT_TEXT,
+        STATE_SUBMITTED_TEXT,
         STATE_SYSTEM_MODEL,
         STATE_BOUNDARY_CROSSINGS,
         STATE_EVIDENCE_CATALOG,
@@ -578,6 +590,7 @@ SHARED_STRUCTURED_KEYS: frozenset[StateKey[Any]] = frozenset(
         STATE_ASSERT_SECTIONS,
         STATE_ASSERTION_PROPOSAL,
         STATE_CAPABILITY_READING,
+        STATE_UNREAD_CAPABILITIES,
         STATE_ASSERTION_CATALOG,
         STATE_VALID_MODEL,
         STATE_DOMAIN_PACKS,

@@ -515,8 +515,8 @@ class Deployment:
             # one carries it; the extraction and assertion eval entries run
             # their one node and stop.
             assertions=self.assertions and entry in CATALOGUING_ENTRIES,
-            # The reader sits behind the validity gate, so only an entry that
-            # extracts a model and passes it on carries it, and only for a
+            # The reader sits behind the validity gate or at the start of a
+            # Linked Job, so only those entries carry it, and only for a
             # selection a capability serves.
             capability_reader=(
                 self.capability_reader

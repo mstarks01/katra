@@ -143,6 +143,16 @@ class _Submission(BaseModel):
     )
 
 
+class _AddedFramework(BaseModel):
+    """The body of ``POST /add-framework/{run_id}``: the framework that the
+    user adds and its options, under the bounds of
+    :class:`~katra.api.FrameworkRequest`."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    framework: FrameworkRequest
+
+
 #: The ``control_scopes`` key of an ``/answer`` body (ADR 0124). Only this
 #: route takes it: :class:`~katra.answer_bodies.AnswersSubmission` does not
 #: declare the key.
@@ -535,17 +545,23 @@ def add_run_routes(app: FastAPI, cell: Cell, workspace: Workspace) -> None:
 
     @app.post("/workspace/runs/{run_id}/stop")
     async def stop_analysis(run_id: str, request: Request) -> Response:
-        """Stop the run of the analysis that has not ended (ADR 0109). The
-        route answers ``204`` once the run ended, ``202`` where it still
-        ends, and ``409`` where no run of the analysis runs. It needs no
-        Deployment, so it stops a run while the cell is empty (ADR 0152)."""
+        """Stop the run of ``run_id`` that has not ended, or of the job that
+        continues it (ADR 0109). The analysis of an added framework is another
+        run, and it goes on. The route answers ``204`` once the run ended,
+        ``202`` where it still ends, and ``409`` where that run does not run.
+        It needs no Deployment, so it stops a run while the cell is empty
+        (ADR 0152)."""
         group = await workspace.analysis(run_id, granted_owner(request))
-        if not group:
+        jobs = {job.id: job for job in group}
+        if (job := jobs.get(run_id)) is None:
             return no_such_run()
-        if not await workspace.stop(job.id for job in group if not ended(job)):
+        while (later := await workspace.store.resumed_by(job.id, job.owner_id)) in jobs:
+            job = jobs[later]
+        if ended(job) or not await workspace.stop([job.id]):
             return json_message(409, _NOT_RUNNING)
-        group = await workspace.analysis(run_id, granted_owner(request))
-        return Response(status_code=204 if all(map(ended, group)) else 202)
+        group = await workspace.analysis(job.id, granted_owner(request))
+        stopped = all(ended(one) for one in group if one.id == job.id)
+        return Response(status_code=204 if stopped else 202)
 
     @app.put("/workspace/runs/{run_id}/title")
     async def rename_analysis(run_id: str, request: Request) -> Response:
@@ -713,6 +729,42 @@ def add_run_routes(app: FastAPI, cell: Cell, workspace: Workspace) -> None:
         return JSONResponse(
             {"run": started.job_id, "removed_emoji": started.removed_emoji}
         )
+
+    @app.post("/add-framework/{run_id}")
+    async def add_framework(run_id: str, request: Request) -> Response:
+        """Start the **Linked Job** that analyses a finished run under a
+        framework that the run did not select (ADR 0054). The run keeps its
+        report, its answers and its own follow-up."""
+        _count_answer_post(request)
+        current = cell.read()
+        answers = current.answers
+        added = await model_body(
+            request,
+            _AddedFramework,
+            current.body_limit(),
+            fields_refusal(
+                _AddedFramework,
+                "Expected a JSON body with a 'framework' to add.",
+                refusal_text,
+            ),
+        )
+        owner_id = granted_owner(request)
+        try:
+            async with workspace.make_room(owner_id, answering=run_id):
+                started = await answers.add_framework(
+                    run_id,
+                    owner_id,
+                    added.framework,
+                    start=workspace.start(
+                        current.deadline_seconds, answers, display_name(request)
+                    ),
+                    caller_role=caller_of(request).role,
+                )
+        except SelectionError as exc:
+            # As at ``/analyze``: a restricted framework and one that the
+            # install does not carry get this one 422 (ADR 0148).
+            return json_message(422, refusal_text(exc))
+        return JSONResponse({"run": started.job_id})
 
     @app.get("/events/{run_id}")
     async def events(run_id: str, request: Request) -> Response:

@@ -360,6 +360,10 @@ is the `analysis` sweep's graph, and `tests/test_pause.py` holds each pair to
 one digest. A deployment that serves jobs that ask questions promotes a `heads`
 sweep and an `analysis` sweep beside its `end-to-end` sweep.
 
+No sweep runs the graph of a **Linked Job** that reads the Sources. So a deployment
+that requires certification refuses the start of such a job
+([ADR 0054](adr/0054-a-report-offers-one-follow-up.md)).
+
 | Variable | Effect |
 | --- | --- |
 | `KATRA_REQUIRE_CERTIFIED` | Withhold the report when the run is uncertified. Off by default. |
@@ -570,7 +574,7 @@ by more than one instance, a session backend, and observability.
 | `katra.graph` | Topology and node functions. |
 | `katra.graph_state` | The state keys with the type of each value, `SessionState`, and the names of each framework's lanes and nodes. It imports nothing from `katra.graph`. |
 | `katra.preparation` | What `prepare` gives the lane agents, computed from the typed graph of the job with no session, no deadline and no read of the record: the rendered text, the preconditions and each lane's inputs. `prepare` in `katra.graph` projects the catalog, builds the typed graph and writes the result ([ADR 0178](adr/0178-the-graph-is-three-modules-and-preparation-holds-no-effect.md)). It imports nothing from `katra.graph`. |
-| `katra.framework_views` | What code alone says of a finished assessment under a framework that its job did not select: the leads of the package, or the applicability of each unit, and the facts that no reader was asked for. It calls no model and stores nothing. |
+| `katra.framework_views` | What code alone says of a finished assessment under a framework that its job did not select: the leads of the package, or the applicability of each unit, and the facts that no reader was asked for. It also says what a **Linked Job** of the framework reads, and why none can start. It calls no model and stores nothing. |
 | `katra.extraction_gate` | What the validate nodes compute from an answer of `extract` or `repair`, with no session and no route: the passed model with its marks, or the refused one as the repair prompt reads it. `validate_extraction` in `katra.graph` writes it ([ADR 0178](adr/0178-the-graph-is-three-modules-and-preparation-holds-no-effect.md)). The eval harness reads an extraction through the same gate. It imports nothing from `katra.graph`. |
 | `katra.system_model` | Canonical model + validity helpers. |
 | `katra.graph_api` | The typed graph API: the nodes, the relationships and the facts of a job, with one interpretation of each fact ([ADR 0179](adr/0179-the-typed-graph-is-the-canonical-interface-of-the-system-model.md)). A consumer reads the facts of a job through `SystemGraph`. Its docstrings are the specification of each member, and `tests/graph_memory.py` is a second implementation of it. `RecordGraph` reads the System Model and the assertion catalog, and stores nothing. The modules of the boundary read the records directly. The boundary holds the record modules, the validity gate, the writers and the stores, the readers that `RecordGraph` calls, and `katra.graph_api`. Outside the boundary, no module of the service reads the records, and under `evals/` only the modules of `HARNESS_READERS` do. The `mypy` plugin `tests/record_boundary_plugin.py` holds the rule on the types of the code, and `tests/test_record_boundary_lints.py` holds the rule on the imports. |

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 from collections.abc import Iterator
 from typing import Any
@@ -101,6 +102,30 @@ def _isolate_data_dir(
     base = tmp_path_factory.mktemp("data")
     monkeypatch.setenv("XDG_DATA_HOME", str(base))
     monkeypatch.setattr("webapp.settings_view.data_dir", lambda env: base / "katra")
+
+
+@pytest.fixture
+def view_faults(caplog: pytest.LogCaptureFixture) -> pytest.LogCaptureFixture:
+    """The log of a test that expects a Framework View to fail; see
+    ``_no_view_fault``."""
+    return caplog
+
+
+@pytest.fixture(autouse=True)
+def _no_view_fault(request: pytest.FixtureRequest) -> Iterator[None]:
+    """Fail each test in which the report page could not compute a Framework
+    View. The page shows such a fault as words and logs it, so without this
+    guard a fault in the rules of a package passes. A test that expects one
+    takes ``view_faults``."""
+    faults: list[str] = []
+    handler = logging.Handler(logging.ERROR)
+    handler.emit = lambda record: faults.append(record.getMessage())  # type: ignore[method-assign]
+    logger = logging.getLogger("webapp.framework_views")
+    logger.addHandler(handler)
+    yield
+    logger.removeHandler(handler)
+    if "view_faults" not in request.fixturenames:
+        assert faults == []
 
 
 @pytest.fixture

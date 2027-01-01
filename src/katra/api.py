@@ -1048,6 +1048,10 @@ _REFUSALS: dict[RefusalOutcome, tuple[int, Callable[[Admission], str]]] = {
             " answer returned; answer again only if that job fails"
         ),
     ),
+    "already_added": (
+        409,
+        lambda admission: "this framework was already added to the job",
+    ),
     "parent_stale": (
         409,
         lambda admission: (
@@ -1515,7 +1519,7 @@ def create_app(
         missing. ``409`` where the job is queued or running and has not
         :func:`~katra.jobs.ended`: an unreadable job has ended,
         whatever its stored status (ADR 0095). ``409`` too where a job that
-        resumes or amends it is in flight, and the store keeps it (ADR 0107).
+        names it as its parent is in flight, and the store keeps it (ADR 0107).
         A missing job, another owner's job and an ID of another shape share
         one ``404``.
         """

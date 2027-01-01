@@ -60,6 +60,7 @@ _ADMISSION_MESSAGES: dict[RefusalOutcome, str] = {
     " for the current window. Retry later, or submit less text.",
     "resumed_already": "These answers already started an analysis. Open its"
     " report, or answer again only if it fails.",
+    "already_added": "This framework was already added to this assessment.",
     "parent_stale": _STALE_MESSAGE,
     "parent_missing": "This analysis was deleted.",
     "account_disabled": "This account is disabled.",

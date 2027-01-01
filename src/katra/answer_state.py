@@ -112,10 +112,11 @@ from katra.fact_writes import (
     answered_model,
     check_fact_answers,
     check_take_back,
+    linked_model,
     refuse_disagreeing_facts,
     with_current_notes,
 )
-from katra.frameworks import PACKAGES, PreconditionResult
+from katra.frameworks import PACKAGES, PreconditionResult, vocabulary
 from katra.graph_api import RecordGraph, SystemGraph, graph_element_names
 from katra.job_controls import (
     ControlFacts,
@@ -1781,6 +1782,17 @@ class ResumedJob:
 
 
 @dataclass(frozen=True)
+class LinkedJob:
+    """The **Linked Job** that an added framework starts: what its run reads,
+    and the answers that the run does not read."""
+
+    run: ResumedJob
+    #: Each own answer about a **Capability** that the added framework does not
+    #: read. The job keeps it for a later analysis, and shows it to no model.
+    set_aside: AnswerSet
+
+
+@dataclass(frozen=True)
 class AnswerState:
     """The **Answer State** of one job: everything its questions and answers read.
 
@@ -2232,6 +2244,85 @@ class AnswerState:
             checkpoint=checkpoint,
             follow_up=not self.waiting,
             control_facts=controls,
+        )
+
+    def linked(
+        self, framework: FrameworkName, *, limits: SourceLimits | None
+    ) -> LinkedJob:
+        """What the **Linked Job** of ``framework`` starts from, where this is
+        the state of a finished report that did not select it (ADR 0054).
+
+        **The job reads every answer that the owner gave the assessment**: a
+        correction over the draft of a follow-up over the answers that the run
+        of the report read, in the order of
+        :meth:`~katra.jobs.JobRecord.own_answers`. So it asks none of them
+        again. The one exception is an answer about a Capability that
+        ``framework`` does not read (ADR 0182, rule 6). It leaves the run, and
+        the job keeps it. Where a Control states such a fact too, the answer
+        stays, because the fact of the Control would replace it.
+
+        The run writes each answer again onto the model that the readers of the
+        Sources left (:func:`~katra.fact_writes.linked_model`), so a correction
+        to "I don't know" opens its fact again. The checks of the start of a
+        follow-up apply: :class:`SourcesOverLimit`, and a ``ValueError`` where
+        the run would lose a part of an answer that the run of the report did
+        not lose.
+        """
+        read = vocabulary([framework]).capabilities
+        stated = {fact.key for fact in self.controlled.facts}
+        corrected = AnswerSet(facts=tuple(self.corrections))
+        own = self.own(corrected.over(self.draft.written().over(self.answers)))
+        set_aside = tuple(
+            fact
+            for fact in own.facts
+            if fact.kind == "capability"
+            and key_ref(fact.key).capability not in read
+            and fact.key not in stated
+        )
+        kept = own.model_copy(
+            update={"facts": tuple(f for f in own.facts if f not in set_aside)}
+        )
+        controls = self._controls_of(kept)
+        written = within_held_limits(kept.over(control_answers(controls)))
+        lines = control_lines(controls)
+        sources = with_link_answers(
+            [source for source in self.sources if source.kind != "answers"],
+            written.links,
+            written.facts,
+            lines,
+        )
+        breach = None if limits is None else limits.breach(sources)
+        if breach is not None:
+            raise SourcesOverLimit(breach)
+        checkpoint = self.checkpoint.model_copy(
+            update={"system_model": linked_model(self.checkpoint.system_model, read)}
+        )
+        losses = tried_losses(
+            checkpoint.system_model,
+            checkpoint.assertions,
+            sources,
+            written.links,
+            written.facts,
+            lines,
+            notes=True,
+        )
+        if losses:
+            losses = losses.beyond(self._held_losses(save=False))
+        if losses:
+            raise ValueError(
+                self._loss_refusal(losses, written, controls, NO_SENT_ANSWERS)
+            )
+        return LinkedJob(
+            run=ResumedJob(
+                sources=sources,
+                answers=written,
+                shown=tuple(self.shown),
+                skipped=tuple(self.skipped),
+                checkpoint=checkpoint,
+                follow_up=False,
+                control_facts=controls,
+            ),
+            set_aside=AnswerSet(facts=set_aside),
         )
 
     def _check_take_back(self, answers: Answers) -> None:
