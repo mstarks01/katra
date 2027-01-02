@@ -254,7 +254,8 @@ a predicate. Three places link a predicate to the code of a package:
 
 - `rules.rego` names each predicate that a rule reads (ADR 0188).
 - The `informed_by` of a rule is in `rules.toml` (ADR 0187). It gives the
-  predicates whose fact bears on the rule's finding. The early list ranks a Question Kind from it.
+  predicates whose fact bears on the rule's finding. The early list ranks
+  a Question Kind from it.
 - `framework.toml` lists each predicate that no rule names.
 
 **A test holds the class and `informed_by` together**, because two tables then

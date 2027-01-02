@@ -36,6 +36,7 @@ from typing import Annotated, Any, Literal, NamedTuple, Self, get_args
 from pydantic import (
     AfterValidator,
     BaseModel,
+    BeforeValidator,
     ConfigDict,
     Field,
     TypeAdapter,
@@ -117,6 +118,14 @@ def _printable(text: str) -> str:
     if fault := free_text_character_fault(text):
         raise ValueError(f"a text {fault}")
     return text
+
+
+def _whole(value: Any) -> Any:
+    """``value`` where it is a whole number. ``True`` and ``1.0`` are equal to 1, so
+    the check of a literal admits them."""
+    if type(value) is not int:
+        raise ValueError("the value is not a whole number")
+    return value
 
 
 def _expression(value: Any) -> Any:
@@ -248,7 +257,7 @@ class Requirement(_Closed):
     section: Annotated[str, Field(pattern=r"^V[0-9]{1,2}\.[0-9]{1,2}$")]
     section_name: TextLine
     key: Annotated[str, Field(pattern=r"^[0-9]{1,2}\.[0-9]{1,2}$")]
-    level: RequirementLevel
+    level: Annotated[RequirementLevel, BeforeValidator(_whole)]
     text: Annotated[
         str, Field(min_length=1, max_length=1000), AfterValidator(_printable)
     ]

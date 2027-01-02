@@ -54,7 +54,7 @@ no framework. So no reader of a package changes.
 ### 3. The read class of a predicate
 
 katra reads `rules.rego` and the `informed_by` of `rules.toml` for the names of
-predicates. Each one that they name is `required`. `framework.toml` lists each other
+predicates, and no comment. Each one that they name is `required`. `framework.toml` lists each other
 one as `evidence` or `unused`. The gate refuses a predicate with no class or with two.
 
 ### 4. The folder is untrusted
@@ -64,7 +64,7 @@ one as `evidence` or `unused`. The gate refuses a predicate with no class or wit
 | Files | The names in `DATA_FILES` and the Markdown files that the package declares. The gate refuses each other file, and each data file that is a link or a pipe. A Markdown file can be a link to another text of the same folder. A folder with no `[catalog]` holds no file of a catalog |
 | Where | katra reads the data files of the install only. `KATRA_FRAMEWORKS_DIR` can name another root for the Markdown texts. A data file in that root must be equal to the file of the install, and the gate refuses another one |
 | Size | 64 KiB for a rule file and 256 KiB for each other one. 20 lanes, 1,000 requirements, 100 notes, 100 cases and 100 rules for each one. A batch has 5 to 200 drafts or targets |
-| Schema | A closed and strict schema for each file. A field that it does not name, a value of another type and a key that is there two times are faults |
+| Schema | A closed schema for each file. A field that it does not name and a key that is there two times are faults. A value of another type is a fault in `framework.toml` and in the files of a catalog |
 | Names | A lane, a note and a case is a slug, so it is no path. A version holds letters, digits and dots, so it adds nothing to the ID template. A prefix holds one to three capital letters |
 | Texts | One line that the free-text rule admits. The text of a requirement and the credit can hold an address, so for them only the character rule applies |
 | Applicability | An expression over the registered **Capabilities**, with the operators of `katra.capabilities`, in 500 characters |

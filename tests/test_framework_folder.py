@@ -6,9 +6,11 @@ the service uses refuses the copy.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import shutil
+import time
 from pathlib import Path
 
 import pytest
@@ -23,6 +25,7 @@ from katra.frameworks import (
     validate_package,
 )
 from katra.frameworks.asvs.rules import asvs_precondition
+from katra.rego_rules import MAX_FILE_BYTES, RuleFault
 
 ROOT = REPO_ROOT / "frameworks"
 #: The start of a text that holds a character that no page can show as it is.
@@ -188,6 +191,8 @@ def _first(key: str, value: object):
         ("catalog.json", _first("lane", "no-such-lane"), "has no lane"),
         ("catalog.json", _first("lane", "a b"), "lane"),
         ("catalog.json", _first("level", 4), "level"),
+        ("catalog.json", _first("level", True), "level"),
+        ("catalog.json", _first("level", 1.0), "level"),
         ("catalog.json", _first("text", HIDDEN), "text"),
         ("catalog.json", _first("text", " "), "blank"),
         ("catalog.json", _first("text", "x" * 1001), "text"),
@@ -268,8 +273,34 @@ def test_a_framework_with_no_catalog_holds_no_file_of_one(copied):
 
 def test_a_predicate_in_a_comment_of_a_rule_is_not_read(copied):
     with (copied / "stride/lead_rules/rules.rego").open("a", encoding="utf-8") as file:
-        file.write('\n# "tenant-ownership"\n')
+        file.write('\n# "tenant-ownership"\nx := 1 # "tenant-ownership"\n')
     assert "tenant-ownership" not in folder.load_folder("stride").rules.reads
+
+
+@pytest.mark.parametrize(
+    "line", [r'["\"", "tenant-ownership"]', r'"\u0074enant-ownership"']
+)
+def test_a_predicate_in_any_spelling_of_a_text_is_read(line, copied):
+    with (copied / "stride/lead_rules/rules.rego").open("a", encoding="utf-8") as file:
+        file.write(f"\nx := {line}\n")
+    assert "tenant-ownership" in folder.load_folder("stride").rules.reads
+
+
+@pytest.mark.parametrize("text", ["\n", '\\"', '"', "\\", '"\\'])
+def test_the_search_for_the_texts_of_a_rule_file_ends_soon(text, copied):
+    """A search that starts again at each character takes seconds at this size."""
+    path = copied / "stride" / "lead_rules" / "rules.rego"
+    path.write_text(text * (MAX_FILE_BYTES // len(text)), encoding="utf-8")
+    start = time.process_time()
+    with contextlib.suppress(FrameworkPackageError, RuleFault):
+        folder.load_folder("stride")
+    assert time.process_time() - start < 1
+
+
+def test_the_files_of_a_catalog_are_the_json_files_of_the_list():
+    assert set(folder._CATALOG_FILES) == {
+        name for name in DATA_FILES if name.endswith(".json")
+    }
 
 
 def test_a_document_requirement_is_in_the_catalog(copied):

@@ -129,12 +129,10 @@ MAX_LEAD_CHARS = 20_000_000
 MAX_TERMS = 400
 MAX_TERM_CHARS = 3_000
 
-#: A text in quotation marks in ``rules.rego``, such as the name of a predicate. The
-#: engine refuses the other spelling of a text, in backticks.
-_QUOTED = re.compile(r'"([^"\n]*)"')
-
-#: A line of ``rules.rego`` that is a comment.
-_COMMENT = re.compile(r"^\s*#.*$", re.MULTILINE)
+#: A text or a comment of ``rules.rego``. The engine refuses the other spelling of a
+#: text, in backticks. The last quotation mark is optional, so no character is read two
+#: times, and a text with no end is no JSON.
+_TEXT_OR_COMMENT = re.compile(r'"(?:[^"\\\n]|\\.)*"?|#.*')
 
 logger = logging.getLogger(__name__)
 
@@ -320,11 +318,17 @@ def _each(values: Iterator[str]) -> str:
     return ", ".join(sorted(set(values)))
 
 
+def _texts_of(rules: str) -> frozenset[str]:
+    """Each text that ``rules`` holds outside a comment. Rego spells it as JSON."""
+    found = _TEXT_OR_COMMENT.findall(rules)
+    return frozenset(json.loads(one) for one in found if one.startswith('"'))
+
+
 class LeadRules(NamedTuple):
     """What a rule folder gives to its package. ``precondition_facts`` names the
-    facts that can decide ``precondition``. ``reads`` holds each text in quotation
-    marks in ``rules.rego``, so each predicate that a condition reads, and each
-    predicate that a rule names in ``informed_by``."""
+    facts that can decide ``precondition``. ``reads`` holds each text of
+    ``rules.rego`` outside its comments, so each predicate that a condition reads, and
+    each predicate that a rule names in ``informed_by``."""
 
     rules: tuple[Rule, ...]
     precondition: Callable[[SystemGraph], PreconditionResult]
@@ -347,6 +351,9 @@ def load_rules(framework: str, folder: Path) -> LeadRules:
         files = _read(folder)
         rules = files["rules.rego"]
         data = RuleFile.model_validate(tomllib.loads(files["rules.toml"]))
+        reads = _texts_of(rules).union(
+            *(row.informed_by for row in data.rules.values())
+        )
     except (OSError, ValueError, RecursionError) as exc:
         raise RuleFault(f"the rules of {framework} do not load: {exc}"[:1000]) from None
     # A graph does not change, and an entry goes with its graph.
@@ -373,9 +380,6 @@ def load_rules(framework: str, folder: Path) -> LeadRules:
             informed_by=row.informed_by,
         )
         for rule_id, row in data.rules.items()
-    )
-    reads = frozenset(_QUOTED.findall(_COMMENT.sub("", rules))).union(
-        *(row.informed_by for row in data.rules.values())
     )
     if data.precondition == "always":
         return LeadRules(loaded, lambda graph: "satisfied", lambda graph: (), reads)
