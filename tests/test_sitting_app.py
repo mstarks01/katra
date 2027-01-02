@@ -35,7 +35,7 @@ from evals.harness.paths import CORPUS_DIR, REPO_ROOT
 from evals.harness.reference import CorpusError, load_case
 from katra.actions import ACTION_VERBS, family_of
 from katra.frameworks import framework_display_name
-from tests.factories import HANG_SECONDS
+from tests.factories import CATALOG, HANG_SECONDS
 from webapp.page import client_script
 from webapp.sitting import _PAGE, build_session, create_app
 from webapp.sitting import main as app_main
@@ -2710,8 +2710,6 @@ class TestTheStandardsOwnWordsRideOnTheRecord:
         "case_dir", verify_corpus.case_dirs(), ids=lambda path: path.name
     )
     def test_every_record_names_what_it_quotes(self, case_dir):
-        from katra.frameworks.asvs.catalog import CATALOG
-
         prepared = sittings.prepare(case_dir)
         for framework, part in prepared.part_two_blocks.items():
             for group in part["groups"]:

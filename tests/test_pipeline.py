@@ -32,7 +32,6 @@ from katra.assertions import (
 from katra.binding import fit_output_caps
 from katra.claims import ProposedVerdict, UnknownRef
 from katra.frameworks import PACKAGES, FrameworkName
-from katra.frameworks.asvs.catalog import CATALOG
 from katra.identity import IDENTITY_VERSION, build_identity
 from katra.jobs import JobRecord, PipelineCompleted, PipelineRejected
 from katra.pipeline import AdkPipelineRunner, PipelineError
@@ -46,6 +45,7 @@ from katra.sampling import TierSampling, load_sampling
 from katra.sources import DEFAULT_DESCRIPTION_LABEL, Source
 from tests.factories import (
     BASE_MODEL,
+    CATALOG,
     DEFAULT_FRAMEWORKS,
     DESCRIPTION_TEXT,
     EMPTY_CLAIMS,

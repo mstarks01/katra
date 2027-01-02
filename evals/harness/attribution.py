@@ -38,7 +38,6 @@ from katra.claims import (
     ScopeEntry,
     ScopeState,
 )
-from katra.frameworks.asvs.record import requirement_of
 
 if TYPE_CHECKING:
     from evals.harness.applicability import ApplicabilityScore, DispositionScore
@@ -179,7 +178,7 @@ def _by_requirement(claims: Sequence[RuledClaim]) -> dict[str, RuledClaim]:
     """
     keyed: dict[str, RuledClaim] = {}
     for claim in claims:
-        requirement = requirement_of(claim.id)
+        requirement = claim.unit_of(claim)
         if requirement:
             keyed.setdefault(requirement, claim)
     return keyed

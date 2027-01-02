@@ -99,9 +99,11 @@ from katra.frameworks import (
     package_for,
     schemas_for,
 )
-from katra.frameworks.asvs.record import (
+from katra.frameworks.requirement import (
     DraftRequirementRuling,
+    RequirementAnalysis,
     RequirementProposal,
+    RequirementRuling,
     RequirementRulingProposal,
 )
 from katra.frameworks.threat import (
@@ -198,6 +200,13 @@ from katra.vendors import (
     vendor_for,
 )
 from webapp.joined_reports import JoinedReports
+
+ASVS = PACKAGES["asvs"]
+#: The classes that the folder of ASVS gives, and its catalog.
+ASVS_DRAFT = cast(type[DraftRequirementRuling], ASVS.record)
+ASVS_RULING = cast(type[RequirementRuling], SCHEMAS["asvs"].ruled_record)
+ASVS_BLOCK = cast(type[RequirementAnalysis], SCHEMAS["asvs"].block)
+CATALOG = ASVS_DRAFT.catalog
 
 STRIDE = PACKAGES["stride"]
 #: The classes that the folder of STRIDE gives: a draft, a ruled threat, a block.
@@ -1318,7 +1327,7 @@ def asvs_draft(**overrides: Any) -> DraftRequirementRuling:
     threat = sample_draft("S-01").model_dump(
         exclude={"category", "verb", "attacker_position", "severity", "mitigations"}
     )
-    return DraftRequirementRuling.model_validate(
+    return ASVS_DRAFT.model_validate(
         {
             **threat,
             "framework": "asvs",

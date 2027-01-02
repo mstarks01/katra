@@ -63,9 +63,10 @@ says whether each outcome sentence in the prompt is still true. The table
 `outcome` row pins one prompt sentence to the modules that decide it, and each
 `reader` row pairs a module with the prompts it decides where no sentence is
 pinned yet. The check derives the map from modules to prompts from the table,
-and reads the base branch's copy of it. A row writes `{package}` for a
-framework package's directory, so a change under one package's module directory
-asks for a read of that package's own texts, and a new package needs no row.
+and reads the base branch's copy of it. A row writes `{package}` for the name of
+a data folder `frameworks/<name>/`, so a change of a data file asks for a read of
+the texts of that framework, and a new folder needs no such row. The row for the
+module of a **Finding Kind** names the texts of each framework of the kind.
 `tests/test_five_class_read.py` holds each row to the tree, holds the package
 rows to `PACKAGES`, and holds every prompt to some row.
 `tests/test_one_reader_lints.py` refuses a pairing written in Python.

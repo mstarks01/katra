@@ -27,9 +27,13 @@ from katra.frameworks import (
     package_for,
     validate_package,
 )
-from katra.frameworks.asvs.catalog import CATALOG
-from katra.frameworks.asvs.record import DraftRequirementRuling
-from tests.factories import asvs_draft, carrying, sample_threat
+from tests.factories import (
+    ASVS_DRAFT,
+    CATALOG,
+    asvs_draft,
+    carrying,
+    sample_threat,
+)
 
 BASELINE_REPORTS = sorted((REPO_ROOT / "evals/baselines").rglob("*.report.json"))
 _KEY_OF = {req.id: req.key for req in CATALOG.requirements}
@@ -148,7 +152,7 @@ def _replayed_claims() -> list[Claim]:
         claims += [claim for block in report.analyses for claim in block.claims]
     asvs = PACKAGES["asvs"]
     claims += [
-        DraftRequirementRuling.model_construct(
+        ASVS_DRAFT.model_construct(
             id=asvs.compose_id(ref.chapter, _KEY_OF[ref.requirement]),
             framework="asvs",
         )

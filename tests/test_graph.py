@@ -3879,7 +3879,7 @@ def test_merge_marks_an_invented_key_before_the_deferral_split():
     split, so the mark is written and the deferred map never carries a key the
     catalog does not hold. The scope builder would drop such a key silently."""
     from katra.frameworks import PACKAGES
-    from katra.frameworks.asvs.record import RequirementProposal
+    from katra.frameworks.requirement import RequirementProposal
 
     asvs_nodes = graph_state.FrameworkNodes("asvs")
     asvs_keys = graph_state.GraphKeys.of(("asvs",))
@@ -3923,7 +3923,7 @@ def test_merge_drops_a_gap_that_rests_on_absence_alone():
     critic reads it. The same grounds under ``excluded`` are what ADR 0027
     allows, and that draft goes on to the critic."""
     from katra.frameworks import PACKAGES
-    from katra.frameworks.asvs.record import RequirementProposal
+    from katra.frameworks.requirement import RequirementProposal
 
     asvs_nodes = graph_state.FrameworkNodes("asvs")
     asvs_keys = graph_state.GraphKeys.of(("asvs",))

@@ -27,13 +27,13 @@ from katra.capability_reader import (
     with_stated_capabilities,
 )
 from katra.frameworks import vocabulary
-from katra.frameworks.asvs.catalog import CATALOG
 from katra.jobs import JobRecord, PipelineAwaiting
 from katra.markdown_loader import MarkdownLoader
 from katra.prompts import compose_capabilities_prompt
 from katra.sources import DEFAULT_DESCRIPTION_LABEL, Source
 from katra.system_model import SystemModel
 from tests.factories import (
+    CATALOG,
     DESCRIPTION_TEXT,
     ScriptedLlm,
     adk_runner,

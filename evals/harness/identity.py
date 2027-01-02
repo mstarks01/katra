@@ -35,7 +35,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Literal, Protocol, Self
+from typing import TYPE_CHECKING, Literal, Protocol, Self, cast
 
 from evals.harness.verbs import same_action
 from katra.claim_identity import (
@@ -44,15 +44,22 @@ from katra.claim_identity import (
     sibling_flows,
 )
 from katra.frameworks import PACKAGES
+from katra.frameworks.requirement import DraftRequirementRuling
 from katra.graph_api import SystemGraph, graph_flows
 from katra.system_model import is_zone
 
-# A category of STRIDE, which is a lane of its folder. Pydantic refuses each other
-# value of a field. mypy reads a plain text, because the folder holds the set.
+# A category of STRIDE and a chapter of ASVS, each one a lane of its folder. Pydantic
+# refuses each other value of a field. mypy reads a plain text, because the folder holds
+# the set.
 if TYPE_CHECKING:
+    AsvsChapter = str
     StrideCategory = str
 else:
+    AsvsChapter = Literal.__getitem__(PACKAGES["asvs"].lanes)
     StrideCategory = Literal.__getitem__(PACKAGES["stride"].lanes)
+
+#: The catalog of ASVS, which its record holds.
+ASVS_CATALOG = cast(type[DraftRequirementRuling], PACKAGES["asvs"].record).catalog
 
 
 class CaseFlows(Mapping[str, tuple[str, str]]):

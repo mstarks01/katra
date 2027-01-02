@@ -24,7 +24,6 @@ from katra.frameworks import (
     folder,
     validate_package,
 )
-from katra.frameworks.asvs.rules import asvs_precondition
 from katra.rego_rules import MAX_FILE_BYTES, RuleFault
 
 ROOT = REPO_ROOT / "frameworks"
@@ -61,10 +60,6 @@ def test_the_folder_that_the_hostile_ones_start_from_loads(name, copied):
 
 def test_each_listed_data_file_is_in_a_folder():
     assert all((ROOT / "asvs" / name).is_file() for name in DATA_FILES)
-
-
-def test_the_name_that_a_schema_states_is_the_precondition_of_the_package():
-    assert PACKAGES["asvs"].precondition is asvs_precondition
 
 
 @pytest.mark.parametrize(
@@ -155,11 +150,24 @@ def test_the_lanes_come_from_one_place(copied):
         folder.load_folder("asvs")
 
 
+#: The line of the folder that says what the standard is for.
+SUBJECT = 'subject = "every web application or service"'
+
+
+def test_a_subject_of_80_characters_loads(copied):
+    _change(copied / "asvs" / "framework.toml", SUBJECT, f'subject = "{"x" * 80}"')
+    assert folder.load_folder("asvs").catalog.subject == "x" * 80
+
+
 @pytest.mark.parametrize(
     ("old", "new", "message"),
     [
         ('kind = "requirement"', 'kind = "threat"', "has a catalog"),
         ("[notes]", '[lanes_of_verb]\nread = ["authentication"]\n[notes]', "each verb"),
+        (SUBJECT, "", "subject"),
+        ('subject = "every', 'subject = "\\u202eevery', "subject"),
+        (SUBJECT, f'subject = "{"x" * 81}"', "subject"),
+        (SUBJECT, 'subject = " "', "subject"),
     ],
 )
 def test_a_catalog_has_the_kind_and_the_values_of_a_requirement(
@@ -168,23 +176,6 @@ def test_a_catalog_has_the_kind_and_the_values_of_a_requirement(
     _change(copied / "asvs" / "framework.toml", old, new)
     with pytest.raises(FrameworkPackageError, match=message):
         folder.load_folder("asvs")
-
-
-def test_a_folder_with_other_lanes_than_its_record_is_refused(copied):
-    path = copied / "stride" / "framework.toml"
-    path.write_text(path.read_text("utf-8").replace("spoofing", "pretense"), "utf-8")
-    held = folder.load_folder("stride")
-    with pytest.raises(FrameworkPackageError, match="names the lanes"):
-        folder.packaged(
-            held,
-            record=PACKAGES["stride"].record,
-            id_template="{prefix}-{key}",
-            lane_field=PACKAGES["stride"].id_rule.lane_field,
-            options=PACKAGES["stride"].options,
-            bands=PACKAGES["stride"].bands,
-            rank=PACKAGES["stride"].rank,
-            control_unit_of=PACKAGES["stride"].control_unit_of,
-        )
 
 
 @pytest.mark.parametrize("name", sorted(name for name in DATA_FILES if "/" not in name))

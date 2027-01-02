@@ -47,7 +47,6 @@ from katra.controls import (
 )
 from katra.fact_answers import FACT_VALUE_MAX_CHARS
 from katra.frameworks import lane_of
-from katra.frameworks.asvs.catalog import CATALOG
 from katra.job_controls import (
     FACT_MEANINGS,
     MATCH_MEANINGS,
@@ -57,7 +56,7 @@ from katra.jobs import JobRecord, PipelineCompleted
 from katra.sources import MAX_LABEL_CHARS
 from katra.system_model import ELEMENT_ID_MAX_CHARS, ELEMENT_TYPE_NOUNS
 from tests import test_webapp
-from tests.factories import HANG_SECONDS, sample_analysis, sample_report
+from tests.factories import CATALOG, HANG_SECONDS, sample_analysis, sample_report
 from tests.test_controls import fact, row
 from tests.test_structural_readers import sound_report
 from tests.test_webapp import LOOPBACK, SAME_ORIGIN, WEBAPP_LIMITS

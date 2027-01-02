@@ -185,9 +185,10 @@ SERVICE_ENTRY_POINTS: dict[str, str] = {
         " exits with FAULT_EXIT, which read_diagram raises as"
         " DiagramReaderMissing"
     ),
-    "katra.frameworks.asvs.roster": (
-        "reads no setting: it rewrites the ASVS lane skills from the catalog"
-        " the package holds"
+    "katra.frameworks.roster": (
+        "reads no setting: it rewrites the lane skills of the framework that its"
+        " argument names from the catalog of its folder, and argparse refuses"
+        " another name"
     ),
 }
 

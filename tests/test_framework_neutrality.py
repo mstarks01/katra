@@ -32,7 +32,6 @@ from __future__ import annotations
 import ast
 import importlib
 import inspect
-import pkgutil
 import re
 from collections.abc import Iterable
 from functools import cache
@@ -86,7 +85,7 @@ def in_word_pattern(names: Iterable[str]) -> re.Pattern[str]:
 
 #: A string literal naming a framework. Import paths and module names are not
 #: matched — ``katra`` is this distribution's name, not a package
-#: selection, and ``frameworks.asvs.record`` is a module.
+#: selection, and ``frameworks.asvs`` is a part of a path.
 #:
 #: **The name may sit anywhere inside the string, and in any case.** A pattern
 #: of ``"(?:stride|asvs)"`` — the exact quoted token — matches a framework
@@ -125,6 +124,11 @@ IN_WORD = in_word_pattern(FRAMEWORK_NAMES)
 #: An entry that is neither is a gap. There are none today; if one appears, say
 #: so in the reason rather than filing it beside the legitimate ones.
 DECLARED: dict[str, str] = {
+    "src/katra/frameworks/requirement.py": (
+        "the docstrings of the answer schemas and of the report schema name the"
+        " one carried framework of this kind. A model reads the first ones, so"
+        " another text changes each request"
+    ),
     "evals/adversarial/runner.py": (
         "The paired stages read the one package whose lane drafts the"
         " must-find scorer of descendants.py reads and whose drafts the signed"
@@ -245,14 +249,6 @@ DECLARED: dict[str, str] = {
         " of a package whose units carry an applicability expression, after the"
         " capability reader. A package whose units carry none reads no"
         " capability, so a stated capability settles nothing in it."
-    ),
-    "evals/experiments/QA-2026-11-02-05/read_capabilities_v2.py": (
-        "This code is that framework's: it reads the same decisions as"
-        " `read_capabilities.py`, through the same request."
-    ),
-    "evals/experiments/QA-2026-11-02-05/read_capabilities_v1.py": (
-        "This code is that framework's: it reads the same decisions as"
-        " `read_capabilities.py`, through an earlier form of the request."
     ),
     "evals/experiments/QA-2026-11-02-03/trace_baselines.py": (
         "This code is that framework's. It traces two references through the"
@@ -415,8 +411,9 @@ DECLARED: dict[str, str] = {
         " identifiers. A third package adds a block and a reader here."
     ),
     "evals/harness/identity.py": (
-        "This code is STRIDE's, and carries no literal — it reaches the package"
-        " through `StrideCategory` on `ClaimPair`. The rule asks whether two"
+        "`StrideCategory`, `AsvsChapter` and `ASVS_CATALOG` each give the eval"
+        " records the closed set of one named package, read from its folder."
+        " The rule of `ClaimPair` asks whether two"
         " claims name the same attacker action against the same target, which"
         " is the identity an open claim set composes. A framework whose claims"
         " name a catalog requirement is keyed by that requirement instead, and"
@@ -597,12 +594,10 @@ def _framework_named_words(source: Path) -> set[str]:
 
 @cache
 def framework_named_identifiers() -> dict[str, set[str]]:
-    """Every framework-named name or value outside a package, by file."""
+    """Every framework-named name or value, by file."""
     found: dict[str, set[str]] = {}
     for path in SEARCHED:
         relative = path.relative_to(REPO_ROOT).as_posix()
-        if any(f"/frameworks/{name}/" in relative for name in PACKAGES):
-            continue
         words = _framework_named_words(path)
         if words:
             found[relative] = words
@@ -842,12 +837,10 @@ def _rendered_lines(source: Path) -> list[tuple[int, str]]:
 
 
 def framework_literals() -> dict[str, list[tuple[int, str]]]:
-    """Every non-test, non-package-local framework literal, by file."""
+    """Every framework literal outside the tests, by file."""
     found: dict[str, list[tuple[int, str]]] = {}
     for path in SEARCHED:
         relative = path.relative_to(REPO_ROOT).as_posix()
-        if any(f"/frameworks/{name}/" in relative for name in FRAMEWORK_NAMES):
-            continue
         hits = [
             (number, line.strip())
             for number, line in enumerate(
@@ -875,8 +868,6 @@ def package_importers() -> dict[str, list[str]]:
     found: dict[str, list[str]] = {}
     for path in SEARCHED:
         relative = path.relative_to(REPO_ROOT).as_posix()
-        if any(f"/frameworks/{name}/" in relative for name in PACKAGES):
-            continue
         imports = _package_imports(path)
         if imports:
             found[relative] = imports
@@ -1004,10 +995,10 @@ def test_every_declaration_gives_a_reason(literals):
 def test_the_service_carries_no_framework_selection_of_its_own():
     """`src/` is the boundary the cutover got right, and it stays right.
 
-    Everything under `src/katra/` outside the two package roots names a
-    framework in exactly three places: the closed type, the two registry tables,
-    and one demo entry point. A fourth is a job path choosing a framework for a
-    caller, which is the caller's decision.
+    Everything under `src/katra/` names a framework in exactly four places: the
+    closed type, the registry table, one demo entry point, and the docstrings of
+    one finding kind, which are in the answer and report schemas. Another one is
+    a job path choosing a framework for a caller, which is the caller's decision.
     """
     service = {
         name
@@ -1018,6 +1009,7 @@ def test_the_service_carries_no_framework_selection_of_its_own():
     assert service == {
         "src/katra/claims.py",
         "src/katra/frameworks/__init__.py",
+        "src/katra/frameworks/requirement.py",
     }
 
 
@@ -1208,7 +1200,7 @@ def test_no_scorer_names_a_package_this_build_does_not_carry():
 # package's files unchecked, and it passes.
 #
 # **The signal is an import, not a literal.** A lint reaches one package
-# through ``from katra.frameworks.<name>...``, and the literal scan
+# through the module of its finding kind, and the literal scan
 # above sees only a directory path. So this asks
 # a different question of a smaller set of files, and asks it of the syntax tree
 # rather than the text, because a docstring naming a framework is prose.
@@ -1247,9 +1239,8 @@ DECLARED_LINT_IMPORTS: dict[str, str] = {
 
 
 def _home(name: FrameworkName) -> str:
-    """The package or the module that holds the record of the framework ``name``: its
-    own package, or the module of its kind."""
-    return PACKAGES[name].record.__module__.removesuffix(".record")
+    """The module of the finding kind of the framework ``name``."""
+    return PACKAGES[name].record.__module__
 
 
 def _package_imports(source: Path) -> list[str]:
@@ -1436,14 +1427,6 @@ NEUTRAL_HOOKS: dict[str, str] = {
 }
 
 
-def _package_modules(name: FrameworkName):
-    """Every module of one package, so a definition anywhere is found."""
-    package = importlib.import_module(_home(name))
-    yield package
-    for found in pkgutil.iter_modules(getattr(package, "__path__", ())):
-        yield importlib.import_module(f"{_home(name)}.{found.name}")
-
-
 def orphaned_overrides() -> dict[str, list[str]]:
     """Hooks a package defines that the caller never reaches, by package.
 
@@ -1465,8 +1448,9 @@ def orphaned_overrides() -> dict[str, list[str]]:
         for hook, attribute in NEUTRAL_HOOKS.items():
             defines = any(
                 hook in vars(obj)
-                for module in _package_modules(name)
-                for _, obj in inspect.getmembers(module, inspect.isclass)
+                for _, obj in inspect.getmembers(
+                    importlib.import_module(home), inspect.isclass
+                )
                 if obj.__module__.startswith(home)
             )
             if not defines:
@@ -1508,14 +1492,13 @@ def test_the_hook_table_reads_both_neutral_classes():
 #
 # ``prompts/`` and ``domains/`` are shared: one copy reaches every framework, so
 # neither may name one. ``frameworks/<name>/`` is that package's own text and is
-# exempt for the same reason its modules are.
+# exempt, because it reaches the model of that one framework only.
 
 SHARED_MARKDOWN = declared_subset(
     source_files(*MODEL_TEXT, suffixes=(".md",)),
     {
         "frameworks": (
-            "each package's own text, which names its own framework for the"
-            " reason its modules may"
+            "each package's own text, which only the models of that framework read"
         )
     },
 )

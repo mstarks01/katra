@@ -58,13 +58,17 @@ from katra.claims import (
 )
 from katra.fact_answers import routed_facts
 from katra.frameworks import PACKAGES, FrameworkPackage, package_for
-from katra.frameworks.asvs import ASVS
-from katra.frameworks.asvs.record import AsvsAnalysis, RequirementRuling
 from katra.frameworks.threat import Threat
 from katra.graph_api import RecordGraph
 from katra.open_facts import fact_routes
 from katra.report import Report
-from tests.factories import sample_analysis, sample_report
+from tests.factories import (
+    ASVS,
+    ASVS_BLOCK,
+    ASVS_RULING,
+    sample_analysis,
+    sample_report,
+)
 from tests.test_contradicted_answers import CREDENTIAL, SUBJECTS
 from tests.test_cross_predicate_conflicts import MFA, NO_AUTHENTICATION
 
@@ -87,7 +91,7 @@ def _asvs_block() -> FrameworkAnalysis:
     ``scope`` and ``summary`` come from the block type's own hooks rather than
     from a literal, so a mutation below breaks a block the graph would produce.
     """
-    claim = RequirementRuling(
+    claim = ASVS_RULING(
         id="v5.0.0-6.2.1",
         framework="asvs",
         framework_version=ASVS.version,
@@ -103,7 +107,7 @@ def _asvs_block() -> FrameworkAnalysis:
         ],
         verdict=Verdict(status="confirmed"),
     )
-    return AsvsAnalysis(
+    return ASVS_BLOCK(
         framework="asvs",
         framework_version=ASVS.version,
         disclaimer=(REPO_ROOT / "frameworks" / "asvs" / "disclaimer.md")
@@ -111,7 +115,7 @@ def _asvs_block() -> FrameworkAnalysis:
         .strip(),
         level=1,
         claims=[claim],
-        scope=AsvsAnalysis.scope_entries(
+        scope=ASVS_BLOCK.scope_entries(
             lanes=ASVS.lanes,
             claims=[claim],
             options={"level": 1},
@@ -120,7 +124,7 @@ def _asvs_block() -> FrameworkAnalysis:
             ruled_out={},
             ruled_in={},
         ),
-        summary=AsvsAnalysis.summarize([claim], []),
+        summary=ASVS_BLOCK.summarize([claim], []),
     )
 
 

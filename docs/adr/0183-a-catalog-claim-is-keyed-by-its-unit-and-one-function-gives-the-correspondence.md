@@ -83,7 +83,7 @@ Report in report order:
 | Local ASVS runs, not in git | 130 | 0 |
 
 A catalog package cannot tie today. The claim ID of an ASVS Claim names its
-unit: `requirement_of` reads `V1.2.5` from `v5.0.0-1.2.5`.
+unit: `Catalog.requirement_of` reads `V1.2.5` from `v5.0.0-1.2.5`.
 `fan_in.drop_duplicate_ids` keeps one Claim for each ID. In experiment 33, the
 order dependence came from the mechanism beside the key of the open claim set. On
 one stored pair of local runs of case 01, one order of two Claims gave

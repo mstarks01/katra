@@ -50,7 +50,7 @@ from katra.extraction_gate import (
 )
 from katra.fan_in import join_drafts
 from katra.frameworks import PACKAGES, schemas_for
-from katra.frameworks.asvs.record import RequirementProposal
+from katra.frameworks.requirement import RequirementProposal
 from katra.graph_api import RecordGraph
 from katra.system_model import SystemModel, emitted_model, normalize_name
 from katra.validation import (
@@ -59,7 +59,12 @@ from katra.validation import (
     parse_and_validate,
     validate,
 )
-from tests.factories import sample_draft, sample_proposal, sample_ruling, valid_model
+from tests.factories import (
+    sample_draft,
+    sample_proposal,
+    sample_ruling,
+    valid_model,
+)
 from tests.test_capabilities import _facts
 from tests.test_evidence import assertions, row
 from tests.test_exemplar_fan_in import fixture_model
@@ -390,7 +395,7 @@ def an_element_question_that_reaches_no_one_element_comes_back_to_the_critic():
 @decides
 def a_documentation_or_open_fact_question_is_settled_by_prose():
     from katra.evidence import evidence_catalog
-    from katra.frameworks.asvs.record import RequirementProposal
+    from katra.frameworks.requirement import RequirementProposal
 
     catalog = evidence_catalog(valid_model())
     open_fact = next(

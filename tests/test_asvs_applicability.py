@@ -18,8 +18,8 @@ from katra.capabilities import (
     resolve,
 )
 from katra.frameworks import PACKAGES, readers_of_capabilities
-from katra.frameworks.asvs.catalog import CATALOG
 from katra.frameworks.folder import ApplicabilityRow
+from tests.factories import CATALOG
 
 
 def _known(**states: Presence) -> dict[str, CapabilityFact]:

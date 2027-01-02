@@ -52,10 +52,9 @@ from dataclasses import dataclass
 from typing import Any
 
 from evals.harness.content import stored_version
-from evals.harness.identity import CaseFlows, endpoint_form
+from evals.harness.identity import ASVS_CATALOG, CaseFlows, endpoint_form
 from evals.harness.verbs import canonical_verb, check_verb
 from katra.claims import FrameworkName
-from katra.frameworks.asvs.record import requirement_of
 from katra.sources import text_digest
 
 #: The version a caller gets when it does not choose. Bumping it is a re-keying
@@ -91,7 +90,7 @@ VERSION_FOR: dict[FrameworkName, int] = {
 #: and only the package that owns the catalog can read it out of a claim ID.
 IDENTIFIER_OF: dict[FrameworkName, Callable[[str], str] | None] = {
     "stride": None,
-    "asvs": requirement_of,
+    "asvs": ASVS_CATALOG.requirement_of,
 }
 
 

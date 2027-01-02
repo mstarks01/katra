@@ -47,7 +47,7 @@ sys.path.insert(0, str(_REPO_ROOT / "src"))
 sys.path.insert(0, str(_REPO_ROOT))
 
 from evals.harness.calibration import SCORED_LABELS, Label, LabelAnnotation
-from evals.harness.identity import CaseFlows
+from evals.harness.identity import ASVS_CATALOG, CaseFlows
 from evals.harness.leakage import answer_leaks
 from evals.harness.paths import CORPUS_DIR, EVALS_ROOT
 from evals.harness.reference import (
@@ -80,7 +80,7 @@ from katra.claims import (
 from katra.file_reads import read_json, read_json_object
 from katra.file_writes import replace_file
 from katra.frameworks import PACKAGES, run_precondition
-from katra.frameworks.asvs.catalog import ASVS_LEVELS, CATALOG
+from katra.frameworks.requirement import LEVELS
 from katra.graph_api import RecordGraph, SystemGraph, graph_elements
 from katra.grounding import verify_quote
 from katra.parsing import strings
@@ -292,10 +292,10 @@ def _asvs_record_issues(
         yield f"{where} chapter {chapter!r} is not an ASVS chapter"
         return
     level = options.get("level")
-    if level not in ASVS_LEVELS:
+    if level not in LEVELS:
         yield f"{where} sits in a case whose asvs options declare no legal level"
         return
-    known = {req.id for req in CATALOG.requirements_for(level, chapter)}
+    known = {req.id for req in ASVS_CATALOG.requirements_for(level, chapter)}
     if record["requirement"] not in known:
         yield (
             f"{where} requirement {record['requirement']!r} is not in the"

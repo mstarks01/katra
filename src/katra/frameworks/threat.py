@@ -26,7 +26,6 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
-    create_model,
     field_validator,
     model_validator,
 )
@@ -59,7 +58,7 @@ from katra.claims import (
     derive_severity_level,
 )
 from katra.frameworks import FrameworkPackage, FrameworkSchemas
-from katra.frameworks.folder import Folder, packaged
+from katra.frameworks.folder import Folder, built, packaged
 from katra.system_model import is_zone
 
 __all__ = [
@@ -611,27 +610,6 @@ def _control_unit_of(claim: Claim) -> str:
     return cast(DraftThreat, claim).category
 
 
-def _built(
-    base: type[BaseModel],
-    *narrowed: type[BaseModel],
-    name: str = "",
-    doc: str | None = None,
-    **fields: Any,
-) -> Any:
-    """``base`` with ``fields`` narrowed, under ``name`` and ``doc`` or its own.
-
-    ``narrowed`` holds each built class that it also inherits. A JSON schema states
-    the name, the docstring and the order of the fields.
-    """
-    return create_model(
-        name or base.__name__,
-        __base__=(*narrowed, base),
-        __module__=__name__,
-        __doc__=doc or base.__doc__,
-        **fields,
-    )
-
-
 def threat_framework(folder: Folder) -> tuple[FrameworkPackage, FrameworkSchemas]:
     """The package and the answer shapes of the threat framework of ``folder``.
 
@@ -639,20 +617,20 @@ def threat_framework(folder: Folder) -> tuple[FrameworkPackage, FrameworkSchemas
     a model holds a category, because the service knows the lane of each agent.
     """
     lane: Any = Literal.__getitem__(tuple(folder.file.lanes))
-    draft = _built(DraftThreat, category=(lane, ...))
+    draft = built(DraftThreat, category=(lane, ...))
     draft.lanes_of_verb = MappingProxyType(folder.file.lanes_of_verb)
-    ruled = _built(Threat, draft)
-    rulings = _built(ThreatRulings)
+    ruled = built(Threat, draft)
+    rulings = built(ThreatRulings)
     rulings.ruled_record = ruled
     title = folder.name.capitalize()
-    summary = _built(
+    summary = built(
         ThreatSummary,
         name=f"{title}Summary",
         by_category=(dict[lane, int], Field(default_factory=dict)),
     )
     # The three arrays of the block hold one type.
     rows: Any = (list[ruled], Field(default_factory=list))  # type: ignore[valid-type]
-    block = _built(
+    block = built(
         ThreatAnalysis,
         name=f"{title}Analysis",
         doc=(ThreatAnalysis.__doc__ or "").replace(

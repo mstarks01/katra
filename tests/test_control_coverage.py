@@ -19,8 +19,7 @@ from katra.fact_answers import FactAnswer
 from katra.fact_writes import check_fact_answers
 from katra.fan_in import fan_in, returned_to_deferred
 from katra.frameworks import PACKAGES, FrameworkName
-from katra.frameworks.asvs.record import (
-    AsvsAnalysis,
+from katra.frameworks.requirement import (
     DraftRequirementRuling,
     RequirementProposal,
     RequirementProposals,
@@ -49,6 +48,7 @@ from katra.job_controls import (
 from katra.question_kinds import QUESTION_KINDS
 from katra.system_model import SystemModel
 from tests.factories import (
+    ASVS_BLOCK,
     asvs_claim_id,
     asvs_draft,
     sample_analysis,
@@ -439,7 +439,7 @@ class TestTheUnDefer:
     def _scope(self, claims, deferred):
         return {
             entry.unit: entry
-            for entry in AsvsAnalysis.scope_entries(
+            for entry in ASVS_BLOCK.scope_entries(
                 lanes=["cryptography"],
                 claims=claims,
                 options={"level": 3},

@@ -17,9 +17,8 @@ from katra.answer_forms import YES_NO
 from katra.claims import SUBJECT_MAX_CHARS, ProposedVerdict, UnknownRef
 from katra.critic import assemble_claims, review_issues
 from katra.frameworks import schemas_for
-from katra.frameworks.asvs.catalog import CATALOG
-from katra.frameworks.asvs.record import RequirementRulingProposal
 from katra.frameworks.folder import QuestionsFile
+from katra.frameworks.requirement import RequirementRulingProposal
 from katra.graph_api import RecordGraph
 from katra.question_lines import (
     LINE_MAX_CHARS,
@@ -28,6 +27,7 @@ from katra.question_lines import (
 )
 from katra.questions import question_fallback
 from tests.factories import (
+    CATALOG,
     asvs_claim_id,
     asvs_draft,
     sample_draft,

@@ -26,8 +26,8 @@ from evals.harness.pairing import (
     render_html,
 )
 from evals.harness.paths import REPO_ROOT
-from katra.frameworks.asvs.catalog import CATALOG
 from tests.eval_factories import corpus_case
+from tests.factories import CATALOG
 from tests.test_evals_applicability import CASE_ID, Block, Scoped, ruling
 
 

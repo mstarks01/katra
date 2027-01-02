@@ -23,12 +23,13 @@ from katra.claims import AnalysisMarks
 from katra.evidence import evidence_catalog, render_catalog
 from katra.fan_in import DraftJoinError, fan_in
 from katra.frameworks import PACKAGES, run_precondition, schemas_for
-from katra.frameworks.asvs.record import RequirementProposal, _kind_to_settle
+from katra.frameworks.requirement import RequirementProposal
 from katra.graph_api import RecordGraph
 from katra.graph_state import FrameworkNodes
 from katra.preparation import framework_lane_inputs
 from katra.prompts import lane_exemplars_doc
 from katra.validation import validate
+from tests.factories import ASVS_DRAFT
 from tests.test_capability_reader import WIDEST_OPTIONS
 from tests.test_prompt_lints import (
     EXEMPLAR_LANES,
@@ -146,7 +147,7 @@ def kinds_code_changes(lane, emitted, catalog):
     return [
         draft.requirement
         for draft in drafts
-        if _kind_to_settle(draft, lane, catalog) != draft.needs_evidence
+        if ASVS_DRAFT._kind_to_settle(draft, lane, catalog) != draft.needs_evidence
     ]
 
 

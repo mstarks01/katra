@@ -1,10 +1,9 @@
-"""ASVS's own record: a ruling on applicability, on top of a neutral Claim.
+"""The finding kind ``requirement``: a requirement of a catalog that applies.
 
-An ASVS claim never reports a pass. The standard's own verification needs access
-to documentation, source code, configuration and the development team. A job
-here carries prose about a system, so the pass half of the pass-or-fail decision
-is not reachable from the input. The three neutral **Verdict** states carry the
-question this package can answer:
+A claim of this kind never reports a pass. A check of a published requirement needs
+documentation, source code, configuration and the development team. A job here carries
+prose about a system, so the input cannot show a pass. The three neutral **Verdict**
+states carry the question that the kind can answer:
 
 ``confirmed``
     the requirement applies to this system, and the input does not show it
@@ -14,26 +13,34 @@ question this package can answer:
 ``rejected``
     the critic rules that the requirement does not apply.
 
-There is no fourth state reaching for a pass. The package states that decision
-rather than hiding a defect, and ``disclaimer.md`` states it to the reader of
-every report.
+``disclaimer.md`` of the framework says so to the reader of each report.
 
-The record grades nothing: no severity, no confidence and no mitigations. Two
-consequences follow from the package contract. The package carries no
-``severity_rubric.md``, because the gate refuses a rubric beside a record that
-grades nothing. And ``affected_element_ids`` stays empty on the many claims that
-address a coding practice, which is legal on the neutral
-:class:`~katra.claims.Claim`, and is the reason the base widened it.
+The record grades nothing: no severity, no confidence and no mitigations. So the folder
+carries no ``severity_rubric.md``, because the gate refuses a rubric beside a record
+that grades nothing. ``affected_element_ids`` stays empty on the many claims that
+address a coding practice.
 
 The layering is ``Claim``, then :class:`DraftRequirementRuling`, then
-:class:`RequirementRuling`, which is the same shape STRIDE's record uses.
-"""
+:class:`RequirementRuling`.
+
+**The folder of a framework gives its catalog** (:class:`~katra.frameworks.folder.Catalog`):
+the chapters, which are the lanes, the requirements with their levels, the rule that
+says whether each one applies, and its question line. :func:`requirement_framework`
+makes the types of one framework, and each of them holds the catalog of its own folder.
+The three levels, the claim ID, the directions and each check belong to the kind.
+
+An applicability row answers "is there a subject", never "is it met". A password rule
+applies because users sign in with a password, and its minimum length is the conformance
+question that a lane asks later. A subject that a system can lack is a capability, also
+where a description rarely says so, because an unknown is a true answer.
+"""  # noqa: W505
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Collection, Mapping, Sequence
-from functools import cache
-from typing import Annotated, Any, ClassVar, Literal, cast
+from functools import cache, partial
+from typing import Annotated, Any, ClassVar, Literal, cast, get_args
 
 from pydantic import (
     BaseModel,
@@ -46,7 +53,7 @@ from pydantic import (
 )
 from pydantic.json_schema import SkipJsonSchema
 
-from katra.bands import Band
+from katra.bands import Band, band_of
 from katra.capabilities import (
     CAPABILITIES,
     CapabilityFact,
@@ -75,45 +82,37 @@ from katra.claims import (
     build_block_summary,
     deferral_reason,
 )
-from katra.frameworks.asvs.catalog import (
-    ASVS_LEVELS,
-    ASVS_VERSION,
-    CATALOG,
-    DOCUMENTATION_REQUIREMENTS,
-    AsvsChapter,
-    AsvsLevel,
-    requirement_band,
+from katra.frameworks import FrameworkPackage, FrameworkPackageError, FrameworkSchemas
+from katra.frameworks.folder import (
+    Catalog,
+    Folder,
+    RequirementLevel,
+    built,
+    packaged,
 )
 from katra.graph_api import SystemGraph
 from katra.model_size import clipped
 from katra.parsing import table_entry
-from katra.question_lines import QuestionLine
 from katra.sources import EvidenceClass
 
 __all__ = [
-    "ASVS_ID_FORMAT",
-    "AsvsAnalysis",
-    "AsvsOptions",
-    "AsvsSummary",
+    "LEVELS",
     "DraftRequirementRuling",
+    "RequirementAnalysis",
     "RequirementProposal",
     "RequirementProposals",
     "RequirementRuling",
     "RequirementRulings",
-    "build_asvs_summary",
-    "requirement_of",
+    "requirement_framework",
 ]
 
-#: The ``str.format`` template this package's IDs are composed from. It is the
-#: standard's own version-safe reference — ``v5.0.0-1.2.5`` — so a claim cites
-#: against the published standard without a reader composing anything.
-#:
-#: The version is baked in rather than templated, because a claim ID is a string
-#: a reader cites and the standard spells its own reference this way. The pair
-#: ``(framework, framework_version)`` on every claim carries the same value, and
-#: the package gate has nothing to say about either; what keeps them in step is
-#: that both read :data:`~katra.frameworks.asvs.catalog.ASVS_VERSION`.
-ASVS_ID_FORMAT = f"v{ASVS_VERSION}-{{prefix}}.{{key}}"
+#: The levels, from the first layer of defence. They are cumulative: a run at level 2
+#: rules on the requirements of level 1 and level 2.
+LEVELS: tuple[RequirementLevel, ...] = get_args(RequirementLevel)
+
+#: The bands, the highest first: level 1 down to level 3, then a claim that names no
+#: published requirement.
+BANDS: tuple[str, ...] = (*(f"level {level}" for level in LEVELS), "")
 
 #: What a lane agent supplies as its ID key: the ``<section>.<requirement>`` pair
 #: inside a chapter. The chapter is the graph's fact and the agent never spells
@@ -139,41 +138,22 @@ DirectionAndKind = Literal[
     "question-people",
 ]
 
-_ID_PREFIX = f"v{ASVS_VERSION}-"
 
+class RequirementOptions(BaseModel):
+    """The job-level values this kind needs: the level, and nothing else.
 
-def requirement_of(claim_id: str) -> str:
-    """The standard's identifier inside one composed claim ID, or ``""``.
-
-    ``v5.0.0-1.2.5`` gives ``V1.2.5``. The empty string for anything else, which
-    is what lets a block's own checks report a malformed ID rather than raise on
-    one: a report payload is validated from outside this build too.
-    """
-    if not claim_id.startswith(_ID_PREFIX):
-        return ""
-    return f"V{claim_id[len(_ID_PREFIX) :]}"
-
-
-class AsvsOptions(BaseModel):
-    """The job-level values ASVS needs: the level, and nothing else.
-
-    **No default, and the package gate checks that.** ASVS 5.0 broke the tie
-    between application risk and level and tells the organization to choose, so
-    nothing in a **Valid System Model** picks one. A job that omits the level
-    rejects on the input ladder, which is what stops one install inventing a
-    level another install would not.
+    **No default, and the package gate checks that.** A standard with levels tells the
+    organization to choose one, so nothing in a **Valid System Model** picks it. A job
+    that omits the level rejects on the input ladder, which is what stops one install
+    inventing a level another install would not.
 
     ``extra="forbid"`` means an option a caller invented is refused there too,
     rather than ignored.
-
-    Here beside the record rather than beside the package, because the block
-    reads it back: :meth:`AsvsAnalysis.scope_entries` resolves a job's options
-    through this model, so what a level *is* is declared once.
     """
 
     model_config = ConfigDict(extra="forbid")
 
-    level: AsvsLevel
+    level: RequirementLevel
 
 
 class DraftRequirementRuling(Claim):
@@ -193,11 +173,11 @@ class DraftRequirementRuling(Claim):
 
     model_config = ConfigDict(extra="forbid")
 
-    #: The question line of each requirement. An ID that names no requirement,
-    #: which a stored report can hold, has no line.
-    QUESTION_LINES: ClassVar[Mapping[str, QuestionLine]] = CATALOG.lines
+    #: The catalog of the framework, in the class of each one.
+    catalog: ClassVar[Catalog]
 
-    chapter: AsvsChapter
+    #: The lane, as a closed set in the class of each framework.
+    chapter: str
     # The lane's own statement of what the draft is (ADR 0028), carried from
     # the proposal so the critic reads it beside the grounds: an ``excluded``
     # on a verified absent element is the framework's exclusion, and a critic
@@ -225,19 +205,27 @@ class DraftRequirementRuling(Claim):
         :meth:`ruled_out` reads these entries, so the lanes, the scope and the
         report hold one answer.
         """
-        level = AsvsOptions.model_validate(options).level
-        decisions = CATALOG.applicability_for(level, graph.capability_facts())
-        return [_entry(unit, decision) for unit, decision in decisions.items()]
+        level = RequirementOptions.model_validate(options).level
+        decisions = cls.catalog.applicability_for(level, graph.capability_facts())
+        return [
+            _entry(unit, decision, cls.catalog) for unit, decision in decisions.items()
+        ]
 
     @classmethod
     def capability_keys(cls) -> frozenset[str]:
         """Every capability a row of the applicability table reads."""
-        return CATALOG.capability_keys
+        return cls.catalog.capability_keys
 
     @classmethod
-    def unit_band(cls, unit: str) -> Band | None:
-        """A requirement's level, level 1 highest (:func:`requirement_band`)."""
-        return requirement_band(unit)
+    def unit_band(cls, unit: str) -> Band:
+        """The band of a requirement: level 1 is the highest.
+
+        The kind grades no harm, and a level is the priority of a requirement. An ID
+        that the catalog does not hold ranks last. This is the one reader of how a
+        requirement ranks, for a claim and for a capability question alike.
+        """
+        found = cls.catalog.by_id.get(unit)
+        return band_of(BANDS, f"level {found.level}" if found else "")
 
     @classmethod
     def ruled_out(
@@ -249,9 +237,9 @@ class DraftRequirementRuling(Claim):
         does not mention is unknown, and the lane still rules on the
         requirement.
         """
-        level = AsvsOptions.model_validate(options).level
+        level = RequirementOptions.model_validate(options).level
         chapter = {
-            requirement.id for requirement in CATALOG.requirements_for(level, lane)
+            requirement.id for requirement in cls.catalog.requirements_for(level, lane)
         }
         return {
             entry.unit: entry.reason
@@ -265,9 +253,9 @@ class DraftRequirementRuling(Claim):
     ) -> dict[str, str]:
         """The chapter's requirements the rule says apply, read off
         :meth:`applicability`."""
-        level = AsvsOptions.model_validate(options).level
+        level = RequirementOptions.model_validate(options).level
         chapter = {
-            requirement.id for requirement in CATALOG.requirements_for(level, lane)
+            requirement.id for requirement in cls.catalog.requirements_for(level, lane)
         }
         return {
             entry.unit: entry.reason
@@ -291,25 +279,25 @@ class DraftRequirementRuling(Claim):
         and once for each ancestor of one: an absent parent settles every
         requirement that reads a child, so the parent's count includes them.
         """
-        level = AsvsOptions.model_validate(options).level
+        level = RequirementOptions.model_validate(options).level
         known = graph.capability_facts()
-        decisions = CATALOG.applicability_for(level, known)
+        decisions = cls.catalog.applicability_for(level, known)
         return open_capability_needs(
-            decisions, lambda unit: requirement_band(unit).order, known
+            decisions, lambda unit: cls.unit_band(unit).order, known
         )
 
     @classmethod
     def units_for(cls, options: Mapping[str, Any], lane: str) -> tuple[str, ...]:
         """The chapter's requirement identifiers at the level the job asked for."""
-        level = AsvsOptions.model_validate(options).level
+        level = RequirementOptions.model_validate(options).level
         return tuple(
-            requirement.id for requirement in CATALOG.requirements_for(level, lane)
+            requirement.id for requirement in cls.catalog.requirements_for(level, lane)
         )
 
     @classmethod
     def unit_of(cls, draft: Claim) -> str:
         """The requirement a draft rules on, which is this framework's unit."""
-        return requirement_of(draft.id)
+        return cls.catalog.requirement_of(draft.id)
 
     @classmethod
     def unsupported(cls, proposal: Any) -> str:
@@ -338,7 +326,7 @@ class DraftRequirementRuling(Claim):
     @classmethod
     def text_of_unit(cls, unit: str) -> str:
         """The catalog's words for one unit, or ``""`` for an unknown ID."""
-        return CATALOG.published_text(unit)
+        return cls.catalog.published_text(unit)
 
     @classmethod
     def partition_proposals(
@@ -370,7 +358,7 @@ class DraftRequirementRuling(Claim):
         lane's ``code``, ``config`` or ``people`` there defers nothing.
         """
         kinds = {
-            id(proposal): _kind_to_settle(proposal, lane, catalog)
+            id(proposal): cls._kind_to_settle(proposal, lane, catalog)
             for proposal in proposals
         }
         defer = [
@@ -378,33 +366,36 @@ class DraftRequirementRuling(Claim):
             for proposal in proposals
             if kinds[id(proposal)]
             and kinds[id(proposal)] not in carried
-            and CATALOG.requirement_id(lane, proposal.requirement) not in covered
+            and cls.catalog.requirement_id(lane, proposal.requirement) not in covered
         ]
         kept = [proposal for proposal in proposals if proposal not in defer]
         return kept, {
-            CATALOG.requirement_id(lane, proposal.requirement): kinds[id(proposal)]
+            cls.catalog.requirement_id(lane, proposal.requirement): kinds[id(proposal)]
             for proposal in defer
         }
 
+    @classmethod
+    def _kind_to_settle(
+        cls, proposal: RequirementProposal, lane: str, catalog: Mapping[str, Ground]
+    ) -> NeededEvidence:
+        """The kind of evidence that would settle ``proposal``, as code reads it.
 
-def _kind_to_settle(
-    proposal: RequirementProposal, lane: str, catalog: Mapping[str, Ground]
-) -> NeededEvidence:
-    """The kind of evidence that would settle ``proposal``, as code reads it.
-
-    ``prose`` for a question on a documentation requirement, or one that cites
-    an open fact (:data:`~katra.claims.CONDITIONAL_GROUNDS`); the lane's own
-    kind otherwise.
-    """
-    kind = proposal.needs_evidence
-    if kind in ("", "prose"):
+        ``prose`` for a question on a documentation requirement, or one that cites
+        an open fact (:data:`~katra.claims.CONDITIONAL_GROUNDS`); the lane's own
+        kind otherwise.
+        """
+        kind = proposal.needs_evidence
+        if kind in ("", "prose"):
+            return kind
+        if (
+            cls.catalog.requirement_id(lane, proposal.requirement)
+            in cls.catalog.documents
+        ):
+            return "prose"
+        cited = (catalog.get(ref) for ref in proposal.evidence_refs)
+        if any(ground.kind in CONDITIONAL_GROUNDS for ground in cited if ground):
+            return "prose"
         return kind
-    if CATALOG.requirement_id(lane, proposal.requirement) in DOCUMENTATION_REQUIREMENTS:
-        return "prose"
-    cited = (catalog.get(ref) for ref in proposal.evidence_refs)
-    if any(ground.kind in CONDITIONAL_GROUNDS for ground in cited if ground):
-        return "prose"
-    return kind
 
 
 #: How much of one quote a reason carries. A reason names each deciding fact's
@@ -426,9 +417,9 @@ def _stated(fact: CapabilityFact) -> str:
     return f"{fact.derived_from or fact.key} is {fact.state}{quote}"
 
 
-def _entry(unit: str, decision: Decision) -> ApplicabilityEntry:
+def _entry(unit: str, decision: Decision, catalog: Catalog) -> ApplicabilityEntry:
     """One requirement's decision as the entry a report carries."""
-    why = CATALOG.rows[unit].rationale
+    why = catalog.rows[unit].rationale
     if decision.state == "unknown":
         asked = "; ".join(
             table_entry(CAPABILITIES, key).page_question for key in decision.missing
@@ -448,7 +439,7 @@ def _entry(unit: str, decision: Decision) -> ApplicabilityEntry:
     elif decision.deciding:
         reason = f"Applies: {why}, and the input states {stated}."
     else:
-        reason = f"Applies to every web application or service: {why}."
+        reason = f"Applies to {catalog.subject}: {why}."
     return ApplicabilityEntry(
         unit=unit,
         state=decision.state,
@@ -594,22 +585,20 @@ class RequirementProposals(ProposalBatch):
     claims: list[RequirementProposal]  # type: ignore[assignment]
 
 
-@cache
-def lane_proposals(lane: str) -> type[RequirementProposals]:
-    """The proposals one ASVS lane's node asks for: ``requirement`` narrowed to
-    the keys of the lane's chapter, at every level (#2370).
+def _lane_proposals(catalog: Catalog, lane: str) -> type[RequirementProposals]:
+    """The proposals one lane's node asks for: ``requirement`` narrowed to the keys
+    of the lane's chapter, at every level (#2370).
 
     The enum is a schema fact and not a validator, on the rule the assertion
     predicates follow: a key outside it still validates as a
     :class:`RequirementProposal`, and :func:`~katra.evidence.known_proposals`
     drops and marks it. Every level, because the block keeps a ruling on a
     requirement above the job's level (see
-    :meth:`AsvsAnalysis._level_coverage_issues`), and the graph is built once
+    :meth:`RequirementAnalysis._level_coverage_issues`), and the graph is built once
     for every job's level.
     """
     keys: list[JsonValue] = [
-        requirement.key
-        for requirement in CATALOG.requirements_for(max(ASVS_LEVELS), lane)
+        requirement.key for requirement in catalog.requirements_for(max(LEVELS), lane)
     ]
     suffix = lane.replace("-", "_")
     proposal = create_model(
@@ -652,26 +641,14 @@ class RequirementRulings(RulingBatch):
     claims: list[RequirementRulingProposal]  # type: ignore[assignment]
 
 
-class AsvsSummary(BlockSummary):
+class RequirementSummary(BlockSummary):
     """The neutral counts plus the one breakdown this record can be cut by.
 
     ``by_severity`` has no counterpart: a framework that grades nothing would
     carry a map that can only ever be empty.
     """
 
-    by_chapter: dict[AsvsChapter, int] = Field(default_factory=dict)
-
-
-def build_asvs_summary(
-    claims: Sequence[RequirementRuling],
-    rejected_claims: Sequence[RequirementRuling],
-) -> AsvsSummary:
-    """Compute ASVS's block summary mechanically from the block's contents."""
-    neutral = build_block_summary(claims, rejected_claims)
-    by_chapter: dict[AsvsChapter, int] = {}
-    for claim in claims:
-        by_chapter[claim.chapter] = by_chapter.get(claim.chapter, 0) + 1
-    return AsvsSummary(**neutral.model_dump(), by_chapter=by_chapter)
+    by_chapter: dict[str, int] = Field(default_factory=dict)
 
 
 def _scope_state(
@@ -698,7 +675,7 @@ def _scope_state(
     return "needs-other-evidence" if unit in deferred else "not-raised"
 
 
-class AsvsAnalysis(FrameworkAnalysis):
+class RequirementAnalysis(FrameworkAnalysis):
     """The report block one ASVS analysis fills.
 
     ``level`` is the one field ASVS adds to the neutral block, and it makes the
@@ -715,20 +692,20 @@ class AsvsAnalysis(FrameworkAnalysis):
     conformance.
     """
 
-    claims: list[RequirementRuling] = Field(default_factory=list)  # type: ignore[assignment]
-    mitigated_claims: list[RequirementRuling] = Field(  # type: ignore[assignment]
-        default_factory=list
-    )
-    rejected_claims: list[RequirementRuling] = Field(  # type: ignore[assignment]
-        default_factory=list
-    )
-    summary: AsvsSummary
-    level: AsvsLevel
+    #: The catalog of the framework, in the class of each one.
+    catalog: ClassVar[Catalog]
+
+    summary: RequirementSummary
+    level: RequirementLevel
 
     @classmethod
-    def summarize(cls, claims, rejected_claims) -> AsvsSummary:
-        """ASVS's own summary, beside the fields that narrowed it."""
-        return build_asvs_summary(claims, rejected_claims)
+    def summarize(cls, claims, rejected_claims) -> RequirementSummary:
+        """The summary of the block, computed from its contents."""
+        summary = cast(type[RequirementSummary], cls.model_fields["summary"].annotation)
+        return summary(
+            **build_block_summary(claims, rejected_claims).model_dump(),
+            by_chapter=Counter(claim.chapter for claim in claims),
+        )
 
     def all_claims(self) -> tuple[RequirementRuling, ...]:
         """The three arrays, typed as the fields that narrowed them."""
@@ -750,9 +727,9 @@ class AsvsAnalysis(FrameworkAnalysis):
 
         **The unit is a requirement, not a lane.** The neutral default answers in
         lanes because a lane is the only unit the service knows without reading a
-        catalog it does not own. ASVS owns one, so it answers in the standard's
-        own units — which is also what the standard asks of a report: "some
-        requirements may be non-applicable, and this must be noted".
+        catalog it does not own. This kind has one, so it answers in the standard's
+        own units. A reader of the report then sees each requirement that does
+        not apply.
 
         Two shapes, by whether the precondition let the lanes run:
 
@@ -768,8 +745,8 @@ class AsvsAnalysis(FrameworkAnalysis):
         del lanes
         # Through the package's own options model rather than by reading the key,
         # so the one declaration of what a level is decides here too.
-        level = AsvsOptions.model_validate(options).level
-        ruled = {requirement_of(claim.id) for claim in claims if claim.rules_on_unit()}
+        level = RequirementOptions.model_validate(options).level
+        ruled = {claim.unit_of(claim) for claim in claims if claim.rules_on_unit()}
         return [
             ScopeEntry(
                 unit=requirement.id,
@@ -788,7 +765,7 @@ class AsvsAnalysis(FrameworkAnalysis):
                     else deferred.get(requirement.id, "")
                 ),
             )
-            for requirement in CATALOG.requirements_for(level)
+            for requirement in cls.catalog.requirements_for(level)
             if refusal or requirement.id not in ruled
         ]
 
@@ -817,10 +794,12 @@ class AsvsAnalysis(FrameworkAnalysis):
 
     def _summary_breakdown_issues(self) -> list[str]:
         """The one breakdown is this block's own claims, recounted."""
-        recount = build_asvs_summary(self.claims, self.rejected_claims)
+        recount = self.summarize(self.claims, self.rejected_claims)
         if self.summary.by_chapter == recount.by_chapter:
             return []
-        return ["summary.by_chapter does not match the asvs analysis's own contents"]
+        return [
+            f"summary.by_chapter does not match the {self.framework} analysis's own contents"
+        ]
 
     def _chapter_agreement_issues(self) -> list[str]:
         """A claim's ID and its ``chapter`` field name the same chapter.
@@ -848,14 +827,13 @@ class AsvsAnalysis(FrameworkAnalysis):
         """
         issues = []
         for claim in self.all_claims():
-            requirement = requirement_of(claim.id)
+            requirement = claim.unit_of(claim)
             if not requirement:
                 continue
-            # Indexed rather than fetched with a default: `chapter` is a
-            # closed Literal, and the package does not load unless it names
-            # exactly the catalog's lanes, so a miss here is impossible and a
-            # branch for one would be unreachable.
-            expected = CATALOG.numbers[claim.chapter]
+            # Indexed rather than fetched with a default: the closed set of
+            # `chapter` is the lanes of this catalog, so a miss here is
+            # impossible and a branch for one would be unreachable.
+            expected = self.catalog.numbers[claim.chapter]
             if requirement.split(".")[0] != f"V{expected}":
                 issues.append(
                     f"claim {claim.id!r} resolves to {requirement} but its"
@@ -881,15 +859,15 @@ class AsvsAnalysis(FrameworkAnalysis):
         is on the job. So the claim rides, and the level still says what was
         asked for.
         """
-        expected = {req.id for req in CATALOG.requirements_for(self.level)}
+        expected = {req.id for req in self.catalog.requirements_for(self.level)}
         every = self.all_claims()
-        named = {requirement_of(claim.id) for claim in every}
+        named = {claim.unit_of(claim) for claim in every}
         # Appearing and being answered are two facts. A draft the critic sent
         # back for its lane or as a duplicate still appears, in the audit array,
         # and answers nothing — so its requirement is listed in ``scope`` as
         # well, and that pair is not a duplication. A requirement of
         # such a draft that a stored block does not list still appears once.
-        ruled = {requirement_of(claim.id) for claim in every if claim.rules_on_unit()}
+        ruled = {claim.unit_of(claim) for claim in every if claim.rules_on_unit()}
         listed = {entry.unit for entry in self.scope}
         issues = []
         missing = sorted(expected - named - listed)
@@ -907,3 +885,55 @@ class AsvsAnalysis(FrameworkAnalysis):
                 f"scope names requirements outside level {self.level}: {stray}"
             )
         return issues
+
+
+def requirement_framework(folder: Folder) -> tuple[FrameworkPackage, FrameworkSchemas]:
+    """The package and the answer shapes of the requirement framework of ``folder``.
+
+    The lanes of the catalog are the closed set of the chapters, and each type holds
+    the catalog, so two frameworks of the kind read nothing of each other.
+    """
+    catalog = folder.catalog
+    if catalog is None:
+        raise FrameworkPackageError(f"the folder of {folder.name} has no catalog")
+    lane: Any = Literal.__getitem__(tuple(catalog.numbers))
+    draft = built(DraftRequirementRuling, chapter=(lane, ...))
+    draft.catalog = catalog
+    draft.QUESTION_LINES = catalog.lines
+    ruled = built(RequirementRuling, draft)
+    rulings = built(RequirementRulings)
+    rulings.ruled_record = ruled
+    title = folder.name.capitalize()
+    summary = built(
+        RequirementSummary,
+        name=f"{title}Summary",
+        by_chapter=(dict[lane, int], Field(default_factory=dict)),
+    )
+    # The three arrays of the block hold one type.
+    rows: Any = (list[ruled], Field(default_factory=list))  # type: ignore[valid-type]
+    block = built(
+        RequirementAnalysis,
+        name=f"{title}Analysis",
+        claims=rows,
+        mitigated_claims=rows,
+        rejected_claims=rows,
+        summary=(summary, ...),
+    )
+    block.catalog = catalog
+    package = packaged(
+        folder,
+        record=draft,
+        id_template=f"{catalog.id_prefix}{{prefix}}.{{key}}",
+        lane_field="chapter",
+        options=RequirementOptions,
+        bands=BANDS,
+        rank=lambda claim: draft.unit_band(draft.unit_of(claim)),
+        control_unit_of=draft.unit_of,
+    )
+    return package, FrameworkSchemas(
+        proposals=RequirementProposals,
+        rulings=rulings,
+        block=block,
+        key_field="requirement",
+        lane_proposals=cache(partial(_lane_proposals, catalog)),
+    )

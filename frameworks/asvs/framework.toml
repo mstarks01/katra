@@ -66,6 +66,9 @@ unused = []
 # The reviewed bytes of `catalog.json`. For an intended edit, compare the new bytes with
 # the tag of the standard, and update this value in the same change.
 sha256 = "6cc52a42534e234d09cd16d5f389fd466ac254ec4bb9ce851954c3ed1b11fb21"
+# What a requirement with the rule `always` applies to. The report says it in the reason.
+# Such a requirement has a subject in each system that the standard is for, such as TLS.
+subject = "every web application or service"
 # The requirements that ask for a document, so the description of the system can settle
 # them. Each one is in a section that the standard names as documentation. Two
 # requirements of those sections are not here, because they ask for no document: V11.1.3

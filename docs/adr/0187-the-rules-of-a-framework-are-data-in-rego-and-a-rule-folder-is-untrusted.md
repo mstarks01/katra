@@ -179,8 +179,8 @@ variable, so the code of a crate finds no API key in its environment.
 - **A folder can hide or invent leads of its own framework.** No check can prove that
   a rule is honest.
 - **A folder gives text to a model.** No list can tell if a sentence is honest.
-- The Python of a package, such as `rules.py` and `record.py`, runs in katra with
-  full access. The ruling does not cover it until it is data.
+- A folder holds no Python. The code of each **Finding Kind** is in katra
+  ([ADR 0190](0190-katra-holds-each-finding-kind-and-the-folder-gives-its-values.md)).
 - A build script of a hostile crate runs with the rights of the user who builds. The
   closed environment hides the API keys of the process from it, and it does not hide
   the files of that user.

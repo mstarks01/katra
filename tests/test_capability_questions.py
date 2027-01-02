@@ -11,13 +11,19 @@ from katra.claims import REASON_MAX_CHARS, UnknownRef
 from katra.early_questions import EarlyQuestion, capability_questions
 from katra.fact_answers import FactAnswer, fact_line
 from katra.fact_writes import answered_model, check_fact_answers
-from katra.frameworks.asvs.record import _QUOTE_CHARS, DraftRequirementRuling, _entry
+from katra.frameworks.requirement import _QUOTE_CHARS, _entry
 from katra.graph_api import RecordGraph
 from katra.links import with_link_answers
 from katra.sources import ANSWERS_LABEL, Source
 from katra.system_model import CapabilityStatement, SystemModel
 from katra.validation import validate
-from tests.factories import DESCRIPTION_TEXT, adk_runner, valid_model
+from tests.factories import (
+    ASVS_DRAFT,
+    CATALOG,
+    DESCRIPTION_TEXT,
+    adk_runner,
+    valid_model,
+)
 
 ASVS_L1 = {"asvs": {"level": 1}}
 
@@ -224,7 +230,7 @@ class TestTheAnswerIsWritten:
 
     def test_a_no_rules_the_chapter_out_before_its_lane_runs(self):
         model = answered_model(valid_model(), [_answer("oauth", "no")])
-        ruled = DraftRequirementRuling.ruled_out(
+        ruled = ASVS_DRAFT.ruled_out(
             RecordGraph.of_projected(model, None), {"level": 1}, "oauth-and-oidc"
         )
         assert sorted(ruled) == [f"V10.4.{n}" for n in range(1, 6)]
@@ -281,10 +287,8 @@ def test_a_resumed_asvs_run_reports_the_answered_absence():
 
 class TestTheReportStatesEachDecision:
     def test_every_selected_requirement_has_one_entry(self):
-        from katra.frameworks.asvs.catalog import CATALOG
-
         for level in (1, 2, 3):
-            entries = DraftRequirementRuling.applicability(
+            entries = ASVS_DRAFT.applicability(
                 RecordGraph.of_projected(valid_model(), None), {"level": level}
             )
             assert [entry.unit for entry in entries] == [
@@ -294,7 +298,7 @@ class TestTheReportStatesEachDecision:
     def test_an_unknown_names_the_question_that_would_settle_it(self):
         entries = {
             entry.unit: entry
-            for entry in DraftRequirementRuling.applicability(
+            for entry in ASVS_DRAFT.applicability(
                 RecordGraph.of_projected(valid_model(), None), {"level": 1}
             )
         }
@@ -308,7 +312,7 @@ class TestTheReportStatesEachDecision:
         model = answered_model(valid_model(), [_answer("oauth", "no")])
         entries = {
             entry.unit: entry
-            for entry in DraftRequirementRuling.applicability(
+            for entry in ASVS_DRAFT.applicability(
                 RecordGraph.of_projected(model, None), {"level": 1}
             )
         }
@@ -328,7 +332,7 @@ class TestTheReportStatesEachDecision:
         fact = CapabilityFact("oauth", "absent", (quote,))
         shown = quote if not over else quote[: _QUOTE_CHARS - 1] + "…"
 
-        entry = _entry("V10.4.1", Decision("not-applicable", deciding=(fact,)))
+        entry = _entry("V10.4.1", Decision("not-applicable", deciding=(fact,)), CATALOG)
 
         assert entry.deciding[0].quotes == [shown]
         assert f"({shown})" in entry.reason
@@ -339,7 +343,9 @@ class TestTheReportStatesEachDecision:
             for key in list(CAPABILITIES)[:6]
         ]
 
-        entry = _entry("V10.4.1", Decision("not-applicable", deciding=tuple(facts)))
+        entry = _entry(
+            "V10.4.1", Decision("not-applicable", deciding=tuple(facts)), CATALOG
+        )
 
         assert len(entry.reason) == REASON_MAX_CHARS
         assert entry.reason.endswith("…")
@@ -348,8 +354,8 @@ class TestTheReportStatesEachDecision:
         graph = RecordGraph.of_projected(
             answered_model(valid_model(), [_answer("oauth", "no")]), None
         )
-        entries = DraftRequirementRuling.applicability(graph, {"level": 2})
-        ruled = DraftRequirementRuling.ruled_out(graph, {"level": 2}, "oauth-and-oidc")
+        entries = ASVS_DRAFT.applicability(graph, {"level": 2})
+        ruled = ASVS_DRAFT.ruled_out(graph, {"level": 2}, "oauth-and-oidc")
         assert ruled == {
             entry.unit: entry.reason
             for entry in entries
@@ -394,7 +400,7 @@ class TestTheEntryShape:
         from tests.test_asvs import _block
 
         block = _block(1)
-        entries = DraftRequirementRuling.applicability(
+        entries = ASVS_DRAFT.applicability(
             RecordGraph.of_projected(_stating(valid_model(), "oauth", "absent"), None),
             {"level": 1},
         )
@@ -413,7 +419,7 @@ class TestTheEntryShape:
 def test_asvs_rules_in_what_applies_and_reads_an_exclusion_off_the_direction():
     from tests.factories import sample_draft
 
-    ruled = DraftRequirementRuling.ruled_in(
+    ruled = ASVS_DRAFT.ruled_in(
         RecordGraph.of_projected(valid_model(), None),
         {"level": 1},
         "encoding-and-sanitization",
@@ -421,4 +427,4 @@ def test_asvs_rules_in_what_applies_and_reads_an_exclusion_off_the_direction():
     assert "V1.2.1" in ruled and "V1.2.4" not in ruled
     assert ruled["V1.2.1"].startswith("Applies to every web application")
     draft = sample_draft("S-01")
-    assert not DraftRequirementRuling.excludes(draft)
+    assert not ASVS_DRAFT.excludes(draft)

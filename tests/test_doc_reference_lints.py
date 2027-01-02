@@ -137,6 +137,16 @@ ROLES_LEFT_OUT: dict[str, str] = {
 #: entry fails.
 DELIBERATE: dict[tuple[str, str], str] = {
     (
+        "src/katra/system_model.py",
+        "katra.frameworks.asvs.rules.asvs_precondition",
+    ): "the docstring of Process is in the answer schema of the extraction, so"
+    " another name changes each request of that model",
+    (
+        "src/katra/frameworks/requirement.py",
+        "katra.frameworks.asvs.catalog.DOCUMENTATION_REQUIREMENTS",
+    ): "the docstring of RequirementProposal is in the answer schema of a lane,"
+    " so another name changes each request of that model",
+    (
         "docs/HTTP-API.md",
         "/etc/katra/logging.json",
     ): "an example log configuration that an operator writes on the host of the"
