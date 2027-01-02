@@ -15,7 +15,7 @@ there.
 from __future__ import annotations
 
 from evals.harness.paths import REPO_ROOT
-from katra.frameworks.stride import STRIDE
+from katra.frameworks import PACKAGES
 from katra.knowledge import (
     MAX_DOCUMENTS,
     compose_cases,
@@ -24,6 +24,8 @@ from katra.knowledge import (
     select_per_lane,
 )
 from katra.markdown_loader import MarkdownLoader
+
+STRIDE = PACKAGES["stride"]
 
 # The package's own text root: a document's home follows its retrieval key,
 # and these are selected by STRIDE's own fired rules (ADR 0011).

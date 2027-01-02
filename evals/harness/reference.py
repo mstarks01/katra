@@ -47,7 +47,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import MappingProxyType
-from typing import Annotated, Any, Literal, Self
+from typing import Annotated, Any, Literal, Self, cast
 
 from pydantic import (
     BaseModel,
@@ -59,7 +59,7 @@ from pydantic import (
     model_validator,
 )
 
-from evals.harness.identity import NO_FLOWS, CaseFlows
+from evals.harness.identity import NO_FLOWS, CaseFlows, StrideCategory
 from evals.harness.paths import CORPUS_DIR
 from katra.actions import ActionVerb
 from katra.claims import (
@@ -70,12 +70,9 @@ from katra.claims import (
 )
 from katra.deployment import ConfigPaths
 from katra.file_reads import read_json
+from katra.frameworks import PACKAGES
 from katra.frameworks.asvs.catalog import AsvsChapter
-from katra.frameworks.stride.record import (
-    LANES_OF_VERB,
-    AttackerPosition,
-    StrideCategory,
-)
+from katra.frameworks.threat import AttackerPosition, DraftThreat
 from katra.graph_api import RecordGraph, SystemGraph, graph_elements
 from katra.markdown_loader import inside
 from katra.parsing import Sha256Hex, signer
@@ -93,6 +90,8 @@ from katra.system_model import (
     SystemModel,
 )
 from katra.validation import parse_and_validate
+
+LANES_OF_VERB = cast(type[DraftThreat], PACKAGES["stride"].record).lanes_of_verb
 
 # Two tiers, because one weight makes every threshold wrong. ``must-find``
 # drives the hard recall gate, ``expected`` a tracked, softer number.
@@ -214,7 +213,7 @@ class ReferenceThreat(ReferenceClaim):
     """STRIDE's reference record: a category and a graded severity.
 
     ``affected_element_ids`` is narrowed to non-empty for the same reason
-    :class:`~katra.frameworks.stride.record.DraftThreat` narrows it:
+    :class:`~katra.frameworks.threat.DraftThreat` narrows it:
     every STRIDE finding is about something in the graph, so a reference threat
     naming no element is unscoreable rather than a legal shape.
     """
@@ -1012,7 +1011,7 @@ def _load_rulings(
     Fails closed on each way a ruling can stop meaning what it was ruled on: a
     reference that no longer reads as it did, an element the model does not
     carry, and a verb the lane does not admit. The last is
-    :data:`~katra.frameworks.stride.record.LANES_OF_VERB`, the table
+    :data:`LANES_OF_VERB`, the table
     the service files drafts by, so a ruling cannot accept a draft the service
     itself would refuse. A claim takes one position ruling at most, a position
     or an ``any_positions`` entry, so a second one is refused rather than left

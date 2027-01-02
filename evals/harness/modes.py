@@ -96,7 +96,7 @@ from katra.extraction_gate import gate_extraction
 from katra.fact_answers import FactAnswer
 from katra.fan_in import DraftJoinError
 from katra.frameworks import vocabulary
-from katra.frameworks.stride.record import DraftThreat
+from katra.frameworks.threat import DraftThreat
 from katra.graph import (
     ASSERT_NODE,
     ENTRY_ASSERT_ONLY,

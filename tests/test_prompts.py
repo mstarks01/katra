@@ -6,7 +6,7 @@ from typing import get_args
 import pytest
 
 from katra.assertions import EXTRACTED, REGISTRY
-from katra.frameworks.stride.record import STRIDE_CATEGORIES
+from katra.frameworks import PACKAGES
 from katra.markdown_loader import (
     MarkdownLoader,
     MarkdownNotFoundError,
@@ -25,6 +25,8 @@ from katra.prompts import (
 )
 from katra.question_kinds import QUESTION_KINDS
 from katra.skills import lane_exemplars_doc
+
+STRIDE = PACKAGES["stride"]
 
 
 def prompt_text(title, body="Body."):
@@ -55,7 +57,7 @@ def package_root(tmp_path):
     root = tmp_path / "stride"
     root.mkdir(parents=True)
     (root / "output.md").write_text("# Output Contract\n\nFields.\n")
-    for lane in STRIDE_CATEGORIES:
+    for lane in STRIDE.lanes:
         lane_dir = root / "lanes" / lane
         lane_dir.mkdir(parents=True)
         (lane_dir / "exemplars.md").write_text(f"# {lane}\n\nExemplars.\n")
@@ -121,7 +123,7 @@ class TestComposeAnalyzePrompt:
     def test_shared_body_is_identical_across_lanes(self, loader, package_loader):
         prefixes = {
             compose_analyze_prompt(loader, package_loader, lane).split("# ")[1]
-            for lane in STRIDE_CATEGORIES
+            for lane in STRIDE.lanes
         }
         assert len(prefixes) == 1
 

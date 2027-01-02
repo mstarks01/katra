@@ -81,7 +81,6 @@ from katra.file_reads import read_json, read_json_object
 from katra.file_writes import replace_file
 from katra.frameworks import PACKAGES, run_precondition
 from katra.frameworks.asvs.catalog import ASVS_LEVELS, CATALOG
-from katra.frameworks.stride.record import STRIDE_CATEGORIES
 from katra.graph_api import RecordGraph, SystemGraph, graph_elements
 from katra.grounding import verify_quote
 from katra.parsing import strings
@@ -253,7 +252,7 @@ def _stride_record_issues(
     graph is unscoreable rather than a legal record.
     """
     del options  # STRIDE declares none
-    if record["category"] not in STRIDE_CATEGORIES:
+    if record["category"] not in PACKAGES["stride"].lanes:
         yield f"{where} category {record['category']!r} is not a STRIDE category"
 
     if not record["affected_element_ids"]:
@@ -1458,7 +1457,7 @@ def check_calibration(
                     claims_by_case[pair["case"]][pair["reference_claim"]],
                 )
             )
-        if pair["category"] not in STRIDE_CATEGORIES:
+        if pair["category"] not in PACKAGES["stride"].lanes:
             problems.append(f"{where} category {pair['category']!r} is not a lane")
         if pair["label"] not in get_args(Label):
             problems.append(

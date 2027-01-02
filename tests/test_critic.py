@@ -27,8 +27,7 @@ from katra.critic import (
 )
 from katra.fan_in import join_drafts, snap_drafts
 from katra.frameworks import PACKAGES, schemas_for
-from katra.frameworks.stride import STRIDE
-from katra.frameworks.stride.record import RecommendationReading
+from katra.frameworks.threat import RecommendationReading
 from katra.graph_api import RecordGraph
 from katra.sources import DEFAULT_DESCRIPTION_LABEL
 from katra.system_model import mentioned_ids
@@ -40,6 +39,8 @@ from tests.factories import (
     severity,
     valid_model,
 )
+
+STRIDE = PACKAGES["stride"]
 
 #: The five model-facing shapes STRIDE's own nodes speak in. ``assemble_claims``
 #: needs the ruled record to build; the package itself carries the draft.

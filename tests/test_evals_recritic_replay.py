@@ -295,7 +295,7 @@ def test_the_re_ask_request_is_rebuilt_byte_for_byte(
         {
             "claims": [
                 grounds.scripted_ruling(case, category)
-                for category in grounds.STRIDE_CATEGORIES
+                for category in grounds.STRIDE.lanes
                 if category != "spoofing"
             ]
         }

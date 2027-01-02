@@ -11,8 +11,9 @@ from katra.bands import UNRANKED, Band, band_of
 from katra.claims import Rating, Severity
 from katra.frameworks import PACKAGES, _declaration_issues
 from katra.frameworks.asvs import ASVS
-from katra.frameworks.stride import STRIDE
 from tests.factories import sample_threat
+
+STRIDE = PACKAGES["stride"]
 
 
 def _threat(likelihood: Rating, impact: Rating):

@@ -19,7 +19,7 @@ from katra.claims import (
 )
 from katra.critic import review_issues
 from katra.fact_answers import CREDENTIAL_ANSWER, STORED, FactAnswer
-from katra.frameworks.stride.record import ThreatProposals
+from katra.frameworks.threat import ThreatProposals
 from katra.free_text import free_text_fault, free_text_faults
 from katra.graph_api import RecordGraph
 from katra.jobs import PipelineCompleted

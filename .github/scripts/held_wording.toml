@@ -330,8 +330,8 @@ quotes = [
   { file = "frameworks/stride/output.md", quote = 'Six rules hold in every lane. A credential the attacker holds and presents is `use-credential`' },
   { file = "frameworks/stride/output.md", quote = 'where the actor was issued the access, it is `abuse-grant`' },
   { file = "frameworks/stride/lane_closing.md", quote = 'where a flow has both a threat on its path and an unchecked end, file both' },
-  { file = "src/katra/frameworks/stride/record.py", quote = '"use-credential": ("spoofing",),' },
-  { file = "src/katra/frameworks/stride/record.py", quote = '"abuse-grant": ("elevation-of-privilege", "information-disclosure"),' },
+  { file = "frameworks/stride/framework.toml", quote = 'use-credential = ["spoofing"]' },
+  { file = "frameworks/stride/framework.toml", quote = 'abuse-grant = ["elevation-of-privilege", "information-disclosure"]' },
 ]
 reason = '''The tampering lane finds that a leaked database password changes
 rows. The contract gives `use-credential` in each lane, and code rejects a draft

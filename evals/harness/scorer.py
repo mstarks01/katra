@@ -46,8 +46,8 @@ comparable to published figures from other tools. The matching half is
 deterministic, so it cannot move between two runs of one configuration. The
 vote-status half moves only when a person votes.
 
-The scorer takes :class:`~katra.frameworks.stride.record.DraftThreat` rather than
-:class:`~katra.frameworks.stride.record.Threat`, so the same function scores the
+The scorer takes :class:`~katra.frameworks.threat.DraftThreat` rather than
+:class:`~katra.frameworks.threat.Threat`, so the same function scores the
 pre-critic union and the post-critic report. Nothing is promoted to make that
 work. ``verdict`` and ``confidence`` are the critic's outputs, and synthesizing
 them to measure the critic would decide the answer by fiat, so the scorer reads
@@ -69,6 +69,7 @@ from evals.harness.identity import (
     ClaimPair,
     ClaimRuling,
     Matcher,
+    StrideCategory,
     channels,
     endpoint_form,
 )
@@ -95,7 +96,7 @@ from katra.correspondence import (
     Occurrence,
     correspond,
 )
-from katra.frameworks.stride.record import DraftThreat, StrideCategory
+from katra.frameworks.threat import DraftThreat
 from katra.graph_api import graph_elements
 
 if TYPE_CHECKING:

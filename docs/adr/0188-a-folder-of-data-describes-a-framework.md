@@ -12,7 +12,9 @@
   [ADR 0042](0042-every-predicate-states-its-reader.md): no field names the rule that
   reads a predicate, because `rules.rego` names the predicate
 - **Amended by**: [ADR 0189](0189-a-view-framework-is-a-folder-whose-rules-compute-a-view.md):
-  a folder can also describe a **View Framework**, which has two files of its own
+  a folder can also describe a **View Framework**, which has two files of its own;
+  [ADR 0190](0190-katra-holds-each-finding-kind-and-the-folder-gives-its-values.md):
+  the folder names a **Finding Kind**, and a threat gets its lanes from the folder
 - **Evidence**: the comparison in the pull request. Each member of each package, and
   each of the 569 requests of the corpus, is equal before and after the move
 
@@ -31,7 +33,7 @@ no filters.
 
 | File | What it holds |
 | --- | --- |
-| `framework.toml` | The names, the version, the licence, the lanes with their prefixes and element types, the batch sizes, the version of the Candidate rules, the lines of the reading editor, the predicates that no rule reads, and the rules that select each **Reference Note** and **Worked Case** |
+| `framework.toml` | The **Finding Kind** and its values (ADR 0190), the names, the version, the licence, the lanes with their prefixes and element types, the batch sizes, the version of the Candidate rules, the lines of the reading editor, the predicates that no rule reads, and the rules that select each **Reference Note** and **Worked Case** |
 | `lead_rules/` | The **Candidate** rules and the **Precondition** (ADR 0187) |
 | `catalog.json`, `applicability.json`, `questions.json` | The catalog of a framework that publishes one: its requirements, the rule that says whether each one applies, and its **Question Line** |
 
@@ -45,7 +47,7 @@ no framework. So no reader of a package changes.
 | Part | Reason |
 | --- | --- |
 | The claim record, the answer schemas and the report shapes | A model fills them and a report stores them. They are the kind of a finding, and not the description of one framework |
-| The closed set of the lanes in the record | The stored schema spells it. The package does not load where it differs from the folder |
+| The closed set of the lanes in the record of ASVS | The stored schema spells it. The package does not load where it differs from the folder |
 | The template of a claim ID | It is the format of a stored ID. A template is also a small program, so the folder gives only the version and the prefixes |
 | The bands and the rank | They read the record |
 | The unit that a claim is about | It reads the record |

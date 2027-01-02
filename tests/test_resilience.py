@@ -17,7 +17,7 @@ import pytest
 from evals.harness.paths import REPO_ROOT
 from katra.connect_limit import CONNECT_TIMEOUT_SECONDS
 from katra.controls import ControlLimits
-from katra.frameworks.stride.record import STRIDE_CATEGORIES
+from katra.frameworks import PACKAGES
 from katra.resilience import (
     ATTEMPTS_VAR,
     ENV_OVERRIDES,
@@ -38,6 +38,8 @@ from katra.resilience import (
     numeric_bounds,
 )
 from tests.factories import secret_env, translator_of
+
+STRIDE = PACKAGES["stride"]
 
 CONFIG_PATH = REPO_ROOT / "config" / "resilience.toml"
 
@@ -411,7 +413,7 @@ def test_the_ceiling_is_sized_against_the_category_fan_out(tmp_path):
     check anyone raising it has to redo.
     """
     loaded = load_resilience(CONFIG_PATH, env={})
-    assert loaded.max_active_jobs * len(STRIDE_CATEGORIES) == 18
+    assert loaded.max_active_jobs * len(STRIDE.lanes) == 18
 
 
 def test_a_version_1_backoff_knob_is_rejected_not_ignored(tmp_path):

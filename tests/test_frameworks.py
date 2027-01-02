@@ -369,7 +369,7 @@ def test_a_severity_field_that_is_not_a_severity_fails_the_gate():
     The readers find it by name, so a record that declares the name with
     another type passes every other check and raises in the first job.
     """
-    from katra.frameworks.stride.record import DraftThreat
+    from katra.frameworks.threat import DraftThreat
 
     class WordSeverity(DraftThreat):
         severity: str  # type: ignore[assignment]

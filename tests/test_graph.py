@@ -51,16 +51,12 @@ from katra.critic_round import CriticRound
 from katra.frameworks import (
     PACKAGES,
     PRECONDITION_RESULTS,
+    SCHEMAS,
     PreconditionError,
     package_for,
     vocabulary,
 )
-from katra.frameworks.stride import STRIDE
-from katra.frameworks.stride.record import (
-    STRIDE_CATEGORIES,
-    ThreatProposals,
-    ThreatRulings,
-)
+from katra.frameworks.threat import ThreatProposals
 from katra.graph_api import RecordGraph
 from katra.install_paths import DEFAULT_PROMPTS_DIR
 from katra.job_deadline import JobDeadline, bound
@@ -101,6 +97,8 @@ from tests.factories import (
     three_hop_model,
     valid_model,
 )
+
+STRIDE = PACKAGES["stride"]
 
 #: The selection every test here builds a graph for. A graph is built for one
 #: selection, so a test asserting about "the nodes" has to say which.
@@ -147,7 +145,7 @@ def analyze_state(**proposals_by_category: list) -> dict[str, object]:
     """State as STRIDE's lane agents, all of which ran, leave it.
 
     Proposals, not drafts: a lane agent's node emits this package's own
-    :class:`~katra.frameworks.stride.record.ThreatProposals`, and
+    :class:`~katra.frameworks.threat.ThreatProposals`, and
     ``merge_drafts`` resolves each proposal's references into the grounds a
     draft carries. A test seeding drafts here would be asserting against a shape
     no agent can produce.
@@ -171,7 +169,7 @@ def analyze_state(**proposals_by_category: list) -> dict[str, object]:
                 )
             ]
         }
-        for category in STRIDE_CATEGORIES
+        for category in STRIDE.lanes
     }
 
 
@@ -953,7 +951,7 @@ def test_six_category_agents_fan_out_from_prepare_and_join(pipeline):
     }
     assert fanned[NODES.run_route] == set(ANALYZE_NODES) == joined
     assert fanned[NODES.skip_route] == {graph.ASSEMBLE_NODE}
-    assert len(ANALYZE_NODES) == len(STRIDE_CATEGORIES) == 6
+    assert len(ANALYZE_NODES) == len(STRIDE.lanes) == 6
 
 
 def test_one_repair_pass_then_rejection(pipeline):
@@ -988,7 +986,7 @@ def test_recritic_runs_on_the_critic_tier_and_emits_the_review_schema(pipeline):
     by_name = nodes_by_name(pipeline)
     recritic = by_name[RECRITIC_NODE]
     assert isinstance(recritic, LlmAgent)
-    assert recritic.output_schema is ThreatRulings
+    assert recritic.output_schema is SCHEMAS["stride"].rulings
     assert recritic.output_key == NODES.key("reviewed")
     assert recritic.model == by_name[CRITIC_NODE].model
 
@@ -1003,7 +1001,7 @@ def test_llm_nodes_emit_their_schema(pipeline):
     by_name = nodes_by_name(pipeline)
     assert by_name[graph.EXTRACT_NODE].output_schema is EmittedSystemModel
     assert by_name[graph.REPAIR_NODE].output_schema is EmittedSystemModel
-    assert by_name[CRITIC_NODE].output_schema is ThreatRulings
+    assert by_name[CRITIC_NODE].output_schema is SCHEMAS["stride"].rulings
     for name in ANALYZE_NODES:
         assert by_name[name].output_schema is ThreatProposals
 
@@ -1085,7 +1083,7 @@ def test_analyze_instruction_carries_skill_then_prompt_then_contract_then_exempl
 
 def test_category_placeholder_is_filled_at_build_time(prompt_loader, package_loader):
     """The category agents share one state, so no key can fill the placeholder."""
-    for category in STRIDE_CATEGORIES:
+    for category in STRIDE.lanes:
         instruction = graph.analyze_instruction(
             package_loader, prompt_loader, STRIDE, graph_state.Lane("stride", category)
         )
@@ -2019,7 +2017,7 @@ def test_merge_drops_and_marks_a_claim_about_a_hallucinated_element():
 
 def test_merge_refuses_a_draft_on_a_unit_the_rules_ruled_out(monkeypatch):
     """#443: a unit ruled out in ``prepare`` takes no claim, whatever the agent read."""
-    from katra.frameworks.stride.record import DraftThreat
+    from katra.frameworks.threat import DraftThreat
 
     monkeypatch.setattr(
         DraftThreat, "unit_of", classmethod(lambda cls, draft: draft.id)
@@ -2377,7 +2375,7 @@ def test_assemble_splits_rulings_and_builds_the_summary():
 
 
 def test_each_agent_is_bound_to_its_own_candidate_key(prompt_loader, package_loader):
-    for category in STRIDE_CATEGORIES:
+    for category in STRIDE.lanes:
         instruction = graph.analyze_instruction(
             package_loader, prompt_loader, STRIDE, graph_state.Lane("stride", category)
         )
@@ -2457,7 +2455,7 @@ def test_merge_accounts_for_coverage_over_the_drafts():
     )
 
     rows = ctx.state[NODES.key("coverage")]
-    assert [row["lane"] for row in rows] == list(STRIDE_CATEGORIES)
+    assert [row["lane"] for row in rows] == list(STRIDE.lanes)
     spoofing = next(row for row in rows if row["lane"] == "spoofing")
     assert spoofing["drafts"] == 1
     assert spoofing["elements"] == 7

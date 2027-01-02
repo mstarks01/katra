@@ -218,7 +218,7 @@ def test_a_failed_case_rebuilds_its_critic_request_from_the_dump(
         {
             "claims": [
                 grounds.scripted_ruling(case, category)
-                for category in grounds.STRIDE_CATEGORIES
+                for category in grounds.STRIDE.lanes
                 if category != "spoofing"
             ]
         }
@@ -249,7 +249,7 @@ def test_a_failure_dump_keeps_the_fact_catalog_the_drafts_cited(
         {
             "claims": [
                 grounds.scripted_ruling(case, category)
-                for category in grounds.STRIDE_CATEGORIES
+                for category in grounds.STRIDE.lanes
                 if category != "spoofing"
             ]
         }

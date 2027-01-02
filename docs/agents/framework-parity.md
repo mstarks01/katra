@@ -143,7 +143,7 @@ A less-exercised package makes a gap quieter, not smaller:
 
 ## When a new package lands, the question runs backwards
 
-Registering a package is a table edit and an import, so it is small to do and
+Registering a package is a table edit, so it is small to do and
 wide in what it invalidates. Every framework-shaped decision already in the tree
 needs re-asking against the newcomer, not only the change in front of you.
 

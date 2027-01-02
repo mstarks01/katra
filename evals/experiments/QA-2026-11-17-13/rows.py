@@ -27,7 +27,7 @@ from evals.harness.reference import (
     load_corpus,
 )
 from evals.harness.verbs import same_action
-from katra.frameworks.stride.record import STRIDE_CATEGORIES
+from katra.frameworks import PACKAGES
 from katra.system_model import ModelIndex
 
 #: The classification of each verb row, keyed by case ID and
@@ -140,7 +140,7 @@ def main(scored: Path, run: Path, corpus: Path, out: Path) -> None:
         proposals = _stride(reports / f"{case.id}.proposals.json")
         drafts = _stride(reports / f"{case.id}.drafts.json")
         claims = _report_claims(reports / f"{case.id}.report.json")
-        for lane in STRIDE_CATEGORIES:
+        for lane in PACKAGES["stride"].lanes:
             batch = proposals.get(lane) or {}
             volume[(lane, "proposals")] += len(batch.get("claims") or [])
             volume[(lane, "drafts")] += sum(d["category"] == lane for d in drafts)
@@ -204,7 +204,7 @@ def main(scored: Path, run: Path, corpus: Path, out: Path) -> None:
             writer.writerows(rows)
     named = sorted({cause for _, cause in causes})
     lines = ["lane | must-finds | matched | " + " | ".join(named)]
-    for lane in STRIDE_CATEGORIES:
+    for lane in PACKAGES["stride"].lanes:
         lines.append(
             f"{lane} | {must_finds[lane]} | {matched[lane]} | "
             + " | ".join(str(causes[(lane, cause)]) for cause in named)
@@ -217,7 +217,7 @@ def main(scored: Path, run: Path, corpus: Path, out: Path) -> None:
     )
     lines.append("")
     lines.append("lane | proposals | drafts | report claims")
-    for lane in STRIDE_CATEGORIES:
+    for lane in PACKAGES["stride"].lanes:
         lines.append(
             f"{lane} | {volume[(lane, 'proposals')]} | {volume[(lane, 'drafts')]}"
             f" | {volume[(lane, 'report')]}"

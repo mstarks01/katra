@@ -6,9 +6,11 @@ import json
 
 from evals.harness.paths import CORPUS_DIR
 from katra.actions import ACTION_VERBS
-from katra.frameworks.stride import STRIDE
-from katra.frameworks.stride.record import LANES_OF_VERB, DraftThreat
-from tests.factories import sample_draft
+from katra.frameworks import PACKAGES
+from tests.factories import STRIDE_DRAFT, sample_draft
+
+STRIDE = PACKAGES["stride"]
+LANES_OF_VERB = STRIDE_DRAFT.lanes_of_verb
 
 
 def test_the_table_covers_every_verb_and_names_only_real_lanes():
@@ -32,16 +34,16 @@ def test_no_blessed_reference_is_misfiled_by_the_table():
 def test_a_verb_outside_its_lane_is_named_with_the_lanes_it_belongs_to():
     draft = sample_draft("S-01", verb="flood")
 
-    reason = DraftThreat.misfiled(draft)
+    reason = STRIDE.record.misfiled(draft)
 
     assert "'flood'" in reason
     assert "denial-of-service" in reason
-    assert DraftThreat.misfiled(sample_draft("S-01", verb="impersonate")) == ""
+    assert STRIDE.record.misfiled(sample_draft("S-01", verb="impersonate")) == ""
 
 
 def test_no_ruled_position_disagrees_with_the_position_a_verb_fixes():
     """#2369: the table can never fix a position the corpus rules otherwise."""
-    from katra.frameworks.stride.record import POSITION_OF_VERB
+    from katra.frameworks.threat import POSITION_OF_VERB
 
     ruled = [
         (path.parent.name, row["reference"]["verb"], row["position"])
@@ -72,7 +74,7 @@ def test_code_writes_the_position_a_verb_fixes():
 
 def test_a_stored_proposal_keeps_the_position_the_run_wrote():
     """A read of an archive writes nothing the run did not (#2369)."""
-    from katra.frameworks.stride.record import ArchivedThreatProposal
+    from katra.frameworks.threat import ArchivedThreatProposal
     from tests.factories import sample_proposal
 
     stored = sample_proposal("I-01", "information-disclosure", verb="intercept")
@@ -83,7 +85,7 @@ def test_a_stored_proposal_keeps_the_position_the_run_wrote():
 
 def test_each_exemplar_with_a_fixing_verb_shows_the_position_it_fixes():
     """An exemplar teaches the position the service writes."""
-    from katra.frameworks.stride.record import POSITION_OF_VERB
+    from katra.frameworks.threat import POSITION_OF_VERB
     from tests.test_prompt_lints import EXEMPLAR_LANES, exemplar_proposals
 
     wrong = [

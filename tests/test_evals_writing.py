@@ -18,11 +18,10 @@ import pytest
 from evals.harness import writing
 from evals.harness.content import prose as prose_digest
 from evals.harness.fingerprint import key_claim
-from evals.harness.identity import NO_FLOWS
+from evals.harness.identity import NO_FLOWS, StrideCategory
 from evals.harness.ledger import Ledger, Vote
 from katra.claim_identity import NO_ROWS
 from katra.claims import FrameworkName
-from katra.frameworks.stride.record import StrideCategory
 from tests.eval_factories import SAMPLE_CONTENT, produced_threat
 from tests.factories import sample_report
 from tests.test_asvs import _block as asvs_block
@@ -76,7 +75,7 @@ def words(lane: str) -> str:
     return prose_digest(
         produced_threat(
             index,
-            lane,  # type: ignore[arg-type]
+            lane,
             f"Order price rewritten {index}",
             element_ids=("entity:customer",),
         )

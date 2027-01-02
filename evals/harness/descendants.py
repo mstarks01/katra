@@ -55,9 +55,7 @@ from katra.claims import FrameworkName, ProposalBatch
 from katra.fan_in import fan_in
 from katra.file_reads import read_json_object
 from katra.frameworks import PACKAGES
-from katra.frameworks.stride.record import (
-    DraftThreat,
-)
+from katra.frameworks.threat import DraftThreat
 from katra.graph import typed_graph
 from katra.graph_api import SystemGraph
 from katra.graph_state import (

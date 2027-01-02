@@ -4,6 +4,9 @@
 
 display_name = "OWASP ASVS"
 
+# What a finding is: a requirement of `catalog.json` that applies to the system.
+kind = "requirement"
+
 # The release of the standard. Each claim ID carries it, as the standard writes its own
 # references: v5.0.0-1.2.5.
 version = "5.0.0"

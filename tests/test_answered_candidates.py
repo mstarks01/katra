@@ -37,7 +37,6 @@ from katra.critic_round import CriticRound
 from katra.evidence import prepared_model
 from katra.fan_in import FanIn, fan_in
 from katra.frameworks import PACKAGES, FrameworkName, schemas_for
-from katra.frameworks.stride import STRIDE
 from katra.graph import unfence
 from katra.graph_api import RecordGraph, SystemGraph
 from katra.graph_state import FrameworkNodes
@@ -78,6 +77,8 @@ from tests.test_stride_rule_parity import name_of, parity
 from tests.test_stride_rule_parity import record as parity_record
 from webapp.report_export import report_markdown
 from webapp.report_page import _marks_payload
+
+STRIDE = PACKAGES["stride"]
 
 
 def open_model() -> SystemModel:

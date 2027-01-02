@@ -29,7 +29,7 @@ from typing import Any, Literal, get_args
 from evals.harness.artifact import CORPUS_DIR
 from evals.harness.near_misses import read_rows
 from evals.harness.reference import RULINGS_FILE, ReferenceThreat, load_case
-from katra.frameworks.stride.record import AttackerPosition
+from katra.frameworks.threat import AttackerPosition
 
 HERE = Path(__file__).parent
 ISSUED = HERE / "position-ballot-issued.csv"

@@ -62,18 +62,14 @@ from evals.harness.assembly import AssemblySweep
 from evals.harness.audit import Phase, phase_of
 from evals.harness.critic_yield import CriticAudit
 from evals.harness.fan_in_accounting import FanInSweep
-from evals.harness.identity import CaseFlows, endpoint_form
+from evals.harness.identity import CaseFlows, StrideCategory, endpoint_form
 from evals.harness.losses import UNREAD_CAUSE, CaseLosses, Cause
 from evals.harness.rates import Rate
 from evals.harness.reference import GoldenCase
 from evals.harness.scorer import none_stated
 from evals.harness.triggers import case_trigger_recall
-from katra.frameworks.stride.record import (
-    STRIDE_CATEGORIES,
-    AttackerPosition,
-    DraftThreat,
-    StrideCategory,
-)
+from katra.frameworks import PACKAGES
+from katra.frameworks.threat import AttackerPosition, DraftThreat
 from katra.graph_api import SystemGraph, graph_elements
 
 Compatibility = Literal["compatible", "uncaptured", "re-keyed", "position-unstated"]
@@ -561,7 +557,7 @@ def summarize(
     (run,) = runs
     lanes = [
         _lane(lane, [row for row in rows if row.lane == lane])
-        for lane in STRIDE_CATEGORIES
+        for lane in PACKAGES["stride"].lanes
     ]
     return Scorecard(
         run=run,

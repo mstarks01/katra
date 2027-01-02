@@ -26,8 +26,7 @@ from katra.candidates import (
     generate_candidates,
 )
 from katra.claims import Ground
-from katra.frameworks.stride import STRIDE
-from katra.frameworks.stride.record import STRIDE_CATEGORIES
+from katra.frameworks import PACKAGES
 from katra.graph_api import RecordGraph
 from katra.model_size import MAX_ELEMENTS
 from katra.sources import text_digest
@@ -45,6 +44,8 @@ from katra.system_model import (
     make_flow_id,
 )
 from tests.factories import FIREWALL, drawn_model
+
+STRIDE = PACKAGES["stride"]
 
 #: STRIDE's own rule table. The neutral engine takes the lanes and the rules as
 #: arguments, so a test about *these* rules has to name the package they
@@ -235,7 +236,7 @@ def fired(model, rule_id, catalog=None):
 
 class TestRuleTable:
     def test_every_category_has_at_least_one_rule(self):
-        for category in STRIDE_CATEGORIES:
+        for category in STRIDE.lanes:
             assert STRIDE.rules_for(category), category
 
     def test_rule_ids_are_unique(self):
@@ -530,7 +531,7 @@ class TestFiring:
 
 class TestShape:
     def test_every_lane_gets_an_entry_even_when_empty(self, model):
-        assert set(candidates(model)) == set(STRIDE_CATEGORIES)
+        assert set(candidates(model)) == set(STRIDE.lanes)
 
     def test_questions_cover_exactly_the_rules_that_fired(self, model):
         for candidate_set in candidates(model).values():

@@ -33,7 +33,6 @@ from katra.binding import fit_output_caps
 from katra.claims import ProposedVerdict, UnknownRef
 from katra.frameworks import PACKAGES, FrameworkName
 from katra.frameworks.asvs.catalog import CATALOG
-from katra.frameworks.stride.record import STRIDE_CATEGORIES
 from katra.identity import IDENTITY_VERSION, build_identity
 from katra.jobs import JobRecord, PipelineCompleted, PipelineRejected
 from katra.pipeline import AdkPipelineRunner, PipelineError
@@ -68,6 +67,8 @@ from tests.factories import (
     valid_model,
 )
 from tests.factories import scripted_pipeline as build
+
+STRIDE = PACKAGES["stride"]
 
 # The shipped config selects Vertex on both tiers, and Vertex's credential mode
 # is ADC — so building the real pipeline needs these three present. They are
@@ -632,7 +633,7 @@ def test_each_agent_gets_its_own_category_and_the_shared_model():
     pipeline, models = build(happy_replies())
     run(pipeline, job())
 
-    for category in STRIDE_CATEGORIES:
+    for category in STRIDE.lanes:
         instruction = models[graph_state.Lane("stride", category).node_name].seen[0]
         assert f"**{category}** agent" in instruction
         assert "process:web-app" in instruction  # {system_model} templated in

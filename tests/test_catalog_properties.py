@@ -55,7 +55,6 @@ from katra.evidence import prepared_model
 from katra.fact_answers import FactAnswer, composed_answers, merged_facts
 from katra.fact_writes import answered_model, with_current_notes
 from katra.frameworks import PACKAGES
-from katra.frameworks.stride import STRIDE
 from katra.graph_api import (
     AttributeValue,
     GraphFlow,
@@ -84,6 +83,8 @@ from tests.test_graph_api import (
 from tests.test_projection_record import answer as attribute_answer
 from tests.test_projection_record import stored
 from tests.test_questions import resume
+
+STRIDE = PACKAGES["stride"]
 
 SEEDS = range(24)
 #: The seeds of a property that makes no save, because it takes little time.

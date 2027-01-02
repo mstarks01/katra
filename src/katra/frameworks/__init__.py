@@ -16,10 +16,9 @@ frameworks that publish none.
 
 The folder ``frameworks/<name>/`` describes a package as data, and
 :mod:`katra.frameworks.folder` makes the package from it. Registration is a table
-edit and an import, exactly as it is for the vendor registry. There is no entry
-point, no import by name from config, and no path in a config file, because a
-package writes into a ``strong``-tier prompt. External plugin loading is out of
-scope for this architecture.
+edit. There is no entry point, no import by name from config, and no path in a
+config file, because a package writes into a ``strong``-tier prompt. External
+plugin loading is out of scope for this architecture.
 
 Three sets must agree. :data:`~katra.claims.FrameworkName` names what
 this repository can spell. :data:`PACKAGES` names what this repository carries.
@@ -697,8 +696,7 @@ class FrameworkSchemas:
     emission validates as — and none of them is a declaration about the
     framework's method.
 
-    Registering a package fills both tables in one edit, exactly as the vendor
-    registry is one table edit and an import.
+    Registering a package fills both tables in one edit.
 
     ``proposals`` / ``rulings``
         The wrappers a lane agent and a critic emit, narrowing
@@ -763,16 +761,10 @@ def lane_of(claim: Claim) -> str | None:
     return getattr(claim, field) if field else None
 
 
-def _asvs_package() -> FrameworkPackage:
-    # Imported inside the function for the reason the STRIDE one is: this module
-    # is the contract, and the packages that implement it pull in rules, records
-    # and — for ASVS — a 345-requirement catalog.
+# Each import is inside its function, because this module is the contract, and what
+# builds a package imports it.
+def _asvs() -> tuple[FrameworkPackage, FrameworkSchemas]:
     from katra.frameworks.asvs import ASVS
-
-    return ASVS
-
-
-def _asvs_schemas() -> FrameworkSchemas:
     from katra.frameworks.asvs.record import (
         AsvsAnalysis,
         RequirementProposals,
@@ -780,7 +772,7 @@ def _asvs_schemas() -> FrameworkSchemas:
         lane_proposals,
     )
 
-    return FrameworkSchemas(
+    return ASVS, FrameworkSchemas(
         proposals=RequirementProposals,
         rulings=RequirementRulings,
         block=AsvsAnalysis,
@@ -789,42 +781,29 @@ def _asvs_schemas() -> FrameworkSchemas:
     )
 
 
-def _stride_package() -> FrameworkPackage:
-    # Imported inside the function so this module can be imported for the
-    # contract alone -- the STRIDE package pulls in its rules, which pull in the
-    # structural query layer.
-    from katra.frameworks.stride import STRIDE
+def _threat(name: FrameworkName) -> tuple[FrameworkPackage, FrameworkSchemas]:
+    from katra.frameworks.folder import load_folder
+    from katra.frameworks.threat import threat_framework
 
-    return STRIDE
+    return threat_framework(load_folder(name))
 
 
-def _stride_schemas() -> FrameworkSchemas:
-    from katra.frameworks.stride.record import (
-        StrideAnalysis,
-        ThreatProposals,
-        ThreatRulings,
-    )
-
-    return FrameworkSchemas(
-        proposals=ThreatProposals,
-        rulings=ThreatRulings,
-        block=StrideAnalysis,
-        key_field="sequence",
-        lane_proposals=lambda lane: ThreatProposals,
-    )
-
+_REGISTERED: Mapping[FrameworkName, tuple[FrameworkPackage, FrameworkSchemas]] = {
+    "asvs": _asvs(),
+    "stride": _threat("stride"),
+}
 
 #: What this repo carries, keyed by the name it is spelled with. A table, and a
-#: table alone: registering a package is an import and an entry here.
+#: table alone: registering a package is an entry in ``_REGISTERED``.
 PACKAGES: Mapping[FrameworkName, FrameworkPackage] = MappingProxyType(
-    {"asvs": _asvs_package(), "stride": _stride_package()}
+    {name: package for name, (package, _) in _REGISTERED.items()}
 )
 
 #: The model-facing shapes, keyed the same way and filled in the same edit. See
 #: :class:`FrameworkSchemas` for why these sit beside the package rather than on
 #: it.
 SCHEMAS: Mapping[FrameworkName, FrameworkSchemas] = MappingProxyType(
-    {"asvs": _asvs_schemas(), "stride": _stride_schemas()}
+    {name: schemas for name, (_, schemas) in _REGISTERED.items()}
 )
 
 

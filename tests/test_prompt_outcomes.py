@@ -426,7 +426,7 @@ def a_documentation_or_open_fact_question_is_settled_by_prose():
 
 @decides
 def a_verb_that_fixes_a_position_takes_it():
-    from katra.frameworks.stride.record import POSITION_OF_VERB, ThreatProposal
+    from katra.frameworks.threat import POSITION_OF_VERB, ThreatProposal
 
     for verb, position in POSITION_OF_VERB.items():
         written = sample_proposal("S-01", verb=verb).model_dump()

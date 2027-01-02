@@ -14,7 +14,6 @@ from evals.harness.reference import GoldenCase, load_corpus
 from katra.assertions import AssertionProposal, AssertionRecord, CatalogProposal
 from katra.claims import FrameworkName
 from katra.frameworks import PACKAGES
-from katra.frameworks.stride.record import STRIDE_CATEGORIES
 from katra.graph import preparation_inputs
 from katra.graph_api import RecordGraph
 from katra.graph_state import (
@@ -30,6 +29,8 @@ from katra.preparation import Preparation, derive_preparation, render_crossings
 from katra.sources import render_fenced
 from katra.system_model import UNKNOWN, Assumption, SystemModel, control_from_text
 from tests.factories import DEFAULT_FRAMEWORKS, repo_package_loaders, valid_model
+
+STRIDE = PACKAGES["stride"]
 
 BOTH: tuple[FrameworkName, ...] = ("asvs", "stride")
 ASVS_OPTIONS = {"asvs": {"level": 1}}
@@ -256,10 +257,10 @@ def test_prepare_renders_each_lanes_candidates_under_its_own_key():
     """One session state for all the lane agents: a lane cannot read another's leads."""
     prepared = derive(valid_model())
 
-    for category in STRIDE_CATEGORIES:
+    for category in STRIDE.lanes:
         text = prepared.rendered[Lane("stride", category).key("candidates")]
         assert f'"lane": "{category}"' in text
-        others = set(STRIDE_CATEGORIES) - {category}
+        others = set(STRIDE.lanes) - {category}
         assert not any(f'"lane": "{other}"' in text for other in others)
 
 
@@ -272,7 +273,7 @@ def test_prepare_gives_each_lane_its_own_denominators():
     """
     prepared = derive(valid_model())
 
-    for category in STRIDE_CATEGORIES:
+    for category in STRIDE.lanes:
         text = prepared.rendered[Lane("stride", category).key("scope")]
         assert f"{category} rules ran" in text
         assert "7 elements" in text

@@ -16,7 +16,7 @@ from evals.harness.identity import SubsetVerbIdentity
 from evals.harness.ledger import Ledger
 from evals.harness.reference import development_cases, load_corpus
 from evals.harness.scorer import score_case
-from katra.frameworks.stride.record import DraftThreat
+from katra.frameworks import PACKAGES
 from katra.system_model import ModelIndex
 
 RUNS = (
@@ -29,7 +29,9 @@ def matched(case, directory):
     """The reference indexes one run's drafts match on ``case``."""
     (path,) = glob.glob(f"{directory}/{case.id}.drafts.json")
     with open(path) as f:
-        drafts = [DraftThreat.model_validate(d) for d in json.load(f)["stride"]]
+        drafts = [
+            PACKAGES["stride"].record.model_validate(d) for d in json.load(f)["stride"]
+        ]
     matcher = SubsetVerbIdentity({case.id: ModelIndex.of(case.model).flow_endpoints})
     score = score_case(case, drafts, matcher, Ledger())
     return {pair.reference_index for pair in score.matched}

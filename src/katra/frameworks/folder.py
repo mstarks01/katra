@@ -3,16 +3,16 @@
 The folder ``frameworks/<name>/`` holds the Markdown texts of the framework and
 these data files:
 
-- ``framework.toml`` describes the framework: its names and version, its lanes,
-  its batch sizes, and the rules that select each **Reference Note** and **Worked
-  Case**.
+- ``framework.toml`` describes the framework: its finding kind and the values of the
+  kind, its names, its version, its batch sizes, and the rules that select each
+  **Reference Note** and **Worked Case**.
 - ``lead_rules/`` holds its **Candidate** rules (:mod:`katra.rego_rules`).
 - ``catalog.json``, ``applicability.json`` and ``questions.json`` hold a published
   catalog, the rule that says whether each requirement applies, and the question
   line of each one. A framework with no catalog has none of the three.
 
 :func:`load_folder` reads them when the package loads, and :func:`packaged` joins
-them with the Python of the framework, which reads its claim record.
+them with the code of the finding kind, which reads the claim record.
 
 **A folder is untrusted**, also the folder of a framework that katra ships (ADR
 0187). Each file has a closed schema. Each name is a slug, each text is one line of
@@ -44,6 +44,7 @@ from pydantic import (
     model_validator,
 )
 
+from katra.actions import ACTION_VERBS, ActionVerb
 from katra.assertions import PredicateName
 from katra.bands import Band
 from katra.capabilities import (
@@ -108,6 +109,10 @@ TargetType = Literal["entity", "process", "store", "flow"]
 _EDITOR_TYPES: Mapping[KnownElementType, TargetType] = MappingProxyType(
     {"external_entity": "entity", "process": "process", "data_store": "store"}
 )
+
+#: What a framework finds: a requirement of a catalog that applies, or a threat.
+#: katra holds the record, the answer schemas and the checks of each kind.
+FindingKind = Literal["requirement", "threat"]
 
 #: A level of a requirement: 1 is the first layer of defence.
 RequirementLevel = Literal[1, 2, 3]
@@ -190,9 +195,11 @@ class CatalogRow(Closed):
 
 
 class FrameworkFile(Closed):
-    """``framework.toml``. A framework with a catalog has one lane for each chapter,
-    and another framework names its lanes here."""
+    """``framework.toml``. A framework of the kind ``requirement`` has a catalog with
+    one lane for each chapter. A framework of the kind ``threat`` names its lanes here,
+    and the lanes that each verb may be filed in."""
 
+    kind: FindingKind
     display_name: Annotated[TextLine, Field(max_length=40)]
     version: Version
     license: Annotated[str, Field(pattern=r"^[0-9A-Za-z.+-]{1,40}$")]
@@ -206,6 +213,9 @@ class FrameworkFile(Closed):
     evidence: frozenset[PredicateName]
     unused: frozenset[PredicateName]
     lanes: Annotated[dict[Slug, LaneRow], Field(max_length=MAX_LANES)] = {}
+    lanes_of_verb: dict[
+        ActionVerb, Annotated[tuple[Slug, ...], Field(min_length=1)]
+    ] = {}
     elements: dict[TargetType, ElementRow] = {}
     notes: Documents
     cases: Documents
@@ -215,6 +225,15 @@ class FrameworkFile(Closed):
     def _agrees(self) -> Self:
         if bool(self.lanes) == bool(self.catalog):
             raise ValueError("the lanes come from `lanes` or from a catalog")
+        if (self.kind == "requirement") != bool(self.catalog):
+            raise ValueError("the kind `requirement` has a catalog, and no other kind")
+        if self.lanes_of_verb.keys() != (ACTION_VERBS if self.lanes else set()):
+            raise ValueError("`lanes_of_verb` names each verb of a threat framework")
+        filed = self.lanes_of_verb.values()
+        if {lane for row in filed for lane in row} != self.lanes.keys():
+            raise ValueError("`lanes_of_verb` names each lane, and no other name")
+        if any(len(set(row)) < len(row) for row in filed):
+            raise ValueError("`lanes_of_verb` names a lane two times for one verb")
         if self.catalog and (self.target_batch_size or self.elements):
             raise ValueError("a lane of a catalog has no types of elements")
         if self.elements and self.elements.keys() != set(_EDITOR_TYPES.values()):

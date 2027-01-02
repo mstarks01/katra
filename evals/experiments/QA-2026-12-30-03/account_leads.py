@@ -26,7 +26,7 @@ from katra.claims import FrameworkAnalysis
 from katra.evidence import known_proposals
 from katra.fan_in import FanIn, fan_in
 from katra.frameworks import PACKAGES
-from katra.frameworks.stride.record import ThreatProposals
+from katra.frameworks.threat import ThreatProposals
 from katra.graph import typed_graph
 from katra.graph_state import (
     PARKED_RULED_IN,

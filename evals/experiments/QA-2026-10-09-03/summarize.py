@@ -16,7 +16,7 @@ from evals.harness.descendants import FRAMEWORK, lane_must_finds
 from evals.harness.lane_replay import prepare_today
 from evals.harness.provenance import REPO_ROOT
 from evals.harness.reference import DEFAULT_CORPUS, load_case
-from katra.frameworks.stride.record import ArchivedThreatProposals
+from katra.frameworks.threat import ArchivedThreatProposals
 
 TARGETS = Path(__file__).parent / "targets.json"
 SPENT = re.compile(r"^spent: \$([0-9.]+)", re.MULTILINE)

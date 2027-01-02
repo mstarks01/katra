@@ -5,9 +5,8 @@ import dataclasses
 
 import pytest
 
-from katra.frameworks import LANE_SECTION_HEADINGS
-from katra.frameworks.stride import STRIDE
-from katra.frameworks.stride.record import STRIDE_CATEGORIES, Claim
+from katra.claims import Claim
+from katra.frameworks import LANE_SECTION_HEADINGS, PACKAGES
 from katra.markdown_loader import (
     MarkdownFormatError,
     MarkdownLoader,
@@ -23,6 +22,8 @@ from katra.skills import (
     lane_skill_doc,
     split_sections,
 )
+
+STRIDE = PACKAGES["stride"]
 
 
 def skill_text(title, scope="The lane definition."):
@@ -42,7 +43,7 @@ def package_root(tmp_path):
     without editing the repository's own.
     """
     root = tmp_path / "stride"
-    for lane in STRIDE_CATEGORIES:
+    for lane in STRIDE.lanes:
         lane_dir = root / "lanes" / lane
         lane_dir.mkdir(parents=True)
         (lane_dir / "skill.md").write_text(
@@ -86,7 +87,7 @@ class TestLoadingSkillFiles:
         assert "lanes/spoofing/skill" in names
         assert "severity_rubric" in names
         # Two per lane, plus the three package-level documents.
-        assert len(names) == 2 * len(STRIDE_CATEGORIES) + 3
+        assert len(names) == 2 * len(STRIDE.lanes) + 3
 
     def test_unknown_name_raises(self, package_root):
         with pytest.raises(MarkdownNotFoundError):

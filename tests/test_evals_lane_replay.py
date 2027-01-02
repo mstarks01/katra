@@ -32,10 +32,7 @@ from evals.reference_facts import load_facts
 from katra import frameworks
 from katra.execution import GraphExecutor
 from katra.frameworks import PACKAGES
-from katra.frameworks.stride.record import (
-    ArchivedThreatProposals,
-    DraftThreat,
-)
+from katra.frameworks.threat import ArchivedThreatProposals
 from katra.graph_state import CRITIC_ROLE, FrameworkNodes
 from katra.markdown_loader import MarkdownLoader
 from katra.model_tiers import ChargeMode, TierSelection
@@ -45,7 +42,13 @@ from katra.report import TokenUsage
 from katra.sampling import TierSampling
 from tests import test_evals_run_grounds as grounds
 from tests.eval_factories import PRICED_ROUTE, stub_route, write_emission_sweep
-from tests.factories import emitted, on_ruling_by_id, sample_ruling, valid_model
+from tests.factories import (
+    STRIDE_DRAFT,
+    emitted,
+    on_ruling_by_id,
+    sample_ruling,
+    valid_model,
+)
 from tests.factories import scripted_pipeline as build
 from tests.test_evals_run_grounds import case  # noqa: F401  (fixture)
 from tests.test_pipeline import job
@@ -748,7 +751,7 @@ def test_each_lane_scores_the_must_finds_the_run_drafts_match(recorded, case):  
         pair.reference_index
         for pair in score_case(
             case,
-            [DraftThreat.model_validate(draft) for draft in drafts],
+            [STRIDE_DRAFT.model_validate(draft) for draft in drafts],
             SubsetVerbIdentity({case.id: flows}),
             Ledger(),
         ).matched

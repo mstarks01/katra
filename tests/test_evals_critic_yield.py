@@ -36,6 +36,7 @@ from tests.eval_factories import (
     draft_threat,
     ruled_position,
 )
+from tests.factories import STRIDE_BLOCK
 
 PAYMENTS_CASE = CORPUS_DIR / "01-payments-checkout"
 
@@ -421,7 +422,6 @@ def _report_with(case, threats):
     from datetime import UTC, datetime
 
     from katra.frameworks import PACKAGES
-    from katra.frameworks.stride.record import StrideAnalysis
     from katra.report import (
         FrameworkSelection,
         InputRef,
@@ -445,13 +445,13 @@ def _report_with(case, threats):
         boundary_crossings=case.model.boundary_crossings(),
         elements_analyzed=len(case.model.elements()),
         analyses=[
-            StrideAnalysis(
+            STRIDE_BLOCK(
                 framework="stride",
                 framework_version=PACKAGES["stride"].version,
                 disclaimer="Scripted for the critic-yield CLI test.",
                 claims=claims,
                 rejected_claims=[],
-                summary=StrideAnalysis.summarize(claims, []),
+                summary=STRIDE_BLOCK.summarize(claims, []),
             )
         ],
     )

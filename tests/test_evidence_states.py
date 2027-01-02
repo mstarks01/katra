@@ -36,8 +36,7 @@ from katra.evidence import (
     unknown_evidence_ref,
 )
 from katra.fan_in import DraftJoinError, JoinedDrafts, join_drafts
-from katra.frameworks import schemas_for
-from katra.frameworks.stride import STRIDE
+from katra.frameworks import PACKAGES, schemas_for
 from katra.graph_api import RecordGraph
 from katra.open_facts import reference_labels
 from katra.sources import ANSWERS_LABEL
@@ -52,6 +51,8 @@ from tests.factories import applied_projection, sample_draft, sample_ruling, val
 from tests.test_assertions import FLOW, stated
 from tests.test_evidence import assertions, row
 from tests.test_fan_in import CROSSING
+
+STRIDE = PACKAGES["stride"]
 
 SCHEMAS = schemas_for("stride")
 ORDERS = "store:orders-db"

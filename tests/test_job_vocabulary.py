@@ -116,38 +116,30 @@ PLANTED_KEY = "profiling"
 #: The parent of :data:`PLANTED_KEY`. The shared model does not state it.
 PARENT_KEY = "file-download"
 
-#: The third package itself, after the schemas of STRIDE: the ASVS one under
+#: The third package itself, before the table of the registry: the ASVS one under
 #: another name, which reads each planted value.
 THIRD_PACKAGE = f"""
 
-def _third_package():
+def _third():
     from dataclasses import replace
 
-    base = _asvs_package()
+    package, schemas = _asvs()
 
-    class ThirdRecord(base.record):
+    class ThirdRecord(package.record):
         @classmethod
         def capability_keys(cls):
             return frozenset({{{PLANTED_KEY!r}}})
 
-    read = dict.fromkeys({(PLANTED_FACT, *PLANTED_PARTS)!r}, "required")
-    return replace(
-        base,
-        name="third",
-        record=ThirdRecord,
-        predicate_classes={{**base.predicate_classes, **read}},
-    )
-
-
-def _third_schemas():
-    from dataclasses import replace
-
-    base = _asvs_schemas()
-
-    class ThirdRulings(base.rulings):
+    class ThirdRulings(schemas.rulings):
         pass
 
-    return replace(base, rulings=ThirdRulings)
+    read = dict.fromkeys({(PLANTED_FACT, *PLANTED_PARTS)!r}, "required")
+    return replace(
+        package,
+        name="third",
+        record=ThirdRecord,
+        predicate_classes={{**package.predicate_classes, **read}},
+    ), replace(schemas, rulings=ThirdRulings)
 """
 
 #: The third package's code edit: each file of ``katra``, the line that opens a
@@ -196,17 +188,12 @@ EDITS: tuple[tuple[str, str, str], ...] = (
     ("claims.py", "FrameworkName = Literal[", '"third", '),
     (
         "frameworks/__init__.py",
-        "PACKAGES: Mapping[FrameworkName, FrameworkPackage] = MappingProxyType(\n    {",
-        '"third": _third_package(), ',
+        "_REGISTERED: Mapping[FrameworkName, tuple[FrameworkPackage, FrameworkSchemas]] = {\n",
+        '"third": _third(), ',
     ),
     (
         "frameworks/__init__.py",
-        "SCHEMAS: Mapping[FrameworkName, FrameworkSchemas] = MappingProxyType(\n    {",
-        '"third": _third_schemas(), ',
-    ),
-    (
-        "frameworks/__init__.py",
-        "        lane_proposals=lambda lane: ThreatProposals,\n    )\n",
+        "    return threat_framework(load_folder(name))\n",
         THIRD_PACKAGE,
     ),
 )

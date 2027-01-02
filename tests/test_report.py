@@ -51,12 +51,8 @@ from katra.claims import (
     Verdict,
     derive_severity_level,
 )
-from katra.frameworks import PACKAGES, schemas_for
-from katra.frameworks.stride.record import (
-    ThreatProposals,
-    ThreatRulings,
-    build_stride_summary,
-)
+from katra.frameworks import PACKAGES, SCHEMAS, schemas_for
+from katra.frameworks.threat import ThreatProposals
 from katra.graph import disclaimer_for
 from katra.graph_api import RecordGraph
 from katra.report import DEFAULT_DISCLAIMER, InputRef, Report
@@ -66,6 +62,7 @@ from katra.sources import Source
 from katra.system_model import all_attribute_names, attribute_names
 from tests.eval_factories import unreconciled
 from tests.factories import (
+    STRIDE_BLOCK,
     reading_source,
     refused_projections,
     sample_draft,
@@ -289,7 +286,7 @@ class TestProposedVerdictCarriesNoRuleBetweenFields:
         """The depth that matters. ADK validates ``output_schema`` on the way
         into state, so anything raising here is a dead job rather than a
         re-ask."""
-        rulings = ThreatRulings.model_validate(
+        rulings = SCHEMAS["stride"].rulings.model_validate(
             {"claims": [{"id": "S-01", "confidence": "high", "verdict": verdict}]}
         )
 
@@ -304,7 +301,7 @@ class TestProposedVerdictCarriesNoRuleBetweenFields:
         only fire on an ID the reconciliation is about to reject anyway, and it
         would fire earlier and fatally.
         """
-        rulings = ThreatRulings.model_validate(
+        rulings = SCHEMAS["stride"].rulings.model_validate(
             {
                 "claims": [
                     {
@@ -1197,7 +1194,7 @@ class TestSummary:
                 ),
             )
         ]
-        summary = build_stride_summary(threats, rejected)
+        summary = STRIDE_BLOCK.summarize(threats, rejected)
         assert summary.claim_count == 2
         assert summary.by_category == {"spoofing": 1, "information-disclosure": 1}
         assert summary.needs_info_count == 1

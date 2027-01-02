@@ -41,7 +41,7 @@ from katra.frameworks import (
     target_batch_sizes,
     target_batches,
 )
-from katra.frameworks.stride.record import ThreatProposals
+from katra.frameworks.threat import ThreatProposals
 from katra.graph_api import RecordGraph
 from katra.jobs import JobFailure, PipelineCompleted, failure_of
 from katra.markdown_loader import MarkdownLoader

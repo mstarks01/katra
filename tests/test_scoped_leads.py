@@ -38,7 +38,7 @@ from katra.candidates import (
     generate_candidates,
 )
 from katra.claims import Ground
-from katra.frameworks.stride import STRIDE
+from katra.frameworks import PACKAGES
 from katra.graph_api import ANY_SCOPE, RecordGraph, SettledFacts, SystemGraph
 from katra.scopes import SCOPE_RULE_VERSION, KnownEnvironment, ScopeJoin, join_scopes
 from katra.sources import ANSWERS_LABEL
@@ -53,6 +53,8 @@ from tests.test_catalog_properties import JOIN_RULES
 from tests.test_graph_api import CLERK, LOGIN, NOTES, TOKEN, _subjects
 from tests.test_projection_record import stored
 from tests.test_scopes import fact, named
+
+STRIDE = PACKAGES["stride"]
 
 FIXTURE = Path(__file__).parent / "fixtures" / "scoped-leads.json"
 GUEST = "principal:guest"

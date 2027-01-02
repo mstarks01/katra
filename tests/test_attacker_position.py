@@ -11,7 +11,7 @@ from typing import get_args
 
 import pytest
 
-from katra.frameworks.stride.record import (
+from katra.frameworks.threat import (
     ArchivedThreatProposals,
     AttackerPosition,
     ThreatProposal,
